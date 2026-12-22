@@ -59,6 +59,7 @@ pub(super) fn refresh() -> bool {
     let prev_dark = IS_DARK.swap(dark, Ordering::Relaxed);
     let prev_accent = ACCENT_RGB.swap(accent, Ordering::Relaxed);
     let prev_high_contrast = IS_HIGH_CONTRAST.swap(high_contrast, Ordering::Relaxed);
+    lxapp::set_system_high_contrast(high_contrast);
     let window_changed = SYSTEM_WINDOW_RGB.swap(colors.window, Ordering::Relaxed) != colors.window;
     let window_text_changed =
         SYSTEM_WINDOW_TEXT_RGB.swap(colors.window_text, Ordering::Relaxed) != colors.window_text;

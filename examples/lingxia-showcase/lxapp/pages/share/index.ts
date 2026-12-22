@@ -1,113 +1,49 @@
-import type { ShareOptions } from "@lingxia/types";
-import { errorMessage } from "../../shared/lib/errors";
-function mediaPath(entry: unknown): string {
-  if (!entry) return "";
-  if (typeof entry === "string") return entry;
-  const media = entry as { uri?: string; path?: string; filePath?: string };
-  return media.uri || media.path || media.filePath || "";
-}
+import { definePage, lx, type ShareOptions } from '@lingxia/logic';
 
-Page({
+/** What the last call did; the View words it as `share.state.<name>`. */
+type Status = 'ready' | 'canceled' | 'shared' | 'opened' | 'noImage' | 'image' | 'fileCanceled' | 'file';
+
+export default definePage({
   data: {
-    statusText: "Ready",
-    selectedImagePath: "",
-    selectedFilePath: "",
+    status: 'ready' as Status,
+    selectedImagePath: '',
+    selectedFilePath: '',
   },
+  setup(page) {
+    const share = async (options: ShareOptions) => {
+      const { outcome } = await lx.share(options);
+      page.set({ status: outcome === 'user' ? 'canceled' : outcome === 'completed' ? 'shared' : 'opened' });
+    };
 
-  async _runShare(options: ShareOptions) {
-    try {
-      this.setData({ statusText: "Opening system share sheet..." });
-      const result = await lx.share(options);
-      this.setData({
-        statusText:
-          result.outcome === "dismissed"
-            ? "Share canceled"
-            : result.outcome === "completed"
-              ? "Shared"
-              : "Share opened",
-      });
-    } catch (error) {
-      const message = errorMessage(error, "share failed");
-      this.setData({ statusText: message });
-      lx.showToast({ title: message, icon: "none" });
-    }
-  },
-
-  shareText: async function() {
-    await this._runShare({
-      title: "LingXia Showcase",
-      text: "Plain text share; some receivers reject text-only content.",
-    });
-  },
-
-  shareCurrentPage: async function() {
-    await this._runShare({
-      title: "LingXia Showcase",
-      page: {
-        query: {
-          from: "share-demo",
+    return {
+      actions: {
+        shareText() {
+          return share({ title: lx.app.t('share.title'), text: lx.app.t('share.plainText') });
+        },
+        shareCurrentPage() {
+          return share({ title: lx.app.t('share.title'), page: { params: { from: 'share-demo' } } });
+        },
+        async pickImage() {
+          const result = await lx.pick.media({ limit: 1, kinds: ['image'] });
+          page.set(result.status === 'canceled' ? { status: 'noImage' } : { status: 'image', selectedImagePath: result.files[0].path });
+        },
+        async shareSelectedImage() {
+          const path = page.data.selectedImagePath;
+          if (!path) return lx.ui.toast(lx.app.t('share.chooseImageFirst'));
+          await share({ title: lx.app.t('share.imageTitle'), files: [path] });
+        },
+        async pickFile() {
+          const result = await lx.pick.file();
+          page.set(result.status === 'canceled'
+            ? { status: 'fileCanceled', selectedFilePath: '' }
+            : { status: 'file', selectedFilePath: result.file.path });
+        },
+        async shareSelectedFile() {
+          const path = page.data.selectedFilePath;
+          if (!path) return lx.ui.toast(lx.app.t('share.chooseFileFirst'));
+          await share({ title: lx.app.t('share.fileTitle'), files: [path] });
         },
       },
-    });
-  },
-
-  chooseImage: async function() {
-    try {
-      const result = await lx.pickMedia({
-        count: 1,
-        mediaType: ["image"],
-        sourceType: ["album", "camera"],
-      });
-      if (result.status === 'canceled') {
-        this.setData({ statusText: "No image selected" });
-        return;
-      }
-      this.setData({
-        selectedImagePath: mediaPath(result.entries[0]),
-        statusText: "Image selected",
-      });
-    } catch (error) {
-      const message = errorMessage(error, "pickMedia failed");
-      this.setData({ statusText: message });
-      lx.showToast({ title: message, icon: "none" });
-    }
-  },
-
-  shareSelectedImage: async function() {
-    const path = this.data.selectedImagePath;
-    if (!path) {
-      lx.showToast({ title: "Choose an image first", icon: "none" });
-      return;
-    }
-    await this._runShare({
-      title: "LingXia image",
-      files: [path],
-    });
-  },
-
-  chooseFile: async function() {
-    try {
-      const result = await lx.pickFile();
-      this.setData({
-        selectedFilePath: (result.status === 'canceled') ? "" : result.uri,
-        statusText: (result.status === 'canceled') ? "File selection canceled" : "File selected",
-      });
-    } catch (error) {
-      const message = errorMessage(error, "pickFile failed");
-      this.setData({ statusText: message });
-      lx.showToast({ title: message, icon: "none" });
-    }
-  },
-
-  shareSelectedFile: async function() {
-    const path = this.data.selectedFilePath;
-    if (!path) {
-      lx.showToast({ title: "Choose a file first", icon: "none" });
-      return;
-    }
-    await this._runShare({
-      title: "LingXia file",
-      files: [path],
-    });
+    };
   },
 });

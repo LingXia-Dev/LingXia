@@ -1,10 +1,20 @@
-use crate::LxAppError;
 use crate::lxapp::LxApp;
-use crate::lxapp::navbar::{NavigationBarConfig, NavigationBarState, NavigationStyle};
-use crate::warn;
+use crate::lxapp::localized_text::LocalizedText;
+use crate::lxapp::navbar::{NavigationBarConfig, NavigationBarMode, NavigationBarState};
+use crate::lxapp::page_chrome::{ResolvedAppearance, VisibilityPreference};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
+
+/// Rendering backend of every page of an lxapp: the build derives it from the pages' View
+/// exports into the built `lxapp.json`. Presentation metadata, never caller authority.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PageRenderer {
+    #[default]
+    Webview,
+    Gpu,
+}
 
 /// PageInstance orientation configuration
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -12,11 +22,11 @@ use serde_json::Value;
 #[derive(Default)]
 pub enum PageOrientation {
     /// Portrait orientation (vertical)
-    #[default]
     Portrait,
     /// Landscape orientation (horizontal)
     Landscape,
-    /// Auto - follow device orientation
+    /// No orientation of its own: the host app's applies.
+    #[default]
     Auto,
 }
 
@@ -33,7 +43,7 @@ pub struct OrientationConfig {
 impl Default for OrientationConfig {
     fn default() -> Self {
         Self {
-            mode: PageOrientation::Portrait,
+            mode: PageOrientation::Auto,
             rotation: 0,
         }
     }
@@ -91,6 +101,21 @@ impl OrientationOverride {
         let rotation = self.rotation.unwrap_or(base.rotation);
         OrientationConfig::normalize(mode, rotation)
     }
+}
+
+/// An explicit call beats declared configuration: a full-screen video lock,
+/// then the current page's `page.orientation.lock`, then its
+/// `config.orientation`, then the app's.
+pub(crate) fn resolve_orientation(
+    video: Option<PageOrientation>,
+    lock: Option<OrientationConfig>,
+    page: OrientationOverride,
+    app: OrientationConfig,
+) -> OrientationConfig {
+    if let Some(mode) = video {
+        return OrientationConfig::normalize(mode, 0);
+    }
+    lock.unwrap_or_else(|| page.apply(app))
 }
 
 // Shared deserialization helper for orientation types
@@ -151,105 +176,68 @@ impl<'de> Deserialize<'de> for OrientationOverride {
     }
 }
 
-/// PageInstance configuration loaded from page.json (immutable)
-/// This is the single source of truth for page configuration.
+/// A page's `config`, which the build extracts from its View into `<page>.json` beside it; the
+/// runtime reads it before Logic runs, to draw the first frame's chrome.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageConfig {
     #[serde(default)]
-    pub navigation_style: NavigationStyle,
+    pub navigation_bar: NavigationBarMode,
+
+    /// No Home button on the bar when `hidden`, from the first frame.
+    #[serde(default)]
+    pub home_button: VisibilityPreference,
+
+    /// The first frame's title: a string, or `{ message }` from the catalogues.
+    #[serde(default)]
+    pub title: LocalizedText,
 
     #[serde(default)]
-    pub navigation_bar: NavigationBarConfig,
+    pub orientation: Option<PageOrientation>,
 
-    /// Enable pull-to-refresh
+    /// Lowers the lxapp's `maxTextScale` for this page; a higher value has no effect.
     #[serde(default)]
-    pub enable_pull_down_refresh: bool,
+    pub max_text_scale: Option<f64>,
 
-    /// PageInstance orientation override
+    /// Pins the page light or dark whatever the host's appearance; absent follows it.
     #[serde(default)]
-    pub page_orientation: Option<PageOrientation>,
+    pub appearance: Option<ResolvedAppearance>,
+
+    /// Pull to refresh runs the page's `onRefresh`; Logic must define it.
+    #[serde(default)]
+    pub pull_to_refresh: bool,
 }
 
 impl PageConfig {
-    fn validate_removed_fields(path: &str, value: &Value) -> Result<(), serde_json::Error> {
-        let Some(object) = value.as_object() else {
-            return Ok(());
-        };
-        for (field, replacement) in [
-            ("navigationBarTitleText", "navigationBar.title"),
-            (
-                "navigationBarBackgroundColor",
-                "navigationBar.style.backgroundColor",
-            ),
-            (
-                "navigationBarTextStyle",
-                "navigationBar.style.foregroundColor",
-            ),
-        ] {
-            if object.contains_key(field) {
-                return Err(serde_json::Error::custom(format!(
-                    "{path}.{field}: removed; use {replacement}"
-                )));
-            }
-        }
-        if object.contains_key("backgroundColor") {
+    pub(crate) fn from_value(path: &str, value: Value) -> Result<Self, serde_json::Error> {
+        if let Some(appearance) = value.get("appearance")
+            && !matches!(appearance.as_str(), Some("light" | "dark"))
+        {
             return Err(serde_json::Error::custom(format!(
-                "{path}.backgroundColor: removed; page background is host-owned"
+                "{path}.appearance: must be \"light\" or \"dark\", not {appearance}"
             )));
         }
-        Ok(())
-    }
-
-    fn parse_page_orientation_value(value: &Value) -> Option<PageOrientation> {
-        let raw = value.as_str()?;
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "auto" => Some(PageOrientation::Auto),
-            "portrait" => Some(PageOrientation::Portrait),
-            "landscape" => Some(PageOrientation::Landscape),
-            _ => None,
-        }
-    }
-
-    fn sanitize_page_orientation(path: &str, json_value: &mut Value) {
-        let Some(obj) = json_value.as_object_mut() else {
-            return;
-        };
-
-        let Some(raw_orientation) = obj.get("pageOrientation").cloned() else {
-            return;
-        };
-
-        if Self::parse_page_orientation_value(&raw_orientation).is_none() {
-            warn!(
-                "Ignoring invalid pageOrientation for {}: {:?}",
-                path, raw_orientation
-            );
-            obj.remove("pageOrientation");
-        }
-    }
-
-    pub(crate) fn from_value(path: &str, mut value: Value) -> Result<Self, serde_json::Error> {
-        Self::validate_removed_fields(path, &value)?;
-        Self::sanitize_page_orientation(path, &mut value);
         let config = serde_json::from_value::<PageConfig>(value)?;
-        config
-            .navigation_bar
-            .style
-            .validate(&format!("{path}.navigationBar"))
-            .map_err(serde_json::Error::custom)?;
+        if config
+            .max_text_scale
+            .is_some_and(|max| !crate::lxapp::config::TEXT_SCALE_LIMITS.contains(&max))
+        {
+            return Err(serde_json::Error::custom(format!(
+                "{path}.maxTextScale: must be between 1.0 and 3.0"
+            )));
+        }
         Ok(config)
     }
 
     /// Create PageConfig from JSON config file path.
     /// Missing files use defaults; malformed files are hard page-load errors.
-    pub fn from_json(lxapp: &LxApp, path: &str) -> Result<Self, LxAppError> {
+    pub fn from_json(lxapp: &LxApp, path: &str) -> Result<Self, lingxia_error::Error> {
         if path.trim().is_empty() {
             return Ok(Self::default());
         }
 
         let json_path = path_to_json_path(path);
-        match lxapp.read_json(&json_path) {
+        let config = match lxapp.read_json(&json_path) {
             Ok(value) => Self::from_value(&json_path, value).map_err(|error| {
                 let detail = error.to_string();
                 let detail = if detail.starts_with(&json_path) {
@@ -257,27 +245,34 @@ impl PageConfig {
                 } else {
                     format!("{json_path}: {detail}")
                 };
-                LxAppError::InvalidJsonFile(detail)
+                lingxia_error::Error::invalid_data(detail)
             }),
-            Err(LxAppError::ResourceNotFound(_)) => Ok(Self::default()),
+            Err(error) if error.is(lingxia_error::code::NOT_FOUND) => Ok(Self::default()),
             Err(error) => Err(error),
+        }?;
+        let mut config = config;
+        if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(path) {
+            lxapp.bind_plugin_text(&plugin_id, &mut config.title);
+        } else {
+            lxapp.bind_text(&mut config.title);
         }
+        Ok(config)
     }
 
     /// Create NavigationBarState from this config
     /// This converts immutable config to mutable runtime state.
     pub fn create_navbar_state(&self) -> NavigationBarState {
-        NavigationBarState::from_config(self.navigation_style, &self.navigation_bar)
-    }
-
-    /// Check if pull-to-refresh is enabled
-    pub fn is_pull_down_refresh_enabled(&self) -> bool {
-        self.enable_pull_down_refresh
+        let manifest = NavigationBarConfig {
+            title: self.title.clone(),
+        };
+        let mut state = NavigationBarState::from_config(self.navigation_bar, &manifest);
+        state.home_button = self.home_button;
+        state
     }
 
     /// Get page-level orientation overrides
     pub fn get_orientation_override(&self) -> OrientationOverride {
-        match self.page_orientation {
+        match self.orientation {
             Some(mode) => OrientationOverride {
                 mode: Some(mode),
                 rotation: Some(0),
@@ -311,70 +306,135 @@ fn path_to_json_path(path: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    mod orientation_order {
+        use super::super::{
+            OrientationConfig, OrientationOverride, PageOrientation, resolve_orientation,
+        };
+
+        fn page(mode: PageOrientation) -> OrientationOverride {
+            OrientationOverride {
+                mode: Some(mode),
+                rotation: Some(0),
+            }
+        }
+        fn lock(label: &str) -> Option<OrientationConfig> {
+            OrientationConfig::from_label(label)
+        }
+
+        #[test]
+        fn a_full_screen_video_beats_the_runtime_lock() {
+            let resolved = resolve_orientation(
+                Some(PageOrientation::Landscape),
+                lock("portrait"),
+                page(PageOrientation::Portrait),
+                OrientationConfig::default(),
+            );
+            assert_eq!(resolved.mode, PageOrientation::Landscape);
+        }
+
+        #[test]
+        fn the_runtime_lock_beats_a_page_that_says_auto() {
+            let resolved = resolve_orientation(
+                None,
+                lock("landscape"),
+                page(PageOrientation::Auto),
+                OrientationConfig::default(),
+            );
+            assert_eq!(resolved.mode, PageOrientation::Landscape);
+        }
+
+        #[test]
+        fn with_no_lock_the_page_beats_the_app() {
+            let resolved = resolve_orientation(
+                None,
+                None,
+                page(PageOrientation::Portrait),
+                OrientationConfig::default(),
+            );
+            assert_eq!(resolved.mode, PageOrientation::Portrait);
+        }
+
+        #[test]
+        fn a_page_without_an_orientation_takes_the_app() {
+            let app = lock("landscape").unwrap();
+            let resolved = resolve_orientation(None, None, OrientationOverride::default(), app);
+            assert_eq!(resolved, app);
+        }
+    }
+
     use super::*;
 
     #[test]
-    fn rejects_removed_page_fields_with_actionable_diagnostics() {
-        let value = serde_json::json!({
-            "navigationStyle": "custom",
-            "navigationBarTitleText": "Legacy"
-        });
-        let error = PageConfig::from_value("pages/home/index.json", value).unwrap_err();
-        assert!(error.to_string().contains(
-            "pages/home/index.json.navigationBarTitleText: removed; use navigationBar.title"
-        ));
-
-        let error = PageConfig::from_value(
-            "pages/home/index.json",
-            serde_json::json!({"backgroundColor": "#FFFFFF"}),
-        )
-        .unwrap_err();
-        assert!(error.to_string().contains(
-            "pages/home/index.json.backgroundColor: removed; page background is host-owned"
-        ));
-    }
-
-    #[test]
-    fn rejects_translucent_manifest_navigation_colors() {
-        let error = PageConfig::from_value(
-            "pages/home/index.json",
-            serde_json::json!({
-                "navigationBar": {"style": {"backgroundColor": "#FFFFFF80"}}
-            }),
-        )
-        .unwrap_err();
-        assert!(error.to_string().contains(
-            "pages/home/index.json.navigationBar.style.backgroundColor: expected opaque #RRGGBB"
-        ));
-    }
-
-    #[test]
-    fn keeps_custom_navigation_when_valid() {
-        let config = PageConfig::from_value(
-            "pages/home/index.json",
-            serde_json::json!({
-                "navigationStyle": "custom",
-                "navigationBar": {"title": "Home"}
-            }),
-        )
-        .unwrap();
-        assert_eq!(config.navigation_style, NavigationStyle::Custom);
+    fn page_configs_sit_beside_any_module_and_name_only_config_fields() {
         assert_eq!(
-            config.navigation_bar.title,
-            crate::lxapp::localized_text::LocalizedText::from("Home")
+            path_to_json_path("/pages/home/index.js"),
+            "pages/home/index.json"
         );
+        assert_eq!(
+            path_to_json_path("pages/v1.2/index.html"),
+            "pages/v1.2/index.json"
+        );
+        let error = PageConfig::from_value("page.json", serde_json::json!({"renderer":"gpu"}))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("unknown field"), "{error}");
     }
 
     #[test]
-    fn accepts_a_title_per_language() {
+    fn a_page_pins_light_or_dark_and_any_other_value_names_the_field() {
+        let parse = |value| PageConfig::from_value("pages/game/index.json", value);
+        assert_eq!(
+            parse(serde_json::json!({"appearance": "dark"}))
+                .unwrap()
+                .appearance,
+            Some(ResolvedAppearance::Dark)
+        );
+        assert_eq!(
+            parse(serde_json::json!({"appearance": "light"}))
+                .unwrap()
+                .appearance,
+            Some(ResolvedAppearance::Light)
+        );
+        assert_eq!(parse(serde_json::json!({})).unwrap().appearance, None);
+        for bad in [
+            serde_json::json!("auto"),
+            serde_json::json!("Dark"),
+            serde_json::json!(null),
+            serde_json::json!(true),
+        ] {
+            let error = parse(serde_json::json!({"appearance": bad}))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error
+                    .starts_with("pages/game/index.json.appearance: must be \"light\" or \"dark\""),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_the_fields_the_build_writes() {
         let config = PageConfig::from_value(
-            "pages/profiles/index.json",
+            "pages/home/index.json",
             serde_json::json!({
-                "navigationBar": {"title": {"default": "Profiles", "zh-CN": "节点"}}
+                "navigationBar": "none",
+                "title": {"message": "title.home"},
+                "orientation": "landscape",
+                "pullToRefresh": true
             }),
         )
         .unwrap();
-        assert_eq!(config.navigation_bar.title.resolve("zh-CN"), "节点");
-        assert_eq!(config.navigation_bar.title.resolve("en-GB"), "Profiles");
+        assert_eq!(config.navigation_bar, NavigationBarMode::Hidden);
+        assert_eq!(
+            config.title,
+            LocalizedText::Message("title.home".to_owned())
+        );
+        assert_eq!(config.orientation, Some(PageOrientation::Landscape));
+        assert!(config.pull_to_refresh);
+        assert!(config.create_navbar_state().native_bar_hidden());
+        let plain = PageConfig::from_value("p.json", serde_json::json!({"title": "Home"})).unwrap();
+        assert_eq!(plain.title, LocalizedText::from("Home"));
+        assert_eq!(plain.navigation_bar, NavigationBarMode::Native);
     }
 }

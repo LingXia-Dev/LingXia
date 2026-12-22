@@ -1,0 +1,406 @@
+{
+  "common.back": {
+    "defaultMessage": "Back",
+    "description": "Button that leaves a game for the game list."
+  },
+  "home.title": {
+    "defaultMessage": "Games",
+    "description": "Title of the game list page."
+  },
+  "home.heading": {
+    "defaultMessage": "Games",
+    "description": "Heading of the game list page."
+  },
+  "home.lead": {
+    "defaultMessage": "Grow a forest, ring the bells, feed the koi or ride the coaster.",
+    "description": "Line under the game list's heading."
+  },
+  "home.pondAbout": {
+    "defaultMessage": "Feed the koi before the pellets sink. One minute a round.",
+    "description": "What the koi pond game is, on its card."
+  },
+  "home.pondPicture": {
+    "defaultMessage": "Koi swimming in a lily pond",
+    "description": "Accessible name of the koi pond card's picture."
+  },
+  "home.coasterAbout": {
+    "defaultMessage": "Ride up front, watch from the park or time six shots at full speed.",
+    "description": "What the rollercoaster is, on its card."
+  },
+  "home.coasterPicture": {
+    "defaultMessage": "A red rollercoaster over green hills",
+    "description": "Accessible name of the rollercoaster card's picture."
+  },
+  "home.rides": {
+    "defaultMessage": "{count, plural, one {Ridden once} other {Ridden # times}}",
+    "description": "How many rides have finished. count = rides."
+  },
+  "pond.title": {
+    "defaultMessage": "Koi Pond",
+    "description": "Name of the koi pond game."
+  },
+  "pond.canvas": {
+    "defaultMessage": "Koi pond: score {score}, {eaten} pellets eaten. Tap the water to drop food, tap a koi to startle it.",
+    "description": "Accessible name of the pond. score = points, eaten = pellets eaten."
+  },
+  "pond.howTo": {
+    "defaultMessage": "Tap the water to drop food. Koi that eat in a row score more. Rounds last {seconds} seconds.",
+    "description": "How to play, before the first tap. seconds = round length."
+  },
+  "pond.left": {
+    "defaultMessage": "{seconds} s",
+    "description": "Seconds left in the round. seconds = whole seconds."
+  },
+  "pond.streak": {
+    "defaultMessage": "Streak ×{streak}",
+    "description": "Points the next pellet scores. streak = current streak, up to 5."
+  },
+  "pond.best": {
+    "defaultMessage": "Best {score}",
+    "description": "The best score so far. score = points."
+  },
+  "pond.newBest": {
+    "defaultMessage": "A new best!",
+    "description": "Shown when the round beat the best score."
+  },
+  "pond.over": {
+    "defaultMessage": "Time's up",
+    "description": "Heading of the end-of-round card."
+  },
+  "pond.summary": {
+    "defaultMessage": "{eaten, plural, one {# pellet eaten} other {# pellets eaten}}",
+    "description": "End-of-round detail. eaten = pellets eaten."
+  },
+  "pond.again": {
+    "defaultMessage": "Play again",
+    "description": "Button that starts another round."
+  },
+  "pond.games": {
+    "defaultMessage": "Back to games",
+    "description": "Button that returns to the game list."
+  },
+  "coaster.title": {
+    "defaultMessage": "Crimson Comet",
+    "description": "Name of the rollercoaster."
+  },
+  "coaster.canvas": {
+    "defaultMessage": "Crimson Comet rollercoaster. Drag to look around.",
+    "description": "Accessible name of the 3D ride."
+  },
+  "coaster.park": {
+    "defaultMessage": "SUNBURST PARK",
+    "description": "Name of the theme park, on a tag over the title."
+  },
+  "coaster.lead": {
+    "defaultMessage": "One summer afternoon, front seat. Up the chain, over the top, and the ground comes to meet you.",
+    "description": "Line under the ride's title."
+  },
+  "coaster.ride": {
+    "defaultMessage": "Ride it",
+    "description": "Button that starts the ride from the front seat."
+  },
+  "coaster.watch": {
+    "defaultMessage": "Watch from the park",
+    "description": "Button that starts the ride seen from the park's cameras."
+  },
+  "coaster.hint": {
+    "defaultMessage": "Sound on. Drag to look around.",
+    "description": "Hint under the start buttons."
+  },
+  "coaster.kmh": {
+    "defaultMessage": "km/h",
+    "description": "Unit after the train's speed."
+  },
+  "coaster.up": {
+    "defaultMessage": "m up",
+    "description": "Unit after the train's height above the ground."
+  },
+  "coaster.cameras": {
+    "defaultMessage": "Cinematic cameras",
+    "description": "Toggle between the front seat and the park's cameras."
+  },
+  "coaster.golden": {
+    "defaultMessage": "Golden hour",
+    "description": "Toggle between early afternoon and golden hour."
+  },
+  "coaster.mute": {
+    "defaultMessage": "Mute",
+    "description": "Toggle that silences the ride."
+  },
+  "coaster.notice.cinema": {
+    "defaultMessage": "Cinematic cameras",
+    "description": "Notice after switching to the park's cameras."
+  },
+  "coaster.notice.seat": {
+    "defaultMessage": "Front seat · drag to look",
+    "description": "Notice after switching to the front seat."
+  },
+  "coaster.notice.soundOn": {
+    "defaultMessage": "Sound on",
+    "description": "Notice after unmuting."
+  },
+  "coaster.notice.soundOff": {
+    "defaultMessage": "Sound off",
+    "description": "Notice after muting."
+  },
+  "coaster.failed": {
+    "defaultMessage": "Sorry, this device could not start the ride. {reason}",
+    "description": "Shown when the ride failed to start. reason = the error."
+  },
+  "coaster.step.gates": {
+    "defaultMessage": "Opening the gates",
+    "description": "Loading step."
+  },
+  "coaster.step.lawns": {
+    "defaultMessage": "Mowing the lawns",
+    "description": "Loading step."
+  },
+  "coaster.step.weld": {
+    "defaultMessage": "Welding the track",
+    "description": "Loading step."
+  },
+  "coaster.step.supports": {
+    "defaultMessage": "Raising the supports",
+    "description": "Loading step."
+  },
+  "coaster.step.palms": {
+    "defaultMessage": "Planting palms",
+    "description": "Loading step."
+  },
+  "coaster.step.grass": {
+    "defaultMessage": "Growing the grass",
+    "description": "Loading step."
+  },
+  "coaster.step.lake": {
+    "defaultMessage": "Filling the lake",
+    "description": "Loading step."
+  },
+  "coaster.step.rides": {
+    "defaultMessage": "Spinning up the rides",
+    "description": "Loading step."
+  },
+  "coaster.step.stands": {
+    "defaultMessage": "Opening the food stands",
+    "description": "Loading step."
+  },
+  "coaster.step.crowd": {
+    "defaultMessage": "Letting the crowd in",
+    "description": "Loading step."
+  },
+  "coaster.step.station": {
+    "defaultMessage": "Building the station",
+    "description": "Loading step."
+  },
+  "coaster.step.tunnel": {
+    "defaultMessage": "Digging the tunnel",
+    "description": "Loading step."
+  },
+  "coaster.step.flags": {
+    "defaultMessage": "Hanging the flags",
+    "description": "Loading step."
+  },
+  "coaster.step.train": {
+    "defaultMessage": "Bringing out the train",
+    "description": "Loading step."
+  },
+  "coaster.step.polish": {
+    "defaultMessage": "Polishing the cars. This last part takes a few seconds",
+    "description": "Loading step."
+  },
+  "coaster.step.ready": {
+    "defaultMessage": "Ready",
+    "description": "Loading finished."
+  },
+  "gpu.title": {
+    "defaultMessage": "This device can't run it",
+    "description": "Heading when a game cannot start because the device has no WebGPU."
+  },
+  "gpu.body": {
+    "defaultMessage": "{game} draws with WebGPU, which needs a newer device than this one.",
+    "description": "Why the game cannot start. game = the game's name."
+  },
+  "gpu.back": {
+    "defaultMessage": "Back to games",
+    "description": "Button that returns to the game list."
+  },
+  "home.unavailable": {
+    "defaultMessage": "Needs a newer device",
+    "description": "On a game's card when this device cannot run it."
+  },
+  "marble.title": {
+    "defaultMessage": "Marble Melody",
+    "description": "Game title on the card and board."
+  },
+  "home.marbleAbout": {
+    "defaultMessage": "Light all five bells for a 500-point domino bonus.",
+    "description": "Game summary shown on the home card."
+  },
+  "marble.hint": {
+    "defaultMessage": "Pull down and release to launch. Light all five bells.",
+    "description": "Gesture instructions below the board."
+  },
+  "marble.play": {
+    "defaultMessage": "Tap either side to flip the ball back up.",
+    "description": "Instructions while the marble is moving."
+  },
+  "marble.points": {
+    "defaultMessage": "Score {score}",
+    "description": "Live score in points."
+  },
+  "marble.shots": {
+    "defaultMessage": "Balls left · {count}",
+    "description": "Number of launches remaining."
+  },
+  "marble.result": {
+    "defaultMessage": "Final score",
+    "description": "Heading when all shots are spent."
+  },
+  "marble.failed": {
+    "defaultMessage": "Could not open the game",
+    "description": "Shown when the scene cannot load."
+  },
+  "marble.loading": {
+    "defaultMessage": "Getting ready…",
+    "description": "Shown while WebGPU prepares the scene."
+  },
+  "marble.mute": {
+    "defaultMessage": "Mute",
+    "description": "Button to silence game sounds."
+  },
+  "marble.unmute": {
+    "defaultMessage": "Unmute",
+    "description": "Button to enable game sounds."
+  },
+  "marble.left": {
+    "defaultMessage": "Left flipper",
+    "description": "Left-hand action button below the board."
+  },
+  "marble.right": {
+    "defaultMessage": "Right flipper",
+    "description": "Right-hand action button below the board."
+  },
+  "planet.title": {
+    "defaultMessage": "Pocket Planet",
+    "description": "Title of the planet game."
+  },
+  "home.planetAbout": {
+    "defaultMessage": "Grow a tiny forest and welcome the rabbits.",
+    "description": "Planet card summary."
+  },
+  "planet.stats": {
+    "defaultMessage": "Trees {count}   ·   Rabbits {animals}",
+    "description": "Numbers of planted trees and resident rabbits."
+  },
+  "planet.hint": {
+    "defaultMessage": "Drag to spin. Tap the grass to plant a tree.",
+    "description": "Initial instructions for the globe."
+  },
+  "planet.ocean": {
+    "defaultMessage": "Seeds need soil. Try a green patch.",
+    "description": "The player tapped the sea or beach."
+  },
+  "planet.waterHint": {
+    "defaultMessage": "Drag the cloud over a seedling to make it rain.",
+    "description": "Explains how to water a tree."
+  },
+  "planet.rain": {
+    "defaultMessage": "Rain helps nearby seedlings grow faster.",
+    "description": "Feedback while watering."
+  },
+  "planet.crowded": {
+    "defaultMessage": "No space here. Spin to find more grass.",
+    "description": "Occupied planting site."
+  },
+  "planet.grow": {
+    "defaultMessage": "Every three grown trees bring a rabbit.",
+    "description": "Explains the reward for growing trees."
+  },
+  "planet.rabbit": {
+    "defaultMessage": "A rabbit moved in! Spin to find it.",
+    "description": "A rabbit appeared."
+  },
+  "planet.full": {
+    "defaultMessage": "Your forest is complete. Try the night sky.",
+    "description": "The planting limit was reached."
+  },
+  "planet.sow": {
+    "defaultMessage": "Plant a tree",
+    "description": "Automatically find a spot on the near side."
+  },
+  "planet.water": {
+    "defaultMessage": "Make it rain",
+    "description": "Water a seedling."
+  },
+  "planet.day": {
+    "defaultMessage": "Switch to day",
+    "description": "Daylight toggle."
+  },
+  "planet.night": {
+    "defaultMessage": "Switch to night",
+    "description": "Night lighting toggle."
+  },
+  "marble.launchLeft": {
+    "defaultMessage": "Launch left",
+    "description": "Launch the ball to the left before the flippers become active."
+  },
+  "marble.launchRight": {
+    "defaultMessage": "Launch right",
+    "description": "Launch the ball to the right before the flippers become active."
+  },
+  "coaster.photo.start": {
+    "defaultMessage": "Photo sprint",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.drop": {
+    "defaultMessage": "First plunge",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.loop": {
+    "defaultMessage": "Upside down",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.roll": {
+    "defaultMessage": "Barrel roll",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.hills": {
+    "defaultMessage": "Airtime hills",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.lake": {
+    "defaultMessage": "Lake skim",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.exit": {
+    "defaultMessage": "Back into daylight",
+    "description": "Photo sprint on the rollercoaster. Name of a track landmark."
+  },
+  "coaster.photo.result": {
+    "defaultMessage": "Six stops · Best shots",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.perfect": {
+    "defaultMessage": "Perfect timing  +2",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.good": {
+    "defaultMessage": "Got it  +1",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.aim": {
+    "defaultMessage": "Tap in the gold zone",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.wait": {
+    "defaultMessage": "Get ready…",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.snap": {
+    "defaultMessage": "Take the shot",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  },
+  "coaster.photo.continue": {
+    "defaultMessage": "Keep riding",
+    "description": "Photo sprint on the rollercoaster. Short label for the timed shutter challenge."
+  }
+}

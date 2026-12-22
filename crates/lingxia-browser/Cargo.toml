@@ -2,6 +2,7 @@
 name = "lingxia-browser"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Browser runtime capability crate for LingXia"
 license = "MIT"
 readme = "README.md"
@@ -12,9 +13,9 @@ keywords = ["lingxia", "browser", "lxapp", "webview"]
 categories = ["web-programming", "api-bindings"]
 
 [dependencies]
-url = "2"
 lingxia-service = { workspace = true }
-lxapp = { workspace = true, default-features = false }
+lingxia-error = { workspace = true }
+lxapp = { workspace = true, default-features = false, features = ["webview"] }
 lingxia-log = { workspace = true }
 lingxia-transfer = { workspace = true, features = ["http-proxy"] }
 lingxia-settings = { workspace = true }
@@ -28,12 +29,13 @@ tokio = { workspace = true }
 http = { workspace = true }
 rong = { workspace = true, default-features = false }
 uuid = { version = "1.26", features = ["v4"] }
-ring = "0.17.14"
 
 [dev-dependencies]
+# Tests run the runtime against the recording fake, on every host.
+lingxia-platform = { workspace = true, features = ["fake"] }
 tempfile = "3"
 lingxia-webview = { workspace = true, features = ["test-support"] }
 lxapp = { workspace = true, default-features = false, features = ["test-utils"] }
 
 [target.'cfg(target_vendor = "apple")'.dev-dependencies]
-swift-bridge = "0.1.59"
+lingxia-platform = { workspace = true, features = ["testing"] }

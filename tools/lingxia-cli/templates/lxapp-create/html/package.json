@@ -10,16 +10,23 @@
   ],
   "author": "",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "test": "node -e \"console.error('Start a session first: lingxia dev --background\\nThen run: lxdev test tests/pages/'); process.exit(2)\""
+    "prepare": "lingxia-prepare",
+    "typecheck": "lingxia check",
+    "test": "node --experimental-strip-types --test tests/logic/*.test.*",
+    "test:device": "lingxia dev --background && lxdev test tests/pages/"
   },
   "dependencies": {
-    "@lingxia/html": "{{LINGXIA_FRAMEWORK_RANGE}}"
+    "@lingxia/webview": "{{LINGXIA_FRAMEWORK_RANGE}}"
   },
   "devDependencies": {
-    "@lingxia/types": "{{LINGXIA_FRAMEWORK_RANGE}}",
+    "@lingxia/logic": "{{LINGXIA_FRAMEWORK_RANGE}}",
     "@lingxia/test": "{{LINGXIA_FRAMEWORK_RANGE}}",
-    "typescript": "^5.9.3",
+    "@types/node": "^22.6.0",
+    "typescript": "{{TYPESCRIPT_RANGE}}",
     "vite": "^8.2.1"
   }
 }

@@ -1,6 +1,17 @@
 pub(crate) mod config;
 pub(crate) mod definition;
+#[cfg(feature = "webview")]
+pub(crate) mod embedded_document;
 pub(crate) mod runtime;
+#[rustfmt::skip]
+pub(crate) mod view_limits;
+mod view;
+pub use view::{
+    GpuBridgeError, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp, GpuStateSignal,
+    GpuStateWrite, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
+    PageViewEnvironment, register_gpu_page_view_factory,
+};
+pub(crate) use view::{PageView, gpu_app_closed};
 #[cfg(all(test, feature = "js-appservice"))]
 pub(crate) mod startup_test_host;
 
@@ -8,25 +19,32 @@ pub use definition::{register_page_resolver, resolve_page_path};
 
 use crate::bridge::PageBridge;
 use crate::lifecycle::PageLifecycleEvent;
-use crate::lxapp::{self, LxAppSessionStatus, navbar::NavigationBarState};
-use crate::page::config::{OrientationOverride, PageConfig};
+#[cfg(feature = "webview")]
+use crate::lxapp::LxAppSessionStatus;
+use crate::lxapp::{self, navbar::NavigationBarState};
+use crate::page::config::{
+    OrientationConfig, OrientationOverride, PageConfig, PageOrientation, PageRenderer,
+};
 use crate::plugin;
 use crate::startup::parse_query_string;
-use crate::{LxApp, LxAppError, debug, error, info, warn};
+use crate::{LxApp, debug, error, info, warn};
 use base64::Engine;
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[cfg(feature = "webview")]
 use lingxia_log::{LogBuilder, LogLevel as LxLogLevel, LogTag};
-use lingxia_platform::traits::app_runtime::{
-    AnimationType, AppRuntime, OpenUrlRequest, OpenUrlTarget,
-};
+use lingxia_platform::traits::app_runtime::AnimationType;
+#[cfg(feature = "webview")]
+use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget, open_url_detached};
+use lingxia_platform::traits::prelude::*;
+use lingxia_surface::WebTag;
+#[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
+#[cfg(feature = "webview")]
 use lingxia_webview::{
     IncomingWebMessage, LoadDataRequest, LogLevel, NativeWebViewId, NavigationOutcome,
-    NavigationPolicy, NewWindowPolicy, WebTag, WebView, WebViewBuilder, WebViewController,
-    WebViewDelegate,
+    NavigationPolicy, NewWindowPolicy, WebView, WebViewBuilder, WebViewController, WebViewDelegate,
 };
 use ring::rand::{SecureRandom, SystemRandom};
 
@@ -36,24 +54,145 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
+/// Reads one of an lxapp's shared View chunk files by its `_view/` path.
+pub type GpuChunkReader = Arc<dyn Fn(&str) -> Result<String, lingxia_error::Error> + Send + Sync>;
+
 /// How long an isolated page's setup waits for its opener to create the
 /// PageSvc. The opener does that in the same turn it awaits this page, so
 /// exceeding this means nobody is coming — an isolated instance created
-/// outside `lx.surface`. Fail loudly instead of leaving the page parked at
+/// outside `lx.nav.go`. Fail loudly instead of leaving the page parked at
 /// `about:blank` with no diagnostic.
 const PAGE_SVC_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Fired at most once per process: the home lxapp delivered its first
-/// `OnReady` (first render finished). Hosts dismiss the startup splash
-/// overlay on this signal.
+/// Set at most once per process, when the launch face lifts: on home's first
+/// `OnReady`, or on a launch cover's (see [`set_launch_reveal_gate`]). Hosts dismiss
+/// the startup splash overlay on this signal.
 static HOME_FIRST_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn notify_home_first_ready_once(appid: &str) {
-    if lingxia_app_context::home_app_id() != Some(appid) {
+static RELAUNCH_OBSERVER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// Runs as a reLaunch begins, while the pages it ends are still on screen.
+pub fn set_relaunch_observer(observer: fn()) {
+    let _ = RELAUNCH_OBSERVER.set(observer);
+}
+
+/// Asked once, at home's first render, whether the launch face should stay up for a cover
+/// page a provider is about to open (a sign-in page on a host that requires one).
+static LAUNCH_REVEAL_GATE: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
+
+#[derive(Default)]
+struct LaunchReveal {
+    gate_asked: bool,
+    holding: bool,
+    /// Page instance of the cover; its first render lifts the face instead of home's.
+    cover: Option<String>,
+    /// Home page instances that rendered while the face stayed up.
+    rendered: std::collections::HashSet<String>,
+}
+
+impl LaunchReveal {
+    /// A home page rendered; true when the face should lift now.
+    fn rendered(&mut self, page_instance_id: &str, gate: impl FnOnce() -> bool) -> bool {
+        self.rendered.insert(page_instance_id.to_string());
+        if let Some(cover) = self.cover.as_deref() {
+            return cover == page_instance_id;
+        }
+        if !self.gate_asked {
+            self.gate_asked = true;
+            self.holding = gate();
+        }
+        !self.holding
+    }
+
+    fn bind_cover(&mut self, page_instance_id: &str) -> bool {
+        self.cover = Some(page_instance_id.to_string());
+        self.rendered.contains(page_instance_id)
+    }
+
+    fn release_cover(&mut self, page_instance_id: &str) -> bool {
+        if self.cover.as_deref() != Some(page_instance_id) {
+            return false;
+        }
+        self.cover = None;
+        self.holding = false;
+        self.rendered.iter().any(|id| id != page_instance_id)
+    }
+
+    fn release_hold(&mut self) -> bool {
+        // Released before home rendered: the gate is not asked then.
+        self.gate_asked = true;
+        self.holding = false;
+        self.cover = None;
+        !self.rendered.is_empty()
+    }
+}
+
+static LAUNCH_REVEAL: std::sync::Mutex<Option<LaunchReveal>> = std::sync::Mutex::new(None);
+
+fn with_launch_reveal(update: impl FnOnce(&mut LaunchReveal) -> bool) {
+    let reveal = {
+        let mut guard = LAUNCH_REVEAL.lock().unwrap_or_else(|e| e.into_inner());
+        update(guard.get_or_insert_with(LaunchReveal::default))
+    };
+    if reveal {
+        reveal_launch_once();
+    }
+}
+
+/// Register the provider's hold decision. Returning true keeps the launch face up past home's
+/// first render until a cover page renders, [`release_launch_hold`] runs, or the platform
+/// timeout lifts it.
+pub fn set_launch_reveal_gate(gate: fn() -> bool) {
+    let _ = LAUNCH_REVEAL_GATE.set(gate);
+}
+
+/// The provider will not open a cover after all: lift the face at home's first render, or now
+/// if that already happened.
+pub fn release_launch_hold() {
+    if !HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed) {
+        with_launch_reveal(LaunchReveal::release_hold);
+    }
+}
+
+/// A native cover page is being presented; its first render lifts the launch face.
+pub(crate) fn bind_launch_cover(page_instance_id: &str) {
+    if HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
+        || lingxia_host_config::splash_visible_for().is_none()
+    {
         return;
     }
+    with_launch_reveal(|state| state.bind_cover(page_instance_id));
+}
+
+/// The cover ended before it rendered; fall back to home's own first render.
+pub(crate) fn release_launch_cover(page_instance_id: &str) {
+    if !HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed) {
+        with_launch_reveal(|state| state.release_cover(page_instance_id));
+    }
+}
+
+fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
+    if lingxia_host_config::home_app_id() != Some(appid)
+        || HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
+    with_launch_reveal(|state| {
+        state.rendered(page_instance_id, || {
+            // Desktop has no launch face: this signal shows the first window, which must not
+            // wait on a page that renders inside it.
+            lingxia_host_config::splash_visible_for().is_some()
+                && LAUNCH_REVEAL_GATE.get().is_some_and(|gate| gate())
+        })
+    });
+}
+
+fn reveal_launch_once() {
     if HOME_FIRST_READY.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return;
+    }
+    if let Ok(mut guard) = LAUNCH_REVEAL.lock() {
+        *guard = None;
     }
 
     // Hold the signal until the launch face has been up long enough. A page
@@ -68,8 +207,8 @@ fn notify_home_first_ready_once(appid: &str) {
     // draw. A process that never marked a launch face — desktop, where this
     // signal reveals the first window — has nothing to hold for, and waiting
     // would only delay real content.
-    let remaining = lingxia_app_context::splash_visible_for()
-        .map(|visible| lingxia_app_context::splash_min_duration().saturating_sub(visible))
+    let remaining = lingxia_host_config::splash_visible_for()
+        .map(|visible| lingxia_host_config::splash_min_duration().saturating_sub(visible))
         .unwrap_or_default();
     if remaining.is_zero() {
         signal_home_first_ready();
@@ -85,14 +224,27 @@ fn signal_home_first_ready() {
     let Some(platform) = lxapp::runtime_registry::get_platform() else {
         return;
     };
-    use lingxia_platform::traits::ui::LaunchFace;
-    // The launch face has done its job. If the host resolved a campaign in
-    // time, it takes over the same layer with its own countdown; otherwise the
-    // face lifts straight into the app. A campaign that is not ready by this
-    // moment is dropped, never shown late over real content.
-    match lingxia_app_context::take_pending_campaign() {
-        Some((image_path, duration_ms)) => platform.show_splash_campaign(image_path, duration_ms),
-        None => platform.notify_home_first_ready(),
+    use lingxia_platform::traits::prelude::*;
+    use lingxia_platform::traits::ui::LaunchHandoff;
+    // If the host resolved a campaign in time, it takes over the same layer
+    // with its own countdown; otherwise the face lifts straight into the app.
+    // A campaign that is not ready by this moment is dropped, never shown late
+    // over real content.
+    let handoff = match lingxia_host_config::take_pending_campaign() {
+        Some((image, duration_ms)) => LaunchHandoff::Campaign {
+            image: image.into(),
+            duration: std::time::Duration::from_millis(duration_ms.into()),
+        },
+        None => LaunchHandoff::Reveal,
+    };
+    platform.lift_launch_face(handoff);
+    lingxia_host_config::mark_home_presented();
+    // The first toast must not pay for opening the feedback layer.
+    if let (Some(layer), Some(home)) = (
+        crate::feedback::feedback_layer(),
+        lingxia_host_config::home_app_id(),
+    ) {
+        layer.prewarm(home);
     }
 }
 
@@ -115,7 +267,19 @@ struct WebviewSetupResult {
 
 type WebviewReadyReceiver = Arc<Mutex<watch::Receiver<Option<WebviewSetupResult>>>>;
 
-const DEFAULT_VIEW_CALL_TIMEOUT: Duration = Duration::from_secs(15);
+struct GpuSetupLease {
+    page: PageInstance,
+    endpoint: Arc<dyn GpuPageView>,
+    committed: bool,
+}
+
+impl Drop for GpuSetupLease {
+    fn drop(&mut self) {
+        if !self.committed {
+            self.page.detach_gpu_view_if_matches(&self.endpoint);
+        }
+    }
+}
 
 /// Inner state of a page that can be shared across threads
 pub(crate) struct PageInstanceInner {
@@ -128,10 +292,12 @@ pub(crate) struct PageInstanceInner {
     isolated: bool,
 
     // Reference to the WebView (optional, set when WebView is ready)
-    webview: Arc<Mutex<Option<Arc<WebView>>>>,
+    view: Arc<Mutex<Option<PageView>>>,
 
     // Time when this page was last active
     last_active_time: Arc<Mutex<Instant>>,
+    /// When the container last showed this page; `None` until its first show.
+    last_shown: Arc<Mutex<Option<Instant>>>,
 
     // state of PageInstance
     state: Arc<Mutex<PageState>>,
@@ -159,7 +325,11 @@ pub(crate) struct PageInstanceInner {
     // Async notification: bumped on every handle_loaded().
     loaded_tx: watch::Sender<u64>,
 
+    // Bumped each time an entry of this page ends with `onUnload`.
+    unloaded_tx: watch::Sender<u64>,
+
     // Canonical attempt-correlation fold over typed navigation events.
+    #[cfg(feature = "webview")]
     navigation_progress: Arc<std::sync::Mutex<lingxia_webview::NavigationProgress>>,
 
     // Serializes teardown/rebuild transitions of the owed reset, so the timer
@@ -169,8 +339,16 @@ pub(crate) struct PageInstanceInner {
     /// Native WebView was reclaimed to free memory. Logic, `data`, and the
     /// instance stay; [`PageInstance::ensure_live_webview`] recreates the view.
     discarded: AtomicBool,
+    /// Third-party documents this page shows, by node id.
+    #[cfg(feature = "webview")]
+    embedded_documents:
+        Mutex<std::collections::HashMap<String, embedded_document::EmbeddedDocument>>,
+    /// The attached GPU View holds a module instance no connection has used yet.
+    gpu_module_fresh: AtomicBool,
     webview_create_in_flight: AtomicBool,
     initial_setup_succeeded: AtomicBool,
+    /// Installed as the stack root by `lx.nav.reset`; Back leaves the app instead of going home.
+    reset_root: AtomicBool,
 }
 
 /// A page runs on three independent clocks, and conflating them is what let
@@ -212,6 +390,7 @@ enum Visibility {
 
 #[derive(Clone, Debug)]
 pub struct PageState {
+    renderer: PageRenderer,
     // PageInstance(webview) render status
     render_status: PageRenderStatus,
     // page lifecycle event
@@ -239,13 +418,27 @@ pub struct PageState {
     config_load_error: Option<String>,
     // Pull-to-refresh enabled flag
     pub(crate) enable_pull_down_refresh: bool,
-    /// The View asked to confirm leaving (unsaved changes). Belongs to the
-    /// current document: a new document, or leaving the stack, clears it.
-    leave_guard: bool,
+    /// The View asked to confirm leaving. Belongs to the current document:
+    /// a new document, or leaving the stack, clears it.
+    leave_guard: LeaveGuard,
+    /// Why the instance was disposed, for the result its opener receives.
+    leave_reason: Option<crate::page::runtime::CloseReason>,
     // PageInstance orientation overrides
     pub(crate) orientation_override: OrientationOverride,
+    /// The page's own `maxTextScale`, which may only lower the lxapp's.
+    max_text_scale: Option<f64>,
+    /// The page's `appearance` pin from page.json.
+    appearance: Option<crate::lxapp::page_chrome::ResolvedAppearance>,
+    /// A full-screen video's lock; it outranks the page and app orientation while set.
+    presentation_orientation: Option<PageOrientation>,
+    /// `page.orientation.lock` from Logic; ends with the instance, at `onUnload`.
+    orientation_lock: Option<OrientationConfig>,
     // Query parameters
     pub(crate) query: serde_json::Value,
+    /// The params of the tab switch that showed this page; its next `onShow` takes them, once.
+    handoff: Option<serde_json::Value>,
+    /// A navigation is bringing this instance on screen; `page.visible` starts true.
+    entering: bool,
 }
 
 impl PageState {
@@ -307,6 +500,15 @@ impl NavigationType {
     }
 }
 
+/// What the View holds against the user leaving its page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LeaveGuard {
+    /// A leave guard or back handler is mounted: a user back or home asks the View.
+    pub held: bool,
+    /// A back handler is among them, which alone takes Back on the home app's first page.
+    pub back: bool,
+}
+
 /// What the user did to leave a page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -326,12 +528,16 @@ impl LeaveReason {
     }
 }
 
-/// View push asking a guarded page whether the user may leave (ES5: it may
-/// run before the page polyfills load).
-pub(crate) fn leave_request_script(reason: LeaveReason) -> String {
+/// View push asking a guarded page whether the user may leave.
+pub(crate) fn leave_request_script(reason: LeaveReason, back_only: bool) -> String {
+    let wire = if back_only && matches!(reason, LeaveReason::Back) {
+        "back:root"
+    } else {
+        reason.as_str()
+    };
     format!(
         "var f = window.__lingxiaDispatchLeaveRequest; if (typeof f === 'function') f('{}');",
-        reason.as_str()
+        wire
     )
 }
 
@@ -378,60 +584,9 @@ impl std::fmt::Display for PageInstanceId {
     }
 }
 
-/// Options for Rust-side calls into `window.LingXiaBridge`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ViewCallOptions {
-    timeout: Duration,
-}
-
-impl Default for ViewCallOptions {
-    fn default() -> Self {
-        Self {
-            timeout: DEFAULT_VIEW_CALL_TIMEOUT,
-        }
-    }
-}
-
-impl ViewCallOptions {
-    /// Create default call options.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Override the response timeout for this call.
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
-    }
-
-    /// Return the configured timeout.
-    pub fn timeout(self) -> Duration {
-        self.timeout
-    }
-}
-
-fn serialize_view_call_params<P>(params: &P) -> Result<Option<Value>, LxAppError>
-where
-    P: Serialize + ?Sized,
-{
-    let value = serde_json::to_value(params)?;
-    if value.is_null() {
-        return Ok(None);
-    }
-    Ok(Some(value))
-}
-
-fn decode_view_call_result<R>(method: &str, value: Value) -> Result<R, LxAppError>
-where
-    R: DeserializeOwned,
-{
-    serde_json::from_value(value).map_err(|err| {
-        LxAppError::Bridge(format!(
-            "Failed to decode view response for '{}': {}",
-            method, err
-        ))
-    })
-}
+/// What a GPU page's paste or drop hands over: the clipboard's bytes, a file on disk, or an
+/// open descriptor (an Android content URI's).
+pub type GpuFileSource<'a> = lingxia_service::storage::TempFileSource<'a>;
 
 impl PageInstance {
     /// Reconstruct a PageInstance from a shared inner (used by scheme handler closures).
@@ -470,23 +625,46 @@ impl PageInstance {
                 (PageConfig::default(), Some(error.to_string()))
             }
         };
+        // Resolve renderer & logic requirement from the owning plugin manifest for plugin pages,
+        // or from the host lxapp manifest for host pages.
+        let (renderer, requires_bridge_ready) =
+            if let Some((plugin_id, _)) = plugin::parse_plugin_page_path(path) {
+                match lxapp.locked_plugin(&plugin_id) {
+                    Some(locked) => (
+                        locked.manifest.renderer,
+                        lxapp.logic_enabled() && locked.manifest.logic_entry().is_some(),
+                    ),
+                    None => (PageRenderer::Webview, lxapp.logic_enabled()),
+                }
+            } else {
+                let config = lxapp.config();
+                (config.renderer, config.logic_entry().is_some())
+            };
         PageState {
+            renderer,
             event: None,
             render_status: PageRenderStatus::Unstarted,
             entry: EntryPhase::Idle,
             visibility: Visibility::Hidden,
             bridge_ready: false,
-            requires_bridge_ready: lxapp.logic_enabled(),
+            requires_bridge_ready,
             ready_dispatched: false,
             reset: PageReset::None,
             parked: false,
             renderer_recovery_pending: false,
             navbar_state: page_config.create_navbar_state(),
             config_load_error,
-            enable_pull_down_refresh: page_config.is_pull_down_refresh_enabled(),
-            leave_guard: false,
+            enable_pull_down_refresh: page_config.pull_to_refresh,
+            leave_guard: LeaveGuard::default(),
+            leave_reason: None,
+            presentation_orientation: None,
+            orientation_lock: None,
             orientation_override: page_config.get_orientation_override(),
+            max_text_scale: page_config.max_text_scale,
+            appearance: page_config.appearance,
             query: serde_json::json!({}),
+            handoff: None,
+            entering: false,
         }
     }
 
@@ -509,9 +687,15 @@ impl PageInstance {
         // Every WebView-owning page gets a per-instance tag: two instances of
         // one route never share registry keys, and platform-side state bound
         // to the tag string dies with its instance.
+        // The child marker is reserved for WebViews a page owns. The manifest
+        // rejects it in page paths; an unresolved URL is not let through either.
         let webtag = WebTag::new(
             &appid,
-            &format!("{path}#{}", id.as_str()),
+            &format!(
+                "{}#{}",
+                path.replace(WebTag::CHILD_MARKER, "~"),
+                id.as_str()
+            ),
             Some(lxapp.session.id),
         );
         let bridge_nonce = Self::generate_bridge_nonce();
@@ -519,7 +703,9 @@ impl PageInstance {
         let (ready_tx, ready_rx) = watch::channel(None);
         let (page_svc_ready_tx, page_svc_ready_rx) = watch::channel(false);
         let (loaded_tx, _) = watch::channel(0u64);
+        let (unloaded_tx, _) = watch::channel(0u64);
         let inner = Arc::new(PageInstanceInner {
+            #[cfg(feature = "webview")]
             navigation_progress: Arc::new(std::sync::Mutex::new(Default::default())),
             reset_transition: Arc::new(std::sync::Mutex::new(())),
             id,
@@ -528,8 +714,9 @@ impl PageInstance {
             webtag: webtag.clone(),
             isolated,
             last_active_time: Arc::new(Mutex::new(Instant::now())),
+            last_shown: Arc::new(Mutex::new(None)),
             state: Arc::new(Mutex::new(page_state)),
-            webview: Arc::new(Mutex::new(None)),
+            view: Arc::new(Mutex::new(None)),
             bridge_nonce: Arc::new(Mutex::new(Some(bridge_nonce))),
             bridge: PageBridge::new(lxapp_arc.clone(), lxapp_arc.executor.clone()),
             webview_ready_tx: ready_tx,
@@ -539,9 +726,14 @@ impl PageInstance {
             document_start_scripts: lxapp.document_start_scripts_snapshot(),
             page_scripts: lxapp.page_scripts_snapshot(),
             loaded_tx,
+            unloaded_tx,
             discarded: AtomicBool::new(false),
+            #[cfg(feature = "webview")]
+            embedded_documents: Mutex::new(std::collections::HashMap::new()),
+            gpu_module_fresh: AtomicBool::new(false),
             webview_create_in_flight: AtomicBool::new(true),
             initial_setup_succeeded: AtomicBool::new(false),
+            reset_root: AtomicBool::new(false),
         });
 
         let page = Self { inner };
@@ -559,7 +751,7 @@ impl PageInstance {
         F: Fn(&PageInstance) -> Fut + Send + 'static,
         Fut: Future<Output = Result<(), String>> + Send + 'static,
     {
-        self.spawn_strict_webview(setup_callback);
+        self.spawn_view(setup_callback);
     }
 
     /// Create a headless page (nonce allocated, no WebView created).
@@ -575,7 +767,9 @@ impl PageInstance {
         let (ready_tx, ready_rx) = watch::channel(None);
         let (page_svc_ready_tx, page_svc_ready_rx) = watch::channel(false);
         let (loaded_tx, _) = watch::channel(0u64);
+        let (unloaded_tx, _) = watch::channel(0u64);
         let inner = Arc::new(PageInstanceInner {
+            #[cfg(feature = "webview")]
             navigation_progress: Arc::new(std::sync::Mutex::new(Default::default())),
             reset_transition: Arc::new(std::sync::Mutex::new(())),
             id,
@@ -584,8 +778,9 @@ impl PageInstance {
             webtag,
             isolated: false,
             last_active_time: Arc::new(Mutex::new(Instant::now())),
+            last_shown: Arc::new(Mutex::new(None)),
             state: Arc::new(Mutex::new(page_state)),
-            webview: Arc::new(Mutex::new(None)),
+            view: Arc::new(Mutex::new(None)),
             bridge_nonce: Arc::new(Mutex::new(Some(bridge_nonce))),
             bridge: PageBridge::new(lxapp_arc.clone(), lxapp_arc.executor.clone()),
             webview_ready_tx: ready_tx,
@@ -595,9 +790,14 @@ impl PageInstance {
             document_start_scripts: lxapp.document_start_scripts_snapshot(),
             page_scripts: lxapp.page_scripts_snapshot(),
             loaded_tx,
+            unloaded_tx,
             discarded: AtomicBool::new(false),
+            #[cfg(feature = "webview")]
+            embedded_documents: Mutex::new(std::collections::HashMap::new()),
+            gpu_module_fresh: AtomicBool::new(false),
             webview_create_in_flight: AtomicBool::new(false),
             initial_setup_succeeded: AtomicBool::new(false),
+            reset_root: AtomicBool::new(false),
         });
         Self { inner }
     }
@@ -624,13 +824,35 @@ impl PageInstance {
         self.inner.discarded.load(Ordering::SeqCst)
     }
 
+    pub(crate) fn is_reset_root(&self) -> bool {
+        self.inner.reset_root.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_reset_root(&self, value: bool) {
+        self.inner.reset_root.store(value, Ordering::SeqCst);
+    }
+
     pub(crate) fn has_live_webview(&self) -> bool {
-        self.webview().is_some() && !self.is_discarded()
+        self.has_webview() && !self.is_discarded()
+    }
+
+    /// Whether a WebView is attached; never without WebView support.
+    pub(crate) fn has_webview(&self) -> bool {
+        self.page_view()
+            .is_some_and(|view| !matches!(view, PageView::Gpu(_)))
+    }
+
+    pub(crate) fn has_live_view(&self) -> bool {
+        self.page_view().is_some() && !self.is_discarded()
+    }
+
+    pub(crate) fn view_create_in_flight(&self) -> bool {
+        self.inner.webview_create_in_flight.load(Ordering::SeqCst)
     }
 
     /// Destroy the native WebView without unloading the page. Logic, `data`,
     /// query, and the instance stay; the next show recreates the document.
-    pub(crate) fn discard_webview(&self) -> Result<(), LxAppError> {
+    pub(crate) fn discard_webview(&self) -> Result<(), lingxia_error::Error> {
         if self.inner.isolated {
             return Ok(());
         }
@@ -643,15 +865,19 @@ impl PageInstance {
         if lxapp.is_shown() || lxapp.get_page_stack().contains(&self.instance_id_string()) {
             return Ok(());
         }
-        let Some(webview) = self.webview() else {
+        let Some(view) = self.page_view() else {
             self.inner.discarded.store(true, Ordering::SeqCst);
             return Ok(());
         };
         self.cancel_bridge_work();
-        if let Ok(mut webview_guard) = self.inner.webview.lock() {
+        if let Ok(mut webview_guard) = self.inner.view.lock() {
             let _ = webview_guard.take();
         }
-        destroy_webview_if_matches(&self.webtag(), &webview);
+        #[cfg(feature = "webview")]
+        if let Some(webview) = view.webview() {
+            destroy_webview_if_matches(&self.webtag(), &webview);
+        }
+        view.dispose();
         if let Ok(mut state) = self.inner.state.lock() {
             Self::invalidate_document_state(&mut state);
         }
@@ -663,7 +889,7 @@ impl PageInstance {
     /// Recreate a discarded page WebView. No-op when the view is already live
     /// or a create is already in flight.
     pub(crate) fn ensure_live_webview(&self) {
-        if self.has_live_webview() {
+        if self.has_live_view() {
             return;
         }
         if !self.is_discarded() {
@@ -678,16 +904,20 @@ impl PageInstance {
         }
         self.inner.discarded.store(false, Ordering::SeqCst);
         let _ = self.inner.webview_ready_tx.send(None);
-        self.spawn_strict_webview(|page| {
+        self.spawn_view(|page| {
             let page = page.clone();
             async move {
-                let result = page.load_html().map_err(|err| err.to_string());
+                let result = page.reload_view().map_err(|err| err.to_string());
                 if let Err(ref err) = result {
                     // Same-tag creates refuse a registered view, so a kept
                     // one would fail every later reload.
-                    let attached = page.inner.webview.lock().ok().and_then(|mut v| v.take());
-                    if let Some(webview) = attached {
-                        destroy_webview_if_matches(&page.webtag(), &webview);
+                    let attached = page.inner.view.lock().ok().and_then(|mut v| v.take());
+                    if let Some(view) = attached {
+                        #[cfg(feature = "webview")]
+                        if let Some(webview) = view.webview() {
+                            destroy_webview_if_matches(&page.webtag(), &webview);
+                        }
+                        view.dispose();
                     }
                     page.inner.discarded.store(true, Ordering::SeqCst);
                     crate::warn!("failed to reload discarded page WebView: {err}")
@@ -699,6 +929,105 @@ impl PageInstance {
         });
     }
 
+    fn spawn_view<F, Fut>(&self, setup_callback: F)
+    where
+        F: Fn(&PageInstance) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        if self.renderer() == PageRenderer::Gpu {
+            #[cfg(test)]
+            if crate::GPU_VIEWS_HELD.get() {
+                return;
+            }
+            let page = self.clone();
+            let factory = view::gpu_factory();
+            std::mem::drop(crate::executor::spawn(async move {
+                let result = match factory {
+                    Some(factory) => page.setup_gpu_view(factory.as_ref(), setup_callback).await,
+                    None => Err("GPU renderer is unavailable in this host".into()),
+                };
+                page.finish_webview_setup(result);
+            }));
+        } else {
+            #[cfg(feature = "webview")]
+            self.spawn_strict_webview(setup_callback);
+            #[cfg(not(feature = "webview"))]
+            {
+                drop(setup_callback);
+                let error = crate::webview_unsupported(&format!("page {}", self.path()));
+                crate::error!("{error}")
+                    .with_appid(self.appid())
+                    .with_path(self.path());
+                self.finish_webview_setup(Err(error.to_string()));
+            }
+        }
+    }
+
+    fn is_registered_for_view_setup(&self) -> bool {
+        let app = self.owning_lxapp();
+        !app.session.is_cancelled()
+            && !app.session.is_retired()
+            && !self.document_is_departing()
+            && app.get_page_by_instance_id(&self.instance_id()).is_some()
+    }
+
+    pub(crate) async fn setup_gpu_view<F, Fut>(
+        &self,
+        factory: &dyn GpuPageViewFactory,
+        setup: F,
+    ) -> Result<(), String>
+    where
+        F: Fn(&PageInstance) -> Fut,
+        Fut: Future<Output = Result<(), String>>,
+    {
+        if !self.is_registered_for_view_setup() {
+            return Err("GPU page departed before creation".into());
+        }
+        let endpoint = tokio::time::timeout(Duration::from_secs(30), factory.create(self.clone()))
+            .await
+            .map_err(|_| "GPU View creation timed out")?
+            .map_err(|error| error.to_string())?;
+        if !self.is_registered_for_view_setup() {
+            endpoint.dispose();
+            return Err("GPU page departed during creation".into());
+        }
+        if let Err(error) = self.attach_gpu_view(endpoint.clone()) {
+            endpoint.dispose();
+            return Err(error.to_string());
+        }
+        let mut lease = GpuSetupLease {
+            page: self.clone(),
+            endpoint,
+            committed: false,
+        };
+        let result = setup(self).await.and_then(|()| {
+            if self.is_registered_for_view_setup() {
+                Ok(())
+            } else {
+                Err("GPU page departed during setup".into())
+            }
+        });
+        lease.committed = result.is_ok();
+        result
+    }
+
+    fn detach_gpu_view_if_matches(&self, endpoint: &Arc<dyn GpuPageView>) {
+        let detached = {
+            let mut view = self.inner.view.lock().unwrap();
+            if matches!(view.as_ref(), Some(PageView::Gpu(current)) if Arc::ptr_eq(current, endpoint))
+            {
+                view.take()
+            } else {
+                None
+            }
+        };
+        if let Some(view) = detached {
+            self.inner.bridge.cancel_gpu_endpoint(self, endpoint);
+            view.dispose();
+        }
+    }
+
+    #[cfg(feature = "webview")]
     fn spawn_strict_webview<F, Fut>(&self, setup_callback: F)
     where
         F: Fn(&PageInstance) -> Fut + Send + 'static,
@@ -711,16 +1040,16 @@ impl PageInstance {
         }
         let page_weak_for_lx = Arc::downgrade(&self.inner);
         let lxapp = self.owning_lxapp();
-        let runtime_for_nav = lxapp.runtime.clone();
+        let runtime_for_nav = lxapp.platform.clone();
         let appid_for_nav = self.appid();
         let session_id_for_nav = lxapp.session_id();
-        let runtime_for_new_window = lxapp.runtime.clone();
+        let runtime_for_new_window = lxapp.platform.clone();
         let appid_for_new_window = self.appid();
         let session_id_for_new_window = lxapp.session_id();
         let isolated = self.inner.isolated;
         let webtag = self.webtag();
 
-        let session = WebViewBuilder::strict(webtag)
+        let session = WebViewBuilder::app_page(webtag)
             .surface_owned(isolated)
             .delegate(Arc::new(self.clone()))
             .on_scheme("lx", move |req| {
@@ -744,26 +1073,30 @@ impl PageInstance {
                     "lx" | "data" | "blob" => NavigationPolicy::Allow,
                     _ => {
                         if scheme != "about" {
-                            let _ = runtime_for_nav.open_url(OpenUrlRequest {
-                                owner_appid: appid_for_nav.clone(),
-                                owner_session_id: session_id_for_nav,
-                                url: url.to_string(),
-                                target: OpenUrlTarget::External,
-                                want_tab_id: false,
-                            });
+                            open_url_detached(
+                                runtime_for_nav.clone(),
+                                OpenUrlRequest {
+                                    owner_appid: appid_for_nav.clone(),
+                                    owner_session_id: session_id_for_nav,
+                                    url: url.to_string(),
+                                    target: OpenUrlTarget::External,
+                                },
+                            );
                         }
                         NavigationPolicy::Cancel
                     }
                 }
             })
             .on_new_window(move |url| {
-                let _ = runtime_for_new_window.open_url(OpenUrlRequest {
-                    owner_appid: appid_for_new_window.clone(),
-                    owner_session_id: session_id_for_new_window,
-                    url: url.to_string(),
-                    target: OpenUrlTarget::SelfTarget,
-                    want_tab_id: false,
-                });
+                open_url_detached(
+                    runtime_for_new_window.clone(),
+                    OpenUrlRequest {
+                        owner_appid: appid_for_new_window.clone(),
+                        owner_session_id: session_id_for_new_window,
+                        url: url.to_string(),
+                        target: OpenUrlTarget::SelfTarget,
+                    },
+                );
                 NewWindowPolicy::Cancel
             })
             .create();
@@ -831,64 +1164,6 @@ impl PageInstance {
         self.inner.bridge.clone()
     }
 
-    /// Host-TCB entrypoint for an admitted browser control document. The
-    /// opaque pending lease owns the exact native/context check; callers never
-    /// receive V3 credentials or construct a bridge protocol directly.
-    #[doc(hidden)]
-    pub fn bind_required_v3_document(
-        &self,
-        native_authority: &crate::NativeControlPlaneAuthority,
-        context: &lingxia_webview::WebMessageContext,
-        pending: &dyn crate::RequiredV3DocumentGate,
-    ) -> Result<(), LxAppError> {
-        self.inner
-            .bridge
-            .bind_required_v3_document(native_authority, self, context, pending)
-    }
-
-    /// Host-TCB installer for use inside BrowserDocumentSessions' held
-    /// BootstrapPending closure. Unlike [`Self::bind_required_v3_document`],
-    /// it does not re-enter the browser registry through a lease.
-    #[doc(hidden)]
-    pub fn bind_required_v3_authority(
-        &self,
-        native_authority: &crate::NativeControlPlaneAuthority,
-        context: &lingxia_webview::WebMessageContext,
-        authority: crate::ControlDocumentAuthority,
-        outbound_gate: std::sync::Arc<dyn lingxia_webview::DocumentOutboundGate>,
-    ) -> Result<crate::DeferredRequiredV3Cancellation, LxAppError> {
-        self.inner.bridge.bind_required_v3_authority(
-            native_authority,
-            self,
-            context,
-            authority,
-            outbound_gate,
-        )
-    }
-
-    #[doc(hidden)]
-    pub fn promote_active_browser_document(
-        &self,
-        native_authority: &crate::NativeControlPlaneAuthority,
-        authority: crate::ControlDocumentAuthority,
-    ) -> bool {
-        self.inner
-            .bridge
-            .promote_active_browser_document(native_authority, authority)
-    }
-
-    /// Remove only the active required-V3 bridge work for this authority.
-    #[doc(hidden)]
-    pub fn revoke_required_v3_document(
-        &self,
-        native_authority: &crate::NativeControlPlaneAuthority,
-        authority: crate::ControlDocumentAuthority,
-    ) -> bool {
-        self.inner
-            .bridge
-            .revoke_required_v3_document(native_authority, self, authority)
-    }
-
     pub(crate) fn owning_lxapp(&self) -> Arc<LxApp> {
         self.inner.bridge.lxapp()
     }
@@ -943,7 +1218,7 @@ impl PageInstance {
     ///
     /// Handshake `ready` is kept across a warm-webview restart, so it cannot
     /// answer this. Same-route relaunch parks and rebuilds the document
-    /// while the old service is still flushing a 16ms debounce — that is the
+    /// while the old service is still flushing a 16ms batch — that is the
     /// setData / teardown race. Drop the patch: `this.data` already has it
     /// and the next snapshot reserializes live state.
     pub(crate) fn accepts_view_state_patches(&self) -> bool {
@@ -960,13 +1235,39 @@ impl PageInstance {
             .is_ok_and(|state| state.document_is_departing())
     }
 
-    pub(crate) fn park_view(&self) {
+    /// The page was covered or left inside the app; see [`view::GpuPageView::page_left`].
+    pub(crate) fn leave_view(&self) {
+        if let Some(PageView::Gpu(view)) = self.page_view()
+            && let Err(error) = view.page_left()
+        {
+            warn!("Failed to tell the GPU View its page was left: {}", error)
+                .with_appid(self.appid())
+                .with_path(self.path());
+        }
+    }
+
+    /// Marks the document departing; `blank_document` also swaps a WebView's
+    /// document for an inert one. A GPU View is always parked.
+    pub(crate) fn park_view(&self, blank_document: bool) {
         if let Ok(mut state) = self.inner.state.lock() {
             state.parked = true;
+        }
+        if let Some(PageView::Gpu(view)) = self.page_view() {
+            self.inner.gpu_module_fresh.store(false, Ordering::SeqCst);
+            if let Err(error) = view.park() {
+                warn!("Failed to park GPU View: {}", error)
+                    .with_appid(self.appid())
+                    .with_path(self.path());
+            }
+            return;
+        }
+        if !blank_document {
+            return;
         }
         // Transparent so the host-owned page background shows through.
         const PARKED_DOCUMENT: &str = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
              <style>html,body{background:transparent}</style></head><body></body></html>";
+        #[cfg(feature = "webview")]
         if let Some(controller) = self.webview_controller()
             && let Err(err) =
                 controller.load_data(LoadDataRequest::new(PARKED_DOCUMENT, &self.base_url()))
@@ -1026,7 +1327,7 @@ impl PageInstance {
 
     /// WKWebView survives renderer loss; only its document must be rebuilt.
     #[cfg(target_vendor = "apple")]
-    pub(crate) fn recover_renderer(&self) -> Result<(), LxAppError> {
+    pub(crate) fn recover_renderer(&self) -> Result<(), lingxia_error::Error> {
         let _transition = self.reset_transition_guard();
         {
             let mut state = self.inner.state.lock().unwrap();
@@ -1038,14 +1339,32 @@ impl PageInstance {
                 return Ok(());
             }
         }
-        if self.webview().is_none() {
+        if !self.has_webview() {
             return Ok(());
         }
-        if let Err(error) = self.load_html() {
+        if let Err(error) = self.reload_view() {
             self.inner.state.lock().unwrap().renderer_recovery_pending = true;
             return Err(error);
         }
         Ok(())
+    }
+
+    /// Dev sessions: load this WebView page's HTML again, from the bundle the session just
+    /// synced, after a save to its View. Logic, its `data` and the instance stay, and the host
+    /// pushes that state to the new document at bridge-ready; only `onReady` replays. A page
+    /// that is leaving, or whose WebView was discarded, builds the new document on its next
+    /// entry. Returns whether a document was loaded.
+    pub fn reload_web_document_for_dev(&self) -> Result<bool, lingxia_error::Error> {
+        let _transition = self.reset_transition_guard();
+        if !self.has_live_webview() || self.document_is_departing() {
+            return Ok(false);
+        }
+        self.cancel_bridge_work();
+        if let Ok(mut state) = self.inner.state.lock() {
+            Self::invalidate_document_state(&mut state);
+        }
+        self.reload_view()?;
+        Ok(true)
     }
 
     fn invalidate_document_state(state: &mut PageState) {
@@ -1054,7 +1373,8 @@ impl PageInstance {
         state.bridge_ready = false;
         state.ready_dispatched = false;
         state.render_status = PageRenderStatus::Unstarted;
-        state.leave_guard = false;
+        state.leave_guard = LeaveGuard::default();
+        state.presentation_orientation = None;
     }
 
     fn invalidate_renderer_state(state: &mut PageState) {
@@ -1062,8 +1382,8 @@ impl PageInstance {
         state.renderer_recovery_pending = true;
     }
 
-    /// Apply a re-read page JSON to a retained instance. Dev reload uses this
-    /// so `navigationStyle` and the rest of the native chrome follow the file.
+    /// Apply a re-read page config to a retained instance. Dev reload and hot swap use this
+    /// so the navigation bar and the rest of the native chrome follow the View's `config`.
     pub(crate) fn apply_reloaded_page_json(&self, lxapp: &LxApp) {
         let (page_config, config_load_error) = match PageConfig::from_json(lxapp, &self.path()) {
             Ok(config) => (config, None),
@@ -1075,29 +1395,39 @@ impl PageInstance {
             }
         };
         if let Ok(mut state) = self.inner.state.lock() {
-            state.navbar_state = page_config.create_navbar_state();
+            // Declared parts follow the file; what Logic set stays until Logic sets it again.
+            let mut navbar = page_config.create_navbar_state();
+            navbar.restore_patchable_from(&state.navbar_state);
+            state.navbar_state = navbar;
             state.config_load_error = config_load_error;
-            state.enable_pull_down_refresh = page_config.is_pull_down_refresh_enabled();
+            state.enable_pull_down_refresh = page_config.pull_to_refresh;
             state.orientation_override = page_config.get_orientation_override();
+            state.max_text_scale = page_config.max_text_scale;
+            state.appearance = page_config.appearance;
         }
+        self.push_text_scale_limit();
+        self.push_appearance_pin();
     }
 
     /// Attach WebView to this page (called when WebView is ready)
+    #[cfg(feature = "webview")]
     pub fn attach_webview(&self, webview: Arc<WebView>) {
         let mut should_reset_lifecycle = false;
-        if let Ok(mut webview_guard) = self.inner.webview.lock() {
+        if let Ok(mut webview_guard) = self.inner.view.lock() {
             let current_webview_is_same = webview_guard
                 .as_ref()
-                .map(|current| Arc::ptr_eq(current, &webview));
+                .and_then(PageView::webview)
+                .map(|current| Arc::ptr_eq(&current, &webview));
             should_reset_lifecycle =
                 Self::should_reset_lifecycle_on_attach(current_webview_is_same);
-            *webview_guard = Some(webview);
+            *webview_guard = Some(PageView::Web(webview));
         }
         if should_reset_lifecycle && let Ok(mut state) = self.inner.state.lock() {
             Self::reset_webview_lifecycle_state(&mut state);
         }
     }
 
+    #[cfg(feature = "webview")]
     /// Admit a platform-attested WebView message into this page's bridge.
     ///
     /// The message context remains attached through protocol decode and host
@@ -1105,38 +1435,100 @@ impl PageInstance {
     pub fn handle_incoming_web_message(
         &self,
         message: IncomingWebMessage,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.inner.bridge.handle_incoming(self, message)
     }
 
-    /// Registry-held phase of browser control ingress. It prepares an opaque
-    /// frame without invoking host code or synchronously posting to WebView.
-    #[doc(hidden)]
-    pub fn prepare_required_v3_incoming(
+    /// A typed message from the current GPU View, straight from its worker thread.
+    pub fn gpu_view_event(
         &self,
-        native_authority: &crate::NativeControlPlaneAuthority,
-        message: IncomingWebMessage,
-        authority: crate::ControlDocumentAuthority,
-        execution_gate: crate::RequiredV3ExecutionGate,
-    ) -> Result<crate::PreparedRequiredV3Incoming, LxAppError> {
-        self.inner.bridge.prepare_required_v3_incoming(
-            native_authority,
-            self,
-            message,
-            authority,
-            execution_gate,
-        )
-    }
-
-    /// Post-registry-lock phase of browser control ingress.
-    #[doc(hidden)]
-    pub fn execute_prepared_required_v3_incoming(
-        &self,
-        prepared: crate::PreparedRequiredV3Incoming,
-    ) -> Result<(), LxAppError> {
+        endpoint: &Arc<dyn GpuPageView>,
+        generation: GpuViewGeneration,
+        event: GpuViewEvent,
+    ) -> Result<(), lingxia_error::Error> {
+        if !self.is_current_gpu_endpoint(endpoint) {
+            return Err(lingxia_error::Error::internal(
+                "GPU endpoint is no longer attached",
+            ));
+        }
         self.inner
             .bridge
-            .execute_prepared_required_v3_incoming(self, prepared)
+            .handle_gpu_event(self, endpoint, generation, event)
+    }
+
+    /// A GPU View of a page without Logic, which never connects: its host answers what it would
+    /// ask Logic, so a `<link to>` navigates, `<page title>` and leave guards work, and nothing
+    /// it asks waits forever.
+    pub fn gpu_view_event_without_logic(
+        &self,
+        endpoint: &Arc<dyn GpuPageView>,
+        event: GpuViewEvent,
+    ) -> Result<(), lingxia_error::Error> {
+        self.inner
+            .bridge
+            .handle_gpu_event_without_logic(self, endpoint, event)
+    }
+
+    /// What the current GPU View made of its typed state writes.
+    pub fn gpu_state_signal(
+        &self,
+        endpoint: &Arc<dyn GpuPageView>,
+        generation: GpuViewGeneration,
+        signal: GpuStateSignal,
+    ) -> Result<(), lingxia_error::Error> {
+        if !self.is_current_gpu_endpoint(endpoint) {
+            return Err(lingxia_error::Error::internal(
+                "GPU endpoint is no longer attached",
+            ));
+        }
+        self.inner
+            .bridge
+            .handle_gpu_state_signal(self, endpoint, generation, signal)
+    }
+
+    pub(crate) fn is_current_gpu_endpoint(&self, endpoint: &Arc<dyn GpuPageView>) -> bool {
+        self.is_registered_for_view_setup()
+            && matches!(self.page_view(), Some(PageView::Gpu(current)) if Arc::ptr_eq(&current, endpoint))
+    }
+
+    /// Host-requested recovery of the currently attached GPU View and its bridge.
+    pub fn reload_gpu_view(
+        &self,
+        endpoint: &Arc<dyn GpuPageView>,
+    ) -> Result<(), lingxia_error::Error> {
+        if !self.is_current_gpu_endpoint(endpoint) {
+            return Err(lingxia_error::Error::internal(
+                "GPU endpoint is no longer attached",
+            ));
+        }
+        self.notify_render_started_inner();
+        endpoint.reload()?;
+        self.connect_gpu_bridge(endpoint, true)
+    }
+
+    /// `reloaded`: the View's runtime was just replaced.
+    fn connect_gpu_bridge(
+        &self,
+        endpoint: &Arc<dyn GpuPageView>,
+        reloaded: bool,
+    ) -> Result<(), lingxia_error::Error> {
+        if !self.logic_enabled() {
+            // Nothing connects; the host keeps a connection of its own for the attached View's
+            // work, ticketed afresh for a new runtime so the old one's answers die with it. A
+            // View that is not attached is refused when it first asks, so there is nothing to bind.
+            if self.is_current_gpu_endpoint(endpoint) {
+                self.inner
+                    .bridge
+                    .bind_gpu_without_logic(self, endpoint, reloaded)?;
+            }
+            return Ok(());
+        }
+        let generation = self.inner.bridge.bind_gpu(self, endpoint)?;
+        if let Err(error) = endpoint.connect(generation) {
+            self.inner.bridge.cancel_gpu_generation(self, generation);
+            return Err(error);
+        }
+        Ok(())
     }
 
     /// Get complete page state
@@ -1199,6 +1591,14 @@ impl PageInstance {
         })
     }
 
+    /// `onLoad` reached the current entry.
+    pub fn entry_loaded(&self) -> bool {
+        self.inner
+            .state
+            .lock()
+            .is_ok_and(|state| state.entry == EntryPhase::Loaded)
+    }
+
     pub(crate) fn switch_tab_owes_on_load(&self) -> bool {
         self.inner
             .state
@@ -1212,7 +1612,9 @@ impl PageInstance {
     }
 
     fn reset_webview_lifecycle_state(state: &mut PageState) {
-        let is_currently_visible = state.event == Some(PageLifecycleEvent::OnShow);
+        // A page the container shows before its first `onShow` was delivered is visible too.
+        let is_currently_visible = state.event == Some(PageLifecycleEvent::OnShow)
+            || state.visibility == Visibility::ShowOwed;
         state.event = None;
         state.parked = false;
         state.render_status = PageRenderStatus::Unstarted;
@@ -1224,7 +1626,8 @@ impl PageInstance {
         state.entry = EntryPhase::Idle;
         state.bridge_ready = false;
         state.ready_dispatched = false;
-        state.leave_guard = false;
+        state.leave_guard = LeaveGuard::default();
+        state.presentation_orientation = None;
     }
 
     fn collect_ready_lifecycle_events(
@@ -1235,16 +1638,25 @@ impl PageInstance {
             && (!state.requires_bridge_ready || state.bridge_ready)
             && !matches!(state.render_status, PageRenderStatus::Unstarted)
         {
-            let query = serde_json::to_string(&state.query).ok();
+            // A tab created by a switch with params loads with them too.
+            let query = serde_json::to_string(state.handoff.as_ref().unwrap_or(&state.query)).ok();
             events_to_fire.push((PageLifecycleEvent::OnLoad, query));
             state.entry = EntryPhase::Loaded;
         }
 
         // Weixin ordering for the first visible load is Load -> Show -> Ready.
         if state.entry == EntryPhase::Loaded && state.visibility == Visibility::ShowOwed {
-            events_to_fire.push((PageLifecycleEvent::OnShow, None));
+            events_to_fire.push((PageLifecycleEvent::OnShow, Self::show_options(state)));
             state.visibility = Visibility::Shown;
             state.event = Some(PageLifecycleEvent::OnShow);
+        }
+
+        // A switch with params to the tab already on screen shows it again, with them.
+        if state.entry == EntryPhase::Loaded
+            && state.visibility == Visibility::Shown
+            && state.handoff.is_some()
+        {
+            events_to_fire.push((PageLifecycleEvent::OnShow, Self::show_options(state)));
         }
 
         // `onReady` is the first-paint hook of a visible entry. A document
@@ -1260,6 +1672,37 @@ impl PageInstance {
         }
     }
 
+    /// `onShow`'s argument; taking the handoff is what keeps it to one show.
+    fn show_options(state: &mut PageState) -> Option<String> {
+        state
+            .handoff
+            .take()
+            .map(|params| serde_json::json!({ "params": params }).to_string())
+    }
+
+    /// A tab switch: its params are this page's handoff, never its entry query, so no later
+    /// `onLoad` or `onShow` sees them again. A switch without params clears one still owed.
+    /// A push or replace with params: the entry's first `onShow` gets them too, once; the query
+    /// stays for `onLoad` and `page.params`.
+    fn arm_entry_handoff(state: &mut PageState) {
+        state.handoff = state
+            .query
+            .as_object()
+            .is_some_and(|params| !params.is_empty())
+            .then(|| state.query.clone());
+    }
+
+    /// A tab switch: params it carried are the instance's params from now on and reach the show
+    /// it causes; a switch without params leaves them and withdraws any not yet shown.
+    fn arm_handoff(state: &mut PageState, carried: bool) {
+        state.handoff = (carried
+            && state
+                .query
+                .as_object()
+                .is_some_and(|params| !params.is_empty()))
+        .then(|| state.query.clone());
+    }
+
     fn collect_hidden_or_unloaded_lifecycle_event(
         state: &mut PageState,
         event: PageLifecycleEvent,
@@ -1271,6 +1714,9 @@ impl PageInstance {
         ));
 
         state.visibility = Visibility::Hidden;
+        if event == PageLifecycleEvent::OnUnload {
+            state.handoff = None;
+        }
         if event == PageLifecycleEvent::OnUnload && state.entry == EntryPhase::LoadOwed {
             // Cancel an entry that never got its `onLoad`. One already
             // delivered stays delivered: the PageInstance can be reused after
@@ -1301,7 +1747,7 @@ impl PageInstance {
             .iter()
             .any(|(event, _)| *event == PageLifecycleEvent::OnReady)
         {
-            notify_home_first_ready_once(&appid);
+            notify_home_first_ready_once(&appid, &self.instance_id_string());
         }
 
         for (event, query) in events_to_fire {
@@ -1322,6 +1768,11 @@ impl PageInstance {
                 }
                 _ => {}
             }
+            if event == PageLifecycleEvent::OnUnload {
+                self.inner
+                    .unloaded_tx
+                    .send_modify(|v| *v = v.wrapping_add(1));
+            }
 
             if let Err(e) = lxapp.executor.call_page_service_event(
                 lxapp.clone(),
@@ -1335,6 +1786,13 @@ impl PageInstance {
                     .with_path(path.clone());
             }
         }
+    }
+
+    #[cfg(all(test, feature = "js-appservice"))]
+    pub(crate) fn complete_test_document_load(&self) {
+        self.notify_render_started_inner();
+        self.notify_render_finished_after_scripts();
+        self.notify_bridge_ready();
     }
 
     pub(crate) fn notify_bridge_ready(&self) {
@@ -1361,10 +1819,119 @@ impl PageInstance {
         self.fire_lifecycle_events(events_to_fire);
     }
 
-    /// Hand this page's View its adaptive context, for `useLxHost()`.
+    /// Hand this page's View its adaptive context, for `useEnv()`.
     pub(crate) fn push_surface_context(&self) {
-        if let Some(script) = crate::lxapp::view_surface_context_script(&self.appid()) {
-            self.push_view_script(&script);
+        if let Some((context, revision)) =
+            crate::lxapp::view_surface_context_snapshot(&self.appid())
+        {
+            self.push_surface_context_value(&context, revision);
+        }
+    }
+
+    pub(crate) fn push_surface_context_value(&self, context: &str, revision: u64) {
+        match serde_json::from_str(context) {
+            Ok(context) => self
+                .push_view_environment(PageViewEnvironment::SurfaceContext { context, revision }),
+            Err(error) => {
+                warn!("Invalid View surface context: {}", error).with_appid(self.appid());
+            }
+        }
+    }
+
+    /// A host test run holds this page's first state back, to show the slow-load recovery panel.
+    pub(crate) fn holds_first_state(&self) -> bool {
+        #[cfg(feature = "automation")]
+        {
+            crate::automation::page_events::holding_first_states()
+                && self
+                    .owning_lxapp()
+                    .page_or_plugin_name_by_path(&self.path())
+                    .is_some_and(|name| crate::automation::page_events::holds_first_state(&name))
+        }
+        #[cfg(not(feature = "automation"))]
+        false
+    }
+
+    /// Hand the View the largest text scale this page allows: the owner's, or the page's when lower.
+    pub(crate) fn push_text_scale_limit(&self) {
+        let owner_max = if let Some(plugin_id) = self.plugin_id() {
+            self.owning_lxapp()
+                .locked_plugin(&plugin_id)
+                .map(|locked| locked.manifest.max_text_scale())
+                .unwrap_or_else(|| self.owning_lxapp().config().max_text_scale())
+        } else {
+            self.owning_lxapp().config().max_text_scale()
+        };
+        let page = self
+            .inner
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.max_text_scale);
+        let max = page.map_or(owner_max, |page| page.min(owner_max));
+        self.push_view_environment(PageViewEnvironment::TextScaleLimit { max });
+    }
+
+    /// The page's `appearance` pin, if page.json sets one.
+    pub fn appearance_pin(&self) -> Option<crate::lxapp::page_chrome::ResolvedAppearance> {
+        self.inner
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.appearance)
+    }
+
+    /// Hand the View the page's pin, which overrides the measured appearance.
+    pub(crate) fn push_appearance_pin(&self) {
+        self.push_view_environment(PageViewEnvironment::Appearance {
+            pin: self.appearance_pin(),
+        });
+    }
+
+    /// Hand the View the product's contrast preference.
+    pub(crate) fn push_contrast(&self) {
+        let update = crate::lxapp::host_contrast_update();
+        self.push_view_environment(PageViewEnvironment::Contrast {
+            more: update.preference == crate::lxapp::ContrastPreference::More,
+            revision: update.revision,
+        });
+        #[cfg(feature = "webview")]
+        if let Some(webview) = self.webview() {
+            let app = self.owning_lxapp();
+            let dark = app.appearance_of(self).is_dark();
+            let _ = webview.exec_js(&app.role_style_script(&self.path(), dark));
+        }
+    }
+
+    /// Dev sessions: hand the View a saved theme pack and repaint a WebView page's roles.
+    pub(crate) fn push_theme(&self, pack: &str, revision: u64) {
+        self.push_view_environment(PageViewEnvironment::Theme {
+            pack: pack.to_owned(),
+            revision,
+        });
+        #[cfg(feature = "webview")]
+        if let Some(webview) = self.webview() {
+            let app = self.owning_lxapp();
+            let dark = app.appearance_of(self).is_dark();
+            let _ = webview.exec_js(&app.role_style_script(&self.path(), dark));
+        }
+    }
+
+    /// Dev sessions: the lxapp's latest type-check report, for a View that started after it.
+    pub(crate) fn push_dev_problems(&self) {
+        let report = dev_problems().get(&self.appid()).cloned();
+        if report.is_some() {
+            self.push_view_environment(PageViewEnvironment::DevProblems { report });
+        }
+    }
+
+    pub(crate) fn push_view_environment(&self, update: PageViewEnvironment) {
+        if let Some(view) = self.page_view()
+            && let Err(error) = view.update_environment(update)
+        {
+            warn!("View environment update failed: {}", error)
+                .with_appid(self.appid())
+                .with_path(self.path());
         }
     }
 
@@ -1372,11 +1939,35 @@ impl PageInstance {
     /// built with the language of that moment, and a change published while
     /// the document loaded found no bridge to deliver to.
     pub(crate) fn push_display_language(&self) {
-        self.push_view_script(&crate::lxapp::view_display_language_snapshot_script());
+        let (language, revision) = crate::lxapp::view_display_language_snapshot();
+        let content = self
+            .owning_lxapp()
+            .page_content_language(&self.path(), &language);
+        self.push_view_environment(PageViewEnvironment::DisplayLanguage {
+            language,
+            content,
+            revision,
+        });
+    }
+
+    pub(crate) fn push_device_region(&self) {
+        let (region, revision) = crate::device_region_snapshot();
+        if revision == 0 {
+            return;
+        }
+        self.push_view_environment(PageViewEnvironment::DeviceRegion {
+            time_zone: region.time_zone,
+            hour_cycle: region.hour_cycle,
+            first_weekday: region.first_weekday,
+            revision,
+        });
     }
 
     /// Run a host-to-View script in this page's document, if it has one.
     pub(crate) fn push_view_script(&self, script: &str) {
+        #[cfg(not(feature = "webview"))]
+        let _ = script;
+        #[cfg(feature = "webview")]
         if let Some(webview) = self.webview() {
             let _ = webview.exec_js(script);
         }
@@ -1400,6 +1991,31 @@ impl PageInstance {
             Self::collect_ready_lifecycle_events(&mut state, &mut events_to_fire);
         }
         self.fire_lifecycle_events(events_to_fire);
+    }
+
+    /// Native presentation receipt; only the endpoint currently attached may complete a load.
+    /// The page's first frame: false when `endpoint` is not the view this page holds, so the
+    /// platform reports again from the current view's next frame.
+    pub fn gpu_frame_presented(&self, endpoint: &Arc<dyn GpuPageView>) -> bool {
+        let mut events = Vec::new();
+        {
+            let view = self.inner.view.lock().unwrap();
+            if !matches!(view.as_ref(), Some(PageView::Gpu(current)) if Arc::ptr_eq(current, endpoint))
+            {
+                debug!("GPU frame presented by a view this page no longer holds; waiting for the current view's")
+                    .with_appid(self.appid())
+                    .with_path(self.path());
+                return false;
+            }
+            let mut state = self.inner.state.lock().unwrap();
+            state.render_status = PageRenderStatus::Finished;
+            Self::collect_ready_lifecycle_events(&mut state, &mut events);
+        }
+        self.fire_lifecycle_events(events);
+        self.inner
+            .loaded_tx
+            .send_modify(|value| *value = value.wrapping_add(1));
+        true
     }
 
     pub(crate) fn dispatch_lifecycle_event(&self, event: PageLifecycleEvent) {
@@ -1445,36 +2061,42 @@ impl PageInstance {
         // in case the JS code calls back into Rust and needs to access page state.
         {
             let mut state = self.inner.state.lock().unwrap();
-
-            // OnPullDownRefresh is a simple event that fires immediately without state tracking
-            if event == PageLifecycleEvent::OnPullDownRefresh {
-                events_to_fire.push((event, None));
-            }
-            // OnHide and OnUnload are handled exclusively and do not trigger the main event cascade.
-            else if event == PageLifecycleEvent::OnHide || event == PageLifecycleEvent::OnUnload {
-                Self::collect_hidden_or_unloaded_lifecycle_event(
-                    &mut state,
-                    event,
-                    &mut events_to_fire,
-                );
-            } else {
-                // This logic handles the Load -> Show -> Ready cascade.
-
-                // Update raw status based on the incoming event.
-                if event == PageLifecycleEvent::OnShow && state.visibility != Visibility::Shown {
-                    state.visibility = Visibility::ShowOwed;
-                }
-
-                if event == PageLifecycleEvent::OnLoad {
-                    Self::request_on_load(&mut state);
-                }
-
-                Self::collect_ready_lifecycle_events(&mut state, &mut events_to_fire);
-            }
+            Self::collect_lifecycle_events(&mut state, event, &mut events_to_fire);
         }
 
         //  Fire the collected events outside of the lock to prevent deadlocks.
         self.fire_lifecycle_events(events_to_fire);
+    }
+
+    fn collect_lifecycle_events(
+        state: &mut PageState,
+        event: PageLifecycleEvent,
+        events_to_fire: &mut Vec<(PageLifecycleEvent, Option<String>)>,
+    ) {
+        // OnPullDownRefresh is a simple event that fires immediately without state tracking
+        if event == PageLifecycleEvent::OnPullDownRefresh {
+            events_to_fire.push((event, None));
+        }
+        // OnHide and OnUnload are handled exclusively and do not trigger the main event cascade.
+        else if event == PageLifecycleEvent::OnHide || event == PageLifecycleEvent::OnUnload {
+            if event == PageLifecycleEvent::OnUnload {
+                state.orientation_lock = None;
+            }
+            Self::collect_hidden_or_unloaded_lifecycle_event(state, event, events_to_fire);
+        } else {
+            // This logic handles the Load -> Show -> Ready cascade.
+
+            // Update raw status based on the incoming event.
+            if event == PageLifecycleEvent::OnShow && state.visibility != Visibility::Shown {
+                state.visibility = Visibility::ShowOwed;
+            }
+
+            if event == PageLifecycleEvent::OnLoad {
+                Self::request_on_load(state);
+            }
+
+            Self::collect_ready_lifecycle_events(state, events_to_fire);
+        }
     }
 
     /// Get navbar state (read-only)
@@ -1498,22 +2120,23 @@ impl PageInstance {
             .map(|mut state| f(&mut state.navbar_state))
     }
 
-    /// Back and Home follow the stack this page just joined. A non-initial,
-    /// non-tab root offers Home; a deeper page offers Back. `open` lands here
-    /// without `navigate_to`, so both paths share this.
-    pub(crate) fn apply_stack_navigation_chrome(&self, lxapp: &LxApp) {
+    /// The bar's leading control from where this page sits in `stack` (instance ids, oldest
+    /// first): Back above another page; Home at the bottom unless it is a tab or the initial
+    /// route; neither off the stack or without a bar.
+    pub(crate) fn stack_chrome(
+        &self,
+        lxapp: &LxApp,
+        stack: &[String],
+        navbar: &mut NavigationBarState,
+    ) {
+        let index = stack.iter().position(|id| *id == self.instance_id_string());
         let path = self.path();
-        let stack_size = lxapp.get_page_stack_size();
-        let is_tabbar_page = lxapp
+        let root_offers_home = !lxapp
             .get_tabbar()
-            .is_some_and(|tabbar| tabbar.is_tabbar_page(&path));
-        let is_initial_route = path == lxapp.config().get_initial_route();
-        let show_home_button = stack_size <= 1 && !is_tabbar_page && !is_initial_route;
-        self.get_navbar_state_mut(|navbar| {
-            let allow_buttons = navbar.show_navbar;
-            navbar.set_back_button_visibility(stack_size > 1 && allow_buttons);
-            navbar.set_home_button_visibility(show_home_button && allow_buttons);
-        });
+            .is_some_and(|tabbar| tabbar.is_tabbar_page(&path))
+            && path != lxapp.config().get_initial_route();
+        navbar.show_back_button = navbar.show_navbar && index.is_some_and(|index| index > 0);
+        navbar.navigation_home_button = navbar.show_navbar && index == Some(0) && root_offers_home;
     }
 
     /// Get page orientation overrides from state
@@ -1525,18 +2148,81 @@ impl PageInstance {
             .map(|state| state.orientation_override)
     }
 
-    /// Get WebView if available
-    pub fn webview(&self) -> Option<Arc<WebView>> {
-        if let Ok(webview_guard) = self.inner.webview.lock() {
-            webview_guard.clone()
-        } else {
-            None
+    pub fn presentation_orientation(&self) -> Option<PageOrientation> {
+        self.inner
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.presentation_orientation)
+    }
+
+    /// The lock this page's Logic placed with `page.orientation.lock`.
+    pub fn orientation_lock(&self) -> Option<OrientationConfig> {
+        self.inner
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.orientation_lock)
+    }
+
+    /// Place this page's orientation lock, or remove it (`None`).
+    pub fn set_orientation_lock(&self, orientation: Option<OrientationConfig>) {
+        let orientation =
+            orientation.map(|value| OrientationConfig::normalize(value.mode, value.rotation));
+        if let Ok(mut state) = self.inner.state.lock() {
+            state.orientation_lock = orientation;
         }
+    }
+
+    /// Lock the window while this page shows a full-screen video, or release it (`None`);
+    /// true when it changed.
+    pub fn set_presentation_orientation(&self, orientation: Option<PageOrientation>) -> bool {
+        let Ok(mut state) = self.inner.state.lock() else {
+            return false;
+        };
+        std::mem::replace(&mut state.presentation_orientation, orientation) != orientation
+    }
+
+    /// Get WebView if available
+    #[cfg(feature = "webview")]
+    pub fn webview(&self) -> Option<Arc<WebView>> {
+        self.page_view().and_then(|view| view.webview())
+    }
+
+    pub(crate) fn page_view(&self) -> Option<PageView> {
+        self.inner.view.lock().ok().and_then(|view| view.clone())
+    }
+
+    /// Attach a native GPU endpoint to its owning page, without creating a browser document.
+    pub fn attach_gpu_view(&self, view: Arc<dyn GpuPageView>) -> Result<(), lingxia_error::Error> {
+        if self.renderer() != PageRenderer::Gpu {
+            return Err(lingxia_error::Error::internal(
+                "GPU endpoint requires a GPU page",
+            ));
+        }
+        let mut current = self.inner.view.lock().unwrap();
+        if current.is_some() {
+            return Err(lingxia_error::Error::internal("page already has a View"));
+        }
+        *current = Some(PageView::Gpu(view));
+        drop(current);
+        self.inner.discarded.store(false, Ordering::SeqCst);
+        self.inner.gpu_module_fresh.store(true, Ordering::SeqCst);
+        self.push_text_scale_limit();
+        // A new View starts unpinned.
+        if self.appearance_pin().is_some() {
+            self.push_appearance_pin();
+        }
+        self.push_contrast();
+        self.push_device_region();
+        // Navigation may have queued Load/Show while the asynchronous factory ran.
+        // As with the first WebView attachment, those entry requests must survive.
+        Ok(())
     }
 
     /// Return a non-blocking readiness snapshot suitable for devtools.
     pub fn automation_state(&self) -> PageAutomationState {
-        let webview_attached = self.webview().is_some();
+        let webview_attached = self.has_webview();
         let webview_result = self
             .inner
             .webview_ready_rx
@@ -1592,7 +2278,7 @@ impl PageInstance {
             rx.borrow()
                 .as_ref()
                 .is_some_and(|setup| setup.result.is_ok())
-        }) && self.webview().is_some()
+        }) && self.has_live_view()
     }
 
     /// Call `done` once the WebView is ready, failed, or the page is gone.
@@ -1677,7 +2363,7 @@ impl PageInstance {
             .unwrap_or_else(|_| {
                 Err(format!(
                     "no opener created this isolated page's Logic service within {}s; \
-                     an isolated instance must be opened through lx.surface",
+                     an isolated instance must be opened through lx.nav.go with a placement",
                     PAGE_SVC_READY_TIMEOUT.as_secs()
                 ))
             })
@@ -1688,7 +2374,8 @@ impl PageInstance {
     pub fn notify_page_started(&self) {
         // A document the WebView loaded itself (reload, in-place navigation)
         // has no back-request listener yet; a stale guard would trap the user.
-        self.set_leave_guard(false);
+        self.set_leave_guard(LeaveGuard::default());
+        #[cfg(feature = "webview")]
         if !self.inner.document_start_scripts.is_empty()
             && let Some(webview) = self.webview()
         {
@@ -1736,6 +2423,7 @@ impl PageInstance {
     }
 
     async fn handle_loaded_async(&self) {
+        #[cfg(feature = "webview")]
         if !self.inner.page_scripts.is_empty()
             && let Some(webview) = self.webview()
         {
@@ -1751,11 +2439,7 @@ impl PageInstance {
         if self.inner.isolated {
             let lxapp = self.owning_lxapp();
             let revision = lxapp.next_page_chrome_revision();
-            let appearance = lxapp.appearance_state().resolved;
-            if let Err(err) = lxapp
-                .publish_realized_page_chrome(self, revision, appearance)
-                .await
-            {
+            if let Err(err) = lxapp.publish_realized_page_chrome(self, revision).await {
                 crate::warn!("Failed to publish isolated page chrome: {}", err)
                     .with_appid(self.inner.appid.clone())
                     .with_path(self.inner.path.clone());
@@ -1777,6 +2461,15 @@ impl PageInstance {
         }));
     }
 
+    /// Resolves when the current entry of this page ends (`onUnload`), or the
+    /// instance is dropped. What a page opened (a dialog, a sheet) ends with it.
+    pub fn unloaded(&self) -> impl Future<Output = ()> + Send + 'static {
+        let mut unloaded = self.inner.unloaded_tx.subscribe();
+        async move {
+            let _ = unloaded.changed().await;
+        }
+    }
+
     /// Subscribe to page-loaded events.
     ///
     /// The receiver is notified each time `handle_loaded` completes
@@ -1790,9 +2483,9 @@ impl PageInstance {
     /// combined with registry removal.
     pub fn detach_webview(&self) {
         self.cancel_bridge_work();
-        if let Ok(mut webview_guard) = self.inner.webview.lock() {
-            // Drop the Arc by taking it out
-            let _ = webview_guard.take();
+        let detached = self.inner.view.lock().ok().and_then(|mut view| view.take());
+        if let Some(view) = detached {
+            view.dispose();
         }
         if let Ok(mut state) = self.inner.state.lock() {
             Self::reset_webview_lifecycle_state(&mut state);
@@ -1800,6 +2493,7 @@ impl PageInstance {
     }
 
     /// Get the WebView controller for this page (returns None if not ready)
+    #[cfg(feature = "webview")]
     pub(crate) fn webview_controller(&self) -> Option<Arc<dyn WebViewController>> {
         if let Some(webview) = self.webview() {
             Some(webview as Arc<dyn WebViewController>)
@@ -1808,11 +2502,11 @@ impl PageInstance {
         }
     }
 
-    /// Load HTML content into this page's WebView.
+    /// Reload the retained View for its current page service.
     ///
     /// Does not wait on the permission snapshot: an empty WebView is torn down
     /// before the grant arrives. Fetches stay denied until it is ready.
-    pub(crate) fn load_html(&self) -> Result<(), LxAppError> {
+    pub(crate) fn reload_view(&self) -> Result<(), lingxia_error::Error> {
         #[cfg(all(test, feature = "js-appservice"))]
         if let Some(host) = startup_test_host::for_page(self) {
             return host.load_html();
@@ -1828,6 +2522,24 @@ impl PageInstance {
                 state.renderer_recovery_pending = false;
             }
         }
+        if let Some(PageView::Gpu(view)) = self.page_view() {
+            self.notify_render_started_inner();
+            // Creation already evaluated the module; a cold open only has to connect it.
+            let reloaded = !self.inner.gpu_module_fresh.swap(false, Ordering::SeqCst);
+            if reloaded {
+                view.reload()?;
+            }
+            return self.connect_gpu_bridge(&view, reloaded);
+        }
+        #[cfg(feature = "webview")]
+        let result = self.reload_web_document();
+        #[cfg(not(feature = "webview"))]
+        let result = Err(crate::webview_unsupported(&format!("page {}", self.path())));
+        result
+    }
+
+    #[cfg(feature = "webview")]
+    fn reload_web_document(&self) -> Result<(), lingxia_error::Error> {
         let lxapp = self.owning_lxapp();
         let path = self.path();
         let config_load_error = self
@@ -1836,11 +2548,16 @@ impl PageInstance {
             .lock()
             .ok()
             .and_then(|state| state.config_load_error.clone());
-        let html_string = if let Some(message) = config_load_error {
+        // The detail is a developer's; it was logged when the config failed to load.
+        let html_string = if config_load_error.is_some() {
+            use lingxia_platform::i18n::text;
             lingxia_webview::render_load_error_page(lingxia_webview::LoadErrorPage {
-                title: "Page configuration error",
-                message: &message,
-                retry_label: "Retry",
+                title: &text("lxapp.page_config_error_title", "This page can't open"),
+                message: &text(
+                    "lxapp.page_config_error_message",
+                    "Its settings in this app have a problem. Try again, or update the app.",
+                ),
+                retry_label: &text("webview.retry", "Retry"),
                 retry_url: &self.base_url(),
             })
         } else {
@@ -1854,15 +2571,384 @@ impl PageInstance {
         if let Some(controller) = self.webview_controller() {
             controller
                 .load_data(LoadDataRequest::new(&html_string, &base_url))
-                .map_err(LxAppError::from)
+                .map_err(lingxia_error::Error::from)
         } else {
-            Err(LxAppError::WebView("WebView not ready".to_string()))
+            Err(lingxia_error::Error::internal("WebView not ready"))
         }
     }
 
     /// Returns the appid of this page
     pub fn path(&self) -> String {
         self.inner.path.clone()
+    }
+
+    /// The validated backend selected when this page instance was allocated.
+    pub fn renderer(&self) -> PageRenderer {
+        self.inner.state.lock().unwrap().renderer
+    }
+
+    /// Load the catalog's bundled ESM entry using the app's managed resource source.
+    pub fn gpu_module_source(&self) -> Result<String, lingxia_error::Error> {
+        if self.renderer() != PageRenderer::Gpu {
+            return Err(lingxia_error::Error::internal(
+                "page does not use the GPU renderer",
+            ));
+        }
+        self.owning_lxapp().read_gpu_module(&self.inner.path)
+    }
+
+    /// The `lxPluginId` owning this page when it is an internal `lxplugin/<id>/...` page.
+    pub fn plugin_id(&self) -> Option<String> {
+        plugin::parse_plugin_page_path(&self.inner.path).map(|(id, _)| id)
+    }
+
+    /// The theme pack JSON the page renders with: its plugin's (if any), else its lxapp's, else the host's.
+    pub fn gpu_theme_pack(&self) -> Option<String> {
+        match self.plugin_id() {
+            Some(plugin_id) => self.owning_lxapp().read_plugin_theme_pack(&plugin_id),
+            None => self.owning_lxapp().theme_pack(),
+        }
+    }
+
+    /// Returns a reader for this page's shared View chunks (`_view/<id>.js`, `_view/<id>/<lang>.js`).
+    pub fn gpu_chunk_reader(&self) -> GpuChunkReader {
+        let app = self.owning_lxapp();
+        match self.plugin_id() {
+            Some(plugin_id) => {
+                std::sync::Arc::new(move |path| app.read_plugin_gpu_chunk(&plugin_id, path))
+            }
+            None => std::sync::Arc::new(move |path| app.read_gpu_chunk(path)),
+        }
+    }
+
+    /// Resolve package or managed image bytes on the host's resource worker.
+    pub fn gpu_image_bytes(&self, source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
+        if self.renderer() != PageRenderer::Gpu {
+            return Err(lingxia_error::Error::internal(
+                "page does not use the GPU renderer",
+            ));
+        }
+        if source.len() >= 5 && source[..5].eq_ignore_ascii_case("data:") {
+            return data_image_bytes(source);
+        }
+        match self.plugin_id() {
+            Some(plugin_id) => self
+                .owning_lxapp()
+                .read_plugin_gpu_image(&plugin_id, source),
+            None => self.owning_lxapp().read_gpu_image(source),
+        }
+    }
+
+    /// What a GPU page's `fetch` reads: a package file, managed `lx://` URI, or granted http(s)
+    /// URL, under the fetch cap; `head` asks a URL for its headers alone. In a dev build a test
+    /// route, scenario or mock may answer an http(s) request after the grant, before the store.
+    pub async fn load_gpu_fetch(&self, source: &str, head: bool) -> crate::host::ViewFetchResult {
+        use crate::host::{ViewFetchResponse, ViewFetchStep};
+        let kind = crate::lxapp::GpuFile::Fetch;
+        if !(source.starts_with("https://") || source.starts_with("http://")) {
+            let body = self.gpu_file_bytes(source, kind)?;
+            return Ok(ViewFetchResponse {
+                status: 200,
+                content_type: None,
+                body: if head { Vec::new() } else { body },
+            });
+        }
+        let request = self.gpu_remote_request(source, kind)?;
+        let app = self.owning_lxapp();
+        let method = if head { "HEAD" } else { "GET" };
+        let then = match crate::host::view_fetch_hook()
+            .and_then(|hook| hook.intercept(&app, method, source))
+        {
+            Some(step) => match step.await {
+                ViewFetchStep::Answer(answer) => return answer,
+                ViewFetchStep::Network(then) => Some(then),
+            },
+            None => None,
+        };
+        let real = if head {
+            lingxia_transfer::store::head(&request)
+                .await
+                .map(|meta| ViewFetchResponse {
+                    status: meta.status,
+                    content_type: meta.content_type,
+                    body: Vec::new(),
+                })
+                .map_err(store_error)
+        } else {
+            self.gpu_remote_fetch(request, kind)
+                .await
+                .map(|(body, content_type)| ViewFetchResponse {
+                    status: 200,
+                    content_type,
+                    body,
+                })
+        };
+        match then {
+            Some(then) => then(real),
+            None => real,
+        }
+    }
+
+    fn gpu_file_bytes(
+        &self,
+        source: &str,
+        kind: crate::lxapp::GpuFile,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        if self.renderer() != PageRenderer::Gpu {
+            return Err(lingxia_error::Error::internal(
+                "page does not use the GPU renderer",
+            ));
+        }
+        match self.plugin_id() {
+            Some(plugin_id) => self
+                .owning_lxapp()
+                .read_plugin_gpu_file(&plugin_id, source, kind),
+            None => self.owning_lxapp().read_gpu_file(source, kind),
+        }
+    }
+
+    /// Resolve image resources off the UI thread; remote ones go through the host HTTP store.
+    pub async fn load_gpu_image_bytes(
+        &self,
+        source: &str,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        if !source.starts_with("https://") && !source.starts_with("http://") {
+            return self.gpu_image_bytes(source);
+        }
+        self.load_gpu_remote_bytes(source, crate::lxapp::GpuFile::Image)
+            .await
+    }
+
+    /// A granted http(s) URL's body through the host HTTP store, under `kind`'s cap.
+    async fn load_gpu_remote_bytes(
+        &self,
+        source: &str,
+        kind: crate::lxapp::GpuFile,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        let request = self.gpu_remote_request(source, kind)?;
+        self.gpu_remote_fetch(request, kind)
+            .await
+            .map(|(body, _)| body)
+    }
+
+    /// The store request for a granted http(s) URL; refused here, before any cache hit, when
+    /// the owning app's policy refuses it now.
+    fn gpu_remote_request(
+        &self,
+        source: &str,
+        kind: crate::lxapp::GpuFile,
+    ) -> Result<lingxia_transfer::store::FetchRequest, lingxia_error::Error> {
+        if self.renderer() != PageRenderer::Gpu
+            || source.len() > view_limits::SOURCE_BYTES
+            || source.contains('\0')
+        {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "invalid GPU {} source",
+                kind.name()
+            )));
+        }
+        let app = self.owning_lxapp();
+        // Scheme, grant and session, judged now: a cache hit answers to the policy as it is.
+        crate::network_access::check_url_policy(&app, source).map_err(|error| {
+            lingxia_error::Error::invalid_arg(format!(
+                "{} URL is not allowed: {}",
+                kind.name(),
+                error.message()
+            ))
+        })?;
+        // A plugin's pages keep their bytes apart from the host lxapp's, as its files are.
+        let partition = match self.plugin_id() {
+            Some(plugin_id) => format!("{}/plugin:{plugin_id}", app.appid),
+            None => app.appid.clone(),
+        };
+        let mut request = lingxia_transfer::store::FetchRequest::new(source, partition);
+        request.max_bytes = kind.limit();
+        request.timeout = std::time::Duration::from_secs(30);
+        // The app's guard refuses plain http outside a dev session, as for every request.
+        request.allow_http = true;
+        // A picture scrolled back to offline still shows what it showed; a `fetch` answers
+        // what the origin says now, or fails, as the Web's does.
+        request.stale_on_error = !matches!(kind, crate::lxapp::GpuFile::Fetch);
+        request.guard = Some(crate::network_access::guard(app.clone()));
+        Ok(request)
+    }
+
+    /// The body and its type, through the store.
+    async fn gpu_remote_fetch(
+        &self,
+        request: lingxia_transfer::store::FetchRequest,
+        kind: crate::lxapp::GpuFile,
+    ) -> Result<(Vec<u8>, Option<String>), lingxia_error::Error> {
+        let store = lingxia_transfer::store::shared()
+            .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
+        let mut body = Vec::new();
+        let meta = store
+            .fetch_into(request, &mut body)
+            .await
+            .map_err(store_error)?;
+        if self.owning_lxapp().session.is_cancelled() {
+            return Err(lingxia_error::Error::internal(format!(
+                "{} owner has closed",
+                kind.name()
+            )));
+        }
+        Ok((body, meta.content_type))
+    }
+
+    /// The URL the platform player opens for `<video src>`: a granted http(s) URL as is, a
+    /// package path or managed lx:// URI as a file URL.
+    /// Writes a picture a GPU page made (`canvas.toImage`) as a temporary file of the owning
+    /// lxapp, under its temp quota; answers the file's `lx://` uri.
+    pub fn write_gpu_picture(
+        &self,
+        bytes: &[u8],
+        extension: &str,
+    ) -> Result<String, lingxia_error::Error> {
+        let app = self.owning_lxapp();
+        if app.temp_dir.as_os_str().is_empty() {
+            return Err(lingxia_error::Error::internal(
+                "VIEW_CANVAS: no temp storage",
+            ));
+        }
+        let dir = app.temp_dir.join("canvas");
+        std::fs::create_dir_all(&dir).map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
+        let mut name = [0u8; 8];
+        SystemRandom::new()
+            .fill(&mut name)
+            .map_err(|_| lingxia_error::Error::internal("VIEW_CANVAS: no randomness"))?;
+        let path = dir.join(format!("lx_{:016x}.{extension}", u64::from_ne_bytes(name)));
+        lingxia_service::storage::ensure_temp_quota(&app.temp_dir, &path, bytes.len() as u64)
+            .map_err(|err| err.to_error())?;
+        std::fs::write(&path, bytes).map_err(|e| {
+            let _ = std::fs::remove_file(&path);
+            if lingxia_service::storage::is_storage_full(&e) {
+                lingxia_service::storage::StorageShort::unknown().into()
+            } else {
+                lingxia_error::Error::internal(e.to_string())
+            }
+        })?;
+        app.to_uri(&path)
+            .map(|uri| uri.to_string())
+            .ok_or_else(|| lingxia_error::Error::internal("VIEW_CANVAS: the picture has no uri"))
+    }
+
+    /// Copies a file the user pasted or dropped on a GPU page into the owning lxapp's temp
+    /// storage, under its temp quota; answers the copy's `lx://temp` uri and its size. `name`
+    /// gives the copy its extension. A partial copy is never left behind.
+    pub fn import_gpu_file(
+        &self,
+        source: GpuFileSource<'_>,
+        name: &str,
+    ) -> Result<(String, u64), lingxia_error::Error> {
+        use lingxia_error::Error;
+        use lingxia_service::storage::TempCopyError;
+        let app = self.owning_lxapp();
+        if self.renderer() != PageRenderer::Gpu || app.temp_dir.as_os_str().is_empty() {
+            return Err(Error::internal("VIEW_INPUT: no temp storage"));
+        }
+        let dir = app.temp_dir.join("transfer");
+        std::fs::create_dir_all(&dir).map_err(|e| Error::io(e.to_string()))?;
+        let mut random = [0u8; 8];
+        SystemRandom::new()
+            .fill(&mut random)
+            .map_err(|_| Error::internal("VIEW_INPUT: no randomness"))?;
+        let mut file = format!("lx_{:016x}", u64::from_ne_bytes(random));
+        if let Some(extension) = std::path::Path::new(name)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .filter(|extension| {
+                extension.len() <= 16 && extension.bytes().all(|b| b.is_ascii_alphanumeric())
+            })
+        {
+            file.push('.');
+            file.push_str(&extension.to_ascii_lowercase());
+        }
+        let path = dir.join(&file);
+        let size = lingxia_service::storage::copy_into_temp(&app.temp_dir, &path, source).map_err(
+            |error| match error {
+                TempCopyError::Quota(err) => err.to_error(),
+                TempCopyError::NotAFile => Error::invalid_arg("VIEW_INPUT: not a file"),
+                TempCopyError::Io(error) if lingxia_service::storage::is_storage_full(&error) => {
+                    lingxia_service::storage::StorageShort::unknown().into()
+                }
+                TempCopyError::Io(error) => Error::io(error.to_string()),
+            },
+        )?;
+        let uri = app
+            .to_uri(&path)
+            .ok_or_else(|| Error::internal("VIEW_INPUT: the copy has no uri"))?;
+        Ok((uri.to_string(), size))
+    }
+
+    pub fn gpu_video_url(&self, source: &str) -> Result<String, lingxia_error::Error> {
+        if self.renderer() != PageRenderer::Gpu
+            || source.is_empty()
+            || source.len() > view_limits::SOURCE_BYTES
+            || source.contains('\0')
+        {
+            return Err(lingxia_error::Error::invalid_arg(
+                "VIDEO_SOURCE: invalid src",
+            ));
+        }
+        let app = self.owning_lxapp();
+        if source.starts_with(lingxia_media::playback::STREAM_SCHEME) {
+            lingxia_media::playback::resolve_page_stream(
+                &self.appid(),
+                &self.instance_id_string(),
+                source,
+            )
+            .map_err(|err| lingxia_error::Error::invalid_arg(err.formatted()))?;
+            return Ok(source.to_owned());
+        }
+        if source.starts_with("https://") || source.starts_with("http://") {
+            let uri: rong_rt::http::Uri = source
+                .parse()
+                .map_err(|_| lingxia_error::Error::invalid_arg("VIDEO_SOURCE: invalid URL"))?;
+            let host = uri.host().unwrap_or_default();
+            if !app.is_domain_allowed(host) {
+                return Err(lingxia_error::Error::invalid_arg(format!(
+                    "VIDEO_NOT_GRANTED: {host} is not in the app's network grant"
+                )));
+            }
+            return Ok(source.to_owned());
+        }
+        if !source.starts_with("lx://") && (source.starts_with('/') || source.contains(':')) {
+            return Err(lingxia_error::Error::invalid_arg(
+                "VIDEO_SOURCE: src is a package path, an lx:// URI or an http(s) URL",
+            ));
+        }
+        // AVFoundation refuses file:// HLS, so packaged streams fail on every platform alike.
+        let bare = source.split(['?', '#']).next().unwrap_or_default();
+        if bare.ends_with(".m3u8") || bare.ends_with(".mpd") {
+            return Err(lingxia_error::Error::invalid_arg(
+                "VIDEO_UNSUPPORTED: adaptive streams play from http(s) URLs; for packaged files give <video sources> labelled mp4s",
+            ));
+        }
+        let path = match self.plugin_id() {
+            Some(plugin_id) => app.resolve_plugin_accessible_path(&plugin_id, source)?,
+            None => app.resolve_accessible_path(source)?,
+        };
+        if !path.is_file() {
+            return Err(lingxia_error::Error::not_found(format!(
+                "VIDEO_NOT_FOUND: {source}"
+            )));
+        }
+        Ok(file_url(&path))
+    }
+
+    pub fn app_session_id(&self) -> u64 {
+        self.owning_lxapp().session_id()
+    }
+
+    pub fn logic_enabled(&self) -> bool {
+        let app = self.owning_lxapp();
+        if let Some(plugin_id) = self.plugin_id() {
+            return app.logic_enabled()
+                && app
+                    .locked_plugin(&plugin_id)
+                    .is_some_and(|locked| locked.manifest.logic_entry().is_some());
+        }
+        app.logic_enabled()
     }
 
     /// Returns the appid of this page
@@ -1872,13 +2958,31 @@ impl PageInstance {
 
     /// Returns the base URL used when loading this page's HTML.
     pub fn base_url(&self) -> String {
-        if let Some((plugin_name, page_path)) = plugin::parse_plugin_page_path(&self.path()) {
+        if let Some((plugin_id, page_path)) = plugin::parse_plugin_page_path(&self.path()) {
             if page_path.is_empty() {
-                return format!("lx://plugin/{}", plugin_name);
+                return format!("lx://lxplugin/{}", plugin_id);
             }
-            return format!("lx://plugin/{}/{}", plugin_name, page_path);
+            return format!("lx://lxplugin/{}/{}", plugin_id, page_path);
         }
         format!("lx://lxapp/{}/{}", self.appid(), self.path())
+    }
+
+    pub(crate) fn mark_shown(&self) {
+        if let Ok(mut shown) = self.inner.last_shown.lock() {
+            *shown = Some(Instant::now());
+        }
+    }
+
+    pub(crate) fn last_shown(&self) -> Option<Instant> {
+        self.inner.last_shown.lock().ok().and_then(|shown| *shown)
+    }
+
+    /// Whether the container shows this page now.
+    pub(crate) fn is_visible(&self) -> bool {
+        self.inner
+            .state
+            .lock()
+            .is_ok_and(|state| state.visibility != Visibility::Hidden)
     }
 
     /// Update the last active time to now
@@ -1910,20 +3014,52 @@ impl PageInstance {
             .state
             .lock()
             .ok()
-            .map(|state| state.leave_guard)
+            .map(|state| state.leave_guard.held)
             .unwrap_or(false)
     }
 
-    pub(crate) fn set_leave_guard(&self, enabled: bool) {
+    /// Whether a back handler of the View takes Back, which a leave guard
+    /// alone does not on the home app's first page.
+    pub(crate) fn holds_back(&self) -> bool {
+        self.inner
+            .state
+            .lock()
+            .ok()
+            .map(|state| state.leave_guard.back)
+            .unwrap_or(false)
+    }
+
+    pub(crate) fn set_leave_reason(&self, reason: crate::page::runtime::CloseReason) {
         if let Ok(mut state) = self.inner.state.lock() {
-            state.leave_guard = enabled;
+            state.leave_reason = Some(reason);
+        }
+    }
+
+    /// The disposal reason recorded for this instance, consumed once.
+    pub(crate) fn take_leave_reason(&self) -> Option<crate::page::runtime::CloseReason> {
+        self.inner
+            .state
+            .lock()
+            .ok()
+            .and_then(|mut state| state.leave_reason.take())
+    }
+
+    pub(crate) fn set_leave_guard(&self, guard: LeaveGuard) {
+        if let Ok(mut state) = self.inner.state.lock() {
+            state.leave_guard = guard;
         }
     }
 
     /// Ask the View of a guarded page whether the user may leave. The page
     /// stays put; the View answers through `navigation.leave`.
-    pub(crate) fn request_leave(&self, reason: LeaveReason) {
-        self.push_view_script(&leave_request_script(reason));
+    pub(crate) fn request_leave(&self, reason: LeaveReason, back_only: bool) {
+        if let Some(PageView::Gpu(view)) = self.page_view() {
+            if let Err(error) = view.request_leave(reason, back_only) {
+                warn!("GPU leave request failed: {}", error).with_appid(self.appid());
+            }
+        } else {
+            self.push_view_script(&leave_request_script(reason, back_only));
+        }
     }
 
     /// Check if this page is a TabBar page
@@ -1939,11 +3075,11 @@ impl PageInstance {
         &self,
         target_page: PageInstance,
         nav_type: NavigationType,
-    ) -> Result<PageInstance, LxAppError> {
+    ) -> Result<PageInstance, lingxia_error::Error> {
         // Normalize through LxApp to ensure consistent canonical paths (e.g. plugin routes).
         let target_url =
             crate::append_page_query(target_page.path(), &target_page.automation_state().query)
-                .map_err(LxAppError::InvalidParameter)?;
+                .map_err(lingxia_error::Error::invalid_arg)?;
         self.navigate_to_url(&target_url, nav_type)
     }
 
@@ -1953,40 +3089,65 @@ impl PageInstance {
         &self,
         target_url: &str,
         nav_type: NavigationType,
-    ) -> Result<PageInstance, LxAppError> {
+    ) -> Result<PageInstance, lingxia_error::Error> {
+        self.navigate_to_url_with_reset_origin(target_url, nav_type, false)
+    }
+
+    pub(crate) fn relaunch_to_url(
+        &self,
+        target_url: &str,
+    ) -> Result<PageInstance, lingxia_error::Error> {
+        self.navigate_to_url_with_reset_origin(target_url, NavigationType::Launch, true)
+    }
+
+    fn navigate_to_url_with_reset_origin(
+        &self,
+        target_url: &str,
+        nav_type: NavigationType,
+        mark_reset_root: bool,
+    ) -> Result<PageInstance, lingxia_error::Error> {
         let lxapp = self.owning_lxapp();
         lxapp.validate_navigation_entry(target_url, nav_type)?;
-        let target_page = if nav_type == NavigationType::Replace
-            && lxapp.resolve_entry_path(target_url) == self.path()
-        {
-            // Redirecting a page to itself keeps the instance and document;
-            // the entry re-runs onLoad against the updated query.
-            lxapp.get_or_create_page(target_url)
+        let target_page = if nav_type == NavigationType::Launch {
+            // A reLaunch retires every instance before resolving its target;
+            // minting one here would only build a page to destroy.
+            None
         } else {
-            lxapp.create_page_for_entry(target_url)
+            Some(lxapp.create_page_for_entry(target_url))
         };
-        self.navigate_to_internal(target_page, nav_type, &lxapp)
+        self.navigate_to_internal(target_page, target_url, nav_type, mark_reset_root, &lxapp)
     }
 
     /// Internal navigation logic shared by regular and plugin navigation
     fn navigate_to_internal(
         &self,
-        target_page: PageInstance,
+        target_page: Option<PageInstance>,
+        requested_url: &str,
         nav_type: NavigationType,
+        mark_reset_root: bool,
         lxapp: &Arc<LxApp>,
-    ) -> Result<PageInstance, LxAppError> {
-        let path = target_page.path();
-        let target_url =
-            crate::append_page_query(path.clone(), &target_page.automation_state().query)
-                .map_err(LxAppError::InvalidParameter)?;
+    ) -> Result<PageInstance, lingxia_error::Error> {
+        let (path, query) = match &target_page {
+            Some(page) => (page.path(), page.automation_state().query),
+            None => {
+                let resolved = lxapp.resolve_entry_route(requested_url);
+                let path = resolved.internal_path().to_string();
+                let query = parse_query_string(&resolved.query.unwrap_or_default())
+                    .unwrap_or_else(|_| serde_json::Value::Object(Default::default()));
+                (path, query)
+            }
+        };
+        let target_url = crate::append_page_query(path.clone(), &query)
+            .map_err(lingxia_error::Error::invalid_arg)?;
         let mut target_page = target_page;
         // Public entry points run this before resolving PageSvc/query state;
         // keep the same preflight here as a backstop for direct native calls.
         lxapp.validate_navigation_entry(&target_url, nav_type)?;
-        // A reLaunch replaces the resolved instance below; waking its
-        // WebView first would only build a document to destroy.
-        if target_page.is_discarded() && nav_type != NavigationType::Launch {
-            target_page.ensure_live_webview();
+        let mut relaunch_epoch = lxapp.relaunch_epoch.load(Ordering::SeqCst);
+        if let Some(page) = &target_page
+            && page.is_discarded()
+        {
+            page.ensure_live_webview();
         }
         let is_tabbar_page = lxapp
             .get_tabbar()
@@ -1996,24 +3157,34 @@ impl PageInstance {
         // WebViews a reLaunch retires, destroyed once the new page is on the
         // stack: destroying first would leave the app without a current page
         // for as long as the platform takes to tear them down.
+        #[cfg(feature = "webview")]
         let mut retired_webviews = Vec::new();
 
         // 2. Handle page stack modifications
         match nav_type {
             NavigationType::Launch | NavigationType::SwitchTab => {
                 if nav_type == NavigationType::Launch {
+                    // First, so a navigation still on its way sees it was overtaken.
+                    relaunch_epoch = lxapp.relaunch_epoch.fetch_add(1, Ordering::SeqCst) + 1;
                     // reLaunch ends every page, not only the stack: a tab
                     // page switchTab parked off it would otherwise come back
                     // — as the "relaunched" page or on a later switchTab —
                     // with its old document, Logic page object, data and no
                     // new onLoad. See `relaunch_retirees`.
                     let retiring = lxapp.relaunch_retirees();
+                    if !retiring.is_empty()
+                        && let Some(observer) = RELAUNCH_OBSERVER.get()
+                    {
+                        observer();
+                    }
                     for page in &retiring {
                         if page.owes_on_unload() {
                             page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
                         }
+                        #[cfg(feature = "webview")]
                         let webview = page.webview();
                         page.detach_webview();
+                        #[cfg(feature = "webview")]
                         if let Some(webview) = webview {
                             retired_webviews.push((page.webtag(), webview));
                         }
@@ -2023,7 +3194,7 @@ impl PageInstance {
                         .map(|page| page.instance_id_string())
                         .collect();
                     lxapp.remove_pages(&retiring_ids);
-                    target_page = lxapp.get_or_create_page(&target_url);
+                    target_page = Some(lxapp.get_or_create_page(&target_url));
                 }
                 if nav_type == NavigationType::SwitchTab {
                     // switchTab only hides the tab pages it leaves, but any
@@ -2046,26 +3217,38 @@ impl PageInstance {
                 // Backstop for the preflight: only a path-pinned singleton
                 // (tab page) can resolve to an instance already on the stack,
                 // and two slots must never share one instance.
-                if lxapp
-                    .get_page_stack()
-                    .iter()
-                    .any(|id| id == &target_page.instance_id_string())
-                {
-                    return Err(LxAppError::InvalidParameter(format!(
-                        "navigateTo target '{path}' is already on the page stack; \
-                         use lx.switchTab or lx.navigateBack to return to it."
+                if lxapp.get_page_stack().iter().any(|id| {
+                    target_page
+                        .as_ref()
+                        .is_some_and(|page| id == &page.instance_id_string())
+                }) {
+                    return Err(lingxia_error::Error::invalid_arg(format!(
+                        "'{path}' is already on the page stack; \
+                         use lx.nav.go({{ tab }}) or lx.nav.back() to return to it."
                     )));
                 }
             }
             NavigationType::Backward => {
-                return Err(LxAppError::UnsupportedOperation(
-                    "should use navigate_back".to_string(),
+                return Err(lingxia_error::Error::not_supported(
+                    "should use navigate_back",
                 ));
             }
         }
+        let target_page = target_page.ok_or_else(|| {
+            lingxia_error::Error::invalid_arg(format!("no page resolved for '{target_url}'"))
+        })?;
+        let already_shown =
+            nav_type == NavigationType::SwitchTab && target_page.inner.id == self.inner.id;
+        if is_tab_switch && let Ok(mut state) = target_page.inner.state.lock() {
+            let carried = requested_url.contains('?');
+            Self::arm_handoff(&mut state, carried);
+        } else if matches!(nav_type, NavigationType::Forward | NavigationType::Replace)
+            && let Ok(mut state) = target_page.inner.state.lock()
+        {
+            Self::arm_entry_handoff(&mut state);
+        }
 
         // 3. Handle UI state based on navigation type (TabBar, NavBar)
-        lxapp.with_tabbar_mut(|t| t.set_visible(is_tab_switch));
         if is_tab_switch
             && let Some(Some(index)) = lxapp.with_tabbar_mut(|t| t.find_index_by_path(&path))
         {
@@ -2079,25 +3262,30 @@ impl PageInstance {
                 t.clear_selected_index();
             });
         }
-        let pushed = lxapp.push_to_page_stack(&target_page);
+        let pushed = if mark_reset_root {
+            lxapp.push_reset_root_to_page_stack(&target_page)
+        } else {
+            lxapp.push_to_page_stack(&target_page)
+        };
+        #[cfg(feature = "webview")]
         for (webtag, webview) in retired_webviews {
             destroy_webview_if_matches(&webtag, &webview);
         }
         pushed?;
-
-        // Set navbar state AFTER page creation to avoid being overwritten
-        target_page.apply_stack_navigation_chrome(lxapp);
 
         lxapp.sync_host_ui();
 
         // 5. Dispatch lifecycle events for current and target pages
         match nav_type {
             NavigationType::Replace => {
-                // Replacing a page with itself never takes it off screen, so
-                // unloading or resetting would retire the live document and
-                // make its next `onLoad` unable to patch the view. The entry
-                // re-runs `onLoad` with the new query against that document.
-                if !Self::replace_reuses_document(&self.inner.id, &target_page.inner.id) {
+                // Public callers reject path-pinned singletons (tabs, headless
+                // services) before reaching here; guard against unloading the
+                // live instance if a future caller ever slips through.
+                debug_assert_ne!(
+                    self.inner.id, target_page.inner.id,
+                    "NavigationType::Replace must not land on the current page instance"
+                );
+                if self.inner.id != target_page.inner.id {
                     self.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
                     lxapp.schedule_page_reset(self);
                 }
@@ -2111,7 +3299,8 @@ impl PageInstance {
                     && !lxapp
                         .get_tabbar()
                         .is_some_and(|tabbar| tabbar.is_tabbar_page(&self.path()));
-                if !unloaded_by_tab_switch {
+                if !unloaded_by_tab_switch && !already_shown {
+                    self.leave_view();
                     self.dispatch_lifecycle_event(PageLifecycleEvent::OnHide);
                 }
             }
@@ -2122,29 +3311,36 @@ impl PageInstance {
         // platform container, the same way navigateBack reveals a page.
         if nav_type != NavigationType::SwitchTab || target_page.switch_tab_owes_on_load() {
             target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+        } else if already_shown {
+            target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
         }
 
         // 6. Perform the native navigation
-        (*lxapp.runtime)
-            .navigate(
-                self.appid(),
-                target_page.webtag().key().to_string(),
-                nav_type.to_animation(),
-            )
-            .map_err(LxAppError::from)?;
+        if let Err(error) = (*lxapp.platform).navigate(
+            self.appid(),
+            target_page.webtag().key().to_string(),
+            nav_type.to_animation(),
+        ) {
+            let target_id = target_page.instance_id_string();
+            let live = lxapp.get_page_by_instance_id_str(&target_id).is_some();
+            if lxapp.relaunch_epoch.load(Ordering::SeqCst) != relaunch_epoch || !live {
+                return lxapp.settle_overtaken_navigation(target_page, nav_type);
+            }
+            crate::error!("{}", error)
+                .with_appid(self.appid())
+                .with_path(target_page.path());
+            return Err(error);
+        }
 
         lxapp.sync_host_ui();
+        lxapp.publish_current_page();
 
         // Do not dispatch OnReady here. WebViewDelegate::on_page_finished() will do it.
 
         Ok(target_page)
     }
 
-    fn replace_reuses_document(source: &PageInstanceId, target: &PageInstanceId) -> bool {
-        source == target
-    }
-
-    pub fn navigate_back(&self, delta: u32) -> Result<(), LxAppError> {
+    pub fn navigate_back(&self, delta: u32) -> Result<(), lingxia_error::Error> {
         let lxapp = self.owning_lxapp();
         let stack_size = lxapp.get_page_stack_size();
 
@@ -2165,7 +3361,7 @@ impl PageInstance {
 
         for _ in 0..pages_to_pop {
             if let Some(page) = lxapp.pop_from_page_stack() {
-                page.set_leave_guard(false);
+                page.set_leave_guard(LeaveGuard::default());
                 page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
                 // `onUnload` means the instance ended. The WebView is retained
                 // for a warm re-entry, so reset the service and the document
@@ -2184,10 +3380,7 @@ impl PageInstance {
             // Back must restore selection as well as visibility.
             let _ = lxapp.with_tabbar_mut(|tabbar| restore_tabbar_after_back(tabbar, &path));
 
-            // Update NavBar back button visibility based on the new stack size
-            dest.apply_stack_navigation_chrome(&lxapp);
-
-            (*lxapp.runtime).navigate(
+            (*lxapp.platform).navigate(
                 self.appid(),
                 dest.webtag().key().to_string(),
                 NavigationType::Backward.to_animation(),
@@ -2200,18 +3393,68 @@ impl PageInstance {
             dest.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
             dest.mark_active();
             lxapp.sync_host_ui();
+            lxapp.publish_current_page();
             Ok(())
         } else {
-            Err(LxAppError::UnsupportedOperation(
-                "PageInstance stack is empty after pop".to_string(),
+            Err(lingxia_error::Error::not_supported(
+                "PageInstance stack is empty after pop",
             ))
         }
+    }
+
+    /// A navigation's URL reaching a live instance: its query replaces the instance's, the empty
+    /// one included, except that a tab keeps its params through a switch that carries none.
+    pub(crate) fn take_requested_query(&self, query: String) {
+        if keeps_query(query.is_empty(), self.is_tabbar_page()) {
+            return;
+        }
+        self.set_query(query);
     }
 
     pub(crate) fn set_query(&self, query_str: String) {
         if let Ok(query_value) = parse_query_string(&query_str) {
             self.inner.state.lock().unwrap().query = query_value;
         }
+    }
+
+    /// A navigation is bringing this instance on screen.
+    pub fn mark_entering(&self) {
+        if let Ok(mut state) = self.inner.state.lock() {
+            state.entering = true;
+        }
+    }
+
+    /// Whether Logic's first view of this page is on screen: an entry in progress, the stack
+    /// top, or a surface's own page. A preloaded tab is not.
+    pub(crate) fn opens_visible(&self) -> bool {
+        let entering = self
+            .inner
+            .state
+            .lock()
+            .map(|mut state| std::mem::take(&mut state.entering))
+            .unwrap_or(false);
+        entering
+            || self.is_isolated()
+            || self
+                .owning_lxapp()
+                .current_page()
+                .is_ok_and(|top| top.inner.id == self.inner.id)
+    }
+
+    /// A reuse showing this instance again: params it carried replace the instance's params and
+    /// reach that show; without params the instance keeps its own and the show carries none.
+    pub(crate) fn hand_off(&self, params: Option<serde_json::Value>) {
+        if let Ok(mut state) = self.inner.state.lock() {
+            Self::arm_reuse(&mut state, params);
+        }
+    }
+
+    fn arm_reuse(state: &mut PageState, params: Option<serde_json::Value>) {
+        let params = params.filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
+        if let Some(params) = &params {
+            state.query = params.clone();
+        }
+        state.handoff = params;
     }
 
     /// Call a JavaScript function in the page's logic service
@@ -2221,8 +3464,8 @@ impl PageInstance {
     /// * `arg` - JSON string containing function arguments
     ///
     /// # Returns
-    /// `Ok(())` if successful, `Err(LxAppError)` if execution fails
-    pub fn call_js(&self, name: String, arg: String) -> Result<(), LxAppError> {
+    /// `Ok(())` if successful, `Err(lingxia_error::Error)` if execution fails
+    pub fn call_js(&self, name: String, arg: String) -> Result<(), lingxia_error::Error> {
         let lxapp = self.owning_lxapp();
         lxapp.executor.call_page_service(
             lxapp.clone(),
@@ -2233,107 +3476,63 @@ impl PageInstance {
         )
     }
 
-    /// Call a View method on this page without a payload and deserialize the response.
-    pub async fn call_view<R>(&self, method: &str) -> Result<R, LxAppError>
-    where
-        R: DeserializeOwned,
-    {
-        self.call_view_in(method, ViewCallOptions::default()).await
-    }
-
-    /// Call a View method on this page without a payload using explicit call options.
-    pub async fn call_view_in<R>(
+    /// Tell a running test that this page failed.
+    #[cfg(feature = "automation")]
+    pub fn note_page_event(
         &self,
-        method: &str,
-        options: ViewCallOptions,
-    ) -> Result<R, LxAppError>
-    where
-        R: DeserializeOwned,
-    {
-        let value = self.call_view_json_in(method, options).await?;
-        decode_view_call_result(method, value)
+        kind: crate::automation::page_events::PageEventKind,
+        error: &str,
+    ) {
+        use crate::automation::page_events;
+        if page_events::armed() {
+            page_events::record(page_events::PageEventInput::page(
+                kind,
+                self.appid(),
+                self.path(),
+                self.instance_id_string(),
+                error,
+            ));
+        }
     }
 
-    /// Call a View method on this page with a typed payload and deserialize the response.
-    pub async fn call_view_with<P, R>(&self, method: &str, params: &P) -> Result<R, LxAppError>
-    where
-        P: Serialize + ?Sized,
-        R: DeserializeOwned,
-    {
-        self.call_view_with_in(method, params, ViewCallOptions::default())
-            .await
+    /// Tell a running test that this shown page owed a frame for `owed_ms`.
+    #[cfg(feature = "automation")]
+    pub fn note_frame_gap(&self, owed_ms: u64) {
+        use crate::automation::page_events;
+        if page_events::armed() {
+            let mut input = page_events::PageEventInput::page(
+                page_events::PageEventKind::FrameGap,
+                self.appid(),
+                self.path(),
+                self.instance_id_string(),
+                &format!("no frame presented for {owed_ms} ms after one was asked for"),
+            );
+            input.gap_ms = Some(owed_ms);
+            page_events::record(input);
+        }
     }
 
-    /// Call a View method on this page with a typed payload using explicit call options.
-    pub async fn call_view_with_in<P, R>(
-        &self,
-        method: &str,
-        params: &P,
-        options: ViewCallOptions,
-    ) -> Result<R, LxAppError>
-    where
-        P: Serialize + ?Sized,
-        R: DeserializeOwned,
-    {
-        let value = self.call_view_json_with_in(method, params, options).await?;
-        decode_view_call_result(method, value)
-    }
-
-    /// Call a View method on this page and return the raw JSON response.
-    pub async fn call_view_json(&self, method: &str) -> Result<Value, LxAppError> {
-        self.call_view_json_in(method, ViewCallOptions::default())
-            .await
-    }
-
-    /// Call a View method on this page and return the raw JSON response using explicit options.
-    pub async fn call_view_json_in(
-        &self,
-        method: &str,
-        options: ViewCallOptions,
-    ) -> Result<Value, LxAppError> {
-        self.call_view_json_value(method, None, options).await
-    }
-
-    /// Call a View method on this page with a typed payload and return the raw JSON response.
-    pub async fn call_view_json_with<P>(
-        &self,
-        method: &str,
-        params: &P,
-    ) -> Result<Value, LxAppError>
-    where
-        P: Serialize + ?Sized,
-    {
-        self.call_view_json_with_in(method, params, ViewCallOptions::default())
-            .await
-    }
-
-    /// Call a View method on this page with a typed payload and return the raw JSON response.
-    pub async fn call_view_json_with_in<P>(
-        &self,
-        method: &str,
-        params: &P,
-        options: ViewCallOptions,
-    ) -> Result<Value, LxAppError>
-    where
-        P: Serialize + ?Sized,
-    {
-        self.call_view_json_value(method, serialize_view_call_params(params)?, options)
-            .await
-    }
-
-    async fn call_view_json_value(
-        &self,
-        method: &str,
-        params: Option<Value>,
-        options: ViewCallOptions,
-    ) -> Result<Value, LxAppError> {
-        let pending = crate::view_call::call_view(self, method, params)?;
-        crate::view_call::await_pending_view_call(pending, options.timeout()).await
+    /// Tell a running test that this page was shown blank for `blank_ms` before its first frame.
+    #[cfg(feature = "automation")]
+    pub fn note_blank_shown(&self, blank_ms: u64) {
+        use crate::automation::page_events;
+        if page_events::armed() {
+            let mut input = page_events::PageEventInput::page(
+                page_events::PageEventKind::BlankPage,
+                self.appid(),
+                self.path(),
+                self.instance_id_string(),
+                &format!("shown blank for {blank_ms} ms before its first frame"),
+            );
+            input.gap_ms = Some(blank_ms);
+            page_events::record(input);
+        }
     }
 }
 
 /// Owned form of a `NavigationOutcome`, so the progress lock is released
 /// before the handlers run.
+#[cfg(feature = "webview")]
 enum ClassifiedNavigation {
     Started,
     Loaded,
@@ -2341,6 +3540,7 @@ enum ClassifiedNavigation {
     Superseded,
 }
 
+#[cfg(feature = "webview")]
 impl WebViewDelegate for PageInstance {
     fn on_web_content_process_terminated(&self, native_view: NativeWebViewId) {
         if self
@@ -2357,6 +3557,11 @@ impl WebViewDelegate for PageInstance {
         warn!("Page renderer terminated; scheduling recovery")
             .with_appid(self.appid())
             .with_path(self.path());
+        #[cfg(feature = "automation")]
+        self.note_page_event(
+            crate::automation::page_events::PageEventKind::WebviewCrashed,
+            "the WebView content process terminated",
+        );
         self.owning_lxapp().recover_terminated_renderers();
     }
 
@@ -2391,6 +3596,11 @@ impl WebViewDelegate for PageInstance {
                 error!("page load failed: {} ({})", description, kind)
                     .with_appid(self.inner.appid.clone())
                     .with_path(self.inner.path.clone());
+                #[cfg(feature = "automation")]
+                self.note_page_event(
+                    crate::automation::page_events::PageEventKind::WebviewLoadFailed,
+                    &format!("{description} ({kind})"),
+                );
             }
             ClassifiedNavigation::Superseded => {}
         }
@@ -2418,7 +3628,7 @@ impl WebViewDelegate for PageInstance {
         }
 
         if let Err(e) = self.handle_incoming_web_message(message) {
-            if self.document_is_departing() || self.webview().is_none() {
+            if self.document_is_departing() || !self.has_webview() {
                 debug!("Dropping view message after page unload")
                     .with_appid(self.inner.appid.clone())
                     .with_path(self.inner.path.clone());
@@ -2455,6 +3665,7 @@ impl WebViewDelegate for PageInstance {
     }
 }
 
+#[cfg(feature = "webview")]
 fn decode_console_envelope(msg: &str) -> Option<(LogLevel, String)> {
     let json = serde_json::from_str::<Value>(msg).ok()?;
     json.get("__lingxia_console__")
@@ -2484,15 +3695,18 @@ fn decode_native_component_envelope(msg: &str) -> Option<String> {
 
 impl Drop for PageInstanceInner {
     fn drop(&mut self) {
+        lingxia_media::playback::release_page_streams(&self.appid, &self.id.to_string());
         // Native components mounted by this page (if any) go down with it.
         crate::native_component::notify_page_destroyed(self.webtag.key());
+        #[cfg(feature = "webview")]
+        embedded_document::destroy_all(&self.embedded_documents);
 
         // Destroy WebView if it exists
-        if let Ok(mut webview) = self.webview.lock()
-            && let Some(_webview_controller) = webview.take()
-        {
+        let detached = self.view.lock().ok().and_then(|mut view| view.take());
+        if let Some(view) = detached {
+            view.dispose();
             // WebView will be automatically destroyed when controller is dropped
-            info!("WebView destroyed for page")
+            info!("View destroyed for page")
                 .with_appid(self.appid.clone())
                 .with_path(self.path.clone());
         }
@@ -2500,9 +3714,7 @@ impl Drop for PageInstanceInner {
 }
 
 fn restore_tabbar_after_back(tabbar: &mut crate::lxapp::tabbar::TabBar, path: &str) -> bool {
-    let index = tabbar.find_index_by_path(path);
-    tabbar.set_visible(index.is_some());
-    if let Some(index) = index {
+    if let Some(index) = tabbar.find_index_by_path(path) {
         tabbar.set_selected_index(index);
         true
     } else {
@@ -2510,17 +3722,211 @@ fn restore_tabbar_after_back(tabbar: &mut crate::lxapp::tabbar::TabBar, path: &s
     }
 }
 
+/// `path` as a `file:` URL, each segment percent-encoded; a Windows drive stays as it is.
+pub(crate) fn file_url(path: &std::path::Path) -> String {
+    let path = path.to_string_lossy();
+    #[cfg(windows)]
+    let path = path.replace('\\', "/");
+    let encoded: Vec<String> = path
+        .split('/')
+        .map(|segment| {
+            let drive = segment.len() == 2
+                && segment.ends_with(':')
+                && segment.as_bytes()[0].is_ascii_alphabetic();
+            if drive {
+                segment.to_owned()
+            } else {
+                urlencoding::encode(segment).into_owned()
+            }
+        })
+        .collect();
+    let joined = encoded.join("/");
+    if joined.starts_with('/') {
+        format!("file://{joined}")
+    } else {
+        format!("file:///{joined}")
+    }
+}
+
+/// Whether a live instance keeps its params when a navigation reaches it without any.
+fn keeps_query(requested_empty: bool, tab: bool) -> bool {
+    requested_empty && tab
+}
+
+/// Dev sessions: each lxapp's latest type-check report, kept so a page opened or reloaded
+/// later shows it too.
+fn dev_problems() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, String>> {
+    static REPORTS: std::sync::LazyLock<
+        std::sync::Mutex<std::collections::HashMap<String, String>>,
+    > = std::sync::LazyLock::new(Default::default);
+    REPORTS.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+/// Dev sessions: show `appid`'s type-check report over its open pages and every page that
+/// opens until the next report; `None` (clean) clears it. Returns how many pages got it.
+pub fn show_dev_problems(appid: &str, report: Option<&str>) -> usize {
+    match report {
+        Some(report) => dev_problems().insert(appid.to_owned(), report.to_owned()),
+        None => dev_problems().remove(appid),
+    };
+    let pages = crate::lxapp::try_get(appid)
+        .map(|app| app.live_page_instances())
+        .unwrap_or_default();
+    for page in &pages {
+        page.push_view_environment(PageViewEnvironment::DevProblems {
+            report: report.map(str::to_owned),
+        });
+    }
+    pages.len()
+}
+
+/// Dev sessions: the live pages of `appid` at `path` re-read their config from the synced bundle,
+/// so a View edit to its `config` reaches the chrome without a restart.
+pub fn reapply_dev_page_config(appid: &str, path: &str) {
+    let key = |path: &str| {
+        let path = path.split('?').next().unwrap_or("").trim_start_matches('/');
+        match path.rsplit_once('.') {
+            Some((base, extension)) if !extension.contains('/') => base.to_owned(),
+            _ => path.to_owned(),
+        }
+    };
+    let Some(app) = crate::lxapp::try_get(appid) else {
+        return;
+    };
+    let mut applied = false;
+    for page in app.live_page_instances() {
+        if key(&page.path()) == key(path) {
+            page.apply_reloaded_page_json(&app);
+            applied = true;
+        }
+    }
+    if applied {
+        app.sync_host_ui();
+    }
+}
+
+/// Dev sessions: the live WebView pages of `appid` at `path` (`pages/x/index`, with or without
+/// its extension) load their HTML again; see [`PageInstance::reload_web_document_for_dev`].
+/// Returns how many did.
+pub fn reload_dev_web_pages(appid: &str, path: &str) -> Result<usize, lingxia_error::Error> {
+    let key = |path: &str| {
+        let path = path.split('?').next().unwrap_or("").trim_start_matches('/');
+        match path.rsplit_once('.') {
+            Some((base, extension)) if !extension.contains('/') => base.to_owned(),
+            _ => path.to_owned(),
+        }
+    };
+    let Some(app) = crate::lxapp::try_get(appid) else {
+        return Ok(0);
+    };
+    let mut reloaded = 0;
+    for page in app.live_page_instances() {
+        if key(&page.path()) == key(path) && page.reload_web_document_for_dev()? {
+            reloaded += 1;
+        }
+    }
+    Ok(reloaded)
+}
+
+/// An inline `data:image/…` source; it names no resource, so no authority applies.
+fn data_image_bytes(source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
+    let invalid = || lingxia_error::Error::invalid_arg("invalid data: image source");
+    if source.len() > view_limits::SOURCE_BYTES || source.contains('\0') {
+        return Err(invalid());
+    }
+    let (header, payload) = source[5..].split_once(',').ok_or_else(invalid)?;
+    let mut params = header.split(';');
+    let media = params.next().unwrap_or_default().trim();
+    if !(media.len() > 6 && media[..6].eq_ignore_ascii_case("image/")) {
+        return Err(invalid());
+    }
+    let base64 = params.any(|param| param.trim().eq_ignore_ascii_case("base64"));
+    let bytes = urlencoding::decode_binary(payload.as_bytes()).into_owned();
+    if !base64 {
+        return Ok(bytes);
+    }
+    let compact: Vec<u8> = bytes
+        .into_iter()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    let trimmed = compact
+        .strip_suffix(b"==")
+        .or_else(|| compact.strip_suffix(b"="));
+    base64::engine::general_purpose::STANDARD_NO_PAD
+        .decode(trimmed.unwrap_or(&compact))
+        .map_err(|_| invalid())
+}
+
+/// A store failure as the error a page's load reports.
+pub(crate) fn store_error(error: lingxia_transfer::store::FetchError) -> lingxia_error::Error {
+    use lingxia_transfer::store::FetchErrorKind;
+    match error.kind {
+        FetchErrorKind::Status(404 | 410) => lingxia_error::Error::not_found(error.message),
+        FetchErrorKind::TooLarge => lingxia_error::Error::invalid_data(error.message),
+        FetchErrorKind::Timeout => lingxia_error::Error::timeout(error.message),
+        FetchErrorKind::StorageFull => lingxia_service::storage::StorageShort::unknown().into(),
+        FetchErrorKind::InvalidUrl | FetchErrorKind::InsecureScheme => {
+            lingxia_error::Error::invalid_arg(error.message)
+        }
+        _ => lingxia_error::Error::network(error.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[derive(Debug, serde::Deserialize)]
-    struct ViewReply {
-        ok: bool,
+    #[test]
+    fn launch_reveal_lifts_on_home_when_the_gate_declines() {
+        let mut reveal = LaunchReveal::default();
+        assert!(reveal.rendered("home-1", || false));
+    }
+
+    #[test]
+    fn launch_reveal_waits_for_the_cover_and_asks_the_gate_once() {
+        let mut reveal = LaunchReveal::default();
+        assert!(!reveal.rendered("home-1", || true));
+        assert!(!reveal.rendered("home-2", || panic!("asked twice")));
+        assert!(!reveal.bind_cover("cover"));
+        assert!(!reveal.rendered("home-3", || unreachable!()));
+        assert!(reveal.rendered("cover", || unreachable!()));
+    }
+
+    #[test]
+    fn launch_reveal_lifts_at_once_for_a_cover_that_rendered_before_binding() {
+        let mut reveal = LaunchReveal::default();
+        assert!(!reveal.rendered("cover", || true));
+        assert!(reveal.bind_cover("cover"));
+    }
+
+    #[test]
+    fn launch_reveal_falls_back_to_home_when_the_cover_ends_unrendered() {
+        let mut reveal = LaunchReveal::default();
+        assert!(!reveal.rendered("home-1", || true));
+        assert!(!reveal.bind_cover("cover"));
+        assert!(!reveal.release_cover("other"));
+        assert!(reveal.release_cover("cover"));
+
+        let mut nothing_rendered = LaunchReveal::default();
+        nothing_rendered.bind_cover("cover");
+        assert!(!nothing_rendered.release_cover("cover"));
+        assert!(nothing_rendered.rendered("home-1", || false));
+    }
+
+    #[test]
+    fn launch_reveal_release_hold_lifts_only_after_a_render() {
+        let mut idle = LaunchReveal::default();
+        assert!(!idle.release_hold());
+        assert!(idle.rendered("home-1", || unreachable!("released before the render")));
+
+        let mut held = LaunchReveal::default();
+        assert!(!held.rendered("home-1", || true));
+        assert!(held.release_hold());
     }
 
     fn test_page_state() -> PageState {
         PageState {
+            renderer: PageRenderer::Webview,
             event: None,
             render_status: PageRenderStatus::Unstarted,
             entry: EntryPhase::Idle,
@@ -2534,9 +3940,16 @@ mod tests {
             navbar_state: NavigationBarState::default(),
             config_load_error: None,
             enable_pull_down_refresh: false,
-            leave_guard: false,
+            leave_guard: LeaveGuard::default(),
+            leave_reason: None,
+            presentation_orientation: None,
+            orientation_lock: None,
             orientation_override: OrientationOverride::default(),
+            max_text_scale: None,
+            appearance: None,
             query: serde_json::json!({}),
+            handoff: None,
+            entering: false,
         }
     }
 
@@ -2545,14 +3958,18 @@ mod tests {
         // The guard is the old document's unsaved state; a reloaded or reset
         // document has none, and must not trap the user on the page.
         let mut state = test_page_state();
-        state.leave_guard = true;
+        let held = LeaveGuard {
+            held: true,
+            back: true,
+        };
+        state.leave_guard = held;
         PageInstance::invalidate_document_state(&mut state);
-        assert!(!state.leave_guard);
+        assert_eq!(state.leave_guard, LeaveGuard::default());
 
         let mut state = test_page_state();
-        state.leave_guard = true;
+        state.leave_guard = held;
         PageInstance::reset_webview_lifecycle_state(&mut state);
-        assert!(!state.leave_guard);
+        assert_eq!(state.leave_guard, LeaveGuard::default());
     }
 
     #[test]
@@ -2666,67 +4083,6 @@ mod tests {
     }
 
     #[test]
-    fn same_instance_replace_keeps_the_document_live() {
-        let source = PageInstanceId::new();
-        let replacement = PageInstanceId::new();
-
-        assert!(PageInstance::replace_reuses_document(&source, &source));
-        assert!(!PageInstance::replace_reuses_document(
-            &source,
-            &replacement
-        ));
-
-        let mut state = test_page_state();
-        state.bridge_ready = true;
-        state.render_status = PageRenderStatus::Finished;
-        state.entry = EntryPhase::Loaded;
-        state.visibility = Visibility::Shown;
-        state.event = Some(PageLifecycleEvent::OnShow);
-
-        PageInstance::request_on_load(&mut state);
-        let mut events = Vec::new();
-        PageInstance::collect_ready_lifecycle_events(&mut state, &mut events);
-
-        assert_eq!(events[0].0, PageLifecycleEvent::OnLoad);
-        assert!(state.accepts_view_state_patches());
-        assert!(!state.document_is_departing());
-    }
-
-    #[test]
-    fn serialize_view_call_params_skips_null() {
-        assert_eq!(serialize_view_call_params(&()).unwrap(), None);
-        assert_eq!(
-            serialize_view_call_params(&serde_json::json!({ "topic": "status" })).unwrap(),
-            Some(serde_json::json!({ "topic": "status" }))
-        );
-    }
-
-    #[test]
-    fn decode_view_call_result_deserializes_typed_payload() {
-        let reply: ViewReply =
-            decode_view_call_result("example.echo", serde_json::json!({ "ok": true })).unwrap();
-        assert!(reply.ok);
-    }
-
-    #[test]
-    fn decode_view_call_result_reports_method_name() {
-        let err = decode_view_call_result::<ViewReply>("example.echo", serde_json::json!({}))
-            .unwrap_err();
-
-        match err {
-            LxAppError::Bridge(message) => {
-                assert!(message.contains("example.echo"));
-            }
-            other => panic!("unexpected error: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn view_call_options_default_timeout_is_positive() {
-        assert!(ViewCallOptions::default().timeout() > Duration::ZERO);
-    }
-
-    #[test]
     fn back_to_tab_page_restores_the_selected_item() {
         let mut tabbar: crate::lxapp::tabbar::TabBar = serde_json::from_value(serde_json::json!({
             "items": [
@@ -2739,11 +4095,282 @@ mod tests {
             .validate(&[("home", "pages/home/index"), ("api", "pages/api/index")])
             .unwrap();
         tabbar.clear_selected_index();
-        tabbar.set_visible(false);
 
         assert!(restore_tabbar_after_back(&mut tabbar, "pages/api/index"));
-        assert!(tabbar.is_effectively_visible());
+        assert!(tabbar.is_visible_on("pages/api/index"));
         assert_eq!(tabbar.get_selected_index(), 1);
+    }
+
+    fn step(
+        state: &mut PageState,
+        event: PageLifecycleEvent,
+    ) -> Vec<(PageLifecycleEvent, Option<String>)> {
+        let mut events = Vec::new();
+        PageInstance::collect_lifecycle_events(state, event, &mut events);
+        events
+    }
+
+    /// What each `onShow` among `events` was given.
+    fn shows(events: &[(PageLifecycleEvent, Option<String>)]) -> Vec<Option<String>> {
+        events
+            .iter()
+            .filter(|(event, _)| *event == PageLifecycleEvent::OnShow)
+            .map(|(_, args)| args.clone())
+            .collect()
+    }
+
+    /// A tab switch, as navigation resolves it: params it carries replace the instance's, then arm
+    /// the handoff.
+    fn switch_tab(state: &mut PageState, params: Option<serde_json::Value>) {
+        let carried = params.is_some();
+        if let Some(params) = params {
+            state.query = params;
+        }
+        PageInstance::arm_handoff(state, carried);
+    }
+
+    fn handed(params: &str) -> Vec<Option<String>> {
+        vec![Some(format!("{{\"params\":{params}}}"))]
+    }
+
+    /// A tab that is not created yet, and one created and hidden behind another tab.
+    fn tabs() -> [(&'static str, PageState); 2] {
+        let mut fresh = test_page_state();
+        fresh.bridge_ready = true;
+        fresh.render_status = PageRenderStatus::Finished;
+        let mut warm = test_page_state();
+        warm.entry = EntryPhase::Loaded;
+        warm.bridge_ready = true;
+        warm.ready_dispatched = true;
+        warm.render_status = PageRenderStatus::Finished;
+        warm.event = Some(PageLifecycleEvent::OnHide);
+        [("not created", fresh), ("created", warm)]
+    }
+
+    /// Switch with params and show the tab, as `go({ tab, params })` does.
+    fn switch_and_show(state: &mut PageState, label: &str) {
+        switch_tab(state, Some(serde_json::json!({ "item": "7" })));
+        let mut events = Vec::new();
+        if PageInstance::switch_tab_should_request_on_load(state.entry) {
+            events.extend(step(state, PageLifecycleEvent::OnLoad));
+            assert_eq!(
+                events,
+                vec![(
+                    PageLifecycleEvent::OnLoad,
+                    Some(r#"{"item":"7"}"#.to_string())
+                )],
+                "{label}: a tab the switch creates loads with its params"
+            );
+        }
+        events.extend(step(state, PageLifecycleEvent::OnShow));
+        assert_eq!(shows(&events), handed(r#"{"item":"7"}"#), "{label}");
+    }
+
+    #[test]
+    fn tab_params_reach_one_show_and_not_the_show_after_a_page_above_closes() {
+        for (label, mut state) in tabs() {
+            switch_and_show(&mut state, label);
+            // A page pushed above hides the tab; closing it shows the tab again (the container
+            // and the windowed runtime may both report it).
+            step(&mut state, PageLifecycleEvent::OnHide);
+            let mut events = step(&mut state, PageLifecycleEvent::OnShow);
+            events.extend(step(&mut state, PageLifecycleEvent::OnShow));
+            assert_eq!(shows(&events), vec![None], "{label}");
+        }
+    }
+
+    #[test]
+    fn tab_params_are_not_replayed_when_the_app_returns_to_the_foreground() {
+        for (label, mut state) in tabs() {
+            switch_and_show(&mut state, label);
+            for _ in 0..2 {
+                assert!(shows(&step(&mut state, PageLifecycleEvent::OnHide)).is_empty());
+                assert_eq!(
+                    shows(&step(&mut state, PageLifecycleEvent::OnShow)),
+                    vec![None],
+                    "{label}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn reselecting_a_tab_without_params_shows_it_without_params() {
+        for (label, mut state) in tabs() {
+            switch_and_show(&mut state, label);
+            // Away to another tab and back, without params: it keeps the ones it has.
+            step(&mut state, PageLifecycleEvent::OnHide);
+            switch_tab(&mut state, None);
+            assert_eq!(state.query, serde_json::json!({ "item": "7" }), "{label}");
+            assert_eq!(
+                shows(&step(&mut state, PageLifecycleEvent::OnShow)),
+                vec![None],
+                "{label}"
+            );
+            // Again while it is the current tab: nothing to show.
+            switch_tab(&mut state, None);
+            assert!(
+                step(&mut state, PageLifecycleEvent::OnShow).is_empty(),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_switch_with_params_hands_them_over_only_on_the_switch_it_was_made_by() {
+        // A later switch without params withdraws the show they were owed; they stay the tab's params.
+        for (label, mut state) in tabs() {
+            switch_tab(&mut state, Some(serde_json::json!({ "item": "7" })));
+            switch_tab(&mut state, None);
+            assert_eq!(state.query, serde_json::json!({ "item": "7" }), "{label}");
+            if PageInstance::switch_tab_should_request_on_load(state.entry) {
+                assert_eq!(
+                    step(&mut state, PageLifecycleEvent::OnLoad),
+                    vec![(
+                        PageLifecycleEvent::OnLoad,
+                        Some(r#"{"item":"7"}"#.to_string())
+                    )]
+                );
+            }
+            assert_eq!(
+                shows(&step(&mut state, PageLifecycleEvent::OnShow)),
+                vec![None],
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn switching_to_the_current_tab_with_params_shows_it_again_with_them() {
+        for (label, mut state) in tabs() {
+            switch_and_show(&mut state, label);
+            switch_tab(&mut state, Some(serde_json::json!({ "item": "8" })));
+            let events = step(&mut state, PageLifecycleEvent::OnShow);
+            assert_eq!(
+                events.len(),
+                1,
+                "{label}: only onShow, no onLoad or onReady"
+            );
+            assert_eq!(shows(&events), handed(r#"{"item":"8"}"#), "{label}");
+            assert!(
+                step(&mut state, PageLifecycleEvent::OnShow).is_empty(),
+                "{label}"
+            );
+        }
+    }
+
+    /// A pushed page with params, as navigation resolves it, then shown.
+    fn push_with(
+        state: &mut PageState,
+        params: serde_json::Value,
+    ) -> Vec<(PageLifecycleEvent, Option<String>)> {
+        state.bridge_ready = true;
+        state.render_status = PageRenderStatus::Finished;
+        state.query = params;
+        PageInstance::arm_entry_handoff(state);
+        let mut events = step(state, PageLifecycleEvent::OnLoad);
+        events.extend(step(state, PageLifecycleEvent::OnShow));
+        events
+    }
+
+    #[test]
+    fn a_page_opened_with_params_gets_them_on_its_first_show_only() {
+        let mut state = test_page_state();
+        let events = push_with(&mut state, serde_json::json!({ "id": "7" }));
+        assert_eq!(
+            events[0],
+            (
+                PageLifecycleEvent::OnLoad,
+                Some(r#"{"id":"7"}"#.to_string())
+            )
+        );
+        assert_eq!(shows(&events), handed(r#"{"id":"7"}"#));
+        // A page above it closes, the app returns to the front: no params again.
+        step(&mut state, PageLifecycleEvent::OnHide);
+        assert_eq!(
+            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
+            vec![None]
+        );
+        assert_eq!(
+            state.query,
+            serde_json::json!({ "id": "7" }),
+            "page.params keeps them"
+        );
+    }
+
+    #[test]
+    fn a_page_opened_without_params_shows_without_them() {
+        let mut state = test_page_state();
+        let events = push_with(&mut state, serde_json::json!({}));
+        assert_eq!(shows(&events), vec![None]);
+    }
+
+    #[test]
+    fn a_reuse_with_params_replaces_the_instance_params_and_shows_with_them_once() {
+        let mut state = test_page_state();
+        push_with(&mut state, serde_json::json!({ "id": "1" }));
+        step(&mut state, PageLifecycleEvent::OnHide);
+        PageInstance::arm_reuse(&mut state, Some(serde_json::json!({ "id": "2" })));
+        assert_eq!(
+            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
+            handed(r#"{"id":"2"}"#)
+        );
+        assert_eq!(
+            state.query,
+            serde_json::json!({ "id": "2" }),
+            "every reader sees the new params"
+        );
+        // Equal params are still a showing with params: the caller asked for this showing.
+        PageInstance::arm_reuse(&mut state, Some(serde_json::json!({ "id": "2" })));
+        assert_eq!(
+            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
+            handed(r#"{"id":"2"}"#)
+        );
+        assert!(step(&mut state, PageLifecycleEvent::OnShow).is_empty());
+    }
+
+    #[test]
+    fn a_tab_keeps_its_params_and_any_other_page_takes_the_requested_query() {
+        assert!(keeps_query(true, true), "a tab switch without params");
+        assert!(
+            !keeps_query(false, true),
+            "a tab switch with params replaces them"
+        );
+        assert!(
+            !keeps_query(true, false),
+            "an empty query replaces a cached page's"
+        );
+    }
+
+    #[test]
+    fn a_reuse_without_params_keeps_the_instance_params_and_shows_without_any() {
+        let mut state = test_page_state();
+        push_with(&mut state, serde_json::json!({ "id": "1" }));
+        step(&mut state, PageLifecycleEvent::OnHide);
+        PageInstance::arm_reuse(&mut state, None);
+        assert_eq!(
+            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
+            vec![None]
+        );
+        assert_eq!(state.query, serde_json::json!({ "id": "1" }));
+    }
+
+    #[test]
+    fn a_new_document_loads_a_tab_with_its_current_params() {
+        let [(_, mut state), _] = tabs();
+        switch_and_show(&mut state, "not created");
+        PageInstance::reset_webview_lifecycle_state(&mut state);
+        state.bridge_ready = true;
+        state.render_status = PageRenderStatus::Finished;
+        let events = step(&mut state, PageLifecycleEvent::OnLoad);
+        assert_eq!(
+            events[0],
+            (
+                PageLifecycleEvent::OnLoad,
+                Some(r#"{"item":"7"}"#.to_string())
+            )
+        );
+        assert_eq!(shows(&events), vec![None]);
     }
 
     #[test]
@@ -3069,6 +4696,33 @@ mod tests {
             ]
         );
         assert!(state.ready_dispatched);
+    }
+
+    /// Cold restart while a page is on screen but its first entry is still in flight: shown
+    /// to the container, `onLoad` and `onShow` not yet delivered. The new Logic still owes it
+    /// both, and `onReady` once it renders.
+    #[test]
+    fn cold_restart_during_a_first_entry_still_shows_and_readies_the_page() {
+        let mut state = test_page_state();
+        state.entry = EntryPhase::LoadOwed;
+        state.visibility = Visibility::ShowOwed;
+
+        PageInstance::reset_for_cold_restart(&mut state);
+        assert_eq!(state.entry, EntryPhase::LoadOwed);
+        assert_eq!(state.visibility, Visibility::ShowOwed);
+
+        let mut events = Vec::new();
+        state.bridge_ready = true;
+        state.render_status = PageRenderStatus::Finished;
+        PageInstance::collect_ready_lifecycle_events(&mut state, &mut events);
+        assert_eq!(
+            events,
+            vec![
+                (PageLifecycleEvent::OnLoad, Some("{}".to_string())),
+                (PageLifecycleEvent::OnShow, None),
+                (PageLifecycleEvent::OnReady, None)
+            ]
+        );
     }
 
     #[test]

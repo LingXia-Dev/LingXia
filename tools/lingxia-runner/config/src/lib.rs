@@ -3,7 +3,7 @@
 //! `lingxiaServer` / `lingxiaId` come from `~/.lingxia/runner/config.toml`
 //! (hand-edited; not a documented surface yet). Without a server there,
 //! `LINGXIA_RUNNER_SERVER` — the server `lingxia dev` takes from
-//! `lingxia auth login lingxia` for `--env` — applies. Each runner maps the
+//! `lingxia account login lingxia` for `--env` — applies. Each runner maps the
 //! result onto the provider's own option types and starts the cloud client
 //! only with a `lingxiaId`.
 
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 /// Env var (set by `lingxia dev --env`) selecting the runner config table.
 const ENV_RUNNER_ENV: &str = "LINGXIA_RUNNER_ENV";
-/// Server for this launch, set by `lingxia dev` from `lingxia auth`.
+/// Server for this launch, set by `lingxia dev` from `lingxia account`.
 const ENV_RUNNER_SERVER: &str = "LINGXIA_RUNNER_SERVER";
 /// Runner config location, relative to the user's home directory.
 const RUNNER_CONFIG_REL: &str = ".lingxia/runner/config.toml";

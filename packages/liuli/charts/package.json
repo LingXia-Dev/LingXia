@@ -1,0 +1,57 @@
+{
+  "name": "@liulidesign/charts",
+  "version": "0.1.0-preview.1",
+  "license": "MIT",
+  "description": "Liuli (琉璃) charts: figures and small charts for LingXia GPU pages, as TSX source components.",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "src",
+    "!src/**/*.test.mjs",
+    "!src/**/*.doc.ts",
+    "!src/**/*.examples.tsx",
+    "!src/testing",
+    "!src/example.tsx",
+    "catalog.json",
+    "docs"
+  ],
+  "lingxia": {
+    "catalog": "./catalog.json"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./Stat": "./src/Stat/Stat.tsx",
+    "./Sparkline": "./src/Sparkline/Sparkline.tsx",
+    "./TreemapChart": "./src/TreemapChart/TreemapChart.tsx",
+    "./WaterfallChart": "./src/WaterfallChart/WaterfallChart.tsx",
+    "./ChartOverview": "./src/ChartOverview/ChartOverview.tsx",
+    "./BoxplotChart": "./src/BoxplotChart/BoxplotChart.tsx",
+    "./CandlestickChart": "./src/CandlestickChart/CandlestickChart.tsx",
+    "./Chart": "./src/Chart/Chart.tsx",
+    "./BarChart": "./src/BarChart/BarChart.tsx",
+    "./FunnelChart": "./src/FunnelChart/FunnelChart.tsx",
+    "./GaugeChart": "./src/GaugeChart/GaugeChart.tsx",
+    "./Heatmap": "./src/Heatmap/Heatmap.tsx",
+    "./LineChart": "./src/LineChart/LineChart.tsx",
+    "./PieChart": "./src/PieChart/PieChart.tsx",
+    "./RadarChart": "./src/RadarChart/RadarChart.tsx",
+    "./SankeyChart": "./src/SankeyChart/SankeyChart.tsx",
+    "./ScatterChart": "./src/ScatterChart/ScatterChart.tsx",
+    "./summary": "./src/summary/index.ts",
+    "./format": "./src/format/index.ts",
+    "./package.json": "./package.json",
+    "./catalog.json": "./catalog.json",
+    "./docs/*": "./docs/*"
+  },
+  "scripts": {
+    "test": "node --test \"src/**/*.test.mjs\"",
+    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && tsc --noEmit -p tsconfig.json && npm run check:names",
+    "check:names": "node ../scripts/check-prop-names.mjs",
+    "generate": "node ../core/scripts/generate.mjs .",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@lingxia/view": ">=0.32.0 <0.33.0",
+    "@liulidesign/core": "~0.1.0-preview.1"
+  }
+}

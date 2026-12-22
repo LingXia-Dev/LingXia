@@ -1,14 +1,74 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::Mutex;
 
+use lingxia_platform::traits::gesture::PullRefreshIndicator;
+use lingxia_platform::windows::PagePull;
 use lingxia_webview::WebTag;
 use lxapp::{LxAppDelegate, LxAppUiEventType};
 
-pub(crate) fn install() {
-    lingxia_platform::set_windows_pull_to_refresh_handler(Arc::new(set_page_refreshing));
+/// Pulls under way on pages that measure their own (GPU pages): travel and whether armed.
+static PULLS: Mutex<Option<HashMap<String, (f64, bool)>>> = Mutex::new(None);
+
+fn pulls<R>(f: impl FnOnce(&mut HashMap<String, (f64, bool)>) -> R) -> R {
+    f(PULLS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get_or_insert_default())
+}
+
+/// The bar fills as a pull nears the trigger; let go past it, the bar runs and the page refreshes.
+pub(crate) fn page_pull(webtag: &str, pull: PagePull) {
+    match pull {
+        PagePull::Moved { travel, armed } => {
+            pulls(|pulls| pulls.insert(webtag.to_string(), (travel, armed)));
+            let share = if armed {
+                1.0
+            } else {
+                (travel / TRIGGER) as f32
+            };
+            crate::window_host::show_page_pull(webtag, Some(share));
+        }
+        PagePull::Cancelled => {
+            pulls(|pulls| pulls.remove(webtag));
+            crate::window_host::show_page_pull(webtag, None);
+        }
+        PagePull::Released => {
+            pulls(|pulls| pulls.remove(webtag));
+            if !set_page_refreshing(webtag, true) {
+                crate::window_host::show_page_pull(webtag, None);
+            }
+        }
+    }
+}
+
+/// Where the bar is full: the pages' own trigger, in points.
+const TRIGGER: f64 = 80.0;
+
+/// `None` for a page that did not set `pullToRefresh` in its config.
+pub(crate) fn indicator(webtag: &str) -> Option<PullRefreshIndicator> {
+    let tag = WebTag::from(webtag);
+    let enabled = lxapp::find_page_by_webtag(&tag.extract_appid(), webtag)
+        .is_some_and(|page| page.is_pull_down_refresh_enabled());
+    if !enabled {
+        return None;
+    }
+    let (phase, offset) = match crate::refresh_bar::running(webtag) {
+        Some(true) => ("refreshing", 0.0),
+        Some(false) => ("ending", 0.0),
+        None => match pulls(|pulls| pulls.get(webtag).copied()) {
+            Some((travel, true)) => ("armed", travel),
+            Some((travel, false)) => ("pulling", travel),
+            None => ("idle", 0.0),
+        },
+    };
+    Some(PullRefreshIndicator {
+        phase: phase.to_string(),
+        offset,
+    })
 }
 
 /// Start a pull-down refresh on the page a webtag names — e.g. from the lxapp
-/// right-click "Refresh" entry. Fires `onPullDownRefresh` like the gesture.
+/// right-click "Refresh" entry. Fires `onRefresh` like the gesture.
 /// The shell's lxapp context-menu provider calls this, so it is gated to
 /// shell-chrome to stay dead-code-clean in a `runtime`-only (no-shell) build.
 #[cfg(feature = "shell-chrome")]
@@ -16,7 +76,7 @@ pub(crate) fn request_refresh(webtag: &str) {
     let _ = set_page_refreshing(webtag, true);
 }
 
-/// F5 or Ctrl+R on a page that declared `enablePullDownRefresh` refreshes the
+/// F5 or Ctrl+R on a page that sets `pullToRefresh` in its config refreshes the
 /// page instead of reloading the WebView. Returns whether the key was taken;
 /// other pages and keys are left to WebView2.
 pub(crate) fn handle_refresh_key(webtag: &WebTag, virtual_key: u32) -> bool {
@@ -53,7 +113,7 @@ fn is_refresh_key(virtual_key: u32, control: bool, shift: bool, alt: bool) -> bo
     }
 }
 
-fn set_page_refreshing(webtag: &str, refreshing: bool) -> bool {
+pub(crate) fn set_page_refreshing(webtag: &str, refreshing: bool) -> bool {
     let tag = WebTag::from(webtag);
     if !refreshing {
         // The indicator is the WebView's, so it is put away whether or not
@@ -67,11 +127,11 @@ fn set_page_refreshing(webtag: &str, refreshing: bool) -> bool {
         log::warn!("pull-to-refresh ignored: lxapp is not active: {webtag}");
         return false;
     };
-    if app
-        .get_page_by_webtag(webtag)
-        .and_then(|page| page.webview())
-        .is_none()
-    {
+    // The bar is the host's, over either renderer; a WebView page must have its WebView.
+    let ready = app.get_page_by_webtag(webtag).is_some_and(|page| {
+        page.renderer() == lxapp::PageRenderer::Gpu || page.webview().is_some()
+    });
+    if !ready {
         log::warn!("pull-to-refresh ignored: page is not ready: {webtag}");
         return false;
     }

@@ -9,11 +9,13 @@
 //! its own integrations. Both funnel through [`dispatch`], and a host enables only
 //! what it ships.
 
-#[cfg(all(test, target_vendor = "apple"))]
-#[path = "../../lingxia-platform/tests/support/apple_host_stubs.rs"]
-mod apple_host_stubs;
-
 mod app;
+#[cfg(all(
+    feature = "dev-bridge",
+    any(target_os = "android", target_env = "ohos")
+))]
+mod app_state;
+mod app_window;
 #[cfg(feature = "dev-bridge")]
 mod bridge;
 #[cfg(all(feature = "dev-bridge", feature = "test-runtime"))]
@@ -23,24 +25,74 @@ mod browser;
 mod browser_page;
 #[cfg(feature = "computer-use")]
 mod desktop;
+#[cfg(feature = "devtool")]
 mod devtool;
 mod extra;
 #[cfg(feature = "local-control")]
 pub mod local_control;
+#[cfg(feature = "devtool")]
 mod lxapp;
+#[cfg(feature = "devtool")]
 mod lxapp_nav;
+#[cfg(feature = "devtool")]
 mod lxapp_page;
+#[cfg(feature = "dev-bridge")]
+pub mod pairing;
+// Pairing's native bridge exists only where a phone host calls it.
+#[cfg(all(
+    feature = "dev-bridge",
+    any(
+        target_vendor = "apple",
+        target_os = "android",
+        all(target_os = "linux", target_env = "ohos")
+    )
+))]
+mod pairing_ffi;
+#[cfg(feature = "devtool")]
 mod runner;
 #[cfg(feature = "test-runtime")]
 mod session_network;
 #[cfg(feature = "test-runtime")]
 mod session_profile;
 #[cfg(feature = "test-runtime")]
+mod session_system;
+#[cfg(feature = "test-runtime")]
 mod session_test;
 mod util;
 
 #[cfg(feature = "dev-bridge")]
 pub use bridge::start_dev_session_bridge_from_env;
+
+/// What this build's features turn on: the `lingxia dev` session bridge, the product's
+/// local control endpoint, or nothing. `lingxia::host!` calls it in every host.
+pub fn install_host_services() {
+    #[cfg(feature = "dev-bridge")]
+    lingxia::register_host_addon(Box::new(DevSession));
+    #[cfg(feature = "local-control")]
+    lingxia::register_host_addon(Box::new(LocalControl));
+}
+
+#[cfg(feature = "dev-bridge")]
+struct DevSession;
+
+#[cfg(feature = "dev-bridge")]
+impl lingxia::HostAddon for DevSession {
+    fn start_services(&self) {
+        start_dev_session_bridge_from_env();
+    }
+}
+
+#[cfg(feature = "local-control")]
+struct LocalControl;
+
+#[cfg(feature = "local-control")]
+impl lingxia::HostAddon for LocalControl {
+    fn start_services(&self) {
+        if let Err(error) = local_control::install(lingxia::__local_control_at_launch()) {
+            log::warn!("local control unavailable: {error}");
+        }
+    }
+}
 
 pub use extra::register_control_namespace;
 pub use lingxia_control_protocol::{
@@ -64,35 +116,48 @@ pub fn dispatch(request: ControlRequest) -> ControlResponse {
         return command_result(id, session_network::handle(&method, params));
     }
 
+    #[cfg(feature = "test-runtime")]
+    if method.starts_with("session.system.") {
+        return command_result(id, session_system::handle(&method, params));
+    }
+
     #[cfg(feature = "computer-use")]
     if let Some(response) = desktop::handle(id.clone(), &method, params.clone()) {
         return response;
     }
 
     if let Some(result) = app::handle_app_command(&method, params.clone()) {
-        command_result(id, result)
-    } else if let Some(result) = browser::handle_typed_browser_command(&method, params.clone()) {
-        typed_result(id, result)
-    } else if let Some(result) = browser::handle_browser_command(&method, params.clone()) {
-        command_result(id, result)
-    } else if let Some(result) = lxapp_nav::handle_lxapp_nav_command(&method, params.clone()) {
-        command_result(id, result)
-    } else if let Some(result) = lxapp_page::handle_lxapp_page_command(&method, params.clone()) {
-        command_result(id, result)
-    } else if let Some(result) = runner::handle_runner_command(&method, params.clone()) {
-        command_result(id, result)
-    } else if let Some(result) = lxapp::handle_lxapp_command(&method, params.clone()) {
-        command_result(id, result)
-    } else if let Some(result) = extra::handle(&method, params.clone()) {
-        command_result(id, result)
-    } else {
-        match method.as_str() {
-            methods::ECHO => ControlResponse::success(id, params),
-            other => {
-                ControlResponse::error(id, "unknown_method", format!("unknown method: {other}"))
-            }
-        }
+        return command_result(id, result);
     }
+    if let Some(result) = browser::handle_typed_browser_command(&method, params.clone()) {
+        return typed_result(id, result);
+    }
+    if let Some(result) = browser::handle_browser_command(&method, params.clone()) {
+        return command_result(id, result);
+    }
+    #[cfg(feature = "devtool")]
+    if let Some(result) = devtool_command(&method, params.clone()) {
+        return command_result(id, result);
+    }
+    if let Some(result) = extra::handle(&method, params.clone()) {
+        return command_result(id, result);
+    }
+    match method.as_str() {
+        methods::ECHO => ControlResponse::success(id, params),
+        other => ControlResponse::error(id, "unknown_method", format!("unknown method: {other}")),
+    }
+}
+
+/// The lxapp, page, navigation and simulated-device methods: development hosts only.
+#[cfg(feature = "devtool")]
+fn devtool_command(
+    method: &str,
+    params: Option<serde_json::Value>,
+) -> Option<Result<Option<serde_json::Value>, String>> {
+    lxapp_nav::handle_lxapp_nav_command(method, params.clone())
+        .or_else(|| lxapp_page::handle_lxapp_page_command(method, params.clone()))
+        .or_else(|| runner::handle_runner_command(method, params.clone()))
+        .or_else(|| lxapp::handle_lxapp_command(method, params))
 }
 
 /// Parse one request line and answer it. The control socket's entry into the

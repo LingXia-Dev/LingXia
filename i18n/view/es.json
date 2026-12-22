@@ -1,0 +1,62 @@
+{
+  "@view.cancel": {
+    "defaultMessage": "Cancelar"
+  },
+  "@view.done": {
+    "defaultMessage": "Listo"
+  },
+  "@view.clear": {
+    "defaultMessage": "Borrar"
+  },
+  "@view.today": {
+    "defaultMessage": "Hoy"
+  },
+  "@view.now": {
+    "defaultMessage": "Ahora"
+  },
+  "@view.previousMonth": {
+    "defaultMessage": "Mes anterior"
+  },
+  "@view.nextMonth": {
+    "defaultMessage": "Mes siguiente"
+  },
+  "@view.hour": {
+    "defaultMessage": "Hora"
+  },
+  "@view.minute": {
+    "defaultMessage": "Minuto"
+  },
+  "@view.second": {
+    "defaultMessage": "Segundo"
+  },
+  "@view.period": {
+    "defaultMessage": "a. m./p. m."
+  },
+  "@view.options": {
+    "defaultMessage": "Opciones"
+  },
+  "@view.error.failed": {
+    "defaultMessage": "No ha funcionado. Inténtalo de nuevo."
+  },
+  "@view.error.network": {
+    "defaultMessage": "No se puede conectar. Comprueba tu conexión e inténtalo de nuevo."
+  },
+  "@view.error.timeout": {
+    "defaultMessage": "Está tardando demasiado. Inténtalo de nuevo."
+  },
+  "@view.error.permission": {
+    "defaultMessage": "Se necesita tu permiso. Puedes concederlo en Ajustes."
+  },
+  "@view.error.unsupported": {
+    "defaultMessage": "No está disponible en este dispositivo."
+  },
+  "@view.error.notFound": {
+    "defaultMessage": "No se encontró."
+  },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "Esta app no está instalada."
+  },
+  "@view.error.limit": {
+    "defaultMessage": "Has alcanzado un límite. Inténtalo más tarde."
+  }
+}

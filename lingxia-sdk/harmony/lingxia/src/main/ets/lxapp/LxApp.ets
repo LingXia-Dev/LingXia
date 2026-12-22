@@ -13,7 +13,7 @@ interface NavigationInstance {
   openLxApp(appId: string, path: string): void;
   closeLxApp(appId: string): void;
   openLxAppWithSession(appId: string, path: string, sessionId: number): void;
-  showLxApp(appId: string, webtag: string, sessionId: number): void;
+  showLxApp(appId: string, webtag: string, sessionId: number, openMode?: number, modePayload?: string): void;
   closeLxAppWithSession(appId: string, sessionId: number): void;
   navigate(appId: string, webtag: string, animationType: AnimationType): boolean;
   isTabBarHidden(appId: string): boolean;
@@ -168,9 +168,15 @@ export class LxApp {
   }
 
   /** Show an lxapp presenting the page instance the runtime named by `webtag`. */
-  public static showLxApp(appId: string, webtag: string, sessionId: number): void {
+  public static showLxApp(
+    appId: string,
+    webtag: string,
+    sessionId: number,
+    openMode: number = 0,
+    modePayload: string = ''
+  ): void {
     if (LxApp.navigationInstance) {
-      LxApp.navigationInstance.showLxApp(appId, webtag, sessionId);
+      LxApp.navigationInstance.showLxApp(appId, webtag, sessionId, openMode, modePayload);
       return;
     }
     LxLog.e(TAG, 'LxAppNavigation instance not available for showLxApp');

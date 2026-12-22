@@ -1,179 +1,106 @@
-import { errorMessage } from "../../shared/lib/errors";
+import { definePage, lx } from '@lingxia/logic';
 
-const SAMPLE_PNG =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const SAMPLE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-function mediaPath(entry: unknown): string {
-  if (!entry) return "";
-  if (typeof entry === "string") return entry;
-  const media = entry as { uri?: string; path?: string; filePath?: string };
-  return media.uri || media.path || media.filePath || "";
-}
+/** What the last call did; the View words it as `clipboard.state.<name>`. */
+type Status =
+  | 'ready' | 'wroteText' | 'wroteEmptyString' | 'readCanceled' | 'noTextOnClipboard' | 'foundEmptyString' | 'readText'
+  | 'wroteTypedTextItem' | 'wroteSamplePng' | 'imagePickerCanceled' | 'wroteChosenImage' | 'clipboardEmpty' | 'readKinds'
+  | 'peekedKinds' | 'cleared';
 
-Page({
+export default definePage({
   data: {
-    statusText: "Ready",
-    typesText: "Not peeked",
-    readTextValue: "",
-    imagePath: "",
+    status: 'ready' as Status,
+    /** The item kinds of a full read, for the `readKinds` status. */
+    readKinds: '',
+    /** What `kinds()` last reported; `null` until the first peek. */
+    kinds: null as string[] | null,
+    readTextValue: '',
+    imagePath: '',
   },
+  setup(page) {
+    const peek = async () => {
+      const kinds = await lx.clipboard.kinds();
+      page.set({ kinds });
+    };
+    // After a read that got nothing (dismissed, empty or denied), `kinds()` never prompts, so it
+    // tells "the person said no" apart from "nothing to paste"; failing it changes nothing shown.
+    const peekAfterEmptyRead = () => peek().catch(() => {});
+    const peekAfterFailedRead = async (error: unknown): Promise<never> => {
+      await peekAfterEmptyRead();
+      throw error;
+    };
 
-  async _fail(error: unknown, fallback: string) {
-    const message = errorMessage(error, fallback);
-    this.setData({ statusText: message });
-    lx.showToast({ title: message, icon: "none" });
-  },
-
-  async _peekTypes() {
-    const types = await lx.clipboard.types();
-    this.setData({ typesText: types.length > 0 ? types.join(", ") : "empty" });
-    return types;
-  },
-
-  // After a read that got nothing — dismissed, empty, or denied — show what
-  // the clipboard actually holds. `types` never prompts, so this is what tells
-  // "the user said no" apart from "there was nothing to paste".
-  async _showTypesAfterRead() {
-    try {
-      await this._peekTypes();
-    } catch (error) {
-      console.warn("clipboard types failed", error);
-    }
-  },
-
-  writeText: async function (params?: { text?: string }) {
-    const text = params?.text ?? "";
-    try {
-      await lx.clipboard.writeText(text);
-      await this._peekTypes();
-      this.setData({
-        statusText: text === "" ? "Wrote empty string" : "Wrote text",
-      });
-    } catch (error) {
-      await this._fail(error, "writeText failed");
-    }
-  },
-
-  readText: async function () {
-    try {
-      const result = await lx.clipboard.readText();
-      if (result.status === 'canceled') {
-        this.setData({ statusText: "Read canceled", readTextValue: "" });
-        await this._showTypesAfterRead();
-        return;
-      }
-      if (result.status === 'empty') {
-        this.setData({ statusText: "No text on clipboard", readTextValue: "" });
-        await this._showTypesAfterRead();
-        return;
-      }
-      this.setData({
-        statusText: result.text === "" ? "Found empty string" : "Read text",
-        readTextValue: result.text,
-      });
-      await this._peekTypes();
-    } catch (error) {
-      await this._fail(error, "readText failed");
-      await this._showTypesAfterRead();
-    }
-  },
-
-  writeTypedText: async function (params?: { text?: string }) {
-    const text = params?.text ?? "";
-    try {
-      await lx.clipboard.write({ type: "text", text });
-      await this._peekTypes();
-      this.setData({ statusText: "Wrote typed text item" });
-    } catch (error) {
-      await this._fail(error, "write failed");
-    }
-  },
-
-  writeSampleImage: async function () {
-    try {
-      const root = `${lx.env.USER_CACHE_PATH}/clipboard-demo`;
-      const fixture = `${root}/sample.png`;
-      await lx.fs.mkdir(root, { recursive: true });
-      await lx.fs.write(fixture, SAMPLE_PNG, { encoding: "base64" });
-      await lx.clipboard.write({ type: "image", filePath: fixture });
-      await this._peekTypes();
-      this.setData({ statusText: "Wrote sample PNG" });
-    } catch (error) {
-      await this._fail(error, "write image failed");
-    }
-  },
-
-  chooseAndWriteImage: async function () {
-    try {
-      const picked = await lx.pickMedia({
-        count: 1,
-        mediaType: ["image"],
-        sourceType: ["album", "camera"],
-      });
-      if (picked.status === 'canceled') {
-        this.setData({ statusText: "Image picker canceled" });
-        return;
-      }
-      const filePath = mediaPath(picked.entries[0]);
-      await lx.clipboard.write({ type: "image", filePath });
-      await this._peekTypes();
-      this.setData({ statusText: "Wrote chosen image" });
-    } catch (error) {
-      await this._fail(error, "write image failed");
-    }
-  },
-
-  readAll: async function () {
-    try {
-      const result = await lx.clipboard.read();
-      if (result.status === 'canceled') {
-        this.setData({ statusText: "Read canceled" });
-        await this._showTypesAfterRead();
-        return;
-      }
-      if (result.status === 'empty') {
-        this.setData({
-          statusText: "Clipboard empty",
-          readTextValue: "",
-          imagePath: "",
-        });
-        await this._showTypesAfterRead();
-        return;
-      }
-      const textItem = result.items.find((item) => item.type === "text");
-      const imageItem = result.items.find((item) => item.type === "image");
-      this.setData({
-        statusText: `Read ${result.items.map((item) => item.type).join(", ")}`,
-        readTextValue: textItem?.type === "text" ? textItem.text : "",
-        imagePath: imageItem?.type === "image" ? imageItem.filePath : "",
-      });
-      await this._peekTypes();
-    } catch (error) {
-      await this._fail(error, "read failed");
-      await this._showTypesAfterRead();
-    }
-  },
-
-  peekTypes: async function () {
-    try {
-      await this._peekTypes();
-      this.setData({ statusText: "Peeked types" });
-    } catch (error) {
-      await this._fail(error, "types failed");
-    }
-  },
-
-  clearClipboard: async function () {
-    try {
-      await lx.clipboard.clear();
-      await this._peekTypes();
-      this.setData({
-        statusText: "Cleared",
-        readTextValue: "",
-        imagePath: "",
-      });
-    } catch (error) {
-      await this._fail(error, "clear failed");
-    }
+    return {
+      actions: {
+        async writeText({ text }: { text: string }) {
+          await lx.clipboard.writeText(text);
+          await peek();
+          page.set({ status: text === '' ? 'wroteEmptyString' : 'wroteText' });
+        },
+        async readText() {
+          const result = await lx.clipboard.readText().catch(peekAfterFailedRead);
+          if (result.status === 'canceled' || result.text === undefined) {
+            page.set({ status: result.status === 'canceled' ? 'readCanceled' : 'noTextOnClipboard', readTextValue: '' });
+            await peekAfterEmptyRead();
+            return;
+          }
+          page.set({ status: result.text === '' ? 'foundEmptyString' : 'readText', readTextValue: result.text });
+          await peek();
+        },
+        async writeTypedText({ text }: { text: string }) {
+          await lx.clipboard.write({ kind: 'text', text });
+          await peek();
+          page.set({ status: 'wroteTypedTextItem' });
+        },
+        async writeSampleImage() {
+          const root = `${lx.fs.userCache}/clipboard-demo`;
+          const fixture = `${root}/sample.png`;
+          await lx.fs.mkdir(root, { recursive: true });
+          await lx.fs.write(fixture, SAMPLE_PNG, { encoding: 'base64', overwrite: true });
+          await lx.clipboard.write({ kind: 'image', path: fixture });
+          await peek();
+          page.set({ status: 'wroteSamplePng' });
+        },
+        async pickAndWriteImage() {
+          const picked = await lx.pick.media({ limit: 1, kinds: ['image'] });
+          if (picked.status === 'canceled') {
+            page.set({ status: 'imagePickerCanceled' });
+            return;
+          }
+          await lx.clipboard.write({ kind: 'image', path: picked.files[0].path });
+          await peek();
+          page.set({ status: 'wroteChosenImage' });
+        },
+        async readAll() {
+          const result = await lx.clipboard.read().catch(peekAfterFailedRead);
+          if (result.status === 'canceled' || result.items.length === 0) {
+            page.set(result.status === 'canceled'
+              ? { status: 'readCanceled' }
+              : { status: 'clipboardEmpty', readTextValue: '', imagePath: '' });
+            await peekAfterEmptyRead();
+            return;
+          }
+          const text = result.items.find(item => item.kind === 'text');
+          const image = result.items.find(item => item.kind === 'image');
+          page.set({
+            status: 'readKinds',
+            readKinds: result.items.map(item => item.kind).join(', '),
+            readTextValue: text?.kind === 'text' ? text.text : '',
+            imagePath: image?.kind === 'image' ? image.path : '',
+          });
+          await peek();
+        },
+        async peekKinds() {
+          await peek();
+          page.set({ status: 'peekedKinds' });
+        },
+        async clearClipboard() {
+          await lx.clipboard.clear();
+          await peek();
+          page.set({ status: 'cleared', readTextValue: '', imagePath: '' });
+        },
+      },
+    };
   },
 });

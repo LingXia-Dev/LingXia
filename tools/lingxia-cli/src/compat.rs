@@ -39,18 +39,33 @@ pub fn ensure_project(project_root: &Path) -> Result<()> {
     if errors.is_empty() {
         return Ok(());
     }
-    if compat::skip_requested() {
-        warn_skipped(&errors);
-        return Ok(());
-    }
     Err(anyhow!("{}", errors.join("\n")))
 }
 
-/// What `LINGXIA_SKIP_COMPAT` let through, so a skipped check stays visible.
-pub fn warn_skipped(errors: &[String]) {
-    for error in errors {
-        eprintln!("{} {error} ({}=1)", "warning:".yellow(), compat::SKIP_ENV);
+/// `lingxia doctor --project`: runs the exact same compatibility + Runner checks
+/// for both text and `--json` output so the two modes never disagree.
+pub fn project_report_json(project_root: &Path) -> (bool, serde_json::Value) {
+    let cli = cli();
+    let (tool_major, tool_minor) = tool_line();
+    let (floor_major, floor_minor) = compat::BUILD_TARGET_FLOOR;
+    let mut errors = compat::project_errors(project_root, tool_line());
+    let mut runner: Option<String> = None;
+    if project_root.join("lxapp.json").is_file() && !crate::config::has_host_config(project_root) {
+        let (label, verdict) = crate::runner_cache::installed_report();
+        runner = Some(label);
+        if let Err(reason) = verdict {
+            errors.push(reason);
+        }
     }
+    let ok = errors.is_empty();
+    let payload = serde_json::json!({
+        "ok": ok,
+        "cli": describe(&cli),
+        "buildWindow": format!("{floor_major}.{floor_minor}..{tool_major}.{tool_minor}"),
+        "runner": runner,
+        "errors": errors,
+    });
+    (ok, payload)
 }
 
 /// `lingxia doctor --project`: the window, the project's pins, and the verdict.
@@ -139,25 +154,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path().join("apps/demo");
         std::fs::create_dir_all(&app).unwrap();
-        install(dir.path(), "react", "0.1.0");
+        install(dir.path(), "webview", "0.1.0");
         assert!(
             resolved_packages(&app)
                 .iter()
-                .any(|p| p.name == "@lingxia/react" && p.version == "0.1.0")
+                .any(|p| p.name == "@lingxia/webview" && p.version == "0.1.0")
         );
-        install(&app, "react", "0.2.0");
+        install(&app, "webview", "0.2.0");
         let packages = resolved_packages(&app);
         assert_eq!(
             packages
                 .iter()
-                .filter(|p| p.name == "@lingxia/react")
+                .filter(|p| p.name == "@lingxia/webview")
                 .count(),
             1
         );
         assert!(
             packages
                 .iter()
-                .any(|p| p.name == "@lingxia/react" && p.version == "0.2.0")
+                .any(|p| p.name == "@lingxia/webview" && p.version == "0.2.0")
         );
     }
 
@@ -169,7 +184,7 @@ mod tests {
         write_lxapp(dir.path(), &min_runtime);
         install(
             dir.path(),
-            "react",
+            "webview",
             &format!("{floor_major}.{floor_minor}.4"),
         );
         assert!(
@@ -186,7 +201,7 @@ mod tests {
         let min_runtime = format!("{floor_major}.{floor_minor}.0");
         std::fs::write(
             dir.path().join("lingxia.yaml"),
-            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  homeAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: lxapp\n",
+            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  controlAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: lxapp\n",
         )
         .unwrap();
         std::fs::create_dir_all(dir.path().join("native")).unwrap();
@@ -198,17 +213,21 @@ mod tests {
         write_lxapp(&dir.path().join("lxapp"), &min_runtime);
         install(
             &dir.path().join("lxapp"),
-            "react",
+            "webview",
             &format!("{floor_major}.{floor_minor}.7"),
         );
         assert_eq!(package_roots(dir.path()).len(), 2);
         assert!(ensure_project(dir.path()).is_ok());
 
         // A current copy at the host root must not conceal the bundled lxapp.
-        install(dir.path(), "react", &format!("{tool_major}.{tool_minor}.7"));
-        install(&dir.path().join("lxapp"), "react", "0.1.0");
+        install(
+            dir.path(),
+            "webview",
+            &format!("{tool_major}.{tool_minor}.7"),
+        );
+        install(&dir.path().join("lxapp"), "webview", "0.1.0");
         let err = ensure_project(dir.path()).unwrap_err().to_string();
-        assert!(err.contains("@lingxia/react 0.1.0"), "{err}");
+        assert!(err.contains("@lingxia/webview 0.1.0"), "{err}");
         assert!(
             err.contains(&dir.path().join("lxapp").display().to_string()),
             "{err}"
@@ -217,7 +236,7 @@ mod tests {
         if (floor_major, floor_minor) < (tool_major, tool_minor) {
             install(
                 &dir.path().join("lxapp"),
-                "react",
+                "webview",
                 &format!("{tool_major}.{tool_minor}.1"),
             );
             // Inside the tool window, above the host pin.

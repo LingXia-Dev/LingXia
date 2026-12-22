@@ -17,6 +17,11 @@ use lxapp::{
 use std::sync::OnceLock;
 
 static JAVA_VM: OnceLock<JavaVM> = OnceLock::new();
+#[path = "android/gpu_page.rs"]
+mod gpu_page;
+#[cfg(feature = "standard")]
+#[path = "android/overlay.rs"]
+mod overlay;
 
 fn initialize_jni(vm: JavaVM) {
     let _ = JAVA_VM.set(vm);
@@ -92,12 +97,7 @@ fn init_cached_java_classes(env: &mut Env<'_>) {
         CachedClass::LxAppDevice,
         CachedClass::LxAppLocation,
         CachedClass::LxAppSurface,
-        CachedClass::LxAppToast,
-        CachedClass::LxAppModal,
-        CachedClass::LxAppActionSheet,
-        CachedClass::LxAppPicker,
         CachedClass::LxAppFile,
-        CachedClass::ComponentRouter,
         CachedClass::LxAppPullToRefresh,
         CachedClass::UpdateManager,
         CachedClass::LxAppCapsule,
@@ -107,6 +107,8 @@ fn init_cached_java_classes(env: &mut Env<'_>) {
         CachedClass::LxAppShare,
         CachedClass::LxAppClipboard,
         CachedClass::LxAppNotification,
+        CachedClass::LxAppAudio,
+        CachedClass::NativeExtensions,
     ];
 
     for class in classes {
@@ -120,6 +122,7 @@ pub extern "system" fn JNI_OnLoad(vm: JavaVM, _: *mut std::os::raw::c_void) -> j
     crate::logging::init();
     initialize_jni(vm.clone());
     lingxia_platform::initialize_jni(vm.clone());
+    #[cfg(feature = "webview")]
     lingxia_webview::platform::android::initialize_jni(vm);
 
     info!("Rust library loaded successfully");
@@ -134,32 +137,47 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
     cache_dir: JString<'a>,
     asset_manager: JObject<'a>,
     application_context: JObject<'a>,
-    locale: JString<'a>,
+    languages: JString<'a>,
 ) -> JString<'a> {
     env.with_env(|env| -> Result<JString, jni::errors::Error> {
         // Cache app/library classes here (Java -> native entrypoint) so `FindClass` resolves via
         // the app classloader. Doing this in `JNI_OnLoad` can fail on Android.
         init_cached_java_classes(env);
 
+        let gpu_class = env.find_class(jni_str!("com/lingxia/view/GpuView"))?;
+        if let Err(error) = lingxia_view_android::register_natives(env, &gpu_class) {
+            error!("Failed to register Android GPU renderer: {error}");
+            return Err(jni::errors::Error::JniCall(jni::errors::JniError::Unknown));
+        }
+        lingxia_platform::traits::screenshot::set_surface_frames(lingxia_view_android::frame);
+
         let data_dir_str: String = data_dir.try_to_string(env)?;
+        // Before `init` warms the GPU for the home page: a driver that crashes compiling must be
+        // on record. `noBackupFilesDir` is the sibling of `filesDir`, which `data_dir` is.
+        if let Some(app_dir) = std::path::Path::new(&data_dir_str).parent() {
+            lingxia_view_android::install_sentinel(&app_dir.join("no_backup"));
+        }
+        gpu_page::initialize(env)?;
+        #[cfg(feature = "standard")]
+        overlay::initialize(env)?;
         let cache_dir_str: String = cache_dir.try_to_string(env)?;
-        let locale_str: String = locale.try_to_string(env)?;
+        let languages_str: String = languages.try_to_string(env)?;
 
         log::info!(
-            "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}, locale: {}",
+            "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}, languages: {}",
             data_dir_str,
             cache_dir_str,
-            locale_str
+            languages_str
         );
 
         let platform = unsafe {
-            lingxia_platform::Platform::from_java(
+            lingxia_platform::os::Platform::from_java(
                 env,
                 asset_manager.as_raw(),
                 application_context.as_raw(),
                 data_dir_str,
                 cache_dir_str,
-                locale_str,
+                languages_str,
             )
         }
         .map_err(|_| jni::errors::Error::JniCall(jni::errors::JniError::Unknown))?;
@@ -183,6 +201,48 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
                 Ok(JString::null())
             }
         }
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// Dev sessions: pull the home lxapp's dev bundle before `lingxiaInit`. Called
+/// on a background thread; init must not wait on the network on the UI thread.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_prepareDevBundles<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    data_dir: JString<'a>,
+    cache_dir: JString<'a>,
+    asset_manager: JObject<'a>,
+    application_context: JObject<'a>,
+    languages: JString<'a>,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        #[cfg(feature = "devtool")]
+        {
+            let platform = unsafe {
+                lingxia_platform::os::Platform::from_java(
+                    env,
+                    asset_manager.as_raw(),
+                    application_context.as_raw(),
+                    data_dir.try_to_string(env)?,
+                    cache_dir.try_to_string(env)?,
+                    languages.try_to_string(env)?,
+                )
+            }
+            .map_err(|_| jni::errors::Error::JniCall(jni::errors::JniError::Unknown))?;
+            crate::devtool::prepare_dev_bundles(platform);
+        }
+        #[cfg(not(feature = "devtool"))]
+        let _ = (
+            env,
+            data_dir,
+            cache_dir,
+            asset_manager,
+            application_context,
+            languages,
+        );
+        Ok(())
     })
     .resolve::<LogErrorAndDefault>()
 }
@@ -219,36 +279,20 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_splashMarkLaunchFace<'a>(
     crate::splash::mark_launch_face(dark)
 }
 
-/// The host-declared page floor for one appearance, as `#RRGGBB`.
-///
-/// Empty means the host declared none and the platform should keep its own
-/// system background. Native chrome paints with this wherever it borders the
-/// page — the strip a pull-to-refresh opens above it, the container a
-/// navigation transition slides views across — because a WebView cannot be
-/// asked for its document colour in time to paint the frame already on
-/// screen.
+/// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when
+/// there is no host theme or the role is unknown.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_pageBackgroundColor<'a>(
+pub extern "system" fn Java_com_lingxia_app_NativeApi_themeRole<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
+    appid: JString<'a>,
+    role: JString<'a>,
     dark: jboolean,
 ) -> JString<'a> {
-    env.with_env(|env| {
-        env.new_string(lingxia_app_context::page_background_color(dark).unwrap_or_default())
-    })
-    .resolve::<LogErrorAndDefault>()
-}
-
-/// The pull-to-refresh spinner colour for one appearance, as `#RRGGBB`:
-/// `accentColor`, else `mutedForegroundColor`. Empty keeps the platform's own.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_refreshIndicatorColor<'a>(
-    mut env: EnvUnowned<'a>,
-    _class: JClass<'a>,
-    dark: jboolean,
-) -> JString<'a> {
-    env.with_env(|env| {
-        env.new_string(lingxia_app_context::refresh_indicator_color(dark).unwrap_or_default())
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let appid = appid.try_to_string(env)?;
+        let role = role.try_to_string(env)?;
+        env.new_string(lxapp::theme::theme_role_hex(&appid, &role, dark).unwrap_or_default())
     })
     .resolve::<LogErrorAndDefault>()
 }
@@ -263,20 +307,16 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_splashMinDurationMs(
     _env: EnvUnowned,
     _class: JClass,
 ) -> jlong {
-    jlong::try_from(lingxia_app_context::splash_min_duration().as_millis()).unwrap_or(jlong::MAX)
+    jlong::try_from(lingxia_host_config::splash_min_duration().as_millis()).unwrap_or(jlong::MAX)
 }
 
-/// Touch-through dev mark text. Empty when the mark stays hidden.
-/// `compact` is the phone tab: a session port replaces `DEV`.
+/// Dev mark state: 0=hidden, 1=DEV, 2=PAIR, 3=disconnected, 4=connected.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_devMark<'a>(
-    mut env: EnvUnowned<'a>,
-    _class: JClass<'a>,
-    compact: jboolean,
-) -> JString<'a> {
-    let label = lingxia_app_context::dev_mark(compact).unwrap_or_default();
-    env.with_env(|env| env.new_string(label))
-        .resolve::<LogErrorAndDefault>()
+pub extern "system" fn Java_com_lingxia_app_NativeApi_devMark(
+    _env: EnvUnowned,
+    _class: JClass,
+) -> jint {
+    lingxia_host_config::dev_mark() as jint
 }
 
 #[unsafe(no_mangle)]
@@ -342,6 +382,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onPageShow(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 /// The WebView object of `page`, ready to hand to a container. A cached page
 /// re-enters the transition immediately, so its live scheme is stamped before
 /// it becomes visible, not after the show animation.
@@ -352,7 +393,6 @@ fn java_webview_of<'l>(
     let Some(webview) = page.webview() else {
         return Ok(JObject::null());
     };
-    let _ = lxapp::touch_page_instance_by_id(&page.instance_id_string());
     if let Some(app) = lxapp::try_get(&page.appid()) {
         app.republish_page_scheme(page);
     }
@@ -360,6 +400,84 @@ fn java_webview_of<'l>(
     Ok(unsafe { JObject::from_raw(env, local_ref.into_raw()) })
 }
 
+fn java_page_view_of<'l>(
+    env: &mut Env<'l>,
+    page: &lxapp::PageInstance,
+) -> Result<JObject<'l>, jni::errors::Error> {
+    if page.renderer() == lxapp::PageRenderer::Gpu {
+        return gpu_page::java_view(env, page);
+    }
+    #[cfg(feature = "webview")]
+    let view = java_webview_of(env, page);
+    // Such a page never got a view: it failed to open as not supported.
+    #[cfg(not(feature = "webview"))]
+    let view = Ok(JObject::null());
+    view
+}
+
+fn deliver_page_view(
+    callback: &jni::objects::Global<JObject<'static>>,
+    outcome: lxapp::PageWebViewAwait,
+) {
+    let _ = with_env(|env| -> Result<(), jni::errors::Error> {
+        let (view, status): (JObject, jint) = match outcome {
+            lxapp::PageWebViewAwait::Ready(page) => {
+                let view = java_page_view_of(env, &page)?;
+                let status = if view.is_null() { 1 } else { 0 };
+                (view, status)
+            }
+            lxapp::PageWebViewAwait::Failed(reason) => {
+                warn!("page View is not available: {reason}");
+                (JObject::null(), 1)
+            }
+            lxapp::PageWebViewAwait::Gone => (JObject::null(), 2),
+        };
+        env.call_method(
+            callback,
+            jni_str!("onResult"),
+            jni_sig!("(Landroid/view/View;I)V"),
+            &[(&view).into(), status.into()],
+        )?;
+        Ok(())
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_awaitPageView<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    appid: JString<'a>,
+    session_id: jlong,
+    webtag: JString<'a>,
+    callback: JObject<'a>,
+) -> JObject<'a> {
+    env.with_env(|env| -> Result<JObject, jni::errors::Error> {
+        let appid = appid.try_to_string(env)?;
+        let webtag = if webtag.is_null() {
+            None
+        } else {
+            Some(webtag.try_to_string(env)?)
+        };
+        let callback = std::sync::Arc::new(env.new_global_ref(callback)?);
+        let done = || {
+            let callback = callback.clone();
+            move |outcome| deliver_page_view(&callback, outcome)
+        };
+        match lxapp::await_page_webview(&appid, session_id as u64, webtag.as_deref(), done()) {
+            lxapp::PageWebView::Ready(page) => {
+                let view = java_page_view_of(env, &page)?;
+                if view.is_null() {
+                    page.on_webview_ready(done());
+                }
+                Ok(view)
+            }
+            lxapp::PageWebView::Pending => Ok(JObject::null()),
+        }
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[cfg(feature = "webview")]
 /// Tell `callback` how waiting for a page's WebView ended:
 /// status 0 ready, 1 failed, 2 the page is gone.
 fn deliver_page_webview(
@@ -389,6 +507,7 @@ fn deliver_page_webview(
     });
 }
 
+#[cfg(feature = "webview")]
 /// The WebView of the page a container must present, or a callback when it
 /// is ready. `webtag` names one page instance exactly; null means the app's
 /// current page. Returns the WebView when it is ready now (`callback` is then
@@ -432,6 +551,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_awaitPageWebView<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_findWebViewByPageInstanceId<'a>(
     mut env: EnvUnowned<'a>,
@@ -444,11 +564,30 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_findWebViewByPageInstanceI
         if page_instance_id.is_empty() {
             return Ok(JObject::null());
         }
-        let _ = lxapp::touch_page_instance_by_id(page_instance_id);
         let Some(page) = lxapp::find_page_by_instance_id(page_instance_id) else {
             return Ok(JObject::null());
         };
         java_webview_of(env, &page)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_findPageViewByPageInstanceId<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    page_instance_id: JString<'a>,
+) -> JObject<'a> {
+    env.with_env(|env| -> Result<JObject, jni::errors::Error> {
+        let page_instance_id: String = page_instance_id.try_to_string(env)?;
+        let page_instance_id = page_instance_id.trim();
+        if page_instance_id.is_empty() {
+            return Ok(JObject::null());
+        }
+        let Some(page) = lxapp::find_page_by_instance_id(page_instance_id) else {
+            return Ok(JObject::null());
+        };
+        java_page_view_of(env, &page)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -473,6 +612,17 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostForegroundChanged(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onMemoryPressure(
+    _env: EnvUnowned,
+    _class: JClass,
+) {
+    lxapp::release_retained_surfaces();
+    lingxia_view_android::release_transient();
+    lingxia_view_android::lingxia_view::ViewWorker::release_spares();
+    lingxia_view_android::lingxia_view::memory_pressure();
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostAppearanceChanged(
     _env: EnvUnowned,
     _class: JClass,
@@ -481,16 +631,47 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostAppearanceChanged(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostHighContrastChanged(
+    _env: EnvUnowned,
+    _class: JClass,
+    high_contrast: jboolean,
+) {
+    lxapp::set_system_high_contrast(high_contrast);
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostLocaleChanged(
     mut env: EnvUnowned,
     _class: JClass,
-    locale: JString,
+    languages: JString,
 ) {
     env.with_env(|env| -> Result<(), jni::errors::Error> {
-        let locale: String = locale.try_to_string(env)?;
-        if let Err(error) = lxapp::refresh_display_language_system(&locale) {
-            log::warn!("Ignoring invalid Android host locale '{locale}': {error}");
+        let languages: String = languages.try_to_string(env)?;
+        let list = lingxia_platform::traits::app_runtime::split_languages(&languages);
+        if let Err(error) = lxapp::refresh_display_language_system(&list) {
+            log::warn!("Ignoring invalid Android host languages '{languages}': {error}");
         }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostRegionChanged(
+    mut env: EnvUnowned,
+    _class: JClass,
+    time_zone: JString,
+    hour_cycle: JString,
+    first_weekday: jint,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let time_zone: String = time_zone.try_to_string(env)?;
+        let hour_cycle: String = hour_cycle.try_to_string(env)?;
+        lxapp::update_device_region(
+            Some(&time_zone),
+            Some(&hour_cycle),
+            lxapp::weekday_from_sunday_first(first_weekday),
+        );
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -557,7 +738,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onSurfaceClosed(
         let id: String = id.try_to_string(env)?;
         let reason: String = reason.try_to_string(env)?;
         if let Some(lxapp) = lxapp::try_get(&appid) {
-            let _ = lxapp.forget_surface(&id);
+            let _ = lxapp.forget_surface_with_reason(&id, &reason);
         }
         #[cfg(feature = "standard")]
         {
@@ -599,6 +780,26 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppClosed(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// The app sheet of `session_id` is laid out and done rising: its `opened` settles.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppSheetPresented(
+    mut env: EnvUnowned,
+    _class: JClass,
+    appid: JString,
+    session_id: jlong,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        if session_id > 0
+            && let Some(lxapp) = lxapp::try_get(&appid)
+        {
+            lxapp.on_sheet_presented(session_id as u64);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// Get navigation bar configuration for a specific page
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_getNavigationBarState<'a>(
@@ -624,7 +825,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getNavigationBarState<'a>(
             env.find_class(jni_str!("com/lingxia/lxapp/chrome/NavigationBarState"))?;
 
         let style = lxapp.resolved_navigation_bar_style(&path);
-        let capsule = lxapp.resolved_capsule_style();
+        let capsule = lxapp.resolved_capsule_style(&path);
         let bg_color_int = style.background_color.argb() as i32;
         let foreground_color_int = style.foreground_color.argb() as i32;
         let divider_color_int = style.divider_color.argb() as i32;
@@ -739,50 +940,6 @@ pub extern "C" fn Java_com_lingxia_app_NativeApi_onLxappEvent(
             return Ok(0);
         };
         Ok(lxapp.on_lxapp_event_result(ui_event_type, data_str) as jint)
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn Java_com_lingxia_app_NativeApi_onKeyEvent(
-    mut env: EnvUnowned,
-    _class: JClass,
-    appid: JString,
-    event_type: jint,
-    payload_json: JString,
-) -> jboolean {
-    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
-        let appid: String = appid.try_to_string(env)?;
-        let payload: String = payload_json.try_to_string(env)?;
-
-        let Some(lxapp) = lxapp::try_get(&appid) else {
-            return Ok(false);
-        };
-        let session_id = lxapp.session_id();
-
-        const KEY_EVENT_DOWN: jint = 0;
-        const KEY_EVENT_UP: jint = 1;
-
-        let should_dispatch = match event_type {
-            KEY_EVENT_DOWN => lxapp::lifecycle::key_events::has_key_down(&appid, session_id),
-            KEY_EVENT_UP => lxapp::lifecycle::key_events::has_key_up(&appid, session_id),
-            _ => false,
-        };
-
-        if !should_dispatch {
-            return Ok(false);
-        }
-
-        let event_name = if event_type == KEY_EVENT_DOWN {
-            "KeyDown"
-        } else {
-            "KeyUp"
-        };
-        if lxapp::publish_app_event(&appid, event_name, Some(payload)) {
-            Ok(true)
-        } else {
-            Ok(false)
-        }
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -973,6 +1130,24 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getLxAppMoreActions<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Whether the tab bar shows over the page at `path`, whichever page is current.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_tabBarVisibleOn<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+    path: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        Ok(lxapp::try_get(&appid)
+            .and_then(|lxapp| lxapp.get_tabbar())
+            .is_some_and(|tabbar| tabbar.is_visible_on(&path)))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 // Get TabBar configuration using new typed API
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_getTabBarState<'a>(
@@ -1033,7 +1208,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getTabBarState<'a>(
             } else {
                 log::warn!(
                     "[Android] Failed to create TabBar item in getTabBarState for {}",
-                    &item.page_path
+                    item.page_path
                 );
             }
         }
@@ -1060,7 +1235,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getTabBarState<'a>(
                 dimension.into(),
                 (&position_enum).into(),
                 (&tab_items_list).into(),
-                tab_bar_config.is_effectively_visible().into(),
+                lxapp.tabbar_visible_now().into(),
                 tab_bar_config.selected_index.into(),
                 tab_bar_config.compact_overflow_slot_index().into(),
             ],
@@ -1217,6 +1392,38 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_syncLxAppHostUI<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeExtensions_nativeResolve(
+    mut env: EnvUnowned,
+    _class: JClass,
+    call_id: jlong,
+    json: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let json = json.try_to_string(env)?;
+        Ok(lingxia_platform::extension_channel::resolve(call_id as u64, json) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeExtensions_nativeReject(
+    mut env: EnvUnowned,
+    _class: JClass,
+    call_id: jlong,
+    code: JString,
+    message: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let failure = lingxia_platform::extension_channel::PlatformFailure::new(
+            code.try_to_string(env)?,
+            message.try_to_string(env)?,
+        );
+        Ok(lingxia_platform::extension_channel::reject(call_id as u64, failure) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// Callback from platform (called from Kotlin via NativeAPI)
 ///
 /// # Parameters
@@ -1255,6 +1462,47 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onCallback(
             warn!("[Android] Callback not found for id={}", id);
             Ok(false)
         }
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Binary callback for `AppScreenshot.captureWindow`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppScreenshotResult(
+    mut env: EnvUnowned,
+    _class: JClass,
+    callback_id: jlong,
+    ok: jboolean,
+    format: jint,
+    width: jint,
+    height: jint,
+    bytes: jni::objects::JByteArray,
+    surfaces_json: JString,
+    error: JString,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let id = callback_id as u64;
+        let data = if bytes.is_null() {
+            Vec::new()
+        } else {
+            env.convert_byte_array(&bytes)?
+        };
+        let surfaces = if surfaces_json.is_null() {
+            String::new()
+        } else {
+            surfaces_json.try_to_string(env)?
+        };
+        let err_str = if error.is_null() {
+            String::new()
+        } else {
+            error.try_to_string(env)?
+        };
+        if !lingxia_platform::deliver_app_screenshot_result(
+            id, ok, format, width, height, data, surfaces, err_str,
+        ) {
+            warn!("[Android] AppScreenshot callback not found for id={}", id);
+        }
+        Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -1414,46 +1662,27 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openBrowserTab<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Browser chrome shows its system-page entries only when the host bundles them.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_openTrustedBrowserTabWithId<'a>(
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserSystemPagesEnabled(
+    _env: EnvUnowned,
+    _class: JClass,
+) -> jboolean {
+    lingxia_host_config::browser_system_pages_enabled()
+}
+
+/// Native browser chrome only: the authority remains sealed in Rust.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_openBrowserSystemPage<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
-    appid: JString<'a>,
-    session_id: jlong,
-    url: JString<'a>,
-    tab_id: JString<'a>,
-) -> JString<'a> {
-    env.with_env(|env| -> Result<JString, jni::errors::Error> {
-        let appid: String = match appid.try_to_string(env) {
-            Ok(s) => s.to_string(),
-            Err(_) => return Ok(JString::null()),
-        };
-        let url: String = match url.try_to_string(env) {
-            Ok(s) => s.to_string(),
-            Err(_) => return Ok(JString::null()),
-        };
-        let tab_id: String = match tab_id.try_to_string(env) {
-            Ok(s) => s.to_string(),
-            Err(_) => return Ok(JString::null()),
-        };
-        if session_id <= 0 {
-            return Ok(JString::null());
-        }
-
-        let tab_id = match crate::browser::open_trusted_for_app(
-            &appid,
-            session_id as u64,
-            &url,
-            Some(&tab_id),
-        ) {
-            Ok(tab_id) => tab_id,
-            Err(e) => {
-                error!("[Android] openTrustedBrowserTabWithId failed: {}", e);
-                return Ok(JString::null());
-            }
-        };
-
-        env.new_string(tab_id).or_else(|_| Ok(JString::null()))
+    page: JString<'a>,
+    query_json: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let page: String = page.try_to_string(env)?;
+        let query_json: String = query_json.try_to_string(env)?;
+        Ok(crate::browser::open_system_page_json(&page, &query_json) as jboolean)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -1480,17 +1709,12 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
         if session_id <= 0 {
             return Ok(JString::null());
         }
-        let data_mode = if ephemeral_web_data {
-            lingxia_webview::WebViewDataMode::Ephemeral
-        } else {
-            lingxia_webview::WebViewDataMode::ProfileDefault
-        };
         let tab_id = match crate::browser::open_standalone_for_app(
             &appid,
             session_id as u64,
             &url,
             None,
-            data_mode,
+            ephemeral_web_data,
             url_callback,
         ) {
             Ok(tab_id) => tab_id,
@@ -1505,7 +1729,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
 }
 
 /// Open an aside tab in the shared in-app browser: self chrome minus the
-/// address bar (compact `{ url, as: 'aside' }`).
+/// address bar (compact `{ url } with placement: 'aside'`).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_openAsideBrowserTab<'a>(
     mut env: EnvUnowned<'a>,
@@ -1554,6 +1778,172 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabIsAside(
             Err(_) => return Ok(false),
         };
         Ok(crate::browser::tab_is_aside(&tab_id))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The user's New Tab: like `openBrowserTab` at `about:blank`, and the start page over it is
+/// owed focus.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_openUserNewBrowserTab<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+    session_id: jlong,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let appid: String = match appid.try_to_string(env) {
+            Ok(s) => s.to_string(),
+            Err(_) => return Ok(JString::null()),
+        };
+        let owner =
+            (!appid.is_empty() && session_id > 0).then_some((appid.as_str(), session_id as u64));
+        match crate::browser::open_user_new_tab(owner) {
+            Ok(tab_id) => env.new_string(tab_id).or_else(|_| Ok(JString::null())),
+            Err(e) => {
+                error!("[Android] openUserNewBrowserTab failed: {}", e);
+                Ok(JString::null())
+            }
+        }
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Whether the tab is at its start, where the start page shows over it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabAtStart(
+    mut env: EnvUnowned,
+    _class: JClass,
+    tab_id: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let tab_id: String = match tab_id.try_to_string(env) {
+            Ok(s) => s.to_string(),
+            Err(_) => return Ok(false),
+        };
+        Ok(crate::browser::tab_at_start(&tab_id))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// One-shot: true once after the user's New Tab, when the start page should take focus.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTakeStartFocus(
+    mut env: EnvUnowned,
+    _class: JClass,
+    tab_id: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let tab_id: String = match tab_id.try_to_string(env) {
+            Ok(s) => s.to_string(),
+            Err(_) => return Ok(false),
+        };
+        Ok(crate::browser::take_start_focus(&tab_id))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The address field took focus: a later start-page focus claim is refused.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserAddressBarFocused(
+    _env: EnvUnowned,
+    _class: JClass,
+) {
+    crate::browser::address_bar_focused();
+}
+
+/// A new start page as JSON `{appId, sessionId, pageInstanceId, iconPath}`; null when none is
+/// declared or it could not be made.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_createBrowserStartPage<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let page = match crate::browser::create_start_page() {
+            Ok(Some(page)) => page,
+            Ok(None) => return Ok(JString::null()),
+            Err(e) => {
+                error!("[Android] createBrowserStartPage failed: {}", e);
+                return Ok(JString::null());
+            }
+        };
+        let json = serde_json::json!({
+            "appId": page.appid,
+            "sessionId": page.session_id,
+            "pageInstanceId": page.page_instance_id,
+            "iconPath": page.icon_path,
+        });
+        env.new_string(json.to_string())
+            .or_else(|_| Ok(JString::null()))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Whether the start page instance still lives; untitled is still alive.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserStartPageAlive(
+    mut env: EnvUnowned,
+    _class: JClass,
+    appid: JString,
+    page_instance_id: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let (Ok(appid), Ok(id)) = (
+            appid.try_to_string(env),
+            page_instance_id.try_to_string(env),
+        ) else {
+            return Ok(false);
+        };
+        Ok(crate::browser::start_page_alive(
+            &appid.to_string(),
+            &id.to_string(),
+        ))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The start page's title in the current language; empty once the instance is gone.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserStartPageTitle<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+    page_instance_id: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let (Ok(appid), Ok(id)) = (
+            appid.try_to_string(env),
+            page_instance_id.try_to_string(env),
+        ) else {
+            return env.new_string("");
+        };
+        let title = crate::browser::start_page_title(&appid.to_string(), &id.to_string())
+            .unwrap_or_default();
+        env.new_string(title)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The address bar's submit as JSON `{action, url?}`; empty when the host resolves it itself.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserSubmitAddress<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    raw: JString<'a>,
+    current_url: JString<'a>,
+    tab_id: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let (Ok(raw), Ok(current_url), Ok(tab_id)) = (
+            raw.try_to_string(env),
+            current_url.try_to_string(env),
+            tab_id.try_to_string(env),
+        ) else {
+            return env.new_string("");
+        };
+        let reply = crate::browser::submit_address(&raw, &current_url, &tab_id).unwrap_or_default();
+        env.new_string(reply)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -1621,6 +2011,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getBuiltinBrowserAppId<'a>
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 /// The WebView a browser tab shows. A tab on an internal page has a page
 /// instance keyed by the tab's path; one on an external document has only
 /// the tab's own WebView.
@@ -1712,6 +2103,81 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_surfaceDerivedLayout<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Show `lingxia.yaml` panel `surface_id` (lxapp content) in the window graph and open
+/// its lxapp as that panel. False when it is not such a panel.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_openDeclaredPanel<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    surface_id: JString<'a>,
+    edge: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
+        let edge: String = edge.try_to_string(env)?;
+        Ok(crate::app::declared_panel::open(&surface_id, &edge) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// End the lxapp a declared panel showed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_closeDeclaredPanel<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        Ok(crate::app::declared_panel::close(&appid) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The aside slot's controls and the moves between main and aside, on the
+/// window graph `appid` reaches. `arg` is the surface id, slot kind or edge
+/// the command takes.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_asideCommand<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+    command: JString<'a>,
+    arg: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let command: String = command.try_to_string(env)?;
+        let arg: String = arg.try_to_string(env)?;
+        let Some(app) = lxapp::try_get(&appid) else {
+            return Ok(false as jboolean);
+        };
+        let done = match command.as_str() {
+            "focus" => app.focus_shell_surface(&arg),
+            "collapse" => app.set_shell_slot_collapsed(&arg, true),
+            "restore" => app.set_shell_slot_collapsed(&arg, false),
+            "maximize" => app.set_shell_slot_maximized(&arg, true),
+            "unmaximize" => app.set_shell_slot_maximized(&arg, false),
+            "unregister" => {
+                app.unregister_host_aside(&arg);
+                true
+            }
+            "promote" => app
+                .promote_aside_to_main()
+                .inspect_err(|err| warn!("aside promotion refused for {appid}: {err}"))
+                .is_ok(),
+            "demote" => app
+                .demote_main_to_aside(&arg)
+                .inspect_err(|err| warn!("main demotion refused for {appid}: {err}"))
+                .is_ok(),
+            _ => false,
+        };
+        Ok(done as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_urlCallbackDispatch<'a>(
     mut env: EnvUnowned<'a>,
@@ -1725,6 +2191,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_urlCallbackDispatch<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_webviewLoadErrorDocument<'a>(
     mut env: EnvUnowned<'a>,

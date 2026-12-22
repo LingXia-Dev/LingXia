@@ -26,7 +26,8 @@ use std::path::PathBuf;
 use self::config_files::generate_config_file;
 use self::git::GitSetup;
 use self::lxapp_scaffold::{
-    create_lxapp_from_template, create_lxapp_project, ensure_custom_template_target_parent,
+    create_lxapp_from_template, create_lxapp_project, create_lxplugin_from_template,
+    ensure_custom_template_target_parent,
 };
 use self::native::{create_project, create_rust_library};
 use self::prompts::{
@@ -59,8 +60,11 @@ pub fn execute(
     project_type: Option<String>,
     platforms: Vec<String>,
     package_id: Option<String>,
+    languages: Vec<String>,
     main: Option<String>,
     control: Option<String>,
+    framework: Option<String>,
+    no_app_service: bool,
     icon: Option<String>,
     template: Option<String>,
     template_args: Vec<String>,
@@ -100,7 +104,15 @@ pub fn execute(
     if !matches!(project_type, ProjectType::LxApp) && template.is_some() {
         bail!("--template is only supported for standalone lxapp projects");
     }
-    if matches!(project_type, ProjectType::LxApp) && (main.is_some() || control.is_some()) {
+    if template.is_some() && framework.is_some() {
+        bail!("--framework does not apply to --template: the template sets the framework");
+    }
+    if !matches!(project_type, ProjectType::NativeApp) && no_app_service {
+        bail!("--no-app-service is only supported for native-app projects");
+    }
+    if matches!(project_type, ProjectType::LxApp | ProjectType::LxPlugin)
+        && (main.is_some() || control.is_some())
+    {
         bail!("--main and --control are only supported for native-app projects");
     }
 
@@ -140,7 +152,7 @@ pub fn execute(
         let framework = if let Some(provider) = provider.as_ref() {
             provider.manifest.framework.clone()
         } else {
-            gather_lxapp_framework(yes)?
+            gather_lxapp_framework(framework, yes)?
         };
         let target_dir = target.dir.clone();
         if let Some(provider) = provider.as_ref() {
@@ -171,6 +183,10 @@ pub fn execute(
             template_provider::write_project_lock(provider, &staged_dir)?;
         }
         setup_ai_tooling(&staged_dir);
+        // The project builds with this CLI's line until `lingxia upgrade` moves it.
+        if let Some(pin) = crate::toolchain::Pin::line_of(env!("CARGO_PKG_VERSION")) {
+            crate::toolchain::write_pin(&staged_dir, &pin)?;
+        }
         let kept = target::adopt(&staged_dir, &target_dir)?;
         if !kept.is_empty() {
             println!("  {} Kept your existing {}", "✓".green(), kept.join(", "));
@@ -189,6 +205,51 @@ pub fn execute(
         return Ok(());
     }
 
+    if matches!(project_type, ProjectType::LxPlugin) {
+        let product_name = name.clone();
+        let default_plugin_id = self::types::default_lxplugin_id(&name);
+        let plugin_id = gather_lxapp_id(&default_plugin_id, yes)?;
+        crate::host_identity::validate_languages(&languages)?;
+        let framework = gather_lxapp_framework(framework, yes)?;
+        let target_dir = target.dir.clone();
+        let staging_root = tempfile::Builder::new()
+            .prefix(".lingxia-new-")
+            .tempdir_in(&current_dir)?;
+        let staged_dir = staging_root.path().join(&name);
+        create_lxplugin_from_template(
+            &staged_dir,
+            &name,
+            &plugin_id,
+            &product_name,
+            &framework,
+            &languages,
+            &versions,
+            &scaffold_versions.bridge,
+        )?;
+        setup_ai_tooling(&staged_dir);
+        // The project builds with this CLI's line until `lingxia upgrade` moves it.
+        if let Some(pin) = crate::toolchain::Pin::line_of(env!("CARGO_PKG_VERSION")) {
+            crate::toolchain::write_pin(&staged_dir, &pin)?;
+        }
+        let kept = target::adopt(&staged_dir, &target_dir)?;
+        if !kept.is_empty() {
+            println!("  {} Kept your existing {}", "✓".green(), kept.join(", "));
+        }
+        setup_git_repository(&target_dir, no_git);
+
+        println!();
+        println!("{}", "Plugin project created successfully!".green().bold());
+        println!();
+        println!("{}", "Next steps:".bold());
+        if !target.in_place {
+            println!("  cd {}", name);
+        }
+        println!("  lingxia dev      # the plugin playground");
+        println!("  lingxia build");
+        println!();
+        return Ok(());
+    }
+
     let product_name = gather_product_name(&name, yes)?;
     let main = gather_main_surface(main, yes)?;
     let platforms = if yes && platforms.is_empty() && main.is_native() {
@@ -199,19 +260,29 @@ pub fn execute(
     let mut config =
         gather_native_project_info(name, product_name, project_type, platforms, package_id, yes)?;
     config.target_dir = target.dir.clone();
+    crate::host_identity::validate_languages(&languages)?;
+    config.languages = languages;
     validate_native_main_platforms(main, &config.platforms)?;
     let control = gather_control_mode(control, main, yes)?;
     let theme = ColorfulTheme::default();
 
+    if control != ControlMode::LxApp && (framework.is_some() || no_app_service) {
+        bail!(
+            "--framework and --no-app-service need an lxapp control; this host has native control"
+        );
+    }
     let lxapp_options = if control == ControlMode::LxApp {
-        Some((gather_lxapp_dir_name(yes)?, gather_lxapp_framework(yes)?))
+        Some((
+            gather_lxapp_dir_name(yes)?,
+            gather_lxapp_framework(framework, yes)?,
+        ))
     } else {
         None
     };
-    let app_service = if control == ControlMode::LxApp {
-        gather_native_app_service_mode(yes)?
-    } else {
+    let app_service = if control != ControlMode::LxApp || no_app_service {
         AppServiceMode::Disabled
+    } else {
+        gather_native_app_service_mode(yes)?
     };
 
     println!();
@@ -255,7 +326,7 @@ pub fn execute(
     }
 
     create_project(&config, &versions)?;
-    create_rust_library(&config, &versions, app_service)?;
+    create_rust_library(&config, &versions)?;
     icons::configure_and_apply_icons(&config, icon, yes, &theme)?;
     let lxapp_info = if let Some((lxapp_dir_name, lxapp_framework)) = &lxapp_options {
         Some(create_lxapp_project(
@@ -270,20 +341,13 @@ pub fn execute(
         None
     };
     generate_config_file(&config, lxapp_info.as_ref(), main, app_service)?;
+    let host = crate::config::LingXiaConfig::load(&config.target_dir)?;
+    crate::native_features::sync_manifest(&config.target_dir, &host)?;
     setup_ai_tooling(&config.target_dir);
     setup_git_repository(&config.target_dir, no_git);
 
     println!();
     println!("{}", "Project created successfully!".green().bold());
-    println!();
-    println!(
-        "{}",
-        format!(
-            "Note: in {} -> [storage], set cacheMaxSizeMB=0 to disable usercache size enforcement.",
-            crate::config::HOST_CONFIG_FILE
-        )
-        .yellow()
-    );
     println!();
     println!("{}", "Next steps:".bold());
     if !target.in_place {
@@ -379,15 +443,12 @@ fn setup_ai_tooling(project_dir: &std::path::Path) {
 mod native_main_scaffold_tests {
     use super::types::{LxAppInfo, MainSurface, Platform, ProjectConfig};
     use super::*;
-    use crate::config::{
-        AppEnv, LingXiaConfig, ResolvedEnv, ResourceBundleConfig, ResourceBundleType,
-        ResourcesConfig,
-    };
+    use crate::config::{AppEnv, LingXiaConfig, LxappSourceConfig, ResolvedEnv, TerminalConfig};
     use crate::platform::BuildProfile;
     use crate::platform::detector::PlatformType;
 
     #[test]
-    fn windows_native_terminal_accepts_an_explicit_resource() {
+    fn windows_native_terminal_bundles_the_settings_app_it_names() {
         let temp = tempfile::tempdir().unwrap();
         let target_dir = temp.path().join("terminal-host");
         let config = ProjectConfig {
@@ -397,6 +458,7 @@ mod native_main_scaffold_tests {
             platforms: vec![Platform::Windows],
             package_id: "com.example.terminal".to_string(),
             app_link_hosts: Vec::new(),
+            languages: Vec::new(),
             target_dir: target_dir.clone(),
         };
         let versions = current_versions();
@@ -406,7 +468,7 @@ mod native_main_scaffold_tests {
             std::fs::read_to_string(target_dir.join("windows").join("Cargo.toml")).unwrap();
         assert!(!windows_manifest.contains("LingXia-Dev/LingXia.git"));
         assert!(windows_manifest.contains("lingxia-windows-sdk = { workspace = true }"));
-        create_rust_library(&config, &versions, AppServiceMode::Disabled).unwrap();
+        create_rust_library(&config, &versions).unwrap();
         let workspace = std::fs::read_to_string(config.target_dir.join("Cargo.toml")).unwrap();
         assert!(workspace.contains("lingxia-windows-sdk = { version ="));
         generate_config_file(
@@ -426,19 +488,14 @@ mod native_main_scaffold_tests {
         std::fs::write(
             settings_dir.join("lxapp.json"),
             r#"{
-                "appId": "com.example.settings",
-                "name": "Settings",
+                "appId": "app.lingxia.terminal-settings",
+                "appName": "Settings",
                 "version": "0.0.0",
-                "minRuntime": "0.25.0",
-                "logic": false,
-                "pages": [{
-                    "name": "settings",
-                    "path": "pages/settings/index.html"
-                }]
+                "minRuntime": "0.32.0",
+                "logic": false
             }"#,
         )
         .unwrap();
-        std::fs::write(settings_dir.join("lxapp.config.ts"), "export default {};\n").unwrap();
         std::fs::write(
             settings_dir.join("pages/settings/index.html"),
             "<!doctype html><title>Settings</title>\n",
@@ -446,14 +503,14 @@ mod native_main_scaffold_tests {
         .unwrap();
 
         let mut host_config = LingXiaConfig::load(&target_dir).unwrap();
-        host_config.resources = Some(ResourcesConfig {
-            bundles: vec![ResourceBundleConfig {
-                bundle_type: ResourceBundleType::Lxapp,
-                app_id: "com.example.settings".to_string(),
+        // The fixture's page is HTML, a WebView page.
+        host_config.capabilities.as_mut().unwrap().webview = true;
+        host_config.terminal = Some(TerminalConfig {
+            settings: Some(LxappSourceConfig {
                 path: Some("terminal-settings-fixture".to_string()),
                 package: None,
                 version: None,
-            }],
+            }),
         });
         crate::host_assets::prepare_configured_host_assets(
             &target_dir,
@@ -462,7 +519,6 @@ mod native_main_scaffold_tests {
             None,
             false,
             &[PlatformType::Windows],
-            &[],
             true,
             None,
             &ResolvedEnv {
@@ -470,7 +526,9 @@ mod native_main_scaffold_tests {
                 lingxia_server: "https://api.example.com".to_string(),
                 package_id_suffix: Some(".dev".to_string()),
                 app_link_hosts: Vec::new(),
+                web_credential_hosts: Vec::new(),
             },
+            None,
         )
         .unwrap();
 
@@ -499,8 +557,8 @@ mod native_main_scaffold_tests {
             [
                 "AppIcon.png",
                 "app.json",
+                "app.lingxia.terminal-settings",
                 "bridge-runtime.js",
-                "com.example.settings",
                 "icons",
                 "ui.json"
             ]

@@ -348,7 +348,6 @@ pub fn extract_entitlements_from_profile(profile_data: &[u8]) -> Result<Vec<u8>>
 }
 
 /// Extract the team ID from a provisioning profile
-#[allow(dead_code)]
 pub fn extract_team_id_from_profile(profile_data: &[u8]) -> Result<String> {
     let plist = super::mobileprovision::decode_plist(profile_data)?;
 

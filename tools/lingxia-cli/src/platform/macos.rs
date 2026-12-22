@@ -7,7 +7,7 @@ use super::apple::{self};
 use super::spm;
 use super::{
     BuildArtifacts, BuildConfig, BuildProfile, Device, InstallConfig, Platform, RunConfig,
-    native_client_out_for_host_project, resolve_cargo_target_dir, resolve_lingxia_target_dir,
+    resolve_cargo_target_dir, resolve_lingxia_target_dir,
 };
 use crate::config::MacosConfig;
 use crate::permission_cache::{DEFAULT_MAX_AGE_SECONDS, PermissionCache, PermissionPlatform};
@@ -122,7 +122,6 @@ impl MacosPlatform {
         deployment_target: &str,
     ) -> Result<PathBuf> {
         let rust_target = Self::rust_target(arch);
-        let is_release = matches!(config.profile, BuildProfile::Release);
         let profile_dir = config.profile.as_str();
         let cargo_target_dir = resolve_cargo_target_dir(project_root);
 
@@ -143,18 +142,8 @@ impl MacosPlatform {
             .ok_or_else(|| anyhow!("app.projectName is required in lingxia.config.json"))?;
 
         let rust_lib_dir = project_root.join(&rust_lib_name);
-        let native_client_out = native_client_out_for_host_project(project_root, lingxia_config)?;
 
-        apple::build_rust_staticlib(
-            project_root,
-            &rust_lib_dir,
-            rust_target,
-            is_release,
-            Some(deployment_target),
-            &config.native_features,
-            config.native_default_features,
-            native_client_out.as_deref(),
-        )
+        apple::build_rust_staticlib(config, &rust_lib_dir, rust_target, Some(deployment_target))
     }
 
     /// Build Swift Package for macOS
@@ -184,6 +173,7 @@ impl MacosPlatform {
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
             .env("RUNNER_TARGET_TRIPLE", &triple)
             .args(["build", "--disable-sandbox", "--triple", &triple])
+            .args(super::apple::SWIFT_BUILD_SYSTEM)
             .arg("--scratch-path")
             .arg(&scratch_dir);
 
@@ -205,7 +195,8 @@ impl MacosPlatform {
             .env("LINGXIA_BUILD_CONFIG", build_config)
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
             .env("RUNNER_TARGET_TRIPLE", &triple)
-            .args(["build", "--disable-sandbox", "--show-bin-path"]);
+            .args(["build", "--disable-sandbox", "--show-bin-path"])
+            .args(super::apple::SWIFT_BUILD_SYSTEM);
         cmd.args(["--triple", &triple]);
         cmd.arg("--scratch-path").arg(&scratch_dir);
 
@@ -420,11 +411,14 @@ impl Platform for MacosPlatform {
             eprintln!("{} {}", "Warning:".yellow(), err);
         }
 
-        let app_link_hosts = config.resolved_env.app_link_hosts.as_slice();
+        let hosts = apple::capabilities::AssociatedHosts {
+            app_links: &config.resolved_env.app_link_hosts,
+            web_credentials: &config.resolved_env.web_credential_hosts,
+        };
         if apple::capabilities::sync_macos_capability_files(
             &macos_dir,
             &granted_entitlements,
-            app_link_hosts,
+            hosts,
         )? {
             println!(
                 "{} Synced macOS capability metadata (Info.plist/App.entitlements)",
@@ -606,6 +600,15 @@ impl Platform for MacosPlatform {
                 &app_path.join("Contents/Resources"),
                 app.display_name(),
             )?;
+            crate::product_i18n::declare_apple_localizations(
+                &app_path.join("Contents/Info.plist"),
+                &app.product_languages(),
+            )?;
+            if let Some(text) =
+                crate::sdk_text::load(&config.project_root, &app.product_languages())?
+            {
+                text.write_apple_overlay(&app_path)?;
+            }
         }
 
         // Mirror the iOS env-icon overlay so a `dev` macOS build also
@@ -676,6 +679,8 @@ impl Platform for MacosPlatform {
         // upload can never break the local loop.
         if config.package || config.dmg {
             apple::notarize::maybe_sign_and_notarize(&app_path)?;
+        } else {
+            sign_dev_app(&app_path, &bundle_id);
         }
 
         let update_zip_path = if config.package {
@@ -734,7 +739,7 @@ impl Platform for MacosPlatform {
 
     fn install(&self, _config: &InstallConfig) -> Result<()> {
         Err(anyhow!(
-            "`lingxia install` installs onto Android, iOS, and HarmonyOS devices; open the macOS .app or .dmg directly"
+            "`lingxia device install` installs onto Android, iOS, and HarmonyOS devices; open the macOS .app or .dmg directly"
         ))
     }
 
@@ -758,6 +763,86 @@ impl Platform for MacosPlatform {
             online: true,
         }])
     }
+}
+
+/// The linker's ad-hoc signature is pinned to the binary's cdhash, so macOS
+/// privacy grants (Accessibility, Screen Recording, camera…) reset on every
+/// rebuild. A development certificate makes the designated requirement
+/// "bundle id + certificate", which survives rebuilds. Without one the app is
+/// signed ad-hoc. Either way it carries `allow-jit`: without it JavaScriptCore
+/// runs GPU pages interpreted, several times slower than a release build.
+fn sign_dev_app(app_path: &Path, bundle_id: &str) {
+    let identity = match std::env::var("LINGXIA_MACOS_DEV_IDENTITY") {
+        Ok(value) if !value.trim().is_empty() => value.trim().to_string(),
+        _ => development_identity().unwrap_or_else(|| {
+            eprintln!(
+                "  {} No Apple Development certificate in the keychain; macOS privacy grants reset on each rebuild",
+                "Note:".yellow()
+            );
+            "-".to_string()
+        }),
+    };
+    let entitlements = app_path.with_extension("jit.entitlements");
+    let signed = fs::write(&entitlements, JIT_ENTITLEMENTS)
+        .map_err(|err| err.to_string())
+        .and_then(|()| {
+            let mut codesign = Command::new("codesign");
+            codesign.args(["--force", "--sign"]).arg(&identity);
+            if identity != "-" {
+                codesign.args(["--identifier", bundle_id]);
+            }
+            let out = codesign
+                .arg("--entitlements")
+                .arg(&entitlements)
+                .arg(app_path)
+                .output()
+                .map_err(|err| err.to_string())?;
+            if out.status.success() {
+                Ok(())
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+            }
+        });
+    let _ = fs::remove_file(&entitlements);
+    if let Err(err) = signed {
+        eprintln!(
+            "  {} Kept the linker's signature, so GPU pages run interpreted: {err}",
+            "Warning:".yellow()
+        );
+    }
+}
+
+const JIT_ENTITLEMENTS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+</dict>
+</plist>
+"#;
+
+/// Picks the same development identity on every build so the signature stays stable.
+fn development_identity() -> Option<String> {
+    let mut identities = apple::keychain::KeychainManager::new()
+        .list_identities()
+        .ok()?
+        .into_iter()
+        .filter_map(|id| {
+            let rank = if id.common_name.starts_with("Apple Development:") {
+                0
+            } else if id.common_name.starts_with("Mac Developer:")
+                || id.common_name.starts_with("iPhone Developer:")
+            {
+                1
+            } else {
+                return None;
+            };
+            Some((rank, id.common_name, id.sha1))
+        })
+        .collect::<Vec<_>>();
+    identities.sort();
+    identities.into_iter().next().map(|(_, _, sha1)| sha1)
 }
 
 fn load_cached_apple_entitlements(platform: PermissionPlatform, bundle_id: &str) -> Vec<String> {
@@ -1474,6 +1559,12 @@ fn generate_macos_info_plist(
         "LSMinimumSystemVersion".into(),
         deployment_target.to_string().into(),
     );
+    // The marketing string drops a prerelease suffix; the Runner's version
+    // check needs the whole `0.31.0-preview.1`.
+    info.insert(
+        "LingXiaProductVersion".into(),
+        product_version.trim().to_string().into(),
+    );
 
     // Tray-exclusive apps run as a menu-bar agent with no dock icon.
     // Setting this statically avoids the dock-icon flash a runtime activation-policy
@@ -1897,11 +1988,11 @@ mod dmg_tests {
 <plist version="1.0"><dict><key>system-entities</key><array>
   <dict><key>dev-entry</key><string>/dev/disk4</string></dict>
   <dict><key>dev-entry</key><string>/dev/disk4s1</string>
-        <key>mount-point</key><string>/Volumes/Fusheng 1</string></dict>
+        <key>mount-point</key><string>/Volumes/MyApp 1</string></dict>
 </array></dict></plist>"#;
         assert_eq!(
             attached_mount_point(output).unwrap(),
-            PathBuf::from("/Volumes/Fusheng 1")
+            PathBuf::from("/Volumes/MyApp 1")
         );
     }
 
@@ -1911,5 +2002,34 @@ mod dmg_tests {
             let png = image::load_from_memory(&render_dmg_background(scale).unwrap()).unwrap();
             assert_eq!(png.dimensions(), (660 * scale, 400 * scale));
         }
+    }
+}
+
+#[cfg(test)]
+mod info_plist_tests {
+    use super::*;
+
+    #[test]
+    fn a_preview_keeps_its_whole_version_beside_the_marketing_string() {
+        let temp = tempfile::tempdir().unwrap();
+        let contents = temp.path().join("Contents");
+        fs::create_dir_all(&contents).unwrap();
+        generate_macos_info_plist(
+            temp.path(),
+            &contents,
+            "Runner",
+            "0.31.0-preview.1",
+            "app.lingxia.runner",
+            "14.0",
+            "Runner",
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        let info: plist::Dictionary = plist::from_file(contents.join("Info.plist")).unwrap();
+        let text = |key: &str| info.get(key).and_then(plist::Value::as_string);
+        assert_eq!(text("CFBundleShortVersionString"), Some("0.31.0"));
+        assert_eq!(text("LingXiaProductVersion"), Some("0.31.0-preview.1"));
     }
 }

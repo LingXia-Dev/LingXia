@@ -9,10 +9,12 @@ common:
   delete: "删除"
   done: "完成"
   close: "关闭"
+  open: "打开"
   refresh: "刷新"
   about: "关于"
   exit: "退出"
   version: "版本"
+  actions: "操作"
 
 # WebView load errors shared by browser tabs and URL/auth surfaces
 webview:
@@ -25,10 +27,13 @@ lxapp:
   unavailable_title: "无法打开该小程序"
   unavailable_maintain: "该小程序正在维护中，请稍后再试。"
   unavailable_suspended: "该小程序已停止提供服务。"
+  page_config_error_title: "无法打开此页面"
+  page_config_error_message: "应用中此页面的配置有问题，请重试或更新应用。"
 
-# A notification whose target was removed, replaced, or already opened
+# A tapped notification, link or shortcut whose target can't be opened: a missing app or
+# page, an expired token, a route removed since, or a failed open
 notification:
-  target_unavailable: "该内容已不可用。"
+  target_unavailable: "无法打开此内容。"
 
 # Tab bar
 tabbar:
@@ -36,6 +41,7 @@ tabbar:
 
 # Capsule Menu
 capsule:
+  more: "更多"
   clean_cache: "清缓存"
   restart: "重启"
   uninstall: "卸载"
@@ -73,11 +79,6 @@ album:
   selected: "已选"
   original_image: "原图"
 
-# Video Player
-video:
-  quality: "画质"
-  speed: "倍速"
-
 # File Chooser
 file_chooser:
   default_title: "选择文件"
@@ -86,7 +87,7 @@ file_chooser:
   choose_images: "选择图片"
   choose_videos: "选择视频"
   choose_media: "选择媒体"
-  filter_label: "筛选：%1$s"
+  filter_label: "筛选：{filter}"
   filter_images: "图片"
   filter_videos: "视频"
   filter_audio: "音频"
@@ -96,18 +97,16 @@ file_chooser:
   filtered_empty_title: "没有匹配的文件"
   filtered_empty_subtitle: "当前文件夹里没有符合筛选条件的文件。"
 
-# Date Range Picker
-date:
-  last_7_days: "近7日"
-  last_30_days: "近30日"
-  this_week: "本周"
-  last_week: "上周"
-  this_month: "本月"
-  last_month: "上月"
-
 # Launch campaign
 splash:
   skip: "跳过"
+
+# lx.pick.media source sheet: the library and the camera, split into photo and video when both kinds are allowed
+pick:
+  source_library: "从相册选择"
+  source_camera: "拍摄"
+  source_photo: "拍照"
+  source_video: "录像"
 
 # Host shell
 shell:
@@ -121,6 +120,7 @@ surface:
   close: "关闭标签页"
   close_others: "关闭其他"
   close_after: "关闭下方"
+  move_to_aside: "移到侧边栏"
 
 # 商店渠道的宿主更新提示（自动流程 + Android SDK 弹窗）
 update:
@@ -128,8 +128,11 @@ update:
   store_message: "有新版本可用，请前往商店更新。"
   store_title: "发现新版本"
 
-# Browser menu shared by desktop and mobile native chrome
+# Browser chrome shared by desktop and mobile native shells
 browser:
+  address_placeholder: "输入网址"
+  new_tab: "新建标签页"
+  tabs: "标签页"
   downloads: "下载"
   settings: "设置"
 
@@ -137,3 +140,81 @@ browser:
 pull_refresh:
   refreshing: "正在刷新"
   refreshed: "刷新完成"
+
+# GPU page recovery UI.
+gpu:
+  update_required: "无法打开此页面：应用与运行时的版本不一致。请更新应用。"
+  update_failed: "页面更新失败，已保留上次显示的内容。"
+  display_failed: "暂时无法显示此页面。"
+  retry: "重试"
+  session_failed: "页面已停止响应，请重新载入后继续。尚未保存的输入可能丢失。"
+  reload: "重新载入页面"
+  retrying: "正在重试…"
+  back: "返回"
+  # A GPU page whose first state is overdue; it may still arrive.
+  slow_load: "页面加载时间比平时长。"
+  keep_waiting: "继续等待"
+  # Spoken role of a GPU page link.
+  a11y_link: "链接"
+  # Appended to a GPU page element that reports itself busy (aria-busy).
+  a11y_busy: "忙碌"
+  # Read after a GPU page field whose suggestions list follows (aria-controls + aria-autocomplete).
+  a11y_suggestions: "有可选建议"
+  # A GPU page tree item's depth, where the platform reader has no level of its own.
+  a11y_level: "第 {level} 级"
+  # A partly checked GPU page control (aria-checked="mixed"), where the platform has no such state.
+  a11y_mixed: "部分选中"
+  # A GPU page control's own checked or on state, spoken first when the platform's state text is
+  # replaced by one that adds a phrase below.
+  a11y_checked: "已选中"
+  a11y_not_checked: "未选中"
+  a11y_on: "开启"
+  a11y_off: "关闭"
+  # A GPU page disclosure's state, where the platform reader has none of its own.
+  a11y_expanded: "已展开"
+  a11y_collapsed: "已折叠"
+  # A GPU page table header's sort order (aria-sort).
+  a11y_sorted_ascending: "升序排列"
+  a11y_sorted_descending: "降序排列"
+  # The current item of a GPU page set (aria-current), by kind.
+  a11y_current_page: "当前页"
+  a11y_current_step: "当前步骤"
+  a11y_current_location: "当前位置"
+  a11y_current_date: "当前日期"
+  a11y_current: "当前项"
+  # A GPU page control that shows its state but does not change (readOnly).
+  a11y_read_only: "只读"
+  # 页面中可缩放元素（onPinch）的读屏操作。
+  a11y_zoom_in: "放大"
+  a11y_zoom_out: "缩小"
+  # 页面中排序把手的读屏操作：把所在项前移或后移一位。
+  a11y_move_backward: "前移"
+  a11y_move_forward: "后移"
+  key_go: "前往"
+  key_next: "下一项"
+  key_search: "搜索"
+  key_send: "发送"
+
+# The floating menu over a GPU page's text selection and editors, in `MenuAction` order
+# (Harmony shell and the Windows SDK; Android and Apple label theirs from system strings).
+text_menu:
+  cut: "剪切"
+  copy: "复制"
+  paste: "粘贴"
+  select_all: "全选"
+  undo: "撤销"
+  redo: "重做"
+
+# 承载另一个 lxapp 的底部面板：把手的无障碍操作。
+sheet:
+  expand: "展开"
+  collapse: "收起"
+
+# 侧边面板：标签栏按钮、lxapp 在侧边与主区之间移动，以及收起后的把手。
+aside:
+  collapse: "收起侧边面板"
+  maximize: "最大化"
+  restore: "还原"
+  open_in_main: "在主区打开"
+  open_in_side: "在侧边面板打开"
+  show_content: "显示 {name}"

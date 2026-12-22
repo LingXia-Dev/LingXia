@@ -5,6 +5,7 @@
 //! emulation.
 
 mod alacritty_vt;
+pub mod gpu;
 mod kitty;
 mod links;
 mod osc;

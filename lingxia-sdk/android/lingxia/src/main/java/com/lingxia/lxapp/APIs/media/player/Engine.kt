@@ -55,8 +55,6 @@ internal interface PlayerEngine {
     fun stop()
     fun seek(positionMs: Long)
 
-    fun setDurationMs(durationMs: Long?)
-
     fun setVolume(volume: Float)
     fun setMuted(muted: Boolean)
     fun setRate(rate: Float)

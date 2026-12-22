@@ -133,6 +133,8 @@ pub fn hint_selector(info: &SessionInfo) -> Option<String> {
 pub struct SessionProbe {
     pub state: SessionState,
     pub runtime_build: Option<lingxia_control_protocol::dev_session::PeerBuild>,
+    /// With the runtime connected: whether its home is on screen.
+    pub presented: Option<bool>,
 }
 
 pub fn probe_session(info: &SessionInfo) -> SessionProbe {
@@ -143,6 +145,7 @@ fn devtools_session_state(ws_url: &str, timeout: Duration) -> SessionProbe {
     let stale = SessionProbe {
         state: SessionState::Stale,
         runtime_build: None,
+        presented: None,
     };
     let Some(mut websocket) = connect_devtools_ws(ws_url, timeout) else {
         return stale;
@@ -196,7 +199,16 @@ fn devtools_session_state(ws_url: &str, timeout: Duration) -> SessionProbe {
                     .as_ref()
                     .and_then(|value| value.get("runtimeBuild"))
                     .and_then(|value| serde_json::from_value(value.clone()).ok());
+                let presented = response
+                    .result
+                    .as_ref()
+                    .filter(|value| {
+                        value.get("runtimeConnected") == Some(&serde_json::Value::Bool(true))
+                    })
+                    .and_then(|value| value.get("presented"))
+                    .and_then(serde_json::Value::as_bool);
                 return SessionProbe {
+                    presented,
                     state: session_state_from_echo_result(
                         response.error.is_none(),
                         response.result,

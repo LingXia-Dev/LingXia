@@ -8,8 +8,8 @@ function testIdFromCss(css) {
 
 /**
  * Mirrors the host's dialog watch: `driver` is `lxapp().dialogs`, and
- * `logic` is what the app's Logic does when it calls `lx.showToast`,
- * `lx.showModal` or `lx.showActionSheet`. Watched, a dialog is recorded and
+ * `logic` is what the app's Logic does when it calls `lx.ui.toast`,
+ * `lx.ui.alert` / `confirm` or `lx.ui.actionSheet`. Watched, a dialog is recorded and
  * drawn until the spec queued an answer of its kind, then answered or
  * refused. A drawn modal or sheet returns `{ drawn, close(choice) }`: the
  * user's tap. Unwatched, `"presented"`.
@@ -71,14 +71,14 @@ function createDialogs() {
     },
   };
   const logic = {
-    showToast({ title, icon = "none", durationMs = 1500 }) {
-      watch?.toasts.push({ title, icon, duration: durationMs, at: Date.now() });
+    showToast(message, { tone = "default", loading = false, modal = false, durationMs = 1500 } = {}) {
+      watch?.toasts.push({ message, tone, loading, modal, durationMs, at: Date.now() });
       return "presented";
     },
     showModal({ title = "", content = "", confirmText, cancelText, showCancel = true }) {
       if (!watch) return "presented";
       const confirm = watch.modalAnswers.shift();
-      const record = { title, content, answer: confirm === undefined ? null : { confirm } };
+      const record = { title, message: content, answer: confirm === undefined ? null : { confirm } };
       if (confirmText !== undefined) record.confirmText = confirmText;
       if (cancelText !== undefined && showCancel) record.cancelText = cancelText;
       watch.modals.push(record);
@@ -87,7 +87,7 @@ function createDialogs() {
         return { drawn: true, close: (choice) => { record.answer = { confirm: choice }; } };
       }
       if (confirm !== undefined) return { confirm };
-      const message = `a modal appeared with no answer queued: title ${JSON.stringify(title)}, content ${JSON.stringify(content)}`;
+      const message = `a modal appeared with no answer queued: title ${JSON.stringify(title)}, message ${JSON.stringify(content)}`;
       fail(message);
       throw new Error(message);
     },
@@ -111,11 +111,31 @@ function createDialogs() {
   return { driver, logic, get watching() { return watch !== undefined; } };
 }
 
+/**
+ * `calls` with each relaunch's `timeoutMs` checked to be what a spec of `timeout` had left
+ * (a little under it), then written `"left"`.
+ */
+export function startWaits(calls, timeout) {
+  return calls.map(([name, options]) => {
+    if (name !== "reset" || options.timeoutMs === undefined) return [name, options];
+    if (!(options.timeoutMs <= timeout && options.timeoutMs > timeout - 5_000)) {
+      throw new Error(`a relaunch waited ${options.timeoutMs}ms, not the ${timeout}ms spec's time left`);
+    }
+    return [name, { ...options, timeoutMs: "left" }];
+  });
+}
+
 export function createWorld(options = {}) {
+  const worldFrames = options.frames;
+  const worldOwed = options.owed;
   const elements = options.elements ? [...options.elements] : [];
   const evalResults = new Map();
   const evalCalls = new Map();
   let instances = 0;
+  let hudOn = false;
+  let webgpu = null;
+  /** What `page.environment` was sent, in order. */
+  const environments = [];
   // Every landing is a new page instance, as navigation is on a real host.
   const landedPage = (name) =>
     ({ name, path: `pages/${name}/index`, instanceId: `p${++instances}`, current: true, inStack: true, ready: true, webviewAttached: true });
@@ -160,6 +180,31 @@ export function createWorld(options = {}) {
   }
 
   function matches(element, css) {
+    // Role selectors are comma lists of `tag`, `tag[attr="v"]` and `[role="v"]`.
+    if (css.includes(", ")) return css.split(", ").some((part) => matchesChain(element, part));
+    return matchesChain(element, css);
+  }
+
+  // `A B`: B with an ancestor (`element.parent`) matching A.
+  function matchesChain(element, css) {
+    const chain = css.split(/\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+    if (!matchesOne(element, chain.pop())) return false;
+    for (let node = element.parent; node && chain.length; node = node.parent) {
+      if (matchesOne(node, chain[chain.length - 1])) chain.pop();
+    }
+    return chain.length === 0;
+  }
+
+  function matchesOne(element, css) {
+    const attribute = css.match(/^([a-z0-9]*)\[(role|type|href)(?:="([^"]*)")?\]$/);
+    if (attribute) {
+      const [, tag, name, value] = attribute;
+      if (tag && element.tag !== tag) return false;
+      if (name === "role") return element.role === value;
+      if (name === "type") return element.type === value;
+      return element.href !== undefined;
+    }
+    if (css === "[data-testid]") return element.testId !== undefined;
     const testId = testIdFromCss(css);
     if (testId) return element.testId === testId;
     if (css.startsWith("#")) return element.id === css.slice(1);
@@ -198,20 +243,117 @@ export function createWorld(options = {}) {
     return { route: entry.path, data: pageData.get(entry.instanceId) ?? pageData.get(entry.name) ?? {} };
   }
 
+  /** Gestures as sent; `gestureHost` shapes the fake host's answers. */
+  const gestureCalls = [];
+  const gestureHost = { inputs: [], capabilities: ["chrome", "refreshIndicator", "hostInput"], delivered: "window", indicator: undefined, nextFinger: 1, pointer: "coarse" };
+  const gesture = {
+    inputs() { return [...gestureHost.inputs]; },
+    capabilities() { return [...gestureHost.capabilities]; },
+    async perform(options) {
+      if (gestureHost.inputs.length === 0) throw Object.assign(new Error("E_NOT_SUPPORTED: no gestures"), { code: "E_NOT_SUPPORTED" });
+      gestureCalls.push(structuredClone(options));
+      gestureHost.onPerform?.(options);
+      // `gestureHost.lost` drops the touch before it reaches the page.
+      if (!gestureHost.lost) gestureHost.pointerSeq = (gestureHost.pointerSeq ?? 0) + 1;
+      // A tap lands on the element under its point, as a finger's would.
+      const presses = options.shape?.kind === "tap" ? options.shape.count ?? 1
+        : options.shape?.kind === "hold" && options.shape.durationMs === 0 ? 1 : 0;
+      if (presses > 0) {
+        const [x, y] = options.shape.at;
+        const under = elements.filter((element) => {
+          const r = element.targetRect ?? element.rect;
+          return r && element.visible !== false && x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height;
+        }).at(-1);
+        if (under) {
+          under.tapped = (under.tapped ?? 0) + presses;
+          if (typeof under.onClick === "function") under.onClick(under);
+        }
+      }
+      const finger = options.end === "hold" ? (options.finger ?? gestureHost.nextFinger++) : undefined;
+      return { input: options.input ?? gestureHost.inputs[0], delivered: gestureHost.delivered, events: 3, durationMs: 10,
+        ...(finger !== undefined ? { finger } : {}) };
+    },
+    // `gestureHost.receiver(options)` answers who takes a touch; unset, the host cannot tell.
+    async receiver(options) {
+      if (!gestureHost.receiver) throw Object.assign(new Error("E_NOT_SUPPORTED: no receiver"), { code: "E_NOT_SUPPORTED" });
+      return gestureHost.receiver(options);
+    },
+    async viewport() { return { left: 0, top: 0, width: 400, height: 800 }; },
+    async chrome({ scope } = {}) {
+      // A function stands for chrome that changes between reads (a sheet sliding in).
+      const chrome = typeof gestureHost.chrome === "function" ? gestureHost.chrome() : gestureHost.chrome;
+      return (chrome ?? []).filter((e) => !scope || e.scope === scope);
+    },
+    async refreshIndicator() {
+      if (!gestureHost.indicator) throw Object.assign(new Error("E_NOT_SUPPORTED: no indicator"), { code: "E_NOT_SUPPORTED" });
+      return gestureHost.indicator();
+    },
+    async edgeBack() { throw Object.assign(new Error("E_NOT_SUPPORTED: edge back is a system gesture"), { code: "E_NOT_SUPPORTED" }); },
+  };
+
+  /** `pointer.move` points, and `pinState` calls, in order. */
+  const pointerMoves = [];
+  const pins = [];
   const page = {
-    async query({ css, all, index = 0, page: pageName }) {
-      const found = queryAll(css, pageEntry("query", pageName));
+    gesture,
+    pointer: {
+      async move({ at }) {
+        // Desktop hosts inject into the window; others have no app mouse.
+        if (options.mouse === false) throw new Error("not supported: app mouse input is not implemented for this platform");
+        pointerMoves.push(at);
+        return {};
+      },
+    },
+    async pinState(pin) {
+      pageEntry("pinState", pin.page);
+      pins.push(pin);
+    },
+    async query({ css, within, all, index = 0, page: pageName }) {
+      const entry = pageEntry("query", pageName);
+      const found = queryAll(css, entry);
+      let pairs = found.map((element, i) => [element, i]);
+      if (within) {
+        const scope = queryAll(within.css, entry)[within.index];
+        const isDescendant = (el, ancestor) => {
+          for (let cur = el.parent; cur; cur = cur.parent) {
+            if (cur === ancestor) return true;
+          }
+          return false;
+        };
+        pairs = scope ? pairs.filter(([el]) => isDescendant(el, scope)) : [];
+      }
       if (all) {
         return {
-          count: found.length,
-          items: found.map((element, i) => serialize(element, i, found.length)),
+          total: pairs.length,
+          items: pairs.map(([element, globalIndex]) => serialize(element, globalIndex, pairs.length)),
         };
       }
-      const element = found[index];
-      if (!element) {
-        return { exists: false, index, count: found.length, visible: false, enabled: false, editable: false };
+      const pair = pairs[index];
+      if (!pair) {
+        return { exists: false, index, total: pairs.length, visible: false, enabled: false, editable: false };
       }
-      return serialize(element, index, found.length);
+      return serialize(pair[0], pair[1], pairs.length);
+    },
+    // An element's `coveredBy` test id stands for a node over it in the presented frame.
+    async hit({ css, index = 0, page: pageName }) {
+      const target = queryAll(css, pageEntry("hit", pageName))[index];
+      if (!target) throw Object.assign(new Error(`Element not found: ${css}`), { code: "E_NOT_FOUND", reason: "elementNotFound" });
+      if (target.coveredBy) return { node: { identity: "cover", testId: target.coveredBy, tag: "view" }, inside: false };
+      return { node: { identity: `node-${target.testId ?? "x"}`, ...(target.testId ? { testId: target.testId } : {}), tag: "button" }, inside: true };
+    },
+    async inputSeq() {
+      return gestureHost.pointerSeq ?? 0;
+    },
+    async settle({ after }) {
+      if ((gestureHost.pointerSeq ?? 0) <= after) {
+        throw Object.assign(new Error("E_TIMEOUT: the press never reached the page"), { code: "E_TIMEOUT" });
+      }
+      gestureHost.settles = (gestureHost.settles ?? 0) + 1;
+    },
+    async semanticAction({ css, index = 0, name, page: pageName }) {
+      const target = queryAll(css, pageEntry("semanticAction", pageName))[index];
+      if (!target) throw new Error(`semanticAction missed ${css}`);
+      (target.actions ??= []).push(name);
     },
     async click({ css, index, force, page: pageName }) {
       if (blocked) throw new Error("fixture should not reach the app after abort");
@@ -242,7 +384,54 @@ export function createWorld(options = {}) {
     async scroll(options = {}) {
       pageEntry("scroll", options.page);
     },
-    async screenshot(options) {
+    async scrollTo({ css, index = 0, page: pageName }) {
+      const target = queryAll(css, pageEntry("scrollTo", pageName))[index];
+      if (!target) throw new Error(`Element not found: ${css}`);
+      target.inViewport = true;
+      target.scrolledTo = (target.scrolledTo ?? 0) + 1;
+      if (target.revealedRect) target.visibleRect = target.revealedRect;
+    },
+    async uiFrame(...args) {
+      if (args.length > 0 && args[0] === undefined) throw new TypeError("Not JS Object");
+      const [options] = args;
+      pageEntry("uiFrame", options?.page);
+      const windowMs = options?.windowMs ?? 5000;
+      const stats = { p50: 16.67, p95: 18.2, p99: 33.3, max: 40 };
+      return {
+        renderer: "gpu", page: "1", commit: 3, firstPresentAt: 42, lastPresentAt: 900, frames: worldFrames?.() ?? 120,
+        profile: "release", firstPresentEpochMs: null, lastPresentEpochMs: null, content: null,
+        owed: worldOwed ? worldOwed() : false, chromeSnapshot: 0, transition: null,
+        budget: { overruns: 0 }, composite: null, backdropCache: null, stagesMs: null, webgpu,
+        workerQueueUs: { last: 0, p50: 0, max: 0 }, evalMs: { last: 0, max: 0 }, imageCacheBytes: 0,
+        imageCacheEntries: 0, animationFrames: 0, wakeups: 0, hud: hudOn, nodes: 42,
+        pointer: gestureHost.pointer ?? null,
+        reveal: {
+          deadlines: 0, watchdogs: 0, windowCovered: false, covers: 0, snapshotShown: false, lastCoverMs: null,
+          blanks: 0, lastBlankMs: null, lastReveal: { reason: "frame", atMs: 40 },
+        },
+        pacing: {
+          windowMs, frames: 60, samples: 59, refreshMs: 16.67, frameTimeMs: stats, fps: 59.9, dropped: 1, jank: 1,
+          late: 0, cpuMs: stats, queueMs: stats, gpuMs: null,
+          inputToPresent: { count: 0, lastMs: null, ms: null },
+          firstPresentMs: 40, firstPresentReason: "frame", reveals: 1, revealMs: null,
+        },
+      };
+    },
+    async hud({ page: pageName, on }) {
+      pageEntry("hud", pageName);
+      hudOn = on;
+      return { hud: on };
+    },
+    async environment(options) {
+      pageEntry("environment", options.page);
+      if (options.read) return { appearance: null, still: false, textScale: [[0, 0], [17, 20]], language: "en-US" };
+      environments.push(options);
+      return options.clear ? { appearance: null, still: false } : { appearance: options.appearance ?? null, still: options.still };
+    },
+    async screenshot(...args) {
+      // The host binding's options are optional but not nullable.
+      if (args.length > 0 && args[0] === undefined) throw new TypeError("Not JS Object");
+      const [options] = args;
       pageEntry("screenshot", options?.page);
       return { format: "png", base64: TINY_PNG, width: 1, height: 1 };
     },
@@ -289,11 +478,11 @@ export function createWorld(options = {}) {
   };
 
   const nav = {
-    async relaunch(options) {
-      navCalls.push(["relaunch", options]);
+    async reset(target, options) {
+      navCalls.push(["reset", { ...target, ...options }]);
       if (blocked) throw new Error("fixture should not reach the app after abort");
       if (relaunchError) throw relaunchError;
-      currentPage = landedPage(options.page);
+      currentPage = landedPage(target.page ?? target.tab);
       stack.splice(0, stack.length, currentPage);
       return currentPage;
     },
@@ -309,15 +498,17 @@ export function createWorld(options = {}) {
       return stack.find((entry) => entry.name === name || entry.instanceId === name)
         ?? { name, path: `pages/${name}/index`, instanceId: null, current: false, inStack: false, ready: false, webviewAttached: false };
     },
-    async to(options) {
-      navCalls.push(["to", options]);
-      currentPage = landedPage(options.page);
-      stack.push(currentPage);
+    async go(target, options) {
+      navCalls.push(["go", { ...target, ...options }]);
+      currentPage = landedPage(target.page ?? target.tab);
+      if (target.tab) stack.splice(0, stack.length, currentPage);
+      else if (options?.replace) stack.splice(stack.length - 1, 1, currentPage);
+      else stack.push(currentPage);
       return currentPage;
     },
-    async back(options) {
-      navCalls.push(["back", options]);
-      if (stack.length > 1) stack.pop();
+    async back(n, options) {
+      navCalls.push(["back", { ...options, ...(n === undefined ? {} : { n }) }]);
+      for (let popped = 0; popped < (n ?? 1) && stack.length > 1; popped++) stack.pop();
       currentPage = stack[stack.length - 1];
       return currentPage;
     },
@@ -327,7 +518,10 @@ export function createWorld(options = {}) {
   const app = {
     page,
     nav,
+    // The window feedback layer reads the same elements: press specs only need its locators.
+    feedback: page,
     dialogs: dialogs.driver,
+    mock: { async reset() { return { generation: 0, function: null }; } },
     async info() {
       return {
         appId: options.appId ?? "demo-app",
@@ -336,7 +530,7 @@ export function createWorld(options = {}) {
         releaseType: "developer",
         sessionId: 1,
         status: "running",
-        isHome: true,
+        home: true,
         inStack: true,
         currentPage: currentPage.path,
         initialRoute: "pages/home/index",
@@ -370,6 +564,8 @@ export function createWorld(options = {}) {
       }
       if (seeded !== undefined) {
         value = evalResults.get(seeded);
+        // A seeded function answers as the host would, given the eval's budget.
+        if (typeof value === "function") value = await value({ timeoutMs });
         if (value instanceof Error) throw value;
       }
       // Mirror the runtime: with `captureCalls` the result is wrapped and
@@ -385,27 +581,34 @@ export function createWorld(options = {}) {
     },
   };
 
-  function serialize(element, index, count) {
+  function serialize(element, index, total) {
     return {
       exists: true,
       index,
-      count,
+      total,
       tag: element.tag ?? "div",
       type: element.type ?? null,
       id: element.id ?? null,
       name: element.name ?? null,
       role: element.role ?? null,
-      ariaLabel: null,
+      ariaLabel: element.ariaLabel ?? null,
       placeholder: null,
       visible: element.visible !== false,
       inViewport: element.visible !== false && element.inViewport !== false,
       enabled: element.enabled !== false,
       editable: element.editable !== false,
+      ...Object.fromEntries(["checked", "pressed", "selected", "expanded", "busy"]
+        .filter((state) => element[state] !== undefined).map((state) => [state, element[state]])),
       text: element.text ?? "",
       textTruncated: false,
       value: element.value ?? null,
       valueTruncated: false,
-      rect: { left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10, centerX: 5, centerY: 5, viewportWidth: 100, viewportHeight: 100 },
+      rect: element.rect ?? { left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10, centerX: 5, centerY: 5, viewportWidth: 100, viewportHeight: 100 },
+      ...(element.renderer ? { renderer: element.renderer } : {}),
+      ...(element.visibleRect !== undefined ? { visibleRect: element.visibleRect } : {}),
+      ...(element.selection !== undefined ? { selection: element.selection } : {}),
+      // A GPU page answers its data-* attributes in the query; it has no DOM to eval.
+      ...(element.renderer === "gpu" ? { attributes: element.attributes ?? {} } : {}),
     };
   }
 
@@ -413,6 +616,12 @@ export function createWorld(options = {}) {
     TINY_PNG,
     elements,
     app,
+    get hud() { return hudOn; },
+    get webgpu() { return webgpu; },
+    set webgpu(value) { webgpu = value; },
+    environments,
+    pointerMoves,
+    pins,
     /** The app's Logic opening dialogs (`logic`), and whether the runner watches them. */
     dialogs,
     navCalls,
@@ -439,6 +648,8 @@ export function createWorld(options = {}) {
     },
     pageTargets,
     actionCalls,
+    gestureCalls,
+    gestureHost,
     setEval(script, value) {
       evalResults.set(script, value);
     },
@@ -449,7 +660,7 @@ export function createWorld(options = {}) {
     block() {
       blocked = true;
     },
-    /** Evaluate Logic scripts against these globals (`lx`, `getCurrentPages`, …). */
+    /** Evaluate Logic scripts against these globals (`lx`, `__lxPageStack`, …). */
     useLogic(globals) {
       logicGlobals = globals;
     },
@@ -585,6 +796,8 @@ export function installFakeHost(world, options = {}) {
       : async () => logs,
     ...(options.networkLog ? { networkLog: options.networkLog } : {}),
     ...attempts.functions,
+    // Further host functions, e.g. `systemDialogs` and `systemAnswersEnd`.
+    ...(options.host ?? {}),
   };
 
   globalThis.lx = {
@@ -601,6 +814,8 @@ export function installFakeHost(world, options = {}) {
           return world.app;
         },
         ...(options.lxapps ? { lxapps: options.lxapps } : {}),
+        ...(options.pageEvents ? { pageEvents: options.pageEvents } : {}),
+        ...(options.plugin ? { plugin: options.plugin } : {}),
       };
       // `hostTiers`: the host's own shape — tiers are getters on the root's
       // prototype returning callable objects whose methods live on their

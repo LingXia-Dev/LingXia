@@ -10,11 +10,13 @@
 
 #[cfg(feature = "window")]
 use crate::error::{Error, Result};
+#[cfg(any(feature = "window", feature = "input"))]
+use crate::model::Rect;
 #[cfg(feature = "diagnostics")]
 use crate::model::{Capabilities, Doctor, Permissions};
 #[cfg(feature = "window")]
-use crate::model::{Display, Rect, Window, WindowQuery};
-#[cfg(feature = "window")]
+use crate::model::{Display, Window, WindowQuery};
+#[cfg(any(feature = "window", feature = "input"))]
 use objc2_core_foundation::CGRect;
 #[cfg(feature = "window")]
 use objc2_core_graphics::{
@@ -38,7 +40,7 @@ mod ax_permission;
 mod axui;
 #[cfg(feature = "desktop-capture-engine")]
 mod capture;
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 mod cf;
 #[cfg(feature = "clipboard")]
 mod clipboard;
@@ -46,6 +48,8 @@ mod clipboard;
 mod input;
 #[cfg(feature = "input")]
 mod keymap;
+#[cfg(any(feature = "window", feature = "input"))]
+mod own;
 #[cfg(feature = "supervision")]
 mod pip;
 #[cfg(feature = "process")]
@@ -57,10 +61,10 @@ mod window_ops;
 // it as kCGWindowName when Screen Recording metadata is available. Every host
 // uses the same deliberately collision-resistant sentinel so one product does
 // not enumerate and automate another product's activity viewer.
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 const VIEWER_WINDOW_SENTINEL: &str = "__lingxia_activity_viewer_8d61c5b2_v1__";
 
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 fn current_viewer_window() -> u32 {
     #[cfg(feature = "supervision")]
     {
@@ -110,7 +114,7 @@ pub use window_ops::{
 };
 
 /// Convert a `CGRect` (points) to the model's integer `Rect`.
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 pub(crate) fn rect_to(r: CGRect) -> Rect {
     Rect {
         x: r.origin.x.round() as i32,
@@ -338,22 +342,20 @@ pub fn windows(query: &WindowQuery) -> Result<Vec<Window>> {
 
 /// Locate a single window by `CGWindowID`, including minimized/off-screen ones
 /// (`OptionAll`). Used by window operations, which must still reach a window a
-/// user has minimized — those drop out of the on-screen list.
+/// user has minimized — those drop out of the on-screen list. `Ok(None)` is a
+/// window that is gone; a list the system would not give is an error.
 #[cfg(feature = "window")]
-pub(crate) fn window_record(wid: u32) -> Option<Window> {
-    enumerate(&WindowQuery::default(), false)
-        .ok()?
+pub(crate) fn window_record(wid: u32) -> Result<Option<Window>> {
+    Ok(enumerate(&WindowQuery::default(), false)?
         .into_iter()
-        .find(|w| w.id == wid.to_string())
+        .find(|w| w.id == wid.to_string()))
 }
 
 /// Enumerate windows. `only_onscreen` picks `OptionOnScreenOnly` (visible
 /// windows, front-to-back) vs `OptionAll` (also minimized/off-screen).
 #[cfg(feature = "window")]
 fn enumerate(query: &WindowQuery, only_onscreen: bool) -> Result<Vec<Window>> {
-    if query.is_malformed() {
-        return Ok(Vec::new());
-    }
+    query.validate()?;
     let option = if only_onscreen {
         CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements
     } else {
@@ -454,7 +456,7 @@ fn enumerate(query: &WindowQuery, only_onscreen: bool) -> Result<Vec<Window>> {
     Ok(out)
 }
 
-#[cfg(feature = "window")]
+#[cfg(any(feature = "window", feature = "input"))]
 fn is_viewer_window(number: u32, viewer_window: u32, title: &str) -> bool {
     (viewer_window != 0 && number == viewer_window) || title == VIEWER_WINDOW_SENTINEL
 }

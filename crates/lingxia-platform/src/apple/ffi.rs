@@ -3,63 +3,12 @@
 // The generated Swift ABI includes fixed, wide bridge signatures.
 #[swift_bridge::bridge]
 mod bridge {
-    // Toast icon types
-    pub enum ToastIcon {
-        Success,
-        Error,
-        Loading,
-        None,
-    }
-
-    // Toast position types
-    pub enum ToastPosition {
-        Top,
-        Center,
-        Bottom,
-    }
-
-    // Toast configuration for Swift
-    #[swift_bridge(swift_repr = "struct")]
-    pub struct ToastOptions {
-        pub title: String,
-        pub icon: ToastIcon,
-        pub image: String,
-        pub duration: f64,
-        pub mask: bool,
-        pub position: ToastPosition,
-    }
-
-    // Modal configuration for Swift
-    #[swift_bridge(swift_repr = "struct")]
-    pub struct ModalOptions {
-        pub title: String,
-        pub content: String,
-        pub show_cancel: bool,
-        pub cancel_text: String,
-        pub cancel_color: String,
-        pub confirm_text: String,
-        pub confirm_color: String,
-    }
-
-    // ActionSheet configuration for Swift
-    #[swift_bridge(swift_repr = "struct")]
-    pub struct ActionSheetOptions {
-        pub options: Vec<String>,
-        pub cancel_text: String,
-        pub item_color: String,
-    }
-
-    // Modal result for Swift
-    #[swift_bridge(swift_repr = "struct")]
-    pub struct ModalResult {
-        pub confirm: bool,
-        pub cancel: bool,
-    }
-
     #[swift_bridge(swift_repr = "struct")]
     pub struct SwiftImageInfoResult {
         pub success: bool,
         pub error: String,
+        /// The file is not that kind of media (`E_INVALID_DATA`).
+        pub invalid_data: bool,
         pub width: u32,
         pub height: u32,
         pub mime_type: String,
@@ -76,6 +25,8 @@ mod bridge {
     pub struct SwiftVideoInfoResult {
         pub success: bool,
         pub error: String,
+        /// The file is not that kind of media (`E_INVALID_DATA`).
+        pub invalid_data: bool,
         pub width: u32,
         pub height: u32,
         pub duration_ms: u64,
@@ -124,7 +75,7 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.updateTabBarUI")]
         fn update_tabbar_ui(appid: &str) -> bool;
 
-        // TabBar UI update with completion callback (`lx.tabBar.update()`)
+        // TabBar UI update with completion callback (`lx.app.tabBar.update()`)
         #[swift_bridge(swift_name = "LxApp.updateTabBarUIAsync")]
         fn update_tabbar_ui_async(appid: &str, callback_id: u64);
 
@@ -147,6 +98,9 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.applyAppearance")]
         fn apply_appearance(appid: &str, dark: bool) -> bool;
 
+        #[swift_bridge(swift_name = "LxApp.clearAppearance")]
+        fn clear_appearance(appid: &str);
+
         // Host-wide scheme: 0 follows the system, 1 pins light, 2 pins dark.
         #[swift_bridge(swift_name = "LxApp.setHostColorMode")]
         fn set_host_color_mode(mode: i32);
@@ -154,12 +108,23 @@ mod bridge {
         #[swift_bridge(swift_name = "LxAppCapsuleButtons.getCapsuleRect")]
         fn get_capsule_rect(appid: &str, callback_id: u64);
 
+        #[swift_bridge(swift_name = "LxAppCapsuleButtons.getImmersiveTabBarInset")]
+        fn get_immersive_tabbar_inset(appid: &str, callback_id: u64);
+
         // Orientation UI update callback
         #[swift_bridge(swift_name = "LxApp.updateOrientationUI")]
         fn update_orientation_ui(appid: &str) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.openUrl")]
         fn open_url(owner_appid: &str, owner_session_id: u64, url: &str, target: i32) -> bool;
+
+        #[swift_bridge(swift_name = "LxApp.openExternal")]
+        fn open_external(
+            owner_appid: &str,
+            owner_session_id: u64,
+            url: &str,
+            callback_id: u64,
+        ) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.takeOpenedUrlTabId")]
         fn take_opened_url_tab_id() -> String;
@@ -169,9 +134,6 @@ mod bridge {
 
         #[swift_bridge(swift_name = "LxApp.activateBrowserTab")]
         fn activate_browser_tab(tab_id: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxApp.openBuiltinBrowserPage")]
-        fn open_builtin_browser_page(page: i32) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.share")]
         fn share(title: &str, text: &str, url: &str, files_json: &str, callback_id: u64) -> bool;
@@ -226,6 +188,12 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.notificationRequestPermission")]
         fn notification_request_permission() -> String;
 
+        #[swift_bridge(swift_name = "LxApp.devicePermission")]
+        fn device_permission(name: &str) -> String;
+
+        #[swift_bridge(swift_name = "LxApp.deviceRequestPermission")]
+        fn device_request_permission(name: &str) -> String;
+
         // Host permission gate plus system prompt; blocks, so call off the main thread.
         #[swift_bridge(swift_name = "LxApp.requestPhotoAddAccess")]
         fn request_photo_add_access() -> bool;
@@ -242,6 +210,7 @@ mod bridge {
             activation_token: &str,
             deliver_at_ms: i64,
             silent: bool,
+            post_when_frontmost: bool,
         ) -> String;
 
         #[swift_bridge(swift_name = "LxApp.notificationCancel")]
@@ -292,21 +261,6 @@ mod bridge {
 
         #[swift_bridge(swift_name = "LxApp.isPushEnabled")]
         fn is_push_enabled() -> bool;
-
-        // Toast functions
-        #[swift_bridge(swift_name = "LxApp.showToast")]
-        fn show_toast(options: ToastOptions);
-
-        #[swift_bridge(swift_name = "LxApp.hideToast")]
-        fn hide_toast();
-
-        // Modal functions (synchronous with callback)
-        #[swift_bridge(swift_name = "LxApp.showModal")]
-        fn show_modal(options: ModalOptions, callback_id: u64);
-
-        // Action sheet functions (synchronous with callback)
-        #[swift_bridge(swift_name = "LxApp.showActionSheet")]
-        fn show_action_sheet(options: ActionSheetOptions, callback_id: u64);
 
         #[swift_bridge(swift_name = "LxApp.presentSurface")]
         fn present_surface(
@@ -372,12 +326,7 @@ mod bridge {
         fn hide_surface(id: &str, appid: &str) -> bool;
 
         #[swift_bridge(swift_name = "LxAppMedia.previewMedia")]
-        fn preview_media(
-            items_json: &str,
-            callback_id: u64,
-            presented_callback_id: u64,
-            change_callback_id: u64,
-        ) -> bool;
+        fn preview_media(items_json: &str, callback_id: u64) -> bool;
 
         #[swift_bridge(swift_name = "LxAppMedia.cancelPreview")]
         fn cancel_preview_media(callback_id: u64) -> bool;
@@ -391,14 +340,17 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.chooseFile")]
         fn pick_file(
             title: &str,
-            default_path: &str,
+            start_in: &str,
             multiple: bool,
             filters_json: &str,
             callback_id: u64,
         ) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.chooseDirectory")]
-        fn pick_directory(title: &str, default_path: &str, callback_id: u64) -> bool;
+        fn pick_directory(title: &str, start_in: &str, callback_id: u64) -> bool;
+
+        #[swift_bridge(swift_name = "LxApp.fileHandleCall")]
+        fn file_handle_call(callback_id: u64, op: &str, args_json: &str) -> bool;
 
         #[swift_bridge(swift_name = "LxApp.revealInFileManager")]
         fn reveal_in_file_manager(path: &str) -> bool;
@@ -461,38 +413,6 @@ mod bridge {
         #[swift_bridge(swift_name = "LxAppMedia.cancelCompressVideo")]
         fn cancel_compress_video(callback_id: u64) -> bool;
 
-        // Video player control (native component-backed)
-        // Note: UI manages component lifecycle; Rust only dispatches commands.
-        #[swift_bridge(swift_name = "LxAppVideo.setVideoPlayerCallback")]
-        fn set_video_player_callback(component_id: &str, callback_id: u64) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.dispatchVideoCommand")]
-        fn dispatch_video_command(component_id: &str, name: &str, params_json: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.createStreamDecoder")]
-        fn create_stream_decoder(component_id: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.configureStreamVideo")]
-        fn configure_stream_video(component_id: &str, config_json: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.configureStreamAudio")]
-        fn configure_stream_audio(component_id: &str, config_json: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.pushStreamVideo")]
-        fn push_stream_video(
-            component_id: &str,
-            data: Vec<u8>,
-            dts_ms: u32,
-            pts_ms: u32,
-            keyframe: bool,
-        ) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.pushStreamAudio")]
-        fn push_stream_audio(component_id: &str, data: Vec<u8>, dts_ms: u32, pts_ms: u32) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.stopStreamDecoder")]
-        fn stop_stream_decoder(component_id: &str) -> bool;
-
         // Pull-to-refresh functions
         #[swift_bridge(swift_name = "LxApp.startPullDownRefresh")]
         fn start_pull_down_refresh(appid: &str, webtag: &str) -> bool;
@@ -503,9 +423,6 @@ mod bridge {
         // WiFi APIs
         #[swift_bridge(swift_name = "LxAppWifi.startWifi")]
         fn start_wifi(callback_id: u64);
-
-        #[swift_bridge(swift_name = "LxAppWifi.stopWifi")]
-        fn stop_wifi(callback_id: u64);
 
         #[swift_bridge(swift_name = "LxAppWifi.connectWifi")]
         fn connect_wifi(callback_id: u64, ssid: &str, password: Option<&str>);
@@ -525,6 +442,14 @@ mod bridge {
         #[swift_bridge(swift_name = "LxAppWifi.removeWifiStateListener")]
         fn remove_wifi_state_listener(callback_id: u64);
 
+        // Answered later through `nativeExtensionResolve` or `nativeExtensionReject`.
+        #[swift_bridge(swift_name = "NativeExtensions.call")]
+        fn native_extension_call(extension_id: &str, method: &str, payload: &str, call_id: u64);
+
+        // The call's Rust side is gone: its reply ignores later answers and runs its cancel handler.
+        #[swift_bridge(swift_name = "NativeExtensions.cancel")]
+        fn native_extension_cancel(call_id: u64);
+
         // Network APIs
         #[swift_bridge(swift_name = "LxAppNetwork.getNetworkInfo")]
         fn get_network_info(callback_id: u64);
@@ -534,33 +459,47 @@ mod bridge {
 
         #[swift_bridge(swift_name = "LxAppNetwork.removeNetworkChangeListener")]
         fn remove_network_change_listener(callback_id: u64);
+
+        // Audio backend of the host audio coordinator (JSON commands/events)
+        #[swift_bridge(swift_name = "LxAppAudio.capabilities")]
+        fn audio_capabilities() -> u32;
+
+        #[swift_bridge(swift_name = "LxAppAudio.attach")]
+        fn audio_attach(callback_id: u64);
+
+        #[swift_bridge(swift_name = "LxAppAudio.send")]
+        fn audio_send(command_json: &str);
     }
 }
 
 // Re-export the bridge functions for use in other modules
 // `notify_app_update_ready` is macOS (callout/card) and iOS (store alert).
 // `reveal_in_file_manager` / control-session indicator stay macOS-only.
+#[cfg(target_os = "macos")]
+pub use bridge::autostart_is_supported;
 pub use bridge::get_capsule_rect;
+pub use bridge::get_immersive_tabbar_inset;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use bridge::notify_app_update_ready;
 pub use bridge::{
-    ActionSheetOptions, ModalOptions, ToastIcon, ToastOptions, ToastPosition, activate_browser_tab,
-    apply_appearance, autostart_is_enabled, autostart_is_supported, autostart_set_enabled,
-    cancel_preview_media, clipboard_clear, clipboard_read, clipboard_types, clipboard_write,
-    close_browser_tab, close_lxapp, close_surface, destroy_managed_surface, exit_app, hide_surface,
-    hide_toast, host_appearance_dark, navigate, notification_cancel, notification_cancel_all,
-    notification_last_error, notification_permission, notification_request_permission,
-    notification_show, on_home_first_ready, open_builtin_browser_page, open_document_external,
-    open_lxapp, open_managed_native_surface, open_url, present_layout, present_surface,
-    preview_media, request_lxapp_main_activation, review_document, set_app_badge,
-    set_host_color_mode, set_managed_surface_visible, set_shell_pins, set_sidebar_actions,
-    set_tray_badge, set_tray_click_intercept, set_tray_icon, set_tray_menu, set_tray_title,
-    set_tray_visible, share, show_action_sheet, show_modal, show_splash_campaign, show_surface,
-    show_toast, take_opened_url_tab_id, update_navbar_ui, update_orientation_ui, update_tabbar_ui,
-    update_tabbar_ui_async,
+    activate_browser_tab, apply_appearance, autostart_is_enabled, autostart_set_enabled,
+    cancel_preview_media, clear_appearance, clipboard_clear, clipboard_read, clipboard_types,
+    clipboard_write, close_browser_tab, close_lxapp, close_surface, destroy_managed_surface,
+    device_permission, device_request_permission, exit_app, hide_surface, host_appearance_dark,
+    navigate, notification_cancel, notification_cancel_all, notification_last_error,
+    notification_permission, notification_request_permission, notification_show,
+    on_home_first_ready, open_document_external, open_external, open_lxapp,
+    open_managed_native_surface, open_url, present_layout, present_surface, preview_media,
+    request_lxapp_main_activation, review_document, set_app_badge, set_host_color_mode,
+    set_managed_surface_visible, set_shell_pins, set_sidebar_actions, set_tray_badge,
+    set_tray_click_intercept, set_tray_icon, set_tray_menu, set_tray_title, set_tray_visible,
+    share, show_splash_campaign, show_surface, take_opened_url_tab_id, update_navbar_ui,
+    update_orientation_ui, update_tabbar_ui, update_tabbar_ui_async,
 };
 #[cfg(all(target_os = "macos", not(test)))]
 pub(crate) use bridge::{desktop_banner_hide, desktop_banner_show};
+#[cfg(not(any(test, feature = "fake")))]
+pub(crate) use bridge::{native_extension_call, native_extension_cancel};
 #[cfg(target_os = "ios")]
 pub(crate) use bridge::{request_location_access, request_photo_add_access};
 #[cfg(target_os = "macos")]
@@ -569,17 +508,14 @@ pub use bridge::{reveal_in_file_manager, set_control_session_indicator};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 #[allow(unused_imports)]
 pub use bridge::{
-    cancel_compress_video, compress_image, compress_video, configure_stream_audio,
-    configure_stream_video, copy_album_media_to_file, create_stream_decoder,
-    extract_video_thumbnail, get_image_info, get_video_info, push_stream_audio, push_stream_video,
-    scan_code, stop_stream_decoder,
+    cancel_compress_video, compress_image, compress_video, copy_album_media_to_file,
+    extract_video_thumbnail, get_image_info, get_video_info, scan_code,
 };
 #[cfg(target_os = "ios")]
-pub use bridge::{pick_directory, pick_file};
+pub use bridge::{file_handle_call, pick_directory, pick_file};
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-#[allow(unused_imports)]
-pub use bridge::{dispatch_video_command, set_video_player_callback};
+pub use bridge::{audio_attach, audio_capabilities, audio_send};
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 #[allow(unused_imports)]
@@ -589,7 +525,7 @@ pub use bridge::{pick_media, start_pull_down_refresh, stop_pull_down_refresh};
 #[allow(unused_imports)]
 pub use bridge::{
     add_wifi_state_listener, connect_wifi, get_connected_wifi, get_wifi_list, is_wifi_enabled,
-    remove_wifi_state_listener, start_wifi, stop_wifi,
+    remove_wifi_state_listener, start_wifi,
 };
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]

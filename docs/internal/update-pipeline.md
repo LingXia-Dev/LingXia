@@ -6,6 +6,24 @@ update prompts. App configuration belongs in the
 [distribution](../skill/cli/distribution.md). This document records the
 cross-component rules those implementations must preserve.
 
+Invariants:
+
+- Versions only move forward. The client decides; the server only reports its
+  latest package.
+- The host build decides whether signatures are required; nothing a request
+  carries can waive verification.
+- Install metadata is committed last, so a failed update always leaves the
+  previous install usable.
+- An lxapp update applies only when no live instance of it exists.
+- A plugin never runs a version older than the host's bundled copy; see
+  [lxapp-container.md](lxapp-container.md).
+- A handoff to the OS (installer started, store opened) is not a successful
+  install; only the next cold start confirms one.
+
+Ownership: `lingxia-update` (pure update policy and verification, testable
+without disk, network or UI), `lingxia-service` (host update coordination),
+`lingxia` (host integration), and `lingxia-lxapp` (lxapp update lifecycle).
+
 ## Two pipelines
 
 | | Host app | Lxapp and plugin |
@@ -15,14 +33,13 @@ cross-component rules those implementations must preserve.
 | Applies through | Platform installer or store | Runtime, when no live instance remains |
 
 Both pipelines share signature verification. Host build environment and lxapp
-channel are independent; see [env-version.md](env-version.md). Update policy
-must remain separate from disk, network, and UI so ordering can be tested
-without platform services.
+channel are independent; see [env-version.md](env-version.md).
 
-Package downloads (host and lxapp) share
-[`package_download`](../../crates/lingxia-service/src/package_download.rs).
+## Package download
+
+Package downloads (host and lxapp) share one downloader in `lingxia-service`.
 They resume from `.part`, cap connect at 20 seconds, and allow 60 minutes per
-transfer: rong_rt's 60 second default would also bound the body and fail slow
+transfer: the HTTP runtime's 60 second default would also bound the body and fail slow
 links mid-transfer. A socket that delivers nothing for 120 seconds still
 aborts. Network failures, 408/429, and 5xx retry twice with backoff. A
 permanent failure or checksum mismatch after resuming retries once without the
@@ -42,7 +59,7 @@ keep their short deadlines.
   requirements.
 - **Production direct updates require embedded trusted keys.** Store hosts
   use only the version and optional release notes; they do not verify or use
-  package fields. Lxapp and plugin update verification is unchanged.
+  package fields. This does not change lxapp and plugin update verification.
 - **The signed manifest establishes package version and checksum.** Package
   verification binds `kind`, `targetId`, `channel`, `platform`, `version`, and
   `sha256`. An unsigned version-only store signal has no signed manifest: its
@@ -67,7 +84,7 @@ keep their short deadlines.
 
 ### Windows distributions
 
-Preserve the `*-windows.zip` feed archive: a runnable root payload for legacy
+Preserve the `*-windows.zip` feed archive: a runnable root payload for
 directory installs plus `.lingxia-update/{manifest.json,setup.exe,portable.exe}`
 for the selected direct formats. The manifest binds schema version, app id,
 version, PE architecture, and executable name to the running installation and
@@ -78,7 +95,7 @@ NSIS updates run Setup against the owned install root and retain user data and
 the previous payload on a failed swap. Portable updates wait for both host and
 launcher, then replace the outer EXE with a backup. Helpers must start outside
 the application directory so they cannot block replacement or extraction
-cleanup. Legacy directory updates exclude `.lingxia-update`; Store and sideloaded
+cleanup. Directory-install updates exclude `.lingxia-update`; Store and sideloaded
 MSIX updates stay OS-managed. Never mirror into an extracted portable directory.
 
 NSIS installs per user under `%LOCALAPPDATA%/Programs/<appId>/app`, registers
@@ -160,18 +177,20 @@ missing one warns at build time.
   an install is handed off or Control claims the flow. Keep the network
   trigger: it makes the first check as soon as the device is online, and is
   the only trigger without an interval.
-- A successful `lx.host.checkUpdate()` transfers update ownership to JS for the
-  rest of the process. Automatic prompting and downloading stop; an already
-  running download is not canceled. A failed check claims nothing.
+- The Control app takes update ownership for the rest of the process with
+  `lx.control.update.claim()` or the `apply()` of a checked result;
+  `lx.control.update.check()` alone claims nothing, nor does a failed check.
+  After a claim, automatic prompting and downloading stop; an already running
+  download is not canceled.
 - Automatic flow may prompt, but **opening a store requires user confirmation
   or an explicit JS apply request**. Inability to present a prompt must not
   fall back to opening the store.
 - Direct updates download silently, then prompt once. Check that the candidate
   is newer both before download and before installation: another mechanism
   may update the app in between. Reuse cached bytes only on checksum match.
-- `installRequested` and `storeOpened` mean handoff to the OS, not successful
-  installation. The next cold start is the only confirmation. Keep the task
-  result, progress termination, and public event union consistent.
+- The terminal states `installRequested` and `storeOpened` mean handoff to
+  the OS, not successful installation. Keep the task result, progress termination,
+  and public event union consistent.
 
 ### Platform prompts
 
@@ -198,20 +217,25 @@ failure directly; package visibility makes availability preflight unreliable.
   Logic worker ACK outside admission and transition locks before opening.
   Failed ACKs quarantine the worker without poisoning later opens. Same-channel opens
   preserve live sessions. Host-bundled assets satisfy release first installs;
-  draft packages come from the draft feed. DevPath sessions remain local drafts.
+  draft packages come from the draft feed. Sessions served from a local dev
+  path remain local drafts.
   Host control surfaces cannot switch to downloaded drafts or inherit their
   authority onto an installed replacement.
 - Check and download updates in the background. Apply a downloaded update only
   when no live instance exists: initial process startup, after a real close,
   or on restart. Reopening a still-running session must preserve its bundle
-  and WebView. `updateManager.applyUpdate()` restarts the lxapp.
+  and WebView. `lx.app.update.apply()` restarts the lxapp.
+- An lxapp with no `lx.app.update.pending.watch` subscriber once `onLaunch` settles gets
+  the framework's restart prompt, worded from the Logic SDK strings
+  (`i18n/logic/`) in the page language, once per version per Logic start.
+  Subscribing `pending.watch` suppresses it; the lxapp then owns the prompt.
 - If applying a pending update fails, the same open/restart must rebuild from
   the previous installed or bundled package. Do not leave a retired session
   without a replacement. With no usable package, the open still fails.
 - With `update.checkInterval`, the home lxapp is re-checked after each
   interval through the same background check, looked up each time because a
-  channel switch replaces the instance. Guest lxapps are still checked on
-  open only. A downloaded update still applies only under the rule above.
+  channel switch replaces the instance. Guest lxapps are checked on open
+  only. A downloaded update applies only under the rule above.
 - Permit one background check per app id and channel at a time. Drop duplicate
   requests instead of queuing them, and ignore checks whose channel differs
   from the running instance.
@@ -219,9 +243,8 @@ failure directly; package visibility makes availability preflight unreliable.
   update entry point must leave them alone.
 - Versions only move forward on both channels: a newer server version
   installs and an older one never does, so a server-side rollback cannot
-  downgrade a device. The client decides; the server only reports its latest
-  package. A host-bundled lxapp without an install record compares against its
-  own `lxapp.json` version. An unparseable server version never installs over
+  downgrade a device. A host-bundled lxapp without an install record compares
+  against its own `lxapp.json` version. An unparseable server version never installs over
   an existing one. An exact-version open older than the install is rejected.
 - Only on the draft channel may a republish replace the same version with a
   different checksum, in every service env; `release` compares semver alone.
@@ -229,15 +252,10 @@ failure directly; package visibility makes availability preflight unreliable.
   sideloaded installs. Exact-version draft opens therefore still query the
   server.
 
-## Source entry points and verification
-
-- [Update policy and verification](../../crates/lingxia-update/src/)
-- [Host update coordination](../../crates/lingxia-service/src/update.rs) and
-  [host integration](../../crates/lingxia/src/update.rs)
-- [Lxapp update lifecycle](../../crates/lingxia-lxapp/src/update/)
+## Changing the pipeline
 
 New check paths must preserve shared verification and feed eligibility rules.
 Channel defaults must remain shared with project scaffolding. Test prompt
 startup, JS ownership, terminal events, and failed-install recovery when
 changing those behaviors. A macOS workspace check does not cover the Android,
-Harmony, or Windows platform implementations; use target CI or devices.
+Harmony, or Windows platform implementations.

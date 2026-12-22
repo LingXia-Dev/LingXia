@@ -2,13 +2,15 @@
 name = "lingxia-settings"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Shared settings/preferences store for LingXia"
 license = "MIT"
 readme = "README.md"
 repository.workspace = true
 
 [dependencies]
-lingxia-app-context = { workspace = true }
+lingxia-error = { workspace = true }
+lingxia-host-config = { workspace = true }
 dashmap = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true }

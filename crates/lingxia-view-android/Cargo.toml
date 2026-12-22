@@ -1,0 +1,25 @@
+[package]
+name = "lingxia-view-android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+description = "Android adapter for the LingXia GPU View host: JNI natives, presentation and platform mechanics"
+
+[lib]
+# The cdylib lets SDK JVM tests load the real core on the host.
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
+gpu = ["lingxia-view/gpu", "dep:raw-window-handle"]
+# Dev sessions: swap a page module in place (`ViewHost::swap_module`).
+hot-swap = ["lingxia-view/hot-swap"]
+
+[dependencies]
+lingxia-view = { workspace = true, features = ["audio"] }
+jni = "0.22.4"
+roxmltree = "0.21.1"
+log = { workspace = true }
+serde_json = { workspace = true }
+raw-window-handle = { workspace = true, optional = true }

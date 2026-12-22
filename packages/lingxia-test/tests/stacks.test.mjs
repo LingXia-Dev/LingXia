@@ -83,3 +83,21 @@ test("a one-field map segment still moves the column", () => {
     delete globalThis.__LINGXIA_TEST_SOURCE_MAP__;
   }
 });
+
+test("indexed maps preserve wrapped lines and deltas when blocks are read out of order", () => {
+  const file = "lxdev-test://tests";
+  const map = {
+    sources: ["a.ts", "b.ts"],
+    mappings: ";;ACGE,C;;ADEF,EAAC",
+    x_lx: { stride: 2, offset: 2, blocks: [[0, 0, 0, 0], [8, 1, 3, 2]] },
+  };
+  try {
+    globalThis.__LINGXIA_TEST_SOURCE_MAP__ = map;
+    const at = (line, column) => resolveOrigin([{ file, line, column }]);
+    assert.deepEqual(at(5, 3), { file: "a.ts", line: 6, column: 2 });
+    assert.deepEqual(at(3, 1), { file: "b.ts", line: 4, column: 3 });
+    assert.deepEqual(at(5, 1), { file: "a.ts", line: 6, column: 1 });
+  } finally {
+    delete globalThis.__LINGXIA_TEST_SOURCE_MAP__;
+  }
+});

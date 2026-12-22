@@ -1,0 +1,27 @@
+[package]
+name = "lingxia-view-apple"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+description = "Apple (iOS and macOS) adapter for the LingXia GPU View host: presentation and platform mechanics"
+
+[features]
+default = []
+# Metal presentation through wgpu; without it frames rasterize on the CPU.
+gpu = ["lingxia-view/gpu"]
+hot-swap = ["lingxia-view/hot-swap"]
+# macOS only; see lingxia-view.
+jscore-interrupt = ["lingxia-view/jscore-interrupt"]
+
+[dependencies]
+lingxia-view = { workspace = true, features = ["audio"] }
+log = { workspace = true }
+skrifa = { workspace = true }
+kurbo = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFBase", "CFString", "CFURL", "CFArray", "CFData", "CFDictionary", "CFNumber", "CFCGTypes"] }
+objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont", "CTFontDescriptor", "CTFontManager", "objc2-core-graphics"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGPath", "CGFont"] }

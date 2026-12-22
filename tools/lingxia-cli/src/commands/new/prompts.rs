@@ -46,7 +46,11 @@ pub(super) fn gather_project_type(project_type: Option<String>) -> Result<Projec
     Ok(match project_type.and_then(|t| ProjectType::from_str(&t)) {
         Some(t) => t,
         None => {
-            let types = vec!["Native Host App", "LingXia Lightweight App (LxApp)"];
+            let types = vec![
+                "Native Host App",
+                "LingXia Lightweight App (LxApp)",
+                "LingXia Plugin (LxPlugin)",
+            ];
             let selection = Select::with_theme(&ColorfulTheme::default())
                 .with_prompt("Project type")
                 .items(&types)
@@ -56,6 +60,7 @@ pub(super) fn gather_project_type(project_type: Option<String>) -> Result<Projec
             match selection {
                 0 => ProjectType::NativeApp,
                 1 => ProjectType::LxApp,
+                2 => ProjectType::LxPlugin,
                 _ => unreachable!(),
             }
         }
@@ -168,6 +173,7 @@ pub(super) fn gather_native_project_info(
         project_type,
         platforms,
         app_link_hosts: Vec::new(),
+        languages: Vec::new(),
         package_id,
         target_dir,
     })
@@ -203,18 +209,26 @@ pub(super) fn gather_lxapp_dir_name(yes: bool) -> Result<String> {
     Ok(name.trim().to_string())
 }
 
-pub(super) fn gather_lxapp_framework(yes: bool) -> Result<String> {
+pub(super) fn gather_lxapp_framework(value: Option<String>, yes: bool) -> Result<String> {
+    const FRAMEWORKS: [(&str, &str); 3] = [
+        ("gpu", "GPU View (recommended)"),
+        ("react", "React in a WebView"),
+        ("html", "HTML in a WebView"),
+    ];
+    if let Some(value) = value {
+        return Ok(value);
+    }
     if yes {
-        return Ok("react".to_string());
+        return Ok(FRAMEWORKS[0].0.to_string());
     }
 
-    let choices = vec!["React", "HTML"];
+    let choices: Vec<&str> = FRAMEWORKS.iter().map(|(_, label)| *label).collect();
     let selection = Select::with_theme(&ColorfulTheme::default())
-        .with_prompt("Choose framework")
+        .with_prompt("Choose the page framework")
         .items(&choices)
         .default(0)
         .interact()?;
-    Ok(choices[selection].to_lowercase())
+    Ok(FRAMEWORKS[selection].0.to_string())
 }
 
 pub(super) fn gather_native_app_service_mode(yes: bool) -> Result<AppServiceMode> {
@@ -330,11 +344,27 @@ fn normalize_platforms(input: Vec<String>) -> Result<Vec<Platform>> {
     let mut platforms = Vec::new();
     for raw in input {
         let Some(platform) = Platform::from_str(&raw) else {
-            return Err(anyhow!("Unknown platform: {}", raw));
+            return Err(anyhow!(
+                "unknown platform '{raw}'; expected android, ios, macos, harmony, windows or all"
+            ));
         };
         if !platforms.contains(&platform) {
             platforms.push(platform);
         }
     }
     Ok(platforms)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_non_interactive_lxapp_gets_a_gpu_view() {
+        assert_eq!(super::gather_lxapp_framework(None, true).unwrap(), "gpu");
+    }
+
+    #[test]
+    fn a_framework_flag_wins_over_the_default() {
+        let framework = super::gather_lxapp_framework(Some("html".into()), true).unwrap();
+        assert_eq!(framework, "html");
+    }
 }

@@ -1,8 +1,11 @@
 import AppKit
 
 /// Toolbar for simulator window - Xcode Simulator style
-/// Floating toolbar with device selector and window controls
+/// Floating toolbar with device selector and window controls. These are the simulator's own
+/// controls, not the simulated app's chrome: the runtime name keeps them out of the host
+/// chrome's navigation-bar area.
 @MainActor
+@objc(LXSimulatorDeviceControls)
 public class SimulatorToolbar: NSView {
     
     // MARK: - Layout Constants
@@ -17,7 +20,9 @@ public class SimulatorToolbar: NSView {
     
     // MARK: - UI Components
 
+    private var centerStack: NSStackView!
     private var deviceSelector: RunnerDeviceSelectorControl!
+    private var postureControl: NSSegmentedControl!
     private var closeButton: NSButton!
     private var minimizeButton: NSButton!
     private var rotateButton: NSButton!
@@ -29,11 +34,13 @@ public class SimulatorToolbar: NSView {
     // MARK: - State
 
     public var onDeviceSelected: ((MobileDeviceSize) -> Void)?
+    public var onPostureSelected: ((RunnerDevicePosture) -> Void)?
     public var onRotateClicked: (() -> Void)?
 
     private var inspectorHelp: NSPopover?
 
     private var currentDevice: MobileDeviceSize = .defaultDevice
+    private var currentPostures: [RunnerDevicePosture] = []
 
     // MARK: - Initialization
 
@@ -67,10 +74,10 @@ public class SimulatorToolbar: NSView {
         layer?.shadowRadius = 4
 
         setupWindowButtons()
-        setupDeviceSelector()
         setupRotateButton()
         setupInspectButton()
         setupAppearanceButton()
+        setupDeviceSelector()
     }
     
     private func setupWindowButtons() {
@@ -111,6 +118,8 @@ public class SimulatorToolbar: NSView {
     
     private func setupDeviceSelector() {
         deviceSelector = RunnerDeviceSelectorControl()
+        deviceSelector.lineBreakMode = .byTruncatingTail
+        deviceSelector.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         deviceSelector.onDeviceSelected = { [weak self] device in
             guard let self else { return }
             self.currentDevice = device
@@ -118,12 +127,59 @@ public class SimulatorToolbar: NSView {
         }
         deviceSelector.setCurrentDevice(currentDevice)
 
-        addSubview(deviceSelector)
+        postureControl = NSSegmentedControl(
+            labels: [],
+            trackingMode: .selectOne,
+            target: self,
+            action: #selector(postureSegmentChanged(_:))
+        )
+        postureControl.controlSize = .mini
+        postureControl.segmentStyle = .rounded
+        postureControl.appearance = NSAppearance(named: .darkAqua)
+        postureControl.translatesAutoresizingMaskIntoConstraints = false
+        postureControl.setContentCompressionResistancePriority(.required, for: .horizontal)
+        postureControl.isHidden = true
+        postureControl.toolTip = "Fold posture"
+        postureControl.setAccessibilityLabel("Fold posture")
+
+        centerStack = NSStackView(views: [deviceSelector, postureControl])
+        centerStack.orientation = .horizontal
+        centerStack.alignment = .centerY
+        centerStack.spacing = 8
+        centerStack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(centerStack)
+
+        let centerX = centerStack.centerXAnchor.constraint(equalTo: centerXAnchor)
+        centerX.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
-            deviceSelector.centerXAnchor.constraint(equalTo: centerXAnchor),
-            deviceSelector.centerYAnchor.constraint(equalTo: centerYAnchor)
+            centerX,
+            centerStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            centerStack.leadingAnchor.constraint(greaterThanOrEqualTo: minimizeButton.trailingAnchor, constant: 8),
+            centerStack.trailingAnchor.constraint(lessThanOrEqualTo: appearanceButton.leadingAnchor, constant: -8),
         ])
+
+        refreshPostureControl(for: currentDevice)
+    }
+
+    private func refreshPostureControl(for device: MobileDeviceSize) {
+        guard let postureControl else { return }
+        let postures = device.postures ?? []
+        currentPostures = postures
+        guard !postures.isEmpty else {
+            postureControl.segmentCount = 0
+            postureControl.isHidden = true
+            return
+        }
+
+        postureControl.segmentCount = postures.count
+        for (index, posture) in postures.enumerated() {
+            postureControl.setLabel(posture.label, forSegment: index)
+        }
+        let activeId = device.activePosture?.id ?? device.defaultPosture?.id
+        let selectedIndex = postures.firstIndex(where: { $0.id == activeId }) ?? 0
+        postureControl.selectedSegment = selectedIndex
+        postureControl.isHidden = false
     }
     
     private func setupInspectButton() {
@@ -195,7 +251,7 @@ public class SimulatorToolbar: NSView {
         systemAppearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refreshAppearanceButton() }
         }
-        // The CLI (`lxdev runner set`) and the selector menu change the same
+        // The CLI (`lxdev simulate set`) and the selector menu change the same
         // state; keep the toolbar icon honest whatever the entry point.
         appearanceObserver = NotificationCenter.default.addObserver(
             forName: RunnerApp.appearanceDidChange,
@@ -212,7 +268,7 @@ public class SimulatorToolbar: NSView {
         switch RunnerApp.shared.simulatedAppearance {
         case .light: return false
         case .dark: return true
-        case .system:
+        case .auto:
             return NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         }
     }
@@ -220,7 +276,7 @@ public class SimulatorToolbar: NSView {
     private func refreshAppearanceButton() {
         // Two icons only: the button shows what the screen currently renders
         // and one click flips it. "Follow system" stays in the selector menu
-        // (and `lxdev runner set --appearance system`).
+        // (and `lxdev simulate set --appearance auto`).
         let dark = effectiveDark()
         // Shared design icons (single source for macOS + Windows), like rotate —
         // never macOS-only SF Symbols.
@@ -228,7 +284,7 @@ public class SimulatorToolbar: NSView {
         let image = RunnerSupport.Assets.image(named: assetName, size: CGSize(width: 15, height: 15))
         image?.isTemplate = true
         appearanceButton.image = image
-        let mode = RunnerApp.shared.simulatedAppearance == .system ? "system" : "pinned"
+        let mode = RunnerApp.shared.simulatedAppearance == .auto ? "auto" : "pinned"
         let current = dark ? "Dark" : "Light"
         let next = dark ? "Light" : "Dark"
         appearanceButton.toolTip = "Appearance: \(current) (\(mode)) — click for \(next)"
@@ -257,6 +313,12 @@ public class SimulatorToolbar: NSView {
         inspectorHelp = popover
     }
 
+    @objc private func postureSegmentChanged(_ sender: NSSegmentedControl) {
+        let index = sender.selectedSegment
+        guard index >= 0, index < currentPostures.count else { return }
+        onPostureSelected?(currentPostures[index])
+    }
+
     @objc private func rotateClicked() {
         onRotateClicked?()
     }
@@ -276,6 +338,7 @@ public class SimulatorToolbar: NSView {
     public func setCurrentDevice(_ device: MobileDeviceSize) {
         currentDevice = device
         deviceSelector.setCurrentDevice(device)
+        refreshPostureControl(for: device)
         rotateButton?.isEnabled = device.supportsOrientation
         rotateButton?.contentTintColor = device.supportsOrientation
             ? NSColor.white.withAlphaComponent(0.7)

@@ -8,13 +8,33 @@ use std::fs;
 use std::path::Path;
 
 pub const HOST_CONFIG_FILE: &str = "lingxia.yaml";
-pub const LXAPP_BUILD_CONFIG_FILE: &str = "lxapp.config.ts";
+/// Where a host project keeps the lingxia.yaml schema; the scaffold's first line names it.
+pub const EDITOR_SCHEMA: &str = ".lingxia/lingxia.schema.json";
+
+/// The schema of lingxia.yaml as this CLI reads it.
+pub fn schema() -> serde_json::Value {
+    let mut schema = schemars::schema_for!(LingXiaConfig);
+    schema.insert("title".into(), "lingxia.yaml".into());
+    serde_json::to_value(schema).expect("a schema is JSON")
+}
+
+/// Writes [`EDITOR_SCHEMA`] under `root` when it differs, so the editor checks the file
+/// against the CLI that builds it.
+pub fn write_editor_schema(root: &Path) -> Result<()> {
+    let path = root.join(EDITOR_SCHEMA);
+    let text = serde_json::to_string_pretty(&schema())? + "\n";
+    if fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) {
+        return Ok(());
+    }
+    fs::create_dir_all(path.parent().expect("a relative path with a parent"))?;
+    fs::write(&path, text).with_context(|| format!("Failed to write {}", path.display()))
+}
 const AUTHORING_PLATFORMS: &[&str] = &["macos", "windows", "ios", "android", "harmony"];
 const DESKTOP_SURFACE_PLATFORMS: &[&str] = &["macos", "windows"];
 const CONTENT_AGNOSTIC_MAIN_PLATFORMS: &[&str] = &["macos", "windows"];
 
 /// Host project configuration (native app project)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LingXiaConfig {
     /// Host app settings used to generate `app.json` at build time.
@@ -34,14 +54,16 @@ pub struct LingXiaConfig {
     pub features: Option<FeaturesConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<CapabilitiesConfig>,
-    /// Application-wide native UI colors emitted into `app.json`.
+    /// The product's theme (`themes/<id>.json`) and default appearance.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub theme: Option<ThemeConfig>,
+    pub theme: Option<ProductTheme>,
     /// Static destination used by host-owned Settings affordances.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings_destination: Option<SettingsDestination>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<TerminalConfig>,
     /// Generated UI structure (`ui.json`). Built from `surfaces` at load time;
     /// never authored directly.
     #[serde(skip)]
@@ -52,8 +74,8 @@ pub struct LingXiaConfig {
     pub surfaces: Option<Vec<SurfaceDecl>>,
     #[serde(rename = "appLinks", skip_serializing_if = "Option::is_none")]
     pub app_links: Option<AppLinksConfig>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub storage: Option<StorageConfig>,
+    #[serde(rename = "webCredentials", skip_serializing_if = "Option::is_none")]
+    pub web_credentials: Option<WebCredentialsConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resources: Option<ResourcesConfig>,
     /// Launch screen: a static platform splash generated at build time plus a
@@ -74,7 +96,7 @@ pub struct LingXiaConfig {
     pub update: Option<UpdateSigningConfig>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateSigningConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -83,11 +105,11 @@ pub struct UpdateSigningConfig {
     /// Omit to keep each platform's compile default (`direct` except
     /// iOS / HarmonyOS, which are `store`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel: Option<lingxia_app_context::UpdateChannel>,
+    pub channel: Option<lingxia_host_config::UpdateChannel>,
     /// Per-platform `store` | `direct`. Locks this *build*, not the product:
     /// flip Android to `store` on the Play-signed package after listing.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub platforms: BTreeMap<String, lingxia_app_context::UpdateChannel>,
+    pub platforms: BTreeMap<String, lingxia_host_config::UpdateChannel>,
     /// How often a running process re-checks the host app and home lxapp,
     /// such as `30m`, `6h` or `1d`. A failed check also waits this long.
     /// Omit to check once per process.
@@ -144,14 +166,9 @@ impl UpdateSigningConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SplashConfig {
-    /// Background color, `#RRGGBB` — the ground of the OS launch frame, and
-    /// what shows behind the art. The only required field: no code runs
-    /// before that frame, so only build-time config can brand it. Pick the
-    /// art's own ground, so the frame reads as the art's entrance.
-    pub background: String,
     /// The launch art (PNG), path relative to the project root. Rendered
     /// full-screen (aspect-fill) as the app's first frame on every cold
     /// start, and carried by the OS launch frame itself where the platform
@@ -182,13 +199,17 @@ pub struct SplashConfig {
     pub min_duration: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FeaturesConfig {
     #[serde(default = "default_true")]
     pub app_service: bool,
     #[serde(default)]
     pub devtools: bool,
+    /// Release builds compile the View's per-frame crates for speed rather than size:
+    /// smoother GPU pages for about 1.6 MB more library.
+    #[serde(default)]
+    pub fast_view: bool,
 }
 
 impl Default for FeaturesConfig {
@@ -196,32 +217,126 @@ impl Default for FeaturesConfig {
         Self {
             app_service: true,
             devtools: false,
+            fast_view: false,
         }
     }
 }
 
 // One shared definition with the runtime (which reads it back from app.json),
 // so a capability can never exist on one side only.
-pub use lingxia_app_context::{CapabilitiesConfig, SettingsDestination, ThemeConfig};
+pub use lingxia_host_config::{CapabilitiesConfig, SettingsDestination, ThemeConfig};
 
-pub(crate) const BROWSER_CONTROL_PROTOCOL_VERSION: u32 = 3;
+/// `theme` in lingxia.yaml: a theme id (`theme: ocean`), or a map with `id` and
+/// `defaultAppearance`. The id may be left out when `themes/` holds one file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProductThemeFields {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_appearance: Option<lingxia_host_config::AppearancePreference>,
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub light: Option<ColoursInThemeFiles>,
+    #[serde(default, skip_serializing)]
+    #[schemars(skip)]
+    pub dark: Option<ColoursInThemeFiles>,
+}
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// `theme.light` / `theme.dark`: always an error naming where colours live.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColoursInThemeFiles;
+
+impl<'de> Deserialize<'de> for ColoursInThemeFiles {
+    fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+        Err(serde::de::Error::custom(
+            "theme colours come from themes/<id>.json (`lingxia theme new <id> -o themes/<id>.json`)",
+        ))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
+#[serde(transparent)]
+pub struct ProductTheme(pub ProductThemeFields);
+
+impl<'de> Deserialize<'de> for ProductTheme {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = ProductTheme;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a theme id, or a map with id and defaultAppearance")
+            }
+            fn visit_str<E: serde::de::Error>(self, id: &str) -> Result<ProductTheme, E> {
+                Ok(ProductTheme(ProductThemeFields {
+                    id: Some(id.to_owned()),
+                    ..Default::default()
+                }))
+            }
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                map: M,
+            ) -> Result<ProductTheme, M::Error> {
+                ProductThemeFields::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(ProductTheme)
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
+impl schemars::JsonSchema for ProductTheme {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ProductTheme".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let fields = generator.subschema_for::<ProductThemeFields>();
+        schemars::json_schema!({
+            "description": "A theme id (`themes/<id>.json`), or a map with `id` and `defaultAppearance`.",
+            "anyOf": [{ "type": "string" }, fields]
+        })
+    }
+}
+
+impl ProductTheme {
+    pub fn id(&self) -> Option<&str> {
+        self.0.id.as_deref()
+    }
+
+    /// The runtime's half: colours and the default appearance; the pack is added at build.
+    pub fn runtime(&self) -> Option<ThemeConfig> {
+        ThemeConfig {
+            default_appearance: self.0.default_appearance,
+            pack: None,
+        }
+        .normalized()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BrowserConfig {
     /// Empty enables every target; a phone-only browser must not pull its
     /// native runtime into desktop builds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub platforms: Vec<String>,
-    #[serde(default = "default_true")]
-    pub bookmarks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub webui: Option<BrowserWebUiConfig>,
+    pub webui: Option<LxappSourceConfig>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BrowserWebUiConfig {
+pub struct TerminalConfig {
+    /// The `app.lingxia.terminal-settings` lxapp; without it the host has no settings screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<LxappSourceConfig>,
+}
+
+/// Where a host-supplied system lxapp comes from: a project-relative `path`, or a prebuilt npm `package`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LxappSourceConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -234,8 +349,8 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppLinksConfig {
     /// DNS hosts accepted as App Links. A list applies to every env; a
     /// `{dev?, prod?}` map selects per env, matching `app.lingxiaServer`.
@@ -243,16 +358,25 @@ pub struct AppLinksConfig {
     pub hosts: AppLinkHosts,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebCredentialsConfig {
+    /// DNS hosts whose saved passwords the system password manager offers in
+    /// this app. Same shape as `appLinks.hosts`.
+    #[serde(default, skip_serializing_if = "AppLinkHosts::is_empty")]
+    pub hosts: AppLinkHosts,
+}
+
 /// App-link hosts. `Single` applies the same list to every env; `PerEnv`
 /// selects per-env lists. Same untagged shape as [`LingxiaServer`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum AppLinkHosts {
     Single(Vec<String>),
     PerEnv(PerEnvHosts),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PerEnvHosts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -291,50 +415,71 @@ impl AppLinkHosts {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct StorageConfig {
-    #[serde(rename = "tempMaxSizeMB")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub temp_max_size_mb: Option<u64>,
-    #[serde(rename = "cacheMaxSizeMB")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_max_size_mb: Option<u64>,
-    #[serde(rename = "dataMaxSizeMB")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data_max_size_mb: Option<u64>,
-    #[serde(rename = "appStorageMaxSizeMB")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub app_storage_max_size_mb: Option<u64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResourcesConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bundles: Vec<ResourceBundleConfig>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ResourceBundleConfig {
     #[serde(rename = "type", default)]
     pub bundle_type: ResourceBundleType,
-    #[serde(rename = "appId")]
+    /// The lxapp's `appId`; `type: lxapp` only.
+    #[serde(rename = "appId", default, skip_serializing_if = "String::is_empty")]
     pub app_id: String,
+    /// The plugin's `lxPluginId`; `type: lxplugin` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lx_plugin_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub package: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// What the product lets this guest do; absent leaves it to the registry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<BundlePermissions>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BundlePermissions {
+    /// The only hosts the guest may reach (`api.example.com`, `*.example.com`). Loopback
+    /// addresses count only in a `lingxia dev` session.
+    pub network: Vec<String>,
+}
+
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema,
+)]
 #[serde(rename_all = "camelCase")]
 pub enum ResourceBundleType {
     #[default]
     Lxapp,
+    Lxplugin,
+}
+
+impl ResourceBundleConfig {
+    pub fn is_lxapp(&self) -> bool {
+        self.bundle_type == ResourceBundleType::Lxapp
+    }
+
+    /// The `lxPluginId` of a `type: lxplugin` bundle.
+    pub fn plugin_id(&self) -> Option<&str> {
+        match self.bundle_type {
+            ResourceBundleType::Lxplugin => self.lx_plugin_id.as_deref().map(str::trim),
+            ResourceBundleType::Lxapp => None,
+        }
+    }
+}
+
+impl ResourcesConfig {
+    pub fn lxapp_bundles(&self) -> impl Iterator<Item = &ResourceBundleConfig> {
+        self.bundles.iter().filter(|bundle| bundle.is_lxapp())
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -345,7 +490,7 @@ pub enum ResourceBundleType {
 // native runtimes.
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum SurfaceRole {
     Main,
@@ -359,7 +504,7 @@ pub enum SurfaceRole {
 ///
 /// Admission is target-aware. Desktop targets accept content-agnostic mains;
 /// mobile targets keep the home-lxapp startup contract.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SurfaceDecl {
     /// Content key: an lxapp, by appId.
@@ -381,9 +526,9 @@ pub struct SurfaceDecl {
     /// At most one `role: main` may set `launch: true` (the initial surface).
     #[serde(default)]
     pub launch: bool,
-    /// Aside docking edge, one of left|right|top|bottom. Optional: asides
-    /// default to `right`; a native capability may carry its own default
-    /// (terminal: `bottom`).
+    /// Aside docking edge, one of start|end|top|bottom; `start` and `end` follow the
+    /// display language's direction. Optional: asides default to `end`; a native
+    /// capability may carry its own default (terminal: `bottom`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge: Option<String>,
     /// Preferred aside size hint (points). The shell clamps it at admission.
@@ -397,6 +542,9 @@ pub struct SurfaceDecl {
     /// `macos`, `windows`, `ios`, `android`, `harmony`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platforms: Option<Vec<String>>,
+    /// Lets any lxapp open it with `lx.nav.go({ declared })`; otherwise only the Control app.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guests: bool,
 }
 
 /// A surface declaration's resolved content key.
@@ -497,7 +645,7 @@ impl SurfaceDecl {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SurfaceTray {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -519,7 +667,7 @@ pub struct SurfaceTray {
 }
 
 /// Content-area size in points. On a tray popover it is the popover size.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SurfaceSize {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -528,7 +676,9 @@ pub struct SurfaceSize {
     pub height: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema,
+)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum SurfaceTrayAction {
     #[default]
@@ -543,7 +693,7 @@ pub enum SurfaceTrayAction {
 /// - `lxapp` + `role: main` -> surface `role: main`, content
 ///   `{ kind: lxapp, appId }`. `launch: true` -> `launch.initialSurface`.
 /// - `lxapp`/`url` + `role: aside` -> surface `role: aside`,
-///   `attachTo: <launch surface>`, edge defaulting to `right`.
+///   `attachTo: <launch surface>`, edge defaulting to `end`.
 /// - `native: terminal` + `role: aside` -> the built-in terminal surface,
 ///   edge defaulting to `bottom`. `capabilities.terminal` does not invent a
 ///   terminal surface.
@@ -632,6 +782,11 @@ fn surfaces_to_ui_for_target(
         if surface.size.is_some() && surface.role != SurfaceRole::Aside {
             return Err(anyhow!(
                 "surface '{name}': size is only valid on an aside surface (a float popover's size lives under tray.size)"
+            ));
+        }
+        if surface.guests && surface.role == SurfaceRole::Float {
+            return Err(anyhow!(
+                "surface '{name}': guests is only valid on a main or aside surface; a float opens from its tray"
             ));
         }
         if surface.role == SurfaceRole::Float && surface.tray.is_none() {
@@ -810,17 +965,17 @@ fn surfaces_to_ui_for_target(
             }
             if mains.len() != 1 {
                 return Err(anyhow!(
-                    "surfaces: {platform} currently requires exactly one home lxapp main"
+                    "surfaces: {platform} currently requires exactly one control lxapp main"
                 ));
             }
             let SurfaceContent::Lxapp(initial_app_id) = mains[0].0 else {
                 return Err(anyhow!(
-                    "surfaces: {platform} initial surface must be the home lxapp '{home_app_id}'"
+                    "surfaces: {platform} initial surface must be the control lxapp '{home_app_id}'"
                 ));
             };
             if initial_app_id != home_app_id {
                 return Err(anyhow!(
-                    "surfaces: {platform} initial surface must be the home lxapp '{home_app_id}', got '{initial_app_id}'"
+                    "surfaces: {platform} initial surface must be the control lxapp '{home_app_id}', got '{initial_app_id}'"
                 ));
             }
             let explicit = launch_mains.first().map(|(content, _)| *content);
@@ -833,7 +988,7 @@ fn surfaces_to_ui_for_target(
         } else {
             if floats.len() != 1 || floats[0].1.tray.is_none() {
                 return Err(anyhow!(
-                    "surfaces: {platform} requires one home lxapp main or one tray-anchored float"
+                    "surfaces: {platform} requires one control lxapp main or one tray-anchored float"
                 ));
             }
             if effective
@@ -849,24 +1004,24 @@ fn surfaces_to_ui_for_target(
     } else {
         if mains.len() != 1 {
             return Err(anyhow!(
-                "surfaces: {platform} requires exactly one home lxapp main"
+                "surfaces: {platform} requires exactly one control lxapp main"
             ));
         }
         let SurfaceContent::Lxapp(initial_app_id) = mains[0].0 else {
             return Err(anyhow!(
-                "surfaces: {platform} initial surface must be the home lxapp '{home_app_id}'"
+                "surfaces: {platform} initial surface must be the control lxapp '{home_app_id}'"
             ));
         };
         if initial_app_id != home_app_id {
             return Err(anyhow!(
-                "surfaces: {platform} initial surface must be the home lxapp '{home_app_id}', got '{initial_app_id}'"
+                "surfaces: {platform} initial surface must be the control lxapp '{home_app_id}', got '{initial_app_id}'"
             ));
         }
         if let Some((launch_content, _)) = launch_mains.first()
             && launch_content.name() != home_app_id
         {
             return Err(anyhow!(
-                "surfaces: {platform} launch: true is only valid on the home lxapp '{home_app_id}'"
+                "surfaces: {platform} launch: true is only valid on the control lxapp '{home_app_id}'"
             ));
         }
         (mains[0].0, true)
@@ -918,7 +1073,7 @@ fn surfaces_to_ui_for_target(
             SurfaceRole::Aside => {
                 let default_edge = match content {
                     SurfaceContent::Native(_) => "bottom",
-                    _ => "right",
+                    _ => "end",
                 };
                 let edge = surface
                     .edge
@@ -960,6 +1115,9 @@ fn surfaces_to_ui_for_target(
                     )?,
                 );
             }
+        }
+        if surface.guests {
+            out.insert("guests".into(), json!(true));
         }
         out_surfaces.push(Value::Object(out));
 
@@ -1097,13 +1255,13 @@ fn size_to_json(size: &SurfaceSize) -> Option<Value> {
 
 fn map_edge(edge: &str, id: &str) -> Result<&'static str> {
     Ok(match edge {
-        "left" => "left",
-        "right" => "right",
+        "start" => "start",
+        "end" => "end",
         "top" => "top",
         "bottom" => "bottom",
         other => {
             return Err(anyhow!(
-                "aside surface '{id}' has invalid edge '{other}'; expected left|right|top|bottom"
+                "aside surface '{id}' has invalid edge '{other}'; expected start|end|top|bottom"
             ));
         }
     })
@@ -1123,6 +1281,12 @@ fn validate_capability_dependencies(capabilities: Option<&CapabilitiesConfig>) -
     let Some(capabilities) = capabilities else {
         return Ok(());
     };
+    if capabilities.browser && !capabilities.webview {
+        return Err(anyhow!(
+            "capabilities.browser shows web pages, which this product cannot render; \
+             add `webview: true` or remove `browser`"
+        ));
+    }
     if capabilities.browser_use && !capabilities.browser {
         return Err(anyhow!(
             "capabilities.browserUse drives the in-app browser, which this product does not have; \
@@ -1166,17 +1330,17 @@ fn validate_host_without_home_lxapp(
         .find(|platform| !DESKTOP_SURFACE_PLATFORMS.contains(&platform.as_str()))
     {
         return Err(anyhow!(
-            "app.homeAppId is required for {platform}; hosts without a home lxapp are currently supported only on macOS and Windows"
+            "app.controlAppId is required for {platform}; hosts without a control lxapp are currently supported only on macOS and Windows"
         ));
     }
     if config.app_service_enabled() {
         return Err(anyhow!(
-            "features.appService must be false when app.homeAppId is omitted"
+            "features.appService must be false when app.controlAppId is omitted"
         ));
     }
     let surfaces = config.surfaces.as_deref().ok_or_else(|| {
         anyhow!(
-            "surfaces is required when app.homeAppId is omitted; declare native: terminal or native: browser as the main surface"
+            "surfaces is required when app.controlAppId is omitted; declare native: terminal or native: browser as the main surface"
         )
     })?;
     for platform in app_platforms {
@@ -1188,12 +1352,12 @@ fn validate_host_without_home_lxapp(
             .collect::<Vec<_>>();
         if mains.len() != 1 {
             return Err(anyhow!(
-                "surfaces: {platform} requires exactly one native main when app.homeAppId is omitted"
+                "surfaces: {platform} requires exactly one native main when app.controlAppId is omitted"
             ));
         }
         let SurfaceContent::Native(name) = mains[0].content()? else {
             return Err(anyhow!(
-                "surfaces: {platform} main must be native: terminal or native: browser when app.homeAppId is omitted"
+                "surfaces: {platform} main must be native: terminal or native: browser when app.controlAppId is omitted"
             ));
         };
         NativeSurfaceName::parse(name)?;
@@ -1267,7 +1431,7 @@ fn validate_surface_intrinsic_platforms(
 }
 
 /// Host app settings (checked into git via `lingxia.yaml`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HostAppConfig {
     /// Project name (technical identifier, used for native build paths, the
@@ -1275,8 +1439,7 @@ pub struct HostAppConfig {
     pub project_name: String,
 
     /// Directory name of the native Rust library crate, relative to the project
-    /// root. `lingxia new` writes `native`. Optional for backward compatibility:
-    /// when omitted, the legacy `<projectName>-lib` directory is assumed.
+    /// root. Defaults to `native`.
     #[serde(default)]
     #[serde(rename = "rustLibDir")]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1296,6 +1459,11 @@ pub struct HostAppConfig {
     #[serde(default)]
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub product_names: BTreeMap<String, String>,
+    /// The languages the product speaks, in preference order (first = fallback); the host's
+    /// language is one of them. Omitted: en-US and zh-CN.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
     pub product_version: String,
 
     /// Optional cloud server. Single string applies to all envs; per-env map
@@ -1316,12 +1484,21 @@ pub struct HostAppConfig {
     /// Product control lxapp. Desktop hosts whose main surface is fully native
     /// may omit it; mobile hosts still require one.
     #[serde(default)]
-    #[serde(rename = "homeAppId")]
+    #[serde(rename = "controlAppId")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_app_id: Option<String>,
 }
 
 impl HostAppConfig {
+    /// [`Self::languages`], or en-US and zh-CN when none are named.
+    pub fn product_languages(&self) -> Vec<String> {
+        if self.languages.is_empty() {
+            vec!["en-US".into(), "zh-CN".into()]
+        } else {
+            self.languages.clone()
+        }
+    }
+
     pub fn display_name(&self) -> crate::host_identity::ProductName<'_> {
         crate::host_identity::ProductName {
             default: &self.product_name,
@@ -1332,14 +1509,14 @@ impl HostAppConfig {
 
 /// Cloud server config. `Single("...")` applies the same URL to every env;
 /// `PerEnv {...}` selects per-env URLs.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum LingxiaServer {
     Single(String),
     PerEnv(PerEnvServer),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PerEnvServer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1433,6 +1610,8 @@ pub struct ResolvedEnv {
     /// Hosts this build accepts as App Links. Empty when AppLinks are off
     /// for this env.
     pub app_link_hosts: Vec<String>,
+    /// Hosts whose saved passwords this build offers. Empty when off for this env.
+    pub web_credential_hosts: Vec<String>,
 }
 
 impl ResolvedEnv {
@@ -1445,8 +1624,8 @@ impl ResolvedEnv {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AndroidConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
     #[serde(default)]
@@ -1467,21 +1646,39 @@ pub struct AndroidConfig {
     /// Google Play Console identity for `lingxia store --platform googleplay`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub google_play_store: Option<GooglePlayConfig>,
-    /// Xiaomi GetApps identity for `lingxia store --platform xiaomi`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub xiaomi_store: Option<XiaomiStoreConfig>,
     /// OPPO open-platform identity for `lingxia store --platform oppo`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub oppo_store: Option<OppoStoreConfig>,
     /// Honor AppGallery identity for `lingxia store --platform honor`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub honor_store: Option<HonorStoreConfig>,
+    /// Whether the GPU renderer is built in: `true` (the default), `false`, or the ABIs that
+    /// carry it. Without it pages draw on the CPU and the library is much smaller.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<AndroidGpu>,
+}
+
+/// `android.gpu`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum AndroidGpu {
+    All(bool),
+    Abis(Vec<String>),
+}
+
+impl AndroidGpu {
+    pub fn built_for(&self, abi: &str) -> bool {
+        match self {
+            Self::All(on) => *on,
+            Self::Abis(abis) => abis.iter().any(|a| a == abi),
+        }
+    }
 }
 
 /// Google Play submission identity. Lives in `lingxia.yaml` under
 /// `android.googlePlayStore`. The package name comes from
 /// `android.packageId`; only Play-specific settings live here.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GooglePlayConfig {
     /// Default release track when `--track` is omitted (e.g. `internal`,
@@ -1490,16 +1687,9 @@ pub struct GooglePlayConfig {
     pub default_track: Option<String>,
 }
 
-/// Xiaomi GetApps has no store-specific project settings; the package name
-/// comes from `android.packageId`. The empty block stays accepted so retired
-/// fields inside it fail loudly instead of being ignored.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct XiaomiStoreConfig {}
-
 /// OPPO software-store settings. Lives in `lingxia.yaml` under
 /// `android.oppoStore`; the package name comes from `android.packageId`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OppoStoreConfig {
     /// OPPO numeric app id, if the open-platform API requires it.
@@ -1509,7 +1699,7 @@ pub struct OppoStoreConfig {
 
 /// Honor AppGallery record settings. Lives in `lingxia.yaml` under
 /// `android.honorStore`; the package name comes from `android.packageId`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HonorStoreConfig {
     /// Honor Developer numeric app id.
@@ -1539,8 +1729,8 @@ impl AndroidConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IosConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
     #[serde(default)]
@@ -1566,7 +1756,7 @@ pub struct IosConfig {
 /// App Store Connect record settings. Lives in `lingxia.yaml` under
 /// `ios.store` / `macos.store`; the bundle identifier comes from the platform
 /// block, credentials from the wallet.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppStoreConfig {
     /// The App Store Connect numeric app id (the "Apple ID" of the app).
@@ -1574,8 +1764,8 @@ pub struct AppStoreConfig {
     pub app_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MacosConfig {
     /// Bundle identifier (e.g., "app.lingxia.example")
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1612,11 +1802,17 @@ pub struct MacosConfig {
     /// Look of the `--dmg` install window.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dmg: Option<MacosDmgConfig>,
+
+    /// Terminate a runaway View script in place through JavaScriptCore's private
+    /// SPI, not only at its checkpoints. Off by default: App Store review can
+    /// reject private SPI.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub script_interrupt: bool,
 }
 
 /// The DMG install window: the app on the left, an Applications link on the
 /// right, over a background that shows the drag between them.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MacosDmgConfig {
     /// A 660×400 PNG, relative to the project root, replacing the built-in
@@ -1625,8 +1821,8 @@ pub struct MacosDmgConfig {
     pub background: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HarmonyConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
     #[serde(default)]
@@ -1650,16 +1846,16 @@ pub struct HarmonyConfig {
 }
 
 /// Huawei AppGallery Connect record settings. Lives in `lingxia.yaml` under
-/// `harmony.store`; credentials come from `lingxia auth login harmony`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// `harmony.store`; credentials come from `lingxia account login harmony`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppGalleryConfig {
     /// AppGallery Connect app id.
     pub app_id: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindowsConfig {
     /// Keep portable user data beside the launcher under data/<appId>.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1689,6 +1885,26 @@ pub struct WindowsConfig {
     /// Microsoft Store (Partner Center) identity for `lingxia store`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub store: Option<MsStoreConfig>,
+    /// The engine Logic and View run on.
+    #[serde(default, skip_serializing_if = "WindowsJsEngine::is_default")]
+    pub js_engine: WindowsJsEngine,
+}
+
+/// `windows.jsEngine`: QuickJS with its JIT, or JavaScriptCore built from source.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowsJsEngine {
+    #[default]
+    Quickjs,
+    Jscore,
+}
+
+impl WindowsJsEngine {
+    fn is_default(&self) -> bool {
+        *self == Self::Quickjs
+    }
 }
 
 impl WindowsConfig {
@@ -1741,8 +1957,8 @@ pub fn distinguished_name_owner(dn: &str) -> String {
 }
 
 /// Microsoft Store (Partner Center) record settings. Lives in `lingxia.yaml`
-/// under `windows.store`; credentials come from `lingxia auth login msstore`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// under `windows.store`; credentials come from `lingxia account login windows`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MsStoreConfig {
     /// Partner-Center-reserved Store ID (app id) for the application.
@@ -1755,28 +1971,16 @@ pub struct MsStoreConfig {
 }
 
 impl LingXiaConfig {
-    /// Get the project name from config
-    pub fn get_project_name(&self) -> Option<&str> {
-        self.app.as_ref().map(|app| app.project_name.as_str())
-    }
-
-    /// Get the Rust library directory name.
-    ///
-    /// Prefers the explicit `app.rustLibDir` (written as `native` by
-    /// `lingxia new`). Falls back to the legacy `<projectName>-lib` convention
-    /// for projects scaffolded before the field existed, so existing projects
-    /// keep building unchanged.
+    /// The native Rust library directory: `app.rustLibDir`, else `native`.
     pub fn get_rust_lib_name(&self) -> Option<String> {
-        let configured = self
-            .app
-            .as_ref()
-            .and_then(|app| app.rust_lib_dir.as_deref())
+        let app = self.app.as_ref()?;
+        let dir = app
+            .rust_lib_dir
+            .as_deref()
             .map(str::trim)
-            .filter(|dir| !dir.is_empty());
-        match configured {
-            Some(dir) => Some(dir.to_string()),
-            None => self.get_project_name().map(|name| format!("{}-lib", name)),
-        }
+            .filter(|dir| !dir.is_empty())
+            .unwrap_or("native");
+        Some(dir.to_string())
     }
 
     /// Package / bundle id for `platform`: `app.packageId`, unless that
@@ -1832,7 +2036,7 @@ impl LingXiaConfig {
         Ok(base.to_string())
     }
 
-    fn platform_enabled(&self, platform: &str) -> bool {
+    pub(crate) fn platform_enabled(&self, platform: &str) -> bool {
         self.app.as_ref().is_some_and(|app| {
             app.platforms
                 .iter()
@@ -1876,8 +2080,15 @@ impl LingXiaConfig {
         matches!(platform, "macos" | "windows")
     }
 
+    /// WebView pages and the View `<webview>` element; off, the build links no WebView code.
+    pub fn webview_enabled(&self) -> bool {
+        self.capabilities
+            .as_ref()
+            .is_some_and(|capabilities| capabilities.webview)
+    }
+
     /// The in-app browser capability — cross-platform and opt-in. Gates the
-    /// browser runtime/feature and the bundling of its webui pages everywhere.
+    /// browser runtime/feature everywhere.
     pub fn browser_enabled(&self) -> bool {
         self.capabilities
             .as_ref()
@@ -1955,6 +2166,16 @@ impl LingXiaConfig {
             .unwrap_or(false)
     }
 
+    /// The host bundles `app.lingxia.browser` from `browser.webui`; a browser without it has no
+    /// system pages, and its chrome hides them.
+    pub fn browser_system_pages_enabled(&self) -> bool {
+        self.browser_enabled()
+            && self
+                .browser
+                .as_ref()
+                .is_some_and(|browser| browser.webui.is_some())
+    }
+
     /// `browser_enabled` narrowed by `browser.platforms`; an empty list keeps
     /// every target.
     pub fn browser_enabled_for(&self, platform: &str) -> bool {
@@ -1969,15 +2190,17 @@ impl LingXiaConfig {
         if self.app_service_enabled() {
             features.push("standard".to_string());
         }
-        // The browser capability brings its runtime and webui pages (newtab /
-        // settings / downloads) on every platform it is enabled for.
+        if self.webview_enabled() {
+            features.push("webview".to_string());
+        }
+        // The browser capability brings its runtime on every platform it is enabled for.
         if self.browser_enabled_for(platform) {
             features.push("browser-shell".to_string());
         }
         if self.terminal_enabled(platform) {
             features.push("terminal-runtime".to_string());
         }
-        if self.desktop_runtime_enabled(platform) {
+        if self.webview_enabled() && self.desktop_runtime_enabled(platform) {
             features.push("webview-input".to_string());
         }
         if self.proxy_enabled(platform) {
@@ -2004,6 +2227,22 @@ impl LingXiaConfig {
         if self.devtools_enabled() {
             features.push("devtools".to_string());
         }
+        if platform == "macos"
+            && self
+                .macos
+                .as_ref()
+                .is_some_and(|macos| macos.script_interrupt)
+        {
+            features.push("jscore-interrupt".to_string());
+        }
+        if platform == "windows"
+            && self
+                .windows
+                .as_ref()
+                .is_some_and(|windows| windows.js_engine == WindowsJsEngine::Jscore)
+        {
+            features.push("windows-jscore".to_string());
+        }
         features
     }
 
@@ -2015,10 +2254,6 @@ impl LingXiaConfig {
         let mut features = self.native_features_for_platform(platform);
         append_native_features(&mut features, extra_features);
         features
-    }
-
-    pub fn native_default_features_enabled(&self) -> bool {
-        self.app_service_enabled()
     }
 
     /// Load config from `lingxia.yaml` in the given directory.
@@ -2037,7 +2272,6 @@ impl LingXiaConfig {
 
         let mut config: LingXiaConfig = yaml::from_str(&content)
             .with_context(|| format!("Failed to parse {}", config_path.display()))?;
-        config.theme = config.theme.take().and_then(ThemeConfig::normalized);
         config.apply_surfaces()?;
         config.validate()?;
 
@@ -2067,6 +2301,7 @@ impl LingXiaConfig {
                 package_id: package_id.to_string(),
                 product_name: project_name.to_string(),
                 product_names: BTreeMap::new(),
+                languages: Vec::new(),
                 product_version: "0.0.1".to_string(),
                 lingxia_server: Some(LingxiaServer::Single("https://api.example.com".to_string())),
                 lingxia_id: None,
@@ -2081,9 +2316,9 @@ impl LingXiaConfig {
                 ndk_version: None, // Auto-detect
                 api_level: None,   // Derive from minSdk/targetSdk
                 google_play_store: None,
-                xiaomi_store: None,
                 oppo_store: None,
                 honor_store: None,
+                gpu: None,
             }),
             ios: None,
             macos: None,
@@ -2094,17 +2329,20 @@ impl LingXiaConfig {
             theme: None,
             settings_destination: None,
             browser: None,
+            terminal: None,
             generated_ui: None,
             surfaces: None,
             app_links: None,
-            storage: None,
+            web_credentials: None,
             resources: Some(ResourcesConfig {
                 bundles: vec![ResourceBundleConfig {
                     bundle_type: ResourceBundleType::Lxapp,
                     app_id: home_app_id.to_string(),
+                    lx_plugin_id: None,
                     path: Some(home_app_id.to_string()),
                     package: None,
                     version: None,
+                    permissions: None,
                 }],
             }),
             splash: None,
@@ -2166,7 +2404,7 @@ impl LingXiaConfig {
         .map(Some)
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if let Some(browser) = &self.browser {
             for platform in &browser.platforms {
                 if !matches!(
@@ -2181,8 +2419,26 @@ impl LingXiaConfig {
             update.validate()?;
         }
         validate_capability_dependencies(self.capabilities.as_ref())?;
+        if let Some(AndroidGpu::Abis(abis)) = self.android.as_ref().and_then(|a| a.gpu.as_ref()) {
+            for abi in abis {
+                if !matches!(abi.as_str(), "arm64-v8a" | "armeabi-v7a") {
+                    return Err(anyhow!(
+                        "android.gpu lists `{abi}`; the ABIs are arm64-v8a and armeabi-v7a"
+                    ));
+                }
+            }
+        }
         if let Some(destination) = self.settings_destination.as_ref() {
             destination.validate().map_err(|message| anyhow!(message))?;
+            if matches!(destination, SettingsDestination::BrowserControlPage { .. })
+                && !self.browser_system_pages_enabled()
+            {
+                return Err(anyhow!(
+                    "settingsDestination `browserControlPage` opens a browser system page, \
+                     but browser.webui is not set (or capabilities.browser is off). Set \
+                     browser.webui, or use `controlAppPage` or `nativeAction`."
+                ));
+            }
         }
         if let Some(app) = &self.app {
             if app.project_name.trim().is_empty() {
@@ -2190,6 +2446,7 @@ impl LingXiaConfig {
             }
             crate::host_identity::validate_product_name(&app.product_name)?;
             crate::host_identity::validate_product_names(&app.product_names)?;
+            crate::host_identity::validate_languages(&app.languages)?;
             if crate::host_identity::non_empty_opt(Some(app.package_id.as_str())).is_none() {
                 return Err(crate::host_identity::missing_app_package_id_error());
             }
@@ -2198,11 +2455,11 @@ impl LingXiaConfig {
             if let Some(update) = self.update.as_ref()
                 && update.trusted_public_keys.is_empty()
                 && app_platforms.iter().any(|platform| {
-                    lingxia_app_context::update::resolve_update_channel(
+                    lingxia_host_config::update::resolve_update_channel(
                         update.channel,
                         &update.platforms,
                         platform,
-                    ) == lingxia_app_context::UpdateChannel::Direct
+                    ) == lingxia_host_config::UpdateChannel::Direct
                 })
             {
                 return Err(anyhow!(
@@ -2217,14 +2474,14 @@ impl LingXiaConfig {
             })?;
             let home_app_id = app.home_app_id.as_deref().map(str::trim);
             if home_app_id.is_some_and(str::is_empty) {
-                return Err(anyhow!("app.homeAppId must not be empty when set"));
+                return Err(anyhow!("app.controlAppId must not be empty when set"));
             }
             if let Some(home_app_id) = home_app_id
                 && is_home_forbidden_app_id(home_app_id)
             {
                 return Err(anyhow!(
-                    "app.homeAppId '{home_app_id}' is an SDK-reserved appId. Pick a different id \
-                     for your home app (e.g. the project's reverse-domain identifier)."
+                    "app.controlAppId '{home_app_id}' is an SDK-reserved appId. Pick a different id \
+                     for your control app (e.g. the project's reverse-domain identifier)."
                 ));
             }
             if home_app_id.is_none() {
@@ -2300,33 +2557,24 @@ impl LingXiaConfig {
             }
         }
         if let Some(app_links) = &self.app_links {
-            validate_app_links(app_links)?;
+            validate_associated_hosts(&app_links.hosts, "appLinks.hosts")?;
+        }
+        if let Some(web_credentials) = &self.web_credentials {
+            validate_associated_hosts(&web_credentials.hosts, "webCredentials.hosts")?;
         }
         if let Some(resources) = &self.resources {
             let mut app_ids = HashSet::new();
+            let mut plugin_ids = HashSet::new();
             for bundle in &resources.bundles {
-                let app_id = bundle.app_id.trim();
-                if app_id.is_empty() {
-                    return Err(anyhow!("resources.bundles[].appId must not be empty"));
-                }
-                if is_resource_forbidden_app_id(app_id) {
-                    return Err(anyhow!(
-                        "resources.bundles[{app_id}] uses an SDK-reserved appId. \
-                         Customize it with `browser.webui.path` (or `browser.webui.package`) \
-                         instead of declaring `{app_id}` as a resource bundle."
-                    ));
-                }
-                // Bundles land in the asset root as a directory named by
-                // appId, where `hostassets/` is the `assets:` namespace.
-                if app_id == "hostassets" {
-                    return Err(anyhow!(
-                        "resources.bundles appId 'hostassets' collides with the \
-                         host-assets namespace (`assets:` in lingxia.yaml)"
-                    ));
-                }
-                if !app_ids.insert(app_id.to_string()) {
-                    return Err(anyhow!("resources.bundles appId must be unique: {app_id}"));
-                }
+                let id = match bundle.bundle_type {
+                    ResourceBundleType::Lxapp => {
+                        validate_lxapp_bundle_id(bundle, &mut app_ids)?;
+                        bundle.app_id.trim()
+                    }
+                    ResourceBundleType::Lxplugin => {
+                        validate_lxplugin_bundle(bundle, &mut plugin_ids)?
+                    }
+                };
                 let has_path = bundle
                     .path
                     .as_deref()
@@ -2339,7 +2587,12 @@ impl LingXiaConfig {
                     .is_some_and(|value| !value.is_empty());
                 if has_path && has_package {
                     return Err(anyhow!(
-                        "resources.bundles[{app_id}] must not set both path and package"
+                        "resources.bundles[{id}] must not set both path and package"
+                    ));
+                }
+                if !bundle.is_lxapp() && !has_path && !has_package {
+                    return Err(anyhow!(
+                        "resources.bundles[{id}] (type: lxplugin) must set path or package"
                     ));
                 }
                 if bundle
@@ -2348,41 +2601,33 @@ impl LingXiaConfig {
                     .map(str::trim)
                     .is_some_and(|value| value.is_empty())
                 {
-                    return Err(anyhow!(
-                        "resources.bundles[{app_id}].version must not be empty"
-                    ));
+                    return Err(anyhow!("resources.bundles[{id}].version must not be empty"));
+                }
+                if let Some(permissions) = &bundle.permissions {
+                    let hosts = &permissions.network;
+                    if hosts.iter().any(|host| host.trim().is_empty()) {
+                        return Err(anyhow!(
+                            "resources.bundles[{id}].permissions.network has an empty host"
+                        ));
+                    }
+                    if hosts.len() > 1 && hosts.iter().any(|host| host == "*") {
+                        return Err(anyhow!(
+                            "resources.bundles[{id}].permissions.network: `*` cannot be combined with other hosts"
+                        ));
+                    }
                 }
             }
         }
-        if let Some(webui) = self
+        let browser_webui = self
             .browser
             .as_ref()
-            .and_then(|browser| browser.webui.as_ref())
-        {
-            let has_path = webui
-                .path
-                .as_deref()
-                .map(str::trim)
-                .is_some_and(|value| !value.is_empty());
-            let has_package = webui
-                .package
-                .as_deref()
-                .map(str::trim)
-                .is_some_and(|value| !value.is_empty());
-            if has_path && has_package {
-                return Err(anyhow!(
-                    "browser.webui must use either path or package, not both"
-                ));
-            }
-            if webui
-                .version
-                .as_deref()
-                .map(str::trim)
-                .is_some_and(|value| value.is_empty())
-            {
-                return Err(anyhow!("browser.webui.version must not be empty"));
-            }
-        }
+            .and_then(|browser| browser.webui.as_ref());
+        validate_lxapp_source("browser.webui", browser_webui)?;
+        let terminal_settings = self
+            .terminal
+            .as_ref()
+            .and_then(|terminal| terminal.settings.as_ref());
+        validate_lxapp_source("terminal.settings", terminal_settings)?;
         if let Some(ui) = &self.generated_ui
             && !ui.is_object()
         {
@@ -2445,11 +2690,37 @@ fn optional_non_empty_str(value: Option<&Value>) -> Option<String> {
 ///
 /// Source of truth for each entry (kept in sync manually to avoid pulling the
 /// full browser runtime into the CLI build):
-/// - `crate::host_assets::BROWSER_SHELL_WEBUI_APP_ID` mirrors `lingxia_browser::BUILTIN_BROWSER_APPID`.
+/// - the browser webui's id mirrors `lingxia_browser::BUILTIN_BROWSER_APPID`;
+/// - the terminal settings' id mirrors `lingxia_terminal_config::SETTINGS_APP_ID`.
 const RESOURCE_FORBIDDEN_APP_IDS: &[&str] = &[
-    crate::host_assets::BROWSER_SHELL_WEBUI_APP_ID,
+    crate::host_assets::BROWSER_WEBUI.app_id,
+    crate::host_assets::TERMINAL_SETTINGS.app_id,
     "app.lingxia.host-surface-owner",
 ];
+
+fn validate_lxapp_source(key: &str, source: Option<&LxappSourceConfig>) -> Result<()> {
+    let Some(source) = source else {
+        return Ok(());
+    };
+    let set = |value: &Option<String>| {
+        value
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|v| !v.is_empty())
+    };
+    if set(&source.path) && set(&source.package) {
+        return Err(anyhow!("{key} must use either path or package, not both"));
+    }
+    if source
+        .version
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(str::is_empty)
+    {
+        return Err(anyhow!("{key}.version must not be empty"));
+    }
+    Ok(())
+}
 
 fn is_resource_forbidden_app_id(app_id: &str) -> bool {
     RESOURCE_FORBIDDEN_APP_IDS.contains(&app_id)
@@ -2459,24 +2730,97 @@ fn is_home_forbidden_app_id(app_id: &str) -> bool {
     RESOURCE_FORBIDDEN_APP_IDS.contains(&app_id)
 }
 
-fn validate_app_links(app_links: &AppLinksConfig) -> Result<()> {
-    match &app_links.hosts {
+fn validate_lxapp_bundle_id(
+    bundle: &ResourceBundleConfig,
+    app_ids: &mut HashSet<String>,
+) -> Result<()> {
+    let app_id = bundle.app_id.trim();
+    if app_id.is_empty() {
+        return Err(anyhow!("resources.bundles[].appId must not be empty"));
+    }
+    if bundle.lx_plugin_id.is_some() {
+        return Err(anyhow!(
+            "resources.bundles[{app_id}] sets lxPluginId; only `type: lxplugin` bundles name a plugin"
+        ));
+    }
+    if let Some(system) = crate::host_assets::system_lxapp(app_id) {
+        let key = system.key;
+        return Err(anyhow!(
+            "resources.bundles[{app_id}] uses an SDK-reserved appId. \
+             Supply it with `{key}.path` (or `{key}.package`) \
+             instead of declaring `{app_id}` as a resource bundle."
+        ));
+    }
+    if is_resource_forbidden_app_id(app_id) {
+        return Err(anyhow!(
+            "resources.bundles[{app_id}] uses an SDK-reserved appId"
+        ));
+    }
+    // Bundles land in the asset root as a directory named by appId, where
+    // `hostassets/` is the `assets:` namespace and `lxplugin/` holds bundled plugins.
+    if matches!(app_id, "hostassets" | "lxplugin") {
+        return Err(anyhow!(
+            "resources.bundles appId '{app_id}' collides with a reserved asset directory"
+        ));
+    }
+    if !app_ids.insert(app_id.to_string()) {
+        return Err(anyhow!("resources.bundles appId must be unique: {app_id}"));
+    }
+    Ok(())
+}
+
+/// Checks a `type: lxplugin` bundle's identity and returns its `lxPluginId`.
+fn validate_lxplugin_bundle<'a>(
+    bundle: &'a ResourceBundleConfig,
+    plugin_ids: &mut HashSet<String>,
+) -> Result<&'a str> {
+    let plugin_id = bundle.plugin_id().unwrap_or_default();
+    if plugin_id.is_empty() {
+        return Err(anyhow!(
+            "resources.bundles[].lxPluginId must not be empty for `type: lxplugin`"
+        ));
+    }
+    if !bundle.app_id.trim().is_empty() {
+        return Err(anyhow!(
+            "resources.bundles[{plugin_id}] (type: lxplugin) names its plugin with lxPluginId, not appId"
+        ));
+    }
+    if matches!(plugin_id, "." | "..") || plugin_id.contains(['/', '\\', '\0']) {
+        return Err(anyhow!(
+            "resources.bundles lxPluginId is not a valid plugin id: {plugin_id:?}"
+        ));
+    }
+    if bundle.permissions.is_some() {
+        return Err(anyhow!(
+            "resources.bundles[{plugin_id}].permissions applies only to `type: lxapp` bundles"
+        ));
+    }
+    if !plugin_ids.insert(plugin_id.to_string()) {
+        return Err(anyhow!(
+            "resources.bundles lxPluginId must be unique: {plugin_id}"
+        ));
+    }
+    Ok(plugin_id)
+}
+
+fn validate_associated_hosts(hosts: &AppLinkHosts, context: &str) -> Result<()> {
+    match hosts {
         AppLinkHosts::Single(hosts) => {
             for host in hosts {
-                validate_applink_host(host, "appLinks.hosts")?;
+                validate_applink_host(host, context)?;
             }
         }
         AppLinkHosts::PerEnv(per) => {
             let entries = [("dev", per.dev.as_deref()), ("prod", per.prod.as_deref())];
             if entries.iter().all(|(_, hosts)| hosts.is_none()) {
                 return Err(anyhow!(
-                    "appLinks.hosts must configure at least one of dev or prod"
+                    "{context} must configure at least one of dev or prod"
                 ));
             }
             for (name, hosts) in entries {
                 if let Some(hosts) = hosts {
                     for host in hosts {
-                        validate_applink_host(host, &format!("appLinks.hosts.{name}"))?;
+                        validate_applink_host(host, &format!("{context}.{name}"))?;
                     }
                 }
             }
@@ -2779,7 +3123,7 @@ fn validate_macos_ui_config(
                     .as_deref()
                     .ok_or_else(|| anyhow!("aside ui surface '{id}' requires edge"))?;
                 match edge {
-                    "left" | "right" | "bottom" | "top" => {}
+                    "start" | "end" | "bottom" | "top" => {}
                     other => {
                         return Err(anyhow!(
                             "aside ui surface '{id}' has unknown edge '{other}'"
@@ -2931,6 +3275,7 @@ impl LingXiaConfig {
     /// - `app_link_hosts`: `appLinks.hosts` is queried the same way; `Single`
     ///   applies everywhere, `PerEnv` selects by env. Empty if AppLinks are
     ///   off for this env.
+    /// - `web_credential_hosts`: `webCredentials.hosts`, selected the same way.
     pub fn resolve_env(&self, version: AppEnv) -> Result<ResolvedEnv> {
         let app = self
             .app
@@ -2952,11 +3297,18 @@ impl LingXiaConfig {
             .map(|links| links.hosts.for_env(version).to_vec())
             .unwrap_or_default();
 
+        let web_credential_hosts = self
+            .web_credentials
+            .as_ref()
+            .map(|credentials| credentials.hosts.for_env(version).to_vec())
+            .unwrap_or_default();
+
         Ok(ResolvedEnv {
             version,
             lingxia_server,
             package_id_suffix,
             app_link_hosts,
+            web_credential_hosts,
         })
     }
 }
@@ -2966,2669 +3318,4 @@ pub fn dir_matches_host_config(dir: &Path, requested_name: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn windows_publisher_name_comes_from_the_publisher_never_the_app() {
-        assert_eq!(
-            distinguished_name_owner("CN=Contoso Ltd, O=Contoso, C=US"),
-            "Contoso"
-        );
-        assert_eq!(distinguished_name_owner("CN=示例公司"), "示例公司");
-        assert_eq!(
-            distinguished_name_owner(r#"CN="Acme, Inc.", C=US"#),
-            "Acme, Inc."
-        );
-        assert_eq!(
-            distinguished_name_owner(r"CN=Acme\, Inc., C=US"),
-            "Acme, Inc."
-        );
-        assert_eq!(distinguished_name_owner("Contoso"), "Contoso");
-
-        let mut windows = WindowsConfig::default();
-        assert_eq!(windows.publisher_name(), None);
-        windows.publisher = Some("CN=Contoso Ltd, O=Contoso".into());
-        assert_eq!(windows.publisher_name().as_deref(), Some("Contoso"));
-        windows.publisher_display_name = Some(" 示例公司 ".into());
-        assert_eq!(windows.publisher_name().as_deref(), Some("示例公司"));
-    }
-
-    use super::*;
-    use lingxia_app_context::{ThemeColor, ThemeStyle};
-    use tempfile::TempDir;
-
-    fn load_config_yaml(source: &str) -> Result<LingXiaConfig> {
-        let mut config: LingXiaConfig = yaml::from_str(source)?;
-        config.theme = config.theme.take().and_then(ThemeConfig::normalized);
-        config.apply_surfaces()?;
-        config.validate()?;
-        Ok(config)
-    }
-
-    #[test]
-    fn test_android_api_level_derivation() {
-        let config = AndroidConfig {
-            package_id: Some("com.example.app".to_string()),
-            min_sdk: Some(28),
-            target_sdk: Some(35),
-            compile_sdk: Some(35),
-            ndk_version: None,
-            api_level: None,
-            google_play_store: None,
-            xiaomi_store: None,
-            oppo_store: None,
-            honor_store: None,
-        };
-        assert_eq!(config.get_api_level(), 28);
-
-        let config_explicit = AndroidConfig {
-            package_id: Some("com.example.app".to_string()),
-            min_sdk: Some(28),
-            target_sdk: Some(35),
-            compile_sdk: Some(35),
-            ndk_version: None,
-            api_level: Some(33),
-            google_play_store: None,
-            xiaomi_store: None,
-            oppo_store: None,
-            honor_store: None,
-        };
-        assert_eq!(config_explicit.get_api_level(), 33);
-    }
-
-    #[test]
-    fn test_config_serialization() {
-        let config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let yaml = yaml::to_string(&config).unwrap();
-        println!("{}", yaml);
-
-        let parsed: LingXiaConfig = yaml::from_str(&yaml).unwrap();
-        let app = parsed.app.unwrap();
-        assert_eq!(app.product_name, "my-app");
-        assert_eq!(app.home_app_id.as_deref(), Some("my-app"));
-        assert_eq!(app.package_id, "com.example.myapp");
-        assert_eq!(parsed.android.unwrap().package_id, None);
-        let resources = parsed.resources.unwrap();
-        assert_eq!(resources.bundles[0].app_id, "my-app");
-        assert_eq!(resources.bundles[0].path.as_deref(), Some("my-app"));
-    }
-
-    #[test]
-    fn update_yaml_accepts_per_platform_channel() {
-        let config = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 0.0.1
-  platforms: [android, ios]
-  homeAppId: my-app
-android: {}
-ios: {}
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-update:
-  trustedPublicKeys: ["6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"]
-  channel: direct
-  checkInterval: 6h
-  platforms:
-    ios: store
-    android: direct
-"#,
-        )
-        .unwrap();
-        let update = config.update.unwrap();
-        assert_eq!(update.check_interval_secs().unwrap(), Some(21_600));
-        assert_eq!(
-            update.channel,
-            Some(lingxia_app_context::UpdateChannel::Direct)
-        );
-        assert_eq!(
-            update.platforms.get("ios").copied(),
-            Some(lingxia_app_context::UpdateChannel::Store)
-        );
-    }
-
-    #[test]
-    fn update_yaml_rejects_unknown_platform_channel() {
-        let err = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 0.0.1
-  platforms: [android]
-  homeAppId: my-app
-android: {}
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-update:
-  trustedPublicKeys: ["6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"]
-  platforms:
-    linux: direct
-"#,
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(err.contains("update.platforms.linux"), "{err}");
-    }
-
-    #[test]
-    fn update_yaml_rejects_a_bad_check_interval() {
-        let err = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 0.0.1
-  platforms: [android]
-  homeAppId: my-app
-android: {}
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-update:
-  trustedPublicKeys: ["6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"]
-  checkInterval: 2w
-"#,
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(err.contains("update.checkInterval `2w`"), "{err}");
-    }
-
-    #[test]
-    fn update_check_interval_parses_units_and_enforces_minimum() {
-        let interval = |raw: &str| UpdateSigningConfig {
-            check_interval: Some(raw.to_string()),
-            ..Default::default()
-        };
-        assert_eq!(
-            UpdateSigningConfig::default()
-                .check_interval_secs()
-                .unwrap(),
-            None
-        );
-        assert_eq!(interval("15m").check_interval_secs().unwrap(), Some(900));
-        assert_eq!(interval("6h").check_interval_secs().unwrap(), Some(21_600));
-        assert_eq!(interval("1d").check_interval_secs().unwrap(), Some(86_400));
-        for bad in ["", "1", "h", "1.5h", "-1h", "1w", "1 h", "一h"] {
-            let error = interval(bad).validate().unwrap_err().to_string();
-            assert!(error.contains("update.checkInterval"), "{bad}: {error}");
-        }
-        let error = interval("10m").validate().unwrap_err().to_string();
-        assert!(error.contains("15m minimum"), "{error}");
-    }
-
-    #[test]
-    fn store_update_config_allows_no_trusted_keys() {
-        let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "demo");
-        config.update = Some(UpdateSigningConfig {
-            channel: Some(lingxia_app_context::UpdateChannel::Store),
-            ..Default::default()
-        });
-        assert!(config.validate().is_ok());
-
-        config.update.as_mut().unwrap().channel = Some(lingxia_app_context::UpdateChannel::Direct);
-        let error = config.validate().unwrap_err().to_string();
-        assert!(error.contains("update.trustedPublicKeys"), "{error}");
-    }
-
-    #[test]
-    fn package_id_inherits_from_app_and_accepts_platform_override() {
-        let inherited = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 0.0.1
-  platforms: [android, ios]
-  homeAppId: my-app
-android: {}
-ios: {}
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-"#,
-        )
-        .unwrap();
-        assert_eq!(
-            inherited.resolved_package_id("android").unwrap(),
-            "com.example.myapp"
-        );
-        assert_eq!(
-            inherited.resolved_package_id("ios").unwrap(),
-            "com.example.myapp"
-        );
-        let env = inherited.resolve_env(AppEnv::Dev).unwrap();
-        assert_eq!(
-            inherited
-                .resolved_package_id_with_suffix("android", &env)
-                .unwrap(),
-            "com.example.myapp.dev"
-        );
-
-        let overridden = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 0.0.1
-  platforms: [android, ios]
-  homeAppId: my-app
-android:
-  packageId: com.example.android
-ios:
-  bundleId: app.example.ios
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-"#,
-        )
-        .unwrap();
-        assert_eq!(
-            overridden.resolved_package_id("android").unwrap(),
-            "com.example.android"
-        );
-        assert_eq!(
-            overridden.resolved_package_id("ios").unwrap(),
-            "app.example.ios"
-        );
-    }
-
-    #[test]
-    fn package_id_missing_on_enabled_platform_fails() {
-        let err = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  productName: My App
-  productVersion: 0.0.1
-  platforms: [android]
-  homeAppId: my-app
-android: {}
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-"#,
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(err.contains("app.packageId is required"), "{err}");
-    }
-
-    #[test]
-    fn platform_only_package_id_is_not_enough() {
-        let err = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  productName: My App
-  productVersion: 0.0.1
-  platforms: [android]
-  homeAppId: my-app
-android:
-  packageId: com.example.android
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-"#,
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(err.contains("app.packageId is required"), "{err}");
-        assert!(err.contains("android.packageId"), "{err}");
-    }
-
-    #[test]
-    fn product_names_map_is_optional_and_validates_locales() {
-        let parsed = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productNames:
-    zh-CN: 我的应用
-  productVersion: 0.0.1
-  platforms: [android]
-  homeAppId: my-app
-android: {}
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-"#,
-        )
-        .unwrap();
-        let app = parsed.app.as_ref().unwrap();
-        assert_eq!(app.product_name, "My App");
-        assert_eq!(
-            app.product_names.get("zh-CN").map(String::as_str),
-            Some("我的应用")
-        );
-        assert_eq!(app.product_names.len(), 1);
-
-        let bad_locale = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productNames:
-    zh_CN: 我的应用
-  productVersion: 0.0.1
-  platforms: [android]
-android: {}
-"#,
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(bad_locale.contains("BCP-47"), "{bad_locale}");
-    }
-
-    #[test]
-    fn settings_destination_authoring_round_trips_and_validates() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let yaml_without_destination = yaml::to_string(&config).unwrap();
-        assert!(!yaml_without_destination.contains("settingsDestination"));
-
-        config.settings_destination = Some(SettingsDestination::ControlAppPage {
-            app_id: "my-app".to_string(),
-            page: "settings".to_string(),
-            query: Some(BTreeMap::from([
-                ("tab".to_string(), json!("general")),
-                ("preview".to_string(), json!(true)),
-                ("empty".to_string(), Value::Null),
-            ])),
-        });
-        let serialized = yaml::to_string(&config).unwrap();
-        assert!(serialized.contains("kind: controlAppPage"));
-        let parsed: LingXiaConfig = yaml::from_str(&serialized).unwrap();
-        assert_eq!(parsed.settings_destination, config.settings_destination);
-        parsed.validate().expect("valid settings destination");
-
-        config.settings_destination = Some(SettingsDestination::BrowserControlPage {
-            route: "/settings".to_string(),
-            query: None,
-        });
-        config.validate().expect("valid browser destination");
-
-        config.settings_destination = Some(SettingsDestination::NativeAction {
-            action_id: "openPreferences".to_string(),
-        });
-        config.validate().expect("valid native destination");
-    }
-
-    #[test]
-    fn settings_destination_authoring_rejects_unknown_and_invalid_values() {
-        let unknown = r#"
-kind: nativeAction
-actionId: openPreferences
-route: /wrong
-"#;
-        assert!(yaml::from_str::<SettingsDestination>(unknown).is_err());
-
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        for destination in [
-            SettingsDestination::ControlAppPage {
-                app_id: " ".to_string(),
-                page: "settings".to_string(),
-                query: None,
-            },
-            SettingsDestination::BrowserControlPage {
-                route: "/settings".to_string(),
-                query: Some(BTreeMap::from([(
-                    "nested".to_string(),
-                    json!({ "no": true }),
-                )])),
-            },
-            SettingsDestination::NativeAction {
-                action_id: String::new(),
-            },
-        ] {
-            config.settings_destination = Some(destination);
-            assert!(config.validate().is_err());
-        }
-    }
-
-    #[test]
-    fn rejects_sdk_reserved_app_id_in_resources_bundles() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        config
-            .resources
-            .as_mut()
-            .unwrap()
-            .bundles
-            .push(ResourceBundleConfig {
-                bundle_type: ResourceBundleType::Lxapp,
-                app_id: "app.lingxia.browser".to_string(),
-                path: Some("./my-browser-shell-webui".to_string()),
-                package: None,
-                version: None,
-            });
-
-        let err = config
-            .validate()
-            .expect_err("validate must reject reserved appId");
-        let msg = err.to_string();
-        assert!(
-            msg.contains("app.lingxia.browser") && msg.contains("browser.webui"),
-            "error must point at the new customization API; got: {msg}"
-        );
-    }
-
-    #[test]
-    fn browser_bookmarks_is_default_on_and_independent_of_webui() {
-        let default: BrowserConfig = serde_yaml_ng::from_str("{}").unwrap();
-        assert!(default.bookmarks);
-        let disabled: BrowserConfig = serde_yaml_ng::from_str("bookmarks: false").unwrap();
-        assert!(!disabled.bookmarks);
-        assert!(disabled.webui.is_none());
-    }
-
-    #[test]
-    fn browser_webui_does_not_take_a_control_protocol_version() {
-        for source in ["path: ./browser-webui", "package: '@example/browser-webui'"] {
-            let valid = format!("browser:\n  webui:\n    {source}\n");
-            let config: LingXiaConfig = yaml::from_str(&valid).unwrap();
-            config.validate().unwrap();
-
-            let with_pin =
-                format!("browser:\n  webui:\n    {source}\n    controlProtocolVersion: 3\n");
-            let error = yaml::from_str::<LingXiaConfig>(&with_pin)
-                .unwrap_err()
-                .to_string();
-            assert!(error.contains("controlProtocolVersion"), "{error}");
-        }
-    }
-
-    #[test]
-    fn rejects_sdk_reserved_app_id_as_home_app_id() {
-        let mut config =
-            LingXiaConfig::new_android("my-app", "com.example.myapp", "app.lingxia.browser");
-        // Drop the resources.bundles entry that new_android wrote pointing at the
-        // reserved appId so the homeAppId check is the one that fires (not the
-        // resources.bundles check).
-        config.resources.as_mut().unwrap().bundles.clear();
-
-        let err = config
-            .validate()
-            .expect_err("validate must reject reserved homeAppId");
-        let msg = err.to_string();
-        assert!(
-            msg.contains("homeAppId") && msg.contains("app.lingxia.browser"),
-            "error must mention homeAppId and the reserved id; got: {msg}"
-        );
-    }
-
-    #[test]
-    fn rejects_legacy_app_environments_config() {
-        let yaml = r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 0.0.1
-  platforms:
-    - android
-  homeAppId: my-app
-  environments:
-    developer:
-      lingxiaServer: http://localhost:8080
-android:
-  packageId: com.example.myapp
-"#;
-
-        let err = yaml::from_str::<LingXiaConfig>(yaml).unwrap_err();
-        assert!(
-            err.to_string().contains("environments"),
-            "unexpected error: {err}"
-        );
-    }
-
-    #[test]
-    fn desktop_runtime_is_baseline_on_desktop_only() {
-        let config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-
-        // The layout host + webview input are baseline on desktop, with no
-        // opt-in flag required. The browser is NOT baseline — without the
-        // `browser` capability there is no browser-shell anywhere.
-        assert!(config.desktop_runtime_enabled("macos"));
-        assert!(config.desktop_runtime_enabled("windows"));
-        assert!(!config.desktop_runtime_enabled("android"));
-        assert!(!config.desktop_runtime_enabled("ios"));
-        assert!(!config.desktop_runtime_enabled("harmony"));
-
-        assert_eq!(
-            config.native_features_for_platform("macos"),
-            vec!["standard".to_string(), "webview-input".to_string()]
-        );
-        assert_eq!(
-            config.native_features_for_platform("harmony"),
-            vec!["standard".to_string()]
-        );
-    }
-
-    #[test]
-    fn browser_capability_enables_runtime_cross_platform() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-
-        // Off by default — no browser runtime on any platform.
-        assert!(!config.browser_enabled());
-        assert!(
-            !config
-                .native_features_for_platform("ios")
-                .contains(&"browser-shell".to_string())
-        );
-        assert!(
-            !config
-                .native_features_for_platform("macos")
-                .contains(&"browser-shell".to_string())
-        );
-
-        // Opt in: the browser runtime ships everywhere, mobile included.
-        config.capabilities.as_mut().unwrap().browser = true;
-        assert!(config.browser_enabled());
-        for platform in ["ios", "android", "macos", "windows", "harmony"] {
-            assert!(
-                config
-                    .native_features_for_platform(platform)
-                    .contains(&"browser-shell".to_string()),
-                "browser runtime missing on {platform}"
-            );
-        }
-    }
-
-    #[test]
-    fn phone_browser_does_not_enable_desktop_runtime() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        config.capabilities.as_mut().unwrap().browser = true;
-        config.browser = Some(serde_yaml_ng::from_str("platforms: [ios, android]").unwrap());
-        for platform in ["ios", "android"] {
-            assert!(
-                config
-                    .native_features_for_platform(platform)
-                    .contains(&"browser-shell".to_string())
-            );
-        }
-        // The proxy feature implies browser-shell, so it must follow the list.
-        config.capabilities.as_mut().unwrap().proxy = true;
-        for platform in ["macos", "windows", "harmony"] {
-            let features = config.native_features_for_platform(platform);
-            assert!(!features.contains(&"browser-shell".to_string()));
-            assert!(!features.contains(&"proxy".to_string()));
-            assert!(!config.browser_enabled_for(platform));
-        }
-        config
-            .browser
-            .as_mut()
-            .unwrap()
-            .platforms
-            .push("typo".to_string());
-        assert!(config.validate().is_err());
-    }
-
-    #[test]
-    fn proxy_capability_adds_proxy_feature_on_desktop() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        // Proxy serves the browser, so it requires the browser capability.
-        config.capabilities.as_mut().unwrap().browser = true;
-        config.capabilities.as_mut().unwrap().proxy = true;
-
-        assert!(config.proxy_enabled("macos"));
-        assert!(!config.proxy_enabled("android"));
-        assert_eq!(
-            config.native_features_for_platform("macos"),
-            vec![
-                "standard".to_string(),
-                "browser-shell".to_string(),
-                "webview-input".to_string(),
-                "proxy".to_string(),
-            ]
-        );
-    }
-
-    #[test]
-    fn proxy_requires_browser_capability() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        config.capabilities.as_mut().unwrap().proxy = true;
-        // Browser off: proxy has nothing to serve, so it stays disabled.
-        assert!(!config.proxy_enabled("macos"));
-    }
-
-    #[test]
-    fn terminal_capability_enables_macos_and_windows_runtime() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        config.capabilities.as_mut().unwrap().terminal = true;
-
-        assert!(config.desktop_runtime_enabled("macos"));
-        assert!(config.terminal_enabled("windows"));
-        assert!(!config.control_enabled("macos"));
-        assert!(!config.desktop_runtime_enabled("android"));
-        assert_eq!(
-            config.native_features_for_platform("macos"),
-            vec![
-                "standard".to_string(),
-                "terminal-runtime".to_string(),
-                "webview-input".to_string(),
-            ]
-        );
-        assert_eq!(
-            config.native_features_for_platform("windows"),
-            vec![
-                "standard".to_string(),
-                "terminal-runtime".to_string(),
-                "webview-input".to_string(),
-            ]
-        );
-    }
-
-    #[test]
-    fn resolve_env_applies_builtin_suffix_with_single_server() {
-        // Single top-level server. Each env still gets its built-in suffix.
-        let config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-
-        let dev = config.resolve_env(AppEnv::Dev).unwrap();
-        assert_eq!(dev.version, AppEnv::Dev);
-        assert_eq!(dev.lingxia_server, "https://api.example.com");
-        assert_eq!(dev.effective_package_id_suffix(), Some(".dev"));
-
-        let release = config.resolve_env(AppEnv::Prod).unwrap();
-        assert_eq!(release.lingxia_server, "https://api.example.com");
-        assert_eq!(release.effective_package_id_suffix(), None);
-    }
-
-    #[test]
-    fn parse_cli_accepts_only_dev_and_prod() {
-        assert_eq!(AppEnv::parse_cli("dev").unwrap(), AppEnv::Dev);
-        assert_eq!(AppEnv::parse_cli("prod").unwrap(), AppEnv::Prod);
-        for rejected in ["developer", "preview", "release", "develop"] {
-            let err = AppEnv::parse_cli(rejected).unwrap_err().to_string();
-            assert!(
-                err.contains("channel")
-                    || err.contains("unknown env")
-                    || err.contains("not a host env"),
-                "{rejected}: {err}"
-            );
-        }
-    }
-
-    #[test]
-    fn resolve_env_per_env_server_routes_by_version() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.lingxia_server = Some(LingxiaServer::PerEnv(PerEnvServer {
-            dev: Some("http://localhost:8080".to_string()),
-            prod: Some("https://prod.example.com".to_string()),
-        }));
-
-        let dev = config.resolve_env(AppEnv::Dev).unwrap();
-        assert_eq!(dev.lingxia_server, "http://localhost:8080");
-
-        let prod = config.resolve_env(AppEnv::Prod).unwrap();
-        assert_eq!(prod.lingxia_server, "https://prod.example.com");
-    }
-
-    #[test]
-    fn package_id_suffix_yaml_is_rejected() {
-        let yaml = r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 1.0.0
-  platforms: [android]
-  homeAppId: my-app
-  packageIdSuffix:
-    dev: ".internal"
-android:
-  packageId: com.example.myapp
-"#;
-        let err = yaml::from_str::<LingXiaConfig>(yaml)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("unknown field `packageIdSuffix`"), "{err}");
-    }
-
-    #[test]
-    fn resolve_env_no_server_config_is_empty_string() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        config.app.as_mut().unwrap().lingxia_server = None;
-
-        let env = config.resolve_env(AppEnv::Prod).unwrap();
-        assert_eq!(env.lingxia_server, "");
-        assert!(env.app_link_hosts.is_empty());
-    }
-
-    #[test]
-    fn resolve_env_single_app_link_hosts_apply_to_every_env() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        config.app_links = Some(AppLinksConfig {
-            hosts: AppLinkHosts::Single(vec!["app.example.com".to_string()]),
-        });
-
-        let dev = config.resolve_env(AppEnv::Dev).unwrap();
-        assert_eq!(dev.app_link_hosts, ["app.example.com"]);
-        let release = config.resolve_env(AppEnv::Prod).unwrap();
-        assert_eq!(release.app_link_hosts, ["app.example.com"]);
-    }
-
-    #[test]
-    fn resolve_env_per_env_app_link_hosts_route_by_version() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        config.app_links = Some(AppLinksConfig {
-            hosts: AppLinkHosts::PerEnv(PerEnvHosts {
-                dev: Some(vec!["app-dev.example.com".to_string()]),
-                prod: Some(vec!["app.example.com".to_string()]),
-            }),
-        });
-
-        let dev = config.resolve_env(AppEnv::Dev).unwrap();
-        assert_eq!(dev.app_link_hosts, ["app-dev.example.com"]);
-
-        let prod = config.resolve_env(AppEnv::Prod).unwrap();
-        assert_eq!(prod.app_link_hosts, ["app.example.com"]);
-    }
-
-    #[test]
-    fn app_links_hosts_accepts_single_list_and_per_env_map() {
-        let single = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 1.0.0
-  platforms: [android]
-  homeAppId: my-app
-android:
-  packageId: com.example.myapp
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-appLinks:
-  hosts:
-    - app.example.com
-"#,
-        )
-        .unwrap();
-        assert_eq!(
-            single.app_links.unwrap().hosts,
-            AppLinkHosts::Single(vec!["app.example.com".to_string()])
-        );
-
-        let per_env = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 1.0.0
-  platforms: [android]
-  homeAppId: my-app
-android:
-  packageId: com.example.myapp
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-appLinks:
-  hosts:
-    dev:
-      - app-dev.example.com
-    prod:
-      - app.example.com
-"#,
-        )
-        .unwrap();
-        assert_eq!(
-            per_env.app_links.unwrap().hosts,
-            AppLinkHosts::PerEnv(PerEnvHosts {
-                dev: Some(vec!["app-dev.example.com".to_string()]),
-                prod: Some(vec!["app.example.com".to_string()]),
-            })
-        );
-    }
-
-    #[test]
-    fn app_links_per_env_map_requires_at_least_one_env() {
-        let err = load_config_yaml(
-            r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 1.0.0
-  platforms: [android]
-  homeAppId: my-app
-android:
-  packageId: com.example.myapp
-resources:
-  bundles:
-    - type: lxapp
-      appId: my-app
-      path: my-app
-appLinks:
-  hosts: {}
-"#,
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(
-            err.contains("appLinks.hosts must configure at least one of dev or prod"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn save_and_load_yaml() {
-        let temp = TempDir::new().unwrap();
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        config.theme = Some(ThemeConfig {
-            light: Some(ThemeStyle {
-                accent_color: Some(ThemeColor::parse("#a1b2c3").unwrap()),
-                ..ThemeStyle::default()
-            }),
-            dark: None,
-            default_appearance: None,
-        });
-
-        config.save(temp.path()).unwrap();
-
-        let loaded = LingXiaConfig::load(temp.path()).unwrap();
-        assert_eq!(loaded.app.as_ref().unwrap().project_name, "my-app");
-        assert_eq!(
-            loaded
-                .theme
-                .as_ref()
-                .and_then(|theme| theme.light.as_ref())
-                .and_then(|style| style.accent_color)
-                .map(ThemeColor::rgb),
-            Some(0xA1B2C3)
-        );
-        assert!(temp.path().join(HOST_CONFIG_FILE).exists());
-    }
-
-    #[test]
-    fn browser_use_requires_browser_without_surfaces() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let capabilities = config.capabilities.as_mut().unwrap();
-        capabilities.browser_use = true;
-        capabilities.browser = false;
-        assert!(config.surfaces.is_none());
-
-        let error = config.validate().unwrap_err().to_string();
-        assert!(error.contains("capabilities.browserUse drives the in-app browser"));
-    }
-
-    #[test]
-    fn theme_yaml_rejects_alpha_and_unknown_tokens() {
-        for theme in [
-            "  light:\n    accentColor: '#80A1B2C3'",
-            "  light:\n    sidebarBackgroundColor: '#A1B2C3'",
-        ] {
-            let yaml = format!(
-                "app:\n  projectName: demo\n  packageId: com.example.demo\n  productName: Demo\n  productVersion: 0.1.0\n  platforms: [android]\n  homeAppId: home\ntheme:\n{theme}\n"
-            );
-            assert!(yaml::from_str::<LingXiaConfig>(&yaml).is_err(), "{theme}");
-        }
-    }
-
-    #[test]
-    fn macos_host_requires_surfaces() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-
-        let err = config.validate().unwrap_err().to_string();
-        assert!(err.contains("surfaces is required for macOS host app projects"));
-    }
-
-    #[test]
-    fn rejects_root_ui_schema() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos]
-  homeAppId: demo-home
-ui:
-  launch:
-    initialSurface: main
-  surfaces: []
-  activators: []
-"#;
-
-        let err = yaml::from_str::<LingXiaConfig>(yaml)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("unknown field `ui`"));
-    }
-
-    #[test]
-    fn rejects_removed_terminal_edge_capability() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos]
-  homeAppId: demo-home
-capabilities:
-  terminal: true
-  terminalEdge: bottom
-"#;
-
-        let err = yaml::from_str::<LingXiaConfig>(yaml)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("terminalEdge"));
-    }
-
-    #[test]
-    fn rejects_unknown_app_platform_token() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [mac]
-  homeAppId: home
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-"#;
-
-        let err = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(err.contains("app.platforms[0]"), "{err}");
-        assert!(err.contains("mac"), "{err}");
-    }
-
-    #[test]
-    fn rejects_unknown_surface_platform_token() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos, android]
-  homeAppId: home
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-    platforms: [andriod]
-"#;
-
-        let err = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(err.contains("surface 'home'"), "{err}");
-        assert!(err.contains("unsupported platform 'andriod'"), "{err}");
-    }
-
-    #[test]
-    fn rejects_empty_surface_platforms() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos]
-  homeAppId: home
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-    platforms: []
-"#;
-
-        let err = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(err.contains("platforms must not be empty"), "{err}");
-    }
-
-    #[test]
-    fn rejects_surface_platform_outside_app_platforms() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [ios]
-  homeAppId: home
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-    platforms: [macos]
-"#;
-
-        let err = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(err.contains("surface 'home'"), "{err}");
-        assert!(err.contains("not listed in app.platforms"), "{err}");
-    }
-
-    #[test]
-    fn rejects_terminal_surface_on_mobile_platforms() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [ios, macos]
-  homeAppId: home
-capabilities:
-  terminal: true
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-  - native: terminal
-    role: aside
-    edge: bottom
-    platforms: [ios]
-"#;
-
-        let err = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(err.contains("surface 'terminal'"), "{err}");
-        assert!(
-            err.contains("only supports platforms: macos, windows"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn omitted_terminal_surface_platforms_follow_app_platforms() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [ios, macos]
-  homeAppId: home
-capabilities:
-  terminal: true
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-  - native: terminal
-    role: aside
-    edge: bottom
-"#;
-
-        let err = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(err.contains("surface 'terminal'"), "{err}");
-        assert!(
-            err.contains("only supports platforms: macos, windows"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn macos_ui_accepts_current_runtime_subset() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "my-app"
-                }
-            }, {
-                "id": "side",
-                "role": "aside",
-                "attachTo": "main",
-                "edge": "right",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "my-side-app"
-                }
-            }],
-            "activators": [{
-                "id": "sideButton",
-                "kind": "sidebarItem",
-                "hostSurface": "main",
-                "action": {
-                    "kind": "toggleSurface",
-                    "surface": "side"
-                }
-            }]
-        }));
-
-        config.validate().unwrap();
-    }
-
-    #[test]
-    fn macos_ui_filters_non_macos_platform_surfaces() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "platforms": ["macos"],
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "my-app"
-                }
-            }, {
-                "id": "windowsMain",
-                "role": "main",
-                "platforms": ["windows"],
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "win-app"
-                }
-            }, {
-                "id": "windowsSide",
-                "role": "aside",
-                "attachTo": "windowsMain",
-                "edge": "right",
-                "platforms": ["windows"],
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "win-side"
-                }
-            }],
-            "activators": [{
-                "id": "windowsSideButton",
-                "kind": "sidebarItem",
-                "hostSurface": "windowsMain",
-                "action": {
-                    "kind": "toggleSurface",
-                    "surface": "windowsSide"
-                }
-            }]
-        }));
-
-        config.validate().unwrap();
-    }
-
-    #[test]
-    fn macos_ui_rejects_duplicate_surface_id_before_platform_filter() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "platforms": ["macos"],
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "my-app"
-                }
-            }, {
-                "id": "main",
-                "role": "main",
-                "platforms": ["windows"],
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "win-app"
-                }
-            }],
-            "activators": []
-        }));
-
-        let err = config.validate().unwrap_err().to_string();
-        assert!(err.contains("duplicate ui surface id 'main'"), "{err}");
-    }
-
-    #[test]
-    fn macos_ui_accepts_terminal_aside_panel_bottom() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.capabilities.as_mut().unwrap().terminal = true;
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "my-app"
-                }
-            }, {
-                "id": "terminal",
-                "role": "aside",
-                "attachTo": "main",
-                "edge": "bottom",
-                "content": {
-                    "kind": "native",
-                    "name": "terminal"
-                }
-            }],
-            "activators": [{
-                "id": "terminalSidebar",
-                "kind": "sidebarItem",
-                "hostSurface": "main",
-                "action": {
-                    "kind": "toggleSurface",
-                    "surface": "terminal"
-                }
-            }]
-        }));
-
-        config.validate().unwrap();
-    }
-
-    #[test]
-    fn macos_ui_rejects_terminal_when_capability_disabled() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "my-app"
-                }
-            }, {
-                "id": "terminal",
-                "role": "aside",
-                "attachTo": "main",
-                "edge": "bottom",
-                "content": {
-                    "kind": "native",
-                    "name": "terminal"
-                }
-            }],
-            "activators": [{
-                "id": "terminalSidebar",
-                "kind": "sidebarItem",
-                "hostSurface": "main",
-                "action": {
-                    "kind": "toggleSurface",
-                    "surface": "terminal"
-                }
-            }]
-        }));
-
-        let err = config.validate().unwrap_err().to_string();
-        assert!(err.contains("capabilities.terminal is not enabled"));
-    }
-
-    #[test]
-    fn macos_ui_rejects_terminal_non_bottom_edge() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.capabilities.as_mut().unwrap().terminal = true;
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "main"
-                }
-            }, {
-                "id": "terminal",
-                "role": "aside",
-                "attachTo": "main",
-                "edge": "right",
-                "content": {
-                    "kind": "native",
-                    "name": "terminal"
-                }
-            }],
-            "activators": []
-        }));
-
-        let err = config.validate().unwrap_err().to_string();
-        assert!(err.contains("must use edge 'top' or 'bottom'"));
-    }
-
-    #[test]
-    fn macos_ui_rejects_terminal_backend() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.capabilities.as_mut().unwrap().terminal = true;
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "main"
-                }
-            }, {
-                "id": "terminal",
-                "role": "aside",
-                "attachTo": "main",
-                "edge": "bottom",
-                "content": {
-                    "kind": "native",
-                    "name": "terminal",
-                    "backend": "xterm"
-                }
-            }],
-            "activators": []
-        }));
-
-        let err = config.validate().unwrap_err().to_string();
-        assert!(err.contains("must not set content.backend"));
-    }
-
-    #[test]
-    fn macos_ui_accepts_titlebar_item() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "main"
-                }
-            }],
-            "activators": [{
-                "id": "titlebarAction",
-                "kind": "titlebarItem",
-                "hostSurface": "main",
-                "action": {
-                    "kind": "openSurface",
-                    "surface": "main"
-                }
-            }]
-        }));
-
-        config.validate().unwrap();
-    }
-
-    #[test]
-    fn macos_ui_rejects_removed_surface_actions() {
-        for action_kind in ["closeSurface", "focusSurface"] {
-            let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-            config.app.as_mut().unwrap().platforms = vec!["macos".to_string()];
-            config.generated_ui = Some(serde_json::json!({
-                "launch": {
-                    "initialSurface": "main"
-                },
-                "surfaces": [{
-                    "id": "main",
-                    "role": "main",
-                    "content": {
-                        "kind": "lxapp",
-                        "appId": "main"
-                    }
-                }],
-                "activators": [{
-                    "id": "titlebarAction",
-                    "kind": "titlebarItem",
-                    "hostSurface": "main",
-                    "action": {
-                        "kind": action_kind,
-                        "surface": "main"
-                    }
-                }]
-            }));
-
-            let err = config.validate().unwrap_err().to_string();
-            assert!(err.contains("unknown action.kind"), "{action_kind}: {err}");
-        }
-    }
-
-    #[test]
-    fn macos_ui_rejects_non_macos_activators() {
-        for kind in ["trayItem", "deepLink"] {
-            let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-            let app = config.app.as_mut().unwrap();
-            app.platforms = vec!["macos".to_string()];
-            config.generated_ui = Some(serde_json::json!({
-                "launch": {
-                    "initialSurface": "main"
-                },
-                "surfaces": [{
-                    "id": "main",
-                    "role": "main",
-                    "content": {
-                        "kind": "lxapp",
-                        "appId": "main"
-                    }
-                }],
-                "activators": [{
-                    "id": kind,
-                    "kind": kind,
-                    "action": {
-                        "kind": "openSurface",
-                        "surface": "main"
-                    }
-                }]
-            }));
-
-            let err = config.validate().unwrap_err().to_string();
-            assert!(err.contains("unknown kind"), "{kind}: {err}");
-        }
-    }
-
-    #[test]
-    fn macos_ui_rejects_invalid_host_surface_usage() {
-        let mut missing_host = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        missing_host.app.as_mut().unwrap().platforms = vec!["macos".to_string()];
-        missing_host.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "main"
-                }
-            }],
-            "activators": [{
-                "id": "sidebar",
-                "kind": "sidebarItem",
-                "action": {
-                    "kind": "openSurface",
-                    "surface": "main"
-                }
-            }]
-        }));
-        let err = missing_host.validate().unwrap_err().to_string();
-        assert!(err.contains("hostSurface"));
-
-        let mut app_level_host =
-            LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        app_level_host.app.as_mut().unwrap().platforms = vec!["macos".to_string()];
-        app_level_host.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "main"
-                }
-            }],
-            "activators": [{
-                "id": "dock",
-                "kind": "appActivation",
-                "hostSurface": "main",
-                "action": {
-                    "kind": "openSurface",
-                    "surface": "main"
-                }
-            }]
-        }));
-        let err = app_level_host.validate().unwrap_err().to_string();
-        assert!(err.contains("cannot set hostSurface"));
-    }
-
-    #[test]
-    fn macos_ui_rejects_duplicate_content_app_id() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "shared"
-                }
-            }, {
-                "id": "panel",
-                "role": "aside",
-                "attachTo": "main",
-                "edge": "right",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "shared"
-                }
-            }],
-            "activators": []
-        }));
-
-        let err = config.validate().unwrap_err().to_string();
-        assert!(err.contains("unique lxapp content.appId"));
-    }
-
-    /// Empty declaration with the given role; set exactly one content key.
-    fn surface_decl(role: SurfaceRole) -> SurfaceDecl {
-        SurfaceDecl {
-            lxapp: None,
-            page: None,
-            query: None,
-            url: None,
-            native: None,
-            role,
-            launch: false,
-            edge: None,
-            size: None,
-            tray: None,
-            platforms: None,
-        }
-    }
-
-    fn lxapp_decl(app_id: &str, role: SurfaceRole) -> SurfaceDecl {
-        SurfaceDecl {
-            lxapp: Some(app_id.into()),
-            ..surface_decl(role)
-        }
-    }
-
-    #[test]
-    fn surfaces_maps_showcase_to_internal_ui() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("lingxia-showcase", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                edge: Some("right".into()),
-                ..lxapp_decl("lingxia-chat", SurfaceRole::Aside)
-            },
-            SurfaceDecl {
-                native: Some("terminal".into()),
-                // No edge: the terminal defaults to bottom.
-                ..surface_decl(SurfaceRole::Aside)
-            },
-        ];
-
-        let ui = surfaces_to_ui(&surfaces, true, false).unwrap();
-        let expected = serde_json::json!({
-            "launch": {
-                "initialSurface": "lingxia-showcase",
-                "openOnLaunch": true
-            },
-            "surfaces": [
-                {
-                    "id": "lingxia-showcase",
-                    "role": "main",
-                    "content": { "kind": "lxapp", "appId": "lingxia-showcase" }
-                },
-                {
-                    "id": "lingxia-chat",
-                    "role": "aside",
-                    "attachTo": "lingxia-showcase",
-                    "edge": "right",
-                    "content": { "kind": "lxapp", "appId": "lingxia-chat" }
-                },
-                {
-                    "id": "terminal",
-                    "role": "aside",
-                    "attachTo": "lingxia-showcase",
-                    "edge": "bottom",
-                    "size": { "height": 320 },
-                    "content": { "kind": "native", "name": "terminal" }
-                }
-            ],
-            "activators": []
-        });
-        assert_eq!(ui, expected);
-
-        // Full config round-trip: apply_surfaces + validate must accept it.
-        let mut config = LingXiaConfig::new_android("lingxia", "com.example", "lingxia-showcase");
-        config.app.as_mut().unwrap().platforms = vec!["macos".to_string()];
-        config.capabilities.as_mut().unwrap().terminal = true;
-        config.generated_ui = None;
-        config.surfaces = Some(surfaces);
-        config.apply_surfaces().unwrap();
-        config.validate().unwrap();
-    }
-
-    #[test]
-    fn surfaces_maps_tray_to_menubar_item_and_no_launch() {
-        let surfaces = vec![SurfaceDecl {
-            tray: Some(SurfaceTray {
-                icon: Some("icons/tray.svg".into()),
-                label: Some("Demo".into()),
-                action: Some(SurfaceTrayAction::Activate),
-                exclusive: false,
-                size: None,
-            }),
-            ..lxapp_decl("home", SurfaceRole::Main)
-        }];
-
-        let ui = surfaces_to_ui(&surfaces, false, false).unwrap();
-        let expected = serde_json::json!({
-            "launch": {
-                "initialSurface": "home",
-                "openOnLaunch": false
-            },
-            "surfaces": [{
-                "id": "home",
-                "role": "main",
-                "content": { "kind": "lxapp", "appId": "home" }
-            }],
-            "activators": [{
-                "id": "homeTray",
-                "kind": "menuBarItem",
-                "icon": "icons/tray.svg",
-                "label": "Demo",
-                "action": { "kind": "openSurface", "surface": "home" }
-            }]
-        });
-        assert_eq!(ui, expected);
-
-        let mut config = LingXiaConfig::new_android("demo", "com.example", "home");
-        config.app.as_mut().unwrap().platforms = vec!["macos".to_string()];
-        config.generated_ui = None;
-        config.surfaces = Some(surfaces);
-        config.apply_surfaces().unwrap();
-        config.validate().unwrap();
-    }
-
-    #[test]
-    fn surfaces_maps_float_tray_to_anchored_popover() {
-        // A pure tray-popover app: one float surface with a tray, no main. It must
-        // emit role: float + anchor: activator (the runtime's anchored panel) and
-        // launch into the tray with no dock icon.
-        let surfaces = vec![SurfaceDecl {
-            tray: Some(SurfaceTray {
-                icon: Some("icons/tray.svg".into()),
-                label: Some("Panel".into()),
-                action: None,
-                exclusive: true,
-                size: Some(SurfaceSize {
-                    width: Some(320),
-                    height: Some(480),
-                }),
-            }),
-            ..lxapp_decl("panel", SurfaceRole::Float)
-        }];
-
-        let ui = surfaces_to_ui(&surfaces, false, false).unwrap();
-        let expected = serde_json::json!({
-            "launch": {
-                "initialSurface": "panel",
-                "openOnLaunch": false,
-                "hideDockIcon": true
-            },
-            "surfaces": [{
-                "id": "panel",
-                "role": "float",
-                "anchor": "activator",
-                "content": { "kind": "lxapp", "appId": "panel" },
-                "size": { "width": 320, "height": 480 }
-            }],
-            "activators": [{
-                "id": "panelTray",
-                "kind": "menuBarItem",
-                "icon": "icons/tray.svg",
-                "label": "Panel",
-                "action": { "kind": "toggleSurface", "surface": "panel" }
-            }]
-        });
-        assert_eq!(ui, expected);
-    }
-
-    #[test]
-    fn surfaces_maps_url_declarations_to_url_content() {
-        let surfaces = vec![SurfaceDecl {
-            url: Some("https://example.com/docs".into()),
-            launch: true,
-            ..surface_decl(SurfaceRole::Main)
-        }];
-
-        let ui = surfaces_to_ui(&surfaces, false, true).unwrap();
-        assert_eq!(
-            ui["surfaces"][0],
-            serde_json::json!({
-                "id": "https://example.com/docs",
-                "role": "main",
-                "content": { "kind": "url", "url": "https://example.com/docs" }
-            })
-        );
-    }
-
-    #[test]
-    fn surfaces_rejects_url_without_browser_capability() {
-        let surfaces = vec![SurfaceDecl {
-            url: Some("https://example.com".into()),
-            launch: true,
-            ..surface_decl(SurfaceRole::Main)
-        }];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("browser capability"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_declarative_url_aside_on_macos() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("home", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                url: Some("https://example.com/docs".into()),
-                ..surface_decl(SurfaceRole::Aside)
-            },
-        ];
-
-        let err = surfaces_to_ui(&surfaces, false, true)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("declarative url asides are not supported on macOS"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn capability_only_browser_accepts_url_surface() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-capabilities:
-  browser: true
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-  - url: https://example.com
-    role: aside
-"#;
-
-        let config = load_config_yaml(yaml).unwrap();
-        assert!(config.generated_ui.is_some());
-        assert!(config.browser.is_none());
-    }
-
-    #[test]
-    fn surfaces_reject_plain_http_url() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-capabilities:
-  browser: true
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-  - url: http://example.com
-    role: aside
-"#;
-
-        let err = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(err.contains("url scheme must be https"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_entry_without_content_key() {
-        let surfaces = vec![surface_decl(SurfaceRole::Main)];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("exactly one content key"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_multiple_content_keys() {
-        let surfaces = vec![SurfaceDecl {
-            url: Some("https://example.com".into()),
-            ..lxapp_decl("home", SurfaceRole::Main)
-        }];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("more than one content key"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_page_selector_without_lxapp_content() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("home", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                url: Some("https://example.com".into()),
-                page: Some("inspector".into()),
-                tray: Some(SurfaceTray {
-                    icon: None,
-                    label: None,
-                    action: None,
-                    exclusive: false,
-                    size: None,
-                }),
-                ..surface_decl(SurfaceRole::Float)
-            },
-        ];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("page is only valid for lxapp content"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn surfaces_rejects_native_float_for_now() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("home", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                native: Some("terminal".into()),
-                tray: Some(SurfaceTray {
-                    icon: None,
-                    label: None,
-                    action: None,
-                    exclusive: false,
-                    size: None,
-                }),
-                ..surface_decl(SurfaceRole::Float)
-            },
-        ];
-        let err = surfaces_to_ui(&surfaces, true, false)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("native surfaces do not support role: float"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn surfaces_accepts_launch_on_url_main() {
-        let surfaces = vec![SurfaceDecl {
-            url: Some("https://example.com".into()),
-            launch: true,
-            ..surface_decl(SurfaceRole::Main)
-        }];
-        let ui = surfaces_to_ui(&surfaces, false, true).unwrap();
-        assert_eq!(ui["launch"]["initialSurface"], "https://example.com");
-        assert_eq!(ui["launch"]["openOnLaunch"], true);
-        assert_eq!(ui["surfaces"][0]["content"]["kind"], "url");
-    }
-
-    #[test]
-    fn surfaces_resolve_macos_main_separately_from_windows_home() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos, windows]
-  homeAppId: home
-capabilities:
-  browser: true
-surfaces:
-  - url: https://example.com/macos
-    role: main
-    launch: true
-    platforms: [macos]
-  - lxapp: home
-    role: main
-    launch: true
-    platforms: [windows]
-"#;
-
-        let config = load_config_yaml(yaml).unwrap();
-        let macos = config.resolved_ui_for_platform("macos").unwrap().unwrap();
-        let windows = config.resolved_ui_for_platform("windows").unwrap().unwrap();
-
-        assert_eq!(
-            macos["launch"]["initialSurface"],
-            "https://example.com/macos"
-        );
-        assert_eq!(macos["surfaces"][0]["content"]["kind"], "url");
-        assert_eq!(windows["launch"]["initialSurface"], "home");
-        assert_eq!(windows["surfaces"][0]["content"]["kind"], "lxapp");
-        assert_eq!(windows["surfaces"][0]["content"]["appId"], "home");
-    }
-
-    #[test]
-    fn surfaces_accepts_native_terminal_main_on_windows() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-capabilities:
-  terminal: true
-surfaces:
-  - native: terminal
-    role: main
-    launch: true
-"#;
-
-        let config = load_config_yaml(yaml).unwrap();
-        let windows = config.resolved_ui_for_platform("windows").unwrap().unwrap();
-        assert_eq!(windows["launch"]["initialSurface"], "terminal");
-        assert_eq!(windows["surfaces"][0]["content"]["kind"], "native");
-        assert_eq!(windows["surfaces"][0]["content"]["name"], "terminal");
-    }
-
-    #[test]
-    fn desktop_native_main_accepts_omitted_home_lxapp() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos, windows]
-features:
-  appService: false
-capabilities:
-  terminal: true
-surfaces:
-  - native: terminal
-    role: main
-    launch: true
-"#;
-
-        let config = load_config_yaml(yaml).unwrap();
-        assert!(config.app.unwrap().home_app_id.is_none());
-    }
-
-    #[test]
-    fn host_without_home_rejects_mobile_targets() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows, android]
-features:
-  appService: false
-capabilities:
-  terminal: true
-surfaces:
-  - native: terminal
-    role: main
-    launch: true
-    platforms: [windows]
-"#;
-
-        let error = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(
-            error.contains("homeAppId is required for android"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn host_without_home_rejects_app_service() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-capabilities:
-  browser: true
-surfaces:
-  - native: browser
-    role: main
-    launch: true
-"#;
-
-        let error = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(
-            error.contains("features.appService must be false"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn host_without_home_rejects_non_native_main() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-features:
-  appService: false
-capabilities:
-  browser: true
-surfaces:
-  - url: https://example.com
-    role: main
-    launch: true
-"#;
-
-        let error = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(error.contains("main must be native"), "{error}");
-    }
-
-    #[test]
-    fn surfaces_accepts_url_main_on_windows() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-capabilities:
-  browser: true
-surfaces:
-  - url: https://example.com/windows
-    role: main
-    launch: true
-"#;
-
-        let config = load_config_yaml(yaml).unwrap();
-        let windows = config.resolved_ui_for_platform("windows").unwrap().unwrap();
-        assert_eq!(
-            windows["launch"]["initialSurface"],
-            "https://example.com/windows"
-        );
-        assert_eq!(windows["surfaces"][0]["content"]["kind"], "url");
-    }
-
-    #[test]
-    fn static_settings_schema_survives_six_desktop_host_shapes() {
-        let cases = [
-            (
-                "Logic home",
-                r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-features: { appService: true }
-settingsDestination: { kind: controlAppPage, appId: home, page: settings }
-surfaces: [{ lxapp: home, role: main, launch: true }]
-"#,
-                Some("controlAppPage"),
-            ),
-            (
-                "logic:false home",
-                r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-features: { appService: false }
-settingsDestination: { kind: controlAppPage, appId: home, page: settings }
-surfaces: [{ lxapp: home, role: main, launch: true }]
-"#,
-                Some("controlAppPage"),
-            ),
-            (
-                "browser main",
-                r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-capabilities: { browser: true }
-settingsDestination: { kind: browserControlPage, route: /settings }
-surfaces: [{ native: browser, role: main, launch: true }]
-"#,
-                Some("browserControlPage"),
-            ),
-            (
-                "terminal main",
-                r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-capabilities: { terminal: true }
-settingsDestination: { kind: nativeAction, actionId: openPreferences }
-surfaces: [{ native: terminal, role: main, launch: true }]
-"#,
-                Some("nativeAction"),
-            ),
-            (
-                "URL main",
-                r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  homeAppId: home
-capabilities: { browser: true }
-settingsDestination: { kind: browserControlPage, route: /settings }
-surfaces: [{ url: https://example.com, role: main, launch: true }]
-"#,
-                Some("browserControlPage"),
-            ),
-            (
-                "pure native",
-                r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-features: { appService: false }
-capabilities: { terminal: true }
-surfaces: [{ native: terminal, role: main, launch: true }]
-"#,
-                None,
-            ),
-        ];
-
-        for (shape, yaml, expected_kind) in cases {
-            let config = load_config_yaml(yaml)
-                .unwrap_or_else(|error| panic!("{shape} config failed: {error}"));
-            let actual_kind =
-                config
-                    .settings_destination
-                    .as_ref()
-                    .map(|destination| match destination {
-                        SettingsDestination::ControlAppPage { .. } => "controlAppPage",
-                        SettingsDestination::BrowserControlPage { .. } => "browserControlPage",
-                        SettingsDestination::NativeAction { .. } => "nativeAction",
-                    });
-            assert_eq!(actual_kind, expected_kind, "{shape}");
-        }
-    }
-
-    #[test]
-    fn surfaces_keep_mobile_home_launch_separate_from_desktop_native_main() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos, android]
-  homeAppId: home
-capabilities:
-  browser: true
-surfaces:
-  - native: browser
-    role: main
-    launch: true
-    platforms: [macos]
-  - lxapp: home
-    role: main
-    launch: true
-    platforms: [android]
-"#;
-
-        let config = load_config_yaml(yaml).unwrap();
-        let macos = config.resolved_ui_for_platform("macos").unwrap().unwrap();
-        let android = config.resolved_ui_for_platform("android").unwrap().unwrap();
-
-        assert_eq!(macos["launch"]["initialSurface"], "browser");
-        assert_eq!(android["launch"]["initialSurface"], "home");
-        assert_eq!(android["surfaces"][0]["content"]["appId"], "home");
-    }
-
-    #[test]
-    fn surfaces_allow_same_home_lxapp_for_disjoint_platform_roots() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos, windows, ios, android, harmony]
-  homeAppId: home
-surfaces:
-  - lxapp: home
-    role: float
-    platforms: [macos, windows]
-    page: tray
-    query:
-      source: tray
-      compact: true
-    tray:
-      action: toggle
-  - lxapp: home
-    role: main
-    launch: true
-    platforms: [ios, android, harmony]
-"#;
-
-        let config = load_config_yaml(yaml).unwrap();
-        for platform in ["macos", "windows"] {
-            let ui = config.resolved_ui_for_platform(platform).unwrap().unwrap();
-            assert_eq!(ui["surfaces"][0]["role"], "float");
-            assert_eq!(ui["surfaces"][0]["content"]["page"], "tray");
-            assert_eq!(ui["surfaces"][0]["content"]["query"]["source"], "tray");
-            assert_eq!(ui["surfaces"][0]["content"]["query"]["compact"], true);
-            assert_eq!(ui["launch"]["openOnLaunch"], false);
-        }
-        for platform in ["ios", "android", "harmony"] {
-            let ui = config.resolved_ui_for_platform(platform).unwrap().unwrap();
-            assert_eq!(ui["surfaces"][0]["role"], "main");
-            assert_eq!(ui["launch"]["openOnLaunch"], true);
-        }
-    }
-
-    #[test]
-    fn surfaces_reject_nested_lxapp_query_values() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos]
-  homeAppId: home
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-    page: home
-    query:
-      nested: { value: unsupported }
-"#;
-
-        let error = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(
-            error.contains("query value for 'nested' must be a string, number, boolean, or null"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn surfaces_still_reject_duplicate_ids_on_one_platform() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos]
-  homeAppId: home
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-  - lxapp: home
-    role: main
-"#;
-
-        let error = load_config_yaml(yaml).unwrap_err().to_string();
-        assert!(
-            error.contains("duplicate declaration for 'home' on macos"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn surfaces_allow_platform_specific_trays() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos, windows]
-  homeAppId: home
-surfaces:
-  - lxapp: home
-    role: float
-    platforms: [macos]
-    tray: { action: toggle }
-  - lxapp: home
-    role: float
-    platforms: [windows]
-    tray: { action: toggle }
-"#;
-
-        let config = load_config_yaml(yaml).unwrap();
-        for platform in ["macos", "windows"] {
-            let ui = config.resolved_ui_for_platform(platform).unwrap().unwrap();
-            assert_eq!(ui["surfaces"].as_array().unwrap().len(), 1);
-        }
-    }
-
-    #[test]
-    fn surfaces_rejects_size_on_main() {
-        let surfaces = vec![SurfaceDecl {
-            launch: true,
-            size: Some(SurfaceSize {
-                width: Some(320),
-                height: None,
-            }),
-            ..lxapp_decl("home", SurfaceRole::Main)
-        }];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("size is only valid on an aside"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_float_without_tray() {
-        let surfaces = vec![lxapp_decl("panel", SurfaceRole::Float)];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("tray-anchored popover"), "got: {err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_unsupported_tray_action() {
-        let yaml = r#"
-surfaces:
-  - lxapp: home
-    role: main
-    tray:
-      action: open
-"#;
-
-        let err = yaml::from_str::<LingXiaConfig>(yaml)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("unknown variant"), "{err}");
-        assert!(err.contains("toggle") && err.contains("activate"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_multiple_tray_entries() {
-        let empty_tray = SurfaceTray {
-            icon: None,
-            label: None,
-            action: None,
-            exclusive: false,
-            size: None,
-        };
-        let surfaces = vec![
-            SurfaceDecl {
-                tray: Some(empty_tray.clone()),
-                ..lxapp_decl("home", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                edge: Some("right".into()),
-                tray: Some(empty_tray),
-                ..lxapp_decl("chat", SurfaceRole::Aside)
-            },
-        ];
-
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("at most one surface may declare tray"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn surfaces_rejects_native_terminal_without_capability() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("home", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                native: Some("terminal".into()),
-                edge: Some("bottom".into()),
-                ..surface_decl(SurfaceRole::Aside)
-            },
-        ];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("capabilities.terminal"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_two_launch_mains() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("a", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("b", SurfaceRole::Main)
-            },
-        ];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("at most one"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_two_declared_mains_even_with_one_launch() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("a", SurfaceRole::Main)
-            },
-            lxapp_decl("b", SurfaceRole::Main),
-        ];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("exactly one declared main"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_duplicate_content_key() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("dup", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                edge: Some("right".into()),
-                ..lxapp_decl("dup", SurfaceRole::Aside)
-            },
-        ];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("duplicate declaration for 'dup'"), "{err}");
-    }
-
-    #[test]
-    fn surfaces_rejects_same_name_across_content_kinds() {
-        // Surface ids share one namespace: an lxapp and a native capability
-        // with the same name would emit two surfaces with identical ids.
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("terminal", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                native: Some("terminal".into()),
-                ..surface_decl(SurfaceRole::Aside)
-            },
-        ];
-        let err = surfaces_to_ui(&surfaces, true, false)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("duplicate declaration for 'terminal'"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn surfaces_terminal_partial_size_keeps_default_height() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("home", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                native: Some("terminal".into()),
-                size: Some(SurfaceSize {
-                    width: Some(400),
-                    height: None,
-                }),
-                ..surface_decl(SurfaceRole::Aside)
-            },
-        ];
-        let ui = surfaces_to_ui(&surfaces, true, false).unwrap();
-        assert_eq!(ui["surfaces"][1]["size"]["width"], 400);
-        assert_eq!(ui["surfaces"][1]["size"]["height"], 320);
-    }
-
-    #[test]
-    fn surfaces_rejects_launch_on_aside() {
-        let surfaces = vec![
-            SurfaceDecl {
-                launch: true,
-                ..lxapp_decl("a", SurfaceRole::Main)
-            },
-            SurfaceDecl {
-                launch: true,
-                edge: Some("right".into()),
-                ..lxapp_decl("b", SurfaceRole::Aside)
-            },
-        ];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("launch: true is only valid on a main"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn surfaces_rejects_edge_on_main() {
-        let surfaces = vec![SurfaceDecl {
-            launch: true,
-            edge: Some("right".into()),
-            ..lxapp_decl("a", SurfaceRole::Main)
-        }];
-        let err = surfaces_to_ui(&surfaces, false, false)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("edge is only valid on an aside"), "{err}");
-    }
-
-    #[test]
-    fn macos_ui_rejects_unsupported_panel_edge() {
-        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-        let app = config.app.as_mut().unwrap();
-        app.platforms = vec!["macos".to_string()];
-        config.generated_ui = Some(serde_json::json!({
-            "launch": {
-                "initialSurface": "main"
-            },
-            "surfaces": [{
-                "id": "main",
-                "role": "main",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "main"
-                }
-            }, {
-                "id": "panel",
-                "role": "aside",
-                "attachTo": "main",
-                "edge": "diagonal",
-                "content": {
-                    "kind": "lxapp",
-                    "appId": "panel"
-                }
-            }],
-            "activators": []
-        }));
-
-        let err = config.validate().unwrap_err().to_string();
-        assert!(err.contains("unknown edge 'diagonal'"));
-    }
-}
+mod tests;

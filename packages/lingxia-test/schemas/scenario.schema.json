@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lingxia.app/schemas/scenario.schema.json",
   "title": "LingXia scenario",
-  "description": "A product state for `lxdev mock use` and `t.scenario.use()`: rules that answer the lxapp's HTTP requests (`http`) and Worker Function calls (`function`), tried in file order, and named variants whose rules go before the shared ones.",
+  "description": "A product state for `lxdev mock use` and `t.scenario.use()`: rules that answer the lxapp's HTTP requests (`http`), native route calls (`native`) and Worker Function calls (`function`), tried in file order, and named variants whose rules go before the shared ones.",
   "type": "object",
   "properties": {
     "$schema": { "type": "string" },
     "name": { "type": "string", "description": "Shown by `lxdev mock list` and `lxdev mock`, in the session log and in failure reports." },
     "description": { "type": "string", "description": "Shown by `lxdev mock list`." },
-    "rules": { "$ref": "#/$defs/rules", "description": "Shared by every variant. The first rule that matches a call answers it; nothing matched goes to the real backend." },
+    "rules": { "$ref": "#/$defs/rules", "description": "Shared by every variant. The first rule that matches a call answers it; nothing matched goes to the mock selection." },
     "variants": {
       "type": "object",
       "description": "States of this scenario: `lxdev mock use <name>:<variant>`, `t.scenario.use(file, { variant: '<variant>' })`.",
@@ -38,7 +38,7 @@
       "items": { "$ref": "#/$defs/rule" }
     },
     "rule": {
-      "oneOf": [{ "$ref": "#/$defs/httpRule" }, { "$ref": "#/$defs/functionRule" }]
+      "oneOf": [{ "$ref": "#/$defs/httpRule" }, { "$ref": "#/$defs/nativeRule" }, { "$ref": "#/$defs/functionRule" }]
     },
     "httpRule": {
       "type": "object",
@@ -65,7 +65,7 @@
           "items": { "$ref": "#/$defs/httpAnswer" }
         },
         "status": true, "statusText": true, "headers": true, "body": true, "json": true,
-        "bodyBase64": true, "contentType": true, "delay": true,
+        "bodyBase64": true, "contentType": true, "delayMs": true,
         "abort": true, "continue": true, "hang": true, "patchJson": true, "sse": true
       },
       "additionalProperties": false,
@@ -75,7 +75,7 @@
       "type": "object",
       "properties": {
         "status": true, "statusText": true, "headers": true, "body": true, "json": true,
-        "bodyBase64": true, "contentType": true, "delay": true,
+        "bodyBase64": true, "contentType": true, "delayMs": true,
         "abort": true, "continue": true, "hang": true, "patchJson": true, "sse": true
       },
       "additionalProperties": false,
@@ -90,7 +90,7 @@
         "json": { "description": "Serialized as the JSON body." },
         "bodyBase64": { "type": "string", "description": "A binary body." },
         "contentType": { "type": "string" },
-        "delay": { "$ref": "#/$defs/delay" },
+        "delayMs": { "$ref": "#/$defs/delay" },
         "abort": { "const": "failed" },
         "continue": { "const": true },
         "hang": { "const": true },
@@ -101,6 +101,62 @@
           "items": { "$ref": "#/$defs/sseStep" }
         }
       }
+    },
+    "nativeRule": {
+      "type": "object",
+      "required": ["native"],
+      "properties": {
+        "native": {
+          "type": "string",
+          "pattern": "^(\\*\\*|[A-Za-z0-9_*]+)(\\.(\\*\\*|[A-Za-z0-9_*]+))*$",
+          "description": "The native route glob this rule answers: `notes.list`, `notes.*` (`*` within a segment, `**` across them)."
+        },
+        "match": {
+          "type": "object",
+          "properties": { "input": { "description": "Deep subset of the route's input." } },
+          "required": ["input"],
+          "additionalProperties": false
+        },
+        "times": { "$ref": "#/$defs/times" },
+        "note": { "type": "string" },
+        "sequence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "description": "Answers served in call order; the last one repeats.",
+          "items": { "$ref": "#/$defs/nativeAnswer" }
+        },
+        "result": { "description": "The route's result." },
+        "error": { "$ref": "#/$defs/nativeError" },
+        "events": { "$ref": "#/$defs/nativeEvents" },
+        "delayMs": { "$ref": "#/$defs/delay" }
+      },
+      "additionalProperties": false,
+      "oneOf": [{ "required": ["sequence"] }, { "required": ["result"] }, { "required": ["error"] }],
+      "not": { "anyOf": [{ "required": ["sequence", "delayMs"] }, { "required": ["sequence", "events"] }, { "required": ["error", "events"] }] }
+    },
+    "nativeAnswer": {
+      "type": "object",
+      "properties": {
+        "result": {},
+        "error": { "$ref": "#/$defs/nativeError" },
+        "events": { "$ref": "#/$defs/nativeEvents" },
+        "delayMs": { "$ref": "#/$defs/delay" }
+      },
+      "additionalProperties": false,
+      "oneOf": [{ "required": ["result"] }, { "required": ["error"] }],
+      "not": { "required": ["error", "events"] }
+    },
+    "nativeError": {
+      "type": "object",
+      "description": "The route's error: its `code`, and the variant's fields as `data`.",
+      "properties": { "code": { "type": "string", "minLength": 1 }, "message": { "type": "string" }, "data": {} },
+      "required": ["code"],
+      "additionalProperties": false
+    },
+    "nativeEvents": {
+      "type": "array",
+      "description": "A stream route's events, sent before the result."
     },
     "functionRule": {
       "type": "object",
@@ -129,7 +185,7 @@
         "result": { "description": "The Function's result." },
         "error": { "$ref": "#/$defs/functionError" },
         "fault": { "$ref": "#/$defs/fault" },
-        "delay": { "$ref": "#/$defs/delay" }
+        "delayMs": { "$ref": "#/$defs/delay" }
       },
       "additionalProperties": false,
       "oneOf": [
@@ -138,7 +194,7 @@
         { "required": ["error"] },
         { "required": ["fault"] }
       ],
-      "not": { "required": ["sequence", "delay"] }
+      "not": { "required": ["sequence", "delayMs"] }
     },
     "functionAnswer": {
       "type": "object",
@@ -146,7 +202,7 @@
         "result": {},
         "error": { "$ref": "#/$defs/functionError" },
         "fault": { "$ref": "#/$defs/fault" },
-        "delay": { "$ref": "#/$defs/delay" }
+        "delayMs": { "$ref": "#/$defs/delay" }
       },
       "additionalProperties": false,
       "oneOf": [{ "required": ["result"] }, { "required": ["error"] }, { "required": ["fault"] }]

@@ -29,10 +29,10 @@ fn install_global_executor() {
     }
 }
 
-fn load_bundled_app_config(
+pub(crate) fn load_bundled_app_config(
     runtime: &std::sync::Arc<lingxia_platform::Platform>,
-) -> Option<lingxia_app_context::AppConfig> {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+) -> Option<lingxia_host_config::AppConfig> {
+    use lingxia_platform::traits::prelude::*;
     use std::io::Read;
 
     let mut reader = match runtime.read_asset("app.json") {
@@ -47,9 +47,13 @@ fn load_bundled_app_config(
         log::error!("Failed to read app.json: {}", e);
         return None;
     }
-    match lingxia_app_context::AppConfig::parse_and_validate(&content) {
+    match lingxia_host_config::AppConfig::parse_and_validate(&content) {
         Ok(mut config) => {
-            if let Some(mut generated) = load_panels_from_ui_config(runtime) {
+            let ui = load_ui_config(runtime);
+            if let Some(ui) = ui.as_ref() {
+                config.guest_surfaces = guest_surfaces_from_ui_config(ui);
+            }
+            if let Some(mut generated) = ui.as_ref().and_then(panels_from_ui_config) {
                 if let Some(existing) = config.panels.as_mut() {
                     let mut ids = existing
                         .items
@@ -75,21 +79,34 @@ fn load_bundled_app_config(
     }
 }
 
-fn load_panels_from_ui_config(
+fn load_ui_config(
     runtime: &std::sync::Arc<lingxia_platform::Platform>,
-) -> Option<lingxia_app_context::PanelsConfig> {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+) -> Option<serde_json::Value> {
+    use lingxia_platform::traits::prelude::*;
     use std::io::Read;
 
     let mut reader = runtime.read_asset("ui.json").ok()?;
     let mut content = String::new();
     reader.read_to_string(&mut content).ok()?;
-    let ui = serde_json::from_str::<serde_json::Value>(&content).ok()?;
-    panels_from_ui_config(&ui)
+    serde_json::from_str::<serde_json::Value>(&content).ok()
 }
 
-fn panels_from_ui_config(ui: &serde_json::Value) -> Option<lingxia_app_context::PanelsConfig> {
-    use lingxia_app_context::PanelsConfig;
+/// The ids of the declared surfaces marked `guests: true`.
+fn guest_surfaces_from_ui_config(ui: &serde_json::Value) -> Vec<String> {
+    ui.get("surfaces")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|surface| surface.get("guests").and_then(serde_json::Value::as_bool) == Some(true))
+        .filter_map(|surface| surface.get("id")?.as_str())
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn panels_from_ui_config(ui: &serde_json::Value) -> Option<lingxia_host_config::PanelsConfig> {
+    use lingxia_host_config::PanelsConfig;
 
     let surfaces = ui.get("surfaces")?.as_array()?;
     let activators_by_surface = ui
@@ -118,8 +135,8 @@ fn panel_item_from_surface(
     surface_id: &str,
     surface: &serde_json::Value,
     activator: Option<&serde_json::Value>,
-) -> Option<lingxia_app_context::PanelItem> {
-    use lingxia_app_context::{PanelContent, PanelContentKind, PanelItem};
+) -> Option<lingxia_host_config::PanelItem> {
+    use lingxia_host_config::{PanelContent, PanelContentKind, PanelEdge, PanelItem};
 
     if surface_id.is_empty()
         || surface.get("role").and_then(serde_json::Value::as_str) != Some("aside")
@@ -161,10 +178,13 @@ fn panel_item_from_surface(
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let position = surface
-        .get("edge")
-        .and_then(serde_json::Value::as_str)
-        .and_then(panel_position_from_edge)?;
+    let edge = match surface.get("edge").and_then(serde_json::Value::as_str)? {
+        "start" => PanelEdge::Start,
+        "end" => PanelEdge::End,
+        "top" => PanelEdge::Top,
+        "bottom" => PanelEdge::Bottom,
+        _ => return None,
+    };
     let path = content
         .get("path")
         .and_then(serde_json::Value::as_str)
@@ -183,7 +203,7 @@ fn panel_item_from_surface(
         id: surface_id.to_string(),
         label,
         icon,
-        position,
+        edge,
         content: PanelContent {
             kind: content_kind,
             app_id: app_id.unwrap_or_default().to_string(),
@@ -194,21 +214,11 @@ fn panel_item_from_surface(
     })
 }
 
-fn panel_position_from_edge(edge: &str) -> Option<lingxia_app_context::PanelPosition> {
-    match edge.trim() {
-        "left" => Some(lingxia_app_context::PanelPosition::Left),
-        "top" => Some(lingxia_app_context::PanelPosition::Top),
-        "bottom" => Some(lingxia_app_context::PanelPosition::Bottom),
-        "right" => Some(lingxia_app_context::PanelPosition::Right),
-        _ => None,
-    }
-}
-
 pub(crate) fn teardown_runner_display_language_session() {
     lxapp::clear_active_display_language_session_override();
 }
 
-fn seed_display_language(app_data_dir: &std::path::Path, system: &str) {
+fn seed_display_language(app_data_dir: &std::path::Path, system: &[String], languages: &[String]) {
     let saved = match lingxia_service::settings::display_language(app_data_dir) {
         Ok(saved) => saved,
         Err(error) => {
@@ -216,11 +226,13 @@ fn seed_display_language(app_data_dir: &std::path::Path, system: &str) {
             None
         }
     };
-    match lxapp::initialize_display_language(saved, system, None) {
+    match lxapp::initialize_display_language(saved, system, languages, None) {
         Ok(_) => {}
         Err(error) => {
             log::warn!("Failed to initialize display language: {error}; following system language");
-            if let Err(fallback_error) = lxapp::initialize_display_language(None, system, None) {
+            if let Err(fallback_error) =
+                lxapp::initialize_display_language(None, system, languages, None)
+            {
                 log::warn!("Failed to initialize system display language: {fallback_error}");
             }
         }
@@ -240,7 +252,7 @@ type NativeAuthorityInstaller = dyn FnOnce(
         lxapp::NativeControlPlaneAuthority,
         lxapp::NativeControlPlaneAuthority,
         lxapp::terminal_automation::TerminalAutomationAuthority,
-    ) -> Result<(), lxapp::LxAppError>
+    ) -> Result<(), lingxia_error::Error>
     + 'static;
 
 unsafe extern "Rust" {
@@ -256,23 +268,78 @@ unsafe extern "Rust" {
             lxapp::terminal_automation::TerminalAutomationAuthority,
             lxapp::NativeControlPlaneAuthority,
         ),
-        lxapp::LxAppError,
+        lingxia_error::Error,
     >;
+}
+
+/// Starts the audio coordinator with the host, not with the first Logic context: a `<video>`
+/// needs focus and the session in apps without Logic, and Logic reuses the same runtime.
+fn start_host_audio(runtime: &std::sync::Arc<lingxia_platform::Platform>) -> bool {
+    if !lingxia_media::audio::available() {
+        return false;
+    }
+    let backend: std::sync::Arc<dyn lingxia_platform::traits::audio::AudioBackend> =
+        runtime.clone();
+    lingxia_media::audio::start(backend)
+        .inspect_err(|error| log::warn!("host audio unavailable: {error}"))
+        .is_ok()
 }
 
 /// Common initialization after Platform is created.
 /// Registers built-in runtime and initializes the lxapp system.
 pub(crate) fn init_with_platform(
-    platform: lingxia_platform::Platform,
+    platform: impl Into<lingxia_platform::Platform>,
 ) -> crate::Result<crate::RuntimeInfo> {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+    let platform: lingxia_platform::Platform = platform.into();
+    use lingxia_platform::traits::prelude::*;
 
     // Origin for cold-start timing (the splash minimum hold measures from here).
-    lingxia_app_context::mark_startup();
+    lingxia_host_config::mark_startup();
 
     crate::host_addon::run_before_init();
 
     let runtime = std::sync::Arc::new(platform.clone());
+    // Read only where GPU pages build; host audio starts on every platform.
+    #[allow(unused_variables)]
+    let audio_started = start_host_audio(&runtime);
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows"
+    ))]
+    crate::gpu_page::install_stream_video();
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows",
+        test
+    ))]
+    if audio_started {
+        crate::gpu_page::wire_video_audio_focus();
+    }
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos"
+    ))]
+    crate::gpu_page::set_bytecode_dir(
+        runtime
+            .app_cache_dir()
+            .join("lingxia")
+            .join("view-bytecode"),
+    );
+    #[cfg(any(target_os = "android", target_env = "ohos"))]
+    crate::gpu_page::set_pipeline_cache_dir(
+        runtime
+            .app_cache_dir()
+            .join("lingxia")
+            .join(lxapp::VIEW_PIPELINES_DIR),
+    );
     #[cfg(feature = "devtool")]
     let app_config = crate::devtool::prepare_host_app_config(&runtime, load_bundled_app_config)
         .ok_or_else(|| crate::Error::internal("failed to load host app configuration"))?;
@@ -290,8 +357,7 @@ pub(crate) fn init_with_platform(
     // is created and no handler is invoked. Conflicting policies remain visible
     // through the read-only lookup used by validation.
     crate::host_addon::run_install_host_apis();
-    crate::appearance_host::register();
-    crate::display_language_host::register();
+    crate::__lingxia_install_routes();
     crate::browser::register_builtin_route_inventory();
     lxapp::host::register_builtin_routes();
     let validated_settings = crate::settings_target::validate_for_startup(
@@ -319,11 +385,15 @@ pub(crate) fn init_with_platform(
     crate::runtime::set_platform(runtime.clone());
     crate::app::set_data_dir(runtime.app_data_dir());
     if let Err(err) =
-        lingxia_app_context::service_env::install(&runtime.app_data_dir(), &app_config)
+        lingxia_host_config::service_env::install(&runtime.app_data_dir(), &app_config)
     {
         log::warn!("service env resolution failed ({err}); using build env");
     }
-    seed_display_language(&runtime.app_data_dir(), runtime.get_system_locale());
+    seed_display_language(
+        &runtime.app_data_dir(),
+        &runtime.preferred_languages(),
+        &app_config.product_languages(),
+    );
     // Before any lxapp exists: the home app resolves `auto` once while loading
     // its config and bakes the answer into its document-start script, so a
     // pinned preference read afterwards would miss the product's first paint.
@@ -337,10 +407,11 @@ pub(crate) fn init_with_platform(
             .and_then(|theme| theme.default_appearance)
             .unwrap_or_default(),
     );
+    lxapp::initialize_host_contrast(runtime.as_ref());
     install_global_executor();
-    lingxia_app_context::set_host_build(crate::capabilities::host_build());
-    lingxia_app_context::set_product_name_locale(lxapp::display_language);
-    if let Err(err) = lingxia_app_context::set_app_config(app_config.clone()) {
+    lingxia_host_config::set_host_build(crate::capabilities::host_build());
+    lingxia_host_config::set_product_name_locale(lxapp::display_language);
+    if let Err(err) = lingxia_host_config::set_app_config(app_config.clone()) {
         return Err(crate::Error::internal(format!(
             "failed to initialize app configuration: {err}"
         )));
@@ -363,6 +434,8 @@ pub(crate) fn init_with_platform(
     #[cfg(feature = "devtool")]
     crate::devtool::prepare_bundle_sources(&runtime);
     crate::host_addon::run_install_logic_extensions();
+    #[cfg(feature = "standard")]
+    crate::host_addon::run_install_logic_launchers();
     crate::browser::register_bundled_app();
     crate::browser::register_builtin_runtime();
     crate::applink::install_handler();
@@ -370,9 +443,9 @@ pub(crate) fn init_with_platform(
     // Routes and the intent store first: COM starts the exe for a cold toast
     // tap and then waits for the class object, so a register-then-install
     // order loses the token against an empty store.
-    crate::navigation::install(lingxia_app_context::app_state_dir(&runtime.app_data_dir()))?;
+    crate::navigation::install(lingxia_host_config::app_state_dir(&runtime.app_data_dir()))?;
     #[cfg(target_os = "windows")]
-    if lingxia_app_context::capability::notifications()
+    if lingxia_host_config::capability::notifications()
         && let Err(error) = lingxia_platform::ensure_toast_activator(runtime.as_ref())
     {
         log::warn!("notification taps will not reach this build: {error}");
@@ -399,10 +472,10 @@ pub(crate) fn init_with_platform(
             Box::new(
                 |settings_authority, logic_authority, browser_authority, terminal_authority| {
                     crate::settings_destination::install_control_authority(settings_authority)
-                        .map_err(lxapp::LxAppError::Runtime)?;
+                        .map_err(lingxia_error::Error::internal)?;
                     #[cfg(feature = "standard")]
                     if !lingxia_logic::__install_native_control_authority(logic_authority) {
-                        return Err(lxapp::LxAppError::Runtime(
+                        return Err(lingxia_error::Error::internal(
                             "Logic native control authority was already installed".to_string(),
                         ));
                     }
@@ -410,21 +483,21 @@ pub(crate) fn init_with_platform(
                     drop(logic_authority);
                     #[cfg(feature = "browser-runtime")]
                     if !lingxia_browser::__install_native_control_authority(browser_authority) {
-                        return Err(lxapp::LxAppError::Runtime(
+                        return Err(lingxia_error::Error::internal(
                             "browser native control authority was already installed".to_string(),
                         ));
                     }
                     #[cfg(not(feature = "browser-runtime"))]
                     drop(browser_authority);
                     if !crate::terminal_automation::install(terminal_authority.clone()) {
-                        return Err(lxapp::LxAppError::Runtime(
+                        return Err(lingxia_error::Error::internal(
                             "native terminal authority was already installed".to_string(),
                         ));
                     }
                     #[cfg(feature = "automation")]
                     if !lingxia_automation::__install_native_terminal_authority(terminal_authority)
                     {
-                        return Err(lxapp::LxAppError::Runtime(
+                        return Err(lingxia_error::Error::internal(
                             "automation terminal authority was already installed".to_string(),
                         ));
                     }
@@ -437,7 +510,7 @@ pub(crate) fn init_with_platform(
         log::error!("Failed to initialize host shell state: {error}");
     }
     crate::update::install_auto_trigger(runtime.clone());
-    crate::browser::register_builtin_assets(&browser_registration_authority);
+    crate::browser::register_builtin_assets();
     crate::browser::install_native_control_authority(browser_registration_authority)
         .map_err(crate::Error::internal)?;
     crate::host_addon::run_after_init();
@@ -446,6 +519,21 @@ pub(crate) fn init_with_platform(
     crate::splash::resolve_campaign();
     crate::task::release_deferred();
     crate::browser::warmup();
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows",
+        test
+    ))]
+    if home_app_id
+        .as_deref()
+        .and_then(lxapp::try_get)
+        .is_some_and(|app| app.renderer() == lxapp::PageRenderer::Gpu)
+    {
+        crate::gpu_page::warm();
+    }
     crate::host_addon::run_start_services();
     // Last: a tap that arrived during startup is queued until here.
     crate::navigation::mark_ready();
@@ -454,8 +542,8 @@ pub(crate) fn init_with_platform(
 
 #[cfg(test)]
 mod tests {
-    use super::{panels_from_ui_config, seed_display_language};
-    use lingxia_app_context::PanelPosition;
+    use super::{guest_surfaces_from_ui_config, panels_from_ui_config, seed_display_language};
+    use lingxia_host_config::PanelEdge;
 
     #[test]
     fn seeds_saved_display_language_before_runtime_init() {
@@ -463,7 +551,7 @@ mod tests {
         lingxia_service::settings::set_display_language(dir.path(), Some("zh-CN"))
             .expect("save display language");
 
-        seed_display_language(dir.path(), "en-US");
+        seed_display_language(dir.path(), &["en-US".to_string()], &[]);
 
         assert_eq!(crate::app::display_language().as_str(), "zh-CN");
         assert_eq!(
@@ -476,7 +564,8 @@ mod tests {
     fn runner_display_language_override_is_session_scoped() {
         let owner = lxapp::initialize_display_language(
             Some("zh-CN".to_string()),
-            "en-US",
+            &["en-US"],
+            &[],
             Some("ja-jp".parse().unwrap()),
         )
         .unwrap()
@@ -492,6 +581,24 @@ mod tests {
     }
 
     #[test]
+    fn guest_surfaces_are_the_ones_marked_guests() {
+        let ui = serde_json::json!({
+            "surfaces": [
+                { "id": "main", "role": "main", "content": { "kind": "lxapp", "appId": "home" } },
+                { "id": "terminal", "role": "aside", "guests": true,
+                  "content": { "kind": "native", "name": "terminal" } },
+                { "id": "chat", "role": "aside", "guests": false,
+                  "content": { "kind": "lxapp", "appId": "chat" } }
+            ]
+        });
+        assert_eq!(
+            guest_surfaces_from_ui_config(&ui),
+            vec!["terminal".to_string()]
+        );
+        assert!(guest_surfaces_from_ui_config(&serde_json::json!({})).is_empty());
+    }
+
+    #[test]
     fn derives_lxapp_aside_panels_from_ui_config() {
         let ui = serde_json::json!({
             "launch": { "initialSurface": "main" },
@@ -503,7 +610,7 @@ mod tests {
                 "id": "assistant",
                 "role": "aside",
                 "attachTo": "main",
-                "edge": "right",
+                "edge": "end",
                 "content": {
                     "kind": "lxapp",
                     "appId": "lingxia-chat",
@@ -526,7 +633,7 @@ mod tests {
         assert_eq!(panels.items[0].id, "assistant");
         assert_eq!(panels.items[0].label, "AI Chat");
         assert_eq!(panels.items[0].icon, "icons/chat.pdf");
-        assert_eq!(panels.items[0].position, PanelPosition::Right);
+        assert_eq!(panels.items[0].edge, PanelEdge::End);
         assert_eq!(panels.items[0].content.app_id, "lingxia-chat");
         assert_eq!(panels.items[0].content.page.as_deref(), Some("chat"));
         assert_eq!(
@@ -541,7 +648,7 @@ mod tests {
             "surfaces": [{
                 "id": "assistant",
                 "role": "aside",
-                "edge": "right",
+                "edge": "end",
                 "content": { "kind": "lxapp", "appId": "lingxia-chat" }
             }, {
                 "id": "terminal",
@@ -581,10 +688,10 @@ mod tests {
         assert_eq!(panels.items.len(), 1);
         assert_eq!(panels.items[0].id, "terminal");
         assert_eq!(panels.items[0].label, "Terminal");
-        assert_eq!(panels.items[0].position, PanelPosition::Bottom);
+        assert_eq!(panels.items[0].edge, PanelEdge::Bottom);
         assert_eq!(
             panels.items[0].content.kind,
-            lingxia_app_context::PanelContentKind::Terminal
+            lingxia_host_config::PanelContentKind::Terminal
         );
         assert!(panels.items[0].content.app_id.is_empty());
     }
@@ -595,7 +702,7 @@ mod tests {
             "surfaces": [{
                 "id": "lingxia-chat",
                 "role": "aside",
-                "edge": "right",
+                "edge": "end",
                 "content": { "kind": "lxapp", "appId": "lingxia-chat" }
             }, {
                 "id": "terminal",
@@ -622,14 +729,14 @@ mod tests {
         assert_eq!(panels.items.len(), 2);
         assert_eq!(panels.items[0].id, "lingxia-chat");
         assert_eq!(panels.items[0].icon, "icons/chat-8f2cc4f0240a.png");
-        assert_eq!(panels.items[0].position, PanelPosition::Right);
+        assert_eq!(panels.items[0].edge, PanelEdge::End);
         assert_eq!(panels.items[0].content.app_id, "lingxia-chat");
         assert_eq!(panels.items[1].id, "terminal");
         assert_eq!(panels.items[1].icon, "icons/terminal-00c8810c398d.png");
-        assert_eq!(panels.items[1].position, PanelPosition::Bottom);
+        assert_eq!(panels.items[1].edge, PanelEdge::Bottom);
         assert_eq!(
             panels.items[1].content.kind,
-            lingxia_app_context::PanelContentKind::Terminal
+            lingxia_host_config::PanelContentKind::Terminal
         );
     }
 
@@ -653,6 +760,6 @@ mod tests {
         let panels = panels_from_ui_config(&ui).expect("panel config");
         assert_eq!(panels.items.len(), 1);
         assert_eq!(panels.items[0].id, "logs");
-        assert_eq!(panels.items[0].position, PanelPosition::Top);
+        assert_eq!(panels.items[0].edge, PanelEdge::Top);
     }
 }

@@ -31,7 +31,7 @@ use std::process::Command;
 
 use lingxia_control_protocol::dev_session::compat::{
     SDK_CRATES, cargo_dependency_req, cargo_table_name, gradle_sdk_fallback, is_cargo_crate_table,
-    is_cargo_dependency_table, walk_named, windows_sdk_tag,
+    is_cargo_dependency_table, walk_named,
 };
 
 /// Exit code for `--check` when the project is behind (mirrors the CLI
@@ -158,9 +158,31 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
     }
     let prepared = build_plan(root)?;
     report_plan(root, &prepared);
+    let pin = pin_edit(root, prepared.cli_line);
+    if let Some((from, to)) = &pin {
+        println!(
+            "  {}  {} -> {to}",
+            crate::toolchain::PIN_FILE,
+            from.as_deref().unwrap_or("none")
+        );
+    }
 
     if !prepared.line_behind() {
-        if !prepared.sdk_pending() && prepared.min_runtime_edits.is_empty() {
+        // The pins already follow this CLI: the pin file follows them, as minRuntime does.
+        if let Some((_, to)) = &pin
+            && !check
+        {
+            crate::toolchain::write_pin(root, to)?;
+            println!(
+                "{} {} set to {to}.",
+                "✓".green(),
+                crate::toolchain::PIN_FILE
+            );
+        }
+        if !prepared.sdk_pending()
+            && prepared.min_runtime_edits.is_empty()
+            && (pin.is_none() || !check)
+        {
             println!("  {}", "up to date".green());
             return Ok(0);
         }
@@ -209,7 +231,40 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
     }
 
     apply_plan(root, &prepared)?;
+    if let Some((_, to)) = &pin {
+        crate::toolchain::write_pin(root, to)?;
+        println!(
+            "{} {} set to {to}.",
+            "✓".green(),
+            crate::toolchain::PIN_FILE
+        );
+    }
     Ok(0)
+}
+
+/// The project's `.lingxia-version` moved to `cli_line`: (what it says, the line pin), when it
+/// names another line or is missing. An exact release on the same line is the user's and stays.
+fn pin_edit(
+    root: &Path,
+    cli_line: Option<(u64, u64)>,
+) -> Option<(Option<String>, crate::toolchain::Pin)> {
+    let (major, minor) = cli_line?;
+    let file = root.join(crate::toolchain::PIN_FILE);
+    let current = file
+        .is_file()
+        .then(|| crate::toolchain::read_pin(&file).ok())
+        .flatten();
+    let same_line = match &current {
+        Some(crate::toolchain::Pin::Line(a, b)) => (*a, *b) == (major, minor),
+        Some(crate::toolchain::Pin::Exact(v)) => (v.major, v.minor) == (major, minor),
+        None => false,
+    };
+    (!same_line).then(|| {
+        (
+            current.map(|pin| pin.to_string()),
+            crate::toolchain::Pin::Line(major, minor),
+        )
+    })
 }
 
 fn build_plan(root: &Path) -> Result<UpgradePlan> {
@@ -477,20 +532,11 @@ fn plan(root: &Path) -> Result<Vec<Edit>> {
 /// `sdk_version` (`lingxia pin` passes the pinned commit's line).
 fn plan_native_pins(root: &Path, req: &str, sdk_version: &str) -> Result<Vec<Edit>> {
     let mut edits = Vec::new();
-    let windows_cargo = root.join("windows").join("Cargo.toml");
     for manifest in find_cargo_manifests(root) {
         let mut new_content = fs::read_to_string(&manifest)
             .with_context(|| format!("read {}", manifest.display()))?;
         let mut changes = Vec::new();
         let mut cargo_update = Vec::new();
-        if manifest == windows_cargo {
-            let (rewritten, sdk_changes) = rewrite_windows_sdk_dep(&new_content, req);
-            if !sdk_changes.is_empty() {
-                cargo_update.push("lingxia-windows-sdk".to_string());
-                changes.extend(sdk_changes);
-            }
-            new_content = rewritten;
-        }
         for crate_name in project_lingxia_crates() {
             let (rewritten, crate_changes) = rewrite_cargo_dep_req(&new_content, crate_name, req);
             if !crate_changes.is_empty() {
@@ -963,60 +1009,6 @@ fn rewrite_cargo_dep_req(content: &str, crate_name: &str, req: &str) -> (String,
     (out, changes)
 }
 
-/// Rewrite `lingxia-windows-sdk` to the crates.io requirement. Git tables
-/// (the old unpublished-SDK pin) become `{ version = "req", … }`; version
-/// tables get the quoted req updated in place.
-fn rewrite_windows_sdk_dep(content: &str, req: &str) -> (String, Vec<String>) {
-    let mut changes = Vec::new();
-    let mut out = String::with_capacity(content.len());
-    let mut in_dependencies = false;
-    for line in content.split_inclusive('\n') {
-        if let Some(table) = cargo_table_name(line) {
-            in_dependencies = is_cargo_dependency_table(table);
-            out.push_str(line);
-            continue;
-        }
-        let trimmed = line.trim_start();
-        if !in_dependencies || !trimmed.starts_with("lingxia-windows-sdk") {
-            out.push_str(line);
-            continue;
-        }
-        let is_git = trimmed.contains("git =") || trimmed.contains("git=");
-        if is_git {
-            let indent_len = line.len() - trimmed.len();
-            let indent = &line[..indent_len];
-            let newline = if line.ends_with('\n') { "\n" } else { "" };
-            let default_false = trimmed.contains("default-features = false")
-                || trimmed.contains("default-features=false");
-            let new_line = if default_false {
-                format!(
-                    "{indent}lingxia-windows-sdk = {{ version = \"{req}\", default-features = false }}{newline}"
-                )
-            } else {
-                format!("{indent}lingxia-windows-sdk = {{ version = \"{req}\" }}{newline}")
-            };
-            changes.push(format!("lingxia-windows-sdk: git -> {req}"));
-            out.push_str(&new_line);
-            continue;
-        }
-        let rewritten = if trimmed.contains('{') {
-            rewrite_quoted_after(line, "version = ", req)
-                .or_else(|| rewrite_quoted_after(line, "version=", req))
-        } else {
-            rewrite_quoted_after(line, "lingxia-windows-sdk = ", req)
-                .or_else(|| rewrite_quoted_after(line, "lingxia-windows-sdk=", req))
-        };
-        match rewritten {
-            Some((new_line, old)) if old != req => {
-                changes.push(format!("lingxia-windows-sdk: {old} -> {req}"));
-                out.push_str(&new_line);
-            }
-            _ => out.push_str(line),
-        }
-    }
-    (out, changes)
-}
-
 /// Rewrite the scaffolded `?: "<version>"` fallback on the
 /// `lingxia.sdkVersion` gradle property (only used when gradle runs without
 /// the CLI, which passes the live value).
@@ -1051,10 +1043,10 @@ fn rewrite_quoted_after(line: &str, marker: &str, value: &str) -> Option<(String
     Some((format!("{}{value}{}", &line[..open], &line[close..]), old))
 }
 
-/// The `@lingxia/page-runtime` version actually installed in the project —
+/// The `@lingxia/webview` version actually installed in the project —
 /// the code that gets compiled into every page bundle.
 pub fn installed_lingxia_npm_version(project_root: &Path) -> Option<String> {
-    for name in ["page-runtime", "types"] {
+    for name in ["webview", "types"] {
         let manifest = project_root
             .join("node_modules")
             .join("@lingxia")
@@ -1139,7 +1131,7 @@ fn npm_range_specs(content: &str) -> Vec<String> {
 
 fn pinned_windows_sdk_version(root: &Path) -> Option<String> {
     let content = fs::read_to_string(root.join("windows").join("Cargo.toml")).ok()?;
-    cargo_dependency_req(&content, "lingxia-windows-sdk").or_else(|| windows_sdk_tag(&content))
+    cargo_dependency_req(&content, "lingxia-windows-sdk")
 }
 
 fn pinned_windows_build_req(root: &Path) -> Option<String> {
@@ -1176,28 +1168,28 @@ mod tests {
     fn npm_ranges_are_rewritten_and_paths_kept() {
         let content = r#"{
   "dependencies": {
-    "@lingxia/react": "~0.11.0",
-    "@lingxia/types": "^0.11.2",
-    "@lingxia/bridge": "file:../../../packages/lingxia-bridge",
+    "@lingxia/webview": "~0.11.0",
+    "@lingxia/logic": "^0.11.2",
+    "@lingxia/view": "file:../../../packages/lingxia-view",
     "react": "^19.0.0"
   },
   "devDependencies": {
     "@lingxia/test": "~0.11.0"
   },
   "peerDependencies": {
-    "@lingxia/bridge": ">=0.11.0"
+    "@lingxia/view": ">=0.11.0"
   }
 }
 "#;
         let (out, changes) = rewrite_npm_ranges(content, "~0.12.0");
         assert_eq!(changes.len(), 3);
-        assert!(out.contains(r#""@lingxia/react": "~0.12.0""#));
-        assert!(out.contains(r#""@lingxia/types": "~0.12.0""#));
+        assert!(out.contains(r#""@lingxia/webview": "~0.12.0""#));
+        assert!(out.contains(r#""@lingxia/logic": "~0.12.0""#));
         assert!(out.contains(r#""@lingxia/test": "~0.12.0""#));
         // Path specs and third-party deps stay untouched.
-        assert!(out.contains("file:../../../packages/lingxia-bridge"));
+        assert!(out.contains("file:../../../packages/lingxia-view"));
         assert!(out.contains(r#""react": "^19.0.0""#));
-        assert!(out.contains(r#""@lingxia/bridge": ">=0.11.0""#));
+        assert!(out.contains(r#""@lingxia/view": ">=0.11.0""#));
 
         // Idempotent: a second pass changes nothing.
         let (again, changes) = rewrite_npm_ranges(&out, "~0.12.0");
@@ -1207,12 +1199,12 @@ mod tests {
 
     #[test]
     fn minified_npm_manifest_rewrites_and_reads_every_lingxia_range() {
-        let content = r#"{"dependencies":{"@lingxia/react":"~0.11.0","@lingxia/types":"^0.11.2","@lingxia/bridge":"file:../bridge"}}"#;
+        let content = r#"{"dependencies":{"@lingxia/webview":"~0.11.0","@lingxia/logic":"^0.11.2","@lingxia/view":"file:../view"}}"#;
         let (out, changes) = rewrite_npm_ranges(content, "~0.13.0");
         assert_eq!(changes.len(), 2);
-        assert!(out.contains(r#""@lingxia/react":"~0.13.0""#));
-        assert!(out.contains(r#""@lingxia/types":"~0.13.0""#));
-        assert!(out.contains(r#""@lingxia/bridge":"file:../bridge""#));
+        assert!(out.contains(r#""@lingxia/webview":"~0.13.0""#));
+        assert!(out.contains(r#""@lingxia/logic":"~0.13.0""#));
+        assert!(out.contains(r#""@lingxia/view":"file:../view""#));
         assert_eq!(
             npm_range_specs(content),
             vec!["~0.11.0".to_string(), "^0.11.2".to_string()]
@@ -1221,10 +1213,10 @@ mod tests {
 
     #[test]
     fn npm_scanner_requires_an_object_key() {
-        let content = r#"{"keywords":["@lingxia/react","0.11.0"],"dependencies":{"@lingxia/react":"0.11.0"}}"#;
+        let content = r#"{"keywords":["@lingxia/webview","0.11.0"],"dependencies":{"@lingxia/webview":"0.11.0"}}"#;
         let (out, changes) = rewrite_npm_ranges(content, "~0.13.0");
-        assert_eq!(changes, vec!["@lingxia/react: 0.11.0 -> ~0.13.0"]);
-        assert!(out.contains(r#""keywords":["@lingxia/react","0.11.0"]"#));
+        assert_eq!(changes, vec!["@lingxia/webview: 0.11.0 -> ~0.13.0"]);
+        assert!(out.contains(r#""keywords":["@lingxia/webview","0.11.0"]"#));
         assert_eq!(npm_range_specs(content), vec!["0.11.0".to_string()]);
     }
 
@@ -1406,7 +1398,7 @@ version = "metadata"
         assert_eq!(edits.len(), 1);
         assert_eq!(
             edits[0].cargo_update,
-            vec!["lingxia-windows-sdk", "lingxia", "lingxia-windows-build"]
+            vec!["lingxia", "lingxia-windows-build", "lingxia-windows-sdk"]
         );
         write_edits(&edits).unwrap();
         assert_eq!(project_compat_line(root), cli_compat_line());
@@ -1496,31 +1488,6 @@ version = "metadata"
         assert_eq!(
             out,
             "[build-dependencies]\nlingxia-windows-build = { version = \"~0.12.0\" }\n"
-        );
-    }
-
-    #[test]
-    fn windows_sdk_git_dep_becomes_crates_io_version() {
-        let content = "[dependencies]\nlingxia-windows-sdk = { git = \"https://github.com/LingXia-Dev/LingXia.git\", tag = \"lingxia-crates-v0.11.2\", package = \"lingxia-windows-sdk\", default-features = false }\n";
-        let (out, changes) = rewrite_windows_sdk_dep(content, "~0.15.0");
-        assert_eq!(changes, vec!["lingxia-windows-sdk: git -> ~0.15.0"]);
-        assert_eq!(
-            out,
-            "[dependencies]\nlingxia-windows-sdk = { version = \"~0.15.0\", default-features = false }\n"
-        );
-        assert!(!out.contains("git"));
-
-        let (again, changes) = rewrite_windows_sdk_dep(&out, "~0.15.0");
-        assert!(changes.is_empty());
-        assert_eq!(again, out);
-
-        let compact =
-            "[dependencies]\nlingxia-windows-sdk={git=\"repo\",tag=\"lingxia-crates-v0.11.2\"}\n";
-        let (out, changes) = rewrite_windows_sdk_dep(compact, "~0.15.0");
-        assert_eq!(changes, vec!["lingxia-windows-sdk: git -> ~0.15.0"]);
-        assert_eq!(
-            out,
-            "[dependencies]\nlingxia-windows-sdk = { version = \"~0.15.0\" }\n"
         );
     }
 
@@ -1645,22 +1612,6 @@ version = "metadata"
     }
 
     #[test]
-    fn windows_sdk_and_build_crate_compose() {
-        let content = "[dependencies]\nlingxia-windows-sdk = { git = \"https://github.com/LingXia-Dev/LingXia.git\", tag = \"lingxia-crates-v0.11.2\", package = \"lingxia-windows-sdk\", default-features = false }\n\n[build-dependencies]\nlingxia-windows-build = { version = \"0.11.2\" }\n";
-        let (mid, sdk_changes) = rewrite_windows_sdk_dep(content, "~0.12.0");
-        let (out, build_changes) = rewrite_cargo_dep_req(&mid, "lingxia-windows-build", "~0.12.0");
-        assert_eq!(sdk_changes, vec!["lingxia-windows-sdk: git -> ~0.12.0"]);
-        assert_eq!(build_changes.len(), 1);
-        assert!(
-            out.contains(
-                "lingxia-windows-sdk = { version = \"~0.12.0\", default-features = false }"
-            )
-        );
-        assert!(out.contains("lingxia-windows-build = { version = \"~0.12.0\" }"));
-        assert!(!out.contains("git"));
-    }
-
-    #[test]
     fn major_minor_line_is_the_safe_behind_check() {
         assert!(is_line_behind(Some((0, 11)), Some((0, 12))));
         assert!(!is_line_behind(Some((0, 12)), Some((0, 12))));
@@ -1673,8 +1624,8 @@ version = "metadata"
     fn npm_range_specs_skip_path_deps() {
         let content = r#"{
   "dependencies": {
-    "@lingxia/react": "~0.11.0",
-    "@lingxia/bridge": "file:../../../packages/lingxia-bridge"
+    "@lingxia/webview": "~0.11.0",
+    "@lingxia/view": "file:../../../packages/lingxia-view"
   }
 }
 "#;
@@ -1687,7 +1638,7 @@ version = "metadata"
         let root = tmp.path();
         fs::write(
             root.join("package.json"),
-            r#"{ "dependencies": { "@lingxia/react": "~0.12.0" } }"#,
+            r#"{ "dependencies": { "@lingxia/webview": "~0.12.0" } }"#,
         )
         .unwrap();
         fs::create_dir_all(root.join("native")).unwrap();
@@ -1702,20 +1653,6 @@ version = "metadata"
             "val lingxiaSdkVersion = (findProperty(\"lingxia.sdkVersion\") as String?) ?: \"0.12.0\"\n",
         )
         .unwrap();
-        assert_eq!(project_compat_line(root), Some((0, 11)));
-    }
-
-    #[test]
-    fn windows_crates_tag_parses_as_a_version() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        fs::create_dir_all(root.join("windows")).unwrap();
-        fs::write(
-            root.join("windows/Cargo.toml"),
-            "[dependencies]\nlingxia-windows-sdk = { git = \"https://github.com/LingXia-Dev/LingXia.git\", tag = \"lingxia-crates-v0.11.2\", package = \"lingxia-windows-sdk\" }\n",
-        )
-        .unwrap();
-        assert_eq!(pinned_windows_sdk_version(root).as_deref(), Some("0.11.2"));
         assert_eq!(project_compat_line(root), Some((0, 11)));
     }
 
@@ -1758,7 +1695,7 @@ version = "metadata"
         let range = crate::versions::npm_compat_range();
         fs::write(
             root.join("package.json"),
-            format!("{{\n  \"dependencies\": {{\n    \"@lingxia/types\": \"{range}\"\n  }}\n}}\n"),
+            format!("{{\n  \"dependencies\": {{\n    \"@lingxia/logic\": \"{range}\"\n  }}\n}}\n"),
         )
         .unwrap();
         fs::write(

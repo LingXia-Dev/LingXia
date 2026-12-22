@@ -1,91 +1,142 @@
 ---
 title: LxApp 页面
-description: 用分离的 View 与 Logic 文件、类型化 actions、原生组件和自适应状态构建页面。
+description: 用 GPU View 和它的逻辑编写页面——带类型的 data 与 actions、本地状态、导航，以及 WebView 方案。
 sidebar:
   order: 5
 ---
 
-lxapp 是有明确 View / Logic 边界的页面式应用。View 在 WebView 中渲染；Logic 独立运行，掌管需要持久的业务状态，并调用可移植的 `lx.*` 平台 API。
+lxapp 由一组页面组成。每个页面有一个负责绘制的视图和一个掌管状态的逻辑，中间由桥连接。
 
-## 一条路由，两类文件
-
-典型 React 页面包含：
+## 一个页面，两个文件
 
 ```text
-pages/home/
-├── index.ts      # Logic：Page({ data, lifecycle, actions })
-├── index.tsx     # View：React + useLxPage()
-└── index.json    # 页面配置
+pages/notes/
+├── index.ts      # 逻辑：definePage({ data, actions })
+└── index.tsx     # 视图：export function render({ data, actions })，以及页面配置
 ```
 
-HTML 项目使用 `index.html`。项目是 React 或 HTML；同一路由同时有两种页面文件时，在 `lxapp.json` 里设置 `"framework"`。
-
-## Logic 掌管状态与 actions
-
-```ts
-type PageData = { count: number }
-
-Page({
-  data: { count: 0 } as PageData,
-
-  increment() {
-    this.setData({ count: this.data.count + 1 })
-  },
-})
-```
-
-公开方法会成为 View 可调用的 action；生命周期 hooks 与 `_` 开头的辅助方法保持私有。`data` 中只放可序列化值，函数、DOM 节点和 unsubscribe handle 都不能穿过 bridge。
-
-## View 订阅并派发动作
+`pages/` 下每个含有 `index.tsx` 的目录就是一个页面，以目录名命名，无需注册。视图可以导出宿主在逻辑运行前绘制的界面配置，必须写成字面量：
 
 ```tsx
-import { useLxPage } from '@lingxia/react'
+import type { PageConfig } from '@lingxia/view';
 
-type PageActions = { increment(): Promise<void> }
+export const config = { navigationBar: 'none', orientation: 'portrait' } satisfies PageConfig;
+```
 
-export default function Home() {
-  const { data, actions } = useLxPage<PageData, PageActions>()
+只给逻辑用的模块放在 `logic/`，只给视图用的组件放在 `components/`，两边都会导入的类型和纯函数放在 `shared/`。跨目录的错误导入会被 `lingxia check` 报出。
 
-  return <button onClick={() => actions.increment()}>{data.count}</button>
+## 逻辑掌管状态和 action
+
+```ts
+// pages/notes/index.ts
+import { definePage } from '@lingxia/logic';
+
+export default definePage({
+  data: { notes: [] as { id: string; text: string }[] },
+  actions: page => ({
+    add({ text }: { text: string }) {
+      page.update(d => { d.notes.push({ id: String(Date.now()), text }); });
+    },
+    async sync() {
+      const res = await fetch('https://api.example.com/notes', { signal: page.signal });
+      const notes = (await res.json()) as { id: string; text: string }[];
+      page.update(d => { d.notes = notes; });
+    },
+  }),
+});
+```
+
+`page.update` 是修改 `data` 的唯一方式，视图收到变化后重新渲染。只有写在 `actions` 下的函数能被视图调用。`data` 要保持可 JSON 序列化。页面还需要生命周期钩子（`onLoad`、`onShow`、`onUnload` 等）时，改用 `setup: page => ({ onLoad() { … }, actions: { … } })`。
+
+## 视图负责渲染并调用 action
+
+```tsx
+// pages/notes/index.tsx
+import { List, useAction, useLocal } from '@lingxia/view';
+import type { View } from './$types';
+
+export function render({ data, actions }: View) {
+  const draft = useLocal('');
+  const add = useAction(actions.add);
+  const submit = () => {
+    if (!draft.value.trim()) return;
+    add.run({ text: draft.value });
+    draft.set('');
+  };
+
+  return (
+    <page title="Notes" className="p-4 gap-3">
+      <view className="flex-row gap-2">
+        <input bind={draft} onSubmit={submit} aria-label="New note" placeholder="New note"
+          className="flex-1 px-3 py-2 rounded-lg border border-line-strong" />
+        <button onClick={submit} disabled={add.pending}
+          className="px-4 py-2 rounded-lg bg-accent-solid text-on-accent-solid active:opacity-80">
+          Add
+        </button>
+      </view>
+      <List className="flex-1" items={data.notes} getKey={note => note.id}
+        renderItem={note => <text className="py-2">{note.text}</text>} />
+    </page>
+  );
 }
 ```
 
-页面刚连接时，首个 bridge snapshot 可能为空。读取必需的嵌套数据前先 guard，或显示 skeleton。hover、popover 是否打开等临时展示状态留在 View；业务状态和必须跨 remount 保存的草稿留在 Logic。
+- `./$types` 由页面的逻辑生成，所以 `data` 和 `actions` 都有类型，调用不存在的 action 会让构建失败。
+- `useLocal` 保存只有这一块界面用到的状态（草稿、打开的菜单），热重载后仍然保留。逻辑需要读取或保存的状态放进 `data`。
+- `useAction(actions.x)` 为一次 action 调用加上 `pending` / `error`，`run` 永不抛错。`useRead(actions.x, { params })` 在组件出现时加载数据，`params` 变化时重新加载。`async *` action 会流式返回结果。
+- 用 Tailwind 类名和主题角色（`bg-surface`、`text-muted`、`border-line`）设置样式，页面就会跟随浅色、深色和高对比度。构建会检查每个类名，并报出渲染器画不出来的那些。
+- 没有 effect，也没有 DOM：事件处理函数负责行动，逻辑通过 `data` 给出回应。
 
-## 类型与平台 API
+[View 语言指南](../../../view/)（英文）详细介绍了[布局](../../../view/layout/)、[样式](../../../view/styling/)、[状态与数据](../../../view/state-and-data/)、[列表](../../../view/lists-and-scrolling/)、[输入](../../../view/inputs-and-forms/)、[浮层](../../../view/overlays/)、[动效](../../../view/motion/)、[无障碍](../../../view/accessibility/)等内容；所有元素和工具类见 [View 参考](../../../reference/view/)。需要现成的无障碍组件时，用 [琉璃（Liuli）](../design-system/)。
 
-把 `@lingxia/types` 安装为开发依赖。它在 Logic 中提供全局声明，`lx`、`Page`、`App` 都不需要 import。
+## 导航
+
+在视图中，`<link to={{ page: 'detail', params: { id } }}>` 即可跳转，目标会按应用的页面做类型检查。由逻辑决定去向时，调用 `lx.nav.go({ page: 'detail', params: { id } })`。离开页面会卸载它：再次进入是一个全新的实例，`data` 回到默认值。多个页面共享的状态放进 `defineStore`，需要跨重启保留的放进 `lx.storage`。
+
+## 无障碍是构建的一部分
+
+GPU 页面的无障碍树来自它的元素：按钮以其文字命名，输入框和滑块需要 `aria-label`，图片需要 `alt`。控件没有名称时，构建会以 `VIEW_A11Y` 失败。读屏软件读的、`lxdev page snapshot` 和测试查询的，都是这同一棵树。
+
+## 按可用空间调整
+
+从 render 的 `env` 读取 `env.sizeClass`（宽度小于 600 逻辑像素为 `compact`，600 及以上为 `regular`，临界处有少量滞后）并调整布局；页面原地重新渲染，状态保留。`regular` 表示空间够大，不代表桌面。琉璃的 `ListDetail` 和 `Split` 提供已经自适应的列表–详情与双栏布局。见 [自适应界面区域](../adaptive-surfaces/)。
+
+## 平台 API
+
+逻辑从 `@lingxia/logic` 导入 `lx`、`definePage`、`defineApp` 和所有 API 类型。它有标准 Web API（`fetch`、定时器、`URL`、流、`console`），但没有 DOM。用 `lingxia api` 查任意成员：
 
 ```bash
-npm install --save-dev @lingxia/types
+lingxia api lx.nav.go
+lingxia api clipboard
 ```
 
-Logic 包含 `fetch`、timer、URL、stream、console 等标准 Web API，但没有 DOM。可访问的域名和特权由宿主 grant，不写在 `lxapp.json` 里——没有 provider 时默认放行公网和全部特权；只有注册了 provider 才按 grant 收紧。`lingxia.yaml` 不配置 permission。现有非公网地址限制继续保留。
+网络访问和特权由宿主授予，不写在 `lxapp.json` 里：默认情况下 lxapp 可以访问公网。作用于**产品**本身的 API（退出、Dock 角标、宿主更新）只有 [Control app](../control-app/) 能调用。
 
-作用于**产品**本身的 API（退出、Dock 角标、shell 侧栏、宿主更新）只属于 [Control app](../control-app/)。同一个 `appId` 以 guest 打开时不能调用它们。
+## WebView 页面
 
-## 原生组件
-
-LingXia 提供 `LxPicker`、`LxMediaSwiper`、`LxNavigator` 三个 presenter。React 会重新导出它们，HTML View 直接使用对应 custom element。文本输入直接使用普通 `<input>` / `<textarea>`，不存在 `LxInput`。WebView 页面中的视频和音频使用普通 HTML `<video>` / `<audio>`。
+已有 Web 代码，或需要只有浏览器引擎才能做的事时，可以用 `@lingxia/webview` 把视图写成 WebView 中的 React 或 HTML。逻辑、导航和标签栏完全一样；一个 lxapp 的所有页面只能用同一种。`index.tsx` 默认导出一个组件的页面就是 WebView 页面：
 
 ```tsx
-import { LxPicker } from '@lingxia/react'
+// pages/home/index.tsx
+import { useView } from '@lingxia/webview/react';
+import type page from './index.ts';
+
+export default function Home() {
+  const { data, actions } = useView<typeof page>();
+  return <button onClick={() => actions.increment()}>{data.count}</button>;
+}
 ```
 
-组件 callback 并不统一：
+`@lingxia/webview/react` 提供与 GPU View 同名同形的 hooks（`useEnv`、`useAction`、`useRead`、`useChannel`）；HTML 页面使用 `@lingxia/webview` 的 `getView`、`subscribeView` 和 `pageReady`。间距和分栏用 CSS 与容器查询控制。
 
-| 组件 | React handler 收到的值 |
-|---|---|
-| `LxPicker` | **解析后的 value** — `string \| string[]` |
-| `LxMediaSwiper` | 原始 DOM `CustomEvent` — `event.detail.index` |
-| `LxNavigator` | 原始 DOM `CustomEvent` |
+三种视图取页面数据和文案的方式不同：
 
-属性见生成的[组件参考](../../reference/components/)。Callback 约定见 LingXia skill 的 `lxapp/components.md`。
-
-## 适配 surface
-
-间距与列数变化使用 CSS 或 container query；交互模型发生变化时，在 Logic 中订阅 `lx.surface.watchContext`，通过 `setData` 复制可序列化 context，再用 `sizeClass` **和** `isDesktop()` 选择 Compact 或 Workspace——`regular` 不是桌面。详见[自适应 surfaces](../adaptive-surfaces/)。
+| 视图 | 页面数据与动作 | 文案 | 原因 |
+| --- | --- | --- | --- |
+| GPU | `import type { View } from './$types'` | `@lingxia/view` 的 `t(key)` | 构建按页面逻辑生成 `$types`；每次更新和切换语言都会重新执行 `render`。 |
+| React WebView | `useView<typeof page>()` | `@lingxia/webview/react` 的 `useText()` | hooks 在更新或切换语言时重新渲染。 |
+| HTML WebView | `getView<typeof page>()` 配合 `subscribeView` | `@lingxia/webview/bridge` 的 `t(key)` 配合 `subscribeLanguage` | 没有框架替你重新渲染，页面要自己订阅并重绘。 |
 
 ## 开发与验证
 
-修改 View、Logic 或 `lxapp.json` 后，等正在运行的 `lingxia dev` 重建并重载。导航到变更页面并真实交互，在页面 DOM 或 Logic state 中断言结果，最后检查日志。完整闭环见[开发工作流](../development-workflow/)。
+保存 GPU View 文件后，运行中的页面会原地替换，页面与逻辑的状态都保留；修改逻辑或 `lxapp.json` 会重新构建并重新打开 lxapp。然后操作这个改动并做断言——完整循环见 [开发工作流](../development-workflow/)。

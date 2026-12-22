@@ -12,26 +12,33 @@ pub enum SettingsError {
     Json(#[from] serde_json::Error),
 }
 
+impl From<SettingsError> for lingxia_error::Error {
+    fn from(error: SettingsError) -> Self {
+        match error {
+            SettingsError::Io(error) => error.into(),
+            SettingsError::Json(error) => error.into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_dir: Option<String>,
     /// User override for the product display language; `None` follows the
-    /// system locale. Applies to every host-owned UI surface (webui pages and
-    /// native chrome), not just the webui — the old stored key is kept as an
-    /// alias for files written before the rename.
-    #[serde(
-        default,
-        alias = "webuiLanguage",
-        skip_serializing_if = "Option::is_none"
-    )]
+    /// system locale. Applies to every host-owned UI surface, webui pages and
+    /// native chrome alike.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_language: Option<String>,
     /// User override for the whole host's light/dark appearance; `None`
     /// follows the system. An lxapp that pinned its own scheme in its manifest
     /// keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_appearance: Option<String>,
+    /// User override for contrast: `more` raises it everywhere; `None` follows the system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_contrast: Option<String>,
 }
 
 static SETTINGS_CACHE: OnceLock<DashMap<String, Settings>> = OnceLock::new();
@@ -52,7 +59,7 @@ fn settings_key(app_data_dir: &Path) -> String {
 }
 
 pub fn settings_path(app_data_dir: &Path) -> PathBuf {
-    lingxia_app_context::app_state_file(app_data_dir, "settings.json")
+    lingxia_host_config::app_state_file(app_data_dir, "settings.json")
 }
 
 pub fn load(app_data_dir: &Path) -> Result<Settings, SettingsError> {
@@ -198,6 +205,24 @@ pub fn set_host_appearance(
     save(app_data_dir, &settings)
 }
 
+pub fn get_host_contrast(app_data_dir: &Path) -> Result<Option<String>, SettingsError> {
+    Ok(load(app_data_dir)?
+        .host_contrast
+        .filter(|value| !value.trim().is_empty()))
+}
+
+pub fn set_host_contrast(
+    app_data_dir: &Path,
+    preference: Option<&str>,
+) -> Result<(), SettingsError> {
+    let _guard = store_lock()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let mut settings = load(app_data_dir)?;
+    settings.host_contrast = preference.map(str::to_string);
+    save(app_data_dir, &settings)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +243,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn contrast_and_appearance_keep_each_other() {
+        let dir = tempfile::tempdir().unwrap();
+        set_host_appearance(dir.path(), Some("dark")).unwrap();
+        set_host_contrast(dir.path(), Some("more")).unwrap();
+        assert_eq!(
+            get_host_appearance(dir.path()).unwrap().as_deref(),
+            Some("dark")
+        );
+        assert_eq!(
+            get_host_contrast(dir.path()).unwrap().as_deref(),
+            Some("more")
+        );
+    }
+
     /// A file written before the product owned light/dark carries per-lxapp
     /// entries. They must load and be ignored, not fail the read.
     #[test]
@@ -234,19 +274,6 @@ mod tests {
         assert_eq!(
             get_host_appearance(dir.path()).unwrap().as_deref(),
             Some("light")
-        );
-    }
-
-    #[test]
-    fn display_language_reads_the_pre_rename_stored_key() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = settings_path(dir.path());
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, r#"{ "webuiLanguage": "zh-CN" }"#).unwrap();
-
-        assert_eq!(
-            get_display_language(dir.path()).unwrap().as_deref(),
-            Some("zh-CN")
         );
     }
 

@@ -1,12 +1,10 @@
 name: Build web packages
 description: >
-  Install and build the @lingxia npm packages the example lxapps import: types,
-  embedded runtime (bridge, polyfills — also needed by lingxia-cli's build.rs)
-  plus the frontend libs (elements, page-runtime, react) and the test SDK
-  the example lxapps' specs import. The react
-  build scripts cascade to elements + page-runtime, so a clean checkout ends up
-  with dist/ for all of them and `lingxia build`'s lxapp bundling can resolve
-  the @lingxia/* imports. Superset of build-web-runtime.
+  Install and build the @lingxia npm packages the example lxapps import: Logic,
+  the WebView package (whose bridge runtime lingxia-cli's build.rs embeds) and
+  the test SDK the example lxapps' specs import, then install the showcase's
+  lxapps, so `lingxia build`'s lxapp bundling can resolve their imports.
+  Superset of build-web-runtime.
 
 runs:
   using: composite
@@ -15,21 +13,31 @@ runs:
       with:
         node-version: ${{ env.NODE_VERSION || '22' }}
         cache: npm
-        cache-dependency-path: packages/package-lock.json
+        cache-dependency-path: |
+          packages/package-lock.json
+          examples/lingxia-showcase/browser/package-lock.json
+          examples/lingxia-showcase/lxapp/package-lock.json
+          examples/lingxia-showcase/conformance/package-lock.json
+          examples/lingxia-showcase/terminal-settings/package-lock.json
 
     - name: Install + build @lingxia web packages
       shell: bash
       env:
-        # bridge/polyfills `clean` scripts use `rm -rf`; run package scripts
+        # Package `clean` scripts use `rm -rf`; run package scripts
         # through bash so they also work on the Windows runner.
         npm_config_script_shell: bash
       run: |
         set -euo pipefail
         npm ci --prefix packages
-        # react cascades to elements + page-runtime + bridge:types.
-        # lingxia-test builds against lingxia-types' declarations, so it follows it.
-        for pkg in lingxia-types lingxia-bridge lingxia-polyfills lingxia-react lingxia-test; do
+        # The showcase's browser system pages; its host builds them from `browser.webui`.
+        npm ci --prefix examples/lingxia-showcase/browser
+        # lingxia-test builds against lingxia-logic's declarations, so it follows it.
+        for pkg in lingxia-logic lingxia-webview lingxia-test; do
           echo "::group::npm run build ($pkg)"
           (cd "packages/$pkg" && npm run build)
           echo "::endgroup::"
         done
+        # The showcase's lxapps import @lingxia/* and Liuli through their own node_modules.
+        npm ci --prefix examples/lingxia-showcase/lxapp
+        npm ci --prefix examples/lingxia-showcase/conformance
+        npm ci --prefix examples/lingxia-showcase/terminal-settings

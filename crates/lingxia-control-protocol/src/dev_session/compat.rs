@@ -18,7 +18,7 @@ pub use project::*;
 /// Oldest host line this tool can still build. Raise it in the same change
 /// that stops emitting output that line can read, and say so in the release
 /// notes. Patch never matters.
-pub const BUILD_TARGET_FLOOR: (u64, u64) = (0, 25);
+pub const BUILD_TARGET_FLOOR: (u64, u64) = (0, 32);
 
 /// Oldest [`super::DEV_SESSION_PROTOCOL_VERSION`] this build still speaks.
 /// Raise it together with [`BUILD_TARGET_FLOOR`] when the dropped host line
@@ -30,20 +30,10 @@ pub fn speaks_dev_protocol(version: u32) -> bool {
     (MIN_DEV_SESSION_PROTOCOL_VERSION..=super::DEV_SESSION_PROTOCOL_VERSION).contains(&version)
 }
 
-/// Set to `1` to turn the pre-flight checks into warnings when one misreads a
-/// project. Not named in check errors: the supported window never needs it.
-/// The dev-session handshake still refuses a protocol it does not speak.
-pub const SKIP_ENV: &str = "LINGXIA_SKIP_COMPAT";
-
-/// Whether [`SKIP_ENV`] asks to warn instead of fail.
-pub fn skip_requested() -> bool {
-    std::env::var(SKIP_ENV).is_ok_and(|value| is_truthy(&value))
-}
-
-fn is_truthy(value: &str) -> bool {
-    let value = value.trim();
-    !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
-}
+/// The project file naming the CLI line (`0.33`) or release (`0.33.2`) it builds with.
+pub const CLI_PIN_FILE: &str = ".lingxia-version";
+/// Set on a `lingxia` or `lxdev` started for a project's pin, to the pin file: it runs as it is.
+pub const PINNED_CLI_ENV: &str = "LINGXIA_CLI_PINNED";
 
 /// The protocol versions this build speaks, for messages: `2` or `2..=3`.
 pub fn protocol_span() -> String {
@@ -400,10 +390,10 @@ mod tests {
 
     #[test]
     fn an_older_lxapp_inside_the_window_builds() {
-        let packages = [Component::new("@lingxia/react", "0.25.4")];
+        let packages = [Component::new("@lingxia/webview", "0.25.4")];
         assert!(check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &packages)).is_ok());
         // Same line, another commit: not a gate.
-        let local = [Component::new("@lingxia/react", "0.25.0").with_commit(Some("1234567"))];
+        let local = [Component::new("@lingxia/webview", "0.25.0").with_commit(Some("1234567"))];
         assert!(check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &local)).is_ok());
     }
 
@@ -423,18 +413,21 @@ mod tests {
 
     #[test]
     fn packages_must_match_min_runtime_not_the_tool() {
-        let behind = [Component::new("@lingxia/react", "0.24.2")];
+        let behind = [Component::new("@lingxia/webview", "0.24.2")];
         let err = check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &behind))
             .unwrap_err()
             .message;
-        assert!(err.contains("npm install @lingxia/react@~0.25.0"), "{err}");
-        let ahead = [Component::new("@lingxia/react", "0.26.0")];
+        assert!(
+            err.contains("npm install @lingxia/webview@~0.25.0"),
+            "{err}"
+        );
+        let ahead = [Component::new("@lingxia/webview", "0.26.0")];
         let err = check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &ahead))
             .unwrap_err()
             .message;
         assert!(
             err.contains("raise lxapp.json minRuntime to 0.26.0")
-                && err.contains("npm install @lingxia/react@~0.25.0"),
+                && err.contains("npm install @lingxia/webview@~0.25.0"),
             "{err}"
         );
         // A 0.25 host cannot take a 0.26 lxapp: only the install is offered.
@@ -442,7 +435,10 @@ mod tests {
             .unwrap_err()
             .message;
         assert!(!err.contains("raise"), "{err}");
-        assert!(err.contains("npm install @lingxia/react@~0.25.0"), "{err}");
+        assert!(
+            err.contains("npm install @lingxia/webview@~0.25.0"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -459,7 +455,7 @@ mod tests {
 
     #[test]
     fn a_host_loads_an_older_lxapp_and_refuses_a_newer_one() {
-        let packages = [Component::new("@lingxia/react", "0.25.1")];
+        let packages = [Component::new("@lingxia/webview", "0.25.1")];
         assert!(
             check_lxapp(
                 FLOOR,
@@ -503,16 +499,6 @@ mod tests {
             .unwrap_err()
             .message;
         assert!(err.contains("host SDK 0.24.0"), "{err}");
-    }
-
-    #[test]
-    fn the_skip_switch_reads_like_a_flag() {
-        for on in ["1", "true", "yes"] {
-            assert!(is_truthy(on), "{on}");
-        }
-        for off in ["", " ", "0", "false", "FALSE"] {
-            assert!(!is_truthy(off), "{off:?}");
-        }
     }
 
     #[test]

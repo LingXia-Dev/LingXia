@@ -1,0 +1,10 @@
+{
+  "appId": "lingxia-showcase-web",
+  "appName": "LingXia Showcase (WebView)",
+  "version": "1.2.2",
+  "minRuntime": "0.32.0",
+  "languages": [
+    "en-US",
+    "zh-CN"
+  ]
+}

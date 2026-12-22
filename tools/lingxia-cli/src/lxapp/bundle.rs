@@ -1,7 +1,7 @@
 //! Recognizing a built lxapp bundle. `lingxia dev` may be run inside a dist
 //! directory; the build output identifies itself: page entries in the
-//! transformed `lxapp.json` resolve to compiled HTML documents (a source
-//! `.tsx` page can never be one), and an explicitly named logic
+//! transformed `lxapp.json` resolve to compiled HTML documents or headed GPU
+//! modules (a source `.tsx` page can never be either), and an explicitly named logic
 //! bundle is present. No extra state files are involved.
 
 use serde_json::Value;
@@ -29,8 +29,20 @@ pub(crate) fn is_built_bundle_dir(dir: &Path) -> bool {
         && pages.iter().all(|page| {
             page.get("path")
                 .and_then(|path| path.as_str())
-                .is_some_and(|path| is_built_page(&dir.join(path), path))
+                .is_some_and(|path| {
+                    if crate::lxapp::framework::is_gpu_page(dir, path) {
+                        is_ui_module(&dir.join(path))
+                    } else {
+                        is_built_page(&dir.join(path), path)
+                    }
+                })
         })
+}
+
+fn is_ui_module(file: &Path) -> bool {
+    read_head(file).is_some_and(|head| {
+        head.starts_with(crate::lxapp::framework::VIEW_MODULE_HEADER.as_bytes())
+    })
 }
 
 fn is_built_page(file: &Path, manifest_path: &str) -> bool {
@@ -63,6 +75,43 @@ fn read_head(path: &Path) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn recognizes_a_compiled_gpu_module_by_its_manifest_and_header() {
+        let temp = tempfile::tempdir().unwrap();
+        fs::write(temp.path().join("home.tsx"), "export function render(){}").unwrap();
+        write_gpu_manifest(temp.path(), "home.tsx");
+        assert!(
+            !is_built_bundle_dir(temp.path()),
+            "a TSX source is not a module"
+        );
+        fs::write(
+            temp.path().join("home.js"),
+            "(function (require, module, exports, __lx_abort) {})",
+        )
+        .unwrap();
+        write_gpu_manifest(temp.path(), "home.js");
+        assert!(
+            !is_built_bundle_dir(temp.path()),
+            "a module without the header is not compiled"
+        );
+        fs::write(
+            temp.path().join("home.js"),
+            "// LingXia View module; {}\n(function (require, module, exports, __lx_abort) {})",
+        )
+        .unwrap();
+        assert!(is_built_bundle_dir(temp.path()));
+    }
+
+    fn write_gpu_manifest(dir: &Path, home: &str) {
+        fs::write(
+            dir.join("lxapp.json"),
+            format!(
+                r#"{{"appId":"demo","appName":"Demo","version":"1.0.0","renderer":"gpu","pages":[{{"name":"home","path":"{home}"}}]}}"#
+            ),
+        )
+        .unwrap();
+    }
 
     fn write_manifest(dir: &Path, pages: &[(&str, &str)], logic: Option<&str>) {
         let pages = pages
@@ -130,17 +179,9 @@ mod tests {
         assert!(!is_built_bundle_dir(temp.path()));
 
         let built = "<!DOCTYPE html>\n<html><head>\
-            <script data-lingxia-bridge-runtime=\"v3-bootstrap\" src=\"lx://assets/bridge-runtime.js\"></script>\
-            </head><body>hi</body></html>";
-        fs::write(temp.path().join("pages/home/index.html"), built).unwrap();
-        assert!(is_built_bundle_dir(temp.path()));
-
-        // Existing V2 bundles remain recognized. They just lack the sentinel
-        // required by trusted direct-load bootstrap.
-        let legacy = "<!DOCTYPE html>\n<html><head>\
             <script src=\"lx://assets/bridge-runtime.js\"></script>\
             </head><body>hi</body></html>";
-        fs::write(temp.path().join("pages/home/index.html"), legacy).unwrap();
+        fs::write(temp.path().join("pages/home/index.html"), built).unwrap();
         assert!(is_built_bundle_dir(temp.path()));
     }
 

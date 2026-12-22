@@ -1,22 +1,20 @@
-//! `lingxia dev listen` in a standalone lxapp.
+//! Standalone `lxapp` dev session (`lingxia dev -p <mobile>` and `lingxia dev --session`).
 //!
-//! With `--port`, this process is the session an installed host app dials,
-//! and this lxapp is its content. Without it, a running host session builds,
-//! watches, and keeps this lxapp open; the request's websocket stays open, and
-//! closing it (Ctrl+C, or this process dying) drops the attach. The host's own
-//! bundles keep watching.
+//! With `-p`, this process is the session an installed mobile host app discovers
+//! and connects to, and this lxapp is its content. With `--session`, a running
+//! host session builds, watches, and keeps this lxapp open; closing the attach
+//! websocket (Ctrl+C, or this process dying) drops the attach while the host's
+//! own bundles keep watching.
 
-use super::forward::DevPortForward;
 use super::lxapp_watch::read_app_id;
 use super::{
-    PlatformType, log_store, loopback_ws_url, persistent_device_token, platform,
-    platform_session_name, print_dev_banner, server, stop_dev_server, take_over_target_session,
+    PlatformType, log_store, pairing, platform_session_name, print_dev_banner, server,
+    stop_dev_server, take_over_target_session,
 };
 use anyhow::{Context, Result, anyhow};
 use colored::Colorize;
 use lingxia_control_protocol::dev_session::broker::{self, SessionContent, SessionInfo};
 use lingxia_control_protocol::dev_session::select::{self, SelectError};
-use lingxia_control_protocol::dev_session::ws_url_with_token;
 use lingxia_control_protocol::{
     ControlRequest,
     dev_session::{DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, capabilities},
@@ -39,8 +37,9 @@ pub(super) struct AttachRequest {
     pub stop_requested: Arc<AtomicBool>,
     pub platform_arg: Option<String>,
     pub device: Option<String>,
-    pub port: Option<u16>,
     pub name: Option<String>,
+    /// Open the lxapp once attached; `false` only builds and watches it.
+    pub open: bool,
 }
 
 pub(super) fn is_standalone_lxapp(root: &Path) -> bool {
@@ -48,19 +47,18 @@ pub(super) fn is_standalone_lxapp(root: &Path) -> bool {
 }
 
 pub(super) fn execute(request: AttachRequest) -> Result<()> {
-    if let Some(port) = request.port {
-        return host_and_attach(request, port);
+    if request.platform_arg.is_some() {
+        return host_and_attach(request);
     }
-    if request.platform_arg.is_some() || request.device.is_some() {
+    if request.device.is_some() {
         return Err(anyhow!(
-            "`-p` and `--device` say how the app reaches this session, so they go with \
-             `--port`. Without it, this lxapp attaches to a running host session; use \
-             `--session` when more than one is running."
+            "`--device` requires `-p <platform>` to host a standalone dev session. \
+             Without `-p`, this lxapp attaches to a running host session; use `--session` when more than one is running."
         ));
     }
     if request.name.is_some() {
         return Err(anyhow!(
-            "`--name` names a session this command starts, which needs `--port`. Use \
+            "`--name` names a session this command starts, which needs `-p <platform>`. Use \
              `--session` to pick a running host session."
         ));
     }
@@ -92,8 +90,7 @@ pub(super) fn execute(request: AttachRequest) -> Result<()> {
         .map(|token| token.trim().to_string())
         .with_context(|| {
             format!(
-                "That session predates attach tokens or belongs to another user ({} is \
-                 unreadable). Restart it with this CLI.",
+                "Cannot read that session's attach token at {}; it belongs to another user.",
                 token_path.display()
             )
         })?;
@@ -102,71 +99,84 @@ pub(super) fn execute(request: AttachRequest) -> Result<()> {
         &source,
         &attach_token,
         request.release,
+        request.open,
         &request.stop_requested,
     )
 }
 
-/// Be the session an installed host app dials on `port`, with this lxapp as
-/// its content: prepared, built, watched, and opened on every connect that
-/// finds it closed. Nothing is built, installed, or launched for the host.
-fn host_and_attach(request: AttachRequest, port: u16) -> Result<()> {
+/// Be the session an installed mobile host app discovers and connects to via
+/// mDNS + pairing, with this lxapp as its content: prepared, built, watched,
+/// and opened on every connect that finds it closed. Nothing is built,
+/// installed, or launched for the host.
+fn host_and_attach(request: AttachRequest) -> Result<()> {
     if request.session.is_some() {
         return Err(anyhow!(
-            "`--session` picks a running host session. With `--port`, this command is the \
-             session the app dials."
+            "`--session` picks a running host session. With `-p`, this command is the \
+             session the app discovers and connects to."
         ));
     }
-    let platform: PlatformType = request
-        .platform_arg
-        .as_deref()
-        .ok_or_else(|| {
-            anyhow!(
-                "`--port` needs `-p`: android and harmony reach this machine over USB, ios over \
-                 Wi-Fi, macos and windows on loopback."
-            )
-        })?
-        .parse()?;
-    if request.device.is_some()
-        && !matches!(platform, PlatformType::Android | PlatformType::Harmony)
-    {
-        return Err(anyhow!(
-            "`--device` picks the USB device to forward the port to (android, harmony)."
-        ));
-    }
+    let platform: PlatformType = request.platform_arg.as_deref().unwrap_or("ios").parse()?;
     let platform_name = platform_session_name(platform.clone());
     let source = resolve_source(&request.project_root)?;
     let app_id = read_app_id(&source)?;
     take_over_target_session(&source, platform_name)?;
 
-    // An iOS host built on this machine dials this Mac over Wi-Fi (its
-    // Bonjour name, which may resolve to IPv6) with this machine's device
-    // token; the others dial loopback.
-    let (bind_host, auth_token) = match platform {
-        PlatformType::Ios => ("[::]", Some(persistent_device_token()?)),
-        _ => ("127.0.0.1", None),
-    };
+    let is_mobile = matches!(
+        platform,
+        PlatformType::Ios | PlatformType::Android | PlatformType::Harmony
+    );
+    let bind_host = if is_mobile { "0.0.0.0" } else { "127.0.0.1" };
+    let port = server::dev_port(&source.to_string_lossy(), platform_name);
     let mut server = server::start_server_at_with_roots(
         &source,
         &source,
         bind_host,
         port,
         request.stop_requested.clone(),
-        auth_token.clone(),
+        None,
     )
     .map_err(|err| port_error(err, bind_host, port))?;
-    let _forward = match platform {
-        PlatformType::Android => {
-            let (device_id, _) =
-                platform::android::resolve_dev_device_target(request.device.as_deref())?;
-            Some(DevPortForward::android(Some(&device_id), port)?)
+
+    let mut pin_rx = None;
+    let mut paired_rx = None;
+    let mut open_window = false;
+    let mut _usb_forward = None;
+    if is_mobile {
+        let identity = pairing::load_or_create_identity()?;
+        let devices = pairing::PairedDevicesStore::open_default()?;
+        let has_paired = devices.has_any_for_platform(platform_name)?;
+        // First enable pairing with window closed while we probe USB auto-connect;
+        // if no USB device connects, open wireless pairing below.
+        let (rx, prx) = server.enable_pairing_interactive(
+            identity,
+            None,
+            Some(platform_name.to_string()),
+            // On iOS `--device` names a CoreDevice, never the app's own id.
+            request.device.clone().filter(|_| platform_name != "ios"),
+            None,
+            true,
+            false,
+        )?;
+        _usb_forward = pairing::try_usb_auto_connect(
+            platform_name,
+            request.device.as_deref(),
+            &source,
+            &server,
+        );
+        if _usb_forward.is_none() && !has_paired {
+            if !pairing::is_interactive_stdin() {
+                return Err(super::NeedsPairingError {
+                    platform: platform_name.to_string(),
+                }
+                .into());
+            }
+            open_window = server.open_pairing_window_now();
         }
-        PlatformType::Harmony => Some(DevPortForward::harmony(request.device.as_deref(), port)?),
-        _ => None,
-    };
-    let host_ws_url = match auth_token.as_deref() {
-        Some(token) => ws_url_with_token(&loopback_ws_url(port), token),
-        None => server.ws_url(),
-    };
+        pin_rx = Some(rx);
+        paired_rx = Some(prx);
+    }
+
+    let host_ws_url = server.ws_url();
     let registration = log_store::register_session_with_content(
         &source,
         server.session(),
@@ -185,33 +195,64 @@ fn host_and_attach(request: AttachRequest, port: u16) -> Result<()> {
             .cyan()
     );
     let result = (|| -> Result<()> {
+        // Connect or pair with the mobile device BEFORE spending time building the lxapp,
+        // so unpaired/offline phones are caught immediately and stdin never collides with
+        // the MultiProgress build spinner.
+        if is_mobile && let (Some(rx), Some(prx)) = (pin_rx.as_ref(), paired_rx.as_ref()) {
+            let mut pairing_opened = open_window;
+            if pairing_opened {
+                pairing::print_waiting_for_pair();
+            } else if !server.runtime_connected() {
+                println!("  {} waiting for {platform_name} device…", "•".cyan());
+            }
+            let open_pair_at = std::time::Instant::now() + Duration::from_secs(3);
+            while !request.stop_requested.load(Ordering::Acquire) {
+                if server.runtime_connected() || prx.try_recv().is_ok() {
+                    break;
+                }
+                if !pairing_opened
+                    && pairing::is_interactive_stdin()
+                    && std::time::Instant::now() >= open_pair_at
+                {
+                    pairing_opened = true;
+                    if server.open_pairing_window_now() {
+                        pairing::print_waiting_for_pair();
+                    }
+                }
+                pairing::poll_pin_prompt(rx);
+                std::thread::sleep(Duration::from_millis(80));
+            }
+            if request.stop_requested.load(Ordering::Acquire) {
+                return Ok(());
+            }
+        }
         server.rebuild_lxapp(&app_id, request.release)?;
         server.watch_lxapps(request.release);
-        // A failed open is retried on the next connect; the session stays.
-        if let Err(err) = server.present(&app_id) {
-            eprintln!("  {} open {app_id} failed: {err:#}", "✗".red());
-        }
-        print_dev_banner(platform_name, "Ctrl+C", &[("Port", &port.to_string())]);
-        if !server.runtime_connected() {
-            println!("  {} waiting for the app to connect", "•".cyan());
-        }
-        let hint_at = std::time::Instant::now() + Duration::from_secs(15);
-        let mut hinted = false;
-        while !request.stop_requested.load(Ordering::Acquire) {
-            if !hinted && !server.runtime_connected() && std::time::Instant::now() >= hint_at {
-                hinted = true;
-                println!(
-                    "  {} still waiting. Bring the app to the foreground; its dev tab must \
-                     show {port}.",
-                    "•".yellow()
-                );
+        if !request.open {
+            println!("  {} {NOT_OPENED}", "•".cyan());
+        } else if let Err(err) = server.present(&app_id) {
+            // A failed open is retried on the next connect; the session stays.
+            if err.is::<server::AppInBackground>() {
+                println!("  {} {}", "•".yellow(), background_note(&app_id));
+            } else {
+                eprintln!("  {} open {app_id} failed: {err:#}", "✗".red());
             }
-            std::thread::sleep(Duration::from_millis(150));
         }
+        print_dev_banner(
+            platform_name,
+            "Ctrl+C",
+            &[("Port", &server.port().to_string())],
+        );
+        while !request.stop_requested.load(Ordering::Acquire) {
+            if let Some(ref rx) = pin_rx {
+                pairing::poll_pin_prompt(rx);
+            }
+            std::thread::sleep(Duration::from_millis(80));
+        }
+        server.close(&app_id);
         Ok(())
     })();
     drop(registration);
-    drop(_forward);
     stop_dev_server(server, result)
 }
 
@@ -254,6 +295,7 @@ fn attach_and_hold(
     source: &Path,
     attach_token: &str,
     release: bool,
+    open: bool,
     stop_requested: &AtomicBool,
 ) -> Result<()> {
     let mut websocket = connect_host(ws_url)?;
@@ -275,6 +317,9 @@ fn attach_and_hold(
     if release {
         params["release"] = serde_json::Value::Bool(true);
     }
+    if !open {
+        params["open"] = serde_json::Value::Bool(false);
+    }
     send_message(
         &mut websocket,
         &DevSessionMessage::Request(ControlRequest {
@@ -284,9 +329,14 @@ fn attach_and_hold(
         }),
     )?;
 
-    let (attached_id, opened) = wait_for_attach(&mut websocket, &command_id, stop_requested)?;
+    let (attached_id, opened, reason) =
+        wait_for_attach(&mut websocket, &command_id, stop_requested)?;
     if opened {
         println!("  {} Opened {attached_id}.", "✓".green());
+    } else if !open {
+        println!("  {} {NOT_OPENED}", "•".cyan());
+    } else if reason.as_deref() == Some(server::APP_IN_BACKGROUND) {
+        println!("  {} {}", "•".yellow(), background_note(&attached_id));
     } else {
         println!(
             "  {} {attached_id} opens when the app connects.",
@@ -349,13 +399,13 @@ impl fmt::Display for AttachSelectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoHost => f.write_str(
-                "No host dev session has an app connected. Run `lingxia dev listen -p <platform> \
-                 --port <the port on the app's dev tab>` to be that session, or start \
-                 `lingxia dev` in the host app.",
+                "No host dev session has an app connected. Run `lingxia dev -p <platform>` \
+                 in this lxapp directory to push directly to a phone, or start `lingxia dev` \
+                 in the host app first.",
             ),
             Self::Runner { query } => write!(
                 f,
-                "`{query}` is a Runner session. `lingxia dev listen` here attaches to a host app \
+                "`{query}` is a Runner session. `--session` here attaches to a host app \
                  session."
             ),
             Self::Select(err) => write!(f, "{err}"),
@@ -390,7 +440,7 @@ fn session_label(session: &SessionInfo) -> String {
     }
 }
 
-fn connect_host(ws_url: &str) -> Result<WebSocket<TcpStream>> {
+pub(crate) fn connect_host(ws_url: &str) -> Result<WebSocket<TcpStream>> {
     let authority = parse_ws_addr(ws_url).ok_or_else(|| anyhow!("invalid dev session URL"))?;
     let mut last_error = None;
     for socket_addr in authority
@@ -430,18 +480,31 @@ fn parse_ws_addr(ws_url: &str) -> Option<String> {
     }
 }
 
-fn send_message(websocket: &mut WebSocket<TcpStream>, message: &DevSessionMessage) -> Result<()> {
+pub(crate) fn send_message(
+    websocket: &mut WebSocket<TcpStream>,
+    message: &DevSessionMessage,
+) -> Result<()> {
     let text = serde_json::to_string(message).context("Failed to encode dev websocket message")?;
     websocket
         .send(Message::Text(text.into()))
         .context("Failed to send dev websocket message")
 }
 
+const NOT_OPENED: &str = "Attached, not opened. Saves rebuild it; open it from the app.";
+
+fn background_note(app_id: &str) -> String {
+    format!(
+        "The app is in the background (screen locked or another app in front). {app_id} opens \
+         when you bring the app forward."
+    )
+}
+
+/// The attached app id, whether the host opened it, and why not.
 fn wait_for_attach(
     websocket: &mut WebSocket<TcpStream>,
     command_id: &str,
     stop_requested: &AtomicBool,
-) -> Result<(String, bool)> {
+) -> Result<(String, bool, Option<String>)> {
     loop {
         if stop_requested.load(Ordering::Acquire) {
             let _ = websocket.close(None);
@@ -474,7 +537,13 @@ fn wait_for_attach(
                     .and_then(|value| value.get("opened"))
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(true);
-                return Ok((app_id, opened));
+                let reason = response
+                    .result
+                    .as_ref()
+                    .and_then(|value| value.get("reason"))
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned);
+                return Ok((app_id, opened, reason));
             }
             Ok(Message::Close(_)) => {
                 return Err(anyhow!(
@@ -530,8 +599,10 @@ mod tests {
             executable: String::new(),
             ws_url: "ws://127.0.0.1:1".to_string(),
             log_file: String::new(),
+            output: None,
             name: name.map(str::to_string),
             build: None,
+            attached: Vec::new(),
             extra: Default::default(),
         }
     }

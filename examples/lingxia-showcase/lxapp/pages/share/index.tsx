@@ -1,107 +1,62 @@
-import { useLxPage } from '@lingxia/react';
-import '../../tailwind.css';
+import { cx, errorText, t, useAction, useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { Section } from '@liulidesign/core/Section';
+import type { View } from './$types';
 
-type PageData = {
-  statusText?: string;
-  selectedImagePath?: string;
-  selectedFilePath?: string;
-};
-
-type PageActions = {
-  shareText(): void;
-  shareCurrentPage(): void;
-  chooseImage(): void;
-  shareSelectedImage(): void;
-  chooseFile(): void;
-  shareSelectedFile(): void;
-};
-
-function PathText({ value }: { value?: string }) {
-  return (
-    <div className="mt-2 rounded bg-surface-50 px-3 py-2 text-xs text-gray-500 break-all">
-      {value || 'No selection'}
-    </div>
+export function render({ data, actions }: View) {
+  const shareText = useAction(actions.shareText);
+  const shareCurrentPage = useAction(actions.shareCurrentPage);
+  const pickImage = useAction(actions.pickImage);
+  const shareSelectedImage = useAction(actions.shareSelectedImage);
+  const pickFile = useAction(actions.pickFile);
+  const shareSelectedFile = useAction(actions.shareSelectedFile);
+  const calls = { shareText, shareCurrentPage, pickImage, shareSelectedImage, pickFile, shareSelectedFile };
+  // The status line reports the call made last, so an older failure does not outlive a later success.
+  const last = useLocal<keyof typeof calls | null>(null);
+  const busy = Object.values(calls).some(call => call.pending);
+  const lastCall = last.value && calls[last.value];
+  const picking = last.value === 'pickImage' || last.value === 'pickFile';
+  const failure = lastCall?.error
+    ? errorText(lastCall.error, picking ? t(last.value === 'pickImage' ? 'media.pickFailed' : 'file.pickFailed') : t('share.failed'))
+    : null;
+  const status = failure ?? (lastCall?.pending && !picking ? t('share.state.opening') : t(`share.state.${data.status}`));
+  const press = (name: keyof typeof calls) => {
+    last.set(name);
+    calls[name].run();
+  };
+  const path = (value: unknown) => (
+    <text className="px-3 py-2 rounded-lg bg-surface-sunken text-xs text-muted break-all">{String(value || t('share.noSelection'))}</text>
   );
-}
-
-export default function SharePage() {
-  const { data, actions } = useLxPage<PageData, PageActions>();
-  const {
-    shareText,
-    shareCurrentPage,
-    chooseImage,
-    shareSelectedImage,
-    chooseFile,
-    shareSelectedFile,
-  } = actions;
-
   return (
-    <div className="min-h-screen bg-surface-100 overflow-y-auto">
-      <div className="px-3 py-3 pb-12 space-y-3">
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-base text-gray-900 font-medium">Share</div>
-            <div className="text-xs text-gray-500 mt-1">lx.share opens the native system share sheet.</div>
-          </div>
-          <div className="px-4 py-3 text-sm text-gray-700">{data?.statusText || 'Ready'}</div>
-        </div>
-
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-sm text-gray-900 font-medium">Text</div>
-            <div className="text-xs text-gray-500 mt-1">Some receivers reject text-only shares.</div>
-          </div>
-          <div className="px-4 py-4">
-            <button onClick={shareText} className="w-full py-3 rounded-lg bg-blue-500 text-white font-medium">
-              Share Text
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-sm text-gray-900 font-medium">Page</div>
-            <div className="text-xs text-gray-500 mt-1">Share the current page as an AppLink URL.</div>
-          </div>
-          <div className="px-4 py-4">
-            <button onClick={shareCurrentPage} className="w-full py-3 rounded-lg bg-blue-500 text-white font-medium">
-              Share Current Page
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-sm text-gray-900 font-medium">Image</div>
-            <div className="text-xs text-gray-500 mt-1">Choose or capture an image, then share it as an attachment.</div>
-            <PathText value={data?.selectedImagePath} />
-          </div>
-          <div className="px-4 py-4 grid grid-cols-2 gap-3">
-            <button onClick={chooseImage} className="py-3 rounded-lg bg-surface-900 text-white font-medium">
-              Choose Image
-            </button>
-            <button onClick={shareSelectedImage} className="py-3 rounded-lg bg-blue-500 text-white font-medium">
-              Share Image
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-sm text-gray-900 font-medium">File</div>
-            <div className="text-xs text-gray-500 mt-1">Pick an image, PDF, or other document before sharing it.</div>
-            <PathText value={data?.selectedFilePath} />
-          </div>
-          <div className="px-4 py-4 grid grid-cols-2 gap-3">
-            <button onClick={chooseFile} className="py-3 rounded-lg bg-surface-900 text-white font-medium">
-              Choose File
-            </button>
-            <button onClick={shareSelectedFile} className="py-3 rounded-lg bg-blue-500 text-white font-medium">
-              Share File
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <page title={t('title.share')} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <text className="text-sm text-muted text-center line-clamp-3">{t('share.lxShareOpensThe')}</text>
+          <text data-testid="share-status" className={cx('text-sm text-center', { 'text-danger': failure })}>
+            {status}
+          </text>
+          <Section title={t('share.text')} description={t('share.someReceiversRejectText')}>
+            <Button variant="primary" data-testid="share-text" disabled={busy} onClick={() => press('shareText')} label={t('share.shareText')} />
+          </Section>
+          <Section title={t('share.page')} description={t('share.shareTheCurrentPage')}>
+            <Button variant="primary" data-testid="share-page" disabled={busy} onClick={() => press('shareCurrentPage')} label={t('share.shareCurrentPage')} />
+          </Section>
+          <Section title={t('share.image')} description={t('share.chooseOrCaptureAn')}>
+            {path(data.selectedImagePath)}
+            <view className="grid gap-3 grid-cols-2">
+              <Button data-testid="share-choose-image" disabled={busy} onClick={() => press('pickImage')} label={t('share.chooseImage')} />
+              <Button variant="primary" data-testid="share-image" disabled={busy} onClick={() => press('shareSelectedImage')} label={t('share.shareImage')} />
+            </view>
+          </Section>
+          <Section title={t('share.file')} description={t('share.pickAnImagePdf')}>
+            {path(data.selectedFilePath)}
+            <view className="grid gap-3 grid-cols-2">
+              <Button data-testid="share-choose-file" disabled={busy} onClick={() => press('pickFile')} label={t('share.chooseFile')} />
+              <Button variant="primary" data-testid="share-file" disabled={busy} onClick={() => press('shareSelectedFile')} label={t('share.shareFile')} />
+            </view>
+          </Section>
+        </view>
+      </scroll>
+    </page>
   );
 }

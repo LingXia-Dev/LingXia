@@ -1,0 +1,750 @@
+# View renderer
+
+The native renderer behind View pages: wire decoding, View isolates, layout,
+text, paint, interaction and the platform adapters. Authoring:
+[view-authoring.md](view-authoring.md), [view-styling.md](view-styling.md);
+motion: [view-animation.md](view-animation.md); colours and scales:
+[theme.md](theme.md); bounds: [view-engine-limits.md](view-engine-limits.md).
+
+Invariants:
+
+- Native validation is independent of the JS runtime and re-checks every record.
+- A render is a candidate; committed state changes only on commit.
+- All geometry (hit testing, scroll, reach, chrome) runs in the shared core
+  against the presented frame; adapters convert events and compute none.
+- The host never calls adapter code while holding its own or the renderer's locks.
+
+## Ownership
+
+`lingxia-view` owns the wire contract, View isolates, candidate
+transactions, layout, shaping, scene building, interaction policy, semantics
+and CPU/GPU painting. It has no lxapp, route, page-stack or WebView dependency.
+`lingxia-lxapp` owns page configuration, resource authority and Logic
+bridging; the `lingxia` crate's GPU page layer binds lxapp pages to platform page
+shells (creation, live registry, dispose-once leases, connection-generation
+gate, worker key) and its per-platform FFI only marshals. Every page of an lxapp
+renders natively exactly when its pages export `render`: the CLI reads the exports and writes
+`"renderer": "gpu"` into the built `lxapp.json`, which the runtime reads; source manifests and page
+configs name no renderer.
+
+| Module | Owns |
+| --- | --- |
+| `protocol` | Wire decode/validation, generated ids, scale references |
+| `animation` | Keyframe and transition timelines, wakeups ([view-animation.md](view-animation.md)) |
+| `engine` | JS engine adapters and their capability list |
+| `session` | Page sessions, the view host, lifecycle tickets, candidate prepare/commit, images, metrics |
+| `layout` | Taffy styles, page root, virtual lists |
+| `text` | Computed text style, Parley shaping, editing geometry, text scaling |
+| `scene` | Node snapshots, display list, paint order, vectors, canvas drawings, shadows |
+| `interaction` | Hit testing, scroll, reach, sliders, keyboard, pointer state |
+| `semantics` | Composed control groups, accessibility projection, stable ids, role-contract check |
+| `renderer` | CPU raster and wgpu/Vello presentation |
+| `theme` | Runtime theme-pack resolution and scale/palette application ([theme.md](theme.md)) |
+| `platform` | Adapter traits, host chrome colours; adapters live in their own crates (`lingxia-view-android`, `-apple`, `-harmony`, `-windows`) |
+
+## Wire contract
+
+`contracts/view/schema.json` is the single source for tags,
+field ids, option enums, the CSS-named author style table (with the CSS
+longhand each key accepts), element admission, wire admission (per-tag
+children, content eligibility, required parent and fields, per-field tags) and
+page limits. The `contracts/view/` generator writes every consumer's copy (see
+[view-authoring.md](view-authoring.md#contract-package)); `--check` fails on
+drift and a Rust test compares every compiled table with the schema. Field and
+tag ids are dense; a bundle names them by number and runs only on a host of its
+exact contract, so removing or reordering ids is allowed and moves the contract.
+
+The schema `frame` section types what adapters receive (snapshot, semantics,
+automation); it generates the Android Java and Apple Swift frame bindings.
+`contracts/view/vectors/frame.json` holds real host output, re-recorded with
+`LINGXIA_UPDATE_VECTORS=1 cargo test -p lingxia-view --lib every_message`; Rust
+holds it to the schema, the Android JVM and Swift suites decode it, and the
+JVM suite fails on any key the decoder never reads.
+
+Property tests in `lingxia-view` lay out generated wire buffers (mostly
+admitted) and require finite geometry with visible bounds inside the viewport; replay with
+`LINGXIA_PROPERTY_SEED`/`LINGXIA_PROPERTY_CASES`. The `lingxia-view` fuzz crate holds cargo-fuzz
+targets over the same generator, raw wire JSON, automation requests and the strict JSON
+contracts; CI runs a 30 s fuzz smoke of them on every push and pull request, using the
+nightly toolchain.
+
+A buffer may stand on the one the host acknowledged (`wireAck`): a reused subtree goes as a
+reference to its nodes there, and any other node written there before goes as a patch of its
+record (its changed field pairs and the ids of the fields it lost), unless that is no smaller.
+Native decodes a patch against that record: kept fields keep their decoded values (an
+unchanged node shares them), a field it refused is decoded again from what was sent, and
+admission and page budgets are checked again where the node now stands. A reusable subtree
+cut from a buffer that patched any of its nodes is reused only by reference to that buffer;
+otherwise it is written again. A class combination's change into another is diffed once per frame
+pair and applied to every node making it.
+
+Never trust that a field reached native through the runtime: decode bounds
+strings, numbers, JSON payloads and tag applicability, so a bug or a
+hand-written buffer in the isolate cannot corrupt layout or paint.
+
+Module compatibility (the banner, `viewAbi`, `contract`) is specified in
+[view-authoring.md](view-authoring.md#module-compatibility). Release hardening
+must ship View scripts as built: a minifier would drop the unused wrapper
+expression and rewrite the counted checkpoints.
+
+## Engines
+
+View runs on the platform's engine, as Logic does: JavaScriptCore on Apple,
+JSVM on HarmonyOS, and QuickJS elsewhere, interpreted. The Cranelift baseline
+JIT stays behind the off-by-default `quickjs-jit` feature: it measured no faster
+than the interpreter on real pages, its machine code is never freed, and a JIT
+bug takes the process down. With it on, a function is queued after 3000 calls
+and compiled on the worker between frames, never inside one. A Windows host may pick JavaScriptCore instead
+(`windows-jscore`, from `windows.jsEngine: jscore`), built from source, for
+Logic and View together. `build.rs` sets the `view_engine` cfg and
+`engine/mod.rs` names the engine in one place; the engine adapter's capability
+list is the only source of its flags.
+
+Neither system engine loads ES modules or stops running script through public
+API, so every View file is a classic script
+([view-authoring.md](view-authoring.md)) whose compiler-inserted checkpoints
+read the page's abort flag. The budget watchdog sets the flag, and also
+interrupts natively on QuickJS, on Windows JavaScriptCore, and on macOS with
+`jscore-interrupt` (the Runner turns it on; apps opt in, as App Store review
+can reject the private execution-time-limit SPI it uses; no effect on iOS).
+Once the flag is set, every run of that page is `VIEW_TIMEOUT`.
+JavaScriptCore has no public code cache, so every open compiles the source;
+QuickJS keeps compiled scripts by source hash.
+
+## Page open and the spare context
+
+Each View worker (one engine runtime per app session) keeps at most one spare context, so
+a page open does not pay for the runtime: every install (compatibility, dev globals,
+canvas, timers, console, Intl, video), the hardening, the abort flag and host words, the
+module host, and the chunks every page of the app has required so far (the runtime chunk,
+1.4 MB in dev builds) have already run in it.
+
+- The worker makes it as background work after a page opens, so it waits until that page
+  has presented, and makes it only once a page has shown which chunks to run.
+- The next page open takes it when its chunk build matches and the dev globals are the
+  same; otherwise the spare is dropped and the page opens on a fresh context. A spare
+  serves one page and is never shared: nothing but the chunks' own module code has run in it.
+- The page's console sink is set when it takes the spare.
+- A discarded page is left to the engine's own collector. Memory pressure collects and drops
+  the spare (the platform callback on Android and HarmonyOS, a libdispatch
+  memory-pressure source on iOS and macOS); a stopping worker drops it too.
+
+## Host words
+
+The runtime and the host share two 32-bit words (`__lingxiaHostWords`) instead of calls.
+Word 0 marks what waits for a take: Logic requests, action errors, automation results,
+overlay timers, a handler failure, picker results, a haptic, reveals, frame measures, key
+commands, and whether a local update waits (that mark is exact: no call ever asks). The runtime sets a mark at every
+queueing, inside microtasks too, and clears it in the take; the host skips a take whose mark
+is clear, so an idle bridge step or input event makes no call for its takes. A mark left
+set costs one take that finds nothing; a missing mark loses work, so a new queue the host
+takes needs its own mark. Word 1 holds the last render's environment reads.
+
+## Lifecycle and transactions
+
+The session issues typed lifecycle tickets (page, surface, connection, commit).
+Stale tickets are rejected rather than ignored silently. A render is a
+candidate: `prepare` resolves and encodes without touching committed state;
+`commit` adopts locals, callbacks and resources; `discard` drops it. Resources
+(requests, streams, channels, leave guards) start only on commit and stop on
+removal, reset or bridge replacement.
+
+Failures classify into retryable rebuild, session reload and incompatible
+module. A failed candidate keeps the committed frame and exposes a host Retry
+that rebuilds in the same session. A page loads as soon as it is made, before a
+platform has the view its recovery panel sits on, so a failure recorded while the
+page is hidden is handed to `recovery` again at its first show; a reveal over a
+panel that covers the page finishes at once, since no frame is coming. A field whose value the decoder refuses does not fail
+the candidate: it is left off its node, which is ringed in red, and logged
+once as an error. The View runtime does the same on the native engine for a
+style value it refuses (`VIEW_STYLE_VALUE`, `VIEW_COLOR`, `VIEW_SHADOW`,
+`VIEW_GRADIENT`): the property is left off, the node ringed and the message sent
+to `console.error` once; in Node and `@lingxia/test` it still throws, so a test
+fails on it. A broken buffer, a list or animation field, a record-level
+check, an authoring error (a property the element does not take, an animation,
+a misused theme step), or another throw in the page's JS still fails it. Execution timeouts poison the isolate:
+input and scheduling stop until an explicit reload resets locals and rebinds
+Logic through the current endpoint and generation.
+
+Draining microtasks runs inside the render's budget on every engine: past
+`evalBudgetMs` the frame is kept with `VIEW_OVERRUN`, and only `evalLimitMs`
+interrupts the drain with `VIEW_TIMEOUT`. JS errors keep their message, code
+and JSX trace (`at <tag> (file:line:col)`, `at Component (…)`) through the
+engine boundary.
+
+## Hot swap
+
+Dev sessions only (`hot-swap`). A saved page module runs in the page's own isolate
+when it was built against the dev chunk build (`chunkBuildId`) the isolate already
+runs: `require` then finds the runtime in its cache, so the module replaces only the
+page's code and every hook cell stays by reference. `Modules` keeps the module runner
+the isolate booted with; `__lingxiaRequire` and the hardening are not touched.
+
+- `__lingxiaHotSwap.begin()` records what the module may replace (the global
+  object's own properties, the class table, fonts, source map, component-name
+  numbering, the prepared candidate and pending updates) and each scope's signature
+  from its cells. The module runs, then one trial render; `settle()` keeps it, and
+  on a throw at load or render `rollback()` puts the record back, so the old module
+  runs on as it was. The host draws the error over the page until a module swaps or
+  loads, and reports it to the CLI. A load or render that runs out of time poisons
+  the isolate; only then does the host load the new module afresh.
+- Signatures: in dev builds the compiler stamps each component, custom hook and
+  `render` with `__lxsig` (its keyed hook calls in order: hook, assigned name,
+  `useLocal`'s initial value) and `__lxhooks` (the module-level custom hooks it
+  calls, whose signatures join its own). A new cell records its component's
+  signature. On the first render after a swap, a scope whose signature changed is
+  fresh: neither it nor any scope inside it takes an old cell, so the old cells
+  drop at commit and their resources are disposed once. A component the compiler
+  did not stamp keeps its state.
+- Until that render commits (`page.swap`), nothing the old module built stands in:
+  no memo recall, no stable closures, no reused list rows.
+- Timers, canvases, players, web views, channels and requests are the isolate's
+  and stay with their cells; a `useEvery` kept takes the new callback at commit
+  without a restart. The host keeps its armed wake and the measured boxes.
+- A module with another runtime (another chunk build, or a page bundling its own)
+  takes a new isolate: it starts with no state, timers or measurements, and a
+  failure exchanges the old isolate back. Nothing crosses between isolates.
+
+## Layout
+
+- Taffy resolves percentages against the parent's content box; geometry
+  beyond 1e12 logical or device units is rejected after layout.
+- Flex basis is auto, a length or a percentage; growth never implies zero basis.
+- `page` is the root that owns the safe area: padding absorbs insets and the
+  keyboard (bottom = max(inset, keyboard)); scroll and list children fill it.
+- Margins accept `auto`; insets apply to relative and absolute positioning;
+  absolute children are out of flow and paint in z-index order within their
+  stacking parent. `overflow: hidden` clips descendants and hit testing.
+- `scrollAxis` selects one axis per scroll; virtual lists are vertical.
+  Gestures transfer leftover distance only to ancestors on the same axis.
+- Virtual lists measure windows natively and request rows by index. Row
+  wrappers carry the semantic key; `itemKeys` is the ordered key inventory
+  (unique, ≤256 bytes each, ≤256 KiB per page) that lets state follow
+  reorders without calling offscreen factories. On the wire it goes as
+  `[head, tail, ...keys]` against the roster of the buffer the host still
+  holds, so an unchanged long list costs two numbers. Anchors move the window
+  without rendering skipped rows. A move (a new `anchor` value or a `listScroll`
+  request) holds until a frame that made it presents; one with `durationMs` glides,
+  re-aimed each frame by its key until it lands. A list whose `anchor` prop aims
+  at its end and that was at its end as last laid out stays there through any
+  relayout (rows measured, grown or removed, a resize), however far the end
+  moves either way and whatever offset the host still shows from older frames;
+  a move not yet shown wins over that hold. The reader's scroll, a reveal (the
+  page's `reveal(id)`, a focus the page moves, a reorder, a field or option the
+  session brings into view) and a glide end it: each frame request names the
+  regions the reader or a reveal moved that no presented frame shows yet, with
+  whether each sits at the bottom of the frame shown last, and there the list
+  stays where it was put unless that is its bottom, which holds the end again
+  however far it has moved since; a frame composed without layout keeps the
+  hold too. A glide holds the end after it lands only if it was going there,
+  and it is over once the host no longer steps it (each request names the
+  regions still gliding); a jump, a reveal, a snap or the reader's scroll ends
+  it. A list's scroll in a frame carries its basis: how far measuring had
+  moved the rows in all, under the host's offset and with the frame. Each
+  request sends the basis of the host's offsets; a frame laid out from an
+  older one moves the offset by the measuring since, and the host moves a
+  scroll made since the request by what the frame's basis adds to its own, so
+  a pipelined run applies a shift once. A frame also says whether it put the
+  list somewhere: the hold loses to a scroll or a reveal made since, the
+  page's own move only to a reveal.
+- Scroll edge `reason` is `scroll` only for an edge change the reader made: the
+  interaction core records, per region, the input revision of the reader's last
+  move (input, automation, a key or assistive focus reveal, a snap settle toward
+  a goal input set) and counts the region once a frame requested at or after
+  that revision presents; every other change is `layout`.
+- The interaction pins at most one row per list outside its window (a lifted
+  `onReorder` row, or the place a key move goes to): the window request carries
+  it as `pinned`, and the rows between it and the window lay out as one
+  `listPinnedSpacer`. Reorder places on a list are row indices; a list's lift
+  ends only when the lifted row's key leaves `from`.
+- A scroll that is not a list keeps the first node it shows in place when layout
+  above it changes, through the list's own row metrics (that node and its siblings are
+  the rows), and one resting at its end stays there; at its start it has no
+  anchor, as in CSS. A reveal in the same frame wins; the moved offset is held like
+  a reveal's until the host has it.
+- A frame whose records differ from the presented ones only in callback handles
+  or `transform` is not laid out again (`RetainedLayout::rebind`): a scale or
+  rotation is a paint affine at composition, and a translation shifts the
+  subtree's boxes and own paint in one pass over the layout parents. A subtree
+  holding an editor, scroll, slider or web view, a `contents` box, a snap area,
+  or a scale to or from zero lays out again.
+- System text scaling is a sampled `[authorSize, logicalSize]` curve applied once
+  to font size, line height and letter spacing; fixed author heights stay fixed.
+- System fonts split at the adapter. Core loads and names faces from the files or
+  directories it is given and holds the generic-family defaults; each adapter
+  discovers them (Android `fonts.xml`, CoreText, HarmonyOS font paths) and
+  registers the result with the core. `language` is the
+  shaping locale, so Han picks SC/TC/JP/KR faces.
+
+## Text
+
+Computed text style inherits family, size, weight, style, line height (a CSS
+multiplier recomputes per node; pixels inherit), letter spacing, alignment,
+decoration, transform, white-space, word-break and overflow-wrap. Shaping
+caches key on every input that changes glyphs. `lineClamp` and
+`textOverflow: ellipsis` truncate during shaping; semantics keep the authored
+string, and the element's `onLayout` report says `truncated` (a line past the limit
+with no text on it does not count). Transforms (`uppercase` etc.) are paint-only.
+
+## Paint
+
+- One display list feeds CPU and GPU backends; tests compare their pixels.
+- The CPU renderer is the crate's own (`renderer/raster`); `vello_gpu` and glifo
+  link only with the `gpu` feature. `vello_cpu` draws `<canvas>` drawings alone
+  (`canvas_raster`: blend modes, filter layers, clip paths), on every renderer
+  since flattening and `toImage` raster on the CPU; nothing else may use it.
+  `Pixmap` comes from `vello_common`, shared with `vello_gpu`. In the raster, only `paint.rs` and `backend.rs`
+  read the display list; the pixel layer below them does not.
+- Opacity composites a node and its subtree as one group.
+- Borders paint as one outer-minus-inner path; unequal widths give elliptical
+  inner corners shared with scroll clips and hit geometry.
+- Outer shadows follow CSS spread geometry, knock out the owner and never
+  change layout, hit bounds or scroll extent. They and a ring's outer bands paint
+  outside the clip an editor or a control draws its content within. Up to eight layers. A blurred
+  mask past 4096 px a side, 4 Mpx or the frame's remaining `shadowMaskBytes`
+  rasterises at a coarser scale and is stretched over the whole shadow. The CPU raster
+  keeps an upright shadow's rows through its corners, worked out once, within 4 MB
+  for every shadow, oldest first out.
+- Gradients (linear, radial, conic) paint through one brush and paint transform on all backends.
+- Backdrop blur/saturation is bounded (blur ≤ 64, saturation ≤ 16).
+- Vector paths may carry an SVG transform and url(#id) gradient paint. ≤32 paths,
+  16,384 elements per vector, 32,768 per frame, coordinates checked before and
+  after the viewBox transform; `non-scaling-stroke` expands strokes after it.
+- A `<canvas>` record carries only its canvas id. Drawings (a Float64Array op
+  stream plus colour and text tables, op codes shared with the runtime's recorder;
+  a fixed colour rides inline as packed RGBA, only theme colours, `light-dark()` and
+  live `color-mix()` use the table)
+  queue beside the frame; `session::canvas` takes them at each prepare, against the
+  records being committed or, on a frame that does not render, the shown ones. A
+  `pad.draw`/`append` from a handler and a `paintFrame` run therefore patch
+  `Paint::Canvas` in the retained layout (`with_canvases`) with no View render and no
+  layout. `paint` runs in the runtime on render and on the element's own layout event, so a
+  resize repaints without a render. An id not in those records
+  is dropped and logged; ids are never reused in an isolate.
+- `Renderer.canvases` keeps each id's `Drawing`: a chain of decoded chunks behind
+  `Arc`s with one colour table, so `append` decodes only its own stream. Limits
+  (ops, values, marks, colours, text, pixels, flattened segments) bound the chain
+  since its last flatten. An append past a limit, or a chain of 256 chunks, first
+  flattens what the canvas shows: `rasterize_canvas` (CPU) at the content box ×
+  device scale with the inks the node resolves now, kept as one `Item::Raster`
+  chunk the append then decodes on. The raster keeps its colours through an
+  appearance change and its pixel size, anchored at the origin, through a resize.
+  A flatten needs this frame's layout and every image the chain draws bound or
+  failed: in a render frame, or while one loads, the drawing waits in
+  `canvas_deferred` (with every later one for that canvas) and lands once the frame's
+  layout is retained. A refused drawing keeps the previous picture and is logged once
+  per message, silently once 256 distinct messages are kept.
+- Each chunk keeps the stream it decoded from; when a font registers, drawings with
+  text decode again from their streams (after any raster), so handle canvases
+  reshape without the runtime.
+  Build resolves `Inks` (colours and gradients, stops in sRGB) per appearance; text
+  is shaped and outlined at decode with the renderer's fonts, an `em`/`rem`/`%` font
+  size resolved there against the element's font size through the text scale (the
+  runtime resends such a drawing on every paint, since only native knows the size); images join the display list's
+  sources and paint once bound. Paths are in content-box points; transforms are
+  bounded (scale ≤ 1e4, shift ≤ 1e7) and segments are estimated before flattening.
+- A `Path2D` is sent once per version as `PATH` (user space, `addPath` parts as
+  `SET_TRANSFORM` inside) into a per-stream path table; `FILL_PATH`/`STROKE_PATH`/
+  `CLIP_PATH` name it by index under the current transform. `RESET` drops the
+  stream's items, or appends an unbounded clear when appending. `TEXT_STYLE` carries
+  spacing (px/em/rem), kerning, stretch and caps into the shaper.
+- `measureText` is a synchronous native call (`__lingxiaCanvasMeasure`) into a
+  `Measurer` that owns a clone of the page's fonts and shapes through the same
+  `shape_canvas` as `fillText`, cached per resolved font and string. Its `em` base
+  is the canvas's last decoded one; when a drawing decodes with another base, or a
+  font registers, native calls `__lingxiaCanvasRepaint` so `paint` measures again.
+- Both rasterizers walk a drawing through `paint_common::paint_canvas!`. Canvas
+  clips are clip paths, not layers, and `clearRect` is a destination-out fill, so a
+  clear reaches everything drawn before; a drawing that clears or composes paints in
+  a layer of its own on the GPU. A composite marks its items (`Item::Composite`);
+  each run of them is one blend layer bounded to the run's box, split where an item
+  overlaps an earlier one (except `destination-out`, exact when grouped); modes that
+  reach the whole canvas (`source-in`, `copy`, …) take one canvas-sized layer per item.
+- Shadow and `filter` mark their items too (`Item::Effects`); a run shares one stack
+  of filter layers (vello's one-primitive filters: shadow and `drop-shadow` as
+  `DropShadow`, `blur` as Gaussian, `opacity` as layer opacity) when its items, grown
+  by the effect's reach, do not overlap. Layers are pushed under the base transform
+  only, so offsets and deviations are canvas points. A filter layer shifts its content
+  off negative coordinates and clip paths already open would shift with it (shadow cut
+  on the left and top), so a run with effects turns them into clip layers. vello has no colour matrix, so
+  `brightness`, `grayscale` and the like are refused in the runtime.
+- A pattern is an image paint with repeat or pad extend per axis, clipped to the
+  image band on a non-repeating axis. `putImageData` (`Item::Pixels`) draws in a
+  `Copy` layer under the base transform with the open clips popped and re-pushed.
+  Canvas bitmaps join `DisplayList::bitmaps` so the GPU uploads them.
+- `toImage`: the runtime holds a request while its canvas has drawings queued, then
+  calls `__lingxiaCanvasToImage`. Once a frame's layout is retained, it answers waiting
+  requests whose canvas is retained with all its image sources bound (rejecting on a
+  failed one; a canvas in the records but not yet retained waits)
+  by rasterising the shown drawing on the CPU, encoding PNG or JPEG over black, and
+  handing the bytes to the adapter's `picture_writer` (the host writes under the
+  lxapp's temp dir and quota); `__lingxiaCanvasPicture` settles the promise before
+  the next frame's render, since state set during a frame is swallowed by its commit.
+  A request still waiting after 10 s rejects; while any waits, the host keeps one
+  poll armed. Hiding the page rejects them and refuses new ones until a frame runs.
+  Requests and answers go with their isolate when a dev swap takes a new one. A page without Logic
+  asks the next frame itself when a frame leaves local state or a drawing pending.
+- Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
+- `<video>` players live in `renderer/video` for both backends. On the GPU a frame is
+  a texture. On the CPU (Android) the player renders into its own platform layer under
+  the page, placed at the picture's device-pixel bounding box, and the frame clears the
+  picture's box once the layer shows a frame: opacity, blur, masks and transforms do
+  not reach the video's pixels, and a player drawn in two boxes shows in the larger.
+- On software GPU adapters, skip video-only refreshes while the presenter's previous
+  video work is pending. Each tick polls without waiting and picks up the newest frames
+  once the queue callback runs. Page revisions bypass this check.
+- A playing player once drawn that its page's frames draw without for 100 ms parks (paused,
+  reason `parked`, last frame kept) and plays on at the first frame that draws it again.
+
+GPU presenters on one device share one GPU context; caches stay per presenter.
+A presenter holds at least two in-flight targets: presenting a revision must not be
+invalidated by a later prepare (depth-2 pipelining prepares the next frame while
+one waits for its vsync).
+A frame drawn over an earlier one redraws only what changed: `damage_since` diffs
+the two display lists into at most three device boxes, takes in whole any backdrop
+or blur a box touches (they read pixels around them), and gives up past 60% of the
+frame. The CPU raster draws inside the boxes over the page's kept pixels; Android
+locks the whole window buffer and, by the frame each buffer last held, copies only
+the union of what changed since.
+The CPU raster keeps each page's filtered backdrops (`BackdropKey`, at most a quarter
+of the frame's bytes), so for it `damage_since` leaves out a backdrop whose push lies
+among the unchanged leading paints: nothing beneath changed and the kept one is placed.
+`Transform` paints are no steps of the diff, and a key's `beneath` holds a transform only
+where a paint is placed by it: an animating node sets and restores its own, which moves
+nothing. A key covers the commands before the backdrop's own paint (`Layer::Backdrop::paint`)
+and only the images drawn there. A backdrop no damage box reaches keeps its image under
+its new key; images of keys the frame no longer uses are dropped. A kept backdrop gone
+by then cannot be filtered inside a box, whose outside holds the earlier frame: that
+frame is drawn whole. A hidden page drops its pixels but keeps its list and backdrops,
+so its next window is drawn whole without filtering again. A kept backdrop covering at
+least 512×512 device pixels is placed through a device-pixel copy of its stretched
+image (`Resampled`), filled on the first hit and read after; the copies share a budget
+of two frames, least recently used first out.
+On the GPU each target slot keeps the list it last drew, into its target or its
+composited output, and the next frame in that slot diffs against it: each box is
+filled with the page background and drawn clipped, paints outside every box are not
+encoded, and a backdrop no box touches is skipped. An unchanged list draws nothing.
+See-through frames, captures and direct-path frames that animate (the kept bottom
+segment covers those) draw whole.
+While a page animates over a static bottom segment, the presenter keeps that segment
+rendered as one surface-sized texture (8.5 MB at 1080x1962). It counts against the
+page's budget only while visible and animating, and the presenter drops it when the
+page hides or the system reports memory pressure.
+A driver crash during pipeline compilation cannot be caught: the renderer's driver sentinel
+records the adapter (backend, ids, driver, renderer release) before its first
+compile and clears it after the first GPU frame presents. An adapter a dead
+process left on record, or a known-crashing driver, is never used again: the page draws on
+the CPU renderer, and the window is never bound to the refused driver. Platforms supply only the
+store and report when the surface hides and shows, so a process killed in the background
+is not taken for a driver crash.
+`env.renderer.fallback` is `"driver"` while a blocked adapter is in effect.
+On Android and HarmonyOS the GPU path needs WebGL2 downlevel limits and 4096 px textures; pipelines bind
+at most 5 sampled textures, 1 sampler and 1 uniform per stage, in 4 bind groups, with no
+storage buffers or compute. A device below that renders on the CPU.
+Lock order is presenter registry → context → renderer registry → scene
+renderer. Never call host code while holding these locks.
+
+## Interaction and semantics
+
+All hit testing, scrolling, reach, slider stepping and keyboard navigation
+run in the shared core against the presented frame. Adapters
+convert OS events and report pointer state; they compute no geometry.
+
+- Dispatch uses committed handles; a handle from a discarded or superseded
+  candidate is dead. Queued clicks rebind to a new frame only when the whole
+  control snapshot except its handle is unchanged.
+- State styles are paint-only deltas: `focusStyle` (editors), `pressedStyle`
+  (buttons, checkboxes, switches, radios) and `hoverStyle`, which the runtime
+  emits only for fine pointers. `pointer` is part of the environment.
+- Switches, checkboxes and radios paint their own press state on the drawn
+  indicator and never get the platform overlay, which would fill their padded touch box.
+- Buttons and checkboxes may compose noninteractive content. They form one
+  semantic node; its name is the explicit label or else the descendant text
+  and image alternatives in order. Controls nested in a composed control stay their own nodes and targets; a scroll or list inside one is rejected.
+- Image `alt=""` marks decoration; omitted alt keeps the image exposed.
+- `semantics::contract::check` reports what a page left out of its role contracts: names,
+  composite items and owners, required states, one choice per tab list, twin siblings, and
+  one Tab stop per composite. Role behaviour itself (arrows, RTL, Escape, focus return) is the
+  engine's and is not checked there. `dev` builds run it on each new commit and log each
+  violation once as `VIEW_A11Y <rule>`, naming the element by tag, test id and text, then where
+  it was written and the three nearest components (`page.tsx:5:3 in Card (page.tsx:9:3)`): the
+  runtime sends that chain as `sourceLocation` on judged elements only where the dev compiler
+  recorded `__loc`, so release builds send none. A dialog's or popover's panel and a two-thumb
+  slider's group and thumbs take the place of the element they were made from; an element with
+  no place is named by its identity. Release builds never run the check.
+- Editor focus survives reorder by token; disable, removal and reset end it.
+- An editor's `<span>` runs style its value and nothing else: the value is the source, text
+  services, accessibility and every offset see it, and the paragraph is built from the runs
+  only when they spell it (else it draws plain). Typing shows before Logic re-renders, so
+  `apply_values` carries Logic's runs through each change the editor sent since Logic's value
+  (the run holding a change takes it; at a boundary the run before) until Logic's own runs
+  arrive; a batch that changed the text in two places draws plain for that frame.
+- Hidden shorthand: `apply_values` marks a group revealed (`shorthandGroup` gains a third
+  element, refused from the wire) when the focused selection touches it, and `needs_layout`
+  relayouts when that set differs from the drawn one, so a reveal lands in the frame the caret
+  moved. The paragraph leaves hidden runs out; `ShownMap` maps source offsets to drawn bytes and
+  back, a hidden stretch taking the side of the cursor's affinity, so a caret never rests inside
+  hidden text. Offsets, events and the accessible value stay the source; caret and IME rects are
+  what is drawn. A boundary keystroke goes to the run before unless that run is shorthand.
+- Pointers, pinch and wheel: the core owns the table of pointers that are down and every rule
+  about a later finger (`interaction/view/pointers.rs`); adapters forward every pointer with the
+  platform's id, its age and its coalesced samples, and never cancel on a second finger. The core
+  assigns page ids. An `onPointer` report is never a recognised gesture; a `pointerHold` hold
+  is (the long-press timer, as for a menu), and a menu's or selection's long press ends the
+  report with `cancel`.
+- `<button repeat>`: the core recognises the hold on the long-press timer and dispatches one press
+  plus a start; the cadence after that is a View timer (`press.js` on the timers clock, found by
+  the `onClick` handle since native and JS identities differ), so no adapter knows about it. The
+  core sends the stop on release, cancel, sliding off and losing the press; the View also stops
+  when a commit drops the button's `onClick`.
+- `onPointer` is one finger and `onPinch` two or more: a pinch ends below two fingers and the
+  finger left owns its gesture, reporting from its first move past the slop. A pinch's scales are lossless from where the second
+  finger landed.
+- Every started report ends exactly once (`up`, `end` or `cancel`), an interrupted wheel with
+  `end`. One `move` per stream (element and pointer, pinch, wheel) waits in the host and folds
+  newer ones in; any other phase sends what waits first.
+- Ctrl (and Cmd on Apple) + wheel is classified in the core, once per wheel gesture. Wheel
+  gestures end 150 ms after their last event, phases or not.
+- A trackpad swipe (`precise`, never a notch) is latched by its first movement to the innermost of
+  a scroll that can still move that way, an `onWheel` element and a `drag` element on its axis;
+  hand-off happens only at the next swipe. On a `drag` element the first momentum event releases
+  it with the swipe's speed as the fling and the rest of the momentum is swallowed; without
+  momentum the idle end releases it with no fling. Windows has no phases: a wheel stream that
+  starts while the precision touchpad reports fingers (its raw HID input) is one swipe, inertia
+  included (`Began`, then `Changed`). Fractions of a notch alone do not make a swipe: a
+  high-resolution mouse wheel sends them too.
+- `can_scroll_*_at` answers for anything that keeps movement: scrolls, `onWheel` and `onPointer`
+  elements on the axis (`pointerAxis="none"` keeps none), an active pinch. Host back swipes and
+  pull to refresh ask it.
+
+## Images
+
+Loads are asynchronous and cancellable. Identity is `(src, retryKey)`; the session
+owns settled outcomes and delivers `onLoad`/`onError` once per identity, after
+presentation. Obsolete tokens cancel queued and running loads. Resource authority and
+byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is rasterized by resvg with text, fonts and `<image>` hrefs disabled, and follows the box upward too. Decodes are sized to the painted box (half-octave steps per
+side; only growth re-requests; an unsized `<image>` whose picture's size is not known
+yet has no box, so it decodes whole and that decode gives the size, which relays the
+page out without a View render) and shared through one process LRU (`decodedImageBytes`,
+keyed by content hash and size) that evicts, never errors. A page binds at most
+`visibleImageBytes` of painted sources; past it a source gets `onError` and a
+placeholder. Both schema limits are ~5% and ~3% of a 2 GB device. On Android the
+image provider calls the facade's image loader, keyed by the page's token; dropping a handle
+drops its future and transport. Bytes never cross JNI.
+
+The LRU also remembers, per worker scope (one app session), which content each `src` last
+decoded from. A page's frame binds the painted sources that index already holds decoded for
+their box before any bytes are fetched, so a page pushed onto one that shows the same images
+opens with them drawn, transition cover included. It is a first-frame hint only: the load
+still runs, rebinds the pixels its bytes decode to, and delivers `onLoad` as usual; a source
+whose content changed shows the old pixels until then. Memory pressure (the hook that drops
+spare contexts) clears the LRU and the index; pages keep what they bind.
+
+## Platform adapters
+
+The `platform` module defines what a platform supplies: a presenter (prepare on
+the View worker, present on the main thread), a frame scheduler (vsync),
+main-thread posting (post, delayed post), the environment, images,
+an accessibility sink, the input method, feedback, host events and a clock.
+The session's view host drives a page through them: it owns the View worker
+queue (one isolate per app session), frame sequencing, dispatch,
+images, the Logic bridge, the bootstrap deadline, recovery and caret blink.
+Adapters convert OS events into host calls and execute typed effects; the host
+never calls the adapter while holding its locks. Its tests use a fake adapter.
+
+A platform also supplies window overlay surfaces (`WindowOverlays`): a
+transparent View page over one window, above every LingXia surface in it and
+below the system viewers, with an input pass-through/block toggle and a focus
+toggle. The overlay knows nothing of its page; Rust is that page's Logic. The
+window feedback layer (`lx.ui.toast` and its dialogs, `lingxia::feedback`) is
+one user; its page is built by `node crates/lingxia/feedback/build.mjs`. On
+macOS and Windows the media preview (`lx.media.preview`, `lingxia::preview`) is
+the other: a presenter `lingxia-platform` calls in place of the platform's
+viewer, one session at a time, its page built by
+`node crates/lingxia/preview/build.mjs`. An overlay page loads only the live
+preview's items (`lx-preview:<session>/<index>`): Logic resolved their paths and
+checked their URLs, and a remote picture goes through the lxapp's HTTP store.
+Budget: the first feedback of a session is visible within 200 ms of the Logic
+call; every later one takes at most one frame and creates no window. So a closed
+layer is hidden, not destroyed, and released on background or memory pressure.
+An overlay's frames are see-through (`DisplayList::set_see_through`): no frame
+fill, a surface that composites with alpha, and no kept opaque bases.
+
+Pages of one `appId:session` share a worker by key, so nothing slow runs on it:
+decode and CPU raster use process pools (a newer CPU frame replaces one not
+started), GPU attach its own thread, and a page whose attach is pending
+declines frames.
+
+A new platform needs the adapter traits, text scaling and insets in the
+environment, and `renderer` frames.
+
+### Android
+
+`lingxia-view-android` implements the traits over the Java GPU platform class
+(vsync, posts, presentation, IME, accessibility, feedback chrome) and exposes
+host calls as JNI natives on the Java GPU view. Java converts events and draws
+chrome; chrome geometry comes from the core's interaction module over the snapshot node.
+Pages present on Vulkan; a device without Vulkan, or whose driver the sentinel blocks, fails
+the attach and draws on the CPU.
+
+Android hides a kept layer through its SurfaceControl and also moves it off
+screen (SurfaceView ignores alpha). The move alone is not enough: a node
+outside the window may never report its new position, and the layer stays
+under the current page, where any reveal, slide or pull-to-refresh exposes it.
+It reports the kept page's insets as they will be when shown.
+
+A covered push or pop (API 29+) stages the incoming page as soon as its view
+exists: attached under the page shown, active, its layer hidden and off screen,
+asking for no reveal and holding no window draw. Its layout, surface and first
+frame then run while the outgoing page is copied for the cover; the navigation
+reveals it as usual. A kept page is staged where it is and measured, like any
+kept page, as it will be shown; a superseded or failed navigation pauses its
+staged page and takes a new one out of the window again.
+
+### Apple
+
+`lingxia-view-apple` implements the adapter traits over UIKit/AppKit (`CAMetalLayer` presentation,
+display-link vsync, native IME/text editing, accessibility, and host chrome); the Swift side is
+reached through the `swift-bridge` FFI in the `lingxia` crate's Apple bridge.
+When a page leaves its window, Apple trims transient targets and parks the surface at 1×1 while
+retaining scene and image caches.
+
+### HarmonyOS
+
+`lingxia-view-harmony` implements the adapter traits over OHOS N-API and ArkUI (`XComponent`
+native window presentation, vsync, IME, and accessibility). Pages present on Vulkan; a resize
+reaches the swapchain at the next frame.
+On Vulkan a video frame is drawn from the decoder's image into an `OH_NativeBuffer` in a
+private EGL context and imported through `VK_OHOS_external_memory`. HarmonyOS surfaces
+retain their last rendered frame while hidden.
+
+### Windows
+
+Windows runs each GPU page on its own UI thread, as a WebView2 page runs, with
+a parent window from the host's native-view host and a child content window
+inside it (`lingxia-view-windows` and the Windows FFI bridge in `lingxia`).
+The page registers under its webtag as native content, so the host's
+WebView lookup returns it and the host presents, moves, hides and
+reparents it exactly as a WebView; a call that only a WebView2 controller
+supports is a no-op for it.
+
+- The swap chain is bound to the content window: release the presenter before
+  that window is destroyed, including when a host destroys the window holding
+  it (`WM_DESTROY`), and wait out an attach still running on the render
+  thread. A swap chain made for a window that is gone poisons the shared GPU
+  context for every page.
+- Touch arrives as `WM_POINTER` (and the registered `LingXiaViewTouch` message
+  automation posts); text input runs through IMM32 against the page's editor
+  mirror.
+- Press and focus-ring feedback are drawn into the frame, because a window over
+  the swap chain cannot blend; recovery chrome is a native child panel.
+- UI Automation answers `WM_GETOBJECT` with a fragment tree over the semantic
+  projection. UIA may call from any thread: providers hold only the window and
+  a node id and reach the page with a message sent to its thread.
+- **Cross-adapter contract rule**: every change to the adapter traits,
+  host events, the player interface, recovery kinds, or WebView mounts must also update
+  `lingxia-view-windows` and the Windows FFI bridge (`cargo check -p lingxia-view-windows`).
+
+## Hidden pages and returns
+
+A hidden GPU page is frozen: no frames, input or semantics.
+The lxapp's surface retention policy decides whether it keeps its surface (~32 MB each
+at 1080×2504):
+
+| Page | Keeps its surface |
+| --- | --- |
+| Tab page of the shown app | yes, except under memory pressure: a tab bar is cycled and would defeat a smaller recency cap |
+| Just under the top of the shown app's stack | always, even under memory pressure: a back gesture reveals it |
+| Other hidden pages on a stack | the three most recently shown |
+| Off the stack | never |
+
+Memory pressure releases every surface but the revealing page's;
+backgrounding alone is not pressure. A page under another lxapp counts as hidden:
+its frames and canvas loop stop.
+
+A CPU page drops its pixels when hidden but keeps the display list they showed:
+shown again with a list that diffs as unchanged, while its window has not been
+lost, it draws and presents nothing.
+
+A kept page shows at once only when its last frame is still current; a
+hidden page whose target or environment changed renders one catch-up frame as
+background work. Otherwise the outgoing page stays on screen, frozen, until
+the incoming one presents: at most 300 ms when its surface still holds a stale
+frame; a first visit or a recreated surface waits for its first frame (a 2 s
+watchdog, paused while the window is hidden, logs one that never does).
+A first visit's frame whose root is `aria-busy` (a skeleton) does not reveal
+it: it waits for one that is not, up to `BUSY_HOLD` (500 ms) from the reveal,
+then shows the skeleton (`lastReveal.reason` `busy`). Without it a page whose
+data comes in a few hundred milliseconds flashes its skeleton; only a first
+visit holds, since a returning page's busy frame is what it last showed.
+Hosts run this through `ViewHost::reveal` and `revealed`: the incoming page
+renders unseen while the outgoing one keeps the screen and the input (Android
+off screen, Apple beneath it, never at alpha 0: a layer that is not composited
+does not get its drawables back), and `revealed` retires the outgoing page. A
+host that mounts the new page at once shows its bare canvas, then its skeleton.
+Windows keeps its one-pixel clip over the outgoing page until `revealed`, first
+visits and returns alike, so it shows on the core's deadlines like the others.
+A first visit revealed past the watchdog with nothing drawn keeps the clip, so
+the outgoing page stays, until its first frame, its recovery panel, or 6 s past
+the watchdog. A navigation slide holds its snapshot at most 1 s; while the
+incoming page has not drawn, the host paints the content area beneath in that
+page's canvas (from `host_chrome`), so an early slide uncovers the canvas, as
+on the hosts that mount at once. Elsewhere a page revealed with nothing drawn is
+shown blank: the core reports how long through `HostEvents::blank_shown` (over
+`BLANK_TOLERANCE`, 50 ms), which a running test records as a `blank_page` event.
+
+Returning to a kept page shows its last frame at once, then the new one, never
+black or the bare canvas:
+
+- Where the surface keeps that frame while hidden (Harmony's window, Android's
+  retained layer) the surface itself shows it.
+- Windows clips a returning page to one pixel until it presents (up to the
+  300 ms deadline) and leaves the page it replaces on screen meanwhile, since an owned
+  child window is shown before its swap chain is known to hold this page's
+  frame at the current geometry.
+- Where the surface cannot keep the frame (an Apple page out of its window,
+  Android after `TRIM_MEMORY`, any host whose surfaces go with screen-off or
+  the background) the host view reads the last frame back before trimming or
+  suspending and shows that snapshot over the surface until a frame presents
+  at the current size.
+- Apple trims a page leaving its window instead of suspending it: the surface
+  stays, parked at 1×1, with scene and image caches; targets and depth go.
+
+A host showing a cover tells the view host; the core asks for a frame and
+tells the host to uncover on the first one that reaches the screen at the
+current size (a held frame does not). A page released by retention drops its
+cover. Input during a cover reaches the kept scene, which has the cover's
+layout; a page that changed while hidden is hit at its new layout before the
+cover comes off. The reveal metrics carry `covers`, `snapshotShown` and
+`lastCoverMs`, and the `cover`, `present` and `uncover` debug lines are the
+presentation log: on a return, the cover never comes off before a frame at the
+current size is shown.
+
+## Timers and `closeAfterMs`
+
+The View keeps its timers; `ViewHost` keeps one stopwatch of the page's shown time
+and at most one armed wake, for the earliest due the View reported. The stopwatch
+runs only while the page is visible, its window watched, not parked and not
+`still`; a pause keeps what was counted, and load or park resets it to zero. Every
+worker job sets the shown time first and takes the reported due after, so View
+code always reads one consistent time. A due wake runs the turn as an activation,
+in order with input; a wake from before a pause, a swap or a reset carries a stale
+serial and does nothing. A hot swap into a new isolate drops the armed wake with the
+old one (one in place keeps it), and toast deadlines carry their isolate, so tokens a
+new isolate reuses are never hit.
+`advanceTime` (still pages only) steps each due time in order, waiting for the
+frame a changed step renders, and answers after the last; over `timerRuns` it fails.
+
+A `closeAfterMs` countdown counts under the same conditions and stops while a press,
+a resting pointer, or keyboard or assistive focus is on or inside the popover. It is
+never shorter than the platform's reading-time setting, read when the page shows:
+Android's recommended accessibility timeout (API 29+), Windows's
+`SPI_GETMESSAGEDURATION`. Apple and HarmonyOS expose no such setting to apps.
+
+## Verification
+
+- `cargo test -p lingxia-view` covers layout through session behavior with real JS.
+- `npm test --workspace @lingxia/view` covers authoring through resources; the contract generator's `--check` mode covers drift.
+- Android unit tests run the JNI adapter against the host-built `lingxia-view-android` cdylib.
+- Device probes and renderer fixtures live in the Android SDK's GPU test suite.
+  CPU and unit evidence is not device evidence; say which one a change has.

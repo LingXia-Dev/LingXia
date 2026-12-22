@@ -3,8 +3,12 @@
 #![allow(clippy::let_underscore_future)]
 
 mod download;
+pub mod fs;
+pub mod network;
+pub mod store;
 mod upload;
 
+pub use download::manager::is_storage_full;
 pub use download::{
     DownloadEvent, DownloadEventKind, DownloadRecord, DownloadStatus, DownloadsSnapshot,
 };
@@ -15,6 +19,15 @@ pub use upload::{
 
 use std::path::{Path, PathBuf};
 use thiserror::Error;
+
+/// The status of a server failure, which both transfers word as `http status <code>…`.
+fn http_status_in(error: &str) -> Option<u16> {
+    let rest = error.strip_prefix("http status ")?;
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    rest[..end].parse().ok()
+}
 use tokio::sync::broadcast;
 
 pub type Result<T> = std::result::Result<T, DownloadsError>;
@@ -22,7 +35,7 @@ pub type Result<T> = std::result::Result<T, DownloadsError>;
 /// Integration hooks used by other LingXia runtime crates such as browser.
 pub mod runtime {
     pub use crate::download::manager::{
-        DownloadBehavior, DownloadTask, browser_download_failed_event, browser_download_root,
+        DownloadBehavior, DownloadSource, DownloadTask, browser_download_failed_event,
         run_browser_download_task,
     };
     pub use crate::download::{
@@ -38,7 +51,7 @@ pub mod user_cache {
         DownloadBehavior, DownloadEvent, DownloadFailure, DownloadFailureKind, DownloadOwner,
         DownloadOwnerKind, DownloadPersistence, UserCacheDownloadRequest, UserCacheDownloadResult,
         download_request_task_id, download_to_path_with_behavior, download_to_user_cache,
-        download_to_user_cache_with_behavior,
+        download_to_user_cache_with_behavior, part_path_for,
     };
 }
 
@@ -103,32 +116,6 @@ pub enum DownloadsError {
     Io(#[from] std::io::Error),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("settings error: {0}")]
-    Settings(#[from] lingxia_settings::SettingsError),
-}
-
-pub fn dir(app_data_dir: &Path) -> PathBuf {
-    download::manager::download_root(app_data_dir)
-}
-
-pub fn set_dir(app_data_dir: &Path, path: impl Into<PathBuf>) -> Result<()> {
-    let path = path.into();
-    if path.as_os_str().is_empty() {
-        return Err(DownloadsError::InvalidParameter(
-            "download directory cannot be empty".to_string(),
-        ));
-    }
-    lingxia_settings::set_download_dir(app_data_dir, Some(path))?;
-    Ok(())
-}
-
-pub fn reset_dir(app_data_dir: &Path) -> Result<()> {
-    lingxia_settings::set_download_dir(app_data_dir, None::<&Path>)?;
-    Ok(())
-}
-
-pub fn configured_dir(app_data_dir: &Path) -> Result<Option<PathBuf>> {
-    Ok(lingxia_settings::get_download_dir(app_data_dir)?)
 }
 
 pub fn snapshot(app_data_dir: &Path) -> Result<DownloadsSnapshot> {
@@ -355,4 +342,28 @@ pub fn resume(app_data_dir: &Path, task_id: &str) -> Result<()> {
     }
 
     download::retry_browser_owned_download(task_id)
+}
+
+impl From<DownloadsError> for lingxia_error::Error {
+    fn from(error: DownloadsError) -> Self {
+        use lingxia_error::Error;
+        match error {
+            DownloadsError::InvalidParameter(detail) => Error::invalid_arg(detail),
+            DownloadsError::ResourceNotFound(detail) => Error::not_found(detail),
+            DownloadsError::UnsupportedOperation(detail) => Error::not_supported(detail),
+            DownloadsError::Runtime(detail) => Error::internal(detail),
+            DownloadsError::Io(error) => error.into(),
+            DownloadsError::Json(error) => error.into(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod http_status_tests {
+    #[test]
+    fn a_server_failure_gives_its_status_back() {
+        assert_eq!(super::http_status_in("http status 404"), Some(404));
+        assert_eq!(super::http_status_in("http status 503: busy"), Some(503));
+        assert_eq!(super::http_status_in("connection reset"), None);
+    }
 }

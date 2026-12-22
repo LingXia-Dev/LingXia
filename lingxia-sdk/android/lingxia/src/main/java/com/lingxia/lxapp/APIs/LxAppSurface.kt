@@ -27,6 +27,9 @@ import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
 import com.lingxia.lxapp.DevServiceMark
 import com.lingxia.lxapp.LxApp
+import com.lingxia.lxapp.GpuPage
+import com.lingxia.lxapp.pause
+import com.lingxia.lxapp.resume
 import com.lingxia.lxapp.LxAppActivity
 import com.lingxia.lxapp.R
 import com.lingxia.lxapp.updateFrameLayoutParamsIfChanged
@@ -78,15 +81,18 @@ internal object LxAppSurface {
         val appId: String,
         val pageInstanceId: String?,
         val overlay: FrameLayout,
-        val webView: android.webkit.WebView,
+        val contentView: View,
         val browserTabId: String?,
         val fullScreen: Boolean,
+        val modal: Boolean,
         /**
          * True only for explicitly immersive full-screen floats. Adaptive asides
          * use full-screen layout too, but keep Android system chrome visible and
          * present as a page-like drill-in.
          */
         val immersive: Boolean,
+        /** Hosted as a tab of the activity's side panel, which owns its visibility. */
+        val inAside: Boolean = false,
         var windowSnapshot: ImmersiveWindowUi.Snapshot? = null,
     )
 
@@ -130,6 +136,23 @@ internal object LxAppSurface {
     // JNI entrypoints run on Rust worker threads while mount retries and layout
     // reconciliation run on the UI thread, so all three maps share one lock.
     private val stateLock = Any()
+    // Main-thread state: restore authored values when the top modal changes.
+    private val modalAccessibility = java.util.WeakHashMap<View, Int>()
+
+    private fun updateModalAccessibility(activity: Activity) {
+        modalAccessibility.forEach { (view, original) -> view.importantForAccessibility = original }
+        modalAccessibility.clear()
+        val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        val modals = synchronized(stateLock) {
+            entries.values.filter { it.modal && it.overlay.visibility == View.VISIBLE }.map { it.overlay }.toSet()
+        }
+        val top = (root.childCount - 1 downTo 0).firstOrNull { root.getChildAt(it) in modals } ?: return
+        for (index in 0 until top) {
+            val view = root.getChildAt(index)
+            modalAccessibility[view] = view.importantForAccessibility
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
 
     @JvmStatic
     fun present(
@@ -159,7 +182,7 @@ internal object LxAppSurface {
         if (content == CONTENT_URL && !isSupportedUrl(url, urlCallback)) return false
         if (content != CONTENT_PAGE && content != CONTENT_URL) return false
         val activity = LxApp.getCurrentActivity() ?: return false
-        if (activity.getAppId() != appId) {
+        if (activity.paneOf(appId) == null) {
             LxLog.w(TAG, "present: active appId=${activity.getAppId()} does not match $appId", appId = appId)
             return false
         }
@@ -222,6 +245,44 @@ internal object LxAppSurface {
         return true
     }
 
+    private var lastPlanSequence = 0L
+
+    private class QueuedPlan(val plan: JSONObject, val desiredIds: Set<String>, val sequence: Long)
+
+    /** UI thread only: plans the core commits while one is being applied wait for it to finish. */
+    private val queuedPlans = ArrayDeque<QueuedPlan>()
+    private var applyingPlan = false
+
+    /** Declared lxapp panels: surface id to the lxapp the side panel hosts for it. */
+    private val declaredPanels = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The side panel's key for plan child [id]. */
+    internal fun paneKey(id: String): String = declaredPanels[id] ?: id
+
+    /** The plan child the side panel's pane [key] stands for. */
+    internal fun planId(key: String): String =
+        declaredPanels.entries.firstOrNull { it.value == key }?.key ?: key
+
+    /**
+     * Shows `lingxia.yaml` panel [surfaceId], whose content is lxapp [appId], in the side
+     * panel: the runtime puts it in the graph and opens the lxapp as that panel.
+     */
+    @JvmStatic
+    fun openManagedPanel(surfaceId: String, appId: String, edge: String): Boolean {
+        if (surfaceId.isBlank() || appId.isBlank()) return false
+        val previous = declaredPanels.put(surfaceId, appId)
+        if (NativeApi.openDeclaredPanel(surfaceId, edge)) return true
+        if (previous == null) declaredPanels.remove(surfaceId, appId) else declaredPanels[surfaceId] = previous
+        return false
+    }
+
+    /** Ends declared panel [surfaceId]'s lxapp; the plan already dropped the panel. */
+    @JvmStatic
+    fun closeManagedPanel(surfaceId: String): Boolean {
+        val appId = declaredPanels.remove(surfaceId) ?: return false
+        return NativeApi.closeDeclaredPanel(appId)
+    }
+
     @JvmStatic
     fun presentLayout(windowId: String, layoutJson: String): Boolean {
         if (windowId.isBlank() || layoutJson.isBlank()) return false
@@ -238,32 +299,55 @@ internal object LxAppSurface {
         collectObjectIds(plan, "floats", desiredIds)
 
         val activity = LxApp.getCurrentActivity() ?: return false
+        val sequence = plan.optLong("sequence", 0L)
         activity.runOnUiThread {
-            val (entriesToClose, pendingToClose) = synchronized(stateLock) {
-                val mounted = entries.values
-                    .filter { entry ->
-                        entry.fullScreen &&
-                            entry.overlay.visibility == View.VISIBLE &&
-                            !desiredIds.contains(entry.id)
-                    }
-                    .map { it.id to it.appId }
-                val pending = pendingRequests.values
-                    .filter { request ->
-                        isFullScreenRequest(request) &&
-                            !desiredIds.contains(request.id)
-                    }
-                    .map { it.id to it.appId }
-                mounted to pending
+            // Plans hop to the UI thread; one committed earlier on another thread can land late.
+            if (sequence > 0L) {
+                if (sequence < lastPlanSequence) return@runOnUiThread
+                lastPlanSequence = sequence
             }
-            entriesToClose.forEach { (id, ownerAppId) ->
-                closeEntry(id, ownerAppId, "programmatic")
-            }
-
-            pendingToClose.forEach { (id, ownerAppId) ->
-                closePendingRequest(id, ownerAppId, "programmatic")
+            queuedPlans.addLast(QueuedPlan(plan, desiredIds, sequence))
+            // runOnUiThread runs inline here, so a plan committed in answer to this pass lands
+            // inside it; it applies after, and the last plan applied is the newest.
+            if (applyingPlan) return@runOnUiThread
+            applyingPlan = true
+            try {
+                while (queuedPlans.isNotEmpty()) {
+                    val next = queuedPlans.removeFirst()
+                    if (next.sequence in 1 until lastPlanSequence) continue
+                    applyQueuedPlan(activity, next)
+                }
+            } finally {
+                applyingPlan = false
             }
         }
         return true
+    }
+
+    private fun applyQueuedPlan(activity: LxAppActivity, queued: QueuedPlan) {
+        val desiredIds = queued.desiredIds
+        activity.applyLayoutPlan(queued.plan)
+        val (entriesToClose, pendingToClose) = synchronized(stateLock) {
+            val mounted = entries.values
+                .filter { entry ->
+                    (entry.inAside || entry.fullScreen && entry.overlay.visibility == View.VISIBLE) &&
+                        !desiredIds.contains(entry.id)
+                }
+                .map { it.id to it.appId }
+            val pending = pendingRequests.values
+                .filter { request ->
+                    isFullScreenRequest(request) &&
+                        !desiredIds.contains(request.id)
+                }
+                .map { it.id to it.appId }
+            mounted to pending
+        }
+        entriesToClose.forEach { (id, ownerAppId) ->
+            closeEntry(id, ownerAppId, "programmatic")
+        }
+        pendingToClose.forEach { (id, ownerAppId) ->
+            closePendingRequest(id, ownerAppId, "programmatic")
+        }
     }
 
     @JvmStatic
@@ -282,7 +366,7 @@ internal object LxAppSurface {
     }
 
     /**
-     * Toggle the surface to visible without tearing it down. Leaves the WebView
+     * Toggle the surface to visible without tearing it down. Leaves the page View
      * attached so the page state survives — a subsequent hide() then show()
      * round-trip restores the same scroll position, form input, and JS state.
      *
@@ -331,8 +415,8 @@ internal object LxAppSurface {
         if (synchronized(stateLock) { !pendingRequests.containsKey(request.id) }) {
             return
         }
-        val webView = NativeApi.findWebViewByPageInstanceId(request.pageInstanceId)
-        if (webView == null) {
+        val contentView = NativeApi.findPageViewByPageInstanceId(request.pageInstanceId)
+        if (contentView == null) {
             if (attempt < MOUNT_RETRY_COUNT) {
                 activity.window?.decorView?.postDelayed({ mountWhenReady(activity, request, attempt + 1) }, MOUNT_RETRY_DELAY_MS)
             } else {
@@ -340,13 +424,13 @@ internal object LxAppSurface {
                     pendingRequests.remove(request.id)
                     pendingVisibility.remove(request.id)
                 }
-                LxLog.e(TAG, "present failed: WebView not ready for ${request.webtag}", appId = request.appId, path = request.logPath)
+                LxLog.e(TAG, "present failed: page View not ready for ${request.webtag}", appId = request.appId, path = request.logPath)
                 NativeApi.disposePageInstance(request.pageInstanceId, "failed")
                 NativeApi.onSurfaceClosed(request.appId, request.id, "failed")
             }
             return
         }
-        mount(activity, request, webView)
+        mount(activity, request, contentView)
     }
 
     private fun mountManagedUrlWhenReady(activity: Activity, request: Request, attempt: Int) {
@@ -373,7 +457,7 @@ internal object LxAppSurface {
         mount(activity, request, webView)
     }
 
-    private fun mount(activity: Activity, request: Request, webView: android.webkit.WebView) {
+    private fun mount(activity: Activity, request: Request, contentView: View) {
         closeEntry(request.id, request.appId, "programmatic", notifyNative = false)
         val requestedVisibility = synchronized(stateLock) {
             pendingRequests.remove(request.id)
@@ -387,13 +471,17 @@ internal object LxAppSurface {
             } else if (request.browserTabId != null) {
                 NativeApi.browserTabClose(request.browserTabId)
             } else {
-                webView.stopLoading()
-                webView.destroy()
+                (contentView as? android.webkit.WebView)?.let { it.stopLoading(); it.destroy() }
             }
             NativeApi.onSurfaceClosed(request.appId, request.id, "failed")
             return
         }
-        (webView.parent as? ViewGroup)?.removeView(webView)
+        (contentView.parent as? ViewGroup)?.removeView(contentView)
+
+        if (request.role == ROLE_ASIDE && activity is LxAppActivity && activity.hasAsideRegion()) {
+            mountInAside(activity, request, contentView)
+            return
+        }
 
         val fillsScreen = isFullScreenRequest(request)
         val usesDrillInChrome = usesDrillInChrome(request)
@@ -469,7 +557,13 @@ internal object LxAppSurface {
             applySafeLayout(activity, rootView, overlay, surface, request)
             WindowInsetsCompat.CONSUMED
         }
-        surface.addView(webView, FrameLayout.LayoutParams(
+        // Insets can arrive before the new window dimensions are measured.
+        overlay.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                applySafeLayout(activity, rootView, overlay, surface, request)
+            }
+        }
+        surface.addView(contentView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -489,17 +583,17 @@ internal object LxAppSurface {
         DevServiceMark.bringToFront(activity)
         ViewCompat.requestApplyInsets(overlay)
 
-        if (webView is com.lingxia.lxapp.WebView) {
-            NativeBridge.attachIfNeeded(webView)
+        if (contentView is com.lingxia.lxapp.WebPage) {
+            NativeBridge.attachIfNeeded(contentView)
         }
         val initiallyVisible = requestedVisibility != PendingVisibility.HIDE
-        webView.visibility = if (initiallyVisible) View.VISIBLE else View.GONE
-        if (webView is com.lingxia.lxapp.WebView) {
+        contentView.visibility = if (initiallyVisible) View.VISIBLE else View.GONE
+        if (contentView is com.lingxia.lxapp.WebPage || contentView is GpuPage) {
             if (request.content == CONTENT_PAGE) {
                 NativeApi.notifyPageInstanceMounted(request.pageInstanceId)
             }
             if (initiallyVisible) {
-                webView.resume()
+                contentView.resume()
                 if (request.content == CONTENT_PAGE) {
                     NativeApi.notifyPageInstanceVisible(request.pageInstanceId)
                 }
@@ -511,9 +605,10 @@ internal object LxAppSurface {
             appId = request.appId,
             pageInstanceId = request.pageInstanceId.takeIf { request.content == CONTENT_PAGE },
             overlay = overlay,
-            webView = webView,
+            contentView = contentView,
             browserTabId = request.browserTabId,
             fullScreen = fillsScreen,
+            modal = request.modal,
             immersive = immersive,
         )
         synchronized(stateLock) {
@@ -533,7 +628,40 @@ internal object LxAppSurface {
             ImmersiveWindowUi.apply(activity.window, keepScreenOn = false)
         }
 
+        updateModalAccessibility(activity)
         Log.d(TAG, "presented id=${request.id} appId=${request.appId} content=${request.logPath} fillsScreen=$fillsScreen immersive=$immersive role=${request.role}")
+    }
+
+    /** An aside becomes a tab of the side panel, which docks or covers the main by the window's size. */
+    private fun mountInAside(activity: LxAppActivity, request: Request, contentView: View) {
+        val holder = FrameLayout(activity)
+        holder.addView(contentView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val entry = Entry(
+            id = request.id,
+            appId = request.appId,
+            pageInstanceId = request.pageInstanceId.takeIf { request.content == CONTENT_PAGE },
+            overlay = holder,
+            contentView = contentView,
+            browserTabId = request.browserTabId,
+            fullScreen = false,
+            modal = false,
+            immersive = false,
+            inAside = true,
+        )
+        synchronized(stateLock) { entries[request.id] = entry }
+        val host = request.url.takeIf { request.content == CONTENT_URL }
+            ?.let { Uri.parse(it).host?.removePrefix("www.") }
+        activity.aside.adopt(
+            request.id,
+            holder,
+            title = {
+                (contentView as? android.webkit.WebView)?.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+                    ?: host ?: request.id
+            },
+            close = { close(request.id, request.appId, "user") },
+        )
+        Log.d(TAG, "presented id=${request.id} appId=${request.appId} content=${request.logPath} in side panel")
     }
 
     /**
@@ -675,10 +803,11 @@ internal object LxAppSurface {
         }
     }
 
+    /** The top surface that Back closes; a side panel's tabs collapse with the panel instead. */
     @JvmStatic
     fun closeTopUser(): Boolean {
         val entry = synchronized(stateLock) {
-            entries.values.lastOrNull { it.overlay.visibility == View.VISIBLE }
+            entries.values.lastOrNull { !it.inAside && it.overlay.visibility == View.VISIBLE }
         } ?: return false
         return close(entry.id, entry.appId, "user")
     }
@@ -706,15 +835,17 @@ internal object LxAppSurface {
             entry.windowSnapshot = null
         }
 
-        (entry.webView.parent as? ViewGroup)?.removeView(entry.webView)
+        if (entry.inAside) LxApp.getCurrentActivity()?.takeIf { it.hasAsideRegion() }?.aside?.release(id)
+        (entry.contentView.parent as? ViewGroup)?.removeView(entry.contentView)
         (entry.overlay.parent as? ViewGroup)?.removeView(entry.overlay)
+        LxApp.getCurrentActivity()?.let { updateModalAccessibility(it) }
         if (entry.browserTabId != null) {
             NativeApi.browserTabClose(entry.browserTabId)
-        } else if (entry.webView is com.lingxia.lxapp.WebView) {
-            entry.webView.pause()
-        } else {
-            entry.webView.stopLoading()
-            entry.webView.destroy()
+        } else if (entry.pageInstanceId != null) {
+            entry.contentView.pause()
+        } else if (entry.contentView is android.webkit.WebView) {
+            entry.contentView.stopLoading()
+            entry.contentView.destroy()
         }
 
         if (notifyNative) {
@@ -761,6 +892,7 @@ internal object LxAppSurface {
         visible: Boolean,
         notifyLifecycle: Boolean = true
     ) {
+        if (entry.inAside) return
         val target = if (visible) View.VISIBLE else View.GONE
         // Defense in depth: the Rust JS-side closure already short-circuits
         // on no-op transitions, so under normal flow this guard is unreachable.
@@ -768,7 +900,8 @@ internal object LxAppSurface {
         // ever forwards a redundant show/hide.
         if (entry.overlay.visibility == target) return
         entry.overlay.visibility = target
-        entry.webView.visibility = target
+        entry.contentView.visibility = target
+        updateModalAccessibility(activity)
         if (visible) DevServiceMark.bringToFront(activity)
         if (entry.immersive) {
             if (visible) {
@@ -780,13 +913,13 @@ internal object LxAppSurface {
                 entry.windowSnapshot?.let { ImmersiveWindowUi.restore(activity.window, it) }
             }
         }
-        if (notifyLifecycle && entry.webView is com.lingxia.lxapp.WebView) {
+        if (notifyLifecycle && entry.pageInstanceId != null) {
             if (visible) {
-                entry.webView.resume()
-                NativeBridge.notifyPageActive(entry.webView)
+                entry.contentView.resume()
+                NativeBridge.notifyPageActive(entry.contentView)
                 entry.pageInstanceId?.let { NativeApi.notifyPageInstanceVisible(it) }
             } else {
-                entry.webView.pause()
+                entry.contentView.pause()
                 entry.pageInstanceId?.let { NativeApi.notifyPageInstanceHidden(it, "hidden") }
             }
         }

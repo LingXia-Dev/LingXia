@@ -1,0 +1,22 @@
+[package]
+name = "lingxia-view-harmony"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+description = "HarmonyOS adapter for the LingXia GPU View host: XComponent presentation, accessibility, input method and platform mechanics"
+
+[features]
+default = []
+hot-swap = ["lingxia-view/hot-swap"]
+
+# Off OHOS the crate is empty, so the workspace builds it on every host.
+[target.'cfg(target_env = "ohos")'.dependencies]
+# Vulkan presentation through wgpu; a page whose attach fails, or whose driver the crash
+# sentinel blocks, rasterizes on the CPU.
+lingxia-view = { workspace = true, features = ["gpu", "audio"] }
+log = { workspace = true }
+serde_json = { workspace = true }
+libc = { workspace = true }
+napi-sys-ohos = { workspace = true, features = ["napi4"] }
+raw-window-handle = { workspace = true }

@@ -120,10 +120,14 @@ pub(crate) fn attach_run_scope(
 
 fn run_scope(ctx: &JSContext) -> JSResult<ClockRunScope> {
     let scope = ctx.get_state::<ClockRunScope>().cloned().ok_or_else(|| {
-        auto_err("the test clock is available only inside a host automation run (lxdev test)")
+        crate::error::outside_host_run(
+            "the test clock is available only inside a host automation run (lxdev test)",
+        )
     })?;
     if !(scope.live)() {
-        return Err(auto_err("this automation run has ended"));
+        return Err(crate::error::outside_host_run(
+            "this automation run has ended",
+        ));
     }
     Ok(scope)
 }
@@ -183,7 +187,7 @@ async fn host_turn() -> JSResult<()> {
     RongExecutor::global()
         .spawn(async {})
         .await
-        .map_err(|err| auto_err(format!("test clock turn failed: {err}")))
+        .map_err(|err| crate::error::internal(format!("test clock turn failed: {err}")))
 }
 
 /// Evaluate the dormant controller in a Logic context. Its internal timers
@@ -227,7 +231,7 @@ fn time_arg(value: JSValue) -> JSResult<Value> {
         let ms: f64 = get_time.call(Some(object), ())?;
         return finite_time(ms);
     }
-    Err(auto_err(
+    Err(crate::error::invalid_arg(
         "clock time must be epoch milliseconds, a date string, or a Date",
     ))
 }
@@ -235,7 +239,9 @@ fn time_arg(value: JSValue) -> JSResult<Value> {
 fn finite_time(ms: f64) -> JSResult<Value> {
     serde_json::Number::from_f64(ms)
         .map(Value::Number)
-        .ok_or_else(|| auto_err(format!("clock time must be a finite number, got {ms}")))
+        .ok_or_else(|| {
+            crate::error::invalid_arg(format!("clock time must be a finite number, got {ms}"))
+        })
 }
 
 /// `tick(ms)`: a finite, non-negative duration.
@@ -270,7 +276,7 @@ pub(crate) enum Outcome {
     Installed,
     InvalidTime,
     Busy,
-    Limit { fired: u64, pending: u64 },
+    Limit { fired: u64, pending_count: u64 },
     Other(String),
 }
 
@@ -283,7 +289,10 @@ pub(crate) fn outcome(value: Value) -> Outcome {
         Some("busy") => Outcome::Busy,
         Some("limit") => Outcome::Limit {
             fired: value.get("fired").and_then(Value::as_u64).unwrap_or(0),
-            pending: value.get("pending").and_then(Value::as_u64).unwrap_or(0),
+            pending_count: value
+                .get("pendingCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
         },
         Some(other) => Outcome::Other(other.to_string()),
     }
@@ -306,25 +315,28 @@ fn reject(outcome: Outcome, op: &str) -> rong::RongJSError {
             "the test clock is already installed in this lxapp's Logic; uninstall it first",
         )
         .into(),
-        Outcome::InvalidTime => auto_err("clock time is not a valid date"),
-        Outcome::Busy => auto_err(format!(
+        Outcome::InvalidTime => crate::error::invalid_arg("clock time is not a valid date"),
+        Outcome::Busy => crate::error::invalid_state(format!(
             "clock.{op} called while the clock is still advancing; await the previous call"
         )),
-        Outcome::Limit { fired, pending } => auto_err(if op == "tick" {
+        Outcome::Limit {
+            fired,
+            pending_count,
+        } => crate::error::invalid_state(if op == "tick" {
             format!(
                 "clock.tick fired {fired} timers, its limit for one call, before reaching the \
-                 target time; {pending} are still pending: a short setInterval or a timer that \
+                 target time; {pending_count} are still pending: a short setInterval or a timer that \
                  re-arms itself fires too often for one tick; tick in smaller steps"
             )
         } else {
             format!(
-                "clock.{op} fired {fired} timers and {pending} are still pending: a setInterval \
+                "clock.{op} fired {fired} timers and {pending_count} are still pending: a setInterval \
                  or a timer that re-arms itself never lets the queue empty; advance with \
                  tick(ms) instead"
             )
         }),
         Outcome::Other(error) => auto_err(format!("clock.{op} failed: {error}")),
-        Outcome::Ok(value) => auto_err(format!("unexpected clock answer: {value}")),
+        Outcome::Ok(value) => crate::error::internal(format!("unexpected clock answer: {value}")),
     }
 }
 
@@ -337,12 +349,7 @@ async fn call(app: &Arc<LxApp>, expression: String, timeout: Duration) -> JSResu
     );
     tokio::time::timeout(timeout, app.eval_logic(script))
         .await
-        .map_err(|_| {
-            crate::error::coded(
-                crate::error::E_EVAL_TIMEOUT,
-                "the test clock call did not settle in time",
-            )
-        })?
+        .map_err(|_| crate::error::coded(crate::error::E_TIMEOUT, "test clock eval timed out"))?
         .map_err(|err| auto_err(format!("test clock: {err}")))
 }
 
@@ -363,7 +370,8 @@ pub(crate) struct ClockState {
     /// Fake epoch milliseconds.
     pub(crate) now: f64,
     /// Timers still scheduled on the fake clock.
-    pub(crate) pending: f64,
+    #[js_name = "pendingCount"]
+    pub(crate) pending_count: f64,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -373,7 +381,8 @@ struct ClockAdvance {
     /// Timers fired by this call.
     fired: f64,
     /// Timers still scheduled on the fake clock.
-    pending: f64,
+    #[js_name = "pendingCount"]
+    pending_count: f64,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -390,7 +399,7 @@ fn number(value: &Value, key: &str) -> f64 {
 pub(crate) fn state(value: &Value) -> ClockState {
     ClockState {
         now: number(value, "now"),
-        pending: number(value, "pending"),
+        pending_count: number(value, "pendingCount"),
     }
 }
 
@@ -398,7 +407,7 @@ fn advance(value: Value) -> ClockAdvance {
     ClockAdvance {
         now: number(&value, "now"),
         fired: number(&value, "fired"),
-        pending: number(&value, "pending"),
+        pending_count: number(&value, "pendingCount"),
     }
 }
 
@@ -531,7 +540,9 @@ impl JSClockDriver {
         let (app, scope) = self.target(&ctx)?;
         let time = time_arg(time)?;
         if time.is_null() {
-            return Err(auto_err("clock.setSystemTime needs a time"));
+            return Err(crate::error::invalid_arg(
+                "clock.setSystemTime needs a time",
+            ));
         }
         let token = Self::token(&app, &scope)?;
         let value = call(

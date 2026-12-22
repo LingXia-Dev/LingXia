@@ -1,9 +1,0 @@
-{
-  "navigationStyle": "custom",
-  "navigationBar": {
-    "title": {
-      "default": "Home",
-      "zh-CN": "首页"
-    }
-  }
-}

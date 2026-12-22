@@ -38,6 +38,35 @@ pub enum Sync {
     Rewritten {
         previous: String,
     },
+    /// Left alone: a newer CLI wrote it, and this one would roll it back.
+    Newer {
+        installed: String,
+    },
+    /// Left alone: not a copy this CLI wrote and nobody changed since.
+    Kept {
+        why: Kept,
+    },
+}
+
+/// Why an installed copy was left as it is. `lingxia skill install --force` replaces it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept {
+    /// The skill directory is a link the user made.
+    Linked,
+    /// No manifest: copied in by hand or by another tool.
+    Unmanaged,
+    /// Its files differ from what the manifest records.
+    Edited,
+}
+
+impl Kept {
+    pub(crate) fn describe(self) -> &'static str {
+        match self {
+            Kept::Linked => "a link you made",
+            Kept::Unmanaged => "not written by the CLI",
+            Kept::Edited => "edited",
+        }
+    }
 }
 
 /// Reconcile the copy under the home directory with the embedded skill.
@@ -48,7 +77,7 @@ pub enum Sync {
 /// a skills root is already there to receive it: a machine that has never run
 /// an agent does not grow a `~/.agents` because a build ran.
 pub fn sync_home_skill(create_if_missing: bool) -> Result<Sync> {
-    sync_for_home(&home_dir()?, create_if_missing)
+    sync_for_home(&home_dir()?, create_if_missing, false)
 }
 
 pub(crate) fn skills_root(home: &Path) -> PathBuf {
@@ -60,18 +89,15 @@ pub(crate) fn claude_skills_root(home: &Path) -> PathBuf {
     home.join(".claude").join("skills")
 }
 
-fn sync_for_home(home: &Path, create_if_missing: bool) -> Result<Sync> {
+fn sync_for_home(home: &Path, create_if_missing: bool, force: bool) -> Result<Sync> {
     let dest = skills_root(home).join(SKILL_DIR_NAME);
-    let claude = claude_skills_root(home).join(SKILL_DIR_NAME);
-    let result = sync(
-        &dest,
-        create_if_missing || claude.join("SKILL.md").is_file(),
-    )?;
-    if !matches!(result, Sync::Skipped) {
-        // A real directory there is a copy an older CLI wrote; a live link
-        // elsewhere is the user's own choice.
+    let result = sync_with(&dest, create_if_missing, force)?;
+    if !matches!(result, Sync::Skipped | Sync::Kept { .. }) {
+        // A real directory there (the Windows copy fallback) is replaced only while nobody
+        // edited it; a live link elsewhere is the user's own choice.
         link_for_claude(home, &dest, |path| {
             !fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+                && (force || unchanged_copy(path))
         })?;
     }
     Ok(result)
@@ -248,10 +274,20 @@ fn tree_digest(root: &Path) -> Result<String> {
     Ok(digest_of(&files))
 }
 
+#[cfg(test)]
 fn sync(dest: &Path, create_if_missing: bool) -> Result<Sync> {
+    sync_with(dest, create_if_missing, false)
+}
+
+/// Write this binary's skill to `dest`. An existing copy is replaced only when this CLI
+/// wrote it and nobody changed it since, unless `force`.
+fn sync_with(dest: &Path, create_if_missing: bool, force: bool) -> Result<Sync> {
     let installed = dest.join("SKILL.md").is_file();
     if !installed && !create_if_missing && !skills_root_exists(dest) {
         return Ok(Sync::Skipped);
+    }
+    if !force && fs::symlink_metadata(dest).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Ok(Sync::Kept { why: Kept::Linked });
     }
 
     let manifest = read_manifest(dest);
@@ -262,8 +298,21 @@ fn sync(dest: &Path, create_if_missing: bool) -> Result<Sync> {
             .and_then(serde_json::Value::as_str)
             .map(str::to_string)
     };
-    if installed && field("digest").as_deref() == Some(embedded_digest()) {
+    if installed && !force {
+        let Some(recorded) = field("digest") else {
+            return Ok(Sync::Kept {
+                why: Kept::Unmanaged,
+            });
+        };
+        if disk_digest(dest)? != recorded {
+            return Ok(Sync::Kept { why: Kept::Edited });
+        }
+    }
+    if installed && !force && field("digest").as_deref() == Some(embedded_digest()) {
         return Ok(Sync::Current);
+    }
+    if installed && let Some(version) = field("version").filter(|version| is_newer(version)) {
+        return Ok(Sync::Newer { installed: version });
     }
 
     write_skill(dest, &embedded_files())?;
@@ -276,64 +325,87 @@ fn sync(dest: &Path, create_if_missing: bool) -> Result<Sync> {
     })
 }
 
+/// A copy this CLI wrote whose files still match its manifest.
+fn unchanged_copy(dir: &Path) -> bool {
+    read_manifest(dir)
+        .and_then(|manifest| manifest.get("digest")?.as_str().map(str::to_string))
+        .is_some_and(|recorded| disk_digest(dir).is_ok_and(|digest| digest == recorded))
+}
+
+/// The digest of the files on disk, the manifest left out: what the manifest's digest
+/// recorded when this CLI wrote them.
+fn disk_digest(dest: &Path) -> Result<String> {
+    let mut files = Vec::new();
+    collect_disk_files(dest, dest, &mut files)
+        .with_context(|| format!("Failed to read {}", dest.display()))?;
+    files.retain(|(path, _)| path != Path::new(MANIFEST_NAME));
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(digest_of(&files))
+}
+
+/// Whether `version` is a release later than this binary's. An unreadable one
+/// is not: it cannot have come from a newer CLI.
+fn is_newer(version: &str) -> bool {
+    let current = semver::Version::parse(env!("CARGO_PKG_VERSION"));
+    matches!(
+        (semver::Version::parse(version), current),
+        (Ok(installed), Ok(current)) if installed > current
+    )
+}
+
 /// Whether the agent tooling's skills root is already on this machine. Its
 /// presence is the standing answer to "may I write outside the project".
 fn skills_root_exists(dest: &Path) -> bool {
     dest.parent().is_some_and(Path::is_dir)
 }
 
-/// `lingxia skill install`: write the skill where the agent looks for it. It is
-/// a user-level install and never edits the project the shell is in; a stale
-/// pointer block in the nearest `AGENTS.md` is reported with its replacement.
-pub fn install(cwd: &Path) -> Result<()> {
+/// `lingxia skill install`: write the skill where the agent looks for it, at user level.
+/// Inside a project it also installs the skills its direct npm dependencies offer.
+pub fn install(cwd: &Path, force: bool) -> Result<()> {
     let dest = user_destination()?;
-    match sync_for_home(&home_dir()?, true)? {
-        Sync::Current => println!("The LingXia skill at {} is current", dest.display()),
-        Sync::Rewritten { .. } => println!("Updated the LingXia skill at {}", dest.display()),
-        Sync::Created | Sync::Skipped => {
-            println!("Installed the LingXia skill to {}", dest.display())
-        }
-    }
-    if let Some(suggestion) = stale_pointer(cwd, &dest) {
-        println!("{suggestion}");
+    println!(
+        "{}",
+        outcome(&dest, sync_for_home(&home_dir()?, true, force)?)
+    );
+    if let Some(root) = super::project_upgrade::find_project_root_from(cwd) {
+        super::package_skills::report(super::package_skills::sync_package_skills(&root, true));
     }
     Ok(())
-}
-
-/// The nearest pointer block that differs from the one `lingxia new` writes
-/// now, as a message carrying the replacement block.
-fn stale_pointer(cwd: &Path, dest: &Path) -> Option<String> {
-    let project_dir = pointer_project(cwd)?;
-    let path = project_dir.join("AGENTS.md");
-    let existing = fs::read_to_string(&path).ok()?;
-    let block = agents_block(&portable_reference(&project_dir, dest));
-    (replace_block(&existing, &block) != existing).then(|| {
-        format!(
-            "{} has an outdated LingXia pointer; replace the block between its `{AGENTS_MARKER}` lines with:\n\n{block}",
-            path.display()
-        )
-    })
-}
-
-/// The nearest directory at or above `cwd` whose `AGENTS.md` carries this
-/// CLI's pointer block. The search stops at the first `AGENTS.md`: one without
-/// the block belongs to someone else.
-fn pointer_project(cwd: &Path) -> Option<PathBuf> {
-    cwd.ancestors().find_map(|dir| {
-        let text = fs::read_to_string(dir.join("AGENTS.md")).ok()?;
-        Some(text.contains(AGENTS_MARKER).then(|| dir.to_path_buf()))
-    })?
 }
 
 /// Install the skill for a freshly scaffolded project: the body in the home
 /// directory, a committable pointer in the project.
 pub fn install_for_new_project(project_dir: &Path) -> Result<()> {
     let dest = user_destination()?;
-    match sync_for_home(&home_dir()?, true)? {
-        Sync::Current => println!("The LingXia skill at {} is current", dest.display()),
-        _ => println!("Installed the LingXia skill to {}", dest.display()),
+    println!(
+        "{}",
+        outcome(&dest, sync_for_home(&home_dir()?, true, false)?)
+    );
+    write_agents_pointer(project_dir, &dest)?;
+    super::package_skills::sync_unless_ci(project_dir, true);
+    Ok(())
+}
+
+/// One line saying what an install did to the copy at `dest`.
+fn outcome(dest: &Path, sync: Sync) -> String {
+    let dest = dest.display();
+    let version = env!("CARGO_PKG_VERSION");
+    match sync {
+        Sync::Current => format!("The LingXia skill at {dest} is current ({version})"),
+        Sync::Created | Sync::Skipped => {
+            format!("Installed the LingXia skill ({version}) to {dest}")
+        }
+        Sync::Rewritten { previous } => {
+            format!("Updated the LingXia skill at {dest} from {previous} to {version}")
+        }
+        Sync::Newer { installed } => format!(
+            "Kept the LingXia skill at {dest}: it is {installed}, newer than this CLI ({version})"
+        ),
+        Sync::Kept { why } => format!(
+            "Kept the LingXia skill at {dest} ({}); `lingxia skill install --force` replaces it",
+            why.describe()
+        ),
     }
-    write_agents_pointer(project_dir, &dest)
 }
 
 /// The home-directory skill, shared by every project.
@@ -420,15 +492,40 @@ pub fn sync_project_skill(project_root: &Path, source_skill: &Path, setup: bool)
     collect_disk_files(source_skill, source_skill, &mut files)
         .with_context(|| format!("Failed to read {}", source_skill.display()))?;
     files.sort_by(|left, right| left.0.cmp(&right.0));
+    write_project_skill(
+        project_root,
+        &files,
+        setup,
+        "# The pinned LingXia skill (lingxia.lock)",
+    )
+}
+
+/// The skill this CLI carries, in the project at `root`: the CLI a `.lingxia-version` selects
+/// describes itself there, whatever line the home copy is on. Answers whether it wrote.
+pub fn sync_project_skill_embedded(project_root: &Path) -> Result<bool> {
+    write_project_skill(
+        project_root,
+        &embedded_files(),
+        true,
+        "# The LingXia skill of the CLI .lingxia-version selects",
+    )
+}
+
+fn write_project_skill(
+    project_root: &Path,
+    files: &[(PathBuf, Vec<u8>)],
+    setup: bool,
+    ignore_comment: &str,
+) -> Result<bool> {
     let dest = skills_root(project_root).join(SKILL_DIR_NAME);
     if !setup && !dest.join("SKILL.md").is_file() {
         return Ok(false);
     }
     let current = read_manifest(&dest)
         .and_then(|m| m.get("digest").and_then(|d| d.as_str()).map(str::to_string));
-    let written = current.as_deref() != Some(digest_of(&files).as_str());
+    let written = current.as_deref() != Some(digest_of(files).as_str());
     if written {
-        write_skill(&dest, &files)?;
+        write_skill(&dest, files)?;
     }
     if !setup {
         return Ok(written);
@@ -439,6 +536,7 @@ pub fn sync_project_skill(project_root: &Path, source_skill: &Path, setup: bool)
     ignore_in_git(
         project_root,
         &[".agents/skills/lingxia/", ".claude/skills/lingxia"],
+        ignore_comment,
     )?;
     Ok(written)
 }
@@ -456,7 +554,7 @@ fn collect_disk_files(root: &Path, dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>
     Ok(())
 }
 
-fn ignore_in_git(project_root: &Path, entries: &[&str]) -> Result<()> {
+pub(crate) fn ignore_in_git(project_root: &Path, entries: &[&str], header: &str) -> Result<()> {
     let path = project_root.join(".gitignore");
     let existing = fs::read_to_string(&path).unwrap_or_default();
     let missing: Vec<&str> = entries
@@ -471,7 +569,8 @@ fn ignore_in_git(project_root: &Path, entries: &[&str]) -> Result<()> {
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str("# The pinned LingXia skill (lingxia.lock)\n");
+    text.push_str(header);
+    text.push('\n');
     for entry in missing {
         text.push_str(entry);
         text.push('\n');
@@ -698,30 +797,6 @@ mod tests {
         assert!(matches!(sync(&dest, false).unwrap(), Sync::Current));
     }
 
-    #[test]
-    fn an_old_install_moves_without_an_explicit_install_command() {
-        let home = TempDir::new().unwrap();
-        let old = home.path().join(".claude/skills/lingxia");
-        let other = home.path().join(".claude/skills/unrelated");
-        fs::create_dir_all(&old).unwrap();
-        fs::create_dir_all(&other).unwrap();
-        fs::write(old.join("SKILL.md"), "old").unwrap();
-        assert!(matches!(
-            sync_for_home(home.path(), false).unwrap(),
-            Sync::Created
-        ));
-        let canonical = fs::canonicalize(skill_dir(home.path())).unwrap();
-        assert!(fs::symlink_metadata(&old).unwrap().file_type().is_symlink());
-        assert_eq!(fs::canonicalize(&old).unwrap(), canonical);
-        assert!(other.is_dir());
-        assert!(skill_dir(home.path()).join("SKILL.md").is_file());
-        assert!(matches!(
-            sync_for_home(home.path(), false).unwrap(),
-            Sync::Current
-        ));
-        assert_eq!(fs::canonicalize(&old).unwrap(), canonical);
-    }
-
     #[cfg(unix)]
     #[test]
     fn a_claude_skills_root_linked_into_the_agents_root_is_left_alone() {
@@ -731,12 +806,12 @@ mod tests {
         std::os::unix::fs::symlink(skills_root(home.path()), claude_skills_root(home.path()))
             .unwrap();
         for _ in 0..2 {
-            sync_for_home(home.path(), true).unwrap();
+            sync_for_home(home.path(), true, false).unwrap();
             assert!(skill_dir(home.path()).join("SKILL.md").is_file());
         }
         // A stale copy is rewritten, never deleted through the linked root.
         fs::write(skill_dir(home.path()).join(MANIFEST_NAME), "{}").unwrap();
-        sync_for_home(home.path(), false).unwrap();
+        sync_for_home(home.path(), false, false).unwrap();
         assert!(skill_dir(home.path()).join("SKILL.md").is_file());
     }
 
@@ -744,7 +819,7 @@ mod tests {
     #[test]
     fn a_users_own_link_elsewhere_is_kept_and_no_claude_means_no_link() {
         let home = TempDir::new().unwrap();
-        sync_for_home(home.path(), true).unwrap();
+        sync_for_home(home.path(), true, false).unwrap();
         assert!(!home.path().join(".claude").exists());
 
         let checkout = TempDir::new().unwrap();
@@ -753,26 +828,8 @@ mod tests {
         let link = claude_skills_root(home.path()).join(SKILL_DIR_NAME);
         std::os::unix::fs::symlink(checkout.path(), &link).unwrap();
         fs::write(skill_dir(home.path()).join(MANIFEST_NAME), "{}").unwrap();
-        sync_for_home(home.path(), false).unwrap();
+        sync_for_home(home.path(), false, false).unwrap();
         assert_eq!(fs::read_to_string(link.join("SKILL.md")).unwrap(), "dev");
-    }
-
-    #[test]
-    fn a_user_level_install_never_edits_the_project_agents_file() {
-        let project = TempDir::new().unwrap();
-        let agents = project.path().join("AGENTS.md");
-        let stale = format!("# Mine\n\n{AGENTS_MARKER}\nold wording\n{AGENTS_MARKER}\n");
-        fs::write(&agents, &stale).unwrap();
-        let dest = skill_dir(project.path());
-        let suggestion = stale_pointer(project.path(), &dest).expect("a stale block is reported");
-        assert!(
-            suggestion.contains("run `lingxia skill install`."),
-            "{suggestion}"
-        );
-        assert_eq!(fs::read_to_string(&agents).unwrap(), stale);
-
-        write_agents_pointer(project.path(), &dest).unwrap();
-        assert_eq!(stale_pointer(project.path(), &dest), None);
     }
 
     #[test]
@@ -782,7 +839,7 @@ mod tests {
         fs::create_dir_all(&old).unwrap();
         fs::write(old.join("SKILL.md"), "old").unwrap();
         fs::write(home.path().join(".agents"), "not a directory").unwrap();
-        assert!(sync_for_home(home.path(), true).is_err());
+        assert!(sync_for_home(home.path(), true, false).is_err());
         assert_eq!(fs::read_to_string(old.join("SKILL.md")).unwrap(), "old");
     }
 
@@ -793,17 +850,149 @@ mod tests {
         sync(&dest, true).unwrap();
         // Same version, different content: a version comparison cannot see this.
         fs::write(dest.join("SKILL.md"), "stale").unwrap();
-        fs::write(
-            dest.join(MANIFEST_NAME),
-            serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "digest": "stale" })
-                .to_string(),
-        )
-        .unwrap();
+        record(&dest, env!("CARGO_PKG_VERSION"));
         assert!(matches!(
             sync(&dest, false).unwrap(),
             Sync::Rewritten { .. }
         ));
         assert_ne!(fs::read_to_string(dest.join("SKILL.md")).unwrap(), "stale");
+    }
+
+    /// A copy another build wrote and nobody touched since: the manifest records its files.
+    fn claim(dest: &Path, version: &str) {
+        fs::write(dest.join("SKILL.md"), "claimed").unwrap();
+        record(dest, version);
+    }
+
+    fn record(dest: &Path, version: &str) {
+        let digest = disk_digest(dest).unwrap();
+        fs::write(
+            dest.join(MANIFEST_NAME),
+            serde_json::json!({ "version": version, "digest": digest }).to_string(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn an_edited_copy_is_kept_until_forced() {
+        let home = TempDir::new().unwrap();
+        let dest = skill_dir(home.path());
+        sync(&dest, true).unwrap();
+        claim(&dest, "0.0.1");
+        fs::write(dest.join("SKILL.md"), "my notes").unwrap();
+        assert!(matches!(
+            sync_for_home(home.path(), true, false).unwrap(),
+            Sync::Kept { why: Kept::Edited }
+        ));
+        assert_eq!(
+            fs::read_to_string(dest.join("SKILL.md")).unwrap(),
+            "my notes"
+        );
+        assert!(matches!(
+            sync_for_home(home.path(), true, true).unwrap(),
+            Sync::Rewritten { previous } if previous == "0.0.1"
+        ));
+        assert_ne!(
+            fs::read_to_string(dest.join("SKILL.md")).unwrap(),
+            "my notes"
+        );
+    }
+
+    #[test]
+    fn an_edited_current_copy_is_kept_not_reported_current() {
+        let home = TempDir::new().unwrap();
+        let dest = skill_dir(home.path());
+        sync(&dest, true).unwrap();
+        fs::write(dest.join("SKILL.md"), "my notes").unwrap();
+        assert!(matches!(
+            sync(&dest, false).unwrap(),
+            Sync::Kept { why: Kept::Edited }
+        ));
+    }
+
+    #[test]
+    fn a_copy_without_a_manifest_is_kept() {
+        let home = TempDir::new().unwrap();
+        let dest = skill_dir(home.path());
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join("SKILL.md"), "copied by hand").unwrap();
+        assert!(matches!(
+            sync_for_home(home.path(), true, false).unwrap(),
+            Sync::Kept {
+                why: Kept::Unmanaged
+            }
+        ));
+        assert_eq!(
+            fs::read_to_string(dest.join("SKILL.md")).unwrap(),
+            "copied by hand"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_skill_is_kept() {
+        let home = TempDir::new().unwrap();
+        let mine = home.path().join("my-skill");
+        fs::create_dir_all(&mine).unwrap();
+        fs::write(mine.join("SKILL.md"), "mine").unwrap();
+        let dest = skill_dir(home.path());
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&mine, &dest).unwrap();
+        assert!(matches!(
+            sync_for_home(home.path(), true, false).unwrap(),
+            Sync::Kept { why: Kept::Linked }
+        ));
+        assert_eq!(fs::read_to_string(mine.join("SKILL.md")).unwrap(), "mine");
+    }
+
+    #[test]
+    fn an_install_over_an_old_copy_says_updated_never_installed() {
+        let home = TempDir::new().unwrap();
+        let dest = skill_dir(home.path());
+        sync(&dest, true).unwrap();
+        claim(&dest, "0.0.1");
+        let line = outcome(&dest, sync_for_home(home.path(), true, false).unwrap());
+        assert!(line.contains("Updated the LingXia skill"), "{line}");
+        assert!(line.contains("from 0.0.1"), "{line}");
+        fs::write(dest.join("SKILL.md"), "edited").unwrap();
+        let line = outcome(&dest, sync_for_home(home.path(), true, false).unwrap());
+        assert!(
+            line.contains("(edited)") && line.contains("--force"),
+            "{line}"
+        );
+        assert!(!line.contains("Installed"), "{line}");
+    }
+
+    #[test]
+    fn a_newer_install_is_never_rolled_back() {
+        let home = TempDir::new().unwrap();
+        let dest = skill_dir(home.path());
+        sync(&dest, true).unwrap();
+        claim(&dest, "999.0.0");
+        assert!(matches!(
+            sync_for_home(home.path(), true, false).unwrap(),
+            Sync::Newer { installed } if installed == "999.0.0"
+        ));
+        assert_eq!(
+            fs::read_to_string(dest.join("SKILL.md")).unwrap(),
+            "claimed"
+        );
+    }
+
+    #[test]
+    fn an_older_install_is_updated() {
+        let home = TempDir::new().unwrap();
+        let dest = skill_dir(home.path());
+        sync(&dest, true).unwrap();
+        claim(&dest, "0.0.1");
+        assert!(matches!(
+            sync_for_home(home.path(), true, false).unwrap(),
+            Sync::Rewritten { previous } if previous == "0.0.1"
+        ));
+        assert_ne!(
+            fs::read_to_string(dest.join("SKILL.md")).unwrap(),
+            "claimed"
+        );
     }
 
     #[test]
@@ -813,7 +1002,7 @@ mod tests {
         sync(&dest, true).unwrap();
         let orphan = dest.join("orphan.md");
         fs::write(&orphan, "gone next time").unwrap();
-        fs::write(dest.join(MANIFEST_NAME), r#"{"digest":"stale"}"#).unwrap();
+        record(&dest, "0.0.1");
         sync(&dest, false).unwrap();
         assert!(!orphan.exists());
     }
@@ -827,35 +1016,20 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_pointer_block_is_replaced_in_place() {
+    fn an_existing_pointer_block_is_replaced_in_place() {
         let project = TempDir::new().unwrap();
         let agents = project.path().join("AGENTS.md");
-        let stale = format!(
-            "# AGENTS\n\nKeep this.\n\n{AGENTS_MARKER}\n## LingXia\n\nwrite it with:\n\n    lingxia skill install --user\n{AGENTS_MARKER}\n\nAnd this.\n"
+        let previous = format!(
+            "# AGENTS\n\nKeep this.\n\n{AGENTS_MARKER}\n## LingXia\n\nother wording\n{AGENTS_MARKER}\n\nAnd this.\n"
         );
-        fs::write(&agents, &stale).unwrap();
-        let nested = project.path().join("pages").join("home");
-        fs::create_dir_all(&nested).unwrap();
-
-        let found = pointer_project(&nested).expect("the project with the block");
-        assert_eq!(found, project.path());
-        write_agents_pointer(&found, &skill_dir(project.path())).unwrap();
+        fs::write(&agents, &previous).unwrap();
+        write_agents_pointer(project.path(), &skill_dir(project.path())).unwrap();
 
         let written = fs::read_to_string(&agents).unwrap();
         assert!(written.starts_with("# AGENTS\n\nKeep this.\n\n"));
         assert!(written.ends_with("\nAnd this.\n"));
         assert!(written.contains("run `lingxia skill install`."));
-        assert!(!written.contains("--user"));
         assert_eq!(written.matches(AGENTS_MARKER).count(), 2);
-    }
-
-    #[test]
-    fn an_agents_file_without_the_block_is_not_ours_to_edit() {
-        let project = TempDir::new().unwrap();
-        fs::write(project.path().join("AGENTS.md"), "# Mine\n").unwrap();
-        let nested = project.path().join("src");
-        fs::create_dir_all(&nested).unwrap();
-        assert_eq!(pointer_project(&nested), None);
     }
 
     #[test]

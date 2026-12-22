@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Pin</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    body {
+      position: relative;
+      touch-action: none;
+      background: #eef2ff;
+      color: #3730a3;
+      font: 500 12px system-ui, -apple-system, sans-serif;
+    }
+    /* The web view reports the View page's appearance as the system scheme. */
+    html.dark body { background: #1e1b4b; color: #c7d2fe; }
+    html.dark #pin { background: #818cf8; box-shadow: 0 0 0 4px rgba(129, 140, 248, 0.3); }
+    #where { position: absolute; left: 10px; bottom: 8px; }
+    #pin {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 22px;
+      height: 22px;
+      margin: -11px 0 0 -11px;
+      border-radius: 50%;
+      background: #4f46e5;
+      box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <div id="pin"></div>
+  <div id="where"></div>
+  <script>
+    (function () {
+      var scheme = window.matchMedia('(prefers-color-scheme: dark)');
+      function theme() { document.documentElement.classList.toggle('dark', scheme.matches); }
+      theme();
+      if (scheme.addEventListener) scheme.addEventListener('change', theme);
+      else scheme.addListener(theme);
+
+      // The page cannot scroll; a drag anywhere moves the pin, kept whole inside the page, and
+      // reports where it is. It starts centered by CSS: the page may have no size yet.
+      var pin = document.getElementById('pin');
+      var where = document.getElementById('where');
+      var EDGE = 15;
+      var moves = 0;
+      var lastX = 0, lastY = 0;
+      var clamp = function (value, size) { return Math.min(Math.max(value, EDGE), Math.max(EDGE, size - EDGE)); };
+      function place(x, y) {
+        lastX = clamp(x, window.innerWidth);
+        lastY = clamp(y, window.innerHeight);
+        pin.style.left = lastX + 'px';
+        pin.style.top = lastY + 'px';
+        where.textContent = Math.round(lastX) + ', ' + Math.round(lastY);
+      }
+      // `end`: 'done' when the finger lifted on the page, 'canceled' when the screen took the drag.
+      function send(end) {
+        if (window.lingxia && typeof window.lingxia.postMessage === 'function')
+          window.lingxia.postMessage({ kind: 'pin', x: Math.round(lastX), y: Math.round(lastY), moves: moves, end: end }, end ? { queue: true } : undefined);
+      }
+      var down = false;
+      // `moves` counts the current drag only.
+      document.body.addEventListener('pointerdown', function (ev) { down = true; moves = 0; place(ev.clientX, ev.clientY); send(); });
+      document.body.addEventListener('pointermove', function (ev) {
+        if (!down) return;
+        moves += 1;
+        place(ev.clientX, ev.clientY);
+        send();
+      });
+      // A cancel (the screen took the gesture) leaves the pin where it last was.
+      function end(how) { return function () { if (!down) return; down = false; send(how); }; }
+      document.body.addEventListener('pointerup', end('done'));
+      document.body.addEventListener('pointercancel', end('canceled'));
+    })();
+  </script>
+</body>
+</html>

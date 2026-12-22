@@ -6,6 +6,7 @@ import com.lingxia.lxapp.chrome.NavigationBarState
 import com.lingxia.lxapp.chrome.NavigationBar
 import com.lingxia.lxapp.chrome.TabBarState
 import com.lingxia.lxapp.chrome.TabBar
+import com.lingxia.lxapp.chrome.TabBarShape
 import com.lingxia.lxapp.chrome.TabBarInsets
 import com.lingxia.lxapp.chrome.TabBarOverflowSheet
 import com.lingxia.lxapp.chrome.CapsuleButton
@@ -29,14 +30,12 @@ import android.os.Bundle
 import android.os.Looper
 import android.util.Log
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import org.json.JSONObject
 
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -50,7 +49,6 @@ import android.webkit.WebChromeClient
 import com.lingxia.app.LxLog
 import androidx.lifecycle.Lifecycle
 import com.lingxia.app.NativeApi
-import com.lingxia.app.PageWebViewCallback
 import com.lingxia.app.Lingxia
 import com.lingxia.app.PermissionManager
 import com.lingxia.app.UpdateManager
@@ -133,14 +131,19 @@ class LxAppActivity : AppCompatActivity() {
     )
     companion object {
         private const val TAG = "LingXia.WebView"
+        /** GPU navigation stages, at debug level: transitions are timing-sensitive. */
+        private const val NAV_TAG = "LingXia.Nav"
+        /** The longest a gesture after a back waits for the page it returns to. */
+        private const val BACK_HOLD_MS = 1000L
         const val META_FORCE_IMMERSIVE = "com.lingxia.FORCE_IMMERSIVE"
         const val EXTRA_APP_ID = "appId"
         /** Route of the first page: only the orientation to take before its WebView exists. */
         const val EXTRA_PATH = "path"
         const val EXTRA_SESSION_ID = "sessionId"
         internal const val DEFAULT_NAV_BAR_HEIGHT_DP = 44
-        /** A first screen retired while awaited is looked up again, this many times. */
-        private const val FIRST_SCREEN_RESOLVE_LIMIT = 3
+        /** How long lifting a forced orientation waits for the window to turn back. */
+        private const val ORIENTATION_RETURN_TIMEOUT_MS = 1500L
+        private const val STATE_ORIENTATION_BEFORE_FORCE = "lx.orientationBeforeForce"
 
         /**
          * Update TabBar UI for a specific appId
@@ -149,11 +152,10 @@ class LxAppActivity : AppCompatActivity() {
         @JvmStatic
         fun updateTabBarUI(appId: String): Boolean {
             val activity = LxApp.getCurrentActivity()
-            if (activity != null && activity.appId == appId) {
+            if (activity != null && activity.paneOf(appId) != null) {
                 val updateTask = {
                     try {
-                        activity.setupTabBar(NativeApi.getTabBarState(appId))
-                        true
+                        activity.paneOf(appId)?.setupTabBar(NativeApi.getTabBarState(appId)) != null
                     } catch (e: Exception) {
                         LxLog.e(TAG, "Failed to refresh TabBar from Rust: ${e.message}", e)
                         false
@@ -170,7 +172,8 @@ class LxAppActivity : AppCompatActivity() {
                 activity.runOnUiThread { updateTask() }
                 return true
             } else {
-                Log.w(TAG, "No matching activity found for appId: $appId (current: ${activity?.appId})")
+                // Normal before this app's activity mounts; it reads the state then.
+                Log.d(TAG, "No matching activity found for appId: $appId (current: ${activity?.appId})")
                 return false
             }
         }
@@ -182,10 +185,11 @@ class LxAppActivity : AppCompatActivity() {
         @JvmStatic
         fun updateNavBarUI(appId: String): Boolean {
             val activity = LxApp.getCurrentActivity()
-            if (activity != null && activity.appId == appId) {
+            if (activity != null && activity.paneOf(appId) != null) {
                 activity.runOnUiThread {
-                    val currentPath = activity.currentWebView?.getCurrentPath() ?: ""
-                    activity.updateNavigationBar(null, false, true, currentPath)
+                    val pane = activity.paneOf(appId) ?: return@runOnUiThread
+                    val currentPath = pane.currentWebView?.getCurrentPath() ?: ""
+                    pane.updateNavigationBar(null, false, true, currentPath)
                 }
                 return true
             }
@@ -201,7 +205,7 @@ class LxAppActivity : AppCompatActivity() {
             val activity = LxApp.getCurrentActivity()
             if (activity != null && activity.appId == appId) {
                 activity.runOnUiThread {
-                    val currentPath = activity.currentWebView?.getCurrentPath() ?: ""
+                    val currentPath = activity.mainPane.currentWebView?.getCurrentPath() ?: ""
                     activity.applyPageOrientation(currentPath)
                 }
                 return true
@@ -281,74 +285,82 @@ class LxAppActivity : AppCompatActivity() {
         }
 
         @JvmStatic
-        fun updateNavigationBarTransparency(activity: AppCompatActivity, isTabBarTransparent: Boolean, tabBarBackgroundColor: Int? = null) {
-            activity.window.apply {
+        /**
+         * [scrim]: a transparent bar over page content takes the system's contrast scrim, which
+         * three-button navigation draws behind its buttons and gesture navigation does not.
+         */
+        fun updateNavigationBarTransparency(
+            activity: AppCompatActivity,
+            isTabBarTransparent: Boolean,
+            tabBarBackgroundColor: Int? = null,
+            scrim: Boolean = false,
+        ) {
+            val window = activity.window
+            val color = if (isTabBarTransparent) Color.TRANSPARENT else tabBarBackgroundColor ?: Color.WHITE
+            // Light backgrounds keep the system contrast scrim; dark ones do not.
+            val contrast = if (isTabBarTransparent) scrim
+                else (Color.red(color) * 0.299 + Color.green(color) * 0.587 + Color.blue(color) * 0.114) > 128
+            // Unchanged bars skip the window update: every call re-dispatches insets to the
+            // whole window, which a tab switch would pay for nothing.
+            val noLimits = (window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS) != 0
+            val unchanged = !noLimits && window.navigationBarColor == color &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || window.isNavigationBarContrastEnforced == contrast) &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || window.navigationBarDividerColor == Color.TRANSPARENT)
+            if (unchanged) return
+            window.apply {
                 // Never set FLAG_LAYOUT_NO_LIMITS. It extends the window past
                 // the display on several OEMs (Huawei gesture nav especially);
                 // a Gravity.BOTTOM TabBar then sits in the clipped region and
                 // only the top of the strip remains visible. Edge-to-edge is
                 // already enabled via setDecorFitsSystemWindows(false).
                 clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
-                if (isTabBarTransparent) {
-                    navigationBarColor = Color.TRANSPARENT
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        isNavigationBarContrastEnforced = false
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        navigationBarDividerColor = Color.TRANSPARENT
-                    }
-                } else {
-                    // Use TabBar's background color, fallback to white if not provided
-                    val navBarColor = tabBarBackgroundColor ?: Color.WHITE
-                    navigationBarColor = navBarColor
-
-                    // Set contrast enforcement based on color brightness
-                    val brightness = (Color.red(navBarColor) * 0.299 + Color.green(navBarColor) * 0.587 + Color.blue(navBarColor) * 0.114)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        isNavigationBarContrastEnforced = brightness > 128 // Light background
-                    }
-
-                    // Remove divider completely for seamless appearance
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        navigationBarDividerColor = Color.TRANSPARENT
-                    }
-                }
+                navigationBarColor = color
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) isNavigationBarContrastEnforced = contrast
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) navigationBarDividerColor = Color.TRANSPARENT
             }
-            ViewCompat.requestApplyInsets(activity.window.decorView)
+            ViewCompat.requestApplyInsets(window.decorView)
         }
     }
 
-    internal lateinit var appId: String
     private lateinit var rootContainer: FrameLayout
-    private lateinit var webViewContainer: FrameLayout
-    internal var pullToRefreshHelper: PullToRefreshHelper? = null
-    private var tabBar: TabBar? = null
-    private var navigationBar: NavigationBar? = null
+    /** The main region's lxapp; asides get panes of their own. */
+    internal lateinit var mainPane: LxAppPane
+    /** One neutral status band over the main and a side column; see [LxAppPane.layoutBesideTabColumn]. */
+    internal var statusBand: View? = null
+    internal var appId: String
+        get() = mainPane.appId
+        set(value) { mainPane.appId = value }
+    private val hasAppId: Boolean get() = ::mainPane.isInitialized && mainPane.hasAppId
+    private var currentSessionId: Long
+        get() = mainPane.currentSessionId
+        set(value) { mainPane.currentSessionId = value }
+    internal val pullToRefreshHelper: PullToRefreshHelper? get() = mainPane.pullToRefreshHelper
+    internal val destroyed: Boolean get() = isDestroyed
     private var isDestroyed = false
     private var presenterReady = false
 
     internal val canPresentLxApp: Boolean
         get() = presenterReady && !isFinishing && !isDestroyed
     private var hasEnteredBackground = false
-    private var currentSessionId: Long = 0L
 
-    // Tracks the currently visible WebView instance
-    private var currentWebView: com.lingxia.lxapp.WebView? = null
-    private var systemBottomInset: Int = 0
-    private var imeContentBottomInset: Int = 0
+    /** The back navigation whose new gestures are held until the page it returns to shows; 0: none. */
+    private var backHold = 0L
+    private val heldTouches = ArrayList<android.view.MotionEvent>()
+    private var holdingGesture = false
+    private var replayingTouches = false
+    private var replayQueued = false
+    internal var systemBottomInset: Int = 0
+    internal var imeContentBottomInset: Int = 0
     /** A visible bottom navigation strip; only opaque TabBars reserve it in root padding. */
-    private var navBarHasBottomInset: Boolean = false
-    private var isMediaFullscreen = false
-    private var isPageFullscreen = false  // For page-level fullscreen (landscape + custom navbar)
+    internal var navBarHasBottomInset: Boolean = false
+    internal var isMediaFullscreen = false
+    internal var isPageFullscreen = false  // For page-level fullscreen (landscape + custom navbar)
     private var forceHostImmersive = false
     private var mediaFullscreenState: MediaFullscreenState? = null
-    private var pendingTabBarVisibility: Int? = null
-    private var pendingNavBarVisibility: Int? = null
+    internal var pendingTabBarVisibility: Int? = null
+    internal var pendingNavBarVisibility: Int? = null
     private var shouldRestoreOverlayOrder = false
     private var lastDispatchedDeviceOrientation: String? = null
-    private var lastReportedShellWidthDp: Int = -1
-    private var lastReportedSurfaceWidthDp: Int = -1
-    private var lastReportedSurfaceHeightDp: Int = -1
     private var pendingFileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingHostFileDialogCallback: ((HostFileDialogResult) -> Unit)? = null
     private val fileChooserLauncher = registerForActivityResult(
@@ -402,19 +414,6 @@ class LxAppActivity : AppCompatActivity() {
         return Pair(resolvedPath, sessionId)
     }
 
-    private fun shouldShowCapsuleButton(targetAppId: String, targetSessionId: Long): Boolean {
-        if (isMediaFullscreen) return false
-        if (targetAppId.isBlank() || targetSessionId <= 0L) return false
-
-        val homeAppId = LxApp.homeAppId ?: return false
-        if (targetAppId == homeAppId) return false
-
-        val current = NativeApi.getCurrentLxApp() ?: return false
-        if (!current.isValid()) return false
-
-        return current.appId == targetAppId && current.sessionId == targetSessionId
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -444,7 +443,7 @@ class LxAppActivity : AppCompatActivity() {
             runCatching {
                 val path = intent.getStringExtra(EXTRA_PATH).orEmpty()
                 updateRequestedOrientation(
-                    NativeApi.getPageOrientation(launchAppId, normalizePath(path))
+                    NativeApi.getPageOrientation(launchAppId, mainPane.normalizePath(path))
                 )
             }
         }
@@ -455,6 +454,18 @@ class LxAppActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
         }
+
+        rootContainer = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        // The main's own frame: a docked aside narrows it, and its bars with it.
+        val mainHost = FrameLayout(this)
+        rootContainer.addView(mainHost, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        mainPane = LxAppPane(this, mainHost)
 
         // Configure transparent system bars for edge-to-edge experience
         configureTransparentSystemBars(this)
@@ -480,23 +491,33 @@ class LxAppActivity : AppCompatActivity() {
             return
         }
 
+        if (savedInstanceState != null && savedInstanceState.containsKey(STATE_ORIENTATION_BEFORE_FORCE)) {
+            orientationBeforeForce = savedInstanceState.getInt(STATE_ORIENTATION_BEFORE_FORCE)
+        }
         // Apply initial page orientation before first frame to avoid visible startup rotation.
         // Full orientation/immersive sync still happens later in setupWebViewContentWithExisting().
         runCatching {
-            val initialOrientation = NativeApi.getPageOrientation(appId, normalizePath(initialPath))
+            val initialOrientation = NativeApi.getPageOrientation(appId, mainPane.normalizePath(initialPath))
             updateRequestedOrientation(initialOrientation)
         }.onFailure { error ->
             Log.w(TAG, "Failed to apply initial orientation before first frame: ${error.message}")
         }
 
-        // Create root container first
-        rootContainer = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
         setContentView(rootContainer)
+        mainPane.observeGpuChromeInsets()
+        rootContainer.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                rootContainer.post {
+                    if (::aside.isInitialized) aside.layout()
+                    mainPane.refitTabBarShape()
+                }
+            }
+        }
+        mainPane.root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                mainPane.root.post { mainPane.refitTabBarShape() }
+            }
+        }
 
         // Cover the home cold start until its page first renders (or times out).
         SplashOverlay.attachIfNeeded(this, appId)
@@ -509,11 +530,12 @@ class LxAppActivity : AppCompatActivity() {
         val tabBarConfig = NativeApi.getTabBarState(appId)
 
         // Setup containers and UI components
-        setupWebViewContainer()
-        setupTabBar(tabBarConfig)
+        mainPane.setupWebViewContainer()
+        mainPane.setupTabBar(tabBarConfig)
 
         // Create global NavigationBar (always present, controlled by visibility)
-        createNavBar()
+        mainPane.createNavBar()
+        aside = AsideRegion(this, rootContainer)
 
         // Chrome views exist now; a persisted non-default scheme can apply.
         presenterReady = true
@@ -522,8 +544,8 @@ class LxAppActivity : AppCompatActivity() {
 
         // Defer capsule button creation to post-layout
         rootContainer.post {
-            addCapsuleButton()
-            reportSurfaceWidthIfNeeded()
+            mainPane.addCapsuleButton()
+            mainPane.reportSurfaceWidthIfNeeded()
         }
 
         // Setup window insets listener
@@ -531,7 +553,7 @@ class LxAppActivity : AppCompatActivity() {
             if (isMediaFullscreen || isPageFullscreen) {
                 imeContentBottomInset = 0
                 view.setPadding(0, 0, 0, 0)
-                updateLayoutMargins()
+                mainPane.updateLayoutMargins()
                 return@setOnApplyWindowInsetsListener WindowInsetsCompat.CONSUMED
             }
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -542,7 +564,7 @@ class LxAppActivity : AppCompatActivity() {
             navBarHasBottomInset = navVisible && maxOf(navBottom, sysBars.bottom) > 0
             systemBottomInset = resolveContentBottomInset(insets)
 
-            val currentBg = tabBar?.config?.backgroundColor ?: tabBarConfig?.backgroundColor
+            val currentBg = mainPane.tabBar?.config?.backgroundColor ?: tabBarConfig?.backgroundColor
             val isTabBarTransparent = currentBg == Color.TRANSPARENT ||
                                      (currentBg?.let { Color.alpha(it) < 255 } == true)
             // Root padding is only for an opaque TabBar that is *on screen*:
@@ -550,7 +572,8 @@ class LxAppActivity : AppCompatActivity() {
             // nav. A hidden bar must not take this path — the reserved band
             // would be empty host chrome. The WebView still stays out of the
             // gesture / navigation zone via [updateLayoutMargins].
-            val hostOwnsBottom = !isTabBarTransparent && tabBar?.visibility == View.VISIBLE
+            val hostOwnsBottom = !isTabBarTransparent && mainPane.tabBar?.visibility == View.VISIBLE &&
+                mainPane.tabBar?.shape != TabBarShape.FLOATING
 
             // Keep host chrome anchored while resizing only the WebView around the IME.
             // Applying the IME inset to rootContainer also lifts the TabBar, unlike the
@@ -566,16 +589,18 @@ class LxAppActivity : AppCompatActivity() {
             }
 
             // Re-apply TabBar layout so bottom margin reflects latest inset when transparent
-            tabBar?.config?.let { cfg ->
-                tabBar?.let { tb -> applyTabBarLayoutParams(tb, cfg) }
+            mainPane.tabBar?.config?.let { cfg ->
+                mainPane.tabBar?.let { tb -> mainPane.applyTabBarLayoutParams(tb, cfg) }
             }
-            updateLayoutMargins()
-            layoutCapsuleButton()
-            reportSurfaceWidthIfNeeded()
+            mainPane.updateLayoutMargins()
+            mainPane.layoutCapsuleButton()
+            mainPane.reportSurfaceWidthIfNeeded()
+            if (::aside.isInitialized) aside.layout()
+            sheet?.onKeyboardChanged(keyboardVisible)
             insets
         }
 
-        presentFirstScreen()
+        mainPane.presentFirstScreen()
         if (forceHostImmersive) {
             enterImmersiveMode()
         }
@@ -596,12 +621,22 @@ class LxAppActivity : AppCompatActivity() {
                         } else if (LxAppSurface.closeTopUser()) {
                             Log.d(TAG, "BackPress: closing top surface")
                             true
+                        } else if (sheet?.isShowing() == true && sheet?.handleBackPress() == true) {
+                            Log.d(TAG, "BackPress: dispatched to SheetRegion")
+                            true
+                        } else if (com.lingxia.view.GpuView.closeRequest(this@LxAppActivity)) {
+                            // A GPU page's open dialog or popover takes back before the page leaves.
+                            true
+                        } else if (aside.overlay) {
+                            // A side panel over the main is put away whole; its apps stay open.
+                            aside.collapse()
+                            true
                         } else {
                             false
                         }
                     },
                     dispatchBack = {
-                        currentWebView?.visibility = View.VISIBLE
+                        mainPane.currentWebView?.visibility = View.VISIBLE
                         NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_BACK_PRESS, "")
                     },
                 ),
@@ -746,20 +781,13 @@ class LxAppActivity : AppCompatActivity() {
     }
 
     private fun persistDocumentReadPermission(data: Intent, uri: Uri) {
-        val flags = data.flags and
-            (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        if (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) {
+        // A write grant is an editable pick: the core retains it as a FileHandle, or not at all.
+        if (data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0 ||
+            data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
+        ) {
             return
         }
-        try {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        } catch (_: Throwable) {
-            // Not every provider/result supports persistable grants. The immediate grant
-            // is still enough for same-session use such as sharing right after chooseFile.
-        }
+        com.lingxia.lxapp.APIs.file.PersistedGrantLedger.retainReadOnly(this, uri)
     }
 
     /**
@@ -768,41 +796,6 @@ class LxAppActivity : AppCompatActivity() {
      */
     fun getContentBottomInset(): Int = systemBottomInset
 
-    private fun reportSurfaceWidthIfNeeded() {
-        if (!::rootContainer.isInitialized || !::webViewContainer.isInitialized ||
-            !::appId.isInitialized || appId.isBlank()
-        ) return
-        val density = resources.displayMetrics.density
-        val shellWidthPx = (rootContainer.width - rootContainer.paddingLeft - rootContainer.paddingRight)
-            .coerceAtLeast(0)
-        val viewportWidthPx = (webViewContainer.width - webViewContainer.paddingLeft - webViewContainer.paddingRight)
-            .coerceAtLeast(0)
-        val viewportHeightPx = (webViewContainer.height - webViewContainer.paddingTop - webViewContainer.paddingBottom)
-            .coerceAtLeast(0)
-        val shellWidthDp = (shellWidthPx / density).toInt()
-        val viewportWidthDp = (viewportWidthPx / density).toInt()
-        val viewportHeightDp = (viewportHeightPx / density).toInt()
-        runCatching {
-            if (shellWidthDp > 0 && shellWidthDp != lastReportedShellWidthDp) {
-                lastReportedShellWidthDp = shellWidthDp
-                NativeApi.setSurfaceWidth(appId, shellWidthDp.toDouble())
-            }
-            if (viewportWidthDp > 0 && viewportHeightDp > 0 &&
-                (viewportWidthDp != lastReportedSurfaceWidthDp ||
-                    viewportHeightDp != lastReportedSurfaceHeightDp)
-            ) {
-                lastReportedSurfaceWidthDp = viewportWidthDp
-                lastReportedSurfaceHeightDp = viewportHeightDp
-                NativeApi.setSurfaceViewport(
-                    appId,
-                    viewportWidthDp.toDouble(),
-                    viewportHeightDp.toDouble()
-                )
-            }
-        }.onFailure { error ->
-            Log.w(TAG, "Failed to report surface layout: ${error.message}")
-        }
-    }
 
     private fun resolveContentBottomInset(insets: WindowInsetsCompat): Int {
         return TabBarInsets.contentBottomPx(
@@ -817,639 +810,14 @@ class LxAppActivity : AppCompatActivity() {
             ).bottom,
         )
     }
-
-    private fun setupContainers() {
-        // Create root container
-        rootContainer = FrameLayout(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            // Set transparent background to allow TabBar transparency to work
-            setBackgroundColor(Color.TRANSPARENT)
-        }
-        setContentView(rootContainer)
-
-        // Create WebView container
-        webViewContainer = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            // Set transparent background to allow TabBar transparency to work
-            setBackgroundColor(Color.TRANSPARENT)
-        }
-        rootContainer.addView(webViewContainer)
-    }
-
-    private fun setupTabBar(config: TabBarState?) {
-        if (config == null) {
-            tabBar?.let { bar ->
-                (bar.parent as? ViewGroup)?.removeView(bar)
-            }
-            tabBar = null
-            syncNavigationBarToTabBar(visible = false)
-            updateLayoutMargins()
-            return
-        }
-
-        val tabBarBgColor = config.backgroundColor
-        val isTabBarTransparent = tabBarBgColor == Color.TRANSPARENT ||
-                                 (tabBarBgColor?.let { Color.alpha(it) < 255 } == true)
-
-        // The system navigation bar is deliberately not coloured here: it
-        // follows the TabBar that is actually on screen, and showTabBar() is
-        // what decides that. Colouring it now would paint a plate for a page
-        // whose TabBar is about to be hidden.
-
-        if (tabBar == null) {
-            tabBar = TabBar(this).apply {
-                setConfig(config)
-                setOnTabSelectedListener { index, path ->
-                    // Use new UI event API
-                    NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_TABBAR_CLICK, index.toString())
-                }
-                setOnMoreRequestedListener { indices ->
-                    val bar = this@apply
-                    TabBarOverflowSheet.show(
-                        this@LxAppActivity,
-                        bar,
-                        bar.config,
-                        indices,
-                        onPick = { index ->
-                            bar.setSelectedIndex(index, notifyListener = false)
-                            NativeApi.onLxappEvent(
-                                appId,
-                                NativeApi.UI_EVENT_TABBAR_CLICK,
-                                index.toString()
-                            )
-                        },
-                        onDismiss = { bar.setMoreOpen(false) }
-                    )
-                }
-                applyTabBarLayoutParams(this, config)
-            }
-
-            if (isTabBarTransparent) {
-                if (webViewContainer.parent == null) {
-                    rootContainer.addView(webViewContainer)
-                }
-                rootContainer.addView(tabBar)
-            } else {
-                rootContainer.addView(tabBar)
-            }
-        } else {
-            tabBar?.setConfig(config)
-            tabBar?.let { tb -> applyTabBarLayoutParams(tb, config) }
-            // Config changed; re-apply for whatever is on screen right now.
-            syncNavigationBarToTabBar(visible = tabBar?.visibility == View.VISIBLE)
-        }
-
-        updateLayoutMargins()
-    }
-
-    private fun applyTabBarLayoutParams(tabBar: TabBar, config: TabBarState) {
-        val isVertical = config.position == TabBarState.Position.LEFT || config.position == TabBarState.Position.RIGHT
-        val density = resources.displayMetrics.density
-        // Use configured dimension (Rust provides default value)
-        val tabBarDimension = config.dimension ?: 64 // Fallback just in case
-        val tabBarSizePx = (tabBarDimension * density).toInt()
-
-        val tabBarBgColor = config.backgroundColor
-        val isTabBarTransparent = tabBarBgColor == Color.TRANSPARENT ||
-                                 (tabBarBgColor?.let { Color.alpha(it) < 255 } == true)
-
-        (tabBar.layoutParams as? FrameLayout.LayoutParams)?.apply {
-            if (isVertical) {
-                width = tabBarSizePx
-                height = ViewGroup.LayoutParams.MATCH_PARENT
-                gravity = when (config.position) {
-                    TabBarState.Position.LEFT -> Gravity.START
-                    TabBarState.Position.RIGHT -> Gravity.END
-                    else -> Gravity.START
-                }
-                // Add top margin to avoid status bar for vertical TabBars
-                topMargin = getStatusBarHeight(this@LxAppActivity)
-                bottomMargin = 0
-            } else {
-                width = ViewGroup.LayoutParams.MATCH_PARENT
-                height = tabBarSizePx
-                gravity = Gravity.BOTTOM
-                applyHorizontalTabBarInsets(tabBar, this, tabBarSizePx, isTabBarTransparent)
-            }
-            tabBar.layoutParams = this
-        } ?: run {
-            // Create new LayoutParams with correct initial dimensions
-            val newLayoutParams = if (isVertical) {
-                FrameLayout.LayoutParams(tabBarSizePx, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                    gravity = when (config.position) {
-                        TabBarState.Position.LEFT -> Gravity.START
-                        TabBarState.Position.RIGHT -> Gravity.END
-                        else -> Gravity.START
-                    }
-                    // Add top margin to avoid status bar for vertical TabBars
-                    topMargin = getStatusBarHeight(this@LxAppActivity)
-                    bottomMargin = 0
-                }
-            } else {
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tabBarSizePx).apply {
-                    gravity = Gravity.BOTTOM
-                    applyHorizontalTabBarInsets(tabBar, this, tabBarSizePx, isTabBarTransparent)
-                }
-            }
-            tabBar.layoutParams = newLayoutParams
-        }
-    }
-
-    private fun applyHorizontalTabBarInsets(
-        tabBar: TabBar,
-        params: FrameLayout.LayoutParams,
-        tabBarSizePx: Int,
-        transparent: Boolean,
-    ) {
-        val extra = TabBarInsets.extraBottomPx(
-            systemBottomInset,
-            navBarHasBottomInset,
-            resources.displayMetrics.density,
-            transparent = transparent,
-        )
-        if (transparent) {
-            // Lift above the navigation bar or gesture zone; the page paints underneath.
-            params.height = tabBarSizePx
-            params.bottomMargin = extra
-            tabBar.setPadding(tabBar.paddingLeft, tabBar.paddingTop, tabBar.paddingRight, 0)
-        } else {
-            // Grow the opaque strip so its background fills the gesture zone
-            // and the icons stay in the original 64dp.
-            params.height = tabBarSizePx + extra
-            params.bottomMargin = 0
-            tabBar.setPadding(tabBar.paddingLeft, tabBar.paddingTop, tabBar.paddingRight, extra)
-        }
-    }
-
-    private fun updateLayoutMargins() {
-        if (isMediaFullscreen) {
-            navigationBar?.visibility = View.GONE
-            tabBar?.visibility = View.GONE
-            FrameLayout.LayoutParams(webViewContainer.layoutParams as FrameLayout.LayoutParams).apply {
-                topMargin = 0
-                bottomMargin = 0
-                leftMargin = 0
-                rightMargin = 0
-                webViewContainer.updateFrameLayoutParamsIfChanged(this)
-            }
-            val container = webViewContainer.findViewWithTag<ViewGroup>("current_webview_container")
-            container?.translationY = 0f
-            return
-        }
-        val isTabBarVisible = tabBar?.visibility == View.VISIBLE
-        val tabBarHeight = tabBar?.layoutParams?.height ?: 0
-        val tabBarWidth = tabBar?.layoutParams?.width ?: 0
-        val tabBarBgColor = tabBar?.config?.backgroundColor
-        val isTabBarTransparent = tabBarBgColor == Color.TRANSPARENT ||
-                                 (tabBarBgColor?.let { Color.alpha(it) < 255 } == true)
-
-        // Calculate NavigationBar height for webview margin
-        val isNavBarVisible = navigationBar?.visibility == View.VISIBLE
-        val navBarHeight = if (isNavBarVisible) {
-            // WebView should start right after navbar (navbar content height + statusbar height)
-            val statusBarHeight = getStatusBarHeight(this)
-            val navBarContentHeight = navigationBar?.getCalculatedContentHeightPx() ?: 0
-            navBarContentHeight + statusBarHeight
-        } else {
-            0
-        }
-
-        FrameLayout.LayoutParams(webViewContainer.layoutParams as FrameLayout.LayoutParams).apply {
-            topMargin = navBarHeight  // Use NavigationBar total height
-            bottomMargin = 0
-            leftMargin = 0
-            rightMargin = 0
-
-            if (!isTabBarTransparent) {
-                when (tabBar?.config?.position) {
-                    TabBarState.Position.BOTTOM -> {
-                        if (isTabBarVisible) bottomMargin = tabBarHeight
-                    }
-                    TabBarState.Position.LEFT -> {
-                        if (isTabBarVisible) leftMargin = tabBarWidth
-                    }
-                    TabBarState.Position.RIGHT -> {
-                        if (isTabBarVisible) rightMargin = tabBarWidth
-                    }
-                    null -> { }
-                }
-            }
-
-            // Pushed pages hide the TabBar; keep the WebView above the
-            // gesture / navigation zone instead of drawing into it.
-            if (!isTabBarVisible && !isPageFullscreen) {
-                bottomMargin = maxOf(bottomMargin, systemBottomInset)
-            }
-
-            bottomMargin = maxOf(bottomMargin, imeContentBottomInset)
-
-            webViewContainer.updateFrameLayoutParamsIfChanged(this)
-        }
-
-        val container = webViewContainer.findViewWithTag<ViewGroup>("current_webview_container")
-        container?.translationY = if (!isTabBarTransparent) calculateWebViewTranslationY() else 0f
-    }
-
-
-
-    // Get navbar state
-    private fun getNavBarState(appId: String, path: String): NavigationBarState? {
-        return NativeApi.getNavigationBarState(appId, path)
-    }
-
-    // Helper function to attach a WebView to the container and resume it
-    private fun attachWebViewToUI(view: com.lingxia.lxapp.WebView?) {
-        if (view == null) {
-            LxLog.e(TAG, "attachWebViewToUI called with null view!")
-            return
-        }
-        if (!isDestroyed) {
-
-            // Ensure view is visible
-            view.visibility = View.VISIBLE
-
-            val existingWrapper = (view.parent as? ViewGroup)?.takeIf { it.parent == webViewContainer }
-
-            val container = existingWrapper ?: FrameLayout(this).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                tag = "current_webview_container"
-
-                if (view.parent != null && view.parent != this) {
-                    (view.parent as? ViewGroup)?.removeView(view)
-                }
-                view.layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                addView(view)
-            }
-
-            if (existingWrapper == null) {
-                webViewContainer.addView(container)
-            } else {
-                webViewContainer.bringChildToFront(container)
-                container.tag = "current_webview_container"
-            }
-
-            // WebViews are created on the application context, so the lxapp's
-            // localNightMode override never reaches their theme resolution;
-            // feed them the activity configuration once they join the tree so
-            // prefers-color-scheme matches the resolved appearance.
-            view.dispatchConfigurationChanged(resources.configuration)
-
-            // Attach native bridge for component overlay
-            NativeBridge.attachIfNeeded(view)
-
-            ensurePullToRefreshHelper().attachToWebView(view)
-            updatePullToRefreshEnabledForPath(view.getCurrentPath())
-
-            // Resume the WebView's activities
-            view.resume()
-        } else {
-            Log.w(TAG, "attachWebViewToUI: Activity is destroyed, skipping WebView attachment")
-        }
-    }
-
-    /** How a container was asked to show a page, kept while its WebView is not ready. */
-    private class Presentation(
-        val isReplace: Boolean,
-        val isBackNavigation: Boolean,
-        val firstScreen: Boolean
-    )
-
-    /** Ticket of the latest [present]; an older wait that resolves later is dropped. */
-    private var presentTicket = 0
-
-    /**
-     * Show the first page: the app's current one. A navigation issued before
-     * this activity existed had nobody to present it, so the page the open
-     * named may no longer be the one to show.
-     */
-    private fun presentFirstScreen(resolvesLeft: Int = FIRST_SCREEN_RESOLVE_LIMIT) {
-        present(null, Presentation(isReplace = true, isBackNavigation = false, firstScreen = true), resolvesLeft)
-    }
-
-    /**
-     * Show the page the runtime named. [webtag] names one page instance exactly
-     * (null: the app's current page). A page's WebView is created
-     * asynchronously, so it may not exist yet; the runtime then calls back once
-     * it does, and a newer request supersedes the older one.
-     */
-    private fun present(webtag: String?, request: Presentation, resolvesLeft: Int = FIRST_SCREEN_RESOLVE_LIMIT) {
-        val ticket = ++presentTicket
-        val ready = NativeApi.awaitPageWebView(appId, currentSessionId, webtag) { webView, status ->
-            runOnUiThread { onPresentResult(ticket, webtag, request, webView, status, resolvesLeft) }
-        }
-        if (ready != null) showPresentation(ready, request)
-    }
-
-    private fun onPresentResult(
-        ticket: Int,
-        webtag: String?,
-        request: Presentation,
-        webView: com.lingxia.lxapp.WebView?,
-        status: Int,
-        resolvesLeft: Int
-    ) {
-        if (ticket != presentTicket || isFinishing || isDestroyed) return
-        if (webView != null) {
-            showPresentation(webView, request)
-            return
-        }
-        when {
-            // The awaited page was retired; the first screen follows the app's
-            // current page, a navigation has its own newer request.
-            status == PageWebViewCallback.GONE && request.firstScreen && resolvesLeft > 0 -> {
-                presentFirstScreen(resolvesLeft - 1)
-                return
-            }
-            status == PageWebViewCallback.GONE && !request.firstScreen -> {
-                Log.d(TAG, "Page ${webtag ?: "current"} is gone; a newer navigation supersedes it")
-                return
-            }
-        }
-        LxLog.e(TAG, "WebView not available for appId=$appId, page=${webtag ?: "current"} (status=$status)")
-        if (currentWebView == null) finishWithSessionClose("initial_webview_missing")
-    }
-
-    private fun showPresentation(webView: com.lingxia.lxapp.WebView, request: Presentation) {
-        if (request.firstScreen) {
-            setupWebViewContentWithExisting(webView)
-            // Resumed while it had no page: the resume-time notification found
-            // nobody to tell.
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                NativeBridge.notifyPageActive(webView)
-            }
-        } else {
-            navigateToPage(webView, request.isReplace, request.isBackNavigation)
-        }
-    }
-
-    private fun finishWithSessionClose(reason: String) {
-        if (::appId.isInitialized && appId.isNotBlank() && currentSessionId > 0L) {
-            val closed = runCatching { notifyLxAppClosed(currentSessionId) }.getOrElse { error ->
-                Log.w(TAG, "finishWithSessionClose notify failed (reason=$reason): ${error.message}")
-                false
-            }
-            if (!closed) {
-                Log.w(TAG, "finishWithSessionClose stale/ignored close (reason=$reason, appId=$appId, sessionId=$currentSessionId)")
-            }
-        }
-        // Prevent onStop() from dispatching onAppHide for a session that is already closed.
-        appId = ""
-        currentSessionId = 0L
-        finish()
-    }
-
-    // New method to setup WebView content with an existing WebView
-    private fun setupWebViewContentWithExisting(webView: com.lingxia.lxapp.WebView) {
-        // Set the current WebView first
-        this.currentWebView = webView
-
-        // Attach and resume immediately
-        attachWebViewToUI(webView)
-
-        // Update navbar and statusbar for initial page
-        val currentPath = webView.getCurrentPath() ?: ""
-        val navbarState = NativeApi.getNavigationBarState(appId, currentPath)
-        if (navbarState != null) {
-            updateNavigationBar(navbarState, false, true, currentPath)
-        }
-        updatePullToRefreshEnabledForPath(currentPath)
-
-        // Apply page orientation
-        applyPageOrientation(currentPath)
-
-        // Trigger onPageShow for initial WebView (this is the single place for initial page show)
-        if (webView.getAppId() != null && webView.getCurrentPath() != null) {
-            NativeApi.onPageShow(webView.getAppId()!!, webView.getCurrentPath()!!)
-        }
-    }
-
-    // Function to setup the FrameLayout that holds the WebViews
-    private fun setupWebViewContainer() {
-        webViewContainer = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            // Use transparent background to respect page configuration
-            setBackgroundColor(Color.TRANSPARENT)
-            addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-                if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                    reportSurfaceWidthIfNeeded()
-                }
-            }
-        }
-
-        if (webViewContainer.parent == null) {
-            rootContainer.addView(webViewContainer)
-        }
-
-        ensurePullToRefreshHelper()
-    }
-
-    /**
-     * The part of the revealed strip the status bar covers: its height when no
-     * navigation bar sits above the page (`navigationStyle: custom`), nothing
-     * otherwise.
-     */
-    private fun pullToRefreshTopInset(): Int {
-        if (isMediaFullscreen || isPageFullscreen) return 0
-        if (navigationBar?.visibility == View.VISIBLE) return 0
-        return getStatusBarHeight(this)
-    }
-
-    private fun ensurePullToRefreshHelper(): PullToRefreshHelper {
-        if (pullToRefreshHelper == null) {
-            pullToRefreshHelper = PullToRefreshHelper(
-                this,
-                webViewContainer,
-                topInset = ::pullToRefreshTopInset,
-                spinnerColor = ::resolveRefreshSpinnerColor,
-            ) { handlePullToRefresh() }
-        }
-        return pullToRefreshHelper!!
-    }
-
-    /**
-     * The host theme's refresh spinner colour for the current scheme:
-     * `accentColor`, else `mutedForegroundColor`. Undeclared, it falls back
-     * to LingXia's own chrome palette, not the activity theme: a host that
-     * never chose an accent would otherwise get the AppCompat default.
-     */
-    private fun resolveRefreshSpinnerColor(): Int {
-        val dark = (resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        return runCatching { NativeApi.refreshIndicatorColor(dark) }
-            .getOrNull()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { hex -> runCatching { Color.parseColor(hex) }.getOrNull() }
-            ?: com.lingxia.lxapp.chrome.OverlayPalette.of(this).body
-    }
-
-    private fun normalizePath(rawPath: String?): String {
-        if (rawPath.isNullOrEmpty()) return ""
-        return rawPath.substringBefore('?').substringBefore('#')
-    }
-
-    private fun updatePullToRefreshEnabledForPath(path: String?) {
-        val helper = pullToRefreshHelper ?: return
-
-        // A page whose config cannot be read has not opted in.
-        val normalized = normalizePath(path)
-        if (normalized.isEmpty()) {
-            helper.setEnabled(false)
-            return
-        }
-
-        val enabled = try {
-            NativeApi.isPullDownRefreshEnabled(appId, normalized)
-        } catch (e: Exception) {
-            LxLog.e(TAG, "Failed to read pull-to-refresh config for $path: ${e.message}")
-            false
-        }
-        helper.setEnabled(enabled)
-    }
-
-    private fun handlePullToRefresh() {
-        val helper = pullToRefreshHelper ?: return
-        if (!helper.isEnabled()) {
-            helper.endRefreshing()
-            return
-        }
-
-        val webtag = currentWebView?.getWebTag()
-        if (webtag.isNullOrEmpty()) {
-            helper.endRefreshing()
-            return
-        }
-
-        // The runtime is told which page instance was pulled, by its webtag.
-        try {
-            NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_PULL_DOWN_REFRESH, webtag)
-        } catch (e: Exception) {
-            LxLog.e(TAG, "onLxappEvent pull-to-refresh failed: ${e.message}")
-            helper.endRefreshing()
-        }
-    }
-
-    private fun addCapsuleButton(navbarState: NavigationBarState? = null) {
-        if (!shouldShowCapsuleButton(appId, currentSessionId)) return
-
-        val density = resources.displayMetrics.density
-        val statusBarHeight = getStatusBarHeight(this)
-        val capsuleHeightPx = (LxAppTheme.Metrics.CAPSULE_HEIGHT_DP * density).toInt()
-        val capsuleTopMarginPx = LxAppTheme.Metrics.calculateCapsuleTopMargin(statusBarHeight, density)
-
-        val state = navbarState ?: NativeApi.getNavigationBarState(
-            appId,
-            currentWebView?.getCurrentPath() ?: ""
-        )
-        val capsule = CapsuleButton(
-            this,
-            state?.capsuleBackgroundColor ?: NavigationBarState.DEFAULT_CAPSULE_BACKGROUND_COLOR,
-            state?.capsuleForegroundColor ?: NavigationBarState.DEFAULT_CAPSULE_FOREGROUND_COLOR,
-            state?.capsuleDividerColor ?: NavigationBarState.DEFAULT_CAPSULE_DIVIDER_COLOR,
-            state?.capsuleInteractionColor ?: NavigationBarState.DEFAULT_CAPSULE_INTERACTION_COLOR
-        ).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                capsuleHeightPx
-            ).apply {
-                gravity = Gravity.TOP or Gravity.END
-                topMargin = capsuleTopMarginPx
-                rightMargin = (LxAppTheme.Metrics.CAPSULE_TRAILING_MARGIN_DP * density).toInt()
-            }
-            setOnMenuClickListener {
-                CapsuleMenuBottomSheet.show(this@LxAppActivity, appId)
-            }
-            setOnCloseClickListener {
-                NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_CAPSULE_CLICK, NativeApi.CAPSULE_ACTION_CLOSE)
-            }
-        }
-
-        rootContainer.post {
-            rootContainer.removeView(rootContainer.findViewWithTag("capsule_button"))
-            rootContainer.addView(capsule)
-        }
-    }
-
-    private fun layoutCapsuleButton() {
-        val capsule = rootContainer.findViewWithTag<View>("capsule_button") ?: return
-        val lp = capsule.layoutParams as? FrameLayout.LayoutParams ?: return
-        val density = resources.displayMetrics.density
-        val top = LxAppTheme.Metrics.calculateCapsuleTopMargin(getStatusBarHeight(this), density)
-        val trailing = (LxAppTheme.Metrics.CAPSULE_TRAILING_MARGIN_DP * density).toInt()
-        if (lp.topMargin != top || lp.rightMargin != trailing) {
-            lp.topMargin = top
-            lp.rightMargin = trailing
-            capsule.layoutParams = lp
-            capsule.post { NativeApi.syncLxAppHostUI(appId) }
-        }
-    }
-
-    fun getCapsuleRectJSON(requestingAppId: String): String {
-        if (requestingAppId != appId) {
-            return "null"
-        }
-
-        val capsuleView = rootContainer.findViewWithTag<View>("capsule_button") ?: return "null"
-        if (!capsuleView.isShown) {
-            return "null"
-        }
-
-        val widthPx = capsuleView.width
-        val heightPx = capsuleView.height
-        if (widthPx <= 0 || heightPx <= 0) {
-            return "null"
-        }
-
-        val page = currentWebView ?: return "null"
-        if (page.width <= 0 || page.height <= 0) {
-            return "null"
-        }
-
-        val density = resources.displayMetrics.density
-        val cap = IntArray(2)
-        val origin = IntArray(2)
-        capsuleView.getLocationInWindow(cap)
-        page.getLocationInWindow(origin)
-        val left = (cap[0] - origin[0]) / density.toDouble()
-        val top = (cap[1] - origin[1]) / density.toDouble()
-        val width = widthPx / density.toDouble()
-        val height = heightPx / density.toDouble()
-
-        Log.i(
-            TAG,
-            "Capsule rect: left=${String.format("%.1f", left)} top=${String.format("%.1f", top)} " +
-                "width=${String.format("%.1f", width)} height=${String.format("%.1f", height)}"
-        )
-
-        return JSONObject().apply {
-            put("width", width)
-            put("height", height)
-            put("top", top)
-            put("right", left + width)
-            put("bottom", top + height)
-            put("left", left)
-        }.toString()
-    }
-
     override fun onResume() {
         super.onResume()
-        webViewContainer.visibility = View.VISIBLE
-        attachWebViewToUI(currentWebView)
-        val currentPath = currentWebView?.getCurrentPath()
+        mainPane.webViewContainer.visibility = View.VISIBLE
+        // On a cold start the first screen is still being presented; it attaches itself.
+        mainPane.currentWebView?.let(mainPane::attachWebViewToUI)
+        if (::aside.isInitialized) aside.onHostPaused(false)
+        sheet?.onHostPaused(false)
+        val currentPath = mainPane.currentWebView?.getCurrentPath()
         if (!currentPath.isNullOrEmpty()) {
             applyPageOrientation(currentPath)
         }
@@ -1457,7 +825,7 @@ class LxAppActivity : AppCompatActivity() {
             enterImmersiveMode()
         }
         // Resume native components
-        currentWebView?.let { NativeBridge.notifyPageActive(it) }
+        NativeBridge.notifyPageActive(mainPane.currentWebView)
         // Show the "ready to install" prompt for an update that finished
         // downloading while no activity was in the foreground.
         UpdateManager.tryShowPendingReadyInstall()
@@ -1474,80 +842,74 @@ class LxAppActivity : AppCompatActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (::appId.isInitialized && appId.isNotBlank()) {
-            val action = event.action
-            if (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) {
-                val payload = buildKeyEventPayload(event)
-                if (payload != null) {
-                    val eventType = if (action == KeyEvent.ACTION_DOWN) {
-                        NativeApi.KEY_EVENT_DOWN
-                    } else {
-                        NativeApi.KEY_EVENT_UP
-                    }
-                    runCatching {
-                        NativeApi.onKeyEvent(appId, eventType, payload)
-                    }.onFailure { error ->
-                        Log.w(TAG, "onKeyEvent failed: ${error.message}")
-                    }
-                }
+    /**
+     * A tap right after a back is for the page it returns to, which is not shown yet: the
+     * gesture is held and replayed to it once shown, rather than landing on the cover or on
+     * the page being left.
+     */
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val down = event.actionMasked == android.view.MotionEvent.ACTION_DOWN
+        if (!replayingTouches && (backHold != 0L || replayQueued) && (holdingGesture || down)) {
+            if (!holdingGesture) LxLog.i(NAV_TAG, "touch held at ${event.x.toInt()},${event.y.toInt()} until the page a back returns to shows")
+            holdingGesture = true
+            if (heldTouches.size < 512) heldTouches.add(android.view.MotionEvent.obtain(event))
+            return true
+        }
+        // A finger during a slide is for the page sliding in, which is not where it will be:
+        // the slide ends first so the touch lands on the page as it is shown.
+        if (down) mainPane.slideFinish?.let { finish ->
+            LxLog.i(NAV_TAG, "touch at ${event.x.toInt()},${event.y.toInt()} during a slide; ending it first")
+            finish.run()
+        }
+        val taken = super.dispatchTouchEvent(event)
+        if (down && !taken) {
+            LxLog.i(NAV_TAG, "touch at ${event.x.toInt()},${event.y.toInt()} taken by no view" +
+                if (replayingTouches) " (replayed)" else "")
+        }
+        return taken
+    }
+
+    /** Ends the hold of back navigation [version] (any, when null) and replays what it held. */
+    internal fun releaseBackHold(version: Long? = null) {
+        if (backHold == 0L || (version != null && version != backHold)) return
+        backHold = 0L
+        if (heldTouches.isEmpty()) {
+            holdingGesture = false
+            return
+        }
+        // The rest of a held gesture keeps queueing until the replay: sent live, its up would
+        // reach the page before the replayed down.
+        replayQueued = true
+        // Posted: the page shown in this turn takes the gesture after it is laid out.
+        window.decorView.post {
+            val held = ArrayList(heldTouches)
+            heldTouches.clear()
+            replayQueued = false
+            holdingGesture = false
+            LxLog.i(NAV_TAG, "replaying ${held.size} held touch events")
+            replayingTouches = true
+            try {
+                held.forEach { dispatchTouchEvent(it) }
+            } finally {
+                replayingTouches = false
+                held.forEach { it.recycle() }
             }
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    private fun buildKeyEventPayload(event: KeyEvent): String? {
-        val code = KeyEvent.keyCodeToString(event.keyCode)
-        val key = resolveKey(event, code)
-        if (key.isEmpty() && code.isEmpty()) return null
-
-        return JSONObject().apply {
-            put("key", key)
-            put("code", code)
-            if (event.isAltPressed) put("altKey", true)
-            if (event.isCtrlPressed) put("ctrlKey", true)
-            if (event.isShiftPressed) put("shiftKey", true)
-            if (event.isMetaPressed) put("metaKey", true)
-            if (event.repeatCount > 0) put("repeat", true)
-        }.toString()
-    }
-
-    private fun resolveKey(event: KeyEvent, code: String): String {
-        val unicode = event.getUnicodeChar(event.metaState)
-        if (unicode != 0) {
-            return String(Character.toChars(unicode))
-        }
-
-        return when (event.keyCode) {
-            KeyEvent.KEYCODE_ENTER -> "Enter"
-            KeyEvent.KEYCODE_DEL -> "Backspace"
-            KeyEvent.KEYCODE_TAB -> "Tab"
-            KeyEvent.KEYCODE_ESCAPE -> "Escape"
-            KeyEvent.KEYCODE_BACK -> "Back"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
-            KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
-            KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
-            KeyEvent.KEYCODE_SPACE -> " "
-            KeyEvent.KEYCODE_MOVE_HOME -> "Home"
-            KeyEvent.KEYCODE_MOVE_END -> "End"
-            KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
-            KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
-            else -> code.removePrefix("KEYCODE_")
         }
     }
 
     override fun onPause() {
         super.onPause()
-        currentWebView?.pause()
-        currentWebView?.let { NativeBridge.notifyPageInactive(it) }
+        mainPane.currentWebView?.pause()
+        NativeBridge.notifyPageInactive(mainPane.currentWebView)
+        if (::aside.isInitialized) aside.onHostPaused(true)
+        sheet?.onHostPaused(true)
     }
 
     override fun onStart() {
         super.onStart()
 
-        if (::appId.isInitialized && appId.isNotBlank()) {
-            updateCapsuleButtonVisibility(appId)
+        if (hasAppId && appId.isNotBlank()) {
+            mainPane.updateCapsuleButtonVisibility(appId)
             if (hasEnteredBackground) {
                 NativeApi.onAppShow(appId)
                 hasEnteredBackground = false
@@ -1562,7 +924,7 @@ class LxAppActivity : AppCompatActivity() {
         // Avoid spurious background/foreground events during configuration changes (e.g. rotation).
         if (isChangingConfigurations) return
 
-        if (::appId.isInitialized && appId.isNotBlank()) {
+        if (hasAppId && appId.isNotBlank()) {
             NativeApi.onAppHide(appId)
             hasEnteredBackground = true
         }
@@ -1572,25 +934,135 @@ class LxAppActivity : AppCompatActivity() {
      * Notifies the native layer that the LxApp is being closed
      * Returns whether the close matches current runtime session.
      */
-    private fun notifyLxAppClosed(sessionId: Long = currentSessionId): Boolean {
-        return NativeApi.onLxAppClosed(appId, sessionId)
+    internal lateinit var aside: AsideRegion
+    internal var sheet: SheetRegion? = null
+
+    fun contentRoot(): FrameLayout = rootContainer
+
+    internal fun hasAsideRegion(): Boolean = ::aside.isInitialized
+
+    internal fun asideDocked(): Boolean = ::aside.isInitialized && aside.docked && !isMediaFullscreen
+
+    /** The pane showing [appId]: the main's, the mobile sheet's, or a side panel tab's. */
+    internal fun paneOf(appId: String): LxAppPane? = when {
+        hasAppId && mainPane.appId == appId -> mainPane
+        sheet?.paneOf(appId) != null -> sheet?.paneOf(appId)
+        ::aside.isInitialized -> aside.panes[appId]
+        else -> null
     }
+
+    /** Opens [appId] as a mobile bottom sheet over the current activity. */
+    internal fun openSheet(appId: String, sessionId: Long, wirePayload: String) {
+        val region = sheet ?: SheetRegion(this).also { sheet = it }
+        region.open(appId, sessionId, wirePayload)
+    }
+
+    /** Opens [appId] in the side panel; the core's next plan places it. */
+    internal fun openAside(appId: String, sessionId: Long) {
+        if (paneOf(appId) != null) return
+        aside.open(appId, sessionId)
+    }
+
+    internal fun dropAside(appId: String) {
+        aside.drop(appId)
+    }
+
+    /** The main gives a docked aside its room. */
+    internal fun onAsideLayoutChanged() {
+        val right = if (asideDocked()) aside.dockedWidth() else 0
+        (mainPane.root.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            if (lp.rightMargin != right) {
+                lp.rightMargin = right
+                mainPane.root.layoutParams = lp
+            }
+        }
+        if (mainPane.hasWebViewContainer) {
+            mainPane.refitTabBarShape()
+            mainPane.updateLayoutMargins()
+        }
+    }
+
+    /**
+     * The core's plan for the window. The side panel follows its `panel` slot, and an lxapp the
+     * plan moved between main and aside is re-hosted: its pages stay alive in the runtime, so
+     * the move shows the page it was on.
+     */
+    internal fun applyLayoutPlan(plan: org.json.JSONObject) {
+        if (!::aside.isInitialized || !hasAppId) return
+        val slot = AsideRegion.Slot.parse(plan)
+        val activeMain = activeMainAppId(plan)
+        val current = mainPane.appId
+        if (activeMain != null && activeMain != current && aside.panes.containsKey(activeMain)) {
+            // Promoted: the aside's pages go to the main.
+            aside.drop(activeMain)
+            showInMain(activeMain)
+        } else if (current.isNotBlank() && slot?.children?.contains(current) == true) {
+            // Demoted: the main's pages go to the side panel; the successor takes the main.
+            val session = mainPane.currentSessionId
+            activeMain?.takeIf { it != current }?.let(::showInMain)
+            aside.open(current, session)
+        }
+        aside.apply(slot)
+    }
+
+    private fun showInMain(appId: String) {
+        val session = NativeApi.getLxAppSessionId(appId)
+        if (session <= 0L) return
+        if (NativeApi.onLxAppPageOpened(appId, "", session).isNotBlank()) mainPane.openLxApp(appId, session)
+    }
+
+    private fun activeMainAppId(plan: org.json.JSONObject): String? {
+        val id = plan.optString("activeMainId").takeIf { it.isNotEmpty() && !plan.isNull("activeMainId") }
+            ?: return null
+        val items = plan.optJSONObject("mainSwitcher")?.optJSONArray("items") ?: return id
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            if (item.optString("surfaceId") != id) continue
+            val content = item.optJSONObject("content") ?: return null
+            return content.optString("appId").takeIf { content.optString("kind") == "lxapp" && it.isNotEmpty() }
+        }
+        return id
+    }
+
+    internal fun beginBackHold(version: Long) {
+        backHold = version
+        // Bounded: whatever shows by then takes the held gesture.
+        window.decorView.postDelayed({ releaseBackHold(version) }, BACK_HOLD_MS)
+    }
+
+    internal fun navigate(webtag: String?, animationType: AnimationType): Boolean =
+        mainPane.navigate(webtag, animationType)
+    fun closeLxApp(sessionId: Long = currentSessionId) = mainPane.closeLxApp(sessionId)
+
+    /** Closes [appId] wherever it shows; an aside's slot lets it go. */
+    internal fun closeLxApp(appId: String, sessionId: Long) {
+        if (sheet?.close(appId, sessionId, notifyRuntime = true) == true) {
+            return
+        }
+        if (::aside.isInitialized && aside.panes.containsKey(appId)) {
+            if (aside.panes[appId]?.currentSessionId == sessionId) aside.close(appId)
+            return
+        }
+        mainPane.closeLxApp(sessionId)
+    }
+    fun openLxApp(appId: String, sessionId: Long) = mainPane.openLxApp(appId, sessionId)
+    fun getAppId(): String = appId
+    fun getSessionId(): Long = currentSessionId
+    internal fun getCurrentPageWebTag(): String? = mainPane.getCurrentPageWebTag()
+    fun preserveGpuPageBeforeDisposal(page: GpuPage, release: Runnable) =
+        mainPane.preserveGpuPageBeforeDisposal(page, release)
+    internal fun applyCanvasBackground() = mainPane.applyCanvasBackground()
+    fun getCapsuleRectJSON(requestingAppId: String): String = mainPane.getCapsuleRectJSON(requestingAppId)
+    fun getImmersiveTabBarInsetDp(requestingAppId: String): String = mainPane.getImmersiveTabBarInsetDp(requestingAppId)
 
     override fun onDestroy() {
         isDestroyed = true
+        cancelOrientationRelease()
+        if (::mainPane.isInitialized) mainPane.destroy()
         pendingFileChooserCallback?.onReceiveValue(null)
         pendingFileChooserCallback = null
         pendingHostFileDialogCallback?.invoke(HostFileDialogResult.Failed)
         pendingHostFileDialogCallback = null
-
-        // Destroy native components before pausing WebView
-        currentWebView?.let { NativeBridge.notifyPageDestroyed(it) }
-
-        // Pause current WebView but don't destroy it
-        // WebView destruction is managed by native
-        currentWebView?.let { view ->
-            view.pause()
-        }
 
         // A replacement activity can already be active when Android destroys
         // this instance during a configuration change.
@@ -1599,98 +1071,27 @@ class LxAppActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** [webtag] names the page instance to show; null: the app's current page. */
-    internal fun navigate(webtag: String?, animationType: AnimationType): Boolean {
-        if (!::appId.isInitialized) return false
+    private var videoFullscreenUi: com.lingxia.lxapp.APIs.media.ImmersiveWindowUi.Snapshot? = null
 
-        try {
-            syncTabBarFromRuntime()
-            // Launch/Replace/SwitchTab arrive as NONE and swap without animation.
-            present(
-                webtag,
-                Presentation(
-                    isReplace = animationType == AnimationType.NONE,
-                    isBackNavigation = animationType == AnimationType.BACKWARD,
-                    firstScreen = false
-                )
-            )
-            return true
-        } catch (e: Exception) {
-            LxLog.e(TAG, "Navigation failed: ${e.message}", e)
-            return false
+    /** A GPU page's player is full screen: the page takes the whole window, every bar hidden. */
+    internal fun presentVideoFullscreen(on: Boolean) {
+        if (on == (videoFullscreenUi != null)) return
+        if (on) {
+            videoFullscreenUi = com.lingxia.lxapp.APIs.media.ImmersiveWindowUi.capture(window)
+            enterMediaFullscreen()
+            com.lingxia.lxapp.APIs.media.ImmersiveWindowUi.apply(window, keepScreenOn = true)
+        } else {
+            val snapshot = videoFullscreenUi ?: return
+            videoFullscreenUi = null
+            exitMediaFullscreen()
+            com.lingxia.lxapp.APIs.media.ImmersiveWindowUi.restore(window, snapshot)
         }
-    }
-
-    private fun syncTabBarFromRuntime() {
-        // Reflect visibility from Rust TabBarState only
-        val tabBarConfig = NativeApi.getTabBarState(appId)
-        val visible = tabBarConfig?.visible ?: false
-        showTabBar(visible)
-        tabBarConfig?.let {
-            tabBar?.setSelectedIndex(it.selectedIndex, notifyListener = false)
-        }
-    }
-
-    /** Set while the launch cover holds the system bars on our behalf. */
-    private var navBarSyncDeferred = false
-
-    private fun showTabBar(show: Boolean) {
-        if (isMediaFullscreen) {
-            pendingTabBarVisibility = if (show) View.VISIBLE else View.GONE
-            tabBar?.visibility = View.GONE
-            syncNavigationBarToTabBar(visible = false)
-            return
-        }
-        tabBar?.visibility = if (show) View.VISIBLE else View.GONE
-        syncNavigationBarToTabBar(visible = show)
-        updateLayoutMargins()
-    }
-
-    /**
-     * Colour the system navigation bar for the TabBar *currently on screen*.
-     *
-     * The bar sits directly under the TabBar, so matching it is right while the
-     * TabBar is showing, and wrong the rest of the time: a page that hides the
-     * TabBar owns the bottom of the window, and a bar left in the TabBar's
-     * colour paints over it. It also bit any lxapp declaring a `tabBar` with no
-     * `backgroundColor` — the colour fell back to white, so every page outside
-     * the tabs ended in a white plate.
-     */
-    private fun syncNavigationBarToTabBar(visible: Boolean) {
-        // While the launch cover is up it owns the whole window, bars included.
-        // The home page's TabBar state lands well before the cover lifts, so
-        // colouring the bar now paints the TabBar's colour along the bottom of
-        // a full-bleed cover. Hold it transparent and re-apply on dismissal —
-        // once, however many times the TabBar state churns under the cover.
-        if (!navBarSyncDeferred) {
-            navBarSyncDeferred = SplashOverlay.doOnCoverGone {
-                navBarSyncDeferred = false
-                syncNavigationBarToTabBar(tabBar?.visibility == View.VISIBLE)
-            }
-        }
-        if (navBarSyncDeferred) {
-            updateNavigationBarTransparency(this, isTabBarTransparent = true)
-            return
-        }
-        val config = tabBar?.config
-        if (!visible || config == null) {
-            updateNavigationBarTransparency(this, isTabBarTransparent = true)
-            return
-        }
-        val background = config.backgroundColor
-        val isTransparent = background == Color.TRANSPARENT ||
-                            (background?.let { Color.alpha(it) < 255 } == true)
-        val actual: Int = when (config.position) {
-            TabBarState.Position.BOTTOM -> background
-            else -> 0xFFF8F8F8.toInt() // VERTICAL_TABBAR_BACKGROUND_COLOR
-        }
-        updateNavigationBarTransparency(this, isTransparent, actual)
     }
 
     fun enterMediaFullscreen() {
         if (isMediaFullscreen) return
-        val navBar = navigationBar
-        val tab = tabBar
+        val navBar = mainPane.navigationBar
+        val tab = mainPane.tabBar
         val navParent = navBar?.parent as? ViewGroup
         val navIndex = navParent?.indexOfChild(navBar) ?: -1
         val overlayHost = rootContainer.findViewWithTag<View>("ComponentOverlay")
@@ -1730,9 +1131,9 @@ class LxAppActivity : AppCompatActivity() {
             overlayHost.translationY = 0f
             overlayHost.requestLayout()
         }
-        if (rootContainer.indexOfChild(webViewContainer) != rootContainer.childCount - 1) {
+        if (mainPane.root.indexOfChild(mainPane.webViewContainer) != mainPane.root.childCount - 1) {
             shouldRestoreOverlayOrder = true
-            rootContainer.bringChildToFront(webViewContainer)
+            mainPane.root.bringChildToFront(mainPane.webViewContainer)
         }
         if (navParent != null && navIndex >= 0) {
             navParent.removeView(navBar)
@@ -1741,9 +1142,9 @@ class LxAppActivity : AppCompatActivity() {
         }
         navBar?.visibility = View.GONE
         tab?.visibility = View.GONE
-        updateCapsuleButton()
+        mainPane.updateCapsuleButton()
         rootContainer.setPadding(0, 0, 0, 0)
-        updateLayoutMargins()
+        mainPane.updateLayoutMargins()
         rootContainer.requestApplyInsets()
     }
 
@@ -1753,22 +1154,22 @@ class LxAppActivity : AppCompatActivity() {
         mediaFullscreenState?.let { state ->
             val tabVisibility = pendingTabBarVisibility ?: state.tabBarVisibility
             val navVisibility = pendingNavBarVisibility ?: state.navigationBarVisibility
-            tabBar?.visibility = tabVisibility
-            navigationBar?.visibility = navVisibility
-            syncNavigationBarToTabBar(visible = tabVisibility == View.VISIBLE)
+            mainPane.tabBar?.visibility = tabVisibility
+            mainPane.navigationBar?.visibility = navVisibility
+            mainPane.syncNavigationBarToTabBar(visible = tabVisibility == View.VISIBLE)
             rootContainer.setPadding(
                 state.rootPaddingLeft,
                 state.rootPaddingTop,
                 state.rootPaddingRight,
                 state.rootPaddingBottom
             )
-            val navBar = navigationBar
+            val navBar = mainPane.navigationBar
             if (navBar != null && navBar.parent == null && state.navigationBarIndex >= 0) {
                 val params = state.navigationBarLayoutParams ?: FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                rootContainer.addView(navBar, state.navigationBarIndex, params)
+                mainPane.root.addView(navBar, state.navigationBarIndex, params)
                 navBar.visibility = navVisibility
             }
             val overlayHost = rootContainer.findViewWithTag<View>("ComponentOverlay")
@@ -1782,529 +1183,29 @@ class LxAppActivity : AppCompatActivity() {
         mediaFullscreenState = null
         pendingTabBarVisibility = null
         pendingNavBarVisibility = null
-        updateCapsuleButton()
+        mainPane.updateCapsuleButton()
         if (shouldRestoreOverlayOrder) {
-            navigationBar?.let { rootContainer.bringChildToFront(it) }
-            tabBar?.let { rootContainer.bringChildToFront(it) }
-            rootContainer.findViewWithTag<View>("capsule_button")?.let { rootContainer.bringChildToFront(it) }
+            mainPane.navigationBar?.let { mainPane.root.bringChildToFront(it) }
+            mainPane.tabBar?.let { mainPane.root.bringChildToFront(it) }
+            statusBand?.let { mainPane.root.bringChildToFront(it) }
+            mainPane.root.findViewWithTag<View>("capsule_button")?.let { mainPane.root.bringChildToFront(it) }
             shouldRestoreOverlayOrder = false
         }
-        updateLayoutMargins()
+        mainPane.updateLayoutMargins()
         rootContainer.requestApplyInsets()
         // Ensure WebView top margin is recalculated after NavigationBar has been re-attached/measured.
         rootContainer.post {
             if (isMediaFullscreen) return@post
-            updateLayoutMargins()
+            mainPane.updateLayoutMargins()
             rootContainer.requestApplyInsets()
         }
     }
 
     /**
-     * Show WebView with appropriate animation and trigger onPageShow
-     */
-    /**
-     * Animate old container out with cleanup
-     */
-    private fun animateOldContainerOut(
-        oldContainer: ViewGroup,
-        oldWebView: com.lingxia.lxapp.WebView,
-        endX: Float,
-        duration: Long,
-        interpolator: AccelerateDecelerateInterpolator
-    ) {
-        oldContainer.animate()
-            .translationX(endX)
-            .setDuration(duration)
-            .setInterpolator(interpolator)
-            .withEndAction {
-                try {
-                    // Pause and clean up old WebView
-                    oldWebView.pause()
-                    oldWebView.visibility = View.GONE
-
-                    // Remove old container from parent
-                    (oldContainer.parent as? ViewGroup)?.removeView(oldContainer)
-
-                } catch (e: Exception) {
-                    LxLog.e(TAG, "Error cleaning up old container: ${e.message}")
-                }
-            }
-            .start()
-    }
-
-    /**
-     * Perform WebView transition animation with synchronized navbar animation
-     *
-     * Extracted from navigateToPage for reuse in coordinated navigation
-     */
-    private fun performWebViewTransition(oldWebView: WebView?, newContainer: FrameLayout, isBackNavigation: Boolean, shouldAnimate: Boolean = true, navbarState: NavigationBarState? = null) {
-        // Get reference to old container BEFORE adding new one. A reused
-        // container is already a child and can still carry the current tag, so
-        // exclude it here or the page would be mistaken for its own predecessor.
-        val oldContainer = webViewContainer.findViewWithTag<ViewGroup>("current_webview_container")
-            ?.takeIf { it !== newContainer }
-        oldContainer?.tag = "previous_webview_container" // Re-tag old container
-        newContainer.tag = "current_webview_container"
-
-        try {
-            if (newContainer.parent == null) {
-                webViewContainer.addView(newContainer)
-            } else {
-                // Retired earlier but never detached, so its surface is intact:
-                // showing it is the whole switch.
-                newContainer.visibility = View.VISIBLE
-                webViewContainer.bringChildToFront(newContainer)
-            }
-        } catch (e: Exception) {
-            LxLog.e(TAG, "Error adding new container to webViewContainer: ${e.message}")
-            return
-        }
-        pruneRetiredDuplicates(newContainer)
-        // App-context webviews miss the activity's night override; sync the
-        // freshly attached tree (see setupWebViewContentWithExisting).
-        newContainer.dispatchConfigurationChanged(resources.configuration)
-
-        if (shouldAnimate) {
-            // Set up animation based on navigation direction
-            val slideInTranslation = if (isBackNavigation) -webViewContainer.width.toFloat() else webViewContainer.width.toFloat()
-            val slideOutTranslation = if (isBackNavigation) webViewContainer.width.toFloat() else -webViewContainer.width.toFloat()
-
-            // Set initial position for new container
-            newContainer.translationX = slideInTranslation
-
-            // Animate the transition
-            val animationDuration = 300L
-
-            // Animate navbar and webview together
-            if (navbarState != null && navigationBar != null) {
-                animateNavBar(navbarState, isBackNavigation)
-            }
-
-            // Update layout margins after navbar state change
-            updateLayoutMargins()
-
-            // Animate new container sliding in - SAME TIME AS NAVBAR
-            newContainer.animate()
-                .translationX(0f)
-                .setDuration(animationDuration)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
-                .withEndAction {
-                    // Trigger onPageShow after animation completes
-                    triggerOnPageShow(newContainer)
-                }
-                .start()
-
-            // Animate old container sliding out (if exists)
-            oldContainer?.let { container ->
-                container.animate()
-                    .translationX(slideOutTranslation)
-                    .setDuration(animationDuration)
-                    .setInterpolator(android.view.animation.AccelerateInterpolator())
-                    .withEndAction {
-                        retireContainer(container)
-                    }
-                    .start()
-            }
-        } else {
-            // No animation - update navbar immediately
-            if (navbarState != null && navigationBar != null) {
-                updateNavBar(navbarState)
-            }
-
-            // Update layout margins after navbar state change
-            updateLayoutMargins()
-
-            newContainer.translationX = 0f
-
-            // Take the old container off screen — retired, not necessarily
-            // removed; see retireContainer.
-            oldContainer?.let { container ->
-                retireContainer(container)
-            }
-
-            // Trigger onPageShow immediately
-            triggerOnPageShow(newContainer)
-        }
-    }
-
-    /**
-     * Trigger onPageShow for WebView container
-     *
-     * IMPORTANT: Post to next frame to ensure all UI components (including pullToRefreshHelper)
-     * are fully initialized before JS onShow is triggered
-     */
-    private fun triggerOnPageShow(container: FrameLayout) {
-        container.post {
-            try {
-                val webView = container.getChildAt(0) as? WebView
-                if (webView?.getAppId() != null && webView.getCurrentPath() != null) {
-                    val pagePath = webView.getCurrentPath()!!
-                    NativeApi.onPageShow(webView.getAppId()!!, pagePath)
-                    applyPageOrientation(pagePath)
-                }
-            } catch (e: Exception) {
-                LxLog.e(TAG, "Failed to call nativeOnPageShow in performWebViewTransition: ${e.message}")
-            }
-        }
-    }
-
-    /**
-     * Clean up old container after animation
-     */
-    /**
-     * Paths the TabBar owns. The runtime keeps a tab page alive as a warm
-     * singleton, so its view stays in the window between visits rather than
-     * being torn down and rebuilt on every switch.
-     */
-    private fun isTabPath(path: String?): Boolean {
-        if (path.isNullOrEmpty()) return false
-        val normalized = path.substringBefore('?').substringBefore('#')
-        return tabBar?.config?.list?.any {
-            it.pagePath.substringBefore('?').substringBefore('#') == normalized
-        } == true
-    }
-
-    /**
-     * Take [container] off screen.
-     *
-     * A tab page stays attached and hidden: detaching its WebView from the
-     * window destroys the compositor surface, and the blank fill while the
-     * surface is rebuilt is exactly what a tab switch would show. Hidden costs
-     * no drawing, and the count is bounded by the tab list.
-     *
-     * Everything else is removed as before — a pushed page is not coming back.
-     */
-    private fun retireContainer(container: ViewGroup) {
-        val path = (container.getChildAt(0) as? WebView)?.getCurrentPath()
-        if (isTabPath(path)) {
-            container.translationX = 0f
-            container.visibility = View.GONE
-        } else {
-            cleanupOldContainer(container)
-        }
-    }
-
-    /**
-     * Drop a retired container left over from an earlier instance of the page
-     * now on screen — a tab page rebuilt by `reLaunch`/`redirectTo` gets a new
-     * WebView, and the old one must not linger behind it. Only hidden
-     * containers qualify: a visible one is still mid-transition.
-     */
-    private fun pruneRetiredDuplicates(keep: ViewGroup) {
-        val keepPath = (keep.getChildAt(0) as? WebView)?.getCurrentPath() ?: return
-        val normalized = keepPath.substringBefore('?').substringBefore('#')
-        for (index in webViewContainer.childCount - 1 downTo 0) {
-            val child = webViewContainer.getChildAt(index) as? ViewGroup ?: continue
-            if (child === keep || child.visibility != View.GONE) continue
-            val childPath = (child.getChildAt(0) as? WebView)?.getCurrentPath() ?: continue
-            if (childPath.substringBefore('?').substringBefore('#') == normalized) {
-                cleanupOldContainer(child)
-            }
-        }
-    }
-
-    private fun cleanupOldContainer(container: ViewGroup) {
-        try {
-            webViewContainer.removeView(container)
-        } catch (e: Exception) {
-            LxLog.e(TAG, "Error cleaning up old container: ${e.message}")
-        }
-    }
-
-    /**
-     * Navigate to a page with coordinated navbar and webview updates
-     *
-     * IMPROVEMENT: Coordinates navbar and webview updates in the same step
-     * @param isReplace Whether this is a replace navigation
-     * @param isBackNavigation Whether this is a back navigation
-     */
-    private fun navigateToPage(
-        newWebView: com.lingxia.lxapp.WebView,
-        isReplace: Boolean = false,
-        isBackNavigation: Boolean = false
-    ) {
-        try {
-            val targetPath = normalizePath(newWebView.getCurrentPath())
-            // Get current WebView before changes
-            val oldWebView = currentWebView
-
-            if (oldWebView != null && oldWebView != newWebView) {
-                NativeBridge.notifyPageInactive(oldWebView)
-            }
-
-            val navbarState = getNavBarState(appId, targetPath)
-
-            // Keep the container this WebView already lives in when it is
-            // still attached. Taking a WebView out of the window destroys its
-            // compositor surface, and rebuilding one costs frames the switch
-            // cannot hide: the page lands on a blank fill until it composites
-            // again — measured at ~8 frames on a mid-range device, which is the
-            // flash a tab switch shows. `attachWebViewToUI` already reuses an
-            // attached wrapper for the same reason.
-            val liveContainer = (newWebView.parent as? FrameLayout)
-                ?.takeIf { it.parent === webViewContainer }
-
-            if (liveContainer == null && newWebView.parent != null) {
-                (newWebView.parent as? ViewGroup)?.removeView(newWebView)
-            }
-
-            // IMPORTANT: Make sure the new WebView is fully prepared before animation
-            newWebView.visibility = View.VISIBLE
-            newWebView.resume()
-
-            // Reuse the attached container, or build one for a page arriving
-            // fresh. The current-page tag is stamped by the transition, once it
-            // has told the incoming container apart from the outgoing one.
-            val newContainer = liveContainer ?: FrameLayout(this).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-
-                try {
-                    addView(newWebView)
-                } catch (e: Exception) {
-                    LxLog.e(TAG, "Error adding WebView to container: ${e.message}")
-                    return@apply
-                }
-            }
-
-            NativeBridge.attachIfNeeded(newWebView)
-
-            ensurePullToRefreshHelper().attachToWebView(newWebView)
-            updatePullToRefreshEnabledForPath(targetPath)
-
-            if (oldWebView != newWebView) {
-                NativeBridge.notifyPageActive(newWebView)
-            }
-
-            // Use coordinated WebView transition (handles all animation and onPageShow)
-            // Only animate for forward/backward navigation, not for replace operations (tab switch, launch, replace)
-            val shouldAnimate = !isReplace
-            performWebViewTransition(oldWebView, newContainer, isBackNavigation, shouldAnimate, navbarState)
-
-            // Update the current WebView reference
-            currentWebView = newWebView
-
-        } catch (e: Exception) {
-            LxLog.e(TAG, "Error in coordinated navigation: ${e.message}", e)
-        }
-    }
-
-    /** Keep status bar glyphs legible against native chrome or custom content. */
-    private fun applyStatusBarGlyphs(navbarState: NavigationBarState?) {
-        val lightGlyphs = if (navbarState?.showNavbar == true) {
-            !NavigationBar.ColorUtils.isColorDark(navbarState.navigationBarForegroundColor)
-        } else {
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-        }
-        WindowCompat.getInsetsController(window, window.decorView)
-            .isAppearanceLightStatusBars = !lightGlyphs
-    }
-
-    private fun animateNavBar(navbarState: NavigationBarState, isBackNavigation: Boolean) {
-        applyStatusBarGlyphs(navbarState)
-        if (!navbarState.showNavbar) {
-            navigationBar?.visibility = View.GONE
-            if (isMediaFullscreen) {
-                pendingNavBarVisibility = View.GONE
-            }
-            return
-        }
-
-        navigationBar?.apply {
-            visibility = View.VISIBLE
-            translationX = if (isBackNavigation) -width.toFloat() else width.toFloat()
-
-            configure(
-                navbarState = navbarState,
-                onBackClickListener = { handleBackButtonClick() },
-                onHomeClickListener = { handleHomeButtonClick() },
-                disableAnimation = false
-            )
-        }
-        if (isMediaFullscreen) {
-            pendingNavBarVisibility = View.VISIBLE
-            navigationBar?.visibility = View.GONE
-        }
-    }
-
-    private fun updateNavBar(navbarState: NavigationBarState) {
-        applyStatusBarGlyphs(navbarState)
-        if (!navbarState.showNavbar) {
-            navigationBar?.visibility = View.GONE
-            if (isMediaFullscreen) {
-                pendingNavBarVisibility = View.GONE
-            }
-            return
-        }
-
-        navigationBar?.apply {
-            visibility = View.VISIBLE
-            configure(
-                navbarState = navbarState,
-                onBackClickListener = { handleBackButtonClick() },
-                onHomeClickListener = { handleHomeButtonClick() },
-                disableAnimation = true
-            )
-        }
-        if (isMediaFullscreen) {
-            pendingNavBarVisibility = View.VISIBLE
-            navigationBar?.visibility = View.GONE
-        }
-    }
-
-    /**
-     * Navigation transitions pre-apply the target page's top offset, and the
-     * webview/navbar layers animate independently; whatever strip of this
-     * container they expose must carry the resolved scheme, not white.
-     */
-    internal fun applyCanvasBackground() {
-        val themed = resolveCanvasColor() ?: return
-        // While the launch cover is up, the canvas behind it belongs to the
-        // launch, not to the app theme. It is not idle scenery either: a home
-        // page that redirects on boot tears its WebView down and builds
-        // another, and for those frames the canvas is all there is. Painted
-        // the theme's colorBackground that reads as a white flash punched
-        // through the cover; painted the launch background it is the colour
-        // the launch started from.
-        val launch = SplashOverlay.backgroundColor(this)
-        val deferred = launch != null && SplashOverlay.doAfterCoverRemoved {
-            rootContainer.setBackgroundColor(themed)
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(themed))
-        }
-        if (deferred) {
-            rootContainer.setBackgroundColor(launch!!)
-            // The window background too: the frame the cover is detached on is
-            // one the WebView may not have composited into yet, and the window
-            // is what shows through then — the theme's is a light flash
-            // punched through the end of the launch.
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(launch))
-        } else {
-            rootContainer.setBackgroundColor(themed)
-            // The window as well: a deferred pass may have painted it the
-            // launch colour, and an appearance change repaints through here —
-            // the two surfaces must not part ways, or the stale one shows
-            // through wherever the bars and containers move during navigation.
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(themed))
-        }
-    }
-
-    /**
-     * The colour the canvas behind the page should be.
-     *
-     * The host's declared page floor first: it is the colour the lxapp paints
-     * its own page with, so every strip of canvas the page does not cover —
-     * the one a pull-to-refresh opens above it, the one a navigation
-     * transition slides views across — reads as part of the page rather than
-     * as a seam. The activity theme is the fallback, and a poor one on its
-     * own: the generated host manifest asks for a light-only AppCompat theme,
-     * so `colorBackground` stays white even in dark mode.
-     *
-     * Null only when neither source resolves, which leaves the canvas alone
-     * rather than painting it a colour we do not believe in.
-     */
-    private fun resolveCanvasColor(): Int? {
-        val dark = (resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        runCatching { NativeApi.pageBackgroundColor(dark) }
-            .getOrNull()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { hex -> runCatching { Color.parseColor(hex) }.getOrNull() }
-            ?.let { return it }
-
-        val value = android.util.TypedValue()
-        if (!theme.resolveAttribute(android.R.attr.colorBackground, value, true)) return null
-        return if (value.resourceId != 0) {
-            androidx.core.content.ContextCompat.getColor(this, value.resourceId)
-        } else {
-            value.data
-        }
-    }
-
-    private fun createNavBar() {
-        if (navigationBar != null) return
-
-        try {
-            val statusBarHeight = getStatusBarHeight(this)
-            navigationBar = NavigationBar(this).apply {
-                val navBarContentHeight = getCalculatedContentHeightPx()
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    navBarContentHeight + statusBarHeight  // Include status bar height
-                ).apply {
-                    gravity = Gravity.TOP
-                    topMargin = 0  // Start from very top
-                }
-
-                setPadding(paddingLeft, statusBarHeight, paddingRight, paddingBottom)  // Add status bar padding
-                setOnBackButtonClickListener { handleBackButtonClick() }
-                setOnHomeButtonClickListener { handleHomeButtonClick() }
-                visibility = View.GONE
-            }
-
-            rootContainer.addView(navigationBar)
-        } catch (e: Exception) {
-            navigationBar = null
-        }
-    }
-
-    private fun updateNavigationBar(config: NavigationBarState?, isBackNavigation: Boolean, disableAnimation: Boolean = false, targetPath: String? = null) {
-        val pathForNavbar = targetPath ?: currentWebView?.getCurrentPath() ?: ""
-        val navbarState = config ?: NativeApi.getNavigationBarState(appId, pathForNavbar)
-
-        applyStatusBarGlyphs(navbarState)
-        if (navbarState != null) {
-            // Create navbar if needed
-            if (navigationBar == null) {
-                createNavBar()
-            }
-
-            navigationBar?.configure(
-                navbarState = navbarState,
-                onBackClickListener = { handleBackButtonClick() },
-                onHomeClickListener = { handleHomeButtonClick() },
-                disableAnimation = disableAnimation
-            )
-            if (isMediaFullscreen) {
-                val shouldShow = navbarState.showNavbar ||
-                    navbarState.showBackButton ||
-                    navbarState.showHomeButton
-                pendingNavBarVisibility = if (shouldShow) View.VISIBLE else View.GONE
-                navigationBar?.visibility = View.GONE
-            }
-        } else {
-            // Hide navbar completely
-            navigationBar?.visibility = View.GONE
-            if (isMediaFullscreen) {
-                pendingNavBarVisibility = View.GONE
-            }
-        }
-
-        updateLayoutMargins()
-        updateCapsuleButton(navbarState)
-    }
-
-    /**
-     * Handles the click event from the NavigationBar's back button.
-     */
-    private fun handleBackButtonClick() {
-        NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_NAVIGATION_CLICK, NativeApi.NAVIGATION_ACTION_BACK)
-    }
-
-    /**
-     * Handles the click event from the NavigationBar's home button.
-     */
-    private fun handleHomeButtonClick() {
-        NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_NAVIGATION_CLICK, NativeApi.NAVIGATION_ACTION_HOME)
-    }
-
-    /**
      * Apply page orientation configuration
      */
-    private fun applyPageOrientation(path: String) {
-        val normalizedPath = normalizePath(path)
+    internal fun applyPageOrientation(path: String) {
+        val normalizedPath = mainPane.normalizePath(path)
         val orientation = NativeApi.getPageOrientation(appId, normalizedPath)
 
         updateRequestedOrientation(orientation)
@@ -2312,12 +1213,73 @@ class LxAppActivity : AppCompatActivity() {
         dispatchUiOrientationChangeIfNeeded()
     }
 
+    /** Reading `requestedOrientation` is a synchronous system call; only this activity sets it. */
+    private var appliedOrientation: Int? = null
+
+    /** The window's orientation when a forced one (a full-screen video's) replaced a free one. */
+    private var orientationBeforeForce: Int? = null
+    /** Lifting a force waits for the window to turn back before following the sensor again. */
+    private var pendingRelease: Runnable? = null
+    private val orientationHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** What the host app's manifest declares for this activity: where a page without its own lands. */
+    private val hostOrientation: Int by lazy {
+        runCatching { packageManager.getActivityInfo(componentName, 0).screenOrientation }
+            .getOrDefault(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+    }
+
     private fun updateRequestedOrientation(orientation: Int) {
         val targetOrientation = resolveScreenOrientation(orientation)
-        if (requestedOrientation != targetOrientation) {
+        if (appliedOrientation == targetOrientation) return
+        val free = hostOrientation
+        val wasFree = (appliedOrientation ?: free) == free
+        appliedOrientation = targetOrientation
+        val returning = pendingRelease != null
+        cancelOrientationRelease()
+        if (targetOrientation != free) {
+            // A force during a return keeps the orientation recorded before the first one.
+            if (wasFree && !returning) orientationBeforeForce = windowOrientation()
             requestedOrientation = targetOrientation
+            return
+        }
+        val before = orientationBeforeForce
+        if (before == null || before == windowOrientation()) {
+            orientationBeforeForce = null
+            requestedOrientation = free
+            return
+        }
+        // Releasing at once would keep the forced rotation on a phone lying flat: the sensor
+        // reports nothing new. Turn back first, then follow the sensor.
+        requestedOrientation = before
+        val release = Runnable {
+            pendingRelease = null
+            orientationBeforeForce = null
+            requestedOrientation = free
+        }
+        pendingRelease = release
+        orientationHandler.postDelayed(release, ORIENTATION_RETURN_TIMEOUT_MS)
+    }
+
+    private fun cancelOrientationRelease() {
+        pendingRelease?.let(orientationHandler::removeCallbacks)
+        pendingRelease = null
+    }
+
+    /** A pending release runs as soon as the window has turned back. */
+    private fun releaseOrientationIfReturned() {
+        val release = pendingRelease ?: return
+        if (orientationBeforeForce == windowOrientation()) {
+            orientationHandler.removeCallbacks(release)
+            release.run()
         }
     }
+
+    private fun windowOrientation(): Int =
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
 
     private fun resolveScreenOrientation(orientation: Int): Int {
         return when (orientation) {
@@ -2325,15 +1287,15 @@ class LxAppActivity : AppCompatActivity() {
             NativeApi.ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             NativeApi.ORIENTATION_REVERSE_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
             NativeApi.ORIENTATION_REVERSE_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-            NativeApi.ORIENTATION_AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            else -> hostOrientation
         }
     }
 
     private fun updateImmersiveMode(orientation: Int, path: String) {
         val shouldFullscreen = shouldEnterImmersiveMode(orientation, path)
         if (shouldFullscreen) {
-            enterImmersiveMode()
+            // Re-entering rewrites window flags and costs a WM relayout per switch.
+            if (!isPageFullscreen) enterImmersiveMode()
         } else {
             exitImmersiveMode()
         }
@@ -2388,7 +1350,7 @@ class LxAppActivity : AppCompatActivity() {
         applyLegacyImmersiveFlags()
         // Trigger layout update
         rootContainer.setPadding(0, 0, 0, 0)
-        updateLayoutMargins()
+        mainPane.updateLayoutMargins()
         rootContainer.requestApplyInsets()
     }
 
@@ -2477,166 +1439,38 @@ class LxAppActivity : AppCompatActivity() {
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
     }
 
-    // Helper to calculate the Y translation based on visible bars
-    private fun calculateWebViewTranslationY(): Float {
-        // Since topMargin in updateLayoutMargins() already handles NavigationBar positioning,
-        // and we no longer support TOP positioned TabBars, no additional offset is needed
-        val tabBarOffset = 0
-        // Return only TabBar offset, NavigationBar is handled by topMargin
-        return tabBarOffset.toFloat()
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        orientationBeforeForce?.let { outState.putInt(STATE_ORIENTATION_BEFORE_FORCE, it) }
     }
-
-    // Close the current LxApp
-    fun closeLxApp(sessionId: Long = currentSessionId) {
-        // Notify native layer first
-        if (!notifyLxAppClosed(sessionId)) {
-            Log.w(TAG, "Ignoring stale close callback for appId=$appId sessionId=$sessionId")
-            return
-        }
-
-        // Pause and clean up current WebView
-        currentWebView?.let { webView ->
-            webView.pause()
-            webView.visibility = View.GONE
-        }
-        webViewContainer.removeAllViews()
-        currentWebView = null
-
-        // Hide tab bar with animation (capsule and navbar remain)
-        showTabBar(false)
-
-        // Clear current app state
-        appId = ""
-
-        // Get next LxApp from Rust stack and open it
-        val currentLxApp = NativeApi.getCurrentLxApp()
-        if (currentLxApp != null && currentLxApp.isValid()) {
-            // Switching within this Activity never calls onStart. Re-enter the
-            // retained route through the session-checked open lifecycle so the
-            // caller receives App.onShow without another App.onLaunch.
-            val path = NativeApi.onLxAppOpened(
-                currentLxApp.appId, currentLxApp.path, currentLxApp.sessionId
-            )
-            if (path.isNotBlank()) openLxApp(currentLxApp.appId, currentLxApp.sessionId)
-        }
-    }
-
-    /** Switch to a different LxApp in the current activity, on its current page. */
-    fun openLxApp(appId: String, sessionId: Long) {
-        if (sessionId <= 0L) {
-            LxLog.e(TAG, "Refusing to open app without valid sessionId: appId=$appId")
-            return
-        }
-
-        // Ensure all UI operations are on the main thread
-        runOnUiThread {
-            // Update app state (no intent extras needed - we're not switching activities)
-            this.appId = appId
-            this.currentSessionId = sessionId
-
-            // 1. Necessary preparation (build tabbar, etc.)
-            prepareLxApp(appId)
-
-            // 2. Check whether to show capsule button (home=hide, others=show)
-            updateCapsuleButtonVisibility(appId)
-
-            // 3. Call navigate as entry point
-            navigate(null, AnimationType.NONE)
-        }
-    }
-
-    /**
-     *  Necessary preparation for LxApp (build tabbar, etc.)
-     */
-    private fun prepareLxApp(appId: String) {
-        // Pause current WebView
-        currentWebView?.let { webView ->
-            webView.pause()
-            webView.visibility = View.GONE
-        }
-
-        // Clear WebView container for new app
-        webViewContainer.removeAllViews()
-        currentWebView = null
-        pullToRefreshHelper?.setEnabled(false)
-
-        // Build tab bar configuration for new app (tabbar is dynamic).
-        //
-        // The same setup the first lxapp gets, not just a new config: this app
-        // may be the first to declare a strip at all, and the strip's height
-        // and the page's bottom margin are both derived here. Setting only the
-        // config left the second lxapp laid out for the first one's strip until
-        // some later window-insets pass corrected it — and adding the "more"
-        // panel to the decor view is exactly such a pass, so the page jumped
-        // under the panel the moment it opened.
-        val tabBarConfig = NativeApi.getTabBarState(appId)
-        setupTabBar(tabBarConfig)
-        // Reflect visibility from Rust state, not inferred by presence
-        showTabBar(tabBarConfig?.visible == true)
-        // Re-measure with the visibility this app actually asked for: the
-        // margins above were computed while the previous app's strip was still
-        // the one on screen.
-        updateLayoutMargins()
-        rootContainer.requestApplyInsets()
-    }
-
-    /**
-     * Check whether to show capsule button (home=hide, others=show)
-     */
-    private fun updateCapsuleButtonVisibility(appId: String) {
-        if (!shouldShowCapsuleButton(appId, currentSessionId)) {
-            val capsuleButton = rootContainer.findViewWithTag<View>("capsule_button")
-            capsuleButton?.visibility = View.GONE
-        } else {
-            updateCapsuleButton()
-        }
-    }
-
-    // Update capsule button visibility
-    private fun updateCapsuleButton(navbarState: NavigationBarState? = null) {
-        rootContainer.post {
-            val capsule = rootContainer.findViewWithTag<CapsuleButton>("capsule_button")
-            if (!shouldShowCapsuleButton(appId, currentSessionId)) {
-                capsule?.visibility = View.GONE
-            } else {
-                if (capsule == null) {
-                    addCapsuleButton(navbarState)
-                } else {
-                    val state = navbarState ?: NativeApi.getNavigationBarState(
-                        appId,
-                        currentWebView?.getCurrentPath() ?: ""
-                    )
-                    capsule.applyStyle(
-                        state?.capsuleBackgroundColor ?: NavigationBarState.DEFAULT_CAPSULE_BACKGROUND_COLOR,
-                        state?.capsuleForegroundColor ?: NavigationBarState.DEFAULT_CAPSULE_FOREGROUND_COLOR,
-                        state?.capsuleDividerColor ?: NavigationBarState.DEFAULT_CAPSULE_DIVIDER_COLOR,
-                        state?.capsuleInteractionColor ?: NavigationBarState.DEFAULT_CAPSULE_INTERACTION_COLOR
-                    )
-                    capsule.visibility = View.VISIBLE
-                    layoutCapsuleButton()
-                }
-            }
-        }
-    }
-
-    // Get current app ID
-    fun getAppId(): String = appId
-    fun getSessionId(): Long = currentSessionId
-
-    // Get current WebView (internal access for LxApp)
-    internal fun getCurrentWebView(): com.lingxia.lxapp.WebView? = currentWebView
 
     // Handle configuration changes to prevent Activity recreation
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        releaseOrientationIfReturned()
 
         NativeApi.onHostAppearanceChanged()
 
         // Update layout to adapt to screen orientation changes
-        if (::webViewContainer.isInitialized) {
-            updateLayoutMargins()
+        if (::mainPane.isInitialized && mainPane.hasWebViewContainer) {
+            mainPane.updateLayoutMargins()
+            // Kept GPU pages take their own size in the new window once it is laid out, so a
+            // hidden page's catch-up frame is the one it will show (frameIsCurrent).
+            mainPane.webViewContainer.viewTreeObserver.addOnGlobalLayoutListener(object :
+                android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    mainPane.webViewContainer.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    mainPane.layoutKeptPages()
+                }
+            })
         }
-        rootContainer.post { reportSurfaceWidthIfNeeded() }
+        rootContainer.post { mainPane.reportSurfaceWidthIfNeeded() }
+        // A display-size change keeps the window's pixels but not its dp width.
+        rootContainer.post {
+            mainPane.refitTabBarShape()
+            mainPane.updateLayoutMargins()
+            if (::aside.isInitialized) aside.layout()
+        }
         dispatchUiOrientationChangeIfNeeded()
     }
 
@@ -2653,7 +1487,7 @@ class LxAppActivity : AppCompatActivity() {
         if (lastDispatchedDeviceOrientation == orientationValue) {
             return
         }
-        if (!::appId.isInitialized || appId.isBlank()) {
+        if (!hasAppId || appId.isBlank()) {
             return
         }
         val sessionId = currentSessionId

@@ -1,7 +1,7 @@
 //! `lingxia store` — submit installables to OS app stores (Microsoft Store,
 //! App Store, AppGallery, Google Play, Xiaomi, OPPO, Honor). Talks to OS stores
 //! only; never the LingXia server (that's `publish`) and never builds (that's
-//! `build`). Credentials come from the wallet (`lingxia auth login <provider>`)
+//! `build`). Credentials come from the wallet (`lingxia account login <provider>`)
 //! or the per-provider env groups; package identity comes from `app.packageId`
 //! in `lingxia.yaml` (platform blocks may override).
 
@@ -25,7 +25,8 @@ use std::env;
 
 use crate::config::{AppEnv, LingXiaConfig};
 use crate::resolver::{self, AppleChannel, AppleNeed, AscMaterial};
-use backend::{StorePlatform, SubmitOptions, find_artifact};
+pub use backend::StorePlatform;
+use backend::{SubmitOptions, find_artifact};
 use creds::{resolve_googleplay, resolve_honor, resolve_msstore, resolve_oppo, resolve_xiaomi};
 
 #[derive(Subcommand)]

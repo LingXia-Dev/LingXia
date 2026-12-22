@@ -12,6 +12,7 @@ use rong::{JSContext, JSObject, JSResult};
 /// named on both sides of the boundary so the two uses stay greppable — see
 /// `LxAppDismissal.userDismissedCode` (Apple), `LxAppDismissal.USER_DISMISSED`
 /// (Android), and `USER_DISMISSED_CODE` (Harmony).
+#[cfg(test)]
 pub(crate) const USER_DISMISSED: u32 = 2000;
 
 /// `{ status: 'canceled' }` — the user dismissed the operation.

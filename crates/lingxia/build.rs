@@ -20,6 +20,8 @@ fn main() {
         napi_build_ohos::setup();
     }
 
+    lingxia_native_codegen::build();
+
     // Keep Apple bridge sources in sync for workspace builds. External consumers can still
     // force generation explicitly with LINGXIA_GENERATE_BRIDGE=1.
     if should_generate_swift_bridge(&target) {
@@ -64,6 +66,7 @@ fn generate_swift_bridge() {
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 fn generate_swift_bridge() {
     println!("cargo:rerun-if-changed=src/ffi/apple.rs");
+    println!("cargo:rerun-if-changed=src/ffi/apple/gpu_page.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=build.rs");
 
@@ -84,7 +87,7 @@ fn generate_swift_bridge() {
     fs::create_dir_all(&lib_dir).expect("Failed to create directory");
     fs::create_dir_all(&temp_dir).expect("Failed to create temp directory");
 
-    swift_bridge_build::parse_bridges(vec!["src/ffi/apple.rs"])
+    swift_bridge_build::parse_bridges(vec!["src/ffi/apple.rs", "src/ffi/apple/gpu_page.rs"])
         .write_all_concatenated(&temp_dir, package_name);
 
     // Add imports to generated Swift files

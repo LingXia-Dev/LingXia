@@ -102,31 +102,21 @@ impl JSLxAppDriver {
     }
 }
 
-/// The code for a failed Logic evaluation: a script that threw is
-/// `E_EVAL_SCRIPT`; a runtime that could not run it keeps its own code.
-fn logic_eval_code(err: &lxapp::LxAppError) -> &'static str {
-    match err {
-        lxapp::LxAppError::RongJS(_) | lxapp::LxAppError::RongJSHost { .. } => {
-            crate::error::E_EVAL_SCRIPT
+/// A failed Logic evaluation. A script that threw is `E_EVAL_SCRIPT`, and a coded
+/// throw (an `lx.*` error) rides along as `data.cause`, as a page action's does.
+fn logic_eval_error(error: lxapp::EvalError) -> HostError {
+    match error {
+        lxapp::EvalError::Thrown(thrown) => {
+            let error = crate::error::coded(crate::error::E_EVAL_SCRIPT, thrown.message());
+            if thrown.is(lingxia_error::code::INTERNAL) {
+                return error;
+            }
+            crate::error::with_json_data(error, &serde_json::json!({ "cause": thrown }))
         }
-        other => crate::error::code_for(&other.to_string()),
-    }
-}
-
-/// A failed Logic evaluation. A coded rejection the script threw (an `lx.*`
-/// error) rides along as `data.cause`, as a page action's does.
-fn logic_eval_error(err: lxapp::LxAppError) -> HostError {
-    let error = crate::error::coded(logic_eval_code(&err), err.to_string());
-    match err {
-        lxapp::LxAppError::RongJSHost {
-            code,
-            message,
-            data,
-        } => crate::error::with_json_data(
-            error,
-            &serde_json::json!({ "cause": { "code": code, "message": message, "data": data } }),
-        ),
-        _ => error,
+        lxapp::EvalError::Unavailable(error) => {
+            let shown = error.to_string();
+            crate::error::coded(crate::error::code_for(&shown), shown)
+        }
     }
 }
 
@@ -140,6 +130,11 @@ struct JSEvalOptions {
     /// only the test runner has a use for it.
     #[js_name = "captureCalls"]
     capture_calls: Option<bool>,
+}
+
+#[derive(FromJSObject)]
+struct JSAsideCollapseOptions {
+    collapsed: bool,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -170,6 +165,20 @@ impl JSLxAppDriver {
                 self.appid.clone(),
             )),
         )
+    }
+
+    /// The window feedback layer over this lxapp's window: its toast and dialogs.
+    #[js_method(getter, enumerable)]
+    fn feedback(&self, ctx: JSContext) -> JSResult<JSObject> {
+        Ok(Class::lookup::<page::JSFeedbackDriver>(&ctx)?
+            .instance(page::JSFeedbackDriver::new(self.lxapp.clone())))
+    }
+
+    /// Dev-only system dialog answer booking and normalized native request recording.
+    #[js_method(getter, enumerable)]
+    fn system(&self, ctx: JSContext) -> JSResult<JSObject> {
+        Ok(Class::lookup::<crate::system::JSSystemDriver>(&ctx)?
+            .instance(crate::system::JSSystemDriver::new(self.appid.clone())))
     }
 
     #[js_method(getter, enumerable)]
@@ -255,12 +264,25 @@ impl JSLxAppDriver {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let layout = app
             .surface_derived_layout()
-            .ok_or_else(|| crate::auto_err("surface layout is unavailable"))?;
+            .ok_or_else(|| crate::error::not_supported("surface layout is unavailable"))?;
         let mut layout = serde_json::to_value(layout)
-            .map_err(|err| crate::auto_err(format!("serialize surface layout: {err}")))?;
+            .map_err(|err| crate::error::internal(format!("serialize surface layout: {err}")))?;
         normalize_surface_layout_keys(&mut layout);
+        crate::js_payload::surface_layout(&mut layout, lxapp::display_right_to_left());
         attach_surface_identities(&app, &mut layout);
         json_to_js(&ctx, &layout)
+    }
+
+    /// Collapse or restore a shell aside slot (`"panel"` or `"native"`).
+    #[js_method(rename = "setAsideCollapsed")]
+    async fn set_aside_collapsed(
+        &self,
+        ctx: JSContext,
+        slot: String,
+        options: JSAsideCollapseOptions,
+    ) -> JSResult<bool> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        Ok(app.set_shell_slot_collapsed(&slot, options.collapsed))
     }
 
     /// Evaluate in the selected lxapp's Logic runtime. A driver created by a
@@ -282,7 +304,7 @@ impl JSLxAppDriver {
         };
         let value = tokio::time::timeout(timeout, evaluation)
             .await
-            .map_err(|_| crate::error::coded(crate::error::E_EVAL_TIMEOUT, "lxapp eval timed out"))?
+            .map_err(|_| crate::error::coded(crate::error::E_TIMEOUT, "lxapp eval timed out"))?
             .map_err(logic_eval_error)?;
         json_to_js(&ctx, &value)
     }

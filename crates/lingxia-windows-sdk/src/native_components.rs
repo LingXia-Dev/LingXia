@@ -1,7 +1,7 @@
-//! Embedded native components for Windows - Input / Textarea / Video / MediaSwiper.
+//! Embedded native components for Windows - Input / Textarea.
 //!
-//! The page view mounts `<lx-input>` / `<lx-textarea>` / `<lx-media-swiper>`
-//! and video.native components over the webview by sending component messages
+//! The page view mounts input/textarea components over the webview by sending
+//! component messages
 //! (`component.mount` / `component.update` / `component.unmount`, plus
 //! `component.ready` and `page.scroll`) through the native-component bridge
 //! channel. `lingxia-lxapp` routes those messages to the host registered by
@@ -28,22 +28,20 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::window_host::{find_webview_content_window, post_to_window_thread};
-use lingxia_platform::traits::video_player::VideoPlayerCommand;
 use lingxia_webview::WebViewController;
 use lingxia_windows_contract::WindowsWebViewContentWindow;
 use serde_json::{Value, json};
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BLACK_BRUSH, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLOR_WINDOW, CombineRgn, CreateFontW,
-    CreateRectRgn, CreateRoundRectRgn, DEFAULT_CHARSET, DEFAULT_PITCH, DeleteObject, FF_SWISS,
-    GetMonitorInfoW, GetStockObject, HBRUSH, HDC, HGDIOBJ, InvalidateRect,
-    MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, OUT_DEFAULT_PRECIS, RGN_AND,
-    SetBkColor, SetTextColor, SetWindowRgn, WHITE_BRUSH,
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, COLOR_WINDOW, CombineRgn, CreateFontW, CreateRectRgn,
+    CreateRoundRectRgn, DEFAULT_CHARSET, DEFAULT_PITCH, DeleteObject, FF_SWISS, GetStockObject,
+    HBRUSH, HDC, HGDIOBJ, InvalidateRect, OUT_DEFAULT_PRECIS, RGN_AND, SetBkColor, SetTextColor,
+    SetWindowRgn, WHITE_BRUSH,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetFocus, GetKeyState, SetFocus, VK_CONTROL, VK_ESCAPE, VK_RETURN,
+    EnableWindow, GetFocus, GetKeyState, SetFocus, VK_CONTROL, VK_RETURN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     self, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_PASSWORD, ES_WANTRETURN, GW_CHILD,
@@ -51,31 +49,20 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use super::video_controls::{ControlsAction, ControlsState, VideoControls};
-use super::video_player::{VideoEventSink, VideoPlayer, VideoPlayerEvent};
-
 mod model;
-mod swiper;
 mod text;
-mod video;
 
 use model::*;
-use swiper::*;
 use text::*;
-use video::*;
 
 /// Events queued per component until the view sends `component.ready`.
 const MAX_PENDING_EVENTS: usize = 8;
 
-/// Registers this module as the process-wide native-component host and as
-/// the video-command dispatcher of the platform layer.
-/// Called from the shell `register_runtime()` path (`windows::install`).
+/// Registers this module as the process-wide native-component host.
 pub(crate) fn install() {
     if !lxapp::register_native_component_host(Arc::new(ShellNativeComponentHost)) {
         log::warn!("a native-component host was already registered; Windows manager inactive");
     }
-    lingxia_platform::register_windows_video_command_dispatcher(Arc::new(dispatch_video_command));
-    super::media_preview::install();
 }
 struct ShellNativeComponentHost;
 
@@ -129,15 +116,8 @@ struct ComponentEntry {
     multiline: bool,
     parent: isize,
     container: isize,
-    /// `0` for components without an EDIT control (video).
     edit: isize,
     font: isize,
-    /// Playback engine of a `video.native` component, `None` for text.
-    /// `Arc` so command/timer paths can call it after dropping the
-    /// registry lock.
-    video: Option<VideoComponent>,
-    /// Paged carousel of a `media-swiper.native` component, `None` otherwise.
-    swiper: Option<MediaSwiperComponent>,
     doc_rect: DocRect,
     state: ComponentProps,
     last_value: String,
@@ -215,25 +195,6 @@ fn component_key(page_key: &str, component_id: &str) -> String {
     format!("{page_key}\u{1}{component_id}")
 }
 
-fn resolve_native_media_source(appid: &str, src: &str) -> Option<String> {
-    let trimmed = src.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        return Some(trimmed.to_string());
-    }
-    if let Some(stripped) = trimmed.strip_prefix("file://") {
-        return Some(stripped.to_string());
-    }
-    if let Some(app) = lxapp::try_get(appid)
-        && let Ok(path) = app.resolve_accessible_path(trimmed)
-    {
-        return Some(path.to_string_lossy().into_owned());
-    }
-    Some(trimmed.to_string())
-}
-
 // ---------------------------------------------------------------------------
 // Message dispatch
 // ---------------------------------------------------------------------------
@@ -263,7 +224,6 @@ fn handle_message(
         "component.update" => handle_update(&context, message),
         "component.unmount" => handle_unmount(&context, message),
         "component.ready" => handle_ready(&context, message),
-        "component.command" => handle_command(&context, message),
         "component.focus" => handle_focus_action(&context, message, true),
         "component.blur" => handle_focus_action(&context, message, false),
         "page.scroll" => handle_page_scroll(&context, message),
@@ -283,25 +243,13 @@ fn message_component_id(message: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Kinds of components this host can mount.
-#[derive(Clone, Copy)]
-enum MountKind {
-    Edit { multiline: bool },
-    Video,
-}
-
 fn handle_mount(context: &PageContext, message: &Value) {
     let Some(component_id) = message_component_id(message) else {
         return;
     };
-    let kind = match message.get("type").and_then(Value::as_str) {
-        Some("input.native") => MountKind::Edit { multiline: false },
-        Some("textarea.native") => MountKind::Edit { multiline: true },
-        Some("video.native") => MountKind::Video,
-        Some("media-swiper.native") => {
-            handle_swiper_mount(context, message, component_id);
-            return;
-        }
+    let multiline = match message.get("type").and_then(Value::as_str) {
+        Some("input.native") => false,
+        Some("textarea.native") => true,
         Some(other) => {
             log::info!("native component type '{other}' is not supported on Windows yet; ignoring");
             return;
@@ -327,49 +275,7 @@ fn handle_mount(context: &PageContext, message: &Value) {
 
     let context = context.clone();
     run_on_window_thread(parent, move || {
-        mount_on_ui(context, component_id, kind, parent, doc_rect, props);
-    });
-}
-
-fn handle_swiper_mount(context: &PageContext, message: &Value, component_id: String) {
-    let Some(doc_rect) = parse_rect(message.get("rect")) else {
-        log::warn!("media-swiper mount without rect for {component_id}; ignoring");
-        return;
-    };
-    let config = SwiperConfig::parse(
-        message.get("props").unwrap_or(&Value::Null),
-        &SwiperConfig::default(),
-    );
-    let corner = corner_radius_value(message.get("cornerRadius"));
-    let Some(parent) = parent_window_for_page(&context.page_key) else {
-        log::warn!(
-            "no webview window for page {}; dropping mount of {component_id}",
-            context.page_key
-        );
-        return;
-    };
-    let context = context.clone();
-    run_on_window_thread(parent, move || {
-        mount_swiper_on_ui(context, component_id, parent, doc_rect, config, corner);
-    });
-}
-
-fn handle_command(context: &PageContext, message: &Value) {
-    let Some(component_id) = message_component_id(message) else {
-        return;
-    };
-    let key = component_key(&context.page_key, &component_id);
-    let Some(parent) = components().get(&key).map(|entry| entry.parent) else {
-        return;
-    };
-    let name = message
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let params = message.get("params").cloned();
-    run_on_window_thread(parent, move || {
-        handle_swiper_command(&key, &name, params.as_ref());
+        mount_on_ui(context, component_id, multiline, parent, doc_rect, props);
     });
 }
 
@@ -378,22 +284,6 @@ fn handle_update(context: &PageContext, message: &Value) {
         return;
     };
     let key = component_key(&context.page_key, &component_id);
-
-    if components()
-        .get(&key)
-        .is_some_and(|entry| entry.swiper.is_some())
-    {
-        let doc_rect = parse_rect(message.get("rect"));
-        let props = message.get("props").cloned();
-        let corner = corner_radius_value(message.get("cornerRadius"));
-        let Some(parent) = components().get(&key).map(|entry| entry.parent) else {
-            return;
-        };
-        run_on_window_thread(parent, move || {
-            apply_swiper_update(&key, doc_rect, props, corner);
-        });
-        return;
-    }
 
     let doc_rect = parse_rect(message.get("rect"));
     let mut props = message.get("props").map(|raw| parse_props(Some(raw)));
@@ -415,12 +305,9 @@ fn handle_update(context: &PageContext, message: &Value) {
         return;
     };
 
-    // Record the latest rect eagerly, off the UI thread. The layout pass below is
-    // posted to the UI thread, which can be busy during page load / native player
-    // setup and may run late or coalesce — but the stored rect is then already
-    // current, so the next apply_layout that does run (the video sink re-applies
-    // on play/load, page scroll, etc.) positions the overlay where the element
-    // settled rather than where it was mid-load.
+    // Record the latest rect eagerly, off the UI thread: the posted layout pass
+    // can run late or coalesce while the UI thread is busy with page load, and
+    // the next apply_layout that runs must see where the element settled.
     if let Some(rect) = doc_rect
         && let Some(entry) = components().get_mut(&key)
     {
@@ -438,7 +325,7 @@ fn handle_update(context: &PageContext, message: &Value) {
             }
         }
         if let Some(props) = props {
-            apply_props(&key, &props);
+            apply_edit_props(&key, &props);
         }
         apply_layout(&key);
     });
@@ -494,10 +381,6 @@ fn handle_focus_action(context: &PageContext, message: &Value, focus: bool) {
             };
             (entry.edit, entry.parent)
         };
-        if edit == 0 {
-            // Components without an EDIT control (video) do not take focus.
-            return;
-        }
         set_edit_focus_with_parent(edit, parent, focus);
     });
 }
@@ -534,9 +417,7 @@ fn handle_page_scroll(context: &PageContext, message: &Value) {
 }
 
 /// Hides or re-shows every component of `page_key` when it leaves or
-/// re-enters the foreground (page navigation), mirroring the macOS
-/// manager's inactive/active handling: hiding pauses a playing video
-/// immediately and remembers to resume it when the page returns.
+/// re-enters the foreground (page navigation).
 fn set_page_components_visible(page_key: &str, visible: bool) {
     let targets: Vec<(String, isize)> = components()
         .iter()
@@ -550,78 +431,17 @@ fn set_page_components_visible(page_key: &str, visible: bool) {
 
 /// Applies one component's page-visibility change on its UI thread.
 fn apply_component_visibility(key: &str, visible: bool) {
-    if components()
-        .get(key)
-        .is_some_and(|entry| entry.swiper.is_some())
-    {
-        if visible {
-            apply_layout(key);
-            swiper_on_visible(key, true);
-        } else {
-            swiper_on_visible(key, false);
-            if let Some(container) = components().get(key).map(|entry| entry.container) {
-                unsafe {
-                    let _ = WindowsAndMessaging::ShowWindow(
-                        HWND(container as *mut _),
-                        WindowsAndMessaging::SW_HIDE,
-                    );
-                }
-            }
-        }
-        return;
-    }
-
-    if !visible {
-        // A fullscreen video must leave its screen-sized window before the
-        // page hides, or the black host would stay covering the monitor.
-        let fullscreen = {
-            let components = components();
-            components
-                .get(key)
-                .and_then(|entry| entry.video.as_ref())
-                .is_some_and(|video| video.fullscreen)
-        };
-        if fullscreen {
-            set_video_fullscreen(key, false);
-        }
-    }
-    let (container, edit, parent, video) = {
-        let mut components = components();
-        let Some(entry) = components.get_mut(key) else {
-            return;
-        };
-        let video = entry.video.as_mut().map(|video| {
-            if visible {
-                (
-                    video.player.clone(),
-                    std::mem::take(&mut video.resume_on_show),
-                )
-            } else {
-                video.resume_on_show = video.playing || video.player.wants_playback();
-                (video.player.clone(), false)
-            }
-        });
-        (entry.container, entry.edit, entry.parent, video)
-    };
-
     if visible {
-        // Re-position and re-show through the normal layout pass, then
-        // resume a video the hide had paused.
         apply_layout(key);
-        if let Some((player, resume)) = video
-            && resume
-        {
-            player.play();
-        }
         return;
     }
-
-    if edit != 0 {
-        set_edit_focus_with_parent(edit, parent, false);
-    }
-    if let Some((player, _)) = video {
-        player.pause();
-    }
+    let Some((container, edit, parent)) = components()
+        .get(key)
+        .map(|entry| (entry.container, entry.edit, entry.parent))
+    else {
+        return;
+    };
+    set_edit_focus_with_parent(edit, parent, false);
     unsafe {
         let _ = WindowsAndMessaging::ShowWindow(
             HWND(container as *mut _),
@@ -694,7 +514,7 @@ fn is_window(window: isize) -> bool {
 fn mount_on_ui(
     context: PageContext,
     component_id: String,
-    kind: MountKind,
+    multiline: bool,
     parent: isize,
     doc_rect: DocRect,
     props: ComponentProps,
@@ -714,20 +534,15 @@ fn mount_on_ui(
         return;
     };
 
-    match kind {
-        MountKind::Edit { multiline } => mount_edit_on_ui(
-            context,
-            component_id,
-            multiline,
-            parent,
-            container,
-            doc_rect,
-            props,
-        ),
-        MountKind::Video => {
-            mount_video_on_ui(context, component_id, parent, container, doc_rect, props)
-        }
-    }
+    mount_edit_on_ui(
+        context,
+        component_id,
+        multiline,
+        parent,
+        container,
+        doc_rect,
+        props,
+    );
 }
 
 /// Creates the (hidden) component container as a child of the webview
@@ -771,8 +586,6 @@ fn container_class() -> PCWSTR {
     static REGISTERED: OnceLock<()> = OnceLock::new();
     REGISTERED.get_or_init(|| {
         let class = WNDCLASSW {
-            // Double clicks toggle video fullscreen.
-            style: WindowsAndMessaging::CS_DBLCLKS,
             lpfnWndProc: Some(container_proc),
             hInstance: unsafe { GetModuleHandleW(None) }
                 .map(|module| HINSTANCE(module.0))
@@ -794,7 +607,7 @@ fn container_class() -> PCWSTR {
 /// element's measured corner radius, and keeps it above the WebView2 child
 /// windows.
 fn apply_layout(key: &str) {
-    let (container, edit, doc_rect, context, font_size, multiline, corner_radius, video, is_swiper) = {
+    let (container, edit, doc_rect, context, font_size, multiline, corner_radius) = {
         let components = components();
         let Some(entry) = components.get(key) else {
             return;
@@ -807,56 +620,16 @@ fn apply_layout(key: &str) {
             entry.state.font_size.unwrap_or(DEFAULT_FONT_SIZE),
             entry.multiline,
             entry.state.corner_radius.unwrap_or(0.0),
-            entry.video.as_ref().map(|video| VideoLayout {
-                player: video.player.clone(),
-                surface: video.surface,
-                stopped: video.stopped,
-                fullscreen_host: if video.fullscreen {
-                    video.fullscreen_host
-                } else {
-                    0
-                },
-                controls: video.controls.as_ref().map(|controls| controls.hwnd),
-            }),
-            entry.swiper.is_some(),
         )
     };
     let Some(view) = page_views().get(&context.page_key).copied() else {
         return;
     };
     let container_hwnd = HWND(container as *mut _);
-    let hide_stopped_overlay = video.as_ref().is_some_and(|video| video.stopped);
-    if !page_is_foreground(&context) || hide_stopped_overlay {
-        // Background pages keep their overlays hidden; a stopped video
-        // hides too, letting the element's DOM placeholder/poster show.
+    if !page_is_foreground(&context) {
         unsafe {
             let _ = WindowsAndMessaging::ShowWindow(container_hwnd, WindowsAndMessaging::SW_HIDE);
         }
-        return;
-    }
-
-    // Fullscreen: the container fills its dedicated screen-sized host
-    // window instead of tracking the document rect.
-    if let Some(video) = video
-        .as_ref()
-        .filter(|video| video.fullscreen_host != 0 && is_window(video.fullscreen_host))
-    {
-        let host = HWND(video.fullscreen_host as *mut _);
-        let mut rect = RECT::default();
-        unsafe {
-            let _ = WindowsAndMessaging::GetClientRect(host, &mut rect);
-            let _ = WindowsAndMessaging::MoveWindow(
-                container_hwnd,
-                0,
-                0,
-                rect.right,
-                rect.bottom,
-                true,
-            );
-            SetWindowRgn(container_hwnd, None, true);
-            let _ = WindowsAndMessaging::ShowWindow(container_hwnd, WindowsAndMessaging::SW_SHOWNA);
-        }
-        video.layout_children(rect.right, rect.bottom);
         return;
     }
 
@@ -937,18 +710,6 @@ fn apply_layout(key: &str) {
                 | WindowsAndMessaging::SWP_NOOWNERZORDER,
         );
 
-        if is_swiper {
-            layout_swiper_children(key, width, height);
-            return;
-        }
-
-        // The video surface fills the container; MFPlay just needs a
-        // repaint nudge after the window moved or resized.
-        if let Some(video) = video {
-            video.layout_children(width, height);
-            return;
-        }
-
         // Lay the EDIT out inside the container: multiline fills it (with a
         // small inset); single-line is vertically centered on its font.
         let pad_x = (EDIT_PADDING_X * scale).round() as i32;
@@ -980,59 +741,20 @@ fn apply_layout(key: &str) {
     }
 }
 
-/// Merges `props` into a component's stored state and applies the visible
-/// changes to its EDIT control or video player. Runs on the owning UI
-/// thread.
-fn apply_props(key: &str, props: &ComponentProps) {
-    let is_video = {
-        let components = components();
-        components
-            .get(key)
-            .is_some_and(|entry| entry.video.is_some())
-    };
-    if is_video {
-        apply_video_props(key, props);
-        return;
-    }
-    apply_edit_props(key, props);
-}
-
-// ---------------------------------------------------------------------------
-// Video components (UI thread only)
-// ---------------------------------------------------------------------------
-
 /// Destroys a component's windows and removes all its bookkeeping. Runs on
 /// the owning UI thread (window destruction requirement).
 fn destroy_component(key: &str) {
-    let Some((container, font, fullscreen_host, evr)) = ({
-        let components = components();
-        components.get(key).map(|entry| {
-            (
-                entry.container,
-                entry.font,
-                entry
-                    .video
-                    .as_ref()
-                    .map(|video| video.fullscreen_host)
-                    .unwrap_or(0),
-                entry.video.as_ref().map(|video| video.surface).unwrap_or(0),
-            )
-        })
-    }) else {
+    let Some((container, font)) = components()
+        .get(key)
+        .map(|entry| (entry.container, entry.font))
+    else {
         return;
     };
     unsafe {
-        // Destroys the EDIT/surface child too; WM_NCDESTROY unsubclasses
-        // it and the container removes itself from the lookup map. A
-        // fullscreen host owns the container while fullscreen, so
-        // destroying it tears both down.
-        if fullscreen_host != 0 && is_window(fullscreen_host) {
-            let _ = WindowsAndMessaging::DestroyWindow(HWND(fullscreen_host as *mut _));
-        } else if container != 0 {
+        // Destroys the EDIT child too; WM_NCDESTROY unsubclasses it and the
+        // container removes itself from the lookup map.
+        if container != 0 {
             let _ = WindowsAndMessaging::DestroyWindow(HWND(container as *mut _));
-        }
-        if evr != 0 && evr != container && evr != fullscreen_host {
-            let _ = WindowsAndMessaging::DestroyWindow(HWND(evr as *mut _));
         }
         if font != 0 {
             let _ = DeleteObject(HGDIOBJ(font as *mut _));
@@ -1120,15 +842,6 @@ fn component_key_for_container(container: HWND) -> Option<String> {
     containers().get(&(container.0 as isize)).cloned()
 }
 
-fn container_is_video(container: HWND) -> bool {
-    let Some(key) = component_key_for_container(container) else {
-        return false;
-    };
-    let components = components();
-    components
-        .get(&key)
-        .is_some_and(|entry| entry.video.is_some())
-}
 unsafe extern "system" fn container_proc(
     hwnd: HWND,
     msg: u32,
@@ -1162,97 +875,14 @@ unsafe extern "system" fn container_proc(
                 LRESULT(GetStockObject(WHITE_BRUSH).0 as isize)
             }
         }
-        WindowsAndMessaging::WM_TIMER if wparam.0 == VIDEO_TIMER_ID => {
-            on_video_timer(hwnd);
-            LRESULT(0)
-        }
-        WindowsAndMessaging::WM_TIMER if wparam.0 == SWIPER_AUTOPLAY_TIMER_ID => {
-            on_swiper_autoplay_timer(hwnd);
-            LRESULT(0)
-        }
-        WindowsAndMessaging::WM_TIMER if wparam.0 == SWIPER_ANIM_TIMER_ID => {
-            on_swiper_anim_timer(hwnd);
-            LRESULT(0)
-        }
-        // A video or swiper container paints black while its media children
-        // decide their own visible content.
-        WindowsAndMessaging::WM_ERASEBKGND
-            if container_is_video(hwnd) || container_is_swiper(hwnd) =>
-        {
-            let hdc = HDC(wparam.0 as *mut _);
-            let mut rect = RECT::default();
-            unsafe {
-                let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut rect);
-                let _ = windows::Win32::Graphics::Gdi::FillRect(
-                    hdc,
-                    &rect,
-                    HBRUSH(GetStockObject(BLACK_BRUSH).0),
-                );
-            }
-            LRESULT(1)
-        }
-        WindowsAndMessaging::WM_PAINT if container_is_video(hwnd) || container_is_swiper(hwnd) => {
-            let mut paint = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();
-            unsafe {
-                let hdc = windows::Win32::Graphics::Gdi::BeginPaint(hwnd, &mut paint);
-                let mut rect = RECT::default();
-                let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut rect);
-                let _ = windows::Win32::Graphics::Gdi::FillRect(
-                    hdc,
-                    &rect,
-                    HBRUSH(GetStockObject(BLACK_BRUSH).0),
-                );
-                let _ = windows::Win32::Graphics::Gdi::EndPaint(hwnd, &paint);
-            }
-            LRESULT(0)
-        }
-        // Clicks on the container padding focus the inner EDIT; clicking a
-        // video focuses the surface itself so Escape reaches it.
+        // Clicks on the container padding focus the inner EDIT.
         WindowsAndMessaging::WM_LBUTTONDOWN => {
             unsafe {
-                if container_is_video(hwnd) {
-                    let _ = SetFocus(Some(hwnd));
-                } else if !container_is_swiper(hwnd)
-                    && let Ok(edit) = WindowsAndMessaging::GetWindow(hwnd, GW_CHILD)
-                {
+                if let Ok(edit) = WindowsAndMessaging::GetWindow(hwnd, GW_CHILD) {
                     let _ = SetFocus(Some(edit));
                 }
             }
             LRESULT(0)
-        }
-        // Double click toggles video fullscreen. Escape leaves it because the
-        // fullscreen surface covers the page's own controls, so it must be
-        // dismissible from the surface itself.
-        WindowsAndMessaging::WM_LBUTTONDBLCLK => {
-            if let Some(key) = component_key_for_container(hwnd) {
-                let fullscreen = {
-                    let components = components();
-                    components
-                        .get(&key)
-                        .and_then(|entry| entry.video.as_ref())
-                        .map(|video| video.fullscreen)
-                };
-                if let Some(fullscreen) = fullscreen {
-                    set_video_fullscreen(&key, !fullscreen);
-                }
-            }
-            LRESULT(0)
-        }
-        WindowsAndMessaging::WM_KEYDOWN if wparam.0 == VK_ESCAPE.0 as usize => {
-            if let Some(key) = component_key_for_container(hwnd) {
-                let fullscreen = {
-                    let components = components();
-                    components
-                        .get(&key)
-                        .and_then(|entry| entry.video.as_ref())
-                        .is_some_and(|video| video.fullscreen)
-                };
-                if fullscreen {
-                    set_video_fullscreen(&key, false);
-                    return LRESULT(0);
-                }
-            }
-            unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
         WindowsAndMessaging::WM_NCDESTROY => {
             containers().remove(&(hwnd.0 as isize));

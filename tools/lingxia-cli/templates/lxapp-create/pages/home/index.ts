@@ -1,16 +1,19 @@
-import type { HomePage } from './contract';
+import { definePage, lx } from '@lingxia/logic';
 
-Page<HomePage['data'], HomePage['actions']>({
-  data: {
-    greeting: '',
-    greetCount: 0
-  },
-
-  async greet(payload: { name: string }) {
-    const count = this.data.greetCount + 1;
-    this.setData({
-      greetCount: count,
-      greeting: `Hello, ${payload.name}! (#${count})`
-    });
-  }
+export default definePage({
+  data: { greeting: '', greetCount: 0 },
+  setup: page => ({
+    actions: {
+      async greet({ name }: { name: string }) {
+        const count = page.data.greetCount + 1;
+        page.update(d => {
+          d.greetCount = count;
+          d.greeting = `Hello, ${name}! (#${count})`;
+        });
+      },
+      async openSite() {
+        await lx.nav.go({ url: 'https://www.lingxia.app' });
+      },
+    },
+  }),
 });

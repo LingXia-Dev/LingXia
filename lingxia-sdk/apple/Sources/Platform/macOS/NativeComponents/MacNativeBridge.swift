@@ -371,13 +371,7 @@ final class MacNativeBridge: NSObject, WKScriptMessageHandler {
     private static func registerDefaultComponents() {
         guard !defaultsRegistered else { return }
         defaultsRegistered = true
-
-        if registeredFactories["video.native"] == nil {
-            registeredFactories["video.native"] = MacVideoComponentFactory()
-        }
-        if registeredFactories["media-swiper.native"] == nil {
-            registeredFactories["media-swiper.native"] = MacMediaSwiperComponentFactory()
-        }
+        // WebView pages use standard HTML <video>; native video playback lives on GPU <video>.
     }
 
     private static func makePageKey(for webView: WKWebView) -> String {

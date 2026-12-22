@@ -2,17 +2,16 @@ mod error_bridge;
 mod lxapp;
 
 use crate::archive;
-use crate::error::LxAppError;
 use crate::lxapp::config::LxAppConfig;
 use crate::lxapp::metadata::LxAppRecord;
 use crate::lxapp::{
-    self as lxapp_runtime, Channel, LINGXIA_DIR, LXAPPS_DIR, STORAGE_DIR, USER_CACHE_DIR,
-    USER_DATA_DIR, lxapp_fingermark, metadata, version::Version,
+    self as lxapp_runtime, Channel, LINGXIA_DIR, LXAPPS_DIR, PLUGINS_DIR, STORAGE_DIR,
+    USER_CACHE_DIR, USER_DATA_DIR, lxapp_fingermark, metadata, version::Version,
 };
-use crate::provider::provider_error_to_lxapp_error;
+use crate::provider::provider_error;
 use crate::publish_app_event;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_update::{LxAppUpdateQuery, SemanticVersion, UpdatePackageInfo, UpdateTarget};
 use std::fs;
 use std::io::Read;
@@ -94,7 +93,7 @@ impl UpdateManager {
     /// Create a new UpdateManager bound to a specific LxApp.
     pub fn new(lxapp: Arc<lxapp_runtime::LxApp>) -> Self {
         let downloads_dir = lxapp
-            .runtime
+            .platform
             .app_cache_dir()
             .join(LINGXIA_DIR)
             .join(LXAPPS_DIR)
@@ -112,7 +111,7 @@ impl UpdateManager {
         &self,
         lxappid: &str,
         release_type: Channel,
-    ) -> Result<Option<DownloadedUpdateInfo>, LxAppError> {
+    ) -> Result<Option<DownloadedUpdateInfo>, lingxia_error::Error> {
         Ok(
             metadata::downloaded_get(lxappid, release_type)?.map(|rec| DownloadedUpdateInfo {
                 version: rec.version.to_version_string(),
@@ -127,7 +126,7 @@ impl UpdateManager {
         &self,
         lxappid: &str,
         release_type: Channel,
-    ) -> Result<Option<String>, LxAppError> {
+    ) -> Result<Option<String>, lingxia_error::Error> {
         Ok(metadata::get(lxappid, release_type)?.map(|rec| rec.version_string()))
     }
 
@@ -136,7 +135,7 @@ impl UpdateManager {
         &self,
         lxappid: &str,
         release_type: Channel,
-    ) -> Result<Option<String>, LxAppError> {
+    ) -> Result<Option<String>, lingxia_error::Error> {
         Ok(metadata::get(lxappid, release_type)?.and_then(|rec| rec.checksum_sha256))
     }
 
@@ -146,7 +145,7 @@ impl UpdateManager {
         release_type: Channel,
         version: &str,
         checksum_sha256: &str,
-    ) -> Result<bool, LxAppError> {
+    ) -> Result<bool, lingxia_error::Error> {
         let Some(info) = self.has_downloaded_update(lxappid, release_type)? else {
             return Ok(false);
         };
@@ -169,7 +168,11 @@ impl UpdateManager {
     }
 
     /// Returns whether the given lxappid+release_type is already installed.
-    pub fn is_installed(&self, lxappid: &str, release_type: Channel) -> Result<bool, LxAppError> {
+    pub fn is_installed(
+        &self,
+        lxappid: &str,
+        release_type: Channel,
+    ) -> Result<bool, lingxia_error::Error> {
         let Some(record) = metadata::get(lxappid, release_type)? else {
             return Ok(false);
         };
@@ -199,20 +202,63 @@ impl UpdateManager {
         runtime: Arc<Platform>,
         lxappid: &str,
         version: &str,
-    ) -> Result<PathBuf, LxAppError> {
+    ) -> Result<PathBuf, lingxia_error::Error> {
         let dir_name = lxapp_fingermark(lxappid, crate::default_channel());
         let destination = runtime
             .app_data_dir()
             .join(LINGXIA_DIR)
             .join(LXAPPS_DIR)
             .join(&dir_name);
-        let _cleanup_protection = crate::cache::protect_from_cleanup([destination.clone()]);
-
-        if destination.exists() {
-            fs::remove_dir_all(&destination)?;
+        // The bundle lands beside the install and replaces it by rename, so a process killed
+        // midway leaves the previous install or none, never a partial one that reads as
+        // current. What a kill strands beside it is removed here or by the orphan sweep.
+        let staging = destination.with_file_name(format!("{dir_name}.installing"));
+        let retired = destination.with_file_name(format!("{dir_name}.replaced"));
+        let _cleanup_protection = crate::cache::protect_from_cleanup([
+            destination.clone(),
+            staging.clone(),
+            retired.clone(),
+        ]);
+        for leftover in [&staging, &retired] {
+            if leftover.exists() {
+                fs::remove_dir_all(leftover)?;
+            }
         }
-        fs::create_dir_all(&destination)?;
+        if let Err(e) = Self::copy_bundled_assets(&runtime, lxappid, &staging)
+            .and_then(|()| Self::validate_installed_lxapp_manifest(&staging))
+        {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(e);
+        }
+        if destination.exists() {
+            fs::rename(&destination, &retired)?;
+        }
+        if let Err(e) = fs::rename(&staging, &destination) {
+            if retired.exists() {
+                let _ = fs::rename(&retired, &destination);
+            }
+            let _ = fs::remove_dir_all(&staging);
+            return Err(e.into());
+        }
+        let _ = fs::remove_dir_all(&retired);
+        crate::cache::touch_modified_time(&destination);
 
+        Self::record_install_metadata(
+            lxappid,
+            crate::default_channel(),
+            version,
+            &destination,
+            None,
+        )?;
+        Ok(destination)
+    }
+
+    fn copy_bundled_assets(
+        runtime: &Platform,
+        lxappid: &str,
+        destination: &Path,
+    ) -> Result<(), lingxia_error::Error> {
+        fs::create_dir_all(destination)?;
         for entry in runtime.asset_dir_iter(lxappid) {
             let entry = entry?;
             let rel_path = entry
@@ -230,21 +276,7 @@ impl UpdateManager {
             reader.read_to_end(&mut buffer)?;
             fs::write(&target, buffer)?;
         }
-        crate::cache::touch_modified_time(&destination);
-
-        if let Err(e) = Self::validate_installed_lxapp_manifest(&destination) {
-            let _ = fs::remove_dir_all(&destination);
-            return Err(e);
-        }
-
-        Self::record_install_metadata(
-            lxappid,
-            crate::default_channel(),
-            version,
-            &destination,
-            None,
-        )?;
-        Ok(destination)
+        Ok(())
     }
 
     /// Apply the given tar.zst archive for `lxappid` with explicit release_type and version.
@@ -254,12 +286,12 @@ impl UpdateManager {
         release_type: Channel,
         version: &str,
         archive_path: &Path,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let previous_path =
             metadata::get(lxappid, release_type)?.map(|rec| PathBuf::from(rec.install_path));
 
         let (install_path, _cleanup_protection) = Self::install_archive_to_dir(
-            &self.lxapp.runtime,
+            &self.lxapp.platform,
             lxappid,
             release_type,
             version,
@@ -330,7 +362,7 @@ impl UpdateManager {
         release_type: Channel,
         version: &str,
         archive_path: &Path,
-    ) -> Result<(PathBuf, crate::cache::CleanupProtection), LxAppError> {
+    ) -> Result<(PathBuf, crate::cache::CleanupProtection), lingxia_error::Error> {
         let dir_name = Self::versioned_install_dir_name(lxappid, release_type, version)?;
         let destination = runtime
             .app_data_dir()
@@ -350,9 +382,9 @@ impl UpdateManager {
         lxappid: &str,
         release_type: Channel,
         version: &str,
-    ) -> Result<String, LxAppError> {
+    ) -> Result<String, lingxia_error::Error> {
         let parsed_version = Version::parse(version).map_err(|_| {
-            LxAppError::InvalidParameter(format!("Invalid semantic version: {}", version))
+            lingxia_error::Error::invalid_arg(format!("Invalid semantic version: {}", version))
         })?;
         let installed_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -366,7 +398,7 @@ impl UpdateManager {
         ))
     }
 
-    /// A downloaded package is also held to its runtime floor. Refusing it
+    /// A downloaded package is also held to its runtime floor and its native extensions. Refusing it
     /// before metadata commits keeps the previous install in place.
     /// The archive's own `lxapp.json` is under the signed sha256, so it must
     /// name the app and version this install was for.
@@ -374,10 +406,10 @@ impl UpdateManager {
         lxappid: &str,
         version: &str,
         install_path: &Path,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let manifest = Self::validate_installed_lxapp_manifest(install_path)?;
         if manifest.appId != lxappid {
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "package lxapp.json appId '{}' does not match '{lxappid}'",
                 manifest.appId
             )));
@@ -385,31 +417,64 @@ impl UpdateManager {
         if lingxia_update::Version::parse(version).ok()
             != lingxia_update::Version::parse(&manifest.version).ok()
         {
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "package lxapp.json version '{}' does not match '{version}' for {lxappid}",
                 manifest.version
             )));
         }
-        manifest.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)
+        manifest.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
+        manifest.ensure_extensions_linked(lxappid)
     }
 
-    fn validate_installed_lxapp_manifest(install_path: &Path) -> Result<LxAppConfig, LxAppError> {
+    fn validate_installed_lxapp_manifest(
+        install_path: &Path,
+    ) -> Result<LxAppConfig, lingxia_error::Error> {
         let manifest_path = install_path.join("lxapp.json");
         let manifest = fs::read_to_string(&manifest_path).map_err(|e| {
-            LxAppError::InvalidJsonFile(format!("{}: {}", manifest_path.display(), e))
+            lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
         })?;
         let manifest_json: serde_json::Value = serde_json::from_str(&manifest).map_err(|e| {
-            LxAppError::InvalidJsonFile(format!("{}: {}", manifest_path.display(), e))
+            lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
         })?;
-        LxAppConfig::from_value(manifest_json)
-            .map_err(|e| LxAppError::InvalidJsonFile(format!("{}: {}", manifest_path.display(), e)))
+        let version = manifest_json
+            .get("version")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let appid = manifest_json
+            .get("appId")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        Self::read_package_manifest(manifest_json, &appid, &version)
+    }
+
+    /// A package's manifest, refused as `appIncompatible` when it is built for a line this runtime
+    /// no longer reads or has a field it refuses: either way only republishing fixes it.
+    fn read_package_manifest(
+        manifest: serde_json::Value,
+        lxappid: &str,
+        version: &str,
+    ) -> Result<LxAppConfig, lingxia_error::Error> {
+        let min_runtime = manifest
+            .get("minRuntime")
+            .and_then(serde_json::Value::as_str);
+        lingxia_update::ensure_package_line_readable(min_runtime, lxappid, version)
+            .map_err(lingxia_error::Error::from)?;
+        LxAppConfig::from_value(manifest).map_err(|e| {
+            crate::error::app_incompatible(format!("{lxappid}@{version} lxapp.json: {e}"))
+        })
     }
 
     /// Uninstall on-disk contents for a specific (lxappid, release_type) and clear metadata.
-    fn uninstall_installed(&self, lxappid: &str, release_type: Channel) -> Result<(), LxAppError> {
+    fn uninstall_installed(
+        &self,
+        lxappid: &str,
+        release_type: Channel,
+    ) -> Result<(), lingxia_error::Error> {
         if crate::lxapp::is_lxapp_open(lxappid) {
-            return Err(LxAppError::UnsupportedOperation(
-                "cannot uninstall an opened app".to_string(),
+            return Err(lingxia_error::Error::not_supported(
+                "cannot uninstall an opened app",
             ));
         }
 
@@ -422,7 +487,7 @@ impl UpdateManager {
 
             let data_dir = self
                 .lxapp
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(USER_DATA_DIR)
@@ -433,7 +498,7 @@ impl UpdateManager {
 
             let cache_dir = self
                 .lxapp
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(USER_CACHE_DIR)
@@ -441,19 +506,48 @@ impl UpdateManager {
             if cache_dir.exists() {
                 let _ = fs::remove_dir_all(&cache_dir);
             }
-        }
 
-        if let Some(rec) = metadata::get(lxappid, release_type)? {
-            let storage_file = self
+            let plugins_dir = self
                 .lxapp
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
-                .join(STORAGE_DIR)
-                .join(format!("{}.redb", rec.fingermark));
-            if storage_file.exists() {
-                let _ = fs::remove_file(&storage_file);
+                .join(PLUGINS_DIR)
+                .join(&dir_name);
+            if plugins_dir.exists() {
+                let _ = fs::remove_dir_all(&plugins_dir);
             }
+            let _ = metadata::plugins_remove_all_for_fingermark(&dir_name);
+        } else {
+            let fingermark = lxapp_fingermark(lxappid, release_type);
+            let plugins_dir = self
+                .lxapp
+                .platform
+                .app_data_dir()
+                .join(LINGXIA_DIR)
+                .join(PLUGINS_DIR)
+                .join(&fingermark);
+            if plugins_dir.exists() {
+                let _ = fs::remove_dir_all(&plugins_dir);
+            }
+            let _ = metadata::plugins_remove_all_for_fingermark(&fingermark);
+        }
+
+        let record = metadata::get(lxappid, release_type)?;
+        let fingermark = record
+            .as_ref()
+            .map(|rec| rec.fingermark.clone())
+            .unwrap_or_else(|| lxapp_fingermark(lxappid, release_type));
+        let storage_file = self
+            .lxapp
+            .platform
+            .app_data_dir()
+            .join(LINGXIA_DIR)
+            .join(STORAGE_DIR)
+            .join(format!("{fingermark}.redb"));
+        crate::file_handle_store::forget_all(&self.lxapp.platform, &storage_file);
+        if record.is_some() && storage_file.exists() {
+            let _ = fs::remove_file(&storage_file);
         }
 
         Ok(())
@@ -461,10 +555,10 @@ impl UpdateManager {
 
     /// Uninstall all releases and all per-app data for the given lxappid under
     /// the running service env scope.
-    pub fn uninstall_all(&self, lxappid: &str) -> Result<(), LxAppError> {
+    pub fn uninstall_all(&self, lxappid: &str) -> Result<(), lingxia_error::Error> {
         if crate::lxapp::is_lxapp_open(lxappid) {
-            return Err(LxAppError::UnsupportedOperation(
-                "cannot uninstall an opened app".to_string(),
+            return Err(lingxia_error::Error::not_supported(
+                "cannot uninstall an opened app",
             ));
         }
 
@@ -483,7 +577,7 @@ impl UpdateManager {
         url: &str,
         checksum_sha256: &str,
         version: &str,
-    ) -> Result<PathBuf, LxAppError> {
+    ) -> Result<PathBuf, lingxia_error::Error> {
         let dest = self.dest_path_for_url(url);
         let _cleanup_protection =
             crate::cache::protect_from_cleanup([dest.clone(), dest.with_extension("part")]);
@@ -493,9 +587,41 @@ impl UpdateManager {
 
         // Keep any pre-existing `.part` file so an interrupted prior attempt
         // resumes from where it stopped.
-        lingxia_service::package_download::download_package(url, &dest, checksum_sha256, |_| None)
+        lingxia_service::package_download::download_package(url, &dest, checksum_sha256, None)
             .await
-            .map_err(|e| LxAppError::IoError(e.to_string()))?;
+            .map_err(|e| match e {
+                lingxia_service::package_download::PackageDownloadError::StorageFull(_) => {
+                    lingxia_service::storage::StorageShort::unknown().into()
+                }
+                e => lingxia_error::Error::io(e.to_string()),
+            })?;
+
+        // Before committing this lxapp update as ready, ensure any plugins declared by the
+        // new lxapp manifest whose version ranges are not satisfied by installed/pending plugins
+        // are downloaded and staged too (lxplugin.md §一).
+        let stage_plugins = async {
+            let manifest_bytes = archive::read_entry_from_tar_zst(&dest, "lxapp.json")?;
+            let manifest_val: serde_json::Value =
+                serde_json::from_slice(&manifest_bytes).map_err(|e| {
+                    lingxia_error::Error::invalid_arg(format!(
+                        "downloaded {} lxapp.json: {}",
+                        lxappid, e
+                    ))
+                })?;
+            let config = Self::read_package_manifest(manifest_val, lxappid, version)?;
+            crate::plugin::ensure_plugins_staged_for_lxapp_update(
+                &self.lxapp.platform,
+                lxappid,
+                release_type,
+                &config.plugins,
+            )
+            .await
+        }
+        .await;
+        if let Err(err) = stage_plugins {
+            let _ = fs::remove_file(&dest);
+            return Err(err);
+        }
 
         if let Err(e) = metadata::downloaded_upsert(
             lxappid,
@@ -505,7 +631,7 @@ impl UpdateManager {
             Some(checksum_sha256),
         ) {
             let _ = fs::remove_file(&dest);
-            return Err(LxAppError::IoError(format!(
+            return Err(lingxia_error::Error::io(format!(
                 "failed to record downloaded update: {}",
                 e
             )));
@@ -547,7 +673,7 @@ impl UpdateManager {
         version: &str,
         install_path: &Path,
         checksum_sha256: Option<&str>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let installed_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_secs() as i64)
@@ -555,7 +681,7 @@ impl UpdateManager {
 
         let fingermark = lxapp_fingermark(lxappid, release_type);
         let parsed_version = Version::parse(version).map_err(|_| {
-            LxAppError::InvalidParameter(format!("Invalid semantic version: {}", version))
+            lingxia_error::Error::invalid_arg(format!("Invalid semantic version: {}", version))
         })?;
         let mut record = LxAppRecord::new(
             lxappid,
@@ -588,6 +714,65 @@ mod tests {
         assert!(filename_from_url_or_hash("https://cdn.example/download").ends_with(".tar.zst"));
     }
 
+    fn bundle(runtime: &lingxia_platform::Platform, appid: &str, manifest: &str, page: &str) {
+        runtime.put_asset(format!("{appid}/lxapp.json"), manifest.as_bytes().to_vec());
+        runtime.put_asset(
+            format!("{appid}/pages/home/index.js"),
+            page.as_bytes().to_vec(),
+        );
+    }
+
+    #[test]
+    fn a_bundled_install_replaces_the_last_whole_and_keeps_it_when_the_new_one_is_bad() {
+        crate::lxapp::metadata::init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let runtime = std::sync::Arc::new(
+            lingxia_platform::Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let appid = format!("home-{}", uuid::Uuid::new_v4().simple());
+        let manifest = |version: &str| {
+            format!(
+                r#"{{"appId":"{appid}","version":"{version}","pages":[{{"name":"home","path":"pages/home/index"}}]}}"#
+            )
+        };
+        bundle(&runtime, &appid, &manifest("1.0.0"), "v1");
+        let installed =
+            UpdateManager::install_from_assets(runtime.clone(), &appid, "1.0.0").unwrap();
+        std::fs::write(installed.join("stray.js"), "left by 1.0.0").unwrap();
+
+        bundle(&runtime, &appid, &manifest("1.1.0"), "v2");
+        let again = UpdateManager::install_from_assets(runtime.clone(), &appid, "1.1.0").unwrap();
+        assert_eq!(again, installed);
+        let page = installed.join("pages/home/index.js");
+        assert_eq!(std::fs::read_to_string(&page).unwrap(), "v2");
+        assert!(
+            !installed.join("stray.js").exists(),
+            "the last install went whole"
+        );
+        let siblings: Vec<_> = std::fs::read_dir(installed.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(".installing") || name.contains(".replaced"))
+            .collect();
+        assert!(
+            siblings.is_empty(),
+            "nothing stranded beside it: {siblings:?}"
+        );
+
+        // A bundle that fails validation leaves the working install as it was.
+        runtime.put_asset(format!("{appid}/lxapp.json"), b"{".to_vec());
+        runtime.put_asset(format!("{appid}/pages/home/index.js"), b"v3".to_vec());
+        assert!(UpdateManager::install_from_assets(runtime.clone(), &appid, "1.2.0").is_err());
+        assert_eq!(std::fs::read_to_string(&page).unwrap(), "v2");
+        assert!(installed.join("lxapp.json").is_file());
+    }
+
     fn install_dir(manifest: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("lxapp.json"), manifest).unwrap();
@@ -607,5 +792,43 @@ mod tests {
         assert!(
             UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.1.0", dir.path()).is_err()
         );
+    }
+
+    #[test]
+    fn a_package_this_runtime_cannot_read_is_incompatible() {
+        let pages = r#""pages":[{"name":"home","path":"pages/home/index"}]"#;
+        let (major, minor) = lingxia_update::OLDEST_READABLE_PACKAGE_LINE;
+        let older = format!("{major}.{}.0", minor - 1);
+        for manifest in [
+            format!(r#"{{"appId":"shop","version":"1.2.0","minRuntime":"{older}",{pages}}}"#),
+            format!(
+                r#"{{"appId":"shop","version":"1.2.0",{pages},"tabBar":{{"style":{{}},"list":[]}}}}"#
+            ),
+        ] {
+            let dir = install_dir(&manifest);
+            let error =
+                UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.2.0", dir.path())
+                    .unwrap_err();
+            assert!(
+                crate::error::is_app_incompatible(&error),
+                "{manifest}: {error:?}"
+            );
+            assert!(crate::error::is_app_incompatible(
+                &lingxia_error::Error::from(super::error_bridge::update_error(error))
+            ));
+        }
+    }
+
+    #[test]
+    fn a_package_needing_an_extension_this_host_lacks_asks_for_a_host_update() {
+        let manifest = r#"{"appId":"shop","version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}],"nativeExtensions":{"com.test.absent":"1.0"}}"#;
+        let dir = install_dir(manifest);
+        let error = UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.2.0", dir.path())
+            .unwrap_err();
+        assert!(
+            crate::error::is_requires_runtime_upgrade(&error),
+            "{error:?}"
+        );
+        assert!(error.to_string().contains("com.test.absent"), "{error}");
     }
 }

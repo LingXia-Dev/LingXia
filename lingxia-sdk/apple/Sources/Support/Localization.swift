@@ -1,5 +1,13 @@
 import Foundation
 
+extension Locale {
+    /// The user's preferred languages, `,`-joined, most preferred first, as the runtime reads them.
+    static var lingxiaPreferredLanguages: String {
+        let list = Locale.preferredLanguages
+        return list.isEmpty ? Locale.current.identifier : list.joined(separator: ",")
+    }
+}
+
 /// Localization helper for LingXia SDK. `string(_:)`/`.localized` are
 /// SDK-internal — the full internal key space is not a public contract.
 /// Host apps building native chrome get a curated surface via `L10n.AppMenu`
@@ -7,10 +15,11 @@ import Foundation
 public enum L10n {
     private static var localizedBundle: Bundle {
         let locale = Lingxia.displayLanguage.replacingOccurrences(of: "_", with: "-")
-        let requestedLocalization = locale.lowercased().hasPrefix("zh") ? "zh-Hans" : "en"
-        let localization = Bundle.lingxiaResources.localizations.first {
-            $0.caseInsensitiveCompare(requestedLocalization) == .orderedSame
-        } ?? requestedLocalization
+        // The host has narrowed it to a product language; the bundle picks the nearest .lproj.
+        let localization = Bundle.preferredLocalizations(
+            from: Bundle.lingxiaResources.localizations,
+            forPreferences: [locale]
+        ).first ?? "en"
         guard let path = Bundle.lingxiaResources.path(
             forResource: localization,
             ofType: "lproj"

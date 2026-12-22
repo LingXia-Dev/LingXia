@@ -2,12 +2,14 @@
 name = "lingxia-native-codegen"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "TypeScript code generation for LingXia native APIs"
 license = "MIT"
 repository.workspace = true
 
 [dependencies]
 anyhow = "1.0"
-syn = { version = "2", features = ["full"] }
+syn = { version = "2", features = ["full", "extra-traits"] }
 quote = "1"
 serde_json = "1.0"
+toml = "1.1.6"

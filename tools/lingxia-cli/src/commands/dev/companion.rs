@@ -560,7 +560,11 @@ fn spawn_monitor(
 
 fn stop_child_tree(child: &mut Child) {
     let root_pid = sysinfo::Pid::from_u32(child.id());
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return;
+    };
     system.refresh_processes(ProcessesToUpdate::All, true);
     let mut tree = HashSet::from([root_pid]);
     loop {

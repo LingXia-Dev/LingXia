@@ -1,0 +1,23 @@
+{
+  "__KEY__.title": { "defaultMessage": "Sales", "description": "Title of the dashboard page." },
+  "__KEY__.period": { "defaultMessage": "Period", "description": "Accessible name of the period switch." },
+  "__KEY__.week": { "defaultMessage": "Week", "description": "Period option: the last 7 days." },
+  "__KEY__.month": { "defaultMessage": "Month", "description": "Period option: the last 30 days." },
+  "__KEY__.versusWeek": { "defaultMessage": "vs the week before", "description": "What a figure's change is measured against, for the week period." },
+  "__KEY__.versusMonth": { "defaultMessage": "vs the 30 days before", "description": "What a figure's change is measured against, for the month period." },
+  "__KEY__.changeLabel": { "defaultMessage": "{name} {direction, select, up {up {delta}} down {down {delta}} other {unchanged}}", "description": "A figure's change read aloud. name = the figure, direction = up, down or flat, delta = the change as a percentage." },
+  "__KEY__.money": { "defaultMessage": "€{amount}", "description": "An amount of money. amount = the number, already formatted." },
+  "__KEY__.revenue": { "defaultMessage": "Revenue", "description": "Figure, chart and column: money taken." },
+  "__KEY__.revenueByDay": { "defaultMessage": "Revenue by day", "description": "Accessible name of the revenue chart." },
+  "__KEY__.byDay": { "defaultMessage": "By day", "description": "Under the revenue chart's title." },
+  "__KEY__.orders": { "defaultMessage": "Orders", "description": "Figure: number of orders." },
+  "__KEY__.top": { "defaultMessage": "Top products", "description": "Heading and accessible name of the best sellers table." },
+  "__KEY__.product": { "defaultMessage": "Product", "description": "Column heading." },
+  "__KEY__.stock": { "defaultMessage": "Stock", "description": "Column heading." },
+  "__KEY__.sold": { "defaultMessage": "Sold", "description": "Column heading: units sold." },
+  "__KEY__.stockIn": { "defaultMessage": "In stock", "description": "Stock status badge." },
+  "__KEY__.stockLow": { "defaultMessage": "Low", "description": "Stock status badge: few left." },
+  "__KEY__.stockOut": { "defaultMessage": "Sold out", "description": "Stock status badge." },
+  "__KEY__.failed": { "defaultMessage": "The figures didn't load.", "description": "Banner shown when the report fails to load." },
+  "__KEY__.retry": { "defaultMessage": "Try again", "description": "Banner action that reloads the report." }
+}

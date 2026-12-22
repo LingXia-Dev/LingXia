@@ -1,0 +1,5 @@
+{
+  "summary": "Records in a sortable table, filtered by a search and a status, a page at a time from a Logic query",
+  "packages": ["@liulidesign/core"],
+  "parts": ["SearchField", "Select", "Table", "Badge", "Pagination"]
+}

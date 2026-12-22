@@ -25,7 +25,7 @@ impl Fixture {
         .unwrap();
         Self {
             root,
-            manager: LxApps::new(runtime, LxAppWorkers::init(1), 1),
+            manager: LxApps::new(runtime, LxAppWorkers::init(1).unwrap(), 1),
             appid: format!("app.lingxia.update-recovery.{}", Uuid::new_v4()),
             channel: crate::default_channel(),
         }
@@ -90,8 +90,7 @@ impl Fixture {
 
 #[test]
 fn explicit_channel_switch_replaces_live_and_closed_sessions() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     for home in [false, true] {
         for closed in [false, true] {
             let f = Fixture::new();
@@ -143,8 +142,7 @@ fn explicit_channel_switch_replaces_live_and_closed_sessions() {
 
 #[test]
 fn omitted_channel_keeps_the_live_draft_session() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     let f = Fixture::new();
     f.install_channel(Channel::Release);
     f.install_channel(Channel::Draft);
@@ -173,8 +171,7 @@ fn omitted_channel_keeps_the_live_draft_session() {
 
 #[test]
 fn dev_bundle_registration_keeps_the_live_channel() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     let f = Fixture::new();
     f.install_channel(Channel::Release);
     let release = f
@@ -208,8 +205,7 @@ fn builtin_registration_leaves_a_dev_bundle_in_place() {
 
 #[test]
 fn explicit_channel_switch_applies_the_pending_target_package() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     let mut f = Fixture::new();
     register_builtin_asset_bundle(f.appid.clone());
     let release_path = f.install_channel(Channel::Release);
@@ -265,7 +261,7 @@ fn downloaded_draft_cannot_inherit_control_surface_authority() {
     let surface = Arc::new(
         LxApp::new_with_session_class_for_test(
             f.appid.clone(),
-            f.manager.runtime.clone(),
+            f.manager.platform.clone(),
             f.manager.executor.clone(),
             AppSessionClass::ControlSurface,
         )
@@ -274,7 +270,7 @@ fn downloaded_draft_cannot_inherit_control_surface_authority() {
     f.manager.lxapps.insert(f.appid.clone(), surface.clone());
     assert!(matches!(
         f.manager.ensure_lxapp(f.appid.clone(), Channel::Draft),
-        Err(LxAppError::InvalidParameter(_))
+        Err(error) if error.is(lingxia_error::code::INVALID_ARG)
     ));
     assert!(!surface.session.is_retired());
     assert!(Arc::ptr_eq(
@@ -285,8 +281,7 @@ fn downloaded_draft_cannot_inherit_control_surface_authority() {
 
 #[test]
 fn dev_path_reuses_its_draft_session_for_default_opens() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     let f = Fixture::new();
     let root = f.install_previous();
     register_dev_bundle_source(f.appid.clone(), root);
@@ -305,8 +300,7 @@ fn dev_path_reuses_its_draft_session_for_default_opens() {
 
 #[tokio::test]
 async fn failed_pending_update_recreates_previous_install_after_teardown() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     for home in [false, true] {
         for invalid_manifest in [false, true] {
             let f = Fixture::new();
@@ -377,4 +371,40 @@ fn failed_first_install_does_not_publish_a_session() {
     assert!(!f.manager.lxapps.contains_key(&f.appid));
     assert!(metadata::get(&f.appid, f.channel).unwrap().is_none());
     f.assert_download_discarded();
+}
+
+#[test]
+fn a_pending_update_needing_an_extension_this_host_lacks_keeps_the_previous_install() {
+    let _host = crate::headless_views();
+    static LINKED: &[(&str, &str)] = &[("com.test.recovery-scanner", "1.4.0")];
+    crate::host::register_linked_extensions(LINKED);
+    let staged = |f: &Fixture, line: &str| {
+        f.stage_update(Some(serde_json::json!({
+            "appId": f.appid, "version": "1.1.0", "logic": false,
+            "pages": [{"name": "home", "path": "pages/home/index"}],
+            "nativeExtensions": { "com.test.recovery-scanner": line },
+        })));
+    };
+
+    let refused = Fixture::new();
+    let installed = refused.install_previous();
+    staged(&refused, "1.5");
+    let app = refused
+        .manager
+        .ensure_lxapp(refused.appid.clone(), refused.channel)
+        .unwrap();
+    assert_eq!(app.lxapp_dir, installed);
+    assert_eq!(app.current_version(), "1.0.0");
+    refused.assert_download_discarded();
+    refused.manager.retire_lxapp(&refused.appid).unwrap();
+
+    let accepted = Fixture::new();
+    accepted.install_previous();
+    staged(&accepted, "1.2");
+    let app = accepted
+        .manager
+        .ensure_lxapp(accepted.appid.clone(), accepted.channel)
+        .unwrap();
+    assert_eq!(app.current_version(), "1.1.0");
+    accepted.manager.retire_lxapp(&accepted.appid).unwrap();
 }

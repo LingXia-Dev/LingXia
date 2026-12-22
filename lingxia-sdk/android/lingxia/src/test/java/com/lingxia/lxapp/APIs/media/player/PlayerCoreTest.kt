@@ -14,7 +14,6 @@ class PlayerCoreTest {
                 fake.createCount = created
                 fake
             },
-            createFeedEngine = { error("feed not used") },
             emit = { events += it },
         )
         return core to events
@@ -32,7 +31,7 @@ class PlayerCoreTest {
     }
 
     @Test
-    fun sameBackendDifferentUrlStopsWithoutRecreateOrPlay() {
+    fun differentUrlStopsWithoutRecreateOrPlay() {
         val fake = FakeUrlEngine()
         val (core, _) = coreWith(fake)
         core.setSource(PlayerSource.Url("https://example.com/a.mp4"))
@@ -105,28 +104,6 @@ class PlayerCoreTest {
     }
 
     @Test
-    fun feedToUrlAttachesOnceOnNewUrlEngine() {
-        val url = FakeUrlEngine()
-        val feed = FakeUrlEngine()
-        val events = mutableListOf<PlayerEvent>()
-        val core = PlayerCore(
-            createUrlEngine = { url },
-            createFeedEngine = { feed },
-            emit = { events += it },
-        )
-        val feedToken = SurfaceToken("feed", 1, "owner")
-        val urlToken = SurfaceToken("url", 0, "owner")
-        core.setSurfaceToken(feedToken)
-        core.setSource(PlayerSource.Feed("session"))
-        core.setSurfaceToken(urlToken)
-        core.setSource(PlayerSource.Url("https://example.com/a.mp4"))
-        assertEquals(1, url.calls.count { it.startsWith("attachSurface") })
-        assertEquals(0, url.calls.count { it.startsWith("detachSurface") })
-        assertTrue(feed.calls.contains("release"))
-        assertTrue(feed.calls.any { it.startsWith("detachSurface") })
-    }
-
-    @Test
     fun playlistItemChangeReattachesSameToken() {
         val fake = FakeUrlEngine()
         val (core, _) = coreWith(fake)
@@ -179,10 +156,6 @@ internal class FakeUrlEngine : PlayerEngine {
 
     override fun seek(positionMs: Long) {
         calls += "seek:$positionMs"
-    }
-
-    override fun setDurationMs(durationMs: Long?) {
-        calls += "setDurationMs:$durationMs"
     }
 
     override fun setVolume(volume: Float) {

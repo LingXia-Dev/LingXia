@@ -29,7 +29,8 @@ enum Command {
     /// Automate the machine. Runs inside the product, not here.
     Desktop(desktop::DesktopOptions),
     /// Drive this product's own windows.
-    App(app::AppOptions),
+    #[command(subcommand)]
+    App(app::AppCommand),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -46,13 +47,13 @@ fn main() -> anyhow::Result<()> {
             &desktop::Backend::App(&transport),
             options,
         )),
-        Command::App(options) => {
+        Command::App(command) => {
             let context = app::AppContext {
                 transport: &transport,
                 target: std::env::consts::OS.to_string(),
                 session: None,
             };
-            app::execute(&context, options)
+            app::execute_own(&context, command)
         }
     }
 }

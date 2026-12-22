@@ -1,42 +1,33 @@
-use super::page_chrome_patch::parse_patch;
-use crate::i18n::{js_internal_error, js_invalid_parameter_error, js_service_unavailable_error};
+use crate::i18n::{js_internal_error, js_invalid_parameter_error, js_state_error};
 use lxapp::LxApp;
 use lxapp::tabbar::TabBarPatch;
 use rong::{JSContext, JSObject, JSResult};
 
-/// The tab bar declared by this lxapp: visibility, items, badges, and style.
+/// The tab bar declared by this lxapp: visibility, items and badges.
 fn namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    let lx = ctx.global().get::<_, JSObject>("lx")?;
-    match lx.get::<_, JSObject>("tabBar") {
-        Ok(namespace) => Ok(namespace),
-        Err(_) => {
-            let namespace = JSObject::new(ctx);
-            lx.set("tabBar", namespace.clone())?;
-            Ok(namespace)
-        }
-    }
+    crate::namespace::child(ctx, &crate::namespace::app(ctx)?, "tabBar")
 }
 
-/// Patch this lxapp's tab bar; unset fields stay as they are.
+/// Patch this lxapp's tab bar: items by tab name, badges and visibility. Unset
+/// fields stay; the bar's colours are the theme's roles.
 ///
-/// Items, badges, red dots, and visibility only. A `style` field is
-/// rejected — colors stay in static `lxapp.json` `tabBar.style`.
-///
-/// `tabBar.style.backgroundColor` is mobile-only: it paints the bar on
-/// iOS / Android / Harmony. On macOS / Windows the sidebar follows the
-/// host `lingxia.yaml` theme (`windowBackgroundColor`) instead, so a
-/// `#FFFFFF` fill cannot paint a card on the sidebar. Other style keys
-/// (`foregroundColor`, `selectedForegroundColor`, `dividerColor`) may
-/// tint items while the desktop host is light; a dark host uses the
-/// shell theme for every key.
+/// @platform macOS, Windows: the bar is the sidebar, which takes the host theme.
+/// @throws {E_INVALID_ARG} An unknown field, or a name that is not a tab.
+/// @throws {E_INVALID_STATE} The app declares no tab bar; `reason` is `'tabBarNotDeclared'`.
 async fn update(ctx: JSContext, patch: JSObject) -> JSResult<()> {
-    let patch = parse_patch::<TabBarPatch>(&patch, "tabBar")?;
     let app = LxApp::from_ctx(&ctx)?;
-    app.commit_tabbar(patch).await.map_err(|error| match error {
-        lxapp::LxAppError::InvalidParameter(_) => js_invalid_parameter_error(error.to_string()),
-        lxapp::LxAppError::ResourceNotFound(_) => js_service_unavailable_error(error.to_string()),
-        _ => js_internal_error(error.to_string()),
-    })
+    let json = patch
+        .to_json_string()
+        .map_err(|_| js_invalid_parameter_error("tabBar: expected a JSON-compatible object"))?;
+    let patch: TabBarPatch = serde_json::from_str(&json)
+        .map_err(|error| js_invalid_parameter_error(format!("tabBar: {error}")))?;
+    app.commit_tabbar(patch)
+        .await
+        .map_err(|error| match error.code() {
+            lingxia_error::code::INVALID_ARG => js_invalid_parameter_error(error.message()),
+            lingxia_error::code::NOT_FOUND => js_state_error("tabBarNotDeclared", error.message()),
+            _ => js_internal_error(error.message()),
+        })
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
@@ -46,7 +37,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_property(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
+        namespace LxAppApi = crate::namespace::app(ctx)?;
         const tabBar: "TabBarApi" = namespace(ctx)?;
     }
 }

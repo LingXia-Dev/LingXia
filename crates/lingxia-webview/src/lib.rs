@@ -10,9 +10,6 @@
 
 use thiserror::Error;
 
-#[cfg(any(all(target_os = "linux", target_env = "ohos"), test))]
-mod bridge_payload;
-
 /// WebView-specific error types
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
 pub enum WebViewError {
@@ -46,6 +43,19 @@ pub enum WebViewScriptError {
 
     #[error("Platform JavaScript evaluation error: {0}")]
     Platform(String),
+}
+
+impl From<WebViewError> for lingxia_error::Error {
+    fn from(error: WebViewError) -> Self {
+        use lingxia_error::Error;
+        match error {
+            WebViewError::WebView(detail) => Error::internal(detail),
+            WebViewError::InvalidCreateOptions(detail) => Error::invalid_arg(detail),
+            WebViewError::Unsupported(operation) => {
+                Error::not_supported(format!("{operation} is not supported on this platform"))
+            }
+        }
+    }
 }
 
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
@@ -82,6 +92,7 @@ pub enum LogLevel {
     Error,
 }
 
+mod embed_mailbox;
 mod error_page;
 /// Typed delegate events: correlated navigation lifecycle, observable state
 /// snapshots, and the canonical derived-state folds.
@@ -92,6 +103,8 @@ mod input_helper;
     any(target_os = "macos", target_os = "windows")
 ))]
 mod page_console;
+pub mod page_script;
+mod profile_rules;
 mod traits;
 /// Process-local URL callback channels for navigation handoff.
 pub mod url_callback;
@@ -102,9 +115,6 @@ mod android;
 
 #[cfg(any(target_os = "android", test))]
 mod android_create;
-
-#[cfg(any(target_os = "android", test))]
-mod android_document;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
@@ -124,6 +134,7 @@ mod windows_document;
 
 // Public exports
 // WebViewError and LogLevel are defined above
+pub use embed_mailbox::{EmbedWebMessage, canonical_origin};
 pub use error_page::{LoadErrorPage, render_load_error_page};
 pub use events::{
     NavigationCancellationReason, NavigationEvent, NavigationId, NavigationOutcome,
@@ -137,14 +148,24 @@ pub use traits::{
     LoadError, LoadErrorKind, NativeWebViewId, NavigationPolicy, NavigationRequest, NetworkBody,
     NetworkCaptureSnapshot, NetworkEntry, NewWindowPolicy, PointerButton, PointerInput,
     PressOptions, SchemeOutcome, SchemeRequestFrame, ScreenshotRegion, ScrollOptions,
-    SystemPipeReader, TrustedDocumentAdmission, TrustedLoadIntent, TypeOptions, UserAgentOverride,
-    WebMessageContext, WebMessageFrame, WebMessageSource, WebMessageTransport, WebResourceBody,
-    WebResourceResponse, WebViewController, WebViewCookie, WebViewCookieSameSite,
-    WebViewCookieSetRequest, WebViewDelegate, WebViewInputController,
+    SystemPipeReader, TypeOptions, UserAgentOverride, WebMessageContext, WebMessageFrame,
+    WebMessageSource, WebMessageTransport, WebResourceBody, WebResourceResponse, WebViewController,
+    WebViewCookie, WebViewCookieSameSite, WebViewCookieSetRequest, WebViewDelegate,
+    WebViewInputController,
 };
+#[cfg(all(
+    feature = "test-support",
+    not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        all(target_os = "linux", target_env = "ohos")
+    ))
+))]
+pub use webview::headless_creation;
 pub use webview::{
-    BrowserWebViewBuilder, ProxyActivation, ProxyApplyReport, ProxyApplyStatus, ProxyConfig,
-    StrictWebViewBuilder, TrustedDataLoadReservation, WebTag, WebView, WebViewBuilder,
+    AppPageWebViewBuilder, BrowserTabWebViewBuilder, EmbeddedWebViewBuilder, ProxyActivation,
+    ProxyApplyReport, ProxyApplyStatus, ProxyConfig, WebTag, WebView, WebViewBuilder,
     WebViewCreateStage, WebViewDataMode, WebViewEvent, WebViewEventSubscription, WebViewSession,
 };
 
@@ -277,18 +298,16 @@ pub mod platform {
             BRIDGE_DOWNSTREAM_CSP_SOURCE, BRIDGE_DOWNSTREAM_URL,
             configure_user_agent_override_for_webviews, keep_responsive_for_development,
         };
-        #[cfg(target_os = "macos")]
-        pub use crate::apple::{DisplayAwake, keep_display_awake, screen_locked};
     }
 
     #[cfg(all(target_os = "linux", target_env = "ohos"))]
     pub mod harmony {
         pub use crate::harmony::{
-            DisplayAwake, check_navigation_policy, complete_pending_screenshot_request,
-            keep_display_awake, notify_webview_state, on_document_commit,
+            check_navigation_policy, check_new_window_policy, check_web_permission_policy,
+            complete_pending_screenshot_request, notify_webview_state, on_document_commit,
             on_file_chooser_requested, on_page_begin, on_page_end, on_render_exited,
-            schemehandler::register_custom_schemes, tsfn, webview_controller_created,
-            webview_controller_destroyed,
+            on_web_fullscreen_changed, schemehandler::register_custom_schemes,
+            webview_controller_created, webview_controller_destroyed,
         };
 
         #[doc(hidden)]
@@ -336,15 +355,18 @@ pub mod platform {
     pub mod windows {
         pub use crate::windows::{
             CompositionSurfacePixels, ParentRetirement, ParkOutcome, SYNTHETIC_MOUSE_WPARAM_MARKER,
-            WindowsBrowserEmulationProfile, WindowsPreferredColorScheme, WindowsWebViewHandler,
-            WindowsWebViewNativeView, WindowsWebViewNativeViewHost,
+            WindowsBrowserEmulationProfile, WindowsNativeContent, WindowsPreferredColorScheme,
+            WindowsWebViewHandler, WindowsWebViewNativeView, WindowsWebViewNativeViewHost,
             capture_composition_surface_bgra, clear_windows_lxapp_preferred_color_scheme,
+            create_native_content_parent, destroy_native_content_parent,
             find_composition_surface_hwnd, find_webview_handler, is_webview_ui_thread,
-            run_on_webview_ui_thread, set_webview_composition_hosting,
-            set_webview_devtools_enabled, set_webview_native_view_host, set_webview_user_data_dir,
+            list_content_webtags, preferred_color_scheme_for, register_native_content,
+            retire_native_content_parent, run_on_webview_ui_thread,
+            set_webview_composition_hosting, set_webview_devtools_enabled,
+            set_webview_native_view_host, set_webview_user_data_dir,
             set_windows_browser_emulation_profile_for_new_webviews,
             set_windows_context_menu_refresh_provider, set_windows_lxapp_preferred_color_scheme,
-            set_windows_preferred_color_scheme_for_new_webviews,
+            set_windows_preferred_color_scheme_for_new_webviews, unregister_native_content,
             webview_composition_hosting_enabled,
         };
     }

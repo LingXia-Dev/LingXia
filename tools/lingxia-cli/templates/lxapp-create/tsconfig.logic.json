@@ -6,19 +6,22 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2020"],
-    "types": ["@lingxia/types", "@lingxia/types/logic-globals"],
+    "types": ["@lingxia/logic", "@lingxia/logic/globals"],
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "noEmit": true,
+    "emitDeclarationOnly": true,
+    "allowImportingTsExtensions": true,
+    "declarationDir": "./.lingxia/logic-decl",
     "allowSyntheticDefaultImports": true,
     "paths": {
-      "@lingxia/page-types/*": ["./.lingxia/types/*"]
+      "@lingxia/page-types/*": ["./.lingxia/types/*"],
+      "@lingxia/native": ["./.lingxia/native.logic.ts"]
     }
   },
-  "include": ["lxapp.ts", "lxapp.config.ts", "pages/**/*.ts", "shared/**/*.ts", "mocks/**/*.ts", ".lingxia/types/**/*.d.ts"],
+  "include": ["lxapp.ts", "lxplugin.ts", "lxapp.config.ts", "pages/**/*.ts", "shared/**/*.ts", "mocks/**/*.ts", ".lingxia/types/**/*.d.ts", ".lingxia/logic-types/**/*.d.ts", ".lingxia/native.logic.ts"],
   "exclude": ["node_modules", "dist", "pages/**/entry.ts"]
 }

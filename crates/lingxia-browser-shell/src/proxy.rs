@@ -1,9 +1,9 @@
-use crate::host::{HostResult, StreamContext};
 use crate::proxy_settings::{
     AutoSwitchRule, DEFAULT_PROXY_SOCKS_PORT, ProxyMode, ProxyRuleAction, ProxySettings,
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_proxy::rule_list::{fetch_encoded_from_url, validate_source_url};
+use lingxia_platform::traits::prelude::*;
+use lingxia_proxy::FetchFailure;
+use lingxia_proxy::rule_list::{count_encoded, fetch_encoded_from_url, validate_source_url};
 use lingxia_proxy::{
     FixedRouter, LocalProxy, ProxyRouter, RouteDecision, RuleListRouter, Socks5Credentials,
     UpstreamConfig,
@@ -12,7 +12,7 @@ use lingxia_webview::runtime as webview_runtime;
 use lingxia_webview::{
     ProxyActivation, ProxyApplyReport, ProxyApplyStatus, ProxyConfig, WebViewError,
 };
-use lxapp::{LxApp, LxAppError};
+use lxapp::LxApp;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -57,6 +57,8 @@ struct ProxySettingsResult {
     gfwlist_ready: bool,
     gfwlist_source_url: String,
     gfwlist_updated_at_ms: Option<u64>,
+    /// Domains the downloaded rule list routes through the proxy.
+    gfwlist_rule_count: Option<usize>,
     gfwlist_status: String,
     gfwlist_status_message: String,
 }
@@ -86,6 +88,7 @@ struct ProxyRuntimeSnapshot {
 struct GfwListMeta {
     ready: bool,
     updated_at_ms: Option<u64>,
+    rule_count: Option<usize>,
     status: String,
     status_message: String,
 }
@@ -128,11 +131,11 @@ impl AutoSwitchRouter {
         rules: Vec<AutoSwitchRule>,
         upstream: UpstreamConfig,
         rule_list_cache: Option<&GfwListCache>,
-    ) -> Result<Self, LxAppError> {
+    ) -> Result<Self, lingxia_error::Error> {
         let rule_list_router = match rule_list_cache {
             Some(cache) => Some(
                 RuleListRouter::from_encoded(&cache.encoded, upstream.clone())
-                    .map_err(|error| LxAppError::Runtime(error.to_string()))?,
+                    .map_err(|error| lingxia_error::Error::internal(error.to_string()))?,
             ),
             None => None,
         };
@@ -237,11 +240,11 @@ fn runtime_snapshot_for(settings: &ProxySettings, gfwlist: &GfwListMeta) -> Prox
     }
 }
 
-fn map_webview_error(error: WebViewError) -> LxAppError {
+fn map_webview_error(error: WebViewError) -> lingxia_error::Error {
     match error {
-        WebViewError::InvalidCreateOptions(message) => LxAppError::InvalidParameter(message),
-        WebViewError::WebView(message) => LxAppError::Runtime(message),
-        err @ WebViewError::Unsupported(_) => LxAppError::UnsupportedOperation(err.to_string()),
+        WebViewError::InvalidCreateOptions(message) => lingxia_error::Error::invalid_arg(message),
+        WebViewError::WebView(message) => lingxia_error::Error::internal(message),
+        err @ WebViewError::Unsupported(_) => lingxia_error::Error::not_supported(err.to_string()),
     }
 }
 
@@ -328,7 +331,7 @@ fn normalized_proxy_settings(input: ProxySettingsInput) -> ProxySettings {
     .normalized()
 }
 
-fn validate_proxy_settings(settings: &ProxySettings) -> Result<(), LxAppError> {
+fn validate_proxy_settings(settings: &ProxySettings) -> Result<(), lingxia_error::Error> {
     if matches!(settings.mode, ProxyMode::Direct) {
         return Ok(());
     }
@@ -336,41 +339,72 @@ fn validate_proxy_settings(settings: &ProxySettings) -> Result<(), LxAppError> {
     validate_upstream_settings(settings).and_then(|_| validate_auto_switch_rules(settings))
 }
 
-fn validate_upstream_settings(settings: &ProxySettings) -> Result<(), LxAppError> {
+fn validate_upstream_settings(settings: &ProxySettings) -> Result<(), lingxia_error::Error> {
     if settings.socks_host.is_empty() {
-        return Err(LxAppError::InvalidParameter(
-            "SOCKS host is required for the selected proxy mode".to_string(),
+        return Err(lingxia_error::Error::invalid_arg(
+            "SOCKS host is required for the selected proxy mode",
         ));
     }
     if settings.socks_host.contains(char::is_whitespace) {
-        return Err(LxAppError::InvalidParameter(
-            "SOCKS host must not contain whitespace".to_string(),
+        return Err(lingxia_error::Error::invalid_arg(
+            "SOCKS host must not contain whitespace",
         ));
     }
     if settings.socks_port == 0 {
-        return Err(LxAppError::InvalidParameter(
-            "SOCKS port must be greater than 0".to_string(),
+        return Err(lingxia_error::Error::invalid_arg(
+            "SOCKS port must be greater than 0",
         ));
     }
 
     Ok(())
 }
 
-fn validate_gfwlist_source(settings: &ProxySettings) -> Result<(), LxAppError> {
-    validate_source_url(&settings.gfwlist_source_url)
-        .map_err(|error| LxAppError::InvalidParameter(error.to_string()))
+/// Code of a failed rule-list download; `data.failure` says why in a word the page translates.
+pub(crate) const LIST_FAILED_CODE: &str = "PROXY_LIST_FAILED";
+const GFWLIST_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A rule-list download failure as a kind and the host it concerns; the raw error goes to the log only.
+fn list_failure(kind: &str, host: &str, error: &dyn std::fmt::Display) -> lingxia_error::Error {
+    log::warn!("[BrowserShellProxy] refreshGfwList failed ({kind}, {host}): {error}");
+    lingxia_error::Error::new(
+        LIST_FAILED_CODE,
+        format!("rule list download failed: {kind}"),
+    )
+    .with_data(serde_json::json!({ "failure": kind, "host": host }))
 }
 
-fn validate_auto_switch_rules(settings: &ProxySettings) -> Result<(), LxAppError> {
+/// The host of a list address, for a failure a person can read.
+fn host_of_source(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    authority
+        .strip_prefix('[')
+        .and_then(|bracketed| bracketed.split_once(']'))
+        .map_or_else(
+            || authority.split(':').next().unwrap_or_default(),
+            |(host, _)| host,
+        )
+        .to_string()
+}
+
+fn validate_gfwlist_source(settings: &ProxySettings) -> Result<(), lingxia_error::Error> {
+    validate_source_url(&settings.gfwlist_source_url)
+        .map_err(|error| lingxia_error::Error::invalid_arg(error.to_string()))
+}
+
+fn validate_auto_switch_rules(settings: &ProxySettings) -> Result<(), lingxia_error::Error> {
     for rule in &settings.auto_switch_rules {
         if rule.pattern.trim().is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "Auto Switch rules must have a domain pattern".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "Auto Switch rules must have a domain pattern",
             ));
         }
         if rule.pattern.contains(char::is_whitespace) {
-            return Err(LxAppError::InvalidParameter(
-                "Auto Switch rule patterns must not contain whitespace".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "Auto Switch rule patterns must not contain whitespace",
             ));
         }
     }
@@ -393,16 +427,16 @@ fn build_upstream_config(settings: &ProxySettings) -> UpstreamConfig {
 }
 
 fn gfwlist_cache_path(app_data_dir: &Path) -> PathBuf {
-    lingxia_app_context::app_state_file(app_data_dir, "proxy-gfwlist.json")
+    lingxia_host_config::app_state_file(app_data_dir, "proxy-gfwlist.json")
 }
 
-fn load_gfwlist_cache(app_data_dir: &Path) -> Result<Option<GfwListCache>, LxAppError> {
+fn load_gfwlist_cache(app_data_dir: &Path) -> Result<Option<GfwListCache>, lingxia_error::Error> {
     let path = gfwlist_cache_path(app_data_dir);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
-            return Err(LxAppError::Runtime(format!(
+            return Err(lingxia_error::Error::internal(format!(
                 "failed to read GFW List cache: {}",
                 error
             )));
@@ -411,34 +445,58 @@ fn load_gfwlist_cache(app_data_dir: &Path) -> Result<Option<GfwListCache>, LxApp
 
     serde_json::from_slice::<GfwListCache>(&bytes)
         .map(Some)
-        .map_err(|error| LxAppError::Runtime(format!("failed to parse GFW List cache: {}", error)))
+        .map_err(|error| {
+            lingxia_error::Error::internal(format!("failed to parse GFW List cache: {}", error))
+        })
 }
 
-fn save_gfwlist_cache(app_data_dir: &Path, cache: &GfwListCache) -> Result<(), LxAppError> {
+fn save_gfwlist_cache(
+    app_data_dir: &Path,
+    cache: &GfwListCache,
+) -> Result<(), lingxia_error::Error> {
     let path = gfwlist_cache_path(app_data_dir);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| {
-            LxAppError::Runtime(format!(
+            lingxia_error::Error::internal(format!(
                 "failed to create GFW List cache directory: {}",
                 error
             ))
         })?;
     }
     let bytes = serde_json::to_vec_pretty(cache).map_err(|error| {
-        LxAppError::Runtime(format!("failed to encode GFW List cache: {}", error))
+        lingxia_error::Error::internal(format!("failed to encode GFW List cache: {}", error))
     })?;
-    std::fs::write(&path, bytes)
-        .map_err(|error| LxAppError::Runtime(format!("failed to write GFW List cache: {}", error)))
+    std::fs::write(&path, bytes).map_err(|error| {
+        lingxia_error::Error::internal(format!("failed to write GFW List cache: {}", error))
+    })
+}
+
+/// The rule list's domain count, parsed once per downloaded list.
+fn rule_count_of(cache: &GfwListCache) -> Option<usize> {
+    static COUNTED: OnceLock<Mutex<Option<(u64, usize)>>> = OnceLock::new();
+    let mut counted = COUNTED
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((updated_at_ms, count)) = *counted
+        && updated_at_ms == cache.updated_at_ms
+    {
+        return Some(count);
+    }
+    let count = count_encoded(&cache.encoded).ok()?;
+    *counted = Some((cache.updated_at_ms, count));
+    Some(count)
 }
 
 fn gfwlist_meta_from_cache_result(
-    cache_result: Result<Option<GfwListCache>, LxAppError>,
+    cache_result: Result<Option<GfwListCache>, lingxia_error::Error>,
 ) -> (Option<GfwListCache>, GfwListMeta) {
     match cache_result {
         Ok(Some(cache)) => {
             let meta = GfwListMeta {
                 ready: true,
                 updated_at_ms: Some(cache.updated_at_ms),
+                rule_count: rule_count_of(&cache),
                 status: "ready".to_string(),
                 status_message: "Rules are cached locally and ready to use.".to_string(),
             };
@@ -449,6 +507,7 @@ fn gfwlist_meta_from_cache_result(
             GfwListMeta {
                 ready: false,
                 updated_at_ms: None,
+                rule_count: None,
                 status: "empty".to_string(),
                 status_message: "Rules have not been downloaded yet.".to_string(),
             },
@@ -458,6 +517,7 @@ fn gfwlist_meta_from_cache_result(
             GfwListMeta {
                 ready: false,
                 updated_at_ms: None,
+                rule_count: None,
                 status: "error".to_string(),
                 status_message: error.to_string(),
             },
@@ -465,7 +525,7 @@ fn gfwlist_meta_from_cache_result(
     }
 }
 
-fn start_local_proxy() -> Result<RunningProxy, LxAppError> {
+fn start_local_proxy() -> Result<RunningProxy, lingxia_error::Error> {
     // Serialize startup: without this guard two concurrent callers can both
     // observe `running == None`, spawn two proxy threads, and the loser leaks
     // a bound listener forever. This function already blocks (recv_timeout),
@@ -526,12 +586,16 @@ fn start_local_proxy() -> Result<RunningProxy, LxAppError> {
                 proxy.run().await;
             });
         })
-        .map_err(|error| LxAppError::Runtime(format!("failed to start proxy thread: {}", error)))?;
+        .map_err(|error| {
+            lingxia_error::Error::internal(format!("failed to start proxy thread: {}", error))
+        })?;
 
     let running = rx
         .recv_timeout(Duration::from_secs(5))
-        .map_err(|error| LxAppError::Runtime(format!("failed to start local proxy: {}", error)))?
-        .map_err(LxAppError::Runtime)?;
+        .map_err(|error| {
+            lingxia_error::Error::internal(format!("failed to start local proxy: {}", error))
+        })?
+        .map_err(lingxia_error::Error::internal)?;
 
     // START_GUARD is held, so no concurrent starter can have raced us here.
     lock_state().running = Some(running.clone());
@@ -541,7 +605,7 @@ fn start_local_proxy() -> Result<RunningProxy, LxAppError> {
 fn apply_local_proxy_router(
     router: Arc<dyn ProxyRouter>,
     mode_label: &str,
-) -> Result<ProxyRuntimeSnapshot, LxAppError> {
+) -> Result<ProxyRuntimeSnapshot, lingxia_error::Error> {
     let running = start_local_proxy()?;
     log::info!(
         "[BrowserShellProxy] applying {} via local endpoint {}",
@@ -565,7 +629,7 @@ fn apply_local_proxy_router(
     ))
 }
 
-fn clear_webview_proxy() -> Result<ProxyRuntimeSnapshot, LxAppError> {
+fn clear_webview_proxy() -> Result<ProxyRuntimeSnapshot, lingxia_error::Error> {
     log::info!("[BrowserShellProxy] clearing desired webview proxy");
     webview_runtime::configure_proxy_for_new_webviews(None).map_err(map_webview_error)?;
     log::info!("[BrowserShellProxy] cleared desired webview proxy for new WebViews");
@@ -588,7 +652,7 @@ fn clear_webview_proxy() -> Result<ProxyRuntimeSnapshot, LxAppError> {
 fn apply_proxy_settings(
     settings: &ProxySettings,
     gfwlist_cache: Option<&GfwListCache>,
-) -> Result<ProxyRuntimeSnapshot, LxAppError> {
+) -> Result<ProxyRuntimeSnapshot, lingxia_error::Error> {
     log::info!(
         "[BrowserShellProxy] apply_proxy_settings mode={} host={} port={} gfwlist_source={}",
         mode_label(settings.mode),
@@ -659,6 +723,7 @@ fn settings_result(
         gfwlist_ready: gfwlist.ready,
         gfwlist_source_url: settings.gfwlist_source_url.clone(),
         gfwlist_updated_at_ms: gfwlist.updated_at_ms,
+        gfwlist_rule_count: gfwlist.rule_count,
         gfwlist_status: gfwlist.status,
         gfwlist_status_message: gfwlist.status_message,
     }
@@ -703,13 +768,15 @@ fn saved_snapshot_for_save(
     }
 }
 
-fn load_proxy_settings(app_data_dir: &Path) -> Result<ProxySettings, LxAppError> {
+fn load_proxy_settings(app_data_dir: &Path) -> Result<ProxySettings, lingxia_error::Error> {
     crate::proxy_settings::load_proxy_settings(app_data_dir)
         .map(|settings| settings.normalized())
-        .map_err(|error| LxAppError::Runtime(error.to_string()))
+        .map_err(|error| lingxia_error::Error::internal(error.to_string()))
 }
 
-fn get_proxy_settings_result(app_data_dir: &Path) -> Result<ProxySettingsResult, LxAppError> {
+fn get_proxy_settings_result(
+    app_data_dir: &Path,
+) -> Result<ProxySettingsResult, lingxia_error::Error> {
     let settings = load_proxy_settings(app_data_dir)?;
     let (_, gfwlist_meta) = gfwlist_meta_from_cache_result(load_gfwlist_cache(app_data_dir));
     let snapshot = runtime_snapshot_for(&settings, &gfwlist_meta);
@@ -729,7 +796,7 @@ static PROXY_SETTINGS_SAVE_MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::
 fn save_proxy_settings_and_schedule_apply(
     app_data_dir: PathBuf,
     input: ProxySettingsInput,
-) -> Result<ProxySettingsResult, LxAppError> {
+) -> Result<ProxySettingsResult, lingxia_error::Error> {
     let settings = normalized_proxy_settings(input);
     log::info!(
         "[BrowserShellProxy] updateSettings requested: mode={} host={} port={} gfwlist_source={}",
@@ -826,7 +893,9 @@ fn save_proxy_settings_and_schedule_apply(
     Ok(result)
 }
 
-async fn refresh_gfwlist_result(app_data_dir: &Path) -> Result<ProxySettingsResult, LxAppError> {
+async fn refresh_gfwlist_result(
+    app_data_dir: &Path,
+) -> Result<ProxySettingsResult, lingxia_error::Error> {
     let settings = load_proxy_settings(app_data_dir)?;
     log::info!(
         "[BrowserShellProxy] refreshGfwList requested: source={} host={} port={}",
@@ -834,19 +903,41 @@ async fn refresh_gfwlist_result(app_data_dir: &Path) -> Result<ProxySettingsResu
         settings.socks_host,
         settings.socks_port
     );
-    validate_upstream_settings(&settings)?;
-    validate_gfwlist_source(&settings)?;
+    let source_host = host_of_source(&settings.gfwlist_source_url);
+    validate_upstream_settings(&settings)
+        .map_err(|error| list_failure("noProxyServer", "", &error))?;
+    validate_gfwlist_source(&settings)
+        .map_err(|error| list_failure("badAddress", &source_host, &error))?;
 
     let upstream = build_upstream_config(&settings);
-    let encoded = fetch_encoded_from_url(&settings.gfwlist_source_url, &upstream)
-        .await
-        .map_err(|error| {
-            log::warn!(
-                "[BrowserShellProxy] refreshGfwList download failed: {}",
-                error
-            );
-            LxAppError::Runtime(error.to_string())
-        })?;
+    let proxy_host = settings.socks_host.clone();
+    let fetched = tokio::time::timeout(
+        GFWLIST_FETCH_TIMEOUT,
+        fetch_encoded_from_url(&settings.gfwlist_source_url, &upstream),
+    )
+    .await;
+    let encoded = match fetched {
+        Err(_) => {
+            return Err(list_failure(
+                "sourceTimedOut",
+                &source_host,
+                &"no answer in time",
+            ));
+        }
+        Ok(Err(error)) => {
+            let (kind, host) = match error.fetch_failure() {
+                FetchFailure::ProxyUnreachable => ("proxyUnreachable", &proxy_host),
+                FetchFailure::ProxyRejected => ("proxyRejected", &proxy_host),
+                FetchFailure::SourceUnreachable => ("sourceUnreachable", &source_host),
+                FetchFailure::SourceTimedOut => ("sourceTimedOut", &source_host),
+                FetchFailure::NotAList => ("notAList", &source_host),
+            };
+            return Err(list_failure(kind, host, &error));
+        }
+        Ok(Ok(encoded)) => encoded,
+    };
+    // An error page answered with 200 is not a list; keep the old one instead of saving it.
+    count_encoded(&encoded).map_err(|error| list_failure("notAList", &source_host, &error))?;
     let cache = GfwListCache {
         encoded,
         updated_at_ms: now_ms(),
@@ -887,16 +978,16 @@ async fn refresh_gfwlist_result(app_data_dir: &Path) -> Result<ProxySettingsResu
     Ok(result)
 }
 
-#[lingxia::framework_native("proxy.getSettings", audience = "browser-control-only")]
-fn get_proxy_settings(app: Arc<LxApp>) -> HostResult<ProxySettingsResult> {
+#[lingxia::framework_native("proxy.getSettings", audience = "control-surface-only")]
+fn get_proxy_settings(app: Arc<LxApp>) -> lingxia_error::Result<ProxySettingsResult> {
     get_proxy_settings_result(&app.app_data_dir())
 }
 
-#[lingxia::framework_native("proxy.updateSettings", audience = "browser-control-only")]
+#[lingxia::framework_native("proxy.updateSettings", audience = "control-surface-only")]
 async fn update_proxy_settings(
     app: Arc<LxApp>,
     input: ProxySettingsInput,
-) -> HostResult<ProxySettingsResult> {
+) -> lingxia_error::Result<ProxySettingsResult> {
     let app_data_dir = app.app_data_dir();
     let task = rong::RongExecutor::global()
         .spawn_blocking(move || save_proxy_settings_and_schedule_apply(app_data_dir, input));
@@ -924,7 +1015,7 @@ async fn update_proxy_settings(
                 "[BrowserShellProxy] proxy.updateSettings task failed: {}",
                 error
             );
-            Err(LxAppError::Runtime(format!(
+            Err(lingxia_error::Error::internal(format!(
                 "proxy.updateSettings task failed: {}",
                 error
             )))
@@ -932,8 +1023,8 @@ async fn update_proxy_settings(
     }
 }
 
-#[lingxia::framework_native("proxy.refreshGfwList", audience = "browser-control-only")]
-async fn refresh_gfwlist(app: Arc<LxApp>) -> HostResult<ProxySettingsResult> {
+#[lingxia::framework_native("proxy.refreshGfwList", audience = "control-surface-only")]
+async fn refresh_gfwlist(app: Arc<LxApp>) -> lingxia_error::Result<ProxySettingsResult> {
     let result = refresh_gfwlist_result(&app.app_data_dir()).await;
     match &result {
         Ok(output) => log::info!(
@@ -951,40 +1042,16 @@ async fn refresh_gfwlist(app: Arc<LxApp>) -> HostResult<ProxySettingsResult> {
     result
 }
 
-#[lingxia::framework_native("proxy.watch", stream, audience = "browser-control-only")]
-async fn watch_proxy_settings(
+#[lingxia::framework_native("proxy.watch", watch, audience = "control-surface-only")]
+fn watch_proxy_settings(
     app: Arc<LxApp>,
-    mut stream: StreamContext<ProxySettingsResult>,
-) -> HostResult<()> {
-    // Subscribe before building the initial snapshot so state changes that
-    // happen in between are not lost.
-    let mut rx = proxy_state_sender().subscribe();
-    let initial = get_proxy_settings_result(&app.app_data_dir())?;
-    stream.send(initial)?;
-
-    loop {
-        tokio::select! {
-            _ = stream.canceled() => return Ok(()),
-            recv = rx.recv() => {
-                match recv {
-                    Ok(event) => stream.send(event)?,
-                    Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                        return Err(LxAppError::Bridge(format!(
-                            "proxy stream lagged by {skipped} events"
-                        )));
-                    }
-                    Err(broadcast::error::RecvError::Closed) => return stream.end(()),
-                }
-            }
-        }
-    }
-}
-
-pub(crate) fn register() {
-    lxapp::host::register_host_entry(get_proxy_settings_host());
-    lxapp::host::register_host_entry(update_proxy_settings_host());
-    lxapp::host::register_host_entry(refresh_gfwlist_host());
-    lxapp::host::register_host_entry(watch_proxy_settings_host());
+) -> lingxia_error::Result<impl futures::Stream<Item = ProxySettingsResult> + Send + 'static> {
+    // Subscribe before reading so no change falls between the snapshot and the first event.
+    let changes = proxy_state_sender().subscribe();
+    let dir = app.app_data_dir();
+    let state = get_proxy_settings_result(&dir)?;
+    let reread = move || get_proxy_settings_result(&dir).ok();
+    Ok(crate::state_then_changes(state, reread, changes))
 }
 
 pub(crate) fn warmup() {
@@ -1045,17 +1112,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn framework_routes_are_browser_control_only() {
-        for route in [
-            get_proxy_settings_host(),
-            update_proxy_settings_host(),
-            refresh_gfwlist_host(),
-            watch_proxy_settings_host(),
+    fn a_list_failure_carries_a_kind_and_host_never_the_raw_error() {
+        let error = list_failure(
+            "sourceUnreachable",
+            "127.0.0.1",
+            &"SOCKS5 error: Host unreachable",
+        );
+        assert_eq!(error.code(), LIST_FAILED_CODE);
+        assert!(!error.message().contains("SOCKS5"));
+        let data = error.data().unwrap();
+        assert_eq!(data["failure"], "sourceUnreachable");
+        assert_eq!(data["host"], "127.0.0.1");
+    }
+
+    #[test]
+    fn the_host_of_a_list_address_drops_scheme_port_path_and_credentials() {
+        for (url, host) in [
+            (
+                "https://raw.githubusercontent.com/gfwlist/gfwlist/master/gfwlist.txt",
+                "raw.githubusercontent.com",
+            ),
+            ("https://127.0.0.1:9/gfwlist.txt", "127.0.0.1"),
+            ("https://user:pw@example.org?x=1", "example.org"),
+            ("https://[::1]:443/list", "::1"),
         ] {
-            assert_eq!(
-                route.audience(),
-                lxapp::host::RouteAudience::BrowserControlOnly
-            );
+            assert_eq!(host_of_source(url), host);
         }
     }
 }

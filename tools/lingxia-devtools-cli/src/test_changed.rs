@@ -397,8 +397,11 @@ fn apps(root: &Path) -> Vec<App> {
     }
     dirs.into_iter()
         .filter_map(|dir| {
-            let text = std::fs::read_to_string(dir.join("lxapp.json")).ok()?;
-            let manifest = serde_json::from_str(&text).ok()?;
+            if !dir.join("lxapp.json").is_file() {
+                return None;
+            }
+            let manifest =
+                lingxia_control_protocol::pages::read_manifest(&dir, "lxapp.json").ok()?;
             let entries = ["lxapp.ts", "lxapp.js", "app.ts", "app.js"]
                 .iter()
                 .map(|name| dir.join(name))
@@ -558,7 +561,7 @@ fn pages(apps: &[App], graph: &mut Graph) -> Vec<Page> {
             let dir = declared_path.parent().map(canonical);
             let stem_name = stem_path.file_name().map(|name| name.to_os_string());
             // The page's entries: every file beside it with its stem
-            // (index.ts Logic, index.tsx View, index.json config).
+            // (index.ts Logic, index.tsx View).
             let entries: Vec<PathBuf> = dir
                 .as_ref()
                 .and_then(|dir| std::fs::read_dir(dir).ok())
@@ -749,20 +752,24 @@ struct Found {
 
 impl<'a> Visit<'a> for Found {
     fn visit_import_declaration(&mut self, it: &ImportDeclaration<'a>) {
-        self.specifiers.push(it.source.value.to_string());
+        self.specifiers
+            .extend(it.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'a>) {
-        self.specifiers.push(it.source.value.to_string());
+        self.specifiers
+            .extend(it.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'a>) {
-        self.specifiers.push(it.source.value.to_string());
+        self.specifiers
+            .extend(it.source.value.as_str().map(str::to_owned));
     }
 
     fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
         if let Expression::StringLiteral(source) = &it.source {
-            self.specifiers.push(source.value.to_string());
+            self.specifiers
+                .extend(source.value.as_str().map(str::to_owned));
         }
         walk::walk_import_expression(self, it);
     }
@@ -782,7 +789,8 @@ impl<'a> Visit<'a> for Found {
             Some("test") => self.registers_specs = true,
             Some("require") if matches!(&it.callee, Expression::Identifier(_)) => {
                 if let Some(Argument::StringLiteral(source)) = it.arguments.first() {
-                    self.specifiers.push(source.value.to_string());
+                    self.specifiers
+                        .extend(source.value.as_str().map(str::to_owned));
                 }
             }
             _ => {}
@@ -791,14 +799,14 @@ impl<'a> Visit<'a> for Found {
     }
 
     fn visit_string_literal(&mut self, it: &StringLiteral<'a>) {
-        self.strings.push(it.value.to_string());
+        self.strings.extend(it.value.as_str().map(str::to_owned));
     }
 
     fn visit_template_literal(&mut self, it: &TemplateLiteral<'a>) {
         if it.expressions.is_empty() {
             for quasi in &it.quasis {
                 if let Some(cooked) = &quasi.value.cooked {
-                    self.strings.push(cooked.to_string());
+                    self.strings.extend(cooked.as_str().map(str::to_owned));
                 }
             }
         }
@@ -959,12 +967,12 @@ mod tests {
         write(root, "README.md", "# app\n");
         write(root, ".tool/project.json", "{}");
         write(root, "tests/coverage.yaml", "- { id: a }\n");
+        write(root, "lxapp.json", r#"{ "appId": "app" }"#);
         write(
             root,
-            "lxapp.json",
-            r#"{ "pages": [ { "name": "home", "path": "pages/home/index.tsx" }, { "name": "ask", "path": "pages/ask/index" } ] }"#,
+            "lxapp.ts",
+            "import { defineApp } from '@lingxia/logic';\nexport default defineApp({});\n",
         );
-        write(root, "lxapp.ts", "App({});\n");
         write(
             root,
             "pages/home/index.tsx",
@@ -978,14 +986,18 @@ mod tests {
         write(
             root,
             "pages/home/index.ts",
-            "import { fmt } from '../../shared/fmt';\nPage({ data: { label: fmt(1) } });\n",
+            "import { fmt } from '../../shared/fmt';\nexport default definePage({ data: { label: fmt(1) } });\n",
         );
         write(
             root,
             "pages/ask/index.tsx",
             "export default function Ask() { return null; }\n",
         );
-        write(root, "pages/ask/index.ts", "Page({});\n");
+        write(
+            root,
+            "pages/ask/index.ts",
+            "export default definePage({});\n",
+        );
         write(
             root,
             "shared/fmt.ts",
@@ -1182,7 +1194,11 @@ mod tests {
             "export const fmt = (n: number) => `#${n}`;\n",
         );
         run(&["commit", "-qam", "topic"]);
-        write(&root, "pages/ask/index.ts", "Page({ data: {} });\n");
+        write(
+            &root,
+            "pages/ask/index.ts",
+            "export default definePage({ data: {} });\n",
+        );
         write(&root, "pages/ask/new.ts", "export {};\n");
         write(repo, "native/src/lib.rs", "\n");
         let names = |base: Option<&str>| -> (Vec<String>, usize) {

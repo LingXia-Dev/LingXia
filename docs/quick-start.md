@@ -71,6 +71,14 @@ on Windows). The PowerShell installer adds that directory to your user `PATH`
 automatically; open a new terminal afterward so the change is picked up.
 `install.sh` does not edit your profile; if `~/.local/bin` isn't already on
 `PATH` it prints the `export PATH=...` line to add to your shell profile.
+`LINGXIA_VERSION` picks a release (`0.33.2`) or a line (`0.33`, its newest
+patch); a version already installed is left alone unless `LINGXIA_FORCE=1`.
+
+The CLI updates itself to new patches of its line. A new line installs only
+with `lingxia upgrade`. Each project also names its line in `.lingxia-version`
+(written by `lingxia new`): run in that project, `lingxia` and `lxdev` use that
+line's newest patch, installed on first use, so upgrading the global CLI never
+moves a project. `lingxia upgrade` inside a project moves it, after a prompt.
 
 ---
 
@@ -105,6 +113,14 @@ lingxia dev
 `lingxia dev` builds the app and launches LingXia Runner on the local desktop
 runner platform (macOS or Windows).
 
+The starter page is built from Liuli (`@liulidesign/core`), LingXia's component
+library. To add a whole page of a common shape, list the patterns and scaffold one:
+
+```bash
+lingxia ui patterns                 # settings, sign-in, dashboard, list-detail, chat, ...
+lingxia ui scaffold settings prefs  # pages/prefs/ with its messages and tests
+```
+
 ### Native host app (Android / iOS / macOS / Harmony / Windows)
 
 ```bash
@@ -124,7 +140,8 @@ The deep reference for LingXia lives as a portable markdown skill. It documents 
 
 The skill ships inside the CLI, so an installed copy always matches the `lingxia` that wrote it and cannot describe commands that version does not have:
 
-- `lingxia new` writes it to `~/.agents/skills/lingxia/` and points the new project's `AGENTS.md` at it.
+- The installers write it to `~/.agents/skills/lingxia/`, or bring an installed copy up to date; set `LINGXIA_NO_SKILL=1` to skip that.
+- `lingxia new` writes it too and points the new project's `AGENTS.md` at it.
 - `lingxia skill install` writes it for a project you cloned. It never edits the project; when the project's `AGENTS.md` pointer is out of date it prints the replacement block.
 - Every later `lingxia` command compares the installed copy with the one it carries and rewrites it when they differ — including after `lingxia upgrade`, and including a CLI you built yourself with edited docs.
 - `lingxia version --verbose` prints where it is and whether it is in sync.
@@ -139,10 +156,11 @@ You can browse the same content in this repo at [`docs/skill/SKILL.md`](./skill/
 
 ### Topic shortcuts
 
-- Page authoring (`Page({})`, `useLxPage`, events): [`docs/skill/lxapp/guide.md`](./skill/lxapp/guide.md)
-- Native components (`LxPicker`, `LxMediaSwiper`, …): [`docs/skill/lxapp/components.md`](./skill/lxapp/components.md)
-- Logic runtime and typings: [`docs/skill/lxapp/lx-api.md`](./skill/lxapp/lx-api.md)
-- Bridge mechanics (`setData`, stream, channel): [`docs/skill/lxapp/bridge.md`](./skill/lxapp/bridge.md)
+- Page authoring (`definePage`, lifecycle, navigation): [`docs/skill/lxapp/guide.md`](./skill/lxapp/guide.md)
+- GPU View authoring: [`docs/skill/lxapp/gpu/authoring.md`](./skill/lxapp/gpu/authoring.md)
+- WebView pages (React/HTML): [`docs/skill/lxapp/webview/guide.md`](./skill/lxapp/webview/guide.md)
+- Logic runtime and typings: [`docs/skill/lxapp/core.md`](./skill/lxapp/core.md)
+- Bridge mechanics (page state, stream, channel): [`docs/skill/lxapp/bridge.md`](./skill/lxapp/bridge.md)
 - Host project (`lingxia.yaml`, macOS App UI): [`docs/skill/app/project.md`](./skill/app/project.md)
 - Native Rust (`#[lingxia::native]`, `HostAddon`): [`docs/skill/native/development.md`](./skill/native/development.md)
 - Every CLI command: [`docs/skill/cli/lingxia.md`](./skill/cli/lingxia.md)

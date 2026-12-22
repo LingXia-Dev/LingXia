@@ -10,7 +10,7 @@ const inputEntries = __INPUT_ENTRIES_JSON__;
 const findLingxiaWorkspaceRoot = (startDir) => {
   let current = path.resolve(startDir);
   while (true) {
-    const candidate = path.join(current, 'packages', 'lingxia-bridge', 'package.json');
+    const candidate = path.join(current, 'packages', 'lingxia-webview', 'package.json');
     if (fs.existsSync(candidate)) return current;
     const parent = path.dirname(current);
     if (parent === current) return null;
@@ -35,39 +35,10 @@ const resolveWorkspaceSourceEntry = (packageName, sourceEntry) => {
 
 const normalizeModuleId = (id) => id.split('?')[0].replaceAll('\\', '/');
 
-const hasModuleBasename = (id, packageMarker, moduleNames) =>
-  id.includes(packageMarker) && moduleNames.some((moduleName) => id.includes(`/${moduleName}.`));
-
-const hasLingxiaPackageModule = (id, packageName, workspaceDir, moduleNames) =>
-  hasModuleBasename(id, `/${packageName}/`, moduleNames) ||
-  hasModuleBasename(id, `/packages/${workspaceDir}/`, moduleNames);
-
 const manualChunks = (rawId) => {
   const id = normalizeModuleId(rawId);
   if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/') || id.includes('/node_modules/scheduler/')) return 'react-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['index']) ||
-    hasLingxiaPackageModule(id, '@lingxia/html', 'lingxia-html', ['index']) ||
-    hasLingxiaPackageModule(id, '@lingxia/page-runtime', 'lingxia-page-runtime', ['index', 'runtime'])
-  ) return 'lingxia-page-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['LxPicker']) ||
-    hasLingxiaPackageModule(id, '@lingxia/elements', 'lingxia-elements', ['picker', 'picker-web'])
-  ) return 'lingxia-picker-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['LxNavigator']) ||
-    hasLingxiaPackageModule(id, '@lingxia/elements', 'lingxia-elements', ['navigator'])
-  ) return 'lingxia-navigator-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['LxInput', 'LxTextarea', 'text_component_shared']) ||
-    hasLingxiaPackageModule(id, '@lingxia/elements', 'lingxia-elements', ['input', 'textarea', 'text_component_shared', 'text_component_native_attrs'])
-  ) return 'lingxia-text-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['index']) ||
-    hasLingxiaPackageModule(id, '@lingxia/html', 'lingxia-html', ['index']) ||
-    hasLingxiaPackageModule(id, '@lingxia/page-runtime', 'lingxia-page-runtime', ['index', 'runtime']) ||
-    hasLingxiaPackageModule(id, '@lingxia/elements', 'lingxia-elements', ['index', 'nativecomponent', 'component', 'dom', 'platform', 'types', 'native_component_wrapper_shared'])
-  ) return 'lingxia-runtime';
+  if (id.includes('/@lingxia/webview/') || id.includes('/packages/lingxia-webview/')) return 'lingxia-webview';
   return undefined;
 };
 
@@ -85,36 +56,22 @@ if (hasViewPlugins && !Array.isArray(viewConfig.plugins)) {
   throw new Error('lxapp.config.ts view.plugins must be an array of Vite plugins');
 }
 const css = typeof viewConfig.cssConfig === 'function' ? await viewConfig.cssConfig(buildDir) : undefined;
-const defaultBuildTarget = __BUILD_TARGET_JSON__;
-// Rolldown only supports ES2015+. For `target: 'es5'` users, this template
-// emits ES2015 here; the legacy HTML pipeline post-transpiles the bundle to
-// ES5 via tsc (see vite_pipeline::build_html_pages_legacy on the CLI side).
-const requestedTarget =
+const buildTarget =
   typeof viewConfig.target === 'string' && viewConfig.target.length > 0
     ? viewConfig.target
-    : defaultBuildTarget;
-const buildTarget =
-  typeof requestedTarget === 'string' && requestedTarget.toLowerCase() === 'es5'
-    ? 'es2015'
-    : requestedTarget;
-const outputFormat = __OUTPUT_FORMAT_JSON__;
-const inlineDynamicImports = __INLINE_DYNAMIC_IMPORTS__;
-const modulePreload = __MODULE_PRELOAD__;
-const useManualChunks = !inlineDynamicImports;
+    : 'esnext';
 
 const workspaceAliasEntries = [
-  ['@lingxia/bridge/invocation', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/invocation.ts')],
-  ['@lingxia/bridge', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/index.ts')],
-  ['@lingxia/elements', resolveWorkspaceSourceEntry('@lingxia/elements', 'src/index.ts')],
-  ['@lingxia/html', resolveWorkspaceSourceEntry('@lingxia/html', 'src/index.ts')],
-  ['@lingxia/page-runtime', resolveWorkspaceSourceEntry('@lingxia/page-runtime', 'src/index.ts')],
-  // Subpaths before their package: a string alias matches by prefix.
-  ['@lingxia/react/entry', resolveWorkspaceSourceEntry('@lingxia/react', 'src/entry.tsx')],
-  ['@lingxia/react', resolveWorkspaceSourceEntry('@lingxia/react', 'src/index.ts')],
+  ['@lingxia/webview', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/index.ts')],
+  ['@lingxia/webview/bridge', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/bridge/index.ts')],
+  ['@lingxia/webview/bridge/invocation', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/bridge/invocation.ts')],
+  ['@lingxia/webview/react', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/react/index.ts')],
+  ['@lingxia/webview/react/entry', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/react/entry.tsx')],
 ];
+// Exact matches: a string alias would also rewrite subpaths such as `@lingxia/webview/tailwind.css`.
 const workspaceAliases = workspaceAliasEntries
   .filter(([, replacement]) => typeof replacement === 'string')
-  .map(([find, replacement]) => ({ find, replacement }));
+  .map(([find, replacement]) => ({ find: new RegExp(`^${find.replace(/[/.]/g, '\\$&')}$`), replacement }));
 const workspaceAliasMap = new Map(
   workspaceAliasEntries.filter(([, replacement]) => typeof replacement === 'string')
 );
@@ -145,9 +102,45 @@ const lingxiaMocksGuard = {
   },
 };
 
+// Dev sessions: the source files each page entry bundles, so the watcher can rebuild one page.
+const pageInputsRecord = __PAGE_INPUTS_RECORD_JSON__;
+const lingxiaPageInputs = {
+  name: 'lingxia-page-inputs',
+  generateBundle(_, bundle) {
+    if (!pageInputsRecord) return;
+    const chunks = new Map(
+      Object.values(bundle)
+        .filter((output) => output.type === 'chunk')
+        .map((chunk) => [chunk.fileName, chunk]),
+    );
+    const record = {};
+    for (const entry of chunks.values()) {
+      if (!entry.isEntry) continue;
+      const files = new Set();
+      const seen = new Set();
+      const pending = [entry];
+      while (pending.length > 0) {
+        const chunk = pending.pop();
+        if (seen.has(chunk.fileName)) continue;
+        seen.add(chunk.fileName);
+        for (const id of Object.keys(chunk.modules)) {
+          const file = id.split('?')[0];
+          if (!file.startsWith('\0') && path.isAbsolute(file)) files.add(path.resolve(file));
+        }
+        for (const next of [...chunk.imports, ...chunk.dynamicImports]) {
+          const imported = chunks.get(next);
+          if (imported) pending.push(imported);
+        }
+      }
+      record[entry.name] = [...files].sort();
+    }
+    fs.writeFileSync(pageInputsRecord, JSON.stringify(record));
+  },
+};
+
 const alias = [
   { find: /^@\//, replacement: `${projectRoot}/` },
-  { find: /^@lingxia\/native$/, replacement: path.resolve(projectRoot, '.lingxia/native.ts') },
+  { find: /^@lingxia\/native$/, replacement: path.resolve(projectRoot, '.lingxia/native.view.ts') },
   { find: /^\/public\//, replacement: `${path.resolve(projectRoot, 'public')}/` },
   ...workspaceAliases,
   ...Object.entries(projectConfig.alias ?? {})
@@ -164,9 +157,15 @@ const alias = [
 
 export default defineConfig({
   root: buildDir,
-  base: '/',
+  base: __VITE_BASE_JSON__,
   logLevel: 'warn',
-  plugins: [lingxiaWorkspaceResolver, lingxiaMocksGuard, ...frameworkPlugins, ...(viewConfig.plugins ?? [])],
+  plugins: [
+    lingxiaWorkspaceResolver,
+    lingxiaMocksGuard,
+    ...frameworkPlugins,
+    ...(viewConfig.plugins ?? []),
+    lingxiaPageInputs,
+  ],
   css,
   resolve: { alias, dedupe: ['react', 'react-dom'] },
   build: {
@@ -177,21 +176,15 @@ export default defineConfig({
     sourcemap: __SOURCEMAP__,
     minify: __MINIFY__,
     cssMinify: __CSS_MINIFY__,
-    modulePreload,
+    modulePreload: true,
     rollupOptions: {
       input: inputEntries,
       output: {
         entryFileNames: 'pages/[name]/[name].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
-        ...(outputFormat === 'iife'
-          ? { format: outputFormat, name: 'LingXiaHtmlPage' }
-          : outputFormat
-            ? { format: outputFormat }
-            : {}),
-        ...(useManualChunks ? { manualChunks } : {}),
+        manualChunks,
       },
-      ...(inlineDynamicImports ? { inlineDynamicImports: true } : {}),
     },
   },
 });

@@ -23,7 +23,6 @@ const APP_PASSWORD_FILE: &str = "app-password.json";
 const TEAM_INFO_FILE: &str = "team.json";
 const AGC_FILE: &str = "agc.json";
 const STORE_SLOT_FILE: &str = "creds.json";
-const LEGACY_NOTICE_MARKER: &str = ".legacy-noticed";
 
 /// On-disk store slot: the provider credentials plus the display identity
 /// (the directory name may be a hash when the identity is not path-safe).
@@ -97,7 +96,7 @@ impl AppleTeamSlots {
         }
     }
 
-    /// `Heights Telecom LLC · Paid`, or `None` before any Apple ID login.
+    /// `Example Corp · Paid`, or `None` before any Apple ID login.
     pub fn label(&self) -> Option<String> {
         let name = self.info.name.as_deref()?;
         Some(match self.info.account_type.as_deref() {
@@ -106,7 +105,7 @@ impl AppleTeamSlots {
         })
     }
 
-    /// One line for listings: `3V2F5C8343  Heights Telecom LLC · Paid`.
+    /// One line for listings: `ABCDE12345  Example Corp · Paid`.
     pub fn display(&self) -> String {
         match self.label() {
             Some(label) => format!("{}  {label}", self.team_id),
@@ -154,7 +153,6 @@ pub struct AppleCapabilities {
 
 pub struct Wallet {
     root: PathBuf,
-    state_root: PathBuf,
 }
 
 impl Wallet {
@@ -163,10 +161,8 @@ impl Wallet {
     }
 
     pub fn at(state_root: impl Into<PathBuf>) -> Self {
-        let state_root = state_root.into();
         Self {
-            root: state_root.join("credentials"),
-            state_root,
+            root: state_root.into().join("credentials"),
         }
     }
 
@@ -287,7 +283,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let creds = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login apple` to refresh it.",
+                "parse {}. Re-run `lingxia account login apple` to refresh it.",
                 path.display()
             )
         })?;
@@ -335,7 +331,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let creds = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login apple --mode developer-id` to refresh it.",
+                "parse {}. Re-run `lingxia account login apple --mode developer-id` to refresh it.",
                 path.display()
             )
         })?;
@@ -361,7 +357,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let creds = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login apple --mode app-password` to refresh it.",
+                "parse {}. Re-run `lingxia account login apple --mode app-password` to refresh it.",
                 path.display()
             )
         })?;
@@ -428,7 +424,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let creds = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login harmony` to refresh it.",
+                "parse {}. Re-run `lingxia account login harmony` to refresh it.",
                 path.display()
             )
         })?;
@@ -522,7 +518,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let slot: StoreSlotOwned<T> = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login {provider}` to refresh it.",
+                "parse {}. Re-run `lingxia account login {provider}` to refresh it.",
                 path.display()
             )
         })?;
@@ -649,39 +645,6 @@ impl Wallet {
         entries.sort();
         Ok(entries)
     }
-
-    /// One-time notice for pre-wallet credential files, which are no longer
-    /// read. Prints at most once per state root.
-    pub fn notice_legacy_files(&self) {
-        let legacy = [
-            self.state_root.join("apple").join("credentials.json"),
-            self.state_root.join("apple").join("developer-id.json"),
-            self.state_root.join("harmony").join("agc_credentials.json"),
-            self.state_root.join("store").join("credentials.toml"),
-        ];
-        let present: Vec<&Path> = legacy
-            .iter()
-            .map(PathBuf::as_path)
-            .filter(|p| p.is_file())
-            .collect();
-        if present.is_empty() {
-            return;
-        }
-        let marker = self.root.join(LEGACY_NOTICE_MARKER);
-        if marker.exists() {
-            return;
-        }
-        eprintln!(
-            "The pre-wallet credential format is no longer read; you'll be asked to log in again."
-        );
-        eprintln!("Old files can be deleted:");
-        for path in present {
-            eprintln!("  {}", path.display());
-        }
-        if fs::create_dir_all(&self.root).is_ok() {
-            let _ = fs::write(&marker, b"");
-        }
-    }
 }
 
 /// A missing or unreadable `team.json` only costs the display name.
@@ -805,7 +768,7 @@ mod tests {
             .save_apple_team_info(
                 "TEAMAAAAAA",
                 &AppleTeamInfo {
-                    name: Some("Heights".into()),
+                    name: Some("Example Corp".into()),
                     account_type: Some("Paid".into()),
                     apple_id: None,
                 },
@@ -821,7 +784,7 @@ mod tests {
             )
             .unwrap();
         let team = wallet.apple_team("TEAMAAAAAA").unwrap().unwrap();
-        assert_eq!(team.label().as_deref(), Some("Heights · Paid"));
+        assert_eq!(team.label().as_deref(), Some("Example Corp · Paid"));
         assert_eq!(team.info.apple_id.as_deref(), Some("a@b.com"));
     }
 

@@ -1,0 +1,1760 @@
+//! Frame sequencing: sample, prepare on the worker, present on vsync, then run
+//! the presented frame's effects, reach, images and animation wakeup.
+use super::environment::HostEnvironment;
+use super::{FrameSnapshot, FrameTiming, Guard, Inner, STALL_AFTER};
+use crate::interaction::frame::PresentedFrame;
+use crate::platform::{FrameEnvironment, PlatformAdapter};
+use crate::session::lifecycle::{CommitTicket, PageTicket, SurfaceTicket};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// A frame prepared on the worker, waiting for vsync.
+pub(super) struct Prepared<F> {
+    frame: F,
+    environment: crate::platform::FrameEnvironment,
+    snapshot: Arc<FrameSnapshot>,
+    surface: SurfaceTicket,
+    page: PageTicket,
+    revision: u64,
+    offsets: HashMap<String, f32>,
+    timing: FrameTiming,
+    prepared_at: Instant,
+    /// Its View run read `(host_context, capsule)`.
+    reads_host_context: bool,
+    reads_capsule: bool,
+    pacing: Pacing,
+    flight: u64,
+}
+
+/// Ends a flight's landing: a frame start held back meanwhile runs now.
+pub(super) struct Landed<A: PlatformAdapter>(pub(super) Arc<Inner<A>>);
+
+impl<A: PlatformAdapter> Drop for Landed<A> {
+    fn drop(&mut self) {
+        let owed = {
+            let mut main = self.0.main();
+            std::mem::take(&mut main.landing).1
+        };
+        if owed {
+            self.0.schedule();
+        }
+    }
+}
+
+/// A frame job on the worker.
+#[derive(Clone, Copy)]
+pub(super) struct Flight {
+    pub(super) id: u64,
+    /// Started while the frame before it waited for its vsync.
+    pub(super) ahead: bool,
+    /// The input sequence it ran.
+    pub(super) input: u64,
+    /// Dispatched while the page was hidden, behind a navigation hold.
+    pub(super) background: bool,
+}
+
+/// What frame statistics need to know about a frame beyond its timing.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Pacing {
+    demand: Duration,
+    input: Option<Duration>,
+    /// The refresh it was meant for and the refresh interval, set at vsync.
+    target: Duration,
+    interval: Duration,
+    /// When the display took the frame.
+    done: Duration,
+    /// When the frame was requested from the worker, and its vsync.
+    requested: Duration,
+    vsync: Duration,
+    /// The newest pointer position the frame shows, for the HUD's trail.
+    point: Option<[f32; 2]>,
+}
+
+impl<F> Prepared<F> {
+    pub(super) fn input(&self) -> Option<Duration> {
+        self.pacing.input
+    }
+}
+
+/// A presented frame waiting for the adapter to put it on screen.
+pub(super) struct Deferred {
+    environment: crate::platform::FrameEnvironment,
+    snapshot: Arc<FrameSnapshot>,
+    surface: SurfaceTicket,
+    page: PageTicket,
+    revision: u64,
+    offsets: HashMap<String, f32>,
+    timing: FrameTiming,
+    vsync: Instant,
+    pacing: Pacing,
+    flight: u64,
+}
+
+// An internal signal, never surfaced; the frame is simply skipped.
+use crate::session::FRAME_DECLINED as DECLINED;
+
+/// Declined frames retried at the next vsync with nothing else pending.
+const DECLINED_RETRIES: u32 = 4;
+
+/// Refused presents retried on their own; after them the host waits for the platform (a
+/// redraw, a changed or returning surface).
+pub const REFUSED_PRESENTS: u32 = 4;
+
+/// How long a shown page may owe a frame before a running test hears of it.
+/// Windows GPU presents can stall for over a second during a stepped burst or
+/// video player swap; other platforms keep the strict gate.
+#[cfg(target_os = "windows")]
+pub const FRAME_GAP: Duration = Duration::from_secs(3);
+#[cfg(not(target_os = "windows"))]
+pub const FRAME_GAP: Duration = Duration::from_secs(1);
+
+/// On a software GPU rasterizer (e.g. Windows WARP in headless CI VMs), a single normal frame can
+/// take 1–4 s on CPU; keep the health gate active for real hangs without failing normal frames.
+pub const SOFTWARE_FRAME_GAP: Duration = Duration::from_secs(10);
+
+/// The wait past `threshold` for a frame asked for at `demand` and presented at `now`, timed
+/// from no earlier than the page was shown. None when the window stopped, started, or became
+/// covered or uncovered while the frame was owed: the platform may stall its present then.
+fn frame_gap_past(
+    demand: Duration,
+    shown_at: Duration,
+    window_changed_at: Option<Duration>,
+    now: Duration,
+    threshold: Duration,
+) -> Option<Duration> {
+    let owed_from = demand.max(shown_at);
+    if window_changed_at.is_some_and(|at| at >= owed_from) {
+        return None;
+    }
+    let owed = now.saturating_sub(owed_from);
+    (owed > threshold).then_some(owed)
+}
+
+/// The gap logic at a fixed 1 s threshold; each platform's `FRAME_GAP` differs.
+#[cfg(test)]
+fn frame_gap(
+    demand: Duration,
+    shown_at: Duration,
+    window_changed_at: Option<Duration>,
+    now: Duration,
+) -> Option<Duration> {
+    frame_gap_past(
+        demand,
+        shown_at,
+        window_changed_at,
+        now,
+        Duration::from_secs(1),
+    )
+}
+
+fn micros(duration: Duration) -> u64 {
+    u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)
+}
+
+/// Where a frame that shows input spent the time from that input to its refresh.
+fn input_probes(pacing: &Pacing, timing: &FrameTiming, input: Duration, present: Duration) {
+    use crate::session::probe::{Probe, sample};
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let span = |from: Duration, to: Duration| micros(to.saturating_sub(from));
+    sample(Probe::InputSlot, true, span(input, pacing.requested));
+    sample(Probe::InputQueue, true, timing.queue_us);
+    sample(Probe::InputBuild, true, timing.worker_us);
+    sample(Probe::InputHold, true, timing.wait_us);
+    sample(Probe::InputPresent, true, span(pacing.vsync, pacing.done));
+    sample(Probe::InputScanout, true, span(pacing.done, present));
+    sample(Probe::InputToPresent, true, span(input, present));
+    if timing.gpu_us != [0; 4] {
+        let [scene, encode, submit, presented] = timing.gpu_us;
+        sample(Probe::DrawScene, true, scene);
+        sample(Probe::DrawEncode, true, encode);
+        sample(Probe::DrawSubmit, true, submit);
+        sample(Probe::DrawPresent, true, presented);
+    }
+}
+
+struct Request {
+    environment: FrameEnvironment,
+    surface: SurfaceTicket,
+    page: PageTicket,
+    rebuild: bool,
+    revision: u64,
+    offsets: HashMap<String, f32>,
+    pinned_rows: HashMap<String, usize>,
+    /// Regions the reader or a reveal moved that no presented frame shows yet, each with
+    /// whether it is at its bottom.
+    scroll_moves: HashMap<String, bool>,
+    /// Regions a glide is moving.
+    gliding: std::collections::HashSet<String>,
+    /// How far measuring had moved each list's rows under `offsets`.
+    bases: HashMap<String, (u64, f64)>,
+    caret: bool,
+    /// A hidden page's catch-up frame keeps animation time parked.
+    visible: bool,
+    /// When the frame is expected on screen.
+    sample: Duration,
+    /// Built on the frame still waiting for its vsync.
+    ahead: bool,
+    /// Reported in frame metrics once frames ahead were given up.
+    single_target: bool,
+    dropped_activations: u64,
+    activations: u64,
+    pacing: Pacing,
+    hud: Option<crate::scene::hud::Hud>,
+    problems: Option<String>,
+    /// The banner confirms a copy instead of offering one.
+    problems_copied: bool,
+}
+
+impl<A: PlatformAdapter> Inner<A> {
+    /// Prepare a frame when the page can present: at once when the worker is free, else
+    /// as soon as the frame it prepares is handed over.
+    pub(super) fn schedule(self: &Arc<Self>) {
+        let asked = self.adapter.now();
+        self.main().demand_at.get_or_insert(asked);
+        let environment = self.adapter.environment().map(|mut environment| {
+            self.main().host_environment.apply(&mut environment.value);
+            environment
+        });
+        // Chrome takes the palette this page renders with, before the frame that shows it.
+        // The environment it was derived from derives it again: no palette decode per frame.
+        if let Some(environment) = &environment
+            && self.main().chrome_from.as_ref() != Some(environment)
+        {
+            let chrome = crate::platform::HostChrome::from_environment(&environment.value);
+            let changed = {
+                let mut main = self.main();
+                main.chrome_from = Some(environment.clone());
+                !main.disposed && main.chrome.replace(chrome) != Some(chrome)
+            };
+            if changed {
+                self.adapter.host_chrome(&chrome);
+            }
+        }
+        let (request, background, flight) = {
+            let mut main = self.main();
+            main.animation_timer += 1;
+            main.pending = true;
+            if main.disposed {
+                return;
+            }
+            let Some(environment) = environment else {
+                return;
+            };
+            // A target with no size yet would only take a frame thrown away once it has one.
+            if environment.width == 0 || environment.height == 0 {
+                return;
+            }
+            match main.stalled_at {
+                Some(stall) if stall == super::stall_key(&environment) => {
+                    main.pending = false;
+                    return;
+                }
+                Some(_) => {
+                    main.stalled_at = None;
+                    main.failure_repeats = 0;
+                    main.panics = 0;
+                }
+                None => {}
+            }
+            let fine = environment.value.pointer == crate::protocol::env::Pointer::Fine;
+            main.interaction.set_fine_pointer(fine);
+            main.interaction
+                .set_touch_target(crate::platform::touch_target(&environment.value));
+            main.text_menu.set_fine_pointer(fine);
+            main.interaction
+                .set_obscured(crate::platform::obscured(&environment.value));
+            if main.environment.as_ref().is_some_and(|held| {
+                !super::environment::same_appearance(&held.value, &environment.value)
+            }) {
+                main.appearance_asked = Some(asked);
+                log::debug!(
+                    target: "lingxia_view",
+                    "appearance {}: frame asked",
+                    super::environment::appearance_label(&environment.value)
+                );
+            }
+            let exact_same = main.environment.as_ref() == Some(&environment);
+            let same = exact_same
+                || main
+                    .environment
+                    .as_ref()
+                    .is_some_and(|held| main.host_environment.same(held, &environment));
+            let without_view = !same
+                && main
+                    .environment
+                    .as_ref()
+                    .is_some_and(|held| main.host_environment.without_view(held, &environment));
+            if same {
+                if !exact_same {
+                    // Host context only this page's View ignores: keep it for the next run, rebuild nothing.
+                    main.environment = Some(environment.clone());
+                }
+            } else {
+                main.environment = Some(environment.clone());
+                // A frame already being built is judged at its vsync by what its View read. An
+                // appearance or viewport change its View never read repaints or relays out
+                // the committed records instead.
+                main.dirty |= !without_view;
+                // A kept hidden frame no longer matches; catch up so a return can show at once.
+                // A parked page left: it renders nothing until the next connection.
+                if !main.visible
+                    && main.presented_environment.is_some()
+                    && !main.interaction.parked()
+                {
+                    main.catch_up = true;
+                }
+            }
+            // One frame on the worker at a time, and at most one waiting behind the next vsync.
+            // A deferred frame on its way to the screen counts as the one waiting.
+            let waiting = main.prepared.is_some() || main.deferred.is_some();
+            if main.landing.0 {
+                main.landing.1 = true;
+                return;
+            }
+            if main.in_flight.is_some()
+                || main.next_prepared.is_some()
+                || (main.deferred.is_some() && main.prepared.is_some())
+                || (waiting && !main.ahead_allowed())
+                || main.finger_holds_ahead()
+            {
+                return;
+            }
+            let ahead = waiting;
+            // A page waiting to replace the shown one builds its first frame as shown work.
+            let revealing = main.reveal.waiting();
+            let background = !main.visible && !revealing;
+            // A parked page renders nothing, even while still on screen: its worker may not have
+            // reset yet, and a frame of the old document would un-park it.
+            let surface = if main.interaction.parked() {
+                None
+            } else if main.visible {
+                self.lifecycle.frame()
+            } else if main.catch_up || revealing {
+                self.lifecycle.frame_hidden()
+            } else {
+                None
+            };
+            let Some(surface) = surface else {
+                return;
+            };
+            let request = Request {
+                environment,
+                surface,
+                page: self.lifecycle.page(),
+                rebuild: main.dirty || main.snapshot.is_none(),
+                revision: main.interaction.scroll().revision(),
+                offsets: main.interaction.offsets(),
+                pinned_rows: main.interaction.pinned_rows(),
+                scroll_moves: main.interaction.scroll().moves(),
+                gliding: main.interaction.scroll().gliding(),
+                bases: main.interaction.scroll().bases(),
+                caret: !main.caret.hidden,
+                visible: main.visible,
+                sample: Duration::ZERO,
+                ahead,
+                single_target: main.single_target,
+                dropped_activations: main.dropped_activations,
+                activations: main.activations,
+                pacing: Pacing {
+                    demand: main.demand_at.take().unwrap_or(asked),
+                    input: main.telemetry.stats.take_input(asked),
+                    requested: asked,
+                    point: main.telemetry.stats.take_point(),
+                    ..Pacing::default()
+                },
+                hud: main.hud.then(|| main.telemetry.stats.hud(asked)),
+                problems: match (&main.swap_failure, &main.problems) {
+                    (Some(failure), Some(problems)) => Some(format!("{failure}\n\n{problems}")),
+                    (failure, problems) => failure.clone().or_else(|| problems.clone()),
+                },
+                problems_copied: main
+                    .problems_copied_at
+                    .is_some_and(|at| asked.saturating_sub(at) < super::problems::COPIED_FOR),
+            };
+            main.dirty = false;
+            main.pending = false;
+            main.next_flight += 1;
+            let flight = Flight {
+                id: main.next_flight,
+                ahead,
+                input: main.input_seq,
+                background,
+            };
+            main.in_flight = Some(flight);
+            (request, background, flight)
+        };
+        let now = self.motion_now();
+        let frozen = self.motion_frozen();
+        let mut request = request;
+        if request.visible && !frozen {
+            request.sample = self.main().expected_vsync(now, u32::from(flight.ahead));
+        } else {
+            request.sample = now;
+        }
+        let surface = request.surface;
+        let page = request.page;
+        let revision = request.revision;
+        let offsets = request.offsets.clone();
+        let environment = request.environment.clone();
+        let pacing = request.pacing;
+        let mut timing = FrameTiming {
+            caret_visible: request.caret,
+            ..Default::default()
+        };
+        let queued = Instant::now();
+        self.work_at(
+            background,
+            Guard::Page(page),
+            move |inner, session| {
+                let started = Instant::now();
+                // Input the user made on the presented frame runs before this frame renders.
+                let input = inner.run_input(session);
+                request.rebuild |= input.changed;
+                let rebuild = request.rebuild;
+                #[cfg(test)]
+                {
+                    let mut main = inner.main();
+                    if main.prepare_panics > 0 {
+                        main.prepare_panics -= 1;
+                        drop(main);
+                        panic!("test fault while preparing");
+                    }
+                }
+                // A background frame waits behind shown pages' work, which may have parked this
+                // page's timeline at a later time meanwhile: it samples when it runs.
+                let now = if background {
+                    let now = inner.motion_now().max(now);
+                    request.sample = request.sample.max(now);
+                    now
+                } else {
+                    now
+                };
+                let prepared = inner.prepare(session, request, now);
+                let reads = session.reads_host_context();
+                let reads_capsule = session.reads_capsule();
+                {
+                    let mut main = inner.main();
+                    main.host_environment.set_reads_host_context(reads);
+                    main.host_environment
+                        .set_reads_appearance(session.reads_appearance());
+                    main.host_environment
+                        .set_reads_viewport(session.reads_viewport());
+                    main.host_environment.set_reads_capsule(reads_capsule);
+                }
+                // Only a View step can ask for a measurement, and every one rebuilds.
+                if rebuild
+                    && let Ok(measures) = session.take_frame_measures()
+                    && !measures.is_empty()
+                {
+                    inner.main().frame_measures.extend(measures);
+                }
+                if session.frame_events_due() {
+                    inner.main().boxes_due = true;
+                }
+                if session.visibility_unsettled() {
+                    inner.main().visible_unsettled = true;
+                }
+                inner.main().clock.step = session.clock_step();
+                // `useKeyCommand`s change only at a commit.
+                if rebuild && let Ok(Some(commands)) = session.take_key_commands() {
+                    inner.main().interaction.set_key_commands(&commands);
+                }
+                if rebuild && let Ok(Some(pulse)) = session.take_haptic() {
+                    inner.main().haptic_due = Some(pulse);
+                }
+                // A handler's `reveal(id)` waits for this frame: it may be the one that mounts the element.
+                if rebuild
+                    && let Ok(ids) = session.take_reveals()
+                    && !ids.is_empty()
+                {
+                    let mut main = inner.main();
+                    main.reveals.extend(
+                        ids.into_iter()
+                            .map(|(id, block_start)| (flight.id, id, block_start)),
+                    );
+                }
+                let prepared = prepared.map(|prepared| {
+                    (
+                        prepared,
+                        micros(started - queued),
+                        micros(started.elapsed()),
+                    )
+                });
+                Ok((input, rebuild, prepared, (reads, reads_capsule)))
+            },
+            move |inner, result| {
+                let _landed = Landed(inner.clone());
+                let measures = std::mem::take(&mut inner.main().frame_measures);
+                for (token, ms) in measures {
+                    inner.frame_measure(token, ms);
+                }
+                if let Some(pulse) = inner.main().haptic_due.take() {
+                    inner
+                        .adapter
+                        .apply(&[crate::interaction::view::Effect::Haptic { pulse }]);
+                }
+                // After this frame: the page renders again only if a callback changed state.
+                if std::mem::take(&mut inner.main().boxes_due) {
+                    inner.activate(
+                        page,
+                        false,
+                        Box::new(|session| session.report_frame_events()),
+                    );
+                }
+                if std::mem::take(&mut inner.main().visible_unsettled) {
+                    inner.settle_visible_later(page);
+                }
+                inner.sync_clock();
+                let (current, missed) = {
+                    let mut main = inner.main();
+                    let current = main.in_flight.is_some_and(|f| f.id == flight.id);
+                    if current {
+                        main.in_flight = None;
+                        main.landing = (true, false);
+                    }
+                    // Input came after it started while another frame still waits: drawing
+                    // that input now beats queueing this one behind it.
+                    let missed = main.prepared.is_some() && flight.input < main.input_seq;
+                    (current, missed)
+                };
+                let (input, rebuild, prepared, (reads_host_context, reads_capsule)) = match result {
+                    Some(Ok((input, rebuild, prepared, reads))) => {
+                        (Some(input), rebuild, Some(prepared), reads)
+                    }
+                    Some(Err(error)) => (None, false, Some(Err(error)), (true, true)),
+                    None => (None, false, None, (true, true)),
+                };
+                // A frame that failed rendering the input reports that failure itself.
+                let rendered =
+                    current && matches!(&prepared, Some(Ok(((Some(_), _), ..))) | Some(Err(_)));
+                if let Some(input) = input {
+                    inner.input_ran(input, rendered);
+                }
+                match prepared {
+                    Some(Ok(((Some((frame, snapshot)), update), queue_us, worker_us))) => {
+                        timing.rebuild = rebuild;
+                        timing.queue_us = queue_us;
+                        timing.worker_us = worker_us;
+                        inner.main().built(Duration::from_micros(worker_us));
+                        if let Some((connection, update)) = update {
+                            inner.publish(connection, update);
+                        }
+                        if current {
+                            let overruns =
+                                u32::from(snapshot.overrun.is_some()) + snapshot.canvas_overruns;
+                            let at = inner.adapter.now();
+                            let mut main = inner.main();
+                            for _ in 0..overruns {
+                                main.telemetry.budget_overrun(at);
+                            }
+                        }
+                        if let Some(overrun) = &snapshot.overrun
+                            && current
+                        {
+                            inner.adapter.warn(overrun);
+                        }
+                        inner.main().retarget = false;
+                        let stale_surface = !inner.lifecycle.is_current_surface(surface);
+                        if !current || missed || stale_surface {
+                            // Built on a frame that will not present, for a surface ticket
+                            // already invalidated by resize, or missing newer input: a fresh
+                            // frame replaces it immediately without waiting for vsync.
+                            let mut main = inner.main();
+                            main.release_input(pacing.input);
+                            if missed && current {
+                                main.drop_prepared();
+                            }
+                            let keep_native = !rebuild
+                                && !missed
+                                && main.environment.as_ref().is_some_and(|now| {
+                                    main.host_environment.without_view(&environment, now)
+                                });
+                            main.dirty |= !keep_native;
+                            drop(main);
+                            return inner.schedule_more();
+                        }
+                        // The frame showing these writes is built and queued for the display:
+                        // Logic may write the next one while this one draws and presents.
+                        inner.release_acks(snapshot.data_revision);
+                        let prepared = Prepared {
+                            frame,
+                            environment,
+                            snapshot,
+                            surface,
+                            page,
+                            revision,
+                            offsets,
+                            timing,
+                            prepared_at: Instant::now(),
+                            reads_host_context,
+                            reads_capsule,
+                            pacing,
+                            flight: flight.id,
+                        };
+                        {
+                            let mut main = inner.main();
+                            if main.prepared.is_some() {
+                                main.next_prepared = Some(prepared);
+                            } else {
+                                main.prepared = Some(prepared);
+                            }
+                        }
+                        inner.request_frame();
+                        inner.schedule_more();
+                        if rebuild {
+                            inner.collect_between_frames(page);
+                        }
+                    }
+                    Some(Ok(((None, update), ..))) => {
+                        if let Some((connection, update)) = update {
+                            inner.publish(connection, update);
+                        }
+                        if !current {
+                            return inner.schedule_more();
+                        }
+                        let (retry, pending) = {
+                            let mut main = inner.main();
+                            main.dirty = true;
+                            // Presenting a held frame frees a target; the next vsync retries.
+                            main.declined |= main.prepared.is_some() || main.deferred.is_some();
+                            let retry = (main.animating || flight.ahead)
+                                && !main.declined
+                                && !main.disposed;
+                            let owed = std::mem::take(&mut main.retarget);
+                            let pending = (main.pending || owed) && !main.disposed;
+                            // A declined frame may carry the only change (a reveal after the
+                            // keyboard): when nothing else asks for another, a few come on their own.
+                            main.declined_retries += 1;
+                            let alone = !retry
+                                && !pending
+                                && !main.declined
+                                && !main.disposed
+                                && main.declined_retries <= DECLINED_RETRIES;
+                            (retry || alone, pending)
+                        };
+                        if retry {
+                            inner.after(Duration::from_millis(16), move |host| host.schedule());
+                        } else if pending {
+                            inner.schedule();
+                        }
+                    }
+                    Some(Err(error)) if current && error == crate::session::AHEAD_REFUSED => {
+                        // The session holds frames this host dropped: a fresh frame replaces them.
+                        {
+                            let mut main = inner.main();
+                            #[cfg(test)]
+                            {
+                                main.ahead_refusals += 1;
+                            }
+                            main.release_input(pacing.input);
+                            main.drop_prepared();
+                            if let Some(next) = main.next_prepared.take() {
+                                main.release_input(next.input());
+                            }
+                            main.dirty = true;
+                        }
+                        inner.schedule_more();
+                    }
+                    Some(Err(error)) if current => inner.unprepared(Some(error), surface, page),
+                    Some(Err(_)) => inner.schedule_more(),
+                    None if current => inner.unprepared(None, surface, page),
+                    None => inner.schedule_more(),
+                }
+            },
+        );
+    }
+
+    /// With a frame queued for the display and nothing else for the worker, collect the
+    /// page's garbage now rather than inside a later frame's View step.
+    fn collect_between_frames(self: &Arc<Self>, page: PageTicket) {
+        let idle = |inner: &Arc<Self>| {
+            let main = inner.main();
+            main.in_flight.is_none() && !main.pending && !main.disposed
+        };
+        if !idle(self) {
+            return;
+        }
+        self.work_at(
+            true,
+            Guard::Page(page),
+            move |inner, session| Ok(idle(inner) && session.collect_between_frames()),
+            |_, _| {},
+        );
+    }
+
+    /// Start the next frame while the last one waits for its vsync, when one is wanted: the
+    /// worker draws it while the main thread presents.
+    pub(super) fn schedule_more(self: &Arc<Self>) {
+        let wanted = {
+            let main = self.main();
+            (main.pending || main.animating || main.dirty) && !main.disposed
+        };
+        if wanted {
+            self.schedule();
+        }
+    }
+
+    /// Answer the View's `measureFrames` window `token` once `ms` passed.
+    fn frame_measure(self: &Arc<Self>, token: u64, ms: u64) {
+        let page = self.lifecycle.page();
+        let window = Duration::from_millis(ms);
+        self.after(window, move |inner| {
+            if !inner.lifecycle.is_current_page(page) || inner.main().disposed {
+                return;
+            }
+            let now = inner.adapter.now();
+            let stats = inner.main().telemetry.stats.summary(now, window);
+            inner.work(
+                Guard::Page(page),
+                move |inner, session| {
+                    session.frame_measured(token, &stats)?;
+                    inner.drained(session)
+                },
+                |inner, result| {
+                    if let Some(Ok(Some((connection, update)))) = result {
+                        inner.publish(connection, update);
+                    }
+                    if !inner.main().disposed {
+                        inner.main().dirty = true;
+                        inner.schedule();
+                    }
+                },
+            );
+        });
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn prepare(
+        &self,
+        session: &mut crate::ViewSession,
+        request: Request,
+        now: Duration,
+    ) -> Result<
+        (
+            Option<(A::Frame, Arc<FrameSnapshot>)>,
+            Option<(
+                crate::session::lifecycle::ConnectionTicket,
+                super::BridgeUpdate,
+            )>,
+        ),
+        String,
+    > {
+        let page = request.page;
+        let FrameEnvironment {
+            width,
+            height,
+            scale,
+            value,
+            tab_bar,
+        } = request.environment;
+        let mut loaded_images = 0;
+        let mut image_buckets = Default::default();
+        if !session.renderer.videos.has_resolver()
+            && let Some(resolver) = self.adapter.video_resolver()
+        {
+            session.renderer.videos.set_resolver(resolver);
+        }
+        if !session.has_picture_writer()
+            && let Some(writer) = self.adapter.picture_writer()
+        {
+            session.set_picture_writer(writer);
+        }
+        if !session.has_image_cache()
+            && let Some(scope) = self.worker.key()
+        {
+            let scope: Box<str> = scope.into();
+            session.set_image_cache(std::sync::Arc::new(move |source, bucket| {
+                super::decode::cached(&scope, source, bucket)
+            }));
+        }
+        session.set_typed_environment(&value)?;
+        session.set_animation_target(Some(request.surface), request.visible, now)?;
+        session.set_canvas_still(self.main().host_environment.still());
+        let (sample, ahead, single_target, dropped_activations, activations) = (
+            request.sample,
+            request.ahead,
+            request.single_target,
+            request.dropped_activations,
+            request.activations,
+        );
+        let generation = CommitTicket::new(session.generation().get() + 1);
+        let caret = request.caret;
+        let surface = request.surface;
+        // A tab bar floating over the page takes the page theme's material, under an open dialog
+        // and the HUD.
+        let material = {
+            let env = &session.environment;
+            let logical = |px: u16| f32::from(px) / scale.max(f32::MIN_POSITIVE);
+            let inset = |key: &str| env[key]["bottom"].as_f64().unwrap_or(0.0) as f32;
+            crate::scene::chrome_material::paints(
+                session.renderer.palette.role(lingxia_theme::Role::Surface),
+                env["appearance"].as_str() == Some("dark"),
+                [logical(width), logical(height)],
+                tab_bar,
+                inset("insets"),
+                inset("safeArea"),
+            )
+        };
+        let hud = request.hud.as_ref().map(|hud| {
+            let top = session.environment["safeArea"]["top"]
+                .as_f64()
+                .or_else(|| session.environment["insets"]["top"].as_f64())
+                .unwrap_or(0.0) as f32;
+            let logical = f32::from(width) / scale.max(f32::MIN_POSITIVE);
+            crate::scene::hud::paints(&mut session.renderer, hud, logical, top, scale)
+        });
+        // Under any host chrome at the top, so the banner never hides behind a navigation bar.
+        let (problems, banner) = match request.problems.as_deref() {
+            Some(report) => {
+                let top = session.environment["insets"]["top"].as_f64().unwrap_or(0.0) as f32;
+                let logical = f32::from(width) / scale.max(f32::MIN_POSITIVE);
+                let (paints, bounds) = crate::scene::hud::problems(
+                    &mut session.renderer,
+                    report,
+                    logical,
+                    top,
+                    request.problems_copied,
+                );
+                let banner = crate::interaction::frame::ProblemsBanner {
+                    report: report.to_owned(),
+                    bounds,
+                };
+                (Some(paints), Some(banner))
+            }
+            None => (None, None),
+        };
+        // A frame the target declines is a failed candidate: the session keeps its previous
+        // commit (layout, viewport, generation) and the next attempt starts from it.
+        session.set_offsets_revision(request.revision);
+        session.set_pinned_rows(request.pinned_rows.clone());
+        session.set_scroll_moves(request.scroll_moves.clone());
+        session.set_gliding(request.gliding.clone());
+        session.set_scroll_bases(request.bases.clone());
+        let prepared = session.prepare_view_sampled(
+            width,
+            height,
+            scale,
+            request.rebuild,
+            Some(&request.offsets),
+            now,
+            sample,
+            ahead,
+            |mut display| {
+                if !caret {
+                    display.hide_caret();
+                }
+                display.push_under_top_layer("lingxia:chrome-material", material);
+                if let Some(problems) = problems {
+                    display.push_overlay("lingxia:dev-problems", problems);
+                }
+                if let Some(hud) = hud {
+                    display.push_overlay("lingxia:hud", hud);
+                }
+                let nodes = Arc::clone(&display.nodes);
+                loaded_images = display.loaded_image_count();
+                image_buckets = display.image_buckets();
+                match self.adapter.prepare(display, surface, generation)? {
+                    Some(frame) => Ok((frame, nodes)),
+                    None => Err(DECLINED.into()),
+                }
+            },
+        );
+        let (frame, nodes) = match prepared {
+            Ok(prepared) => prepared,
+            // Host requests never wait for a drawable: only the paint does.
+            Err(error) if error == DECLINED => {
+                let drained = self.drained(session)?.map(|(connection, mut update)| {
+                    update.changed = update.local_changed;
+                    (connection, update)
+                });
+                return Ok((None, drained));
+            }
+            Err(error) => return Err(error),
+        };
+        let update = if self.logic {
+            let mut update = super::bridge::update(
+                self,
+                session,
+                crate::session::state::StateUpdate {
+                    changed: true,
+                    ..Default::default()
+                },
+            )?;
+            update.changed = update.local_changed;
+            Some((self.lifecycle.connection(), update))
+        } else {
+            None
+        };
+        let images = session.image_requests();
+        // A page near a limit says so once, through the app's log pipeline so `lingxia dev`
+        // and `lxdev logs` show it, before a frame fails on it.
+        for warning in session.take_budget_warnings() {
+            log::warn!(target: "lingxia_view", "{warning}");
+        }
+        // The node still shows, ringed in red, without the field.
+        for refused in session.take_refusals() {
+            log::error!(target: "lingxia_view", "{refused}; the field was left off its node");
+        }
+        // Serialised only when read: most frames never are.
+        let mut counters = serde_json::Map::new();
+        counters.insert(
+            "imageCacheBytes".into(),
+            super::decode::retained_bytes().into(),
+        );
+        counters.insert(
+            "imageBitmapBytes".into(),
+            session.image_bitmap_bytes().into(),
+        );
+        if single_target {
+            counters.insert("presenterSingleTarget".into(), true.into());
+        }
+        #[cfg(feature = "audio")]
+        if let Some(audio) = session.audio_stats() {
+            counters.insert("audio".into(), audio);
+        }
+        counters.insert("droppedActivations".into(), dropped_activations.into());
+        counters.insert("activations".into(), activations.into());
+        if let Some(serde_json::Value::Object(extra)) = self.adapter.metrics(&frame) {
+            counters.extend(extra);
+        }
+        let generation = session.generation();
+        let feedback =
+            crate::interaction::chrome::FeedbackStyle::for_palette(&session.renderer.palette);
+        let snapshot = Arc::new(FrameSnapshot {
+            metrics: session.frame_metrics().clone(),
+            data_revision: session.state.revision(),
+            input_serial: session.input_serial(),
+            generation,
+            width,
+            height,
+            scale,
+            loaded_images,
+            frame: Arc::new(
+                PresentedFrame::new(generation, scale, nodes)
+                    .with_layout((page.get(), session.layout_revision()))
+                    .with_problems(banner),
+            ),
+            images,
+            image_buckets,
+            feedback,
+            counters,
+            #[cfg(feature = "gpu")]
+            gpu_scope: session.renderer.videos.scope(),
+            overrun: session.take_overrun(),
+            canvas_overruns: session.take_canvas_overruns(),
+            canvas_stepped: session.take_canvas_stepped(),
+            picture_poll: session.canvas_picture_poll(),
+            followup: if self.logic {
+                None
+            } else if session.has_local_updates() {
+                Some(true)
+            } else {
+                session.canvas_due().then_some(false)
+            },
+            json: Default::default(),
+        });
+        Ok((Some((frame, snapshot)), update))
+    }
+
+    /// A frame that will not present: the next one must rebuild.
+    fn unprepared(
+        self: &Arc<Self>,
+        error: Option<String>,
+        surface: SurfaceTicket,
+        page: PageTicket,
+    ) {
+        // A panic over one sample of an animation is a dropped frame too; in a row it is a failure.
+        let panicked = error
+            .as_deref()
+            .is_some_and(|error| error.starts_with(crate::session::PANIC))
+            && self.lifecycle.is_current_page(page)
+            && self.lifecycle.is_current_surface(surface);
+        if panicked {
+            let run = {
+                let mut main = self.main();
+                main.dirty = true;
+                if main.disposed || main.snapshot.is_none() {
+                    0
+                } else {
+                    main.panics += 1;
+                    main.panics
+                }
+            };
+            if (1..STALL_AFTER).contains(&run) {
+                self.adapter.warn(&format!(
+                    "{}; the frame is dropped",
+                    error.unwrap_or_default()
+                ));
+                return self.schedule();
+            }
+        }
+        let (pending, effects) = {
+            let mut main = self.main();
+            main.dirty = true;
+            let effects =
+                if error.is_some() && !main.disposed && self.lifecycle.is_current_page(page) {
+                    main.interaction.cancel_all()
+                } else {
+                    Vec::new()
+                };
+            (main.pending && !main.disposed, effects)
+        };
+        self.deliver(effects);
+        if let Some(error) = error
+            && self.lifecycle.is_current_page(page)
+            && self.lifecycle.is_current_surface(surface)
+        {
+            // The third panic in a row stalls: the count already says it repeats.
+            self.fail_with(error, panicked && self.main().panics >= STALL_AFTER);
+        }
+        if pending {
+            self.schedule();
+        }
+    }
+
+    /// Ask for the next display frame. A covered window has no display link, so its frames
+    /// tick at the refresh interval: pacing and frame statistics keep their meaning.
+    pub(super) fn request_frame(self: &Arc<Self>) {
+        if !self.paced_hidden() {
+            return self.adapter.request_vsync();
+        }
+        // Read before `main` is locked: the adapter is never called under it.
+        let now = self.adapter.now();
+        let (tick, interval, delay) = {
+            let mut main = self.main();
+            if std::mem::replace(&mut main.covered_tick, true) {
+                return;
+            }
+            let tick = main.expected_vsync(now, 0);
+            (tick, main.vsync_interval, tick.saturating_sub(now))
+        };
+        self.after(delay, move |host| {
+            {
+                // The frame stands for the refresh after its tick, as a display
+                // link's does; a late timer must not stretch the next tick.
+                let mut main = host.main();
+                main.covered_tick = false;
+                main.display = Some((tick + interval, interval));
+            }
+            host.vsync();
+        });
+    }
+
+    pub(super) fn vsync(self: &Arc<Self>) {
+        self.flush_webviews();
+        // A window nothing of which shows still completes its frames, so the page's lifecycle,
+        // hit-testing and readback advance, but nothing reaches a drawable that may not return.
+        let hidden = self.presents_held();
+        let paced = self.paced_hidden();
+        let vsync = Instant::now();
+        let at = self.motion_now();
+        let Some(prepared) = ({
+            let mut main = self.main();
+            // One deferred frame at a time: the next waits until the adapter shows this one,
+            // or its acknowledgement would no longer match.
+            if main.deferred.is_some() {
+                return;
+            }
+            if !paced
+                && let Some(last) = main.last_vsync
+                && let Some(delta) = at.checked_sub(last)
+                && delta > Duration::from_millis(4)
+                && delta < Duration::from_millis(50)
+            {
+                main.vsync_interval = (main.vsync_interval * 7 + delta) / 8;
+            }
+            let platform = main.display.take();
+            // A covered window's ticks keep to their grid however late the timer runs.
+            main.last_vsync = Some(match platform {
+                Some((shows, interval)) if paced => shows.saturating_sub(interval),
+                _ => at,
+            });
+            if let Some((_, interval)) = platform.filter(|(_, i)| !i.is_zero()) {
+                main.vsync_interval = interval;
+                if !paced {
+                    main.reported_refresh = Some(interval);
+                }
+            }
+            let interval = main.vsync_interval;
+            let target = platform.map_or(at + interval, |(target, _)| target);
+            let prepared = main.prepared.take().map(|mut prepared| {
+                prepared.pacing.target = target;
+                prepared.pacing.interval = interval;
+                prepared.pacing.vsync = at;
+                prepared
+            });
+            if prepared.is_some() {
+                main.prepared = main.next_prepared.take();
+            }
+            prepared
+        }) else {
+            return;
+        };
+        if self.main().prepared.is_some() {
+            self.request_frame();
+        }
+        // A frame presents only at the size it was laid out for, and only while what its View
+        // read is unchanged.
+        let current = !self.main().disposed
+            && self.lifecycle.is_current_surface(prepared.surface)
+            && self.main().environment.as_ref().is_none_or(|now| {
+                HostEnvironment::same_as_read(
+                    &prepared.environment,
+                    now,
+                    prepared.reads_host_context,
+                    prepared.reads_capsule,
+                )
+            });
+        if !current {
+            // Built for a target that has since changed: the page still owes a frame.
+            let mut main = self.main();
+            main.release_input(prepared.input());
+            main.drop_prepared();
+            main.drop_ahead();
+            // Built for another appearance or viewport only: the next frame repaints or relays
+            // out natively without running the View.
+            let without_view = self.lifecycle.is_current_surface(prepared.surface)
+                && main.environment.as_ref().is_some_and(|now| {
+                    main.host_environment
+                        .without_view(&prepared.environment, now)
+                });
+            main.dirty |= !without_view;
+            main.pending = true;
+        }
+        let mut retry = false;
+        let mut refused = false;
+        if current {
+            let Prepared {
+                frame,
+                environment,
+                snapshot,
+                surface,
+                page,
+                revision,
+                offsets,
+                mut timing,
+                prepared_at,
+                pacing,
+                flight,
+                ..
+            } = prepared;
+            timing.wait_us = micros(vsync.saturating_duration_since(prepared_at));
+            timing.main_work_us = micros(vsync.elapsed());
+            let deferred = !hidden && self.adapter.deferred(&frame);
+            let newer = {
+                let main = self.main();
+                main.prepared.is_some() || main.in_flight.is_some_and(|f| f.ahead)
+            };
+            timing.held = hidden;
+            let shown = if hidden {
+                self.adapter.hold(frame);
+                Ok(true)
+            } else {
+                self.adapter.present(frame)
+            };
+            let mut pacing = pacing;
+            pacing.done = self.adapter.now();
+            match shown {
+                Ok(true) if deferred => {
+                    // Nothing else prepares until this frame is on screen.
+                    self.main().deferred = Some(Deferred {
+                        environment,
+                        snapshot,
+                        surface,
+                        page,
+                        revision,
+                        offsets,
+                        timing,
+                        vsync,
+                        pacing,
+                        flight,
+                    });
+                }
+                Ok(true) => {
+                    // The gate in `frame_is_current` trusts only a frame the target accepted.
+                    let mut main = self.main();
+                    main.stale_declines = 0;
+                    main.presented_environment = Some(environment);
+                    main.catch_up = false;
+                    drop(main);
+                    self.presented(
+                        snapshot, surface, page, revision, offsets, timing, vsync, pacing, flight,
+                    )
+                }
+                Ok(false) => {
+                    refused = true;
+                    retry = self.refused_present();
+                    self.main().release_input(pacing.input);
+                    if newer {
+                        self.stale_decline();
+                    }
+                }
+                Err(error) => self.fail(error),
+            }
+        }
+        if refused {
+            // Frames built on the refused one cannot present either.
+            let mut main = self.main();
+            main.drop_prepared();
+            main.drop_ahead();
+            main.dirty = true;
+        }
+        if retry {
+            // The target refused a frame; try again on a later display frame.
+            self.after(Duration::from_millis(16), move |host| host.schedule());
+        }
+        let wanted = {
+            let mut main = self.main();
+            let declined = std::mem::take(&mut main.declined);
+            !main.disposed && (main.pending || declined || (main.animating && !refused))
+        };
+        if wanted {
+            self.schedule();
+        }
+    }
+
+    /// Count a frame the target refused to show; false once the host should stop retrying.
+    fn refused_present(&self) -> bool {
+        let mut main = self.main();
+        main.refused_presents += 1;
+        if main.refused_presents == REFUSED_PRESENTS + 1 {
+            log::warn!(
+                target: "lingxia_view",
+                "the surface refused {REFUSED_PRESENTS} frames in a row; frames wait for it to return"
+            );
+        }
+        main.refused_presents <= REFUSED_PRESENTS
+    }
+
+    /// A presenter that keeps only the newest prepared frame refuses every frame with one
+    /// prepared behind it. Fall back to one frame at a time and say why, once.
+    fn stale_decline(self: &Arc<Self>) {
+        let warn = {
+            let mut main = self.main();
+            main.stale_declines += 1;
+            let warn = main.stale_declines >= 3 && !main.single_target;
+            if warn {
+                main.single_target = true;
+            }
+            warn
+        };
+        if warn {
+            self.adapter.warn(
+                "VIEW_FRAME: presenterSingleTarget: the presenter refused 3 frames in a row that had a newer frame prepared behind them; Presenter::prepare must keep each prepared frame presentable until it is presented or dropped (one target per frame in flight, presented by its own revision). Frames are no longer prepared ahead on this page.",
+            );
+        }
+    }
+
+    pub(super) fn deferred_presented(
+        self: &Arc<Self>,
+        generation: CommitTicket,
+        shown: bool,
+        stats: super::DrawStats,
+        done: Duration,
+    ) {
+        let Some(deferred) = ({
+            let mut main = self.main();
+            let matches = main
+                .deferred
+                .as_ref()
+                .is_some_and(|d| d.snapshot.generation == generation);
+            matches.then(|| main.deferred.take()).flatten()
+        }) else {
+            return;
+        };
+        let current = !self.main().disposed && self.lifecycle.is_current_surface(deferred.surface);
+        if shown && current {
+            let Deferred {
+                environment,
+                snapshot,
+                surface,
+                page,
+                revision,
+                offsets,
+                mut timing,
+                vsync,
+                mut pacing,
+                flight,
+            } = deferred;
+            timing.gpu_us = stats.gpu_us;
+            pacing.done = done;
+            {
+                let mut main = self.main();
+                main.presented_environment = Some(environment);
+                main.catch_up = false;
+                if stats.presenter.is_some() {
+                    main.drawn = stats.presenter;
+                }
+            }
+            self.presented(
+                snapshot, surface, page, revision, offsets, timing, vsync, pacing, flight,
+            );
+        } else {
+            let retry = shown || self.refused_present();
+            // Frames built on the dropped one cannot present either.
+            let mut main = self.main();
+            main.release_input(deferred.pacing.input);
+            main.drop_prepared();
+            main.drop_ahead();
+            main.dirty = true;
+            main.pending |= retry;
+        }
+        if self.main().prepared.is_some() {
+            self.request_frame();
+        }
+        let pending = {
+            let main = self.main();
+            main.pending && !main.disposed
+        };
+        if pending {
+            self.schedule();
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    /// The first frame in a newly asked appearance reached the screen.
+    fn log_appearance_presented(self: &Arc<Self>, now: Duration) {
+        if self.main().appearance_asked.is_none() {
+            return;
+        }
+        let measured = self.adapter.environment();
+        let mut main = self.main();
+        let (Some(asked), Some(shown), Some(mut wanted)) = (
+            main.appearance_asked,
+            main.presented_environment.as_ref(),
+            measured,
+        ) else {
+            return;
+        };
+        main.host_environment.apply(&mut wanted.value);
+        if !super::environment::same_appearance(&shown.value, &wanted.value) {
+            return;
+        }
+        log::debug!(
+            target: "lingxia_view",
+            "appearance {}: presented after {} ms",
+            super::environment::appearance_label(&shown.value),
+            now.saturating_sub(asked).as_millis()
+        );
+        main.appearance_asked = None;
+    }
+
+    fn presented(
+        self: &Arc<Self>,
+        snapshot: Arc<FrameSnapshot>,
+        surface: SurfaceTicket,
+        page: PageTicket,
+        revision: u64,
+        offsets: HashMap<String, f32>,
+        mut timing: FrameTiming,
+        vsync: Instant,
+        pacing: Pacing,
+        flight: u64,
+    ) {
+        let entered = Instant::now();
+        let rebuild = timing.rebuild;
+        let mut revealed = Vec::new();
+        let (presented, recovered, drawn_before, rehover, recursor) = {
+            let mut main = self.main();
+            // A scroll or new content under a resting pointer changes what it hovers.
+            // Content moving under a resting mouse or pen may change its cursor.
+            let recursor = main.cursor_point.is_some() && {
+                let at = (snapshot.frame.commit, offsets.clone());
+                main.cursor_frame.as_ref() != Some(&at) && {
+                    main.cursor_frame = Some(at);
+                    true
+                }
+            };
+            let rehover = main.hover_point.filter(|_| {
+                let at = (snapshot.frame.commit, offsets.clone());
+                main.hover_frame.as_ref() != Some(&at) && {
+                    main.hover_frame = Some(at);
+                    true
+                }
+            });
+            // A first frame is the bootstrap's to time, not a gap.
+            let drawn_before = main.snapshot.is_some();
+            main.snapshot = Some(snapshot.clone());
+            main.presented_flight = flight;
+            main.declined_retries = 0;
+            main.refused_presents = 0;
+            // Repainting an old frame (caret, scroll) is not recovery, nor is a frame started
+            // before the failure.
+            let failed = main.failure.is_some();
+            let recovered =
+                rebuild && flight > main.failure_flight && main.failure.take().is_some();
+            if recovered {
+                main.failure_repeats = 0;
+            }
+            if failed {
+                log::info!(
+                    target: "lingxia_view",
+                    "recovery {}: a frame presented (rebuild {rebuild}, flight {flight}, data revision {}, failure after flight {})",
+                    if recovered { "cleared" } else { "kept" },
+                    snapshot.data_revision,
+                    main.failure_flight
+                );
+            }
+            main.panics = 0;
+            main.interaction.set_presented_flight(flight);
+            let presented =
+                main.interaction
+                    .presented(snapshot.frame.clone(), revision, &offsets, page);
+            let (due, later) = std::mem::take(&mut main.reveals)
+                .into_iter()
+                .partition(|(wanted, _, _)| *wanted <= flight);
+            main.reveals = later;
+            for (_, id, block_start) in due {
+                revealed.extend(main.interaction.reveal_element_aligned(&id, block_start));
+            }
+            if snapshot.canvas_stepped
+                && let Some((_, left, _)) = &mut main.frame_steps
+            {
+                *left = left.saturating_sub(1);
+            }
+            (presented, recovered, drawn_before, rehover, recursor)
+        };
+        // Acknowledged before anything schedules: the next frame must know this one showed.
+        self.acknowledge_animation(surface, snapshot.generation, flight);
+        if snapshot.canvas_stepped {
+            self.step_frames();
+        }
+        if let Some(dirty) = snapshot.followup {
+            self.main().dirty |= dirty;
+            self.schedule();
+        }
+        if let Some(delay) = snapshot.picture_poll
+            && !std::mem::replace(&mut self.main().picture_poll, true)
+        {
+            self.after(delay, move |host| {
+                let disposed = {
+                    let mut main = host.main();
+                    main.picture_poll = false;
+                    main.disposed
+                };
+                if !disposed {
+                    host.schedule();
+                }
+            });
+        }
+        self.deliver(revealed);
+        if let Some(point) = rehover {
+            self.hover_at(Some(point), false);
+        }
+        if recursor {
+            self.sync_cursor();
+        }
+        if recovered {
+            self.adapter.recovery(None);
+        }
+        // A running animation's next frame queues right behind the acknowledgement on the
+        // worker instead of waiting for its wakeup to come back through the main thread.
+        let now = self.adapter.now();
+        self.log_appearance_presented(now);
+        let queue = {
+            let mut main = self.main();
+            let queue = main.animating && now > main.animation_queued_at;
+            if queue {
+                main.animation_queued_at = now;
+            }
+            queue
+        };
+        if queue {
+            self.schedule();
+        }
+        // A frame built before a focus, blur or edit the platform already has the reply to would
+        // undo it (a keyboard dropped as it rose, typed text reverted): one built after follows.
+        if snapshot.input_serial >= self.main().replied_input {
+            self.adapter.reconcile(&snapshot);
+        } else {
+            self.main().dirty = true;
+            self.schedule();
+        }
+        self.deliver(presented.effects);
+        self.glide_later();
+        if let Some(reach) = presented.reach {
+            self.reach(page, reach);
+        }
+        self.update_images(&snapshot.images, &snapshot.image_buckets);
+        if !snapshot.images.is_empty() {
+            self.flush_image_events();
+        }
+        timing.main_us = micros(vsync.elapsed());
+        timing.main_work_us += micros(entered.elapsed());
+        let now = self.adapter.now();
+        let gap = {
+            let main = self.main();
+            let threshold = if crate::renderer::is_software_gpu() {
+                SOFTWARE_FRAME_GAP
+            } else {
+                FRAME_GAP
+            };
+            (drawn_before && main.visible && main.reveal.counts_frames())
+                .then(|| {
+                    frame_gap_past(
+                        pacing.demand,
+                        main.shown_at,
+                        main.window_changed_at,
+                        now,
+                        threshold,
+                    )
+                })
+                .flatten()
+        };
+        if let Some(owed) = gap {
+            self.adapter.frame_gap(owed);
+        }
+        {
+            let mut main = self.main();
+            main.telemetry.presented(now, &snapshot, &timing);
+            // A covered window's frames count: they complete on the refresh tick, unpresented.
+            if main.visible && main.reveal.counts_frames() {
+                let record = main.telemetry.stats.record(
+                    super::frame_stats::Presented {
+                        demand: pacing.demand,
+                        target: pacing.target,
+                        done: pacing.done,
+                        interval: pacing.interval,
+                        cpu_us: timing.worker_us,
+                        queue_us: timing.queue_us,
+                        gpu_us: None,
+                        input: pacing.input,
+                    },
+                    pacing.point,
+                );
+                if let Some(input) = pacing.input {
+                    input_probes(&pacing, &timing, input, record.present);
+                }
+            }
+        }
+        if self.main().visible {
+            self.worker.release();
+        }
+        let rested = {
+            let mut main = self.main();
+            let rested = main.spare_due && !(main.pending || main.animating || main.dirty);
+            main.spare_due &= !rested;
+            rested
+        };
+        if rested {
+            self.worker.run_background(|app| app.prewarm());
+        }
+        self.adapter.presented(&snapshot, &timing);
+        if !timing.held {
+            self.uncover_by_frame(snapshot.width, snapshot.height);
+        }
+        self.sync_webviews_on_present(&snapshot);
+        // A skeleton (`aria-busy` on the root) is not what a first visit opens on.
+        let busy = snapshot
+            .frame
+            .nodes
+            .first()
+            .is_some_and(|root| root.states[3] == Some(true));
+        self.revealed_by_frame(busy);
+        self.update_text_menu();
+        self.edits_presented();
+    }
+
+    /// Start the timeline's newly presented effects and wake for its next deadline.
+    fn acknowledge_animation(
+        self: &Arc<Self>,
+        surface: SurfaceTicket,
+        generation: CommitTicket,
+        flight: u64,
+    ) {
+        let at = self.motion_now();
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| {
+                if !session.animation_presented(surface, generation, at)? {
+                    return Ok((None, false));
+                }
+                let wakeup = match session.view_animation_wakeup(at)? {
+                    crate::animation::Wakeup::None => None,
+                    crate::animation::Wakeup::NextFrame => Some(Duration::ZERO),
+                    crate::animation::Wakeup::After(delay) => Some(delay),
+                };
+                let moving = wakeup == Some(Duration::ZERO) && session.view_animation_moving(at)?;
+                Ok((wakeup, moving))
+            },
+            move |inner, result| {
+                let (result, moving) = match result {
+                    Some(Ok((wakeup, moving))) => (Some(Ok(wakeup)), moving),
+                    Some(Err(error)) => (Some(Err(error)), false),
+                    None => (None, false),
+                };
+                let animating = matches!(result, Some(Ok(Some(Duration::ZERO))));
+                let settled = {
+                    let mut main = inner.main();
+                    main.animating = animating;
+                    main.moving = moving;
+                    main.acked_flight = main.acked_flight.max(flight);
+                    if moving {
+                        Vec::new()
+                    } else {
+                        main.interaction.settled()
+                    }
+                };
+                inner.deliver(settled);
+                let delay = match result {
+                    Some(Ok(Some(delay))) => delay,
+                    Some(Err(error)) => {
+                        inner.adapter.warn(&format!("VIEW_ANIMATION: {error}"));
+                        return;
+                    }
+                    _ => return,
+                };
+                let timer = {
+                    let mut main = inner.main();
+                    if main.disposed
+                        || !inner.lifecycle.is_current_surface(surface)
+                        || main.snapshot.as_ref().map(|s| s.generation) != Some(generation)
+                        || main.busy()
+                        || main.pending
+                    {
+                        return;
+                    }
+                    main.animation_timer += 1;
+                    main.animation_timer
+                };
+                if inner.motion_frozen() {
+                    return;
+                }
+                let spent = inner.adapter.now().saturating_sub(at);
+                inner.after(delay.saturating_sub(spent), move |host| {
+                    let current = {
+                        let mut main = host.main();
+                        let current = main.animation_timer == timer;
+                        if current {
+                            main.telemetry.woke();
+                        }
+                        current
+                    };
+                    if current {
+                        host.schedule();
+                    }
+                });
+            },
+        );
+    }
+
+    /// Queue the next step of a test's `advanceFrames`, or answer it once none is left.
+    pub(super) fn step_frames(self: &Arc<Self>) {
+        let step = {
+            let mut main = self.main();
+            match main.frame_steps {
+                Some((call, 0, _)) => {
+                    main.frame_steps = None;
+                    if let Some(slot) = main.automation_calls.get_mut(&call) {
+                        *slot = Some(Ok(serde_json::Value::Null));
+                    }
+                    None
+                }
+                Some((_, _, delta)) => Some(delta),
+                None => None,
+            }
+        };
+        let Some(delta) = step else {
+            return;
+        };
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| {
+                session.step_canvas_frames(delta);
+                Ok(())
+            },
+            |inner, _| inner.schedule(),
+        );
+    }
+
+    /// Pause the timeline while nothing can present.
+    /// A hidden page presents no frame, so its waiting `toImage` calls reject now.
+    pub(super) fn hide_pictures(self: &Arc<Self>) {
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            |_, session| session.canvas_hidden(),
+            |inner, result| match result {
+                // What the rejection set shows when the page does.
+                Some(Ok(true)) => inner.main().dirty = true,
+                Some(Err(error)) => inner.adapter.warn(&format!("VIEW_CANVAS: {error}")),
+                _ => {}
+            },
+        );
+    }
+
+    pub(super) fn park_animations(self: &Arc<Self>) {
+        {
+            let mut main = self.main();
+            main.animation_timer += 1;
+            main.animating = false;
+            main.moving = false;
+            main.drop_ahead();
+        }
+        let at = self.motion_now();
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| session.set_animation_surface(None, at),
+            |inner, result| {
+                if let Some(Err(error)) = result {
+                    inner.adapter.warn(&format!("VIEW_ANIMATION: {error}"));
+                }
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+mod frame_gap_tests {
+    use super::frame_gap;
+    use std::time::Duration;
+
+    fn ms(ms: u64) -> Duration {
+        Duration::from_millis(ms)
+    }
+
+    #[test]
+    fn a_frame_owed_past_the_gap_while_shown_is_one() {
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), None, ms(2_500)),
+            Some(ms(1_500))
+        );
+        assert_eq!(frame_gap(ms(1_000), ms(0), None, ms(2_000)), None);
+    }
+
+    #[test]
+    fn time_hidden_is_not_owed() {
+        // Asked for while hidden, shown at 5 s, presented 200 ms later.
+        assert_eq!(frame_gap(ms(1_000), ms(5_000), None, ms(5_200)), None);
+        assert_eq!(
+            frame_gap(ms(1_000), ms(5_000), None, ms(6_200)),
+            Some(ms(1_200))
+        );
+    }
+
+    #[test]
+    fn a_window_change_while_owed_is_not_a_gap() {
+        // Covered 100 ms after the ask: the present waited out an occluded drawable.
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), Some(ms(1_100)), ms(2_015)),
+            None
+        );
+        // Uncovered while owed, or at the very ask.
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), Some(ms(1_000)), ms(2_500)),
+            None
+        );
+        // A change before the ask leaves the gap the page's own.
+        assert_eq!(
+            frame_gap(ms(1_000), ms(0), Some(ms(900)), ms(2_500)),
+            Some(ms(1_500))
+        );
+        // ...as does one before the page was shown.
+        assert_eq!(
+            frame_gap(ms(1_000), ms(3_000), Some(ms(2_000)), ms(4_200)),
+            Some(ms(1_200))
+        );
+    }
+}

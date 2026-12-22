@@ -4,7 +4,7 @@ use anyhow::{Context, Result, anyhow};
 use lingxia_control_protocol::{
     ControlRequest,
     dev_session::{
-        DEV_SESSION_MAX_MESSAGE_BYTES, DevSessionEvent, DevSessionMessage, DevSessionRole,
+        DEV_SESSION_MAX_MESSAGE_BYTES, DevSessionEvent, DevSessionMessage, DevSessionRole, ViewWire,
     },
 };
 use std::io::{Read, Write};
@@ -20,9 +20,37 @@ use tungstenite::protocol::Message;
 use tungstenite::{Error as WsError, WebSocket, accept_hdr};
 
 const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
+/// A swap is one module eval; a runtime that has not answered by then never will.
+const HOT_SWAP_TIMEOUT: Duration = Duration::from_secs(10);
+/// Each page after the first: a swap the View rolls back waits up to 5 s for its report.
+const HOT_SWAP_PAGE_WAIT: Duration = Duration::from_secs(5);
 const COMMAND_TIMEOUT_BUFFER: Duration = Duration::from_secs(5);
+/// How long a relayed call waits for an app its host reports in the background.
+/// Long enough for a spec that leaves the app and comes back on purpose.
+const APP_BACKGROUND_GRACE: Duration = Duration::from_secs(5);
+/// An attach's open: a connected app in front answers at once.
+const ATTACH_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
+/// Closing a replaced or ended listen's lxapp; a frozen app is not waited on longer.
+const APP_CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const RUNTIME_EVENT_QUEUE_CAPACITY: usize = 64;
+
+/// The attach answer's `reason` when the app was in the background.
+pub(crate) const APP_IN_BACKGROUND: &str = "app_in_background";
+
+/// A runtime call refused because the app stayed in the background past the grace.
+#[derive(Debug)]
+pub(crate) struct AppInBackground;
+
+impl std::fmt::Display for AppInBackground {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the app is in the background (screen locked or another app in front)")
+    }
+}
+
+impl std::error::Error for AppInBackground {}
 const DEV_LXAPP_HTTP_PREFIX: &str = "/__lingxia/dev/lxapp/";
+/// zstd window of the dev bundle archive (16 MiB); the client allows the same.
+const DEV_BUNDLE_WINDOW_LOG: u32 = 24;
 /// Mirrors the Runner's automation controller lease: a test run nobody has
 /// polled for this long no longer holds back file-watch reloads.
 const TEST_RUN_LEASE: Duration = Duration::from_secs(180);
@@ -49,17 +77,28 @@ pub struct DevServerHandle {
     companion: Option<super::companion::DevCompanion>,
     state: Arc<DevServerState>,
     watch: Option<super::lxapp_watch::LxAppWatch>,
+    /// Removes the session's build output when the session ends.
+    _output: super::session_output::RemoveOnDrop,
 }
 
+pub(crate) type PairingChannels = (
+    std::sync::mpsc::Receiver<super::pairing::PinPromptRequest>,
+    std::sync::mpsc::Receiver<(String, String)>,
+);
+
 impl DevServerHandle {
-    /// Connectable ws URL for same-machine peers. A physical-device server
-    /// may bind `0.0.0.0`, which is not a destination address, so render it as
-    /// loopback for local `lxdev`.
+    /// Connectable ws URL for same-machine peers, with the session token when it has one.
+    /// A physical-device server binds `0.0.0.0`, which is not a destination address, so
+    /// render it as loopback for local `lxdev`.
     pub fn ws_url(&self) -> String {
-        if self.ws_addr.ip().is_unspecified() {
+        let url = if self.ws_addr.ip().is_unspecified() {
             format!("ws://127.0.0.1:{}", self.ws_addr.port())
         } else {
             format!("ws://{}", self.ws_addr)
+        };
+        match &self.state.auth_token {
+            Some(token) => lingxia_control_protocol::dev_session::ws_url_with_token(&url, token),
+            None => url,
         }
     }
 
@@ -71,6 +110,107 @@ impl DevServerHandle {
         &self.session
     }
 
+    /// Enable mobile dev-bridge pairing & mutual auth on this server, optionally
+    /// advertising `_lingxia-dev._tcp` over mDNS. Returns `(pin_prompt_rx, paired_done_rx)`
+    /// so the main thread can prompt for the phone's 6-digit PIN after any build spinner ends.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn enable_pairing_interactive(
+        &self,
+        identity: lingxia_control_protocol::dev_pairing::CliIdentity,
+        host_id: Option<String>,
+        platform_filter: Option<String>,
+        device_filter: Option<String>,
+        bootstrap: Option<String>,
+        advertise_mdns: bool,
+        open_window: bool,
+    ) -> Result<PairingChannels> {
+        let devices = super::pairing::PairedDevicesStore::open_default()?;
+        let (pin_tx, pin_rx) = std::sync::mpsc::channel();
+        let (paired_tx, paired_rx) = std::sync::mpsc::channel();
+        let pairing = Arc::new(PairingServerState::new(
+            identity.clone(),
+            devices,
+            host_id.clone(),
+            platform_filter,
+            device_filter,
+            pin_tx,
+            paired_tx,
+        ));
+        if let Some(bs) = bootstrap {
+            pairing.set_bootstrap(bs);
+        }
+        if open_window {
+            pairing.open_pairing_window();
+        }
+        if advertise_mdns {
+            let mdns_host = host_id.as_deref().unwrap_or("");
+            match super::pairing::MdnsAdvertiser::start(
+                &identity.cli_id(),
+                mdns_host,
+                &self.state.project_root,
+                self.port(),
+                open_window,
+            ) {
+                Ok(adv) => {
+                    *pairing.mdns.lock().unwrap_or_else(|e| e.into_inner()) = Some(adv);
+                }
+                Err(err) => {
+                    eprintln!(
+                        "  ! mDNS advertising unavailable ({err}); manual host:port still works"
+                    );
+                }
+            }
+        }
+        let _ = self.state.pairing.set(pairing);
+        Ok((pin_rx, paired_rx))
+    }
+
+    pub(crate) fn open_pairing_window_now(&self) -> bool {
+        if let Some(pairing) = self.state.pairing.get() {
+            pairing.open_pairing_window();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Arms `token` as the session's one-time bootstrap. The payload a USB launch hands the
+    /// app, `None` before pairing is enabled.
+    pub(crate) fn set_usb_bootstrap(
+        &self,
+        host_id: Option<String>,
+        token: String,
+    ) -> Option<String> {
+        let pairing = self.state.pairing.get()?;
+        if let Some(hid) = host_id {
+            *pairing.host_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(hid);
+        }
+        let payload = lingxia_control_protocol::dev_pairing::usb_bootstrap_payload(
+            &token,
+            &pairing.identity.cli_key_b64(),
+        );
+        pairing.set_bootstrap(token);
+        Some(payload)
+    }
+
+    /// The session's dialog operator; it stops with the session.
+    pub(crate) fn set_operator(&self, operator: super::operator::DialogOperator) {
+        let operator = Arc::new(operator);
+        operator.attach();
+        let _ = self.state.operator.set(operator);
+    }
+
+    /// Ends the operator on its own thread, so the caller's other teardown
+    /// (the adb reverse rule) runs beside it; idempotent.
+    pub(crate) fn stop_operator_beside(&self) -> thread::JoinHandle<()> {
+        let operator = self.state.operator.get().cloned();
+        thread::spawn(move || {
+            if let Some(operator) = operator {
+                operator.stop();
+            }
+        })
+    }
+
     pub fn runtime_connected(&self) -> bool {
         self.state.runtime_sender().is_some()
     }
@@ -80,9 +220,43 @@ impl DevServerHandle {
         self.state.rebuild_lxapp(app_id, release)
     }
 
+    /// Publish the host's path bundles from their embed build; see
+    /// [`DevServerState::publish_configured`].
+    pub(crate) fn publish_configured(
+        &self,
+        config: &crate::config::LingXiaConfig,
+    ) -> Result<Vec<super::lxapp_manifest::DevLxAppManifest>> {
+        self.state.publish_configured(config)
+    }
+
+    /// Where this session builds `app_id`.
+    pub fn build_dir(&self, app_id: &str) -> PathBuf {
+        self.state.build_dir(app_id)
+    }
+
     /// Keep `app_id` open in the app; see [`DevServerState::present`].
     pub fn present(&self, app_id: &str) -> Result<()> {
         self.state.present(app_id)
+    }
+
+    /// Closes `app_id` in the app if this session opened it.
+    pub fn close(&self, app_id: &str) {
+        self.state.close_presented(app_id);
+    }
+
+    /// `--installed`: the app runs the lxapps it last synced, so each embedded one reloads from
+    /// this tree on connect; a View too old for them ends the session at the hello.
+    pub fn expect_installed_host(&self) {
+        self.state.expect_installed_host();
+    }
+
+    /// Why an `--installed` session ended at the app's hello, if it did.
+    pub fn installed_refusal(&self) -> Option<String> {
+        self.state
+            .installed_refusal
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     /// Watch local lxapp sources and rebuild + reload them on save.
@@ -104,8 +278,13 @@ impl DevServerHandle {
 
     pub fn stop(mut self) -> Result<()> {
         self.stop_flag.store(true, Ordering::Release);
-        if let Some(watch) = self.watch.take() {
-            watch.join();
+        if let Some(operator) = self.state.operator.get() {
+            operator.stop();
+        }
+        if let Some(watch) = self.watch.take()
+            && !watch.join_within(WATCH_STOP_WITHIN)
+        {
+            eprintln!("[lingxia dev] an lxapp rebuild was still running; it ends with the session");
         }
         let result = if let Some(thread) = self.server_thread.take() {
             thread
@@ -117,6 +296,9 @@ impl DevServerHandle {
         super::companion::finish(result, self.companion.as_ref())
     }
 }
+
+/// The watcher's share of the 5 s `lingxia dev stop` allows.
+const WATCH_STOP_WITHIN: Duration = Duration::from_secs(2);
 
 pub(super) struct SessionLogWriter {
     log: Mutex<super::log_store::RotatingLog>,
@@ -147,13 +329,21 @@ impl SessionLogWriter {
 
 #[path = "companion_relay.rs"]
 mod companion_relay;
+#[path = "operator_relay.rs"]
+mod operator_relay;
 
 pub(crate) struct DevServerState {
     pub(crate) project_root: PathBuf,
+    /// This session's builds and the store it serves them from.
+    output: super::session_output::SessionOutput,
     pub(crate) stop_flag: Arc<AtomicBool>,
     runtime_sender: Mutex<Option<(u64, Sender<DevSessionMessage>)>>,
     next_runtime_id: AtomicU64,
     pending_results: Mutex<std::collections::HashMap<String, Sender<DevSessionMessage>>>,
+    /// Since when the runtime has reported the app in the background.
+    app_background_since: Mutex<Option<Instant>>,
+    /// Test-run cancels a background app could not take; sent when it comes back.
+    held_cancels: Mutex<Vec<ControlRequest>>,
     command_lock: Mutex<()>,
     /// Held while an lxapp is rebuilt, and by a relayed `session.test` start
     /// until it is answered. A start may move the app onto an isolated
@@ -164,9 +354,9 @@ pub(crate) struct DevServerState {
     /// its `Hello` and HTTP requests must carry it as `?token=`.
     auth_token: Option<String>,
     /// A runtime peer failed token auth since the last successful runtime
-    /// connection — almost always a physical-device host binary that predates
-    /// session tokens. Folded into the "runtime is not connected" client error so
-    /// the operator sees the cause on their side of the wire.
+    /// connection: an app built for another session. Folded into the "runtime is
+    /// not connected" client error so the operator sees the cause on their side
+    /// of the wire.
     runtime_rejected: AtomicBool,
     /// True for Runner / macOS / Windows: the launched UI *is* the session.
     end_on_runtime_gone: bool,
@@ -183,6 +373,10 @@ pub(crate) struct DevServerState {
     watch_leases: Mutex<std::collections::HashMap<String, WatchLease>>,
     /// The build the connected runtime reported in its hello.
     runtime_build: Mutex<Option<lingxia_control_protocol::dev_session::PeerBuild>>,
+    /// When the runtime connected, and whether it has since put its home on screen.
+    runtime_presence: Mutex<(Option<Instant>, bool)>,
+    /// The requirement each served GPU lxapp was last reported refused at, so a rebuild says so once.
+    view_refused: Mutex<std::collections::HashMap<String, ViewWire>>,
     /// The session's companion, when one runs.
     companion: std::sync::OnceLock<Arc<super::companion::CompanionLink>>,
     /// Scenario owners with `function` rules installed in the companion.
@@ -217,6 +411,201 @@ pub(crate) struct DevServerState {
     /// App ids rebuilt while the runtime could not restart them. A reconnect
     /// restarts them.
     stale: Mutex<std::collections::BTreeSet<String>>,
+    /// The dist hash of the bundle each lxapp last synced at a restart or page swap; absent
+    /// while unknown, which always reloads.
+    synced: Mutex<std::collections::BTreeMap<String, String>>,
+    /// `--installed`: the app was not built by this session, so a View that cannot render
+    /// its GPU lxapps ends the session instead of waiting for a rebuild.
+    installed_host: AtomicBool,
+    /// Why an `--installed` session ended at the app's hello.
+    installed_refusal: Mutex<Option<String>>,
+    /// Mobile dev-bridge pairing & mutual auth state (`Some` for mobile hosts).
+    pairing: std::sync::OnceLock<Arc<PairingServerState>>,
+    /// The dialog operator; set by a platform that has one.
+    operator: std::sync::OnceLock<Arc<super::operator::DialogOperator>>,
+    presentations: std::sync::OnceLock<Arc<super::operator::present::Presentations>>,
+    /// The capabilities the connected runtime declared in its hello.
+    runtime_capabilities: Mutex<Vec<String>>,
+}
+
+pub(crate) struct PairingServerState {
+    pub(crate) identity: lingxia_control_protocol::dev_pairing::CliIdentity,
+    pub(crate) devices: super::pairing::PairedDevicesStore,
+    pub(crate) host_id: Mutex<Option<String>>,
+    pub(crate) platform_filter: Option<String>,
+    pub(crate) device_filter: Option<String>,
+    pub(crate) bootstrap: Mutex<Option<super::pairing::ActiveBootstrap>>,
+    pub(crate) pairing_open: AtomicBool,
+    pub(crate) failed_attempts: std::sync::atomic::AtomicU32,
+    pub(crate) pin_prompt_tx: Mutex<std::sync::mpsc::Sender<super::pairing::PinPromptRequest>>,
+    pub(crate) paired_done_tx: Mutex<std::sync::mpsc::Sender<(String, String)>>,
+    pub(crate) bound_device: Mutex<Option<(String, String)>>,
+    pub(crate) mdns: Mutex<Option<super::pairing::MdnsAdvertiser>>,
+}
+
+impl PairingServerState {
+    pub(crate) fn new(
+        identity: lingxia_control_protocol::dev_pairing::CliIdentity,
+        devices: super::pairing::PairedDevicesStore,
+        host_id: Option<String>,
+        platform_filter: Option<String>,
+        device_filter: Option<String>,
+        pin_prompt_tx: std::sync::mpsc::Sender<super::pairing::PinPromptRequest>,
+        paired_done_tx: std::sync::mpsc::Sender<(String, String)>,
+    ) -> Self {
+        Self {
+            identity,
+            devices,
+            host_id: Mutex::new(host_id),
+            platform_filter,
+            device_filter,
+            bootstrap: Mutex::new(None),
+            pairing_open: AtomicBool::new(false),
+            failed_attempts: std::sync::atomic::AtomicU32::new(0),
+            pin_prompt_tx: Mutex::new(pin_prompt_tx),
+            paired_done_tx: Mutex::new(paired_done_tx),
+            bound_device: Mutex::new(None),
+            mdns: Mutex::new(None),
+        }
+    }
+
+    pub(crate) fn set_bootstrap(&self, token: String) {
+        *self.bootstrap.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(super::pairing::ActiveBootstrap { token, used: false });
+    }
+
+    pub(crate) fn open_pairing_window(&self) {
+        self.pairing_open.store(true, Ordering::Release);
+        self.failed_attempts.store(0, Ordering::Release);
+        if let Some(adv) = self.mdns.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            adv.update_pairing_open(true);
+        }
+    }
+
+    pub(crate) fn request_pin_from_user(
+        &self,
+        device_name: &str,
+        platform: &str,
+    ) -> Option<String> {
+        let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(1);
+        let req = super::pairing::PinPromptRequest {
+            device_name: device_name.to_string(),
+            platform: platform.to_string(),
+            reply: reply_tx,
+        };
+        let sent = self
+            .pin_prompt_tx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .send(req)
+            .is_ok();
+        if !sent {
+            return None;
+        }
+        reply_rx
+            .recv_timeout(Duration::from_secs(120))
+            .ok()
+            .flatten()
+    }
+
+    fn close_pairing_window_mdns(&self) {
+        if let Some(adv) = self.mdns.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            adv.update_pairing_open(false);
+        }
+    }
+
+    fn matches_device_filter(&self, device_id: &str, device_name: &str) -> bool {
+        let Some(filter) = self.device_filter.as_deref() else {
+            return true;
+        };
+        let f = filter.trim();
+        if f.is_empty() {
+            return true;
+        }
+        device_id == f || device_id.starts_with(f) || device_name.eq_ignore_ascii_case(f)
+    }
+
+    /// Binds the session to `device_id` until the returned claim drops, however the
+    /// connection ends.
+    fn claim_device(&self, device_id: &str, device_name: &str) -> Result<DeviceClaim<'_>, String> {
+        if !self.matches_device_filter(device_id, device_name) {
+            return Err(format!(
+                "This session is restricted to device '{}'; '{}' ({}) is not allowed.",
+                self.device_filter.as_deref().unwrap_or_default(),
+                device_name,
+                &device_id[..device_id.len().min(8)]
+            ));
+        }
+        self.bind_device(device_id, device_name)
+    }
+
+    /// Binds without the `--device` filter.
+    fn bind_device(&self, device_id: &str, device_name: &str) -> Result<DeviceClaim<'_>, String> {
+        let mut guard = self.bound_device.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((bound_id, bound_name)) = guard.as_ref()
+            && bound_id != device_id
+        {
+            return Err(format!(
+                "This session is already bound to '{bound_name}' ({}). \
+                 Start a separate session or pass `--device` to select this device.",
+                &bound_id[..bound_id.len().min(8)]
+            ));
+        }
+        *guard = Some((device_id.to_string(), device_name.to_string()));
+        Ok(DeviceClaim {
+            pairing: self,
+            device_id: device_id.to_string(),
+        })
+    }
+
+    /// Spends the bootstrap token only once the device is bound, so a rejected claim
+    /// leaves it for the retry. `proves` checks the device's proof against the token.
+    /// The `--device` filter does not apply: it names the device as the CLI sees it (an
+    /// adb serial, a CoreDevice UUID), and the token, handed only to the launch on that
+    /// device, already proves which one it is.
+    fn redeem_bootstrap(
+        &self,
+        device_id: &str,
+        device_name: &str,
+        proves: impl FnOnce(&str) -> bool,
+    ) -> Result<(DeviceClaim<'_>, String), BootstrapRejection> {
+        let mut bootstrap = self.bootstrap.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(bs) = bootstrap
+            .as_mut()
+            .filter(|bs| !bs.used && proves(&bs.token))
+        else {
+            return Err(BootstrapRejection::Token);
+        };
+        let claim = self
+            .bind_device(device_id, device_name)
+            .map_err(BootstrapRejection::Claim)?;
+        bs.used = true;
+        Ok((claim, bs.token.clone()))
+    }
+
+    fn release_device(&self, device_id: &str) {
+        let mut guard = self.bound_device.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.as_ref().is_some_and(|(id, _)| id == device_id) {
+            *guard = None;
+        }
+    }
+}
+
+enum BootstrapRejection {
+    Token,
+    Claim(String),
+}
+
+/// A device's hold on its session; see [`PairingServerState::claim_device`].
+struct DeviceClaim<'a> {
+    pairing: &'a PairingServerState,
+    device_id: String,
+}
+
+impl Drop for DeviceClaim<'_> {
+    fn drop(&mut self) {
+        self.pairing.release_device(&self.device_id);
+    }
 }
 
 #[derive(Clone)]
@@ -263,16 +652,20 @@ const MAX_WATCH_LEASE: Duration = Duration::from_secs(600);
 impl DevServerState {
     fn new(
         project_root: PathBuf,
+        output: super::session_output::SessionOutput,
         stop_flag: Arc<AtomicBool>,
         auth_token: Option<String>,
         end_on_runtime_gone: bool,
     ) -> Self {
         Self {
             project_root,
+            output,
             stop_flag,
             runtime_sender: Mutex::new(None),
             next_runtime_id: AtomicU64::new(1),
             pending_results: Mutex::new(std::collections::HashMap::new()),
+            app_background_since: Mutex::new(None),
+            held_cancels: Mutex::new(Vec::new()),
             command_lock: Mutex::new(()),
             build_lock: Mutex::new(()),
             auth_token,
@@ -283,6 +676,8 @@ impl DevServerState {
             interrupted_test_run: Mutex::new(None),
             watch_leases: Mutex::new(std::collections::HashMap::new()),
             runtime_build: Mutex::new(None),
+            runtime_presence: Mutex::new((None, false)),
+            view_refused: Mutex::new(std::collections::HashMap::new()),
             companion: std::sync::OnceLock::new(),
             companion_owners: Mutex::new(std::collections::HashSet::new()),
             companion_scenario_lock: Mutex::new(()),
@@ -298,6 +693,13 @@ impl DevServerState {
             presented: Mutex::new(Vec::new()),
             present_lock: Mutex::new(()),
             stale: Mutex::new(std::collections::BTreeSet::new()),
+            synced: Mutex::new(std::collections::BTreeMap::new()),
+            installed_host: AtomicBool::new(false),
+            installed_refusal: Mutex::new(None),
+            pairing: std::sync::OnceLock::new(),
+            operator: std::sync::OnceLock::new(),
+            presentations: std::sync::OnceLock::new(),
+            runtime_capabilities: Mutex::new(Vec::new()),
         }
     }
 
@@ -347,27 +749,60 @@ impl DevServerState {
             .cloned()
     }
 
-    fn attached_dist(&self, app_id: &str) -> Option<PathBuf> {
-        self.attached_spec(app_id)
-            .map(|item| item.source.join("dist"))
+    /// Where this session builds `app_id`, attached or the project's own.
+    pub(crate) fn build_dir(&self, app_id: &str) -> PathBuf {
+        self.output.build_dir(app_id)
+    }
+
+    fn store(&self) -> PathBuf {
+        self.output.store()
     }
 
     fn insert_attached(&self, spec: AttachedLxapp) -> Result<()> {
-        let mut attached = self.lock_attached();
-        if attached.iter().any(|item| item.app_id == spec.app_id) {
-            return Err(anyhow!(
-                "{} is already attached. Stop the other `lingxia dev listen` first.",
-                spec.app_id
-            ));
+        {
+            let mut attached = self.lock_attached();
+            if attached.iter().any(|item| item.app_id == spec.app_id) {
+                return Err(anyhow!(
+                    "{} is already attached. Stop the other `lingxia dev --session` first.",
+                    spec.app_id
+                ));
+            }
+            attached.push(spec);
         }
-        attached.push(spec);
+        self.publish_attached();
         Ok(())
+    }
+
+    /// The session output lists the attached lxapps, so `lxdev` in one's directory finds this
+    /// session and runs its tests against that lxapp.
+    fn publish_attached(&self) {
+        let attached: Vec<_> = self
+            .lock_attached()
+            .iter()
+            .map(
+                |item| lingxia_control_protocol::dev_session::broker::AttachedLxApp {
+                    app_id: item.app_id.clone(),
+                    path: item.source.to_string_lossy().into_owned(),
+                },
+            )
+            .collect();
+        let root = self.output.root();
+        if let Err(err) =
+            lingxia_control_protocol::dev_session::broker::write_attached(root, &attached)
+        {
+            eprintln!(
+                "⚠ Could not list the attached lxapps in {} ({err}); `lxdev` in their directories will not find this session.",
+                root.display()
+            );
+        }
     }
 
     fn detach_attached(&self, app_id: &str) {
         self.lock_attached().retain(|item| item.app_id != app_id);
-        self.lock_presented().retain(|item| item.app_id != app_id);
-        let _ = super::lxapp_manifest::remove_manifest(&self.project_root, app_id);
+        self.publish_attached();
+        self.close_presented(app_id);
+        let _ = super::lxapp_manifest::remove_manifest(&self.store(), app_id);
+        self.output.remove_app(app_id);
         if let Some(sender) = self.watch_sender() {
             let _ = sender.send(super::lxapp_watch::WatchCmd::Remove(app_id.to_string()));
         }
@@ -387,8 +822,9 @@ impl DevServerState {
         let mut loaded = Vec::new();
         let mut lines = Vec::new();
         for root in &roots {
-            match super::mocks::load_app(&root.app_id, &root.path)
-                .with_context(|| format!("lxapp {} ({})", root.app_id, root.path.display()))?
+            let mocks_root = super::mocks::root_for(&root.path);
+            match super::mocks::load_app(&root.app_id, &mocks_root)
+                .with_context(|| format!("lxapp {} ({})", root.app_id, mocks_root.display()))?
             {
                 Some(app) => {
                     lines.push((root.app_id.clone(), app.summary(baseline)));
@@ -459,13 +895,19 @@ impl DevServerState {
             let _ = self.take_pending_result(&id);
             return Err(anyhow!("the runtime disconnected"));
         }
-        match rx.recv_timeout(timeout) {
-            Ok(DevSessionMessage::Response(response)) => match response.error {
-                Some(error) => Err(anyhow!("{}", error.message)),
-                None => Ok(response.result.unwrap_or_default()),
+        match self.await_runtime(&rx, timeout) {
+            RelayWait::Answered(message) => match *message {
+                DevSessionMessage::Response(response) => match response.error {
+                    Some(error) => Err(anyhow!("{}", error.message)),
+                    None => Ok(response.result.unwrap_or_default()),
+                },
+                _ => Err(anyhow!("unexpected response to {method}")),
             },
-            Ok(_) => Err(anyhow!("unexpected response to {method}")),
-            Err(_) => {
+            RelayWait::Background => {
+                let _ = self.take_pending_result(&id);
+                Err(AppInBackground.into())
+            }
+            RelayWait::TimedOut | RelayWait::Disconnected => {
                 let _ = self.take_pending_result(&id);
                 Err(anyhow!("{method} got no answer"))
             }
@@ -517,6 +959,137 @@ impl DevServerState {
     /// A save under an lxapp's `mocks/`: bundle it again and push it. An
     /// invalid save keeps the last valid mocks answering. Never rebuilds
     /// or restarts the app.
+    /// A saved lxapp `theme.json`: checked, shipped in the build so pages opened later read it,
+    /// then pushed to the open pages and chrome. A failing theme keeps the last good one.
+    pub(crate) fn reload_theme(&self, app_id: &str, root: &Path) {
+        let pack = match crate::theme::load(Some(&root.join(crate::theme::THEME_PATH))) {
+            Ok(pack) => pack,
+            Err(error) => {
+                eprintln!("  ✗ theme of {app_id}: {error:#}\n  the last good theme stays");
+                return;
+            }
+        };
+        // GPU pages take the steps from the pack; the tokens serve editors and WebView builds.
+        let tokens_changed = match crate::theme::tokens::write_changed(root) {
+            Ok(changed) => changed,
+            Err(error) => {
+                eprintln!("  ✗ tokens of {app_id}: {error:#}");
+                false
+            }
+        };
+        let build_dir = self.build_dir(app_id);
+        let output = build_dir.join(crate::theme::THEME_PATH);
+        let previous_pack = std::fs::read_to_string(&output)
+            .ok()
+            .and_then(|text| serde_json::from_str::<lingxia_theme::Pack>(&text).ok());
+        let webview_css_changed = tokens_changed
+            || previous_pack.as_ref().is_some_and(|prev| {
+                prev.typography.family != pack.typography.family
+                    || prev.colors.keys().ne(pack.colors.keys())
+            });
+        let shipped = serde_json::to_string(&pack)
+            .map_err(anyhow::Error::from)
+            .and_then(|text| {
+                std::fs::write(&output, text).with_context(|| format!("write {}", output.display()))
+            })
+            .and_then(|()| self.refresh_manifests(app_id));
+        if let Err(error) = shipped {
+            eprintln!("  ✗ theme of {app_id} not shipped: {error:#}");
+            return;
+        }
+        self.push_theme(Some(app_id), &pack, &format!("theme of {app_id}"));
+        if webview_css_changed && let Some(pages) = super::webview_swap::all_pages(root, &build_dir)
+        {
+            match self.rebuild_webview_pages(app_id, root, false, &pages) {
+                Ok(true) => {
+                    let paths: Vec<String> = pages
+                        .iter()
+                        .map(|page| super::gpu_swap::page_path(page))
+                        .collect();
+                    if let Err(error) = self.reload_web_pages(app_id, &paths) {
+                        eprintln!("  ✗ WebView theme reload of {app_id}: {error:#}");
+                    }
+                }
+                Ok(false) => {}
+                Err(error) => eprintln!("  ✗ WebView theme rebuild of {app_id}: {error:#}"),
+            }
+        }
+    }
+
+    /// A saved host `themes/<id>.json`: the product's theme, checked, pushed to every open page
+    /// of an lxapp without its own theme and to the chrome. A failing theme keeps the last good one.
+    pub(crate) fn reload_host_theme(&self) {
+        let id = crate::config::LingXiaConfig::load(&self.project_root)
+            .ok()
+            .and_then(|config| {
+                config
+                    .theme
+                    .as_ref()
+                    .and_then(|theme| theme.id())
+                    .map(str::to_owned)
+            });
+        let pack = match crate::theme::host_theme(&self.project_root, id.as_deref()) {
+            Ok(Some(pack)) => pack,
+            Ok(None) => return,
+            Err(error) => {
+                eprintln!("  ✗ host theme: {error:#}\n  the last good theme stays");
+                return;
+            }
+        };
+        self.push_theme(None, &pack, "host theme");
+    }
+
+    /// A standalone lxapp's template names the host its apps run in: the Runner takes that
+    /// host's theme as its own, so pages look as they will there. A host project ships its own.
+    pub(crate) fn push_template_host_theme(&self) {
+        if self.project_root.join("lingxia.yaml").is_file() {
+            return;
+        }
+        match crate::commands::template_provider::project_host_theme(&self.project_root) {
+            Ok(Some(pack)) => self.push_theme(None, &pack, "host theme from the template"),
+            Ok(None) => {}
+            Err(error) => eprintln!("  ✗ host theme from the template: {error:#}"),
+        }
+    }
+
+    /// The type-check's report for `app_id`, shown over its pages (`None`: clean, cleared).
+    /// Best effort: the terminal already has it, and an app not connected yet gets the next one.
+    pub(crate) fn show_problems(&self, app_id: &str, report: Option<&str>) {
+        if self.runtime_sender().is_none() {
+            return;
+        }
+        let params = serde_json::json!({ "appid": app_id, "report": report });
+        if let Err(error) = self.runtime_request(
+            lingxia_control_protocol::methods::lxapp::PROBLEMS,
+            params,
+            Duration::from_secs(5),
+        ) {
+            eprintln!("  • {app_id}: type errors not shown in the app: {error:#}");
+        }
+    }
+
+    fn push_theme(&self, app_id: Option<&str>, pack: &lingxia_theme::Pack, what: &str) {
+        if self.runtime_sender().is_none() {
+            println!("  ✓ {what} checked (runtime not connected yet)");
+            return;
+        }
+        let params = serde_json::json!({ "appid": app_id, "pack": pack });
+        match self.runtime_request(
+            lingxia_control_protocol::methods::lxapp::THEME,
+            params,
+            Duration::from_secs(10),
+        ) {
+            Ok(result) => {
+                let pages = result["pages"].as_u64().unwrap_or(0);
+                println!(
+                    "  ✓ {what} applied to {pages} open page{}, no rebuild",
+                    if pages == 1 { "" } else { "s" }
+                );
+            }
+            Err(error) => eprintln!("  ✗ {what} not applied: {error:#}"),
+        }
+    }
+
     pub(crate) fn reload_mocks(&self, app_id: &str, root: &Path) {
         let previous = self
             .lock_mocks()
@@ -668,11 +1241,157 @@ impl DevServerState {
         Self::watch_status(&mut self.lock_watch_leases()).paused
     }
 
+    fn set_runtime_capabilities(&self, capabilities: Vec<String>) {
+        *self
+            .runtime_capabilities
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = capabilities;
+    }
+
+    fn runtime_has(&self, capability: &str) -> bool {
+        self.runtime_capabilities
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .any(|declared| declared == capability)
+    }
+
     fn set_runtime_build(&self, build: Option<lingxia_control_protocol::dev_session::PeerBuild>) {
         *self
             .runtime_build
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = build;
+    }
+
+    /// The View wire each GPU lxapp this session serves was compiled for.
+    fn view_needs(&self) -> Vec<(String, ViewWire)> {
+        let mut app_ids = self.configured_app_ids();
+        for item in self.lock_attached().iter() {
+            app_ids.push(item.app_id.clone());
+        }
+        app_ids
+            .into_iter()
+            .filter_map(|app_id| {
+                super::lxapp_manifest::view_requirement(&self.build_dir(&app_id))
+                    .map(|need| (app_id, need))
+            })
+            .collect()
+    }
+
+    fn expect_installed_host(&self) {
+        self.installed_host.store(true, Ordering::Release);
+        let mut stale = self.lock_stale();
+        for app_id in self.configured_app_ids() {
+            stale.insert(app_id);
+        }
+    }
+
+    /// Each lxapp the project serves: the host's path bundles, or the lxapp itself.
+    fn configured_app_ids(&self) -> Vec<String> {
+        let mut app_ids = Vec::new();
+        if self.project_root.join("lingxia.yaml").is_file() {
+            if let Ok(config) = crate::config::LingXiaConfig::load(&self.project_root) {
+                for bundle in config
+                    .resources
+                    .iter()
+                    .flat_map(|resources| resources.lxapp_bundles())
+                {
+                    if bundle
+                        .path
+                        .as_deref()
+                        .is_some_and(|path| !path.trim().is_empty())
+                    {
+                        app_ids.push(bundle.app_id.clone());
+                    }
+                }
+            }
+        } else if let Ok(app_id) = super::lxapp_watch::read_app_id(&self.project_root) {
+            app_ids.push(app_id);
+        }
+        app_ids
+    }
+
+    /// At a runtime's hello: say which served GPU lxapps its View cannot render, rather than
+    /// leave each page to fail with VIEW_COMPAT.
+    /// True when an `--installed` session refuses the app: the connection then ends unserved.
+    fn report_view_wire(
+        &self,
+        build: Option<&lingxia_control_protocol::dev_session::PeerBuild>,
+    ) -> bool {
+        let needs = self.view_needs();
+        if needs.is_empty() {
+            return false;
+        }
+        if self.installed_host.load(Ordering::Acquire)
+            && let Some(refusal) =
+                installed_refusal(build.and_then(|build| build.view.clone()), &needs)
+        {
+            eprintln!("  ✗ {refusal}");
+            *self
+                .installed_refusal
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(refusal);
+            // Nothing to reload into an app that cannot render it.
+            self.lock_stale().clear();
+            self.stop_flag.store(true, Ordering::Release);
+            return true;
+        }
+        match build.and_then(|build| build.view.clone()) {
+            Some(have) => {
+                let mut refused = self.lock_view_refused();
+                refused.clear();
+                for (app_id, need) in newly_refused(&have, needs, &mut refused) {
+                    eprintln!("  ✗ {}", view_mismatch(&app_id, &have, &need));
+                }
+            }
+            None => eprintln!(
+                "  • This app was built without the GPU View, so GPU pages cannot render; \
+                 rebuild and reinstall it with `lingxia dev`."
+            ),
+        }
+        false
+    }
+
+    /// After an lxapp (re)build: a served GPU lxapp that now needs more than the connected
+    /// app's View says so once, as at the hello, rather than each page failing with VIEW_COMPAT.
+    pub(crate) fn recheck_view_wire(&self) {
+        let Some(have) = self.runtime_build().and_then(|build| build.view) else {
+            return;
+        };
+        let needs = self.view_needs();
+        for (app_id, need) in newly_refused(&have, needs, &mut self.lock_view_refused()) {
+            eprintln!("  ✗ {}", view_mismatch(&app_id, &have, &need));
+        }
+    }
+
+    fn lock_view_refused(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, ViewWire>> {
+        self.view_refused
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn runtime_connected_now(&self) {
+        *self
+            .runtime_presence
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = (Some(Instant::now()), false);
+    }
+
+    fn mark_runtime_presented(&self) {
+        self.runtime_presence
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .1 = true;
+    }
+
+    /// Since when the runtime has been connected, and whether its home is on screen.
+    pub(super) fn runtime_presence(&self) -> (Option<Instant>, bool) {
+        *self
+            .runtime_presence
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn runtime_build(&self) -> Option<lingxia_control_protocol::dev_session::PeerBuild> {
@@ -695,8 +1414,18 @@ impl DevServerState {
             .runtime_sender
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let replaced = guard.is_some();
+        let replaced_id = guard.as_ref().map(|(id, _)| *id);
+        let replaced = replaced_id.is_some();
         *guard = Some((runtime_id, sender));
+        // The replaced connection's runs hold nothing any more.
+        if let (Some(replaced_id), Some(operator)) = (replaced_id, self.operator.get()) {
+            if let Some(presentations) = self.presentations.get() {
+                presentations.end_runtime(replaced_id);
+            }
+            operator.release_runtime(replaced_id);
+        }
+        // A new connection reports its own state; until then it is answering.
+        self.set_app_foreground(true);
         // Cancel any in-flight "runtime gone" teardown from a previous disconnect.
         self.runtime_epoch.fetch_add(1, Ordering::AcqRel);
         // A run interrupted by the disconnect may have survived it.
@@ -732,6 +1461,120 @@ impl DevServerState {
             return Some(self.runtime_epoch.fetch_add(1, Ordering::AcqRel) + 1);
         }
         None
+    }
+
+    /// Whether the app just came back from the background.
+    fn set_app_foreground(&self, foreground: bool) -> bool {
+        let mut since = self
+            .app_background_since
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match (foreground, *since) {
+            (true, was) => {
+                *since = None;
+                was.is_some()
+            }
+            (false, None) => {
+                *since = Some(Instant::now());
+                false
+            }
+            (false, Some(_)) => false,
+        }
+    }
+
+    fn lock_held_cancels(&self) -> std::sync::MutexGuard<'_, Vec<ControlRequest>> {
+        self.held_cancels
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Keeps a cancel for when the app comes back, one per run.
+    fn hold_cancel(&self, request: ControlRequest) {
+        let run_id = held_run_id(&request);
+        let mut held = self.lock_held_cancels();
+        held.retain(|other| held_run_id(other) != run_id);
+        held.push(request);
+    }
+
+    /// Sends the held cancels to the runtime that just reported the foreground.
+    fn forward_held_cancels(self: &Arc<Self>) {
+        let Some(sender) = self.runtime_sender() else {
+            return;
+        };
+        for request in std::mem::take(&mut *self.lock_held_cancels()) {
+            let state = Arc::clone(self);
+            let sender = sender.clone();
+            thread::spawn(move || {
+                let (id, method) = (request.id.clone(), request.method.clone());
+                let (tx, rx) = mpsc::channel();
+                state.register_pending_result(id.clone(), tx);
+                if sender.send(DevSessionMessage::Request(request)).is_err() {
+                    state.take_pending_result(&id);
+                    return;
+                }
+                match rx.recv_timeout(DEFAULT_COMMAND_TIMEOUT) {
+                    Ok(result) => {
+                        if let Some(owner) = state.observe_test_response(&method, &result) {
+                            state.clear_companion_owner(owner.clone());
+                            state.drop_companion_mock_owner(owner);
+                        }
+                    }
+                    Err(_) => {
+                        state.take_pending_result(&id);
+                    }
+                }
+            });
+        }
+    }
+
+    /// The runtime that should take a held cancel is gone. A killed app's
+    /// runs end with it, so they stop holding the session here; a reconnect
+    /// of the same app still gets the cancel. Returns the released runs.
+    fn release_held_runs(&self) -> Vec<String> {
+        let runs: Vec<String> = self
+            .lock_held_cancels()
+            .iter()
+            .filter_map(held_run_id)
+            .collect();
+        for run_id in &runs {
+            self.settle_watch_leases(run_id, false);
+            let mut active = self.lock_active_test_run();
+            if active.as_ref().is_some_and(|(id, _)| id == run_id) {
+                *active = None;
+            }
+            drop(active);
+            let mut interrupted = self.lock_interrupted_test_run();
+            if interrupted.as_ref().is_some_and(|(id, _)| id == run_id) {
+                *interrupted = None;
+            }
+        }
+        runs
+    }
+
+    /// Waits for the runtime's answer; an app that stays in the background past the
+    /// grace ends the wait early.
+    fn await_runtime(
+        &self,
+        rx: &mpsc::Receiver<DevSessionMessage>,
+        timeout: Duration,
+    ) -> RelayWait {
+        wait_for_result(rx, timeout, APP_BACKGROUND_GRACE, || {
+            self.app_background_since()
+        })
+    }
+
+    fn app_background_since(&self) -> Option<Instant> {
+        *self
+            .app_background_since
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn runtime_entry(&self) -> Option<(u64, Sender<DevSessionMessage>)> {
+        self.runtime_sender
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     fn runtime_sender(&self) -> Option<Sender<DevSessionMessage>> {
@@ -776,7 +1619,7 @@ impl DevServerState {
     }
 
     /// The locks relaying `method` holds until its response: every request
-    /// but the immediate ones (`network::IMMEDIATE`) takes the command lock;
+    /// but the immediate ones (`network::IMMEDIATE`, `test::IMMEDIATE`) takes the command lock;
     /// a test start first waits out a rebuild in progress (see
     /// `build_lock`). Always build lock, then command lock.
     fn lock_for_relay(
@@ -786,7 +1629,8 @@ impl DevServerState {
         Option<std::sync::MutexGuard<'_, ()>>,
         Option<std::sync::MutexGuard<'_, ()>>,
     ) {
-        if lingxia_control_protocol::methods::session::network::IMMEDIATE.contains(&method) {
+        use lingxia_control_protocol::methods::session::{network, test};
+        if network::IMMEDIATE.contains(&method) || test::IMMEDIATE.contains(&method) {
             return (None, None);
         }
         let build = (method == lingxia_control_protocol::methods::session::test::START)
@@ -824,6 +1668,14 @@ impl DevServerState {
         let Some(epoch) = state.clear_runtime_sender(runtime_id) else {
             return;
         };
+        let released = state.release_held_runs();
+        state.set_runtime_capabilities(Vec::new());
+        if let Some(presentations) = state.presentations.get() {
+            presentations.end_runtime(runtime_id);
+        }
+        if let Some(operator) = state.operator.get() {
+            operator.release_runtime(runtime_id);
+        }
         // A dev scenario and the live mock selection fail closed with the
         // connection, on both sides.
         let companion = state.clone();
@@ -832,6 +1684,11 @@ impl DevServerState {
                 .clear_companion_owner(lingxia_control_protocol::scenario::DEV_OWNER.to_string());
             companion
                 .drop_companion_mock_owner(lingxia_control_protocol::mock::DEV_OWNER.to_string());
+            for run_id in released {
+                let owner = lingxia_control_protocol::scenario::test_owner(&run_id);
+                companion.clear_companion_owner(owner.clone());
+                companion.drop_companion_mock_owner(owner);
+            }
         });
         if !state.end_on_runtime_gone {
             println!("  • app disconnected; waiting for it to reconnect");
@@ -924,6 +1781,12 @@ impl DevServerState {
         } else {
             false
         };
+        if ended && let Some(presentations) = self.presentations.get() {
+            presentations.end_run(run_id);
+        }
+        if ended && let Some(operator) = self.operator.get() {
+            operator.release_run(run_id, None);
+        }
         ended.then(|| lingxia_control_protocol::scenario::test_owner(run_id))
     }
 
@@ -943,11 +1806,50 @@ impl DevServerState {
             "appid": appid,
         });
         let _build = self.lock_build();
-        run_lxapp_build(&self.project_root, Some(&args))
+        run_lxapp_build(&self.project_root, &self.output, Some(&args))
     }
 
-    /// Build an attached lxapp with the release it was attached with, then
-    /// publish its dist on this host's dev HTTP server.
+    /// Rebuild the View of the WebView `pages` of the lxapp at `dir` into its session build
+    /// and publish the result, so the app's next bundle pull fetches just the files that
+    /// changed. False for a release build, hardened as a whole: it rebuilds whole.
+    pub(crate) fn rebuild_webview_pages(
+        &self,
+        app_id: &str,
+        dir: &Path,
+        release: bool,
+        pages: &[String],
+    ) -> Result<bool> {
+        let release = self
+            .attached_spec(app_id)
+            .map_or(release, |spec| spec.release);
+        if release {
+            return Ok(false);
+        }
+        let _build = self.lock_build();
+        crate::lxapp::rebuild_webview_pages(dir, &self.build_dir(app_id), pages)?;
+        self.refresh_manifests(app_id)?;
+        Ok(true)
+    }
+
+    /// Each path bundle of the host from the `dist` its embed build wrote, copied into this
+    /// session's own build and published from there.
+    pub(super) fn publish_configured(
+        &self,
+        config: &crate::config::LingXiaConfig,
+    ) -> Result<Vec<super::lxapp_manifest::DevLxAppManifest>> {
+        let _build = self.lock_build();
+        let manifests =
+            super::lxapp_manifest::publish_configured(&self.project_root, config, &self.output)?;
+        // The app syncs these as it starts.
+        let mut synced = self.lock_synced();
+        for manifest in &manifests {
+            synced.insert(manifest.app_id.clone(), manifest.dist_hash.clone());
+        }
+        Ok(manifests)
+    }
+
+    /// Build an attached lxapp with the release it was attached with into this session's
+    /// build, then publish it on this host's dev HTTP server.
     fn build_attached(&self, app_id: &str) -> Result<()> {
         if self.attached_spec(app_id).is_none() {
             return Err(anyhow!("{app_id} is not attached"));
@@ -956,19 +1858,22 @@ impl DevServerState {
         let Some(spec) = self.attached_spec(app_id) else {
             return Ok(());
         };
-        build_lxapp_dir(&spec.source, spec.release)?;
+        let built = self.build_dir(app_id);
+        build_lxapp_dir(&spec.source, spec.release, Some(&built))?;
         if self.attached_spec(app_id).is_none() {
             return Ok(());
         }
-        let manifest =
-            super::lxapp_manifest::publish_dist(&self.project_root, &spec.source.join("dist"))?;
+        let manifest = super::lxapp_manifest::publish_dist(&self.store(), &built)?;
         if manifest.app_id != app_id {
-            let _ = super::lxapp_manifest::remove_manifest(&self.project_root, &manifest.app_id);
+            let _ = super::lxapp_manifest::remove_manifest(&self.store(), &manifest.app_id);
             return Err(anyhow!(
                 "built appId '{}' does not match {app_id}",
                 manifest.app_id
             ));
         }
+        // The build wrote which linked package files the pages compile from. The watcher may
+        // have read the record before it: a save to one of those files alone would go unheard.
+        self.watch_refresh();
         Ok(())
     }
 
@@ -985,10 +1890,10 @@ impl DevServerState {
         // What the runtime did not restart, a reconnect restarts.
         let mut stale = self.lock_stale();
         match &outcome {
-            Ok(RestartOutcome::Restarted | RestartOutcome::NotOpen | RestartOutcome::Failed(_)) => {
+            Ok(RestartOutcome::Restarted | RestartOutcome::NotOpen) => {
                 stale.remove(appid);
             }
-            Ok(RestartOutcome::NotConnected) | Err(_) => {
+            Ok(RestartOutcome::NotConnected | RestartOutcome::Failed(_)) | Err(_) => {
                 stale.insert(appid.to_string());
             }
             Ok(RestartOutcome::Deferred) => {}
@@ -996,7 +1901,182 @@ impl DevServerState {
         outcome
     }
 
+    /// After a full rebuild of `appid`: restart it, or `None` when the runtime already runs the
+    /// bundle just published, so its pages keep their state.
+    pub(crate) fn reload_rebuilt(&self, appid: &str) -> Option<Result<RestartOutcome>> {
+        let published = self.published_hash(appid);
+        let current = published.is_some()
+            && !self.lock_stale().contains(appid)
+            && self.lock_synced().get(appid) == published.as_ref();
+        (!current).then(|| self.restart_lxapp(appid))
+    }
+
+    fn published_hash(&self, appid: &str) -> Option<String> {
+        super::lxapp_manifest::load_manifest(&self.store(), appid)
+            .ok()
+            .map(|manifest| manifest.dist_hash)
+    }
+
+    /// Record what `appid` synced: `hash`, read before the request that made it sync, when
+    /// every page took the request; otherwise what it runs is not known.
+    fn note_synced(&self, appid: &str, hash: Option<String>, outcomes: &[RestartOutcome]) {
+        let took = !outcomes.is_empty()
+            && outcomes.iter().all(|outcome| {
+                matches!(outcome, RestartOutcome::Restarted | RestartOutcome::NotOpen)
+            });
+        let mut synced = self.lock_synced();
+        match hash.filter(|_| took) {
+            Some(hash) => {
+                synced.insert(appid.to_owned(), hash);
+            }
+            None => {
+                synced.remove(appid);
+            }
+        }
+    }
+
+    fn lock_synced(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<String, String>> {
+        self.synced
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Dev sessions: swap the GPU pages at `paths` in the running app, keeping their state,
+    /// after one bundle sync. One outcome per page in order, or a single `NotConnected` or
+    /// `Deferred` for all of them. `NotOpen` when no live page took one.
+    pub(crate) fn hot_swap_pages(
+        &self,
+        appid: &str,
+        paths: &[String],
+    ) -> Result<Vec<RestartOutcome>> {
+        let hash = self.published_hash(appid);
+        let outcomes = self.request_hot_swap(appid, paths)?;
+        self.note_synced(appid, hash, &outcomes);
+        Ok(outcomes)
+    }
+
+    fn request_hot_swap(&self, appid: &str, paths: &[String]) -> Result<Vec<RestartOutcome>> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let wait = HOT_SWAP_TIMEOUT + HOT_SWAP_PAGE_WAIT * (paths.len() as u32 - 1);
+        let params = serde_json::json!({ "appid": appid, "paths": paths });
+        let method = lingxia_control_protocol::methods::lxapp::HOT_SWAP;
+        let response = match self.page_request(method, params, wait)? {
+            Ok(response) => response,
+            Err(outcome) => return Ok(vec![outcome]),
+        };
+        let outcome = |result: &serde_json::Value| match result["error"].as_str() {
+            Some(error) => RestartOutcome::Failed(error.to_owned()),
+            None if result["pages"].as_u64() == Some(0) => RestartOutcome::NotOpen,
+            None => RestartOutcome::Restarted,
+        };
+        match response["results"].as_array() {
+            Some(results) => Ok(results.iter().map(outcome).collect()),
+            // A refused request answers one error for the whole edit.
+            None => Ok(vec![outcome(&response)]),
+        }
+    }
+
+    /// Dev sessions: load the HTML of the WebView pages at `paths` (`pages/x/index`) again in
+    /// the running app, after one bundle sync; Logic and its `data` stay. One outcome per page in
+    /// order, or a single `NotConnected` or `Deferred` for all of them. `NotOpen` when no live
+    /// page reloaded.
+    pub(crate) fn reload_web_pages(
+        &self,
+        appid: &str,
+        paths: &[String],
+    ) -> Result<Vec<RestartOutcome>> {
+        let hash = self.published_hash(appid);
+        let outcomes = self.request_web_reload(appid, paths)?;
+        self.note_synced(appid, hash, &outcomes);
+        Ok(outcomes)
+    }
+
+    fn request_web_reload(&self, appid: &str, paths: &[String]) -> Result<Vec<RestartOutcome>> {
+        let params = serde_json::json!({ "appid": appid, "paths": paths });
+        let method = lingxia_control_protocol::methods::lxapp::RELOAD_VIEW;
+        let response = match self.page_request(method, params, HOT_SWAP_TIMEOUT)? {
+            Ok(response) => response,
+            Err(outcome) => return Ok(vec![outcome]),
+        };
+        // A refused request answers one error for the whole edit.
+        if let Some(error) = response["error"].as_str() {
+            return Ok(vec![RestartOutcome::Failed(error.to_owned())]);
+        }
+        Ok(response["results"]
+            .as_array()
+            .map(|results| {
+                results
+                    .iter()
+                    .map(|result| match result["error"].as_str() {
+                        Some(error) => RestartOutcome::Failed(error.to_owned()),
+                        None if result["pages"].as_u64() == Some(0) => RestartOutcome::NotOpen,
+                        None => RestartOutcome::Restarted,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// The runtime's answer to one page request (an error reads as `{"error": message}`), or
+    /// why it was not sent.
+    fn page_request(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+        wait: Duration,
+    ) -> Result<std::result::Result<serde_json::Value, RestartOutcome>> {
+        let Some(sender) = self.runtime_sender() else {
+            return Ok(Err(RestartOutcome::NotConnected));
+        };
+        let id = uuid::Uuid::new_v4().to_string();
+        let _guard = self.lock_command_forwarding();
+        if self.watch_paused() {
+            return Ok(Err(RestartOutcome::Deferred));
+        }
+        let (tx, rx) = mpsc::channel();
+        self.register_pending_result(id.clone(), tx);
+        let request = DevSessionMessage::Request(ControlRequest {
+            id: id.clone(),
+            method: method.to_string(),
+            params: Some(params),
+        });
+        if sender.send(request).is_err() {
+            let _ = self.take_pending_result(&id);
+            return Err(anyhow!("Failed to forward {method} to runtime"));
+        }
+        match rx.recv_timeout(wait) {
+            Ok(DevSessionMessage::Response(response)) => Ok(Ok(match response.error {
+                Some(error) => serde_json::json!({ "error": error.message }),
+                None => response.result.unwrap_or_default(),
+            })),
+            Ok(_) => Err(anyhow!("unexpected {method} response")),
+            Err(_) => {
+                let _ = self.take_pending_result(&id);
+                Err(anyhow!("{method} did not answer"))
+            }
+        }
+    }
+
+    /// After a hot swap of `app_id`: republish its build, so the app does not keep its cached
+    /// bundle.
+    pub(super) fn refresh_manifests(&self, app_id: &str) -> Result<()> {
+        super::lxapp_manifest::publish_dist(&self.store(), &self.build_dir(app_id)).map(|_| ())
+    }
+
     fn forward_restart(&self, appid: &str) -> Result<RestartOutcome> {
+        let hash = self.published_hash(appid);
+        let outcome = self.request_restart(appid);
+        let outcomes = match &outcome {
+            Ok(outcome) => std::slice::from_ref(outcome),
+            Err(_) => &[],
+        };
+        self.note_synced(appid, hash, outcomes);
+        outcome
+    }
+
+    fn request_restart(&self, appid: &str) -> Result<RestartOutcome> {
         let Some(sender) = self.runtime_sender() else {
             return Ok(RestartOutcome::NotConnected);
         };
@@ -1016,18 +2096,24 @@ impl DevServerState {
             let _ = self.take_pending_result(&id);
             return Err(anyhow!("Failed to forward restart to runtime"));
         }
-        match rx.recv_timeout(DEFAULT_COMMAND_TIMEOUT) {
-            Ok(DevSessionMessage::Response(response)) => match response.error {
-                Some(error) if error.code == "not_open" => Ok(RestartOutcome::NotOpen),
-                Some(error) => Ok(RestartOutcome::Failed(error.message)),
-                None => Ok(RestartOutcome::Restarted),
+        match self.await_runtime(&rx, DEFAULT_COMMAND_TIMEOUT) {
+            RelayWait::Answered(message) => match *message {
+                DevSessionMessage::Response(response) => match response.error {
+                    Some(error) if error.code == "not_open" => Ok(RestartOutcome::NotOpen),
+                    Some(error) => Ok(RestartOutcome::Failed(error.message)),
+                    None => Ok(RestartOutcome::Restarted),
+                },
+                _ => Err(anyhow!("unexpected restart response")),
             },
-            Ok(_) => Err(anyhow!("unexpected restart response")),
-            Err(mpsc::RecvTimeoutError::Timeout) => {
+            RelayWait::Background => {
+                let _ = self.take_pending_result(&id);
+                Err(AppInBackground.into())
+            }
+            RelayWait::TimedOut => {
                 let _ = self.take_pending_result(&id);
                 Err(anyhow!("lxapp restart timed out"))
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
+            RelayWait::Disconnected => {
                 let _ = self.take_pending_result(&id);
                 Err(anyhow!("runtime disconnected during restart"))
             }
@@ -1048,6 +2134,7 @@ impl DevServerState {
 
     /// Keep `app_id` open in the app: now if it is connected, and again on
     /// every reconnect that finds it closed.
+    /// An app in the background fails it with [`AppInBackground`]; it opens when the app comes back.
     pub(crate) fn present(&self, app_id: &str) -> Result<()> {
         {
             let mut presented = self.lock_presented();
@@ -1061,7 +2148,7 @@ impl DevServerState {
         if self.runtime_sender().is_none() {
             return Ok(());
         }
-        self.show(app_id)
+        self.show(app_id, ATTACH_OPEN_TIMEOUT)
     }
 
     /// Bring the connected app up to date: restart what was rebuilt while it
@@ -1090,9 +2177,9 @@ impl DevServerState {
                 Ok(RestartOutcome::NotOpen) => {
                     self.lock_stale().remove(&app_id);
                 }
+                // Still owed: it may run the bundle it had, so the next connect tries again.
                 Ok(RestartOutcome::Failed(message)) => {
-                    self.lock_stale().remove(&app_id);
-                    eprintln!("  ✗ reload {app_id} failed: {message}");
+                    eprintln!("  ✗ reload {app_id} failed: {message}; {RELOAD_OWED}");
                 }
                 Ok(RestartOutcome::NotConnected | RestartOutcome::Deferred) | Err(_) => {}
             }
@@ -1106,8 +2193,11 @@ impl DevServerState {
             if self.current_runtime_id() != Some(runtime_id) {
                 return;
             }
-            if let Err(err) = self.show(&app_id) {
-                eprintln!("  ✗ open {app_id} failed: {err:#}");
+            match self.show(&app_id, DEFAULT_COMMAND_TIMEOUT) {
+                Ok(()) => {}
+                // It opens when the app reports the foreground.
+                Err(err) if err.is::<AppInBackground>() => return,
+                Err(err) => eprintln!("  ✗ open {app_id} failed: {err:#}"),
             }
         }
     }
@@ -1120,7 +2210,7 @@ impl DevServerState {
             .map(|(id, _)| *id)
     }
 
-    fn show(&self, app_id: &str) -> Result<()> {
+    fn show(&self, app_id: &str, open_timeout: Duration) -> Result<()> {
         let _present = self
             .present_lock
             .lock()
@@ -1145,6 +2235,7 @@ impl DevServerState {
             match self.forward_restart(app_id) {
                 // A test run holds the app; this opens when its pause ends.
                 Ok(RestartOutcome::Deferred) => return Ok(()),
+                Err(err) if err.is::<AppInBackground>() => return Err(err),
                 Ok(RestartOutcome::Failed(message)) => {
                     eprintln!("  ✗ restart {app_id} failed: {message}");
                 }
@@ -1152,7 +2243,7 @@ impl DevServerState {
                 Ok(_) => {}
             }
         }
-        self.open_lxapp(app_id)?;
+        self.open_lxapp(app_id, open_timeout)?;
         if let Some(item) = self
             .lock_presented()
             .iter_mut()
@@ -1176,14 +2267,55 @@ impl DevServerState {
         }))
     }
 
-    fn open_lxapp(&self, app_id: &str) -> Result<()> {
+    /// A listen that ends, or that another listen replaces, takes its lxapp with it: a game left
+    /// open under the next one keeps its GPU and audio.
+    fn close_presented(&self, app_id: &str) {
+        let shown = {
+            let mut presented = self.lock_presented();
+            let shown = presented
+                .iter()
+                .any(|item| item.app_id == app_id && item.shown);
+            presented.retain(|item| item.app_id != app_id);
+            shown
+        };
+        if !shown || self.runtime_sender().is_none() {
+            return;
+        }
         let _guard = self.lock_command_forwarding();
-        self.runtime_request(
+        if let Err(err) = self.runtime_request(
+            lingxia_control_protocol::methods::lxapp::CLOSE,
+            serde_json::json!({ "appid": app_id }),
+            APP_CLOSE_TIMEOUT,
+        ) {
+            eprintln!("  ✗ close {app_id} failed: {err:#}");
+        }
+    }
+
+    /// Lxapps another listen presented, which a new listen replaces.
+    fn replaced_by(&self, app_id: &str) -> Vec<String> {
+        self.lock_presented()
+            .iter()
+            .filter(|item| item.app_id != app_id)
+            .map(|item| item.app_id.clone())
+            .collect()
+    }
+
+    fn open_lxapp(&self, app_id: &str, timeout: Duration) -> Result<()> {
+        let _guard = self.lock_command_forwarding();
+        let started = Instant::now();
+        match self.runtime_request(
             lingxia_control_protocol::methods::lxapp::OPEN,
             serde_json::json!({ "appid": app_id }),
-            DEFAULT_COMMAND_TIMEOUT,
-        )?;
-        Ok(())
+            timeout,
+        ) {
+            Ok(_) => Ok(()),
+            Err(err) if err.is::<AppInBackground>() => Err(err),
+            Err(_) if started.elapsed() >= timeout => Err(anyhow!(
+                "The app did not answer the open in {}s. Is it frozen?",
+                timeout.as_secs()
+            )),
+            Err(err) => Err(err),
+        }
     }
 }
 
@@ -1212,11 +2344,16 @@ fn handle_watch_request(
     }
 }
 
+/// What a failed reload leaves behind, for the developer.
+pub(crate) const RELOAD_OWED: &str =
+    "the app may still run its old bundle (retried when it reconnects or a test run ends)";
+
 /// What [`DevServerState::restart_lxapp`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RestartOutcome {
     Restarted,
-    /// The runtime answered with an error; retrying would get the same one.
+    /// The runtime answered with an error: its bundle download failed, or the app did not
+    /// come back.
     Failed(String),
     /// The app does not have it open; the build loads on its next open.
     NotOpen,
@@ -1271,6 +2408,15 @@ pub fn start_server_on_with_stop(
     )
 }
 
+/// The token a plain Hello must present. Past loopback anyone on the network could say Hello,
+/// and adb/hdc reverse makes every app on the phone loopback: such a session mints one, which
+/// `ws_url` gives this machine's `lxdev`.
+fn session_token(given: Option<String>, addr: SocketAddr) -> Option<String> {
+    given.or_else(|| {
+        (!addr.ip().is_loopback()).then(lingxia_control_protocol::dev_pairing::random_token)
+    })
+}
+
 fn start_server_on_with_roots(
     session_root: &Path,
     content_root: &Path,
@@ -1280,7 +2426,13 @@ fn start_server_on_with_roots(
     stop_flag: Arc<AtomicBool>,
     auth_token: Option<String>,
 ) -> Result<DevServerHandle> {
-    let session = create_session(session_root)?;
+    let mut session = create_session(session_root)?;
+    let (output, unowned) =
+        super::session_output::SessionOutput::create(content_root, &session.session_id)?;
+    // Held from here so a start that fails below leaves no directory behind.
+    let output_guard = super::session_output::RemoveOnDrop(output.clone());
+    report_session_output(&output, &unowned);
+    session.output = Some(output.root().to_path_buf());
     let attach_token = write_attach_token(&session.log_file)?;
     let listener = TcpListener::bind(bind_addr).context("Failed to bind dev websocket")?;
     listener
@@ -1289,6 +2441,7 @@ fn start_server_on_with_roots(
     let ws_addr = listener
         .local_addr()
         .context("Failed to resolve dev websocket address")?;
+    let auth_token = session_token(auth_token, ws_addr);
     let writer = Arc::new(SessionLogWriter::new(&session)?);
     // The one prepare a dev session runs: before the first build, then the
     // companion keeps generated inputs live and watcher rebuilds skip it.
@@ -1305,6 +2458,7 @@ fn start_server_on_with_roots(
     )?;
     let state = Arc::new(DevServerState::new(
         content_root.to_path_buf(),
+        output.clone(),
         stop_flag.clone(),
         auth_token,
         end_on_runtime_gone,
@@ -1330,7 +2484,38 @@ fn start_server_on_with_roots(
         companion,
         state,
         watch: None,
+        _output: output_guard,
     })
+}
+
+/// What a session taken over prints: who took over, with which `lingxia`, and how to keep both.
+fn takeover_notice(by: &str, executable: Option<&str>) -> String {
+    let with = executable
+        .filter(|path| !path.is_empty())
+        .map(|path| format!(" ({path})"))
+        .unwrap_or_default();
+    format!(
+        "Taken over by session {by}{with}; stopping this one.\n\
+         To run both, start one under its own instance: \
+         `LINGXIA_RUNNER_INSTANCE=<name> lingxia dev …` (`lxdev --instance <name>` reaches it)."
+    )
+}
+
+/// Said once at start: during a session the project's `dist/` is not what is served.
+fn report_session_output(output: &super::session_output::SessionOutput, unowned: &[PathBuf]) {
+    use colored::Colorize;
+    println!(
+        "  {} session builds in {} (`dist/` is written only by `lingxia build`)",
+        "*".cyan(),
+        output.root().display()
+    );
+    for dir in unowned {
+        println!(
+            "  {} left {}: no session is recorded as its owner; delete it if none uses it",
+            "!".yellow(),
+            dir.display()
+        );
+    }
 }
 
 /// The session of `lingxia dev listen --port`. Bind `host:port` exactly:
@@ -1393,6 +2578,34 @@ pub fn start_server_fixed_with_stop(
             )
         }
     }
+}
+
+/// `--installed`: the app dials the fixed port it was built with, so a busy port is an error
+/// rather than a fallback the app would never find.
+pub fn start_server_installed(
+    project_root: &Path,
+    host: &str,
+    platform: &str,
+    app_env: AppEnv,
+    stop_flag: Arc<AtomicBool>,
+    auth_token: Option<String>,
+) -> Result<DevServerHandle> {
+    let _preparation = crate::build_prepare::Scope::enter();
+    let port = dev_port(&project_root.to_string_lossy(), platform);
+    start_server_on_with_stop(
+        project_root,
+        &format!("{host}:{port}"),
+        platform,
+        app_env,
+        stop_flag,
+        auth_token,
+    )
+    .with_context(|| {
+        format!(
+            "dev port {port} is busy, and the installed app dials only that port. Stop the \
+             session holding it (`lingxia dev stop`)"
+        )
+    })
 }
 
 pub fn start_server_fixed_with_roots(
@@ -1461,14 +2674,7 @@ fn write_attach_token(log_file: &Path) -> Result<String> {
 /// `app_key` is any value stable across the host's dev restarts (the dev flow
 /// passes the project root path).
 pub fn dev_port(app_key: &str, platform: &str) -> u16 {
-    const FNV_OFFSET: u32 = 0x811c_9dc5;
-    const FNV_PRIME: u32 = 0x0100_0193;
-    let mut hash = FNV_OFFSET;
-    for byte in format!("{app_key}:{platform}").bytes() {
-        hash ^= u32::from(byte);
-        hash = hash.wrapping_mul(FNV_PRIME);
-    }
-    39_000 + (hash % 1000) as u16
+    lingxia_control_protocol::dev_session::dev_port(app_key, platform)
 }
 
 fn run_server(
@@ -1509,15 +2715,148 @@ fn handle_connection(
     writer: &SessionLogWriter,
     state: &Arc<DevServerState>,
 ) -> Result<()> {
+    // A peer that never finishes its request or handshake must not hold a thread for good.
+    stream
+        .set_read_timeout(Some(PRE_AUTH_TIMEOUT))
+        .context("Failed to set the dev connection read timeout")?;
+    stream
+        .set_write_timeout(Some(PRE_AUTH_TIMEOUT))
+        .context("Failed to set the dev connection write timeout")?;
     if !is_websocket_request(&stream)? {
         return handle_http_connection(stream, state.as_ref());
     }
     let (mut websocket, handshake_token) = accept_websocket(stream)?;
-    let hello = read_wire_message(&mut websocket)?;
+    let first = read_wire_message(&mut websocket)?;
+
+    // Mobile dev-bridge pairing & mutual auth paths.
+    if let Some(pairing) = state.pairing.get() {
+        if let DevSessionMessage::PairInit { device_id, .. }
+        | DevSessionMessage::AuthInit { device_id, .. } = &first
+            && !lingxia_control_protocol::dev_pairing::is_device_id(device_id)
+        {
+            let _ = websocket.close(None);
+            return Err(anyhow!("Rejected a device with a malformed id"));
+        }
+        match first {
+            DevSessionMessage::PairInit {
+                version,
+                device_id,
+                device_name,
+                platform,
+                spake2_msg,
+            } => {
+                return handle_pair_handshake(
+                    &mut websocket,
+                    pairing,
+                    version,
+                    device_id,
+                    device_name,
+                    platform,
+                    spake2_msg,
+                );
+            }
+            DevSessionMessage::AuthInit {
+                version,
+                device_id,
+                device_name,
+                platform,
+                client_nonce,
+                mode,
+                cli_id,
+            } => {
+                let Some(claim) = handle_mutual_auth(
+                    &mut websocket,
+                    pairing,
+                    version,
+                    device_id,
+                    device_name,
+                    platform,
+                    client_nonce,
+                    mode,
+                    cli_id,
+                )?
+                else {
+                    let _ = websocket.close(None);
+                    return Ok(());
+                };
+                let hello = read_wire_message(&mut websocket)?;
+                let DevSessionMessage::Hello {
+                    version,
+                    role: DevSessionRole::Runtime,
+                    capabilities: peer_capabilities,
+                    build: peer_build,
+                } = hello
+                else {
+                    return Err(anyhow!("Expected Runtime Hello after mutual auth"));
+                };
+                if !lingxia_control_protocol::dev_session::compat::speaks_dev_protocol(version) {
+                    let _ = websocket.close(None);
+                    return Err(anyhow!(
+                        "Unsupported dev session protocol version {version}; this CLI speaks {}",
+                        lingxia_control_protocol::dev_session::compat::protocol_span()
+                    ));
+                }
+                state.runtime_rejected.store(false, Ordering::Release);
+                if state.report_view_wire(peer_build.as_ref()) {
+                    return Ok(());
+                }
+                admit(&mut websocket)?;
+                state.set_runtime_build(peer_build);
+                state.set_runtime_capabilities(peer_capabilities);
+                state.runtime_connected_now();
+                super::pairing::write_bound_device(
+                    Some(state.output.root()),
+                    Some(&claim.device_id),
+                );
+                let res = handle_devtool_connection(websocket, writer, state);
+                drop(claim);
+                super::pairing::write_bound_device(Some(state.output.root()), None);
+                return res;
+            }
+            DevSessionMessage::Hello {
+                role: DevSessionRole::Runtime,
+                ..
+            } => {
+                state.runtime_rejected.store(true, Ordering::Release);
+                let _ = websocket.close(None);
+                return Err(anyhow!(
+                    "Rejected legacy app (baked devWsUrl without pairing). \
+                     Rebuild it once with the new CLI (`lingxia dev`)."
+                ));
+            }
+            other => {
+                // A paired session listens on every interface: a plain Hello is this
+                // machine's `lxdev`, from loopback and with the session token.
+                let local = websocket
+                    .get_ref()
+                    .peer_addr()
+                    .is_ok_and(|addr| addr.ip().to_canonical().is_loopback());
+                if !local {
+                    let _ = websocket.close(None);
+                    return Err(anyhow!(
+                        "Rejected a dev websocket client from another machine: a paired session \
+                         takes controllers only on loopback"
+                    ));
+                }
+                return handle_hello_connection(websocket, handshake_token, other, writer, state);
+            }
+        }
+    }
+
+    handle_hello_connection(websocket, handshake_token, first, writer, state)
+}
+
+fn handle_hello_connection(
+    mut websocket: WebSocket<TcpStream>,
+    handshake_token: Option<String>,
+    hello: DevSessionMessage,
+    writer: &SessionLogWriter,
+    state: &Arc<DevServerState>,
+) -> Result<()> {
     let DevSessionMessage::Hello {
         version,
         role,
-        capabilities: _,
+        capabilities: peer_capabilities,
         build: peer_build,
     } = hello
     else {
@@ -1536,18 +2875,24 @@ fn handle_connection(
             state.runtime_rejected.store(true, Ordering::Release);
             return Err(anyhow!(
                 "Rejected the app: its session token does not match this session. It was \
-                 built on another machine or against an older CLI; rebuild it here with \
-                 `lingxia dev` (or reinstall the Runner)"
+                 built for another session; rebuild it here with `lingxia dev` (or \
+                 reinstall the Runner)"
             ));
         }
         return Err(anyhow!(
             "Rejected dev websocket client with a missing or wrong session token"
         ));
     }
+    admit(&mut websocket)?;
     match role {
         DevSessionRole::Runtime => {
             state.runtime_rejected.store(false, Ordering::Release);
+            if state.report_view_wire(peer_build.as_ref()) {
+                return Ok(());
+            }
             state.set_runtime_build(peer_build);
+            state.set_runtime_capabilities(peer_capabilities);
+            state.runtime_connected_now();
             handle_devtool_connection(websocket, writer, state)
         }
         DevSessionRole::Controller => handle_client_connection(websocket, state.as_ref()),
@@ -1557,9 +2902,477 @@ fn handle_connection(
     }
 }
 
+fn handle_pair_handshake(
+    websocket: &mut WebSocket<TcpStream>,
+    pairing: &PairingServerState,
+    version: u32,
+    device_id: String,
+    device_name: String,
+    platform: String,
+    spake2_msg: String,
+) -> Result<()> {
+    use lingxia_control_protocol::dev_pairing::{PairServer, random_token};
+
+    if !lingxia_control_protocol::dev_session::compat::speaks_dev_protocol(version) {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::PairResult {
+                ok: false,
+                encrypted_grant: None,
+                aead_nonce: None,
+                error: Some(format!(
+                    "Unsupported protocol version {version}; upgrade CLI or rebuild app"
+                )),
+            },
+        );
+        return Err(anyhow!("Unsupported pairing protocol version {version}"));
+    }
+
+    if let Some(expected_platform) = pairing.platform_filter.as_deref()
+        && !platform.eq_ignore_ascii_case(expected_platform)
+    {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::PairResult {
+                ok: false,
+                encrypted_grant: None,
+                aead_nonce: None,
+                error: Some(format!(
+                    "This session targets {expected_platform}; ignoring {platform} device"
+                )),
+            },
+        );
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
+    if !pairing.pairing_open.load(Ordering::Acquire) {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::PairResult {
+                ok: false,
+                encrypted_grant: None,
+                aead_nonce: None,
+                error: Some("Pairing window is closed".to_string()),
+            },
+        );
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
+    let Some(code) = pairing.request_pin_from_user(&device_name, &platform) else {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::PairResult {
+                ok: false,
+                encrypted_grant: None,
+                aead_nonce: None,
+                error: Some("Pairing cancelled".to_string()),
+            },
+        );
+        let _ = websocket.close(None);
+        return Ok(());
+    };
+
+    let (server, server_msg, server_confirm) =
+        match PairServer::respond(&code, &spake2_msg, &device_id) {
+            Ok(v) => v,
+            Err(_) => {
+                eprintln!("  ✗ Invalid PIN format — enter the 6-digit code shown on your phone.");
+                let _ = send_wire_message(
+                    websocket,
+                    &DevSessionMessage::PairResult {
+                        ok: false,
+                        encrypted_grant: None,
+                        aead_nonce: None,
+                        error: Some("Wrong PIN".to_string()),
+                    },
+                );
+                let _ = websocket.close(None);
+                return Ok(());
+            }
+        };
+
+    send_wire_message(
+        websocket,
+        &DevSessionMessage::PairChallenge {
+            spake2_msg: server_msg,
+            server_confirm,
+        },
+    )?;
+
+    let confirm_msg = read_wire_message(websocket)?;
+    let DevSessionMessage::PairConfirm { client_confirm } = confirm_msg else {
+        return Err(anyhow!("Expected PairConfirm during SPAKE2 handshake"));
+    };
+
+    if !server.verify_client_confirm(&client_confirm) {
+        let attempts = pairing.failed_attempts.fetch_add(1, Ordering::AcqRel) + 1;
+        let locked = attempts >= 3;
+        if locked {
+            pairing.pairing_open.store(false, Ordering::Release);
+            pairing.close_pairing_window_mdns();
+            eprintln!("  ✗ Pairing locked after {attempts} wrong PINs.");
+        } else {
+            eprintln!("  ✗ Wrong PIN ({attempts}/3) — check your phone and try again.");
+        }
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::PairResult {
+                ok: false,
+                encrypted_grant: None,
+                aead_nonce: None,
+                error: Some(if locked {
+                    "Pairing locked after 3 failed attempts".to_string()
+                } else {
+                    "Wrong PIN".to_string()
+                }),
+            },
+        );
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
+    // Close pairing window, issue fresh deviceToken bound to device_id, and persist. Taken
+    // at once: handshakes queued behind the PIN prompt may not grant once another paired
+    // or the window locked.
+    if !pairing.pairing_open.swap(false, Ordering::AcqRel) {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::PairResult {
+                ok: false,
+                encrypted_grant: None,
+                aead_nonce: None,
+                error: Some("Pairing window is closed".to_string()),
+            },
+        );
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+    pairing.close_pairing_window_mdns();
+
+    let device_token = random_token();
+    let (encrypted_grant, aead_nonce) = server
+        .issue_encrypted_grant(&pairing.identity, &device_token)
+        .map_err(|err| anyhow!("Failed to encrypt pairing grant: {err}"))?;
+
+    let now = chrono::Utc::now();
+    pairing.devices.upsert(super::pairing::PairedDeviceRecord {
+        device_id: device_id.clone(),
+        device_name: device_name.clone(),
+        platform: platform.clone(),
+        device_token,
+        paired_at: now,
+        last_seen: now,
+        host_id: pairing
+            .host_id
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone(),
+    })?;
+
+    send_wire_message(
+        websocket,
+        &DevSessionMessage::PairResult {
+            ok: true,
+            encrypted_grant: Some(encrypted_grant),
+            aead_nonce: Some(aead_nonce),
+            error: None,
+        },
+    )?;
+
+    eprintln!(
+        "  ✓ Paired {} ({}, id: {})",
+        device_name,
+        platform,
+        &device_id[..device_id.len().min(8)]
+    );
+    let _ = pairing
+        .paired_done_tx
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .send((device_name, platform));
+    Ok(())
+}
+
+/// The authenticated device's claim on the session; `None` when it was turned away.
+#[allow(clippy::too_many_arguments)]
+fn handle_mutual_auth<'a>(
+    websocket: &mut WebSocket<TcpStream>,
+    pairing: &'a PairingServerState,
+    version: u32,
+    device_id: String,
+    device_name: String,
+    platform: String,
+    client_nonce: String,
+    mode: lingxia_control_protocol::dev_session::AuthMode,
+    expected_cli_id: Option<String>,
+) -> Result<Option<DeviceClaim<'a>>> {
+    use lingxia_control_protocol::dev_pairing::{
+        encrypt_bootstrap_device_token, random_nonce, random_token, verify_auth_proof,
+    };
+    use lingxia_control_protocol::dev_session::AuthMode;
+
+    if !lingxia_control_protocol::dev_session::compat::speaks_dev_protocol(version) {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::AuthResult {
+                ok: false,
+                encrypted_device_token: None,
+                aead_nonce: None,
+                error: Some(format!("Unsupported protocol version {version}")),
+                revoked: false,
+            },
+        );
+        return Err(anyhow!("Unsupported auth protocol version {version}"));
+    }
+
+    if let Some(ref wanted) = expected_cli_id
+        && wanted != &pairing.identity.cli_id()
+    {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::AuthResult {
+                ok: false,
+                encrypted_device_token: None,
+                aead_nonce: None,
+                error: Some("CLI identity mismatch".to_string()),
+                revoked: false,
+            },
+        );
+        return Err(anyhow!("Rejected auth for different CLI id {wanted}"));
+    }
+
+    if let Some(expected_platform) = pairing.platform_filter.as_deref()
+        && !platform.eq_ignore_ascii_case(expected_platform)
+    {
+        let _ = send_wire_message(
+            websocket,
+            &DevSessionMessage::AuthResult {
+                ok: false,
+                encrypted_device_token: None,
+                aead_nonce: None,
+                error: Some(format!(
+                    "This session targets {expected_platform}; ignoring {platform} device '{device_name}'"
+                )),
+                revoked: false,
+            },
+        );
+        // Silently ignore devices of another platform so we don't spam stderr or break progress bars.
+        return Ok(None);
+    }
+
+    let server_nonce = random_nonce();
+    let signature = pairing.identity.sign_auth_challenge(
+        client_nonce.as_bytes(),
+        server_nonce.as_bytes(),
+        &device_id,
+    );
+    send_wire_message(
+        websocket,
+        &DevSessionMessage::AuthChallenge {
+            cli_id: pairing.identity.cli_id(),
+            cli_key: pairing.identity.cli_key_b64(),
+            server_nonce: server_nonce.clone(),
+            signature,
+        },
+    )?;
+
+    let proof_msg = read_wire_message(websocket)?;
+    let DevSessionMessage::AuthProof { proof } = proof_msg else {
+        return Err(anyhow!("Expected AuthProof after AuthChallenge"));
+    };
+
+    match mode {
+        AuthMode::DeviceToken => {
+            let Some(record) = pairing.devices.find_by_id(&device_id)? else {
+                let _ = send_wire_message(
+                    websocket,
+                    &DevSessionMessage::AuthResult {
+                        ok: false,
+                        encrypted_device_token: None,
+                        aead_nonce: None,
+                        error: Some("Device is not paired or was unpaired on this CLI".to_string()),
+                        revoked: true,
+                    },
+                );
+                let _ = websocket.close(None);
+                return Ok(None);
+            };
+            if !verify_auth_proof(
+                &record.device_token,
+                server_nonce.as_bytes(),
+                client_nonce.as_bytes(),
+                &device_id,
+                &proof,
+            ) {
+                let _ = send_wire_message(
+                    websocket,
+                    &DevSessionMessage::AuthResult {
+                        ok: false,
+                        encrypted_device_token: None,
+                        aead_nonce: None,
+                        error: Some("Invalid device token proof".to_string()),
+                        revoked: true,
+                    },
+                );
+                return Err(anyhow!(
+                    "Rejected device '{device_name}' ({device_id}): invalid HMAC proof"
+                ));
+            }
+            let claim = match pairing.claim_device(&device_id, &device_name) {
+                Ok(claim) => claim,
+                Err(reason) => {
+                    let _ = send_wire_message(
+                        websocket,
+                        &DevSessionMessage::AuthResult {
+                            ok: false,
+                            encrypted_device_token: None,
+                            aead_nonce: None,
+                            error: Some(reason.clone()),
+                            revoked: false,
+                        },
+                    );
+                    return Err(anyhow!("{reason}"));
+                }
+            };
+            let _ = pairing.devices.touch_last_seen(&device_id);
+            send_wire_message(
+                websocket,
+                &DevSessionMessage::AuthResult {
+                    ok: true,
+                    encrypted_device_token: None,
+                    aead_nonce: None,
+                    error: None,
+                    revoked: false,
+                },
+            )?;
+            eprintln!(
+                "  ✓ Authenticated {} ({}, id: {})",
+                device_name,
+                platform,
+                &device_id[..device_id.len().min(8)]
+            );
+            Ok(Some(claim))
+        }
+        AuthMode::Bootstrap => {
+            let redeemed = pairing.redeem_bootstrap(&device_id, &device_name, |token| {
+                verify_auth_proof(
+                    token,
+                    server_nonce.as_bytes(),
+                    client_nonce.as_bytes(),
+                    &device_id,
+                    &proof,
+                )
+            });
+            let (claim, bootstrap_token) = match redeemed {
+                Ok(redeemed) => redeemed,
+                Err(BootstrapRejection::Token) => {
+                    let _ = send_wire_message(
+                        websocket,
+                        &DevSessionMessage::AuthResult {
+                            ok: false,
+                            encrypted_device_token: None,
+                            aead_nonce: None,
+                            error: Some(
+                                "Bootstrap token is missing, invalid, or already consumed"
+                                    .to_string(),
+                            ),
+                            revoked: true,
+                        },
+                    );
+                    return Err(anyhow!(
+                        "Rejected bootstrap auth from '{device_name}' ({device_id}): token invalid or already used"
+                    ));
+                }
+                Err(BootstrapRejection::Claim(reason)) => {
+                    let _ = send_wire_message(
+                        websocket,
+                        &DevSessionMessage::AuthResult {
+                            ok: false,
+                            encrypted_device_token: None,
+                            aead_nonce: None,
+                            error: Some(reason.clone()),
+                            revoked: false,
+                        },
+                    );
+                    return Err(anyhow!("{reason}"));
+                }
+            };
+            let new_device_token = random_token();
+            let (ct, nonce) = encrypt_bootstrap_device_token(
+                &bootstrap_token,
+                server_nonce.as_bytes(),
+                client_nonce.as_bytes(),
+                &new_device_token,
+            )
+            .map_err(|err| anyhow!("Failed to encrypt rotated device token: {err}"))?;
+            let now = chrono::Utc::now();
+            pairing.devices.upsert(super::pairing::PairedDeviceRecord {
+                device_id: device_id.clone(),
+                device_name: device_name.clone(),
+                platform: platform.clone(),
+                device_token: new_device_token,
+                paired_at: now,
+                last_seen: now,
+                host_id: pairing
+                    .host_id
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
+            })?;
+            send_wire_message(
+                websocket,
+                &DevSessionMessage::AuthResult {
+                    ok: true,
+                    encrypted_device_token: Some(ct),
+                    aead_nonce: Some(nonce),
+                    error: None,
+                    revoked: false,
+                },
+            )?;
+            eprintln!(
+                "  ✓ Bootstrapped & paired {} ({}, id: {})",
+                device_name,
+                platform,
+                &device_id[..device_id.len().min(8)]
+            );
+            let _ = pairing
+                .paired_done_tx
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .send((device_name, platform));
+            Ok(Some(claim))
+        }
+    }
+}
+
 /// Capture the session credential from the HTTP upgrade target. Protocol
 /// messages carry identity and capabilities, never transport credentials.
 #[allow(clippy::result_large_err)] // Tungstenite fixes this type in its callback contract.
+/// How long a peer that has not authenticated may take per read or write.
+const PRE_AUTH_TIMEOUT: Duration = Duration::from_secs(10);
+/// The largest message a peer that has not authenticated may send: a hello, a pairing step.
+const PRE_AUTH_MAX_MESSAGE_BYTES: usize = 64 * 1024;
+
+/// Lifts the pre-auth bounds once `websocket`'s peer is admitted: a session idles for as long
+/// as it likes and carries frames up to the session limit.
+fn admit(websocket: &mut WebSocket<TcpStream>) -> Result<()> {
+    let stream = websocket.get_mut();
+    stream
+        .set_read_timeout(None)
+        .context("Failed to clear the dev websocket read timeout")?;
+    stream
+        .set_write_timeout(None)
+        .context("Failed to clear the dev websocket write timeout")?;
+    websocket.set_config(|config| {
+        config.max_frame_size = Some(DEV_SESSION_MAX_MESSAGE_BYTES);
+        config.max_message_size = Some(DEV_SESSION_MAX_MESSAGE_BYTES);
+    });
+    Ok(())
+}
+
+#[allow(clippy::result_large_err)]
 fn accept_websocket(stream: TcpStream) -> Result<(WebSocket<TcpStream>, Option<String>)> {
     let mut handshake_token = None;
     let mut websocket = accept_hdr(stream, |request: &Request, response: Response| {
@@ -1568,9 +3381,10 @@ fn accept_websocket(stream: TcpStream) -> Result<(WebSocket<TcpStream>, Option<S
         Ok(response)
     })
     .map_err(|err| anyhow!("Failed to accept websocket: {err}"))?;
+    // Until `admit`: a peer anyone on the network can be may not hold 40 MiB of memory.
     websocket.set_config(|config| {
-        config.max_frame_size = Some(DEV_SESSION_MAX_MESSAGE_BYTES);
-        config.max_message_size = Some(DEV_SESSION_MAX_MESSAGE_BYTES);
+        config.max_frame_size = Some(PRE_AUTH_MAX_MESSAGE_BYTES);
+        config.max_message_size = Some(PRE_AUTH_MAX_MESSAGE_BYTES);
     });
     Ok((websocket, handshake_token))
 }
@@ -1589,29 +3403,110 @@ fn is_websocket_request(stream: &TcpStream) -> Result<bool> {
 
 fn handle_http_connection(mut stream: TcpStream, state: &DevServerState) -> Result<()> {
     let request = read_http_request_head(&mut stream)?;
-    let Some((method, target)) = parse_http_request_line(&request) else {
+    let Some((method, raw_target)) = parse_http_request_line(&request) else {
         return write_http_error(&mut stream, 400, "Bad Request");
     };
     if method != "GET" {
         return write_http_error(&mut stream, 405, "Method Not Allowed");
     }
-    let presented = lingxia_control_protocol::dev_session::token_from_ws_url(target);
-    if !state.authorizes(presented.as_deref()) {
-        return write_http_error(&mut stream, 403, "Forbidden");
-    }
-    let target = target
+    let target = raw_target
         .split_once('?')
         .map(|(path, _)| path)
-        .unwrap_or(target);
+        .unwrap_or(raw_target);
+
+    // A paired device's request is answered with a MAC it checks: see `sign_http_response`.
+    let mut signer = None;
+    if let Some(pairing) = state.pairing.get() {
+        let Some(signed) = verify_paired_http_request(&request, pairing, method, target) else {
+            return write_http_error(&mut stream, 403, "Forbidden");
+        };
+        signer = Some(signed);
+    } else {
+        let presented = lingxia_control_protocol::dev_session::token_from_ws_url(raw_target);
+        if !state.authorizes(presented.as_deref()) {
+            return write_http_error(&mut stream, 403, "Forbidden");
+        }
+    }
     // The runtime reads 404 as "not published here" and keeps its own
     // source; any other failure is an error it reports and backs off from.
-    match handle_dev_lxapp_http_request(state, target) {
-        Ok(Some((content_type, body))) => {
-            write_http_response(&mut stream, 200, content_type, &body)
+    let (status, content_type, body) = match handle_dev_lxapp_http_request(state, target) {
+        Ok(Some((content_type, body))) => (200, content_type, body),
+        Ok(None) => (404, "text/plain; charset=utf-8", b"Not Found".to_vec()),
+        Err(err) => (
+            400,
+            "text/plain; charset=utf-8",
+            err.to_string().into_bytes(),
+        ),
+    };
+    let response_auth = match signer {
+        Some((token, nonce)) => Some(
+            lingxia_control_protocol::dev_pairing::sign_http_response(
+                &token, &nonce, status, &body,
+            )
+            .map_err(|err| anyhow!(err))?,
+        ),
+        None => None,
+    };
+    write_signed_http_response(
+        &mut stream,
+        status,
+        content_type,
+        &body,
+        response_auth.as_deref(),
+    )
+}
+
+/// The paired device's token and the request's nonce, which sign the response; `None` when
+/// the request is not a paired device's.
+fn verify_paired_http_request(
+    raw_request: &str,
+    pairing: &PairingServerState,
+    method: &str,
+    path: &str,
+) -> Option<(String, String)> {
+    use lingxia_control_protocol::dev_pairing::{
+        HTTP_HEADER_AUTH, HTTP_HEADER_DEVICE, HTTP_HEADER_NONCE, HTTP_HEADER_TIMESTAMP,
+        HttpAuthHeaders, verify_http_request,
+    };
+    let mut device_id = None;
+    let mut timestamp = None;
+    let mut nonce = None;
+    let mut auth = None;
+    for line in raw_request.lines().skip(1) {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        let val = value.trim();
+        if name.eq_ignore_ascii_case(HTTP_HEADER_DEVICE) {
+            device_id = Some(val.to_string());
+        } else if name.eq_ignore_ascii_case(HTTP_HEADER_TIMESTAMP) {
+            timestamp = val.parse::<i64>().ok();
+        } else if name.eq_ignore_ascii_case(HTTP_HEADER_NONCE) {
+            nonce = Some(val.to_string());
+        } else if name.eq_ignore_ascii_case(HTTP_HEADER_AUTH) {
+            auth = Some(val.to_string());
         }
-        Ok(None) => write_http_error(&mut stream, 404, "Not Found"),
-        Err(err) => write_http_error(&mut stream, 400, &err.to_string()),
     }
+    let (Some(device_id), Some(timestamp), Some(nonce), Some(auth)) =
+        (device_id, timestamp, nonce, auth)
+    else {
+        return None;
+    };
+    let Ok(Some(record)) = pairing.devices.find_by_id(&device_id) else {
+        return None;
+    };
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let headers = HttpAuthHeaders {
+        device_id,
+        timestamp,
+        nonce,
+        auth,
+    };
+    verify_http_request(&record.device_token, method, path, &headers, now_secs)
+        .then_some((record.device_token, headers.nonce))
 }
 
 fn read_http_request_head(stream: &mut TcpStream) -> Result<String> {
@@ -1652,12 +3547,36 @@ fn handle_dev_lxapp_http_request(
 
     if let Some(app_id) = rest.strip_suffix("/manifest.json") {
         let app_id = decode_url_path_component(app_id)?;
-        if !super::lxapp_manifest::is_published(&state.project_root, &app_id) {
+        if !super::lxapp_manifest::is_published(&state.store(), &app_id) {
             return Ok(None);
         }
-        let manifest = super::lxapp_manifest::load_manifest(&state.project_root, &app_id)?;
+        let manifest = super::lxapp_manifest::load_manifest(&state.store(), &app_id)?;
         let body = serde_json::to_vec_pretty(&manifest)?;
         return Ok(Some(("application/json; charset=utf-8", body)));
+    }
+
+    if let Some((app_id, archive)) = rest.split_once("/bundle/") {
+        let app_id = decode_url_path_component(app_id)?;
+        let Some(hash) = decode_url_path_component(archive)?
+            .strip_suffix(".tar.zst")
+            .map(str::to_owned)
+        else {
+            return Ok(None);
+        };
+        return dev_lxapp_bundle_archive(state, &app_id, &hash);
+    }
+
+    // A file by the hash its manifest lists: the bytes that manifest described, whatever
+    // a later build or hot swap has written since.
+    if let Some((app_id, hash)) = rest.split_once("/blob/") {
+        let app_id = decode_url_path_component(app_id)?;
+        if !super::lxapp_manifest::is_published(&state.store(), &app_id) {
+            return Ok(None);
+        }
+        return Ok(
+            super::lxapp_manifest::read_blob(&state.store(), &app_id, hash)
+                .map(|body| ("application/octet-stream", body)),
+        );
     }
 
     let Some((app_id, relative_path)) = rest.split_once("/files/") else {
@@ -1665,27 +3584,91 @@ fn handle_dev_lxapp_http_request(
     };
     let app_id = decode_url_path_component(app_id)?;
     let relative_path = decode_url_path_component(relative_path)?;
-    if !super::lxapp_manifest::is_published(&state.project_root, &app_id)
-        || !super::lxapp_manifest::load_manifest(&state.project_root, &app_id)?
-            .files
-            .iter()
-            .any(|file| file.path == relative_path)
-    {
+    if !super::lxapp_manifest::is_published(&state.store(), &app_id) {
         return Ok(None);
     }
-    let file_path = if let Some(dist) = state.attached_dist(&app_id) {
-        super::lxapp_manifest::resolve_published_file(
-            &state.project_root,
-            &app_id,
-            &relative_path,
-            &dist,
-        )?
-    } else {
-        super::lxapp_manifest::resolve_dist_file(&state.project_root, &app_id, &relative_path)?
+    let manifest = super::lxapp_manifest::load_manifest(&state.store(), &app_id)?;
+    let Some(listed) = manifest
+        .files
+        .iter()
+        .find(|file| file.path == relative_path)
+    else {
+        return Ok(None);
     };
+    if let Some(body) = super::lxapp_manifest::read_blob(&state.store(), &app_id, &listed.hash) {
+        return Ok(Some((content_type_for_path(&relative_path), body)));
+    }
+    let file_path = super::lxapp_manifest::resolve_published_file(
+        &state.store(),
+        &app_id,
+        &relative_path,
+        &state.build_dir(&app_id),
+    )?;
     let body = std::fs::read(&file_path)
         .with_context(|| format!("Failed to read {}", file_path.display()))?;
     Ok(Some((content_type_for_path(&relative_path), body)))
+}
+
+/// Every file of `app_id`'s published bundle as one zstd tar, for a client syncing
+/// a whole bundle in one request; pages repeat the UI runtime, which the long
+/// window compresses away (6.5 MB of pages to about 0.3 MB). `None` (a 404) when the bundle is not
+/// published or `hash` is neither its current hash nor one of its kept snapshots.
+fn dev_lxapp_bundle_archive(
+    state: &DevServerState,
+    app_id: &str,
+    hash: &str,
+) -> Result<Option<(&'static str, Vec<u8>)>> {
+    let store = state.store();
+    if !super::lxapp_manifest::is_published(&store, app_id) {
+        return Ok(None);
+    }
+    let current = super::lxapp_manifest::load_manifest(&store, app_id)?;
+    let manifest = if current.dist_hash == hash {
+        current
+    } else {
+        // A client that read an earlier manifest gets that manifest's bytes.
+        match super::lxapp_manifest::load_snapshot(&store, app_id, hash)? {
+            Some(snapshot) => snapshot,
+            None => return Ok(None),
+        }
+    };
+    let built = state.build_dir(app_id);
+    let mut archive = tar::Builder::new(Vec::new());
+    for file in &manifest.files {
+        if let Some(body) = super::lxapp_manifest::read_blob(&store, app_id, &file.hash) {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(body.len() as u64);
+            header.set_mode(0o644);
+            archive
+                .append_data(&mut header, &file.path, body.as_slice())
+                .with_context(|| format!("Failed to archive {}", file.path))?;
+            continue;
+        }
+        let file_path =
+            super::lxapp_manifest::resolve_published_file(&store, app_id, &file.path, &built)?;
+        let body = std::fs::read(&file_path)
+            .with_context(|| format!("Failed to read {}", file_path.display()))?;
+        let mut header = tar::Header::new_gnu();
+        header.set_size(body.len() as u64);
+        header.set_mode(0o644);
+        archive
+            .append_data(&mut header, &file.path, body.as_slice())
+            .with_context(|| format!("Failed to archive {}", file.path))?;
+    }
+    let tar = archive
+        .into_inner()
+        .context("Failed to finish dev bundle archive")?;
+    let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 3)
+        .context("Failed to start dev bundle compression")?;
+    encoder
+        .long_distance_matching(true)
+        .and_then(|()| encoder.window_log(DEV_BUNDLE_WINDOW_LOG))
+        .context("Failed to configure dev bundle compression")?;
+    std::io::Write::write_all(&mut encoder, &tar).context("Failed to compress dev bundle")?;
+    let body = encoder
+        .finish()
+        .context("Failed to finish dev bundle compression")?;
+    Ok(Some(("application/zstd", body)))
 }
 
 fn decode_url_path_component(value: &str) -> Result<String> {
@@ -1722,6 +3705,16 @@ fn write_http_response(
     content_type: &str,
     body: &[u8],
 ) -> Result<()> {
+    write_signed_http_response(stream, status, content_type, body, None)
+}
+
+fn write_signed_http_response(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+    response_auth: Option<&str>,
+) -> Result<()> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
@@ -1736,8 +3729,15 @@ fn write_http_response(
          Content-Length: {}\r\n\
          Access-Control-Allow-Origin: *\r\n\
          Cache-Control: no-store\r\n\
+         {}\
          Connection: close\r\n\r\n",
-        body.len()
+        body.len(),
+        response_auth
+            .map(|auth| format!(
+                "{}: {auth}\r\n",
+                lingxia_control_protocol::dev_pairing::HTTP_HEADER_RESPONSE_AUTH
+            ))
+            .unwrap_or_default(),
     )
     .context("Failed to write HTTP response headers")?;
     stream
@@ -1766,16 +3766,31 @@ fn handle_devtool_connection(
         .context("Failed to set devtool websocket read timeout")?;
 
     let (outgoing_tx, outgoing_rx) = mpsc::channel::<DevSessionMessage>();
+    // Through `adb reverse` the app's connection arrives from loopback.
+    let over_usb = websocket
+        .get_ref()
+        .peer_addr()
+        .is_ok_and(|peer| peer.ip().is_loopback());
+    let link_sender = outgoing_tx.clone();
     let (runtime_id, replaced_runtime) = state.claim_runtime_sender(outgoing_tx);
+    let link = RuntimeLink {
+        id: runtime_id,
+        sender: link_sender,
+        over_usb,
+    };
     if replaced_runtime {
         eprintln!("[lingxia dev] devtool runtime reconnected; replacing stale runtime connection");
     } else {
-        println!("  ✓ app connected");
+        match state.runtime_build().and_then(|build| build.view) {
+            Some(view) => println!("  ✓ app connected (View wire {view})"),
+            None => println!("  ✓ app connected"),
+        }
     }
     // The runtime's mocks end with its connection: load them again, off
     // this thread, which routes the answers.
     let pushing = Arc::clone(state);
     thread::spawn(move || {
+        pushing.push_template_host_theme();
         pushing.push_all_mocks();
         pushing.catch_up(runtime_id);
     });
@@ -1798,6 +3813,7 @@ fn handle_devtool_connection(
                     ParsedWireMessage::Wire(message) => {
                         route_runtime_message(
                             *message,
+                            &link,
                             state,
                             &event_tx,
                             &mut dropped_event_batch_warning,
@@ -1825,28 +3841,53 @@ fn handle_devtool_connection(
     result
 }
 
+/// The runtime connection a message came in on.
+#[derive(Clone)]
+struct RuntimeLink {
+    id: u64,
+    sender: Sender<DevSessionMessage>,
+    over_usb: bool,
+}
+
 fn route_runtime_message(
     message: DevSessionMessage,
+    link: &RuntimeLink,
     state: &Arc<DevServerState>,
     event_tx: &mpsc::SyncSender<Vec<DevSessionEvent>>,
     dropped_event_batch_warning: &mut bool,
 ) -> Result<()> {
     match message {
-        DevSessionMessage::EventBatch { events } => match event_tx.try_send(events) {
-            Ok(()) => {}
-            Err(mpsc::TrySendError::Full(events)) => {
-                if !*dropped_event_batch_warning {
-                    eprintln!(
-                        "[lingxia dev] session log writer fell behind; dropping a batch of {} events",
-                        events.len()
-                    );
-                    *dropped_event_batch_warning = true;
+        DevSessionMessage::EventBatch { events } => {
+            if events.iter().any(DevSessionEvent::is_presented) {
+                state.mark_runtime_presented();
+            }
+            if let Some(foreground) = events.iter().rev().find_map(DevSessionEvent::as_app_state) {
+                let came_back = state.set_app_foreground(foreground);
+                if foreground {
+                    state.forward_held_cancels();
+                }
+                // What the background held back: an open, a reload of a rebuilt lxapp.
+                if came_back {
+                    let state = Arc::clone(state);
+                    thread::spawn(move || state.catch_up_current());
                 }
             }
-            Err(mpsc::TrySendError::Disconnected(_)) => {
-                return Err(anyhow!("session log writer stopped"));
+            match event_tx.try_send(events) {
+                Ok(()) => {}
+                Err(mpsc::TrySendError::Full(events)) => {
+                    if !*dropped_event_batch_warning {
+                        eprintln!(
+                            "[lingxia dev] session log writer fell behind; dropping a batch of {} events",
+                            events.len()
+                        );
+                        *dropped_event_batch_warning = true;
+                    }
+                }
+                Err(mpsc::TrySendError::Disconnected(_)) => {
+                    return Err(anyhow!("session log writer stopped"));
+                }
             }
-        },
+        }
         DevSessionMessage::Response(response) => {
             let id = response.id.clone();
             let payload = DevSessionMessage::Response(response);
@@ -1869,7 +3910,38 @@ fn route_runtime_message(
                 }
             });
         }
-        DevSessionMessage::Hello { .. } | DevSessionMessage::Request(_) => {}
+        // Answered here, never relayed; a drive can wait on the phone.
+        DevSessionMessage::Request(request)
+            if request
+                .method
+                .starts_with(lingxia_control_protocol::methods::session::operator::PREFIX) =>
+        {
+            // Answered for, and only to, the connection that asked.
+            let link = link.clone();
+            let state = Arc::clone(state);
+            thread::spawn(move || {
+                let reply = state.operator_reply(
+                    operator_relay::Caller::Runtime {
+                        id: link.id,
+                        over_usb: link.over_usb,
+                    },
+                    request.id,
+                    &request.method,
+                    request.params,
+                );
+                let _ = link.sender.send(reply);
+            });
+        }
+        DevSessionMessage::Hello { .. }
+        | DevSessionMessage::Request(_)
+        | DevSessionMessage::AuthInit { .. }
+        | DevSessionMessage::AuthChallenge { .. }
+        | DevSessionMessage::AuthProof { .. }
+        | DevSessionMessage::AuthResult { .. }
+        | DevSessionMessage::PairInit { .. }
+        | DevSessionMessage::PairChallenge { .. }
+        | DevSessionMessage::PairConfirm { .. }
+        | DevSessionMessage::PairResult { .. } => {}
     }
     Ok(())
 }
@@ -1951,19 +4023,85 @@ fn handle_lxapp_attach(
     if let Err(err) = state.build_attached(&app_id) {
         return finish_attach_error(&mut websocket, id, format!("{err:#}"));
     }
-    let connected = state.runtime_sender().is_some();
-    if let Err(err) = state.present(&app_id) {
-        return finish_attach_error(&mut websocket, id, format!("{err:#}"));
+    // A View of another contract would refuse every page; a WebView lxapp needs none.
+    if let Some(need) = super::lxapp_manifest::view_requirement(&state.build_dir(&app_id))
+        && let Some(have) = state.runtime_build().and_then(|build| build.view)
+        && !have.renders(&need)
+    {
+        return finish_attach_error(&mut websocket, id, view_mismatch(&app_id, &have, &need));
+    }
+    // `open: false` builds and watches it only; nothing comes to the front.
+    let open = params
+        .as_ref()
+        .and_then(|value| value.get("open"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true);
+    let mut result = serde_json::json!({ "appId": app_id, "opened": false });
+    if open {
+        for replaced in state.replaced_by(&app_id) {
+            state.close_presented(&replaced);
+        }
+        let connected = state.runtime_sender().is_some();
+        match state.present(&app_id) {
+            Ok(()) => result["opened"] = serde_json::Value::Bool(connected),
+            Err(err) if err.is::<AppInBackground>() => {
+                result["reason"] = serde_json::Value::from(APP_IN_BACKGROUND);
+            }
+            Err(err) => return finish_attach_error(&mut websocket, id, format!("{err:#}")),
+        }
     }
     send_wire_message(
         &mut websocket,
-        &DevSessionMessage::success(
-            id,
-            Some(serde_json::json!({ "appId": app_id, "opened": connected })),
-        ),
+        &DevSessionMessage::success(id, Some(result)),
     )?;
     hold_attach(&mut websocket);
     Ok(())
+}
+
+/// The served lxapps `have` cannot render whose requirement changed since last reported; one
+/// it renders again is forgotten, so a later refusal is reported anew.
+fn newly_refused(
+    have: &ViewWire,
+    needs: Vec<(String, ViewWire)>,
+    reported: &mut std::collections::HashMap<String, ViewWire>,
+) -> Vec<(String, ViewWire)> {
+    let mut fresh = Vec::new();
+    for (app_id, need) in needs {
+        if have.renders(&need) {
+            reported.remove(&app_id);
+        } else if reported.get(&app_id) != Some(&need) {
+            reported.insert(app_id.clone(), need.clone());
+            fresh.push((app_id, need));
+        }
+    }
+    fresh
+}
+
+/// Why an `--installed` app cannot serve this tree's GPU lxapps: it has no GPU View, or its View
+/// has another contract. An installed app is never rebuilt, so the session ends.
+fn installed_refusal(have: Option<ViewWire>, needs: &[(String, ViewWire)]) -> Option<String> {
+    const REBUILD: &str = "Run `lingxia dev` without `--no-build` (or `--no-launch`) to rebuild \
+                           and reinstall it.";
+    let Some(have) = have else {
+        let gpu = needs.first()?;
+        return Some(format!(
+            "The installed app was built without the GPU View, so it cannot render {}'s GPU \
+             pages. {REBUILD}",
+            gpu.0
+        ));
+    };
+    let (app_id, need) = needs.iter().find(|(_, need)| !have.renders(need))?;
+    Some(format!(
+        "The installed app's View has contract {have}, but {app_id} was compiled for {need}. {REBUILD}"
+    ))
+}
+
+/// Why the app's View cannot render `app_id`'s compiled pages, and what to do.
+fn view_mismatch(app_id: &str, have: &ViewWire, need: &ViewWire) -> String {
+    format!(
+        "The app's View has contract {have}, but {app_id} was compiled for {need}, so its GPU \
+         pages would be refused. Rebuild and reinstall the app with `lingxia dev`."
+    )
 }
 
 fn validate_attach(
@@ -2014,6 +4152,12 @@ fn validate_attach(
 }
 
 impl DevServerState {
+    fn watch_refresh(&self) {
+        if let Some(sender) = self.watch_sender() {
+            let _ = sender.send(super::lxapp_watch::WatchCmd::Refresh);
+        }
+    }
+
     fn watch_add(&self, root: super::lxapp_watch::WatchRoot) -> Result<()> {
         let sender = self
             .watch_sender()
@@ -2074,7 +4218,7 @@ fn handle_client_connection(
             return finish_attach_error(
                 &mut websocket,
                 id,
-                "an lxapp can only be attached by `lingxia dev listen` as this user on this \
+                "an lxapp can only be attached by `lingxia dev --session` as this user on this \
                  machine"
                     .to_string(),
             );
@@ -2096,7 +4240,7 @@ fn handle_client_connection(
             Some(appid) => state.build_attached(appid),
             None => {
                 let _build = state.lock_build();
-                run_lxapp_build(&state.project_root, params.as_ref())
+                run_lxapp_build(&state.project_root, &state.output, params.as_ref())
             }
         };
         let payload = match built {
@@ -2110,8 +4254,13 @@ fn handle_client_connection(
 
     if method.as_str() == lingxia_control_protocol::methods::ECHO {
         let runtime_connected = state.runtime_sender().is_some();
+        let (connected_at, presented) = state.runtime_presence();
         let mut result = serde_json::json!({
             "runtimeConnected": runtime_connected,
+            "presented": runtime_connected && presented,
+            "connectedMs": connected_at
+                .filter(|_| runtime_connected)
+                .map_or(0, |at| at.elapsed().as_millis() as u64),
         });
         if runtime_connected && let Some(build) = state.runtime_build() {
             result["runtimeBuild"] = serde_json::to_value(build).unwrap_or_default();
@@ -2142,7 +4291,35 @@ fn handle_client_connection(
         return Ok(());
     }
 
+    if method.starts_with(lingxia_control_protocol::methods::session::operator::PREFIX) {
+        let reply = state.operator_reply(operator_relay::Caller::Client, id, &method, params);
+        send_wire_message(&mut websocket, &reply)?;
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
+    // A booking would be taken by the run's own dialogs.
+    if method == lingxia_control_protocol::methods::session::system::ANSWER
+        && let Some(reply) = state.system_answer_refusal(&id)
+    {
+        send_wire_message(&mut websocket, &reply)?;
+        let _ = websocket.close(None);
+        return Ok(());
+    }
+
     if method.as_str() == lingxia_control_protocol::methods::session::SHUTDOWN {
+        if let Some(by) = params
+            .as_ref()
+            .and_then(|params| params.get("takenOverBy"))
+            .and_then(serde_json::Value::as_str)
+        {
+            let executable = params
+                .as_ref()
+                .and_then(|params| params.get("takenOverByExecutable"))
+                .and_then(serde_json::Value::as_str);
+            eprintln!();
+            eprintln!("{}", takeover_notice(by, executable));
+        }
         send_wire_message(&mut websocket, &DevSessionMessage::success(id, None))?;
         state.request_shutdown();
         let _ = websocket.close(None);
@@ -2163,8 +4340,8 @@ fn handle_client_connection(
         }
         let error = if state.runtime_rejected.load(Ordering::Acquire) {
             "devtool runtime is not connected: a runtime peer was rejected for a missing or \
-             wrong session token — the device host likely predates session tokens; rebuild \
-             it from this revision (or reinstall the Runner)"
+             wrong session token; rebuild the app with `lingxia dev` in this session (or \
+             reinstall the Runner)"
                 .to_string()
         } else {
             "devtool runtime is not connected".to_string()
@@ -2176,6 +4353,28 @@ fn handle_client_connection(
         let _ = websocket.close(None);
         return Ok(());
     };
+
+    // A frozen app would hold the cancel past its grace and lose it; keep
+    // it for when the app comes back and answer now.
+    if method == lingxia_control_protocol::methods::session::test::CANCEL
+        && state.app_background_since().is_some()
+    {
+        state.hold_cancel(ControlRequest {
+            id: format!("held-{id}"),
+            method,
+            params,
+        });
+        send_wire_message(
+            &mut websocket,
+            &DevSessionMessage::error(
+                id,
+                "app_in_background",
+                "the app is in the background; the cancel is sent when it comes back",
+            ),
+        )?;
+        let _ = websocket.close(None);
+        return Ok(());
+    }
 
     let relay_guards = state.lock_for_relay(&method);
     if method == lingxia_control_protocol::methods::session::test::START
@@ -2203,8 +4402,10 @@ fn handle_client_connection(
         anyhow!("Failed to forward command to devtool")
     })?;
 
-    match result_rx.recv_timeout(command_timeout) {
-        Ok(result) => {
+    match wait_for_result(&result_rx, command_timeout, APP_BACKGROUND_GRACE, || {
+        state.app_background_since()
+    }) {
+        RelayWait::Answered(result) => {
             let ended_owner = state.observe_test_response(&relayed_method, &result);
             let sent = send_wire_message(&mut websocket, &result);
             // Fallback for the host's own cleanup; not under the command
@@ -2216,14 +4417,30 @@ fn handle_client_connection(
             }
             sent?;
         }
-        Err(mpsc::RecvTimeoutError::Timeout) => {
+        RelayWait::TimedOut => {
             let _ = state.take_pending_result(&id);
             send_wire_message(
                 &mut websocket,
                 &DevSessionMessage::error(id, "request_timeout", "request timed out"),
             )?;
         }
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
+        RelayWait::Background => {
+            let _ = state.take_pending_result(&id);
+            send_wire_message(
+                &mut websocket,
+                &DevSessionMessage::error(
+                    id,
+                    "app_in_background",
+                    format!(
+                        "the app is in the background (screen locked or another app in front) \
+                         and did not answer within {}s; unlock the device or bring the app to \
+                         the foreground, then retry",
+                        APP_BACKGROUND_GRACE.as_secs()
+                    ),
+                ),
+            )?;
+        }
+        RelayWait::Disconnected => {
             let _ = state.take_pending_result(&id);
             send_wire_message(
                 &mut websocket,
@@ -2237,6 +4454,52 @@ fn handle_client_connection(
     }
     let _ = websocket.close(None);
     Ok(())
+}
+
+fn held_run_id(request: &ControlRequest) -> Option<String> {
+    request
+        .params
+        .as_ref()?
+        .get("run_id")?
+        .as_str()
+        .map(str::to_string)
+}
+
+enum RelayWait {
+    Answered(Box<DevSessionMessage>),
+    TimedOut,
+    Background,
+    Disconnected,
+}
+
+/// Waits for a relayed call's answer. While the app is in the background the
+/// call gets `grace` from its start or from the moment the app left,
+/// whichever is later; coming back to the foreground lifts it.
+fn wait_for_result(
+    result_rx: &mpsc::Receiver<DevSessionMessage>,
+    timeout: Duration,
+    grace: Duration,
+    background_since: impl Fn() -> Option<Instant>,
+) -> RelayWait {
+    const SLICE: Duration = Duration::from_millis(100);
+    let started = Instant::now();
+    let deadline = started + timeout;
+    loop {
+        let now = Instant::now();
+        let background_at = background_since().map(|since| since.max(started) + grace);
+        if background_at.is_some_and(|at| now >= at) {
+            return RelayWait::Background;
+        }
+        if now >= deadline {
+            return RelayWait::TimedOut;
+        }
+        let wake = background_at.map_or(deadline, |at| at.min(deadline));
+        match result_rx.recv_timeout((wake - now).min(SLICE)) {
+            Ok(result) => return RelayWait::Answered(Box::new(result)),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return RelayWait::Disconnected,
+        }
+    }
 }
 
 fn command_timeout(args: Option<&serde_json::Value>) -> Duration {
@@ -2253,15 +4516,16 @@ fn command_timeout(args: Option<&serde_json::Value>) -> Duration {
 /// project + build pipeline; this mirrors `lingxia build` run in a standalone
 /// lxapp dir. Output streams to the `lingxia dev` terminal; the client receives
 /// only ok/error.
-fn build_lxapp_dir(dir: &Path, release: bool) -> Result<()> {
-    let mut build_args = vec!["build".to_string()];
-    if release {
-        build_args.push("--release".to_string());
-    }
-    crate::lxapp::run_in_dir_for_dev(&build_args, dir)
+fn build_lxapp_dir(dir: &Path, release: bool, output: Option<&Path>) -> Result<()> {
+    let options = crate::lxapp::BuildOptions::cli(release, false, None)?;
+    crate::lxapp::build_in_dir_for_dev(dir, options, output)
 }
 
-fn run_lxapp_build(project_root: &Path, args: Option<&serde_json::Value>) -> Result<()> {
+fn run_lxapp_build(
+    project_root: &Path,
+    output: &super::session_output::SessionOutput,
+    args: Option<&serde_json::Value>,
+) -> Result<()> {
     let release = args
         .and_then(|value| value.get("release"))
         .and_then(serde_json::Value::as_bool)
@@ -2269,23 +4533,16 @@ fn run_lxapp_build(project_root: &Path, args: Option<&serde_json::Value>) -> Res
     let appid = args
         .and_then(|value| value.get("appid"))
         .and_then(serde_json::Value::as_str);
-    build_lxapp_dir(&resolve_lxapp_dir(project_root, appid)?, release)?;
-
-    // Host dev sessions serve bundles through the generated manifest. Without
-    // refreshing it here, the runtime sees the previous dist hash and a
-    // successful in-place reload silently restarts stale assets.
-    refresh_lxapp_manifests(project_root)?;
-    Ok(())
-}
-
-fn refresh_lxapp_manifests(project_root: &Path) -> Result<()> {
-    if project_root.join("lingxia.yaml").is_file() {
-        let config = crate::config::LingXiaConfig::load(project_root)?;
-        super::lxapp_manifest::write_configured_manifests(project_root, &config)?;
-    } else if project_root.join("lxapp.json").is_file() {
-        // A standalone session (`listen --port`) serves its own lxapp.
-        super::lxapp_manifest::publish_dist(project_root, &project_root.join("dist"))?;
-    }
+    let dir = resolve_lxapp_dir(project_root, appid)?;
+    // A plugin has no app id and is not served.
+    let Ok(app_id) = super::lxapp_watch::read_app_id(&dir) else {
+        return build_lxapp_dir(&dir, release, None);
+    };
+    let built = output.build_dir(&app_id);
+    build_lxapp_dir(&dir, release, Some(&built))?;
+    // Without publishing here, the runtime sees the previous dist hash and a successful
+    // in-place reload silently restarts stale assets.
+    super::lxapp_manifest::publish_dist(&output.store(), &built)?;
     Ok(())
 }
 
@@ -2306,7 +4563,9 @@ fn resolve_lxapp_dir(project_root: &Path, requested_appid: Option<&str>) -> Resu
             .home_app_id
             .as_deref()
             .ok_or_else(|| {
-                anyhow!("this host has no local control lxapp; rebuilding requires app.homeAppId")
+                anyhow!(
+                    "this host has no local control lxapp; rebuilding requires app.controlAppId"
+                )
             })?,
     };
     let path = config
@@ -2381,28 +4640,587 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        DevServerState, TEST_RUN_LEASE, accept_websocket, dev_port, handle_watch_request,
-        persist_runtime_events, read_wire_message, refresh_lxapp_manifests, resolve_lxapp_dir,
-        route_runtime_message, send_wire_message,
+        AttachedLxapp, BootstrapRejection, DevServerState, PairingServerState, RelayWait,
+        RuntimeLink, TEST_RUN_LEASE, accept_websocket, dev_port, handle_watch_request,
+        persist_runtime_events, read_wire_message, resolve_lxapp_dir, route_runtime_message,
+        send_wire_message, session_token, wait_for_result,
     };
     use lingxia_control_protocol::dev_session::{
         DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, WatchPauseArgs,
         capabilities,
     };
-    use std::net::TcpListener;
+    use std::net::{SocketAddr, TcpListener};
     use std::path::PathBuf;
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, mpsc};
     use std::thread;
     use std::time::{Duration, Instant};
 
+    const GRACE: Duration = Duration::from_millis(200);
+
+    #[test]
+    fn a_background_app_fails_a_call_after_the_grace_not_at_once() {
+        let (_tx, rx) = mpsc::channel::<DevSessionMessage>();
+        let long_ago = Instant::now() - Duration::from_secs(60);
+        let started = Instant::now();
+        let outcome = wait_for_result(&rx, Duration::from_secs(5), GRACE, || Some(long_ago));
+        assert!(matches!(outcome, RelayWait::Background));
+        assert!(
+            started.elapsed() >= GRACE,
+            "the grace counts from the call's start"
+        );
+    }
+
+    #[test]
+    fn a_call_waiting_when_the_app_leaves_gets_the_grace_from_then() {
+        let (_tx, rx) = mpsc::channel::<DevSessionMessage>();
+        let started = Instant::now();
+        let left = started + GRACE;
+        let outcome = wait_for_result(&rx, Duration::from_secs(5), GRACE, || {
+            (Instant::now() >= left).then_some(left)
+        });
+        assert!(matches!(outcome, RelayWait::Background));
+        assert!(started.elapsed() >= GRACE * 2);
+    }
+
+    fn cancel(run_id: &str) -> lingxia_control_protocol::ControlRequest {
+        lingxia_control_protocol::ControlRequest {
+            id: "held-1".into(),
+            method: lingxia_control_protocol::methods::session::test::CANCEL.into(),
+            params: Some(serde_json::json!({ "run_id": run_id })),
+        }
+    }
+
+    /// The link of the runtime `state` holds now, as its connection would carry it.
+    fn current_link(state: &Arc<DevServerState>) -> RuntimeLink {
+        let (id, sender) = state
+            .runtime_entry()
+            .unwrap_or_else(|| (0, mpsc::channel().0));
+        RuntimeLink {
+            id,
+            sender,
+            over_usb: true,
+        }
+    }
+
+    fn app_state(state: &Arc<DevServerState>, foreground: bool) {
+        let (events, _rx) = mpsc::sync_channel(4);
+        let event =
+            lingxia_control_protocol::dev_session::DevSessionEvent::app_state(0, foreground);
+        route_runtime_message(
+            DevSessionMessage::EventBatch {
+                events: vec![event],
+            },
+            &current_link(state),
+            state,
+            &events,
+            &mut false,
+        )
+        .unwrap();
+    }
+
+    fn runtime_request(
+        state: &Arc<DevServerState>,
+        id: &str,
+        method: &str,
+        params: Option<serde_json::Value>,
+    ) {
+        let (events, _rx) = mpsc::sync_channel(4);
+        route_runtime_message(
+            DevSessionMessage::Request(lingxia_control_protocol::ControlRequest {
+                id: id.into(),
+                method: method.into(),
+                params,
+            }),
+            &current_link(state),
+            state,
+            &events,
+            &mut false,
+        )
+        .unwrap();
+    }
+
+    fn error_of(message: DevSessionMessage) -> (String, String) {
+        let DevSessionMessage::Response(response) = message else {
+            panic!("{message:?}");
+        };
+        let error = response.error.expect("an error");
+        (error.code, error.message)
+    }
+
+    /// The session answers `session.operator.*` itself, to the peer the allowlist names only.
+    #[test]
+    fn operator_methods_are_answered_here_and_only_for_their_peer() {
+        use super::operator_relay::Caller;
+        use lingxia_control_protocol::methods::session::operator as op;
+        let state = Arc::new(authenticated_state());
+        let (tx, rx) = mpsc::channel();
+        let _ = state.claim_runtime_sender(tx);
+
+        // The app may not drive the on-screen hand, and it gets the answer, not a relay.
+        runtime_request(
+            &state,
+            "r1",
+            op::CLICK,
+            Some(serde_json::json!({ "ref": "e1" })),
+        );
+        let (code, message) = error_of(rx.recv_timeout(Duration::from_secs(2)).unwrap());
+        assert_eq!(code, "permission");
+        assert!(message.starts_with("(permission): "), "{message}");
+
+        // Without `systemDialogs.shown` in its hello the app's ensure is unsupported.
+        runtime_request(
+            &state,
+            "r2",
+            op::ENSURE,
+            Some(serde_json::json!({ "runId": "run-1" })),
+        );
+        assert_eq!(
+            error_of(rx.recv_timeout(Duration::from_secs(2)).unwrap()).0,
+            "unsupported"
+        );
+        assert!(rx.try_recv().is_err());
+
+        // With the capability, a run the session did not admit is unknown.
+        state.set_runtime_capabilities(vec![
+            lingxia_control_protocol::dev_session::capabilities::SYSTEM_DIALOGS_SHOWN.to_string(),
+        ]);
+        runtime_request(
+            &state,
+            "r3",
+            op::ENSURE,
+            Some(serde_json::json!({ "runId": "run-x" })),
+        );
+        assert_eq!(
+            error_of(rx.recv_timeout(Duration::from_secs(2)).unwrap()).0,
+            op::code::RUN_UNKNOWN
+        );
+
+        // A replaced connection's ensure is stale, even for the active run, and is answered on it alone.
+        *state.lock_active_test_run() = Some(("run-1".to_string(), Instant::now()));
+        let stale = current_link(&state);
+        let (new_tx, new_rx) = mpsc::channel();
+        let (replacement, _) = state.claim_runtime_sender(new_tx);
+        let (events, _events_rx) = mpsc::sync_channel(4);
+        route_runtime_message(
+            DevSessionMessage::Request(lingxia_control_protocol::ControlRequest {
+                id: "r4".into(),
+                method: op::ENSURE.into(),
+                params: Some(serde_json::json!({ "runId": "run-1" })),
+            }),
+            &stale,
+            &state,
+            &events,
+            &mut false,
+        )
+        .unwrap();
+        assert_eq!(
+            error_of(rx.recv_timeout(Duration::from_secs(2)).unwrap()).0,
+            op::code::TOKEN_STALE
+        );
+        assert!(new_rx.recv_timeout(Duration::from_millis(200)).is_err());
+        // A connection from off the USB phone gets no hold either.
+        let (code, _) = error_of(state.operator_reply(
+            Caller::Runtime {
+                id: replacement,
+                over_usb: false,
+            },
+            "r5".into(),
+            op::ENSURE,
+            Some(serde_json::json!({ "runId": "run-1" })),
+        ));
+        assert_eq!(code, op::code::UNAVAILABLE);
+        let runtime = replacement;
+
+        // A claim names an admitted run, and its run must already hold the operator.
+        let claim = |run: &str, id: u64| {
+            error_of(state.operator_reply(
+                Caller::Runtime { id, over_usb: true },
+                "r6".into(),
+                op::CLAIM,
+                Some(serde_json::json!({ "runId": run, "attempt": 1, "runtimeEpoch": 1 })),
+            ))
+            .0
+        };
+        assert_eq!(claim("run-x", runtime), op::code::RUN_UNKNOWN);
+        assert_eq!(claim("run-1", runtime), op::code::UNAVAILABLE);
+        assert_eq!(claim("run-1", stale.id), op::code::TOKEN_STALE);
+        let (code, _) = error_of(state.operator_reply(
+            Caller::Runtime {
+                id: runtime,
+                over_usb: true,
+            },
+            "r7".into(),
+            op::SETTLE,
+            Some(serde_json::json!({ "token": "tok-x", "extra": 1 })),
+        ));
+        assert_eq!(code, "usage", "unknown fields are refused");
+
+        // A client may not call a runtime-only method; doctor answers both without starting anything.
+        let (code, _) =
+            error_of(state.operator_reply(Caller::Client, "c1".into(), op::ENSURE, None));
+        assert_eq!(code, "permission");
+        let (code, _) = error_of(state.operator_reply(
+            Caller::Client,
+            "c2".into(),
+            "session.operator.unknown",
+            None,
+        ));
+        assert_eq!(code, "permission");
+        let DevSessionMessage::Response(doctor) = state.operator_reply(
+            Caller::Runtime {
+                id: runtime,
+                over_usb: true,
+            },
+            "c3".into(),
+            op::DOCTOR,
+            None,
+        ) else {
+            panic!()
+        };
+        assert_eq!(doctor.result.unwrap()["state"], "unavailable");
+        let (code, message) =
+            error_of(state.operator_reply(Caller::Client, "c4".into(), op::SNAPSHOT, None));
+        assert_eq!(code, op::code::UNAVAILABLE);
+        assert!(message.starts_with("(unavailable): "), "{message}");
+    }
+
+    #[test]
+    fn an_open_in_the_background_gives_up_within_the_grace_and_happens_when_the_app_comes_back() {
+        use lingxia_control_protocol::methods::lxapp;
+        let state = Arc::new(authenticated_state());
+        let (tx, rx) = mpsc::channel();
+        state.claim_runtime_sender(tx);
+        app_state(&state, false);
+        let started = Instant::now();
+        let err = state.present("demo").unwrap_err();
+        assert!(err.is::<super::AppInBackground>(), "{err:#}");
+        assert!(started.elapsed() < super::APP_BACKGROUND_GRACE + Duration::from_secs(2));
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(DevSessionMessage::Request(request)) if request.method == lxapp::RESTART
+        ));
+        let runtime = {
+            let state = state.clone();
+            thread::spawn(move || {
+                let mut methods = Vec::new();
+                while let Ok(DevSessionMessage::Request(request)) =
+                    rx.recv_timeout(Duration::from_secs(3))
+                {
+                    methods.push(request.method.clone());
+                    let done = request.method == lxapp::OPEN;
+                    state
+                        .take_pending_result(&request.id)
+                        .unwrap()
+                        .send(DevSessionMessage::Response(
+                            lingxia_control_protocol::ControlResponse {
+                                id: request.id,
+                                result: Some(serde_json::json!({})),
+                                error: None,
+                            },
+                        ))
+                        .unwrap();
+                    if done {
+                        break;
+                    }
+                }
+                methods
+            })
+        };
+        app_state(&state, true);
+        assert_eq!(runtime.join().unwrap(), [lxapp::RESTART, lxapp::OPEN]);
+    }
+
+    #[test]
+    fn a_listen_closes_the_lxapp_it_opened_when_replaced_and_when_it_ends() {
+        use lingxia_control_protocol::methods::lxapp;
+        let state = Arc::new(authenticated_state());
+        let (tx, rx) = mpsc::channel();
+        state.claim_runtime_sender(tx);
+        let runtime = {
+            let state = state.clone();
+            thread::spawn(move || {
+                let mut calls = Vec::new();
+                while let Ok(DevSessionMessage::Request(request)) =
+                    rx.recv_timeout(Duration::from_secs(3))
+                {
+                    calls.push(format!(
+                        "{} {}",
+                        request.method,
+                        request
+                            .params
+                            .as_ref()
+                            .map_or("", |p| p["appid"].as_str().unwrap_or(""))
+                    ));
+                    state
+                        .take_pending_result(&request.id)
+                        .unwrap()
+                        .send(DevSessionMessage::Response(
+                            lingxia_control_protocol::ControlResponse {
+                                id: request.id,
+                                result: Some(serde_json::json!({})),
+                                error: None,
+                            },
+                        ))
+                        .unwrap();
+                }
+                calls
+            })
+        };
+        state.present("pond").unwrap();
+        for replaced in state.replaced_by("lumen") {
+            state.close_presented(&replaced);
+        }
+        state.present("lumen").unwrap();
+        state.detach_attached("lumen");
+        // Pond's own listen ending later closes nothing more.
+        state.detach_attached("pond");
+        assert_eq!(
+            runtime.join().unwrap(),
+            [
+                format!("{} pond", lxapp::RESTART),
+                format!("{} pond", lxapp::OPEN),
+                format!("{} pond", lxapp::CLOSE),
+                format!("{} lumen", lxapp::RESTART),
+                format!("{} lumen", lxapp::OPEN),
+                format!("{} lumen", lxapp::CLOSE),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_installed_app_is_refused_only_when_its_view_cannot_render_a_gpu_lxapp() {
+        let wire = |contract: &str| super::ViewWire {
+            view_abi: 1,
+            contract: contract.into(),
+        };
+        let needs = vec![("demo".to_string(), wire("a1"))];
+        assert_eq!(super::installed_refusal(Some(wire("a1")), &needs), None);
+        assert_eq!(
+            super::installed_refusal(None, &[]),
+            None,
+            "WebView-only lxapps need no View"
+        );
+        let other = super::installed_refusal(Some(wire("b2")), &needs).unwrap();
+        assert!(
+            other.contains("contract 1/b2, but demo was compiled for 1/a1"),
+            "{other}"
+        );
+        assert!(other.contains("without `--no-build`"), "{other}");
+        let unknown = super::installed_refusal(None, &needs).unwrap();
+        assert!(unknown.contains("built without the GPU View"), "{unknown}");
+    }
+
+    #[test]
+    fn an_installed_session_reloads_every_embedded_lxapp_when_the_app_connects() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("lingxia.yaml"),
+            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  \
+             productVersion: 1.0.0\n  platforms: [android]\n  controlAppId: demo\nresources:\n  bundles:\n    \
+             - type: lxapp\n      appId: demo\n      path: lxapp\n",
+        )
+        .unwrap();
+        let state = Arc::new(DevServerState::new(
+            root.path().to_path_buf(),
+            super::super::session_output::SessionOutput::at(PathBuf::from("unused-session")),
+            Arc::new(AtomicBool::new(false)),
+            None,
+            false,
+        ));
+        state.expect_installed_host();
+        assert!(
+            state.lock_stale().contains("demo"),
+            "reloaded from this tree on connect"
+        );
+        // No GPU pages built yet: an app of any age serves them.
+        assert!(!state.report_view_wire(None));
+        assert!(!state.stop_flag.load(std::sync::atomic::Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_rebuild_that_changes_an_lxapps_contract_is_reported_once_per_change() {
+        let wire = |contract: &str| super::ViewWire {
+            view_abi: 1,
+            contract: contract.into(),
+        };
+        let have = wire("a1");
+        let mut reported = std::collections::HashMap::new();
+        let needs = |contract| vec![("demo".to_string(), wire(contract))];
+        assert!(super::newly_refused(&have, needs("a1"), &mut reported).is_empty());
+        let refused = super::newly_refused(&have, needs("b2"), &mut reported);
+        assert_eq!(refused, [("demo".to_string(), wire("b2"))]);
+        assert!(
+            super::newly_refused(&have, needs("b2"), &mut reported).is_empty(),
+            "the same requirement is not repeated on every save"
+        );
+        assert_eq!(
+            super::newly_refused(&have, needs("c3"), &mut reported).len(),
+            1
+        );
+        assert!(super::newly_refused(&have, needs("a1"), &mut reported).is_empty());
+        assert_eq!(
+            super::newly_refused(&have, needs("c3"), &mut reported).len(),
+            1,
+            "renderable again, then refused again: said again"
+        );
+    }
+
+    #[test]
+    fn a_view_mismatch_names_both_contracts_and_the_rebuild() {
+        let have = super::ViewWire {
+            view_abi: 6,
+            contract: "a1".into(),
+        };
+        let need = super::ViewWire {
+            view_abi: 6,
+            contract: "b2".into(),
+        };
+        let message = super::view_mismatch("demo", &have, &need);
+        assert!(
+            message.contains("contract 6/a1, but demo was compiled for 6/b2"),
+            "{message}"
+        );
+        assert!(message.ends_with("Rebuild and reinstall the app with `lingxia dev`."));
+    }
+
+    #[test]
+    fn a_held_cancel_reaches_the_app_when_it_comes_back() {
+        use lingxia_control_protocol::methods::session::test;
+        let state = Arc::new(authenticated_state());
+        let (tx, rx) = mpsc::channel();
+        state.claim_runtime_sender(tx);
+        app_state(&state, false);
+        state.hold_cancel(cancel("run-1"));
+        state.hold_cancel(cancel("run-1"));
+        assert!(rx.try_recv().is_err(), "nothing reaches a frozen app");
+        app_state(&state, true);
+        match rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(DevSessionMessage::Request(request)) => {
+                assert_eq!(request.method, test::CANCEL);
+                assert_eq!(request.params.unwrap()["run_id"], "run-1");
+            }
+            other => panic!("expected the held cancel, got {other:?}"),
+        }
+        assert!(
+            rx.recv_timeout(Duration::from_millis(200)).is_err(),
+            "one cancel per run"
+        );
+    }
+
+    #[test]
+    fn a_disconnect_releases_a_held_run_and_a_reconnect_still_gets_the_cancel() {
+        use lingxia_control_protocol::methods::session::test;
+        let state = Arc::new(authenticated_state());
+        let (tx, _rx) = mpsc::channel();
+        let (id, _) = state.claim_runtime_sender(tx);
+        state.observe_test_response(test::START, &test_response("run-1", "running"));
+        app_state(&state, false);
+        state.hold_cancel(cancel("run-1"));
+        DevServerState::drop_runtime(&state, id);
+        assert!(
+            !state.test_run_active(),
+            "a killed app does not hold the session"
+        );
+        assert!(state.interrupted_test_run().is_none());
+
+        let (tx, rx) = mpsc::channel();
+        state.claim_runtime_sender(tx);
+        assert!(!state.test_run_active(), "the released run is not resumed");
+        app_state(&state, true);
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(2)),
+            Ok(DevSessionMessage::Request(request)) if request.method == test::CANCEL
+        ));
+    }
+
+    #[test]
+    fn coming_back_to_the_foreground_lifts_the_grace() {
+        let (tx, rx) = mpsc::channel::<DevSessionMessage>();
+        let started = Instant::now();
+        let back = started + GRACE / 2;
+        thread::spawn(move || {
+            thread::sleep(GRACE * 2);
+            let _ = tx.send(DevSessionMessage::success("1", None));
+        });
+        let outcome = wait_for_result(&rx, Duration::from_secs(5), GRACE, || {
+            (Instant::now() < back).then_some(started)
+        });
+        assert!(matches!(outcome, RelayWait::Answered(_)));
+    }
+
     fn authenticated_state() -> DevServerState {
         DevServerState::new(
             PathBuf::from("project"),
+            super::super::session_output::SessionOutput::at(PathBuf::from("unused-session")),
             Arc::new(AtomicBool::new(false)),
             Some("secret".to_string()),
             false,
         )
+    }
+
+    fn pairing_with_device_filter(filter: &str) -> (tempfile::TempDir, PairingServerState) {
+        let dir = tempfile::tempdir().unwrap();
+        let identity = super::super::pairing::load_or_create_identity_in(dir.path()).unwrap();
+        let devices = super::super::pairing::PairedDevicesStore::open_in(dir.path());
+        let (pin_tx, _) = std::sync::mpsc::channel();
+        let (done_tx, _) = std::sync::mpsc::channel();
+        let state = PairingServerState::new(
+            identity,
+            devices,
+            None,
+            None,
+            Some(filter.to_string()),
+            pin_tx,
+            done_tx,
+        );
+        (dir, state)
+    }
+
+    #[test]
+    fn a_bootstrap_token_admits_its_device_whatever_the_cli_calls_it() {
+        // `--device` names the CoreDevice UUID; the app reports its own install id.
+        let (_dir, pairing) = pairing_with_device_filter("24DDAFE5-18AC-5FD2-BEC5-63F4789623E5");
+        assert!(pairing.claim_device("2a108a7e00", "iPhone").is_err());
+
+        pairing.set_bootstrap("tok".to_string());
+        let (_claim, token) = pairing
+            .redeem_bootstrap("2a108a7e00", "iPhone", |t| t == "tok")
+            .ok()
+            .expect("the token proves the device");
+        assert_eq!(token, "tok");
+    }
+
+    #[test]
+    fn a_turned_away_bootstrap_leaves_its_token_for_the_retry() {
+        let (_dir, pairing) = pairing_with_device_filter("any");
+        pairing.set_bootstrap("tok".to_string());
+        let held = pairing.bind_device("other-device", "Other").unwrap();
+
+        let refused = pairing.redeem_bootstrap("2a108a7e00", "iPhone", |t| t == "tok");
+        assert!(matches!(refused, Err(BootstrapRejection::Claim(_))));
+        drop(held);
+
+        let (claim, _) = pairing
+            .redeem_bootstrap("2a108a7e00", "iPhone", |t| t == "tok")
+            .ok()
+            .expect("the retry redeems the unspent token");
+        drop(claim);
+        assert!(matches!(
+            pairing.redeem_bootstrap("2a108a7e00", "iPhone", |t| t == "tok"),
+            Err(BootstrapRejection::Token)
+        ));
+    }
+
+    #[test]
+    fn a_wrong_proof_does_not_spend_the_token() {
+        let (_dir, pairing) = pairing_with_device_filter("any");
+        pairing.set_bootstrap("tok".to_string());
+        assert!(matches!(
+            pairing.redeem_bootstrap("d", "D", |_| false),
+            Err(BootstrapRejection::Token)
+        ));
+        assert!(pairing.redeem_bootstrap("d", "D", |t| t == "tok").is_ok());
     }
 
     #[test]
@@ -2445,6 +5263,7 @@ mod tests {
     fn desktop_state(stop: Arc<AtomicBool>) -> Arc<DevServerState> {
         Arc::new(DevServerState::new(
             PathBuf::from("project"),
+            super::super::session_output::SessionOutput::at(PathBuf::from("unused-session")),
             stop,
             None,
             true,
@@ -2486,6 +5305,7 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(false));
         let state = Arc::new(DevServerState::new(
             PathBuf::from("project"),
+            super::super::session_output::SessionOutput::at(PathBuf::from("unused-session")),
             stop.clone(),
             None,
             false,
@@ -2611,8 +5431,11 @@ mod tests {
     }
 
     #[test]
-    fn the_live_network_feed_never_waits_behind_a_command() {
-        use lingxia_control_protocol::methods::{lxapp, session::network};
+    fn the_live_network_feed_and_test_polls_never_wait_behind_a_command() {
+        use lingxia_control_protocol::methods::{
+            lxapp,
+            session::{network, test},
+        };
         let state = Arc::new(authenticated_state());
         let busy = state.lock_command_forwarding();
         let relay = |method: &'static str| {
@@ -2624,7 +5447,7 @@ mod tests {
             });
             rx
         };
-        for method in network::IMMEDIATE {
+        for method in network::IMMEDIATE.iter().chain(test::IMMEDIATE) {
             relay(method)
                 .recv_timeout(Duration::from_secs(5))
                 .expect("an immediate request is relayed while a command runs");
@@ -2697,6 +5520,58 @@ mod tests {
         state.pause_watch(pause("lease", 60_000, Some("run-2")));
         state.observe_test_response(test::CANCEL, &test_response("run-2", "cancelled"));
         assert!(!state.watch_paused());
+    }
+
+    #[test]
+    fn a_hot_swap_sends_the_whole_edit_once() {
+        let state = Arc::new(authenticated_state());
+        let (tx, rx) = mpsc::channel();
+        state.claim_runtime_sender(tx);
+        let runtime = {
+            let state = state.clone();
+            std::thread::spawn(move || {
+                let mut seen = Vec::new();
+                while let Ok(DevSessionMessage::Request(request)) =
+                    rx.recv_timeout(std::time::Duration::from_secs(2))
+                {
+                    let params = request.params.unwrap();
+                    seen.push(params.clone());
+                    let result = serde_json::json!({ "pages": 1, "results": [
+                        { "path": "pages/a/index", "pages": 1 },
+                        { "path": "pages/b/index", "error": "rolled back" },
+                        { "path": "pages/c/index", "pages": 0 },
+                    ] });
+                    let reply = state.take_pending_result(&request.id).unwrap();
+                    reply
+                        .send(DevSessionMessage::Response(
+                            lingxia_control_protocol::ControlResponse {
+                                id: request.id,
+                                result: Some(result),
+                                error: None,
+                            },
+                        ))
+                        .unwrap();
+                }
+                seen
+            })
+        };
+        let paths = ["pages/a/index", "pages/b/index", "pages/c/index"].map(String::from);
+        let outcomes = state.hot_swap_pages("demo", &paths).unwrap();
+        *state.runtime_sender.lock().unwrap() = None;
+        let seen = runtime.join().unwrap();
+        assert_eq!(seen.len(), 1, "one request carries the edit");
+        assert_eq!(
+            seen[0],
+            serde_json::json!({ "appid": "demo", "paths": paths })
+        );
+        assert_eq!(
+            outcomes,
+            [
+                super::RestartOutcome::Restarted,
+                super::RestartOutcome::Failed("rolled back".into()),
+                super::RestartOutcome::NotOpen,
+            ]
+        );
     }
 
     #[test]
@@ -2809,35 +5684,485 @@ mod tests {
         assert!(!state.test_run_active());
     }
 
-    #[test]
-    fn reload_manifest_refresh_tracks_rebuilt_dist() {
+    const HOST_YAML: &str = "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  controlAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: lxapp\n";
+
+    /// A host project whose embed build wrote `lxapp/dist`.
+    fn host_project() -> tempfile::TempDir {
         let temp = tempfile::tempdir().unwrap();
-        let project = temp.path();
-        let dist = project.join("lxapp/dist");
-        std::fs::create_dir_all(&dist).unwrap();
-        std::fs::write(
-            project.join("lingxia.yaml"),
-            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  homeAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: lxapp\n",
-        )
-        .unwrap();
+        let dist = temp.path().join("lxapp/dist");
+        std::fs::create_dir_all(dist.join("pages")).unwrap();
+        std::fs::write(temp.path().join("lingxia.yaml"), HOST_YAML).unwrap();
         std::fs::write(
             dist.join("lxapp.json"),
             r#"{"appId":"demo","version":"1.0.0","pages":{}}"#,
         )
         .unwrap();
-        std::fs::write(dist.join("logic.js"), "Page({ value: 1 })").unwrap();
+        std::fs::write(dist.join("pages/index.js"), "embedded build").unwrap();
+        temp
+    }
 
-        refresh_lxapp_manifests(project).unwrap();
-        let manifest_path = project.join(".lingxia/dev/lxapp/demo/manifest.json");
-        let first: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
+    /// A session of `project`, as `lingxia dev` starts one.
+    fn session(project: &std::path::Path, id: &str) -> DevServerState {
+        let (output, _) = super::super::session_output::SessionOutput::create(project, id).unwrap();
+        DevServerState::new(
+            project.to_path_buf(),
+            output,
+            Arc::new(AtomicBool::new(false)),
+            None,
+            false,
+        )
+    }
 
-        std::fs::write(dist.join("logic.js"), "Page({ value: 2 })").unwrap();
-        refresh_lxapp_manifests(project).unwrap();
-        let second: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
+    fn publish_host(state: &DevServerState) {
+        let config = crate::config::LingXiaConfig::load(&state.project_root).unwrap();
+        state.publish_configured(&config).unwrap();
+    }
 
-        assert_ne!(first["distHash"], second["distHash"]);
+    /// What a finished build leaves in the session's build of `app_id`, published as a
+    /// rebuild publishes it.
+    fn build(state: &DevServerState, app_id: &str, files: &[(&str, &str)]) {
+        let built = state.build_dir(app_id);
+        let _ = std::fs::remove_dir_all(&built);
+        std::fs::create_dir_all(&built).unwrap();
+        std::fs::write(
+            built.join("lxapp.json"),
+            format!(r#"{{"appId":"{app_id}","version":"1.0.0","pages":{{}}}}"#),
+        )
+        .unwrap();
+        for (path, text) in files {
+            let path = built.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        state.refresh_manifests(app_id).unwrap();
+    }
+
+    fn get(state: &DevServerState, target: &str) -> Vec<u8> {
+        super::handle_dev_lxapp_http_request(state, target)
+            .unwrap()
+            .expect(target)
+            .1
+    }
+
+    fn manifest(
+        state: &DevServerState,
+        app_id: &str,
+    ) -> super::super::lxapp_manifest::DevLxAppManifest {
+        serde_json::from_slice(&get(
+            state,
+            &format!("/__lingxia/dev/lxapp/{app_id}/manifest.json"),
+        ))
+        .unwrap()
+    }
+
+    fn archived(state: &DevServerState, app_id: &str, hash: &str, path: &str) -> Option<Vec<u8>> {
+        let body = get(
+            state,
+            &format!("/__lingxia/dev/lxapp/{app_id}/bundle/{hash}.tar.zst"),
+        );
+        let mut decoder = zstd::stream::read::Decoder::new(body.as_slice()).unwrap();
+        decoder
+            .window_log_max(super::DEV_BUNDLE_WINDOW_LOG)
+            .unwrap();
+        let mut entries = tar::Archive::new(decoder);
+        for entry in entries.entries().unwrap() {
+            let mut entry = entry.unwrap();
+            if entry.path().unwrap().to_string_lossy() == path {
+                let mut bytes = Vec::new();
+                std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
+                return Some(bytes);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn a_session_taken_over_names_the_binary_and_how_to_keep_both() {
+        let notice = super::takeover_notice("pid 42", Some("/opt/other/lingxia"));
+        assert!(
+            notice.starts_with("Taken over by session pid 42 (/opt/other/lingxia); stopping"),
+            "{notice}"
+        );
+        assert!(
+            notice.contains("LINGXIA_RUNNER_INSTANCE=<name>"),
+            "{notice}"
+        );
+        // A taker whose executable is unknown.
+        assert!(
+            super::takeover_notice("demo", None)
+                .starts_with("Taken over by session demo; stopping")
+        );
+    }
+
+    /// A runtime that answers every restart it is sent, reporting the apps it restarted.
+    fn restarting_runtime(
+        state: &Arc<DevServerState>,
+    ) -> (mpsc::Receiver<String>, mpsc::Sender<DevSessionMessage>) {
+        answering_runtime(state, None)
+    }
+
+    /// One whose bundle download fails.
+    fn refusing_runtime(
+        state: &Arc<DevServerState>,
+    ) -> (mpsc::Receiver<String>, mpsc::Sender<DevSessionMessage>) {
+        answering_runtime(state, Some("Connection refused"))
+    }
+
+    fn answering_runtime(
+        state: &Arc<DevServerState>,
+        refusal: Option<&'static str>,
+    ) -> (mpsc::Receiver<String>, mpsc::Sender<DevSessionMessage>) {
+        let (tx, rx) = mpsc::channel::<DevSessionMessage>();
+        let (seen_tx, seen) = mpsc::channel();
+        let state = state.clone();
+        thread::spawn(move || {
+            while let Ok(DevSessionMessage::Request(request)) = rx.recv() {
+                let appid = request.params.as_ref().unwrap()["appid"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                let _ = seen_tx.send(format!("{} {appid}", request.method));
+                if let Some(pending) = state.take_pending_result(&request.id) {
+                    let _ = pending.send(match refusal {
+                        Some(message) => {
+                            DevSessionMessage::error(request.id, "restart_failed", message)
+                        }
+                        None => DevSessionMessage::success(request.id, Some(serde_json::json!({}))),
+                    });
+                }
+            }
+        });
+        (seen, tx)
+    }
+
+    #[test]
+    fn a_rebuild_that_changes_nothing_the_app_syncs_does_not_restart_it() {
+        let project = host_project();
+        let state = Arc::new(session(project.path(), "aaaaaa"));
+        publish_host(&state);
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+
+        // A save that leaves the bundle as the app launched with it.
+        build(&state, "demo", &[("pages/index.js", "embedded build")]);
+        assert!(state.reload_rebuilt("demo").is_none());
+        assert!(seen.try_recv().is_err(), "no restart was sent");
+
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::Restarted
+        );
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+
+        // The app now runs the rebuilt bundle: the same build again is no edit of it.
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert!(state.reload_rebuilt("demo").is_none());
+        assert!(seen.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_reload_the_app_failed_is_still_owed() {
+        let project = host_project();
+        let state = Arc::new(session(project.path(), "aaaaaa"));
+        publish_host(&state);
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+
+        let (seen, tx) = refusing_runtime(&state);
+        state.claim_runtime_sender(tx);
+        assert!(matches!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::Failed(_)
+        ));
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+        // A failed catch-up owes it too.
+        state.catch_up_current();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        state.catch_up_current();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+        assert!(state.lock_stale().is_empty(), "the reload landed");
+    }
+
+    #[test]
+    fn a_rebuild_the_app_missed_reloads_it_on_connect_and_then_is_unchanged() {
+        let project = host_project();
+        let state = Arc::new(session(project.path(), "aaaaaa"));
+        publish_host(&state);
+
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::NotConnected
+        );
+        // Built again unchanged before the app is back: it still owes the reload.
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::NotConnected
+        );
+        assert!(state.lock_stale().contains("demo"));
+
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        state.catch_up_current();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+        assert!(!state.lock_stale().contains("demo"));
+
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert!(state.reload_rebuilt("demo").is_none());
+    }
+
+    #[test]
+    fn a_reload_a_test_run_deferred_is_not_skipped_when_it_ends() {
+        let project = host_project();
+        let state = Arc::new(session(project.path(), "aaaaaa"));
+        publish_host(&state);
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+
+        state.pause_watch(pause("lease", 60_000, None));
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::Deferred
+        );
+        state.resume_watch("lease");
+        // The watcher builds it again once the run ends; that build is what the app lacks.
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_eq!(
+            state.reload_rebuilt("demo").unwrap().unwrap(),
+            super::RestartOutcome::Restarted
+        );
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.restart demo");
+    }
+
+    #[test]
+    fn a_session_starts_from_a_copy_of_the_embed_build_and_publishes_its_rebuilds() {
+        let project = host_project();
+        let state = session(project.path(), "aaaaaa");
+        publish_host(&state);
+        let first = manifest(&state, "demo");
+        assert_eq!(
+            get(&state, "/__lingxia/dev/lxapp/demo/files/pages/index.js"),
+            b"embedded build"
+        );
+
+        build(&state, "demo", &[("pages/index.js", "rebuilt")]);
+        assert_ne!(manifest(&state, "demo").dist_hash, first.dist_hash);
+        assert_eq!(
+            std::fs::read(project.path().join("lxapp/dist/pages/index.js")).unwrap(),
+            b"embedded build",
+            "a session never writes dist"
+        );
+        assert!(!project.path().join(".lingxia/dev/lxapp").exists());
+    }
+
+    #[test]
+    fn a_debug_and_a_release_host_session_publish_their_own_embed_builds() {
+        let project = host_project();
+        let debug = session(project.path(), "aaaaaa");
+        let release = session(project.path(), "bbbbbb");
+        // What the embed build writes for each session: its own directory, not `lxapp/dist`.
+        for (state, body) in [(&debug, "debug embed"), (&release, "release embed")] {
+            let dir = state.build_dir("demo");
+            std::fs::create_dir_all(dir.join("pages")).unwrap();
+            std::fs::write(
+                dir.join("lxapp.json"),
+                r#"{"appId":"demo","version":"1.0.0","pages":{}}"#,
+            )
+            .unwrap();
+            std::fs::write(dir.join("pages/index.js"), body).unwrap();
+            publish_host(state);
+        }
+        assert_ne!(debug.build_dir("demo"), release.build_dir("demo"));
+        let path = "/__lingxia/dev/lxapp/demo/files/pages/index.js";
+        assert_eq!(get(&debug, path), b"debug embed");
+        assert_eq!(get(&release, path), b"release embed");
+        assert_eq!(
+            std::fs::read(project.path().join("lxapp/dist/pages/index.js")).unwrap(),
+            b"embedded build"
+        );
+    }
+
+    #[test]
+    fn an_attached_lxapp_builds_into_the_host_session_not_its_own_dist() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("host");
+        let source = temp.path().join("kit");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(&source).unwrap();
+        let state = session(&project, "aaaaaa");
+        state
+            .insert_attached(AttachedLxapp {
+                app_id: "kit".into(),
+                source: source.clone(),
+                release: false,
+            })
+            .unwrap();
+        build(&state, "kit", &[("logic.js", "Page({ value: 1 })")]);
+        let first = manifest(&state, "kit");
+        build(&state, "kit", &[("logic.js", "Page({ value: 2 })")]);
+        assert_ne!(first.dist_hash, manifest(&state, "kit").dist_hash);
+        assert!(!source.join("dist").exists());
+
+        state.detach_attached("kit");
+        assert!(!state.build_dir("kit").exists());
+    }
+
+    /// Two instances of one project: one rebuilds while the other serves a page.
+    #[test]
+    fn two_sessions_of_one_project_never_serve_each_others_bytes() {
+        let project = host_project();
+        let (first, second) = (
+            session(project.path(), "aaaaaa"),
+            session(project.path(), "bbbbbb"),
+        );
+        publish_host(&first);
+        publish_host(&second);
+        let served = manifest(&first, "demo");
+        let page =
+            |state: &DevServerState| get(state, "/__lingxia/dev/lxapp/demo/files/pages/index.js");
+        assert_eq!(page(&first), b"embedded build");
+
+        // The other session rebuilds and publishes while this one serves.
+        build(
+            &second,
+            "demo",
+            &[("pages/index.js", "the second session's rebuild")],
+        );
+        assert_eq!(page(&second), b"the second session's rebuild");
+        assert_eq!(manifest(&first, "demo"), served);
+        assert_eq!(page(&first), b"embedded build");
+        assert_eq!(
+            archived(&first, "demo", &served.dist_hash, "pages/index.js").as_deref(),
+            Some(&b"embedded build"[..])
+        );
+
+        // This session's own hot swap rewrites its build before it publishes again.
+        std::fs::write(
+            first.build_dir("demo").join("pages/index.js"),
+            "a swap still compiling",
+        )
+        .unwrap();
+        assert_eq!(
+            page(&first),
+            b"embedded build",
+            "served from the published bytes"
+        );
+        let listed = served
+            .files
+            .iter()
+            .find(|file| file.path == "pages/index.js")
+            .unwrap();
+        assert_eq!(
+            get(
+                &first,
+                &format!("/__lingxia/dev/lxapp/demo/blob/{}", listed.hash)
+            ),
+            b"embedded build"
+        );
+        assert_eq!(page(&second), b"the second session's rebuild");
+    }
+
+    #[test]
+    fn a_debug_and_a_release_session_of_one_lxapp_serve_their_own_builds() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path();
+        std::fs::write(
+            project.join("lxapp.json"),
+            r#"{"appId":"solo","version":"1.0.0","pages":{}}"#,
+        )
+        .unwrap();
+        let (debug, release) = (session(project, "aaaaaa"), session(project, "bbbbbb"));
+        build(
+            &debug,
+            "solo",
+            &[("logic.js", "debug build"), ("logic.js.map", "{}")],
+        );
+        build(&release, "solo", &[("logic.js", "release build")]);
+        build(
+            &debug,
+            "solo",
+            &[("logic.js", "debug rebuild"), ("logic.js.map", "{}")],
+        );
+
+        let paths = |state: &DevServerState| -> Vec<String> {
+            manifest(state, "solo")
+                .files
+                .into_iter()
+                .map(|file| file.path)
+                .collect()
+        };
+        assert_eq!(paths(&debug), ["logic.js", "logic.js.map", "lxapp.json"]);
+        assert_eq!(paths(&release), ["logic.js", "lxapp.json"]);
+        assert_eq!(
+            get(&debug, "/__lingxia/dev/lxapp/solo/files/logic.js"),
+            b"debug rebuild"
+        );
+        assert_eq!(
+            get(&release, "/__lingxia/dev/lxapp/solo/files/logic.js"),
+            b"release build"
+        );
+        assert!(!project.join("dist").exists());
+    }
+
+    #[test]
+    fn a_published_bundle_comes_as_one_archive_of_its_current_hash() {
+        let project = host_project();
+        let state = session(project.path(), "aaaaaa");
+        publish_host(&state);
+        let manifest = manifest(&state, "demo");
+        let target = format!(
+            "/__lingxia/dev/lxapp/demo/bundle/{}.tar.zst",
+            manifest.dist_hash
+        );
+        let (content_type, body) = super::handle_dev_lxapp_http_request(&state, &target)
+            .unwrap()
+            .expect("archive");
+        assert_eq!(content_type, "application/zstd");
+        let mut decoder = zstd::stream::read::Decoder::new(body.as_slice()).unwrap();
+        decoder
+            .window_log_max(super::DEV_BUNDLE_WINDOW_LOG)
+            .unwrap();
+        let mut archive = tar::Archive::new(decoder);
+        let mut entries: Vec<(String, Vec<u8>)> = archive
+            .entries()
+            .unwrap()
+            .map(|entry| {
+                let mut entry = entry.unwrap();
+                let path = entry.path().unwrap().to_string_lossy().into_owned();
+                let mut bytes = Vec::new();
+                std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
+                (path, bytes)
+            })
+            .collect();
+        entries.sort();
+        let mut expected: Vec<String> = manifest
+            .files
+            .iter()
+            .map(|file| file.path.clone())
+            .collect();
+        expected.sort();
+        assert_eq!(
+            entries
+                .iter()
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(entries.contains(&("pages/index.js".to_string(), b"embedded build".to_vec())));
+        // A stale hash is a 404: the client then reads the manifest again or falls back per file.
+        assert!(
+            super::handle_dev_lxapp_http_request(
+                &state,
+                "/__lingxia/dev/lxapp/demo/bundle/stale.tar.zst"
+            )
+            .unwrap()
+            .is_none()
+        );
     }
 
     #[test]
@@ -2846,7 +6171,7 @@ mod tests {
         let project = temp.path();
         std::fs::write(
             project.join("lingxia.yaml"),
-            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  homeAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: home\n    - type: lxapp\n      appId: settings\n      path: settings\n",
+            "app:\n  projectName: demo-host\n  packageId: app.example.demohost\n  productName: Demo Host\n  productVersion: 1.0.0\n  platforms: [windows]\n  controlAppId: demo\nresources:\n  bundles:\n    - type: lxapp\n      appId: demo\n      path: home\n    - type: lxapp\n      appId: settings\n      path: settings\n",
         )
         .unwrap();
 
@@ -2867,6 +6192,15 @@ mod tests {
         assert!(state.authorizes(Some("secret")));
         assert!(!state.authorizes(None));
         assert!(!state.authorizes(Some("wrong")));
+    }
+
+    #[test]
+    fn a_session_past_loopback_needs_a_token() {
+        let lan: SocketAddr = "0.0.0.0:0".parse().unwrap();
+        let local: SocketAddr = "127.0.0.1:0".parse().unwrap();
+        assert!(session_token(None, lan).is_some_and(|token| !token.is_empty()));
+        assert_eq!(session_token(None, local), None);
+        assert_eq!(session_token(Some("t".into()), lan).as_deref(), Some("t"));
     }
 
     #[test]
@@ -2928,6 +6262,7 @@ mod tests {
             let mut dropped_event_batch_warning = false;
             route_runtime_message(
                 DevSessionMessage::EventBatch { events: Vec::new() },
+                &current_link(&state),
                 &state,
                 &event_tx,
                 &mut dropped_event_batch_warning,
@@ -2939,6 +6274,7 @@ mod tests {
 
             route_runtime_message(
                 DevSessionMessage::success("poll".to_string(), None),
+                &current_link(&state),
                 &state,
                 &event_tx,
                 &mut dropped_event_batch_warning,
@@ -2981,12 +6317,29 @@ mod large_frame_tests {
         let server = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
             let (mut socket, _) = super::accept_websocket(stream).unwrap();
+            super::admit(&mut socket).unwrap();
             assert_eq!(socket.read().unwrap().to_text().unwrap().len(), bytes);
         });
         let (mut socket, _) = tungstenite::connect(format!("ws://{address}")).unwrap();
         socket
             .send(tungstenite::Message::Text("a".repeat(bytes).into()))
             .unwrap();
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_peer_not_yet_admitted_may_not_send_a_large_frame() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let (mut socket, _) = super::accept_websocket(stream).unwrap();
+            assert!(socket.read().is_err());
+        });
+        let (mut socket, _) = tungstenite::connect(format!("ws://{address}")).unwrap();
+        let _ = socket.send(tungstenite::Message::Text(
+            "a".repeat(super::PRE_AUTH_MAX_MESSAGE_BYTES + 1).into(),
+        ));
         server.join().unwrap();
     }
 }

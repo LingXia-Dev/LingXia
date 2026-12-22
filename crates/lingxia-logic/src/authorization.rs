@@ -1,4 +1,4 @@
-use crate::i18n::{js_error_from_business_code_with_detail, js_invalid_parameter_error};
+use crate::i18n::js_invalid_parameter_error;
 use lingxia_service::navigation::{NavigationError, NavigationTarget};
 use lxapp::AppSessionClass;
 use lxapp::host::{self, EffectiveRoutePolicy, HostInvocationContext, RouteAudience};
@@ -10,152 +10,141 @@ use std::sync::OnceLock;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum LogicRoute {
     AppExit,
-    AppGetServiceEnv,
-    AppToggleServiceEnv,
-    AppSetBadge,
+    AppBadgeSet,
+    AppBadgeClear,
     AppCacheSize,
     AppCacheClear,
-    AppGetAppearancePreference,
-    AppSetAppearancePreference,
-    AppWatchAppearancePreference,
-    AppGetDisplayLanguagePreference,
-    AppSetDisplayLanguagePreference,
-    AppWatchDisplayLanguagePreference,
+    AppAppearancePreferenceGet,
+    AppAppearancePreferenceSet,
+    AppAppearancePreferenceWatch,
+    AppContrastPreferenceGet,
+    AppContrastPreferenceSet,
+    AppContrastPreferenceWatch,
+    AppDisplayLanguagePreferenceGet,
+    AppDisplayLanguagePreferenceSet,
+    AppDisplayLanguagePreferenceWatch,
     AppCheckUpdate,
+    AppClaimUpdate,
     AppApplyUpdate,
     AppScreenshot,
     AppAutostartIsEnabled,
-    AppAutostartSetEnabled,
-    AppNotificationGetPermission,
-    AppNotificationRequestPermission,
+    AppAutostartEnable,
+    AppAutostartDisable,
+    DevicePermission,
+    DeviceRequestPermission,
     AppNotificationShow,
     AppNotificationCancel,
     AppNotificationCancelAll,
     AppBannerShow,
     AppBannerDismiss,
-    TraySetIcon,
-    TraySetTitle,
-    TraySetMenu,
+    TrayUpdate,
+    TrayMenuReplace,
     TrayOnClick,
-    TrayShow,
-    TrayHide,
     ShellSidebarReplace,
     ShellSidebarUpdate,
     ShellSidebarRemove,
-    ShellOpenApp,
-    ShellOpenBuiltin,
-    ShellOpenDeclared,
-    ShellGetApp,
-    ShellGetDeclared,
+    SurfaceOpenApp,
+    SurfaceOpenDeclaredPlacement,
+    SurfaceApp,
+    SurfaceDeclared,
+    WorkspaceList,
+    WorkspaceCollapse,
+    WorkspaceRestore,
+    WorkspaceMove,
+    TerminalOpen,
     ShellSetAppDisplay,
+    ShellAppDisplayGet,
     ShellOpenHostTerminalSettings,
-    SurfaceBringToFront,
-    #[cfg(feature = "terminal")]
+    ShellOpenHostBrowserSurface,
+    ShellActivate,
     TerminalSettingsGet,
-    #[cfg(feature = "terminal")]
     TerminalSettingsUpdate,
-    #[cfg(feature = "terminal")]
     TerminalSettingsReset,
-    #[cfg(feature = "terminal")]
     TerminalSettingsOnChange,
-    #[cfg(feature = "terminal")]
     TerminalSchemesList,
-    #[cfg(feature = "terminal")]
     TerminalSchemesImport,
-    #[cfg(feature = "terminal")]
+    TerminalSchemesImportFile,
     TerminalPreviewCreate,
-    #[cfg(feature = "terminal")]
     TerminalPreviewShow,
-    #[cfg(feature = "terminal")]
     TerminalPreviewClear,
-    #[cfg(feature = "terminal")]
     TerminalPreviewClose,
-    #[cfg(feature = "terminal")]
     TerminalFontsList,
-    #[cfg(all(feature = "terminal", target_os = "windows"))]
-    TerminalWindowsStatus,
-    #[cfg(all(feature = "terminal", target_os = "windows"))]
-    TerminalWindowsInstall,
-    #[cfg(all(feature = "terminal", target_os = "windows"))]
-    TerminalWindowsSetEnabled,
+    TerminalConptyStatus,
+    TerminalConptyInstall,
+    TerminalConptySetEnabled,
 }
 
 impl LogicRoute {
     pub(crate) const ALL: &'static [Self] = &[
         Self::AppExit,
-        Self::AppGetServiceEnv,
-        Self::AppToggleServiceEnv,
-        Self::AppSetBadge,
+        Self::AppBadgeSet,
+        Self::AppBadgeClear,
         Self::AppCacheSize,
         Self::AppCacheClear,
-        Self::AppGetAppearancePreference,
-        Self::AppSetAppearancePreference,
-        Self::AppWatchAppearancePreference,
-        Self::AppGetDisplayLanguagePreference,
-        Self::AppSetDisplayLanguagePreference,
-        Self::AppWatchDisplayLanguagePreference,
+        Self::AppAppearancePreferenceGet,
+        Self::AppAppearancePreferenceSet,
+        Self::AppAppearancePreferenceWatch,
+        Self::AppContrastPreferenceGet,
+        Self::AppContrastPreferenceSet,
+        Self::AppContrastPreferenceWatch,
+        Self::AppDisplayLanguagePreferenceGet,
+        Self::AppDisplayLanguagePreferenceSet,
+        Self::AppDisplayLanguagePreferenceWatch,
         Self::AppCheckUpdate,
+        Self::AppClaimUpdate,
         Self::AppApplyUpdate,
         Self::AppScreenshot,
         Self::AppAutostartIsEnabled,
-        Self::AppAutostartSetEnabled,
-        Self::AppNotificationGetPermission,
-        Self::AppNotificationRequestPermission,
+        Self::AppAutostartEnable,
+        Self::AppAutostartDisable,
+        Self::DevicePermission,
+        Self::DeviceRequestPermission,
         Self::AppNotificationShow,
         Self::AppNotificationCancel,
         Self::AppNotificationCancelAll,
         Self::AppBannerShow,
         Self::AppBannerDismiss,
-        Self::TraySetIcon,
-        Self::TraySetTitle,
-        Self::TraySetMenu,
+        Self::TrayUpdate,
+        Self::TrayMenuReplace,
         Self::TrayOnClick,
-        Self::TrayShow,
-        Self::TrayHide,
         Self::ShellSidebarReplace,
         Self::ShellSidebarUpdate,
         Self::ShellSidebarRemove,
-        Self::ShellOpenApp,
-        Self::ShellOpenBuiltin,
-        Self::ShellOpenDeclared,
-        Self::ShellGetApp,
-        Self::ShellGetDeclared,
+        Self::SurfaceOpenApp,
+        Self::SurfaceOpenDeclaredPlacement,
+        Self::SurfaceApp,
+        Self::SurfaceDeclared,
+        Self::WorkspaceList,
+        Self::WorkspaceCollapse,
+        Self::WorkspaceRestore,
+        Self::WorkspaceMove,
+        Self::TerminalOpen,
         Self::ShellSetAppDisplay,
+        Self::ShellAppDisplayGet,
         Self::ShellOpenHostTerminalSettings,
-        Self::SurfaceBringToFront,
-        #[cfg(feature = "terminal")]
+        Self::ShellOpenHostBrowserSurface,
+        Self::ShellActivate,
         Self::TerminalSettingsGet,
-        #[cfg(feature = "terminal")]
         Self::TerminalSettingsUpdate,
-        #[cfg(feature = "terminal")]
         Self::TerminalSettingsReset,
-        #[cfg(feature = "terminal")]
         Self::TerminalSettingsOnChange,
-        #[cfg(feature = "terminal")]
         Self::TerminalSchemesList,
-        #[cfg(feature = "terminal")]
         Self::TerminalSchemesImport,
-        #[cfg(feature = "terminal")]
+        Self::TerminalSchemesImportFile,
         Self::TerminalPreviewCreate,
-        #[cfg(feature = "terminal")]
         Self::TerminalPreviewShow,
-        #[cfg(feature = "terminal")]
         Self::TerminalPreviewClear,
-        #[cfg(feature = "terminal")]
         Self::TerminalPreviewClose,
-        #[cfg(feature = "terminal")]
         Self::TerminalFontsList,
-        #[cfg(all(feature = "terminal", target_os = "windows"))]
-        Self::TerminalWindowsStatus,
-        #[cfg(all(feature = "terminal", target_os = "windows"))]
-        Self::TerminalWindowsInstall,
-        #[cfg(all(feature = "terminal", target_os = "windows"))]
-        Self::TerminalWindowsSetEnabled,
+        Self::TerminalConptyStatus,
+        Self::TerminalConptyInstall,
+        Self::TerminalConptySetEnabled,
     ];
 
-    /// `lx.terminal.*` serves the host-bundled Settings surface. The
-    /// attention routes (`lx.host.notification.*`, `lx.host.banner.*`,
-    /// `lx.surface.bringToFront`) admit every lxapp session and then scope
+    /// `lx.control.terminal.*` (but `open`) serves the host-bundled Settings surface;
+    /// `lx.control.preferences.*` serves the Control app and every control surface. The
+    /// attention routes (`lx.host.notification.*`, `lx.host.banner.*`)
+    /// admit every lxapp session and then scope
     /// what each may touch with [`AttentionScope`]. Every other direct route
     /// belongs to the ControlApp.
     ///
@@ -165,142 +154,141 @@ impl LogicRoute {
     pub(crate) const fn audience(self) -> RouteAudience {
         match self {
             Self::AppExit
-            | Self::AppGetServiceEnv
-            | Self::AppToggleServiceEnv
-            | Self::AppSetBadge
+            | Self::AppBadgeSet
+            | Self::AppBadgeClear
             | Self::AppCacheSize
             | Self::AppCacheClear
-            | Self::AppGetAppearancePreference
-            | Self::AppSetAppearancePreference
-            | Self::AppWatchAppearancePreference
-            | Self::AppGetDisplayLanguagePreference
-            | Self::AppSetDisplayLanguagePreference
-            | Self::AppWatchDisplayLanguagePreference
             | Self::AppCheckUpdate
+            | Self::AppClaimUpdate
             | Self::AppApplyUpdate
             | Self::AppScreenshot
             | Self::AppAutostartIsEnabled
-            | Self::AppAutostartSetEnabled
-            | Self::TraySetIcon
-            | Self::TraySetTitle
-            | Self::TraySetMenu
+            | Self::AppAutostartEnable
+            | Self::AppAutostartDisable
+            | Self::TrayUpdate
+            | Self::TrayMenuReplace
             | Self::TrayOnClick
-            | Self::TrayShow
-            | Self::TrayHide
             | Self::ShellSidebarReplace
             | Self::ShellSidebarUpdate
             | Self::ShellSidebarRemove
-            | Self::ShellOpenApp
-            | Self::ShellOpenBuiltin
-            | Self::ShellOpenDeclared
-            | Self::ShellGetApp
-            | Self::ShellGetDeclared
+            | Self::SurfaceOpenApp
+            | Self::SurfaceOpenDeclaredPlacement
+            | Self::SurfaceApp
+            | Self::SurfaceDeclared
+            | Self::WorkspaceList
+            | Self::WorkspaceCollapse
+            | Self::WorkspaceRestore
+            | Self::WorkspaceMove
+            | Self::TerminalOpen
             | Self::ShellSetAppDisplay
-            | Self::ShellOpenHostTerminalSettings => RouteAudience::ControlAppOnly,
-            Self::AppNotificationGetPermission
-            | Self::AppNotificationRequestPermission
+            | Self::ShellAppDisplayGet
+            | Self::ShellActivate
+            | Self::ShellOpenHostTerminalSettings
+            | Self::ShellOpenHostBrowserSurface => RouteAudience::ControlAppOnly,
+            // Settings pages that are control surfaces read and set these too.
+            Self::AppAppearancePreferenceGet
+            | Self::AppAppearancePreferenceSet
+            | Self::AppAppearancePreferenceWatch
+            | Self::AppContrastPreferenceGet
+            | Self::AppContrastPreferenceSet
+            | Self::AppContrastPreferenceWatch
+            | Self::AppDisplayLanguagePreferenceGet
+            | Self::AppDisplayLanguagePreferenceSet
+            | Self::AppDisplayLanguagePreferenceWatch => RouteAudience::ControlAppOrSurface,
+            Self::DevicePermission
+            | Self::DeviceRequestPermission
             | Self::AppNotificationShow
             | Self::AppNotificationCancel
             | Self::AppNotificationCancelAll
             | Self::AppBannerShow
-            | Self::AppBannerDismiss
-            | Self::SurfaceBringToFront => RouteAudience::AppSessionOnly,
-            #[cfg(feature = "terminal")]
+            | Self::AppBannerDismiss => RouteAudience::AppSessionOnly,
             Self::TerminalSettingsGet
             | Self::TerminalSettingsUpdate
             | Self::TerminalSettingsReset
             | Self::TerminalSettingsOnChange
             | Self::TerminalSchemesList
             | Self::TerminalSchemesImport
+            | Self::TerminalSchemesImportFile
             | Self::TerminalPreviewCreate
             | Self::TerminalPreviewShow
             | Self::TerminalPreviewClear
             | Self::TerminalPreviewClose
-            | Self::TerminalFontsList => RouteAudience::ControlSurfaceOnly,
-            #[cfg(all(feature = "terminal", target_os = "windows"))]
-            Self::TerminalWindowsStatus
-            | Self::TerminalWindowsInstall
-            | Self::TerminalWindowsSetEnabled => RouteAudience::ControlSurfaceOnly,
+            | Self::TerminalFontsList => {
+                RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+            }
+            Self::TerminalConptyStatus
+            | Self::TerminalConptyInstall
+            | Self::TerminalConptySetEnabled => {
+                RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+            }
         }
     }
 
     pub(crate) const fn name(self) -> &'static str {
         match self {
-            Self::AppExit => "lx.host.exit",
-            Self::AppGetServiceEnv => "lx.host.getServiceEnv",
-            Self::AppToggleServiceEnv => "lx.host.toggleServiceEnv",
-            Self::AppSetBadge => "lx.host.setBadge",
-            Self::AppCacheSize => "lx.host.cache.size",
-            Self::AppCacheClear => "lx.host.cache.clear",
-            Self::AppGetAppearancePreference => "lx.host.control.appearance.getPreference",
-            Self::AppSetAppearancePreference => "lx.host.control.appearance.setPreference",
-            Self::AppWatchAppearancePreference => "lx.host.control.appearance.watchPreference",
-            Self::AppGetDisplayLanguagePreference => {
-                "lx.host.control.displayLanguage.getPreference"
-            }
-            Self::AppSetDisplayLanguagePreference => {
-                "lx.host.control.displayLanguage.setPreference"
-            }
-            Self::AppWatchDisplayLanguagePreference => {
-                "lx.host.control.displayLanguage.watchPreference"
-            }
-            Self::AppCheckUpdate => "lx.host.checkUpdate",
-            Self::AppApplyUpdate => "lx.host.checkUpdate.apply",
-            Self::AppScreenshot => "lx.host.screenshot",
-            Self::AppAutostartIsEnabled => "lx.host.autostart.isEnabled",
-            Self::AppAutostartSetEnabled => "lx.host.autostart.setEnabled",
-            Self::AppNotificationGetPermission => "lx.host.notification.getPermission",
-            Self::AppNotificationRequestPermission => "lx.host.notification.requestPermission",
+            Self::AppExit => "lx.control.exit",
+            Self::AppBadgeSet => "lx.control.badge.set",
+            Self::AppBadgeClear => "lx.control.badge.clear",
+            Self::AppCacheSize => "lx.control.cache.size",
+            Self::AppCacheClear => "lx.control.cache.clear",
+            Self::AppAppearancePreferenceGet => "lx.control.preferences.appearance.get",
+            Self::AppAppearancePreferenceSet => "lx.control.preferences.appearance.set",
+            Self::AppAppearancePreferenceWatch => "lx.control.preferences.appearance.watch",
+            Self::AppContrastPreferenceGet => "lx.control.preferences.contrast.get",
+            Self::AppContrastPreferenceSet => "lx.control.preferences.contrast.set",
+            Self::AppContrastPreferenceWatch => "lx.control.preferences.contrast.watch",
+            Self::AppDisplayLanguagePreferenceGet => "lx.control.preferences.language.get",
+            Self::AppDisplayLanguagePreferenceSet => "lx.control.preferences.language.set",
+            Self::AppDisplayLanguagePreferenceWatch => "lx.control.preferences.language.watch",
+            Self::AppCheckUpdate => "lx.control.update.check",
+            Self::AppClaimUpdate => "lx.control.update.claim",
+            Self::AppApplyUpdate => "lx.control.update.check.apply",
+            Self::AppScreenshot => "lx.control.screenshot",
+            Self::AppAutostartIsEnabled => "lx.control.autostart.isEnabled",
+            Self::AppAutostartEnable => "lx.control.autostart.enable",
+            Self::AppAutostartDisable => "lx.control.autostart.disable",
+            Self::DevicePermission => "lx.device.permission.get",
+            Self::DeviceRequestPermission => "lx.device.permission.request",
             Self::AppNotificationShow => "lx.host.notification.show",
             Self::AppNotificationCancel => "lx.host.notification.cancel",
             Self::AppNotificationCancelAll => "lx.host.notification.cancelAll",
             Self::AppBannerShow => "lx.host.banner.show",
             Self::AppBannerDismiss => "lx.host.banner.dismiss",
-            Self::TraySetIcon => "lx.tray.setIcon",
-            Self::TraySetTitle => "lx.tray.setTitle",
-            Self::TraySetMenu => "lx.tray.setMenu",
-            Self::TrayOnClick => "lx.tray.onClick",
-            Self::TrayShow => "lx.tray.show",
-            Self::TrayHide => "lx.tray.hide",
-            Self::ShellSidebarReplace => "lx.shell.sidebarActions.replace",
-            Self::ShellSidebarUpdate => "lx.shell.sidebarActions.update",
-            Self::ShellSidebarRemove => "lx.shell.sidebarActions.remove",
-            Self::ShellOpenApp => "lx.shell.openApp",
-            Self::ShellOpenBuiltin => "lx.shell.openBuiltin",
-            Self::ShellOpenDeclared => "lx.shell.openDeclared",
-            Self::ShellGetApp => "lx.shell.getApp",
-            Self::ShellGetDeclared => "lx.shell.getDeclared",
-            Self::ShellSetAppDisplay => "lx.shell.setAppDisplay",
-            Self::ShellOpenHostTerminalSettings => "lx.shell.openApp.hostTerminalSettings",
-            Self::SurfaceBringToFront => "lx.surface.bringToFront",
-            #[cfg(feature = "terminal")]
-            Self::TerminalSettingsGet => "lx.terminal.settings.get",
-            #[cfg(feature = "terminal")]
-            Self::TerminalSettingsUpdate => "lx.terminal.settings.update",
-            #[cfg(feature = "terminal")]
-            Self::TerminalSettingsReset => "lx.terminal.settings.reset",
-            #[cfg(feature = "terminal")]
-            Self::TerminalSettingsOnChange => "lx.terminal.settings.onChange",
-            #[cfg(feature = "terminal")]
-            Self::TerminalSchemesList => "lx.terminal.colorSchemes.list",
-            #[cfg(feature = "terminal")]
-            Self::TerminalSchemesImport => "lx.terminal.colorSchemes.import",
-            #[cfg(feature = "terminal")]
-            Self::TerminalPreviewCreate => "lx.terminal.colorSchemes.createPreview",
-            #[cfg(feature = "terminal")]
-            Self::TerminalPreviewShow => "lx.terminal.colorSchemes.preview.show",
-            #[cfg(feature = "terminal")]
-            Self::TerminalPreviewClear => "lx.terminal.colorSchemes.preview.clear",
-            #[cfg(feature = "terminal")]
-            Self::TerminalPreviewClose => "lx.terminal.colorSchemes.preview.close",
-            #[cfg(feature = "terminal")]
-            Self::TerminalFontsList => "lx.terminal.fonts.list",
-            #[cfg(all(feature = "terminal", target_os = "windows"))]
-            Self::TerminalWindowsStatus => "lx.terminal.windows.status",
-            #[cfg(all(feature = "terminal", target_os = "windows"))]
-            Self::TerminalWindowsInstall => "lx.terminal.windows.install",
-            #[cfg(all(feature = "terminal", target_os = "windows"))]
-            Self::TerminalWindowsSetEnabled => "lx.terminal.windows.setEnabled",
+            Self::TrayUpdate => "lx.control.tray.update",
+            Self::TrayMenuReplace => "lx.control.tray.menu.replace",
+            Self::TrayOnClick => "lx.control.tray.onClick",
+            Self::ShellSidebarReplace => "lx.control.sidebarActions.replace",
+            Self::ShellSidebarUpdate => "lx.control.sidebarActions.update",
+            Self::ShellSidebarRemove => "lx.control.sidebarActions.remove",
+            Self::SurfaceOpenApp => "lx.control.workspace.open",
+            Self::SurfaceOpenDeclaredPlacement => "lx.control.workspace.openDeclared",
+            Self::SurfaceApp => "lx.control.workspace.get.app",
+            Self::SurfaceDeclared => "lx.control.workspace.get.declared",
+            Self::WorkspaceList => "lx.control.workspace.list",
+            Self::WorkspaceCollapse => "lx.control.workspace.collapse",
+            Self::WorkspaceRestore => "lx.control.workspace.restore",
+            Self::WorkspaceMove => "lx.control.workspace.move",
+            Self::TerminalOpen => "lx.control.terminal.open",
+            Self::ShellSetAppDisplay => "lx.control.appDisplay.update",
+            Self::ShellAppDisplayGet => "lx.control.appDisplay.get",
+            Self::ShellOpenHostTerminalSettings => "lx.control.workspace.open.hostTerminalSettings",
+            Self::ShellOpenHostBrowserSurface => "lx.control.workspace.open.hostBrowserSurface",
+            Self::ShellActivate => "lx.control.activate",
+            Self::TerminalSettingsGet => "lx.control.terminal.settings.get",
+            Self::TerminalSettingsUpdate => "lx.control.terminal.settings.update",
+            Self::TerminalSettingsReset => "lx.control.terminal.settings.reset",
+            Self::TerminalSettingsOnChange => "lx.control.terminal.settings.onChange",
+            Self::TerminalSchemesList => "lx.control.terminal.colorSchemes.list",
+            Self::TerminalSchemesImport => "lx.control.terminal.colorSchemes.import",
+            Self::TerminalSchemesImportFile => "lx.control.terminal.colorSchemes.importFile",
+            Self::TerminalPreviewCreate => "lx.control.terminal.colorSchemes.createPreview",
+            Self::TerminalPreviewShow => "lx.control.terminal.colorSchemes.preview.show",
+            Self::TerminalPreviewClear => "lx.control.terminal.colorSchemes.preview.clear",
+            Self::TerminalPreviewClose => "lx.control.terminal.colorSchemes.preview.close",
+            Self::TerminalFontsList => "lx.control.terminal.fonts.list",
+            Self::TerminalConptyStatus => "lx.control.terminal.conpty.status",
+            Self::TerminalConptyInstall => "lx.control.terminal.conpty.install",
+            Self::TerminalConptySetEnabled => "lx.control.terminal.conpty.setEnabled",
         }
     }
 }
@@ -368,7 +356,7 @@ fn authorize_caller(
     let metadata = logic_route_inventory()
         .get(route.name())
         .expect("every Logic route enum value has immutable policy metadata");
-    host::authorize(caller, metadata.policy().audience())
+    host::authorize(caller, metadata.policy())
         .then_some(())
         .ok_or(LogicAuthorizationDenied { route })
 }
@@ -378,13 +366,18 @@ fn authorize_caller(
 pub(crate) fn denial_error(denied: LogicAuthorizationDenied) -> rong::RongJSError {
     let route = denied.route();
     let audience = match route.audience() {
-        RouteAudience::ControlSurfaceOnly => "the host-bundled control surface",
+        RouteAudience::ControlSurfaceOnly | RouteAudience::ControlSurfaceApp(_) => {
+            "the host-bundled control surface"
+        }
         _ => "the Control app",
     };
-    js_error_from_business_code_with_detail(
+    // The reason tells "your role cannot" apart from a person refusing a permission.
+    crate::i18n::host_error_from_business_code_with_detail(
         3000,
         format!("{} is only available in {audience}", route.name()),
     )
+    .with_reason("notControlApp")
+    .into()
 }
 
 pub(crate) fn require(ctx: &JSContext, route: LogicRoute) -> JSResult<HostInvocationContext> {
@@ -440,7 +433,11 @@ pub(crate) enum ScopeRefusal {
 impl ScopeRefusal {
     pub(crate) fn into_js(self) -> rong::RongJSError {
         match self {
-            Self::Denied(message) => js_error_from_business_code_with_detail(3000, message),
+            Self::Denied(message) => {
+                crate::i18n::host_error_from_business_code_with_detail(3000, message)
+                    .with_reason("notControlApp")
+                    .into()
+            }
             Self::Invalid(message) => js_invalid_parameter_error(message),
         }
     }
@@ -448,19 +445,14 @@ impl ScopeRefusal {
 
 impl AttentionScope {
     pub(crate) fn of(invocation: &HostInvocationContext) -> Self {
-        Self::for_caller(invocation.caller(), &invocation.lxapp().appid)
+        Self::for_caller(invocation.caller())
     }
 
-    /// `app_id` is the invocation's own lxapp, which bridge dispatch has
-    /// already proved the caller's scope belongs to.
-    fn for_caller(caller: &host::AuthenticatedCaller, app_id: &str) -> Self {
+    fn for_caller(caller: &host::AuthenticatedCaller) -> Self {
         match caller.session_class() {
-            Some(AppSessionClass::ControlApp) => Self::Product,
+            AppSessionClass::ControlApp => Self::Product,
             _ => Self::App {
-                app_id: caller
-                    .app_scope()
-                    .map(|scope| scope.identity().app_id().to_string())
-                    .unwrap_or_else(|| app_id.to_string()),
+                app_id: caller.app_scope().identity().app_id().to_string(),
             },
         }
     }
@@ -504,6 +496,28 @@ impl AttentionScope {
     /// A guest may only target itself: `{ kind: 'app' }` with its own
     /// `appId` (or none, which means itself). An omitted target opens the
     /// guest too, rather than only bringing the product forward.
+    /// Reads a `HostTarget` from Logic, then scopes it as [`Self::notification_target`].
+    /// `is_tab` says whether a page name is one of the caller's tab roots.
+    pub(crate) fn host_target(
+        &self,
+        route: &str,
+        target: Option<serde_json::Value>,
+        is_tab: impl Fn(&str) -> bool,
+    ) -> Result<NavigationTarget, ScopeRefusal> {
+        let own_appid = match self {
+            Self::Product => None,
+            Self::App { app_id } => Some(app_id.as_str()),
+        };
+        let target = match target.filter(|value| !value.is_null()) {
+            None => None,
+            Some(value) => Some(
+                crate::host_target::to_navigation_json(value, own_appid, is_tab)
+                    .map_err(|message| ScopeRefusal::Invalid(format!("{route} {message}")))?,
+            ),
+        };
+        self.notification_target(route, target)
+    }
+
     pub(crate) fn notification_target(
         &self,
         route: &str,
@@ -531,8 +545,8 @@ impl AttentionScope {
             Some("app") => {}
             Some(kind @ ("activate" | "page" | "route" | "appLink")) => {
                 return Err(ScopeRefusal::Denied(format!(
-                    "{route} target {{ kind: '{kind}' }} is only available in the Control app; \
-                     a guest lxapp's notification opens only itself: {{ kind: 'app' }}"
+                    "{route} target {{ {kind} }} is only available in the Control app; \
+                     a guest lxapp's notification opens only itself: {{ page }} or {{ app: '{app_id}' }}"
                 )));
             }
             // Unknown or missing kinds are malformed for every caller.
@@ -565,7 +579,7 @@ mod audience_tests {
     use lxapp::host::RouteAudience;
 
     /// The status item belongs to the product, not to whichever lxapp is
-    /// running. Adding a `lx.tray.*` method without a gate is the regression
+    /// running. Adding a `lx.control.tray.*` method without a gate is the regression
     /// this catches — the audience arm is exhaustive, so a new route cannot
     /// compile without choosing one, but it can still choose wrong.
     #[test]
@@ -573,9 +587,9 @@ mod audience_tests {
         let tray: Vec<LogicRoute> = LogicRoute::ALL
             .iter()
             .copied()
-            .filter(|route| route.name().starts_with("lx.tray."))
+            .filter(|route| route.name().starts_with("lx.control.tray."))
             .collect();
-        assert!(!tray.is_empty(), "lx.tray has routes to gate");
+        assert!(!tray.is_empty(), "lx.control.tray has routes to gate");
         for route in tray {
             assert_eq!(
                 route.audience(),
@@ -589,10 +603,9 @@ mod audience_tests {
     /// The badge paints the same product chrome, so it answers to the same gate.
     #[test]
     fn the_badge_route_is_control_app_only() {
-        assert_eq!(
-            LogicRoute::AppSetBadge.audience(),
-            RouteAudience::ControlAppOnly
-        );
+        for route in [LogicRoute::AppBadgeSet, LogicRoute::AppBadgeClear] {
+            assert_eq!(route.audience(), RouteAudience::ControlAppOnly);
+        }
     }
 }
 
@@ -609,8 +622,6 @@ mod tests {
             session_id: u64,
             class: AppSessionClass,
         ) -> host::AuthenticatedCaller;
-        #[link_name = "lingxia_lxapp_test_browser_caller_v1"]
-        fn test_browser_caller() -> host::AuthenticatedCaller;
     }
 
     fn app_caller(
@@ -623,11 +634,6 @@ mod tests {
         unsafe { test_authenticated_caller(app_id, session_id, class) }
     }
 
-    fn browser_caller() -> host::AuthenticatedCaller {
-        // SAFETY: see `app_caller`.
-        unsafe { test_browser_caller() }
-    }
-
     #[test]
     fn production_inventory_is_complete_unique_and_control_scoped() {
         let inventory = logic_route_inventory();
@@ -637,8 +643,12 @@ mod tests {
         for route in LogicRoute::ALL {
             let audience = inventory[route.name()].policy().audience();
             assert_eq!(audience, route.audience(), "{}", route.name());
-            let expected = if route.name().starts_with("lx.terminal.") {
-                RouteAudience::ControlSurfaceOnly
+            let expected = if route.name().starts_with("lx.control.terminal.")
+                && route.name() != "lx.control.terminal.open"
+            {
+                RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+            } else if is_shared_preference_route(*route) {
+                RouteAudience::ControlAppOrSurface
             } else if is_attention_route(*route) {
                 RouteAudience::AppSessionOnly
             } else {
@@ -653,12 +663,102 @@ mod tests {
         );
     }
 
+    /// The namespace is the audience: a guest is refused everything under `lx.control` and
+    /// nothing outside it.
+    #[test]
+    fn the_control_namespace_is_the_audience_boundary() {
+        for route in LogicRoute::ALL {
+            let name = route.name();
+            let guest_denied = route.audience() != RouteAudience::AppSessionOnly;
+            assert_eq!(name.starts_with("lx.control."), guest_denied, "{name}");
+        }
+    }
+
+    /// `api.json` derives each member's audience from its path; every route it publishes
+    /// must enforce exactly that audience.
+    #[test]
+    fn published_audiences_match_the_routes() {
+        let api: serde_json::Value =
+            serde_json::from_str(include_str!("../../../packages/lingxia-logic/api.json")).unwrap();
+        let published: std::collections::HashMap<&str, &str> = api["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|member| {
+                (
+                    member["path"].as_str().unwrap(),
+                    member["audience"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        for route in LogicRoute::ALL {
+            let Some(&audience) = published.get(route.name()) else {
+                continue;
+            };
+            let expected = match route.audience() {
+                RouteAudience::AppSessionOnly => "any",
+                RouteAudience::ControlAppOnly => "controlApp",
+                RouteAudience::ControlAppOrSurface => "controlAppOrSurface",
+                RouteAudience::ControlSurfaceOnly
+                | RouteAudience::ControlSurfaceApp(_)
+                | RouteAudience::ControlAppOrSurfaceApp(_) => "unpublished",
+            };
+            assert_eq!(audience, expected, "{}", route.name());
+        }
+    }
+
+    /// The preferences home and the control surfaces both own; a guest never reaches them.
+    fn is_shared_preference_route(route: LogicRoute) -> bool {
+        route.name().starts_with("lx.control.preferences.")
+    }
+
+    #[test]
+    fn host_preferences_serve_home_and_control_surfaces_only() {
+        let shared: Vec<LogicRoute> = LogicRoute::ALL
+            .iter()
+            .copied()
+            .filter(|route| route.audience() == RouteAudience::ControlAppOrSurface)
+            .collect();
+        assert_eq!(shared.len(), 9);
+        assert!(
+            shared
+                .iter()
+                .all(|route| is_shared_preference_route(*route))
+        );
+        let standard = app_caller("guest.app", 51, AppSessionClass::StandardApp);
+        let control = app_caller("home.app", 52, AppSessionClass::ControlApp);
+        let surface = app_caller("settings.app", 53, AppSessionClass::ControlSurface);
+        for route in LogicRoute::ALL
+            .iter()
+            .filter(|r| is_shared_preference_route(**r))
+        {
+            assert!(
+                authorize_caller(&standard, *route).is_err(),
+                "{}",
+                route.name()
+            );
+            assert!(
+                authorize_caller(&control, *route).is_ok(),
+                "{}",
+                route.name()
+            );
+            assert!(
+                authorize_caller(&surface, *route).is_ok(),
+                "{}",
+                route.name()
+            );
+        }
+    }
+
     /// The routes a guest may call for itself. Widening this list widens
     /// what every downloaded lxapp can do.
     fn is_attention_route(route: LogicRoute) -> bool {
         route.name().starts_with("lx.host.notification.")
             || route.name().starts_with("lx.host.banner.")
-            || route == LogicRoute::SurfaceBringToFront
+            || matches!(
+                route.name(),
+                "lx.device.permission.get" | "lx.device.permission.request"
+            )
     }
 
     #[test]
@@ -671,19 +771,18 @@ mod tests {
         assert_eq!(
             attention,
             [
-                "lx.host.notification.getPermission",
-                "lx.host.notification.requestPermission",
+                "lx.device.permission.get",
+                "lx.device.permission.request",
                 "lx.host.notification.show",
                 "lx.host.notification.cancel",
                 "lx.host.notification.cancelAll",
                 "lx.host.banner.show",
                 "lx.host.banner.dismiss",
-                "lx.surface.bringToFront",
             ]
         );
         // Composing other lxapps into the shell stays with the Control app.
         assert_eq!(
-            LogicRoute::ShellOpenApp.audience(),
+            LogicRoute::SurfaceOpenApp.audience(),
             RouteAudience::ControlAppOnly
         );
         // A guest renaming itself in host chrome is a spoofing vector.
@@ -694,14 +793,22 @@ mod tests {
     }
 
     #[test]
-    fn same_app_id_standard_and_browser_are_denied_for_every_direct_family() {
+    fn same_app_id_standard_is_denied_for_every_direct_family() {
         let standard = app_caller("same.app", 41, AppSessionClass::StandardApp);
         let control = app_caller("same.app", 42, AppSessionClass::ControlApp);
         let surface = app_caller("same.app", 43, AppSessionClass::ControlSurface);
-        let browser = browser_caller();
+        let terminal_surface = app_caller(
+            "app.lingxia.terminal-settings",
+            44,
+            AppSessionClass::ControlSurface,
+        );
 
         for route in LogicRoute::ALL {
-            let surface_route = route.audience() == RouteAudience::ControlSurfaceOnly;
+            let terminal_surface_route = matches!(
+                route.audience(),
+                RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+            );
+            let shared = route.audience() == RouteAudience::ControlAppOrSurface;
             let attention = is_attention_route(*route);
             assert_eq!(
                 authorize_caller(&standard, *route).is_ok(),
@@ -711,20 +818,38 @@ mod tests {
             );
             assert_eq!(
                 authorize_caller(&control, *route).is_ok(),
-                !surface_route,
+                !terminal_surface_route,
                 "{}",
                 route.name()
             );
             assert_eq!(
                 authorize_caller(&surface, *route).is_ok(),
-                surface_route || attention,
+                shared || attention,
                 "{}",
                 route.name()
             );
-            assert!(
-                authorize_caller(&browser, *route).is_err(),
+            assert_eq!(
+                authorize_caller(&terminal_surface, *route).is_ok(),
+                terminal_surface_route || shared || attention,
                 "{}",
                 route.name()
+            );
+        }
+    }
+
+    #[test]
+    fn importing_a_scheme_file_is_for_the_settings_surface_alone() {
+        let route = LogicRoute::TerminalSchemesImportFile;
+        for (session, class, allowed) in [
+            (61, AppSessionClass::StandardApp, false),
+            (62, AppSessionClass::ControlApp, false),
+            (63, AppSessionClass::ControlSurface, true),
+        ] {
+            let caller = app_caller("app.lingxia.terminal-settings", session, class);
+            assert_eq!(
+                authorize_caller(&caller, route).is_ok(),
+                allowed,
+                "{class:?}"
             );
         }
     }
@@ -736,7 +861,7 @@ mod tests {
         let mut decoded = false;
         let denied = authorize_caller_then(
             &standard,
-            LogicRoute::AppSetDisplayLanguagePreference,
+            LogicRoute::AppDisplayLanguagePreferenceSet,
             || decoded = true,
         );
         assert!(denied.is_err());
@@ -744,7 +869,7 @@ mod tests {
 
         authorize_caller_then(
             &control,
-            LogicRoute::AppSetDisplayLanguagePreference,
+            LogicRoute::AppDisplayLanguagePreferenceSet,
             || decoded = true,
         )
         .expect("ControlApp is authorized");
@@ -769,7 +894,7 @@ mod attention_scope_tests {
     fn scope_of(app_id: &str, class: AppSessionClass) -> AttentionScope {
         // SAFETY: the private workspace test harness from the lxapp dev-dependency.
         let caller = unsafe { test_authenticated_caller(app_id, 7, class) };
-        AttentionScope::for_caller(&caller, app_id)
+        AttentionScope::for_caller(&caller)
     }
 
     fn guest() -> AttentionScope {

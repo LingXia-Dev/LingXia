@@ -1,6 +1,10 @@
+use lingxia_error::Error;
+use lingxia_messaging::CallbackResult;
 use std::future::Future;
+use std::sync::Arc;
+use tokio::sync::oneshot;
 
-use crate::error::PlatformError;
+use super::UserChoice;
 
 #[derive(Debug, Clone)]
 pub struct PreviewMediaItem {
@@ -29,8 +33,22 @@ impl PreviewMediaAdvance {
     }
 }
 
+/// What to preview full screen.
+#[derive(Debug, Clone)]
+pub struct PreviewMedia {
+    /// The lxapp that asked: a host that draws the preview itself shows it over its window.
+    pub appid: Option<String>,
+    pub items: Vec<PreviewMediaItem>,
+    pub start_index: i32,
+    pub advance: PreviewMediaAdvance,
+    pub show_index_indicator: bool,
+}
+
+/// The native form of [`PreviewMedia`], with the callbacks the platform reports through.
+#[doc(hidden)]
 #[derive(Debug, Clone)]
 pub struct PreviewMediaRequest {
+    pub appid: Option<String>,
     pub items: Vec<PreviewMediaItem>,
     pub start_index: i32,
     pub advance: PreviewMediaAdvance,
@@ -39,21 +57,6 @@ pub struct PreviewMediaRequest {
     /// ends (manual/auto/interrupted/error). Payload: serialized
     /// `PreviewMediaResultObj` ({reason, lastIndex}).
     pub callback_id: u64,
-    /// Callback_id for the "first frame composited" signal. Fires once when
-    /// the first pixel of the underlying media has been painted to screen.
-    /// Native MAY skip on degenerate paths (abort before any item rendered,
-    /// process tear-down, etc.) — the JS-side `presented` Promise is also
-    /// woken by a fallback when `completed` settles, and by a total timeout
-    /// after that, so it never hangs. The callback payload, when fired, is
-    /// an empty JSON object `{}`.
-    pub presented_callback_id: u64,
-    /// Stream callback_id for current-item changes. Native fires it with
-    /// payload `{"index": N}` whenever the displayed item changes — including
-    /// the initially displayed item — for swipes, taps, and auto-advance.
-    /// Consecutive duplicates are tolerated (the JS side dedupes); missing
-    /// the initial fire is also tolerated (the JS side seeds the snapshot
-    /// from startIndex).
-    pub change_callback_id: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,11 +124,64 @@ impl Default for PickMediaRequest {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
 pub enum ScanType {
-    BarCode,
-    QrCode,
-    DataMatrix,
-    Pdf417,
+    Aztec = 1,
+    Code128 = 2,
+    Code39 = 3,
+    Code93 = 4,
+    Codabar = 5,
+    DataMatrix = 6,
+    Ean13 = 7,
+    Ean8 = 8,
+    Itf = 9,
+    Pdf417 = 10,
+    QrCode = 11,
+    UpcA = 12,
+    UpcE = 13,
+}
+
+impl ScanType {
+    pub const fn wire_code(self) -> i32 {
+        self as i32
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Aztec => "aztec",
+            Self::Code128 => "code_128",
+            Self::Code39 => "code_39",
+            Self::Code93 => "code_93",
+            Self::Codabar => "codabar",
+            Self::DataMatrix => "data_matrix",
+            Self::Ean13 => "ean_13",
+            Self::Ean8 => "ean_8",
+            Self::Itf => "itf",
+            Self::Pdf417 => "pdf417",
+            Self::QrCode => "qr_code",
+            Self::UpcA => "upc_a",
+            Self::UpcE => "upc_e",
+        }
+    }
+
+    pub fn from_name(value: &str) -> Option<Self> {
+        match value {
+            "aztec" => Some(Self::Aztec),
+            "code_128" => Some(Self::Code128),
+            "code_39" => Some(Self::Code39),
+            "code_93" => Some(Self::Code93),
+            "codabar" => Some(Self::Codabar),
+            "data_matrix" => Some(Self::DataMatrix),
+            "ean_13" => Some(Self::Ean13),
+            "ean_8" => Some(Self::Ean8),
+            "itf" => Some(Self::Itf),
+            "pdf417" => Some(Self::Pdf417),
+            "qr_code" => Some(Self::QrCode),
+            "upc_a" => Some(Self::UpcA),
+            "upc_e" => Some(Self::UpcE),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -148,28 +204,274 @@ pub struct SaveMediaRequest {
     pub file_uri: String,
 }
 
-pub trait MediaInteraction: Send + Sync + 'static {
-    /// Preview media. Keeps callback_id pattern for AbortSignal support.
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), PlatformError>;
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), PlatformError>;
+/// One item a media picker answered. Fields are as the platform reported
+/// them; each consumer applies its own defaults.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct PickedMedia {
+    pub uri: String,
+    #[serde(rename = "fileType", default)]
+    pub file_type: Option<String>,
+    #[serde(rename = "isOriginal", default)]
+    pub is_original: Option<bool>,
+    #[serde(rename = "fileExt", default)]
+    pub file_ext: Option<String>,
+    #[serde(rename = "fileName", default)]
+    pub file_name: Option<String>,
+}
+
+/// What a scanner read. `format` is the platform's own word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScannedCode {
+    pub value: String,
+    pub format: String,
+}
+
+/// The picker's JSON array, or `Dismissed` for the dismissal error.
+pub(crate) fn picked_media(
+    native: Result<String, Error>,
+) -> Result<UserChoice<Vec<PickedMedia>>, Error> {
+    let data = match native {
+        Ok(data) => data,
+        Err(error) if crate::error::is_user_dismissed(&error) => return Ok(UserChoice::Dismissed),
+        Err(error) => return Err(error),
+    };
+    let parsed: serde_json::Value = serde_json::from_str(&data)
+        .map_err(|e| Error::internal(format!("pick.media invalid payload: {e}")))?;
+    if !parsed.is_array() {
+        return Err(Error::internal(
+            "pick.media invalid payload: expected array",
+        ));
+    }
+    serde_json::from_value(parsed)
+        .map(UserChoice::Chosen)
+        .map_err(|e| Error::internal(format!("pick.media invalid media array payload: {e}")))
+}
+
+/// The scanner's `{scanResult, scanType}`, or `Dismissed` for the dismissal error.
+pub(crate) fn scanned_code(
+    native: Result<String, Error>,
+) -> Result<UserChoice<ScannedCode>, Error> {
+    let data = match native {
+        Ok(data) => data,
+        Err(error) if crate::error::is_user_dismissed(&error) => return Ok(UserChoice::Dismissed),
+        Err(error) => return Err(error),
+    };
+    let payload: serde_json::Value = serde_json::from_str(&data)
+        .map_err(|e| Error::internal(format!("pick.code invalid payload: {e}")))?;
+    let field = |key: &str| {
+        payload
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| Error::internal(format!("pick.code payload missing string `{key}`")))
+    };
+    Ok(UserChoice::Chosen(ScannedCode {
+        value: field("scanResult")?,
+        format: field("scanType")?,
+    }))
+}
+
+/// A picker or scanner the person closes answers `Dismissed`.
+pub trait MediaPicker: Send + Sync + 'static {
+    /// Open a native preview session; callers use [`preview_media`].
+    #[doc(hidden)]
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error>;
+    /// Close the session started with `callback_id`.
+    #[doc(hidden)]
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error>;
 
     fn pick_media(
         &self,
         request: PickMediaRequest,
-    ) -> impl Future<Output = Result<String, PlatformError>> + Send;
+    ) -> impl Future<Output = Result<UserChoice<Vec<PickedMedia>>, Error>> + Send;
 
     fn scan_code(
         &self,
         request: ScanCodeRequest,
-    ) -> impl Future<Output = Result<String, PlatformError>> + Send;
+    ) -> impl Future<Output = Result<UserChoice<ScannedCode>, Error>> + Send;
 
     fn save_image_to_photos_album(
         &self,
         request: SaveMediaRequest,
-    ) -> impl Future<Output = Result<(), PlatformError>> + Send;
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 
     fn save_video_to_photos_album(
         &self,
         request: SaveMediaRequest,
-    ) -> impl Future<Output = Result<(), PlatformError>> + Send;
+    ) -> impl Future<Output = Result<(), Error>> + Send;
+}
+
+/// How a preview ended: `reason` as the platform words it (`manual`, `auto`,
+/// `interrupted`, ..) and the item on screen then.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewEnd {
+    pub reason: String,
+    pub last_index: i64,
+}
+
+/// An open preview. Dropping it before [`Self::finish`] returns closes the preview.
+pub struct PreviewSession {
+    done: Option<oneshot::Receiver<CallbackResult>>,
+    id: u64,
+    close: Option<Box<dyn FnOnce(u64) + Send>>,
+}
+
+impl PreviewSession {
+    /// How the preview ended.
+    pub async fn finish(mut self) -> Result<PreviewEnd, Error> {
+        let done = self.done.take().expect("finish runs once");
+        let result = done.await;
+        self.close = None;
+        match result {
+            Ok(CallbackResult::Success(json)) => parse_preview_end(&json),
+            Ok(CallbackResult::Error(code)) => Err(Error::business(code, "media.preview failed")),
+            Err(_) => Err(Error::internal("media.preview callback channel closed")),
+        }
+    }
+}
+
+impl Drop for PreviewSession {
+    fn drop(&mut self) {
+        // The platform answers a close with the session's end, which consumes the callback;
+        // removing it first would leave that answer nowhere to go.
+        if let Some(close) = self.close.take() {
+            close(self.id);
+        }
+    }
+}
+
+fn parse_preview_end(json: &str) -> Result<PreviewEnd, Error> {
+    #[derive(serde::Deserialize)]
+    struct Raw {
+        reason: String,
+        #[serde(rename = "lastIndex")]
+        last_index: i64,
+    }
+    let raw: Raw = serde_json::from_str(json)
+        .map_err(|e| Error::internal(format!("media.preview invalid payload: {e}")))?;
+    if raw.reason.trim().is_empty() {
+        return Err(Error::internal(
+            "media.preview payload reason must be a non-empty string",
+        ));
+    }
+    Ok(PreviewEnd {
+        reason: raw.reason,
+        last_index: raw.last_index,
+    })
+}
+
+/// A host's own preview in place of the platform's, as the desktop hosts draw it in a View
+/// page. It answers the session's callback as a platform does: `{reason, lastIndex}` once.
+pub trait PreviewPresenter: Send + Sync + 'static {
+    fn start(&self, request: PreviewMediaRequest) -> Result<(), Error>;
+    /// End the session `callback_id`; it answers `interrupted` unless it ended already.
+    fn close(&self, callback_id: u64) -> Result<(), Error>;
+}
+
+static PRESENTER: std::sync::OnceLock<Box<dyn PreviewPresenter>> = std::sync::OnceLock::new();
+
+/// Installs the host's preview once; every later preview is its.
+pub fn install_preview_presenter(presenter: Box<dyn PreviewPresenter>) {
+    if PRESENTER.set(presenter).is_err() {
+        log::warn!("a media preview presenter is already installed");
+    }
+}
+
+/// Show `request` full screen.
+pub fn preview_media<P: MediaPicker>(
+    platform: Arc<P>,
+    request: PreviewMedia,
+) -> Result<PreviewSession, Error> {
+    let (done, done_rx) = lingxia_messaging::get_callback();
+    let native = PreviewMediaRequest {
+        appid: request.appid,
+        items: request.items,
+        start_index: request.start_index,
+        advance: request.advance,
+        show_index_indicator: request.show_index_indicator,
+        callback_id: done,
+    };
+    let presenter = PRESENTER.get();
+    let started = match presenter {
+        Some(presenter) => presenter.start(native),
+        None => platform.start_native_preview(native),
+    };
+    if let Err(error) = started {
+        lingxia_messaging::remove_callback(done);
+        return Err(error);
+    }
+    let close = move |done: u64| {
+        let closed = match presenter {
+            Some(presenter) => presenter.close(done),
+            None => platform.close_native_preview(done),
+        };
+        if let Err(error) = closed {
+            lingxia_messaging::remove_callback(done);
+            log::warn!("closing the media preview failed: {error}");
+        }
+    };
+    Ok(PreviewSession {
+        done: Some(done_rx),
+        id: done,
+        close: Some(Box::new(close)),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dismissed() -> Error {
+        Error::business(2000, "dismissed")
+    }
+
+    #[test]
+    fn a_media_answer_is_an_array_or_a_dismissal() {
+        assert_eq!(
+            picked_media(Err(dismissed())).unwrap(),
+            UserChoice::Dismissed
+        );
+        assert!(picked_media(Err(Error::business(3001, "denied"))).is_err());
+        for bad in ["null", "{}", "not json", r#"[{"fileType":"image"}]"#] {
+            assert!(picked_media(Ok(bad.to_string())).is_err(), "{bad}");
+        }
+        let chosen = picked_media(Ok(
+            r#"[{"uri":"ph://1","fileType":"video","fileName":"a.mov"}]"#.to_string(),
+        ))
+        .unwrap()
+        .chosen()
+        .unwrap();
+        assert_eq!(chosen[0].file_type.as_deref(), Some("video"));
+        assert_eq!(chosen[0].is_original, None);
+        assert_eq!(chosen[0].file_name.as_deref(), Some("a.mov"));
+    }
+
+    #[test]
+    fn a_scan_answer_needs_both_strings() {
+        assert_eq!(
+            scanned_code(Err(dismissed())).unwrap(),
+            UserChoice::Dismissed
+        );
+        let code = scanned_code(Ok(r#"{"scanResult":"x","scanType":"QR_CODE"}"#.to_string()))
+            .unwrap()
+            .chosen()
+            .unwrap();
+        assert_eq!(
+            (code.value.as_str(), code.format.as_str()),
+            ("x", "QR_CODE")
+        );
+        assert!(scanned_code(Ok(r#"{"scanResult":"x"}"#.to_string())).is_err());
+    }
+
+    #[test]
+    fn preview_reports_parse_as_logic_read_them() {
+        assert_eq!(
+            parse_preview_end(r#"{"reason":"manual","lastIndex":2}"#).unwrap(),
+            PreviewEnd {
+                reason: "manual".into(),
+                last_index: 2
+            }
+        );
+        assert!(parse_preview_end(r#"{"reason":" ","lastIndex":0}"#).is_err());
+    }
 }

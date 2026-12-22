@@ -41,14 +41,15 @@ use windows::Win32::UI::WindowsAndMessaging::{self, WNDCLASSW, WNDPROC};
 use windows::core::{PCWSTR, w};
 
 use super::{
-    WindowsDeviceFrame, WindowsDeviceFrameSelectorEntry, WindowsDeviceFrameStatusBar,
-    WindowsDeviceFrameToolbar,
+    WindowsDeviceFrame, WindowsDeviceFrameHinge, WindowsDeviceFrameSelectorEntry,
+    WindowsDeviceFrameStatusBar, WindowsDeviceFrameToolbar,
 };
 
 mod capsule;
 mod corner_mask;
 mod cutout;
 mod frame_window;
+mod hinge;
 mod info_sheet;
 mod paint;
 mod status_bar;
@@ -59,12 +60,16 @@ pub(super) fn overlay_is_dark() -> bool {
     lxapp::host_appearance_dark()
 }
 
+pub(crate) use capsule::CapsuleColors;
+#[cfg_attr(not(feature = "shell-chrome"), allow(unused_imports))]
+pub(super) use capsule::set_capsule_colors;
 use capsule::{create_capsule_window, destroy_capsule, hide_capsule, reposition_capsule};
 use corner_mask::{
     create_corner_mask, destroy_corner_mask, hide_corner_mask, reposition_corner_mask,
 };
 use cutout::{create_cutout_window, destroy_cutout, hide_cutout, reposition_cutout};
 use frame_window::create_frame_window;
+use hinge::{create_hinge_window, destroy_hinge, hide_hinge, repaint_hinge, reposition_hinge};
 pub(super) use info_sheet::{DeviceFrameInfoSheet, InfoSheetBadge, SheetAction};
 use paint::paint_frame_window;
 use status_bar::{
@@ -132,8 +137,19 @@ fn screen_corner_radius(spec: &WindowsDeviceFrame) -> i32 {
 /// Display scale honoring the monitor DPI, limited by the available work
 /// area. Device presets are logical pixels; the toolbar and shadow margins
 /// are host chrome at `chrome_scale`, so only the bezel block shrinks to fit.
-fn fit_scale_for(content: HWND, spec: &WindowsDeviceFrame, chrome_scale: f64) -> f64 {
-    fit_scale_in(monitor_work_area(content), spec, chrome_scale)
+fn fit_scale_for(
+    content: HWND,
+    spec: &WindowsDeviceFrame,
+    chrome_scale: f64,
+    suggested: Option<RECT>,
+) -> f64 {
+    fit_scale_in(
+        suggested
+            .and_then(monitor_work_area_for_rect)
+            .unwrap_or_else(|| monitor_work_area(content)),
+        spec,
+        chrome_scale,
+    )
 }
 
 fn fit_scale_in(work: RECT, spec: &WindowsDeviceFrame, chrome_scale: f64) -> f64 {
@@ -153,6 +169,22 @@ fn fit_scale(monitor_scale: f64, device: (f64, f64), available: (f64, f64)) -> f
     monitor_scale
         .min(available.0 / device.0)
         .min(available.1 / device.1)
+}
+
+fn monitor_work_area_for_rect(rect: RECT) -> Option<RECT> {
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect,
+    };
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(monitor, &mut info)
+            .as_bool()
+            .then_some(info.rcWork)
+    }
 }
 
 fn monitor_work_area(hwnd: HWND) -> RECT {
@@ -191,6 +223,12 @@ fn scale_spec(spec: &mut WindowsDeviceFrame, fit: f64) {
         cutout.width = scaled(cutout.width).max(1);
         cutout.height = scaled(cutout.height).max(1);
         cutout.corner_radius = scaled(cutout.corner_radius);
+    }
+    if let Some(hinge) = spec.hinge.as_mut() {
+        hinge.x = scaled(hinge.x);
+        hinge.y = scaled(hinge.y);
+        hinge.width = scaled(hinge.width);
+        hinge.height = scaled(hinge.height);
     }
     if let Some(status_bar) = spec.status_bar.as_mut() {
         status_bar.height = scaled(status_bar.height).max(1);
@@ -268,6 +306,9 @@ fn chrome_extent(spec: &WindowsDeviceFrame, chrome_scale: f64) -> (i32, i32) {
     (margin, toolbar_block)
 }
 
+/// Maximum number of foldable posture segments shown beside the device selector.
+const MAX_POSTURE_SEGMENTS: usize = 6;
+
 /// Pixel geometry of one presented frame, all in shell-window coordinates.
 #[derive(Debug, Clone, Copy, Default)]
 struct FrameLayout {
@@ -286,6 +327,7 @@ struct FrameLayout {
     close_rect: RECT,
     minimize_rect: RECT,
     selector_rect: RECT,
+    posture_rects: [Option<(u32, RECT)>; MAX_POSTURE_SEGMENTS],
     action_rect: RECT,
     rotate_rect: RECT,
     appearance_rect: RECT,
@@ -361,8 +403,12 @@ struct DeviceFrameState {
     frame: isize,
     /// The floating capsule overlay pinned over the content (0 when absent).
     capsule: isize,
+    /// The active page's capsule colours; `None` until a page supplies them.
+    capsule_colors: Option<capsule::CapsuleColors>,
     /// The top-centered phone screen cutout overlay (0 when absent).
     cutout: isize,
+    /// The click-through fold hinge/crease overlay (0 when absent).
+    hinge: isize,
     /// The overlay that rounds the screen corners over the WebView2
     /// surface (0 when the device keeps square corners).
     corner_mask: isize,
@@ -497,6 +543,25 @@ pub(super) fn window_has_frame(content: isize) -> bool {
     frame_state(content, |_| ()).is_some()
 }
 
+pub(super) fn window_has_capsule(content: isize) -> bool {
+    frame_state(content, |state| {
+        spec_wants_capsule(&state.spec)
+            && state.capsule != 0
+            && is_window_handle_valid(state.capsule)
+    })
+    .unwrap_or(false)
+}
+
+pub(super) fn frame_window(content: isize) -> Option<isize> {
+    frame_state(content, |state| state.frame).filter(|frame| *frame != 0)
+}
+
+pub(super) fn frame_shown(content: isize) -> bool {
+    frame_state(content, |state| state.frame).is_some_and(|frame| unsafe {
+        WindowsAndMessaging::IsWindowVisible(hwnd_from_handle(frame)).as_bool()
+    })
+}
+
 /// Hairline color for the frameless screen outline (`0xAARGB`; the partial
 /// alpha selects the composition layer's outline mode).
 const FRAMELESS_OUTLINE_COLOR: u32 = 0xE030_3030;
@@ -557,6 +622,10 @@ pub(crate) fn visible_capsule_reserve_width() -> i32 {
 /// therefore owns the window controls. A framed simulated desktop returns
 /// `false`: the shell keeps its standard caption buttons there.
 #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(super) fn frame_is_touch(window: isize) -> bool {
+    frame_state(window, |state| state.spec.touch).unwrap_or(false)
+}
+
 pub(super) fn frame_owns_window_controls(content: isize) -> bool {
     frame_state(content, |state| {
         state
@@ -621,6 +690,10 @@ pub(super) fn status_bar_height(content: isize) -> i32 {
     .unwrap_or(0)
 }
 
+pub(super) fn tab_bar(content: isize) -> Option<super::WindowsDeviceFrameTabBar> {
+    frame_state(content, |state| state.spec.tab_bar).flatten()
+}
+
 pub(super) fn set_frame_overlays_visible(content: isize, visible: bool) {
     if !window_has_frame(content) || !is_window_handle_valid(content) {
         return;
@@ -638,12 +711,14 @@ pub(super) fn set_frame_overlays_visible(content: isize, visible: bool) {
     if truly_visible {
         reposition_status_bar(hwnd);
         reposition_cutout(hwnd);
+        reposition_hinge(hwnd);
         reposition_corner_mask(hwnd);
         reposition_capsule(hwnd);
     } else {
         info_sheet::dismiss_info_sheet_for_content(content);
         hide_capsule(hwnd);
         hide_cutout(hwnd);
+        hide_hinge(hwnd);
         hide_corner_mask(hwnd);
         hide_status_bar(hwnd);
     }
@@ -668,10 +743,28 @@ fn hide_device_frame_chrome(content: HWND) {
     }
     hide_capsule(content);
     hide_cutout(content);
+    hide_hinge(content);
     hide_corner_mask(content);
     hide_status_bar(content);
     // Force the next active sync to re-pin everything after a hide.
     clear_last_sync_rect(handle);
+}
+
+/// The framed screen `window` belongs to, as its content window or its bezel, with the
+/// screen's corner radius in that window's pixels.
+pub(super) fn framed_screen(window: isize) -> Option<(isize, i32)> {
+    let frames = DEVICE_FRAMES.get()?.lock().ok()?;
+    let (content, state) = frames
+        .iter()
+        .find(|(content, state)| **content == window || state.frame == window)?;
+    let mut client = RECT::default();
+    // SAFETY: reads a window's client size.
+    unsafe { WindowsAndMessaging::GetClientRect(hwnd_from_handle(*content), &mut client) }.ok()?;
+    let scale = client.right as f32 / state.spec.screen_width.max(1) as f32;
+    Some((
+        *content,
+        (screen_corner_radius(&state.spec) as f32 * scale).round() as i32,
+    ))
 }
 
 fn frame_state_by_frame<T>(
@@ -755,26 +848,45 @@ pub(super) fn set_webview_device_frame_and_tabbar_position(
 /// borderless at screen size, rounds its corners, and creates/updates the
 /// layered shell window behind it.
 fn apply_device_frame(content: HWND, spec: WindowsDeviceFrame) {
-    apply_device_frame_inner(content, spec, true);
+    apply_device_frame_inner(content, spec, true, None);
+}
+
+fn apply_device_frame_on_dpi_change(
+    content: HWND,
+    spec: WindowsDeviceFrame,
+    suggested: Option<RECT>,
+) {
+    apply_device_frame_inner(content, spec, true, suggested);
 }
 
 #[cfg(feature = "shell-chrome")]
 fn apply_device_frame_deferred_layout(content: HWND, spec: WindowsDeviceFrame) {
-    apply_device_frame_inner(content, spec, false);
+    apply_device_frame_inner(content, spec, false, None);
 }
 
-fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_host_layout: bool) {
+fn apply_device_frame_inner(
+    content: HWND,
+    mut spec: WindowsDeviceFrame,
+    sync_host_layout: bool,
+    suggested: Option<RECT>,
+) {
     if spec.screen_width <= 0 || spec.screen_height <= 0 {
         log::warn!("ignoring device frame with empty screen: {spec:?}");
         return;
     }
     // One runner silhouette. Overflow tabs spawn a temporary top-level parent
-    // before present; wrapping it here would flash a second empty bezel.
+    // before present; wrapping an unframed window here would flash a second
+    // empty bezel. An already-framed window still proceeds so capsule/device
+    // updates are never blocked.
     let handle = hwnd_handle(content);
-    if framed_content_windows().into_iter().any(|existing| {
-        existing != handle
-            && unsafe { WindowsAndMessaging::IsWindowVisible(hwnd_from_handle(existing)).as_bool() }
-    }) {
+    if !window_has_frame(handle)
+        && framed_content_windows().into_iter().any(|existing| {
+            existing != handle
+                && unsafe {
+                    WindowsAndMessaging::IsWindowVisible(hwnd_from_handle(existing)).as_bool()
+                }
+        })
+    {
         return;
     }
     // Scale the logical preset to the monitor DPI, shrunk to the work area
@@ -785,7 +897,7 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
     // device's logical viewport.
     let logical_spec = spec.clone();
     let chrome_scale = chrome_scale_for(content);
-    let fit = fit_scale_for(content, &spec, chrome_scale);
+    let fit = fit_scale_for(content, &spec, chrome_scale, suggested);
     scale_spec(&mut spec, fit);
     install_device_frame_subclass(content);
     // The status bar's transparent/foreground/background are page-driven — the
@@ -850,6 +962,7 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
         if capsule != 0 {
             reposition_capsule(content);
         }
+        repaint_hinge(content);
         info_sheet::restyle_info_sheets();
         return;
     }
@@ -862,11 +975,20 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
             state.frame,
             state.capsule,
             state.cutout,
+            state.hinge,
             state.corner_mask,
             state.status_bar,
         )
     }) {
-        Some((saved, old_frame, old_capsule, old_cutout, old_corner_mask, old_status_bar)) => {
+        Some((
+            saved,
+            old_frame,
+            old_capsule,
+            old_cutout,
+            old_hinge,
+            old_corner_mask,
+            old_status_bar,
+        )) => {
             // Destroy only the old bezel window; keep the registry entry so the
             // window stays "framed" across the rebuild and the shell never
             // briefly un-suppresses its caption (the entry is overwritten with
@@ -878,6 +1000,7 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
             }
             destroy_capsule(old_capsule);
             destroy_cutout(old_cutout);
+            destroy_hinge(old_hinge);
             destroy_corner_mask(old_corner_mask);
             destroy_status_bar(old_status_bar);
             saved
@@ -929,14 +1052,17 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
     unsafe {
         let _ = WindowsAndMessaging::GetWindowRect(content, &mut rect);
     }
-    let work = monitor_work_area(content);
+    let work = suggested
+        .and_then(monitor_work_area_for_rect)
+        .unwrap_or_else(|| monitor_work_area(content));
+    let target = suggested.unwrap_or(rect);
     let min_x = work.left + layout.content_offset.0;
     let min_y = work.top + layout.content_offset.1;
-    let x = rect.left.clamp(
+    let x = target.left.clamp(
         min_x,
         (work.right - layout.width + layout.content_offset.0).max(min_x),
     );
-    let y = rect.top.clamp(
+    let y = target.top.clamp(
         min_y,
         (work.bottom - layout.height + layout.content_offset.1).max(min_y),
     );
@@ -961,6 +1087,7 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
     };
     let capsule = create_capsule_window(content, &spec, fit).unwrap_or(0);
     let cutout = create_cutout_window(content, &spec).unwrap_or(0);
+    let hinge = create_hinge_window(content, &spec).unwrap_or(0);
     let corner_mask = if composition_corners {
         0
     } else {
@@ -974,7 +1101,9 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
             DeviceFrameState {
                 frame: hwnd_handle(frame),
                 capsule,
+                capsule_colors: None,
                 cutout,
+                hinge,
                 corner_mask,
                 status_bar,
                 spec,
@@ -1018,6 +1147,10 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
     );
     post_to_window_thread(
         handle,
+        Box::new(move || reposition_hinge(hwnd_from_handle(handle))),
+    );
+    post_to_window_thread(
+        handle,
         Box::new(move || reposition_corner_mask(hwnd_from_handle(handle))),
     );
     post_to_window_thread(
@@ -1046,6 +1179,7 @@ fn clear_device_frame(content: HWND) {
     }
     destroy_capsule(state.capsule);
     destroy_cutout(state.cutout);
+    destroy_hinge(state.hinge);
     destroy_corner_mask(state.corner_mask);
     destroy_status_bar(state.status_bar);
     unsafe {
@@ -1092,6 +1226,7 @@ fn remove_frame_window(content: isize) {
         }
         destroy_capsule(state.capsule);
         destroy_cutout(state.cutout);
+        destroy_hinge(state.hinge);
         destroy_corner_mask(state.corner_mask);
         destroy_status_bar(state.status_bar);
     }
@@ -1164,10 +1299,49 @@ fn sync_device_frame_for_content(content: HWND) {
     // order keeps the capsule from being clipped by the status bar.
     reposition_status_bar(content);
     reposition_cutout(content);
+    reposition_hinge(content);
     reposition_corner_mask(content);
     reposition_capsule(content);
     info_sheet::reposition_info_sheet(content);
     set_last_sync_rect(handle, content_rect);
+}
+
+/// Raises `content`'s visible overlays above its other popups without moving them, back to
+/// front as [`sync_device_frame_for_content`] stacks them.
+pub(super) fn raise_frame_overlays(content: isize) {
+    let Some(overlays) = frame_state(content, |state| {
+        [
+            state.status_bar,
+            state.cutout,
+            state.hinge,
+            state.corner_mask,
+            state.capsule,
+        ]
+    }) else {
+        return;
+    };
+    for overlay in overlays {
+        if overlay == 0 || !is_window_handle_valid(overlay) {
+            continue;
+        }
+        let overlay = hwnd_from_handle(overlay);
+        if !unsafe { WindowsAndMessaging::IsWindowVisible(overlay).as_bool() } {
+            continue;
+        }
+        unsafe {
+            let _ = WindowsAndMessaging::SetWindowPos(
+                overlay,
+                Some(WindowsAndMessaging::HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE,
+            );
+        }
+    }
 }
 
 /// Restacks only the frame window directly below `content`. A z-order-only
@@ -1250,7 +1424,9 @@ unsafe extern "system" fn device_frame_host_proc(
         && !unsafe { WindowsAndMessaging::IsIconic(hwnd) }.as_bool()
         && let Some(spec) = frame_state(hwnd_handle(hwnd), |state| state.logical_spec.clone())
     {
-        apply_device_frame(hwnd, spec);
+        let suggested = unsafe { (lparam.0 as *const RECT).as_ref().copied() };
+        apply_device_frame_on_dpi_change(hwnd, spec, suggested);
+        request_host_window_layout(hwnd);
         return LRESULT(0);
     }
     if msg == WindowsAndMessaging::WM_WINDOWPOSCHANGED {
@@ -1667,10 +1843,13 @@ mod tests {
             outer_corner_radius: 58,
             screen_corner_radius: 54,
             cutout: None,
+            hinge: None,
             status_bar: None,
+            tab_bar: None,
             bezel_color: 0x141414,
             screen_corner_color: 0x141414,
             toolbar: None,
+            touch: true,
         }
     }
 
@@ -1749,12 +1928,15 @@ mod scale_tests {
             outer_corner_radius: 60,
             screen_corner_radius: 56,
             cutout: None,
+            hinge: None,
             status_bar: None,
+            tab_bar: None,
             bezel_color: 0,
             screen_corner_color: 0,
             toolbar: Some(WindowsDeviceFrameToolbar {
                 selector_label: "iPhone 15 Pro Max".to_string(),
                 selector_items: Vec::new(),
+                posture_items: Vec::new(),
                 action_command: None,
                 rotate_command: None,
                 appearance_command: None,
@@ -1763,6 +1945,7 @@ mod scale_tests {
                 capsule_close_command: None,
                 window_dots: true,
             }),
+            touch: true,
         }
     }
 
@@ -1825,10 +2008,13 @@ mod scale_tests {
                 outer_corner_radius: 60,
                 screen_corner_radius: 56,
                 cutout: None,
+                hinge: None,
                 status_bar: None,
+                tab_bar: None,
                 bezel_color: 0,
                 screen_corner_color: 0,
                 toolbar: None,
+                touch: true,
             };
             scale_spec(&mut frame, scale);
             assert_eq!((frame.screen_width as f64 / scale).ceil(), 430.0);

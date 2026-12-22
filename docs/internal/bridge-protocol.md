@@ -1,763 +1,296 @@
 # LingXia Bridge Protocol
 
-> **Audience**: contributors working on bridge implementations (`crates/lingxia-bridge`, `packages/lingxia-bridge`) or other transport endpoints. If you're **building an app on LingXia**, the bridge surface you actually use (`setData`, stream, channel — `useLxPage` / `useLxStream` / `useLxChannel`) is documented in the skill at [`docs/skill/lxapp/bridge.md`](../skill/lxapp/bridge.md) — start there. App code never constructs wire frames directly; this doc only matters when implementing or modifying the transport itself.
+> **Audience**: framework developers and maintainers working on the Logic/Host ↔ View bridge.
+> App-author usage (`setData`, streams, channels) lives in
+> [`docs/skill/lxapp/bridge.md`](../skill/lxapp/bridge.md).
 
-> Status: Active
-> Class: Normative internal specification
-> Scope: Bridge (Rust) <-> View (`window.LingXiaBridge`)
-> Versions: `LegacyV2` (`v = 2`) and document-bound `RequiredV3` (`v = 3`)
+This document is the normative protocol specification for everything that crosses the bridge.
+When a comment or implementation disagrees with it, this document wins. `MUST`, `MUST NOT`,
+`SHOULD`, and `MAY` are normative.
 
-This document defines the current LingXia bridge contract. It is the single authority for on-wire behavior between the View runtime and the Bridge endpoint. When other notes, drafts, or implementation comments disagree with this document, this document wins.
-
-The key words MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY are to be interpreted as normative requirements.
-
-## 1. Purpose
-
-The bridge provides a single transport contract for:
-
-- session establishment
-- request/response RPC
-- request streaming
-- topic subscriptions
-- bidirectional channels
-- page state replication
-- capability validation
-
-The bridge does not define:
-
-- host capability semantics
-- business orchestration
-- UI rendering behavior
-- transport details beyond ordered bidirectional delivery
-
-## 2. Topology
+## 1. Roles
 
 ```mermaid
 flowchart LR
-  View["View\nWebView · window.LingXiaBridge"]
-  Bridge["Bridge\nRust protocol endpoint"]
-  Host["Host\nRust native handlers"]
-  Logic["Logic\nJS runtime"]
-
-  View <-->|frames| Bridge
+  View["View<br/>WebView document · or GPU View session"]
+  Bridge["Bridge<br/>Rust protocol endpoint"]
+  Host["Host<br/>Rust native handlers"]
+  Logic["Logic<br/>JS runtime"]
+  View <-->|messages| Bridge
   Bridge -->|"host.*"| Host
-  Bridge <-->|forward| Logic
+  Bridge <-->|everything else| Logic
 ```
 
-**Bridge** is the Rust-owned protocol endpoint. It validates frames, enforces capabilities, and routes messages between View and two backends:
+| Role | Owns |
+| --- | --- |
+| **Host** | native capabilities, platform integration, process boundaries |
+| **Bridge** | validation, routing, lifecycle, capability checks, direct View calls |
+| **Logic** | page state, subscriptions, channels, JS-owned methods |
+| **View** | rendering, user interaction, stream consumption |
 
-- **Host** — Rust native handlers (device, navigation, etc.). Bridge dispatches `host.*` methods directly.
-- **Logic** — JS runtime. Bridge forwards all other methods and channels.
+Bridge is authoritative for validation and routing. State, subscriptions, and channels are
+produced by Logic. View is authoritative for user input. Host handlers MAY answer requests and
+produce streams directly; JS is not required between Host and View. A GPU View reaches Host
+directly only for the navigation allowlist in section 4.
 
-Routing rules:
+---
 
-- `host.*` methods → Host registry (unary `req` and `notify` only)
-- all other `req`, `notify`, `ch.open` → Logic
-- `surface.openPage` / `surface.openUrl` `req` → Logic's `lx.surface` open with
-  `{ page | url, options }`; resolves `null`. Other `surface.*` names are
-  `BRIDGE_METHOD_NOT_FOUND`, never page methods.
-- Bridge MAY initiate `req` to View-owned handlers (see 3.2)
-- state replication is produced by Logic and relayed through Bridge to View
+## 2. One Protocol, Two Transports
 
-### 2.1 Runtime Roles
+Every View speaks the same message families, routing rules, capability checks, and error codes
+(sections 3 to 7), except that a GPU View's direct `host.*` calls are limited to an allowlist
+(section 4). Otherwise only the transport encoding differs:
 
-| Role | Responsibility |
-|---|---|
-| Host | native capabilities, platform integration, process boundaries |
-| Bridge | protocol ownership, validation, routing, lifecycle, direct View calls |
-| Logic | page state, subscriptions, channels, JS-owned methods |
-| View | rendering, user interaction, stream consumption |
+| Transport | View | Encoding | Trust Boundary |
+| --- | --- | --- | --- |
+| **WebView** | HTML document in a platform WebView | JSON frames over WebView messaging | Native page ownership + platform document provenance (section 8) |
+| **GPU** | In-process GPU View session | Typed in-process messages (no JSON frames) | Same process; endpoint identity + connection generation (section 9) |
 
-### 2.2 Authority Boundary
+The renderer is fixed per lxapp at build time; a page cannot choose or negotiate its transport.
 
-- Bridge is authoritative for protocol validation and routing.
-- State replication, subscriptions, and channels are produced by Logic.
-- View is authoritative for user interaction and channel-originated input.
-- The protocol does not require JS to sit between Host and View; Host handlers MAY produce streams and responses directly.
+---
 
-### 2.3 Connection profiles
+## 3. Message Families
 
-There are two protocol profiles. Native selects one; a page can neither choose
-its own nor negotiate down:
+| Family | Started by | Pattern | Data pushed by | Ended by |
+| --- | --- | --- | --- | --- |
+| **Notification** | View | `notify` | — | — |
+| **Unary request** | View | `req → res` | Bridge | Bridge (`res`) |
+| **Streaming request** | View | `req → event* → res` | Bridge (`event`) | Bridge (`res`) |
+| **Channel** | View | `ch.open → ch.ack → ch.data* / ch.close` | both | either (`ch.close`) |
+| **State replication** | Logic, via Bridge | `state.snapshot` / `state.patch` / `state.ack` | Bridge | — (lives with the page) |
 
-| Profile | Used by | How native selects it | Authority model |
-|---|---|---|---|
-| `LegacyV2` | ordinary lxapp View document | no control bootstrap is installed | app-session identity comes from the native page owner; a wire frame is not a document credential |
-| `RequiredV3` | host-attested browser control document | native bootstrap pins `requiredProtocol: 3` for one committed document | every frame is bound to that document's active `DocumentSession` |
+Only the View sends `req`. Use state replication for durable, recoverable UI state; use `event`
+and `ch.data` for transient or high-frequency payloads.
 
-`role` in `hello` names the protocol endpoint (`view`) and is neither a
-`CallerClass` nor a `RouteAudience`. Native derives caller identity from the
-owning app session or the active browser `DocumentSession`; the route registry
-then compares that identity against the route's fixed audience. `appid`, URL,
-`role`, `cap`, and payload fields MUST NOT raise a caller's authority.
+---
 
-An ordinary page stays `LegacyV2`; V3 support existing in the same process does
-not upgrade it. A browser control document stays `RequiredV3`; a missing,
-malformed, V2, or future-version bootstrap or traffic MUST NOT degrade it to
-V2.
+## 4. Routing and Capabilities
 
-## 3. Protocol Overview
+- `host.*` methods → Host registry (unary and streaming `req`, `notify`, and `ch.open`). From a
+  GPU View only `host.navigation.setLeaveGuard`, `host.navigation.leave`, and
+  `host.navigation.setTitle` go to Host directly; every other `host.*` call is rejected with
+  `E_PERMISSION_DENIED` and must go through a Logic action.
+- `surface.openPage` / `surface.openUrl` `req` → Logic's `lx.nav.go` with a `{ page }` (its
+  `options.params` moved into the target) or `{ url }` target, resolving `null`. Any other
+  `surface.*` name returns `BRIDGE_METHOD_NOT_FOUND`, never a page method.
+- `nav.go` `req` → Logic's navigation for the calling page, resolving `null`; a target that is not
+  an object fails with `BRIDGE_MALFORMED_MESSAGE`.
+- A GPU page without Logic (`logic: false`) never connects (section 9). Its host answers in
+  Logic's place:
+  - `nav.go` to a `page`, `tab` or `back` target is followed natively, read as Logic reads it
+    (one shared table of cases, `crates/lingxia-lxapp/src/host/link_targets.json`, runs against
+    both) and moved through the same stack rules and navigation queue. `app`, `url` and
+    `declared` targets need Logic's caller identity and are answered `E_NOT_SUPPORTED`; the View
+    compiler already refuses them as literals in a `logic: false` lxapp (`VIEW_LINK`).
+  - The three page-owned `host.navigation.*` routes above go through the Host registry exactly
+    as from a page with Logic: the same allowlist, audience and calling-page admission, with the
+    caller derived natively (the endpoint's page, the lxapp's session class). Any other `host.*`
+    is `E_PERMISSION_DENIED`.
+  - Page actions, other `req`s and `ch.open` are answered `E_NOT_SUPPORTED`, so nothing waits
+    unsettled.
+- Every other `req`, `notify`, and `ch.open` → Logic.
 
-### 3.1 View-initiated Families
+Every View-originated `req`, `notify`, and `ch.open` MUST carry `cap`, derived from the target
+name (`method`, or `topic` for channels):
 
-| Family | Low-level API | Frame pattern | Cardinality |
-|---|---|---|---|
-| Notification | `raw.notify()` | `notify` | one-way, no response |
-| Unary request | `raw.call()` | `req -> res` | one terminal response |
-| Streaming request | `raw.stream()` | `req -> event* -> res` | zero or more events, one terminal response |
-| Channel | `raw.channel.open()` | `ch.open -> ch.ack -> ch.data* / ch.close` | long-lived bidirectional session |
-
-### 3.2 Bridge-initiated Families
-
-| Family | Frame pattern | Description |
-|---|---|---|
-| Unary request | `req -> res` | Bridge calls a View-owned handler |
-| State replication | `state.snapshot` / `state.patch` / `state.ack` | Bridge pushes durable UI state to View |
-
-`req`/`res` is the only symmetric family — both sides can initiate. Bridge-initiated `req` uses the same frame format as View-initiated requests.
-
-State replication is exclusively Bridge -> View. View registers a callback via `state.subscribe()` and receives snapshots and patches without sending requests.
-
-### 3.3 Data Flow Direction
-
-Although streaming requests are View-initiated, the **data flows from Bridge to View**. View establishes the session; Bridge controls when and what to push.
-
-| Family | Who initiates | Who pushes data | Who terminates |
-|---|---|---|---|
-| Notification | View | — | — |
-| Unary request | either side | responder | responder (`res`) |
-| Streaming request | View | Bridge (`event*`) | Bridge (`res`) |
-| Channel | View (`ch.open`) | both (`ch.data`) | either (`ch.close`) |
-| State replication | Bridge | Bridge | — (persistent) |
-
-## 4. Common Wire Rules
-
-### 4.1 Version
-
-The frame definitions below use V2 examples, because both profiles share the
-same business payload. `LegacyV2` emits `v: 2`; `RequiredV3` emits `v: 3` and
-adds the per-direction binding defined in 4.2.1.
-
-### 4.2 Envelope
-
-Every frame MUST include:
-
-- `v`: protocol version
-- `kind`: frame kind
-
-Frames are JSON objects transported over an ordered bidirectional message path.
-
-#### 4.2.1 RequiredV3 binding per frame family
-
-The V3 codec owns the security fields exclusively. Callers pass family payload
-fields only; a payload carrying `v`, `kind`, `sessionId`, or `secret` MUST be
-rejected and MUST NOT override the envelope.
-
-| Direction | Families | Required envelope |
-|---|---|---|
-| document → native | `hello`, `req`, `res`, `notify`, `cancel`, `ch.open`, `ch.data`, `ch.close`, `state.ack` | `v: 3`, exact `kind`, current public `sessionId`, document secret |
-| native → document | `helloAck`, `ready`, `req`, `res`, `event`, `state.snapshot`, `state.patch`, `ch.ack`, `ch.data`, `ch.close` | `v: 3`, exact `kind`, current public `sessionId`; `secret` MUST be absent |
-
-Before decoding a typed payload or looking up a route, native MUST validate
-frame size, version, the permitted direction/kind, native WebView identity, the
-committed `DocumentGeneration`, top-level proof, transport, public session id,
-and secret. Before delivery, the document MUST validate version,
-direction/kind, and public session id. A duplicate top-level security key is
-malformed. The secret is captured only by the one-shot bootstrap codec: it MUST
-NOT be copied into runtime config, written to a log or error, or sent from
-native to the document.
-
-The console forwarding sideband is no exception. A browser control console
-envelope carries `v: 3`, `kind: "console"`, `sessionId`, and `secret`, and
-passes the same current-document checks before reaching its separately
-rate-limited log path.
-
-### 4.3 Identifiers
-
-- `id` is opaque to the receiver.
-- `id` MUST be unique within the sender's active operation set.
-- `id` reuse before terminal completion is invalid.
-
-### 4.4 Ordering
-
-- `seq` is monotonic per request stream or per channel direction.
-- `seq` begins at `0`.
-- Receivers MUST tolerate already-in-flight frames arriving after `cancel` or `ch.close`.
-
-### 4.5 Capability Derivation
-
-Frames `req`, `notify`, and `ch.open` MUST include `cap`.
-
-Capability is derived from the target name (`method` for `req`/`notify`, `topic` for `sub`/`ch.open`):
-
-| Name pattern | Derived capability |
-|---|---|
+| Target name | `cap` |
+| --- | --- |
 | `host.*` | `host` |
 | `state.*` | `state` |
 | `xxx.yyy` | `xxx` |
 | no dot | `page` |
 
-If the declared capability does not match the derived capability, the receiver MUST reject the frame.
+A mismatch MUST be rejected. `cap` is a routing-consistency check, **not** authentication: a
+correct `cap` MUST NOT satisfy a `CallerClass`, `RouteAudience`, or `AppScope` check. Native
+derives caller identity exclusively from the owning lxapp session; `appid`, URL, `role`, `cap`, and
+payload fields MUST NOT raise it.
 
-`cap` is a routing-consistency assertion, not caller authentication. A correct
-`cap` MUST NOT satisfy a `CallerClass`, `RouteAudience`, `AppScope`, or
-`DocumentSession` check.
+---
 
-### 4.6 Bounds, queues, and rate limits
+## 5. Session Handshake (WebView)
 
-These bounds are a fail-closed ingress contract, not tuning hints:
-
-| Bound | Current limit | On exceeding it |
-|---|---:|---|
-| single native WebView message | 64 KiB | rejected before any LingXia-owned payload is materialized, wherever the platform adapter can read the raw length; on every platform, rejected no later than enqueue |
-| single WebView ingress queue | 1,024 frames, 1 MiB total | new frames are rejected; already-accepted frames keep FIFO order |
-| browser V3 predecode frame | 64 KiB | rejected before a typed payload is allocated |
-| browser `sessionId` or `secret` probe field | 512 bytes | rejected as a malformed envelope |
-| document JS pre-ready outbox | 256 frames | the operation is rejected with `BRIDGE_OUTBOX_FULL` |
-| browser console sideband | 32 messages per one-second window | excess messages are dropped and a `console_rate_limited` diagnostic is recorded |
-
-The document side enforces the message bound too, before it posts: an oversized
-frame would be dropped by native without a reply, so the sender rejects the
-operation with `BRIDGE_MESSAGE_TOO_LARGE` rather than leaving it to time out.
-
-WebView ingress uses a single bounded FIFO dispatcher and MUST NOT spawn a
-thread per message. After close, new frames are rejected and queued frames that
-have not been admitted are discarded. Request and channel timeouts start when
-the frame is actually sent, not while it waits in the pre-ready outbox.
-Rejection counters are labelled by reason; logs are sampled only when the count
-is 1 or a power of 2, and a diagnostic MUST NOT contain the frame, the URL, the
-public session id, or the secret.
-
-The native outer cap does not depend on JSON or typed decode. Apple accepts
-only an `NSString` body and checks its UTF-8 byte length before copying it into
-a Rust `String`; a non-string body no longer reaches `NSJSONSerialization`.
-Android scans Java UTF-16 and computes the standard UTF-8 length at both
-entries — `MessagePort` and the API 21/22 `JavascriptInterface` — and rejects
-before the payload crosses JNI into a Rust `String`. HarmonyOS uses ArkWeb's
-`data_length` directly, on both the regular and console ports, rejecting before
-a byte slice or UTF-8 `String` exists. The WebView2 callback API hands the
-Windows host an `HSTRING` already, so LingXia cannot read the raw byte length
-before WebView2 itself materializes the string; Windows still applies the same
-64 KiB rejection before the bounded queue and V3 typed decode. This platform
-limitation produces no protocol or authority downgrade.
-
-## 5. Session Establishment
-
-Application traffic begins only after a successful handshake.
-
-Before sending `hello`, the JS runtime consumes the native bootstrap exactly
-once. With no bootstrap it selects `LegacyV2`; a valid bootstrap pins
-`RequiredV3` with `protocolsSupported: [3]`; a bootstrap that is present but
-invalid enters a blocked state and sends no frames at all. `RequiredV3` never
-advertises `[2, 3]`.
+Application traffic on WebView pages begins only after the v2 handshake (GPU Views connect
+in-process as described in section 9):
 
 | Step | Direction | Purpose |
-|---|---|---|
-| `hello` | View -> Bridge | advertise supported versions |
-| `helloAck` | Bridge -> View | confirm negotiated version and session id |
-| `ready` | Bridge -> View | open application traffic |
-
-```mermaid
-sequenceDiagram
-  participant View
-  participant Bridge
-  View->>Bridge: hello
-  Bridge-->>View: helloAck
-  Bridge-->>View: ready
-  Note over View,Bridge: application traffic starts after ready
-```
-
-### 5.1 `hello`
+| --- | --- | --- |
+| `hello` | View → Bridge | advertise supported version (`[2]`) |
+| `helloAck` | Bridge → View | confirm version `2` and session id |
+| `ready` | Bridge → View | open application traffic |
 
 ```json
-{
-  "v": 2,
-  "kind": "hello",
-  "nonce": "<nonce>",
-  "role": "view",
-  "protocolsSupported": [2]
-}
+{ "v": 2, "kind": "hello", "nonce": "<nonce>", "role": "view", "protocolsSupported": [2] }
+{ "v": 2, "kind": "helloAck", "nonce": "<nonce>", "protocol": 2, "sessionId": "<session-id>" }
+{ "v": 2, "kind": "ready", "sessionId": "<session-id>" }
 ```
 
-### 5.2 `helloAck`
+Normative rules:
 
-```json
-{
-  "v": 2,
-  "kind": "helloAck",
-  "nonce": "<nonce>",
-  "protocol": 2,
-  "sessionId": "<session-id>"
-}
-```
-
-### 5.3 `ready`
-
-```json
-{
-  "v": 2,
-  "kind": "ready",
-  "sessionId": "<session-id>"
-}
-```
-
-### 5.4 Pre-ready Behavior
-
-Before `ready`, non-handshake traffic MUST be rejected or queued by runtime policy.
-
-LingXia profile:
-
-- View MUST queue outbound application frames until `ready` is received.
-- Queued operation timeouts begin when the frame is actually sent, not while queued.
-- Bridge MUST reject premature frames with `BRIDGE_NOT_READY`.
-
-### 5.5 Negotiation failure
-
-- `LegacyV2` accepts only V2; `RequiredV3` accepts only V3.
-- `helloAck` MUST match the nonce and the single required protocol. A V3
-  `helloAck`, and every native frame after it, MUST also match the current
-  public `sessionId`.
-- `ready` is ignored until a valid `helloAck` has been accepted.
-- The document attempts the handshake at most three times, with a 10-second
-  timeout each. Once exhausted, queued requests and channels are rejected with
+- `hello` MUST advertise `[2]`; any other version fails closed before typed decoding.
+- `helloAck` MUST match the nonce and version `2`; `ready` is ignored until a valid `helloAck` is
+  accepted.
+- View MUST queue application frames until `ready` (operation timeouts start on actual send);
+  Bridge MUST reject premature frames with `BRIDGE_NOT_READY`.
+- Handshake retries at most 3 times (10 s each); after failure, queued work rejects with
   `BRIDGE_HANDSHAKE_FAILED`.
-- V2 traffic, mixed-version traffic, a wrong binding, an unsupported or future
-  version, a stale generation, a subframe, and an unproven transport all fail
-  closed: none of them may install a connection, return a schema, or reach
-  route dispatch.
-- Navigation, reload, renderer loss, WebView replacement, and teardown MUST
-  revoke the document connection along with its queued and in-flight work; a
-  stale completion MUST NOT be sent over a successor binding.
+- Unsupported versions, stale generations, subframes, and unproven transports fail closed and MUST
+  NOT install a connection or reach dispatch.
+- Navigation, reload, renderer loss, WebView replacement, and teardown MUST revoke the connection
+  and its in-flight work; stale completions MUST NOT be delivered to a successor session.
 
-### 5.6 Platform provenance and downgrade
+---
 
-| Platform | RequiredV3 proof | When it cannot be proven |
-|---|---|---|
-| Apple | current native WebView, committed generation, and top-level `WKScriptMessage` frame proof | fail closed |
-| Android API 23+ | a host-issued load token correlated with commit, then a fresh per-document `MessagePort` | stale, external, and reused ports are rejected; navigation, reload, crash, and teardown close the port |
-| Android API 21/22 | no document-scoped transport exists; `JavascriptInterface` is always `Unproven` | rendering continues, but BrowserControl is unavailable; reported as `android_api_below_23` / `android_21_22_unproven_transport` |
-| Windows | WebView2 navigation identity plus current top-level document/generation proof | fail closed on a stale, frame, or source mismatch |
-| HarmonyOS | a host-issued trusted load intent and non-reused native key correlated with the ArkTS page epoch across accepted start and commit, then a fresh per-document port bound to the native WebView, generation, port, and callback token | a stale, external, or reused port, reload, renderer loss, or teardown revokes the binding and fails closed |
+## 6. Wire Frames (WebView, `v: 2`)
 
-Generic V2 delivery for ordinary lxapp traffic may keep its platform fallbacks.
-RequiredV3 MUST NOT use them: document-bound native output goes through the
-platform's generation-aware send path and MUST NOT degrade to a bare string or
-an `evaluateJavascript` send.
+Every frame is a JSON object carrying `v: 2` and `kind`. `id` is opaque, unique among active
+operations of the sender, and MUST NOT be reused before terminal completion. `seq` starts at `0`
+and is monotonic per stream or channel direction; receivers MUST tolerate in-flight frames arriving
+after `cancel` or `ch.close`.
 
-### 5.7 Restoration and renderer termination
-
-History and BFCache can restore old HTML together with old credentials without
-re-entering the host-issued loader. If an internal document's commit does not
-match the current trusted start, native MUST keep it unauthenticated, detach
-the old page lifecycle, and schedule a fresh trusted native load. A new session
-may be established only once the fresh load's `NavigationId`, generation,
-attestation, secret, and public `sessionId` all match; restored old frames and
-stale reload completions MUST NOT reach the successor.
-
-Renderer termination MUST clear the committed document generation before
-notifying upper layers or attempting a reload. Apple's content-process
-termination follows that order; navigation, reload, crash, and teardown revoke
-the old port and session on every other enabled backend as well. An external
-history entry may present normally, but never gains BrowserControl authority
-from doing so.
-
-## 6. Frame Definitions
-
-### 6.1 `req`
-
-Direction: View -> Bridge, or Bridge -> View (symmetric).
-
-Starts a unary or streaming request.
-
+### Requests
 ```json
-{
-  "v": 2,
-  "kind": "req",
-  "id": "<req-id>",
-  "method": "<method>",
-  "params": {},
-  "cap": "page"
-}
+{ "v": 2, "kind": "req", "id": "<req-id>", "method": "<method>", "params": {}, "cap": "page" }
+{ "v": 2, "kind": "res", "id": "<id>", "ok": true, "result": {} }
+{ "v": 2, "kind": "res", "id": "<id>", "ok": false, "error": { "code": "E_NOT_FOUND", "message": "...", "reason": "optional", "data": {} } }
+{ "v": 2, "kind": "notify", "method": "<method>", "params": {}, "cap": "page" }
+{ "v": 2, "kind": "cancel", "id": "<req-id>" }
+{ "v": 2, "kind": "event", "id": "<req-or-sub-id>", "seq": 0, "payload": {} }
 ```
+- `res` is terminal for unary/streaming requests (no `event` may follow). For subscriptions, `res`
+  confirms establishment and events follow until close.
+- `cancel` is best-effort; the initiator SHOULD still expect a terminal `res` (commonly
+  `E_ABORT`). For a page action the host answers `E_ABORT` at once and aborts the `signal` of the
+  `{ signal }` context the action took as its second argument; an `async *` action also gets
+  `return()`. Logic work that ignores the signal runs on, and its result is dropped.
+- A failed `res` carries `{ code, message, reason?, data? }`: `code` is always a string, `message`
+  is English for a log, `reason` names the business case. Numeric codes never reach the wire.
 
-- `params` is optional. If absent or `null`, the handler receives no input.
-- `cap` is required for View -> Bridge. Bridge -> View requests MAY omit `cap`.
-
-### 6.2 `res`
-
-Direction: responder -> initiator (symmetric, matches `req` direction).
-
-Terminal response for `req`. Also used to acknowledge `sub` establishment.
-
-Success:
-
+### Channels
 ```json
-{
-  "v": 2,
-  "kind": "res",
-  "id": "<id>",
-  "ok": true,
-  "result": {}
-}
+{ "v": 2, "kind": "ch.open", "id": "<channel-id>", "topic": "<topic>", "params": {}, "cap": "page" }
+{ "v": 2, "kind": "ch.ack", "id": "<channel-id>", "ok": true }
+{ "v": 2, "kind": "ch.ack", "id": "<channel-id>", "ok": false, "error": { "code": "BRIDGE_TOPIC_NOT_FOUND", "message": "..." } }
+{ "v": 2, "kind": "ch.data", "id": "<channel-id>", "seq": 0, "payload": {} }
+{ "v": 2, "kind": "ch.close", "id": "<channel-id>" }
+{ "v": 2, "kind": "ch.close", "id": "<channel-id>", "error": { "code": "E_ABORT", "message": "...", "reason": "optional", "data": {} } }
 ```
+- After `ch.ack` with `ok: false`, no `ch.data` or `ch.close` is valid for that id.
+- After sending `ch.close`, the sender MUST stop sending `ch.data` on that id.
+- `ch.close` without `error` is a clean end; with `error` (the failed-`res` shape) the channel
+  ended in failure. Every close event, in each runtime, is `{ error? }` carrying that object.
 
-Failure:
-
+### State (WebView only)
 ```json
-{
-  "v": 2,
-  "kind": "res",
-  "id": "<id>",
-  "ok": false,
-  "error": {
-    "code": "BRIDGE_INTERNAL_ERROR",
-    "message": "..."
-  }
-}
+{ "v": 2, "kind": "state.snapshot", "scope": "page", "rev": 1, "state": {} }
+{ "v": 2, "kind": "state.patch", "scope": "page", "baseRev": 1, "rev": 2, "ops": [], "ack": true }
+{ "v": 2, "kind": "state.ack", "scope": "page", "rev": 2 }
 ```
 
-Rules:
-
-- `res` is terminal for `req`.
-- For `sub`, `res` is terminal only for the establishment phase.
-- After request-terminal `res`, no more `event` frames may be emitted for that request id.
-- Successful subscription establishment is acknowledged as `res { ok: true, result: null }`.
-
-### 6.3 `notify`
-
-Direction: View -> Bridge.
-
-One-way invocation. No response is produced.
-
-```json
-{
-  "v": 2,
-  "kind": "notify",
-  "method": "<method>",
-  "params": {},
-  "cap": "page"
-}
-```
-
-- `params` is optional.
-
-### 6.4 `cancel`
-
-Direction: initiator -> responder (same direction as the original `req`).
-
-Best-effort cancellation of an active request.
-
-```json
-{
-  "v": 2,
-  "kind": "cancel",
-  "id": "<req-id>"
-}
-```
-
-The initiator SHOULD still expect a terminal `res`, commonly `BRIDGE_CANCELED`.
-
-### 6.5 `event`
-
-Direction: Bridge -> View (for streaming requests and subscriptions).
-
-Streaming payload bound to a request or subscription.
-
-```json
-{
-  "v": 2,
-  "kind": "event",
-  "id": "<req-or-sub-id>",
-  "seq": 0,
-  "payload": {}
-}
-```
-
-Rules:
-
-- For streaming requests: `event` is valid after `req` dispatch and before terminal `res`.
-- For subscriptions: `event` is valid after `res { ok: true }` acknowledgement and before `sub.close`.
-- `seq` MUST be monotonic per `id`, starting at `0`.
-- `event` carries transient transport data, not durable replicated state. Use `state.patch` for durable state.
-
-### 6.6 `ch.open`
-
-Direction: View -> Bridge.
-
-Opens a bidirectional channel.
-
-```json
-{
-  "v": 2,
-  "kind": "ch.open",
-  "id": "<channel-id>",
-  "topic": "<topic>",
-  "params": {},
-  "cap": "page"
-}
-```
-
-- `params` is optional.
-
-### 6.7 `ch.ack`
-
-Direction: Bridge -> View.
-
-Acknowledges or rejects channel establishment.
-
-Success:
-
-```json
-{
-  "v": 2,
-  "kind": "ch.ack",
-  "id": "<channel-id>",
-  "ok": true
-}
-```
-
-Failure:
-
-```json
-{
-  "v": 2,
-  "kind": "ch.ack",
-  "id": "<channel-id>",
-  "ok": false,
-  "error": {
-    "code": "BRIDGE_TOPIC_NOT_FOUND",
-    "message": "..."
-  }
-}
-```
-
-- If `ok` is `false`, the channel is not established. No `ch.data` or `ch.close` frames are valid for this `id`.
-
-### 6.8 `ch.data`
-
-Direction: bidirectional (View <-> Bridge).
-
-Carries channel payload.
-
-```json
-{
-  "v": 2,
-  "kind": "ch.data",
-  "id": "<channel-id>",
-  "seq": 0,
-  "payload": {}
-}
-```
-
-### 6.9 `ch.close`
-
-Direction: bidirectional (either side MAY close).
-
-Closes a channel.
-
-```json
-{
-  "v": 2,
-  "kind": "ch.close",
-  "id": "<channel-id>",
-  "code": "done",
-  "reason": "optional"
-}
-```
-
-Rules:
-
-- `ch.ack` completes channel establishment.
-- `seq` is monotonic per direction per channel.
-- After sending `ch.close`, the sender MUST stop sending `ch.data` for that id.
-
-### 6.10 `state.snapshot`
-
-Direction: Bridge -> View.
-
-Full replicated state snapshot.
-
-```json
-{
-  "v": 2,
-  "kind": "state.snapshot",
-  "scope": "page",
-  "rev": 1,
-  "state": {}
-}
-```
-
-### 6.11 `state.patch`
-
-Direction: Bridge -> View.
-
-Incremental state update.
-
-```json
-{
-  "v": 2,
-  "kind": "state.patch",
-  "scope": "page",
-  "baseRev": 1,
-  "rev": 2,
-  "ops": [],
-  "ack": true
-}
-```
-
-### 6.12 `state.ack`
-
-Direction: View -> Bridge.
-
-Acknowledges a replicated revision.
-
-```json
-{
-  "v": 2,
-  "kind": "state.ack",
-  "scope": "page",
-  "rev": 2
-}
-```
-
-Use state replication for durable, recoverable UI state. Use `event` and `ch.data` for transient or high-frequency payloads.
-
-## 7. Reference Exchanges
-
-This section is illustrative. It describes protocol shapes, not business-level contracts.
-
-### 7.1 Streaming Request
-
-```mermaid
-sequenceDiagram
-  participant View
-  participant Bridge
-  View->>Bridge: req(method="<stream-method>")
-  Bridge-->>View: event(seq=0, payload=<chunk>)
-  Bridge-->>View: event(seq=1, payload=<chunk>)
-  Bridge-->>View: event(seq=2, payload=<chunk>)
-  Bridge-->>View: res(ok, result=<final-result>)
-```
-
-### 7.2 Channel
-
-```mermaid
-sequenceDiagram
-  participant View
-  participant Bridge
-  View->>Bridge: ch.open(topic="<topic>")
-  Bridge-->>View: ch.ack(ok)
-  View->>Bridge: ch.data(seq=0, payload=<frame>)
-  Bridge-->>View: ch.data(seq=0, payload=<frame>)
-  View->>Bridge: ch.close(code="done")
-```
-
-### 7.3 Bridge-initiated Request
-
-```mermaid
-sequenceDiagram
-  participant View
-  participant Bridge
-  Bridge->>View: req(method="onThemeChange")
-  View-->>Bridge: res(ok, result=null)
-```
-
-### 7.4 State Replication
-
-```mermaid
-sequenceDiagram
-  participant View
-  participant Bridge
-  Bridge->>View: state.snapshot(scope="page", rev=1, state={...})
-  View-->>Bridge: state.ack(scope="page", rev=1)
-  Bridge->>View: state.patch(scope="page", baseRev=1, rev=2, ops=[...])
-  View-->>Bridge: state.ack(scope="page", rev=2)
-```
-
-### 7.5 Request Cancellation
-
-```mermaid
-sequenceDiagram
-  participant View
-  participant Bridge
-  View->>Bridge: req(method="longRunning")
-  Bridge-->>View: event(seq=0, payload=<partial>)
-  View->>Bridge: cancel(id)
-  Bridge-->>View: res(ok=false, error=BRIDGE_CANCELED)
-```
-
-## 8. Error Codes
-
-Bridge-level error codes are part of the protocol contract and MUST NOT be removed or have their semantics redefined.
+---
+
+## 7. State Replication Semantics
+
+Logic owns page `data`. Writes produce monotonic revisions delivered as JSON Patches or full
+snapshots. View applies in order and acknowledges; acknowledgement resolves `await page.flush()`
+in Logic for all writes up to that revision.
+
+- **WebView transport**: View subscribes once and receives `state.snapshot` followed by
+  `state.patch`. A `baseRev` gap triggers a snapshot request (`state.getSnapshot`) while patches are
+  discarded. `state.ack` is sent after DOM apply; Logic batches writes in a 16 ms window.
+- **GPU transport**: State crosses in-process as typed snapshots or patch operations without JSON
+  frames, `baseRev`, or a batch timer (writes within one Logic task coalesce at task end). The View
+  replica signals either `Acked(rev)` (once the frame is committed for vsync, immediately if
+  off-stack, or after a 250 ms fallback if no frame can render it) or `Resync` (prompting a full
+  snapshot while dropping intervening patches). Platform render adapters carry no page state.
+
+---
+
+## 8. WebView Transport Security Contract
+
+### Fail-closed ingress bounds
+
+| Bound | Limit | On violation |
+| --- | ---: | --- |
+| Single WebView message | 64 KiB | Rejected before materializing payload (sender rejects with `BRIDGE_MESSAGE_TOO_LARGE`) |
+| Native ingress queue | 1,024 frames, 1 MiB | New frames rejected; accepted frames preserve FIFO order |
+| Document pre-ready outbox | 256 frames | Operation rejected with `BRIDGE_OUTBOX_FULL` |
+
+- Ingress MUST use a bounded FIFO dispatcher (never a thread per message). After close, new frames
+  are rejected and unadmitted queued frames are discarded.
+- Ingress diagnostics MUST NOT log frame bodies, URLs, or session ids.
+
+### Provenance, BFCache, and renderer loss
+- Native MUST bind each WebView message to the owning page's committed document generation and
+  top-level frame proof wherever the platform supports it; subframes and stale generations MUST NOT
+  bind. Generation-bound outbound delivery MUST NOT degrade to an unguarded script-eval fallback.
+- History/BFCache restoration without a fresh navigation commit MUST clear the committed
+  generation so restored documents stay unbound until a fresh commit.
+- Renderer termination, navigation, reload, and teardown MUST clear the committed generation and
+  revoke old message ports before notifying upper layers.
+
+---
+
+## 9. GPU In-Process Transport
+
+- The View session runs in the host process; nothing crosses a WebView, so JSON framing, message
+  size caps, and WebView provenance proofs do not apply.
+- **Connection**: Logic binds a connection generation and initiates an in-process connect; the View
+  worker resets, arms its actions, and replies `Connected` to mark the bridge ready. Every
+  subsequent message in both directions is admitted only for the active endpoint and generation,
+  re-checked at delivery.
+- **No Logic**: a page whose lxapp has `logic: false` never connects. Its View and host talk on
+  generation 0 (`GpuViewGeneration::UNCONNECTED`), which no connection is ever issued. The
+  endpoint records at creation that its page has no Logic and admits generation 0 only then,
+  only while it never connected and is not disposed; the lxapp admits it only for the attached
+  endpoint. Host work for that View is held by a bridge connection of the host's own, cancelled
+  on page departure and endpoint teardown and ticketed afresh when the View is reloaded. Because
+  generation 0 never changes and a View runtime numbers its request ids from the start again
+  after a reload or hot swap, the View host stamps every id it hands over with its isolate,
+  a process-unique number, and drops an answer stamped for another isolate: a late answer
+  settles nothing in the runtime that replaced the asker.
+- **Ordering**: Logic → View replies, stream events, channel frames, and requests apply on the View
+  worker in order with state writes. View → Logic requests, cancels, and channel frames enqueue
+  directly onto Logic (where each action runs as its own context task, never blocking the worker
+  message pump).
+- **Handler failures**: a View event handler that throws or rejects also sends `HandlerFailure`
+  (`prop`, `testId`, `action`, error `name` and `message`). It is fire-and-forget, admitted like
+  any View → Logic message, and Logic hands it to the page, which reports it to `App.onError` as a
+  `viewHandler` source. WebView documents have no equivalent.
+
+---
+
+## 10. Error Codes
+
+A call's own failure carries an `E_*` code from `lingxia-error` (`E_TIMEOUT` when it timed out,
+`E_ABORT` when canceled, `E_INTERNAL` for an unexpected failure). A Logic handler's throw keeps
+its `code`, `reason` and `data` only when it is an instance of the runtime's `LxError` class. A
+rethrown Web abort (an error named `AbortError` or `TimeoutError`, as `fetch` rejects with) crosses
+as `E_ABORT` or `E_TIMEOUT`. Any other value, an object with its own `code` field included, crosses
+as `E_INTERNAL`. The `BRIDGE_*`
+codes are transport-only and MUST NOT be removed or redefined:
 
 | Code | Meaning |
-|---|---|
+| --- | --- |
 | `BRIDGE_NOT_READY` | handshake not complete |
-| `BRIDGE_TIMEOUT` | request timed out |
-| `BRIDGE_CANCELED` | request or stream canceled |
 | `BRIDGE_PROTOCOL_MISMATCH` | unsupported protocol version |
 | `BRIDGE_HANDSHAKE_FAILED` | handshake failed |
 | `BRIDGE_MALFORMED_MESSAGE` | invalid frame |
+| `BRIDGE_MESSAGE_TOO_LARGE` | frame exceeds 64 KiB bound |
 | `BRIDGE_METHOD_NOT_FOUND` | request method missing |
 | `BRIDGE_TOPIC_NOT_FOUND` | channel topic missing |
-| `BRIDGE_CAPABILITY_DENIED` | capability denied |
-| `BRIDGE_INTERNAL_ERROR` | unexpected internal error |
-| `BRIDGE_OUTBOX_FULL` | sender outbox overflow |
+| `BRIDGE_CAPABILITY_DENIED` | capability check failed |
+| `BRIDGE_OUTBOX_FULL` | sender pre-ready outbox overflow |
 | `BRIDGE_STREAM_OVERFLOW` | stream buffer overflow |
 | `BRIDGE_STREAM_CLOSED` | operation on a closed stream or channel |
 
-## 9. API Surface Mapping
+---
 
-### 9.1 Low-level Protocol API
+## 11. Page Action Mapping
 
-The low-level API maps directly to bridge frames. It is used by generated page
-action runtimes and other code that already owns full method names and
-capabilities.
-
-```ts
-LingXiaBridge.raw.call(method, params?, options?): Promise<result>
-LingXiaBridge.raw.stream(method, params?, options?): StreamHandle<data, result>
-LingXiaBridge.raw.notify(method, params?, options?): void
-LingXiaBridge.raw.channel.open(topic, params?, options?): Promise<Channel<data>>
-LingXiaBridge.state.subscribe((data, info) => void): () => void
-```
-
-### 9.2 Host Convenience API
-
-The host convenience API is not a protocol primitive. It prefixes routes with
-`host.`, sets `cap: "host"`, normalizes errors, and wraps stream/channel handles
-for app-facing code.
-
-```ts
-LingXiaBridge.invoke(route, input?, options?): Promise<result>
-LingXiaBridge.stream(route, input?, options?): NativeStream<data, result>
-LingXiaBridge.notify(route, input?, options?): void
-LingXiaBridge.channel(route, input?, options?): Promise<NativeChannel<in, out>>
-```
-
-### 9.3 Generated Page Actions
-
-The CLI maps generator shape to streaming; all ordinary actions are awaitable, independent of return syntax:
-
-| JS method shape | Generated View behavior |
-|---|---|
-| `void` or `Promise<void>` | `raw.call()`; resolves when the action settles |
-| non-void return | `raw.call()` |
-| `async function*`, `AsyncIterable`, `AsyncIterator`, `AsyncGenerator` | `raw.stream()` |
-
-A unary action call has no bridge deadline (`timeoutMs: 0`): it settles when
-Logic settles it; a transport reset rejects it, and a departing document takes
-it along. The page runtime holds a call made before the page's first state
-(native components fire early) and drops, unsettled and unreported, one the
-host answers `BRIDGE_NOT_READY` after it: that document's session has ended.
-Logic runs each
-`req` as its own context task, never on the worker's message pump — an action
-may await work that only a later message drives (an eval, a test clock tick,
-another action), so awaiting it inline deadlocks the app's Logic.
-
-### 9.4 Backend Capabilities
-
-| Backend | `req` | `notify` | `ch.open` |
-|---|---|---|---|
-| Host | unary and streaming | yes | — |
-| Logic | unary and streaming | yes | yes |
+Generated View action bindings map Logic page methods to protocol families:
+- Returning a value or `Promise` → unary `req` (no bridge deadline; settles when Logic settles or
+  rejects on transport reset).
+- Returning an `AsyncIterable` / `AsyncGenerator` → streaming `req`.
+- Calls made before the page's first state are held; calls rejected with `BRIDGE_NOT_READY` after
+  the document's session ends are dropped unsettled.

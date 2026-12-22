@@ -1,8 +1,7 @@
 //! `NavDriver` — page-stack navigation + runtime reads for one selected lxapp.
-//! Action verbs (`to` / `redirect` / `switchTab` / `relaunch`)
-//! take a configured page name (+ optional `query`); reads are `current` /
-//! `stack`; `back` pops; `press` is the user's navigation bar button. Semantics come from the shared `lxapp::automation`
-//! lower half (tab-bar guard included), matching `lxdev lxapp nav`.
+//! `go` / `reset` take an `lx.nav` target (`{ page, params? }` or `{ tab, params? }`);
+//! reads are `current` / `stack`; `back` pops; `press` is the user's navigation bar button. Semantics come from the shared `lxapp::automation`
+//! lower half (tab-bar guard included), matching `lxdev app nav`.
 //!
 //! Actions resolve once the page stack changed (`waitUntil: 'commit'`, the
 //! default). `waitUntil: 'ready'` (host automation runs only) also waits for
@@ -12,8 +11,8 @@ use crate::auto_err;
 use crate::resolve::{js_object_to_json, upgrade_authorized};
 use lxapp::{LeaveReason, LxApp, NavigationType, automation as auto};
 use rong::{
-    FromJSObject, HostError, IntoJSObject, JSContext, JSObject, JSResult, function::Optional,
-    js_class, js_method,
+    FromJSObject, HostError, IntoJSObject, JSContext, JSObject, JSResult, JSValue,
+    function::Optional, js_class, js_method,
 };
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -34,15 +33,6 @@ impl JSNavDriver {
 }
 
 #[derive(FromJSObject)]
-struct JSBackOptions {
-    delta: Option<u32>,
-    #[js_name = "waitUntil"]
-    wait_until: Option<String>,
-    #[js_name = "timeoutMs"]
-    timeout_ms: Option<f64>,
-}
-
-#[derive(FromJSObject)]
 struct JSWaitOptions {
     #[js_name = "waitUntil"]
     wait_until: Option<String>,
@@ -51,9 +41,15 @@ struct JSWaitOptions {
 }
 
 #[derive(FromJSObject)]
-struct JSNavOptions {
-    page: String,
-    query: Option<JSObject>,
+struct JSNavTarget {
+    page: Option<String>,
+    tab: Option<String>,
+    params: Option<JSObject>,
+}
+
+#[derive(FromJSObject)]
+struct JSGoOptions {
+    replace: Option<bool>,
     #[js_name = "waitUntil"]
     wait_until: Option<String>,
     #[js_name = "timeoutMs"]
@@ -96,7 +92,7 @@ fn ready_wait(
     // onReady is signalled from the app's Logic thread; lx.automation() in
     // that same Logic must not await it (see `lxapp::automation::navigate`).
     if wait.is_some() && crate::host_automation_authority(ctx).is_none() {
-        return Err(auto_err(
+        return Err(crate::error::outside_host_run(
             "waitUntil: 'ready' is only available in host automation runs",
         ));
     }
@@ -149,16 +145,36 @@ impl From<auto::PageStatus> for JSPageInfo {
 }
 
 impl JSNavDriver {
+    /// `kind` applies to a `{ page }` target; a `{ tab }` target switches
+    /// unless the caller relaunches.
     async fn navigate(
         &self,
         ctx: &JSContext,
-        options: &JSNavOptions,
+        target: JSNavTarget,
         kind: NavigationType,
+        wait_until: Option<&str>,
+        timeout_ms: Option<f64>,
     ) -> JSResult<JSPageInfo> {
         let app = upgrade_authorized(ctx, &self.lxapp)?;
-        let wait = ready_wait(ctx, options.wait_until.as_deref(), options.timeout_ms)?;
-        let query = options.query.as_ref().map(js_object_to_json).transpose()?;
-        let (page, name) = auto::navigate(&app, &options.page, query.as_ref(), kind, false)
+        let wait = ready_wait(ctx, wait_until, timeout_ms)?;
+        let (name, kind) = match (target.page, target.tab) {
+            (Some(page), None) => (page, kind),
+            (None, Some(tab)) => (
+                tab,
+                if kind == NavigationType::Launch {
+                    kind
+                } else {
+                    NavigationType::SwitchTab
+                },
+            ),
+            _ => {
+                return Err(crate::error::invalid_arg(
+                    "a target is { page, params? } or { tab, params? }",
+                ));
+            }
+        };
+        let query = target.params.as_ref().map(js_object_to_json).transpose()?;
+        let (page, name) = auto::navigate(&app, &name, query.as_ref(), kind, false)
             .await
             .map_err(auto_err)?;
         landed(&app, page, name, wait).await
@@ -197,38 +213,81 @@ impl JSNavDriver {
         Err(HostError::new(rong::error::E_ILLEGAL_CONSTRUCTOR, "Use lx.automation()").into())
     }
 
+    /// Push `{ page }` (replace with `{ replace: true }`) or switch to `{ tab }`.
     #[js_method]
-    async fn to(&self, ctx: JSContext, options: JSNavOptions) -> JSResult<JSPageInfo> {
-        self.navigate(&ctx, &options, NavigationType::Forward).await
+    async fn go(
+        &self,
+        ctx: JSContext,
+        target: JSNavTarget,
+        options: Optional<JSGoOptions>,
+    ) -> JSResult<JSPageInfo> {
+        let options = options.0;
+        let replace = options.as_ref().and_then(|o| o.replace).unwrap_or(false);
+        if replace && target.tab.is_some() {
+            return Err(crate::error::invalid_arg("a tab cannot replace a page"));
+        }
+        let kind = if replace {
+            NavigationType::Replace
+        } else {
+            NavigationType::Forward
+        };
+        self.navigate(
+            &ctx,
+            target,
+            kind,
+            options.as_ref().and_then(|o| o.wait_until.as_deref()),
+            options.as_ref().and_then(|o| o.timeout_ms),
+        )
+        .await
     }
 
     #[js_method]
-    async fn redirect(&self, ctx: JSContext, options: JSNavOptions) -> JSResult<JSPageInfo> {
-        self.navigate(&ctx, &options, NavigationType::Replace).await
-    }
-
-    #[js_method(rename = "switchTab")]
-    async fn switch_tab(&self, ctx: JSContext, options: JSNavOptions) -> JSResult<JSPageInfo> {
-        self.navigate(&ctx, &options, NavigationType::SwitchTab)
-            .await
+    async fn reset(
+        &self,
+        ctx: JSContext,
+        target: JSNavTarget,
+        options: Optional<JSWaitOptions>,
+    ) -> JSResult<JSPageInfo> {
+        let options = options.0;
+        self.navigate(
+            &ctx,
+            target,
+            NavigationType::Launch,
+            options.as_ref().and_then(|o| o.wait_until.as_deref()),
+            options.as_ref().and_then(|o| o.timeout_ms),
+        )
+        .await
     }
 
     #[js_method]
-    async fn relaunch(&self, ctx: JSContext, options: JSNavOptions) -> JSResult<JSPageInfo> {
-        self.navigate(&ctx, &options, NavigationType::Launch).await
-    }
-
-    #[js_method]
-    async fn back(&self, ctx: JSContext, options: Optional<JSBackOptions>) -> JSResult<JSPageInfo> {
+    async fn back(
+        &self,
+        ctx: JSContext,
+        n: Optional<JSValue>,
+        options: Optional<JSWaitOptions>,
+    ) -> JSResult<JSPageInfo> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let delta = match n.0.filter(|n| !n.is_undefined() && !n.is_null()) {
+            None => 1,
+            Some(n) => n
+                .to_rust::<f64>()
+                .ok()
+                .filter(|n| n.fract() == 0.0 && *n >= 1.0 && *n <= f64::from(u32::MAX))
+                .map(|n| n as u32)
+                .ok_or_else(|| {
+                    HostError::new(
+                        rong::error::E_INVALID_ARG,
+                        "nav.back(n) takes a positive whole number of pages",
+                    )
+                })?,
+        };
         let options = options.0;
         let wait = ready_wait(
             &ctx,
             options.as_ref().and_then(|o| o.wait_until.as_deref()),
             options.as_ref().and_then(|o| o.timeout_ms),
         )?;
-        let delta = options.and_then(|o| o.delta).unwrap_or(1);
-        let (page, name) = auto::navigate_back(&app, delta, false)
+        let (app, page, name) = auto::navigate_back(&app, delta, false)
             .await
             .map_err(auto_err)?;
         landed(&app, page, name, wait).await
@@ -248,7 +307,7 @@ impl JSNavDriver {
             "back" => LeaveReason::Back,
             "home" => LeaveReason::Home,
             other => {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "unsupported button '{other}'; expected 'back' or 'home'"
                 )));
             }
@@ -275,7 +334,7 @@ impl JSNavDriver {
         ))
     }
 
-    /// Status of a configured page by name (`lxdev lxapp page info --page`);
+    /// Status of a configured page by name (`lxdev page info`);
     /// omit `page` for the current page.
     #[js_method]
     async fn info(&self, ctx: JSContext, options: Optional<JSPageRef>) -> JSResult<JSPageInfo> {

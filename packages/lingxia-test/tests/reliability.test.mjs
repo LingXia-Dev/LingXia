@@ -31,7 +31,7 @@ test('cleanup has a hard deadline; cleanup that never settles is abandoned and t
   assert.equal(report.cases[1].status, 'skipped');
   const recovered = events.find(event => event.type === 'diagnostic' && event.phase === 'run_stopped');
   assert.match(recovered.message, /^"stalled cleanup" left its cleanup \(t\.defer \/ afterEach\) pending: .*The remaining tests are not run\.$/);
-  assert.ok(world.navCalls.some(([method]) => method === 'relaunch'));
+  assert.ok(world.navCalls.some(([method]) => method === 'reset'));
 });
 
 test('a timed-out body cannot regain access through cleanup', async () => {
@@ -144,6 +144,37 @@ test('state matchers distinguish absent, hidden, disabled and editable targets',
   assert.equal((await run()).passed, 1);
 });
 
+test('ARIA state matchers read the match and refuse an element without the state', async () => {
+  const world = createWorld();
+  world.add({testId:'agree', checked:true});
+  world.add({testId:'tab', selected:false});
+  world.add({testId:'more', expanded:true});
+  const bold = world.add({testId:'bold', pressed:false});
+  world.add({testId:'plain'});
+  const save = world.add({testId:'save', busy:true});
+  installFakeHost(world);
+  lxTest('states', async t => {
+    await expect(t.app.view.testId('agree')).toBeChecked();
+    await expect(t.app.view.testId('tab')).not.toBeSelected();
+    await expect(t.app.view.testId('more')).toBeExpanded();
+    setTimeout(() => { bold.pressed = true; }, 50);
+    await expect(t.app.view.testId('bold')).toBePressed();
+    await expect(t.app.view.testId('save')).toBeBusy();
+    setTimeout(() => { save.busy = false; }, 50);
+    await expect(t.app.view.testId('save')).not.toBeBusy();
+    // Without aria-busy an element is not busy, unlike the other states.
+    await expect(t.app.view.testId('plain')).not.toBeBusy();
+  });
+  lxTest('plain checked', t => expect(t.app.view.testId('plain')).toBeChecked({timeout:200}));
+  lxTest('plain not checked', t => expect(t.app.view.testId('plain')).not.toBeChecked({timeout:200}));
+  const report = await run();
+  assert.equal(report.passed, 1);
+  assert.equal(report.failed, 2);
+  for (const failed of report.cases.filter(c => c.status === 'failed')) {
+    assert.match(failed.error.message, /with a checked state/);
+  }
+});
+
 test('a native pre-dispatch rejection is retried safely', async () => {
   const world = createWorld();
   const element = world.add({testId:'save'});
@@ -159,6 +190,24 @@ test('a native pre-dispatch rejection is retried safely', async () => {
   assert.equal(element.clicked, 1);
 });
 
+test('a click the page keeps refusing times out naming the refusal, not movement', async () => {
+  const world = createWorld();
+  world.add({testId:'scrim', renderer:'gpu', rect:{left:0, top:0, width:40, height:40}, inViewport:true});
+  world.app.page.click = async () => {
+    throw Object.assign(new Error('Element not interactable: [data-testid="scrim"] is not enabled'), { code: 'E_ELEMENT_NOT_INTERACTABLE' });
+  };
+  installFakeHost(world);
+  // The stability wait restarts after each refusal, so the deadline lands on either half;
+  // each deadline leaves room for several refused clicks, even on a loaded machine.
+  for (const timeout of [600, 675, 750, 825, 900]) lxTest(`refused ${timeout}`, t => t.app.view.testId('scrim').click({timeout}));
+  const report = await run();
+  assert.equal(report.failed, 5);
+  for (const failed of report.cases) {
+    assert.match(failed.error.message, /is not enabled/);
+    assert.doesNotMatch(failed.error.message, /element is moving/);
+  }
+});
+
 test('page-scoped indexed locators preserve target on every read and input', async () => {
   const world = createWorld();
   world.add({testId:'field', visible:true, enabled:true, editable:true});
@@ -172,10 +221,10 @@ test('page-scoped indexed locators preserve target on every read and input', asy
   installFakeHost(world);
   let editorId;
   lxTest('scoped input', async t => {
-    await t.app.nav.to({page:'editor'});
+    await t.app.nav.go({ page:'editor' });
     const editor = await t.app.page();
     editorId = editor.instanceId;
-    await t.app.nav.to({page:'other'});
+    await t.app.nav.go({ page:'other' });
     calls.length = 0;
     const input = editor.view.testId('field').nth(1);
     await input.fill('hello');
@@ -201,7 +250,7 @@ test('hidden duplicates remain ambiguous and invalid indexes fail early', async 
   installFakeHost(world);
   lxTest('strict selection',{forensics:false},async t => {
     assert.throws(() => t.app.view.css('button').nth(-1), /non-negative integer/);
-    await assert.rejects(t.app.view.testId('duplicate').click({timeout:20}), /2 matches/);
+    await assert.rejects(t.app.view.testId('duplicate').click({timeout:500}), /2 matches/);
   });
   assert.equal((await run()).failed,0);
 });
@@ -280,7 +329,7 @@ test('a spec that leaves the app under test closed does not fail the rest of the
   assert.match(recoveries[0].message,
     /\(demo-app\) was not running before "runs after it"; it stopped during or after "closes the app" \(failed\)\. Reopened it/);
   assert.equal(report.cases[1].steps[0].name, 'app.reopen');
-  assert.ok(world.navCalls.some(([method]) => method === 'relaunch'), 'waits for the home page');
+  assert.ok(world.navCalls.some(([method]) => method === 'reset'), 'waits for the home page');
 });
 
 test('the run hands the app under test back running', async () => {

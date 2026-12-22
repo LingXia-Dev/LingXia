@@ -1,0 +1,5 @@
+{
+  "summary": "A conversation that keeps the newest message in view, a composer, a typing indicator and a reply from Logic",
+  "packages": ["@liulidesign/core"],
+  "parts": ["Avatar", "StatusDot", "MessageBubble", "MessageTyping", "JumpToLatest", "Composer", "EmptyState"]
+}

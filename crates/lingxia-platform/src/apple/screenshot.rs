@@ -1,8 +1,10 @@
 use super::app::Platform;
-use crate::error::PlatformError;
-use crate::traits::screenshot::{AppScreenshot, WindowInfo};
+#[cfg(target_os = "macos")]
+use crate::traits::screenshot::NativeWindowRaise;
+use crate::traits::screenshot::{NativeScreenshot, WindowInfo};
 use async_trait::async_trait;
 
+use lingxia_error::Error;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 use std::sync::{Arc, Mutex};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -13,8 +15,12 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 #[async_trait]
-impl AppScreenshot for Platform {
-    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, PlatformError> {
+impl NativeScreenshot for Platform {
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
+        crate::traits::screenshot::pick_app_window(self.list_app_windows().await?, window_id)
+    }
+
+    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         #[cfg(target_os = "macos")]
         {
             list_app_windows_macos().await
@@ -25,41 +31,19 @@ impl AppScreenshot for Platform {
         }
         #[cfg(not(any(target_os = "ios", target_os = "macos")))]
         {
-            Err(PlatformError::NotSupported(
+            Err(Error::not_supported(
                 "list_app_windows is not implemented on this Apple target".to_string(),
             ))
         }
     }
 
-    async fn bring_app_window_to_front(
-        &self,
-        window_id: Option<&str>,
-        focus: bool,
-    ) -> Result<WindowInfo, PlatformError> {
-        #[cfg(target_os = "macos")]
-        {
-            let window = self.resolve_app_window(window_id).await?;
-            bring_to_front_macos(&window.id, focus).await?;
-            list_app_windows_macos()
-                .await?
-                .into_iter()
-                .find(|listed| listed.id == window.id)
-                .ok_or_else(|| PlatformError::Platform(format!("window {} closed", window.id)))
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (window_id, focus);
-            Err(PlatformError::NotSupported(
-                "raising an app window is macOS-only on Apple platforms".to_string(),
-            ))
-        }
-    }
-
-    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, PlatformError> {
+    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error> {
         #[cfg(target_os = "ios")]
         {
-            // iOS apps are effectively single-window; ignore selector.
-            let _ = window_id;
+            // One window: an id that is not its own is refused, not ignored.
+            if window_id.is_some() {
+                self.resolve_app_window(window_id).await?;
+            }
             take_app_screenshot_ios().await
         }
         #[cfg(target_os = "macos")]
@@ -69,7 +53,7 @@ impl AppScreenshot for Platform {
         #[cfg(not(any(target_os = "ios", target_os = "macos")))]
         {
             let _ = window_id;
-            Err(PlatformError::NotSupported(
+            Err(Error::not_supported(
                 "app screenshot is not yet implemented on this Apple target".to_string(),
             ))
         }
@@ -87,51 +71,39 @@ unsafe extern "C" {
 /// `CALayer.render(in:)` skips hardware video layers, which is why a playing
 /// preview used to come back as a black PNG.
 #[cfg(target_os = "ios")]
-async fn take_app_screenshot_ios() -> Result<Vec<u8>, PlatformError> {
-    use dispatch2::DispatchQueue;
-
+async fn take_app_screenshot_ios() -> Result<Vec<u8>, Error> {
     const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(8);
-    let (tx, rx) = oneshot::channel::<Result<Vec<u8>, String>>();
-    let tx_state = Arc::new(Mutex::new(Some(tx)));
-    let tx_state_for_block = Arc::clone(&tx_state);
-
-    DispatchQueue::main().exec_async(move || {
-        let sender = tx_state_for_block
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.take());
-        let Some(sender) = sender else { return };
-
+    // Call off the main thread: `lingxia_ios_capture_app_png` hops to the main
+    // queue only for `LxAppScreenshot.image()` and runs `UIImage.pngData()` on
+    // the calling thread, keeping the UI responsive during PNG encoding.
+    let task = tokio::task::spawn_blocking(|| -> Result<Vec<u8>, String> {
         let mut len: usize = 0;
         let ptr = unsafe { lingxia_ios_capture_app_png(&mut len) };
         if ptr.is_null() || len == 0 {
             if !ptr.is_null() {
                 unsafe { lingxia_ios_capture_app_png_free(ptr, len) };
             }
-            let _ = sender.send(Err("iOS app screenshot returned no pixels".to_string()));
-            return;
+            return Err("iOS app screenshot returned no pixels".to_string());
         }
         let bytes = unsafe { std::slice::from_raw_parts(ptr, len).to_vec() };
         unsafe { lingxia_ios_capture_app_png_free(ptr, len) };
-        let _ = sender.send(Ok(bytes));
+        Ok(bytes)
     });
 
-    match timeout(SNAPSHOT_TIMEOUT, rx).await {
+    match timeout(SNAPSHOT_TIMEOUT, task).await {
         Ok(Ok(Ok(bytes))) => Ok(bytes),
-        Ok(Ok(Err(err))) => Err(PlatformError::Platform(err)),
-        Ok(Err(_)) => Err(PlatformError::Platform(
+        Ok(Ok(Err(err))) => Err(Error::internal(err)),
+        Ok(Err(_)) => Err(Error::internal(
             "app screenshot request was canceled".to_string(),
         )),
-        Err(_) => Err(PlatformError::Platform(
-            "app screenshot timed out".to_string(),
-        )),
+        Err(_) => Err(Error::internal("app screenshot timed out".to_string())),
     }
 }
 
 /// Enumerate this app's top-level NSWindows. No privacy permission needed
 /// since `NSApplication.windows` only sees the calling app's own windows.
 #[cfg(target_os = "macos")]
-async fn list_app_windows_macos() -> Result<Vec<WindowInfo>, PlatformError> {
+async fn list_app_windows_macos() -> Result<Vec<WindowInfo>, Error> {
     use dispatch2::DispatchQueue;
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
@@ -208,13 +180,11 @@ async fn list_app_windows_macos() -> Result<Vec<WindowInfo>, PlatformError> {
 
     match timeout(ENUMERATE_TIMEOUT, rx).await {
         Ok(Ok(Ok(list))) => Ok(list),
-        Ok(Ok(Err(err))) => Err(PlatformError::Platform(err)),
-        Ok(Err(_)) => Err(PlatformError::Platform(
+        Ok(Ok(Err(err))) => Err(Error::internal(err)),
+        Ok(Err(_)) => Err(Error::internal(
             "list_app_windows request was canceled".to_string(),
         )),
-        Err(_) => Err(PlatformError::Platform(
-            "list_app_windows timed out".to_string(),
-        )),
+        Err(_) => Err(Error::internal("list_app_windows timed out".to_string())),
     }
 }
 
@@ -225,7 +195,13 @@ async fn list_app_windows_macos() -> Result<Vec<WindowInfo>, PlatformError> {
 /// `focus` the window may be raised without becoming key if the system
 /// declines to switch apps.
 #[cfg(target_os = "macos")]
-async fn bring_to_front_macos(id: &str, focus: bool) -> Result<(), PlatformError> {
+/// Raises window `id`. With `only_if_hidden` it acts only on a minimized window or one nothing of
+/// which is visible, and says why it raised; it never activates the app then.
+async fn bring_to_front_macos(
+    id: &str,
+    focus: bool,
+    only_if_hidden: bool,
+) -> Result<Option<&'static str>, Error> {
     use dispatch2::DispatchQueue;
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
@@ -233,8 +209,8 @@ async fn bring_to_front_macos(id: &str, focus: bool) -> Result<(), PlatformError
     const RAISE_TIMEOUT: Duration = Duration::from_secs(2);
     let number: i64 = id
         .parse()
-        .map_err(|_| PlatformError::InvalidParameter(format!("not a window id: {id}")))?;
-    let (tx, rx) = oneshot::channel::<Result<(), String>>();
+        .map_err(|_| Error::invalid_arg(format!("not a window id: {id}")))?;
+    let (tx, rx) = oneshot::channel::<Result<Option<&'static str>, String>>();
     let tx_state = Arc::new(Mutex::new(Some(tx)));
     let tx_state_for_block = Arc::clone(&tx_state);
 
@@ -266,6 +242,19 @@ async fn bring_to_front_macos(id: &str, focus: bool) -> Result<(), PlatformError
                 continue;
             }
             let miniaturized: bool = msg_send![window, isMiniaturized];
+            // NSWindowOcclusionStateVisible
+            let occlusion: usize = msg_send![window, occlusionState];
+            let reason = if miniaturized {
+                "minimized"
+            } else if occlusion & (1 << 1) == 0 {
+                "covered by other windows"
+            } else {
+                "requested"
+            };
+            if only_if_hidden && reason == "requested" {
+                let _ = sender.send(Ok(None));
+                return;
+            }
             if miniaturized {
                 let _: () = msg_send![window, deminiaturize: std::ptr::null_mut::<AnyObject>()];
             }
@@ -275,27 +264,25 @@ async fn bring_to_front_macos(id: &str, focus: bool) -> Result<(), PlatformError
                     msg_send![window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
             }
             let _: () = msg_send![window, orderFrontRegardless];
-            let _ = sender.send(Ok(()));
+            let _ = sender.send(Ok(Some(reason)));
             return;
         }
         let _ = sender.send(Err(format!("window {number} no longer exists")));
     });
 
     match timeout(RAISE_TIMEOUT, rx).await {
-        Ok(Ok(result)) => result.map_err(PlatformError::Platform),
-        Ok(Err(_)) => Err(PlatformError::Platform(
+        Ok(Ok(result)) => result.map_err(Error::internal),
+        Ok(Err(_)) => Err(Error::internal(
             "raising the window was canceled".to_string(),
         )),
-        Err(_) => Err(PlatformError::Platform(
-            "raising the window timed out".to_string(),
-        )),
+        Err(_) => Err(Error::internal("raising the window timed out".to_string())),
     }
 }
 
 /// iOS apps have a single key window in practice. Return a single entry
 /// derived from the key UIWindow so the API surface is consistent.
 #[cfg(target_os = "ios")]
-async fn list_app_windows_ios() -> Result<Vec<WindowInfo>, PlatformError> {
+async fn list_app_windows_ios() -> Result<Vec<WindowInfo>, Error> {
     // The iOS app-screenshot path captures the key window unconditionally;
     // surface a single-element list here so `lxdev host windows` has a
     // useful answer on iOS too.
@@ -310,17 +297,94 @@ async fn list_app_windows_ios() -> Result<Vec<WindowInfo>, PlatformError> {
     }])
 }
 
-/// macOS implementation. Uses `NSView`'s bitmap-caching display API rather
-/// than `CGWindowListCreateImage` — the latter requires Screen Recording
-/// privacy permission on macOS 10.15+ since it can also capture other apps'
-/// windows. The caching path renders only our own window into a private
-/// bitmap, needs no permission, and returns the same visual content the
-/// user sees.
+/// The window server's composite of `window` and its child windows (the feedback layer), cut to
+/// the content view's `frame`: what is on screen, Metal layers and see-through windows included.
+/// An app may capture its own windows without the Screen Recording permission.
+#[cfg(target_os = "macos")]
+#[allow(deprecated)]
+unsafe fn window_server_image(
+    window: *mut objc2::runtime::AnyObject,
+    frame: objc2_core_foundation::CGRect,
+) -> Result<objc2_core_foundation::CFRetained<objc2_core_graphics::CGImage>, String> {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_core_foundation::{CFArray, CGPoint, CGRect};
+    use objc2_core_graphics::{CGWindowImageOption, CGWindowListCreateImageFromArray};
+
+    // Front to back: the children (above the window) first.
+    let mut ids: Vec<*const std::ffi::c_void> = Vec::new();
+    let children: *mut AnyObject = msg_send![window, childWindows];
+    if !children.is_null() {
+        let count: usize = msg_send![children, count];
+        for index in (0..count).rev() {
+            let child: *mut AnyObject = msg_send![children, objectAtIndex: index];
+            let visible: bool = msg_send![child, isVisible];
+            let n: isize = msg_send![child, windowNumber];
+            if visible && n > 0 {
+                ids.push(n as usize as *const std::ffi::c_void);
+            }
+        }
+    }
+    let n: isize = msg_send![window, windowNumber];
+    if n <= 0 {
+        return Err("window is not on screen".to_string());
+    }
+    ids.push(n as usize as *const std::ffi::c_void);
+    let array =
+        unsafe { CFArray::new(None, ids.as_mut_ptr(), ids.len() as isize, std::ptr::null()) }
+            .ok_or("CFArrayCreate failed")?;
+
+    // Cocoa screen space (origin bottom-left of the primary screen) to Quartz (top-left).
+    let on_screen: CGRect = msg_send![window, convertRectToScreen: frame];
+    let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
+    let primary: *mut AnyObject = msg_send![screens, objectAtIndex: 0usize];
+    let primary_frame: CGRect = msg_send![primary, frame];
+    let bounds = CGRect::new(
+        CGPoint::new(
+            on_screen.origin.x,
+            primary_frame.size.height - on_screen.origin.y - on_screen.size.height,
+        ),
+        on_screen.size,
+    );
+    unsafe { CGWindowListCreateImageFromArray(bounds, &array, CGWindowImageOption::BestResolution) }
+        .ok_or_else(|| "the window server returned no image of the window".to_string())
+}
+
+/// Whether the window server shows windows now: a locked screen or a sleeping display yields a
+/// blank composite.
+#[cfg(target_os = "macos")]
+unsafe fn screen_shows_windows() -> bool {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    unsafe extern "C" {
+        fn CGSessionCopyCurrentDictionary() -> *mut AnyObject;
+        fn CGMainDisplayID() -> u32;
+        fn CGDisplayIsAsleep(display: u32) -> u32;
+        fn CFRelease(cf: *const std::ffi::c_void);
+    }
+    if unsafe { CGDisplayIsAsleep(CGMainDisplayID()) } != 0 {
+        return false;
+    }
+    let session = unsafe { CGSessionCopyCurrentDictionary() };
+    if session.is_null() {
+        return false;
+    }
+    let key: *mut AnyObject = unsafe {
+        msg_send![class!(NSString), stringWithUTF8String: c"CGSSessionScreenIsLocked".as_ptr()]
+    };
+    let locked: *mut AnyObject = unsafe { msg_send![session, objectForKey: key] };
+    let locked = !locked.is_null() && unsafe { msg_send![locked, boolValue] };
+    unsafe { CFRelease(session as *const std::ffi::c_void) };
+    !locked
+}
+
+/// macOS implementation: the window server's composite of the window (see
+/// `window_server_image`), so a capture shows exactly what the user sees.
 ///
 /// When `window_id` is `Some`, looks up the NSWindow with that
 /// `windowNumber`. When `None`, falls back to key → main → first window.
 #[cfg(target_os = "macos")]
-async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, PlatformError> {
+async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, Error> {
     use dispatch2::DispatchQueue;
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
@@ -336,7 +400,7 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, P
         Some(raw) => match raw.parse::<i64>() {
             Ok(n) => Some(n),
             Err(_) => {
-                return Err(PlatformError::InvalidParameter(format!(
+                return Err(Error::invalid_arg(format!(
                     "window id must be a numeric NSWindow.windowNumber, got: {raw}"
                 )));
             }
@@ -344,7 +408,12 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, P
         None => None,
     };
 
-    let (tx, rx) = oneshot::channel::<Result<Vec<u8>, String>>();
+    struct SendRep(objc2::rc::Retained<AnyObject>);
+    // SAFETY: `NSBitmapImageRep` is created on the main thread, exclusively owned
+    // by this wrapper, and only read to encode PNG on a background worker thread.
+    unsafe impl Send for SendRep {}
+
+    let (tx, rx) = oneshot::channel::<Result<SendRep, String>>();
     let tx_state = Arc::new(Mutex::new(Some(tx)));
     let tx_state_for_block = Arc::clone(&tx_state);
 
@@ -415,74 +484,121 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, P
             return;
         }
 
-        // `bounds` is the view's local coordinate space — perfect for the
-        // cache-display call below.
-        let bounds: CGRect = msg_send![content_view, bounds];
-        if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+        let frame: CGRect = msg_send![content_view, frame];
+        if frame.size.width <= 0.0 || frame.size.height <= 0.0 {
             let _ = sender.send(Err(format!(
                 "contentView has empty bounds {}x{}",
-                bounds.size.width, bounds.size.height
+                frame.size.width, frame.size.height
             )));
             return;
         }
-
-        // Ask the view for a bitmap rep that matches its current backing
-        // scale (Retina), then have it render into the rep. Together this
-        // captures all subviews (including embedded WKWebViews) with
-        // proper compositing.
-        let bitmap_rep: *mut AnyObject =
-            msg_send![content_view, bitmapImageRepForCachingDisplayInRect: bounds];
-        if bitmap_rep.is_null() {
-            let _ = sender.send(Err(
-                "bitmapImageRepForCachingDisplayInRect returned null".to_string()
-            ));
-            return;
-        }
-        let _: () = msg_send![
-            content_view,
-            cacheDisplayInRect: bounds,
-            toBitmapImageRep: bitmap_rep
-        ];
-
-        let empty_props_class = class!(NSDictionary);
-        let empty_props: *mut AnyObject = msg_send![empty_props_class, dictionary];
-        let png_data: *mut AnyObject = msg_send![
-            bitmap_rep,
-            representationUsingType: NS_BITMAP_PNG,
-            properties: empty_props
-        ];
-        if png_data.is_null() {
-            let _ = sender.send(Err(
-                "NSBitmapImageRep failed to produce PNG data".to_string()
-            ));
-            return;
-        }
-        let length: usize = msg_send![png_data, length];
-        let bytes_ptr: *const u8 = {
-            let sel = objc2::sel!(bytes);
-            let func: unsafe extern "C" fn(
-                *mut AnyObject,
-                objc2::runtime::Sel,
-            ) -> *const core::ffi::c_void =
-                core::mem::transmute(objc2::ffi::objc_msgSend as *const ());
-            func(png_data, sel).cast()
+        // The window server's composite is what the user sees, and an app may read its own
+        // windows without Screen Recording. An occluded window holds Metal presents to avoid
+        // `nextDrawable` stalling 1 s, so capture it from the view tree and each GPU page's
+        // latest prepared frame instead.
+        let occlusion: usize = msg_send![window, occlusionState];
+        let window_visible = occlusion & (1 << 1) != 0;
+        let composite = (window_visible && screen_shows_windows())
+            .then(|| window_server_image(window, frame).ok())
+            .flatten();
+        let rep: Option<objc2::rc::Retained<AnyObject>> = if let Some(image) = composite {
+            let allocated: objc2::rc::Allocated<AnyObject> =
+                msg_send![class!(NSBitmapImageRep), alloc];
+            msg_send![allocated, initWithCGImage: &*image]
+        } else {
+            let bounds: CGRect = msg_send![content_view, bounds];
+            let cached: Option<objc2::rc::Retained<AnyObject>> =
+                msg_send![content_view, bitmapImageRepForCachingDisplayInRect: bounds];
+            if let Some(cached) = &cached {
+                let _: () = msg_send![
+                    content_view,
+                    cacheDisplayInRect: bounds,
+                    toBitmapImageRep: &**cached
+                ];
+                // GPU pages present through Metal drawables, which caching cannot see; the
+                // SDK draws their last presented frames over the bitmap when it is linked.
+                if let Some(capture) = objc2::runtime::AnyClass::get(c"LingXiaGpuCapture") {
+                    let _: () =
+                        msg_send![capture, overlayContentView: content_view, into: &**cached];
+                }
+            }
+            cached
         };
-        if bytes_ptr.is_null() || length == 0 {
-            let _ = sender.send(Err("PNG data was empty".to_string()));
+        let Some(rep) = rep else {
+            let _ = sender.send(Err("could not create the window's bitmap".to_string()));
             return;
-        }
-        let bytes = std::slice::from_raw_parts(bytes_ptr, length).to_vec();
-        let _ = sender.send(Ok(bytes));
+        };
+        let _ = sender.send(Ok(SendRep(rep)));
     });
 
-    match timeout(SNAPSHOT_TIMEOUT, rx).await {
-        Ok(Ok(Ok(bytes))) => Ok(bytes),
-        Ok(Ok(Err(err))) => Err(PlatformError::Platform(err)),
-        Ok(Err(_)) => Err(PlatformError::Platform(
-            "app screenshot request was canceled".to_string(),
-        )),
-        Err(_) => Err(PlatformError::Platform(
-            "app screenshot timed out".to_string(),
-        )),
+    let rep = match timeout(SNAPSHOT_TIMEOUT, rx).await {
+        Ok(Ok(Ok(rep))) => rep,
+        Ok(Ok(Err(err))) => return Err(Error::internal(err)),
+        Ok(Err(_)) => {
+            return Err(Error::internal(
+                "app screenshot request was canceled".to_string(),
+            ));
+        }
+        Err(_) => return Err(Error::internal("app screenshot timed out".to_string())),
+    };
+
+    // Encode PNG off the main thread so large Retina windows never stall UI frames.
+    // Wrap in an autoreleasepool because Tokio blocking threads have none by default.
+    tokio::task::spawn_blocking(move || {
+        objc2::rc::autoreleasepool(|_| unsafe {
+            let rep = rep;
+            let bitmap_rep = objc2::rc::Retained::as_ptr(&rep.0) as *mut AnyObject;
+            let empty_props_class = class!(NSDictionary);
+            let empty_props: *mut AnyObject = msg_send![empty_props_class, dictionary];
+            let png_data: *mut AnyObject = msg_send![
+                bitmap_rep,
+                representationUsingType: NS_BITMAP_PNG,
+                properties: empty_props
+            ];
+            if png_data.is_null() {
+                return Err(Error::internal(
+                    "NSBitmapImageRep failed to produce PNG data".to_string(),
+                ));
+            }
+            let length: usize = msg_send![png_data, length];
+            let bytes_ptr: *const u8 = {
+                let sel = objc2::sel!(bytes);
+                let func: unsafe extern "C" fn(
+                    *mut AnyObject,
+                    objc2::runtime::Sel,
+                ) -> *const core::ffi::c_void =
+                    core::mem::transmute(objc2::ffi::objc_msgSend as *const ());
+                func(png_data, sel).cast()
+            };
+            if bytes_ptr.is_null() || length == 0 {
+                return Err(Error::internal("PNG data was empty".to_string()));
+            }
+            Ok(std::slice::from_raw_parts(bytes_ptr, length).to_vec())
+        })
+    })
+    .await
+    .map_err(|e| Error::internal(format!("app screenshot encode worker failed: {e}")))?
+}
+
+#[cfg(target_os = "macos")]
+#[async_trait]
+impl NativeWindowRaise for Platform {
+    async fn bring_app_window_to_front(
+        &self,
+        window_id: Option<&str>,
+        focus: bool,
+    ) -> Result<WindowInfo, Error> {
+        let window = self.resolve_app_window(window_id).await?;
+        bring_to_front_macos(&window.id, focus, false).await?;
+        list_app_windows_macos()
+            .await?
+            .into_iter()
+            .find(|listed| listed.id == window.id)
+            .ok_or_else(|| Error::internal(format!("window {} closed", window.id)))
+    }
+
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+        let window = self.resolve_app_window(None).await?;
+        bring_to_front_macos(&window.id, false, true).await
     }
 }

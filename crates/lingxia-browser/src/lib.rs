@@ -1,14 +1,8 @@
-#[cfg(all(test, target_vendor = "apple"))]
-#[path = "../../lingxia-platform/tests/support/apple_host_stubs.rs"]
-mod apple_host_stubs;
 pub mod page;
 
 mod automation;
 mod chooser;
-mod document_session;
 mod downloads;
-mod inbound;
-mod internal_pages;
 mod policy;
 mod tabs;
 mod types;
@@ -18,7 +12,7 @@ pub use lingxia_webview::{
     NetworkBody, NetworkCaptureSnapshot, NetworkEntry, PointerButton, WebViewCookie,
     WebViewCookieSameSite, WebViewCookieSetRequest, WebViewError, WebViewInputError,
 };
-pub use policy::{extract_url_scheme, is_lingxia_startup_url, normalize_url_for_wait_compare};
+pub use policy::{extract_url_scheme, normalize_url_for_wait_compare};
 use std::sync::Arc;
 use std::time::Duration;
 pub use types::{
@@ -28,14 +22,10 @@ pub use types::{
     BrowserAddressValueKind, BrowserAutomationError, BrowserElementInfo, BrowserNativeInputHost,
     BrowserNavigationPolicyDecision, BrowserNavigationPolicyRequest,
     BrowserNavigationPolicyResponse, BrowserNavigationTarget, BrowserRect, BrowserTabInfo,
-    BrowserWaitCondition, BrowserWaitResult, TrustedControlPageNavigation,
+    BrowserWaitCondition, BrowserWaitResult,
 };
 
-pub use lxapp::LxAppError;
-
 pub const BUILTIN_BROWSER_APPID: &str = "app.lingxia.browser";
-/// Exact browser webui-to-host control protocol supported by this runtime.
-pub const CONTROL_PROTOCOL_VERSION: u32 = 3;
 /// `(url, title)` observer; `title` is empty when no title has been reported
 /// for that URL yet.
 pub type BrowserPageMetadataHandler = Arc<dyn Fn(&str, &str) + Send + Sync>;
@@ -61,43 +51,79 @@ pub fn set_title_changed_handler(handler: BrowserPageMetadataHandler) {
 }
 
 #[doc(hidden)]
-pub fn register_document_script(
-    native_authority: &lxapp::NativeControlPlaneAuthority,
-    js: impl Into<String>,
-) -> Result<(), LxAppError> {
-    require_native_control_authority(native_authority)?;
-    internal_pages::register_browser_document_script(js)
-}
-
-#[doc(hidden)]
 pub fn install_runtime() {
-    lxapp::register_page_resolver(internal_pages::browser_logic_page_path_for_tab_path);
     lingxia_transfer::runtime::register_browser_tab_path_resolver(tabs::browser_tab_path_for_id);
     lingxia_transfer::runtime::register_browser_retry_handler(
         downloads::retry_browser_owned_download,
     );
 }
 
-/// Seal the native authority used by browser document lifecycle operations.
-/// Duplicate installation is rejected; there is no getter.
+static NATIVE_CONTROL_AUTHORITY: std::sync::OnceLock<lxapp::NativeControlPlaneAuthority> =
+    std::sync::OnceLock::new();
+
+/// Seal the native authority the browser uses to create its own lxapp as a
+/// host-bundled control surface. Duplicate installation is rejected.
 #[doc(hidden)]
 pub fn __install_native_control_authority(authority: lxapp::NativeControlPlaneAuthority) -> bool {
-    document_session::install_browser_document_authority(authority)
+    NATIVE_CONTROL_AUTHORITY.set(authority).is_ok()
 }
 
-#[doc(hidden)]
-pub fn register_internal_page(
-    native_authority: &lxapp::NativeControlPlaneAuthority,
-    route: impl Into<String>,
-    entry_asset: impl Into<String>,
-) -> Result<(), LxAppError> {
-    require_native_control_authority(native_authority)?;
-    internal_pages::register_browser_internal_page(route, entry_asset)
+pub(crate) fn native_control_authority() -> Option<&'static lxapp::NativeControlPlaneAuthority> {
+    NATIVE_CONTROL_AUTHORITY.get()
 }
 
-pub fn open(url: &str, tab_id: Option<&str>) -> Result<String, LxAppError> {
-    reject_trusted_control_url(url)?;
+pub fn open(url: &str, tab_id: Option<&str>) -> Result<String, lingxia_error::Error> {
     tabs::open_internal_browser_tab(url, tab_id)
+}
+
+/// The user's New Tab action (a "+" button, Cmd/Ctrl+T): a main tab at its start whose start
+/// page takes focus. `owner` is the lxapp session the tab belongs to, if any. Other blank
+/// opens (`window.open('')`, automation) reach the start page without focus.
+pub fn open_user_new_tab(owner: Option<(&str, u64)>) -> Result<String, lingxia_error::Error> {
+    let tab_id = match owner {
+        Some((appid, session_id)) => open_for_app(appid, session_id, "", None)?,
+        None => open("", None)?,
+    };
+    tabs::request_start_focus(&tab_id);
+    Ok(tab_id)
+}
+
+/// Whether `tab_id` is on its start, where the shell shows the start page over it.
+pub fn tab_at_start(tab_id: &str) -> bool {
+    tabs::browser_tab_info(tab_id).is_some_and(|tab| tab.at_start)
+}
+
+/// Whether the start page over `tab_id` takes focus now; see [`open_user_new_tab`]. The
+/// request is consumed, and dropped by a tab switch or a navigation.
+pub fn take_start_focus(tab_id: &str) -> bool {
+    tabs::browser_take_start_focus(tab_id)
+}
+
+/// The token the start page over `tab_id` claims focus with, issued when
+/// [`take_start_focus`] handed it focus.
+pub fn start_focus_token(tab_id: &str) -> Option<String> {
+    tabs::browser_start_focus_token(tab_id)
+}
+
+/// Whether the start page may focus its field with `token`; refused after the address bar
+/// took focus, a tab switch, or a newer token.
+pub fn claim_start_focus(tab_id: &str, token: &str) -> bool {
+    tabs::browser_claim_start_focus(tab_id, token)
+}
+
+/// The address bar took focus; a start page's outstanding focus claim is refused.
+pub fn address_bar_focused() {
+    tabs::browser_address_bar_focused();
+}
+
+/// Every tab-set or tab-metadata change, for in-process observers such as start-page routes.
+pub fn tabs_changes() -> tokio::sync::broadcast::Receiver<()> {
+    tabs::browser_tabs_changes()
+}
+
+/// Whether `tab_id` keeps no website data past its session.
+pub fn tab_is_ephemeral(tab_id: &str) -> bool {
+    tabs::browser_tab_is_ephemeral(tab_id)
 }
 
 /// [`open`] for automation: also brings the tab onscreen and resolves once
@@ -117,80 +143,14 @@ pub fn require_proxy_for_downloads() {
     downloads::require_proxy();
 }
 
+/// The network decision downloads follow; other fetches for the browser's pages follow it too.
+pub fn network() -> lingxia_transfer::network::BrowserNetwork {
+    downloads::network()
+}
+
 /// Apply the host browser network policy to downloads; None is explicit direct.
 pub fn configure_download_proxy(proxy: Option<String>) {
     downloads::configure_proxy(proxy);
-}
-
-#[doc(hidden)]
-pub fn open_trusted(
-    native_authority: &lxapp::NativeControlPlaneAuthority,
-    url: &str,
-    tab_id: Option<&str>,
-) -> Result<String, LxAppError> {
-    require_native_control_authority(native_authority)?;
-    tabs::open_internal_browser_tab(url, tab_id)
-}
-
-#[doc(hidden)]
-pub fn open_trusted_for_app(
-    native_authority: &lxapp::NativeControlPlaneAuthority,
-    appid: &str,
-    session_id: u64,
-    url: &str,
-    tab_id: Option<&str>,
-) -> Result<String, LxAppError> {
-    require_native_control_authority(native_authority)?;
-    tabs::open_internal_browser_tab_for_owner(
-        appid,
-        session_id,
-        url,
-        tab_id,
-        false,
-        false,
-        lingxia_webview::WebViewDataMode::ProfileDefault,
-        false,
-    )
-}
-
-/// Bootstrap-TCB entry that always requests a new trusted top-level load of a
-/// registered internal control page. It never returns document authority.
-#[doc(hidden)]
-pub fn navigate_trusted_control_page(
-    native_authority: &lxapp::NativeControlPlaneAuthority,
-    url: &str,
-) -> Result<TrustedControlPageNavigation, LxAppError> {
-    require_native_control_authority(native_authority)?;
-    tabs::navigate_trusted_control_page(url)
-}
-
-fn require_native_control_authority(
-    native_authority: &lxapp::NativeControlPlaneAuthority,
-) -> Result<(), LxAppError> {
-    native_authority.is_live().then_some(()).ok_or_else(|| {
-        LxAppError::UnsupportedOperation(
-            "trusted browser control operation requires live native host authority".to_string(),
-        )
-    })
-}
-
-fn reject_trusted_control_url(url: &str) -> Result<(), LxAppError> {
-    (extract_url_scheme(url).as_deref() != Some("lingxia"))
-        .then_some(())
-        .ok_or_else(|| {
-            LxAppError::UnsupportedOperation(
-                "lingxia:// navigation requires sealed native browser authority".to_string(),
-            )
-        })
-}
-
-#[doc(hidden)]
-pub fn seal_control_registration(
-    native_authority: &lxapp::NativeControlPlaneAuthority,
-) -> Result<(), LxAppError> {
-    require_native_control_authority(native_authority)?;
-    internal_pages::seal_browser_control_registration();
-    Ok(())
 }
 
 pub fn open_for_app(
@@ -198,8 +158,7 @@ pub fn open_for_app(
     session_id: u64,
     url: &str,
     tab_id: Option<&str>,
-) -> Result<String, LxAppError> {
-    reject_trusted_control_url(url)?;
+) -> Result<String, lingxia_error::Error> {
     tabs::open_internal_browser_tab_for_owner(
         appid,
         session_id,
@@ -218,8 +177,7 @@ pub fn open_aside_for_app(
     session_id: u64,
     url: &str,
     tab_id: Option<&str>,
-) -> Result<String, LxAppError> {
-    reject_trusted_control_url(url)?;
+) -> Result<String, lingxia_error::Error> {
     tabs::open_internal_browser_tab_for_owner(
         appid,
         session_id,
@@ -242,8 +200,7 @@ pub fn open_standalone_for_app(
     tab_id: Option<&str>,
     data_mode: lingxia_webview::WebViewDataMode,
     url_callback: bool,
-) -> Result<String, LxAppError> {
-    reject_trusted_control_url(url)?;
+) -> Result<String, lingxia_error::Error> {
     tabs::open_internal_browser_tab_for_owner(
         appid,
         session_id,
@@ -268,6 +225,11 @@ pub fn tab_exists(tab_id: &str) -> bool {
     tabs::tab_exists(tab_id)
 }
 
+/// Whether `tab_id` is a product browser tab: not standalone, aside or a URL callback.
+pub fn tab_is_main(tab_id: &str) -> bool {
+    tabs::is_main_tab(tab_id)
+}
+
 /// Whether `tab_id` is hosted outside the product browser chrome, such as a
 /// docked aside or URL surface. It remains visible to browser automation.
 pub fn tab_is_standalone(tab_id: &str) -> bool {
@@ -276,7 +238,7 @@ pub fn tab_is_standalone(tab_id: &str) -> bool {
 
 /// Move a docked aside tab into the product browser as its active tab,
 /// keeping the same tab id and WebView. The shell re-hosts the WebView.
-pub fn promote_standalone_tab(tab_id: &str) -> Result<(), LxAppError> {
+pub fn promote_standalone_tab(tab_id: &str) -> Result<(), lingxia_error::Error> {
     tabs::promote_standalone_tab(tab_id)
 }
 
@@ -292,7 +254,7 @@ pub fn demote_tab_to_standalone(
     tab_id: &str,
     owner_appid: &str,
     owner_session_id: u64,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     tabs::demote_tab_to_standalone(tab_id, owner_appid, owner_session_id)
 }
 
@@ -302,7 +264,18 @@ pub fn can_demote_tab_to_standalone(tab_id: &str) -> bool {
     tabs::can_demote_tab_to_standalone(tab_id)
 }
 
-pub fn close(tab_id: &str) -> Result<(), LxAppError> {
+/// Open a tab a declared browser main holds, reusing the one under `tab_key`. Its tabs are
+/// internal to that main, so the tab never joins the window's mains.
+pub fn open_declared_main(
+    appid: &str,
+    session_id: u64,
+    url: &str,
+    tab_key: Option<&str>,
+) -> Result<String, lingxia_error::Error> {
+    tabs::open_declared_main_tab(appid, session_id, url, tab_key)
+}
+
+pub fn close(tab_id: &str) -> Result<(), lingxia_error::Error> {
     let owner_appid = tabs::tab_owner_appid(tab_id);
     tabs::close_browser_tab(tab_id)?;
     if let Some(owner_appid) = owner_appid {
@@ -323,12 +296,12 @@ pub fn prune_stale_owner_tabs(owner_appid: &str, current_session_id: u64) -> usi
 }
 
 /// Discard a tab's WebView to free memory while keeping its sidebar entry.
-pub fn discard(tab_id: &str) -> Result<(), LxAppError> {
+pub fn discard(tab_id: &str) -> Result<(), lingxia_error::Error> {
     tabs::discard_browser_tab(tab_id)
 }
 
 /// Recreate a discarded tab's WebView, reload its URL, and activate it.
-pub fn reactivate(tab_id: &str) -> Result<(), LxAppError> {
+pub fn reactivate(tab_id: &str) -> Result<(), lingxia_error::Error> {
     tabs::reactivate_browser_tab(tab_id)
 }
 
@@ -590,7 +563,7 @@ pub fn start_download(
     suggested_filename: Option<&str>,
     source_page_url: Option<&str>,
     cookie: Option<&str>,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     downloads::start_native_browser_download(
         tab_id,
         url,
@@ -606,28 +579,4 @@ pub fn register_bundled_app() {
     tabs::register_builtin_browser_host();
 }
 
-#[doc(hidden)]
-pub fn warmup() {
-    if let Err(err) = internal_pages::warmup_builtin_browser_runtime() {
-        lxapp::warn!("[InternalBrowser] warmup failed: {}", err);
-    }
-}
-
 pub use tabs::{ClosedBrowserTab, recently_closed, reopen_closed};
-
-#[cfg(test)]
-mod authority_tests {
-    use super::*;
-
-    #[test]
-    fn app_owned_navigation_cannot_open_internal_control_routes() {
-        let error = open_for_app("app.example", 7, "lingxia://downloads", Some("downloads"))
-            .expect_err("ordinary app navigation must reject internal routes");
-        assert!(matches!(error, LxAppError::UnsupportedOperation(_)));
-        assert!(
-            error
-                .to_string()
-                .contains("sealed native browser authority")
-        );
-    }
-}

@@ -86,37 +86,22 @@ internal object LxNavBarUtils {
     }
 
     fun configureCapsuleMenuButton(imageView: ImageView, color: Int = Color.BLACK) {
-        configureCapsuleButton(
-            imageView,
-            iconResId = R.drawable.icon_capsule_menu,
-            color = color,
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-        )
+        configureCapsuleButton(imageView, R.drawable.icon_capsule_menu, color)
     }
 
     fun configureCapsuleCloseButton(imageView: ImageView, color: Int = Color.BLACK) {
-        configureCapsuleButton(
-            imageView,
-            iconResId = R.drawable.icon_capsule_close,
-            color = color,
-            scaleType = ImageView.ScaleType.FIT_CENTER,
-            clearPadding = true
-        )
+        configureCapsuleButton(imageView, R.drawable.icon_capsule_close, color)
     }
 
-    private fun configureCapsuleButton(
-        imageView: ImageView,
-        iconResId: Int,
-        color: Int,
-        scaleType: ImageView.ScaleType,
-        clearPadding: Boolean = false
-    ) {
+    // The shared 44x32 master fits a 28x20 box centered in the button, as iOS and Harmony show it.
+    private fun configureCapsuleButton(imageView: ImageView, iconResId: Int, color: Int) {
+        val density = imageView.resources.displayMetrics.density
+        val padX = ((LxAppTheme.Metrics.CAPSULE_BUTTON_WIDTH_DP - LxAppTheme.Metrics.CAPSULE_ICON_WIDTH_DP) / 2f * density).toInt()
+        val padY = ((LxAppTheme.Metrics.CAPSULE_HEIGHT_DP - LxAppTheme.Metrics.CAPSULE_ICON_HEIGHT_DP) / 2f * density).toInt()
         imageView.setImageResource(iconResId)
         imageView.setColorFilter(color)
-        imageView.scaleType = scaleType
-        if (clearPadding) {
-            imageView.setPadding(0, 0, 0, 0)
-        }
+        imageView.scaleType = ImageView.ScaleType.FIT_CENTER
+        imageView.setPadding(padX, padY, padX, padY)
     }
 
     fun applyCapsuleInteraction(view: View, interactionColor: Int) {

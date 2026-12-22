@@ -1,6 +1,9 @@
 import Foundation
+import AVFoundation
+import CoreLocation
 import Darwin
 import OSLog
+import Photos
 import WebKit
 import CLingXiaRustAPI
 import CLingXiaSwiftAPI
@@ -69,36 +72,14 @@ extension LxApp {
         }
     }
 
-    nonisolated static func showLxappUnavailable(status: RustStr) {
-        let status = status.toString()
-        executeOnMain {
-            let message: String
-            switch status {
-            case "maintain":
-                message = L10n.string("lx_lxapp_unavailable_maintain")
-            case "suspended":
-                message = L10n.string("lx_lxapp_unavailable_suspended")
-            default:
-                return
+    nonisolated static func hostThemeChanged() {
+        #if os(macOS)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                LxAppHostTheme.reapplyEverywhere()
             }
-            #if os(macOS)
-            let alert = NSAlert()
-            alert.alertStyle = .informational
-            alert.messageText = L10n.string("lx_lxapp_unavailable_title")
-            alert.informativeText = message
-            alert.addButton(withTitle: L10n.string("lx_common_ok"))
-            alert.runModal()
-            #else
-            LxAppToast.showToast(
-                title: message,
-                icon: .None,
-                image: nil,
-                duration: 2,
-                mask: false,
-                position: .Center
-            )
-            #endif
         }
+        #endif
     }
 
     nonisolated static func openExternalUrlString(_ urlString: String) -> Bool {
@@ -134,7 +115,12 @@ extension LxApp {
             }
             let pathString = page.path
             if let controller = LxAppActiveHost.activeController {
-                let openPresentation: LxAppOpenPresentation = presentation == 1 ? .panel : .normal
+                let openPresentation: LxAppOpenPresentation
+                switch presentation {
+                case 1: openPresentation = .panel
+                case 2: openPresentation = .sheet
+                default: openPresentation = .normal
+                }
                 let request = LxAppOpenRequest(
                     appId: appIdString,
                     path: pathString,
@@ -296,15 +282,40 @@ extension LxApp {
         // Render-only: the graph commit discards the result, so hop instead of
         // blocking the caller (often a JS worker) on the main queue.
         dispatchOnMain {
-            #if os(macOS)
-            _ = LxAppLayoutReconciler.reconcile(windowId: windowIdString, json: json)
-            #elseif os(iOS)
-            _ = LxAppLayoutReconcileriOS.reconcile(windowId: windowIdString, json: json)
-            #else
-            _ = json
-            #endif
+            layoutPasses.submit((windowIdString, json), for: windowIdString) { windowId, json in
+                #if os(macOS)
+                _ = LxAppLayoutReconciler.reconcile(windowId: windowId, json: json)
+                #elseif os(iOS)
+                _ = LxAppLayoutReconcileriOS.reconcile(windowId: windowId, json: json)
+                #else
+                _ = (windowId, json)
+                #endif
+            }
         }
         return true
+    }
+
+    @MainActor private static let layoutPasses = LayoutPassQueue<String, (String, String)>(
+        same: { planBody($0.1) == planBody($1.1) },
+        onBound: { previous, next in
+            LXLog.error(
+                "layout passes kept committing new plans for window \(next.0); deferring the rest: \(planDifference(previous.1, next.1))",
+                category: "LxAppFFI")
+        })
+
+    /// A plan without its sequence: two commits of the same layout compare equal.
+    private static func planBody(_ json: String) -> String {
+        json.replacingOccurrences(of: #""sequence":\s*\d+,?"#, with: "", options: .regularExpression)
+    }
+
+    /// Where two plans first differ, with a little context from each.
+    private static func planDifference(_ a: String, _ b: String) -> String {
+        let a = Array(planBody(a)), b = Array(planBody(b))
+        let common = zip(a, b).prefix { $0 == $1 }.count
+        guard common < max(a.count, b.count) else { return "identical apart from sequence" }
+        let start = max(0, common - 40)
+        let slice = { (chars: [Character]) in String(chars[min(start, chars.count)..<min(common + 80, chars.count)]) }
+        return "at \(common): …\(slice(a))… → …\(slice(b))…"
     }
 
     /// Show or hide a host-declared top-level surface (e.g. the AI-chat panel or
@@ -494,8 +505,7 @@ extension LxApp {
         return executeOnMain {
             #if os(macOS)
             guard let runtime = LxAppMacAppUIRuntime.active else { return false }
-            runtime.setTrayIcon(value)
-            return true
+            return runtime.setTrayIcon(value)
             #else
             return true
             #endif
@@ -641,6 +651,127 @@ extension LxApp {
         MacLocalNotification.requestPermission()
     }
 
+    nonisolated static func devicePermission(name: RustStr) -> String {
+        switch name.toString() {
+        case "camera":
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized: return "granted"
+            case .notDetermined: return "default"
+            default: return "denied"
+            }
+        case "photos":
+            let status: PHAuthorizationStatus
+            if #available(iOS 14, macOS 11, *) {
+                status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            } else {
+                status = PHPhotoLibrary.authorizationStatus()
+            }
+            switch status {
+            case .authorized, .limited: return "granted"
+            case .notDetermined: return "default"
+            default: return "denied"
+            }
+        case "location":
+            let status = CLLocationManager().authorizationStatus
+            switch status {
+            case .authorizedAlways, .authorizedWhenInUse: return "granted"
+            case .notDetermined: return "default"
+            default: return "denied"
+            }
+        default:
+            return "denied"
+        }
+    }
+
+    private final class PermBox: @unchecked Sendable {
+        var granted = false
+    }
+
+    nonisolated static func deviceRequestPermission(name: RustStr) -> String {
+        guard !Thread.isMainThread else { return "denied" }
+        let perm = name.toString()
+        switch perm {
+        case "camera":
+            guard Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil else {
+                return "error:missing NSCameraUsageDescription in Info.plist"
+            }
+            #if os(iOS)
+            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+                PermissionManager.ensureCameraAccess(for: .camera, completion: done)
+            }) else { return "timeout" }
+            return ok ? "granted" : "denied"
+            #else
+            let status = AVCaptureDevice.authorizationStatus(for: .video)
+            if status == .authorized { return "granted" }
+            if status != .notDetermined { return "denied" }
+            let sem = DispatchSemaphore(value: 0)
+            let box = PermBox()
+            AVCaptureDevice.requestAccess(for: .video) { ok in
+                box.granted = ok
+                sem.signal()
+            }
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
+            return box.granted ? "granted" : "denied"
+            #endif
+        case "photos":
+            guard Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription") != nil else {
+                return "error:missing NSPhotoLibraryUsageDescription in Info.plist"
+            }
+            #if os(iOS)
+            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+                PermissionManager.ensurePhotoLibraryAccess(completion: done)
+            }) else { return "timeout" }
+            return ok ? "granted" : "denied"
+            #else
+            let current: PHAuthorizationStatus
+            if #available(iOS 14, macOS 11, *) {
+                current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            } else {
+                current = PHPhotoLibrary.authorizationStatus()
+            }
+            if current == .authorized || current == .limited { return "granted" }
+            if current != .notDetermined { return "denied" }
+            let sem = DispatchSemaphore(value: 0)
+            let box = PermBox()
+            if #available(iOS 14, macOS 11, *) {
+                PHPhotoLibrary.requestAuthorization(for: .readWrite) { next in
+                    box.granted = (next == .authorized || next == .limited)
+                    sem.signal()
+                }
+            } else {
+                PHPhotoLibrary.requestAuthorization { next in
+                    box.granted = (next == .authorized)
+                    sem.signal()
+                }
+            }
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
+            return box.granted ? "granted" : "denied"
+            #endif
+        case "location":
+            #if os(iOS)
+            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+                PermissionManager.ensureLocationWhenInUseAccess(for: .location, completion: done)
+            }) else { return "timeout" }
+            return ok ? "granted" : "denied"
+            #elseif os(macOS)
+            let sem = DispatchSemaphore(value: 0)
+            let box = PermBox()
+            Task { @MainActor in
+                PermissionManager.ensureLocationWhenInUseAccess { ok in
+                    box.granted = ok
+                    sem.signal()
+                }
+            }
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
+            return box.granted ? "granted" : "denied"
+            #else
+            return "denied"
+            #endif
+        default:
+            return "denied"
+        }
+    }
+
     /// Runs the host permission gate and the add-only Photos prompt; blocks a
     /// background thread until they finish.
     nonisolated static func requestPhotoAddAccess() -> Bool {
@@ -671,7 +802,8 @@ extension LxApp {
         body: RustStr,
         activation_token: RustStr,
         deliver_at_ms: Int64,
-        silent: Bool
+        silent: Bool,
+        post_when_frontmost: Bool
     ) -> String {
         MacLocalNotification.show(
             id: id.toString(),
@@ -679,7 +811,8 @@ extension LxApp {
             body: body.toString(),
             activationToken: activation_token.toString(),
             deliverAtMs: deliver_at_ms,
-            silent: silent
+            silent: silent,
+            postWhenFrontmost: post_when_frontmost
         )
     }
 
@@ -783,8 +916,8 @@ extension LxApp {
             title: title,
             message: message.isEmpty ? nil : message,
             preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L10n.string("lx_update_card_later"), style: .cancel))
-        alert.addAction(UIAlertAction(title: L10n.string("lx_update_card_open_store"), style: .default) { _ in
+        alert.addAction(HostChrome.alertAction(title: L10n.string("lx_update_card_later"), style: .cancel))
+        alert.addAction(HostChrome.alertAction(title: L10n.string("lx_update_card_open_store"), style: .default) {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         })
         top.present(alert, animated: true)
@@ -870,7 +1003,9 @@ extension LxApp {
 
         return executeOnMain {
             guard let page = WebViewManager.page(appId: appIdString, webtag: webtagString) else {
-                LXLog.error("navigate: no page for \(webtagString)", category: "LxAppFFI")
+                // The runtime says whether this is a failure: a page a later navigation
+                // retired on the way here is not one, and it logs a real one itself.
+                LXLog.debug("navigate: no page for \(webtagString)", category: "LxAppFFI")
                 return false
             }
             if let controller = LxAppActiveHost.activeController,
@@ -978,6 +1113,13 @@ extension LxApp {
         }
     }
 
+    nonisolated static func clearAppearance(appid: RustStr) {
+        let appIdString = appid.toString()
+        executeOnMain {
+            LxAppAppearanceRegistry.clear(appId: appIdString)
+        }
+    }
+
     nonisolated static func updateOrientationUI(appid: RustStr) -> Bool {
         let appIdString = appid.toString()
         return executeOnMain {
@@ -1072,6 +1214,47 @@ extension LxApp {
         #endif
     }
 
+    /// `lx.openExternal`: answers `callbackId` once the system has taken `url`, or with
+    /// business code 1006 when no app on this device opens it.
+    nonisolated static func openExternal(
+        owner_appid: RustStr,
+        owner_session_id: UInt64,
+        url: RustStr,
+        callback_id callbackId: UInt64
+    ) -> Bool {
+        let ownerAppId = owner_appid.toString()
+        let urlString = url.toString()
+        let noApp = "1006"
+        if let handler = LxApp.openUrlHandler {
+            switch executeOnMain({ handler(ownerAppId, owner_session_id, urlString, .external) }) {
+            case .handled(let accepted):
+                _ = onCallback(callbackId, accepted, accepted ? "" : noApp)
+                return true
+            case .useDefault:
+                break
+            }
+        }
+        guard let target = URL(string: urlString) else {
+            _ = onCallback(callbackId, false, noApp)
+            return true
+        }
+        #if os(iOS)
+        DispatchQueue.main.async {
+            UIApplication.shared.open(target, options: [:]) { opened in
+                _ = onCallback(callbackId, opened, opened ? "" : noApp)
+            }
+        }
+        #elseif os(macOS)
+        DispatchQueue.main.async {
+            let opened = NSWorkspace.shared.open(target)
+            _ = onCallback(callbackId, opened, opened ? "" : noApp)
+        }
+        #else
+        _ = onCallback(callbackId, false, "6000")
+        #endif
+        return true
+    }
+
     nonisolated static func takeOpenedUrlTabId() -> String {
         OpenedUrlTabSlot.take()
     }
@@ -1098,21 +1281,6 @@ extension LxApp {
         #endif
     }
 
-    nonisolated static func openBuiltinBrowserPage(page: Int32) -> Bool {
-        return executeOnMain {
-            #if os(macOS)
-            guard let runtime = LxAppMacAppUIRuntime.active else { return false }
-            switch page {
-            case 1:
-                return runtime.shell.openBuiltinShellSurface(id: "downloads")
-            default:
-                return false
-            }
-            #else
-            return false
-            #endif
-        }
-    }
 
     nonisolated static func presentInternalBrowserTab(tab_id: RustStr) -> Bool {
         let tabId = tab_id.toString()
@@ -1138,10 +1306,18 @@ extension LxApp {
         #endif
     }
 
-    nonisolated static func browserBookmarksChanged() {
+    nonisolated static func browserSitePinsChanged() {
         #if os(macOS)
         DispatchQueue.main.async {
-            macOSLxApp.browserBookmarksChanged()
+            macOSLxApp.browserSitePinsChanged()
+        }
+        #endif
+    }
+
+    nonisolated static func browserAddressBarActionsChanged() {
+        #if os(macOS)
+        DispatchQueue.main.async {
+            macOSLxApp.browserAddressBarActionsChanged()
         }
         #endif
     }
@@ -1150,6 +1326,10 @@ extension LxApp {
         #if os(macOS)
         DispatchQueue.main.async {
             macOSLxApp.browserTabsChanged()
+        }
+        #elseif os(iOS)
+        DispatchQueue.main.async {
+            LxAppBrowser.tabsChanged()
         }
         #endif
     }
@@ -1206,7 +1386,11 @@ extension LxApp {
 
     public static func handleAppLink(url: URL) {
         guard url.scheme == "https" else { return }
+        #if os(iOS)
+        MainActor.assumeIsolated { LaunchLink.receive(url) }
+        #else
         let _ = onApplinkReceived(url.absoluteString)
+        #endif
     }
 
     nonisolated static func isPushEnabled() -> Bool {
@@ -1215,42 +1399,6 @@ extension LxApp {
         #else
         return false
         #endif
-    }
-
-    nonisolated static func showToast(options: ToastOptions) {
-        let title = options.title.toString()
-        let image = options.image.toString()
-        let icon = options.icon
-        let duration = options.duration
-        let mask = options.mask
-        let position = options.position
-
-        executeOnMain {
-            LxAppToast.showToast(
-                title: title,
-                icon: icon,
-                image: image.isEmpty ? nil : image,
-                duration: duration,
-                mask: mask,
-                position: position
-            )
-        }
-    }
-
-    nonisolated static func showModal(options: ModalOptions, callback_id: UInt64) {
-        LxAppModal.showModal(options: options, callback_id: callback_id)
-    }
-
-    @MainActor static func showModal(_ options: [String: Any], callback_id: UInt64) {
-        LxAppModal.showModal(options, callback_id: callback_id)
-    }
-
-    nonisolated static func showActionSheet(options: ActionSheetOptions, callback_id: UInt64) {
-        LxAppActionSheet.showActionSheet(options: options, callback_id: callback_id)
-    }
-
-    @MainActor static func showActionSheet(_ options: [String: Any], callback_id: UInt64) {
-        LxAppActionSheet.showActionSheet(options, callback_id: callback_id)
     }
 
     nonisolated static func reviewDocument(file_path filePath: RustStr, mime_type mimeType: RustStr, show_menu showMenu: Bool) -> Bool {
@@ -1286,18 +1434,18 @@ extension LxApp {
 
     nonisolated static func chooseFile(
         title: RustStr,
-        default_path defaultPath: RustStr,
+        start_in startIn: RustStr,
         multiple: Bool,
         filters_json filtersJson: RustStr,
         callback_id callbackId: UInt64
     ) -> Bool {
         let titleString = title.toString()
-        let defaultPathString = defaultPath.toString()
+        let startInString = startIn.toString()
         let filtersJsonString = filtersJson.toString()
         return executeOnMain {
             LxAppFile.chooseFile(
                 title: titleString,
-                defaultPath: defaultPathString,
+                startIn: startInString,
                 multiple: multiple,
                 filtersJson: filtersJsonString,
                 callbackId: callbackId
@@ -1307,16 +1455,32 @@ extension LxApp {
 
     nonisolated static func chooseDirectory(
         title: RustStr,
-        default_path defaultPath: RustStr,
+        start_in startIn: RustStr,
         callback_id callbackId: UInt64
     ) -> Bool {
         let titleString = title.toString()
-        let defaultPathString = defaultPath.toString()
+        let startInString = startIn.toString()
         return executeOnMain {
             LxAppFile.chooseDirectory(
                 title: titleString,
-                defaultPath: defaultPathString,
+                startIn: startInString,
                 callbackId: callbackId
+            )
+        }
+    }
+
+    nonisolated static func fileHandleCall(
+        callback_id callbackId: UInt64,
+        op: RustStr,
+        args_json argsJson: RustStr
+    ) -> Bool {
+        let opString = op.toString()
+        let argsString = argsJson.toString()
+        return executeOnMain {
+            LxAppFile.fileHandleCall(
+                callbackId: callbackId,
+                op: opString,
+                argsJson: argsString
             )
         }
     }
@@ -1341,10 +1505,6 @@ extension LxApp {
         return false
         #endif
     }
-
-    nonisolated static func hideToast() {
-        executeOnMain { LxAppToast.hideToast() }
-    }
 }
 
 #if os(iOS)
@@ -1352,7 +1512,3 @@ typealias LxAppPlatform = iOSLxApp
 #elseif os(macOS)
 typealias LxAppPlatform = macOSLxApp
 #endif
-
-// Sendable Conformance for FFI Types
-extension ToastIcon: @unchecked Sendable {}
-extension ToastPosition: @unchecked Sendable {}

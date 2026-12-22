@@ -1,0 +1,24 @@
+{
+  "currentType": "navigation",
+  "navTitle": null,
+  "instanceTag": "",
+  "previousInstanceTag": "",
+  "logicCounter": 0,
+  "moduleCounter": 0,
+  "events": [],
+  "modalResult": null,
+  "actionSheetResult": null,
+  "toastStyle": "success",
+  "toastPosition": "center",
+  "surfaceDemo": {
+    "status": {
+      "kind": "idle"
+    },
+    "active": false,
+    "visible": false
+  },
+  "appearance": {
+    "preference": "auto",
+    "resolved": "light"
+  }
+}

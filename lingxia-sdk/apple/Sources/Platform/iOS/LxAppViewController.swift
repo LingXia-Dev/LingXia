@@ -17,6 +17,8 @@ private final class LxAppRootContainer: UIView {
     weak var tabBarHitTarget: UIView?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // A GPU page above the bars holds an open dialog; the bars under it take nothing.
+        if subviews.last is GpuPageView { return super.hitTest(point, with: event) }
         if let tabBar = tabBarHitTarget,
            !tabBar.isHidden,
            tabBar.alpha > 0.01,
@@ -37,18 +39,37 @@ final class LxAppViewController: UIViewController, ObservableObject {
     private var currentWebViewBottomConstraint: NSLayoutConstraint?
 
     internal var rootContainer: UIView!
+    /// The main's right edge; a docked side panel insets it.
+    private var rootRightConstraint: NSLayoutConstraint?
+    private(set) var asideRegion: LxAppAsideRegion?
     private var overflowHostView: UIView?
     private var overflowHostBottom: NSLayoutConstraint?
     private var webViewContainer: UIView!
+    /// The GPU page on screen, when the current page renders natively.
+    private weak var activeGpuView: UIView?
+    /// Counts page presentations: a slide that ends after a newer one began must not show its page.
+    private var presentationSeq = 0
+    /// The WebView the latest presentation shows; nil for a GPU page.
+    private weak var presentedWebView: WKWebView?
+    nonisolated(unsafe) private var gpuChromeObserver: NSObjectProtocol?
     private var globalCapsuleButton: UIView?
     var globalNavigationBar: LingXiaNavigationBar?
-    var currentTabBar: LingXiaTabBar?
+    var currentTabBar: LingXiaTabBar? {
+        didSet {
+            LxAppCapsuleButtons.activeTabBarView = currentTabBar
+        }
+    }
     private var cancellables = Set<AnyCancellable>()
     private var backEdgePanGesture: UIScreenEdgePanGestureRecognizer?
     private var pullToRefreshHelper: PullToRefreshHelper?
     private var currentSessionId: UInt64 = 0
     private var runtimeOrientationMask: UIInterfaceOrientationMask = .allButUpsideDown
     private var runtimePreferredOrientation: UIInterfaceOrientation = .portrait
+    /// The window's orientation when a lock began, to return to when it ends.
+    private var orientationBeforeLock: UIInterfaceOrientationMask?
+    /// A return to `orientationBeforeLock` in flight: the sensor is freed once the window is there.
+    private var pendingRelease: (orientation: UIInterfaceOrientationMask, deadline: DispatchWorkItem)?
+    private var rotationsInFlight = 0
 
     // Store pending navigation state for deferred NavigationBar initialization
     private var pendingNavigationState: (appId: String, path: String)?
@@ -65,8 +86,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return LxAppCore.getCurrentWebView()
     }
 
+    private var isSheetHosted: Bool {
+        sheetDismissHandler != nil
+    }
+
     private var statusBarHeight: CGFloat {
-        return LxAppTheme.getStatusBarHeight()
+        return isSheetHosted ? 0 : LxAppTheme.getStatusBarHeight()
     }
 
     private var navigationAreaHeight: CGFloat {
@@ -142,19 +167,62 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        LxAppCapsuleButtons.syncCapsuleTop()
+        if !isSheetHosted {
+            LxAppCapsuleButtons.syncCapsuleTop()
+        }
         reportSurfaceWidth()
+        asideRegion?.layout()
+    }
+
+    private struct ReportedSurfaceSize: Equatable {
+        let appId: String
+        let width: CGFloat
+        let height: CGFloat
+    }
+
+    private var lastReportedSurfaceSize: ReportedSurfaceSize?
+
+    /// Set while a sheet's height follows a drag or a settle: the size the app reads is
+    /// reported once it comes to rest, not on every frame.
+    var holdsSurfaceReports = false {
+        didSet {
+            if oldValue && !holdsSurfaceReports && isViewLoaded { reportSurfaceWidth() }
+        }
+    }
+
+    /// Makes room for a docked side panel at the right edge.
+    func setAsideInset(_ inset: CGFloat) {
+        guard let constraint = rootRightConstraint, constraint.constant != -inset else { return }
+        constraint.constant = -inset
+        // A right-to-left capsule sits on the left, clear of the panel.
+        let rtl = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        LxAppCapsuleButtons.setTrailingInset(rtl ? 0 : inset)
+        view.setNeedsLayout()
+    }
+
+    /// The app's accent, which the collapsed side panel's tongue takes.
+    var asideAccentColor: UIColor {
+        if let selected = currentTabBar?.config?.selected_color {
+            return PlatformColor(argb: selected)
+        }
+        return view.tintColor
     }
 
     /// Seed the adaptive surface graph with the current container width so the
     /// core can derive the adaptive context (sizeClass) and drive present_layout.
     /// macOS does this from the desktop shell; the phone host does it here, on
     /// every layout pass (covers first layout, rotation, and size changes).
-    private func reportSurfaceWidth() {
+    /// Reports only a size the core has not had for this app, as macOS guards its own: a
+    /// layout pass that repeats at one size must not reach the core each time.
+    private func reportSurfaceWidth(force: Bool = false) {
+        guard !holdsSurfaceReports || force else { return }
         guard let appId = LxAppCore.currentAppId, !appId.isEmpty else { return }
         let width = view.bounds.width
         let height = view.bounds.height
         guard width > 0, height > 0 else { return }
+        let size = ReportedSurfaceSize(appId: appId, width: width, height: height)
+        guard force || size != lastReportedSurfaceSize else { return }
+        lastReportedSurfaceSize = size
         _ = setSurfaceWidth(appId, Double(width))
         _ = setSurfaceViewport(appId, Double(width), Double(height))
     }
@@ -188,26 +256,18 @@ final class LxAppViewController: UIViewController, ObservableObject {
         setupOverflowHost()
         setupGlobalNavigationBar()
         setupBackGestureRecognizer()
+        asideRegion = LxAppAsideRegion(owner: self)
     }
 
-    /// The canvas transparent-mode pages rubber-band against; it must carry
-    /// the lxapp's resolved scheme because the webview above it is clear.
-    /// The colour the canvas behind the page should be.
-    ///
-    /// The host's declared page floor first: it is the colour the lxapp paints
-    /// its own page with, so every strip of canvas the page does not cover —
-    /// the one a pull-to-refresh opens above it, the one a navigation
-    /// transition slides views across — reads as part of the page rather than
-    /// as a seam. WebKit's own `underPageBackgroundColor` comes next, which is
-    /// the real document colour once a page has painted, and `systemBackground`
-    /// last, which is right only for a host that never says otherwise.
+    /// The canvas behind the page: the `canvas` role of the lxapp's theme, so a strip the page does
+    /// not cover (pull-to-refresh, a navigation transition) reads as part of the page.
     private func resolvedCanvasColor() -> UIColor {
-        let dark =
-            LxAppCore.currentAppId
-            .flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) } ?? false
+        // A GPU page names its own floor.
+        if let chrome = (activeGpuView as? GpuPageView)?.hostChrome { return chrome.canvas }
+        let appId = LxAppCore.currentAppId
+        let dark = appId.flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) } ?? false
 
-        let declared = pageBackgroundColor(dark).toString()
-        if !declared.isEmpty, let color = UIColor(lingXiaHex: declared) {
+        if let color = WebViewManager.declaredPageColor(appId: appId, dark: dark) {
             return color
         }
         if let underPage = getCurrentWebView()?.underPageBackgroundColor {
@@ -224,10 +284,13 @@ final class LxAppViewController: UIViewController, ObservableObject {
         rootContainer.clipsToBounds = false  // 🎬 Allow animation to extend beyond bounds
         view.addSubview(rootContainer)
 
+        // The side panel docks on the right in either direction, so the main gives up its right edge.
+        let right = rootContainer.rightAnchor.constraint(equalTo: view.rightAnchor)
+        rootRightConstraint = right
         NSLayoutConstraint.activate([
             rootContainer.topAnchor.constraint(equalTo: view.topAnchor),
-            rootContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            rootContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            rootContainer.leftAnchor.constraint(equalTo: view.leftAnchor),
+            right,
             rootContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
     }
@@ -361,13 +424,40 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let runtimeOrientation = lingxia.getPageOrientation(appId, currentPath)
         let mapped = mapRuntimeOrientation(runtimeOrientation)
 
-        runtimeOrientationMask = mapped.mask
+        let scene = view.window?.windowScene
+        let current = sceneOrientation
+        var target = mapped.mask
+        if mapped.mask != .allButUpsideDown {
+            // A lock while returning from the last one keeps the orientation that one began in.
+            if let pending = cancelPendingRelease() {
+                orientationBeforeLock = pending
+            } else if orientationBeforeLock == nil, runtimeOrientationMask == .allButUpsideDown {
+                orientationBeforeLock = current
+            }
+        } else if let before = orientationBeforeLock {
+            // Freeing the lock alone leaves a phone lying flat turned, as its sensor reports
+            // nothing new: go back first, then free it once the window is there. The scene can
+            // still read `before` while the lock's own rotation is under way, so always ask.
+            orientationBeforeLock = nil
+            target = before
+            let deadline = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated { self?.releaseOrientation() }
+            }
+            pendingRelease = (before, deadline)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: deadline)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                MainActor.assumeIsolated { self?.releaseIfReturned() }
+            }
+        } else if pendingRelease != nil {
+            return true
+        }
+        runtimeOrientationMask = target
         runtimePreferredOrientation = mapped.preferred
         setNeedsUpdateOfSupportedInterfaceOrientations()
 
         if #available(iOS 16.0, *) {
-            if let scene = view.window?.windowScene {
-                let preferences = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: mapped.mask)
+            if let scene {
+                let preferences = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: target)
                 scene.requestGeometryUpdate(
                     preferences,
                     errorHandler: Self.reportGeometryUpdateError
@@ -378,6 +468,42 @@ final class LxAppViewController: UIViewController, ObservableObject {
         }
 
         return true
+    }
+
+    /// Cancels a return in flight; the orientation it was returning to.
+    private func cancelPendingRelease() -> UIInterfaceOrientationMask? {
+        guard let pending = pendingRelease else { return nil }
+        pending.deadline.cancel()
+        pendingRelease = nil
+        return pending.orientation
+    }
+
+    /// Gives the window back to the sensor; it stays where it is until the device turns.
+    private func releaseOrientation() {
+        guard cancelPendingRelease() != nil else { return }
+        runtimeOrientationMask = .allButUpsideDown
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+    }
+
+    private var sceneOrientation: UIInterfaceOrientationMask? {
+        view.window?.windowScene.map { $0.interfaceOrientation.isLandscape ? .landscape : .portrait }
+    }
+
+    /// Frees the sensor once the window has settled in the orientation it is returning to.
+    private func releaseIfReturned() {
+        guard let pending = pendingRelease, rotationsInFlight == 0,
+              sceneOrientation == pending.orientation else { return }
+        releaseOrientation()
+    }
+
+    public override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        rotationsInFlight += 1
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            guard let self else { return }
+            self.rotationsInFlight -= 1
+            self.releaseIfReturned()
+        }
     }
 
     // UIKit invokes the geometry error handler on an arbitrary queue. Keeping
@@ -415,24 +541,50 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // Capture the outgoing app's page first: once the current app switches,
         // `getCurrentWebView()` already returns a recalled app's own page and
         // the old one would stay visible under it.
-        let outgoingWebView = LxAppCore.currentAppId == appId ? nil : getCurrentWebView()
+        // A sheet's controller never owns the opener's page, which stays live under it.
+        let outgoingWebView = LxAppCore.currentAppId == appId || sheetDismissHandler != nil
+            ? nil : getCurrentWebView()
 
         // Set current app state
         LxAppCore.setCurrentApp(appId: appId, path: path, pageInstanceId: pageInstanceId)
         if let outgoingWebView, outgoingWebView !== getCurrentWebView() {
             parkInactiveWebView(outgoingWebView)
         }
+        // The core keeps a viewport per session, and a new session in the
+        // same view lays nothing out again.
+        if isViewLoaded { reportSurfaceWidth(force: true) }
 
         // Use unified navigation entry point
         navigate(appId: appId, to: path, pageInstanceId: pageInstanceId, with: .none)
     }
 
+    /// When hosted inside `LxAppSheetViewController`, delegates close to dismiss the sheet container.
+    internal var sheetDismissHandler: ((String, UInt64, Bool) -> Void)?
+
+    /// Tear down the app a sheet hosted. The sheet may already have been replaced as the
+    /// current app, so this touches only this controller's own views.
+    internal func releaseSheetHostedApp() {
+        for case let webView as WKWebView in rootContainer?.subviews ?? [] {
+            webView.pauseWebView()
+            webView.removeFromSuperview()
+        }
+        currentTabBar?.removeFromSuperview()
+        currentTabBar = nil
+        currentWebViewTopConstraint?.isActive = false
+        currentWebViewTopConstraint = nil
+    }
+
     /// Closes a LxApp and removes its state
     public func closeLxApp(appId: String, sessionId: UInt64, notifyRuntime: Bool = true) {
+        if let sheetDismissHandler {
+            sheetDismissHandler(appId, sessionId, notifyRuntime)
+            return
+        }
         os_log("Closing LxApp: %@", log: Self.log, type: .info, appId)
 
+        // Not on screen (in the background, or closed before its show ran): nothing to hide.
         guard LxAppCore.currentAppId == appId else {
-            LXLog.error("LxApp \(appId) not current app for closing", category: "LxAppViewController")
+            if LxAppCore.sessionId(for: appId) == sessionId { LxAppCore.removeSessionId(for: appId) }
             return
         }
         guard sessionId > 0 else {
@@ -496,6 +648,11 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if let existingWebView = getCurrentWebView(),
            currentPath != path {
             NativeBridge.notifyPageInactive(for: existingWebView)
+        }
+
+        if iOSLxApp.pageWebView(appId: appId, sessionId: currentSessionId, pageInstanceId: pageInstanceId) == nil,
+           showGpuPage(appId: appId, sessionId: currentSessionId, pageInstanceId: pageInstanceId, path: path) {
+            return
         }
 
         if let targetWebView = iOSLxApp.pageWebView(
@@ -567,6 +724,12 @@ final class LxAppViewController: UIViewController, ObservableObject {
                 return
             }
 
+            if ready,
+               iOSLxApp.pageWebView(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId) == nil,
+               self.showGpuPage(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId, path: path) {
+                return
+            }
+
             guard ready,
                   let targetWebView = iOSLxApp.pageWebView(
                       appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId) else {
@@ -622,7 +785,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if shouldShow {
             // Create capsule button if it doesn't exist
             if globalCapsuleButton == nil {
-                LxAppCapsuleButtons.addCapsuleButton(to: self)
+                LxAppCapsuleButtons.addCapsuleButton(to: self, includesStatusBar: !isSheetHosted)
                 globalCapsuleButton = view.viewWithTag(9999) // CAPSULE_BUTTON_TAG
             }
             globalCapsuleButton?.isHidden = false
@@ -657,7 +820,15 @@ final class LxAppViewController: UIViewController, ObservableObject {
         } else {
             currentTabBar?.refreshLayout()
         }
+        applyBarChrome()
         updateWebViewBottomInset(for: appId)
+    }
+
+    /// The bars take the GPU page's palette while it is on screen, and their own colours otherwise.
+    private func applyBarChrome() {
+        let chrome = (activeGpuView as? GpuPageView)?.hostChrome
+        globalNavigationBar?.chrome = chrome
+        currentTabBar?.chrome = chrome
     }
 
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -670,14 +841,18 @@ final class LxAppViewController: UIViewController, ObservableObject {
 
     private func standardTabBarInset(for appId: String) -> CGFloat {
         guard let config = lingxia.getTabBar(appId), config.is_visible else { return 0 }
-        // The bar's band sits above the home-indicator inset, not inside it.
-        return config.presentation == 1 ? 0 : config.dimensionPoints + view.safeAreaInsets.bottom
+        guard config.presentation != 1 else { return 0 }
+        // The bar's band sits above the home-indicator inset, which only a bottom bar takes.
+        let bottom = config.position == 0 ? view.safeAreaInsets.bottom : 0
+        return config.dimensionPoints + bottom
     }
 
     public override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         if let appId = LxAppCore.currentAppId {
             updateWebViewBottomInset(for: appId)
+            // The status band comes and goes as a notched phone turns; the page's top follows the bar.
+            updateWebViewConstraints(for: appId)
         }
     }
 
@@ -720,11 +895,76 @@ final class LxAppViewController: UIViewController, ObservableObject {
             let velocityThreshold: CGFloat = 600
 
             if translation > translationThreshold || velocity > velocityThreshold {
+                if (activeGpuView as? GpuPageView)?.closeRequest() == true {
+                    return
+                }
+                // A side panel over the main is put away whole; its children stay open.
+                if let region = asideRegion, region.overlay {
+                    region.collapse()
+                    return
+                }
                 let _ = onLxappEvent(appId, LxAppEvent.backPress, "")
             }
         default:
             break
         }
+    }
+
+    /// Show the page's GPU view when it renders natively; false for a WebView page.
+    private func showGpuPage(appId: String, sessionId: UInt64, pageInstanceId: String?, path: String) -> Bool {
+        let token = GpuPages.token(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId)
+        guard token != 0, rootContainer != nil else { return false }
+        let view = GpuPages.view(for: token)
+        presentationSeq += 1
+        presentedWebView = nil
+        if let existing = getCurrentWebView() {
+            parkInactiveWebView(existing)
+        }
+        if activeGpuView !== view {
+            // The GPU page on screen stays until this one has a frame to open on: a first visit
+            // opens on its content, not on its bare canvas and then a skeleton.
+            let outgoing = rootContainer.subviews.compactMap { $0 as? GpuPageView }.filter { $0 !== view }
+            if view.superview === rootContainer {
+                rootContainer.bringSubviewToFront(view)
+            } else {
+                // The whole screen: the bars over it are chrome insets the page pads by, and an
+                // open dialog's top layer can cover them. Beneath the page on screen, which
+                // covers it until the reveal retires it.
+                view.translatesAutoresizingMaskIntoConstraints = false
+                if let lowest = outgoing.first {
+                    rootContainer.insertSubview(view, belowSubview: lowest)
+                } else {
+                    rootContainer.addSubview(view)
+                }
+                NSLayoutConstraint.activate([
+                    view.topAnchor.constraint(equalTo: rootContainer.topAnchor),
+                    view.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+                    view.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+                    view.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+                ])
+            }
+            activeGpuView = view
+            if outgoing.isEmpty || view.superview?.subviews.last(where: { $0 is GpuPageView }) === view {
+                view.cancelReveal()
+                for page in outgoing { page.removeFromSuperview() }
+            } else {
+                view.reveal { [weak self, weak view] in
+                    // Taken away meanwhile: the next page retires these instead.
+                    guard let self, let view, view === self.activeGpuView else { return }
+                    for page in outgoing where page !== view { page.removeFromSuperview() }
+                }
+            }
+        }
+        LxAppCore.setCurrentPath(path, pageInstanceId: pageInstanceId)
+        // As for a WebView page: the lock of the page left behind ends here, and back restores its own.
+        _ = applyOrientationFromRuntime(for: appId)
+        lingxia.onPageShow(appId, path)
+        updateNavigationBar(appId: appId, path: path)
+        updateTabBar(for: appId, path: path)
+        setupGpuPullToRefresh(view, appId: appId, path: path)
+        bringUIElementsToFront()
+        view.chromeChanged()
+        return true
     }
 
     private func attachWebViewToUI(
@@ -733,6 +973,13 @@ final class LxAppViewController: UIViewController, ObservableObject {
         path: String,
         pageInstanceId: String?
     ) {
+        presentationSeq += 1
+        presentedWebView = webView
+        for page in (rootContainer?.subviews ?? []).compactMap({ $0 as? GpuPageView }) {
+            page.cancelReveal()
+            page.removeFromSuperview()
+        }
+        activeGpuView = nil
         // Check if WebView is already properly attached
         if webView.superview == rootContainer && !webView.isHidden {
             // WebView is already attached and visible, just ensure it's configured
@@ -898,6 +1145,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let state = NavigationBarStateManager.shared.currentState
 
         navigationBar.updateWithState(state)
+        applyBarChrome()
 
         // Update WebView constraints to match NavigationBar state without animation
         UIView.performWithoutAnimation {
@@ -1105,6 +1353,17 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     private func setupNotificationObservers() {
+        gpuChromeObserver = NotificationCenter.default.addObserver(
+            forName: GpuHostChrome.changed, object: nil, queue: .main
+        ) { [weak self] notification in
+            let page = notification.object as? UIView
+            MainActor.assumeIsolated {
+                guard let self, page != nil, page === self.activeGpuView else { return }
+                self.setOpaqueBackgrounds()
+                self.applyBarChrome()
+                self.setNeedsStatusBarAppearanceUpdate()
+            }
+        }
         closeAppObserver = NotificationCenter.default.addObserver(
             forName: NSNotification.Name(ACTION_CLOSE_LXAPP),
             object: nil,
@@ -1157,6 +1416,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if let closeAppObserver = closeAppObserver {
             NotificationCenter.default.removeObserver(closeAppObserver)
         }
+        gpuChromeObserver.map(NotificationCenter.default.removeObserver)
 
         if let tabBarObserver = tabBarObserver {
             NotificationCenter.default.removeObserver(tabBarObserver)
@@ -1164,6 +1424,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     public override var preferredStatusBarStyle: UIStatusBarStyle {
+        if let chrome = (activeGpuView as? GpuPageView)?.hostChrome {
+            return chrome.dark ? .lightContent : .darkContent
+        }
         let currentPath = LxAppCore.getCurrentPath()
         let transparent = shouldUseTransparentMode(for: LxAppCore.currentAppId ?? "", path: currentPath)
         let navState = NavigationBarStateManager.shared.currentState
@@ -1203,6 +1466,11 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return .fade
     }
 
+    public override func setNeedsStatusBarAppearanceUpdate() {
+        super.setNeedsStatusBarAppearanceUpdate()
+        DevServiceMarkWindow.statusBarChanged()
+    }
+
     /// Helper function to determine if a color is dark
     private func isColorDark(_ argbColor: UInt32) -> Bool {
         // Extract RGB components from ARGB
@@ -1222,7 +1490,21 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     public override var prefersHomeIndicatorAutoHidden: Bool {
-        return false
+        return mediaFullscreen
+    }
+
+    public override var prefersStatusBarHidden: Bool {
+        return mediaFullscreen
+    }
+
+    /// A GPU page plays video full screen: the status bar and home indicator step aside.
+    private var mediaFullscreen = false
+
+    func setMediaFullscreen(_ on: Bool) {
+        guard on != mediaFullscreen else { return }
+        mediaFullscreen = on
+        setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
 
     /// Get current path for the active LxApp - always returns definitive value from Rust
@@ -1276,14 +1558,44 @@ final class LxAppViewController: UIViewController, ObservableObject {
         return helper
     }
 
+    /// The pull of the GPU page on screen, when it is the page instance `webtag` names.
+    private func gpuRefresh(forPage webtag: String) -> GpuPullToRefresh? {
+        guard let page = activeGpuView as? GpuPageView, let refresh = page.pullToRefresh,
+              gpuPageInfo(page.token).webtag.toString() == webtag else { return nil }
+        return refresh
+    }
+
     /// Show the indicator of the page instance `webtag` names.
-    internal func startPullDownRefresh(webtag: String) {
-        refreshHelper(forPage: webtag)?.startRefreshing()
+    internal func startPullDownRefresh(appId: String, webtag: String) {
+        if let helper = refreshHelper(forPage: webtag) {
+            helper.startRefreshing()
+        } else if let refresh = gpuRefresh(forPage: webtag) {
+            refresh.startRefreshing()
+        } else {
+            // No indicator shows this page: its refresh still runs, as on Android.
+            LXLog.info("startPullDownRefresh: no indicator for \(webtag); refreshing without one", category: "PullToRefresh")
+            _ = onLxappEvent(appId, LxAppEvent.pullDownRefresh, webtag)
+        }
     }
 
     /// Hide the indicator of the page instance `webtag` names.
     internal func stopPullDownRefresh(webtag: String) {
         refreshHelper(forPage: webtag)?.endRefreshing()
+        gpuRefresh(forPage: webtag)?.endRefreshing()
+    }
+
+    /// Give the GPU page the pull its page declares, or take it away.
+    private func setupGpuPullToRefresh(_ page: GpuPageView, appId: String, path: String) {
+        guard isPullDownRefreshEnabled(appId: appId, path: normalizePath(path)) else {
+            page.pullToRefresh = nil
+            return
+        }
+        guard page.pullToRefresh == nil else { return }
+        page.pullToRefresh = GpuPullToRefresh(page: page) { [weak page] in
+            guard let page else { return }
+            let info = gpuPageInfo(page.token)
+            _ = onLxappEvent(info.app_id.toString(), LxAppEvent.pullDownRefresh, info.webtag.toString())
+        }
     }
 
     private func setupGlobalNavigationBar() {
@@ -1293,7 +1605,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             return
         }
 
-        globalNavigationBar = LingXiaNavigationBar()
+        globalNavigationBar = LingXiaNavigationBar(includesStatusBar: !isSheetHosted)
         globalNavigationBar?.translatesAutoresizingMaskIntoConstraints = false
         rootContainer.addSubview(globalNavigationBar!)
 
@@ -1469,6 +1781,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // old bar until the slide completes).
         updateNavigationBarContent(appId: appId, path: path)
 
+        let seq = presentationSeq
         // Animate the slide transition
         UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseInOut], animations: {
             webView.transform = .identity
@@ -1478,6 +1791,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
             containerSnapshot.transform = CGAffineTransform(translationX: snapshotSlide, y: 0)
         }, completion: { _ in
             containerSnapshot.removeFromSuperview()
+            guard seq == self.presentationSeq else { return }
             self.finalizeWebViewAttachment(
                 webView: webView, appId: appId, path: path, pageInstanceId: pageInstanceId)
         })
@@ -1494,6 +1808,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
     ) {
         let isBackNavigation = animationType == .pop
         let animationDuration: TimeInterval = 0.3
+        presentationSeq += 1
+        presentedWebView = targetWebView
+        let seq = presentationSeq
 
         // Set up initial positions - use view bounds as fallback if rootContainer bounds is zero
         let screenWidth = rootContainer.bounds.width > 0 ? rootContainer.bounds.width : view.bounds.width
@@ -1618,6 +1935,14 @@ final class LxAppViewController: UIViewController, ObservableObject {
                 // Clean up after animation
                 outgoingBarSnapshot?.removeFromSuperview()
                 enteringBarBackdrop?.removeFromSuperview()
+                // A newer presentation (a back during the slide) owns the screen: put away only
+                // this slide's page, unless that presentation shows it.
+                guard seq == self.presentationSeq else {
+                    if targetWebView !== self.presentedWebView {
+                        self.parkInactiveWebView(targetWebView)
+                    }
+                    return
+                }
                 self.parkInactiveWebView(currentWebView)
 
                 // Properly attach WebView to UI after animation

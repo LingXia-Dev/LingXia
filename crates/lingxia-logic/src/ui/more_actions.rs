@@ -1,9 +1,9 @@
-//! `lx.setMoreActions` — app-declared actions for the host's secondary menu.
+//! `lx.app.moreActions` — app-declared actions for the host's secondary menu.
 
 use lxapp::{
     LXAPP_MORE_ACTION_LIMIT, LxApp, LxAppMoreAction, register_app_handler, unregister_app_handler,
 };
-use rong::{JSContext, JSContextService, JSFunc, JSObject, JSResult};
+use rong::{JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue, Promise};
 use std::cell::RefCell;
 use std::path::{Component, Path};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -73,7 +73,7 @@ fn required_string(item: &JSObject, field: &'static str) -> JSResult<String> {
 
 fn reject_unknown_keys(item: &JSObject) -> JSResult<()> {
     for key in item.keys_as::<String>()? {
-        if !["icon", "label", "onClick"].contains(&key.as_str()) {
+        if !["icon", "label", "onSelect"].contains(&key.as_str()) {
             return Err(rong::HostError::new(
                 rong::error::E_INVALID_ARG,
                 format!("unknown More action field '{key}'"),
@@ -128,10 +128,10 @@ fn parse_action(app: &LxApp, item: &JSObject) -> JSResult<ParsedMoreAction> {
     let icon = required_string(item, "icon")?;
     validate_icon(&icon)?;
     let label = required_string(item, "label")?;
-    let handler = item.get::<_, JSFunc>("onClick").map_err(|_| {
+    let handler = item.get::<_, JSFunc>("onSelect").map_err(|_| {
         rong::HostError::new(
             rong::error::E_INVALID_ARG,
-            "More action onClick must be a function",
+            "More action onSelect must be a function",
         )
     })?;
     // A missing file must not drop the action — the host already draws
@@ -151,17 +151,36 @@ fn parse_action(app: &LxApp, item: &JSObject) -> JSResult<ParsedMoreAction> {
 
 /// Replace the current lxapp's complete app-declared More action list (seven
 /// entries maximum). Pass an empty array to clear it. Native hosts append these
-/// entries after their own lifecycle actions.
-fn set_more_actions(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
+/// entries after their own lifecycle actions. A refused list leaves the previous
+/// one showing.
+///
+/// @example
+/// ```ts
+/// await lx.app.moreActions.replace([
+///   { icon: 'public/feedback.svg', label: 'Feedback', onSelect: () => openFeedback() },
+/// ]);
+/// ```
+///
+/// @throws {E_INVALID_ARG} More than seven items, or an item without an icon, a label or `onSelect`.
+fn replace_more_actions(ctx: JSContext, items: JSValue) -> JSResult<Promise> {
+    // Commits at call time, so calls apply in order; a refusal rejects instead of throwing.
+    let result = replace_now(&ctx, items);
+    Promise::from_future(&ctx, None, async move { result })
+}
+
+fn replace_now(ctx: &JSContext, items: JSValue) -> JSResult<()> {
+    let items = items
+        .to_rust::<Vec<JSObject>>()
+        .map_err(|error| error.at_argument(1))?;
     if items.len() > LXAPP_MORE_ACTION_LIMIT {
         return Err(rong::HostError::new(
             rong::error::E_INVALID_ARG,
-            format!("setMoreActions accepts at most {LXAPP_MORE_ACTION_LIMIT} items"),
+            format!("moreActions.replace accepts at most {LXAPP_MORE_ACTION_LIMIT} items"),
         )
         .into());
     }
 
-    let app = LxApp::from_ctx(&ctx)?;
+    let app = LxApp::from_ctx(ctx)?;
     let parsed = items
         .iter()
         .map(|item| parse_action(&app, item))
@@ -170,11 +189,13 @@ fn set_more_actions(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
 
     let mut registered = 0usize;
     for (index, action) in parsed.iter().enumerate() {
-        if let Err(error) =
-            register_app_handler(&ctx, &event_name(generation, index), action.handler.clone())
-        {
+        let registration =
+            crate::callback::reported(ctx, "MoreAction.onSelect", action.handler.clone()).and_then(
+                |handler| register_app_handler(ctx, &event_name(generation, index), handler),
+            );
+        if let Err(error) = registration {
             for rollback in 0..registered {
-                unregister_app_handler(&ctx, &event_name(generation, rollback), None);
+                unregister_app_handler(ctx, &event_name(generation, rollback), None);
             }
             return Err(error);
         }
@@ -184,10 +205,10 @@ fn set_more_actions(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
     let next_items = parsed.into_iter().map(|action| action.item).collect();
     app.replace_more_actions(generation, next_items);
 
-    let registry = registry(&ctx);
+    let registry = registry(ctx);
     let mut state = registry.state.borrow_mut();
     for index in 0..state.count {
-        unregister_app_handler(&ctx, &event_name(state.generation, index), None);
+        unregister_app_handler(ctx, &event_name(state.generation, index), None);
     }
     state.appid = app.appid.clone();
     state.generation = generation;
@@ -197,15 +218,28 @@ fn set_more_actions(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let _ = registry(ctx);
+    register_property(ctx)?;
     register_api(ctx)
+}
+
+fn more_actions_namespace(ctx: &JSContext) -> JSResult<JSObject> {
+    crate::namespace::child(ctx, &crate::namespace::app(ctx)?, "moreActions")
+}
+
+rong::js_api! {
+    fn register_property(ctx) {
+        namespace LxAppApi = crate::namespace::app(ctx)?;
+        const moreActions: "MoreActionsApi" = more_actions_namespace(ctx)?;
+    }
 }
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        fn setMoreActions(
-            ts_params = "items: MoreAction[]"
-        ) = set_more_actions;
+        namespace MoreActionsApi = more_actions_namespace(ctx)?;
+        fn replace(
+            ts_params = "items: readonly MoreAction[]",
+            ts_return = "Promise<void>"
+        ) = replace_more_actions;
     }
 }
 

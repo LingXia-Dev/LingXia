@@ -17,8 +17,11 @@ enum BrowserPageMenu {
         let title: String
         /// View the toast anchors to (the web content area).
         weak var toastHost: NSView?
-        /// Re-sync chrome (star button) after the bookmark state changed.
-        var onBookmarkChanged: ((Bool) -> Void)?
+        /// The browser web UI's actions for this page, offered first.
+        var addressActions: [BrowserBarAction] = []
+        var onAddressAction: ((String) -> Void)?
+        /// Re-sync chrome (the pin button) after the pin state changed.
+        var onPinChanged: (() -> Void)?
         /// Open the bookmarks manager page (main browser only).
         var onOpenBookmarks: (() -> Void)?
         /// Open browser history (main browser only).
@@ -40,45 +43,35 @@ enum BrowserPageMenu {
 
         let pageActionable = isPageActionable(context.url)
 
-        let bookmarkActionable = isBookmarkActionable(context.url)
-        if browserBookmarksEnabled() {
-            let bookmarked = bookmarkActionable && browserBookmarkStatus(context.url)
-            let bookmarkItem = actionItem(
-                title: L10n.string(bookmarked ? "lx_browser_remove_bookmark" : "lx_browser_add_bookmark"),
-                iconName: bookmarked ? "icon_bookmark_filled" : "icon_bookmark",
-                key: "d",
-                modifiers: [.command]
-            ) { [url = context.url, title = context.title] in
-                let nowBookmarked = browserBookmarkToggle(url, title)
-                context.onBookmarkChanged?(nowBookmarked)
+        if let onAddressAction = context.onAddressAction {
+            for action in context.addressActions {
+                menu.addItem(actionItem(
+                    title: action.label,
+                    image: LxIcon.menuImage(fromPath: action.icon),
+                    key: action.key ?? "",
+                    modifiers: action.key == nil ? [] : [.command]
+                ) {
+                    onAddressAction(action.id)
+                })
             }
-            bookmarkItem.isEnabled = bookmarkActionable
-            menu.addItem(bookmarkItem)
         }
 
-        let pinnedEntry: SidebarBookmarksSnapshot.Entry?
-        if bookmarkActionable {
-            pinnedEntry = SidebarBookmarksSnapshot.loadFromHost().entries.first(where: {
-                SidebarBookmarksSnapshot.normalize($0.url)
-                    == SidebarBookmarksSnapshot.normalize(context.url)
-                    && shellIsPinned("bookmark", $0.id)
-            })
-        } else {
-            pinnedEntry = nil
-        }
+        let webPage = isWebPage(context.url)
+        let isPinned = webPage && browserSiteIsPinned(context.url)
         let pinItem = actionItem(
-            title: L10n.string(pinnedEntry == nil ? "lx_browser_pin_to_sidebar" : "lx_browser_unpin"),
-            iconName: pinnedEntry == nil ? "icon_pin" : "icon_unpin"
-        ) { [url = context.url, title = context.title, pinnedEntryId = pinnedEntry?.id] in
-            if let pinnedEntryId {
-                _ = browserBookmarksCommand(
-                    #"{"op":"setPinned","id":"\#(jsonEscape(pinnedEntryId))","pinned":false}"#)
+            title: L10n.string(isPinned ? "lx_browser_unpin" : "lx_browser_pin_to_sidebar"),
+            iconName: isPinned ? "icon_unpin" : "icon_pin"
+        ) { [url = context.url, title = context.title, isPinned] in
+            if isPinned {
+                _ = browserSiteUnpinUrl(url)
             } else {
-                _ = browserBookmarkPin(url, title)
+                if browserSitePin(url, title) == -1 {
+                    showShellPinLimitAlert()
+                }
             }
-            context.onBookmarkChanged?(browserBookmarkStatus(url))
+            context.onPinChanged?()
         }
-        pinItem.isEnabled = bookmarkActionable
+        pinItem.isEnabled = webPage
         menu.addItem(pinItem)
 
         let copyItem = actionItem(
@@ -99,7 +92,7 @@ enum BrowserPageMenu {
             guard let parsed = URL(string: url) else { return }
             NSWorkspace.shared.open(parsed)
         }
-        externalItem.isEnabled = pageActionable && !context.url.hasPrefix("lingxia://")
+        externalItem.isEnabled = pageActionable
         menu.addItem(externalItem)
 
         if context.onOpenBookmarks != nil || context.onOpenHistory != nil
@@ -107,9 +100,9 @@ enum BrowserPageMenu {
             || context.onClearSiteData != nil
         {
             menu.addItem(.separator())
-            if browserBookmarksEnabled(), let onOpenBookmarks = context.onOpenBookmarks {
+            if let onOpenBookmarks = context.onOpenBookmarks {
                 menu.addItem(actionItem(
-                    title: L10n.string("lx_browser_manage_bookmarks"),
+                    title: L10n.string("lx_browser_bookmarks"),
                     iconName: "icon_bookmarks",
                     handler: onOpenBookmarks
                 ))
@@ -126,11 +119,11 @@ enum BrowserPageMenu {
             if let onOpenSettings = context.onOpenSettings {
                 menu.addItem(actionItem(
                     title: L10n.string("lx_browser_settings"),
-                    iconName: "icon_settings",
+                    iconName: "icon_browser_settings",
                     handler: onOpenSettings
                 ))
             }
-            if let onClearSiteData = context.onClearSiteData, isBookmarkActionable(context.url) {
+            if let onClearSiteData = context.onClearSiteData, isWebPage(context.url) {
                 menu.addItem(.separator())
                 menu.addItem(actionItem(
                     title: L10n.string("lx_browser_clear_site_data"),
@@ -150,9 +143,9 @@ enum BrowserPageMenu {
         return !trimmed.isEmpty && !browserUrlIsHidden(trimmed)
     }
 
-    /// Only websites can be bookmarked or pinned. Built-in pages such as
+    /// Only websites can be pinned or carry address-bar actions. Built-in pages such as
     /// Settings and Downloads must remain normal sidebar entries.
-    static func isBookmarkActionable(_ url: String) -> Bool {
+    static func isWebPage(_ url: String) -> Bool {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isPageActionable(trimmed),
               let scheme = URL(string: trimmed)?.scheme?.lowercased()
@@ -207,9 +200,25 @@ enum BrowserPageMenu {
         modifiers: NSEvent.ModifierFlags = [],
         handler: @escaping () -> Void
     ) -> NSMenuItem {
+        actionItem(
+            title: title,
+            image: LxIcon.image(named: iconName, size: CGSize(width: 16, height: 16)),
+            key: key,
+            modifiers: modifiers,
+            handler: handler
+        )
+    }
+
+    private static func actionItem(
+        title: String,
+        image: NSImage?,
+        key: String = "",
+        modifiers: NSEvent.ModifierFlags = [],
+        handler: @escaping () -> Void
+    ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: #selector(MenuAction.fire(_:)), keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
-        item.image = LxIcon.image(named: iconName, size: CGSize(width: 16, height: 16))
+        item.image = image
         let proxy = MenuAction(handler)
         item.target = proxy
         // NSMenuItem does not retain its target; representedObject keeps the
@@ -237,6 +246,19 @@ enum BrowserPageMenu {
         private let handler: () -> Void
         init(_ handler: @escaping () -> Void) { self.handler = handler }
         @objc func fire(_ sender: Any?) { handler() }
+    }
+}
+
+/// One action the browser web UI put in the address bar; `icon` is an SVG drawn as a template.
+struct BrowserBarAction: Decodable, Equatable {
+    let id: String
+    let icon: String
+    let label: String
+    let selected: Bool
+    let key: String?
+
+    static func decode(_ json: String) -> [BrowserBarAction] {
+        (try? JSONDecoder().decode([BrowserBarAction].self, from: Data(json.utf8))) ?? []
     }
 }
 

@@ -32,13 +32,6 @@ pub(crate) enum UiCommand {
         history_url: Option<String>,
         resp: Sender<StdResult<()>>,
     },
-    LoadTrustedHtml {
-        html: String,
-        base_url: String,
-        history_url: Option<String>,
-        intent: crate::TrustedLoadIntent,
-        resp: Sender<StdResult<()>>,
-    },
     ExecJs {
         js: String,
         resp: Sender<StdResult<()>>,
@@ -208,10 +201,8 @@ pub(crate) struct UiState {
     parent_window: Arc<Mutex<PublishedParent>>,
     pub(crate) native_view: WindowsWebViewNativeView,
     pub(crate) native_view_id: NativeWebViewId,
-    pub(crate) webtag: WebTag,
     pub(crate) webtag_key: String,
     pub(crate) memory_pages: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    pub(crate) document_authority: Arc<document::WindowsDocumentAuthority>,
     pub(crate) ephemeral_user_data_dir: Option<PathBuf>,
     /// Captured network entries (shared with the CDP event handlers).
     pub(crate) network_log: Arc<Mutex<network::NetworkLog>>,
@@ -509,6 +500,10 @@ impl WebViewInner {
         sender: WebViewCreateSender,
     ) {
         let webtag = WebTag::new(appid, path, session_id);
+        #[cfg(feature = "test-support")]
+        if crate::webview::creation_is_headless() {
+            return;
+        }
         let requested = Instant::now();
         let (done, finished) = mpsc::channel();
         if ui_thread::is_ui_thread() {
@@ -793,22 +788,6 @@ impl WebViewInner {
             Some(UI_COMMAND_TIMEOUT),
         )
         .map_err(|err| err.into_webview_error("read network capture"))?
-    }
-
-    /// Arm the host-issued token on this WebView's STA immediately before the
-    /// native navigation call. `NavigationStarting` consumes and attests it.
-    pub(crate) fn load_trusted_data(
-        &self,
-        intent: crate::TrustedLoadIntent,
-        request: LoadDataRequest<'_>,
-    ) -> StdResult<()> {
-        self.dispatch_command(|resp| UiCommand::LoadTrustedHtml {
-            html: request.data.to_string(),
-            base_url: request.base_url.to_string(),
-            history_url: request.history_url.map(str::to_string),
-            intent,
-            resp,
-        })
     }
 
     /// Invoke a Chrome DevTools Protocol method and return its raw JSON
@@ -1143,7 +1122,6 @@ type WebViewControllerSetup = (
     HostingMode,
     ICoreWebView2,
     Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    Arc<document::WindowsDocumentAuthority>,
     EphemeralProfileGuard,
 );
 
@@ -1221,10 +1199,20 @@ fn build_ui_state(
         configure_context_menu(&webview, &env, &webtag, &effective_options)?;
         // lxapp pages (non-relaxed) get the runtime-owned selection/copy baseline;
         // browser tabs render arbitrary external pages and must not be restyled.
-        let inject_platform_baseline = effective_options.profile != SecurityProfile::BrowserRelaxed;
-        install_document_scripts(&webview, inject_platform_baseline)?;
+        // The document scripts are the bridge's page half; a profile without
+        // the bridge transport gets none of them.
+        if effective_options.rules().bridge_transport {
+            let inject_platform_baseline = effective_options.rules().platform_baseline;
+            install_document_scripts(&webview, inject_platform_baseline)?;
+        }
+        if effective_options.rules().embed_mailbox {
+            install_embed_mailbox(&webview)?;
+        }
+        #[cfg(feature = "webview-input")]
+        if effective_options.rules().page_console_recorder {
+            install_page_console_recorder(&webview)?;
+        }
         let memory_pages = Arc::new(Mutex::new(HashMap::new()));
-        let document_authority = Arc::new(document::WindowsDocumentAuthority::default());
         register_event_handlers(
             &env,
             &webview,
@@ -1232,26 +1220,23 @@ fn build_ui_state(
             native_view_id,
             &effective_options.registered_schemes,
             memory_pages.clone(),
-            Arc::clone(&document_authority),
         )?;
         Ok((
             controller,
             hosting,
             webview,
             memory_pages,
-            document_authority,
             ephemeral_profile,
         ))
     })();
 
-    let (controller, hosting, webview, memory_pages, document_authority, mut ephemeral_profile) =
-        match setup {
-            Ok(parts) => parts,
-            Err(err) => {
-                destroy_webview_parent(webtag.key(), native_view);
-                return Err(err);
-            }
-        };
+    let (controller, hosting, webview, memory_pages, mut ephemeral_profile) = match setup {
+        Ok(parts) => parts,
+        Err(err) => {
+            destroy_webview_parent(webtag.key(), native_view);
+            return Err(err);
+        }
+    };
 
     // Page-log capture over CDP (console calls, uncaught exceptions,
     // browser-level messages) is wired before the message loop pumps any
@@ -1273,8 +1258,8 @@ fn build_ui_state(
             }
         }
     } else {
-        // BrowserRelaxed control documents use the V3-bound main WebMessage
-        // channel; CDP has no document-session binding and remains disabled.
+        // Withheld profiles may show external content; CDP console capture
+        // stays off for them.
         Vec::new()
     };
 
@@ -1300,10 +1285,8 @@ fn build_ui_state(
         parent_window,
         native_view,
         native_view_id,
-        webtag: webtag.clone(),
         webtag_key,
         memory_pages,
-        document_authority,
         ephemeral_user_data_dir: ephemeral_profile.take(),
         network_log: Arc::new(Mutex::new(network::NetworkLog::default())),
         network_receivers: Vec::new(),
@@ -1473,6 +1456,21 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
         } => {
             let navigation_url = history_url.unwrap_or_else(|| base_url.clone());
             clear_memory_pages(&state.memory_pages);
+            // about:blank never reaches WebResourceRequested, so the HTML goes in as a string
+            // document, which WebView2 reports at about:blank.
+            if navigation_url.eq_ignore_ascii_case("about:blank") {
+                let result = unsafe {
+                    let html = CoTaskMemPWSTR::from(html.as_str());
+                    state
+                        .webview
+                        .NavigateToString(*html.as_ref().as_pcwstr())
+                        .map_err(|err| {
+                            WebViewError::WebView(format!("NavigateToString failed: {err}"))
+                        })
+                };
+                let _ = resp.send(result);
+                return Ok(false);
+            }
             store_memory_page(
                 &state.memory_pages,
                 &navigation_url,
@@ -1488,38 +1486,6 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
                     .Navigate(*url.as_ref().as_pcwstr())
                     .map_err(|err| WebViewError::WebView(format!("Navigate failed: {err}")))
             };
-            let _ = resp.send(result);
-        }
-        UiCommand::LoadTrustedHtml {
-            html,
-            base_url,
-            history_url,
-            intent,
-            resp,
-        } => {
-            let navigation_url = history_url.unwrap_or_else(|| base_url.clone());
-            clear_memory_pages(&state.memory_pages);
-            store_memory_page(
-                &state.memory_pages,
-                &navigation_url,
-                prepare_navigation_html(&html, &base_url, &navigation_url),
-            );
-            if navigation_url != base_url {
-                store_memory_page(&state.memory_pages, &base_url, html.into_bytes());
-            }
-            if let Some(replaced) = state.document_authority.arm(intent, navigation_url.clone()) {
-                normalizer::revoke_trusted_load(&state.webtag, state.native_view_id, replaced);
-            }
-            let result = unsafe {
-                let url = CoTaskMemPWSTR::from(navigation_url.as_str());
-                state
-                    .webview
-                    .Navigate(*url.as_ref().as_pcwstr())
-                    .map_err(|err| WebViewError::WebView(format!("Navigate failed: {err}")))
-            };
-            if result.is_err() {
-                state.document_authority.revoke_if_matches(intent);
-            }
             let _ = resp.send(result);
         }
         UiCommand::ExecJs { js, resp } => {

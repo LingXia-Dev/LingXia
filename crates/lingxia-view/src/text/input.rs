@@ -1,0 +1,1372 @@
+//! Worker-owned text editing. Platform offsets are UTF-16, layout offsets are UTF-8.
+use parley::{FontContext, LayoutContext, editing::PlainEditor};
+use serde::Serialize;
+use std::ops::Range;
+use std::time::Instant;
+
+mod history;
+use history::{History, Point};
+
+pub const MAX_TEXT_BYTES: usize = crate::protocol::limits::EDITOR_TEXT_BYTES;
+pub const MAX_BATCH_EDITS: usize = crate::protocol::limits::INPUT_BATCH_EDITS;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    TooLong,
+    InvalidOffset,
+    NotFocused,
+    TooManyEdits,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum OffsetUnit {
+    Utf16,
+    CodePoint,
+}
+
+#[derive(Clone, Debug)]
+pub enum Edit {
+    Focus,
+    Blur,
+    Value(String),
+    /// A value the page made from the editor's own (`replaceRange`), with the selection to show
+    /// after it: while focused it is one undo step; otherwise as `Value`.
+    PageValue {
+        value: String,
+        selection: [u32; 2],
+    },
+    Selection {
+        anchor: u32,
+        focus: u32,
+    },
+    /// Select the editor's whole text as the core holds it, whatever the host last saw.
+    SelectAll,
+    Composition {
+        start: u32,
+        end: u32,
+    },
+    Replace {
+        text: String,
+        cursor: i32,
+        composing: bool,
+    },
+    FinishComposition,
+    Undo,
+    Redo,
+    DeleteSurrounding {
+        before: u32,
+        after: u32,
+        unit: OffsetUnit,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub text: String,
+    pub selection: [u32; 2],
+    pub composition: Option<[u32; 2]>,
+    pub focused: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+}
+
+#[derive(Debug)]
+pub struct Change {
+    pub snapshot: Snapshot,
+    /// Committed text for onInput. Preedit and controlled value updates never emit it.
+    pub input: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct Editor {
+    visual: PlainEditor<crate::text::RunBrush>,
+    // IME positions may be inside a grapheme; Parley cursors snap to clusters.
+    selection: [usize; 2],
+    composition: Option<Range<usize>>,
+    controlled: String,
+    published: String,
+    /// Values sent to Logic as input that it has not echoed back yet, oldest first.
+    unechoed: std::collections::VecDeque<String>,
+    /// Values already echoed; one arriving again out of order must not end a composition.
+    echoed: std::collections::VecDeque<String>,
+    /// Hashes of values sent from a batch that changed the text in more than one place; runs
+    /// cannot follow such a change.
+    scattered: std::collections::VecDeque<u64>,
+    focused: bool,
+    /// No `value` from Logic: the text is the editor's own, as an uncontrolled DOM input's.
+    uncontrolled: bool,
+    history: History,
+}
+
+/// Unechoed values kept; Logic that never echoes cannot grow the list.
+const MAX_UNECHOED: usize = 16;
+
+impl Editor {
+    pub(crate) fn projected_value_bytes(&self, value: &str, enabled: bool) -> usize {
+        if self.focused && enabled {
+            self.visual.raw_text().len()
+                + self.published.len()
+                + self.unechoed_bytes()
+                + value.len()
+                + self.history.bytes()
+        } else {
+            value.len() * 3
+                + if self.keeps_history(value) {
+                    self.history.bytes()
+                } else {
+                    0
+                }
+        }
+    }
+    pub(crate) fn byte_len(&self) -> usize {
+        self.visual.raw_text().len()
+            + self.controlled.len()
+            + self.published.len()
+            + self.unechoed_bytes()
+            + self.history.bytes()
+    }
+    fn unechoed_bytes(&self) -> usize {
+        self.unechoed
+            .iter()
+            .chain(&self.echoed)
+            .map(String::len)
+            .sum()
+    }
+    pub fn new(value: &str) -> Result<Self, Error> {
+        check_size(value)?;
+        let mut visual = PlainEditor::new(16.0);
+        visual.set_text(value);
+        Ok(Self {
+            visual,
+            selection: [value.len(); 2],
+            composition: None,
+            controlled: value.into(),
+            published: value.into(),
+            unechoed: Default::default(),
+            echoed: Default::default(),
+            scattered: Default::default(),
+            focused: false,
+            uncontrolled: false,
+            history: History::default(),
+        })
+    }
+
+    /// The text shown, typed or installed.
+    pub(crate) fn text(&self) -> &str {
+        self.visual.raw_text()
+    }
+
+    /// The selection in UTF-16 units, low end first, while focused.
+    pub(crate) fn focused_selection(&self) -> Option<[u32; 2]> {
+        let text = self.visual.raw_text();
+        let [a, b] = self.selection;
+        self.focused
+            .then(|| [utf16_offset(text, a.min(b)), utf16_offset(text, a.max(b))])
+    }
+
+    pub(crate) fn uncontrolled(&self) -> bool {
+        self.uncontrolled
+    }
+
+    /// An uncontrolled editor keeps its text on blur instead of showing Logic's value.
+    pub(crate) fn set_uncontrolled(&mut self, uncontrolled: bool) {
+        self.uncontrolled = uncontrolled;
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        let text = self.visual.raw_text();
+        Snapshot {
+            text: text.into(),
+            selection: self.selection.map(|b| utf16_offset(text, b)),
+            composition: self
+                .composition
+                .as_ref()
+                .map(|r| [utf16_offset(text, r.start), utf16_offset(text, r.end)]),
+            focused: self.focused,
+            can_undo: self.history.can_undo() || self.preedit_changed(),
+            can_redo: self.history.can_redo() && !self.preedit_changed(),
+        }
+    }
+
+    /// Invalid edits leave buffer, selection, composition and controlled value unchanged.
+    pub fn apply(
+        &mut self,
+        edit: Edit,
+        fonts: &mut FontContext,
+        layouts: &mut LayoutContext<crate::text::RunBrush>,
+    ) -> Result<Change, Error> {
+        self.apply_batch(std::slice::from_ref(&edit), fonts, layouts)
+    }
+
+    /// One accepted snapshot and at most one committed-text notification per batch.
+    pub fn apply_batch(
+        &mut self,
+        edits: &[Edit],
+        fonts: &mut FontContext,
+        layouts: &mut LayoutContext<crate::text::RunBrush>,
+    ) -> Result<Change, Error> {
+        let (next, change) = self.batch_applied(edits, fonts, layouts)?;
+        if let Some(next) = next {
+            *self = next;
+        }
+        Ok(change)
+    }
+
+    /// The editor `edits` leave, or `None` when they change nothing; `self` is untouched.
+    pub(crate) fn batch_applied(
+        &self,
+        edits: &[Edit],
+        fonts: &mut FontContext,
+        layouts: &mut LayoutContext<crate::text::RunBrush>,
+    ) -> Result<(Option<Self>, Change), Error> {
+        if edits.len() > MAX_BATCH_EDITS {
+            return Err(Error::TooManyEdits);
+        }
+        // Fast path: per-frame controlled value sync that matches the current value without
+        // pending echoes is a no-op; avoid cloning the entire Editor and Parley layout.
+        if let [Edit::Value(value)] = edits
+            && *value == self.controlled
+            && (self.focused || self.visual.raw_text() == value.as_str())
+            && (!self.focused || self.visual.raw_text() == self.published.as_str())
+            && !self.unechoed.iter().any(|sent| sent == value)
+            && self.visual.raw_compose() == &self.composition
+        {
+            return Ok((
+                None,
+                Change {
+                    snapshot: self.snapshot(),
+                    input: None,
+                },
+            ));
+        }
+        let mut next = self.clone();
+        let mut input = None;
+        let mut changes = 0;
+        for edit in edits {
+            // Leaving finishes the composition: Logic hears the composed text before blur
+            // shows the controlled value, which Logic then answers with.
+            if matches!(edit, Edit::Blur) && next.composition.take().is_some() {
+                let text = next.visual.raw_text().to_owned();
+                if text != next.published {
+                    next.publish(text.clone());
+                    input = Some(text);
+                }
+            }
+            let record_history = !matches!(
+                edit,
+                Edit::Focus
+                    | Edit::Blur
+                    | Edit::Value(_)
+                    | Edit::PageValue { .. }
+                    | Edit::Undo
+                    | Edit::Redo
+            );
+            let before = record_history.then(|| next.history_point());
+            let composing = next.composition.is_some();
+            let was = (edits.len() > 1).then(|| next.visual.raw_text().to_owned());
+            next.edit(edit.clone())?;
+            changes += usize::from(was.is_some_and(|was| was != next.visual.raw_text()));
+            if let Some(before) = before {
+                next.record_edit(edit, before, composing, Instant::now());
+            }
+            // Every value change is input, composing or not, as DOM `input` events are.
+            let text = next.visual.raw_text();
+            if next.focused && text != next.published {
+                let text = text.to_owned();
+                next.publish(text.clone());
+                input = Some(text);
+            }
+        }
+        if changes > 1
+            && let Some(text) = &input
+        {
+            if next.scattered.len() == MAX_UNECHOED {
+                next.scattered.pop_front();
+            }
+            next.scattered.push_back(text_hash(text));
+        }
+        // Restore exact composition and its approximate visual selection together.
+        let sync_compose = next.visual.raw_compose() != &next.composition;
+        let mut driver = next.visual.driver(fonts, layouts);
+        if sync_compose {
+            driver.finish_compose();
+            if let Some(r) = &next.composition {
+                driver.set_compose_byte_range(r.start, r.end);
+            }
+        }
+        driver.select_byte_range(next.selection[0], next.selection[1]);
+        let snapshot = next.snapshot();
+        Ok((Some(next), Change { snapshot, input }))
+    }
+
+    /// The values the editor's text went through after Logic's `value`, ending with its text,
+    /// and whether one of those steps changed it in more than one place.
+    pub(crate) fn steps_from(&self, value: &str) -> (Vec<&str>, bool) {
+        let text = self.visual.raw_text();
+        if value == text {
+            return (Vec::new(), false);
+        }
+        let mut steps: Vec<&str> = if value == self.controlled {
+            self.unechoed.iter().map(String::as_str).collect()
+        } else {
+            Vec::new()
+        };
+        if steps.last() != Some(&text) {
+            steps.push(text);
+        }
+        let scattered = steps
+            .iter()
+            .any(|step| self.scattered.contains(&text_hash(step)));
+        (steps, scattered)
+    }
+
+    /// Rendering uses Parley's layout, caret and selection geometry, not another text shaper.
+    pub fn visual(&self) -> &PlainEditor<crate::text::RunBrush> {
+        &self.visual
+    }
+
+    fn history_point(&self) -> Point {
+        Point {
+            text: self.visual.raw_text().into(),
+            selection: self.selection,
+        }
+    }
+
+    fn preedit_changed(&self) -> bool {
+        self.history
+            .pending
+            .as_ref()
+            .is_some_and(|point| point.text.as_ref() != self.visual.raw_text())
+    }
+
+    fn record_edit(&mut self, edit: &Edit, before: Point, composing: bool, now: Instant) {
+        if matches!(
+            edit,
+            Edit::Focus | Edit::Blur | Edit::Value(_) | Edit::Undo | Edit::Redo
+        ) {
+            return;
+        }
+        if matches!(edit, Edit::Selection { .. } | Edit::SelectAll) {
+            if before.selection != self.selection {
+                self.history.boundary();
+            }
+            return;
+        }
+        if !composing && self.composition.is_some() {
+            self.history.boundary();
+            self.history.pending = Some(before);
+            self.history.trim();
+        } else if self.composition.is_none() {
+            let pending = self.history.pending.take();
+            let typing = pending.is_none()
+                && !composing
+                && before.selection[0] == before.selection[1]
+                && matches!(edit, Edit::Replace { text, cursor: 1, composing: false }
+                    if text.chars().count() == 1 && !text.chars().next().unwrap().is_whitespace());
+            self.history
+                .record(pending.unwrap_or(before), self.history_point(), typing, now);
+        }
+    }
+
+    fn edit(&mut self, edit: Edit) -> Result<bool, Error> {
+        match edit {
+            Edit::Focus => {
+                self.history.boundary();
+                self.focused = true;
+                return Ok(false);
+            }
+            Edit::Blur => {
+                self.focused = false;
+                if self.uncontrolled {
+                    self.controlled = self.visual.raw_text().to_owned();
+                } else {
+                    self.install_value(self.controlled.clone());
+                }
+                return Ok(false);
+            }
+            Edit::PageValue { value, selection } => {
+                if !self.focused {
+                    return self.edit(Edit::Value(value));
+                }
+                let changes = value != self.visual.raw_text();
+                let before = self.history_point();
+                if changes {
+                    check_size(&value)?;
+                    // Shown as a value from Logic is, but kept in the history it would clear.
+                    let history = std::mem::take(&mut self.history);
+                    self.edit(Edit::Value(value.clone()))?;
+                    self.history = history;
+                    self.history.pending = None;
+                    // An echo the editor is already past: the page's offsets name older text.
+                    if self.visual.raw_text() != value {
+                        return Ok(false);
+                    }
+                }
+                self.history.boundary();
+                let text = self.visual.raw_text();
+                let boundary = |at: u32| {
+                    let mut units = 0;
+                    let mut bytes = 0;
+                    for ch in text.chars() {
+                        if units + ch.len_utf16() as u32 > at {
+                            break;
+                        }
+                        units += ch.len_utf16() as u32;
+                        bytes += ch.len_utf8();
+                    }
+                    bytes
+                };
+                self.selection = selection.map(boundary);
+                if changes {
+                    let after = self.history_point();
+                    self.history.record(before, after, false, Instant::now());
+                }
+                return Ok(false);
+            }
+            Edit::Value(value) => {
+                check_size(&value)?;
+                // An echo of input this editor sent: Logic caught up, the text already shows it.
+                if let Some(at) = self.unechoed.iter().position(|sent| *sent == value) {
+                    for sent in self.unechoed.drain(..=at) {
+                        if self.echoed.len() == MAX_UNECHOED {
+                            self.echoed.pop_front();
+                        }
+                        self.echoed.push_back(sent);
+                    }
+                    self.controlled = value;
+                    if !self.focused {
+                        self.install_value(self.controlled.clone());
+                    }
+                    return Ok(false);
+                }
+                if value == self.controlled && (self.focused || self.visual.raw_text() == value) {
+                    return Ok(false);
+                }
+                // An earlier echo arriving late, while the IME composes: Logic is behind, not speaking.
+                if self.focused && self.composition.is_some() && self.echoed.contains(&value) {
+                    return Ok(false);
+                }
+                self.controlled = value.clone();
+                if self.focused {
+                    // Logic changed the value itself (a submit clearing it, a format applied):
+                    // show it now, ending any composition; no input event. The caret keeps its
+                    // place outside the changed span and lands after the new text inside it.
+                    if value != self.visual.raw_text() {
+                        self.unechoed.clear();
+                        self.echoed.clear();
+                        let selection = self
+                            .selection
+                            .map(|at| map_through_change(self.visual.raw_text(), &value, at));
+                        self.install_value(value);
+                        self.selection = selection;
+                    }
+                } else {
+                    self.install_value(value);
+                }
+                return Ok(false);
+            }
+            _ if !self.focused => return Err(Error::NotFocused),
+            _ => {}
+        }
+        match edit {
+            Edit::Undo | Edit::Redo => {
+                // IMEs can mark existing text for suggestions without editing it.
+                if !self.preedit_changed() {
+                    self.history.pending = None;
+                    self.composition = None;
+                }
+                let point = if matches!(edit, Edit::Undo) {
+                    self.history.undo()
+                } else {
+                    self.history.redo()
+                };
+                if let Some(point) = point {
+                    self.visual.set_text(&point.text);
+                    self.selection = point.selection;
+                    self.composition = None;
+                    return Ok(true);
+                }
+                Ok(false)
+            }
+            Edit::Selection { anchor, focus } => {
+                self.selection = [
+                    byte_offset(self.visual.raw_text(), anchor)?,
+                    byte_offset(self.visual.raw_text(), focus)?,
+                ];
+                Ok(false)
+            }
+            Edit::SelectAll => {
+                self.selection = [0, self.visual.raw_text().len()];
+                Ok(false)
+            }
+            Edit::Composition { start, end } => {
+                let text = self.visual.raw_text();
+                let (a, b) = (byte_offset(text, start)?, byte_offset(text, end)?);
+                self.composition = (a != b).then_some(a.min(b)..a.max(b));
+                Ok(self.composition.is_none())
+            }
+            Edit::FinishComposition => {
+                self.composition = None;
+                Ok(true)
+            }
+            Edit::Replace {
+                text,
+                cursor,
+                composing,
+            } => {
+                check_size(&text)?;
+                let range = self.composition.clone().unwrap_or(self.selected_range());
+                let mut buffer = self.visual.raw_text().to_owned();
+                if buffer.len() - range.len() + text.len() > MAX_TEXT_BYTES {
+                    return Err(Error::TooLong);
+                }
+                let start = utf16_offset(&buffer, range.start) as i64;
+                buffer.replace_range(range.clone(), &text);
+                let end = start + text.encode_utf16().count() as i64;
+                let position = if cursor > 0 {
+                    end + cursor as i64 - 1
+                } else {
+                    start + cursor as i64
+                };
+                let position = position.clamp(0, buffer.encode_utf16().count() as i64) as u32;
+                self.selection = [byte_offset(&buffer, position)?; 2];
+                self.composition = (composing && !text.is_empty())
+                    .then_some(range.start..range.start + text.len());
+                self.visual.set_text(&buffer);
+                Ok(!composing || text.is_empty())
+            }
+            Edit::DeleteSurrounding {
+                before,
+                after,
+                unit,
+            } => {
+                let range = self.selected_range();
+                let text = self.visual.raw_text();
+                let (start, end) = match unit {
+                    OffsetUnit::Utf16 => (
+                        byte_offset(text, utf16_offset(text, range.start).saturating_sub(before))?,
+                        byte_offset(
+                            text,
+                            utf16_offset(text, range.end)
+                                .saturating_add(after)
+                                .min(text.encode_utf16().count() as u32),
+                        )?,
+                    ),
+                    OffsetUnit::CodePoint => (
+                        text[..range.start]
+                            .char_indices()
+                            .rev()
+                            .nth(before.saturating_sub(1) as usize)
+                            .map(|(i, _)| i)
+                            .unwrap_or(0),
+                        text[range.end..]
+                            .char_indices()
+                            .nth(after as usize)
+                            .map(|(i, _)| range.end + i)
+                            .unwrap_or(text.len()),
+                    ),
+                };
+                let start = if before == 0 { range.start } else { start };
+                let end = if after == 0 { range.end } else { end };
+                // Delete the right span first so left-side offsets remain valid.
+                self.delete_range(range.end..end);
+                self.delete_range(start..range.start);
+                Ok(true)
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    fn selected_range(&self) -> Range<usize> {
+        self.selection[0].min(self.selection[1])..self.selection[0].max(self.selection[1])
+    }
+
+    fn install_value(&mut self, value: String) {
+        if !self.keeps_history(&value) {
+            self.history = History::default();
+        } else {
+            self.history.pending = None;
+            self.history.boundary();
+        }
+        self.visual.set_text(&value);
+        for position in &mut self.selection {
+            *position = (*position).min(value.len());
+            while !value.is_char_boundary(*position) {
+                *position -= 1;
+            }
+        }
+        self.composition = None;
+        self.published = value;
+    }
+
+    /// `text` goes to Logic as input; its echo will come back as a value.
+    fn publish(&mut self, text: String) {
+        if self.unechoed.len() == MAX_UNECHOED {
+            self.unechoed.pop_front();
+        }
+        self.unechoed.push_back(text.clone());
+        self.published = text;
+    }
+
+    fn keeps_history(&self, value: &str) -> bool {
+        value == self.visual.raw_text()
+            || self
+                .history
+                .pending
+                .as_ref()
+                .is_some_and(|point| point.text.as_ref() == value)
+    }
+
+    fn delete_range(&mut self, range: Range<usize>) {
+        if range.is_empty() {
+            return;
+        }
+        let remap = |index: usize| {
+            if index <= range.start {
+                index
+            } else {
+                index - (index.min(range.end) - range.start)
+            }
+        };
+        self.selection = self.selection.map(remap);
+        self.composition = self.composition.as_ref().and_then(|r| {
+            let start = remap(r.start);
+            let end = remap(r.end);
+            (start != end).then_some(start..end)
+        });
+        let mut text = self.visual.raw_text().to_owned();
+        text.replace_range(range, "");
+        self.visual.set_text(&text);
+    }
+}
+
+fn text_hash(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn check_size(text: &str) -> Result<(), Error> {
+    if text.len() > MAX_TEXT_BYTES {
+        Err(Error::TooLong)
+    } else {
+        Ok(())
+    }
+}
+
+/// The bytes `old` and `new` share at their start and at their end, never overlapping.
+pub(crate) fn common_ends(old: &str, new: &str) -> (usize, usize) {
+    let shorter = old.len().min(new.len());
+    let prefix = old
+        .char_indices()
+        .zip(new.chars())
+        .find(|((_, a), b)| a != b)
+        .map_or(shorter, |((byte, _), _)| byte);
+    let mut suffix = 0;
+    for (a, b) in old[prefix..].chars().rev().zip(new[prefix..].chars().rev()) {
+        if a != b || suffix + a.len_utf8() > shorter - prefix {
+            break;
+        }
+        suffix += a.len_utf8();
+    }
+    (prefix, suffix)
+}
+
+/// Where byte offset `at` of `old` lands in `new`, the change being what their common prefix
+/// and suffix leave: a caret at the start of replaced text stays before it.
+fn map_through_change(old: &str, new: &str, at: usize) -> usize {
+    let (prefix, suffix) = common_ends(old, new);
+    let end = old.len() - suffix;
+    if at <= prefix && at < end {
+        at
+    } else if at >= end {
+        at + new.len() - old.len()
+    } else {
+        new.len() - suffix
+    }
+}
+
+fn utf16_offset(text: &str, byte: usize) -> u32 {
+    text[..byte].encode_utf16().count() as u32
+}
+
+fn byte_offset(text: &str, offset: u32) -> Result<usize, Error> {
+    let mut units = 0;
+    for (byte, ch) in text.char_indices() {
+        if units == offset {
+            return Ok(byte);
+        }
+        units += ch.len_utf16() as u32;
+        if units > offset {
+            return Err(Error::InvalidOffset);
+        }
+    }
+    if units == offset {
+        Ok(text.len())
+    } else {
+        Err(Error::InvalidOffset)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unchanged_ime_composition_region_does_not_intercept_history_commands() {
+        let mut c = Client::new("base");
+        c.replace("hello", false);
+        c.edit(Edit::Composition { start: 0, end: 9 }).unwrap();
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "base");
+        c.edit(Edit::Composition { start: 0, end: 4 }).unwrap();
+        assert!(c.editor.snapshot().can_redo);
+        assert_eq!(c.edit(Edit::Redo).unwrap().snapshot.text, "basehello");
+        c.edit(Edit::Undo).unwrap();
+        c.replace("pending", true);
+        assert!(!c.editor.snapshot().can_redo);
+        assert_eq!(c.edit(Edit::Redo).unwrap().snapshot.text, "basepending");
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "base");
+        assert!(c.editor.snapshot().can_redo);
+    }
+
+    #[test]
+    fn undo_groups_typing_and_round_trips_exact_selection() {
+        let mut c = Client::new("A\u{1f600}Z");
+        c.edit(Edit::Selection {
+            anchor: 3,
+            focus: 1,
+        })
+        .unwrap();
+        c.replace("word", false);
+        let restored = c.edit(Edit::Undo).unwrap();
+        assert_eq!(restored.snapshot.text, "A\u{1f600}Z");
+        assert_eq!(restored.snapshot.selection, [3, 1]);
+        assert_eq!(restored.input.as_deref(), Some("A\u{1f600}Z"));
+        assert!(restored.snapshot.can_redo);
+        assert_eq!(c.edit(Edit::Redo).unwrap().snapshot.text, "AwordZ");
+        c.replace("a", false);
+        c.replace("b", false);
+        c.replace("c", false);
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "AwordZ");
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "A\u{1f600}Z");
+    }
+
+    #[test]
+    fn composition_undo_cancels_preedit_then_undoes_committed_input() {
+        let mut c = Client::new("");
+        c.replace("a", false);
+        c.replace("ni", true);
+        c.replace("nih", true);
+        let cancelled = c.edit(Edit::Undo).unwrap();
+        assert_eq!(cancelled.snapshot.text, "a");
+        assert_eq!(cancelled.snapshot.composition, None);
+        // The preedit reached input as it changed, so dropping it is input too.
+        assert_eq!(cancelled.input.as_deref(), Some("a"));
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "");
+        c.edit(Edit::Redo).unwrap();
+        c.replace("ni", true);
+        c.replace("\u{4f60}", false);
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "a");
+        assert_eq!(c.edit(Edit::Redo).unwrap().snapshot.text, "a\u{4f60}");
+    }
+
+    #[test]
+    fn history_follows_commits_within_batches_and_rolls_back_with_invalid_edits() {
+        let mut c = Client::new("");
+        let batch = [
+            Edit::Replace {
+                text: "one".into(),
+                cursor: 1,
+                composing: false,
+            },
+            Edit::Replace {
+                text: "two".into(),
+                cursor: 1,
+                composing: true,
+            },
+        ];
+        c.editor
+            .apply_batch(&batch, &mut c.fonts, &mut c.layouts)
+            .unwrap();
+        let before = c.editor.snapshot();
+        assert!(
+            c.editor
+                .apply_batch(
+                    &[
+                        Edit::Undo,
+                        Edit::Selection {
+                            anchor: 999,
+                            focus: 999
+                        }
+                    ],
+                    &mut c.fonts,
+                    &mut c.layouts
+                )
+                .is_err()
+        );
+        assert_eq!(c.editor.snapshot(), before);
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "one");
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "");
+        assert_eq!(c.edit(Edit::Redo).unwrap().snapshot.text, "one");
+        c.replace("different", false);
+        assert!(!c.editor.snapshot().can_redo);
+    }
+
+    #[test]
+    fn an_uncontrolled_editor_keeps_typed_and_composing_text_on_blur() {
+        for composing in [false, true] {
+            let mut c = Client::new("");
+            c.editor.set_uncontrolled(true);
+            c.replace("Nm", composing);
+            assert_eq!(c.edit(Edit::Blur).unwrap().snapshot.text, "Nm");
+        }
+    }
+
+    #[test]
+    fn matching_echo_and_blur_keep_history_but_external_values_clear_it() {
+        let mut c = Client::new("");
+        c.replace("word", false);
+        c.edit(Edit::Value("word".into())).unwrap();
+        c.replace("preedit", true);
+        c.edit(Edit::Blur).unwrap();
+        c.edit(Edit::Focus).unwrap();
+        assert!(c.editor.snapshot().can_undo);
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "");
+        c.edit(Edit::Value("server".into())).unwrap();
+        c.edit(Edit::Blur).unwrap();
+        assert!(!c.editor.snapshot().can_undo);
+        assert!(!c.editor.snapshot().can_redo);
+    }
+
+    #[test]
+    fn a_page_edit_while_focused_is_one_undo_step_and_a_set_value_clears_history() {
+        let mut c = Client::new("hello world");
+        c.replace("!", false);
+        c.edit(Edit::Selection {
+            anchor: 0,
+            focus: 5,
+        })
+        .unwrap();
+        // Mod+B: the page wraps "hello" and selects it inside the delimiters.
+        let change = c
+            .edit(Edit::PageValue {
+                value: "**hello** world!".into(),
+                selection: [2, 7],
+            })
+            .unwrap();
+        assert_eq!(change.input, None, "the page's own value is no input");
+        assert_eq!(change.snapshot.selection, [2, 7]);
+        assert!(change.snapshot.can_undo);
+        let undone = c.edit(Edit::Undo).unwrap();
+        assert_eq!(undone.snapshot.text, "hello world!");
+        assert_eq!(undone.snapshot.selection, [0, 5], "the selection before it");
+        assert_eq!(undone.input.as_deref(), Some("hello world!"));
+        let redone = c.edit(Edit::Redo).unwrap();
+        assert_eq!(redone.snapshot.text, "**hello** world!");
+        assert_eq!(redone.snapshot.selection, [2, 7]);
+        // The typing before it is still its own step.
+        c.edit(Edit::Undo).unwrap();
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "hello world");
+        // `set()` while focused still starts a new history.
+        c.edit(Edit::Value("other".into())).unwrap();
+        assert!(!c.editor.snapshot().can_undo);
+        // Unfocused, a page edit is a plain value.
+        c.edit(Edit::Blur).unwrap();
+        c.edit(Edit::PageValue {
+            value: "x".into(),
+            selection: [1, 1],
+        })
+        .unwrap();
+        assert_eq!(c.editor.snapshot().text, "x");
+    }
+
+    #[test]
+    fn a_page_edit_that_keeps_the_text_still_moves_the_caret_and_adds_no_step() {
+        let mut c = Client::new("ab😀c");
+        c.replace("d", false);
+        let change = c
+            .edit(Edit::PageValue {
+                value: "ab😀cd".into(),
+                selection: [2, 2],
+            })
+            .unwrap();
+        assert_eq!(change.snapshot.selection, [2, 2]);
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "ab😀c");
+    }
+
+    struct Client {
+        editor: Editor,
+        fonts: FontContext,
+        layouts: LayoutContext<crate::text::RunBrush>,
+    }
+    impl Client {
+        fn new(value: &str) -> Self {
+            let mut client = Self {
+                editor: Editor::new(value).unwrap(),
+                fonts: FontContext::new(),
+                layouts: LayoutContext::new(),
+            };
+            client.edit(Edit::Focus).unwrap();
+            client
+        }
+        fn edit(&mut self, event: Edit) -> Result<Change, Error> {
+            self.editor.apply(event, &mut self.fonts, &mut self.layouts)
+        }
+        fn replace(&mut self, text: &str, composing: bool) -> Change {
+            self.edit(Edit::Replace {
+                text: text.into(),
+                cursor: 1,
+                composing,
+            })
+            .unwrap()
+        }
+    }
+
+    #[test]
+    fn chinese_preedit_reaches_input_as_it_changes_and_echo_cannot_interrupt_it() {
+        let mut client = Client::new("你好");
+        // As DOM `input` events do, each composition update is input.
+        assert_eq!(client.replace("sh", true).input.as_deref(), Some("你好sh"));
+        assert_eq!(
+            client.replace("shi", true).snapshot.composition,
+            Some([2, 5])
+        );
+        // A late echo of an earlier composition value is input Logic caught up with, not a change.
+        client.edit(Edit::Value("你好sh".into())).unwrap();
+        assert_eq!(client.editor.snapshot().text, "你好shi");
+        assert_eq!(client.editor.snapshot().composition, Some([2, 5]));
+        let committed = client.replace("世界", false);
+        assert_eq!(committed.input.as_deref(), Some("你好世界"));
+        assert_eq!(committed.snapshot.selection, [4, 4]);
+        assert_eq!(committed.snapshot.composition, None);
+        assert_eq!(client.edit(Edit::FinishComposition).unwrap().input, None);
+        client.edit(Edit::Blur).unwrap();
+        // Blur shows what Logic holds: the last echo it sent.
+        assert_eq!(client.editor.snapshot().text, "你好sh");
+        assert_eq!(client.replace_unfocused(), Error::NotFocused);
+    }
+    impl Client {
+        fn replace_unfocused(&mut self) -> Error {
+            self.edit(Edit::Replace {
+                text: "x".into(),
+                cursor: 1,
+                composing: false,
+            })
+            .unwrap_err()
+        }
+    }
+
+    #[test]
+    fn emoji_offsets_reverse_selection_and_invalid_edits_are_atomic() {
+        let mut client = Client::new("A😀中B");
+        client
+            .edit(Edit::Selection {
+                anchor: 4,
+                focus: 1,
+            })
+            .unwrap();
+        assert_eq!(client.replace("好", false).snapshot.text, "A好B");
+        client.replace("😀", true);
+        let before = client.editor.snapshot();
+        assert_eq!(
+            client
+                .edit(Edit::Selection {
+                    anchor: 3,
+                    focus: 3
+                })
+                .unwrap_err(),
+            Error::InvalidOffset
+        );
+        assert_eq!(client.editor.snapshot(), before);
+        assert_eq!(
+            client
+                .edit(Edit::Replace {
+                    text: "a".repeat(MAX_TEXT_BYTES + 1),
+                    cursor: 1,
+                    composing: false
+                })
+                .unwrap_err(),
+            Error::TooLong
+        );
+        assert_eq!(client.editor.snapshot(), before);
+        client.edit(Edit::Value("server".into())).unwrap();
+        client.edit(Edit::Blur).unwrap();
+        assert_eq!(client.editor.snapshot().text, "server");
+    }
+
+    #[test]
+    fn a_value_logic_sets_while_focused_shows_at_once_and_echoes_do_not() {
+        let mut client = Client::new("");
+        client.replace("h", false);
+        client.replace("i", false);
+        client.replace("!", false);
+        // Logic is behind the typing: a late echo of an earlier value changes nothing.
+        client.edit(Edit::Value("h".into())).unwrap();
+        assert_eq!(client.editor.snapshot().text, "hi!");
+        // Nor does one that skips a value Logic coalesced.
+        client.edit(Edit::Value("hi!".into())).unwrap();
+        assert_eq!(client.editor.snapshot().text, "hi!");
+        // Logic clears the field on submit: it shows while still focused, caret at the end.
+        let change = client.edit(Edit::Value(String::new())).unwrap();
+        assert_eq!(change.snapshot.text, "");
+        assert_eq!(change.input, None, "Logic set it; no input event");
+        assert!(change.snapshot.focused);
+        // The echo of the typing before the clear no longer counts: the next value applies.
+        client.edit(Edit::Value("draft".into())).unwrap();
+        let shown = client.editor.snapshot();
+        assert_eq!((shown.text.as_str(), shown.selection), ("draft", [5, 5]));
+        assert!(!shown.can_undo, "an external value starts a new history");
+        // Typing continues after it.
+        assert_eq!(client.replace("s", false).input.as_deref(), Some("drafts"));
+    }
+
+    #[test]
+    fn a_value_from_code_that_inserts_before_the_caret_moves_it_with_its_text() {
+        let mut client = Client::new("hello world");
+        client
+            .edit(Edit::Selection {
+                anchor: 6,
+                focus: 8,
+            })
+            .unwrap();
+        let change = client.edit(Edit::Value("**hello** world".into())).unwrap();
+        assert_eq!(change.snapshot.selection, [10, 12], "still on \"wo\"");
+        // Text after the selection changing leaves it where it was.
+        let change = client
+            .edit(Edit::Value("**hello** wo\u{1f600}".into()))
+            .unwrap();
+        assert_eq!(change.snapshot.selection, [10, 12]);
+    }
+
+    #[test]
+    fn a_value_from_code_that_replaces_the_caret_span_leaves_the_caret_after_it() {
+        let mut client = Client::new("hello world");
+        client
+            .edit(Edit::Selection {
+                anchor: 8,
+                focus: 8,
+            })
+            .unwrap();
+        let change = client.edit(Edit::Value("hello there!".into())).unwrap();
+        assert_eq!(change.snapshot.selection, [12, 12]);
+        // A selection over the replaced text covers its replacement.
+        client
+            .edit(Edit::Selection {
+                anchor: 0,
+                focus: 5,
+            })
+            .unwrap();
+        let change = client.edit(Edit::Value("hi there!".into())).unwrap();
+        assert_eq!(change.snapshot.selection, [0, 2]);
+    }
+
+    #[test]
+    fn late_out_of_order_echoes_never_end_a_composition_or_move_the_caret() {
+        let mut client = Client::new("");
+        client.replace("n", true);
+        client.replace("ni", true);
+        let composing = client.replace("你", true).snapshot;
+        for echo in ["n", "你", "ni"] {
+            let change = client.edit(Edit::Value(echo.into())).unwrap();
+            assert_eq!(change.snapshot, composing, "echo {echo:?}");
+            assert_eq!(change.input, None);
+        }
+        // The composition commits as usual afterwards.
+        assert_eq!(client.replace("你", false).input, None, "already published");
+        assert_eq!(client.editor.snapshot().composition, None);
+    }
+
+    #[test]
+    fn a_page_that_transforms_its_input_installs_once() {
+        let mut client = Client::new("");
+        assert_eq!(client.replace("a", false).input.as_deref(), Some("a"));
+        let change = client.edit(Edit::Value("A".into())).unwrap();
+        assert_eq!((change.snapshot.text.as_str(), change.input), ("A", None));
+        // Its own value back again changes nothing and sends nothing.
+        let again = client.edit(Edit::Value("A".into())).unwrap();
+        assert_eq!((again.snapshot, again.input), (change.snapshot, None));
+        assert_eq!(client.replace("b", false).input.as_deref(), Some("Ab"));
+    }
+
+    #[test]
+    fn a_value_set_during_composition_ends_it() {
+        let mut client = Client::new("");
+        client.replace("ni", true);
+        let change = client.edit(Edit::Value("你好".into())).unwrap();
+        assert_eq!(change.snapshot.text, "你好");
+        assert_eq!(change.snapshot.composition, None);
+        assert_eq!(change.snapshot.selection, [2, 2]);
+        assert_eq!(change.input, None);
+    }
+
+    #[test]
+    fn ime_can_replace_inside_a_grapheme_without_expanding_to_visual_cluster() {
+        let mut client = Client::new("ae\u{301}z");
+        client
+            .edit(Edit::Selection {
+                anchor: 2,
+                focus: 3,
+            })
+            .unwrap();
+        assert_eq!(client.editor.snapshot().selection, [2, 3]);
+        assert_eq!(client.replace("\u{300}", false).snapshot.text, "ae\u{300}z");
+        client.edit(Edit::Composition { start: 3, end: 2 }).unwrap();
+        let composed = client.replace("\u{302}", true);
+        assert_eq!(composed.snapshot.text, "ae\u{302}z");
+        assert_eq!(composed.input.as_deref(), Some("ae\u{302}z"));
+        assert_eq!(client.edit(Edit::FinishComposition).unwrap().input, None);
+    }
+
+    #[test]
+    fn empty_preedit_and_relative_cursor_positions_follow_the_replacement_range() {
+        let mut client = Client::new("abcd");
+        client
+            .edit(Edit::Selection {
+                anchor: 1,
+                focus: 3,
+            })
+            .unwrap();
+        client.replace("你好", true);
+        let empty = client.replace("", true);
+        assert_eq!(empty.snapshot.text, "ad");
+        assert_eq!(empty.input.as_deref(), Some("ad"));
+        assert_eq!(
+            client
+                .edit(Edit::FinishComposition)
+                .unwrap()
+                .input
+                .as_deref(),
+            None
+        );
+        let change = client
+            .edit(Edit::Replace {
+                text: "XY".into(),
+                cursor: 0,
+                composing: false,
+            })
+            .unwrap();
+        assert_eq!(change.snapshot.text, "aXYd");
+        assert_eq!(change.snapshot.selection, [1, 1]);
+        let change = client
+            .edit(Edit::Replace {
+                text: "!".into(),
+                cursor: i32::MAX,
+                composing: false,
+            })
+            .unwrap();
+        assert_eq!(change.snapshot.selection, [5, 5]);
+        let change = client
+            .edit(Edit::Replace {
+                text: "!".into(),
+                cursor: i32::MIN,
+                composing: false,
+            })
+            .unwrap();
+        assert_eq!(change.snapshot.selection, [0, 0]);
+    }
+
+    #[test]
+    fn surrounding_deletion_preserves_selection_and_remaps_composition() {
+        let mut client = Client::new("a😀中文😀b");
+        client
+            .edit(Edit::Selection {
+                anchor: 5,
+                focus: 3,
+            })
+            .unwrap();
+        let deleted = client
+            .edit(Edit::DeleteSurrounding {
+                before: 1,
+                after: 1,
+                unit: OffsetUnit::CodePoint,
+            })
+            .unwrap();
+        assert_eq!(deleted.snapshot.text, "a中文b");
+        assert_eq!(deleted.snapshot.selection, [3, 1]);
+        client.edit(Edit::Composition { start: 0, end: 4 }).unwrap();
+        let deleted = client
+            .edit(Edit::DeleteSurrounding {
+                before: 99,
+                after: 99,
+                unit: OffsetUnit::Utf16,
+            })
+            .unwrap();
+        assert_eq!(deleted.snapshot.text, "中文");
+        assert_eq!(deleted.snapshot.composition, Some([0, 2]));
+        assert_eq!(deleted.input.as_deref(), Some("中文"));
+        assert_eq!(
+            client
+                .edit(Edit::FinishComposition)
+                .unwrap()
+                .input
+                .as_deref(),
+            None
+        );
+    }
+
+    #[test]
+    fn utf16_deletion_rejects_split_surrogates_and_zero_lengths_are_noops() {
+        let mut client = Client::new("😀");
+        let before = client.editor.snapshot();
+        assert_eq!(
+            client
+                .edit(Edit::DeleteSurrounding {
+                    before: 1,
+                    after: 0,
+                    unit: OffsetUnit::Utf16
+                })
+                .unwrap_err(),
+            Error::InvalidOffset
+        );
+        assert_eq!(client.editor.snapshot(), before);
+        let noop = client
+            .edit(Edit::DeleteSurrounding {
+                before: 0,
+                after: 0,
+                unit: OffsetUnit::CodePoint,
+            })
+            .unwrap();
+        assert_eq!(noop.snapshot, before);
+        assert_eq!(noop.input, None);
+        assert_eq!(
+            client
+                .edit(Edit::DeleteSurrounding {
+                    before: 2,
+                    after: 0,
+                    unit: OffsetUnit::Utf16
+                })
+                .unwrap()
+                .input
+                .as_deref(),
+            Some("")
+        );
+    }
+
+    #[test]
+    fn batches_publish_only_committed_text_and_roll_back_every_state_field_on_failure() {
+        let mut client = Client::new("");
+        let edits = [
+            Edit::Replace {
+                text: "ni".into(),
+                cursor: 1,
+                composing: true,
+            },
+            Edit::Replace {
+                text: "你".into(),
+                cursor: 1,
+                composing: false,
+            },
+            Edit::Replace {
+                text: "hao".into(),
+                cursor: 1,
+                composing: true,
+            },
+        ];
+        let change = client
+            .editor
+            .apply_batch(&edits, &mut client.fonts, &mut client.layouts)
+            .unwrap();
+        assert_eq!(
+            change.input.as_deref(),
+            Some("你hao"),
+            "the batch's last value"
+        );
+        assert_eq!(change.snapshot.text, "你hao");
+        assert_eq!(change.snapshot.composition, Some([1, 4]));
+        let before = client.editor.snapshot();
+        let bad = [
+            Edit::Value("bad echo".into()),
+            Edit::FinishComposition,
+            Edit::Selection {
+                anchor: 999,
+                focus: 999,
+            },
+        ];
+        assert_eq!(
+            client
+                .editor
+                .apply_batch(&bad, &mut client.fonts, &mut client.layouts)
+                .unwrap_err(),
+            Error::InvalidOffset
+        );
+        assert_eq!(client.editor.snapshot(), before);
+        assert_eq!(client.edit(Edit::FinishComposition).unwrap().input, None);
+        assert_eq!(
+            client
+                .editor
+                .apply_batch(
+                    &vec![Edit::Focus; MAX_BATCH_EDITS + 1],
+                    &mut client.fonts,
+                    &mut client.layouts
+                )
+                .unwrap_err(),
+            Error::TooManyEdits
+        );
+        client.edit(Edit::Blur).unwrap();
+        assert_eq!(client.editor.snapshot().text, "");
+    }
+
+    #[test]
+    fn a_composition_publishes_each_value_once() {
+        let mut client = Client::new("a");
+        assert_eq!(client.replace("中", true).input.as_deref(), Some("a中"));
+        assert_eq!(
+            client
+                .edit(Edit::Composition { start: 1, end: 1 })
+                .unwrap()
+                .input,
+            None
+        );
+        assert_eq!(client.edit(Edit::FinishComposition).unwrap().input, None);
+    }
+
+    #[test]
+    fn blur_finishes_a_reopened_composition_and_keeps_what_logic_was_told() {
+        // "hellos" committed, then backspaces reopen the word: the IME composes "hell".
+        let mut client = Client::new("");
+        assert_eq!(
+            client.replace("hellos", false).input.as_deref(),
+            Some("hellos")
+        );
+        client.edit(Edit::Value("hellos".into())).unwrap();
+        client.edit(Edit::Composition { start: 0, end: 6 }).unwrap();
+        assert_eq!(client.replace("hell", true).input.as_deref(), Some("hell"));
+        // Logic answers with the composed value before or after the blur; either way it stays.
+        client.edit(Edit::Value("hell".into())).unwrap();
+        let blurred = client.edit(Edit::Blur).unwrap();
+        assert_eq!(blurred.snapshot.composition, None);
+        assert_eq!(blurred.snapshot.text, "hell");
+        assert_eq!(blurred.input, None, "already published while composing");
+    }
+
+    #[test]
+    fn limits_apply_to_resulting_buffer_and_controlled_values() {
+        assert!(matches!(
+            Editor::new(&"x".repeat(MAX_TEXT_BYTES + 1)),
+            Err(Error::TooLong)
+        ));
+        let mut client = Client::new("x");
+        let before = client.editor.snapshot();
+        assert_eq!(
+            client
+                .edit(Edit::Replace {
+                    text: "y".repeat(MAX_TEXT_BYTES),
+                    cursor: 1,
+                    composing: true
+                })
+                .unwrap_err(),
+            Error::TooLong
+        );
+        assert_eq!(client.editor.snapshot(), before);
+        assert_eq!(
+            client
+                .edit(Edit::Value("z".repeat(MAX_TEXT_BYTES + 1)))
+                .unwrap_err(),
+            Error::TooLong
+        );
+        client.edit(Edit::Blur).unwrap();
+        assert_eq!(client.editor.snapshot().text, "x");
+    }
+}

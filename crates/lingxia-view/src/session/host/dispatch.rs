@@ -1,0 +1,1207 @@
+//! Interaction effects and the worker dispatch they queue.
+use super::{Guard, Inner};
+use crate::interaction::view::{Dispatch, Effect};
+use crate::platform::PlatformAdapter;
+use crate::session::ViewSession;
+use crate::session::lifecycle::{CommitTicket, PageTicket};
+use std::sync::Arc;
+
+type Activation = Box<dyn FnOnce(&mut ViewSession) -> Result<bool, String> + Send>;
+
+/// An `onPointer`, `onPinch` or `onWheel` call for the View.
+pub(super) struct InputReport {
+    commit: CommitTicket,
+    handle: u64,
+    identity: String,
+    event: InputEvent,
+}
+
+pub(super) enum InputEvent {
+    Pointer(crate::interaction::view::PointerReport),
+    Pinch(crate::interaction::view::PinchReport),
+    Wheel(crate::interaction::view::WheelReport),
+}
+
+impl InputReport {
+    /// Which stream a waiting `move` belongs to: one per element and pointer, pinch or wheel.
+    fn same_stream(&self, other: &Self) -> bool {
+        self.identity == other.identity
+            && match (&self.event, &other.event) {
+                (InputEvent::Pointer(a), InputEvent::Pointer(b)) => a.pointer_id == b.pointer_id,
+                (InputEvent::Pinch(_), InputEvent::Pinch(_))
+                | (InputEvent::Wheel(_), InputEvent::Wheel(_)) => true,
+                _ => false,
+            }
+    }
+
+    /// Folds `next`, a newer `move` of the same stream, into this waiting one.
+    fn merge(&mut self, next: Self) {
+        match (&mut self.event, &next.event) {
+            (InputEvent::Pointer(a), InputEvent::Pointer(b)) => a.merge(b),
+            (InputEvent::Pinch(a), InputEvent::Pinch(b)) => a.merge(b),
+            (InputEvent::Wheel(a), InputEvent::Wheel(b)) => a.merge(b),
+            _ => return,
+        }
+        self.commit = next.commit;
+        self.handle = next.handle;
+    }
+
+    fn kind(&self) -> crate::session::InputKind {
+        match self.event {
+            InputEvent::Pointer(_) => crate::session::InputKind::Pointer,
+            InputEvent::Pinch(_) => crate::session::InputKind::Pinch,
+            InputEvent::Wheel(_) => crate::session::InputKind::Wheel,
+        }
+    }
+
+    fn payload(&self) -> String {
+        match &self.event {
+            InputEvent::Pointer(event) => serde_json::to_string(event),
+            InputEvent::Pinch(event) => serde_json::to_string(event),
+            InputEvent::Wheel(event) => serde_json::to_string(event),
+        }
+        .unwrap_or_default()
+    }
+}
+
+/// What one queued input did: the clicks it ran and whether the View changed.
+type Ran = Option<Result<(Vec<crate::session::ClickRecord>, bool), String>>;
+
+/// Main-thread follow-up of one queued input; `rendered` when the frame that ran it
+/// already shows its change.
+type Done<A> = Box<dyn FnOnce(&Arc<Inner<A>>, Ran, bool) + Send>;
+
+/// Input waiting for the worker.
+pub(super) struct Queued<A: PlatformAdapter> {
+    page: PageTicket,
+    run: Activation,
+    done: Done<A>,
+}
+
+/// Queued input a worker job ran, for the main thread.
+pub(super) struct InputRun<A: PlatformAdapter> {
+    ran: Vec<(Done<A>, Ran)>,
+    /// Some input changed the View.
+    pub(super) changed: bool,
+    /// Some input drew on a canvas: a frame repaints it without rendering the View.
+    canvas: bool,
+    /// A handler that changed nothing asked for `haptics()`: no frame carries it, so it plays now.
+    haptic: Option<crate::interaction::view::HapticKind>,
+    update: Result<super::bridge::Drained, String>,
+}
+
+impl<A: PlatformAdapter> Inner<A> {
+    /// Run host-owned effects and hand the rest to the adapter, in order.
+    pub(super) fn deliver(self: &Arc<Self>, mut effects: Vec<Effect>) {
+        // Pointer, keys, assistive input and frames all hand drag releases over here.
+        self.drag_later();
+        self.reorder_later();
+        self.select_scroll_later();
+        self.snap_later();
+        self.queue_edits(&mut effects);
+        // Every input and presented frame passes here, so a held popover pauses at once.
+        self.sync_autoclose();
+        self.sync_timers();
+        self.time_frame();
+        if effects.is_empty() {
+            return;
+        }
+        let mut platform = Vec::new();
+        let mut events = Vec::new();
+        let (mut redraw, mut dispatch, mut number) = (false, false, false);
+        let mut press = None;
+        let mut focus = None;
+        let mut interest = None;
+        for effect in effects {
+            match effect {
+                // A styled `<select>` repaints its `focus:` delta in the session; the ring still
+                // draws. An indicator control rings itself in the scene instead.
+                Effect::FocusRing { node, visible } => {
+                    let (styled, own, trigger) = {
+                        let main = self.main();
+                        let trigger = main
+                            .interaction
+                            .frame()
+                            .and_then(|frame| frame.nodes.get(node))
+                            .filter(|node| node.interest_for.is_some())
+                            .map(|node| node.identity.to_string());
+                        (
+                            main.interaction.styled_focus(node),
+                            main.interaction.rings_itself(node),
+                            trigger,
+                        )
+                    };
+                    focus = Some((styled, visible));
+                    // Only focus a key moved shows a hint: a dialog that takes focus
+                    // for a tap that opened it is no request for one.
+                    interest = Some(trigger.filter(|_| visible));
+                    platform.push(if own || !visible {
+                        Effect::ClearFocusRing
+                    } else {
+                        effect
+                    });
+                }
+                Effect::ClearFocusRing => {
+                    focus = Some((None, false));
+                    interest = Some(None);
+                    platform.push(effect);
+                }
+                Effect::Redraw => redraw = true,
+                Effect::Dispatch => dispatch = true,
+                Effect::Number => number = true,
+                Effect::Accessibility(event) => events.push(event),
+                // `active:` styles repaint in the session; only the transition is sent.
+                Effect::Press {
+                    styled: true,
+                    identity,
+                    ..
+                } => press = Some(Some(identity)),
+                Effect::ClearPress => {
+                    press = Some(None);
+                    platform.push(Effect::ClearPress);
+                }
+                other => platform.push(other),
+            }
+        }
+        if !platform.is_empty() {
+            self.adapter.apply(&platform);
+        }
+        if !events.is_empty() {
+            self.adapter.announce(&events);
+        }
+        if let Some(identity) = press {
+            self.set_pressed(identity);
+        }
+        if let Some((identity, visible)) = focus {
+            self.set_control_focus(identity, visible);
+        }
+        if let Some(trigger) = interest {
+            self.interest_focused(trigger);
+        }
+        if dispatch {
+            self.drain_dispatch();
+        }
+        if number {
+            self.drain_number();
+        }
+        if redraw {
+            self.schedule();
+        }
+    }
+
+    fn set_pressed(self: &Arc<Self>, identity: Option<String>) {
+        let hovered = {
+            let mut main = self.main();
+            if main.styled_press == identity {
+                return;
+            }
+            main.styled_press = identity.clone();
+            main.styled_hover.clone()
+        };
+        self.apply_pointer_state(identity, hovered);
+    }
+
+    /// A fine pointer at a logical point, or gone: elements it crossed hear enter or leave.
+    /// `moved` is false when content moved under a still pointer: crossings, but no move event.
+    pub(super) fn pointer_crossing(self: &Arc<Self>, point: Option<[f32; 2]>, moved: bool) {
+        let effects = {
+            let mut main = self.main();
+            let mut effects = main.interaction.pointer_crossing(point);
+            if moved {
+                effects.extend(main.interaction.pointer_hover(point));
+            }
+            effects
+        };
+        self.deliver(effects);
+    }
+
+    pub(super) fn set_hovered(self: &Arc<Self>, identity: Option<String>) {
+        let pressed = {
+            let mut main = self.main();
+            if main.styled_hover == identity {
+                return;
+            }
+            main.styled_hover = identity.clone();
+            main.styled_press.clone()
+        };
+        self.apply_pointer_state(pressed, identity);
+    }
+
+    fn apply_pointer_state(self: &Arc<Self>, pressed: Option<String>, hovered: Option<String>) {
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| Ok(session.set_pointer_state(pressed.as_deref(), hovered.as_deref())),
+            |inner, result| match result {
+                Some(Ok(true)) => inner.schedule(),
+                Some(Err(error)) => inner.fail(error),
+                _ => {}
+            },
+        );
+    }
+
+    fn set_control_focus(self: &Arc<Self>, identity: Option<String>, visible: bool) {
+        {
+            let mut main = self.main();
+            let state = (identity.clone(), visible);
+            if main.styled_focus == state {
+                return;
+            }
+            main.styled_focus = state;
+        }
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| session.set_control_focus_visible(identity.as_deref(), visible),
+            |inner, result| match result {
+                Some(Ok(true)) => inner.schedule(),
+                Some(Err(error)) => inner.fail(error),
+                _ => {}
+            },
+        );
+    }
+
+    /// Resolve activations against the presented frame and queue them for the worker at
+    /// once, also while a frame is in flight: input never waits for an idle moment.
+    pub(super) fn drain_dispatch(self: &Arc<Self>) {
+        let (dispatches, dropped, snapshot) = {
+            let mut main = self.main();
+            if main.disposed {
+                return;
+            }
+            let dispatches = main.interaction.take_dispatch();
+            (
+                dispatches,
+                main.interaction.take_dropped(),
+                main.snapshot.clone(),
+            )
+        };
+        let page = self.lifecycle.page();
+        for dropped in dropped {
+            self.report_dropped(
+                page,
+                &dropped.identity,
+                dropped.reason,
+                dropped.commit,
+                dropped.frame,
+            );
+        }
+        for dispatch in dispatches {
+            match dispatch {
+                Dispatch::Editor { node, commit, .. }
+                    if let Some(identity) = snapshot.as_ref().and_then(|snapshot| {
+                        let node = snapshot.frame.nodes.get(node)?;
+                        node.input.as_ref()?.attributes.picker.as_ref()?;
+                        Some(node.identity.clone())
+                    }) =>
+                {
+                    // A date or time editor opens the View's own picker; no input method connects.
+                    self.activate(
+                        page,
+                        false,
+                        Box::new(move |session| session.open_picker(commit, &identity)),
+                    );
+                }
+                Dispatch::Editor {
+                    node,
+                    word,
+                    keyboard,
+                    ..
+                } => {
+                    if let Some(snapshot) = &snapshot {
+                        // Queued ahead of the focus request the adapter is about to send.
+                        if keyboard && let Some(editor) = snapshot.frame.nodes.get(node) {
+                            let identity = editor.identity.to_string();
+                            let select_all = editor
+                                .input
+                                .as_ref()
+                                .is_some_and(|input| !input.ime.multiline);
+                            self.work(
+                                Guard::Page(page),
+                                move |_, session| {
+                                    session.enter_editor_by_keyboard(identity, select_all);
+                                    Ok(())
+                                },
+                                |_, _| {},
+                            );
+                        }
+                        self.adapter.focus(&dispatch, snapshot);
+                        // A long-press word selection offers the editor's menu.
+                        if word && let Some(node) = snapshot.frame.nodes.get(node) {
+                            self.request_editor_menu(node.identity.to_string());
+                        }
+                    }
+                }
+                Dispatch::Click {
+                    commit,
+                    handle,
+                    point,
+                    click,
+                } => {
+                    let clicked = snapshot.as_ref().and_then(|snapshot| {
+                        snapshot
+                            .frame
+                            .nodes
+                            .iter()
+                            .find(|node| node.on_click == Some(handle))
+                    });
+                    // An option in the list the focused field controls (a combobox's) keeps
+                    // the field editing: no blur closes the list before the option's click.
+                    let in_controlled_list =
+                        snapshot
+                            .as_ref()
+                            .zip(clicked)
+                            .is_some_and(|(snapshot, clicked)| {
+                                controlled_by_focused_editor(&snapshot.frame.nodes, clicked)
+                            });
+                    // A `keepFocus` button (a format bar's) leaves the caret and keyboard too.
+                    if !in_controlled_list && !clicked.is_some_and(|node| node.keeps_focus) {
+                        self.adapter.activation();
+                    }
+                    let identity = clicked
+                        .map(|node| node.identity.clone())
+                        .unwrap_or_default();
+                    self.activate_reporting(
+                        page,
+                        true,
+                        identity.to_string(),
+                        Box::new(move |session| {
+                            session.click_control(commit, handle, &identity, point, click)
+                        }),
+                    );
+                }
+                Dispatch::ShowHint { identity } => self.interest_held(identity),
+                Dispatch::SelectText {
+                    commit,
+                    identity,
+                    point,
+                } => {
+                    self.adapter.activation();
+                    self.activate(
+                        page,
+                        false,
+                        Box::new(move |session| session.select_text(commit, &identity, point)),
+                    );
+                }
+                Dispatch::DragSelectText {
+                    commit,
+                    identity,
+                    from,
+                    to,
+                    fresh,
+                } => {
+                    self.adapter.activation();
+                    self.activate(
+                        page,
+                        false,
+                        Box::new(move |session| {
+                            if !fresh && session.extend_text_selection(1, to)? {
+                                return Ok(true);
+                            }
+                            session.drag_select_text(commit, &identity, from, to)
+                        }),
+                    );
+                }
+                Dispatch::ExtendTextSelection {
+                    which,
+                    point,
+                    region,
+                    offset,
+                } => {
+                    self.activate(
+                        page,
+                        false,
+                        Box::new(move |session| {
+                            session.extend_text_selection_scrolled(
+                                usize::from(which),
+                                point,
+                                &region,
+                                offset,
+                            )
+                        }),
+                    );
+                }
+                Dispatch::Select {
+                    commit,
+                    identity,
+                    index,
+                    value,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.choose_option(commit, &identity, index, &value)
+                    }),
+                ),
+                Dispatch::EditorKey {
+                    commit,
+                    handle,
+                    identity,
+                    key,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.editor_key(commit, handle, &identity, &key)),
+                ),
+                Dispatch::SubmitEditor { commit, identity } => self.activate(
+                    page,
+                    true,
+                    Box::new(move |session| session.submit_editor(commit, &identity)),
+                ),
+                Dispatch::ContextMenu {
+                    commit,
+                    handle,
+                    identity,
+                    payload,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.context_menu_event(commit, handle, &identity, &payload)
+                    }),
+                ),
+                Dispatch::GridPage {
+                    commit,
+                    handle,
+                    identity,
+                    next,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.grid_page_event(commit, handle, &identity, next)
+                    }),
+                ),
+                Dispatch::BlurEditor { identity } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.blur_editor(&identity)),
+                ),
+                Dispatch::SnapChange {
+                    commit,
+                    handle,
+                    region,
+                    index,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.snap_event(commit, handle, &region, index)),
+                ),
+                Dispatch::SliderPress {
+                    commit,
+                    handle,
+                    identity,
+                    pressed,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.slider_press(commit, handle, &identity, pressed)
+                    }),
+                ),
+                Dispatch::RepeatPress {
+                    commit,
+                    handle,
+                    identity,
+                    held,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.repeat_press(commit, handle, &identity, held)),
+                ),
+                Dispatch::PointerEvent {
+                    commit,
+                    handle,
+                    identity,
+                    event,
+                    latest,
+                } => self.pointer_report(
+                    page,
+                    InputReport {
+                        commit,
+                        handle,
+                        identity,
+                        event: InputEvent::Pointer(event),
+                    },
+                    latest,
+                ),
+                Dispatch::PinchEvent {
+                    commit,
+                    handle,
+                    identity,
+                    event,
+                } => {
+                    let latest = event.phase == "move";
+                    self.pointer_report(
+                        page,
+                        InputReport {
+                            commit,
+                            handle,
+                            identity,
+                            event: InputEvent::Pinch(event),
+                        },
+                        latest,
+                    )
+                }
+                Dispatch::WheelEvent {
+                    commit,
+                    handle,
+                    identity,
+                    event,
+                } => {
+                    let latest = event.phase == "move";
+                    self.pointer_report(
+                        page,
+                        InputReport {
+                            commit,
+                            handle,
+                            identity,
+                            event: InputEvent::Wheel(event),
+                        },
+                        latest,
+                    )
+                }
+                Dispatch::PointerCrossing {
+                    commit,
+                    handle,
+                    identity,
+                    enter,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.pointer_crossing(commit, handle, &identity, enter)
+                    }),
+                ),
+                Dispatch::FileDrop {
+                    commit,
+                    handle,
+                    identity,
+                    over,
+                    payload,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.file_drop_event(commit, handle, &identity, over, &payload)
+                    }),
+                ),
+                Dispatch::Reorder {
+                    commit,
+                    handle,
+                    identity,
+                    order,
+                    payload,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.reorder_event(commit, handle, &identity, &order, &payload)
+                    }),
+                ),
+                Dispatch::DragEvent {
+                    commit,
+                    handle,
+                    identity,
+                    payload,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.drag_event(commit, handle, &identity, &payload)
+                    }),
+                ),
+                Dispatch::Escape { reason } => {
+                    self.activate(page, false, Box::new(move |session| session.escape(reason)))
+                }
+                Dispatch::KeyCommand { key, repeat } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.key_command(&key, repeat)),
+                ),
+                Dispatch::PickerKey { key } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.picker_key(&key)),
+                ),
+                Dispatch::OpenSelect { commit, identity } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.open_select(commit, &identity)),
+                ),
+                Dispatch::ClearTextSelection => self.activate(
+                    page,
+                    false,
+                    Box::new(|session| Ok(session.clear_text_selection())),
+                ),
+                reach @ Dispatch::Reach { .. } => self.reach(page, reach),
+            }
+        }
+    }
+
+    /// Run an activation; a changed View drains Logic actions and rebuilds.
+    pub(super) fn activate(
+        self: &Arc<Self>,
+        page: PageTicket,
+        announce: bool,
+        activation: Activation,
+    ) {
+        self.activate_reporting(page, announce, String::new(), activation);
+    }
+
+    /// Run an activation, then `then` on the main thread with whether the View changed and
+    /// whether the frame that ran it already rebuilt.
+    pub(super) fn activate_then(
+        self: &Arc<Self>,
+        page: PageTicket,
+        activation: Activation,
+        then: impl FnOnce(&Arc<Self>, Option<Result<bool, String>>, bool) + Send + 'static,
+    ) {
+        self.main().activating += 1;
+        self.queue_input(
+            page,
+            false,
+            activation,
+            Box::new(move |inner, result, rendered| {
+                inner.main().activating -= 1;
+                let result = result.map(|result| result.map(|(_, changed)| changed));
+                inner.activated(page, false, result.clone(), rendered);
+                then(inner, result, rendered);
+            }),
+        );
+    }
+
+    /// Like `activate`, naming `identity` when the session refuses a superseded click.
+    fn activate_reporting(
+        self: &Arc<Self>,
+        page: PageTicket,
+        announce: bool,
+        identity: String,
+        activation: Activation,
+    ) {
+        let act = {
+            let mut main = self.main();
+            main.activating += 1;
+            main.act_call.take()
+        };
+        self.queue_input(
+            page,
+            false,
+            activation,
+            Box::new(move |inner, result, rendered| {
+                inner.main().activating -= 1;
+                let mut dropped = None;
+                let result = result.map(|result| {
+                    result.map(|(clicks, changed)| {
+                        for click in clicks {
+                            dropped = dropped.or(match click.outcome {
+                                Ok(false) => Some("its callback is no longer registered"),
+                                Err(reason) => Some(reason),
+                                Ok(true) => None,
+                            });
+                            inner.report_click(page, &identity, &click);
+                        }
+                        changed
+                    })
+                });
+                if let Some((call, css)) = act {
+                    let outcome = match (&result, dropped) {
+                        (Some(Err(error)), _) => Err(error.clone()),
+                        (None, _) => Err("E_PAGE_NOT_READY: the page went away".into()),
+                        (_, Some(reason)) => Err(format!("E_ACT_DROPPED: {css} {reason}")),
+                        _ => Ok(serde_json::Value::Null),
+                    };
+                    if let Some(slot) = inner.main().automation_calls.get_mut(&call) {
+                        *slot = Some(outcome);
+                    }
+                }
+                inner.activated(page, announce, result, rendered)
+            }),
+        );
+    }
+
+    /// `onPointer`, `onPinch` and `onWheel`. One `move` (or `hover`) is with the View at a time;
+    /// newer ones wait, one per stream, folding into it (a pointer's positions into `samples`,
+    /// a pinch's factors multiplied, a wheel's distances added), so a slow page never hears a
+    /// backlog. Any other phase sends what waits first, so every stream keeps its order.
+    fn pointer_report(self: &Arc<Self>, page: PageTicket, report: InputReport, latest: bool) {
+        let waiting = {
+            let mut main = self.main();
+            if latest {
+                if main.pointer_busy {
+                    match main
+                        .pointer_held
+                        .iter_mut()
+                        .find(|held| held.same_stream(&report))
+                    {
+                        Some(held) => held.merge(report),
+                        None => main.pointer_held.push(report),
+                    }
+                    return;
+                }
+                main.pointer_busy = true;
+                Vec::new()
+            } else {
+                std::mem::take(&mut main.pointer_held)
+            }
+        };
+        for held in waiting {
+            self.send_report(page, held, false);
+        }
+        self.send_report(page, report, latest);
+    }
+
+    fn send_report(self: &Arc<Self>, page: PageTicket, report: InputReport, latest: bool) {
+        self.main().activating += 1;
+        let (kind, payload) = (report.kind(), report.payload());
+        let InputReport {
+            commit,
+            handle,
+            identity,
+            ..
+        } = report;
+        self.queue_input(
+            page,
+            latest,
+            Box::new(move |session| {
+                session.input_report(kind, commit, handle, &identity, &payload)
+            }),
+            Box::new(move |inner, result, rendered| {
+                let next = {
+                    let mut main = inner.main();
+                    main.activating -= 1;
+                    if latest {
+                        main.pointer_busy = false;
+                        (!main.pointer_held.is_empty()).then(|| main.pointer_held.remove(0))
+                    } else {
+                        None
+                    }
+                };
+                let result = result.map(|result| result.map(|(_, changed)| changed));
+                inner.activated(page, false, result, rendered);
+                if let Some(report) = next {
+                    inner.pointer_report(page, report, true);
+                }
+            }),
+        );
+    }
+
+    /// Queue input for the worker; the next job of this page runs it before anything else.
+    /// A `continuous` input (a `move` of a stream) is one of many: while builds are too slow to
+    /// start after vsync, frames already built ahead show it a refresh later rather than being
+    /// rebuilt for it, which would drop them and every refresh they were built for.
+    fn queue_input(
+        self: &Arc<Self>,
+        page: PageTicket,
+        continuous: bool,
+        run: Activation,
+        done: Done<A>,
+    ) {
+        self.input
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push_back(Queued { page, run, done });
+        {
+            // Two frames drawn before this input would only delay it; a fresh one replaces
+            // both, as the session builds ahead only on a frame that will present.
+            let mut main = self.main();
+            if !(continuous && main.builds_slow()) {
+                main.input_seq += 1;
+                if let Some(next) = main.next_prepared.take() {
+                    main.release_input(next.input());
+                    main.drop_prepared();
+                    main.dirty = true;
+                }
+            }
+        }
+        // A frame starting now runs the input first; this job runs it if no frame did.
+        self.revive();
+        self.schedule();
+        self.work(
+            Guard::Page(page),
+            |inner, session| Ok(inner.run_input(session)),
+            move |inner, result| match result {
+                Some(Ok(run)) => inner.input_ran(run, false),
+                Some(Err(error)) => {
+                    inner.abandon_input(false);
+                    if inner.lifecycle.is_current_page(page) {
+                        inner.fail(error);
+                    }
+                }
+                None => inner.abandon_input(true),
+            },
+        );
+    }
+
+    /// Run queued input against `session`, oldest first. Worker only.
+    pub(super) fn run_input(self: &Arc<Self>, session: &mut ViewSession) -> InputRun<A> {
+        self.set_loudness(session);
+        let queued: Vec<_> = self
+            .input
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .drain(..)
+            .collect();
+        let mut changed = false;
+        let mut ran = Vec::with_capacity(queued.len());
+        let mut panicked = None;
+        for Queued { page, run, done } in queued {
+            // After a native panic the page fails; what is left is answered, never dropped.
+            if panicked.is_some() {
+                ran.push((done, None));
+                continue;
+            }
+            let result = self.lifecycle.is_current_page(page).then(|| {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    #[cfg(test)]
+                    {
+                        let mut main = self.main();
+                        if main.input_panics > 0 {
+                            main.input_panics -= 1;
+                            drop(main);
+                            panic!("test fault while running input");
+                        }
+                    }
+                    run(session).and_then(|changed| Ok(session.apply_picker_results()? || changed))
+                }))
+                .unwrap_or_else(|panic| {
+                    let error = super::panics::describe(panic);
+                    panicked = Some(error.clone());
+                    Err(error)
+                });
+                let clicks = session.take_clicks();
+                result.map(|c| (clicks, c))
+            });
+            changed |= matches!(result, Some(Ok((_, true))));
+            ran.push((done, result));
+        }
+        let haptic = if !changed && panicked.is_none() && !ran.is_empty() {
+            session.take_haptic().ok().flatten()
+        } else {
+            None
+        };
+        let update = if let Some(error) = panicked {
+            Err(error)
+        } else if changed {
+            self.drained(session)
+        } else {
+            Ok(None)
+        };
+        InputRun {
+            ran,
+            changed,
+            canvas: session.canvas_due(),
+            haptic,
+            update,
+        }
+    }
+
+    /// Finish queued input on the main thread; `rendered` when the frame that ran it
+    /// already rebuilt with its change.
+    pub(super) fn input_ran(self: &Arc<Self>, run: InputRun<A>, rendered: bool) {
+        let InputRun {
+            ran,
+            update,
+            canvas,
+            haptic,
+            ..
+        } = run;
+        if let Some(pulse) = haptic {
+            self.adapter
+                .apply(&[crate::interaction::view::Effect::Haptic { pulse }]);
+        }
+        if canvas && !rendered && !self.main().disposed {
+            self.schedule();
+        }
+        match update {
+            Ok(Some((connection, mut update))) => {
+                // The frame that ran the input renders what it changed.
+                if rendered {
+                    update.changed = false;
+                }
+                self.publish(connection, update);
+            }
+            Ok(None) => {}
+            Err(error) if self.lifecycle.is_current_page(self.lifecycle.page()) => self.fail(error),
+            Err(_) => {}
+        }
+        for (done, result) in ran {
+            done(self, result, rendered);
+        }
+    }
+
+    /// Queued input whose page went away (`stale`), or that can no longer run at all.
+    fn abandon_input(self: &Arc<Self>, stale: bool) {
+        let abandoned: Vec<_> = {
+            let mut queue = self.input.lock().unwrap_or_else(|p| p.into_inner());
+            if stale {
+                let (gone, kept): (std::collections::VecDeque<_>, _) = std::mem::take(&mut *queue)
+                    .into_iter()
+                    .partition(|queued| !self.lifecycle.is_current_page(queued.page));
+                *queue = kept;
+                gone.into()
+            } else {
+                queue.drain(..).collect()
+            }
+        };
+        for queued in abandoned {
+            (queued.done)(self, None, false);
+        }
+    }
+
+    fn report_click(&self, page: PageTicket, identity: &str, click: &crate::session::ClickRecord) {
+        match click.outcome {
+            Ok(true) => {
+                self.main().activations += 1;
+                self.adapter.debug(&format!(
+                    "VIEW_INPUT: click page={} node={identity:?} commit={} current={} reresolved={}",
+                    page.get(),
+                    click.commit.get(),
+                    click.current.get(),
+                    click.reresolved
+                ));
+            }
+            Ok(false) => self.report_dropped(
+                page,
+                identity,
+                "its callback is no longer registered",
+                click.commit,
+                click.current,
+            ),
+            Err(reason) => self.report_dropped(page, identity, reason, click.commit, click.current),
+        }
+    }
+
+    /// A user activation that did nothing is never silent: warn and count it.
+    pub(super) fn report_dropped(
+        &self,
+        page: PageTicket,
+        identity: &str,
+        reason: &str,
+        commit: crate::session::lifecycle::CommitTicket,
+        current: crate::session::lifecycle::CommitTicket,
+    ) {
+        self.main().dropped_activations += 1;
+        self.adapter.warn(&format!(
+            "VIEW_INPUT: dropped activation page={} node={identity:?} reason={reason} commit={} current={}",
+            page.get(),
+            commit.get(),
+            current.get()
+        ));
+    }
+
+    fn activated(
+        self: &Arc<Self>,
+        page: PageTicket,
+        announce: bool,
+        result: Option<Result<bool, String>>,
+        rendered: bool,
+    ) {
+        let inner = self;
+        match result {
+            Some(Ok(true)) => {
+                if inner.main().disposed || !inner.lifecycle.is_current_page(page) {
+                    return;
+                }
+                if announce {
+                    inner.adapter.clicked();
+                }
+                if !rendered {
+                    inner.main().dirty = true;
+                    inner.schedule();
+                }
+            }
+            Some(Err(error)) if inner.lifecycle.is_current_page(page) => inner.fail(error),
+            // A running animation whose queued frames gave way to this input resumes.
+            _ if inner.main().animating => inner.schedule(),
+            _ => {}
+        }
+    }
+
+    /// Edges reached by a presented frame; queued before the next preparation
+    /// so generation validation sees the frame that reached them.
+    pub(super) fn reach(self: &Arc<Self>, page: PageTicket, reach: Dispatch) {
+        let Dispatch::Reach {
+            commit,
+            edges,
+            more,
+        } = reach
+        else {
+            return;
+        };
+        self.work(
+            Guard::Page(page),
+            move |inner, session| {
+                let mut changed = false;
+                for edge in edges {
+                    changed |= session.scroll_edge(commit, &edge)?;
+                }
+                let update = if changed {
+                    inner.drained(session)?
+                } else {
+                    None
+                };
+                Ok((changed, update))
+            },
+            move |inner, result| match result {
+                Some(Ok((changed, update))) => {
+                    if let Some((connection, update)) = update {
+                        inner.publish(connection, update);
+                    }
+                    if (changed || more)
+                        && !inner.main().disposed
+                        && inner.lifecycle.is_current_page(page)
+                    {
+                        inner.main().dirty = true;
+                        inner.schedule();
+                    }
+                }
+                Some(Err(error)) if inner.lifecycle.is_current_page(page) => inner.fail(error),
+                _ => {}
+            },
+        );
+    }
+
+    /// One slider proposal at a time; the next is taken once this one settles.
+    fn drain_number(self: &Arc<Self>) {
+        let proposal = {
+            let mut main = self.main();
+            if main.number_busy || main.disposed {
+                return;
+            }
+            let proposal = main.interaction.take_number();
+            main.number_busy = proposal.is_some();
+            proposal
+        };
+        let Some((commit, handle, value, proposal)) = proposal else {
+            return;
+        };
+        let page = proposal.page;
+        let identity = proposal.identity.clone();
+        self.queue_input(
+            page,
+            false,
+            Box::new(move |session| session.number_control(commit, handle, &identity, value)),
+            Box::new(move |inner, result, rendered| {
+                let pending = {
+                    let mut main = inner.main();
+                    main.number_busy = false;
+                    if main.disposed {
+                        return;
+                    }
+                    main.interaction.number_done();
+                    main.pending
+                };
+                match result {
+                    Some(Err(error)) => {
+                        let effects = inner.main().interaction.cancel_all();
+                        inner.deliver(effects);
+                        if inner.lifecycle.is_current_page(page) {
+                            inner.fail(error);
+                        }
+                    }
+                    Some(Ok((_, true))) if !rendered => {
+                        inner.main().dirty = true;
+                        inner.schedule();
+                    }
+                    // The next proposal goes once the frame showing this one presents.
+                    Some(Ok((_, true))) => {}
+                    _ if pending => inner.schedule(),
+                    _ => inner.drain_number(),
+                }
+            }),
+        );
+    }
+
+    /// An input-method request; edits that need the View drain Logic actions.
+    pub(super) fn input(
+        self: &Arc<Self>,
+        request: String,
+        reply: Box<dyn FnOnce(Option<String>) + Send>,
+    ) {
+        let page = self.lifecycle.page();
+        self.main().inputs_in_flight += 1;
+        self.work(
+            Guard::Page(page),
+            move |inner, session| {
+                let parsed: serde_json::Value =
+                    serde_json::from_str(&request).unwrap_or_default();
+                let edit = parsed["op"] == "edit";
+                let result = session.input_request(&request);
+                if result.is_err() && edit {
+                    // Reject later queued edits against the failed mirror before they run.
+                    let blur = serde_json::json!({"op":"blur","identity":parsed["identity"],"token":parsed["token"]});
+                    let _ = session.input_request(&blur.to_string());
+                }
+                let needs_view = result.as_ref().map_or(true, |reply| {
+                    serde_json::from_str::<serde_json::Value>(reply)
+                        .ok()
+                        .and_then(|reply| reply.get("needsViewRender").and_then(|v| v.as_bool()))
+                        .unwrap_or(false)
+                });
+                let update = if edit && needs_view {
+                    inner.drained(session)?
+                } else {
+                    None
+                };
+                Ok((result, update, session.wants_reveal(), session.input_serial()))
+            },
+            move |inner, result| {
+                inner.main().inputs_in_flight -= 1;
+                let Some(result) = result else {
+                    return;
+                };
+                let (value, update, error, reveal, serial) = match result {
+                    Ok((Ok(value), update, reveal, serial)) => {
+                        (Some(value), update, None, reveal, Some(serial))
+                    }
+                    Ok((Err(error), update, reveal, serial)) => {
+                        (None, update, Some(error), reveal, Some(serial))
+                    }
+                    Err(error) => (None, None, Some(error), false, None),
+                };
+                if let Some(serial) = serial
+                    && inner.lifecycle.is_current_page(page)
+                {
+                    // Frames built before this request no longer reconcile the input method.
+                    let mut main = inner.main();
+                    main.replied_input = main.replied_input.max(serial);
+                }
+                // A focus under a keyboard already up moves nothing else: its reveal needs a frame.
+                if reveal && inner.lifecycle.is_current_page(page) {
+                    inner.main().dirty = true;
+                    inner.schedule();
+                }
+                if let Some((connection, update)) = update {
+                    inner.publish(connection, update);
+                }
+                if let Some(error) = error
+                    && inner.lifecycle.is_current_page(page)
+                {
+                    inner.fail(error);
+                }
+                if !inner.main().disposed && inner.lifecycle.is_current_page(page) {
+                    reply(value);
+                }
+            },
+        );
+    }
+}
+
+/// `clicked` sits inside an element the focused editor names in `aria-controls`.
+fn controlled_by_focused_editor(
+    nodes: &[crate::scene::node::NodeSnapshot],
+    clicked: &crate::scene::node::NodeSnapshot,
+) -> bool {
+    let Some(editor) = nodes.iter().find(|node| {
+        node.input
+            .as_ref()
+            .is_some_and(|input| input.edit_token.is_some())
+    }) else {
+        return false;
+    };
+    nodes.iter().any(|list| {
+        list.element_id
+            .as_ref()
+            .is_some_and(|id| editor.controls.contains(id))
+            && (std::ptr::eq(list, clicked) || crate::interaction::frame::descends(clicked, list))
+    })
+}

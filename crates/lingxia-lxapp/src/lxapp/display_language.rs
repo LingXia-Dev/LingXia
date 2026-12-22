@@ -2,10 +2,9 @@
 
 use super::LxApp;
 use super::runtime_registry::{get_lxapps_manager, get_platform};
-use crate::error::LxAppError;
 use language_tags::LanguageTag as ParsedLanguageTag;
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_platform::traits::ui::UIUpdate;
+use lingxia_platform::traits::prelude::*;
+#[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::VecDeque;
@@ -66,6 +65,12 @@ impl LanguageTag {
             .unwrap_or_default()
             .replace('_', "-");
         Self::parse(&base)
+    }
+}
+
+impl AsRef<str> for LanguageTag {
+    fn as_ref(&self) -> &str {
+        &self.0
     }
 }
 
@@ -182,7 +187,8 @@ pub enum DisplayLanguageEffectiveSource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplayLanguageState {
-    /// Persisted preference, even while a Runner override shadows it.
+    /// Persisted preference, even while a Runner override shadows it; a test run's
+    /// own preference while one is open.
     pub preference: DisplayLanguagePreference,
     /// Resolved canonical language tag rendered by every host surface.
     pub effective: LanguageTag,
@@ -190,7 +196,7 @@ pub struct DisplayLanguageState {
     pub effective_source: DisplayLanguageEffectiveSource,
 }
 
-/// Opaque owner of a Runner session-only override.
+/// Opaque owner of a session-only layer: a Runner override or a test run's preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DisplayLanguageSessionOwner(u64);
 
@@ -228,8 +234,16 @@ pub struct DisplayLanguageEffectiveUpdate {
 
 struct ServiceInner {
     preference: DisplayLanguagePreference,
-    system: LanguageTag,
+    /// The user's preferred languages, most preferred first; never empty.
+    system: Vec<LanguageTag>,
+    /// The product's languages; the system's and a saved preference narrow to one of them.
+    /// Empty: no narrowing.
+    languages: Vec<String>,
+    /// What an lxapp narrows to its own languages: the requested tags, then the host language.
+    preferences: Vec<LanguageTag>,
     session_override: Option<SessionOverride>,
+    /// A test run's preference, read and written in place of the saved one.
+    test_run: Option<SessionOverride>,
     state: DisplayLanguageState,
     revision: u64,
     effective_revision: u64,
@@ -242,6 +256,43 @@ struct ServiceInner {
 }
 
 impl ServiceInner {
+    fn narrow(&self, preferred: &[LanguageTag]) -> LanguageTag {
+        let first = preferred
+            .first()
+            .cloned()
+            .unwrap_or_else(|| LanguageTag(FALLBACK_LANGUAGE.to_string()));
+        let tags: Vec<&str> = preferred.iter().map(LanguageTag::as_str).collect();
+        super::localized_text::narrow(&tags, &self.languages)
+            .and_then(|narrowed| LanguageTag::parse(narrowed).ok())
+            .unwrap_or(first)
+    }
+
+    /// The tags the winning input asks for, most preferred first.
+    fn requested(&self) -> &[LanguageTag] {
+        let preference = match &self.session_override {
+            Some(session) => &session.preference,
+            None => self.preference(),
+        };
+        match preference {
+            DisplayLanguagePreference::LanguageTag(tag) => std::slice::from_ref(tag),
+            DisplayLanguagePreference::Auto => &self.system,
+        }
+    }
+
+    fn preferences_for(&self, effective: &LanguageTag) -> Vec<LanguageTag> {
+        let mut preferences = self.requested().to_vec();
+        if !preferences.contains(effective) {
+            preferences.push(effective.clone());
+        }
+        preferences
+    }
+
+    fn preference(&self) -> &DisplayLanguagePreference {
+        self.test_run
+            .as_ref()
+            .map_or(&self.preference, |run| &run.preference)
+    }
+
     fn resolve(&self) -> DisplayLanguageState {
         let (effective, effective_source) = match &self.session_override {
             Some(SessionOverride {
@@ -252,20 +303,23 @@ impl ServiceInner {
                 preference: DisplayLanguagePreference::Auto,
                 ..
             }) => (
-                self.system.clone(),
+                self.system[0].clone(),
                 DisplayLanguageEffectiveSource::SessionOverride,
             ),
-            None => match &self.preference {
-                DisplayLanguagePreference::LanguageTag(tag) => {
-                    (tag.clone(), DisplayLanguageEffectiveSource::Preference)
-                }
-                DisplayLanguagePreference::Auto => {
-                    (self.system.clone(), DisplayLanguageEffectiveSource::System)
-                }
+            // A session override is a test's or a runner's pin and shows as asked.
+            None => match self.preference() {
+                DisplayLanguagePreference::LanguageTag(tag) => (
+                    self.narrow(std::slice::from_ref(tag)),
+                    DisplayLanguageEffectiveSource::Preference,
+                ),
+                DisplayLanguagePreference::Auto => (
+                    self.narrow(&self.system),
+                    DisplayLanguageEffectiveSource::System,
+                ),
             },
         };
         DisplayLanguageState {
-            preference: self.preference.clone(),
+            preference: self.preference().clone(),
             effective,
             effective_source,
         }
@@ -279,22 +333,29 @@ struct DisplayLanguageService {
 struct Transition {
     revision: u64,
     state: DisplayLanguageState,
+    preferences: Vec<LanguageTag>,
     state_listeners: Vec<StateListener>,
     effective_listeners: Vec<EffectiveListener>,
+    state_changed: bool,
     effective_changed: bool,
+    /// The host language or the list behind it changed, so an lxapp's may have.
+    content_changed: bool,
 }
 
 impl DisplayLanguageService {
-    fn new(preference: DisplayLanguagePreference, system: LanguageTag) -> Self {
+    fn new(preference: DisplayLanguagePreference, system: Vec<LanguageTag>) -> Self {
         let initial = DisplayLanguageState {
             preference: DisplayLanguagePreference::Auto,
-            effective: system.clone(),
+            effective: system[0].clone(),
             effective_source: DisplayLanguageEffectiveSource::System,
         };
         let mut inner = ServiceInner {
             preference,
             system,
+            languages: Vec::new(),
+            preferences: Vec::new(),
             session_override: None,
+            test_run: None,
             state: initial,
             revision: 0,
             effective_revision: 0,
@@ -306,6 +367,7 @@ impl DisplayLanguageService {
             effective_listeners: Vec::new(),
         };
         inner.state = inner.resolve();
+        inner.preferences = inner.preferences_for(&inner.state.effective);
         Self {
             inner: Mutex::new(inner),
         }
@@ -381,28 +443,39 @@ impl DisplayLanguageService {
 
     fn enqueue_locked(inner: &mut ServiceInner, previous: DisplayLanguageState) -> bool {
         let next = inner.resolve();
-        if previous == next {
+        let preferences = inner.preferences_for(&next.effective);
+        let state_changed = previous != next;
+        let effective_changed = previous.effective != next.effective;
+        let content_changed = effective_changed || inner.preferences != preferences;
+        if !state_changed && !content_changed {
             return false;
         }
-        let effective_changed = previous.effective != next.effective;
         inner.revision = inner
             .revision
             .checked_add(1)
             .expect("display-language revision exhausted");
-        if effective_changed {
+        if content_changed {
             inner.effective_revision = inner.revision;
         }
         inner.state = next.clone();
+        inner.preferences = preferences.clone();
         let transition = Transition {
             revision: inner.revision,
             state: next,
-            state_listeners: inner.state_listeners.clone(),
+            preferences,
+            state_listeners: if state_changed {
+                inner.state_listeners.clone()
+            } else {
+                Vec::new()
+            },
             effective_listeners: if effective_changed {
                 inner.effective_listeners.clone()
             } else {
                 Vec::new()
             },
+            state_changed,
             effective_changed,
+            content_changed,
         };
         inner.pending.push_back(transition);
         if inner.publishing {
@@ -423,15 +496,43 @@ impl DisplayLanguageService {
     fn set_preference_persisted(
         &self,
         preference: DisplayLanguagePreference,
-        persist: impl FnOnce(&DisplayLanguagePreference) -> Result<(), LxAppError>,
-    ) -> Result<bool, LxAppError> {
+        persist: impl FnOnce(&DisplayLanguagePreference) -> Result<(), lingxia_error::Error>,
+    ) -> Result<bool, lingxia_error::Error> {
         // Keep persistence and publication serialized. A failed write never
         // mutates memory or emits either event.
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
-        persist(&preference)?;
         let previous = inner.state.clone();
-        inner.preference = preference;
+        match inner.test_run.as_mut() {
+            Some(run) => run.preference = preference,
+            None => {
+                persist(&preference)?;
+                inner.preference = preference;
+            }
+        }
         Ok(Self::enqueue_locked(&mut inner, previous))
+    }
+
+    fn begin_test_run(
+        &self,
+        preference: DisplayLanguagePreference,
+    ) -> (DisplayLanguageSessionOwner, bool) {
+        let owner = DisplayLanguageSessionOwner::next();
+        let transition = self.update(|inner| {
+            inner.test_run = Some(SessionOverride { owner, preference });
+        });
+        (owner, transition)
+    }
+
+    fn end_test_run(&self, owner: DisplayLanguageSessionOwner) -> bool {
+        self.update(|inner| {
+            if inner
+                .test_run
+                .as_ref()
+                .is_some_and(|run| run.owner == owner)
+            {
+                inner.test_run = None;
+            }
+        })
     }
 
     fn install_session_override(
@@ -461,8 +562,19 @@ impl DisplayLanguageService {
         self.update(|inner| inner.session_override = None)
     }
 
-    fn refresh_system(&self, system: LanguageTag) -> bool {
+    fn refresh_system(&self, system: Vec<LanguageTag>) -> bool {
+        if system.is_empty() {
+            return false;
+        }
         self.update(|inner| inner.system = system)
+    }
+
+    fn preferences(&self) -> Vec<LanguageTag> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .preferences
+            .clone()
     }
 
     /// Registers and snapshots under one lock: the listener sees exactly the
@@ -522,7 +634,7 @@ fn service() -> &'static DisplayLanguageService {
     SERVICE.get_or_init(|| {
         DisplayLanguageService::new(
             DisplayLanguagePreference::Auto,
-            LanguageTag::parse(FALLBACK_LANGUAGE).expect("fallback language is valid"),
+            vec![LanguageTag::parse(FALLBACK_LANGUAGE).expect("fallback language is valid")],
         )
     })
 }
@@ -535,25 +647,29 @@ fn dispatch(should_drain: bool) {
 }
 
 fn publish_transition(transition: Transition) {
-    let state_update = DisplayLanguageStateUpdate {
-        revision: transition.revision,
-        state: transition.state.clone(),
-    };
-    service().send_state_update(&state_update);
-    publish_state(&state_update);
-    for listener in transition.state_listeners {
-        listener(state_update.clone());
-    }
-    if transition.effective_changed {
-        let effective_update = DisplayLanguageEffectiveUpdate {
+    if transition.state_changed {
+        let state_update = DisplayLanguageStateUpdate {
             revision: transition.revision,
-            effective: transition.state.effective.clone(),
+            state: transition.state.clone(),
         };
-        service().send_effective_update(&effective_update);
-        publish_effective(&effective_update);
-        for listener in transition.effective_listeners {
-            listener(transition.state.effective.clone());
+        service().send_state_update(&state_update);
+        publish_state(&state_update);
+        for listener in transition.state_listeners {
+            listener(state_update.clone());
         }
+    }
+    let effective_update = DisplayLanguageEffectiveUpdate {
+        revision: transition.revision,
+        effective: transition.state.effective.clone(),
+    };
+    if transition.effective_changed {
+        service().send_effective_update(&effective_update);
+    }
+    if transition.content_changed {
+        publish_effective(&effective_update, &transition.preferences);
+    }
+    for listener in transition.effective_listeners {
+        listener(transition.state.effective.clone());
     }
 }
 
@@ -586,25 +702,30 @@ fn publish_state(update: &DisplayLanguageStateUpdate) {
 /// The returned owner belongs to the native Runner session. The host retains
 /// it through graceful teardown; a crash or process exit drops the entire
 /// in-memory service, and a later takeover receives a distinct owner token.
-pub fn initialize_display_language(
+/// `system` is the user's preferred languages, most preferred first; `languages` are the
+/// product's, in preference order; empty leaves the language unnarrowed.
+pub fn initialize_display_language<S: AsRef<str>>(
     persisted: Option<String>,
-    system: &str,
+    system: &[S],
+    languages: &[String],
     runner_override: Option<DisplayLanguagePreference>,
-) -> Result<Option<DisplayLanguageSessionOwner>, LxAppError> {
+) -> Result<Option<DisplayLanguageSessionOwner>, lingxia_error::Error> {
     let preference = persisted
         .as_deref()
         .unwrap_or("auto")
         .parse::<DisplayLanguagePreference>()
-        .map_err(LxAppError::InvalidParameter)?;
+        .map_err(lingxia_error::Error::invalid_arg)?;
     // A system locale this process cannot parse must not cost the user the
     // language they chose: only the follow-the-system input falls back.
-    let system = LanguageTag::from_system(system).unwrap_or_else(|error| {
-        crate::warn!("Unusable system locale '{system}': {error}; following {FALLBACK_LANGUAGE}");
-        LanguageTag(FALLBACK_LANGUAGE.to_string())
-    });
+    let mut system = system_languages(system);
+    if system.is_empty() {
+        crate::warn!("No usable system language; following {FALLBACK_LANGUAGE}");
+        system.push(LanguageTag(FALLBACK_LANGUAGE.to_string()));
+    }
     dispatch(service().update(|inner| {
         inner.preference = preference;
         inner.system = system;
+        inner.languages = languages.to_vec();
         inner.session_override = None;
     }));
     Ok(runner_override.map(install_display_language_session_override))
@@ -639,6 +760,11 @@ pub fn subscribe_display_language_effective() -> (
     service().subscribe_effective()
 }
 
+/// Whether the display language writes right to left: the shell's inline start is its right.
+pub fn display_right_to_left() -> bool {
+    lingxia_i18n::direction::right_to_left(&display_language())
+}
+
 /// Effective canonical language tag rendered by every host surface.
 pub fn display_language() -> String {
     display_language_state().effective.to_string()
@@ -647,9 +773,9 @@ pub fn display_language() -> String {
 /// Persist a host preference, then atomically publish its resulting state.
 pub fn set_display_language_preference(
     preference: DisplayLanguagePreference,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     let dir = get_platform()
-        .ok_or_else(|| LxAppError::Runtime("SDK has not been initialized".to_string()))?
+        .ok_or_else(|| lingxia_error::Error::internal("SDK has not been initialized"))?
         .app_data_dir();
     set_display_language_preference_in(&dir, preference)
 }
@@ -658,15 +784,15 @@ pub fn set_display_language_preference(
 pub fn set_display_language_preference_in(
     app_data_dir: &Path,
     preference: DisplayLanguagePreference,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     let transition = service().set_preference_persisted(preference, |preference| {
         lingxia_settings::set_display_language(app_data_dir, preference.persisted_tag())
-            .map_err(|error| LxAppError::Runtime(error.to_string()))
+            .map_err(|error| lingxia_error::Error::internal(error.to_string()))
     })?;
     dispatch(transition);
     let state = service().state();
     if state.effective_source == DisplayLanguageEffectiveSource::SessionOverride {
-        // Otherwise a Settings screen looks broken under `lxdev runner set
+        // Otherwise a Settings screen looks broken under `lxdev simulate set
         // --language`: the write succeeds and nothing on screen moves.
         crate::warn!(
             "Display language preference saved as '{}', but a dev session override pins the \
@@ -688,6 +814,22 @@ pub fn install_display_language_session_override(
     owner
 }
 
+/// Open a test run's language layer: until it ends, the preference reads and
+/// writes stay in memory, starting at `preference`, and the saved preference is
+/// never written. It lives only in this process, so a crash cannot leave it behind.
+pub fn begin_display_language_test_run(
+    preference: DisplayLanguagePreference,
+) -> DisplayLanguageSessionOwner {
+    let (owner, transition) = service().begin_test_run(preference);
+    dispatch(transition);
+    owner
+}
+
+/// Close the test run's layer `owner` opened; the saved preference shows again.
+pub fn end_display_language_test_run(owner: DisplayLanguageSessionOwner) {
+    dispatch(service().end_test_run(owner));
+}
+
 /// Clear an override only when `owner` is still the active Runner session.
 pub fn clear_display_language_session_override(owner: DisplayLanguageSessionOwner) {
     dispatch(service().clear_session_override(owner));
@@ -699,11 +841,44 @@ pub fn clear_active_display_language_session_override() {
     dispatch(service().clear_active_session_override());
 }
 
-/// Refresh the system input after the native host reports a locale change.
-pub fn refresh_display_language_system(system: &str) -> Result<(), LxAppError> {
-    let system = LanguageTag::from_system(system).map_err(LxAppError::InvalidParameter)?;
+/// Refresh the system input after the native host reports a locale change; `system` is the
+/// user's preferred languages, most preferred first.
+pub fn refresh_display_language_system<S: AsRef<str>>(
+    system: &[S],
+) -> Result<(), lingxia_error::Error> {
+    let system = system_languages(system);
+    if system.is_empty() {
+        return Err(lingxia_error::Error::invalid_arg(
+            "no usable system language",
+        ));
+    }
     dispatch(service().refresh_system(system));
     Ok(())
+}
+
+/// The usable tags of `system`, in order and without repeats.
+fn system_languages<S: AsRef<str>>(system: &[S]) -> Vec<LanguageTag> {
+    let mut tags: Vec<LanguageTag> = Vec::new();
+    for value in system {
+        match LanguageTag::from_system(value.as_ref()) {
+            Ok(tag) if !tags.contains(&tag) => tags.push(tag),
+            Ok(_) => {}
+            Err(error) => {
+                crate::warn!("Ignoring system language '{}': {error}", value.as_ref());
+            }
+        }
+    }
+    tags
+}
+
+/// What each lxapp narrows to its own languages, most preferred first: the user's list (or
+/// the pinned tag), then the host language.
+pub fn display_language_preferences() -> Vec<String> {
+    service()
+        .preferences()
+        .into_iter()
+        .map(|tag| tag.0)
+        .collect()
 }
 
 /// Register a listener for every actual state change, in revision order, on
@@ -720,16 +895,19 @@ pub fn add_display_language_effective_listener(listener: Box<dyn Fn(LanguageTag)
     service().add_effective_listener(Arc::from(listener));
 }
 
-fn publish_effective(update: &DisplayLanguageEffectiveUpdate) {
+fn publish_effective(update: &DisplayLanguageEffectiveUpdate, preferences: &[LanguageTag]) {
     let Some(manager) = get_lxapps_manager() else {
         return;
     };
     let quoted = serde_json::to_string(update.effective.as_str())
         .unwrap_or_else(|_| format!("\"{FALLBACK_LANGUAGE}\""));
-    let script = view_display_language_script(update.revision, &update.effective);
-    for webtag in lingxia_webview::runtime::list_webviews() {
-        if let Some(webview) = lingxia_webview::runtime::find_webview(&webtag) {
-            let _ = webview.exec_js(&script);
+    #[cfg(feature = "webview")]
+    {
+        let script = view_display_language_script(update.revision, &update.effective);
+        for webtag in lingxia_webview::runtime::list_webviews() {
+            if let Some(webview) = lingxia_webview::runtime::find_webview(&webtag) {
+                let _ = webview.exec_js(&script);
+            }
         }
     }
     let apps: Vec<_> = manager
@@ -738,6 +916,16 @@ fn publish_effective(update: &DisplayLanguageEffectiveUpdate) {
         .map(|entry| (entry.key().clone(), entry.value().clone()))
         .collect();
     for (appid, app) in apps {
+        // WebView documents took the language from the broadcast above; this adds what the
+        // lxapp narrows it to.
+        for page in app.live_page_instances() {
+            let content = app.page_content_language_for(&page.path(), preferences);
+            page.push_view_environment(crate::page::PageViewEnvironment::DisplayLanguage {
+                language: update.effective.to_string(),
+                content,
+                revision: update.revision,
+            });
+        }
         crate::appservice::event_bus::publish_app_event(
             &appid,
             crate::DISPLAY_LANGUAGE_CHANGE_EVENT,
@@ -766,7 +954,7 @@ fn publish_effective(update: &DisplayLanguageEffectiveUpdate) {
 /// the new document's bridge installed the hook — and then boots from the
 /// language baked into its HTML when it was generated, now stale. So each
 /// document is also sent the current value when its bridge reports ready
-/// ([`view_display_language_snapshot_script`]); the revision lets the page
+/// ([`view_display_language_snapshot`]); the revision lets the page
 /// keep the newest of the two whichever lands last.
 pub(crate) fn view_display_language_script(revision: u64, effective: &LanguageTag) -> String {
     let quoted = serde_json::to_string(effective.as_str())
@@ -776,15 +964,15 @@ pub(crate) fn view_display_language_script(revision: u64, effective: &LanguageTa
 
 /// The current effective language as a View push, for a document whose
 /// bridge just became ready.
-pub(crate) fn view_display_language_snapshot_script() -> String {
+pub(crate) fn view_display_language_snapshot() -> (String, u64) {
     let update = service().effective_snapshot();
-    view_display_language_script(update.revision, &update.effective)
+    (update.effective.to_string(), update.revision)
 }
 
 /// Re-resolve per-language tab labels and repaint the host chrome.
 ///
 /// Not a Page Chrome revision: bumping it would supersede a concurrent
-/// `lx.tabBar.update`. Spawned because the native updates block on the
+/// `lx.app.tabBar.update`. Spawned because the native updates block on the
 /// platform main queue, which a JS worker must never wait on.
 fn refresh_host_chrome(appid: &str, app: &LxApp) {
     let has_tabbar = app.with_tabbar_mut(|tabbar| tabbar.localize()).is_some();
@@ -792,7 +980,7 @@ fn refresh_host_chrome(appid: &str, app: &LxApp) {
     if !has_tabbar && !has_page {
         return;
     }
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     let appid = appid.to_string();
     std::mem::drop(crate::executor::spawn(async move {
         if has_page {
@@ -815,7 +1003,7 @@ mod tests {
     }
 
     fn service_with(preference: &str, system: &str) -> DisplayLanguageService {
-        DisplayLanguageService::new(preference.parse().unwrap(), tag(system))
+        DisplayLanguageService::new(preference.parse().unwrap(), vec![tag(system)])
     }
 
     fn counts(service: &DisplayLanguageService) -> (Arc<AtomicUsize>, Arc<AtomicUsize>) {
@@ -837,10 +1025,12 @@ mod tests {
             return;
         }
         service.drain(|transition| {
-            service.send_state_update(&DisplayLanguageStateUpdate {
-                revision: transition.revision,
-                state: transition.state.clone(),
-            });
+            if transition.state_changed {
+                service.send_state_update(&DisplayLanguageStateUpdate {
+                    revision: transition.revision,
+                    state: transition.state.clone(),
+                });
+            }
             if transition.effective_changed {
                 service.send_effective_update(&DisplayLanguageEffectiveUpdate {
                     revision: transition.revision,
@@ -862,15 +1052,205 @@ mod tests {
     #[test]
     fn a_state_listener_starts_after_the_revision_it_registered_at() {
         let service = service_with("auto", "en-US");
-        deliver(&service, service.refresh_system(tag("de-DE")));
+        deliver(&service, service.refresh_system(vec![tag("de-DE")]));
         let seen = Arc::new(TestMutex::new(Vec::new()));
         let sink = seen.clone();
         let start = service.add_state_listener(Arc::new(move |update| {
             sink.lock().unwrap().push(update.revision);
         }));
         assert_eq!(start.state.effective, tag("de-DE"));
-        deliver(&service, service.refresh_system(tag("fr-FR")));
+        deliver(&service, service.refresh_system(vec![tag("fr-FR")]));
         assert_eq!(*seen.lock().unwrap(), vec![start.revision + 1]);
+    }
+
+    #[test]
+    fn the_host_speaks_one_of_the_product_languages() {
+        let service = service_with("auto", "zh-Hans-SG");
+        let languages = ["en-US", "zh-CN", "ja-JP"].map(String::from).to_vec();
+        deliver(
+            &service,
+            service.update(|inner| inner.languages = languages),
+        );
+        assert_eq!(service.state().effective, tag("zh-CN"), "same script");
+        deliver(&service, service.refresh_system(vec![tag("fr-FR")]));
+        assert_eq!(
+            service.state().effective,
+            tag("en-US"),
+            "none matches: the first"
+        );
+        deliver(
+            &service,
+            service.update(|inner| inner.preference = "ja".parse().unwrap()),
+        );
+        assert_eq!(service.state().effective, tag("ja-JP"));
+        let (_, transition) = service.install_session_override("ko-KR".parse().unwrap());
+        deliver(&service, transition);
+        assert_eq!(
+            service.state().effective,
+            tag("ko-KR"),
+            "a pin shows as asked"
+        );
+    }
+
+    fn auto_with(system: &[&str], languages: &[&str]) -> DisplayLanguageService {
+        let service = DisplayLanguageService::new(
+            DisplayLanguagePreference::Auto,
+            system.iter().map(|value| tag(value)).collect(),
+        );
+        let languages = languages.iter().map(|value| value.to_string()).collect();
+        deliver(
+            &service,
+            service.update(|inner| inner.languages = languages),
+        );
+        service
+    }
+
+    /// What an lxapp declaring `languages` shows, as `LxApp::content_language` narrows it.
+    fn lxapp_language(service: &DisplayLanguageService, languages: &[&str]) -> String {
+        let languages: Vec<String> = languages.iter().map(|value| value.to_string()).collect();
+        super::super::localized_text::narrow(&service.preferences(), &languages)
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn the_host_never_falls_back_across_scripts_and_walks_the_users_list() {
+        let product = ["en-US", "zh-CN"];
+        assert_eq!(
+            auto_with(&["zh-TW"], &product).state().effective,
+            tag("en-US")
+        );
+        assert_eq!(
+            auto_with(&["zh-TW", "zh-CN"], &product).state().effective,
+            tag("zh-CN")
+        );
+        assert_eq!(
+            auto_with(&["zh-HK"], &["en-US", "zh-TW"]).state().effective,
+            tag("zh-TW")
+        );
+        assert_eq!(
+            auto_with(&["zh-SG"], &["en-US", "zh-CN", "zh-TW"])
+                .state()
+                .effective,
+            tag("zh-CN")
+        );
+        assert_eq!(
+            auto_with(&["en-GB"], &["zh-CN", "en-US"]).state().effective,
+            tag("en-US")
+        );
+        assert_eq!(
+            auto_with(&["fr", "de"], &["en", "de"]).state().effective,
+            tag("de")
+        );
+        assert_eq!(
+            auto_with(&["fr", "it"], &["en", "de"]).state().effective,
+            tag("en")
+        );
+    }
+
+    #[test]
+    fn a_pinned_tag_is_a_list_of_one() {
+        let service = auto_with(&["zh-CN"], &["en-US", "zh-CN"]);
+        deliver(
+            &service,
+            service.update(|inner| inner.preference = "zh-TW".parse().unwrap()),
+        );
+        assert_eq!(
+            service.state().effective,
+            tag("en-US"),
+            "the system's zh-CN does not count"
+        );
+        assert_eq!(service.preferences(), vec![tag("zh-TW"), tag("en-US")]);
+        deliver(
+            &service,
+            service.update(|inner| inner.preference = "zh-HK".parse().unwrap()),
+        );
+        assert_eq!(service.state().effective, tag("en-US"));
+        let (_, transition) = service.install_session_override("zh-TW".parse().unwrap());
+        deliver(&service, transition);
+        assert_eq!(
+            service.state().effective,
+            tag("zh-TW"),
+            "a session override is not narrowed"
+        );
+    }
+
+    #[test]
+    fn an_lxapp_narrows_the_users_list_then_the_host_language() {
+        let service = auto_with(&["zh-TW", "ja"], &["en-US", "zh-TW"]);
+        assert_eq!(service.state().effective, tag("zh-TW"));
+        assert_eq!(lxapp_language(&service, &["en", "ja"]), "ja");
+        assert_eq!(
+            lxapp_language(&service, &["en", "zh-CN"]),
+            "en",
+            "never another script"
+        );
+        assert_eq!(lxapp_language(&service, &["ja", "zh-Hant"]), "zh-Hant");
+
+        let service = auto_with(&["fr"], &["en-US", "de"]);
+        assert_eq!(service.state().effective, tag("en-US"));
+        assert_eq!(
+            lxapp_language(&service, &["ja", "en"]),
+            "en",
+            "then the host language"
+        );
+        assert_eq!(
+            lxapp_language(&service, &["ja", "ko"]),
+            "ja",
+            "then its first"
+        );
+
+        let service = auto_with(&["ja"], &["en-US"]);
+        deliver(
+            &service,
+            service.update(|inner| inner.preference = "ko".parse().unwrap()),
+        );
+        assert_eq!(
+            lxapp_language(&service, &["en", "ja", "ko"]),
+            "ko",
+            "a pin replaces the list"
+        );
+    }
+
+    #[test]
+    fn a_change_behind_the_host_language_reaches_lxapps_only() {
+        let service = auto_with(&["zh-TW", "ja"], &["en-US", "zh-TW"]);
+        let (states, effective) = counts(&service);
+        let revision = service.snapshot().revision;
+        let transitions = Arc::new(TestMutex::new(Vec::new()));
+        let sink = transitions.clone();
+        let should_drain = service.refresh_system(vec![tag("zh-TW"), tag("ko")]);
+        assert!(should_drain);
+        service.drain(|transition| {
+            sink.lock().unwrap().push((
+                transition.state_changed,
+                transition.effective_changed,
+                transition.content_changed,
+            ));
+            for listener in transition.state_listeners {
+                listener(DisplayLanguageStateUpdate {
+                    revision: transition.revision,
+                    state: transition.state.clone(),
+                });
+            }
+            for listener in transition.effective_listeners {
+                listener(transition.state.effective.clone());
+            }
+        });
+        assert_eq!(*transitions.lock().unwrap(), vec![(false, false, true)]);
+        assert_eq!(service.state().effective, tag("zh-TW"));
+        assert_eq!(service.snapshot().revision, revision + 1);
+        assert_eq!(service.effective_snapshot().revision, revision + 1);
+        assert_eq!(lxapp_language(&service, &["en", "ko"]), "ko");
+        assert_eq!(states.load(Ordering::Relaxed), 0);
+        assert_eq!(effective.load(Ordering::Relaxed), 0);
+        assert!(!service.refresh_system(vec![tag("zh-TW"), tag("ko")]));
+    }
+
+    #[test]
+    fn unusable_system_tags_are_skipped() {
+        let tags = system_languages(&["zh_TW.UTF-8", "", "zh-TW", "en-US@calendar=gregorian"]);
+        assert_eq!(tags, vec![tag("zh-TW"), tag("en-US")]);
     }
 
     #[test]
@@ -928,7 +1308,7 @@ mod tests {
         assert_eq!(after.effective, tag("zh-CN"));
         assert!(after.revision > before.revision);
         // A change that leaves the effective language alone keeps its revision.
-        service.refresh_system(tag("fr-FR"));
+        service.refresh_system(vec![tag("fr-FR")]);
         assert_eq!(service.effective_snapshot(), after);
     }
 
@@ -938,7 +1318,7 @@ mod tests {
         let (states, effective) = counts(&service);
         let before = service.state();
         let result = service.set_preference_persisted("zh-CN".parse().unwrap(), |_| {
-            Err(LxAppError::Runtime("disk full".to_string()))
+            Err(lingxia_error::Error::internal("disk full"))
         });
         assert!(result.is_err());
         assert_eq!(service.state(), before);
@@ -950,10 +1330,10 @@ mod tests {
     fn auto_tracks_system_and_deduplicates_refresh() {
         let service = service_with("auto", "en-US");
         let (states, effective) = counts(&service);
-        let drain = service.refresh_system(tag("en-us"));
+        let drain = service.refresh_system(vec![tag("en-us")]);
         deliver(&service, drain);
         assert_eq!(states.load(Ordering::Relaxed), 0);
-        let drain = service.refresh_system(tag("zh-CN"));
+        let drain = service.refresh_system(vec![tag("zh-CN")]);
         deliver(&service, drain);
         assert_eq!(states.load(Ordering::Relaxed), 1);
         assert_eq!(effective.load(Ordering::Relaxed), 1);
@@ -964,7 +1344,7 @@ mod tests {
     fn explicit_preference_ignores_system_refresh() {
         let service = service_with("ja-JP", "en-US");
         let (states, effective) = counts(&service);
-        let drain = service.refresh_system(tag("zh-CN"));
+        let drain = service.refresh_system(vec![tag("zh-CN")]);
         deliver(&service, drain);
         assert_eq!(service.state().effective.as_str(), "ja-JP");
         assert_eq!(states.load(Ordering::Relaxed), 0);
@@ -1010,6 +1390,46 @@ mod tests {
     }
 
     #[test]
+    fn a_test_run_reads_and_writes_its_own_preference_and_never_the_saved_one() {
+        let service = service_with("zh-CN", "de-DE");
+        let (owner, transition) = service.begin_test_run("en-US".parse().unwrap());
+        deliver(&service, transition);
+        assert_eq!(service.state().preference.as_str(), "en-US");
+        assert_eq!(service.state().effective.as_str(), "en-US");
+
+        // A spec's own switch moves the run's layer; nothing is written.
+        let transition = service
+            .set_preference_persisted("ja-JP".parse().unwrap(), |_| {
+                panic!("a test run must not write the saved preference")
+            })
+            .unwrap();
+        deliver(&service, transition);
+        assert_eq!(service.state().preference.as_str(), "ja-JP");
+        assert_eq!(service.state().effective.as_str(), "ja-JP");
+
+        // A stale owner cannot end a later run's layer.
+        let (later, transition) = service.begin_test_run("en-US".parse().unwrap());
+        deliver(&service, transition);
+        deliver(&service, service.end_test_run(owner));
+        assert_eq!(service.state().effective.as_str(), "en-US");
+
+        deliver(&service, service.end_test_run(later));
+        assert_eq!(service.state().preference.as_str(), "zh-CN");
+        assert_eq!(service.state().effective.as_str(), "zh-CN");
+    }
+
+    #[test]
+    fn a_runner_override_still_wins_over_a_test_run() {
+        let service = service_with("zh-CN", "de-DE");
+        let (_, transition) = service.install_session_override("ja-JP".parse().unwrap());
+        deliver(&service, transition);
+        let (_, transition) = service.begin_test_run("en-US".parse().unwrap());
+        deliver(&service, transition);
+        assert_eq!(service.state().effective.as_str(), "ja-JP");
+        assert_eq!(service.state().preference.as_str(), "en-US");
+    }
+
+    #[test]
     fn session_auto_keeps_session_source_and_follows_system() {
         let service = service_with("zh-CN", "en-US");
         let (owner, transition) = service.install_session_override(DisplayLanguagePreference::Auto);
@@ -1019,7 +1439,7 @@ mod tests {
             DisplayLanguageEffectiveSource::SessionOverride
         );
         assert_eq!(service.state().effective.as_str(), "en-US");
-        let drain = service.refresh_system(tag("fr-FR"));
+        let drain = service.refresh_system(vec![tag("fr-FR")]);
         deliver(&service, drain);
         assert_eq!(service.state().effective.as_str(), "fr-FR");
         let drain = service.clear_session_override(owner);
@@ -1058,7 +1478,7 @@ mod tests {
     #[test]
     fn subscribe_snapshot_deduplicates_a_pending_boundary_update() {
         let service = service_with("auto", "en-US");
-        let should_drain = service.refresh_system(tag("ja-JP"));
+        let should_drain = service.refresh_system(vec![tag("ja-JP")]);
         let (initial, mut receiver) = service.subscribe_state();
         assert_eq!(initial.revision, 1);
         assert_eq!(initial.state.effective.as_str(), "ja-JP");
@@ -1068,7 +1488,7 @@ mod tests {
         assert_eq!(queued.revision, initial.revision);
         assert!(queued.revision <= initial.revision);
 
-        let should_drain = service.refresh_system(tag("fr-FR"));
+        let should_drain = service.refresh_system(vec![tag("fr-FR")]);
         deliver(&service, should_drain);
         let next = receiver.try_recv().unwrap();
         assert_eq!(next.revision, initial.revision + 1);
@@ -1086,7 +1506,7 @@ mod tests {
             let barrier = barrier.clone();
             threads.push(std::thread::spawn(move || {
                 barrier.wait();
-                let should_drain = service.refresh_system(tag(&format!("en-x-t{index}")));
+                let should_drain = service.refresh_system(vec![tag(&format!("en-x-t{index}"))]);
                 deliver(&service, should_drain);
             }));
         }
@@ -1118,11 +1538,11 @@ mod tests {
                 .unwrap()
                 .push(language.to_string());
             if language.as_str() == "ja-JP" {
-                assert!(!service_in_listener.refresh_system(tag("fr-FR")));
+                assert!(!service_in_listener.refresh_system(vec![tag("fr-FR")]));
             }
         }));
 
-        let should_drain = service.refresh_system(tag("ja-JP"));
+        let should_drain = service.refresh_system(vec![tag("ja-JP")]);
         deliver(&service, should_drain);
         assert_eq!(&*observed.lock().unwrap(), &["ja-JP", "fr-FR"]);
     }
@@ -1139,7 +1559,7 @@ mod tests {
                 .push(language.to_string());
         }));
 
-        let should_drain = service.refresh_system(tag("ja-JP"));
+        let should_drain = service.refresh_system(vec![tag("ja-JP")]);
         deliver(&service, should_drain);
 
         assert_eq!(&*observed.lock().unwrap(), &["ja-JP"]);

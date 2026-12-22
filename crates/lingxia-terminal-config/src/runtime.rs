@@ -217,7 +217,7 @@ pub fn apply_config(
     apply_config_locked(app_data_dir, overlay, system_is_dark)
 }
 
-pub fn apply_config_if_revision(
+pub fn apply_config_at_base_revision(
     app_data_dir: &std::path::Path,
     overlay: &serde_json::Value,
     expected_revision: u64,
@@ -320,7 +320,7 @@ pub fn reset_config(
     reset_config_locked(app_data_dir, scope, system_is_dark)
 }
 
-pub fn reset_config_if_revision(
+pub fn reset_config_at_base_revision(
     app_data_dir: &std::path::Path,
     scope: Option<&str>,
     expected_revision: u64,
@@ -638,14 +638,14 @@ mod tests {
         let _ = load(dir.path().to_path_buf(), false);
         let before = generation();
 
-        let committed = apply_config_if_revision(
+        let committed = apply_config_at_base_revision(
             dir.path(),
             &serde_json::json!({"font": {"size": 15.0}}),
             before,
             false,
         )
         .expect("first update");
-        let error = apply_config_if_revision(
+        let error = apply_config_at_base_revision(
             dir.path(),
             &serde_json::json!({"font": {"size": 18.0}}),
             before,

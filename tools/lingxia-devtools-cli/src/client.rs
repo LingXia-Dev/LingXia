@@ -44,14 +44,6 @@ const SHORT_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 /// the read loop, so this only decides how often that deadline is rechecked.
 const READ_POLL_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Longest a status poll should sit on one socket. The dev server abandons a
-/// forward at [`DEFAULT_COMMAND_TIMEOUT`]; returning slightly earlier lets the
-/// caller decide on its own clock instead of opening another connection while
-/// that forward still holds the command lock.
-pub(crate) fn max_poll_wait() -> Duration {
-    DEFAULT_COMMAND_TIMEOUT.saturating_sub(COMMAND_TIMEOUT_BUFFER)
-}
-
 /// A request the host answered with an error. Displays as the host's message,
 /// as a plain error did; callers that need the code or data downcast to it.
 #[derive(Debug)]
@@ -194,17 +186,10 @@ fn default_command_timeout(handler: &str, args: Option<&Value>) -> Duration {
 /// already retries, plus `Interrupted`: the host learned that Windows timed
 /// reads can arrive as os error 997 rather than `WouldBlock` or `TimedOut`.
 fn is_quiet_read(err: &std::io::Error) -> bool {
-    if matches!(
+    matches!(
         err.kind(),
         ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
-    ) {
-        return true;
-    }
-    #[cfg(windows)]
-    if err.raw_os_error() == Some(997) {
-        return true;
-    }
-    false
+    ) || (cfg!(windows) && err.raw_os_error() == Some(997))
 }
 
 fn command_timeout(args: Option<&Value>) -> Duration {

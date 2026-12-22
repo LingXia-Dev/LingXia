@@ -1,7 +1,7 @@
 use lingxia_windows_sdk::{
     WindowsAppMenuItem, WindowsBrowserEmulationProfile, WindowsDeviceFrame,
-    WindowsDeviceFrameCutout, WindowsDeviceFrameSelectorEntry, WindowsDeviceFrameStatusBar,
-    WindowsDeviceFrameToolbar,
+    WindowsDeviceFrameCutout, WindowsDeviceFrameHinge, WindowsDeviceFrameSelectorEntry,
+    WindowsDeviceFrameStatusBar, WindowsDeviceFrameToolbar,
 };
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -31,7 +31,21 @@ pub(crate) const APPEARANCE_COMMAND: u32 = 0x0900;
 /// App-declared More actions occupy seven generation-scoped command slots.
 pub(crate) const MORE_ACTION_COMMAND_BASE: u32 = 0x0A00;
 
-/// The selector dropdown only chooses the simulated frame/device.
+/// Foldable posture segmented-control commands (`POSTURE_COMMAND_BASE + posture_index`).
+pub(crate) const POSTURE_COMMAND_BASE: u32 = 0x0B00;
+
+pub(crate) fn device_index_for_command(command: u32) -> Option<usize> {
+    let slot = command.checked_sub(DEVICE_COMMAND_BASE)? as usize;
+    (slot < presets().len()).then_some(slot)
+}
+
+pub(crate) fn posture_index_for_command(command: u32) -> Option<usize> {
+    let slot = command.checked_sub(POSTURE_COMMAND_BASE)? as usize;
+    (slot < 16).then_some(slot)
+}
+
+/// The selector dropdown lists devices only, grouped by form factor
+/// (Phone / Foldable / Tablet / Desktop), matching the macOS runner.
 fn device_selector_items(index: usize) -> Vec<WindowsDeviceFrameSelectorEntry> {
     let mut entries = Vec::new();
     let mut previous_group = None;
@@ -48,7 +62,7 @@ fn device_selector_items(index: usize) -> Vec<WindowsDeviceFrameSelectorEntry> {
         entries.push(WindowsDeviceFrameSelectorEntry::item(
             WindowsAppMenuItem::new(
                 DEVICE_COMMAND_BASE + item_index as u32,
-                device_label(preset),
+                format!("  {}", preset.name),
             )
             .checked(item_index == index),
         ));
@@ -56,10 +70,27 @@ fn device_selector_items(index: usize) -> Vec<WindowsDeviceFrameSelectorEntry> {
     entries
 }
 
+/// Posture segments rendered beside the device selector for foldables (empty for rigid devices).
+fn posture_selector_items(index: usize, posture_index: usize) -> Vec<WindowsAppMenuItem> {
+    let Some(preset) = presets().get(index) else {
+        return Vec::new();
+    };
+    preset
+        .postures
+        .iter()
+        .enumerate()
+        .map(|(p_index, posture)| {
+            WindowsAppMenuItem::new(POSTURE_COMMAND_BASE + p_index as u32, posture.label.clone())
+                .checked(p_index == posture_index)
+        })
+        .collect()
+}
+
 fn group_title(group: &str) -> &str {
     match group {
-        "phone" => "iPhone",
-        "tablet" => "iPad",
+        "phone" => "Phone",
+        "fold" => "Foldable",
+        "tablet" => "Tablet",
         "desktop" => "Desktop",
         other => other,
     }
@@ -76,6 +107,26 @@ struct RunnerDevices {
     devices: Vec<DevicePreset>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct DeviceHinge {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) orientation: String,
+    pub(crate) posture: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct DevicePosture {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    #[serde(default)]
+    pub(crate) hinge: Option<DeviceHinge>,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct DevicePreset {
     id: String,
@@ -83,8 +134,12 @@ pub(crate) struct DevicePreset {
     #[serde(rename = "browserProfile")]
     browser_profile: BrowserProfile,
     pub(crate) name: String,
-    pub(crate) width: i32,
-    pub(crate) height: i32,
+    /// Points; an Android or HarmonyOS phone's are fractional (pixels over density). This
+    /// Runner lays the screen out in whole points.
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    #[serde(rename = "pixelRatio")]
+    pub(crate) pixel_ratio: f32,
     #[serde(rename = "bezelWidth")]
     bezel_width: i32,
     #[serde(rename = "bezelColor")]
@@ -94,6 +149,29 @@ pub(crate) struct DevicePreset {
     #[serde(rename = "screenRadius")]
     screen_radius: i32,
     notch: DeviceNotch,
+    /// What a phone's host gives a page, in device points.
+    chrome: Option<DeviceChrome>,
+    /// Foldable postures (`outer`, `open`, `tabletop`, `dual`, ...), empty for rigid devices.
+    #[serde(default)]
+    pub(crate) postures: Vec<DevicePosture>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DeviceChrome {
+    /// The host the phone runs: `ios`, `android` or `harmony`.
+    host: String,
+    #[serde(rename = "safeArea")]
+    safe_area: SafeArea,
+    #[serde(rename = "navigationBar")]
+    navigation_bar: f32,
+    #[serde(rename = "tabBar")]
+    tab_bar: f32,
+}
+
+#[derive(Debug, Deserialize)]
+struct SafeArea {
+    portrait: [f32; 4],
+    landscape: [f32; 4],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -120,7 +198,7 @@ impl DevicePreset {
         &self.id
     }
 
-    /// Form-factor group ("phone" | "tablet" | "desktop").
+    /// Form-factor group ("phone" | "fold" | "tablet" | "desktop").
     pub(crate) fn group(&self) -> &str {
         &self.group
     }
@@ -131,6 +209,54 @@ impl DevicePreset {
             BrowserProfile::Phone => WindowsBrowserEmulationProfile::Phone,
             BrowserProfile::Tablet => WindowsBrowserEmulationProfile::Tablet,
         }
+    }
+
+    /// Default posture index when switching to this device (prefers `"open"`, else `0`).
+    pub(crate) fn default_posture_index(&self) -> usize {
+        self.postures
+            .iter()
+            .position(|p| p.id == "open")
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn posture_index(&self, id: &str) -> Option<usize> {
+        self.postures.iter().position(|p| p.id == id)
+    }
+
+    pub(crate) fn active_posture(&self, posture_index: usize) -> Option<&DevicePosture> {
+        self.postures
+            .get(posture_index)
+            .or_else(|| self.postures.first())
+    }
+
+    pub(crate) fn effective_dimensions(&self, posture_index: usize, landscape: bool) -> (f32, f32) {
+        let (w, h) = self
+            .active_posture(posture_index)
+            .map_or((self.width, self.height), |p| (p.width, p.height));
+        if landscape { (h, w) } else { (w, h) }
+    }
+
+    pub(crate) fn effective_hinge(
+        &self,
+        posture_index: usize,
+        landscape: bool,
+    ) -> Option<DeviceHinge> {
+        let h = self.active_posture(posture_index)?.hinge.as_ref()?;
+        if !landscape {
+            return Some(h.clone());
+        }
+        Some(DeviceHinge {
+            x: h.y,
+            y: h.x,
+            width: h.height,
+            height: h.width,
+            orientation: if h.orientation == "vertical" {
+                "horizontal".to_string()
+            } else {
+                "vertical".to_string()
+            },
+            posture: h.posture.clone(),
+        })
     }
 }
 
@@ -178,8 +304,110 @@ pub(crate) fn is_phone(index: usize) -> bool {
         .is_some_and(|preset| preset.group == "phone")
 }
 
-pub(crate) fn device_label(preset: &DevicePreset) -> String {
-    format!("{}\t{} x {}", preset.name, preset.width, preset.height)
+pub(crate) fn is_fold(index: usize) -> bool {
+    presets()
+        .get(index)
+        .is_some_and(|preset| preset.group == "fold")
+}
+
+/// Phones and foldables render in handheld frames with simulated GPU viewports.
+pub(crate) fn is_handheld(index: usize) -> bool {
+    is_phone(index) || is_fold(index)
+}
+
+pub(crate) fn is_compact_screen(index: usize, posture_index: usize, landscape: bool) -> bool {
+    let Some(preset) = presets().get(index) else {
+        return true;
+    };
+    let (w, _) = preset.effective_dimensions(posture_index, landscape);
+    w < 600.0
+}
+
+/// How far the host's tab bar reaches above the screen's bottom edge. The Android host stacks
+/// it on the system bar; iOS grows it through the home indicator; HarmonyOS grows it by its
+/// extra bottom (TabBar.ets).
+fn tab_bar_reach(chrome: &DeviceChrome, landscape: bool) -> f32 {
+    let bottom = if landscape {
+        chrome.safe_area.landscape[2]
+    } else {
+        chrome.safe_area.portrait[2]
+    };
+    chrome.tab_bar
+        + match chrome.host.as_str() {
+            "android" | "ios" => bottom,
+            "harmony" => (bottom - 6.0).max(12.0) - 12.0,
+            _ => 0.0,
+        }
+}
+
+/// The host tab bar a phone/fold preset gives its pages: its items' band, and the reach past it
+/// that [`gpu_simulation`] reports to GPU pages.
+fn tab_bar_spec(
+    preset: &DevicePreset,
+    landscape: bool,
+) -> lingxia_windows_sdk::WindowsDeviceFrameTabBar {
+    let (band, reach) = match &preset.chrome {
+        Some(chrome) => (chrome.tab_bar, tab_bar_reach(chrome, landscape)),
+        None => (64.0, 64.0),
+    };
+    lingxia_windows_sdk::WindowsDeviceFrameTabBar {
+        height: band.round() as i32,
+        growth: (reach - band).max(0.0).round() as i32,
+    }
+}
+
+/// What GPU pages measure on phone/fold `index`: its viewport, ratio, safe area, host bars,
+/// and hinge in its points, whatever size the frame shows it at. Tablets and desktops lay out
+/// in the window.
+pub(crate) fn gpu_simulation(
+    index: usize,
+    posture_index: usize,
+    landscape: bool,
+    text_scale: f32,
+    high_contrast: bool,
+) -> Option<lingxia::windows::GpuSimulation> {
+    let preset = presets().get(index).filter(|_| is_handheld(index))?;
+    let (w, h) = preset.effective_dimensions(posture_index, landscape);
+    let viewport = [w, h];
+    let (safe_area, navigation_bar, tab_bar_reach) = match &preset.chrome {
+        Some(chrome) => {
+            let safe = if landscape {
+                chrome.safe_area.landscape
+            } else {
+                chrome.safe_area.portrait
+            };
+            (
+                safe,
+                chrome.navigation_bar,
+                tab_bar_reach(chrome, landscape),
+            )
+        }
+        None => (
+            [preset.notch.status_bar_height as f32, 0.0, 0.0, 0.0],
+            44.0,
+            64.0,
+        ),
+    };
+    let hinge = preset.effective_hinge(posture_index, landscape).map(|h| {
+        serde_json::json!({
+            "x": h.x,
+            "y": h.y,
+            "width": h.width,
+            "height": h.height,
+            "orientation": h.orientation,
+            "posture": h.posture,
+        })
+    });
+    Some(lingxia::windows::GpuSimulation {
+        viewport,
+        pixel_ratio: preset.pixel_ratio,
+        safe_area,
+        navigation_bar,
+        tab_bar_reach,
+        text_scale,
+        high_contrast,
+        hinge,
+    })
 }
 
 /// Status-bar text/glyph color, contrasting the shell chrome it sits over so
@@ -200,15 +428,27 @@ fn visual_bezel_width(preset: &DevicePreset) -> i32 {
 }
 
 /// `capsule`: whether the lxapp in this frame gets the simulated host capsule.
-pub(crate) fn frame_spec(index: usize, landscape: bool, capsule: bool) -> WindowsDeviceFrame {
+pub(crate) fn frame_spec(
+    index: usize,
+    posture_index: usize,
+    landscape: bool,
+    capsule: bool,
+) -> WindowsDeviceFrame {
     let preset = &presets()[index];
-    // Landscape swaps the screen's long and short edges; the bezel, radii, and
-    // toolbar follow the new width automatically.
-    let (screen_width, screen_height) = if landscape {
-        (preset.height, preset.width)
-    } else {
-        (preset.width, preset.height)
-    };
+    let (screen_w, screen_h) = preset.effective_dimensions(posture_index, landscape);
+    let (screen_width, screen_height) = (screen_w.round() as i32, screen_h.round() as i32);
+    let handheld = is_handheld(index);
+    let compact = is_compact_screen(index, posture_index, landscape);
+    let hinge = preset
+        .effective_hinge(posture_index, landscape)
+        .map(|h| WindowsDeviceFrameHinge {
+            x: h.x.round() as i32,
+            y: h.y.round() as i32,
+            width: h.width.round() as i32,
+            height: h.height.round() as i32,
+            vertical: h.orientation == "vertical",
+            half_opened: h.posture == "half-opened",
+        });
     WindowsDeviceFrame {
         screen_width,
         screen_height,
@@ -222,8 +462,9 @@ pub(crate) fn frame_spec(index: usize, landscape: bool, capsule: bool) -> Window
                 corner_radius: preset.notch.corner_radius.round() as i32,
             }
         }),
-        status_bar: (is_phone(index) && !landscape && preset.notch.status_bar_height > 0).then(
-            || WindowsDeviceFrameStatusBar {
+        hinge,
+        status_bar: (handheld && !landscape && preset.notch.status_bar_height > 0).then(|| {
+            WindowsDeviceFrameStatusBar {
                 height: preset.notch.status_bar_height,
                 // Initial colors + opacity; the shell overrides these per page
                 // from the active page's navigation-bar style (and switches the
@@ -232,8 +473,9 @@ pub(crate) fn frame_spec(index: usize, landscape: bool, capsule: bool) -> Window
                 foreground: status_bar_foreground(),
                 background: lingxia_windows_sdk::windows_shell_background_color(),
                 transparent: false,
-            },
-        ),
+            }
+        }),
+        tab_bar: (handheld && compact).then(|| tab_bar_spec(preset, landscape)),
         bezel_color: preset.bezel_color,
         // Keep clipped screen corners backed by the device shell instead of
         // exposing the desktop through the rounded edge.
@@ -241,28 +483,34 @@ pub(crate) fn frame_spec(index: usize, landscape: bool, capsule: bool) -> Window
         toolbar: Some(WindowsDeviceFrameToolbar {
             selector_label: preset.name.clone(),
             selector_items: device_selector_items(index),
+            posture_items: posture_selector_items(index, posture_index),
             action_command: Some(OPEN_DEVTOOLS_COMMAND),
             rotate_command: Some(ROTATE_COMMAND),
             appearance_command: Some(APPEARANCE_COMMAND),
             appearance_dark: crate::runner::effective_appearance_dark(),
-            capsule_items: if is_phone(index) && capsule {
+            capsule_items: if handheld && capsule {
                 capsule_menu_items()
             } else {
                 Vec::new()
             },
-            capsule_close_command: (is_phone(index) && capsule).then_some(CAPSULE_CLOSE_COMMAND),
-            // Phones/tablets are handheld mockups: the toolbar's macOS-style
-            // dots own close/minimize. A simulated desktop keeps the standard
-            // Windows caption buttons in the shell chrome instead.
-            window_dots: is_phone(index) || is_tablet(index),
+            capsule_close_command: (handheld && capsule).then_some(CAPSULE_CLOSE_COMMAND),
+            // Phones/foldables/tablets are handheld mockups: the toolbar's
+            // macOS-style dots own close/minimize. A simulated desktop keeps
+            // the standard Windows caption buttons in the shell chrome instead.
+            window_dots: handheld || is_tablet(index),
         }),
+        touch: handheld || is_tablet(index),
     }
 }
 
 /// Browser chrome already owns dismissal and tab actions. Keep the simulated
 /// device selector/rotation controls, but do not overlay lxapp capsule actions.
-pub(crate) fn browser_frame_spec(index: usize, landscape: bool) -> WindowsDeviceFrame {
-    frame_spec(index, landscape, false)
+pub(crate) fn browser_frame_spec(
+    index: usize,
+    posture_index: usize,
+    landscape: bool,
+) -> WindowsDeviceFrame {
+    frame_spec(index, posture_index, landscape, false)
 }
 
 #[cfg(test)]
@@ -272,7 +520,8 @@ mod tests {
     #[test]
     fn frame_spec_uses_manifest_device_shell() {
         for (index, preset) in presets().iter().enumerate() {
-            let frame = frame_spec(index, false, true);
+            let posture = preset.default_posture_index();
+            let frame = frame_spec(index, posture, false, true);
             assert_eq!(
                 frame.bezel_width,
                 preset.bezel_width.max(0),
@@ -296,17 +545,17 @@ mod tests {
     fn rotating_keeps_the_device_shell_and_swaps_the_screen() {
         let index = default_device_index();
         let preset = &presets()[index];
-        let frame = frame_spec(index, true, true);
+        let frame = frame_spec(index, 0, true, true);
 
-        assert_eq!(frame.screen_width, preset.height);
-        assert_eq!(frame.screen_height, preset.width);
+        assert_eq!(frame.screen_width, preset.height.round() as i32);
+        assert_eq!(frame.screen_height, preset.width.round() as i32);
         assert_eq!(frame.bezel_width, preset.bezel_width.max(0));
         assert_eq!(frame.outer_corner_radius, preset.outer_radius);
     }
 
     #[test]
     fn browser_frame_has_no_lxapp_capsule() {
-        let frame = browser_frame_spec(default_device_index(), false);
+        let frame = browser_frame_spec(default_device_index(), 0, false);
         let toolbar = frame.toolbar.expect("runner frame has a toolbar");
         assert!(toolbar.capsule_items.is_empty());
         assert_eq!(toolbar.capsule_close_command, None);
@@ -322,12 +571,49 @@ mod tests {
                 _ => None,
             })
             .collect::<Vec<_>>();
+        let items = entries
+            .iter()
+            .filter(|entry| matches!(entry, WindowsDeviceFrameSelectorEntry::Item(_)))
+            .count();
         let separators = entries
             .iter()
             .filter(|entry| matches!(entry, WindowsDeviceFrameSelectorEntry::Separator))
             .count();
 
-        assert_eq!(headings, ["iPhone", "iPad", "Desktop"]);
+        assert_eq!(headings, ["Phone", "Foldable", "Tablet", "Desktop"]);
+        assert_eq!(items, presets().len());
         assert_eq!(separators, headings.len() - 1);
+    }
+
+    #[test]
+    fn foldable_postures_supply_dimensions_and_hinge() {
+        let mate_x5 = presets()
+            .iter()
+            .position(|p| p.id() == "huawei-mate-x5")
+            .expect("huawei-mate-x5 preset must exist");
+        let preset = &presets()[mate_x5];
+        let outer = preset.posture_index("outer").expect("outer posture");
+        let open = preset.posture_index("open").expect("open posture");
+        let tabletop = preset.posture_index("tabletop").expect("tabletop posture");
+
+        let outer_frame = frame_spec(mate_x5, outer, false, true);
+        assert_eq!(outer_frame.screen_width, 360);
+        assert_eq!(outer_frame.hinge, None);
+
+        let open_frame = frame_spec(mate_x5, open, false, true);
+        assert_eq!(open_frame.screen_width, 784);
+        assert!(
+            open_frame
+                .hinge
+                .is_some_and(|h| h.vertical && !h.half_opened)
+        );
+
+        let tabletop_frame = frame_spec(mate_x5, tabletop, false, true);
+        assert_eq!(tabletop_frame.screen_width, 868);
+        assert!(
+            tabletop_frame
+                .hinge
+                .is_some_and(|h| !h.vertical && h.half_opened)
+        );
     }
 }

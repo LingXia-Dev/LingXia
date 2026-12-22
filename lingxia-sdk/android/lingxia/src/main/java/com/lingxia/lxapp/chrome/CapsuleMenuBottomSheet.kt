@@ -8,9 +8,11 @@ import com.lingxia.lxapp.LxAppInfo
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -187,93 +189,90 @@ internal object CapsuleMenuBottomSheet {
         palette: OverlayPalette
     ): LinearLayout {
         val density = context.resources.displayMetrics.density
+        val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val badge = releaseBadgeFor(lxappInfo.releaseType, dark)
 
-        return LinearLayout(context).apply {
+        val nameView = TextView(context).apply {
+            text = lxappInfo.appName
+            textSize = 16f
+            setTextColor(palette.title)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val dotView = TextView(context).apply {
+            text = " · "
+            textSize = 16f
+            setTextColor(palette.body)
+            isSingleLine = true
+        }
+        val versionRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
-            setPadding(
-                0,
-                0,
-                0,
-                (12 * density).toInt()
-            )
-
-            // App name
             addView(TextView(context).apply {
-                text = lxappInfo.appName
-                textSize = 16f
-                setTextColor(palette.title)
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            })
-
-            // Separator
-            addView(TextView(context).apply {
-                text = " · "
-                textSize = 16f
-                setTextColor(palette.secondaryText)
-                setPadding((4 * density).toInt(), 0, (4 * density).toInt(), 0)
-            })
-
-            // Version + badge container (to position badge at top-right)
-            val versionContainer = FrameLayout(context).apply {
-                clipChildren = false
-                clipToPadding = false
-            }
-
-            // Version label with right padding for badge space
-            val versionLabel = TextView(context).apply {
                 text = lxappInfo.version
                 textSize = 14f
                 setTextColor(palette.body)
-                // Reserve space on right for badge
-                setPadding(0, 0, if (releaseBadgeFor(lxappInfo.releaseType) != null) (38 * density).toInt() else 0, 0)
-            }
-            versionContainer.addView(versionLabel)
-
-            // Optional release type badge (positioned at top-right of version)
-            releaseBadgeFor(lxappInfo.releaseType)?.let { badge ->
-                val badgeView = TextView(context).apply {
-                    text = badge.text
+                isSingleLine = true
+            })
+            badge?.let { style ->
+                addView(TextView(context).apply {
+                    text = style.text
                     textSize = 10f
-                    setTextColor(badge.textColor)
+                    setTextColor(style.textColor)
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
-                    setPadding(
-                        (6 * density).toInt(),
-                        (2 * density).toInt(),
-                        (6 * density).toInt(),
-                        (2 * density).toInt()
-                    )
+                    includeFontPadding = false
                     minWidth = (34 * density).toInt()
+                    setPadding((6 * density).toInt(), 0, (6 * density).toInt(), 0)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        (16 * density).toInt(),
+                    ).apply { marginStart = (4 * density).toInt() }
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         cornerRadius = 8f * density
-                        setColor(badge.backgroundColor)
+                        setColor(style.backgroundColor)
                     }
-                }
-                val badgeParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    (16 * density).toInt(),
-                    Gravity.END or Gravity.TOP
-                )
-                badgeParams.topMargin = -(6 * density).toInt()
-                badgeParams.rightMargin = (2 * density).toInt()
-                badgeView.layoutParams = badgeParams
-                versionContainer.addView(badgeView)
+                })
             }
+        }
 
-            addView(versionContainer)
+        // The name keeps what the dot and version leave, so it ellipsizes beside them
+        // rather than pushing them out.
+        return object : LinearLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                if (View.MeasureSpec.getMode(widthMeasureSpec) != View.MeasureSpec.UNSPECIFIED) {
+                    val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                    dotView.measure(unspecified, unspecified)
+                    versionRow.measure(unspecified, unspecified)
+                    val max = (View.MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight -
+                        dotView.measuredWidth - versionRow.measuredWidth).coerceAtLeast(0)
+                    if (nameView.maxWidth != max) nameView.maxWidth = max
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, 0, 0, (12 * density).toInt())
+            addView(nameView)
+            addView(dotView)
+            addView(versionRow)
         }
     }
 
-    private fun releaseBadgeFor(releaseType: String): ReleaseBadge? {
+    private fun releaseBadgeFor(releaseType: String, dark: Boolean): ReleaseBadge? {
         return when (releaseType.lowercase()) {
             "draft" -> ReleaseBadge(
                 text = "DFT",
-                textColor = Color.parseColor("#1D4ED8"),
-                backgroundColor = Color.parseColor("#DBEAFE")
+                textColor = Color.parseColor(if (dark) "#93C5FD" else "#1D4ED8"),
+                backgroundColor = Color.parseColor(if (dark) "#1E3A5F" else "#DBEAFE")
             )
 
             else -> null
@@ -378,7 +377,7 @@ internal object CapsuleMenuBottomSheet {
                 setTextColor(item.color)
                 gravity = Gravity.CENTER
                 maxLines = 2
-                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                if (android.os.Build.VERSION.SDK_INT >= 23) breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             })
         }
     }

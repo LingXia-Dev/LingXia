@@ -8,7 +8,7 @@ import CLingXiaRustAPI
 /// more external-content tabs (https/file) behind a Chrome-style title tab strip
 /// — there is **no address input** (that is the only thing distinguishing the
 /// aside from the self/main browser). Tabs are opened only through the API
-/// (`openSurface({ url, as: 'aside' })`); ordinary tabs dedupe by URL, while
+/// (`lx.nav.go({ url }, { placement: 'aside' })`); ordinary tabs dedupe by URL, while
 /// callback tabs stay isolated. Each tab is a real
 /// LingXia browser webview (created via the Rust browser path) so it takes
 /// native input and drives back/forward.
@@ -331,6 +331,18 @@ final class DockedBrowser: NSObject {
               !tab.urlCallback, !tab.ephemeralWebData else { return nil }
         tab.released = true
         return tab.browserTabId
+    }
+
+    /// Let the tab behind `surfaceId` leave for another host: it is removed from this panel
+    /// while the browser tab and its webview stay alive.
+    func handOverTab(
+        surfaceId: String
+    ) -> (browserTabId: String, url: String, ephemeralWebData: Bool, urlCallback: Bool)? {
+        guard let tab = tabs.first(where: { $0.surfaceId == surfaceId }) else { return nil }
+        tab.released = true
+        let handed = (tab.browserTabId, tab.webView?.url?.absoluteString ?? tab.url, tab.ephemeralWebData, tab.urlCallback)
+        removeTab(surfaceId: surfaceId)
+        return handed
     }
 
     /// Undo `releaseTab` when the handover failed.
@@ -785,7 +797,7 @@ final class DockedBrowser: NSObject {
         let symbol = maximized
             ? "arrow.down.right.and.arrow.up.left"
             : "arrow.up.left.and.arrow.down.right"
-        let label = maximized ? "Restore panel" : "Maximize panel"
+        let label = L10n.string(maximized ? "lx_aside_restore" : "lx_aside_maximize")
         maximizeButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
         maximizeButton.toolTip = label
@@ -803,7 +815,6 @@ final class DockedBrowser: NSObject {
             url: tab.webView?.url?.absoluteString ?? tab.url,
             title: tab.title,
             toastHost: webContainer,
-            onBookmarkChanged: nil,
             onOpenBookmarks: nil,
             onOpenHistory: nil,
             onOpenSettings: nil,

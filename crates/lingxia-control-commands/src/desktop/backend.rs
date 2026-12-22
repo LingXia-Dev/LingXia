@@ -566,11 +566,23 @@ impl Backend<'_> {
         }
     }
 
-    pub fn ax_hit_test(&self, x: i32, y: i32) -> device_io::Result<device_io::AxNode> {
+    pub fn ax_hit_test(
+        &self,
+        x: i32,
+        y: i32,
+        window_id: Option<&str>,
+    ) -> device_io::Result<device_io::AxNode> {
         match self {
             #[cfg(feature = "desktop-local")]
-            Self::Local => device_io::ax::hit_test(x, y),
-            Self::App(_) => self.call(method::ax::HIT_TEST, device_io::wire::Point { x, y }),
+            Self::Local => device_io::ax::hit_test(x, y, window_id),
+            Self::App(_) => self.call(
+                method::ax::HIT_TEST,
+                device_io::wire::AxHitTest {
+                    x,
+                    y,
+                    window_id: window_id.map(str::to_owned),
+                },
+            ),
         }
     }
 

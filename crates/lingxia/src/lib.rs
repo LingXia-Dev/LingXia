@@ -5,7 +5,7 @@
 //! - platform bootstrap and FFI entry points for Android, Apple platforms
 //!   (iOS and macOS), HarmonyOS, and Windows;
 //! - the [`native`] macro for page-facing Rust APIs;
-//! - host addon registration through [`HostAddon`] and [`register_host_addon`];
+//! - host addon and route registration through [`host!`] and [`HostAddon`];
 //! - native service APIs such as [`app`], [`device`], [`wifi`], [`media`], [`task`],
 //!   and [`update`];
 //! - optional JS AppService extension APIs under [`js`] when the `standard`
@@ -19,32 +19,66 @@
 
 extern crate self as lingxia;
 
-#[cfg(all(test, target_vendor = "apple"))]
-#[path = "../../lingxia-platform/tests/support/apple_host_stubs.rs"]
-mod apple_host_stubs;
-
-pub use host_addon::{HostAddon, register_host_addon};
+pub use host_addon::Host;
+pub use host_addon::{
+    __HostAddonIs, __local_control_at_launch, __register_host, HostAddon, register_host_addon,
+};
+pub use lingxia_native_macros::FromLxApp;
+pub use lingxia_native_macros::NativeError;
 #[doc(hidden)]
 pub use lingxia_native_macros::framework_native;
 pub use lingxia_native_macros::native;
-#[cfg(feature = "devtool")]
+pub use lingxia_native_macros::route_defaults;
+pub use lingxia_native_macros::routes;
 pub use lxapp::host::NativeDevtoolsAuthority;
 pub use lxapp::host::NativeHostRuntimeAuthority;
 
+// The framework routes the facade serves every host (`serviceEnv.*`).
+lingxia::routes!();
+
+pub use host_addon::LogicLauncher;
 pub use lxapp::host;
-pub use lxapp::host::{ChannelContext, ChannelMessage, StreamContext};
+/// Cancels a [`LogicFunction::call`]; clone it to share one cancel among calls.
+#[cfg(feature = "standard")]
+pub use lxapp::host::CancellationToken;
+pub use lxapp::host::{
+    ChannelContext, ChannelMessage, Ext, Extension, ExtensionContext, FromLxApp, LxAppState,
+    PageState, PlatformChannel, Progress,
+};
+#[cfg(feature = "standard")]
+pub use lxapp::host::{LogicCallError, LogicFunction, LogicLease};
+/// This native extension's id, as its `[package.metadata.lingxia.extension]` declares it; only
+/// inside an extension crate, whose build script sets it. For [`Ext::acquire`] from the
+/// extension's own Rust API:
+///
+/// ```ignore
+/// pub async fn open() -> lingxia::Result<lingxia::Ext<Indexer>> {
+///     lingxia::Ext::acquire(lingxia::extension_id!()).await
+/// }
+/// ```
+#[macro_export]
+macro_rules! extension_id {
+    () => {
+        env!(
+            "LINGXIA_EXTENSION_ID",
+            "lingxia::extension_id!() is only for a native extension crate: one with [package.metadata.lingxia.extension] whose build.rs calls lingxia_native_codegen::build()"
+        )
+    };
+}
+
 /// Mark a development Runner host before SDK initialization.
 pub use lxapp::register_runner_host;
 // Required by expansions of `#[lingxia::native]`; host applications should
 // receive it through macro-generated parameters rather than orchestrate it.
-pub use lingxia_app_context::SettingsDestination;
+pub use lingxia_host_config::SettingsDestination;
 #[doc(hidden)]
 pub use lxapp::{AppSessionClass, LxApp};
 pub use lxapp::{
     FloatDismiss, LxAppSecurityPrivilege, PageQueryInput, PageSurface, PageSurfaceRequest,
-    PageSurfaceTarget, SurfaceInteraction, SurfaceKind, SurfacePosition, SurfaceRole,
-    UrlCallbackSurface, UrlCallbackWaitError, WindowChrome,
+    PageSurfaceTarget, SurfaceInteraction, SurfaceKind, SurfacePosition, SurfaceRole, WindowChrome,
 };
+#[cfg(feature = "webview")]
+pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};
 
 /// Result of successfully initializing a LingXia host runtime.
 ///
@@ -95,32 +129,14 @@ impl RuntimeInfo {
         settings_destination::resolve_settings_destination()
     }
 
-    #[cfg(feature = "browser-runtime")]
+    /// Opens a browser system page (`settings`, `downloads`, …) as its control surface.
     #[doc(hidden)]
-    pub fn open_trusted_browser_page(
+    pub fn open_browser_system_page(
         &self,
-        url: &str,
-        tab_id: Option<&str>,
-    ) -> std::result::Result<String, lxapp::LxAppError> {
-        lingxia_browser::open_trusted(crate::browser::native_control_authority()?, url, tab_id)
-    }
-
-    #[cfg(feature = "browser-runtime")]
-    #[doc(hidden)]
-    pub fn open_trusted_browser_page_for_app(
-        &self,
-        app_id: &str,
-        session_id: u64,
-        url: &str,
-        tab_id: Option<&str>,
-    ) -> std::result::Result<String, lxapp::LxAppError> {
-        lingxia_browser::open_trusted_for_app(
-            crate::browser::native_control_authority()?,
-            app_id,
-            session_id,
-            url,
-            tab_id,
-        )
+        page: &str,
+        query: Option<&serde_json::Value>,
+    ) -> crate::Result<()> {
+        crate::browser::open_system_page(page, query)
     }
 }
 
@@ -143,7 +159,7 @@ impl PartialEq for RuntimeInfo {
 impl Eq for RuntimeInfo {}
 
 /// Explicitly installed realtime capture providers. Only compiled when the
-/// host declared capture; the contract is never an `AppRuntime` supertrait.
+/// host declared capture; the contract is never a `Host` supertrait.
 #[cfg(feature = "realtime-capture")]
 pub mod capture;
 
@@ -158,24 +174,29 @@ pub mod automation_runtime {
 /// One binary is the app when the OS launches it and the command line when
 /// someone types it, which is what keeps the two from ever being different
 /// versions of each other.
-#[cfg(feature = "product-cli")]
 pub mod product_cli;
 
 /// Host app metadata, state-path helpers, and lifecycle helpers.
 pub mod app;
 mod terminal_automation;
+/// Route tests on plain `cargo test`: [`test_host!`] gives a [`testing::TestHost`].
+#[cfg(feature = "testing")]
+pub mod testing;
+
+/// The platform side of native extension calls, for a host that answers them in Rust.
+pub mod extension_platform {
+    pub use lingxia_platform::extension_channel::{PlatformFailure, handle};
+}
 pub use app::{home_app_id, lingxia_id, product_version};
 pub use lxapp::lingxia_surface::SizeClass;
 /// Where an lxapp is presented (main or aside) and whether the user can see
 /// it there, read from the window's surface graph at call time.
 pub use lxapp::{LxAppOpenRegion, ShellPresence, ShellPresentation, shell_presence};
-mod appearance_host;
 mod applink;
 /// Host assets packaged by the CLI (`assets:` in `lingxia.yaml`).
 pub mod assets;
 mod bootstrap;
 mod capabilities;
-mod display_language_host;
 pub mod splash;
 /// What a development host calls: the dev session's bundles, and the
 /// simulated device. The devtool commands themselves are implemented in
@@ -183,25 +204,46 @@ pub mod splash;
 #[cfg(feature = "devtool")]
 pub mod dev {
     pub use crate::applink::inject as inject_applink;
+    pub use crate::devtool::prepare_dev_bundles;
     pub use crate::devtool::{
-        Appearance, DeviceController, DeviceEntry, DeviceState, LxAppDevConfig, LxAppDevIdentity,
-        connect_dev_server, dev_session_connected, device_get, device_list, device_set,
+        Appearance, Contrast, DevBundleAuth, DevBundleEndpoint, DeviceChange, DeviceController,
+        DeviceEntry, DevicePostureEntry, DeviceState, LxAppDevConfig, LxAppDevIdentity,
+        active_bundle_endpoint, adaptive_device_target, apply_dev_theme, connect_dev_server,
+        dev_session_connected, device_get, device_list, device_set, hot_swap_gpu_pages,
         install_lxapp_dev_config, install_lxapp_dev_config_from_env,
-        lxapp_dev_page_input_supported, register_device_controller, sync_dev_bundle,
+        lxapp_dev_page_input_supported, register_device_controller, reload_web_pages,
+        set_active_bundle_endpoint, show_dev_problems, sync_dev_bundle, view_wire,
     };
-    pub use lxapp::device::request_device_set;
+    pub use lxapp::device::{request_device_change, request_device_set};
 }
 /// Device identity, screen geometry, vibration, and system-setting APIs.
 pub mod device;
 #[cfg(feature = "devtool")]
 mod devtool;
 mod error;
+#[cfg(all(
+    feature = "standard",
+    any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows"
+    )
+))]
+mod feedback;
 /// File dialogs and host file-manager integrations.
 pub mod file;
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos",
+    target_os = "windows",
+    test
+))]
+mod gpu_page;
 mod host_addon;
-/// JS AppService extension registration helpers.
-#[cfg(feature = "standard")]
-pub mod js;
 /// Geolocation APIs.
 pub mod location;
 mod logging;
@@ -211,6 +253,18 @@ pub mod media;
 pub mod navigation;
 /// Network status and change subscriptions.
 pub mod network;
+/// The desktop media preview, drawn on the window overlay surface.
+#[cfg(all(
+    feature = "standard",
+    any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows"
+    )
+))]
+mod preview;
 /// Provider traits and registration helpers.
 pub mod provider;
 mod runtime;
@@ -269,12 +323,16 @@ pub mod terminal {
 /// Host app update helpers and update event types.
 pub mod update;
 /// Process-local URL callback channels for native handoff flows.
+#[cfg(feature = "webview")]
 pub mod url_callback;
-#[cfg(any(
-    target_os = "android",
-    target_os = "ios",
-    target_os = "macos",
-    target_env = "ohos"
+#[cfg(all(
+    feature = "webview",
+    any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos"
+    )
 ))]
 mod webview_error;
 /// Wi-Fi control, scanning, and state subscriptions.

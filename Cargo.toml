@@ -1,6 +1,14 @@
 [workspace]
 members = [
-    "crates/lingxia-app-context",
+    "crates/lingxia-view",
+    "crates/lingxia-view-android",
+    "crates/lingxia-view-apple",
+    "crates/lingxia-view-harmony",
+    "crates/lingxia-view-windows",
+    "crates/lingxia-host-config",
+    "crates/lingxia-theme",
+    "crates/lingxia-i18n",
+    "crates/lingxia-error",
     "crates/lingxia-control-runtime",
     "crates/lingxia-control-protocol",
     "crates/lingxia-media",
@@ -37,6 +45,8 @@ members = [
     "tools/lingxia-cli",
     "tools/lingxia-devtools-cli",
     "crates/lingxia-native-codegen",
+    "examples/lingxia-showcase/crates/echo",
+    "examples/lingxia-showcase/crates/echo-host",
     "xtask",
 ]
 exclude = [
@@ -50,8 +60,9 @@ exclude = [
 resolver = "2"
 
 [workspace.package]
-version = "0.30.0"
+version = "0.32.0"
 edition = "2024"
+rust-version = "1.100"
 repository = "https://github.com/LingXia-Dev/LingXia"
 
 [workspace.dependencies]
@@ -59,14 +70,18 @@ repository = "https://github.com/LingXia-Dev/LingXia"
 tokio = { version = "1.0", features = ["rt", "time", "macros", "sync"] }
 futures = "0.3.34"
 futures-core = "0.3.34"
+tokio-util = { version = "0.7", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["raw_value"] }
+# JSON schemas of lxapp.json and lingxia.yaml; only the `schema` features pull it in.
+schemars = { version = "1.2", default-features = false, features = ["derive", "std"] }
 http = "1.5.0"
 http-body-util = "0.1.5"
 bytes = "1.12.1"
 thiserror = "2.0.20"
 dashmap = "6.2.1"
 urlencoding = "2.1.3"
+url = "2.5.8"
 base64 = "0.23.1"
 language-tags = "0.3.2"
 rcgen = "0.14.10"
@@ -83,61 +98,276 @@ windows = { version = "0.62.2", default-features = false }
 windows-core = { version = "0.62.2", default-features = false }
 
 # Workspace-local crates
-lingxia-lxapp = { path = "crates/lingxia-lxapp", version = "0.30.0", default-features = false }
-lxapp = { package = "lingxia-lxapp", path = "crates/lingxia-lxapp", version = "0.30.0", default-features = false }
-lingxia-control-runtime = { path = "crates/lingxia-control-runtime", version = "0.30.0" }
-lingxia-control-protocol = { path = "crates/lingxia-control-protocol", version = "0.30.0" }
-lingxia-device-io = { path = "crates/lingxia-device-io", version = "0.30.0", default-features = false }
-lingxia-control-commands = { path = "crates/lingxia-control-commands", version = "0.30.0" }
-lingxia-log = { path = "crates/lingxia-log", version = "0.30.0" }
-lingxia-provider = { path = "crates/lingxia-provider", version = "0.30.0" }
-lingxia-update = { path = "crates/lingxia-update", version = "0.30.0" }
-lingxia-app-context = { path = "crates/lingxia-app-context", version = "0.30.0" }
-lingxia-media = { path = "crates/lingxia-media", version = "0.30.0" }
-lingxia-webview = { path = "crates/lingxia-webview", version = "0.30.0" }
-lingxia-automation = { path = "crates/lingxia-automation", version = "0.30.0" }
-lingxia-network-dev = { path = "crates/lingxia-network-dev", version = "0.30.0" }
-lingxia-windows-contract = { path = "crates/lingxia-windows-contract", version = "0.30.0" }
-lingxia-windows-sdk = { path = "crates/lingxia-windows-sdk", version = "0.30.0", default-features = false }
-lingxia-windows-build = { path = "crates/lingxia-windows-build", version = "0.30.0" }
-lingxia-platform = { path = "crates/lingxia-platform", version = "0.30.0" }
-lingxia-shell = { path = "crates/lingxia-shell", version = "0.30.0" }
-lingxia-surface = { path = "crates/lingxia-surface", version = "0.30.0" }
-lingxia-messaging = { path = "crates/lingxia-messaging", version = "0.30.0" }
-lingxia-logic = { path = "crates/lingxia-logic", version = "0.30.0" }
-lingxia = { path = "crates/lingxia", version = "0.30.0", default-features = false }
-lingxia-native-codegen = { path = "crates/lingxia-native-codegen", version = "0.30.0" }
-lingxia-proxy = { path = "crates/lingxia-proxy", version = "0.30.0" }
-lingxia-native-macros = { path = "crates/lingxia-native-macros", version = "0.30.0" }
-lingxia-browser = { path = "crates/lingxia-browser", version = "0.30.0" }
-lingxia-service = { path = "crates/lingxia-service", version = "0.30.0" }
-lingxia-transfer = { path = "crates/lingxia-transfer", version = "0.30.0" }
-lingxia-terminal = { path = "crates/lingxia-terminal", version = "0.30.0" }
-lingxia-terminal-config = { path = "crates/lingxia-terminal-config", version = "0.30.0" }
-lingxia-settings = { path = "crates/lingxia-settings", version = "0.30.0" }
-lingxia-browser-shell = { path = "crates/lingxia-browser-shell", version = "0.30.0" }
-lingxia-runner-config = { path = "tools/lingxia-runner/config", version = "0.30.1" }
+lingxia-lxapp = { path = "crates/lingxia-lxapp", version = "0.32.0", default-features = false }
+lxapp = { package = "lingxia-lxapp", path = "crates/lingxia-lxapp", version = "0.32.0", default-features = false }
+lingxia-control-runtime = { path = "crates/lingxia-control-runtime", version = "0.32.0" }
+lingxia-control-protocol = { path = "crates/lingxia-control-protocol", version = "0.32.0" }
+lingxia-device-io = { path = "crates/lingxia-device-io", version = "0.32.0", default-features = false }
+lingxia-control-commands = { path = "crates/lingxia-control-commands", version = "0.32.0" }
+lingxia-log = { path = "crates/lingxia-log", version = "0.32.0" }
+lingxia-provider = { path = "crates/lingxia-provider", version = "0.32.0" }
+lingxia-update = { path = "crates/lingxia-update", version = "0.32.0" }
+lingxia-host-config = { path = "crates/lingxia-host-config", version = "0.32.0" }
+lingxia-theme = { path = "crates/lingxia-theme", version = "0.32.0" }
+lingxia-i18n = { path = "crates/lingxia-i18n", version = "0.32.0" }
+lingxia-error = { path = "crates/lingxia-error", version = "0.32.0" }
+lingxia-media = { path = "crates/lingxia-media", version = "0.32.0" }
+lingxia-webview = { path = "crates/lingxia-webview", version = "0.32.0" }
+lingxia-automation = { path = "crates/lingxia-automation", version = "0.32.0" }
+lingxia-network-dev = { path = "crates/lingxia-network-dev", version = "0.32.0" }
+lingxia-windows-contract = { path = "crates/lingxia-windows-contract", version = "0.32.0" }
+lingxia-windows-sdk = { path = "crates/lingxia-windows-sdk", version = "0.32.0", default-features = false }
+lingxia-windows-build = { path = "crates/lingxia-windows-build", version = "0.32.0" }
+lingxia-platform = { path = "crates/lingxia-platform", version = "0.32.0" }
+lingxia-shell = { path = "crates/lingxia-shell", version = "0.32.0" }
+lingxia-surface = { path = "crates/lingxia-surface", version = "0.32.0" }
+lingxia-messaging = { path = "crates/lingxia-messaging", version = "0.32.0" }
+lingxia-logic = { path = "crates/lingxia-logic", version = "0.32.0" }
+lingxia = { path = "crates/lingxia", version = "0.32.0", default-features = false }
+lingxia-native-codegen = { path = "crates/lingxia-native-codegen", version = "0.32.0" }
+lingxia-proxy = { path = "crates/lingxia-proxy", version = "0.32.0" }
+lingxia-native-macros = { path = "crates/lingxia-native-macros", version = "0.32.0" }
+lingxia-browser = { path = "crates/lingxia-browser", version = "0.32.0" }
+lingxia-service = { path = "crates/lingxia-service", version = "0.32.0" }
+lingxia-transfer = { path = "crates/lingxia-transfer", version = "0.32.0" }
+lingxia-view = { path = "crates/lingxia-view", version = "0.32.0" }
+lingxia-view-android = { path = "crates/lingxia-view-android", version = "0.32.0" }
+lingxia-view-apple = { path = "crates/lingxia-view-apple", version = "0.32.0" }
+lingxia-view-harmony = { path = "crates/lingxia-view-harmony", version = "0.32.0" }
+lingxia-view-windows = { path = "crates/lingxia-view-windows", version = "0.32.0" }
+lingxia-terminal = { path = "crates/lingxia-terminal", version = "0.32.0" }
+lingxia-terminal-config = { path = "crates/lingxia-terminal-config", version = "0.32.0" }
+lingxia-settings = { path = "crates/lingxia-settings", version = "0.32.0" }
+lingxia-browser-shell = { path = "crates/lingxia-browser-shell", version = "0.32.0" }
+lingxia-runner-config = { path = "tools/lingxia-runner/config", version = "0.32.1" }
 
 # Harmony NAPI bindings
 napi-ohos = "1.2.0"
 napi-derive-ohos = "1.2.0"
+napi-sys-ohos = "1.2.0"
 
-# Rong v0.7 product release
-rong = { version = "0.7.0", default-features = false }
-rong_rt = { version = "0.6.4", default-features = false }
-rong_modules = { version = "0.7.0", default-features = false }
-rong_http = { version = "0.7.0", default-features = false }
-rong_console = "0.7.0"
-rong_event = "0.7.0"
-rong_storage = "0.7.0"
-rong_abort = "0.7.0"
-rong_assert = "0.7.0"
-rong_buffer = "0.7.0"
-rong_encoding = "0.7.0"
-rong_exception = "0.7.0"
-rong_stream = "0.7.0"
-rong_timer = "0.7.0"
-rong_url = "0.7.0"
+# View renderer stack, pinned exactly: the core and its adapters share one
+# version of each.
+skrifa = "=0.44.0"
+kurbo = "=0.13.1"
+peniko = "=0.6.1"
+vello_cpu = "=0.5.0"
+vello_common = { version = "=0.5.0", default-features = false }
+# Vello GPU 0.5 on wgpu 31 (linebender/vello#2136), until Vello GPU releases on wgpu 31.
+vello_gpu = { package = "lingxia-vello-gpu", version = "=0.5.0", default-features = false }
+glifo = "=0.6.0"
+wgpu = { version = "=31.0.1", default-features = false }
+raw-window-handle = "=0.6.2"
+parley = { version = "=0.12.0", default-features = false }
+taffy = { package = "lingxia-taffy", version = "=0.16.0" }
+pollster = "=0.4.0"
+rong_core = "=0.9.0"
+rong_quickjs_sys = "=0.7.2"
+rong_jscore = { version = "=0.9.0", default-features = false }
+memmap2 = "0.9.11"
+libc = "0.2"
+
+# Rong v0.9 product release
+rong = { version = "0.9.0", default-features = false }
+rong_rt = { version = "0.7.0", default-features = false }
+rong_modules = { version = "0.9.0", default-features = false }
+rong_http = { version = "0.9.0", default-features = false }
+rong_console = "0.9.0"
+rong_event = "0.9.0"
+rong_storage = "0.9.0"
+rong_abort = "0.9.0"
+rong_assert = "0.9.0"
+rong_buffer = "0.9.0"
+rong_encoding = "0.9.0"
+rong_exception = "0.9.0"
+rong_stream = "0.9.0"
+rong_timer = "0.9.0"
+rong_url = "0.9.0"
 
 [patch.crates-io]
 portable-pty = { git = "https://github.com/LingXia-Dev/wezterm.git", rev = "59d0fb89c54a77c12afe2561dc6969d8dc55fc4f", package = "portable-pty" }
+# wgpu-hal 31.0.1 + skip the Metal render ICB probe that hangs Intel Mac GPUs ~6 s (https://github.com/gfx-rs/wgpu/pull/11386); remove once a wgpu release includes it.
+wgpu-hal = { git = "https://github.com/LingXia-Dev/wgpu", rev = "34fd648add937b0fe0ad2c4b3db7710f13729704" }
+
+# Full debug info made every crate variant several times larger; line tables keep backtraces.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+
+# Intl (ICU4X): a page's first date formatter lists the locale data's date patterns, ~170 ms
+# unoptimized on a Pixel 3 against ~10 ms optimized.
+[profile.dev.package.rong_intl]
+opt-level = 2
+[profile.dev.package.icu_provider]
+opt-level = 2
+[profile.dev.package.icu_provider_blob]
+opt-level = 2
+[profile.dev.package.icu_locale_core]
+opt-level = 2
+[profile.dev.package.icu_locale]
+opt-level = 2
+[profile.dev.package.icu_datetime]
+opt-level = 2
+[profile.dev.package.icu_calendar]
+opt-level = 2
+[profile.dev.package.icu_decimal]
+opt-level = 2
+[profile.dev.package.zerovec]
+opt-level = 2
+[profile.dev.package.zerotrie]
+opt-level = 2
+[profile.dev.package.writeable]
+opt-level = 2
+[profile.dev.package.tinystr]
+opt-level = 2
+[profile.dev.package.postcard]
+opt-level = 2
+# Renderer hot path: fast enough in debug builds that gesture and spring timing stay trustworthy.
+[profile.dev.package.lingxia-view]
+opt-level = 2
+[profile.dev.package.lingxia-view-apple]
+opt-level = 2
+[profile.dev.package.lingxia-view-windows]
+opt-level = 2
+[profile.dev.package.lingxia-view-android]
+opt-level = 2
+# Keys the View bytecode cache on every page open.
+[profile.dev.package.sha2]
+opt-level = 2
+[profile.dev.package.vello_cpu]
+opt-level = 2
+[profile.dev.package.vello_common]
+opt-level = 2
+[profile.dev.package.lingxia-vello-gpu]
+opt-level = 2
+[profile.dev.package.parley]
+opt-level = 2
+[profile.dev.package.lingxia-taffy]
+opt-level = 2
+[profile.dev.package.wgpu]
+opt-level = 2
+[profile.dev.package.wgpu-core]
+opt-level = 2
+[profile.dev.package.wgpu-hal]
+opt-level = 2
+# Translates every WGSL shader when the first page creates its GPU renderer.
+[profile.dev.package.naga]
+opt-level = 2
+[profile.dev.package.rong_quickjs]
+opt-level = 2
+[profile.dev.package.rong_quickjs_jit]
+opt-level = 2
+[profile.dev.package.rong_quickjs_sys]
+opt-level = 2
+[profile.dev.package.rong_core]
+opt-level = 2
+# Cranelift JIT backend for rong_quickjs_jit: unoptimized codegen/regalloc2 makes
+# QuickJS JIT compilation ~30x slower in debug builds (e.g. `lingxia dev` on Windows).
+[profile.dev.package.cranelift-codegen]
+opt-level = 2
+[profile.dev.package.cranelift-frontend]
+opt-level = 2
+[profile.dev.package.cranelift-jit]
+opt-level = 2
+[profile.dev.package.cranelift-module]
+opt-level = 2
+[profile.dev.package.cranelift-native]
+opt-level = 2
+[profile.dev.package.cranelift-assembler-x64]
+opt-level = 2
+[profile.dev.package.cranelift-bforest]
+opt-level = 2
+[profile.dev.package.cranelift-bitset]
+opt-level = 2
+[profile.dev.package.cranelift-entity]
+opt-level = 2
+[profile.dev.package.regalloc2]
+opt-level = 2
+# oxc JS/TS compiler hot path in debug `lingxia` builds.
+[profile.dev.package.oxc_parser]
+opt-level = 2
+[profile.dev.package.oxc_transformer]
+opt-level = 2
+[profile.dev.package.oxc_codegen]
+opt-level = 2
+[profile.dev.package.oxc_minifier]
+opt-level = 2
+[profile.dev.package.oxc_semantic]
+opt-level = 2
+[profile.dev.package.oxc_resolver]
+opt-level = 2
+[profile.dev.package.oxc_allocator]
+opt-level = 2
+[profile.dev.package.oxc_ast]
+opt-level = 2
+[profile.dev.package.oxc_ast_visit]
+opt-level = 2
+[profile.dev.package.oxc_syntax]
+opt-level = 2
+[profile.dev.package.oxc_ecmascript]
+opt-level = 2
+[profile.dev.package.oxc_traverse]
+opt-level = 2
+[profile.dev.package.oxc_data_structures]
+opt-level = 2
+[profile.dev.package.oxc_span]
+opt-level = 2
+[profile.dev.package.oxc_str]
+opt-level = 2
+[profile.dev.package.skrifa]
+opt-level = 2
+[profile.dev.package.read-fonts]
+opt-level = 2
+[profile.dev.package.harfrust]
+opt-level = 2
+[profile.dev.package.kurbo]
+opt-level = 2
+[profile.dev.package.glifo]
+opt-level = 2
+[profile.dev.package.fontique]
+opt-level = 2
+[profile.dev.package.peniko]
+opt-level = 2
+[profile.dev.package.fearless_simd]
+opt-level = 2
+[profile.dev.package.color]
+opt-level = 2
+[profile.dev.package.guillotiere]
+opt-level = 2
+[profile.dev.package.bytemuck]
+opt-level = 2
+[profile.dev.package.smallvec]
+opt-level = 2
+[profile.dev.package.lingxia-view-harmony]
+opt-level = 2
+[profile.dev.package.wgpu-types]
+opt-level = 2
+# wgpu's Metal backend sends every call through these.
+[profile.dev.package.objc2]
+opt-level = 2
+[profile.dev.package.objc2-metal]
+opt-level = 2
+[profile.dev.package.objc2-foundation]
+opt-level = 2
+[profile.dev.package.objc2-quartz-core]
+opt-level = 2
+[profile.dev.package.block2]
+opt-level = 2
+# Screenshot PNG encoding on the debug Runner: unoptimized deflate takes ~1.8s per 3x frame.
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.flate2]
+opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+[profile.dev.package.image]
+opt-level = 2
+[profile.dev.package.crc32fast]
+opt-level = 2
+[profile.dev.package.simd-adler32]
+opt-level = 2
+[profile.dev.package.adler2]
+opt-level = 2

@@ -1,8 +1,8 @@
 //! Harmony platform device implementation
-use crate::error::PlatformError;
-use crate::traits::device::{Device, DeviceHardware};
+use crate::traits::device::{NativeDevice, NativeHardware};
+use crate::traits::host::HandheldDevice;
 use crate::traits::secure_store::SecureStore;
-use crate::{DeviceInfo, ScreenInfo};
+use crate::{DeviceInfo, HapticKind, ScreenInfo};
 use log::warn;
 use std::ffi::CString;
 use std::mem::MaybeUninit;
@@ -10,19 +10,7 @@ use std::os::raw::c_char;
 use std::sync::Once;
 
 use super::Platform;
-
-#[allow(non_camel_case_types)]
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Vibrator_Attribute {
-    vibrator_id: i32,
-    usage: i32,
-}
-
-#[link(name = "ohvibrator.z")]
-unsafe extern "C" {
-    fn OH_Vibrator_PlayVibration(duration: i32, attribute: Vibrator_Attribute) -> i32;
-}
+use lingxia_error::Error;
 
 // Harmony Display Manager C API
 #[link(name = "native_display_manager")]
@@ -50,6 +38,7 @@ unsafe extern "C" {
     fn OH_GetIncrementalVersion() -> *const c_char;
     fn OH_GetOsReleaseType() -> *const c_char;
     fn OH_GetOSFullName() -> *const c_char;
+    fn OH_GetDeviceType() -> *const c_char;
     fn OH_GetVersionId() -> *const c_char;
     fn OH_GetBuildType() -> *const c_char;
     fn OH_GetBuildUser() -> *const c_char;
@@ -60,11 +49,6 @@ unsafe extern "C" {
     fn OH_GetDistributionOSVersion() -> *const c_char;
     fn OH_GetDistributionOSReleaseType() -> *const c_char;
 }
-
-const VIBRATION_DURATION_SHORT_MS: i32 = 15;
-const VIBRATION_DURATION_LONG_MS: i32 = 400;
-const DEFAULT_VIBRATOR_ID: i32 = 0;
-const VIBRATOR_USAGE_ALARM: i32 = 1;
 
 // Harmony Asset Store (secure persistence)
 #[allow(non_camel_case_types)]
@@ -242,6 +226,11 @@ fn cstr_to_string(ptr: *const c_char) -> Option<String> {
     }
 }
 
+/// `phone`, `tablet`, `2in1`, `wearable`, ... as the system reports it.
+pub(crate) fn device_type() -> Option<String> {
+    call_cstr(OH_GetDeviceType)
+}
+
 /// Call a 0-arg C function that returns const char* and convert to String
 fn call_cstr(f: unsafe extern "C" fn() -> *const c_char) -> Option<String> {
     let p = unsafe { f() };
@@ -262,7 +251,7 @@ fn parse_openharmony_version_from_full_name(full_name: &str) -> Option<String> {
 }
 
 // Platform Device trait implementation - direct implementation without delegation
-impl Device for Platform {
+impl NativeDevice for Platform {
     fn device_info(&self) -> DeviceInfo {
         // Use Harmony C DeviceInfo API (market name preferred for model)
         let brand = call_cstr(OH_GetBrand).unwrap_or_else(|| "Unknown".to_string());
@@ -315,38 +304,10 @@ impl Device for Platform {
             scale: density,
         }
     }
-
-    fn vibrate(&self, long: bool) -> Result<(), PlatformError> {
-        let duration = if long {
-            VIBRATION_DURATION_LONG_MS
-        } else {
-            VIBRATION_DURATION_SHORT_MS
-        };
-
-        let attribute = Vibrator_Attribute {
-            vibrator_id: DEFAULT_VIBRATOR_ID,
-            usage: VIBRATOR_USAGE_ALARM,
-        };
-
-        let result = unsafe { OH_Vibrator_PlayVibration(duration, attribute) };
-        if result == 0 {
-            Ok(())
-        } else {
-            Err(PlatformError::Platform(format!(
-                "Failed to vibrate via OH_Vibrator_PlayVibration: error code {}",
-                result
-            )))
-        }
-    }
-
-    fn make_phone_call(&self, phone_number: &str) -> Result<(), PlatformError> {
-        lingxia_webview::platform::harmony::tsfn::call_arkts("makePhoneCall", &[phone_number])
-            .map_err(|e| PlatformError::Platform(format!("Failed to make phone call: {}", e)))
-    }
 }
 
 impl SecureStore for Platform {
-    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, PlatformError> {
+    fn secure_read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let alias_attr = asset_attr_bytes(ASSET_TAG_ALIAS, key.as_bytes());
         let return_type_attr = asset_attr_u32(ASSET_TAG_RETURN_TYPE, ASSET_RETURN_ALL);
         let query = [alias_attr, return_type_attr];
@@ -359,7 +320,7 @@ impl SecureStore for Platform {
             return Ok(None);
         }
         if code != ASSET_SUCCESS {
-            return Err(PlatformError::Platform(format!(
+            return Err(Error::internal(format!(
                 "OH_Asset_Query failed for key {}: code {}",
                 key, code
             )));
@@ -374,7 +335,7 @@ impl SecureStore for Platform {
 
         // Take the first result.
         let first_result = unsafe { guard.inner.results.as_ref() }
-            .ok_or_else(|| PlatformError::Platform("Asset result pointer is null".to_string()))?;
+            .ok_or_else(|| Error::internal("Asset result pointer is null".to_string()))?;
 
         let attr_ptr =
             unsafe { OH_Asset_ParseAttr(first_result as *const Asset_Result, ASSET_TAG_SECRET) };
@@ -392,7 +353,7 @@ impl SecureStore for Platform {
         Ok(Some(data.to_vec()))
     }
 
-    fn write(&self, key: &str, value: &[u8]) -> Result<(), PlatformError> {
+    fn secure_write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
         let query = [asset_attr_bytes(ASSET_TAG_ALIAS, key.as_bytes())];
         let mut used_non_persistent_mode = false;
         let success_with_warning = |used_non_persistent_mode: bool| {
@@ -459,38 +420,38 @@ impl SecureStore for Platform {
             if retry_code == ASSET_SUCCESS {
                 return success_with_warning(used_non_persistent_mode);
             }
-            return Err(PlatformError::Platform(format!(
+            return Err(Error::internal(format!(
                 "OH_Asset_Update after duplicate failed for key {}: code {}",
                 key, retry_code
             )));
         }
 
-        Err(PlatformError::Platform(format!(
+        Err(Error::internal(format!(
             "OH_Asset_Add failed for key {}: code {}",
             key, add_code
         )))
     }
 
-    fn delete(&self, key: &str) -> Result<(), PlatformError> {
+    fn secure_delete(&self, key: &str) -> Result<(), Error> {
         let query = [asset_attr_bytes(ASSET_TAG_ALIAS, key.as_bytes())];
         let code = unsafe { OH_Asset_Remove(query.as_ptr(), query.len() as u32) };
         if code == ASSET_SUCCESS || code == ASSET_NOT_FOUND {
             return Ok(());
         }
 
-        Err(PlatformError::Platform(format!(
+        Err(Error::internal(format!(
             "OH_Asset_Remove failed for key {}: code {}",
             key, code
         )))
     }
 }
 
-impl DeviceHardware for Platform {
-    fn get_memory_info(&self) -> Result<u64, PlatformError> {
+impl NativeHardware for Platform {
+    fn get_memory_info(&self) -> Result<u64, Error> {
         let pages = unsafe { libc::sysconf(libc::_SC_PHYS_PAGES) };
         let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
         if pages <= 0 || page_size <= 0 {
-            return Err(PlatformError::Platform(
+            return Err(Error::internal(
                 "sysconf failed to read memory info".to_string(),
             ));
         }
@@ -508,12 +469,10 @@ impl DeviceHardware for Platform {
         }
     }
 
-    fn get_storage_total_bytes(&self) -> Result<u64, PlatformError> {
+    fn get_storage_total_bytes(&self) -> Result<u64, Error> {
         let total_bytes = get_total_storage_bytes(&self.data_dir)
             .or_else(|| get_total_storage_bytes("/"))
-            .ok_or_else(|| {
-                PlatformError::Platform("statvfs failed to read storage size".to_string())
-            })?;
+            .ok_or_else(|| Error::internal("statvfs failed to read storage size".to_string()))?;
         Ok(total_bytes)
     }
 }
@@ -526,4 +485,22 @@ fn get_total_storage_bytes(path: &str) -> Option<u64> {
         return None;
     }
     Some(stat.f_blocks as u64 * stat.f_frsize as u64)
+}
+
+impl HandheldDevice for Platform {
+    fn haptics(&self, kind: HapticKind) -> Result<(), Error> {
+        // The system's preset effects are reachable from ArkTS only.
+        let kind = match kind {
+            HapticKind::Selection => "selection",
+            HapticKind::Short => "short",
+            HapticKind::Long => "long",
+        };
+        lingxia_messaging::arkts::call_arkts("haptics", &[kind])
+            .map_err(|e| Error::internal(format!("Failed to play haptics: {}", e)))
+    }
+
+    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
+        lingxia_messaging::arkts::call_arkts("makePhoneCall", &[phone_number])
+            .map_err(|e| Error::internal(format!("Failed to make phone call: {}", e)))
+    }
 }

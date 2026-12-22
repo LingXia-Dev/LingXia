@@ -1,4 +1,4 @@
-//! Authentication command facade: unified `auth login/logout/status/forget`.
+//! Authentication command facade: unified `account login/logout/status/forget`.
 //!
 //! Provider-specific flows live in submodules.
 
@@ -18,7 +18,7 @@ pub use harmony::{
 };
 pub use stores::{StoreLoginOptions, store_inline_login, store_login, store_logout};
 
-/// `lingxia auth forget --platform <channel>`: drop this checkout's automatic
+/// `lingxia account forget --platform <channel>`: drop this checkout's automatic
 /// credential selection; the next command re-resolves. Never touches secrets.
 pub fn auth_forget(platform: &str) -> Result<()> {
     let Some(project) = resolver::detect_project()? else {
@@ -91,7 +91,7 @@ struct StatusJson {
     lingxia_credentials: Vec<LingxiaCredentialJson>,
 }
 
-/// `lingxia auth status`: per-channel project view (inside a project) plus the
+/// `lingxia account status`: per-channel project view (inside a project) plus the
 /// wallet view. Returns whether every diagnosed channel is ready.
 pub fn auth_status(json: bool) -> Result<bool> {
     let project = resolver::detect_project()?;
@@ -234,7 +234,10 @@ fn print_channel(project_name: &str, d: &resolver::ChannelDiagnosis) {
                 } else {
                     println!("    chosen earlier for this checkout");
                 }
-                println!("    change: lingxia auth forget --platform {}", d.channel);
+                println!(
+                    "    change: lingxia account forget --platform {}",
+                    d.channel
+                );
             }
             Some(ChosenBy::OnlyOne) => println!("    the only {thing} on this Mac"),
             Some(ChosenBy::Environment) | None => {}
@@ -255,7 +258,7 @@ fn print_channel(project_name: &str, d: &resolver::ChannelDiagnosis) {
             println!("    Now available: {}", d.candidates[0]);
             println!("    Use it: run {build} in a terminal and confirm,");
             println!(
-                "            or lingxia auth forget --platform {}",
+                "            or lingxia account forget --platform {}",
                 d.channel
             );
         }
@@ -277,7 +280,9 @@ fn print_channel(project_name: &str, d: &resolver::ChannelDiagnosis) {
                 println!("      or run {build} in a terminal and pick   this checkout only");
             } else {
                 println!("      run {build} in a terminal and pick   this checkout only");
-                println!("      or set LINGXIA_AGC_CLIENT_ID and LINGXIA_AGC_CLIENT_SECRET   CI");
+                println!(
+                    "      or set LINGXIA_HARMONY_CLIENT_ID and LINGXIA_HARMONY_CLIENT_SECRET   CI"
+                );
             }
         }
         Some(codes::CREDENTIALS_MISSING) if d.constraint.is_some() => {

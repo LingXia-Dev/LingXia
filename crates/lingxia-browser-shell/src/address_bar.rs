@@ -6,7 +6,6 @@ use lingxia_browser::{
 use std::net::IpAddr;
 
 const DEFAULT_BROWSER_PREFERRED_SCHEME: &str = "https";
-const LINGXIA_SCHEME: &str = "lingxia";
 
 #[derive(Debug, Clone)]
 struct BrowserUrlResolution {
@@ -132,16 +131,24 @@ fn classify_browser_address_value(raw: &str) -> BrowserAddressValueKind {
     }
 }
 
+/// Resolves address-bar input. Submitted words go to the browser's web UI, which opens their
+/// results in the tab; without one they are refused.
 pub fn resolve_input(request: BrowserAddressInputRequest) -> BrowserAddressInputResponse {
+    resolve_input_with(request, crate::tabs::search_in_web_ui)
+}
+
+/// [`resolve_input`] with `search`, which takes submitted words for a tab and says whether it
+/// took them; it is never called while the user types.
+pub(crate) fn resolve_input_with(
+    request: BrowserAddressInputRequest,
+    search: impl FnOnce(&str, Option<&str>) -> bool,
+) -> BrowserAddressInputResponse {
     let preferred_scheme =
         normalize_browser_preferred_scheme(request.context.preferred_scheme.as_deref());
     let trimmed = request.raw_input.trim();
 
-    // `lingxia://` (in-app) and `file://` (local files) navigate as-is.
-    if matches!(
-        extract_url_scheme(trimmed).as_deref(),
-        Some(LINGXIA_SCHEME) | Some("file")
-    ) {
+    // `file://` (local files) navigate as-is.
+    if matches!(extract_url_scheme(trimmed).as_deref(), Some("file")) {
         let url = trimmed.to_string();
         let action = match request.trigger {
             BrowserAddressInputTrigger::Submit => BrowserAddressAction::Navigate,
@@ -205,6 +212,10 @@ pub fn resolve_input(request: BrowserAddressInputRequest) -> BrowserAddressInput
 
     let value_kind = classify_browser_address_value(trimmed);
     let normalized = trimmed.to_string();
+    let searched = matches!(value_kind, BrowserAddressValueKind::SearchQuery)
+        && matches!(request.trigger, BrowserAddressInputTrigger::Submit)
+        && search(&normalized, request.context.tab_id.as_deref());
+
     let state = BrowserAddressState {
         raw_input: request.raw_input,
         display_text: normalized.clone(),
@@ -214,13 +225,19 @@ pub fn resolve_input(request: BrowserAddressInputRequest) -> BrowserAddressInput
         inferred_scheme: None,
     };
 
-    let should_suggest = matches!(request.trigger, BrowserAddressInputTrigger::Edit)
-        || (matches!(value_kind, BrowserAddressValueKind::SearchQuery)
-            && request.context.allow_search_fallback);
-
-    if should_suggest {
+    if matches!(request.trigger, BrowserAddressInputTrigger::Edit) {
         return BrowserAddressInputResponse {
             action: BrowserAddressAction::Suggest,
+            state,
+            navigation: None,
+            suggestions: None,
+            error: None,
+        };
+    }
+
+    if searched {
+        return BrowserAddressInputResponse {
+            action: BrowserAddressAction::Search,
             state,
             navigation: None,
             suggestions: None,
@@ -235,7 +252,7 @@ pub fn resolve_input(request: BrowserAddressInputRequest) -> BrowserAddressInput
         },
         BrowserAddressValueKind::SearchQuery => BrowserAddressInputError {
             code: "search_fallback_unavailable".to_string(),
-            message: "Search fallback is not enabled for this browser input".to_string(),
+            message: "No web UI takes words for this browser".to_string(),
         },
         BrowserAddressValueKind::Invalid | BrowserAddressValueKind::Url => {
             BrowserAddressInputError {
@@ -261,10 +278,10 @@ pub fn resolve_input_json(request_json: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_input;
+    use super::{resolve_input, resolve_input_with};
     use lingxia_browser::{
         BrowserAddressAction, BrowserAddressInputContext, BrowserAddressInputRequest,
-        BrowserAddressInputTrigger, BrowserAddressValueKind,
+        BrowserAddressInputResponse, BrowserAddressInputTrigger, BrowserAddressValueKind,
     };
 
     #[test]
@@ -332,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn submit_search_query_rejects_when_fallback_is_disabled() {
+    fn submitted_words_are_refused_without_a_web_ui() {
         let response = resolve_input(BrowserAddressInputRequest {
             raw_input: "openai".to_string(),
             trigger: BrowserAddressInputTrigger::Submit,
@@ -350,33 +367,70 @@ mod tests {
         );
     }
 
+    fn submit_words(raw: &str, tab_id: Option<&str>, takes: bool) -> BrowserAddressInputResponse {
+        resolve_input_with(
+            BrowserAddressInputRequest {
+                raw_input: raw.to_string(),
+                trigger: BrowserAddressInputTrigger::Submit,
+                context: BrowserAddressInputContext {
+                    tab_id: tab_id.map(str::to_string),
+                    ..Default::default()
+                },
+            },
+            |words, tab| {
+                assert_eq!((words, tab), ("rust lang", tab_id));
+                takes
+            },
+        )
+    }
+
     #[test]
-    fn address_input_submit_lingxia_newtab_navigates() {
-        let response = resolve_input(BrowserAddressInputRequest {
-            raw_input: "lingxia://newtab".to_string(),
-            trigger: BrowserAddressInputTrigger::Submit,
-            context: BrowserAddressInputContext::default(),
-        });
-        assert_eq!(response.action, BrowserAddressAction::Navigate);
-        assert_eq!(response.state.value_kind, BrowserAddressValueKind::Url);
+    fn the_web_ui_is_asked_only_for_submitted_words() {
+        for (raw, trigger) in [
+            ("rust lang", BrowserAddressInputTrigger::Edit),
+            ("example.com", BrowserAddressInputTrigger::Submit),
+            ("example.com", BrowserAddressInputTrigger::Edit),
+        ] {
+            let _ = resolve_input_with(
+                BrowserAddressInputRequest {
+                    raw_input: raw.to_string(),
+                    trigger,
+                    context: BrowserAddressInputContext::default(),
+                },
+                |_, _| panic!("asked the web UI for {raw}"),
+            );
+        }
+    }
+
+    #[test]
+    fn submitted_words_go_to_the_web_ui_and_are_refused_when_it_does_not_take_them() {
+        let taken = submit_words(" rust lang ", Some("tab-1"), true);
+        assert_eq!(taken.action, BrowserAddressAction::Search);
+        assert!(taken.navigation.is_none() && taken.error.is_none());
+        assert_eq!(taken.state.value_kind, BrowserAddressValueKind::SearchQuery);
+        let refused = submit_words("rust lang", Some("tab-1"), false);
+        assert_eq!(refused.action, BrowserAddressAction::Reject);
         assert_eq!(
-            response.navigation.as_ref().map(|n| n.url.as_str()),
-            Some("lingxia://newtab")
+            refused.error.as_ref().map(|e| e.code.as_str()),
+            Some("search_fallback_unavailable")
+        );
+        assert_eq!(
+            serde_json::to_value(BrowserAddressAction::Search).unwrap(),
+            "search"
         );
     }
 
     #[test]
-    fn address_input_submit_lingxia_transfer_navigates() {
-        let response = resolve_input(BrowserAddressInputRequest {
-            raw_input: "lingxia://downloads".to_string(),
-            trigger: BrowserAddressInputTrigger::Submit,
-            context: BrowserAddressInputContext::default(),
-        });
-        assert_eq!(response.action, BrowserAddressAction::Navigate);
-        assert_eq!(
-            response.navigation.as_ref().map(|n| n.url.as_str()),
-            Some("lingxia://downloads")
-        );
+    fn address_input_rejects_unknown_schemes() {
+        for raw in ["customxyz://downloads", "customxyz://settings"] {
+            let response = resolve_input(BrowserAddressInputRequest {
+                raw_input: raw.to_string(),
+                trigger: BrowserAddressInputTrigger::Submit,
+                context: BrowserAddressInputContext::default(),
+            });
+            assert_eq!(response.action, BrowserAddressAction::Reject);
+            assert!(response.navigation.is_none());
+        }
     }
 
     #[test]

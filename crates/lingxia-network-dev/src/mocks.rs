@@ -15,8 +15,8 @@
 use super::capture::{REDACTED, redact_url};
 use super::registry::{UrlMatcher, now_ms};
 use lingxia_control_protocol::mock::{
-    MockConfig, MockEntry, MockMode, MockOwner, MockTarget, Selection, describe_baseline,
-    describe_selection, parse_handler_key, parse_target,
+    MockConfig, MockEntry, MockMode, MockOwner, MockTarget, NATIVE_PREFIX, Selection,
+    describe_selection, native_route_matches, parse_handler_key, parse_target,
 };
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -28,34 +28,70 @@ pub(crate) const MOCK_HOLDER: &str = "@mocks";
 /// Unhandled calls and handler errors a set keeps for status.
 const MAX_DIAGNOSTICS: usize = 50;
 
+/// A call the runtime's mocks can answer.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Call<'a> {
+    Http {
+        method: &'a str,
+        url: &'a str,
+    },
+    /// A native route the lxapp's Logic calls.
+    Native {
+        route: &'a str,
+    },
+}
+
+impl Call<'_> {
+    /// `GET https://h/x` (credentials redacted) or `native notes.list`.
+    fn shown(&self) -> (String, String) {
+        match self {
+            Self::Http { method, url } => (method.to_ascii_uppercase(), redact_url(url, REDACTED)),
+            Self::Native { route } => (NATIVE_PREFIX.to_string(), route.to_string()),
+        }
+    }
+}
+
+/// A compiled target.
+#[derive(Debug, Clone)]
+enum Matcher {
+    Http(Option<String>, UrlMatcher),
+    Native(String),
+}
+
+impl Matcher {
+    fn matches(&self, call: Call<'_>) -> bool {
+        match (self, call) {
+            (Self::Http(expected, matcher), Call::Http { method, url }) => {
+                expected
+                    .as_deref()
+                    .is_none_or(|expected| expected.eq_ignore_ascii_case(method))
+                    && matcher.is_match(url)
+            }
+            (Self::Native(glob), Call::Native { route }) => native_route_matches(glob, route),
+            _ => false,
+        }
+    }
+}
+
 /// One handler key, compiled.
 #[derive(Debug, Clone)]
 pub(crate) struct MockKey {
     pub key: String,
-    method: Option<String>,
-    matcher: UrlMatcher,
+    matcher: Matcher,
     pub hits: u64,
 }
 
-impl MockKey {
-    fn matches(&self, method: &str, url: &str) -> bool {
-        self.method
-            .as_deref()
-            .is_none_or(|expected| expected.eq_ignore_ascii_case(method))
-            && self.matcher.is_match(url)
-    }
-}
-
-/// Compile an HTTP target (`METHOD url-glob`).
-fn compile(target: &str) -> Result<(Option<String>, UrlMatcher), String> {
+/// Compile an HTTP (`METHOD url-glob`) or native (`native route-glob`) target.
+fn compile(target: &str) -> Result<Matcher, String> {
     match parse_target(target)? {
         MockTarget::Http { method, url } => {
             let matcher = super::scenario::parse_url_string(&url)
                 .map_err(|err| format!("'{target}': {err}"))?;
-            Ok((method, matcher))
+            Ok(Matcher::Http(method, matcher))
         }
+        MockTarget::Native { route } => Ok(Matcher::Native(route)),
         MockTarget::Function { name } => Err(format!(
-            "'{name}' is a Function name; the runtime selects HTTP targets only"
+            "'{name}' is a Function name; the runtime selects HTTP and native targets only"
         )),
     }
 }
@@ -109,6 +145,9 @@ pub(crate) struct MockSet {
     pub appid: String,
     /// A script whose value is the default export of `mocks/index.ts`.
     pub source: Arc<str>,
+    /// A plugin playground's `mocks/grants.ts`, the same way: a mock too, so it starts over
+    /// with the handlers at each `generation`.
+    pub grants: Option<Arc<str>>,
     pub keys: Vec<MockKey>,
     /// `mocks/config.json`; `None` when the file is absent.
     pub config: Option<MockConfig>,
@@ -124,8 +163,8 @@ pub(crate) struct MockSet {
 }
 
 impl MockSet {
-    fn key_index(&self, method: &str, url: &str) -> Option<usize> {
-        self.keys.iter().position(|key| key.matches(method, url))
+    fn key_index(&self, call: Call<'_>) -> Option<usize> {
+        self.keys.iter().position(|key| key.matcher.matches(call))
     }
 }
 
@@ -149,10 +188,8 @@ pub(crate) struct Mocks {
     pub selection: Selection,
     next_generation: u64,
     /// Compiled selection targets.
-    compiled: RefCell<Vec<(String, Option<Compiled>)>>,
+    compiled: RefCell<Vec<(String, Option<Matcher>)>>,
 }
-
-type Compiled = (Option<String>, UrlMatcher);
 
 impl Mocks {
     pub(crate) const fn new() -> Self {
@@ -190,13 +227,12 @@ impl Mocks {
         let mut compiled = Vec::with_capacity(keys.len());
         for key in keys {
             parse_handler_key(key).map_err(|err| format!("mocks/index.ts: {err}"))?;
-            let (method, matcher) = compile(key).map_err(|err| format!("mocks/index.ts: {err}"))?;
+            let matcher = compile(key).map_err(|err| format!("mocks/index.ts: {err}"))?;
             if compiled.iter().any(|seen: &MockKey| seen.key == *key) {
                 return Err(format!("mocks/index.ts: '{key}' is listed twice"));
             }
             compiled.push(MockKey {
                 key: key.clone(),
-                method,
                 matcher,
                 hits: 0,
             });
@@ -229,6 +265,7 @@ impl Mocks {
         let set = MockSet {
             appid: appid.to_string(),
             source: Arc::from(source),
+            grants: None,
             keys: compiled,
             config,
             config_selection,
@@ -241,6 +278,13 @@ impl Mocks {
         self.sets.retain(|set| set.appid != appid);
         self.sets.push(set);
         Ok(generation)
+    }
+
+    /// Give the app's loaded set its grants source (`None`: it has none).
+    pub(crate) fn set_grants(&mut self, appid: &str, grants: Option<&str>) {
+        if let Some(set) = self.set_mut(appid) {
+            set.grants = grants.map(Arc::from);
+        }
     }
 
     /// Drop an app's handlers and config (its `mocks/` is gone): the app
@@ -289,7 +333,7 @@ impl Mocks {
 
     /// Whether `target` matches the call. An uncompilable target (never
     /// installed; defensive) matches nothing.
-    fn target_matches(&self, target: &str, method: &str, url: &str) -> bool {
+    fn target_matches(&self, target: &str, call: Call<'_>) -> bool {
         let mut compiled = self.compiled.borrow_mut();
         let position = match compiled.iter().position(|(seen, _)| seen == target) {
             Some(position) => position,
@@ -301,32 +345,25 @@ impl Mocks {
         compiled[position]
             .1
             .as_ref()
-            .is_some_and(|(expected, matcher)| {
-                expected
-                    .as_deref()
-                    .is_none_or(|expected| expected.eq_ignore_ascii_case(method))
-                    && matcher.is_match(url)
-            })
+            .is_some_and(|matcher| matcher.matches(call))
     }
 
-    /// The mode the selection gives this call of `appid` — the session
-    /// owners first, then the app's config — and the layer that decided
-    /// (`default` when none did).
-    pub(crate) fn mode(
-        &self,
-        appid: &str,
-        method: &str,
-        url: &str,
-        run_active: bool,
-    ) -> (MockMode, &'static str) {
-        let matches = |target: &str| self.target_matches(target, method, url);
-        let decided = self.selection.decide(run_active, &matches).or_else(|| {
+    /// The mode the selection gives this call of `appid` — the session owners first, then the
+    /// app's config — the layer that decided (`default` when none did), and whether a whole
+    /// value (`all`/`none`) decided rather than a target.
+    fn selected(&self, appid: &str, call: Call<'_>) -> (MockMode, &'static str, bool) {
+        let matches = |target: &str| self.target_matches(target, call);
+        let decided = self.selection.decide(&matches).or_else(|| {
             self.set(appid)
-                .and_then(|set| set.config_selection.decide(run_active, &matches))
+                .and_then(|set| set.config_selection.decide(&matches))
         });
         match decided {
-            Some((owner, entry)) => (entry.mode(), owner.layer(entry)),
-            None => (MockMode::None, "default"),
+            Some((owner, entry)) => (
+                entry.mode(),
+                owner.layer(entry),
+                matches!(entry, MockEntry::Whole(_)),
+            ),
+            None => (MockMode::None, "default", true),
         }
     }
 
@@ -338,26 +375,43 @@ impl Mocks {
         appid: &str,
         method: &str,
         url: &str,
-        run_active: bool,
     ) -> (MockDecision, Option<&'static str>) {
-        let (mode, layer) = self.mode(appid, method, url, run_active);
+        self.decide_call(appid, Call::Http { method, url })
+    }
+
+    /// [`decide`](Self::decide) for any call the runtime answers.
+    pub(crate) fn decide_call(
+        &mut self,
+        appid: &str,
+        call: Call<'_>,
+    ) -> (MockDecision, Option<&'static str>) {
+        let (mode, layer, whole) = self.selected(appid, call);
         if mode == MockMode::None {
             return (MockDecision::Real, Some(layer));
         }
+        // A whole `all` uses the native mocks that exist; a route without one stays local and
+        // real. A named native target is strict, and HTTP never falls through.
+        if whole
+            && matches!(call, Call::Native { .. })
+            && self
+                .set(appid)
+                .is_none_or(|set| set.key_index(call).is_none())
+        {
+            return (MockDecision::Real, Some(layer));
+        }
+        let (method, shown) = call.shown();
         let Some(set) = self.set_mut(appid) else {
             return (
                 MockDecision::Unhandled {
                     detail: format!(
-                        "no mock handlers loaded for {appid}; blocked {} {} under mock all",
-                        method.to_ascii_uppercase(),
-                        redact_url(url, REDACTED)
+                        "no mock handlers loaded for {appid}; blocked {method} {shown} under mock all"
                     ),
                     first: true,
                 },
                 Some(layer),
             );
         };
-        let decision = match set.key_index(method, url) {
+        let decision = match set.key_index(call) {
             Some(index) => {
                 let key = &mut set.keys[index];
                 key.hits += 1;
@@ -366,8 +420,6 @@ impl Mocks {
                 }
             }
             None => {
-                let method = method.to_ascii_uppercase();
-                let shown = redact_url(url, REDACTED);
                 let now = now_ms();
                 let mut first = false;
                 match set
@@ -392,7 +444,10 @@ impl Mocks {
                         });
                     }
                 }
-                let suggested = format!("{method} {}", suggested_glob(url));
+                let suggested = match call {
+                    Call::Http { url, .. } => format!("{method} {}", suggested_glob(url)),
+                    Call::Native { route } => format!("{NATIVE_PREFIX} {route}"),
+                };
                 MockDecision::Unhandled {
                     detail: format!(
                         "no mock handler for {method} {shown}; add '{suggested}' to \
@@ -444,22 +499,44 @@ impl Mocks {
             })
     }
 
+    /// A test run's whole selection (`lxdev test --mock`), while one is set.
+    fn run_mode(&self) -> Option<MockMode> {
+        self.selection
+            .owners()
+            .into_iter()
+            .find_map(|owner| match owner {
+                MockOwner::Run(_) => {
+                    self.selection
+                        .entries(owner)
+                        .iter()
+                        .find_map(|entry| match entry {
+                            MockEntry::Whole(mode) => Some(*mode),
+                            MockEntry::Targets(..) => None,
+                        })
+                }
+                _ => None,
+            })
+    }
+
     /// `session.network.mock.status`: per app the effective selection in
-    /// one line (`selection`) and what a test run sees (`runSelection`),
-    /// its handlers and their hits since the handler state started over
-    /// (`fresh`), unhandled calls and handler errors; the session's
-    /// baseline and live entries.
-    pub(crate) fn status(&self, run_active: bool) -> Value {
+    /// one line (`selection`), which a test run also sees unless it was
+    /// started with `--mock`; its handlers and their hits since the handler
+    /// state started over (`fresh`), unhandled calls and handler errors; the
+    /// session's baseline and live entries.
+    pub(crate) fn status(&self) -> Value {
         let baseline = self.baseline();
         let live = self.selection.entries(&MockOwner::Dev);
+        let run = self.run_mode();
         let apps: Vec<Value> = self
             .sets
             .iter()
             .map(|set| {
                 json!({
                     "appid": set.appid,
-                    "selection": describe_selection(set.config.as_ref(), baseline, live),
-                    "runSelection": describe_baseline(set.config.as_ref(), baseline),
+                    "selection": match run {
+                        Some(mode) => format!("{mode} — from lxdev test --mock, for the running test"),
+                        None => describe_selection(set.config.as_ref(), baseline, live),
+                    },
                     "config": set.config,
                     "handlers": set.keys.len(),
                     "keys": set.keys.iter().map(|key| json!({ "key": key.key, "hits": key.hits })).collect::<Vec<_>>(),
@@ -487,12 +564,10 @@ impl Mocks {
             "apps": apps,
             "baseline": baseline,
             "live": live.iter().map(MockEntry::to_json).collect::<Vec<_>>(),
-            // Live entries stand aside while a test run is active.
-            "suspended": run_active && !live.is_empty(),
         })
     }
 
-    /// Apply `all` / `none` for an owner. Targets must be HTTP targets.
+    /// Apply `all` / `none` for an owner. Targets must be HTTP or native targets.
     pub(crate) fn select(
         &mut self,
         owner: MockOwner,
@@ -501,7 +576,7 @@ impl Mocks {
     ) -> Result<Vec<MockEntry>, String> {
         for target in &targets {
             match parse_target(target)? {
-                MockTarget::Http { .. } => {
+                MockTarget::Http { .. } | MockTarget::Native { .. } => {
                     compile(target)?;
                 }
                 MockTarget::Function { name } => {
@@ -556,13 +631,13 @@ mod tests {
     fn keys_are_tried_in_order_and_counted() {
         let mut mocks = loaded(Some(json!({ "mock": "all" })));
         assert_eq!(
-            mocks.decide("app", "get", "https://h/devices/1", false).0,
+            mocks.decide("app", "get", "https://h/devices/1").0,
             MockDecision::Mock {
                 key: "GET **/devices/*".into()
             }
         );
         assert_eq!(
-            mocks.decide("app", "PATCH", "https://h/devices/1", false).0,
+            mocks.decide("app", "PATCH", "https://h/devices/1").0,
             MockDecision::Mock {
                 key: "* **/devices/**".into()
             }
@@ -572,7 +647,96 @@ mod tests {
         assert_eq!(set.keys[2].hits, 1);
         // Another app has no mocks: the real backend answers it.
         assert_eq!(
-            mocks.decide("other", "GET", "https://h/devices/1", false).0,
+            mocks.decide("other", "GET", "https://h/devices/1").0,
+            MockDecision::Real
+        );
+    }
+
+    #[test]
+    fn native_routes_are_selected_and_answered_like_http_calls() {
+        let mut mocks = Mocks::new();
+        mocks
+            .load(
+                "app",
+                "({})",
+                &keys(&["native notes.list", "native notes.*", "GET **/x"]),
+                Some(&json!({ "mock": "none", "overrides": ["native notes.*"] })),
+            )
+            .unwrap();
+        let call = |route| Call::Native { route };
+        assert_eq!(
+            mocks.decide_call("app", call("notes.list")).0,
+            MockDecision::Mock {
+                key: "native notes.list".into()
+            }
+        );
+        assert_eq!(
+            mocks.decide_call("app", call("notes.delete")).0,
+            MockDecision::Mock {
+                key: "native notes.*".into()
+            }
+        );
+        // HTTP keys never answer a route, and a route outside the override is real.
+        assert_eq!(
+            mocks.decide_call("app", call("tags.list")).0,
+            MockDecision::Real
+        );
+        mocks
+            .select(MockOwner::Dev, MockMode::All, keys(&["native tags.*"]))
+            .unwrap();
+        let MockDecision::Unhandled { detail, .. } = mocks.decide_call("app", call("tags.list")).0
+        else {
+            panic!("expected unhandled");
+        };
+        assert_eq!(
+            detail,
+            "no mock handler for native tags.list; add 'native tags.list' to mocks/index.ts, \
+             or run: lxdev mock none 'native tags.list'"
+        );
+        mocks
+            .select(MockOwner::Dev, MockMode::None, keys(&["native notes.list"]))
+            .unwrap();
+        assert_eq!(
+            mocks.decide_call("app", call("notes.list")).0,
+            MockDecision::Real
+        );
+    }
+
+    #[test]
+    fn a_whole_all_uses_the_native_mocks_that_exist_and_none_turns_them_off() {
+        let mut mocks = Mocks::new();
+        let call = |route| Call::Native { route };
+        // No mocks loaded: a native call stays real, an HTTP call is blocked.
+        mocks
+            .select(MockOwner::Dev, MockMode::All, Vec::new())
+            .unwrap();
+        assert_eq!(
+            mocks.decide_call("app", call("notes.list")).0,
+            MockDecision::Real
+        );
+        assert!(matches!(
+            mocks.decide("app", "GET", "https://h/x").0,
+            MockDecision::Unhandled { .. }
+        ));
+        mocks
+            .load("app", "({})", &keys(&["native notes.list"]), None)
+            .unwrap();
+        assert_eq!(
+            mocks.decide_call("app", call("notes.list")).0,
+            MockDecision::Mock {
+                key: "native notes.list".into()
+            }
+        );
+        // A route without a key falls through to the host's route.
+        assert_eq!(
+            mocks.decide_call("app", call("notes.delete")).0,
+            MockDecision::Real
+        );
+        mocks
+            .select(MockOwner::Dev, MockMode::None, Vec::new())
+            .unwrap();
+        assert_eq!(
+            mocks.decide_call("app", call("notes.list")).0,
             MockDecision::Real
         );
     }
@@ -585,7 +749,6 @@ mod tests {
                 "app",
                 "GET",
                 "https://api.example.com/sub/qoe/summary?token=secret",
-                false,
             )
             .0
         else {
@@ -603,7 +766,6 @@ mod tests {
                 "app",
                 "GET",
                 "https://api.example.com/sub/qoe/summary?token=secret",
-                false,
             )
             .0;
         let set = mocks.set("app").unwrap();
@@ -623,7 +785,6 @@ mod tests {
             "missing.app",
             "GET",
             "https://api.example.com/orders?token=secret",
-            false,
         );
         assert_eq!(layer, Some("--mock"));
         let MockDecision::Unhandled { detail, .. } = decision else {
@@ -639,7 +800,7 @@ mod tests {
         // No config: none.
         let mut mocks = loaded(None);
         assert_eq!(
-            mocks.decide("app", "GET", "https://h/devices/1", false).0,
+            mocks.decide("app", "GET", "https://h/devices/1").0,
             MockDecision::Real
         );
         // Config `none` with an override that routes one key to mocks.
@@ -647,11 +808,11 @@ mod tests {
             json!({ "mock": "none", "overrides": ["GET **/devices/*"] }),
         ));
         assert!(matches!(
-            mocks.decide("app", "GET", "https://h/devices/1", false).0,
+            mocks.decide("app", "GET", "https://h/devices/1").0,
             MockDecision::Mock { .. }
         ));
         assert_eq!(
-            mocks.decide("app", "POST", "https://h/sessions", false).0,
+            mocks.decide("app", "POST", "https://h/sessions").0,
             MockDecision::Real
         );
         // A baseline replaces the config as a whole, overrides included.
@@ -659,7 +820,7 @@ mod tests {
             .selection
             .replace(MockOwner::Baseline, vec![MockEntry::Whole(MockMode::None)]);
         assert_eq!(
-            mocks.decide("app", "GET", "https://h/devices/1", false).0,
+            mocks.decide("app", "GET", "https://h/devices/1").0,
             MockDecision::Real
         );
         // Dev targets win for what they match.
@@ -667,27 +828,22 @@ mod tests {
             .select(MockOwner::Dev, MockMode::All, keys(&["POST **/sessions"]))
             .unwrap();
         assert!(matches!(
-            mocks.decide("app", "POST", "https://h/sessions", false).0,
+            mocks.decide("app", "POST", "https://h/sessions").0,
             MockDecision::Mock { .. }
         ));
-        // ... but stand aside during a run.
-        assert_eq!(
-            mocks.decide("app", "POST", "https://h/sessions", true).0,
-            MockDecision::Real
-        );
-        // A run's own selection applies to it, and is dropped with it.
+        // A run's own selection (`lxdev test --mock`) sits over them, and is dropped with it.
         mocks
-            .select(MockOwner::Run("r".into()), MockMode::All, Vec::new())
+            .select(MockOwner::Run("r".into()), MockMode::None, Vec::new())
             .unwrap();
-        assert!(matches!(
-            mocks.decide("app", "GET", "https://h/devices/1", true).0,
-            MockDecision::Mock { .. }
-        ));
-        mocks.selection.drop_runs();
         assert_eq!(
-            mocks.decide("app", "GET", "https://h/devices/1", true).0,
+            mocks.decide("app", "POST", "https://h/sessions").0,
             MockDecision::Real
         );
+        mocks.selection.drop_runs();
+        assert!(matches!(
+            mocks.decide("app", "POST", "https://h/sessions").0,
+            MockDecision::Mock { .. }
+        ));
         // Function names belong to the companion.
         let err = mocks
             .select(MockOwner::Dev, MockMode::All, keys(&["orders.submit"]))
@@ -703,7 +859,7 @@ mod tests {
     fn loads_are_all_or_nothing_and_generations_move() {
         let mut mocks = loaded(Some(json!({ "mock": "all" })));
         let first = mocks.set("app").unwrap().generation;
-        let _ = mocks.decide("app", "GET", "https://h/devices/1", false).0;
+        let _ = mocks.decide("app", "GET", "https://h/devices/1").0;
         let err = mocks
             .load("app", "({})", &keys(&["GET/devices"]), None)
             .unwrap_err();
@@ -743,7 +899,7 @@ mod tests {
         assert!(generation > first);
         let set = mocks.set("app").unwrap();
         assert_eq!((set.keys[0].hits, set.fresh), (0, Fresh::Reload));
-        mocks.decide("app", "GET", "https://h/devices/1", false);
+        mocks.decide("app", "GET", "https://h/devices/1");
         assert_eq!(mocks.set("app").unwrap().keys[0].hits, 1);
         let reset = mocks.reset(None, Fresh::Spec);
         assert_eq!(reset.len(), 1);
@@ -757,10 +913,10 @@ mod tests {
         let mut mocks = loaded(Some(json!({ "mock": "all" })));
         assert!(mocks.unload("app"));
         assert!(mocks.set("app").is_none());
-        assert_eq!(mocks.status(false)["apps"], json!([]));
+        assert_eq!(mocks.status()["apps"], json!([]));
         // Nothing can answer with mocks for it now.
         assert!(!matches!(
-            mocks.decide("app", "GET", "https://h/devices/1", false).0,
+            mocks.decide("app", "GET", "https://h/devices/1").0,
             MockDecision::Mock { .. }
         ));
         assert!(!mocks.unload("app"), "a second unload has nothing to drop");
@@ -771,16 +927,15 @@ mod tests {
         let mut mocks = loaded(Some(
             json!({ "mock": "all", "overrides": ["GET **/qoe/*"] }),
         ));
-        mocks.decide("app", "GET", "https://h/devices/1", false);
-        mocks.decide("app", "GET", "https://h/insights", false);
+        mocks.decide("app", "GET", "https://h/devices/1");
+        mocks.decide("app", "GET", "https://h/insights");
         mocks.failed("app", "GET **/devices/*", "TypeError: x is undefined");
-        let status = mocks.status(false);
+        let status = mocks.status();
         let app = &status["apps"][0];
         assert_eq!(
             app["selection"],
             "all — from mocks/config.json · real: GET **/qoe/*"
         );
-        assert_eq!(app["runSelection"], "all (mocks/config.json, overrides)");
         assert_eq!(app["handlers"], 3);
         assert_eq!(
             app["keys"][1],
@@ -793,18 +948,24 @@ mod tests {
         mocks
             .select(MockOwner::Dev, MockMode::None, Vec::new())
             .unwrap();
-        let status = mocks.status(false);
+        let status = mocks.status();
         assert_eq!(
             status["apps"][0]["selection"],
             "none — live (lxdev mock none) over mocks/config.json: all, 1 real override; lxdev \
              mock reset to return"
         );
         assert_eq!(status["live"], json!([{ "mode": "none" }]));
-        assert_eq!(mocks.status(true)["suspended"], true);
+        mocks
+            .select(MockOwner::Run("r".into()), MockMode::All, Vec::new())
+            .unwrap();
+        assert_eq!(
+            mocks.status()["apps"][0]["selection"],
+            "all — from lxdev test --mock, for the running test"
+        );
 
         let plain = loaded(None);
         assert_eq!(
-            plain.status(false)["apps"][0]["selection"],
+            plain.status()["apps"][0]["selection"],
             "none — default (no mocks/config.json)"
         );
     }

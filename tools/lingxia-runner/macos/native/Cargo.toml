@@ -4,8 +4,9 @@ name = "lingxia-runner-lib"
 # together). Only the PATCH is independent of the SDK crates; the major.minor
 # MUST track [workspace.package] because the Runner embeds the workspace-locked
 # base-runtime bridge. See tools/lingxia-cli/Cargo.toml for the full rationale.
-version = "0.30.1"
+version = "0.32.1"
 edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 # Static library linked into the macOS Swift "LingXia Runner.app".
@@ -27,11 +28,12 @@ cloud = []
 features = ["dev"]
 
 # The macOS Runner is a trusted development container: it keeps sessionless
-# desktop automation for tests and browser runtime support for lx.surface URL
-# surfaces, without taking product-host supervision or browser-shell webui.
+# desktop automation for tests and browser runtime support for URL surfaces
+# surfaces, without taking product-host supervision or browser-shell webui. It is not shipped
+# through the App Store, so it interrupts runaway View script through JavaScriptCore's SPI.
 [dependencies]
-lingxia = { workspace = true, features = ["standard", "devtool", "browser-runtime", "webview-input", "desktop-automation"] }
-lingxia-control-runtime = { workspace = true, features = ["browser", "test-runtime"] }
+lingxia = { workspace = true, features = ["standard", "devtool", "browser-runtime", "webview-input", "desktop-automation", "jscore-interrupt"] }
+lingxia-control-runtime = { workspace = true, features = ["browser", "dev-bridge", "test-runtime"] }
 libc = "0.2"
 serde = { workspace = true }
 serde_json = { workspace = true }

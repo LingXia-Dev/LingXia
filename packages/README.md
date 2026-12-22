@@ -1,14 +1,7 @@
 # packages
 
-- `lingxia-bridge`: Web runtime package for LxApp bridge and host integration.
-- `lingxia-polyfills`: ES5 polyfill bundle shipped with the runtime for old WebView targets.
-- `lingxia-elements`: Pure JS custom elements (native-backed web components).
-- `lingxia-react`: Public React package for lxapp pages.
-- `lingxia-html`: Public HTML package for lxapp pages.
-- `lingxia-page-runtime`: Shared implementation package behind the public framework packages.
-- `lingxia-terminal-settings`: SDK-owned settings app for the desktop terminal.
-- `@lingxia/browser-shell-webui` lives next to its crate at `crates/lingxia-browser-shell/webui` (not in this workspace). It is still released by `scripts/release/npm.sh`.
-- `lingxia-types`: Shared TypeScript type definitions for lxapp logic code and runtime contracts.
+- `lingxia-webview`: What WebView pages import: the page API (`@lingxia/webview`), the bridge (`/bridge`), React hooks and `<Canvas>` (`@lingxia/webview/react`), the `<script>` build (`/global`) and the Tailwind role preset (`/tailwind.css`).
+- `lingxia-logic`: What lxapp Logic imports (`lx`, `defineApp`, `definePage`) and every generated API type, mock and automation type.
 - `lingxia-test`: Authoring SDK and clock for lxapp tests (`test`, locators, `expect`). Run by `lxdev test`.
 
 ## Release
@@ -24,14 +17,7 @@ scripts/release/main.sh npm --package all --publish
 Or run package-specific release:
 
 ```bash
-scripts/release/npm.sh --package bridge --publish
-scripts/release/npm.sh --package polyfills --publish
-scripts/release/npm.sh --package elements --publish
-scripts/release/npm.sh --package react --publish
-scripts/release/npm.sh --package html --publish
-scripts/release/npm.sh --package page-runtime --publish
-scripts/release/npm.sh --package terminal-settings --publish
-scripts/release/npm.sh --package browser-shell-webui --publish
+scripts/release/npm.sh --package webview --publish
 scripts/release/npm.sh --package types --publish
 scripts/release/npm.sh --package test --publish
 ```

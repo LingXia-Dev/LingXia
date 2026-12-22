@@ -19,6 +19,7 @@ pub(crate) fn touch_modified_time(path: &Path) {
 static CLEANUP_PROTECTIONS: OnceLock<Mutex<HashMap<PathBuf, usize>>> = OnceLock::new();
 
 /// Keeps paths that back active runtime work out of product cache cleanup.
+#[derive(Debug)]
 pub(crate) struct CleanupProtection {
     paths: Vec<PathBuf>,
 }
@@ -92,20 +93,22 @@ fn remove_if_unprotected(path: &Path) -> std::io::Result<Option<u64>> {
 ///
 /// What it covers, and what it must never touch, follows the storage contract:
 /// temp is disposable by definition and usercache is regenerable by contract,
-/// so both are fair game. Userdata, the `lx.getStorage` key-value store, the
+/// so both are fair game. Userdata, the `lx.storage` key-value store, the
 /// user's downloads, and installed lxapp packages are not caches — deleting any
 /// of them behind a "clear cache" button is data loss, not maintenance.
 pub mod product {
-    use crate::LxAppError;
     use crate::lxapp::{
-        LINGXIA_DIR, LXAPPS_DIR, TEMP_DIR, USER_CACHE_DIR, metadata, runtime_registry,
+        LINGXIA_DIR, LXAPPS_DIR, PLUGINS_DIR, TEMP_DIR, USER_CACHE_DIR, metadata, runtime_registry,
     };
 
     /// Shared runtime artwork cache (`{cache}/lingxia/lxapps/icons`). Harmless
     /// if the host never writes there; when a registry provider does, a clear
     /// drops the files and they re-fetch on demand.
     const ICONS_DIR: &str = "icons";
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+    /// WebGPU pipeline caches (`{cache}/lingxia/view-pipelines`): a cleared one rebuilds as
+    /// pages compile their pipelines again.
+    pub const VIEW_PIPELINES_DIR: &str = "view-pipelines";
+    use lingxia_platform::traits::prelude::*;
     use std::fs;
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
@@ -126,8 +129,12 @@ pub mod product {
         icons: PathBuf,
         /// Unpacked lxapp installs, one versioned directory per install.
         installs: PathBuf,
+        /// Unpacked plugin installs (`plugins/<fingermark>/<plugin_id>/<version-ts>`).
+        plugins: PathBuf,
         /// Staged update archives waiting to be applied.
         downloads: PathBuf,
+        /// WebGPU pipeline caches, one file per app and adapter.
+        pipelines: PathBuf,
     }
 
     fn roots() -> Option<Roots> {
@@ -141,7 +148,12 @@ pub mod product {
             temp: cache_dir.join(TEMP_DIR),
             icons: cache_dir.join(ICONS_DIR),
             installs: runtime.app_data_dir().join(LINGXIA_DIR).join(LXAPPS_DIR),
+            plugins: runtime.app_data_dir().join(LINGXIA_DIR).join(PLUGINS_DIR),
             downloads: cache_dir.join("download"),
+            pipelines: runtime
+                .app_cache_dir()
+                .join(LINGXIA_DIR)
+                .join(VIEW_PIPELINES_DIR),
         })
     }
 
@@ -161,6 +173,10 @@ pub mod product {
             }
         }
         total += lingxia_service::storage::dir_size(&roots.icons);
+        total += lingxia_service::storage::dir_size(&roots.pipelines);
+        total += lingxia_transfer::store::shared()
+            .and_then(|store| store.size().ok())
+            .unwrap_or(0);
         for session in session_dirs(&roots.temp) {
             if !super::is_protected_from_cleanup(&session) {
                 total += lingxia_service::storage::dir_size(&session);
@@ -186,6 +202,15 @@ pub mod product {
             for dir in child_dirs(&roots.installs) {
                 if is_orphan(&dir, &referenced) {
                     orphans.push(dir);
+                }
+            }
+            for fingermark_dir in child_dirs(&roots.plugins) {
+                for plugin_dir in child_dirs(&fingermark_dir) {
+                    for version_dir in child_dirs(&plugin_dir) {
+                        if is_orphan(&version_dir, &referenced) {
+                            orphans.push(version_dir);
+                        }
+                    }
                 }
             }
         }
@@ -224,6 +249,20 @@ pub mod product {
         }
     }
 
+    /// Room under disk pressure, before any cache: temp of ended sessions and
+    /// installs and archives no record points at. Returns the bytes freed.
+    pub fn sweep_garbage() -> u64 {
+        let Some(roots) = roots() else {
+            return 0;
+        };
+        let mut report = ClearReport::default();
+        for session in session_dirs(&roots.temp) {
+            remove_path(&session, &mut report);
+        }
+        sweep_orphaned_packages(&roots, &mut report);
+        report.freed_bytes
+    }
+
     /// A best-effort maintenance report. Byte counts exclude WebView storage.
     #[derive(Debug, Default)]
     pub struct ClearReport {
@@ -234,17 +273,25 @@ pub mod product {
     }
 
     /// Clear currently reclaimable caches, preserving live session storage.
-    pub async fn clear() -> Result<ClearReport, LxAppError> {
+    pub async fn clear() -> Result<ClearReport, lingxia_error::Error> {
         let mut report = tokio::task::spawn_blocking(clear_managed_files)
             .await
-            .map_err(|err| LxAppError::Runtime(format!("cache cleanup task failed: {err}")))??;
+            .map_err(|err| {
+                lingxia_error::Error::internal(format!("cache cleanup task failed: {err}"))
+            })??;
+        #[cfg(feature = "webview")]
         record_webview_result(
             &mut report,
             lingxia_webview::data_store::clear_cache(None).await,
         );
+        #[cfg(not(feature = "webview"))]
+        {
+            report.webview = "unsupported";
+        }
         Ok(report)
     }
 
+    #[cfg(feature = "webview")]
     fn record_webview_result(
         report: &mut ClearReport,
         result: Result<(), lingxia_webview::WebViewError>,
@@ -259,9 +306,9 @@ pub mod product {
         };
     }
 
-    fn clear_managed_files() -> Result<ClearReport, LxAppError> {
+    fn clear_managed_files() -> Result<ClearReport, lingxia_error::Error> {
         let roots = roots()
-            .ok_or_else(|| LxAppError::Runtime("app runtime is not initialized".to_string()))?;
+            .ok_or_else(|| lingxia_error::Error::internal("app runtime is not initialized"))?;
         Ok(clear_managed_roots(&roots))
     }
 
@@ -269,8 +316,20 @@ pub mod product {
         let mut report = ClearReport::default();
         clear_private_storage(roots, &mut report);
         empty_dir(&roots.icons, &mut report);
+        empty_dir(&roots.pipelines, &mut report);
+        if let Some(store) = lingxia_transfer::store::shared() {
+            clear_http_store(&store, &mut report);
+        }
         sweep_orphaned_packages(roots, &mut report);
         report
+    }
+
+    /// The host HTTP store refetches or revalidates whatever it loses.
+    fn clear_http_store(store: &lingxia_transfer::store::Store, report: &mut ClearReport) {
+        match store.clear() {
+            Ok(bytes) => report.freed_bytes += bytes,
+            Err(error) => report.failures.push(format!("HTTP store: {error}")),
+        }
     }
 
     fn clear_private_storage(roots: &Roots, report: &mut ClearReport) {
@@ -286,6 +345,23 @@ pub mod product {
     fn sweep_orphaned_packages(roots: &Roots, report: &mut ClearReport) {
         for orphan in orphaned_packages_for_cleanup(roots, &mut report.failures) {
             remove_path(&orphan, report);
+        }
+        // Tidy empty `plugins/<fingermark>/<plugin_id>` and `plugins/<fingermark>` shells.
+        for fingermark_dir in child_dirs(&roots.plugins) {
+            for plugin_dir in child_dirs(&fingermark_dir) {
+                if child_dirs(&plugin_dir).is_empty()
+                    && !super::is_protected_from_cleanup(&plugin_dir)
+                    && !recent_or_unknown(&plugin_dir, RECENT_GRACE)
+                {
+                    let _ = fs::remove_dir(&plugin_dir);
+                }
+            }
+            if child_dirs(&fingermark_dir).is_empty()
+                && !super::is_protected_from_cleanup(&fingermark_dir)
+                && !recent_or_unknown(&fingermark_dir, RECENT_GRACE)
+            {
+                let _ = fs::remove_dir(&fingermark_dir);
+            }
         }
     }
 
@@ -363,6 +439,15 @@ pub mod product {
                         orphans.push(dir);
                     }
                 }
+                for fingermark_dir in child_dirs_for_cleanup(&roots.plugins, failures) {
+                    for plugin_dir in child_dirs_for_cleanup(&fingermark_dir, failures) {
+                        for version_dir in child_dirs_for_cleanup(&plugin_dir, failures) {
+                            if is_orphan(&version_dir, &referenced) {
+                                orphans.push(version_dir);
+                            }
+                        }
+                    }
+                }
             }
             Err(err) => failures.push(format!("installed package metadata: {err}")),
         }
@@ -422,6 +507,31 @@ pub mod product {
         use filetime::FileTime;
         use std::collections::BTreeSet;
 
+        #[tokio::test]
+        async fn a_clear_empties_the_http_store_and_counts_its_bytes() {
+            use std::io::{Read, Write};
+            let root = tempfile::tempdir().unwrap();
+            let store =
+                lingxia_transfer::store::Store::open(root.path().join("http"), 1 << 20).unwrap();
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/a", listener.local_addr().unwrap());
+            std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0u8; 1024];
+                assert!(stream.read(&mut request).unwrap() > 0);
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nCache-Control: max-age=60\r\nContent-Length: 5\r\nConnection: close\r\n\r\nbytes")
+                    .unwrap();
+            });
+            let mut request = lingxia_transfer::store::FetchRequest::new(url, "app");
+            request.allow_http = true;
+            store.fetch_bytes(request).await.unwrap();
+            let mut report = ClearReport::default();
+            clear_http_store(&store, &mut report);
+            assert_eq!((report.freed_bytes, report.failures.len()), (5, 0));
+            assert_eq!(store.size().unwrap(), 0);
+        }
+
         #[test]
         fn orphan_classifier_preserves_referenced_recent_and_uncertain_paths() {
             let root = tempfile::tempdir().unwrap();
@@ -467,7 +577,7 @@ pub mod product {
         #[test]
         fn package_sweep_keeps_installs_of_every_service_env() {
             use crate::lxapp::test_service_env_scope::with;
-            use lingxia_app_context::AppEnv;
+            use lingxia_host_config::AppEnv;
             use lingxia_update::{Channel, SemanticVersion};
 
             metadata::init_for_tests();
@@ -477,7 +587,9 @@ pub mod product {
                 temp: root.path().join("temp"),
                 icons: root.path().join("icons"),
                 installs: root.path().join("installs"),
+                plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
+                pipelines: root.path().join("pipelines"),
             };
             let appid = format!("app.lingxia.sweep-scope.{}", uuid::Uuid::new_v4());
             let old = FileTime::from_system_time(SystemTime::now() - Duration::from_secs(7200));
@@ -534,7 +646,9 @@ pub mod product {
                 temp: root.path().join("temp"),
                 icons: root.path().join("icons"),
                 installs: root.path().join("installs"),
+                plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
+                pipelines: root.path().join("pipelines"),
             };
             let live_cache = roots.usercache.join("live");
             let idle_cache = roots.usercache.join("idle");
@@ -599,6 +713,7 @@ pub mod product {
             assert_eq!(path.join("old").exists(), result.is_none());
         }
 
+        #[cfg(feature = "webview")]
         #[test]
         fn webview_unsupported_and_failure_are_distinct() {
             let mut report = ClearReport::default();
@@ -629,7 +744,9 @@ pub mod product {
                 temp: root.path().join("temp"),
                 icons: root.path().join("icons"),
                 installs: root.path().join("installs"),
+                plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
+                pipelines: root.path().join("pipelines"),
             };
             fs::write(&roots.usercache, b"invalid").unwrap();
             let stale = roots.temp.join("app/stale");
@@ -640,6 +757,26 @@ pub mod product {
             assert_eq!(report.failures.len(), 1);
             assert!(!stale.exists());
             assert_eq!(report.freed_bytes, 4);
+        }
+
+        #[test]
+        fn a_clear_drops_the_webgpu_pipeline_caches() {
+            metadata::init_for_tests();
+            let root = tempfile::tempdir().unwrap();
+            let roots = Roots {
+                usercache: root.path().join("usercache"),
+                temp: root.path().join("temp"),
+                icons: root.path().join("icons"),
+                installs: root.path().join("installs"),
+                plugins: root.path().join("plugins"),
+                downloads: root.path().join("downloads"),
+                pipelines: root.path().join("pipelines"),
+            };
+            fs::create_dir_all(&roots.pipelines).unwrap();
+            fs::write(roots.pipelines.join("app-key.bin"), b"blob").unwrap();
+            let report = clear_managed_roots(&roots);
+            assert!(fs::read_dir(&roots.pipelines).unwrap().next().is_none());
+            assert!(report.freed_bytes >= 4);
         }
 
         #[test]

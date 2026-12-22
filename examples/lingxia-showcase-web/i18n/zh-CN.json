@@ -1,0 +1,26 @@
+{
+  "title.actions": {
+    "defaultMessage": "页面动作"
+  },
+  "title.bridgeRepro": {
+    "defaultMessage": "桥接复现"
+  },
+  "title.canvas": {
+    "defaultMessage": "画布"
+  },
+  "title.channel": {
+    "defaultMessage": "通道"
+  },
+  "title.home": {
+    "defaultMessage": "WebView 演示"
+  },
+  "title.pulltorefresh": {
+    "defaultMessage": "下拉刷新"
+  },
+  "title.specEmbedded": {
+    "defaultMessage": "嵌入文档"
+  },
+  "title.video": {
+    "defaultMessage": "视频"
+  }
+}

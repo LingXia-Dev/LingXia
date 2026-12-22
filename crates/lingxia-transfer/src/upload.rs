@@ -52,6 +52,8 @@ pub struct UploadBehavior {
     pub request_timeout: Duration,
     pub connect_timeout: Option<Duration>,
     pub chunk_size: usize,
+    /// A non-2xx answer resolves as an [`UploadResult`] instead of a `Server` failure.
+    pub resolve_http_errors: bool,
 }
 
 impl Default for UploadBehavior {
@@ -60,6 +62,7 @@ impl Default for UploadBehavior {
             request_timeout: UPLOAD_DEFAULT_REQUEST_TIMEOUT,
             connect_timeout: None,
             chunk_size: UPLOAD_DEFAULT_CHUNK_SIZE,
+            resolve_http_errors: false,
         }
     }
 }
@@ -81,6 +84,8 @@ pub struct UploadRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UploadResult {
     pub status_code: u16,
+    /// Response headers, names lowercased.
+    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
 
@@ -139,6 +144,13 @@ pub struct UploadFailure {
 }
 
 impl UploadFailure {
+    /// The HTTP status the server answered with, for a `Server` failure.
+    pub fn http_status(&self) -> Option<u16> {
+        (self.kind == UploadFailureKind::Server)
+            .then(|| crate::http_status_in(&self.error))
+            .flatten()
+    }
+
     fn new(
         kind: UploadFailureKind,
         url: String,
@@ -370,6 +382,15 @@ fn user_agent_for_request(request: &UploadRequest) -> String {
         .filter(|value| !value.trim().is_empty())
         .map(str::to_string)
         .unwrap_or_else(rong::get_user_agent)
+}
+
+fn header_pairs(headers: &http::HeaderMap) -> Vec<(String, String)> {
+    headers
+        .iter()
+        .filter_map(|(name, value)| {
+            Some((name.as_str().to_string(), value.to_str().ok()?.to_string()))
+        })
+        .collect()
 }
 
 async fn collect_response_body(body: rong_rt::http::HttpBody) -> Result<Vec<u8>, UploadFailure> {
@@ -639,6 +660,28 @@ pub async fn upload_file_with_behavior(
                 err
             } else {
                 match response.take() {
+                    Some(Ok(response_value))
+                        if behavior.resolve_http_errors && !response_value.status.is_success() =>
+                    {
+                        let status_code = response_value.status.as_u16();
+                        let headers = header_pairs(&response_value.headers);
+                        let body = collect_response_body(response_value.body)
+                            .await
+                            .unwrap_or_default();
+                        let _ = event_tx.send(UploadEvent::Completed {
+                            url: request.url.clone(),
+                            status_code,
+                            uploaded_bytes: err.uploaded_bytes,
+                            total_bytes,
+                        });
+                        drop(event_tx);
+                        let _ = forwarder.await;
+                        return Ok(UploadResult {
+                            status_code,
+                            headers,
+                            body,
+                        });
+                    }
                     Some(Ok(response_value)) if !response_value.status.is_success() => {
                         let status_code = response_value.status.as_u16();
                         let body = collect_response_body(response_value.body)
@@ -708,6 +751,7 @@ pub async fn upload_file_with_behavior(
     match response.take().unwrap() {
         Ok(response) => {
             let status_code = response.status.as_u16();
+            let headers = header_pairs(&response.headers);
             let body = collect_response_body(response.body)
                 .await
                 .map_err(|mut err| {
@@ -717,7 +761,7 @@ pub async fn upload_file_with_behavior(
                     err
                 })?;
 
-            if !(200..300).contains(&status_code) {
+            if !(200..300).contains(&status_code) && !behavior.resolve_http_errors {
                 let error = String::from_utf8_lossy(&body).trim().to_string();
                 let failure = UploadFailure::new(
                     UploadFailureKind::Server,
@@ -749,7 +793,11 @@ pub async fn upload_file_with_behavior(
             });
             drop(event_tx);
             let _ = forwarder.await;
-            Ok(UploadResult { status_code, body })
+            Ok(UploadResult {
+                status_code,
+                headers,
+                body,
+            })
         }
         Err(err) => {
             let failure = http_failure(&err, request.url.clone(), uploaded_bytes, total_bytes);
@@ -933,14 +981,9 @@ mod wire_tests {
     /// Answers with `status` while the body is still arriving, then hangs up --
     /// how a presigned endpoint refuses a signature it disagrees with.
     ///
-    /// It absorbs a slice of the body between answering and closing. Closing a
-    /// socket that still holds unread data resets the connection, which would
-    /// discard the answer in flight and leave an ordinary connection error in
-    /// its place; draining a little first lets the client read the status,
-    /// while leaving far too much body outstanding for the upload to finish.
+    /// Half-close the response and drain until the client stops sending. Dropping
+    /// a socket with unread data can reset it and discard the response on Windows.
     async fn refuse_once(status: u16) -> (SocketAddr, JoinHandle<()>) {
-        const DRAIN_AFTER_ANSWER: usize = 256 * 1024;
-
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = tokio::spawn(async move {
@@ -952,17 +995,16 @@ mod wire_tests {
             let _ = socket.write_all(response.as_bytes()).await;
             let _ = socket.flush().await;
 
-            let mut drained = 0usize;
-            while drained < DRAIN_AFTER_ANSWER {
-                match socket.read(&mut buf).await {
-                    Ok(0) | Err(_) => break,
-                    Ok(read) => drained += read,
-                }
-            }
-            // FIN first: the client sees the answer and end-of-stream before the
-            // reset that the still-arriving body will provoke.
             let _ = socket.shutdown().await;
-            drop(socket);
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while let Ok(read) = socket.read(&mut buf).await {
+                    if read == 0 {
+                        break;
+                    }
+                }
+            })
+            .await
+            .expect("rejected upload must stop sending");
         });
         (addr, handle)
     }
@@ -1194,7 +1236,38 @@ mod wire_tests {
         // Without the status, a rejected signature is indistinguishable from a
         // flaky network, which is the one thing the caller must be able to tell.
         assert_eq!(failure.kind, UploadFailureKind::Server, "{}", failure.error);
+        assert_eq!(failure.http_status(), Some(403));
         assert!(failure.error.contains("403"), "{}", failure.error);
         assert!(failure.error.contains("refused!!"), "{}", failure.error);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_refusal_resolves_with_its_status_when_asked() {
+        let (addr, server) = refuse_once(403).await;
+        let file = temp_file("refused-resolved", 32 * 1024 * 1024);
+        let behavior = UploadBehavior {
+            resolve_http_errors: true,
+            ..UploadBehavior::default()
+        };
+        let (_abort_tx, abort_rx) = oneshot::channel();
+        let result = upload_file_with_behavior(
+            request_for(addr, &file, UploadBodyMode::Raw),
+            behavior,
+            abort_rx,
+            |_| {},
+        )
+        .await
+        .expect("a 403 resolves when the caller reads statuses itself");
+        server.await.unwrap();
+        let _ = std::fs::remove_file(&file);
+
+        assert_eq!(result.status_code, 403);
+        assert_eq!(result.body, b"refused!!");
+        assert!(
+            result
+                .headers
+                .iter()
+                .any(|(name, value)| name == "content-length" && value == "9")
+        );
     }
 }

@@ -11,48 +11,22 @@ is not part of the host-app contract.
 | Embedding LingXia into an existing native app UI | `Lingxia.initializeRuntime()` + `LxAppController` + `LxAppHostView` |
 
 Host UI (windows, asides, tray) is declared in `lingxia.yaml` →
-[Surfaces](./project.md#surfaces), never in Swift. Packet Tunnel packaging is a
-CLI convention: [iOS Packet Tunnel extensions](../cli/lingxia.md#ios-packet-tunnel-extensions).
+[Surfaces](./project.md#surfaces), never in Swift.
 
 ## Quick start
 
-```swift
-import AppKit
-import lingxia
+`lingxia new` writes the macOS entry (`macos/Sources/main.swift`); edit it, do not
+rewrite it. Keep:
 
-class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        Lingxia.enableWebViewDebugging()
-        do {
-            try Lingxia.quickStart()
-        } catch {
-            fatalError("Lingxia startup failed: \(error)")
-        }
-    }
-
-    func applicationShouldHandleReopen(
-        _ sender: NSApplication,
-        hasVisibleWindows flag: Bool
-    ) -> Bool {
-        return !Lingxia.handleAppActivation()
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(
-        _ sender: NSApplication
-    ) -> Bool {
-        return false
-    }
-}
-
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
-```
+- `Lingxia.runProductCommandIfInvoked()` at top level, before AppKit starts.
+- `try Lingxia.quickStart()` in `applicationDidFinishLaunching`.
+- `Lingxia.handleAppLink(url:)` in both `application(_:continue:restorationHandler:)`
+  (Universal Links) and `application(_:open:)`; without them inbound links never arrive.
+- `!Lingxia.handleAppActivation()` from `applicationShouldHandleReopen`, and
+  `false` from `applicationShouldTerminateAfterLastWindowClosed`.
 
 `quickStart()` loads the bundled `app.json` and `ui.json`, starts the runtime,
 creates the shell, and opens the launch `main` surface.
-`quickStart(configuration:)` is not a way to configure product UI.
 
 ## Advanced embedding
 
@@ -98,10 +72,10 @@ The contract is these symbols plus their request/event/id types:
 
 | Symbol | Role |
 |---|---|
-| `Lingxia` | `runProductCommandIfInvoked()`, `quickStart()`, `handleAppActivation()`, `initializeRuntime()`, `activate(controller:)`, `enableWebViewDebugging()`, `handleAppLink(url:)`, `displayLanguage` |
+| `Lingxia` | `runProductCommandIfInvoked()`, `quickStart()`, `handleAppActivation()`, `initializeRuntime()`, `activate(controller:)`, `enableWebViewDebugging()`, `handleAppLink(url:)`, `installNotificationDelegate()`, `displayLanguage`; `LingxiaAppDelegate` (iOS) |
 | `LxAppController` | Sessions for advanced embedding: `open` / `openHomeApp` / `navigate` / `close`, `events` stream, interceptors |
 | `LxAppHostView` | Embeddable view: `mount` / `unmount` / `dispatch`, `events` stream (`LxAppHostViewRepresentable` for SwiftUI) |
-| `L10n` | SDK strings for host-owned native chrome: `string(_:)`, `string(_:_:)` |
+| `L10n` | SDK strings for host-owned native chrome: `L10n.AppMenu.*`, `L10n.Browser.*` |
 | `PermissionGate` | iOS: `Lingxia.setPermissionGate(_:)`; `beforePrompt` calls `prompt.proceed()` / `prompt.deny()` before each system permission prompt, `afterPrompt` gets the outcome |
 
 Do not touch `LxAppRuntime.shared`; both entry points wrap it.
@@ -109,18 +83,28 @@ Do not touch `LxAppRuntime.shared`; both entry points wrap it.
 ## Semantics
 
 - `runProductCommandIfInvoked()` must be the first call in a macOS product
-  entrypoint: it runs `HostAddon::install_product_cli` before CLI parsing and
-  returns without starting the runtime on a GUI launch.
-- Controller events `didOpen` / `didClose` carry the `LxAppSession`;
-  `.mountInHost(id:)` mounts it into the registered `LxAppHostView`.
+  entrypoint: it runs the commands from `HostAddon::install_product_cli`
+  before CLI parsing and returns without starting the runtime on a GUI launch.
+- Controller events `didOpen` / `didClose` carry the `LxAppSession`; an
+  interceptor returning `.mountInHost(id:)` mounts it into that `LxAppHostView`.
 - Host-view events (`didChangeTitle`, `didUpdateCanGoBack`, `didStartLoading`,
   `didFinishLoading`, `didFail`) come from the mounted WebView;
   `dispatch(.triggerCapsuleAction(...))` forwards a capsule action to the
   mounted session.
+- `installNotificationDelegate()` belongs in the iOS `App.init()` (before any view appears):
+  later, a notification tap that cold-launched the app is lost and the app opens on home.
 - `Lingxia.displayLanguage` is the effective display language (saved setting,
-  else the locale passed to `initializeRuntime()`). `L10n.string` resolves
-  `en` / `zh-Hans` from it.
+  else the system locale). `L10n` strings follow it.
 - `PermissionGate` (iOS): App Review rejects an explanation screen with a way
   out before the system prompt, so explain with a single "Continue" that calls
   `proceed()`. `prompt.blocked` means the user denied it before and only
   Settings can grant it.
+
+## iOS Packet Tunnel extension
+
+`ios/PacketTunnel/Info.plist` opts in. Provide a SwiftPM executable
+product/target named `PacketTunnel`; the build embeds it as
+`PlugIns/PacketTunnel.appex` with bundle id `<app bundle id>.PacketTunnel`.
+Its entitlements go in `ios/PacketTunnel/PacketTunnel.entitlements`. Device
+builds need the Network Extension capability and provisioning for app and
+extension.

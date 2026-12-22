@@ -59,6 +59,8 @@ internal class PullToRefreshHelper(
     private var startY = 0f
     private var currentPullDistance = 0f
     private var webView: View? = null
+    private var gpuTouchCallback: com.lingxia.view.GpuView.PullToRefresh? = null
+    private var webTouchCallback: ((MotionEvent) -> Boolean)? = null
     // The wrapper last moved down, so a reset puts back the one it moved even
     // after a page swap made another wrapper current.
     private var movedWrapper: View? = null
@@ -117,14 +119,38 @@ internal class PullToRefreshHelper(
         if (isBusy() && this.webView !== webView) {
             abort()
         }
+        if (this.webView !== webView) clearTouchCallback()
         this.webView = webView
         ensureIndicatorAttached()
 
-        if (webView is com.lingxia.lxapp.WebView) {
-            webView.pullToRefreshCallback = { event ->
-                handleTouch(webView, event)
-            }
+        if (webView is GpuPage) {
+            gpuTouchCallback = com.lingxia.view.GpuView.PullToRefresh { event -> handleTouch(webView, event) }
+            webView.setPullToRefresh(gpuTouchCallback)
         }
+        if (webView is WebPage) {
+            webTouchCallback = { event -> handleTouch(webView, event) }
+            webView.pullToRefreshCallback = webTouchCallback
+        }
+    }
+
+    private fun clearTouchCallback() {
+        // A replacement activity may already have installed its own callback.
+        gpuTouchCallback?.let { (webView as? GpuPage)?.clearPullToRefresh(it) }
+        (webView as? WebPage)?.let {
+            if (it.pullToRefreshCallback === webTouchCallback) it.pullToRefreshCallback = null
+        }
+        gpuTouchCallback = null
+        webTouchCallback = null
+    }
+
+    fun detach() {
+        abort()
+        clearTouchCallback()
+        webView = null
+    }
+
+    fun restorePageOffset() {
+        if (currentPullDistance > 0f && movedWrapper === currentWrapper()) updatePullState()
     }
 
     fun setEnabled(enabled: Boolean) {
@@ -137,11 +163,22 @@ internal class PullToRefreshHelper(
 
     fun isEnabled(): Boolean = isEnabled
 
+    /** Read-only state for test automation: idle, pulling, armed, refreshing or ending. */
+    fun indicatorPhase(): String = when {
+        isRefreshing -> "refreshing"
+        isPulling -> if (currentPullDistance >= triggerDistancePx) "armed" else "pulling"
+        pendingDismiss != null || indicatorOffsetPx() > 1f -> "ending"
+        else -> "idle"
+    }
+
+    /** How far the page is moved down, in px, as drawn (animations included). */
+    fun indicatorOffsetPx(): Float = movedWrapper?.translationY ?: currentPullDistance
+
     /** The indicator is busy: refreshing, or lingering after a stop. */
     private fun isBusy(): Boolean = isRefreshing || pendingDismiss != null
 
     private fun handleTouch(view: View, event: MotionEvent): Boolean {
-        if (!isEnabled) return false
+        if (!isEnabled || view !== webView) return false
         if (event.pointerCount > 1) {
             if (!isBusy()) resetState()
             return false
@@ -165,6 +202,11 @@ internal class PullToRefreshHelper(
                 if (isBusy()) return false
 
                 val isAtTop = !view.canScrollVertically(-1)
+                if (!isPulling && !isAtTop) {
+                    startX = event.rawX
+                    startY = event.rawY
+                    return false
+                }
                 val deltaX = event.rawX - startX
                 val deltaY = event.rawY - startY
 
@@ -193,7 +235,7 @@ internal class PullToRefreshHelper(
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (isPulling && !isBusy()) {
-                    if (currentPullDistance >= triggerDistancePx) {
+                    if (event.action == MotionEvent.ACTION_UP && currentPullDistance >= triggerDistancePx) {
                         startRefreshing()
                     } else {
                         animateToPosition(0f)

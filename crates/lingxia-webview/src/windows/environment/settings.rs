@@ -71,7 +71,6 @@ pub(crate) fn configure_settings(
     webview: &ICoreWebView2,
     effective_options: &EffectiveWebViewCreateOptions,
 ) -> StdResult<()> {
-    let relaxed_profile = effective_options.profile == SecurityProfile::BrowserRelaxed;
     unsafe {
         let settings = webview
             .Settings()
@@ -80,7 +79,7 @@ pub(crate) fn configure_settings(
             .SetIsScriptEnabled(true)
             .map_err(|err| WebViewError::WebView(format!("SetIsScriptEnabled failed: {err}")))?;
         settings
-            .SetAreDefaultScriptDialogsEnabled(relaxed_profile)
+            .SetAreDefaultScriptDialogsEnabled(effective_options.rules().js_dialogs)
             .map_err(|err| {
                 WebViewError::WebView(format!("SetAreDefaultScriptDialogsEnabled failed: {err}"))
             })?;
@@ -93,9 +92,14 @@ pub(crate) fn configure_settings(
             .map_err(|err| {
                 WebViewError::WebView(format!("SetAreDefaultContextMenusEnabled failed: {err}"))
             })?;
-        settings.SetIsWebMessageEnabled(true).map_err(|err| {
-            WebViewError::WebView(format!("SetIsWebMessageEnabled failed: {err}"))
-        })?;
+        // Off, `chrome.webview.postMessage` does not exist in the page.
+        let rules = effective_options.rules();
+        let web_messages = rules.bridge_transport || rules.embed_mailbox;
+        settings
+            .SetIsWebMessageEnabled(web_messages)
+            .map_err(|err| {
+                WebViewError::WebView(format!("SetIsWebMessageEnabled failed: {err}"))
+            })?;
         settings
             .SetIsStatusBarEnabled(false)
             .map_err(|err| WebViewError::WebView(format!("SetIsStatusBarEnabled failed: {err}")))?;
@@ -172,7 +176,7 @@ pub(crate) fn configure_context_menu(
     webtag: &WebTag,
     effective_options: &EffectiveWebViewCreateOptions,
 ) -> StdResult<()> {
-    if effective_options.profile == SecurityProfile::BrowserRelaxed {
+    if effective_options.rules().full_context_menu {
         return Ok(());
     }
 
@@ -212,7 +216,7 @@ pub(crate) fn configure_context_menu(
 }
 
 /// On a pull-down-refresh page, prepend an app-level "Refresh" item (plus a
-/// separator) that fires `onPullDownRefresh`, mirroring the macOS lxapp menu.
+/// separator) that fires `onRefresh`, mirroring the macOS lxapp menu.
 /// We deliberately do NOT keep WebView2's native Reload: a real reload re-fetches
 /// the lxapp bundle and drops runtime state.
 fn insert_refresh_item(

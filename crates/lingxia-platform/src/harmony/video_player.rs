@@ -1,15 +1,13 @@
-//! HarmonyOS native video player (OH_AVPlayer C API)
+//! HarmonyOS video: the `OH_AVPlayer` behind media preview and the `OH_VideoDecoder`
+//! push-stream decoder behind GPU `<video>` streams.
 
 use super::app::Platform;
-use crate::error::PlatformError;
 use crate::traits::stream_decoder::{
-    AudioCodec, AudioFrame, AudioStreamConfig, VideoFrame, VideoStreamConfig,
-    VideoStreamDecoderHandle, VideoStreamDecoderManager,
-};
-use crate::traits::video_player::{
-    VideoPlayerCommand, VideoPlayerHandle, VideoPlayerHandleImpl, VideoPlayerManager,
+    AudioCodec, AudioFrame, AudioStreamConfig, NativeStreamDecoders, VideoFrame, VideoStreamConfig,
+    VideoStreamDecoderHandle,
 };
 use core::ffi::{c_char, c_void};
+use lingxia_error::Error;
 use std::collections::{HashMap, VecDeque};
 use std::ffi::CString;
 use std::fs::File;
@@ -46,37 +44,6 @@ fn now_ms() -> i64 {
 
 fn looks_like_annexb(data: &[u8]) -> bool {
     data.starts_with(&[0, 0, 0, 1]) || data.starts_with(&[0, 0, 1])
-}
-
-pub fn get_stream_decoder_position_ms(component_id: &str) -> Option<i32> {
-    let decoder = lookup_stream_decoder(component_id)?;
-    let last_pts_us = decoder.last_video_pts.load(Ordering::Acquire);
-    let base_pts_us = decoder.first_video_pts.load(Ordering::Acquire);
-    let rel_pts_us = if base_pts_us > 0 {
-        last_pts_us.saturating_sub(base_pts_us)
-    } else {
-        last_pts_us
-    };
-    if rel_pts_us <= 0 {
-        let last_output_ms = decoder.last_video_output_ms.load(Ordering::Acquire);
-        let first_output_ms = decoder.first_video_output_ms.load(Ordering::Acquire);
-        if last_output_ms > 0 && first_output_ms > 0 && last_output_ms >= first_output_ms {
-            let elapsed_ms = last_output_ms - first_output_ms;
-            return Some((elapsed_ms.clamp(0, i32::MAX as i64)) as i32);
-        }
-        let started_at_ms = decoder.video_started_at_ms.load(Ordering::Acquire);
-        if last_output_ms > 0 && started_at_ms > 0 && last_output_ms >= started_at_ms {
-            let elapsed_ms = last_output_ms - started_at_ms;
-            return Some((elapsed_ms.clamp(0, i32::MAX as i64)) as i32);
-        }
-        let last_enqueue_ms = decoder.last_video_enqueue_ms.load(Ordering::Acquire);
-        if last_enqueue_ms > 0 && started_at_ms > 0 && last_enqueue_ms >= started_at_ms {
-            let elapsed_ms = last_enqueue_ms - started_at_ms;
-            return Some((elapsed_ms.clamp(0, i32::MAX as i64)) as i32);
-        }
-        return None;
-    }
-    Some(((rel_pts_us / 1000).clamp(0, i32::MAX as i64)) as i32)
 }
 
 /// AVPlayer info callback types (avplayer_base.h)
@@ -125,19 +92,6 @@ pub enum AVPlayerSeekMode {
     NextSync = 0,
     PreviousSync = 1,
     Closest = 2,
-}
-
-#[repr(i32)]
-#[derive(Debug, Clone, Copy)]
-#[allow(dead_code)]
-pub enum AVPlaybackSpeed {
-    Speed0_75X = 0,
-    Speed1_00X = 1,
-    Speed1_25X = 2,
-    Speed1_75X = 3,
-    Speed2_00X = 4,
-    Speed0_50X = 5,
-    Speed1_50X = 6,
 }
 
 // Opaque FFI types
@@ -190,16 +144,50 @@ struct InfoCallbackData {
     buffering_status: AtomicI32,
 }
 
+/// (playing, silent) per component; the audio coordinator hears only changes in
+/// audibility, so a muted video never takes focus.
+static AUDIBILITY: OnceLock<Mutex<HashMap<String, (bool, bool)>>> = OnceLock::new();
+
+fn update_audibility(component_id: &str, playing: Option<bool>, silent: Option<bool>) {
+    let Ok(mut map) = AUDIBILITY.get_or_init(|| Mutex::new(HashMap::new())).lock() else {
+        return;
+    };
+    let entry = map
+        .entry(component_id.to_string())
+        .or_insert((false, false));
+    let before = entry.0 && !entry.1;
+    if let Some(playing) = playing {
+        entry.0 = playing;
+    }
+    if let Some(silent) = silent {
+        entry.1 = silent;
+    }
+    let after = entry.0 && !entry.1;
+    drop(map);
+    if before != after {
+        crate::traits::audio::notify_video_audible(component_id, after);
+    }
+}
+
+fn forget_audibility(component_id: &str) {
+    update_audibility(component_id, Some(false), None);
+    if let Ok(mut map) = AUDIBILITY.get_or_init(|| Mutex::new(HashMap::new())).lock() {
+        map.remove(component_id);
+    }
+}
+
 fn notify_arkts(component_id: &str, event: &str, payload: Option<&str>) {
+    match event {
+        "playing" => update_audibility(component_id, Some(true), None),
+        "pause" | "ended" | "stop" | "error" => update_audibility(component_id, Some(false), None),
+        _ => {}
+    }
     let result = match payload {
-        Some(payload) => lingxia_webview::platform::harmony::tsfn::call_arkts(
+        Some(payload) => lingxia_messaging::arkts::call_arkts(
             "videoPlayerEvent",
             &[component_id, event, payload],
         ),
-        None => lingxia_webview::platform::harmony::tsfn::call_arkts(
-            "videoPlayerEvent",
-            &[component_id, event],
-        ),
+        None => lingxia_messaging::arkts::call_arkts("videoPlayerEvent", &[component_id, event]),
     };
 
     if let Err(e) = result {
@@ -212,22 +200,31 @@ fn notify_arkts(component_id: &str, event: &str, payload: Option<&str>) {
     }
 }
 
-/// Public event hook for the Harmony UI layer.
-///
-/// The Harmony video UI (ArkTS) relies on `videoPlayerEvent` signals (e.g. `play`) to update
-/// loading indicators. Some stream playback flows resume the stream session from the logic layer
-/// before the native decoder has emitted its first output callback. Expose a minimal helper so the
-/// logic layer can signal UI state without reaching into private internals.
-pub fn notify_video_player_event(component_id: &str, event: &str, payload: Option<&str>) {
-    notify_arkts(component_id, event, payload);
+/// A Rust owner's handler for a stream decoder's codec error, by component id.
+pub type StreamDecoderErrorHook = Arc<dyn Fn(String) + Send + Sync>;
+
+static STREAM_DECODER_ERROR_HOOKS: OnceLock<Mutex<HashMap<String, StreamDecoderErrorHook>>> =
+    OnceLock::new();
+
+/// Routes the codec errors of stream decoder `component_id` to `hook`; `None` removes it.
+pub fn set_stream_decoder_error_hook(component_id: &str, hook: Option<StreamDecoderErrorHook>) {
+    let mut hooks = STREAM_DECODER_ERROR_HOOKS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    match hook {
+        Some(hook) => hooks.insert(component_id.to_owned(), hook),
+        None => hooks.remove(component_id),
+    };
 }
 
-fn notify_stream_config(component_id: &str, width: i32, height: i32) {
-    if width <= 0 || height <= 0 {
-        return;
-    }
-    let payload = format!(r#"{{"width":{},"height":{}}}"#, width, height);
-    notify_arkts(component_id, "streamConfig", Some(payload.as_str()));
+fn stream_decoder_error_hook(component_id: &str) -> Option<StreamDecoderErrorHook> {
+    STREAM_DECODER_ERROR_HOOKS
+        .get()?
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(component_id)
+        .cloned()
 }
 
 extern "C" fn on_codec_error(_codec: *mut OH_AVCodec, error_code: i32, user_data: *mut c_void) {
@@ -235,23 +232,13 @@ extern "C" fn on_codec_error(_codec: *mut OH_AVCodec, error_code: i32, user_data
         return;
     }
     let wrapper = unsafe { &*(user_data as *const StreamDecoderWrapper) };
-    // Always use try_lock to avoid deadlock
-    match wrapper.state.try_lock() {
-        Ok(state) => {
-            log::error!(
-                "[Harmony.StreamDecoder] codec error for {}: {}",
-                state.component_id,
-                error_code
-            );
-            let message = format!("codec error: {}", error_code);
-            notify_arkts(&state.component_id, "error", Some(&message));
-        }
-        Err(_) => {
-            log::error!(
-                "[Harmony.StreamDecoder] codec error (lock unavailable): {}",
-                error_code
-            );
-        }
+    log::error!(
+        "[Harmony.StreamDecoder] codec error for {}: {}",
+        wrapper.component_id,
+        error_code
+    );
+    if let Some(hook) = stream_decoder_error_hook(&wrapper.component_id) {
+        hook(format!("codec error {error_code}"));
     }
 }
 
@@ -280,9 +267,6 @@ extern "C" fn on_stream_changed(
         height,
         height_ok
     );
-    if width_ok && height_ok {
-        notify_stream_config(&state.component_id, width, height);
-    }
 }
 
 extern "C" fn on_need_input_buffer(
@@ -296,32 +280,6 @@ extern "C" fn on_need_input_buffer(
     }
     let wrapper = unsafe { &*(user_data as *const StreamDecoderWrapper) };
     if wrapper.is_destroying() {
-        return;
-    }
-    if wrapper.paused.load(Ordering::Acquire) {
-        // IMPORTANT: Return the input buffer to the codec even when paused. Some Harmony codecs
-        // can wedge if we don't call `*_PushInputBuffer` for a requested buffer, and then resume
-        // never produces output (leading to a stuck loading indicator after pause->play).
-        if !_codec.is_null() && !buffer.is_null() {
-            let pts = wrapper.last_video_pts.load(Ordering::Acquire);
-            let attr = OH_AVCodecBufferAttr {
-                pts,
-                size: 0,
-                offset: 0,
-                flags: 0,
-            };
-            unsafe {
-                let _ = OH_AVBuffer_SetBufferAttr(buffer, &attr);
-                let result = OH_VideoDecoder_PushInputBuffer(_codec, index);
-                if result != AV_ERR_OK {
-                    log::debug!(
-                        "[Harmony.StreamDecoder] paused push empty video buffer failed for {}: {}",
-                        wrapper.component_id,
-                        result
-                    );
-                }
-            }
-        }
         return;
     }
     if wrapper
@@ -437,24 +395,13 @@ extern "C" fn on_new_output_buffer(
     if render_result == AV_ERR_OK && !is_codec_data {
         let now = now_ms();
         wrapper.last_video_output_ms.store(now, Ordering::Release);
-        let _ = wrapper.first_video_output_ms.compare_exchange(
-            0,
-            now,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        );
         if wrapper.video_started_at_ms.load(Ordering::Acquire) == 0 {
             wrapper.video_started_at_ms.store(now, Ordering::Release);
         }
         if output_pts > 0 {
             wrapper.last_video_pts.store(output_pts, Ordering::Release);
-            let _ = wrapper.first_video_pts.compare_exchange(
-                0,
-                output_pts,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            );
         }
+        wrapper.video_received_frame.store(true, Ordering::Release);
     }
     if wrapper
         .logged_first_video_output_callback
@@ -471,8 +418,8 @@ extern "C" fn on_new_output_buffer(
         );
 
         // Some devices only start showing video after a surface rebind that happens after the
-        // decoder has produced output (fullscreen enter/exit does this). Refresh the surface once
-        // in the background by recreating the native window and calling SetSurface again.
+        // decoder has produced output. Refresh the surface once in the background by recreating
+        // the native window and calling SetSurface again.
         if wrapper
             .video_surface_refresh_scheduled
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -493,22 +440,6 @@ extern "C" fn on_new_output_buffer(
                     ),
                 }
             });
-        }
-    }
-    if render_result == AV_ERR_OK && !is_codec_data && !wrapper.paused.load(Ordering::Acquire) {
-        let mut should_notify_playing = false;
-        if wrapper
-            .video_received_frame
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
-        {
-            should_notify_playing = true;
-        }
-        if wrapper.playing_event_pending.swap(false, Ordering::AcqRel) {
-            should_notify_playing = true;
-        }
-        if should_notify_playing {
-            notify_arkts(&wrapper.component_id, "playing", None);
         }
     }
     if render_result != AV_ERR_OK {
@@ -538,9 +469,6 @@ extern "C" fn on_audio_need_input_buffer(
     }
     let wrapper = unsafe { &*(user_data as *const StreamDecoderWrapper) };
     if wrapper.is_destroying() {
-        return;
-    }
-    if wrapper.paused.load(Ordering::Acquire) {
         return;
     }
     // Audio codec rejects zero-sized pushes on some devices (seen as error code 6). If we have no
@@ -775,6 +703,15 @@ extern "C" fn on_info_callback(
             x if x == AVPlayerState::Paused as i32 => notify_arkts(component_id, "pause", None),
             x if x == AVPlayerState::Completed as i32 => notify_arkts(component_id, "ended", None),
             x if x == AVPlayerState::Stopped as i32 => notify_arkts(component_id, "stop", None),
+            // A source the decoders refuse fails prepare here; without this the player and a
+            // preview waiting on its first frame never learn of it.
+            x if x == AVPlayerState::Error as i32 => notify_arkts(
+                component_id,
+                "error",
+                Some(
+                    r#"{"code":"native_error","message":"the player could not play this source"}"#,
+                ),
+            ),
             _ => {}
         }
     }
@@ -800,12 +737,10 @@ unsafe impl Send for NativeVideoPlayer {}
 unsafe impl Sync for NativeVideoPlayer {}
 
 impl NativeVideoPlayer {
-    pub fn new(component_id: &str, _callback_id: u64) -> Result<Self, PlatformError> {
+    pub fn new(component_id: &str) -> Result<Self, Error> {
         let player = unsafe { OH_AVPlayer_Create() };
         if player.is_null() {
-            return Err(PlatformError::Platform(
-                "Failed to create OH_AVPlayer".to_string(),
-            ));
+            return Err(Error::internal("Failed to create OH_AVPlayer".to_string()));
         }
 
         let callback_data = Box::new(InfoCallbackData {
@@ -882,7 +817,7 @@ impl NativeVideoPlayer {
         self.callback_state().unwrap_or(self.state)
     }
 
-    pub fn set_source(&mut self, source: &str) -> Result<(), PlatformError> {
+    pub fn set_source(&mut self, source: &str) -> Result<(), Error> {
         // Same source can be sent again during component remount/rebind. In that case,
         // skip resetting AVPlayer source to avoid invalid-state failures.
         if self.source_set
@@ -894,8 +829,8 @@ impl NativeVideoPlayer {
 
         let result = if source.starts_with("http://") || source.starts_with("https://") {
             self.set_url_source(source)
-        } else if source.starts_with("file://") {
-            self.set_file_source(&source[7..])
+        } else if let Some(path) = source.strip_prefix("file://") {
+            self.set_file_source(path)
         } else if source.starts_with("fd://") {
             self.set_url_source(source)
         } else if source.starts_with("/") {
@@ -910,9 +845,9 @@ impl NativeVideoPlayer {
         result
     }
 
-    fn set_url_source(&mut self, url: &str) -> Result<(), PlatformError> {
+    fn set_url_source(&mut self, url: &str) -> Result<(), Error> {
         let c_url = CString::new(url)
-            .map_err(|_| PlatformError::Platform("URL contains invalid characters".to_string()))?;
+            .map_err(|_| Error::internal("URL contains invalid characters".to_string()))?;
         check_av_result(
             unsafe { OH_AVPlayer_SetURLSource(self.player, c_url.as_ptr()) },
             "OH_AVPlayer_SetURLSource",
@@ -921,18 +856,15 @@ impl NativeVideoPlayer {
         Ok(())
     }
 
-    fn set_file_source(&mut self, path: &str) -> Result<(), PlatformError> {
-        let file = File::open(path).map_err(|error| {
-            PlatformError::Platform(format!("Failed to open file {path}: {error}"))
-        })?;
+    fn set_file_source(&mut self, path: &str) -> Result<(), Error> {
+        let file = File::open(path)
+            .map_err(|error| Error::internal(format!("Failed to open file {path}: {error}")))?;
         let size = i64::try_from(
             file.metadata()
-                .map_err(|error| {
-                    PlatformError::Platform(format!("Failed to stat file {path}: {error}"))
-                })?
+                .map_err(|error| Error::internal(format!("Failed to stat file {path}: {error}")))?
                 .len(),
         )
-        .map_err(|_| PlatformError::Platform(format!("File is too large: {path}")))?;
+        .map_err(|_| Error::internal(format!("File is too large: {path}")))?;
         check_av_result(
             unsafe { OH_AVPlayer_SetFDSource(self.player, file.as_raw_fd(), 0, size) },
             "OH_AVPlayer_SetFDSource",
@@ -941,17 +873,17 @@ impl NativeVideoPlayer {
         Ok(())
     }
 
-    pub fn set_video_surface(&mut self, window: *mut OHNativeWindow) -> Result<(), PlatformError> {
+    pub fn set_video_surface(&mut self, window: *mut OHNativeWindow) -> Result<(), Error> {
         self.set_video_surface_internal(window)
     }
 
-    /// Rebind surface for fullscreen transitions (direct switch preferred, Stop/Prepare fallback)
-    pub fn rebind_surface_and_resume(
+    /// Moves playback to a new surface (direct switch preferred, Stop/Prepare fallback).
+    fn rebind_surface_and_resume(
         &mut self,
         window: *mut OHNativeWindow,
         position_ms: i32,
         should_play: bool,
-    ) -> Result<(), PlatformError> {
+    ) -> Result<(), Error> {
         log::info!(
             "[VideoPlayer] rebind_surface: pos={}, should_play={}, state={:?}",
             position_ms,
@@ -1033,7 +965,7 @@ impl NativeVideoPlayer {
         Ok(())
     }
 
-    pub fn prepare(&mut self) -> Result<(), PlatformError> {
+    pub fn prepare(&mut self) -> Result<(), Error> {
         match self.current_state() {
             AVPlayerState::Prepared
             | AVPlayerState::Playing
@@ -1047,7 +979,7 @@ impl NativeVideoPlayer {
         )
     }
 
-    pub fn play(&mut self) -> Result<(), PlatformError> {
+    pub fn play(&mut self) -> Result<(), Error> {
         // Handle states that require prepare before playing
         match self.current_state() {
             AVPlayerState::Stopped | AVPlayerState::Idle | AVPlayerState::Initialized => {
@@ -1081,7 +1013,7 @@ impl NativeVideoPlayer {
                         }
                     }
                 }
-                return result;
+                result
             }
             AVPlayerState::Prepared | AVPlayerState::Paused | AVPlayerState::Completed => {
                 // These states can transition to Playing directly
@@ -1096,7 +1028,7 @@ impl NativeVideoPlayer {
                 let result =
                     check_av_result(unsafe { OH_AVPlayer_Play(self.player) }, "OH_AVPlayer_Play");
                 // Don't manually set state - let the callback do it
-                return result;
+                result
             }
             AVPlayerState::Playing => {
                 self.pending_play = false;
@@ -1108,18 +1040,16 @@ impl NativeVideoPlayer {
                     }
                 }
                 // Already playing
-                return Ok(());
+                Ok(())
             }
-            _ => {
-                return Err(PlatformError::Platform(format!(
-                    "Cannot play from state: {:?}",
-                    self.state
-                )));
-            }
+            _ => Err(Error::internal(format!(
+                "Cannot play from state: {:?}",
+                self.state
+            ))),
         }
     }
 
-    pub fn pause(&mut self) -> Result<(), PlatformError> {
+    pub fn pause(&mut self) -> Result<(), Error> {
         let result = check_av_result(
             unsafe { OH_AVPlayer_Pause(self.player) },
             "OH_AVPlayer_Pause",
@@ -1130,28 +1060,21 @@ impl NativeVideoPlayer {
         result
     }
 
-    pub fn stop(&mut self) -> Result<(), PlatformError> {
-        let result = check_av_result(unsafe { OH_AVPlayer_Stop(self.player) }, "OH_AVPlayer_Stop");
-        if result.is_ok() {
-            self.state = AVPlayerState::Stopped;
-        }
-        result
-    }
-
-    pub fn seek(&mut self, position_ms: i32, mode: AVPlayerSeekMode) -> Result<(), PlatformError> {
+    pub fn seek(&mut self, position_ms: i32, mode: AVPlayerSeekMode) -> Result<(), Error> {
         unsafe { OH_AVPlayer_Seek(self.player, position_ms, mode as i32) };
         Ok(())
     }
 
-    pub fn set_volume(&mut self, volume: f32) -> Result<(), PlatformError> {
+    pub fn set_volume(&mut self, volume: f32) -> Result<(), Error> {
         self.volume = volume.clamp(0.0, 1.0);
+        update_audibility(&self.component_id, None, Some(self.volume <= 0.0));
         check_av_result(
             unsafe { OH_AVPlayer_SetVolume(self.player, self.volume, self.volume) },
             "OH_AVPlayer_SetVolume",
         )
     }
 
-    pub fn set_looping(&mut self, looping: bool) -> Result<(), PlatformError> {
+    pub fn set_looping(&mut self, looping: bool) -> Result<(), Error> {
         self.is_looping = looping;
         check_av_result(
             unsafe { OH_AVPlayer_SetLooping(self.player, looping) },
@@ -1159,14 +1082,7 @@ impl NativeVideoPlayer {
         )
     }
 
-    pub fn set_speed(&mut self, speed: AVPlaybackSpeed) -> Result<(), PlatformError> {
-        check_av_result(
-            unsafe { OH_AVPlayer_SetPlaybackSpeed(self.player, speed as i32) },
-            "OH_AVPlayer_SetPlaybackSpeed",
-        )
-    }
-
-    pub fn get_current_time(&mut self) -> Result<i32, PlatformError> {
+    pub fn get_current_time(&mut self) -> Result<i32, Error> {
         let mut position = 0i32;
         check_av_result(
             unsafe { OH_AVPlayer_GetCurrentTime(self.player, &mut position) },
@@ -1175,7 +1091,7 @@ impl NativeVideoPlayer {
         Ok(position)
     }
 
-    pub fn get_duration(&self) -> Result<i32, PlatformError> {
+    pub fn get_duration(&self) -> Result<i32, Error> {
         let mut duration = 0i32;
         check_av_result(
             unsafe { OH_AVPlayer_GetDuration(self.player, &mut duration) },
@@ -1184,11 +1100,7 @@ impl NativeVideoPlayer {
         Ok(duration)
     }
 
-    pub fn is_playing(&self) -> bool {
-        unsafe { OH_AVPlayer_IsPlaying(self.player) }
-    }
-
-    pub fn get_video_size(&self) -> Result<(i32, i32), PlatformError> {
+    pub fn get_video_size(&self) -> Result<(i32, i32), Error> {
         let mut width = 0i32;
         let mut height = 0i32;
         check_av_result(
@@ -1202,7 +1114,7 @@ impl NativeVideoPlayer {
         Ok((width, height))
     }
 
-    pub fn release(&mut self) -> Result<(), PlatformError> {
+    pub fn release(&mut self) -> Result<(), Error> {
         let mut release_result = Ok(());
         if !self.player.is_null() {
             unsafe { OH_AVPlayer_SetOnInfoCallback(self.player, None, ptr::null_mut()) };
@@ -1227,10 +1139,7 @@ impl NativeVideoPlayer {
         self.player
     }
 
-    fn set_video_surface_internal(
-        &mut self,
-        window: *mut OHNativeWindow,
-    ) -> Result<(), PlatformError> {
+    fn set_video_surface_internal(&mut self, window: *mut OHNativeWindow) -> Result<(), Error> {
         if !self.window.is_null() && self.window != window {
             unsafe { OH_NativeWindow_DestroyNativeWindow(self.window) };
             self.window = ptr::null_mut();
@@ -1263,46 +1172,22 @@ fn get_surface_registry() -> &'static Mutex<HashMap<String, String>> {
     SURFACE_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn store_surface_id(component_id: &str, surface_id: &str) {
-    if let Ok(mut guard) = get_surface_registry().lock() {
-        guard.insert(component_id.to_string(), surface_id.to_string());
-    }
-}
-
 fn lookup_surface_id(component_id: &str) -> Option<String> {
     let guard = get_surface_registry().lock().ok()?;
     guard.get(component_id).cloned()
 }
 
-fn remove_surface_id(component_id: &str) {
-    if let Ok(mut guard) = get_surface_registry().lock() {
-        guard.remove(component_id);
-    }
-}
-
+/// Records the surface a stream decoder renders into; read when its video is configured.
 pub fn store_surface_id_only(component_id: &str, surface_id: &str) {
-    store_surface_id(component_id, surface_id);
+    if let Ok(mut guard) = get_surface_registry().lock() {
+        guard.insert(component_id.to_string(), surface_id.to_string());
+    }
 }
 
 pub fn clear_surface_id(component_id: &str) {
-    remove_surface_id(component_id);
-}
-
-static VIDEO_CALLBACK_REGISTRY: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
-
-fn get_video_callback_registry() -> &'static Mutex<HashMap<String, u64>> {
-    VIDEO_CALLBACK_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn store_video_callback_id(component_id: &str, callback_id: u64) {
-    if let Ok(mut guard) = get_video_callback_registry().lock() {
-        guard.insert(component_id.to_string(), callback_id);
+    if let Ok(mut guard) = get_surface_registry().lock() {
+        guard.remove(component_id);
     }
-}
-
-fn lookup_video_callback_id(component_id: &str) -> Option<u64> {
-    let guard = get_video_callback_registry().lock().ok()?;
-    guard.get(component_id).copied()
 }
 
 static STREAM_DECODER_REGISTRY: OnceLock<Mutex<HashMap<String, Arc<StreamDecoderWrapper>>>> =
@@ -1310,23 +1195,6 @@ static STREAM_DECODER_REGISTRY: OnceLock<Mutex<HashMap<String, Arc<StreamDecoder
 
 fn get_stream_decoder_registry() -> &'static Mutex<HashMap<String, Arc<StreamDecoderWrapper>>> {
     STREAM_DECODER_REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-static PENDING_STREAM_PAUSED: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
-
-fn get_pending_stream_paused() -> &'static Mutex<HashMap<String, bool>> {
-    PENDING_STREAM_PAUSED.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn set_pending_stream_paused(component_id: &str, paused: bool) {
-    if let Ok(mut guard) = get_pending_stream_paused().lock() {
-        guard.insert(component_id.to_string(), paused);
-    }
-}
-
-fn take_pending_stream_paused(component_id: &str) -> Option<bool> {
-    let mut guard = get_pending_stream_paused().lock().ok()?;
-    guard.remove(component_id)
 }
 
 fn register_stream_decoder(component_id: &str, wrapper: Arc<StreamDecoderWrapper>) {
@@ -1344,50 +1212,23 @@ fn remove_stream_decoder_if_current(
     component_id: &str,
     wrapper: &Arc<StreamDecoderWrapper>,
 ) -> bool {
-    if let Ok(mut guard) = get_stream_decoder_registry().lock() {
-        if let Some(current) = guard.get(component_id) {
-            if Arc::ptr_eq(current, wrapper) {
-                guard.remove(component_id);
-                return true;
-            }
-        }
+    if let Ok(mut guard) = get_stream_decoder_registry().lock()
+        && let Some(current) = guard.get(component_id)
+        && Arc::ptr_eq(current, wrapper)
+    {
+        guard.remove(component_id);
+        return true;
     }
     false
 }
 
-fn release_player_for_stream(component_id: &str, surface_id: &str) {
-    if get_player(component_id).is_none() {
-        return;
-    }
-
-    log::info!(
-        "[Harmony.StreamDecoder] releasing native player before stream decode: {}",
-        component_id
-    );
-    if let Err(err) = destroy_player(component_id) {
-        log::warn!(
-            "[Harmony.StreamDecoder] failed to destroy native player for {}: {}",
-            component_id,
-            err
-        );
-    }
-    store_surface_id(component_id, surface_id);
-}
-
-pub fn has_stream_decoder(component_id: &str) -> bool {
-    lookup_stream_decoder(component_id).is_some()
-}
-
-pub fn set_stream_volume(component_id: &str, volume: f32) -> Result<(), PlatformError> {
-    let wrapper = lookup_stream_decoder(component_id).ok_or_else(|| {
-        PlatformError::Platform(format!("Stream decoder not found: {}", component_id))
-    })?;
+pub fn set_stream_volume(component_id: &str, volume: f32) -> Result<(), Error> {
+    let wrapper = lookup_stream_decoder(component_id)
+        .ok_or_else(|| Error::internal(format!("Stream decoder not found: {}", component_id)))?;
     if let Ok(mut guard) = wrapper.state.lock() {
         guard.set_volume(volume)
     } else {
-        Err(PlatformError::Platform(
-            "Stream decoder lock poisoned".to_string(),
-        ))
+        Err(Error::internal("Stream decoder lock poisoned".to_string()))
     }
 }
 
@@ -1403,28 +1244,20 @@ struct StreamDecoderWrapper {
     component_id: String,
     /// Counter > 0 when destruction is in progress. Callbacks check this first.
     destroying: AtomicUsize,
-    paused: AtomicBool,
     /// When true, treat Avcc input as AnnexB by converting frames (fallback for devices that
     /// don't decode length-prefixed samples correctly).
     video_force_annexb: AtomicBool,
-    /// Set once we see a non-empty video output buffer (used to gate "play" and fallback).
+    /// Set once a video frame has rendered; ungates audio and quiets the no-output watchdog.
     video_received_frame: AtomicBool,
-    /// When true, emit a `playing` event on the next rendered video frame.
-    playing_event_pending: AtomicBool,
     /// Wall-clock ms when we started the video decoder (used to detect "no-output" starts).
     video_started_at_ms: AtomicI64,
     /// Ensures we only schedule one background surface refresh per start/reset cycle.
     video_surface_refresh_scheduled: AtomicBool,
     logged_first_video_input: AtomicBool,
     logged_first_audio_input: AtomicBool,
-    logged_drop_video_paused: AtomicBool,
-    logged_drop_audio_paused: AtomicBool,
     logged_video_underflow: AtomicBool,
     logged_audio_underflow: AtomicBool,
     logged_first_video_output_callback: AtomicBool,
-    /// Base video timestamp (microseconds) used to derive a relative playback position.
-    /// Stored from the first enqueued video frame after a reset; 0 means "not set".
-    first_video_pts: AtomicI64,
     /// Last seen video timestamp (ms). Used when releasing an empty input buffer on underflow.
     last_video_pts: AtomicI64,
     /// Wall-clock ms of the last enqueued video frame (best-effort, used for underflow recovery).
@@ -1433,8 +1266,6 @@ struct StreamDecoderWrapper {
     last_audio_enqueue_ms: AtomicI64,
     /// Wall-clock ms of the last rendered video output buffer (best-effort, used for stall recovery).
     last_video_output_ms: AtomicI64,
-    /// Wall-clock ms of the first rendered video output buffer after reset.
-    first_video_output_ms: AtomicI64,
     /// Ensures we only spawn one watchdog thread per component.
     watchdog_started: AtomicBool,
     /// Prevent repeated underflow recovery from spawning many threads.
@@ -1464,22 +1295,15 @@ impl StreamDecoderWrapper {
             .store(false, Ordering::Release);
         self.logged_first_audio_input
             .store(false, Ordering::Release);
-        self.logged_drop_video_paused
-            .store(false, Ordering::Release);
-        self.logged_drop_audio_paused
-            .store(false, Ordering::Release);
         self.logged_video_underflow.store(false, Ordering::Release);
         self.logged_audio_underflow.store(false, Ordering::Release);
         self.logged_first_video_output_callback
             .store(false, Ordering::Release);
         self.video_received_frame.store(false, Ordering::Release);
-        self.playing_event_pending.store(true, Ordering::Release);
         self.video_started_at_ms.store(0, Ordering::Release);
-        self.first_video_pts.store(0, Ordering::Release);
         self.last_video_pts.store(0, Ordering::Release);
-        self.first_video_output_ms.store(0, Ordering::Release);
         // Treat the decoder as "no upstream yet" until we actually enqueue a new frame. This
-        // prevents underflow recovery from firing based on stale timestamps after pause/resume or
+        // prevents underflow recovery from firing based on stale timestamps after
         // soft resets (which would otherwise thrash the decoder before the first keyframe arrives).
         self.last_video_enqueue_ms.store(0, Ordering::Release);
         self.last_audio_enqueue_ms.store(0, Ordering::Release);
@@ -1503,10 +1327,6 @@ impl StreamDecoderWrapper {
 
 struct StreamDecoderState {
     component_id: String,
-    paused: bool,
-    started: bool,
-    has_played: bool,
-    waiting_notified: bool,
     need_video_keyframe: bool,
     video_codec_prefix_sent: bool,
     gate_audio_until_video: bool,
@@ -1546,10 +1366,6 @@ impl StreamDecoderState {
     fn new(component_id: String) -> Self {
         Self {
             component_id,
-            paused: false,
-            started: false,
-            has_played: false,
-            waiting_notified: false,
             need_video_keyframe: true,
             video_codec_prefix_sent: false,
             gate_audio_until_video: true,
@@ -1593,8 +1409,6 @@ impl StreamDecoderState {
             audio_state.logged_output = false;
             audio_state.logged_render = false;
         }
-        self.has_played = false;
-        self.waiting_notified = true;
         self.need_video_keyframe = true;
         self.video_codec_prefix_sent = false;
         self.gate_audio_until_video = true;
@@ -1605,7 +1419,6 @@ impl StreamDecoderState {
 
         // Attempt to reconfigure decoders in-place using the last known configs. If the surface is
         // not ready yet, configure_video() will just store the config and return Ok(()).
-        self.started = false;
         if let Some(config) = video_config {
             let _ = self.configure_video(config, user_data);
         }
@@ -1614,126 +1427,29 @@ impl StreamDecoderState {
         }
     }
 
-    fn set_volume(&mut self, volume: f32) -> Result<(), PlatformError> {
+    fn set_volume(&mut self, volume: f32) -> Result<(), Error> {
         let volume = volume.clamp(0.0, 1.0);
         self.volume = volume;
-        if let Some(audio_state) = self.audio.as_mut() {
-            if !audio_state.renderer.is_null() {
-                let result = unsafe { OH_AudioRenderer_SetVolume(audio_state.renderer, volume) };
-                if result != AUDIOSTREAM_SUCCESS {
-                    return Err(PlatformError::Platform(format!(
-                        "OH_AudioRenderer_SetVolume failed: {}",
-                        result
-                    )));
-                }
+        if let Some(audio_state) = self.audio.as_mut()
+            && !audio_state.renderer.is_null()
+        {
+            let result = unsafe { OH_AudioRenderer_SetVolume(audio_state.renderer, volume) };
+            if result != AUDIOSTREAM_SUCCESS {
+                return Err(Error::internal(format!(
+                    "OH_AudioRenderer_SetVolume failed: {}",
+                    result
+                )));
             }
         }
         Ok(())
-    }
-
-    fn set_paused(&mut self, paused: bool) {
-        let was_paused = self.paused;
-        self.paused = paused;
-        if let Some(wrapper) = self.wrapper() {
-            wrapper.paused.store(paused, Ordering::Release);
-            if paused {
-                wrapper
-                    .playing_event_pending
-                    .store(false, Ordering::Release);
-            } else {
-                wrapper.playing_event_pending.store(true, Ordering::Release);
-            }
-            wrapper
-                .logged_drop_video_paused
-                .store(false, Ordering::Release);
-            wrapper
-                .logged_drop_audio_paused
-                .store(false, Ordering::Release);
-            wrapper
-                .logged_first_video_input
-                .store(false, Ordering::Release);
-            wrapper
-                .logged_first_audio_input
-                .store(false, Ordering::Release);
-            wrapper
-                .logged_video_underflow
-                .store(false, Ordering::Release);
-            wrapper
-                .logged_audio_underflow
-                .store(false, Ordering::Release);
-            if paused {
-                if let Ok(mut q) = wrapper.video_queue.lock() {
-                    q.clear();
-                }
-                if let Ok(mut q) = wrapper.audio_queue.lock() {
-                    q.clear();
-                }
-                // Clear last-enqueue timestamps so underflow recovery doesn't immediately soft
-                // reset the decoder while the stream session is paused or restarting.
-                wrapper.last_video_enqueue_ms.store(0, Ordering::Release);
-                wrapper.last_audio_enqueue_ms.store(0, Ordering::Release);
-            }
-        }
-        if paused {
-            // Keep decoder state intact so playback resume can continue without requiring a
-            // fresh keyframe; only drop queued frames (handled by wrapper queues).
-        } else {
-            // Resume: gate audio briefly to avoid "audio-only" when the surface/decoder lags, and
-            // emit a fresh `playing` event once the first frame arrives after resume.
-            self.gate_audio_until_video = true;
-            self.gate_audio_deadline = Some(Instant::now() + Duration::from_secs(2));
-            self.has_played = false;
-            self.waiting_notified = true;
-            if let Some(wrapper) = self.wrapper() {
-                let last_output_ms = wrapper.last_video_output_ms.load(Ordering::Acquire);
-                log::info!(
-                    "[Harmony.StreamDecoder] set_paused resume for {} (was_paused={} last_output_ms={})",
-                    self.component_id,
-                    was_paused,
-                    last_output_ms
-                );
-                // Ensure a fresh `playing` event is emitted after resume so the UI can clear any
-                // loading/buffering indicator, and avoid triggering the "no-output-after-start"
-                // watchdog path (resume is not a decoder start).
-                wrapper.video_received_frame.store(false, Ordering::Release);
-                wrapper.playing_event_pending.store(true, Ordering::Release);
-                wrapper.last_video_output_ms.store(0, Ordering::Release);
-                wrapper.first_video_output_ms.store(0, Ordering::Release);
-                wrapper.video_started_at_ms.store(0, Ordering::Release);
-                wrapper
-                    .logged_first_video_output_callback
-                    .store(false, Ordering::Release);
-                wrapper
-                    .video_surface_refresh_scheduled
-                    .store(false, Ordering::Release);
-            }
-        }
-        if let Some(audio_state) = self.audio.as_mut() {
-            if paused {
-                audio_state.pcm_queue.clear();
-                audio_state.pcm_offset = 0;
-            }
-            audio_state.set_paused(paused);
-        }
-        if !self.started {
-            return;
-        }
-        if paused {
-            log::info!(
-                "[Harmony.StreamDecoder] notify paused for {}",
-                self.component_id
-            );
-            notify_arkts(&self.component_id, "pause", None);
-        }
     }
 
     fn configure_video(
         &mut self,
         config: VideoStreamConfig,
         user_data: *mut c_void,
-    ) -> Result<(), PlatformError> {
+    ) -> Result<(), Error> {
         self.user_data = user_data;
-        let should_notify = !self.started;
         let config_is_unchanged = self
             .last_video_config
             .as_ref()
@@ -1752,7 +1468,7 @@ impl StreamDecoderState {
             crate::traits::stream_decoder::VideoFormat::AnnexB
                 | crate::traits::stream_decoder::VideoFormat::Avcc
         ) {
-            return Err(PlatformError::Platform(
+            return Err(Error::internal(
                 "Harmony decoder expects AnnexB/Avcc format".to_string(),
             ));
         }
@@ -1777,7 +1493,6 @@ impl StreamDecoderState {
         self.last_surface_id = Some(surface_id.clone());
         if let Some(wrapper) = self.wrapper() {
             wrapper.reset_flow_state();
-            wrapper.paused.store(self.paused, Ordering::Release);
         }
         if let Some(mut existing) = self.video.take() {
             log::info!(
@@ -1793,13 +1508,12 @@ impl StreamDecoderState {
             };
             existing.stop();
         }
-        release_player_for_stream(&self.component_id, &surface_id);
         let window = create_native_window_from_surface_id(&surface_id)?;
 
         let codec = unsafe { OH_VideoDecoder_CreateByMime(video_mime(config.codec)) };
         if codec.is_null() {
             unsafe { OH_NativeWindow_DestroyNativeWindow(window) };
-            return Err(PlatformError::Platform(
+            return Err(Error::internal(
                 "Failed to create video decoder".to_string(),
             ));
         }
@@ -1826,7 +1540,6 @@ impl StreamDecoderState {
                 self.component_id
             );
         }
-        notify_stream_config(&self.component_id, width, height);
         let format =
             unsafe { OH_AVFormat_CreateVideoFormat(video_mime(config.codec), width, height) };
         if format.is_null() {
@@ -1834,9 +1547,7 @@ impl StreamDecoderState {
                 OH_VideoDecoder_Destroy(codec);
                 OH_NativeWindow_DestroyNativeWindow(window);
             }
-            return Err(PlatformError::Platform(
-                "Failed to create video format".to_string(),
-            ));
+            return Err(Error::internal("Failed to create video format".to_string()));
         }
 
         let pixel_format_set = unsafe {
@@ -1927,11 +1638,6 @@ impl StreamDecoderState {
         };
 
         self.video = Some(video_state);
-        self.started = true;
-        self.has_played = false;
-        if should_notify {
-            notify_arkts(&self.component_id, "prepared", None);
-        }
         Ok(())
     }
 
@@ -1939,7 +1645,7 @@ impl StreamDecoderState {
         &mut self,
         config: AudioStreamConfig,
         user_data: *mut c_void,
-    ) -> Result<(), PlatformError> {
+    ) -> Result<(), Error> {
         self.user_data = user_data;
         if let Some(prev) = self.last_audio_config.as_ref()
             && self.audio.is_some()
@@ -1957,7 +1663,6 @@ impl StreamDecoderState {
             if let Ok(mut q) = wrapper.audio_queue.lock() {
                 q.clear();
             }
-            wrapper.paused.store(self.paused, Ordering::Release);
         }
         if let Some(mut existing) = self.audio.take() {
             log::info!(
@@ -2022,21 +1727,15 @@ impl StreamDecoderState {
                 started: true,
                 warmup_drop_buffers: 0,
             };
-            let should_notify = !self.started;
             self.audio = Some(audio_state);
             self.last_audio_config = Some(config);
-            self.started = true;
-            self.has_played = false;
-            if should_notify {
-                notify_arkts(&self.component_id, "prepared", None);
-            }
             let _ = self.set_volume(self.volume);
             return Ok(());
         }
 
         let codec = unsafe { OH_AudioCodec_CreateByMime(OH_AVCODEC_MIMETYPE_AUDIO_AAC, false) };
         if codec.is_null() {
-            return Err(PlatformError::Platform(
+            return Err(Error::internal(
                 "Failed to create audio decoder".to_string(),
             ));
         }
@@ -2064,9 +1763,7 @@ impl StreamDecoderState {
             unsafe {
                 let _ = OH_AudioCodec_Destroy(codec);
             }
-            return Err(PlatformError::Platform(
-                "Failed to create audio format".to_string(),
-            ));
+            return Err(Error::internal("Failed to create audio format".to_string()));
         }
 
         let adts_flag = if config.aac_is_adts {
@@ -2169,30 +1866,19 @@ impl StreamDecoderState {
             warmup_drop_buffers: 2,
         };
 
-        let should_notify = !self.started;
         self.audio = Some(audio_state);
         self.last_audio_config = Some(config);
-        self.started = true;
-        self.has_played = false;
-        if should_notify {
-            notify_arkts(&self.component_id, "prepared", None);
-        }
         let _ = self.set_volume(self.volume);
         Ok(())
     }
 
-    fn enqueue_video(
-        &mut self,
-        frame: VideoFrame,
-    ) -> Result<Option<*mut OH_AVCodec>, PlatformError> {
+    fn enqueue_video(&mut self, frame: VideoFrame) -> Result<Option<*mut OH_AVCodec>, Error> {
         if frame.data.is_empty() {
             return Ok(None);
         }
         let mut is_keyframe = frame.keyframe;
-        if !is_keyframe {
-            if let Some(config) = self.last_video_config.as_ref() {
-                is_keyframe = detect_keyframe(config, &frame.data);
-            }
+        if !is_keyframe && let Some(config) = self.last_video_config.as_ref() {
+            is_keyframe = detect_keyframe(config, &frame.data);
         }
         let wrapper_ptr = self.user_data as *const StreamDecoderWrapper;
         if wrapper_ptr.is_null() {
@@ -2200,19 +1886,6 @@ impl StreamDecoderState {
         }
         // SAFETY: user_data is an Arc<StreamDecoderWrapper> pointer stored by the decoder handle.
         let wrapper = unsafe { &*wrapper_ptr };
-        if wrapper.paused.load(Ordering::Acquire) {
-            if wrapper
-                .logged_drop_video_paused
-                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-            {
-                log::info!(
-                    "[Harmony.StreamDecoder] dropping video frames while paused for {}",
-                    self.component_id
-                );
-            }
-            return Ok(None);
-        }
         let Some(video_state) = self.video.as_mut() else {
             // Video decoder can legitimately be unconfigured if the surface isn't ready yet.
             // Drop frames until we can configure (a future surface bind will retry).
@@ -2238,29 +1911,27 @@ impl StreamDecoderState {
         let mut data = frame.data;
         let mut data_is_annexb = looks_like_annexb(&data);
         let force_annexb = wrapper.video_force_annexb.load(Ordering::Acquire);
-        if force_annexb {
-            if let Some(config) = self.last_video_config.as_ref() {
-                if matches!(
-                    config.format,
-                    crate::traits::stream_decoder::VideoFormat::Avcc
-                ) && !data_is_annexb
-                {
-                    let nal_length_size = config.nal_length_size.unwrap_or(4);
-                    if let Some(converted) = avcc_to_annexb(nal_length_size, &data) {
-                        data = converted;
-                        data_is_annexb = true;
-                    }
+        if force_annexb && let Some(config) = self.last_video_config.as_ref() {
+            if matches!(
+                config.format,
+                crate::traits::stream_decoder::VideoFormat::Avcc
+            ) && !data_is_annexb
+            {
+                let nal_length_size = config.nal_length_size.unwrap_or(4);
+                if let Some(converted) = avcc_to_annexb(nal_length_size, &data) {
+                    data = converted;
+                    data_is_annexb = true;
                 }
-                if is_keyframe && !self.video_codec_prefix_sent && data_is_annexb {
-                    let prefix = build_codec_config(config);
-                    if !prefix.is_empty() {
-                        let mut combined = Vec::with_capacity(prefix.len() + data.len());
-                        combined.extend_from_slice(&prefix);
-                        combined.extend_from_slice(&data);
-                        data = combined;
-                    }
-                    self.video_codec_prefix_sent = true;
+            }
+            if is_keyframe && !self.video_codec_prefix_sent && data_is_annexb {
+                let prefix = build_codec_config(config);
+                if !prefix.is_empty() {
+                    let mut combined = Vec::with_capacity(prefix.len() + data.len());
+                    combined.extend_from_slice(&prefix);
+                    combined.extend_from_slice(&data);
+                    data = combined;
                 }
+                self.video_codec_prefix_sent = true;
             }
         }
 
@@ -2285,16 +1956,10 @@ impl StreamDecoderState {
                 };
                 let timeline_us = (timeline_ms as i64).saturating_mul(1000);
                 wrapper.last_video_pts.store(timeline_us, Ordering::Release);
-                let _ = wrapper.first_video_pts.compare_exchange(
-                    0,
-                    timeline_us,
-                    Ordering::AcqRel,
-                    Ordering::Acquire,
-                );
                 q.len()
             }
             Err(_) => {
-                return Err(PlatformError::Platform(
+                return Err(Error::internal(
                     "Stream decoder video queue lock poisoned".to_string(),
                 ));
             }
@@ -2329,10 +1994,7 @@ impl StreamDecoderState {
         Ok(None)
     }
 
-    fn enqueue_audio(
-        &mut self,
-        frame: AudioFrame,
-    ) -> Result<Option<*mut OH_AVCodec>, PlatformError> {
+    fn enqueue_audio(&mut self, frame: AudioFrame) -> Result<Option<*mut OH_AVCodec>, Error> {
         if frame.data.is_empty() {
             return Ok(None);
         }
@@ -2342,19 +2004,6 @@ impl StreamDecoderState {
         }
         // SAFETY: user_data is an Arc<StreamDecoderWrapper> pointer stored by the decoder handle.
         let wrapper = unsafe { &*wrapper_ptr };
-        if wrapper.paused.load(Ordering::Acquire) {
-            if wrapper
-                .logged_drop_audio_paused
-                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-            {
-                log::info!(
-                    "[Harmony.StreamDecoder] dropping audio frames while paused for {}",
-                    self.component_id
-                );
-            }
-            return Ok(None);
-        }
         if self.gate_audio_until_video {
             // Avoid "audio-only" playback when the video surface/decoder isn't ready yet (switching
             // cameras, surface rebind, etc.). Audio resumes once we actually render a video frame.
@@ -2398,7 +2047,7 @@ impl StreamDecoderState {
                 q.len()
             }
             Err(_) => {
-                return Err(PlatformError::Platform(
+                return Err(Error::internal(
                     "Stream decoder audio queue lock poisoned".to_string(),
                 ));
             }
@@ -2425,16 +2074,16 @@ impl StreamDecoderState {
     }
 
     fn on_new_output_buffer(&mut self, index: u32, render_result: i32) {
-        if let Some(video_state) = self.video.as_mut() {
-            if !video_state.logged_output {
-                video_state.logged_output = true;
-                log::info!(
-                    "[Harmony.StreamDecoder] first video output buffer: index={} for {} (result={})",
-                    index,
-                    self.component_id,
-                    render_result
-                );
-            }
+        if let Some(video_state) = self.video.as_mut()
+            && !video_state.logged_output
+        {
+            video_state.logged_output = true;
+            log::info!(
+                "[Harmony.StreamDecoder] first video output buffer: index={} for {} (result={})",
+                index,
+                self.component_id,
+                render_result
+            );
         }
         if render_result != AV_ERR_OK {
             log::warn!(
@@ -2540,10 +2189,9 @@ impl StreamDecoderState {
         0
     }
 
-    fn stop_internal(&mut self, notify: bool) {
+    fn stop(&mut self) {
         if let Some(wrapper) = self.wrapper() {
             wrapper.reset_flow_state();
-            wrapper.paused.store(false, Ordering::Release);
         }
         let _destroying_guard = if self.user_data.is_null() {
             None
@@ -2556,24 +2204,10 @@ impl StreamDecoderState {
         if let Some(mut audio_state) = self.audio.take() {
             audio_state.stop();
         }
-        self.started = false;
-        self.paused = false;
-        self.has_played = false;
         self.last_surface_id = None;
         self.last_video_config = None;
         self.last_audio_config = None;
         self.video_codec_prefix_sent = false;
-        if notify {
-            notify_arkts(&self.component_id, "stop", None);
-        }
-    }
-
-    fn stop_with_notify(&mut self) {
-        self.stop_internal(true);
-    }
-
-    fn stop_without_notify(&mut self) {
-        self.stop_internal(false);
     }
 }
 
@@ -2624,7 +2258,7 @@ fn detect_keyframe_avcc(
     data: &[u8],
 ) -> bool {
     let len_size = match nal_length_size {
-        1 | 2 | 3 | 4 => nal_length_size as usize,
+        1..=4 => nal_length_size as usize,
         _ => 4,
     };
     let mut pos = 0usize;
@@ -2650,7 +2284,7 @@ fn detect_keyframe_avcc(
 
 fn avcc_to_annexb(nal_length_size: u8, data: &[u8]) -> Option<Vec<u8>> {
     let len_size = match nal_length_size {
-        1 | 2 | 3 | 4 => nal_length_size as usize,
+        1..=4 => nal_length_size as usize,
         _ => 4,
     };
     let mut pos = 0usize;
@@ -2679,7 +2313,7 @@ fn is_keyframe_nal(codec: crate::traits::stream_decoder::VideoCodec, nal_header:
         crate::traits::stream_decoder::VideoCodec::H264 => (nal_header & 0x1F) == 5,
         crate::traits::stream_decoder::VideoCodec::H265 => {
             let nal_type = (nal_header >> 1) & 0x3F;
-            matches!(nal_type, 16 | 17 | 18 | 19 | 20 | 21)
+            matches!(nal_type, 16..=21)
         }
     }
 }
@@ -2729,26 +2363,6 @@ impl AudioDecoderState {
         written
     }
 
-    fn set_paused(&mut self, paused: bool) {
-        if self.renderer.is_null() {
-            return;
-        }
-        // Directly call Start/Pause without state checking.
-        // HarmonyOS audio renderer tolerates redundant calls.
-        let result = if paused {
-            unsafe { OH_AudioRenderer_Pause(self.renderer) }
-        } else {
-            unsafe { OH_AudioRenderer_Start(self.renderer) }
-        };
-        if result != AUDIOSTREAM_SUCCESS {
-            // Ignore state transition errors - they're usually benign (e.g. already paused)
-            log::debug!(
-                "[Harmony.StreamDecoder] audio renderer state change result: {}",
-                result
-            );
-        }
-    }
-
     fn stop(&mut self) {
         unsafe {
             if !self.renderer.is_null() {
@@ -2772,13 +2386,13 @@ fn fill_input_buffer(
     index: u32,
     buffer: *mut OH_AVBuffer,
     frame: QueuedFrame,
-) -> Result<(), PlatformError> {
+) -> Result<(), Error> {
     if buffer.is_null() {
-        return Err(PlatformError::Platform("Input buffer is null".to_string()));
+        return Err(Error::internal("Input buffer is null".to_string()));
     }
     let capacity = unsafe { OH_AVBuffer_GetCapacity(buffer) };
     if capacity <= 0 || frame.data.len() > capacity as usize {
-        return Err(PlatformError::Platform(format!(
+        return Err(Error::internal(format!(
             "Input buffer too small: {} < {}",
             capacity,
             frame.data.len()
@@ -2786,9 +2400,7 @@ fn fill_input_buffer(
     }
     let addr = unsafe { OH_AVBuffer_GetAddr(buffer) };
     if addr.is_null() {
-        return Err(PlatformError::Platform(
-            "Input buffer addr is null".to_string(),
-        ));
+        return Err(Error::internal("Input buffer addr is null".to_string()));
     }
 
     unsafe {
@@ -2817,15 +2429,13 @@ fn fill_audio_input_buffer(
     index: u32,
     buffer: *mut OH_AVBuffer,
     frame: QueuedFrame,
-) -> Result<(), PlatformError> {
+) -> Result<(), Error> {
     if buffer.is_null() {
-        return Err(PlatformError::Platform(
-            "Audio input buffer is null".to_string(),
-        ));
+        return Err(Error::internal("Audio input buffer is null".to_string()));
     }
     let capacity = unsafe { OH_AVBuffer_GetCapacity(buffer) };
     if capacity <= 0 || frame.data.len() > capacity as usize {
-        return Err(PlatformError::Platform(format!(
+        return Err(Error::internal(format!(
             "Audio input buffer too small: {} < {}",
             capacity,
             frame.data.len()
@@ -2833,7 +2443,7 @@ fn fill_audio_input_buffer(
     }
     let addr = unsafe { OH_AVBuffer_GetAddr(buffer) };
     if addr.is_null() {
-        return Err(PlatformError::Platform(
+        return Err(Error::internal(
             "Audio input buffer addr is null".to_string(),
         ));
     }
@@ -2895,11 +2505,12 @@ fn build_avcc_config(config: &VideoStreamConfig) -> Vec<u8> {
         return Vec::new();
     }
     let nal_length_size = config.nal_length_size.unwrap_or(4).clamp(1, 4);
-    let mut data = Vec::new();
-    data.push(1); // configurationVersion
-    data.push(config.sps[1]); // AVCProfileIndication
-    data.push(config.sps[2]); // profile_compatibility
-    data.push(config.sps[3]); // AVCLevelIndication
+    let mut data = vec![
+        1,             // configurationVersion
+        config.sps[1], // AVCProfileIndication
+        config.sps[2], // profile_compatibility
+        config.sps[3], // AVCLevelIndication
+    ];
     data.push(0xFC | (nal_length_size - 1)); // lengthSizeMinusOne
     data.push(0xE1); // numOfSequenceParameterSets (1)
     data.extend_from_slice(&(config.sps.len() as u16).to_be_bytes());
@@ -2919,42 +2530,19 @@ fn video_mime(codec: crate::traits::stream_decoder::VideoCodec) -> *const c_char
     }
 }
 
-pub fn create_player(component_id: &str, callback_id: u64) -> Result<i64, PlatformError> {
-    // Check if player already exists (created by native component)
-    if let Some(existing) = get_player(component_id) {
-        if let Ok(p) = existing.lock() {
-            return Ok(p.as_ptr() as i64);
-        }
+pub fn create_player(component_id: &str) -> Result<i64, Error> {
+    if let Some(existing) = get_player(component_id)
+        && let Ok(p) = existing.lock()
+    {
+        return Ok(p.as_ptr() as i64);
     }
 
-    // Create new player if not exists
-    let mut player = NativeVideoPlayer::new(component_id, callback_id)?;
-    if let Some(surface_id) = lookup_surface_id(component_id) {
-        match create_native_window_from_surface_id(&surface_id) {
-            Ok(window) => {
-                if let Err(err) = player.set_video_surface(window) {
-                    unsafe { OH_NativeWindow_DestroyNativeWindow(window) };
-                    log::warn!(
-                        "[VideoPlayer] create_player: failed to bind stored surface for {}: {}",
-                        component_id,
-                        err
-                    );
-                }
-            }
-            Err(err) => {
-                log::warn!(
-                    "[VideoPlayer] create_player: failed to create native window from stored surface for {}: {}",
-                    component_id,
-                    err
-                );
-            }
-        }
-    }
+    let player = NativeVideoPlayer::new(component_id)?;
     let ptr = player.as_ptr() as i64;
     let manager = get_player_manager();
-    let mut players = manager.write().map_err(|_| {
-        PlatformError::Platform("Failed to acquire player manager lock".to_string())
-    })?;
+    let mut players = manager
+        .write()
+        .map_err(|_| Error::internal("Failed to acquire player manager lock".to_string()))?;
     players.insert(component_id.to_string(), Arc::new(Mutex::new(player)));
     Ok(ptr)
 }
@@ -2965,28 +2553,36 @@ pub fn get_player(component_id: &str) -> Option<Arc<Mutex<NativeVideoPlayer>>> {
     players.get(component_id).cloned()
 }
 
-pub fn destroy_player(component_id: &str) -> Result<(), PlatformError> {
+pub fn destroy_player(component_id: &str) -> Result<(), Error> {
     let manager = get_player_manager();
-    let mut players = manager.write().map_err(|_| {
-        PlatformError::Platform("Failed to acquire player manager lock".to_string())
-    })?;
-    if let Some(player) = players.remove(component_id) {
-        if let Ok(mut p) = player.lock() {
-            p.release()?;
-        }
+    let mut players = manager
+        .write()
+        .map_err(|_| Error::internal("Failed to acquire player manager lock".to_string()))?;
+    if let Some(player) = players.remove(component_id)
+        && let Ok(mut p) = player.lock()
+    {
+        p.release()?;
     }
-    remove_surface_id(component_id);
+    drop(players);
+    forget_audibility(component_id);
     Ok(())
 }
 
-fn check_av_result(code: i32, context: &str) -> Result<(), PlatformError> {
+/// Pauses a preview player, e.g. when another participant takes audio focus.
+pub fn pause_player(component_id: &str) -> Result<(), Error> {
+    let player = get_player(component_id)
+        .ok_or_else(|| Error::internal(format!("Player not found: {}", component_id)))?;
+    let mut p = player
+        .lock()
+        .map_err(|_| Error::internal("Failed to acquire player lock".to_string()))?;
+    p.pause()
+}
+
+fn check_av_result(code: i32, context: &str) -> Result<(), Error> {
     if code == AV_ERR_OK {
         Ok(())
     } else {
-        Err(PlatformError::Platform(format!(
-            "{} failed: {}",
-            context, code
-        )))
+        Err(Error::internal(format!("{} failed: {}", context, code)))
     }
 }
 
@@ -2994,7 +2590,7 @@ fn set_decoder_surface_with_retry(
     codec: *mut OH_AVCodec,
     window: *mut OHNativeWindow,
     component_id: &str,
-) -> Result<(), PlatformError> {
+) -> Result<(), Error> {
     let mut attempt = 0u32;
     loop {
         let result = unsafe { OH_VideoDecoder_SetSurface(codec, window) };
@@ -3015,7 +2611,7 @@ fn set_decoder_surface_with_retry(
             return Ok(());
         }
         if result != AV_ERR_INVALID_STATE || attempt >= 5 {
-            return Err(PlatformError::Platform(format!(
+            return Err(Error::internal(format!(
                 "OH_VideoDecoder_SetSurface failed: {}",
                 result
             )));
@@ -3031,7 +2627,7 @@ fn set_decoder_surface_with_retry(
     }
 }
 
-fn refresh_stream_decoder_surface(component_id: &str) -> Result<(), PlatformError> {
+fn refresh_stream_decoder_surface(component_id: &str) -> Result<(), Error> {
     let Some(wrapper) = lookup_stream_decoder(component_id) else {
         return Ok(());
     };
@@ -3043,7 +2639,7 @@ fn refresh_stream_decoder_surface(component_id: &str) -> Result<(), PlatformErro
         let state = wrapper
             .state
             .lock()
-            .map_err(|_| PlatformError::Platform("Stream decoder lock poisoned".to_string()))?;
+            .map_err(|_| Error::internal("Stream decoder lock poisoned".to_string()))?;
         let Some(video_state) = state.video.as_ref() else {
             return Ok(());
         };
@@ -3062,7 +2658,7 @@ fn refresh_stream_decoder_surface(component_id: &str) -> Result<(), PlatformErro
     let mut state = wrapper
         .state
         .lock()
-        .map_err(|_| PlatformError::Platform("Stream decoder lock poisoned".to_string()))?;
+        .map_err(|_| Error::internal("Stream decoder lock poisoned".to_string()))?;
     let Some(video_state) = state.video.as_mut() else {
         unsafe { OH_NativeWindow_DestroyNativeWindow(new_window) };
         return Ok(());
@@ -3078,14 +2674,11 @@ fn refresh_stream_decoder_surface(component_id: &str) -> Result<(), PlatformErro
     Ok(())
 }
 
-fn check_audio_result(code: i32, context: &str) -> Result<(), PlatformError> {
+fn check_audio_result(code: i32, context: &str) -> Result<(), Error> {
     if code == AUDIOSTREAM_SUCCESS {
         Ok(())
     } else {
-        Err(PlatformError::Platform(format!(
-            "{} failed: {}",
-            context, code
-        )))
+        Err(Error::internal(format!("{} failed: {}", context, code)))
     }
 }
 
@@ -3093,16 +2686,14 @@ fn create_audio_renderer(
     sample_rate: i32,
     channels: i32,
     user_data: *mut c_void,
-) -> Result<*mut OH_AudioRenderer, PlatformError> {
+) -> Result<*mut OH_AudioRenderer, Error> {
     let mut builder: *mut OH_AudioStreamBuilder = ptr::null_mut();
     check_audio_result(
         unsafe { OH_AudioStreamBuilder_Create(&mut builder, AUDIOSTREAM_TYPE_RENDERER) },
         "OH_AudioStreamBuilder_Create",
     )?;
     if builder.is_null() {
-        return Err(PlatformError::Platform(
-            "Audio stream builder is null".to_string(),
-        ));
+        return Err(Error::internal("Audio stream builder is null".to_string()));
     }
 
     if let Err(err) = check_audio_result(
@@ -3159,9 +2750,7 @@ fn create_audio_renderer(
     unsafe { OH_AudioStreamBuilder_Destroy(builder) };
     check_audio_result(result, "OH_AudioStreamBuilder_GenerateRenderer")?;
     if renderer.is_null() {
-        return Err(PlatformError::Platform(
-            "Audio renderer not created".to_string(),
-        ));
+        return Err(Error::internal("Audio renderer not created".to_string()));
     }
     let volume_result = unsafe { OH_AudioRenderer_SetVolume(renderer, 1.0) };
     if volume_result != AUDIOSTREAM_SUCCESS {
@@ -3201,18 +2790,11 @@ unsafe extern "C" {
     fn OH_AVPlayer_Play(player: *mut OH_AVPlayer) -> i32;
     fn OH_AVPlayer_Pause(player: *mut OH_AVPlayer) -> i32;
     fn OH_AVPlayer_Stop(player: *mut OH_AVPlayer) -> i32;
-    #[allow(dead_code)]
-    fn OH_AVPlayer_Reset(player: *mut OH_AVPlayer) -> i32;
     fn OH_AVPlayer_Seek(player: *mut OH_AVPlayer, ms: i32, mode: i32) -> i32;
     fn OH_AVPlayer_SetVolume(player: *mut OH_AVPlayer, left: f32, right: f32) -> i32;
-    #[allow(dead_code)]
-    fn OH_AVPlayer_SetPlaybackSpeed(player: *mut OH_AVPlayer, speed: i32) -> i32;
     fn OH_AVPlayer_SetLooping(player: *mut OH_AVPlayer, looping: bool) -> i32;
     fn OH_AVPlayer_GetCurrentTime(player: *mut OH_AVPlayer, time: *mut i32) -> i32;
     fn OH_AVPlayer_GetDuration(player: *mut OH_AVPlayer, duration: *mut i32) -> i32;
-    #[allow(dead_code)]
-    fn OH_AVPlayer_GetState(player: *mut OH_AVPlayer, state: *mut i32) -> i32;
-    fn OH_AVPlayer_IsPlaying(player: *mut OH_AVPlayer) -> bool;
     fn OH_AVPlayer_GetVideoWidth(player: *mut OH_AVPlayer, width: *mut i32) -> i32;
     fn OH_AVPlayer_GetVideoHeight(player: *mut OH_AVPlayer, height: *mut i32) -> i32;
     fn OH_AVPlayer_Release(player: *mut OH_AVPlayer) -> i32;
@@ -3346,7 +2928,6 @@ unsafe extern "C" {
     ) -> i32;
 
     fn OH_AudioRenderer_Start(renderer: *mut OH_AudioRenderer) -> i32;
-    fn OH_AudioRenderer_Pause(renderer: *mut OH_AudioRenderer) -> i32;
     fn OH_AudioRenderer_Stop(renderer: *mut OH_AudioRenderer) -> i32;
     fn OH_AudioRenderer_Release(renderer: *mut OH_AudioRenderer) -> i32;
     fn OH_AudioRenderer_SetVolume(renderer: *mut OH_AudioRenderer, volume: f32) -> i32;
@@ -3372,15 +2953,15 @@ unsafe extern "C" {
 
 pub fn create_native_window_from_surface_id(
     surface_id: &str,
-) -> Result<*mut OHNativeWindow, PlatformError> {
+) -> Result<*mut OHNativeWindow, Error> {
     let surface_id_u64: u64 = surface_id
         .parse()
-        .map_err(|_| PlatformError::Platform(format!("Invalid surface ID: {}", surface_id)))?;
+        .map_err(|_| Error::internal(format!("Invalid surface ID: {}", surface_id)))?;
     let mut window: *mut OHNativeWindow = ptr::null_mut();
     let result =
         unsafe { OH_NativeWindow_CreateNativeWindowFromSurfaceId(surface_id_u64, &mut window) };
     if result != 0 || window.is_null() {
-        return Err(PlatformError::Platform(format!(
+        return Err(Error::internal(format!(
             "Failed to create native window: {}, error: {}",
             surface_id, result
         )));
@@ -3393,43 +2974,7 @@ pub fn create_native_window_from_surface_id(
     Ok(window)
 }
 
-pub fn set_video_surface_from_id(
-    component_id: &str,
-    surface_id: &str,
-) -> Result<(), PlatformError> {
-    store_surface_id(component_id, surface_id);
-
-    // If a stream decoder is already created, surface binds may arrive after the stream provider
-    // has already delivered the (cached) `VideoStreamConfig`. Trigger a reconfigure so the decoder
-    // can bind the new surface and start rendering.
-    if let Some(wrapper) = lookup_stream_decoder(component_id) {
-        let component_id = component_id.to_string();
-        let wrapper_clone = wrapper.clone();
-        let _ = crate::rt::spawn_blocking(move || {
-            let user_data =
-                Arc::as_ptr(&wrapper_clone) as *const StreamDecoderWrapper as *mut c_void;
-            match wrapper_clone.state.lock() {
-                Ok(mut state) => {
-                    if let Some(config) = state.last_video_config.clone() {
-                        if let Err(err) = state.configure_video(config, user_data) {
-                            log::warn!(
-                                "[Harmony.StreamDecoder] delayed surface configure failed for {}: {}",
-                                component_id,
-                                err
-                            );
-                        }
-                    }
-                }
-                Err(_) => {
-                    log::warn!(
-                        "[Harmony.StreamDecoder] delayed surface configure skipped (poisoned lock) for {}",
-                        component_id
-                    );
-                }
-            }
-        });
-    }
-
+pub fn set_video_surface_from_id(component_id: &str, surface_id: &str) -> Result<(), Error> {
     let mut result = Ok(());
     if let Some(player) = get_player(component_id) {
         let window = create_native_window_from_surface_id(surface_id)?;
@@ -3445,454 +2990,14 @@ pub fn set_video_surface_from_id(
             }
             Err(_) => {
                 unsafe { OH_NativeWindow_DestroyNativeWindow(window) };
-                result = Err(PlatformError::Platform(format!(
+                result = Err(Error::internal(format!(
                     "Failed to acquire player lock: {}",
                     component_id
                 )));
             }
         }
     }
-    // Player may not exist yet; surface ID is persisted and will be picked up at create time.
     result
-}
-
-pub fn rebind_surface_from_id(
-    component_id: &str,
-    surface_id: &str,
-    position_ms: i32,
-    should_play: bool,
-) -> Result<(), PlatformError> {
-    store_surface_id(component_id, surface_id);
-    let window = create_native_window_from_surface_id(surface_id)?;
-    if let Some(player) = get_player(component_id) {
-        if let Ok(mut p) = player.lock() {
-            return p.rebind_surface_and_resume(window, position_ms.max(0), should_play);
-        }
-    }
-    Err(PlatformError::Platform(format!(
-        "Player not found: {}",
-        component_id
-    )))
-}
-
-pub fn rebind_stream_surface(component_id: &str, surface_id: &str) -> Result<(), PlatformError> {
-    store_surface_id(component_id, surface_id);
-    let Some(wrapper) = lookup_stream_decoder(component_id) else {
-        // Decoder may not exist yet; surface ID is persisted and will be picked up at configure time.
-        return Ok(());
-    };
-
-    // First pass: check if we need to configure video (surface arrived after stream config)
-    {
-        let mut state = wrapper
-            .state
-            .lock()
-            .map_err(|_| PlatformError::Platform("Stream decoder lock poisoned".to_string()))?;
-
-        let is_first_surface = state
-            .video
-            .as_ref()
-            .map(|v| v.window.is_null())
-            .unwrap_or(true);
-
-        // Fullscreen enter/exit triggers surface swaps; those should be seamless and must not force a
-        // keyframe gate (which would look like a "stream restart"). We only enforce keyframe gating
-        // when the decoder is binding its first surface (or when video isn't configured yet).
-        if is_first_surface {
-            state.need_video_keyframe = true;
-            state.gate_audio_until_video = true;
-            state.gate_audio_deadline = Some(Instant::now() + Duration::from_secs(2));
-            state.has_played = false;
-        }
-        // Avoid forcing a visible loading spinner on surface rebinds (fullscreen transitions in
-        // particular). The UI will stay in its current state while we wait for the next frame.
-        state.waiting_notified = false;
-
-        // If we received stream config before the surface existed, configure_video() would have stored
-        // last_video_config and returned Ok(()). Now that we have a surface, retry configuration.
-        if state.video.is_none() {
-            if let Some(config) = state.last_video_config.clone() {
-                let user_data = Arc::as_ptr(&wrapper) as *const StreamDecoderWrapper as *mut c_void;
-                let _ = state.configure_video(config, user_data);
-            }
-        }
-    }
-
-    // Second pass: rebind the surface
-    let mut state = wrapper
-        .state
-        .lock()
-        .map_err(|_| PlatformError::Platform("Stream decoder lock poisoned".to_string()))?;
-
-    let Some(video_state) = state.video.as_mut() else {
-        return Ok(());
-    };
-    let window = create_native_window_from_surface_id(surface_id)?;
-    if let Err(err) = set_decoder_surface_with_retry(video_state.codec, window, component_id) {
-        unsafe { OH_NativeWindow_DestroyNativeWindow(window) };
-        return Err(err);
-    }
-    if !video_state.window.is_null() {
-        unsafe { OH_NativeWindow_DestroyNativeWindow(video_state.window) };
-    }
-    video_state.window = window;
-
-    Ok(())
-}
-
-/// Map playback rate (f64) to AVPlaybackSpeed enum
-fn rate_to_speed(rate: f64) -> AVPlaybackSpeed {
-    // Round to nearest supported speed
-    if rate <= 0.625 {
-        AVPlaybackSpeed::Speed0_50X
-    } else if rate <= 0.875 {
-        AVPlaybackSpeed::Speed0_75X
-    } else if rate <= 1.125 {
-        AVPlaybackSpeed::Speed1_00X
-    } else if rate <= 1.375 {
-        AVPlaybackSpeed::Speed1_25X
-    } else if rate <= 1.625 {
-        AVPlaybackSpeed::Speed1_50X
-    } else if rate <= 1.875 {
-        AVPlaybackSpeed::Speed1_75X
-    } else {
-        AVPlaybackSpeed::Speed2_00X
-    }
-}
-
-pub fn set_speed_from_rate(component_id: &str, rate: f64) -> Result<(), PlatformError> {
-    let speed = rate_to_speed(rate);
-    if let Some(player) = get_player(component_id) {
-        if let Ok(mut p) = player.lock() {
-            return p.set_speed(speed);
-        }
-    }
-    Err(PlatformError::Platform(format!(
-        "Player not found: {}",
-        component_id
-    )))
-}
-
-fn dispatch_command_harmony(
-    component_id: &str,
-    command: VideoPlayerCommand,
-) -> Result<(), PlatformError> {
-    match &command {
-        VideoPlayerCommand::SetDuration { duration } => {
-            let duration_ms = if duration.is_finite() && *duration > 0.0 {
-                (*duration * 1000.0).round().clamp(0.0, i32::MAX as f64) as i32
-            } else {
-                0
-            };
-            notify_arkts(component_id, "duration", Some(&duration_ms.to_string()));
-        }
-        VideoPlayerCommand::Stop => {
-            notify_arkts(component_id, "duration", Some("0"));
-        }
-        _ => {}
-    }
-
-    if let Some(decoder) = lookup_stream_decoder(component_id) {
-        // Apply pause/unpause intent immediately (without waiting for the state mutex). If we wait
-        // for the mutex while the stream provider keeps pushing frames, we can drop the next
-        // keyframe and end up stuck buffering until the next keyframe arrives.
-        match command {
-            VideoPlayerCommand::Play => {
-                decoder.paused.store(false, Ordering::Release);
-                // Clear stale timestamps so underflow recovery doesn't fire immediately after
-                // pause->play while the provider is still reconnecting.
-                decoder.last_video_enqueue_ms.store(0, Ordering::Release);
-                decoder.last_audio_enqueue_ms.store(0, Ordering::Release);
-                decoder.last_video_output_ms.store(0, Ordering::Release);
-                decoder.video_started_at_ms.store(0, Ordering::Release);
-                decoder.video_received_frame.store(false, Ordering::Release);
-                decoder.playing_event_pending.store(true, Ordering::Release);
-                log::info!(
-                    "[Harmony.StreamDecoder] command Play received for {} (fast-unpause)",
-                    component_id
-                );
-            }
-            VideoPlayerCommand::Pause => {
-                decoder.paused.store(true, Ordering::Release);
-                decoder.last_video_enqueue_ms.store(0, Ordering::Release);
-                decoder.last_audio_enqueue_ms.store(0, Ordering::Release);
-                decoder
-                    .playing_event_pending
-                    .store(false, Ordering::Release);
-                log::info!(
-                    "[Harmony.StreamDecoder] command Pause received for {} (fast-pause)",
-                    component_id
-                );
-            }
-            _ => {}
-        }
-
-        let callback_id = lookup_video_callback_id(component_id);
-        let control_event: Option<(&'static str, serde_json::Value)> = match &command {
-            VideoPlayerCommand::Play => Some(("playrequest", serde_json::json!({}))),
-            VideoPlayerCommand::Pause => Some(("pause", serde_json::json!({"reason":"user"}))),
-            VideoPlayerCommand::Stop => Some(("stop", serde_json::json!({"reason":"user"}))),
-            VideoPlayerCommand::NotifyEnded => Some(("ended", serde_json::json!({}))),
-            VideoPlayerCommand::Seek { position } => {
-                Some(("seeked", serde_json::json!({"time": position})))
-            }
-            _ => None,
-        };
-
-        fn invoke_control_event(
-            callback_id: u64,
-            component_id: String,
-            event: &'static str,
-            detail: serde_json::Value,
-        ) {
-            let _ = crate::rt::spawn_blocking(move || {
-                let component_id_for_fields = component_id.clone();
-                let payload = serde_json::json!({
-                    "action": "component.event",
-                    "id": component_id_for_fields,
-                    "componentId": component_id,
-                    "event": event,
-                    "detail": detail,
-                })
-                .to_string();
-                let _ = lingxia_messaging::invoke_callback(callback_id, Ok(payload));
-            });
-        }
-
-        // Do not block the single-threaded JS worker on decoder mutex contention.
-        // Decoder callbacks run on codec threads and take the same lock frequently; if we block here,
-        // view->native calls can time out (e.g. selectPlaybackSegment) even though the UI is responsive.
-        fn apply_stream_decoder_command_locked(
-            component_id: &str,
-            state: &mut StreamDecoderState,
-            command: VideoPlayerCommand,
-        ) -> bool {
-            match command {
-                VideoPlayerCommand::Play => state.set_paused(false),
-                VideoPlayerCommand::Pause => state.set_paused(true),
-                VideoPlayerCommand::Stop => {
-                    state.stop_with_notify();
-                    return true;
-                }
-                VideoPlayerCommand::NotifyEnded => {
-                    state.set_paused(true);
-                }
-                VideoPlayerCommand::Seek { .. } => {
-                    log::warn!(
-                        "[Harmony.StreamDecoder] seek not supported for {}",
-                        component_id
-                    );
-                }
-                VideoPlayerCommand::SetDuration { .. } => {
-                    // Duration metadata is consumed by UI overlays on other platforms.
-                    // Harmony stream decoder UI sync is handled separately in ArkTS.
-                }
-                VideoPlayerCommand::EnterFullscreen => {
-                    notify_arkts(component_id, "enterFullscreen", None);
-                }
-                VideoPlayerCommand::ExitFullscreen => {
-                    notify_arkts(component_id, "exitFullscreen", None);
-                }
-            }
-            false
-        }
-
-        fn apply_stream_decoder_command_blocking(
-            component_id: String,
-            wrapper: Arc<StreamDecoderWrapper>,
-            command: VideoPlayerCommand,
-            callback_id: Option<u64>,
-            control_event: Option<(&'static str, serde_json::Value)>,
-        ) {
-            match wrapper.state.lock() {
-                Ok(mut state) => {
-                    let remove =
-                        apply_stream_decoder_command_locked(&component_id, &mut state, command);
-                    drop(state);
-                    if remove {
-                        remove_stream_decoder_if_current(&component_id, &wrapper);
-                    }
-                    if let (Some(callback_id), Some((event, detail))) = (callback_id, control_event)
-                    {
-                        invoke_control_event(callback_id, component_id, event, detail);
-                    }
-                }
-                Err(_) => {
-                    log::error!(
-                        "[Harmony.StreamDecoder] command skipped due to poisoned lock for {}",
-                        component_id
-                    );
-                }
-            }
-        }
-
-        match decoder.state.try_lock() {
-            Ok(mut state) => {
-                let remove = apply_stream_decoder_command_locked(component_id, &mut state, command);
-                drop(state);
-                if remove {
-                    remove_stream_decoder_if_current(component_id, &decoder);
-                }
-                if let (Some(callback_id), Some((event, detail))) = (callback_id, control_event) {
-                    invoke_control_event(callback_id, component_id.to_string(), event, detail);
-                }
-                return Ok(());
-            }
-            Err(std::sync::TryLockError::Poisoned(_)) => {
-                return Err(PlatformError::Platform(
-                    "Failed to acquire stream decoder lock (poisoned)".to_string(),
-                ));
-            }
-            Err(std::sync::TryLockError::WouldBlock) => {
-                let wrapper_clone = decoder.clone();
-                let component_id = component_id.to_string();
-                let callback_id = callback_id;
-                let control_event = control_event;
-                let _ = crate::rt::spawn_blocking(move || {
-                    apply_stream_decoder_command_blocking(
-                        component_id,
-                        wrapper_clone,
-                        command,
-                        callback_id,
-                        control_event,
-                    );
-                });
-                return Ok(());
-            }
-        }
-    }
-    if matches!(
-        command,
-        VideoPlayerCommand::Stop
-            | VideoPlayerCommand::NotifyEnded
-            | VideoPlayerCommand::SetDuration { .. }
-    ) && get_player(component_id).is_none()
-    {
-        // Stream-only mode: stopping is idempotent even when no player/decoder is registered.
-        return Ok(());
-    }
-    if matches!(
-        command,
-        VideoPlayerCommand::Play | VideoPlayerCommand::Pause
-    ) && get_player(component_id).is_none()
-        && lookup_stream_decoder(component_id).is_none()
-    {
-        // Stream-only mode: play/pause can be invoked before the decoder is created (e.g. starting
-        // a playback stream). Record intent and apply it when the decoder is instantiated so UI
-        // state and first-frame events behave deterministically.
-        log::info!(
-            "[Harmony.StreamDecoder] command {:?} recorded pending (no decoder yet) for {}",
-            command,
-            component_id
-        );
-        match command {
-            VideoPlayerCommand::Play => set_pending_stream_paused(component_id, false),
-            VideoPlayerCommand::Pause => set_pending_stream_paused(component_id, true),
-            _ => {}
-        }
-        return Ok(());
-    }
-    let player = get_player(component_id)
-        .ok_or_else(|| PlatformError::Platform(format!("Player not found: {}", component_id)))?;
-    let mut p = player
-        .lock()
-        .map_err(|_| PlatformError::Platform("Failed to acquire player lock".to_string()))?;
-
-    if matches!(
-        command,
-        VideoPlayerCommand::Play | VideoPlayerCommand::Pause | VideoPlayerCommand::Seek { .. }
-    ) && !p.source_set
-    {
-        // Stream decode mode can issue play/pause before an AVPlayer source is configured (or even
-        // before the stream decoder is created). If we forward to AVPlayer here, it may fail with
-        // "prepare without source" and the UI will think play/pause didn't work. Treat this as
-        // stream intent and apply it when/if the stream decoder becomes available.
-        match command {
-            VideoPlayerCommand::Play => set_pending_stream_paused(component_id, false),
-            VideoPlayerCommand::Pause => set_pending_stream_paused(component_id, true),
-            VideoPlayerCommand::Seek { .. } => {
-                // Stream seek is handled by logic layer session directly.
-                // Just return Ok to avoid "prepare without source" error.
-            }
-            _ => {}
-        }
-        return Ok(());
-    }
-
-    match command {
-        VideoPlayerCommand::Play => p.play(),
-        VideoPlayerCommand::Pause => p.pause(),
-        VideoPlayerCommand::Stop => p.stop(),
-        VideoPlayerCommand::NotifyEnded => Ok(()),
-        VideoPlayerCommand::Seek { position } => {
-            p.seek((position * 1000.0) as i32, AVPlayerSeekMode::PreviousSync)
-        }
-        VideoPlayerCommand::SetDuration { .. } => {
-            // Duration metadata is stored separately for stream decoder UI overlays.
-            Ok(())
-        }
-        VideoPlayerCommand::EnterFullscreen => {
-            notify_arkts(component_id, "enterFullscreen", None);
-            Ok(())
-        }
-        VideoPlayerCommand::ExitFullscreen => {
-            notify_arkts(component_id, "exitFullscreen", None);
-            Ok(())
-        }
-    }
-}
-
-pub fn dispatch_command(
-    component_id: &str,
-    command: VideoPlayerCommand,
-) -> Result<(), PlatformError> {
-    dispatch_command_harmony(component_id, command)
-}
-
-// VideoPlayerManager Implementation
-impl VideoPlayerManager for Platform {
-    fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, PlatformError> {
-        // List all registered players for debugging
-        let manager = get_player_manager();
-        if let Ok(players) = manager.read() {
-            let keys: Vec<_> = players.keys().collect();
-            log::info!(
-                "[VideoPlayer] bind_player: looking for '{}', registered players: {:?}",
-                component_id,
-                keys
-            );
-        }
-
-        // Allow binding even if player isn't created yet (stream-only mode).
-        if get_player(component_id).is_none() {
-            log::warn!(
-                "[VideoPlayer] bind_player: player not found for {}, proceeding in stream-only mode",
-                component_id
-            );
-        }
-        // Note: Harmony events are handled via call_arkts; callback wiring is set via
-        // `set_player_callback()`.
-
-        let cid = component_id.to_string();
-        let handle =
-            VideoPlayerHandleImpl::new(move |command| dispatch_command_harmony(&cid, command));
-        Ok(Box::new(handle))
-    }
-
-    fn set_player_callback(
-        &self,
-        component_id: &str,
-        callback_id: u64,
-    ) -> Result<(), PlatformError> {
-        store_video_callback_id(component_id, callback_id);
-        let callback_str = callback_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
-            "setVideoPlayerCallback",
-            &[component_id, &callback_str],
-        )
-        .map_err(|e| PlatformError::Platform(format!("Failed to set video callback: {}", e)))?;
-        Ok(())
-    }
 }
 
 struct HarmonyStreamDecoderHandle {
@@ -3910,23 +3015,21 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
         false
     }
 
-    fn flush(&self) -> Result<(), PlatformError> {
+    fn flush(&self) -> Result<(), Error> {
         let mut state = self
             .wrapper
             .state
             .lock()
-            .map_err(|_| PlatformError::Platform("Stream decoder lock poisoned".to_string()))?;
+            .map_err(|_| Error::internal("Stream decoder lock poisoned".to_string()))?;
         state.reset_soft();
         Ok(())
     }
 
-    fn reset_stream(&self, hard: bool) -> Result<(), PlatformError> {
-        notify_arkts(&self.component_id, "waiting", None);
-
+    fn reset_stream(&self, hard: bool) -> Result<(), Error> {
         match self.wrapper.state.try_lock() {
             Ok(mut state) => {
                 if hard {
-                    state.stop_without_notify();
+                    state.stop();
                     drop(state);
                     remove_stream_decoder_if_current(&self.component_id, &self.wrapper);
                     return Ok(());
@@ -3934,9 +3037,9 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
                 state.reset_soft();
                 Ok(())
             }
-            Err(std::sync::TryLockError::Poisoned(_)) => Err(PlatformError::Platform(
-                "Stream decoder lock poisoned".to_string(),
-            )),
+            Err(std::sync::TryLockError::Poisoned(_)) => {
+                Err(Error::internal("Stream decoder lock poisoned".to_string()))
+            }
             Err(std::sync::TryLockError::WouldBlock) => {
                 // Don't block the JS worker thread. Schedule the reset in the background so that
                 // stream switching (live/playback/camera) can proceed without view call timeouts,
@@ -3952,16 +3055,16 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
                     let _ = crate::rt::spawn_blocking(move || {
                         let result = (|| {
                             let mut guard = wrapper.state.lock().map_err(|_| {
-                                PlatformError::Platform("Stream decoder lock poisoned".to_string())
+                                Error::internal("Stream decoder lock poisoned".to_string())
                             })?;
                             if hard {
-                                guard.stop_without_notify();
+                                guard.stop();
                                 drop(guard);
                                 remove_stream_decoder_if_current(&component_id, &wrapper);
                             } else {
                                 guard.reset_soft();
                             }
-                            Ok::<(), PlatformError>(())
+                            Ok::<(), Error>(())
                         })();
 
                         if let Err(err) = result {
@@ -3984,33 +3087,34 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
         }
     }
 
-    fn configure_video(&self, config: VideoStreamConfig) -> Result<(), PlatformError> {
-        let user_data = Arc::as_ptr(&self.wrapper) as *const StreamDecoderWrapper as *mut c_void;
+    fn configure_video(&self, config: VideoStreamConfig) -> Result<(), Error> {
+        let user_data = Arc::as_ptr(&self.wrapper) as *mut c_void;
         let mut state = self
             .wrapper
             .state
             .lock()
-            .map_err(|_| PlatformError::Platform("Stream decoder lock poisoned".to_string()))?;
+            .map_err(|_| Error::internal("Stream decoder lock poisoned".to_string()))?;
         state.configure_video(config, user_data)?;
         Ok(())
     }
 
-    fn configure_audio(&self, config: AudioStreamConfig) -> Result<(), PlatformError> {
-        let user_data = Arc::as_ptr(&self.wrapper) as *const StreamDecoderWrapper as *mut c_void;
+    fn configure_audio(&self, config: AudioStreamConfig) -> Result<(), Error> {
+        let user_data = Arc::as_ptr(&self.wrapper) as *mut c_void;
         let mut state = self
             .wrapper
             .state
             .lock()
-            .map_err(|_| PlatformError::Platform("Stream decoder lock poisoned".to_string()))?;
+            .map_err(|_| Error::internal("Stream decoder lock poisoned".to_string()))?;
         state.configure_audio(config, user_data)
     }
 
-    fn push_video(&self, frame: VideoFrame) -> Result<(), PlatformError> {
+    fn push_video(&self, frame: VideoFrame) -> Result<(), Error> {
         let codec_to_start = {
-            let mut state =
-                self.wrapper.state.lock().map_err(|_| {
-                    PlatformError::Platform("Stream decoder lock poisoned".to_string())
-                })?;
+            let mut state = self
+                .wrapper
+                .state
+                .lock()
+                .map_err(|_| Error::internal("Stream decoder lock poisoned".to_string()))?;
             state.enqueue_video(frame)?
         };
         if let Some(codec) = codec_to_start {
@@ -4054,9 +3158,6 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
                         if decoder.is_destroying() {
                             break;
                         }
-                        if decoder.paused.load(Ordering::Acquire) {
-                            continue;
-                        }
 
                         let now = now_ms();
                         let last_enqueue = decoder.last_video_enqueue_ms.load(Ordering::Acquire);
@@ -4084,7 +3185,6 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
                                 component_id
                             );
                             if let Ok(mut state) = decoder.state.lock() {
-                                notify_arkts(&component_id, "waiting", None);
                                 state.reset_soft();
                             }
                             decoder
@@ -4123,7 +3223,6 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
                         );
 
                         if let Ok(mut state) = decoder.state.lock() {
-                            notify_arkts(&component_id, "waiting", None);
                             state.reset_soft();
                         }
                         decoder
@@ -4139,12 +3238,13 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
         Ok(())
     }
 
-    fn push_audio(&self, frame: AudioFrame) -> Result<(), PlatformError> {
+    fn push_audio(&self, frame: AudioFrame) -> Result<(), Error> {
         let codec_to_start = {
-            let mut state =
-                self.wrapper.state.lock().map_err(|_| {
-                    PlatformError::Platform("Stream decoder lock poisoned".to_string())
-                })?;
+            let mut state = self
+                .wrapper
+                .state
+                .lock()
+                .map_err(|_| Error::internal("Stream decoder lock poisoned".to_string()))?;
             state.enqueue_audio(frame)?
         };
         if let Some(codec) = codec_to_start {
@@ -4167,26 +3267,24 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
         Ok(())
     }
 
-    fn stop(&self) -> Result<(), PlatformError> {
+    fn stop(&self) -> Result<(), Error> {
         let mut state = self
             .wrapper
             .state
             .lock()
-            .map_err(|_| PlatformError::Platform("Stream decoder lock poisoned".to_string()))?;
-        // Stopping the low-level decoder should not reset the UI state; UI-level "stop" is
-        // emitted via VideoPlayerCommand::Stop (dispatch_command_harmony).
-        state.stop_without_notify();
+            .map_err(|_| Error::internal("Stream decoder lock poisoned".to_string()))?;
+        state.stop();
         drop(state);
         remove_stream_decoder_if_current(&self.component_id, &self.wrapper);
         Ok(())
     }
 }
 
-impl VideoStreamDecoderManager for Platform {
+impl NativeStreamDecoders for Platform {
     fn create_stream_decoder(
         &self,
         component_id: &str,
-    ) -> Result<Box<dyn VideoStreamDecoderHandle>, PlatformError> {
+    ) -> Result<Box<dyn VideoStreamDecoderHandle>, Error> {
         log::info!(
             "[Harmony.StreamDecoder] create_stream_decoder component_id={}",
             component_id
@@ -4194,25 +3292,19 @@ impl VideoStreamDecoderManager for Platform {
         let wrapper = Arc::new(StreamDecoderWrapper {
             component_id: component_id.to_string(),
             destroying: AtomicUsize::new(0),
-            paused: AtomicBool::new(false),
             video_force_annexb: AtomicBool::new(false),
             video_received_frame: AtomicBool::new(false),
-            playing_event_pending: AtomicBool::new(false),
             video_started_at_ms: AtomicI64::new(0),
             video_surface_refresh_scheduled: AtomicBool::new(false),
             logged_first_video_input: AtomicBool::new(false),
             logged_first_audio_input: AtomicBool::new(false),
-            logged_drop_video_paused: AtomicBool::new(false),
-            logged_drop_audio_paused: AtomicBool::new(false),
             logged_video_underflow: AtomicBool::new(false),
             logged_audio_underflow: AtomicBool::new(false),
             logged_first_video_output_callback: AtomicBool::new(false),
-            first_video_pts: AtomicI64::new(0),
             last_video_pts: AtomicI64::new(0),
             last_video_enqueue_ms: AtomicI64::new(0),
             last_audio_enqueue_ms: AtomicI64::new(0),
             last_video_output_ms: AtomicI64::new(0),
-            first_video_output_ms: AtomicI64::new(0),
             watchdog_started: AtomicBool::new(false),
             underflow_recovery_in_flight: AtomicBool::new(false),
             video_queue: Mutex::new(VecDeque::new()),
@@ -4220,17 +3312,6 @@ impl VideoStreamDecoderManager for Platform {
             state: Mutex::new(StreamDecoderState::new(component_id.to_string())),
         });
         register_stream_decoder(component_id, wrapper.clone());
-        if let Some(paused) = take_pending_stream_paused(component_id) {
-            log::info!(
-                "[Harmony.StreamDecoder] apply pending pause={} for {}",
-                paused,
-                component_id
-            );
-            wrapper.paused.store(paused, Ordering::Release);
-            if let Ok(mut state) = wrapper.state.lock() {
-                state.paused = paused;
-            }
-        }
         Ok(Box::new(HarmonyStreamDecoderHandle {
             component_id: component_id.to_string(),
             wrapper,

@@ -8,6 +8,7 @@
       "name": "iPhone 13 mini",
       "width": 375,
       "height": 812,
+      "pixelRatio": 3,
       "bezelWidth": 4,
       "bezelColor": 1315860,
       "outerRadius": 48,
@@ -16,7 +17,13 @@
         "width": 210,
         "height": 30,
         "cornerRadius": 15,
-        "statusBarHeight": 44
+        "statusBarHeight": 50
+      },
+      "chrome": {
+        "host": "ios",
+        "safeArea": { "portrait": [50, 0, 34, 0], "landscape": [0, 50, 21, 50] },
+        "navigationBar": 44,
+        "tabBar": 64
       }
     },
     {
@@ -26,6 +33,7 @@
       "name": "iPhone 13 Pro",
       "width": 390,
       "height": 844,
+      "pixelRatio": 3,
       "bezelWidth": 4,
       "bezelColor": 1315860,
       "outerRadius": 48,
@@ -35,6 +43,12 @@
         "height": 30,
         "cornerRadius": 15,
         "statusBarHeight": 47
+      },
+      "chrome": {
+        "host": "ios",
+        "safeArea": { "portrait": [47, 0, 34, 0], "landscape": [0, 47, 21, 47] },
+        "navigationBar": 44,
+        "tabBar": 64
       }
     },
     {
@@ -44,6 +58,7 @@
       "name": "iPhone 15 Pro",
       "width": 393,
       "height": 852,
+      "pixelRatio": 3,
       "bezelWidth": 4,
       "bezelColor": 1315860,
       "outerRadius": 58,
@@ -53,6 +68,12 @@
         "height": 37,
         "cornerRadius": 18.5,
         "statusBarHeight": 54
+      },
+      "chrome": {
+        "host": "ios",
+        "safeArea": { "portrait": [59, 0, 34, 0], "landscape": [0, 59, 21, 59] },
+        "navigationBar": 44,
+        "tabBar": 64
       }
     },
     {
@@ -62,6 +83,7 @@
       "name": "iPhone 11",
       "width": 414,
       "height": 896,
+      "pixelRatio": 2,
       "bezelWidth": 4,
       "bezelColor": 1315860,
       "outerRadius": 48,
@@ -70,7 +92,13 @@
         "width": 210,
         "height": 30,
         "cornerRadius": 15,
-        "statusBarHeight": 44
+        "statusBarHeight": 48
+      },
+      "chrome": {
+        "host": "ios",
+        "safeArea": { "portrait": [48, 0, 34, 0], "landscape": [0, 48, 21, 48] },
+        "navigationBar": 44,
+        "tabBar": 64
       }
     },
     {
@@ -80,6 +108,7 @@
       "name": "iPhone 15 Pro Max",
       "width": 430,
       "height": 932,
+      "pixelRatio": 3,
       "bezelWidth": 4,
       "bezelColor": 1315860,
       "outerRadius": 58,
@@ -89,7 +118,211 @@
         "height": 37,
         "cornerRadius": 18.5,
         "statusBarHeight": 54
+      },
+      "chrome": {
+        "host": "ios",
+        "safeArea": { "portrait": [59, 0, 34, 0], "landscape": [0, 59, 21, 59] },
+        "navigationBar": 44,
+        "tabBar": 64
       }
+    },
+    {
+      "id": "huawei-nova-13",
+      "group": "phone",
+      "browserProfile": "phone",
+      "name": "Huawei nova 13",
+      "width": 361.3333333333333,
+      "height": 804,
+      "pixelRatio": 3,
+      "bezelWidth": 4,
+      "bezelColor": 1315860,
+      "outerRadius": 40,
+      "screenRadius": 36,
+      "notch": {
+        "width": 0,
+        "height": 0,
+        "cornerRadius": 0,
+        "statusBarHeight": 39
+      },
+      "chrome": {
+        "host": "harmony",
+        "safeArea": { "portrait": [39, 0, 28, 0], "landscape": [0, 0, 28, 39] },
+        "navigationBar": 44,
+        "tabBar": 72,
+        "provisional": ["safeArea.portrait.top", "safeArea.landscape", "tabBarReach", "screenRadius"]
+      }
+    },
+    {
+      "id": "iphone-duo",
+      "group": "fold",
+      "browserProfile": "phone",
+      "name": "iPhone Duo",
+      "width": 890,
+      "height": 626,
+      "pixelRatio": 3,
+      "bezelWidth": 4,
+      "bezelColor": 1315860,
+      "outerRadius": 36,
+      "screenRadius": 32,
+      "notch": {
+        "width": 0,
+        "height": 0,
+        "cornerRadius": 0,
+        "statusBarHeight": 44
+      },
+      "chrome": {
+        "host": "ios",
+        "safeArea": { "portrait": [44, 0, 24, 0], "landscape": [24, 0, 20, 0] },
+        "navigationBar": 44,
+        "tabBar": 64
+      },
+      "postures": [
+        {
+          "id": "outer",
+          "label": "Outer",
+          "width": 466,
+          "height": 678,
+          "hinge": null
+        },
+        {
+          "id": "open",
+          "label": "Open",
+          "width": 890,
+          "height": 626,
+          "hinge": {
+            "x": 445,
+            "y": 0,
+            "width": 0,
+            "height": 626,
+            "orientation": "vertical",
+            "posture": "flat"
+          }
+        }
+      ]
+    },
+    {
+      "id": "huawei-mate-x5",
+      "group": "fold",
+      "browserProfile": "phone",
+      "name": "Huawei Mate X5",
+      "width": 784,
+      "height": 868,
+      "pixelRatio": 3,
+      "bezelWidth": 4,
+      "bezelColor": 1315860,
+      "outerRadius": 28,
+      "screenRadius": 24,
+      "notch": {
+        "width": 0,
+        "height": 0,
+        "cornerRadius": 0,
+        "statusBarHeight": 39
+      },
+      "chrome": {
+        "host": "harmony",
+        "safeArea": { "portrait": [39, 0, 28, 0], "landscape": [28, 0, 20, 0] },
+        "navigationBar": 44,
+        "tabBar": 72
+      },
+      "postures": [
+        {
+          "id": "outer",
+          "label": "Outer",
+          "width": 360,
+          "height": 835,
+          "hinge": null
+        },
+        {
+          "id": "open",
+          "label": "Open",
+          "width": 784,
+          "height": 868,
+          "hinge": {
+            "x": 392,
+            "y": 0,
+            "width": 0,
+            "height": 868,
+            "orientation": "vertical",
+            "posture": "flat"
+          }
+        },
+        {
+          "id": "tabletop",
+          "label": "Tabletop",
+          "width": 868,
+          "height": 784,
+          "hinge": {
+            "x": 0,
+            "y": 392,
+            "width": 868,
+            "height": 0,
+            "orientation": "horizontal",
+            "posture": "half-opened"
+          }
+        }
+      ]
+    },
+    {
+      "id": "huawei-mate-xt",
+      "group": "fold",
+      "browserProfile": "phone",
+      "name": "Huawei Mate XT",
+      "width": 1080,
+      "height": 744,
+      "pixelRatio": 3,
+      "bezelWidth": 4,
+      "bezelColor": 1315860,
+      "outerRadius": 28,
+      "screenRadius": 24,
+      "notch": {
+        "width": 0,
+        "height": 0,
+        "cornerRadius": 0,
+        "statusBarHeight": 39
+      },
+      "chrome": {
+        "host": "harmony",
+        "safeArea": { "portrait": [39, 0, 28, 0], "landscape": [28, 0, 20, 0] },
+        "navigationBar": 44,
+        "tabBar": 72
+      },
+      "postures": [
+        {
+          "id": "outer",
+          "label": "Outer",
+          "width": 360,
+          "height": 744,
+          "hinge": null
+        },
+        {
+          "id": "dual",
+          "label": "Dual",
+          "width": 744,
+          "height": 744,
+          "hinge": {
+            "x": 372,
+            "y": 0,
+            "width": 0,
+            "height": 744,
+            "orientation": "vertical",
+            "posture": "flat"
+          }
+        },
+        {
+          "id": "open",
+          "label": "Open",
+          "width": 1080,
+          "height": 744,
+          "hinge": {
+            "x": 720,
+            "y": 0,
+            "width": 0,
+            "height": 744,
+            "orientation": "vertical",
+            "posture": "flat"
+          }
+        }
+      ]
     },
     {
       "id": "ipad",
@@ -98,6 +331,7 @@
       "name": "iPad",
       "width": 768,
       "height": 1024,
+      "pixelRatio": 2,
       "bezelWidth": 1,
       "bezelColor": 3684408,
       "outerRadius": 8,
@@ -116,6 +350,7 @@
       "name": "iPad Pro 12.9\"",
       "width": 1024,
       "height": 1366,
+      "pixelRatio": 2,
       "bezelWidth": 1,
       "bezelColor": 3684408,
       "outerRadius": 8,
@@ -134,6 +369,7 @@
       "name": "Desktop 1280",
       "width": 1280,
       "height": 800,
+      "pixelRatio": 2,
       "bezelWidth": 1,
       "bezelColor": 3684408,
       "outerRadius": 8,
@@ -152,6 +388,7 @@
       "name": "Desktop 1440",
       "width": 1440,
       "height": 900,
+      "pixelRatio": 2,
       "bezelWidth": 1,
       "bezelColor": 3684408,
       "outerRadius": 8,
@@ -170,6 +407,7 @@
       "name": "Desktop 1920",
       "width": 1920,
       "height": 1080,
+      "pixelRatio": 2,
       "bezelWidth": 1,
       "bezelColor": 3684408,
       "outerRadius": 8,

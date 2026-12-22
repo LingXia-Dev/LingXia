@@ -1,0 +1,22 @@
+// The shared page specs (@lingxia/test/showcase) on GPU pages; skips are in shared-specs.json.
+import '@lingxia/test/showcase/pages/channel.test.js';
+import '@lingxia/test/showcase/pages/chrome.test.js';
+import '@lingxia/test/showcase/pages/clipboard.test.js';
+import '@lingxia/test/showcase/pages/components.test.js';
+import '@lingxia/test/showcase/pages/device.test.js';
+import '@lingxia/test/showcase/pages/embedded-document.test.js';
+import '@lingxia/test/showcase/pages/home.test.js';
+import '@lingxia/test/showcase/pages/host-chrome.test.js';
+import '@lingxia/test/showcase/pages/leave-guard.test.js';
+import '@lingxia/test/showcase/pages/lifecycle.test.js';
+import '@lingxia/test/showcase/pages/media-info.test.js';
+import '@lingxia/test/showcase/pages/orientation.test.js';
+import '@lingxia/test/showcase/pages/page-globals.test.js';
+import '@lingxia/test/showcase/pages/preview-https.test.js';
+import '@lingxia/test/showcase/pages/pull-to-refresh.test.js';
+import '@lingxia/test/showcase/pages/render.test.js';
+import '@lingxia/test/showcase/pages/stream.test.js';
+import '@lingxia/test/showcase/pages/surface-port.test.js';
+import '@lingxia/test/showcase/pages/system.test.js';
+import '@lingxia/test/showcase/pages/todo.test.js';
+import '@lingxia/test/showcase/pages/ui.test.js';

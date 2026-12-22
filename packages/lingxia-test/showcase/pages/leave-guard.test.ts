@@ -1,0 +1,160 @@
+import { tabIndex, tabLabel } from '../helpers/tabs.js';
+import type { TestApp, TestView } from '@lingxia/test';
+import { expect, test } from '@lingxia/test';
+import { SHOWCASE_APP_ID } from '../helpers/app.js';
+import { waitForCurrentPage, waitForElementText } from '../helpers/page.js';
+import { bindFixture, eventually } from '../helpers/poll.js';
+
+// The leave guard (#540): a page with unsaved changes holds itself against
+// the *user* leaving. `nav.press('back' | 'home')` presses the navigation bar
+// button, guard included; a plain `nav.back()` is a programmatic pop and is
+// never held.
+
+async function openLeaveGuard(app: TestApp): Promise<TestView> {
+  await app.nav.reset({ page: 'api' });
+  await app.nav.go({ page: 'leave-guard' });
+  const view = (await app.page({ name: 'leave-guard' }, { timeout: 30_000 })).view;
+  await view.testId('leave-status').waitFor({ state: 'visible', timeout: 30_000 });
+  return view;
+}
+
+async function makeDirty(t: Parameters<typeof waitForElementText>[0], view: TestView): Promise<void> {
+  await view.testId('leave-draft').fill('unsaved draft');
+  await waitForElementText(t, view, '[data-testid="leave-status"]', (text) => text === 'Unsaved changes');
+}
+
+test('a guarded page asks on user back, and leaves only once the user discards', {
+  id: 'UI-LEAVE-GUARD-001',
+  app: SHOWCASE_APP_ID,
+  timeout: 90_000,
+}, async (t) => {
+  const { app } = bindFixture(t, 'UI-LEAVE-GUARD-001');
+
+  await t.step('a clean page leaves on user back', async () => {
+    await openLeaveGuard(app);
+    const landed = await app.nav.press('back');
+    expect(landed.name).toBe('api');
+  });
+
+  const view = await t.step('edit the draft', async () => {
+    const view = await openLeaveGuard(app);
+    await makeDirty(t, view);
+    return view;
+  });
+
+  await t.step('user back stays and asks', async () => {
+    const landed = await app.nav.press('back');
+    expect(landed.name).toBe('leave-guard');
+    await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
+  });
+
+  await t.step('keep editing keeps the page and the draft', async () => {
+    await view.testId('leave-keep').click();
+    await view.testId('leave-confirm').waitFor({ state: 'detached', timeout: 10_000 });
+    expect((await app.nav.current()).name).toBe('leave-guard');
+    await waitForElementText(t, view, '[data-testid="leave-status"]', (text) => text === 'Unsaved changes');
+  });
+
+  await t.step('asking again, then discarding, leaves the page', async () => {
+    await app.nav.press('back');
+    await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
+    await view.testId('leave-discard').click();
+    const back = await waitForCurrentPage(app, 'api', 30_000);
+    expect(back.name).toBe('api');
+  });
+});
+
+test('home asks too, and a confirmed home goes home', {
+  id: 'UI-LEAVE-GUARD-004',
+  app: SHOWCASE_APP_ID,
+  timeout: 90_000,
+}, async (t) => {
+  const { app } = bindFixture(t, 'UI-LEAVE-GUARD-004');
+  const view = await openLeaveGuard(app);
+  await makeDirty(t, view);
+
+  const held = await app.nav.press('home');
+  expect(held.name).toBe('leave-guard');
+  await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
+
+  // The answer below still goes home: the back pressed meanwhile asked nothing of its own.
+  await t.step('a second press while asking keeps the first ask', async () => {
+    expect((await app.nav.press('back')).name).toBe('leave-guard');
+    await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
+  });
+
+  await view.testId('leave-discard').click();
+  const home = await waitForCurrentPage(app, 'home', 30_000);
+  expect(home.name).toBe('home');
+});
+
+test('saving releases the guard', {
+  id: 'UI-LEAVE-GUARD-002',
+  app: SHOWCASE_APP_ID,
+  timeout: 60_000,
+}, async (t) => {
+  const { app } = bindFixture(t, 'UI-LEAVE-GUARD-002');
+  const view = await openLeaveGuard(app);
+  await makeDirty(t, view);
+  await view.testId('leave-save').click();
+  await waitForElementText(t, view, '[data-testid="leave-status"]', (text) => text === 'Saved');
+
+  // The release reaches the host after the render that shows "Saved"; a back
+  // that beats it is asked of a View with no holder, which leaves without asking.
+  await app.nav.press('back');
+  expect((await waitForCurrentPage(app, 'api', 10_000)).name).toBe('api');
+});
+
+test('a programmatic back is never held', {
+  id: 'UI-LEAVE-GUARD-003',
+  app: SHOWCASE_APP_ID,
+  timeout: 60_000,
+}, async (t) => {
+  const { app } = bindFixture(t, 'UI-LEAVE-GUARD-003');
+  const view = await openLeaveGuard(app);
+  await makeDirty(t, view);
+
+  // The page's own answer to a back request is this pop; it must not ask.
+  const landed = await app.nav.back();
+  expect(landed.name).toBe('api');
+});
+
+test('tab labels and titles named by catalogue key follow the display language', {
+  id: 'UI-LOCALIZED-CHROME-001',
+  covers: ['lx.control.preferences.language.set'],
+  app: SHOWCASE_APP_ID,
+  timeout: 60_000,
+}, async (t) => {
+  const { app } = bindFixture(t, 'UI-LOCALIZED-CHROME-001');
+  // lxapp.json declares every tab's label and every page's navigationBar.title
+  // as a language map ({ "en-US": …, "zh-CN": … }); no Logic rewrites them,
+  // so what the host shows here is the declaration resolved for the language.
+  const todoIndex = await tabIndex(app, ['ToDo', '待办']);
+  const todoLabel = () => tabLabel(app, todoIndex);
+  const title = async () => (await app.info()).navigationBar?.title ?? null;
+
+  await openLeaveGuard(app);
+  const preference = await app.logic.eval(({ lx }) => lx.control.preferences.language.get());
+  try {
+    for (const [language, todo, heading] of [
+      ['zh-CN', '待办', '离开确认'],
+      ['en-US', 'ToDo', 'Leave guard'],
+    ] as const) {
+      await app.logic.eval(async ({ lx }, language) => {
+        await lx.control.preferences.language.set(language);
+      }, language);
+      await eventually(todoLabel, (text) => text === todo, {
+        describe: `the ToDo tab label in ${language}`,
+        timeoutMs: 10_000,
+      });
+      await eventually(title, (text) => text === heading, {
+        describe: `the leave-guard title in ${language}`,
+        timeoutMs: 10_000,
+      });
+    }
+  } finally {
+    await app.logic.eval(async ({ lx }, preference) => {
+      await lx.control.preferences.language.set(preference);
+    }, preference);
+  }
+});

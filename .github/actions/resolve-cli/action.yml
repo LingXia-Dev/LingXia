@@ -8,11 +8,28 @@ inputs:
   fingerprint:
     description: Output of scripts/ci/cli-fingerprint.sh for this tree
     required: true
+  use-artifact:
+    description: Download CLI binaries from the workflow's build-cli-* artifact instead of building
+    required: false
+    default: 'false'
 
 runs:
   using: composite
   steps:
+    - name: Download prebuilt CLI binaries from workflow artifact
+      if: inputs.use-artifact == 'true'
+      uses: actions/download-artifact@v7
+      with:
+        name: cli-bins-${{ runner.os }}-${{ runner.arch }}
+        path: target/debug
+
+    - name: Restore executable permissions on downloaded CLI binaries
+      if: inputs.use-artifact == 'true' && runner.os != 'Windows'
+      shell: bash
+      run: chmod +x target/debug/lingxia target/debug/lxdev
+
     - id: restore
+      if: inputs.use-artifact != 'true'
       uses: actions/cache/restore@v5
       with:
         path: |
@@ -21,23 +38,34 @@ runs:
           target/debug/lingxia.exe
           target/debug/lxdev.exe
           target/debug/.lingxia-cli-fingerprint
-        key: cli-bins-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN }}-${{ inputs.fingerprint }}
+        key: cli-bins-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN }}-${{ inputs.fingerprint }}
 
     # lingxia-cli vendors OpenSSL, whose Configure runs under Perl. In a
     # bash step Git's MSYS perl shadows Strawberry Perl and lacks the modules
     # Configure needs, so point openssl-src at the runner's Strawberry Perl.
-    - name: Use Strawberry Perl for the vendored OpenSSL build
-      if: runner.os == 'Windows'
+    - name: Cache prebuilt WebKit JSCOnly artifact on Windows
+      if: inputs.use-artifact != 'true' && runner.os == 'Windows' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache@v5
+      with:
+        path: ~/.lingxia/cache/webkit
+        key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+    - name: Use Strawberry Perl and LLVM libclang on Windows
+      if: inputs.use-artifact != 'true' && runner.os == 'Windows'
       shell: bash
-      run: printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+      run: |
+        printf '%s\n' 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+        printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+        printf '%s\n' 'RONG_JSC_REQUIRE_BYTECODE=1' >> "$GITHUB_ENV"
+        printf '%s\n' "RONG_JSC_CACHE_DIR=${USERPROFILE}\\.lingxia\\cache\\webkit" >> "$GITHUB_ENV"
 
     - name: Resolve lingxia and lxdev
+      if: inputs.use-artifact != 'true'
       shell: bash
-      run: bash scripts/ci/resolve-cli.sh --dest target/debug
+      run: bash scripts/ci/resolve-cli.sh --dest target/debug --profile release
 
-    # Only main saves: PR-scoped entries are invisible to other PRs and churn
-    # the 10 GB budget, while PRs still restore main's entry for the same fingerprint.
-    - if: github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true'
+    # A manually focused Windows run can reuse its branch's CLI on the next dispatch.
+    - if: inputs.use-artifact != 'true' && (github.ref == 'refs/heads/main' || (runner.os == 'Windows' && github.event.inputs.focus == 'automation-windows')) && steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@v5
       with:
         path: |

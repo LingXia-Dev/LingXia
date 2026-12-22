@@ -1,22 +1,21 @@
-use crate::i18n::{
-    js_error_from_business_code_with_detail, js_error_from_lxapp_error,
-    js_error_from_platform_error, js_internal_error, js_invalid_parameter_error,
-};
-use lingxia_messaging::{CallbackResult, get_callback, get_stream_callback, remove_callback};
+use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
+use lingxia_platform::subscription::Subscription;
 use lingxia_platform::traits::media_runtime::{
-    CompressVideoRequest, ExtractVideoThumbnailRequest, MediaRuntime, VideoCompressQuality,
-    VideoInfo as PlatformVideoInfo,
+    CompressEnd, CompressVideo, ExtractVideoThumbnailRequest, MediaTools, VideoCompressQuality,
+    VideoInfo as PlatformVideoInfo, compress_video,
 };
 use lingxia_service::storage;
 use lxapp::LxApp;
-use rong::{FromJSObject, HostError, IntoJSObject, JSContext, JSFunc, JSObject, JSResult, Promise};
-use serde::Deserialize;
+use rong::{
+    FromJSObject, HostError, IntoJSObject, JSContext, JSFunc, JSObject, JSResult, Promise,
+    function::Optional,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::Mutex;
 
 static THUMBNAIL_NAME_COUNTER: AtomicU64 = AtomicU64::new(0);
 static COMPRESS_VIDEO_NAME_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -41,12 +40,6 @@ struct ValidatedVideoOutput {
     root: PathBuf,
 }
 
-#[derive(FromJSObject)]
-#[ts_skip]
-struct JSGetVideoInfoOptions {
-    path: String,
-}
-
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
 struct JSVideoInfoResult {
@@ -69,28 +62,24 @@ struct JSVideoInfoResult {
     path: String,
 }
 
-#[derive(FromJSObject)]
+#[derive(FromJSObject, Default)]
 #[ts_skip]
 struct JSVideoThumbnailOptions {
-    path: String,
-    #[js_name = "outputPath"]
-    output_path: Option<String>,
+    #[js_name = "positionMs"]
+    position_ms: Option<i64>,
+    to: Option<String>,
     #[js_name = "maxWidth"]
     max_width: Option<u32>,
     #[js_name = "maxHeight"]
     max_height: Option<u32>,
-    #[js_name = "timeMs"]
-    time_ms: Option<i64>,
     quality: Option<i32>,
 }
 
-#[derive(FromJSObject)]
+#[derive(FromJSObject, Default)]
 #[ts_skip]
 struct JSCompressVideoOptions {
     signal: Option<JSObject>,
-    path: String,
-    #[js_name = "outputPath"]
-    output_path: Option<String>,
+    to: Option<String>,
     quality: Option<String>,
     bitrate: Option<u32>,
     fps: Option<u32>,
@@ -100,8 +89,7 @@ struct JSCompressVideoOptions {
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
 struct JSVideoThumbnailResult {
-    #[js_name = "uri"]
-    temp_file_path: String,
+    path: String,
     width: u32,
     height: u32,
     #[js_name = "type"]
@@ -111,8 +99,7 @@ struct JSVideoThumbnailResult {
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
 struct JSCompressVideoResult {
-    #[js_name = "uri"]
-    temp_file_path: String,
+    path: String,
     width: u32,
     height: u32,
     #[js_name = "durationMs"]
@@ -125,7 +112,7 @@ struct JSCompressVideoResult {
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
 struct JSCompressProgressEvent {
-    progress: u8,
+    progress: f64,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -135,28 +122,8 @@ struct JSCompressIteratorStep {
     value: Option<JSCompressProgressEvent>,
 }
 
-/// Completion payload sent by the platform natives.
-#[derive(Deserialize)]
-struct NativeCompressVideoResult {
-    success: bool,
-    error: Option<String>,
-    path: Option<String>,
-    width: Option<u32>,
-    height: Option<u32>,
-    #[serde(rename = "durationMs")]
-    duration_ms: Option<u64>,
-    size: Option<u64>,
-    #[serde(rename = "mimeType")]
-    mime_type: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct NativeCompressProgressEvent {
-    progress: u8,
-}
-
 struct CompressProgressState {
-    receiver: Option<mpsc::Receiver<CallbackResult>>,
+    receiver: Option<Subscription<u8>>,
     last_progress: Option<u8>,
     closed: bool,
 }
@@ -167,17 +134,17 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        fn getVideoInfo(
-            ts_params = "options: GetVideoInfoOptions",
+        namespace MediaApi = crate::media::media_namespace(ctx)?;
+        fn videoInfo(
+            ts_params = "path: ManagedPath",
             ts_return = "Promise<VideoInfo>"
         ) = get_video_info_api;
-        fn extractVideoThumbnail(
-            ts_params = "options: ExtractVideoThumbnailOptions",
-            ts_return = "Promise<ExtractVideoThumbnailResult>"
+        fn videoThumbnail(
+            ts_params = "path: ManagedPath, options?: VideoThumbnailOptions",
+            ts_return = "Promise<VideoThumbnailResult>"
         ) = extract_video_thumbnail_api;
         fn compressVideo(
-            ts_params = "options: CompressVideoOptions",
+            ts_params = "path: ManagedPath, options?: CompressVideoOptions",
             ts_return = "CompressVideoTask"
         ) = compress_video_api;
     }
@@ -189,81 +156,101 @@ rong::js_api! {
 /// rotation, and track-level codec/audio fields are best-effort and may be
 /// omitted when the platform cannot determine them. The receiving service must
 /// still validate the uploaded bytes.
-async fn get_video_info_api(
-    ctx: JSContext,
-    options: JSGetVideoInfoOptions,
-) -> JSResult<JSVideoInfoResult> {
+///
+/// @example
+/// ```ts
+/// const { durationMs, size } = await lx.media.videoInfo(clip);
+/// ```
+///
+/// @throws {E_NOT_FOUND} No file at the path.
+/// @throws {E_INVALID_ARG} A path the lxapp may not read.
+/// @throws {E_INVALID_DATA} The file is not a video: no readable video track.
+async fn get_video_info_api(ctx: JSContext, path: String) -> JSResult<JSVideoInfoResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
 
-    let original_path = options.path;
-    let trimmed_path = original_path.trim();
-    let resolved = lxapp
-        .resolve_accessible_path(trimmed_path)
-        .map_err(|err| js_error_from_lxapp_error(&err))?;
+    let trimmed_path = path.trim();
+    let resolved = super::resolve_input_file(&lxapp, trimmed_path)?;
     let normalized_path = resolved.to_string_lossy().into_owned();
 
-    let response_path = if trimmed_path.starts_with("lx://")
-        || is_bundle_relative_path(trimmed_path)
-    {
-        trimmed_path.to_string()
-    } else {
-        lxapp
-            .to_uri(&resolved)
-            .ok_or_else(|| js_internal_error("getVideoInfo failed to convert path to lx:// uri"))?
-            .into_string()
-    };
+    let response_path =
+        if trimmed_path.starts_with("lx://") || is_bundle_relative_path(trimmed_path) {
+            trimmed_path.to_string()
+        } else {
+            lxapp
+                .to_uri(&resolved)
+                .ok_or_else(|| {
+                    js_internal_error("media.videoInfo failed to convert path to lx:// uri")
+                })?
+                .into_string()
+        };
 
     runtime
-        .get_video_info(&normalized_path)
+        .video_info(&normalized_path)
+        .await
         .map(|info| platform_video_info_to_js(info, response_path))
-        .map_err(|e| js_error_from_platform_error(&e))
+        .map_err(js_error)
 }
 
 /// Write one frame of a video out as an image file.
+///
+/// @example
+/// ```ts
+/// const poster = await lx.media.videoThumbnail(clip, { positionMs: 1000, maxWidth: 480 });
+/// ```
+///
+/// @throws {E_NOT_FOUND} No file at the path.
+/// @throws {E_INVALID_ARG} A path the lxapp may not read.
+/// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} No frame could be extracted, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+/// @throws {E_INVALID_DATA} The file is not a video: no readable video track.
 async fn extract_video_thumbnail_api(
     ctx: JSContext,
-    options: JSVideoThumbnailOptions,
+    path: String,
+    options: Optional<JSVideoThumbnailOptions>,
 ) -> JSResult<JSVideoThumbnailResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
+    let options = options.0.unwrap_or_default();
 
-    let resolved_source = lxapp
-        .resolve_accessible_path(options.path.trim())
-        .map_err(|err| js_error_from_lxapp_error(&err))?;
+    let resolved_source = super::resolve_input_file(&lxapp, &path)?;
     let source_uri = resolved_source.to_string_lossy().into_owned();
 
-    let explicit_output_uri = explicit_lx_output_uri(options.output_path.as_deref());
-    let output_path = resolve_thumbnail_output_path(&lxapp, options.output_path.as_deref())?;
-    ensure_distinct_video_paths(&resolved_source, &output_path, "extractVideoThumbnail")?;
+    let explicit_output_uri = explicit_lx_output_uri(options.to.as_deref());
+    let output_path = resolve_thumbnail_output_path(&lxapp, options.to.as_deref())?;
+    ensure_distinct_video_paths(&resolved_source, &output_path, "media.videoThumbnail")?;
     let request = ExtractVideoThumbnailRequest {
         source_uri,
         output_path: output_path.clone(),
         max_width: sanitize_optional_u32(options.max_width),
         max_height: sanitize_optional_u32(options.max_height),
-        time_ms: sanitize_time_ms(options.time_ms),
+        time_ms: sanitize_time_ms(options.position_ms),
         quality: clamp_quality(options.quality),
     };
 
-    let thumbnail = runtime
-        .extract_video_thumbnail(&request)
-        .map_err(|e| js_error_from_platform_error(&e))?;
+    let thumbnail = match runtime.video_thumbnail(&request).await {
+        Ok(thumbnail) => thumbnail,
+        Err(error) => {
+            return Err(crate::i18n::js_refused_error(
+                lingxia_error::code::IO,
+                super::input_failure(error, runtime.video_info(&request.source_uri)).await,
+            ));
+        }
+    };
     ensure_output_quota(&lxapp, &output_path, &thumbnail.path)?;
 
-    let uri = match explicit_output_uri {
+    let path = match explicit_output_uri {
         Some(uri) => uri,
         None => lxapp
             .to_uri(&thumbnail.path)
             .ok_or_else(|| {
-                js_internal_error(
-                    "extractVideoThumbnail failed to convert output path to lx:// uri",
-                )
+                js_internal_error("media.videoThumbnail failed to convert output path to lx:// uri")
             })?
             .into_string(),
     };
 
     Ok(JSVideoThumbnailResult {
-        temp_file_path: uri,
+        path,
         width: thumbnail.width,
         height: thumbnail.height,
         image_type: thumbnail
@@ -277,19 +264,37 @@ async fn extract_video_thumbnail_api(
 ///
 /// Returns a task handle synchronously, so progress and cancellation can be
 /// wired up before transcoding starts.
-fn compress_video_api(ctx: JSContext, options: JSCompressVideoOptions) -> JSResult<JSObject> {
+///
+/// @example
+/// ```ts
+/// const task = lx.media.compressVideo(clip, { quality: 'medium' });
+/// for await (const { fraction } of task) render(fraction);
+/// const { path, size } = await task.result;
+/// ```
+///
+/// @throws {E_NOT_FOUND} No file at the path.
+/// @throws {E_INVALID_ARG} A path the lxapp may not read, `to` equal to the source, or `quality` mixed with `bitrate`, `fps` or `resolution`.
+/// @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
+/// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`. (on `result`)
+/// @throws {E_IO} The transcode failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`. (on `result`)
+/// @throws {E_INVALID_DATA} The file is not a video: no readable video track (on `result`).
+fn compress_video_api(
+    ctx: JSContext,
+    path: String,
+    options: Optional<JSCompressVideoOptions>,
+) -> JSResult<JSObject> {
+    let options = options.0.unwrap_or_default();
     crate::task_object::validate_abort_signal(options.signal.as_ref())?;
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = lxapp.runtime.clone();
+    let runtime = lxapp.platform.clone();
 
-    let resolved_source = lxapp
-        .resolve_accessible_path(options.path.trim())
-        .map_err(|err| js_error_from_lxapp_error(&err))?;
+    let resolved_source = super::resolve_input_file(&lxapp, &path)?;
     let source_uri = resolved_source.to_string_lossy().into_owned();
 
-    let explicit_output_uri = explicit_lx_output_uri(options.output_path.as_deref());
-    let output_path = resolve_compress_video_output_path(&lxapp, options.output_path.as_deref())?;
-    ensure_distinct_video_paths(&resolved_source, &output_path, "compressVideo")?;
+    let explicit_output_uri = explicit_lx_output_uri(options.to.as_deref());
+    let output_path = resolve_compress_video_output_path(&lxapp, options.to.as_deref())?;
+    ensure_distinct_video_paths(&resolved_source, &output_path, "media.compressVideo")?;
     reject_mixed_compress_settings(
         options.quality.as_deref(),
         options.bitrate,
@@ -301,68 +306,72 @@ fn compress_video_api(ctx: JSContext, options: JSCompressVideoOptions) -> JSResu
         (None, None, None)
     } else {
         (
-            sanitize_optional_u32(options.bitrate),
+            sanitize_optional_u32(options.bitrate).map(bitrate_kbps),
             sanitize_optional_u32(options.fps),
             sanitize_resolution(options.resolution)?,
         )
     };
 
-    let (progress_callback_id, progress_rx) = get_stream_callback();
-    let (callback_id, completion_rx) = get_callback();
-
-    let request = CompressVideoRequest {
-        source_uri,
+    let request = CompressVideo {
+        source_uri: source_uri.clone(),
         quality,
         bitrate_kbps,
         fps,
         resolution_ratio,
         output_path: output_path.clone(),
-        progress_callback_id,
-        callback_id,
     };
 
-    if let Err(err) = runtime.compress_video(&request) {
-        remove_callback(progress_callback_id);
-        remove_callback(callback_id);
-        return Err(js_error_from_platform_error(&err));
-    }
+    let job = match compress_video(runtime.clone(), request) {
+        Ok(job) => job,
+        Err(err) => {
+            // This call is synchronous; the platform answers the probe without suspending.
+            let failure = super::input_failure(err.clone(), runtime.video_info(&source_uri));
+            return Err(js_error(
+                futures::FutureExt::now_or_never(failure).unwrap_or(err),
+            ));
+        }
+    };
+    let canceler = job.canceler();
+    let (progress, finished) = job.split();
 
     let cancelled = Arc::new(AtomicBool::new(false));
 
     let settled = cancelled.clone();
     let final_lxapp = lxapp.clone();
     let final_output_path = output_path.clone();
+    let final_source = source_uri;
+    // A failed transcode of something that is not a video is the input's fault.
+    let failed = {
+        let runtime = runtime.clone();
+        async move |message: String| {
+            crate::i18n::js_refused_error(
+                lingxia_error::code::IO,
+                super::input_failure(
+                    lingxia_error::Error::internal(message),
+                    runtime.video_info(&final_source),
+                )
+                .await,
+            )
+        }
+    };
     let final_promise = Promise::from_future(&ctx, None, async move {
-        let result = completion_rx.await;
+        // The progress stream closes with the transcode, so `for await` loops
+        // over the task finish.
+        let result = finished.await;
         if settled.swap(true, Ordering::SeqCst) {
-            remove_callback(progress_callback_id);
             return Err(
                 HostError::new(rong::error::E_ABORT, "compressVideo canceled")
                     .with_name("AbortError")
                     .into(),
             );
         }
-        // The transcode is over (or cancelled): close the progress stream so
-        // `for await` loops over the task finish.
-        remove_callback(progress_callback_id);
         match result {
-            Ok(CallbackResult::Success(json)) => {
-                let parsed: NativeCompressVideoResult =
-                    serde_json::from_str(&json).map_err(|err| {
-                        js_internal_error(format!("compressVideo returned invalid payload: {err}"))
-                    })?;
-                if !parsed.success {
-                    return Err(js_internal_error(
-                        parsed
-                            .error
-                            .unwrap_or_else(|| "compressVideo failed".to_string()),
-                    ));
-                }
-                let path = PathBuf::from(parsed.path.ok_or_else(|| {
+            Ok(CompressEnd::Done(parsed)) => {
+                let path = parsed.path.ok_or_else(|| {
                     js_internal_error("compressVideo result is missing the output path")
-                })?);
+                })?;
                 ensure_output_quota(&final_lxapp, &final_output_path, &path)?;
-                let temp_file_path = match explicit_output_uri {
+                let output_path = match explicit_output_uri {
                     Some(uri) => uri,
                     None => final_lxapp
                         .to_uri(&path)
@@ -374,7 +383,7 @@ fn compress_video_api(ctx: JSContext, options: JSCompressVideoOptions) -> JSResu
                         .into_string(),
                 };
                 Ok(JSCompressVideoResult {
-                    temp_file_path,
+                    path: output_path,
                     width: parsed.width.unwrap_or(0),
                     height: parsed.height.unwrap_or(0),
                     duration_ms: parsed.duration_ms.unwrap_or(0),
@@ -385,20 +394,19 @@ fn compress_video_api(ctx: JSContext, options: JSCompressVideoOptions) -> JSResu
                         .unwrap_or_else(|| "video/mp4".to_string()),
                 })
             }
-            Ok(CallbackResult::Error(code)) => Err(js_internal_error(format!(
-                "compressVideo failed with code {code}"
-            ))),
-            // The oneshot sender is dropped when cancel() removes the callback.
-            Err(_) => Err(
-                HostError::new(rong::error::E_ABORT, "compressVideo canceled")
-                    .with_name("AbortError")
-                    .into(),
-            ),
+            Ok(CompressEnd::Failed(message)) => Err(failed(message).await),
+            Err(err) if err.is(lingxia_error::code::ABORT) => Err(HostError::new(
+                rong::error::E_ABORT,
+                "compressVideo canceled",
+            )
+            .with_name("AbortError")
+            .into()),
+            Err(err) => Err(js_error(err)),
         }
     })?;
 
     let state = Arc::new(Mutex::new(CompressProgressState {
-        receiver: Some(progress_rx),
+        receiver: Some(progress),
         last_progress: None,
         closed: false,
     }));
@@ -435,24 +443,38 @@ fn compress_video_api(ctx: JSContext, options: JSCompressVideoOptions) -> JSResu
         "cancel",
         JSFunc::new(&ctx, move || {
             let cancelled = cancelled.clone();
-            let runtime = runtime.clone();
+            let canceler = canceler.clone();
             let cancel_output_path = cancel_output_path.clone();
             async move {
                 if cancelled.swap(true, Ordering::SeqCst) {
                     return Ok(());
                 }
-                let _ = runtime.cancel_compress_video(callback_id);
-                remove_callback(progress_callback_id);
-                remove_callback(callback_id);
+                canceler.cancel();
                 let _ = fs::remove_file(&cancel_output_path);
                 Ok(())
             }
         })?,
     )?;
 
-    let task = crate::task_object::create_task(&ctx, task, final_promise, &["cancel"])?;
-    crate::task_object::bind_abort_signal(&ctx, options.signal, &task)?;
-    Ok(task)
+    // A transcode has no byte count: progress counts the fraction done out of 1.
+    let fraction: crate::task_object::ProgressMap = std::rc::Rc::new(|event| {
+        Ok(event
+            .get::<_, Option<f64>>("progress")
+            .ok()
+            .flatten()
+            .map(|done| crate::task_object::TransferProgress {
+                loaded: done,
+                total: Some(1.0),
+            }))
+    });
+    crate::task_object::create_task(
+        &ctx,
+        task,
+        final_promise,
+        &["cancel"],
+        fraction,
+        options.signal,
+    )
 }
 
 async fn compress_progress_next_step(
@@ -476,7 +498,7 @@ async fn compress_progress_next_step(
             (receiver, guard.last_progress)
         };
 
-        let event = receiver.recv().await;
+        let event = receiver.next().await;
 
         let mut guard = state.lock().await;
         if guard.closed {
@@ -495,13 +517,7 @@ async fn compress_progress_next_step(
         };
         guard.receiver = Some(receiver);
 
-        let CallbackResult::Success(json) = event else {
-            continue;
-        };
-        let Ok(parsed) = serde_json::from_str::<NativeCompressProgressEvent>(&json) else {
-            continue;
-        };
-        let progress = parsed.progress.min(100);
+        let progress = event.min(100);
         // Natives poll their encoders, so consecutive ticks often repeat.
         if last_progress == Some(progress) {
             continue;
@@ -509,7 +525,9 @@ async fn compress_progress_next_step(
         guard.last_progress = Some(progress);
         return Ok(JSCompressIteratorStep {
             done: false,
-            value: Some(JSCompressProgressEvent { progress }),
+            value: Some(JSCompressProgressEvent {
+                progress: progress_fraction(progress),
+            }),
         });
     }
 }
@@ -518,7 +536,7 @@ fn resolve_thumbnail_output_path(
     lxapp: &LxApp,
     raw_output_path: Option<&str>,
 ) -> JSResult<PathBuf> {
-    resolve_output_path(lxapp, raw_output_path, "extractVideoThumbnail", || {
+    resolve_output_path(lxapp, raw_output_path, "media.videoThumbnail", || {
         generate_thumbnail_output_path(&lxapp.temp_dir)
     })
 }
@@ -527,7 +545,7 @@ fn resolve_compress_video_output_path(
     lxapp: &LxApp,
     raw_output_path: Option<&str>,
 ) -> JSResult<PathBuf> {
-    resolve_output_path(lxapp, raw_output_path, "compressVideo", || {
+    resolve_output_path(lxapp, raw_output_path, "media.compressVideo", || {
         generate_compress_video_output_path(&lxapp.temp_dir)
     })
 }
@@ -542,9 +560,7 @@ where
     F: FnOnce() -> JSResult<PathBuf>,
 {
     match raw_output_path.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(path) => {
-            crate::fs::resolve_writable_file_path(lxapp, path, api_name, "outputPath", true)
-        }
+        Some(path) => crate::fs::resolve_writable_file_path(lxapp, path, api_name, "to", true),
         None => default(),
     }
 }
@@ -570,7 +586,7 @@ fn paths_refer_to_same_file(left: &Path, right: &Path) -> bool {
 fn ensure_distinct_video_paths(source: &Path, output: &Path, api_name: &str) -> JSResult<()> {
     if paths_refer_to_same_file(source, output) {
         return Err(js_invalid_parameter_error(format!(
-            "{api_name} outputPath must be different from source path"
+            "{api_name} `to` must be different from the source path"
         )));
     }
     Ok(())
@@ -627,6 +643,16 @@ fn normalize_video_codec_mime(codec: Option<String>) -> Option<String> {
         _ => return None,
     };
     Some(normalized.to_string())
+}
+
+/// Natives report whole percent; JS sees a fraction like every other progress.
+fn progress_fraction(percent: u8) -> f64 {
+    f64::from(percent.min(100)) / 100.0
+}
+
+/// JS speaks bits per second (as `VideoInfo.bitrate`); natives take kbps.
+fn bitrate_kbps(bps: u32) -> u32 {
+    (bps / 1000).max(1)
 }
 
 fn reject_mixed_compress_settings(
@@ -876,7 +902,7 @@ fn ensure_output_quota(lxapp: &LxApp, expected_path: &Path, actual_path: &Path) 
         }
         Err(err) => {
             let _ = fs::remove_file(&validated.path);
-            Err(js_error_from_business_code_with_detail(1002, err.detail()))
+            Err(crate::fs::storage::quota_error_to_js(err))
         }
     }
 }
@@ -884,9 +910,10 @@ fn ensure_output_quota(lxapp: &LxApp, expected_path: &Path, actual_path: &Path) 
 #[cfg(test)]
 mod tests {
     use super::{
-        PlatformVideoInfo, VideoOutputRoots, VideoOutputStorage, ensure_distinct_video_paths,
-        explicit_lx_output_uri, normalize_video_codec_mime, platform_video_info_to_js,
-        reject_mixed_compress_settings, validate_video_output,
+        PlatformVideoInfo, VideoOutputRoots, VideoOutputStorage, bitrate_kbps,
+        ensure_distinct_video_paths, explicit_lx_output_uri, normalize_video_codec_mime,
+        platform_video_info_to_js, progress_fraction, reject_mixed_compress_settings,
+        validate_video_output,
     };
     use std::fs;
 
@@ -932,8 +959,8 @@ mod tests {
         let other = base.path().join("thumbnail.jpg");
         fs::write(&source, b"video").unwrap();
 
-        assert!(ensure_distinct_video_paths(&source, &source, "extractVideoThumbnail").is_err());
-        assert!(ensure_distinct_video_paths(&source, &other, "extractVideoThumbnail").is_ok());
+        assert!(ensure_distinct_video_paths(&source, &source, "media.videoThumbnail").is_err());
+        assert!(ensure_distinct_video_paths(&source, &other, "media.videoThumbnail").is_ok());
     }
 
     #[test]
@@ -1132,5 +1159,15 @@ mod tests {
         assert!(reject_mixed_compress_settings(Some("low"), None, None, None).is_ok());
         assert!(reject_mixed_compress_settings(None, Some(800), Some(24), Some(0.5)).is_ok());
         assert!(reject_mixed_compress_settings(None, None, None, None).is_ok());
+    }
+
+    #[test]
+    fn progress_is_a_fraction_and_bitrate_is_bits_per_second() {
+        assert_eq!(progress_fraction(0), 0.0);
+        assert_eq!(progress_fraction(50), 0.5);
+        assert_eq!(progress_fraction(100), 1.0);
+        assert_eq!(progress_fraction(120), 1.0);
+        assert_eq!(bitrate_kbps(1_200_000), 1200);
+        assert_eq!(bitrate_kbps(500), 1);
     }
 }

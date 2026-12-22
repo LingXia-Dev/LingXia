@@ -301,6 +301,7 @@ struct Raw {
 
 #[cfg(feature = "window")]
 pub fn windows(query: &WindowQuery) -> Result<Vec<Window>> {
+    query.validate()?;
     ensure_dpi_aware();
     let mut raw: Vec<Raw> = Vec::new();
     unsafe {

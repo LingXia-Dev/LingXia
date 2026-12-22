@@ -10,7 +10,7 @@
 use super::authority::RunAuthority;
 use super::profile::{AutomationProfile, Quarantine, RunProfileSlot, SpawnFn, TeardownFn};
 use super::protocol::*;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -46,6 +46,43 @@ pub(crate) struct RunShared {
     quarantine: Arc<Quarantine>,
     /// Spec attempts and revocation of the run's context.
     pub(crate) authority: Arc<RunAuthority>,
+    /// Time the deadline stands or stood still: the spec waits on work that is not its own.
+    paused: Mutex<Paused>,
+}
+
+#[derive(Default)]
+struct Paused {
+    /// Ended pauses.
+    done: Duration,
+    /// Start of the running pause, if one is.
+    since: Option<Instant>,
+    depth: u32,
+}
+
+impl Paused {
+    fn total(&self) -> Duration {
+        self.done + self.since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+}
+
+/// A pause of the run's deadline; it resumes when this drops.
+pub(crate) struct DeadlinePause {
+    run: std::sync::Weak<RunShared>,
+}
+
+impl Drop for DeadlinePause {
+    fn drop(&mut self) {
+        let Some(run) = self.run.upgrade() else {
+            return;
+        };
+        let mut paused = run.paused.lock().unwrap_or_else(|err| err.into_inner());
+        paused.depth = paused.depth.saturating_sub(1);
+        if paused.depth == 0
+            && let Some(since) = paused.since.take()
+        {
+            paused.done += since.elapsed();
+        }
+    }
 }
 
 /// How the program ended, held while the run finishes.
@@ -67,10 +104,14 @@ struct RunInner {
     /// Approximate bytes of retained, undelivered non-artifact events.
     retained_event_bytes: usize,
     truncation_warned: bool,
-    attachment_total: usize,
+    /// Decoded bytes of artifacts the client has not acked yet, by event seq.
+    unacked_attachments: HashMap<u64, usize>,
+    unacked_attachment_bytes: usize,
     attachment_names: HashSet<String>,
     result: Option<AutomationRunResult>,
     completed_at: Option<Instant>,
+    /// The page-event recording this run armed.
+    page_events: u64,
     /// Last `poll`, so a caller can tell a run someone is still reading from
     /// one whose client is gone.
     last_poll_at: Option<Instant>,
@@ -94,6 +135,7 @@ impl RunShared {
             spawn: super::profile::DEFAULT_SPAWN,
             quarantine: Arc::default(),
             authority: Arc::default(),
+            paused: Mutex::new(Paused::default()),
             inner: Arc::new(Mutex::new(RunInner {
                 state: AutomationRunState::Running,
                 ending: None,
@@ -101,10 +143,12 @@ impl RunShared {
                 next_seq: 1,
                 retained_event_bytes: 0,
                 truncation_warned: false,
-                attachment_total: 0,
+                unacked_attachments: HashMap::new(),
+                unacked_attachment_bytes: 0,
                 attachment_names: HashSet::new(),
                 result: None,
                 completed_at: None,
+                page_events: lxapp::automation::page_events::arm(),
                 last_poll_at: None,
             })),
         }
@@ -161,9 +205,28 @@ impl RunShared {
         self.inner.lock().unwrap().completed_at
     }
 
-    /// Deadline left for JS evaluation, measured from the slot claim.
+    /// Deadline left for JS evaluation, measured from the slot claim, less
+    /// the time it stood paused.
     pub fn remaining(&self) -> Duration {
-        self.timeout.saturating_sub(self.started_at.elapsed())
+        let paused = self
+            .paused
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .total();
+        (self.timeout + paused).saturating_sub(self.started_at.elapsed())
+    }
+
+    /// Stop the deadline until the returned guard drops. Pauses may overlap.
+    #[cfg_attr(not(feature = "system-answer"), allow(dead_code))]
+    pub(crate) fn pause_deadline(self: &Arc<Self>) -> DeadlinePause {
+        let mut paused = self.paused.lock().unwrap_or_else(|err| err.into_inner());
+        if paused.depth == 0 {
+            paused.since = Some(Instant::now());
+        }
+        paused.depth += 1;
+        DeadlinePause {
+            run: Arc::downgrade(self),
+        }
     }
 
     pub fn cancel_requested(&self) -> bool {
@@ -275,19 +338,22 @@ impl RunShared {
                 "attachment '{name}' is {decoded_len} bytes; the limit is {MAX_ATTACHMENT_BYTES}"
             ));
         }
-        let attachment_total = inner
-            .attachment_total
+        let unacked = inner
+            .unacked_attachment_bytes
             .checked_add(decoded_len)
             .ok_or_else(|| "attachment size overflow".to_string())?;
-        if attachment_total > MAX_RUN_ATTACHMENT_BYTES {
+        if unacked > MAX_UNACKED_ATTACHMENT_BYTES {
             return Err(format!(
-                "attachment '{name}' would exceed the {MAX_RUN_ATTACHMENT_BYTES}-byte run total"
+                "attachment '{name}' would hold more than {MAX_UNACKED_ATTACHMENT_BYTES} bytes \
+                 the client has not collected yet"
             ));
         }
         if !inner.attachment_names.insert(name.clone()) {
             return Err(format!("duplicate attachment name '{name}'"));
         }
-        inner.attachment_total = attachment_total;
+        inner.unacked_attachment_bytes = unacked;
+        let seq = inner.next_seq;
+        inner.unacked_attachments.insert(seq, decoded_len);
         inner.push_event(AutomationEventPayload::Artifact {
             name,
             mime_type: mime_type.to_string(),
@@ -324,6 +390,10 @@ impl RunShared {
         crate::network::clear_run(&self.run_id);
         crate::clock::clear_run(&self.run_id);
         crate::dialogs::clear_run(&self.run_id);
+        crate::view_env::clear_run(&self.run_id);
+        crate::language::clear_run(&self.run_id);
+        #[cfg(feature = "system-answer")]
+        crate::system::shown::clear_run(&self.run_id);
         if !self.companion_owner_touched.load(Ordering::SeqCst) {
             self.profile_finish().run(Ok(()));
             return true;
@@ -360,14 +430,22 @@ impl RunShared {
         let mut inner = self.inner.lock().unwrap();
         inner.last_poll_at = Some(Instant::now());
         let mut released = 0usize;
+        let mut acked = Vec::new();
         inner.events.retain(|event| {
             let keep = event.seq > after_seq;
             if !keep {
                 released += retained_event_size(&event.payload);
+                if matches!(event.payload, AutomationEventPayload::Artifact { .. }) {
+                    acked.push(event.seq);
+                }
             }
             keep
         });
         inner.retained_event_bytes = inner.retained_event_bytes.saturating_sub(released);
+        for seq in acked {
+            let len = inner.unacked_attachments.remove(&seq).unwrap_or(0);
+            inner.unacked_attachment_bytes = inner.unacked_attachment_bytes.saturating_sub(len);
+        }
 
         let mut event_bytes = 0usize;
         let events = inner
@@ -487,6 +565,7 @@ fn complete(inner: &Mutex<RunInner>, teardown: Result<(), String>, cleanup: Resu
     }
     inner.state = state;
     inner.completed_at = Some(Instant::now());
+    lxapp::automation::page_events::disarm(inner.page_events);
     inner.result = Some(AutomationRunResult {
         duration_ms: ending.duration_ms,
         error,
@@ -740,6 +819,28 @@ mod tests {
     }
 
     #[test]
+    fn the_deadline_stands_still_while_paused_and_runs_on_after() {
+        let run = Arc::new(RunShared::new(
+            "run-paused".into(),
+            Duration::from_millis(80),
+        ));
+        let pause = run.pause_deadline();
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(
+            !run.remaining().is_zero(),
+            "a wait longer than the deadline does not end the run"
+        );
+        drop(pause);
+        let left = run.remaining();
+        assert!(left > Duration::ZERO && left <= Duration::from_millis(80));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(
+            run.remaining().is_zero(),
+            "the deadline runs on once the pause ends"
+        );
+    }
+
+    #[test]
     fn finalize_is_single_shot() {
         let run = shared();
         assert!(run.finalize(AutomationRunState::Succeeded, None, None));
@@ -874,6 +975,46 @@ mod tests {
         assert_eq!(first.events.len(), 1);
         let second = run.poll(first.events[0].seq);
         assert_eq!(second.events.len(), 1);
+    }
+
+    #[test]
+    fn acked_attachments_stop_counting_toward_the_cap() {
+        let run = shared();
+        let mib: usize = 1024 * 1024;
+        let base64 = "A".repeat(mib.div_ceil(3) * 4);
+        let mut after = 0;
+        // Far past the cap in total, collected as it goes: never refused, never retained.
+        for i in 0..100 {
+            run.push_artifact(&format!("shot-{i}.png"), "image/png", base64.clone(), mib)
+                .unwrap();
+            let poll = run.poll(after);
+            after = poll.events.last().map_or(after, |event| event.seq);
+        }
+        run.poll(after);
+        let inner = run.inner.lock().unwrap();
+        assert!(inner.events.is_empty());
+        assert_eq!(inner.unacked_attachment_bytes, 0);
+        assert!(inner.unacked_attachments.is_empty());
+    }
+
+    #[test]
+    fn uncollected_attachments_are_capped() {
+        let run = shared();
+        let mib = 1024 * 1024;
+        let fits = MAX_UNACKED_ATTACHMENT_BYTES / mib;
+        for i in 0..fits {
+            run.push_artifact(&format!("shot-{i}.png"), "image/png", String::new(), mib)
+                .unwrap();
+        }
+        let error = run
+            .push_artifact("over.png", "image/png", String::new(), mib)
+            .unwrap_err();
+        assert!(error.contains("not collected"), "{error}");
+        // Collecting what is held makes room again.
+        let poll = run.poll(0);
+        run.poll(poll.events.last().unwrap().seq);
+        run.push_artifact("over.png", "image/png", String::new(), mib)
+            .unwrap();
     }
 
     #[test]

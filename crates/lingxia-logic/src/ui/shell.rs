@@ -1,14 +1,16 @@
-//! `lx.shell.sidebarActions` — app-declared host-shell entries (Control app only).
+//! `lx.control.sidebarActions`, `appDisplay` and `activate` — the desktop shell around the product.
 
 use crate::authorization::{self, LogicRoute};
-use crate::i18n::{js_error_from_lxapp_error, js_internal_error, js_invalid_parameter_error};
+use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use lingxia_shell::{
     ShellError, ShellSidebarAction, ShellSidebarActionUpdate, SidebarActionCollection,
     SidebarActionPlacement,
 };
 use lxapp::app_display::{self, AppDisplayPatch, FieldPatch};
 use lxapp::{register_app_handler, unregister_app_handler};
-use rong::{JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue, Promise};
+use rong::{
+    IntoJSObject, JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue, Promise,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -57,29 +59,8 @@ fn handler_registry(ctx: &JSContext) -> &SidebarActionHandlerRegistry {
         .expect("sidebar action handler registry was inserted above")
 }
 
-/// The host shell around the content — its sidebar shortcuts and chrome.
-fn shell_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    let lx = ctx.global().get::<_, JSObject>("lx")?;
-    match lx.get::<_, JSObject>("shell") {
-        Ok(obj) => Ok(obj),
-        Err(_) => {
-            let obj = JSObject::new(ctx);
-            lx.set("shell", obj.clone())?;
-            Ok(obj)
-        }
-    }
-}
-
 fn sidebar_actions_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    let shell = shell_namespace(ctx)?;
-    match shell.get::<_, JSObject>("sidebarActions") {
-        Ok(obj) => Ok(obj),
-        Err(_) => {
-            let obj = JSObject::new(ctx);
-            shell.set("sidebarActions", obj.clone())?;
-            Ok(obj)
-        }
-    }
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "sidebarActions")
 }
 
 fn sidebar_action_event(generation: u64, id: &str) -> String {
@@ -182,7 +163,7 @@ fn parse_sidebar_action(item: &JSObject) -> JSResult<ParsedSidebarAction> {
             "icon",
             "value",
             "disabled",
-            "onActivate",
+            "onSelect",
         ],
     )?;
     let id = required_string(item, "id")?;
@@ -201,10 +182,10 @@ fn parse_sidebar_action(item: &JSObject) -> JSResult<ParsedSidebarAction> {
     let icon = required_string(item, "icon")?;
     let value = optional_value(item)?;
     let disabled = optional_bool(item, "disabled")?.unwrap_or(false);
-    let handler = item.get::<_, JSFunc>("onActivate").map_err(|_| {
+    let handler = item.get::<_, JSFunc>("onSelect").map_err(|_| {
         rong::HostError::new(
             rong::error::E_INVALID_ARG,
-            "shell sidebar action onActivate must be a function",
+            "shell sidebar action onSelect must be a function",
         )
     })?;
 
@@ -217,21 +198,23 @@ fn parse_sidebar_action(item: &JSObject) -> JSResult<ParsedSidebarAction> {
         disabled,
     }
     .validate()
-    .map_err(js_error)?;
+    .map_err(shell_error)?;
     Ok(ParsedSidebarAction { item, handler })
 }
 
-/// Atomically replaces the complete desktop sidebar action declaration. Only the
-/// Control app may call this API. Ids must be non-empty and unique across both
-/// placements; header accepts at most two entries. `value` is footer-only and at
-/// most two footer entries may carry one. Icons must be bundled relative
-/// paths or runtime-managed `lx://` paths accessible to the Control app.
+/// Replace every desktop sidebar action at once; `[]` clears them. A refused
+/// list leaves the previous one showing. The shell runs each action's callback
+/// and infers nothing else. Call it on every Logic launch,
+/// since the list does not outlive the process.
 ///
-/// Every entry is bound to its generation-scoped callback. The shell invokes that
-/// callback but never infers navigation or selected state. Validation or host
-/// projection failure leaves the previous generation active. `replace([])` clears
-/// the chrome explicitly. Declarations are process-local, so call `replace` again
-/// on every Logic launch.
+/// @example
+/// ```ts
+/// await lx.control.sidebarActions.replace([
+///   { id: 'new', placement: 'header', icon: 'public/plus.svg', label: 'New', onSelect: () => createDraft() },
+/// ]);
+/// ```
+///
+/// @throws {E_INVALID_ARG} A duplicate or empty id, more than two header actions, or more than two footer values.
 fn sidebar_actions_replace(ctx: JSContext, items: JSValue) -> JSResult<Promise> {
     let result = replace_now(&ctx, items);
     settled(&ctx, result)
@@ -240,7 +223,9 @@ fn sidebar_actions_replace(ctx: JSContext, items: JSValue) -> JSResult<Promise> 
 fn replace_now(ctx: &JSContext, items: JSValue) -> JSResult<()> {
     let (_, items) =
         authorization::require_before_decode(ctx, LogicRoute::ShellSidebarReplace, || {
-            items.to_rust::<Vec<JSObject>>()
+            items
+                .to_rust::<Vec<JSObject>>()
+                .map_err(|error| error.at_argument(1))
         })?;
     let parsed = items
         .iter()
@@ -254,11 +239,12 @@ fn replace_now(ctx: &JSContext, items: JSValue) -> JSResult<()> {
     commit_generation(ctx, |next| next.replace(next_items), next_handlers)
 }
 
-/// Atomically updates the icon, label, value, and/or disabled state of one stable
-/// id. Only the Control app may call this API. The patch must be non-empty;
-/// unknown fields are rejected. A `value` key that is present sets the value, and
-/// `undefined`, `null`, or `''` clears it. The callback and placement stay unchanged. Rejects
-/// with `E_NOT_FOUND` when `id` is not in the current declaration.
+/// Change one action's icon, label, value or disabled state at once; its
+/// callback and placement stay. A present `value` of `undefined`, `null` or `''`
+/// clears it.
+///
+/// @throws {E_INVALID_ARG} An empty patch or an unknown field.
+/// @throws {E_NOT_FOUND} No action with this `id`.
 fn sidebar_actions_update(ctx: JSContext, id: JSValue, patch: JSValue) -> JSResult<Promise> {
     let result = update_now(&ctx, id, patch);
     settled(&ctx, result)
@@ -267,11 +253,13 @@ fn sidebar_actions_update(ctx: JSContext, id: JSValue, patch: JSValue) -> JSResu
 fn update_now(ctx: &JSContext, id: JSValue, patch: JSValue) -> JSResult<()> {
     let (_, (id, patch)) =
         authorization::require_before_decode(ctx, LogicRoute::ShellSidebarUpdate, || {
-            let id = id.to_rust::<String>()?;
+            let id = id
+                .to_rust::<String>()
+                .map_err(|error| error.at_argument(1))?;
             let patch = patch.into_object().ok_or_else(|| {
                 rong::HostError::new(
                     rong::error::E_INVALID_ARG,
-                    "lx.shell.sidebarActions.update patch must be an object",
+                    "lx.control.sidebarActions.update patch must be an object",
                 )
             })?;
             Ok((id, patch))
@@ -287,9 +275,9 @@ fn update_now(ctx: &JSContext, id: JSValue, patch: JSValue) -> JSResult<()> {
     commit_generation(ctx, |next| next.update(&id, patch), handlers)
 }
 
-/// Atomically removes one stable id and its generation-scoped callback. Only the
-/// Control app may call this API. Rejects with `E_NOT_FOUND` when `id` is not in
-/// the current declaration.
+/// Remove one action and its callback.
+///
+/// @throws {E_NOT_FOUND} No action with this `id`.
 fn sidebar_actions_remove(ctx: JSContext, id: JSValue) -> JSResult<Promise> {
     let result = remove_now(&ctx, id);
     settled(&ctx, result)
@@ -298,7 +286,7 @@ fn sidebar_actions_remove(ctx: JSContext, id: JSValue) -> JSResult<Promise> {
 fn remove_now(ctx: &JSContext, id: JSValue) -> JSResult<()> {
     let (_, id) =
         authorization::require_before_decode(ctx, LogicRoute::ShellSidebarRemove, || {
-            id.to_rust::<String>()
+            id.to_rust::<String>().map_err(|error| error.at_argument(1))
         })?;
     let mut handlers = retained_handlers(ctx);
     handlers.remove(id.trim());
@@ -311,11 +299,14 @@ fn settled(ctx: &JSContext, result: JSResult<()>) -> JSResult<Promise> {
     Promise::from_future(ctx, None, async move { result })
 }
 
-const SET_APP_DISPLAY: &str = "lx.shell.setAppDisplay";
+const SET_APP_DISPLAY: &str = "lx.control.appDisplay.update";
 
-/// Change the name and icon the host shows for the calling app. Only the
-/// Control app may call this API. Resolves once stored; the host repaints only
-/// when a value changed, so calling it on every launch is cheap.
+/// Change the name and icon the host shows for the calling app. Resolves once
+/// stored; the host repaints only when a value changed, so calling it on every
+/// launch is cheap.
+///
+/// @throws {E_INVALID_ARG} A patch that is not an object, or an unknown field.
+/// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
 async fn set_app_display(ctx: JSContext, patch: JSValue) -> JSResult<()> {
     let (invocation, patch) =
         authorization::require_before_decode(&ctx, LogicRoute::ShellSetAppDisplay, || {
@@ -330,7 +321,7 @@ async fn set_app_display(ctx: JSContext, patch: JSValue) -> JSResult<()> {
     tokio::task::spawn_blocking(move || app_display::set(&appid, request))
         .await
         .map_err(|err| js_internal_error(format!("{SET_APP_DISPLAY} failed: {err}")))?
-        .map_err(|err| js_error_from_lxapp_error(&err))?;
+        .map_err(js_error)?;
     Ok(())
 }
 
@@ -353,9 +344,7 @@ fn decode_app_display(patch: &JSObject, app: &lxapp::LxApp) -> JSResult<AppDispl
     let name = if has("name") {
         match display_field(patch, "name")? {
             None => FieldPatch::Clear,
-            Some(name) => match app_display::normalize_name(&name)
-                .map_err(|err| js_error_from_lxapp_error(&err))?
-            {
+            Some(name) => match app_display::normalize_name(&name).map_err(js_error)? {
                 Some(name) => FieldPatch::Set(name),
                 None => FieldPatch::Clear,
             },
@@ -406,17 +395,20 @@ fn commit_generation(
     mutate: impl FnOnce(&mut SidebarActionCollection) -> Result<(), ShellError>,
     mut next_handlers: HashMap<String, JSFunc>,
 ) -> JSResult<()> {
-    let manager = lingxia_shell::manager().map_err(js_error)?;
+    let manager = lingxia_shell::manager().map_err(shell_error)?;
     let previous = manager.snapshot().sidebar_actions;
     let mut next = previous.clone();
-    mutate(&mut next).map_err(js_error)?;
+    mutate(&mut next).map_err(shell_error)?;
     next_handlers.retain(|id, _| next.items().iter().any(|item| item.id == *id));
 
     let next_generation = next.generation();
     let mut registered: Vec<String> = Vec::new();
     for (id, handler) in &next_handlers {
         let event = sidebar_action_event(next_generation, id);
-        if let Err(error) = register_app_handler(ctx, &event, handler.clone()) {
+        let registration =
+            crate::callback::reported(ctx, "SidebarAction.onSelect", handler.clone())
+                .and_then(|handler| register_app_handler(ctx, &event, handler));
+        if let Err(error) = registration {
             for event in registered {
                 unregister_app_handler(ctx, &event, None);
             }
@@ -429,7 +421,7 @@ fn commit_generation(
         for event in registered {
             unregister_app_handler(ctx, &event, None);
         }
-        return Err(js_error(error).into());
+        return Err(shell_error(error).into());
     }
     if let Err(error) = lingxia_shell::apply_current_sidebar_actions() {
         let _ = manager.commit_sidebar_actions(next.generation(), previous.clone());
@@ -437,7 +429,7 @@ fn commit_generation(
         for event in registered {
             unregister_app_handler(ctx, &event, None);
         }
-        return Err(js_error(error).into());
+        return Err(shell_error(error).into());
     }
 
     let registry = handler_registry(ctx);
@@ -450,7 +442,7 @@ fn commit_generation(
     Ok(())
 }
 
-fn js_error(error: ShellError) -> rong::HostError {
+fn shell_error(error: ShellError) -> rong::HostError {
     let code = match &error {
         ShellError::SidebarActionNotFound { .. } => rong::error::E_NOT_FOUND,
         ShellError::Io(_)
@@ -465,45 +457,93 @@ fn js_error(error: ShellError) -> rong::HostError {
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let _ = handler_registry(ctx);
-    register_shell_property(ctx)?;
     register_shell_api(ctx)?;
+    register_app_display_property(ctx)?;
+    register_app_display_api(ctx)?;
     register_sidebar_actions_property(ctx)?;
     register_sidebar_actions_api(ctx)
 }
 
 rong::js_api! {
-    fn register_shell_property(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        const shell: "ShellApi" = shell_namespace(ctx)?;
+    fn register_shell_api(ctx) {
+        namespace ControlApi = crate::namespace::control(ctx)?;
+        fn activate(ts_return = "void") = activate;
     }
 }
 
 rong::js_api! {
-    fn register_shell_api(ctx) {
-        namespace ShellApi = shell_namespace(ctx)?;
-        fn setAppDisplay(
+    fn register_app_display_property(ctx) {
+        namespace ControlApi = crate::namespace::control(ctx)?;
+        const appDisplay: "AppDisplayApi" = app_display_namespace(ctx)?;
+    }
+}
+
+/// The name and icon the host shows for the calling app.
+fn app_display_namespace(ctx: &JSContext) -> JSResult<JSObject> {
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "appDisplay")
+}
+
+rong::js_api! {
+    fn register_app_display_api(ctx) {
+        namespace AppDisplayApi = app_display_namespace(ctx)?;
+        fn get(ts_return = "Promise<AppDisplay>") = get_app_display;
+        fn update(
             ts_params = "patch: AppDisplayPatch",
             ts_return = "Promise<void>"
         ) = set_app_display;
     }
 }
 
+/// What the calling app set for itself; `null` and `false` mean the host's default.
+#[derive(Debug, Clone, IntoJSObject)]
+struct AppDisplay {
+    /// The name it set, or `null` for the default.
+    #[ts_type = "string | null"]
+    name: JSValue,
+    /// Whether it set its own icon.
+    icon: bool,
+}
+
+/// What this app set with `update`: its name, and whether it set an icon.
+///
+/// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
+async fn get_app_display(ctx: JSContext) -> JSResult<AppDisplay> {
+    let invocation = authorization::require(&ctx, LogicRoute::ShellAppDisplayGet)?;
+    let appid = invocation.lxapp().appid.clone();
+    let (name, icon) = tokio::task::spawn_blocking(move || app_display::own(&appid))
+        .await
+        .map_err(|err| js_internal_error(format!("lx.control.appDisplay.get failed: {err}")))?;
+    // Always present: an `Option` field would be left off instead of `null`.
+    let name = match name {
+        Some(name) => JSValue::from_rust(&ctx, name),
+        None => JSValue::null(&ctx),
+    };
+    Ok(AppDisplay { name, icon })
+}
+
+/// Bring the product window forward without navigating.
+fn activate(ctx: JSContext) -> JSResult<()> {
+    authorization::require(&ctx, LogicRoute::ShellActivate)?;
+    lingxia_service::navigation::activate();
+    Ok(())
+}
+
 rong::js_api! {
     fn register_sidebar_actions_property(ctx) {
-        namespace ShellApi = shell_namespace(ctx)?;
-        const sidebarActions: "ShellSidebarActionsApi" = sidebar_actions_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
+        const sidebarActions: "SidebarActionsApi" = sidebar_actions_namespace(ctx)?;
     }
 }
 
 rong::js_api! {
     fn register_sidebar_actions_api(ctx) {
-        namespace ShellSidebarActionsApi = sidebar_actions_namespace(ctx)?;
+        namespace SidebarActionsApi = sidebar_actions_namespace(ctx)?;
         fn replace(
-            ts_params = "items: ShellSidebarAction[]",
+            ts_params = "items: readonly SidebarAction[]",
             ts_return = "Promise<void>"
         ) = sidebar_actions_replace;
         fn update(
-            ts_params = "id: string, patch: ShellSidebarActionUpdate",
+            ts_params = "id: string, patch: SidebarActionUpdate",
             ts_return = "Promise<void>"
         ) = sidebar_actions_update;
         fn remove(ts_params = "id: string", ts_return = "Promise<void>") = sidebar_actions_remove;

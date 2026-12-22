@@ -61,10 +61,6 @@ internal object NativeApi {
     const val UI_EVENT_RESULT_HANDLED = 1
     const val UI_EVENT_RESULT_BACKGROUND_HOST = 2
 
-    // Key Event Type Constants
-    const val KEY_EVENT_DOWN = 0
-    const val KEY_EVENT_UP = 1
-
     // UI Event Data Constants
     const val CAPSULE_ACTION_CLOSE = "close"
     const val CAPSULE_ACTION_CLEAN_CACHE_RESTART = "clean_cache_restart"
@@ -81,16 +77,29 @@ internal object NativeApi {
      * @param applicationContext The host application's Context, registered
      *   once with the platform crate so device/display APIs do not depend on
      *   any Activity lifecycle.
-     * @param locale System locale (e.g., "en-US", "zh-CN")
+     * @param languages The user's preferred languages, `,`-joined, most preferred first
      * @return Home app ID if successful, null otherwise
      */
+    /**
+     * Dev sessions: pull the home lxapp's dev bundle before [lingxiaInit]. Network I/O;
+     * call it off the main thread. A no-op in builds without devtools.
+     */
+    @JvmStatic
+    external fun prepareDevBundles(
+        dataDir: String,
+        cacheDir: String,
+        assetManager: AssetManager,
+        applicationContext: android.content.Context,
+        languages: String
+    )
+
     @JvmStatic
     external fun lingxiaInit(
         dataDir: String,
         cacheDir: String,
         assetManager: AssetManager,
         applicationContext: android.content.Context,
-        locale: String
+        languages: String
     ): String?
 
     /**
@@ -99,6 +108,10 @@ internal object NativeApi {
      */
     @JvmStatic
     external fun setPad(pad: Boolean)
+
+    /** Registers the host crate's addon and routes; exported by its `lingxia::host!`. */
+    @JvmStatic
+    external fun registerHostAddon()
 
     /** Effective display language selected by the initialized runtime. */
     @JvmStatic
@@ -121,27 +134,23 @@ internal object NativeApi {
     external fun splashMinDurationMs(): Long
 
     /**
-     * Touch-through dev mark text, or empty when the mark stays hidden.
-     * `compact` is the phone tab: a session port replaces `DEV`.
+     * Dev mark state: 0=hidden, 1=DEV, 2=PAIR, 3=disconnected, 4=connected.
      */
     @JvmStatic
-    external fun devMark(compact: Boolean): String
+    external fun devMark(): Int
 
     /**
-     * The host-declared page floor for one appearance, as `#RRGGBB`, or an
-     * empty string when the host declared none. This is the colour the lxapp's
-     * own CSS paints its page with; native chrome that borders the page has to
-     * match it.
+     * A theme role as `#RRGGBB`: [appId]'s theme, or the host's for an empty id; empty
+     * without a host theme or for an unknown role.
      */
     @JvmStatic
-    external fun pageBackgroundColor(dark: Boolean): String
+    external fun themeRole(appId: String, role: String, dark: Boolean): String
 
-    /**
-     * The pull-to-refresh spinner colour for one appearance, as `#RRGGBB`
-     * (`accentColor`, else `mutedForegroundColor`), or empty when neither is declared.
-     */
-    @JvmStatic
-    external fun refreshIndicatorColor(dark: Boolean): String
+    /** [themeRole] as a colour; null when it has none. */
+    fun themeColor(appId: String, role: String, dark: Boolean): Int? =
+        runCatching { themeRole(appId, role, dark) }.getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }
 
     /**
      * Notify native layer that an LxApp has been opened
@@ -170,6 +179,10 @@ internal object NativeApi {
     @JvmStatic
     external fun onLxAppClosed(appId: String, sessionId: Long): Boolean
 
+    /** The app sheet of [sessionId] is laid out and done rising. */
+    @JvmStatic
+    external fun onLxAppSheetPresented(appId: String, sessionId: Long)
+
     /**
      * Handle UI events from the UI layer
      * @param appId The ID of the app
@@ -179,16 +192,6 @@ internal object NativeApi {
      */
     @JvmStatic
     external fun onLxappEvent(appId: String, eventType: Int, data: String): Int
-
-    /**
-     * Dispatch key event to native layer
-     * @param appId The ID of the app
-     * @param eventType 0=down, 1=up
-     * @param payloadJson JSON payload of key event data
-     * @return true if event was dispatched, false otherwise
-     */
-    @JvmStatic
-    external fun onKeyEvent(appId: String, eventType: Int, payloadJson: String): Boolean
 
     /**
      * Dispatch device orientation change event to native layer.
@@ -203,12 +206,22 @@ internal object NativeApi {
     @JvmStatic
     external fun onHostAppearanceChanged()
 
+    @JvmStatic
+    external fun onHostHighContrastChanged(highContrast: Boolean)
+
+    /** The system asked the process to trim memory; hidden GPU pages give up their surfaces. */
+    @JvmStatic
+    external fun onMemoryPressure()
+
     /** Process-level foreground: whether any activity is started. */
     @JvmStatic
     external fun onHostForegroundChanged(foreground: Boolean)
 
     @JvmStatic
-    external fun onHostLocaleChanged(locale: String)
+    external fun onHostLocaleChanged(languages: String)
+
+    @JvmStatic
+    external fun onHostRegionChanged(timeZone: String, hourCycle: String, firstWeekday: Int)
 
     /**
      * Get LxApp information using typed API
@@ -282,11 +295,48 @@ internal object NativeApi {
     @JvmStatic
     external fun openBrowserTab(appId: String, sessionId: Long, url: String): String?
 
+    /** The user's New Tab: the start page over it is owed focus. Null on failure. */
+    @JvmStatic
+    external fun openUserNewBrowserTab(appId: String, sessionId: Long): String?
+
+    /** Whether the tab is at its start, where the start page shows over it. */
+    @JvmStatic
+    external fun browserTabAtStart(tabId: String): Boolean
+
+    /** True once after the user's New Tab: the start page takes focus. */
+    @JvmStatic
+    external fun browserTakeStartFocus(tabId: String): Boolean
+
+    /** The address field took focus; a later start-page focus claim is refused. */
+    @JvmStatic
+    external fun browserAddressBarFocused()
+
+    /** A new start page as JSON `{appId, sessionId, pageInstanceId, iconPath}`, or null. */
+    @JvmStatic
+    external fun createBrowserStartPage(): String?
+
+    /** The start page's title; empty once the instance is gone. */
+    @JvmStatic
+    external fun browserStartPageTitle(appId: String, pageInstanceId: String): String
+
+    /** Whether the start page instance still lives; untitled is still alive. */
+    @JvmStatic
+    external fun browserStartPageAlive(appId: String, pageInstanceId: String): Boolean
+
+    /** The address bar's submit as JSON `{action, url?}`; empty when the host resolves it itself. */
+    @JvmStatic
+    external fun browserSubmitAddress(raw: String, currentUrl: String, tabId: String): String
+
+    /** Whether the host bundles the browser's system pages; chrome hides their entries otherwise. */
+    @JvmStatic
+    external fun browserSystemPagesEnabled(): Boolean
+
     /**
-     * Open or navigate a host-selected internal browser page in the given tab.
+     * Browser chrome only: open a browser system page (`settings`, `downloads`)
+     * with a JSON object query, or empty for none.
      */
     @JvmStatic
-    external fun openTrustedBrowserTabWithId(appId: String, sessionId: Long, url: String, tabId: String): String?
+    external fun openBrowserSystemPage(page: String, queryJson: String): Boolean
 
     /**
      * Open a managed browser target without registering it in product browser
@@ -340,7 +390,7 @@ internal object NativeApi {
 
     /** The WebView a managed browser tab shows, or null while it has none. */
     @JvmStatic
-    external fun findBrowserTabWebView(tabId: String): com.lingxia.lxapp.WebView?
+    external fun findBrowserTabWebView(tabId: String): android.webkit.WebView?
 
     /**
      * Get complete TabBar state with items array (unified API)
@@ -349,6 +399,10 @@ internal object NativeApi {
      */
     @JvmStatic
     external fun getTabBarState(appId: String): TabBarState?
+
+    /** Whether the tab bar shows over the page at [path], whichever page is current. */
+    @JvmStatic
+    external fun tabBarVisibleOn(appId: String, path: String): Boolean
 
     /**
      * Get the navigation bar configuration for a specific page/path
@@ -386,28 +440,28 @@ internal object NativeApi {
     /**
      * Notify native layer that a page is being shown
      * @param appId The ID of the app
-     * @param path The path of the page being shown
+     * @param path The page shown: `path#instance#session` names the instance, a bare route path the current one
      */
     @JvmStatic
     external fun onPageShow(appId: String, path: String)
 
     /**
-     * The WebView of the page a container must present. [webtag] names one page
+     * The view of the page a container must present. [webtag] names one page
      * instance exactly; null means the app's current page.
      *
-     * Returns the WebView when it is ready now. Otherwise returns null and
+     * Returns the view when it is ready now. Otherwise returns null and
      * [callback] is called exactly once, later, on a runtime thread.
      */
     @JvmStatic
-    external fun awaitPageWebView(
+    external fun awaitPageView(
         appId: String,
         sessionId: Long,
         webtag: String?,
-        callback: PageWebViewCallback
-    ): com.lingxia.lxapp.WebView?
+        callback: PageViewCallback
+    ): android.view.View?
 
     @JvmStatic
-    external fun findWebViewByPageInstanceId(pageInstanceId: String): com.lingxia.lxapp.WebView?
+    external fun findPageViewByPageInstanceId(pageInstanceId: String): android.view.View?
 
     @JvmStatic
     external fun notifyPageInstanceMounted(pageInstanceId: String): Boolean
@@ -432,6 +486,22 @@ internal object NativeApi {
 
     @JvmStatic
     external fun onSurfaceClosed(appId: String, id: String, reason: String): Boolean
+
+    /**
+     * The aside slot's controls and the moves between main and aside: `focus` (arg: surface
+     * id), `collapse`/`restore`/`maximize`/`unmaximize` (arg: slot kind), `unregister` (arg:
+     * surface id), `promote` (this aside app to main), `demote` (this main app; arg: edge).
+     */
+    @JvmStatic
+    external fun asideCommand(appId: String, command: String, arg: String): Boolean
+
+    /** Shows `lingxia.yaml` panel [surfaceId] (lxapp content) and opens its lxapp as that panel. */
+    @JvmStatic
+    external fun openDeclaredPanel(surfaceId: String, edge: String): Boolean
+
+    /** Ends the lxapp a declared panel showed. */
+    @JvmStatic
+    external fun closeDeclaredPanel(appId: String): Boolean
 
     /**
      * Handle AppLink URL by passing the full URL to native layer.
@@ -481,6 +551,23 @@ internal object NativeApi {
     external fun onCallback(id: Long, success: Boolean, data: String): Boolean
 
     /**
+     * Binary callback for [AppScreenshot.captureWindow]. Avoids Base64 + JSON overhead
+     * and lets GPU/CPU surface compositing consume raw RGBA pixels directly.
+     * @param format 0 = PNG bytes, 1 = premultiplied RGBA_8888 raw pixels
+     */
+    @JvmStatic
+    external fun onAppScreenshotResult(
+        callbackId: Long,
+        ok: Boolean,
+        format: Int,
+        width: Int,
+        height: Int,
+        bytes: ByteArray,
+        surfacesJson: String,
+        error: String
+    )
+
+    /**
      * Returns a bitmask of host app capabilities.
      * Check against Lingxia.CAP_* constants to determine enabled host capabilities.
      */
@@ -507,10 +594,10 @@ internal object NativeApi {
     external fun onAppHide(lxappId: String)
 }
 
-/** How waiting for a page's WebView ended. */
-internal fun interface PageWebViewCallback {
-    /** [status]: 0 ready ([webView] set), 1 failed, 2 the page is gone. */
-    fun onResult(webView: com.lingxia.lxapp.WebView?, status: Int)
+/** How waiting for a page's view ended. */
+internal fun interface PageViewCallback {
+    /** [status]: 0 ready ([view] set), 1 failed, 2 the page is gone. */
+    fun onResult(view: android.view.View?, status: Int)
 
     companion object {
         const val READY = 0

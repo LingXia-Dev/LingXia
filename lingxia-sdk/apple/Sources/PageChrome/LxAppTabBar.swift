@@ -133,6 +133,29 @@ struct TabBarHelper {
         return "\(size):\(modified)"
     }
 
+    #if os(iOS)
+    typealias PlatformImage = UIImage
+    #else
+    typealias PlatformImage = NSImage
+    #endif
+
+    /// A tab icon file's image: one per path, decoded again only when the file changes. The tab
+    /// bar asks on every SwiftUI body pass, and each new image's decoder stays in the view graph.
+    @MainActor
+    static func tabIconImage(contentsOfFile path: String) -> PlatformImage? {
+        let stamp = fileStamp(path)
+        if let cached = tabIcons[path], cached.stamp == stamp { return cached.image }
+        guard let image = PlatformImage(contentsOfFile: path) else {
+            tabIcons[path] = nil
+            return nil
+        }
+        tabIcons[path] = (stamp, image)
+        return image
+    }
+
+    @MainActor
+    private static var tabIcons: [String: (stamp: String, image: PlatformImage)] = [:]
+
     #if os(macOS)
     /// Load icon artwork for native chrome, decoding raster files already
     /// downsampled. Drawing a photo-sized JPEG (a 3000x2000 brand mark, say)
@@ -290,8 +313,10 @@ struct MacOSLxAppTabBar: View {
         Group {
             switch config.positionEnum {
             case .bottom:
+                // Items keep the top band of a bar grown through a system strip below them.
                 buildHorizontalTabBar(items: items)
                     .frame(height: config.dimensionPoints * displayScale)
+                    .frame(maxHeight: .infinity, alignment: .top)
 
             case .left, .right:
                 buildVerticalTabBar(items: items)
@@ -358,6 +383,11 @@ struct MacOSLxAppTabBar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .buttonStyle(PlainButtonStyle())
+        .accessibilityLabel(item.cachedText)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .hostChrome(item.cachedText, role: "tab", selected: isSelected) {
+            onTabSelected(item.cachedIndex, item.cachedPagePath)
+        }
     }
 
     /// First folded item index, or -1 when every item has its own slot.
@@ -434,6 +464,7 @@ struct MacOSLxAppTabBar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .buttonStyle(PlainButtonStyle())
+        .hostChrome(tabBarMoreLabel(), role: "tab", selected: isSelected, press: onMoreRequested)
     }
 
     private func overflowHasNotification(from start: Int, itemCount: Int) -> Bool {
@@ -490,16 +521,12 @@ struct MacOSLxAppTabBar: View {
     }
 
     private func loadPlatformImage(from path: String) -> Image? {
+        guard let image = TabBarHelper.tabIconImage(contentsOfFile: path) else { return nil }
         #if os(iOS)
-        if let uiImage = UIImage(contentsOfFile: path) {
-            return Image(uiImage: uiImage)
-        }
+        return Image(uiImage: image)
         #else
-        if let nsImage = NSImage(contentsOfFile: path) {
-            return Image(nsImage: nsImage)
-        }
+        return Image(nsImage: image)
         #endif
-        return nil
     }
 
     private func loadBundleImage(named name: String) -> Image? {
@@ -635,6 +662,11 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         return tabBarConfig
     }
 
+    /// A GPU page's palette; while that page is on screen it paints the bar in place of the configured colours.
+    var chrome: GpuHostChrome? {
+        didSet { if chrome != oldValue { refreshLayout() } }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         setupView()
@@ -722,13 +754,20 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
 
     func refreshLayout() {
         // Get fresh config from Rust instead of using cached tabBarConfig
-        guard let freshConfig = getTabBar(appId) else {
+        guard var freshConfig = getTabBar(appId) else {
             dismissOverflowPanel()
             // If no config exists, hide the view.
             self.isHidden = true
             return
         }
 
+        if let chrome {
+            // An immersive bar stays see-through; the page draws its plate.
+            if (freshConfig.background_color >> 24) & 0xFF == 0xFF { freshConfig.background_color = chrome.bar.toARGB() }
+            freshConfig.color = chrome.contentMuted.toARGB()
+            freshConfig.selected_color = chrome.accent.toARGB()
+            freshConfig.border_style = chrome.barLine.toARGB()
+        }
         // Update cached config with fresh data
         self.tabBarConfig = freshConfig
 
@@ -783,12 +822,28 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             setupHorizontalLayout(items: items, config: config, containerView: containerView)
         }
 
+        // A bottom bar's items stay above the home indicator; its background runs under it.
         NSLayoutConstraint.activate([
             containerView.topAnchor.constraint(equalTo: topAnchor),
             containerView.leadingAnchor.constraint(equalTo: leadingAnchor),
             containerView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            containerView.bottomAnchor.constraint(equalTo: bottomAnchor)
+            containerView.bottomAnchor.constraint(
+                equalTo: isVertical ? bottomAnchor : safeAreaLayoutGuide.bottomAnchor)
         ])
+        // A GPU page's bottom bar meets the page with its bar line, as the navigation bar does.
+        if chrome != nil, !isVertical, isOpaque {
+            let line = UIView()
+            line.backgroundColor = PlatformColor(argb: config.border_style)
+            line.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(line)
+            NSLayoutConstraint.activate([
+                line.topAnchor.constraint(equalTo: topAnchor),
+                line.leadingAnchor.constraint(equalTo: leadingAnchor),
+                line.trailingAnchor.constraint(equalTo: trailingAnchor),
+                line.heightAnchor.constraint(equalToConstant: 0.5)
+            ])
+        }
+        NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: self)
     }
 
     private func setupVerticalLayout(items: [TabBarItem], config: TabBar, containerView: UIView) {
@@ -867,6 +922,9 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
 
         let isSelected = !morePresented && item.cachedIndex == selectedIndex
         let isVerticalRail = config.position == 1 || config.position == 2
+        // VoiceOver and automation read the selected tab from the control's own state.
+        button.isSelected = isSelected
+        button.accessibilityLabel = item.text.toString()
 
         if !item.icon_path.toString().isEmpty {
             let iconView = createUIKitIcon(item: item, index: index, isSelected: isSelected)

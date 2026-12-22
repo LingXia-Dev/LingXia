@@ -1,6 +1,4 @@
-use crate::ControlDocumentBootstrap;
 use crate::error;
-use crate::error::LxAppError;
 use crate::info;
 use crate::lxapp::LxApp;
 
@@ -36,10 +34,18 @@ impl LxApp {
         };
 
         let mut injected_data = self.inject_content_security_policy(&data);
-        injected_data = self.inject_bridge_config(&injected_data, bridge_nonce);
+        let content_lang = self.page_content_language(path, &super::display_language());
+        injected_data =
+            self.inject_bridge_config_for_language(&injected_data, bridge_nonce, &content_lang);
+        injected_data = self.inject_role_style(&injected_data, path);
 
-        // Inject global app.css if it exists (optional)
-        if let Ok(app_css_data) = self.read_bytes("lxapp.css") {
+        // Inject global css if it exists (from plugin root for plugin pages, else host root)
+        let css_path = if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(path) {
+            crate::plugin::build_plugin_page_path(&plugin_id, "lxapp.css")
+        } else {
+            "lxapp.css".to_string()
+        };
+        if let Ok(app_css_data) = self.read_bytes(&css_path) {
             info!("Injecting global app.css").with_appid(self.appid.clone());
             injected_data = self
                 .inject_css(&injected_data, &app_css_data, path)
@@ -73,42 +79,13 @@ impl LxApp {
         Some(format!("./view.js?lxdev={millis}"))
     }
 
-    /// Generate one native-owned control document with its V3 bootstrap.
-    ///
-    /// The bootstrap is consumed so a caller cannot accidentally reuse its
-    /// secret for a different document. The base URL supplied to WebView is
-    /// still only resource location; the native document registry performs
-    /// admission separately.
-    #[doc(hidden)]
-    pub fn generate_page_html_with_bridge_bootstrap(
-        &self,
-        path: &str,
-        bridge_nonce: Option<&str>,
-        bootstrap: ControlDocumentBootstrap,
-    ) -> Result<Vec<u8>, LxAppError> {
-        // A missing root is never converted into a bootstrap-bearing 404.
-        let data = self.read_bytes(path).map_err(|_| {
-            LxAppError::ResourceNotFound(format!(
-                "trusted control document root is unavailable: {path}"
-            ))
-        })?;
-        let mut injected_data = self.inject_content_security_policy(&data);
-        injected_data = inject_bridge_config_with_bootstrap(
-            &injected_data,
-            bridge_nonce,
-            Some(bootstrap),
-            None,
-        )?;
-        if let Ok(app_css_data) = self.read_bytes("lxapp.css") {
-            injected_data = self.inject_css(&injected_data, &app_css_data, path)?;
-        }
-        Ok(injected_data)
-    }
-
     /// Get 404 page content with path injection
     fn get_404_page(&self, failed_path: &str, bridge_nonce: Option<&str>) -> Vec<u8> {
         let escaped_path = escape_js_string(failed_path);
-        let bridge_script = build_bridge_config_script(bridge_nonce);
+        let bridge_script = build_bridge_config_script(
+            bridge_nonce,
+            Some(&self.content_language(&super::display_language())),
+        );
         let csp_meta = self.content_security_policy_meta();
         let html = format!(
             r#"<!DOCTYPE html>
@@ -186,12 +163,30 @@ impl LxApp {
         build_content_security_policy()
     }
 
-    fn inject_bridge_config(&self, html_data: &[u8], bridge_nonce: Option<&str>) -> Vec<u8> {
-        // Seed the page's adaptive context, so `useLxHost()` has a
+    fn inject_bridge_config_for_language(
+        &self,
+        html_data: &[u8],
+        bridge_nonce: Option<&str>,
+        content_language: &str,
+    ) -> Vec<u8> {
+        // Seed the page's adaptive context, so `useEnv()` has a
         // value from the first frame; the host pushes changes after that.
         let seed = super::surface::view_surface_context_seed(&self.appid);
-        inject_bridge_config_with_bootstrap(html_data, bridge_nonce, None, seed.as_deref())
-            .expect("ordinary bridge config injection has a safe fallback")
+        inject_bridge_config_into(
+            html_data,
+            bridge_nonce,
+            seed.as_deref(),
+            Some(content_language),
+        )
+    }
+
+    /// The theme's `--lx-<role>` variables. At the end of `<head>`: the charset meta must stay
+    /// within the first bytes the parser sniffs.
+    fn inject_role_style(&self, html_data: &[u8], path: &str) -> Vec<u8> {
+        let tag = self.role_style_tag(path);
+        let html = String::from_utf8_lossy(html_data);
+        let (before, after) = html.split_at(role_style_position(&html));
+        format!("{before}{tag}{after}").into_bytes()
     }
 
     /// Inject CSS into HTML content
@@ -200,7 +195,7 @@ impl LxApp {
         html_data: &[u8],
         css_data: &[u8],
         path: &str,
-    ) -> Result<Vec<u8>, LxAppError> {
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
         // Convert CSS content to string
         let css_content = String::from_utf8_lossy(css_data);
         let style_tag = format!("<style>\n{}\n</style>", css_content);
@@ -237,66 +232,46 @@ impl LxApp {
     }
 }
 
-fn inject_bridge_config_with_bootstrap(
+fn inject_bridge_config_into(
     html_data: &[u8],
     bridge_nonce: Option<&str>,
-    bootstrap: Option<ControlDocumentBootstrap>,
     extra_config: Option<&str>,
-) -> Result<Vec<u8>, LxAppError> {
+    content_language: Option<&str>,
+) -> Vec<u8> {
     let html_str = String::from_utf8_lossy(html_data);
-    let mut script_tag = build_bridge_config_script(bridge_nonce);
+    let mut script_tag = build_bridge_config_script(bridge_nonce, content_language);
     if let Some(extra) = extra_config {
         script_tag.push_str(extra);
     }
 
-    if let Some(script_start) = find_bridge_runtime_script_start(&html_str, bootstrap.is_some()) {
+    // The config must run before the bridge runtime reads it.
+    if let Some(script_start) = find_bridge_runtime_script_start(&html_str) {
         let (before, after) = html_str.split_at(script_start);
-        let bootstrap_tag = bootstrap
-            .map(build_control_document_bootstrap_script)
-            .unwrap_or_default();
-        return Ok(format!("{}{}\n{}\n{}", before, bootstrap_tag, script_tag, after).into_bytes());
-    }
-    if bootstrap.is_some() {
-        return Err(LxAppError::WebView(
-            "trusted control document is missing the bridge runtime script".to_string(),
-        ));
+        return format!("{}\n{}\n{}", before, script_tag, after).into_bytes();
     }
     if let Some(head_pos) = find_ascii_case_insensitive(&html_str, "</head>") {
         let (before, after) = html_str.split_at(head_pos);
-        return Ok(format!("{}{}\n{}", before, script_tag, after).into_bytes());
+        return format!("{}{}\n{}", before, script_tag, after).into_bytes();
     }
     if let Some(body_pos) = find_ascii_case_insensitive(&html_str, "<body")
         && let Some(body_end) = html_str[body_pos..].find('>')
     {
         let insert_pos = body_pos + body_end + 1;
         let (before, after) = html_str.split_at(insert_pos);
-        return Ok(format!("{}{}\n{}", before, script_tag, after).into_bytes());
+        return format!("{}{}\n{}", before, script_tag, after).into_bytes();
     }
 
-    Ok(format!("{}\n{}", script_tag, html_str).into_bytes())
+    format!("{}\n{}", script_tag, html_str).into_bytes()
 }
 
-fn build_control_document_bootstrap_script(bootstrap: ControlDocumentBootstrap) -> String {
-    let (session_id, secret) = bootstrap.take_binding();
-    format!(
-        r#"<script>(function(){{let secret="{}";let used=false;Object.defineProperty(window,"__LingXiaTakeControlBootstrap",{{enumerable:false,configurable:true,value:function(){{if(used){{return undefined;}}used=true;let result={{requiredProtocol:3,publicSessionId:"{}",secret:secret}};secret="";delete window.__LingXiaTakeControlBootstrap;return result;}}}});}})();</script>"#,
-        escape_js_string(&secret),
-        escape_js_string(&session_id),
-    )
-}
-
-/// The build pipeline emits this exact tag for its bridge runtime. Trusted
-/// bootstrap injection deliberately requires it: handwritten or ambiguous
-/// runtime tags must not receive a control-document secret.
-const TRUSTED_BRIDGE_RUNTIME_TAG: &str =
-    r#"<script data-lingxia-bridge-runtime="v3-bootstrap" src="lx://assets/bridge-runtime.js">"#;
-const LEGACY_BRIDGE_RUNTIME_TAG: &str = r#"<script src="lx://assets/bridge-runtime.js">"#;
+/// The bridge-runtime tag the build pipeline emits.
+const BRIDGE_RUNTIME_TAG: &str = r#"<script src="lx://assets/bridge-runtime.js">"#;
 
 /// Locate the structured bridge-runtime element emitted by the build
 /// pipeline. This is intentionally a small HTML tokenizer rather than a
 /// substring search: comments, attributes, and raw script/style text can all
 /// contain a convincing-looking literal which the browser will not execute.
-fn find_bridge_runtime_script_start(html: &str, require_trusted_sentinel: bool) -> Option<usize> {
+fn find_bridge_runtime_script_start(html: &str) -> Option<usize> {
     let mut cursor = 0;
     while let Some(relative) = html[cursor..].find('<') {
         let start = cursor + relative;
@@ -310,15 +285,13 @@ fn find_bridge_runtime_script_start(html: &str, require_trusted_sentinel: bool) 
         let tag_end_relative = remaining.find('>')?;
         let tag_end = start + tag_end_relative;
         let opener = &html[start..=tag_end];
-        if opener == TRUSTED_BRIDGE_RUNTIME_TAG
-            || (!require_trusted_sentinel && opener == LEGACY_BRIDGE_RUNTIME_TAG)
-        {
+        if opener == BRIDGE_RUNTIME_TAG {
             return Some(start);
         }
 
         // HTML parses script and style contents as raw text. Skip them as a
-        // browser would, so a literal sentinel in a string cannot be used as
-        // an injection point.
+        // browser would, so a literal tag in a string cannot be used as an
+        // injection point.
         if opener
             .as_bytes()
             .get(..7)
@@ -371,7 +344,7 @@ fn build_content_security_policy() -> String {
 }
 
 fn build_connect_src_policy() -> String {
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[cfg(all(feature = "webview", any(target_os = "ios", target_os = "macos")))]
     {
         format!(
             "connect-src {}",
@@ -379,21 +352,27 @@ fn build_connect_src_policy() -> String {
         )
     }
 
-    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+    #[cfg(not(all(feature = "webview", any(target_os = "ios", target_os = "macos"))))]
     {
         "connect-src 'none'".to_string()
     }
 }
 
-fn build_bridge_config_script(bridge_nonce: Option<&str>) -> String {
-    let bridge_os = lingxia_platform::os_label();
+fn build_bridge_config_script(
+    bridge_nonce: Option<&str>,
+    content_language: Option<&str>,
+) -> String {
+    let bridge_os = lingxia_platform::os_id();
     let display_language = escape_js_string(&super::display_language());
+    let content_kv = content_language.map_or_else(String::new, |language| {
+        format!(r#",contentLanguage:"{}""#, escape_js_string(language))
+    });
 
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[cfg(all(feature = "webview", any(target_os = "ios", target_os = "macos")))]
     let apple_downstream_url = Some(escape_js_string(
         lingxia_webview::platform::apple::BRIDGE_DOWNSTREAM_URL,
     ));
-    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+    #[cfg(not(all(feature = "webview", any(target_os = "ios", target_os = "macos"))))]
     let apple_downstream_url: Option<String> = None;
     let apple_downstream_kv = match apple_downstream_url {
         Some(url) if !url.is_empty() => format!(r#",appleDownstreamURL:"{}""#, url),
@@ -437,8 +416,8 @@ fn build_bridge_config_script(bridge_nonce: Option<&str>) -> String {
     );
 
     let generated_kv = format!(
-        r#",displayLanguage:"{}"{}{}{}"#,
-        display_language, host_class_kv, nonce_kv, apple_downstream_kv
+        r#",displayLanguage:"{}"{}{}{}{}"#,
+        display_language, content_kv, host_class_kv, nonce_kv, apple_downstream_kv
     );
 
     // Merge rather than overwrite so developer-provided config can coexist.
@@ -489,6 +468,36 @@ fn strip_content_security_policy_meta(html: &str) -> String {
     out
 }
 
+/// Where the role `<style>` goes: first in `<head>` (after a charset `<meta>`, which must stay
+/// early), so a page stylesheet naming the same variables comes later and wins.
+fn role_style_position(html: &str) -> usize {
+    let Some(head) = find_ascii_case_insensitive(html, "<head").filter(|&at| {
+        matches!(
+            html.as_bytes().get(at + 5),
+            Some(b'>' | b' ' | b'\t' | b'\n' | b'\r')
+        )
+    }) else {
+        return 0;
+    };
+    let Some(head_open_end) = html[head..].find('>').map(|end| head + end + 1) else {
+        return 0;
+    };
+    let head_end = find_ascii_case_insensitive(&html[head_open_end..], "</head")
+        .map_or(html.len(), |end| head_open_end + end);
+    let mut from = head_open_end;
+    while let Some(meta) = find_ascii_case_insensitive(&html[from..head_end], "<meta") {
+        let start = from + meta;
+        let Some(end) = html[start..head_end].find('>').map(|end| start + end + 1) else {
+            break;
+        };
+        if find_ascii_case_insensitive(&html[start..end], "charset").is_some() {
+            return end;
+        }
+        from = end;
+    }
+    head_open_end
+}
+
 fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
     let needle = needle.as_bytes();
     if needle.is_empty() {
@@ -511,13 +520,22 @@ fn rewrite_dev_view_script(html: &[u8], src: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        LEGACY_BRIDGE_RUNTIME_TAG, TRUSTED_BRIDGE_RUNTIME_TAG, build_content_security_policy,
-        build_control_document_bootstrap_script, find_bridge_runtime_script_start,
-        inject_bridge_config_with_bootstrap, rewrite_dev_view_script,
+        BRIDGE_RUNTIME_TAG, build_content_security_policy, find_bridge_runtime_script_start,
+        inject_bridge_config_into, rewrite_dev_view_script, role_style_position,
         strip_content_security_policy_meta,
     };
-    use crate::issue_control_document_bootstrap;
-    use ring::rand::SystemRandom;
+
+    #[test]
+    fn the_role_style_goes_first_in_head_after_the_charset() {
+        let html = r#"<!doctype html><html><head><meta charset="utf-8"><link rel=stylesheet href=a.css></head><body></body></html>"#;
+        assert_eq!(
+            &html[..role_style_position(html)],
+            r#"<!doctype html><html><head><meta charset="utf-8">"#
+        );
+        let html = "<html><HEAD><title>t</title></head><header></header></html>";
+        assert_eq!(&html[..role_style_position(html)], "<html><HEAD>");
+        assert_eq!(role_style_position("<p>no head</p>"), 0);
+    }
 
     #[test]
     fn csp_allows_all_https_images() {
@@ -568,97 +586,30 @@ mod tests {
     }
 
     #[test]
-    fn control_bootstrap_is_hidden_one_shot_and_precedes_bridge_runtime() {
-        let (bootstrap, _) = issue_control_document_bootstrap(
-            &crate::NativeControlPlaneAuthority::for_test(),
-            &SystemRandom::new(),
-        )
-        .unwrap();
-        let script = build_control_document_bootstrap_script(bootstrap);
-        assert!(script.contains(
-            "Object.defineProperty(window,\"__LingXiaTakeControlBootstrap\",{enumerable:false"
-        ));
-        assert!(script.contains("requiredProtocol:3"));
-        assert!(script.contains("publicSessionId:"));
-        assert!(script.contains("secret=\"\";delete window.__LingXiaTakeControlBootstrap"));
-    }
-
-    #[test]
     fn bridge_runtime_locator_ignores_fake_strings_before_the_real_script() {
-        let html = r#"<SCRIPT>let fake='<script data-lingxia-bridge-runtime="v3-bootstrap" src="lx://assets/bridge-runtime.js">';</SCRIPT><STYLE>/* <script data-lingxia-bridge-runtime="v3-bootstrap" src="lx://assets/bridge-runtime.js"> */</STYLE><!-- <script data-lingxia-bridge-runtime="v3-bootstrap" src="lx://assets/bridge-runtime.js"> --><div title='<script data-lingxia-bridge-runtime="v3-bootstrap" src="lx://assets/bridge-runtime.js">'></div><script data-src="lx://assets/bridge-runtime.js"></script><script data-lingxia-bridge-runtime="v3-bootstrap" src="lx://assets/bridge-runtime.js"></script>"#;
-        let start = find_bridge_runtime_script_start(html, true).unwrap();
-        assert_eq!(
-            &html[start..start + super::TRUSTED_BRIDGE_RUNTIME_TAG.len()],
-            super::TRUSTED_BRIDGE_RUNTIME_TAG
-        );
-        assert!(find_bridge_runtime_script_start("<html><head></head></html>", true).is_none());
-        assert!(
-            find_bridge_runtime_script_start(
-                r#"<script src="lx://assets/bridge-runtime.js"></script>"#,
-                true,
-            )
-            .is_none()
-        );
+        let html = r#"<SCRIPT>let fake='<script src="lx://assets/bridge-runtime.js">';</SCRIPT><STYLE>/* <script src="lx://assets/bridge-runtime.js"> */</STYLE><!-- <script src="lx://assets/bridge-runtime.js"> --><div title='<script src="lx://assets/bridge-runtime.js">'></div><script data-src="lx://assets/bridge-runtime.js"></script><script src="lx://assets/bridge-runtime.js"></script>"#;
+        let start = find_bridge_runtime_script_start(html).unwrap();
+        assert_eq!(start, html.rfind(BRIDGE_RUNTIME_TAG).unwrap());
+        assert!(find_bridge_runtime_script_start("<html><head></head></html>").is_none());
         assert_eq!(
             find_bridge_runtime_script_start(
-                r#"<script src="lx://assets/bridge-runtime.js"></script>"#,
-                false,
+                r#"<script src="lx://assets/bridge-runtime.js"></script>"#
             ),
             Some(0)
         );
     }
 
     #[test]
-    fn trusted_bootstrap_requires_the_generated_runtime_tag_and_precedes_it() {
-        let html = format!("<html><head>{TRUSTED_BRIDGE_RUNTIME_TAG}</script></head></html>");
-        let (bootstrap, _) = issue_control_document_bootstrap(
-            &crate::NativeControlPlaneAuthority::for_test(),
-            &SystemRandom::new(),
-        )
-        .unwrap();
-        let trusted =
-            inject_bridge_config_with_bootstrap(html.as_bytes(), None, Some(bootstrap), None)
-                .unwrap();
-        let trusted = String::from_utf8(trusted).unwrap();
-        let bootstrap_at = trusted
-            .find("__LingXiaTakeControlBootstrap")
-            .expect("trusted bootstrap must be emitted");
-        let runtime_at = trusted.find(TRUSTED_BRIDGE_RUNTIME_TAG).unwrap();
-        assert!(bootstrap_at < runtime_at);
-
-        let (bootstrap, _) = issue_control_document_bootstrap(
-            &crate::NativeControlPlaneAuthority::for_test(),
-            &SystemRandom::new(),
-        )
-        .unwrap();
-        assert!(inject_bridge_config_with_bootstrap(
+    fn bridge_config_precedes_the_runtime_script() {
+        let ordinary = inject_bridge_config_into(
             b"<html><head><script src=\"lx://assets/bridge-runtime.js\"></script></head></html>",
             None,
-            Some(bootstrap),
             None,
-        )
-        .is_err());
-
-        let ordinary =
-            inject_bridge_config_with_bootstrap(b"<html><head></head></html>", None, None, None)
-                .unwrap();
-        assert!(
-            !String::from_utf8(ordinary)
-                .unwrap()
-                .contains("__LingXiaTakeControlBootstrap")
+            None,
         );
-
-        let ordinary = inject_bridge_config_with_bootstrap(
-            b"<html><head><script src=\"lx://assets/bridge-runtime.js\"></script></head></html>",
-            None,
-            None,
-            None,
-        )
-        .unwrap();
         let ordinary = String::from_utf8(ordinary).unwrap();
         assert!(
-            ordinary.find("__LX_BRIDGE_CFG").unwrap()
-                < ordinary.find(LEGACY_BRIDGE_RUNTIME_TAG).unwrap()
+            ordinary.find("__LX_BRIDGE_CFG").unwrap() < ordinary.find(BRIDGE_RUNTIME_TAG).unwrap()
         );
     }
 }

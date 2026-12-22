@@ -2,6 +2,7 @@ use super::super::doctor::{CheckResult, CheckStatus, command_exists, command_ver
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::Duration;
 
 const ANDROID_CMDLINE_TOOLS_URL: &str = "https://developer.android.com/studio#command-tools";
 
@@ -13,7 +14,12 @@ pub fn doctor_checks() -> Vec<CheckResult> {
     checks.push(sdk_check);
     if sdk_ready {
         checks.push(check_android_cmdline_tools());
-        checks.push(check_android_platform_tools());
+        let platform_tools = check_android_platform_tools();
+        let adb_ready = platform_tools.status == CheckStatus::Pass;
+        checks.push(platform_tools);
+        if adb_ready {
+            checks.extend(check_dialog_operator());
+        }
     }
     checks.push(check_gradle());
     checks.push(check_android_ndk());
@@ -99,6 +105,48 @@ fn check_android_platform_tools() -> CheckResult {
         "adb not found".to_string(),
         Some("Install with sdkmanager: \"platform-tools\" (after SDK setup)".to_string()),
     )
+}
+
+/// Whether each USB phone can run the dialog operator `lxdev host system` drives.
+fn check_dialog_operator() -> Vec<CheckResult> {
+    use super::dialog_operator::{attached_devices, output_within};
+    let Ok(output) = output_within(
+        Command::new("adb").args(["devices", "-l"]),
+        Duration::from_secs(10),
+    ) else {
+        return Vec::new();
+    };
+    attached_devices(&String::from_utf8_lossy(&output.stdout))
+        .into_iter()
+        .map(|(serial, usb)| {
+            let name = format!("Dialog operator ({serial})");
+            let hint = Some("`lxdev host system` cannot drive this phone's dialogs");
+            if !usb {
+                return CheckResult::warn(
+                    name,
+                    "the phone is reached over Wi-Fi only; the operator needs it on USB"
+                        .to_string(),
+                    hint,
+                );
+            }
+            let api = output_within(
+                Command::new("adb").args([
+                    "-s",
+                    &serial,
+                    "shell",
+                    "getprop",
+                    "ro.build.version.sdk",
+                ]),
+                Duration::from_secs(10),
+            )
+            .ok()
+            .and_then(|output| String::from_utf8_lossy(&output.stdout).trim().parse().ok());
+            match crate::commands::dev::operator::android::api_unavailable(api) {
+                None => CheckResult::pass(name, format!("API {}", api.unwrap_or_default())),
+                Some(reason) => CheckResult::warn(name, reason, hint),
+            }
+        })
+        .collect()
 }
 
 fn check_gradle() -> CheckResult {

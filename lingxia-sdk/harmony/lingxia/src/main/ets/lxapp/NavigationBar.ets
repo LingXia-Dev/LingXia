@@ -1,6 +1,7 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AnimationType } from './LxAppNavigation';
 import { NavigationButton } from './LxAppDrawables';
+import { HostOverlays } from './HostOverlays';
 
 // NavigationBar layout constants
 const NAVIGATION_BAR_TOTAL_HEIGHT = 88;        // Status bar + content area
@@ -32,10 +33,13 @@ export interface NavigationBarState {
   capsuleForegroundColor: number;
   capsuleDividerColor: number;
   capsuleInteractionColor: number;
+  appearanceDark: boolean;         // The page's appearance: its pin, else the lxapp's
 }
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.NavigationBar';
+/** Numbers each mounted bar's chrome source, so two bars in a transition stay apart. */
+let navigationBarSerial = 0;
 
 /**
  * Same luminance rule as the Android/iOS hosts use for navbar contrast.
@@ -91,14 +95,46 @@ export function animationTypeFromInt(type: number): AnimationType | null {
 
 @Component
 export struct NavigationBar {
-  @Prop config: NavigationBarState;
+  @Prop @Watch('chromeChanged') config: NavigationBarState;
   @Prop appId: string = '';
   @Prop currentPath: string = '';
   @Prop translateX: number = 0;
   @Prop statusBarHeight: number = 44; // Add status bar height prop
-  @Prop forceShowButtons: boolean = false; // Force show buttons even when navbar is hidden
+  @Prop @Watch('chromeChanged') forceShowButtons: boolean = false; // Force show buttons even when navbar is hidden
+  /** A GPU page's palette bar, content and line colours (ARGB) over the page config's; 0 keeps the config. */
+  @Prop themeBar: number = 0;
+  @Prop themeContent: number = 0;
+  @Prop themeLine: number = 0;
 
   onNavigationClick?: (appId: string, isHomeButton: boolean) => boolean;
+  /** The bar's buttons as automation reads them: `navigationBar` chrome a window tap presses. */
+  private chromeSource: string = '';
+
+  aboutToAppear(): void {
+    this.chromeSource = `navbar-${++navigationBarSerial}`;
+    this.chromeChanged();
+  }
+
+  aboutToDisappear(): void {
+    HostOverlays.drop(this.chromeSource);
+  }
+
+  /** A hidden bar reports no buttons, as on the other platforms. */
+  chromeChanged(): void {
+    if (this.shouldShowNavBar()) {
+      HostOverlays.show(this.chromeSource);
+    } else {
+      HostOverlays.hide(this.chromeSource);
+    }
+    HostOverlays.refresh();
+  }
+
+  private pressButton(): void {
+    const isHomeButton = !this.config.showBackButton;
+    if (this.onNavigationClick) {
+      this.onNavigationClick(this.appId, isHomeButton);
+    }
+  }
 
   build() {
     Stack({ alignContent: Alignment.Top }) {
@@ -123,18 +159,16 @@ export struct NavigationBar {
           if (this.shouldShowButtons()) {
             NavigationButton({
               isBackButton: this.config.showBackButton,
-              color: this.config.navigationBarForegroundColor,
-              onPressed: () => {
-                const isBackButton = this.config.showBackButton;
-                const isHomeButton = !isBackButton;
-                if (this.onNavigationClick) {
-                  this.onNavigationClick(this.appId, isHomeButton);
-                }
-              }
+              color: this.themeContent || this.config.navigationBarForegroundColor,
+              onPressed: (): void => this.pressButton()
             })
             .width(NAVIGATION_BUTTON_SIZE)
             .height(NAVIGATION_BUTTON_SIZE)
             .margin({ left: 4 })
+            .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource, 'button',
+              (): string => this.config.showBackButton ? 'Back' : 'Home', 'button', area,
+              (): void => this.pressButton(), 'navigationBar'))
+            .onDisAppear(() => HostOverlays.forget(this.chromeSource, 'button'))
           } else {
             Blank()
               .width(NAVIGATION_BUTTON_SIZE)
@@ -174,7 +208,7 @@ export struct NavigationBar {
         Column()
           .width('100%')
           .height(1)
-          .backgroundColor(toResourceColor(this.config.navigationBarDividerColor))
+          .backgroundColor(toResourceColor(this.themeLine || this.config.navigationBarDividerColor))
           .position({ x: 0, y: this.getTotalHeight() - 1 })
       }
     }
@@ -216,7 +250,7 @@ export struct NavigationBar {
     if (!this.config.showNavbar) {
       return false;
     }
-    const bgColor = this.config.navigationBarBackgroundColor || 0xFFFFFFFF;
+    const bgColor = this.themeBar || this.config.navigationBarBackgroundColor || 0xFFFFFFFF;
     const alpha = (bgColor >>> 24) & 0xFF;
     return alpha > 0; // Only show background if alpha > 0
   }
@@ -225,14 +259,14 @@ export struct NavigationBar {
    * Get background color
    */
   private getBackgroundColor(): ResourceColor {
-    return toResourceColor(this.config.navigationBarBackgroundColor || 0xFFFFFFFF);
+    return toResourceColor(this.themeBar || this.config.navigationBarBackgroundColor || 0xFFFFFFFF);
   }
 
   /**
    * Get text color: explicit style wins, unset contrasts with the background
    */
   private getTextColor(): ResourceColor {
-    return toResourceColor(this.config.navigationBarForegroundColor);
+    return toResourceColor(this.themeContent || this.config.navigationBarForegroundColor);
   }
 }
 

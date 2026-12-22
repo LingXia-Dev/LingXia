@@ -15,7 +15,7 @@ pub struct HarmonyLoginOptions {
     pub yes: bool,
 }
 
-/// Execute `lingxia auth login harmony`.
+/// Execute `lingxia account login harmony`.
 ///
 /// Official Harmony flow uses AGC Connect API mode.
 pub fn harmony_login(options: HarmonyLoginOptions) -> Result<()> {
@@ -60,7 +60,6 @@ fn login_api_mode(options: &HarmonyLoginOptions) -> Result<String> {
     let (client_id, client_secret) = prompt_agc_api_credentials(options)?;
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     if let Some(existing) = wallet.load_harmony_agc(&client_id)?
         && existing.client_secret != client_secret
     {
@@ -130,7 +129,7 @@ fn prompt_agc_api_credentials(options: &HarmonyLoginOptions) -> Result<(String, 
     Ok((client_id, secret))
 }
 
-/// Execute `lingxia auth logout harmony`.
+/// Execute `lingxia account logout harmony`.
 pub fn harmony_logout(client_id: Option<String>) -> Result<()> {
     let wallet = Wallet::open()?;
     let identities = wallet.harmony_identities()?;
@@ -175,7 +174,7 @@ pub fn harmony_logout(client_id: Option<String>) -> Result<()> {
     Ok(())
 }
 
-/// Print the Harmony section of `lingxia auth status`.
+/// Print the Harmony section of `lingxia account status`.
 pub fn harmony_status() -> Result<()> {
     let wallet = Wallet::open()?;
     let identities = wallet.harmony_identities()?;
@@ -183,7 +182,7 @@ pub fn harmony_status() -> Result<()> {
     println!("{}", "Harmony".cyan().bold());
     if identities.is_empty() {
         println!(
-            "  {} No credentials. Fix: lingxia auth login harmony",
+            "  {} No credentials. Fix: lingxia account login harmony",
             "✗".red()
         );
         return Ok(());

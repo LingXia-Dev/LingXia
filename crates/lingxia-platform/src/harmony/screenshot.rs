@@ -1,8 +1,10 @@
 use super::app::Platform;
-use crate::error::PlatformError;
-use crate::traits::screenshot::{AppScreenshot, WindowInfo};
+use crate::traits::screenshot::{
+    CapturedSurface, NativeScreenshot, WindowInfo, composite_surfaces,
+};
 use async_trait::async_trait;
 use base64::Engine as _;
+use lingxia_error::Error;
 use serde::Deserialize;
 
 /// Envelope shape emitted by `AppScreenshot.ets`. The ArkTS side always
@@ -17,11 +19,14 @@ struct ScreenshotEnvelope {
     data: Option<String>,
     #[serde(default)]
     error: Option<String>,
+    /// GPU surfaces on screen, which the window capture leaves out.
+    #[serde(default)]
+    surfaces: Vec<CapturedSurface>,
 }
 
 #[async_trait]
-impl AppScreenshot for Platform {
-    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, PlatformError> {
+impl NativeScreenshot for Platform {
+    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         // Harmony apps typically have a single window per ability; surface
         // a single "main" entry so the cross-platform API is consistent.
         // (Enumerating via `window.getAllWindows` is feasible if we ever
@@ -37,40 +42,49 @@ impl AppScreenshot for Platform {
         }])
     }
 
-    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, PlatformError> {
-        let _ = window_id;
+    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error> {
+        // One window: an id that is not its own is refused, not ignored.
+        if window_id.is_some() {
+            self.resolve_app_window(window_id).await?;
+        }
         let envelope_json = crate::rt::native_call(|callback_id| {
             let id = callback_id.to_string();
-            lingxia_webview::platform::harmony::tsfn::call_arkts("captureAppScreenshot", &[&id])
-                .map_err(|e| {
-                    PlatformError::Platform(format!(
-                        "Failed to dispatch captureAppScreenshot: {}",
-                        e
-                    ))
-                })
+            lingxia_messaging::arkts::call_arkts("captureAppScreenshot", &[&id]).map_err(|e| {
+                Error::internal(format!("Failed to dispatch captureAppScreenshot: {}", e))
+            })
         })
         .await?;
 
-        let envelope: ScreenshotEnvelope = serde_json::from_str(&envelope_json).map_err(|e| {
-            PlatformError::Platform(format!(
-                "Failed to parse app screenshot envelope: {} (payload: {})",
-                e, envelope_json
-            ))
-        })?;
-        if !envelope.ok {
-            return Err(PlatformError::Platform(
-                envelope
-                    .error
-                    .unwrap_or_else(|| "unknown error".to_string()),
-            ));
-        }
-        let data = envelope
-            .data
-            .ok_or_else(|| PlatformError::Platform("envelope ok=true but no data".to_string()))?;
-        base64::engine::general_purpose::STANDARD
-            .decode(data.trim())
-            .map_err(|e| {
-                PlatformError::Platform(format!("Failed to decode app screenshot base64: {}", e))
-            })
+        tokio::task::spawn_blocking(move || -> Result<Vec<u8>, Error> {
+            let envelope: ScreenshotEnvelope =
+                serde_json::from_str(&envelope_json).map_err(|e| {
+                    Error::internal(format!(
+                        "Failed to parse app screenshot envelope: {} (payload: {})",
+                        e, envelope_json
+                    ))
+                })?;
+            if !envelope.ok {
+                return Err(Error::internal(
+                    envelope
+                        .error
+                        .unwrap_or_else(|| "unknown error".to_string()),
+                ));
+            }
+            let data = envelope
+                .data
+                .ok_or_else(|| Error::internal("envelope ok=true but no data".to_string()))?;
+            let capture = base64::engine::general_purpose::STANDARD
+                .decode(data.trim())
+                .map_err(|e| {
+                    Error::internal(format!("Failed to decode app screenshot base64: {}", e))
+                })?;
+            composite_surfaces(capture, &envelope.surfaces)
+        })
+        .await
+        .map_err(|e| Error::internal(format!("app screenshot worker failed: {e}")))?
+    }
+
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
+        crate::traits::screenshot::pick_app_window(self.list_app_windows().await?, window_id)
     }
 }

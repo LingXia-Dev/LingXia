@@ -1,0 +1,82 @@
+{
+  "@view.cancel": {
+    "defaultMessage": "Cancel",
+    "description": "Button that closes a picker or dialog without choosing."
+  },
+  "@view.done": {
+    "defaultMessage": "Done",
+    "description": "Button that confirms a picker's choice."
+  },
+  "@view.clear": {
+    "defaultMessage": "Clear",
+    "description": "Button that clears a date or time picker value."
+  },
+  "@view.today": {
+    "defaultMessage": "Today",
+    "description": "Button that jumps the date picker to today."
+  },
+  "@view.now": {
+    "defaultMessage": "Now",
+    "description": "Button that sets the time picker to the current time."
+  },
+  "@view.previousMonth": {
+    "defaultMessage": "Previous month",
+    "description": "Date picker button that shows the month before."
+  },
+  "@view.nextMonth": {
+    "defaultMessage": "Next month",
+    "description": "Date picker button that shows the month after."
+  },
+  "@view.hour": {
+    "defaultMessage": "Hour",
+    "description": "Time picker column of hours, read by screen readers."
+  },
+  "@view.minute": {
+    "defaultMessage": "Minute",
+    "description": "Time picker column of minutes, read by screen readers."
+  },
+  "@view.second": {
+    "defaultMessage": "Second",
+    "description": "Time picker column of seconds, read by screen readers."
+  },
+  "@view.period": {
+    "defaultMessage": "AM/PM",
+    "description": "Time picker column choosing morning or afternoon on a 12-hour clock."
+  },
+  "@view.options": {
+    "defaultMessage": "Options",
+    "description": "Accessible name of a list of choices that has no label."
+  },
+  "@view.error.failed": {
+    "defaultMessage": "That didn't work. Try again.",
+    "description": "Shown for a failed call whose error has no more specific word."
+  },
+  "@view.error.network": {
+    "defaultMessage": "Can't connect. Check your connection and try again.",
+    "description": "Shown when a call failed because the network is unreachable."
+  },
+  "@view.error.timeout": {
+    "defaultMessage": "This is taking too long. Try again.",
+    "description": "Shown when a call gave up waiting."
+  },
+  "@view.error.permission": {
+    "defaultMessage": "This needs your permission. You can allow it in Settings.",
+    "description": "Shown when the person or the system declined a permission the call needs."
+  },
+  "@view.error.unsupported": {
+    "defaultMessage": "This isn't available on this device.",
+    "description": "Shown when the device or platform cannot do what was asked."
+  },
+  "@view.error.notFound": {
+    "defaultMessage": "Couldn't find this.",
+    "description": "Shown when what the call refers to cannot be found: it may never have existed, or no longer does."
+  },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "This app isn't installed.",
+    "description": "Shown when the app asked for is not installed and nothing on this device can install it."
+  },
+  "@view.error.limit": {
+    "defaultMessage": "You've reached a limit. Try again later.",
+    "description": "Shown when a quota or rate limit stopped the call."
+  }
+}

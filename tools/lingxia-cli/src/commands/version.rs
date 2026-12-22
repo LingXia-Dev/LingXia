@@ -1,13 +1,59 @@
-use crate::commands::rust::cargo_version_line;
+use crate::cargo::cargo_version_line;
 use crate::platform::doctor::command_version_line;
 use sysinfo::System;
 
-pub fn execute(verbose: bool) {
-    print!("{}", render(verbose));
+pub fn execute(verbose: bool, json: bool) {
+    if json {
+        println!("{}", render_json(verbose));
+    } else {
+        print!("{}", render(verbose));
+    }
+}
+
+pub(crate) fn render_json(verbose: bool) -> String {
+    if !verbose {
+        return serde_json::json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "buildVersion": env!("LINGXIA_BUILD_VERSION"),
+            "pinnedBy": pinned_by(),
+        })
+        .to_string();
+    }
+    let os = os_line();
+    let rustc = command_version_line("rustc", &["--version"], false)
+        .unwrap_or_else(|| "not found".to_string());
+    let cargo = cargo_version_line().unwrap_or_else(|| "not found".to_string());
+    serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "buildVersion": env!("LINGXIA_BUILD_VERSION"),
+        "pinnedBy": pinned_by(),
+        "commitHash": env!("LINGXIA_COMMIT_HASH"),
+        "commitDate": env!("LINGXIA_COMMIT_DATE"),
+        "commitDirty": !env!("LINGXIA_COMMIT_DIRTY").is_empty(),
+        "host": env!("LINGXIA_BUILD_HOST"),
+        "os": os,
+        "rustc": rustc,
+        "cargo": cargo,
+        "sdk": env!("LINGXIA_SDK_VERSION"),
+        "lingxiaCrate": env!("LINGXIA_RUST_CRATE_VERSION"),
+        "runner": env!("CARGO_PKG_VERSION"),
+        "bridge": env!("LINGXIA_BRIDGE_VERSION"),
+        "rong": env!("LINGXIA_RONG_VERSION"),
+        "skill": crate::commands::skill::install_summary(),
+    })
+    .to_string()
+}
+
+/// The `.lingxia-version` that chose this CLI, when one did.
+fn pinned_by() -> Option<String> {
+    std::env::var_os(crate::toolchain::PINNED_ENV).map(|file| file.to_string_lossy().into_owned())
 }
 
 pub(crate) fn render(verbose: bool) -> String {
     let mut output = format!("{}\n", version_line());
+    if let Some(file) = pinned_by() {
+        output.push_str(&format!("pinned by {file}\n"));
+    }
     if !verbose {
         return output;
     }
@@ -50,8 +96,8 @@ fn version_line() -> String {
 
 fn os_line() -> String {
     let os = System::long_os_version()
-        .or_else(System::name)
-        .unwrap_or_else(|| "unknown".to_string());
+        .or_else(|_| System::name())
+        .unwrap_or_else(|_| "unknown".to_string());
     let bitness = if cfg!(target_pointer_width = "64") {
         "64-bit"
     } else if cfg!(target_pointer_width = "32") {
@@ -108,13 +154,7 @@ mod tests {
                 "missing {expected} in:\n{output}"
             );
         }
-        for internal in [
-            "release:",
-            "polyfills:",
-            "types:",
-            "browser-shell-webui:",
-            "resource-bundle:",
-        ] {
+        for internal in ["release:", "types:", "resource-bundle:"] {
             assert!(
                 !output.contains(internal),
                 "unexpected {internal} in:\n{output}"

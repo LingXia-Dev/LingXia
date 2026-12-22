@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.logic.tsbuildinfo",
+    "target": "ES2020",
+    "module": "ESNext",
+    "lib": ["ES2020"],
+    "types": ["@lingxia/logic", "@lingxia/logic/globals"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "emitDeclarationOnly": true,
+    "declarationDir": "./.lingxia/logic-decl",
+    "allowSyntheticDefaultImports": true,
+    "paths": {
+      "@lingxia/page-types/*": ["./.lingxia/types/*"]
+    }
+  },
+  "include": ["lxapp.ts", "lxapp.config.ts", "pages/**/*.ts", "shared/lib/errors.ts", ".lingxia/types/**/*.d.ts", ".lingxia/logic-types/**/*.d.ts"],
+  "exclude": ["node_modules", "dist"]
+}

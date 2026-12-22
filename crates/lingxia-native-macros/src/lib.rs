@@ -1,319 +1,273 @@
+use lingxia_native_codegen::syntax::{
+    Param, Params, Shape, classify, parse_route_attr, parse_route_defaults, returns_result,
+    watch_event,
+};
 use proc_macro::TokenStream;
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
-use syn::{
-    Expr, FnArg, GenericArgument, ItemFn, Lit, LitStr, PatType, PathArguments, Token, Type,
-    parse_macro_input,
-};
+use syn::spanned::Spanned;
+use syn::{Expr, ItemFn, Token, Type, parse_macro_input};
 
+/// A native route. Its name and audience are registered by the crate's generated
+/// registry, which also applies the file's `route_defaults!`.
 #[proc_macro_attribute]
 pub fn native(attr: TokenStream, item: TokenStream) -> TokenStream {
-    expand_host_attribute(attr, item, "native", AudienceRequirement::Optional)
+    expand_host_attribute(attr, item, "native")
 }
 
-/// Framework-owned routes must make their registration audience explicit.
-///
-/// This is deliberately separate from [`native`]: downstream host extensions
-/// keep the backwards-compatible `AppSessionOnly` default, while framework code
-/// cannot accidentally inherit it.
+/// A framework-owned route; the registry requires it to state an audience, here or in
+/// `route_defaults!`, so it never inherits the `app-session-only` default.
 #[doc(hidden)]
 #[proc_macro_attribute]
 pub fn framework_native(attr: TokenStream, item: TokenStream) -> TokenStream {
-    expand_host_attribute(
-        attr,
-        item,
-        "framework_native",
-        AudienceRequirement::Required,
-    )
+    expand_host_attribute(attr, item, "framework_native")
 }
 
-fn expand_host_attribute(
-    attr: TokenStream,
-    item: TokenStream,
-    macro_name: &str,
-    audience_requirement: AudienceRequirement,
-) -> TokenStream {
+/// `route_defaults!(prefix = "…", audience = "…")`: read by the registry codegen for the
+/// rest of the file; checked here and expands to nothing.
+#[proc_macro]
+pub fn route_defaults(input: TokenStream) -> TokenStream {
     let parser = Punctuated::<Expr, Token![,]>::parse_terminated;
-    let args = match parser.parse(attr) {
-        Ok(args) => args,
-        Err(err) => return err.to_compile_error().into(),
-    };
+    match parser
+        .parse(input)
+        .and_then(|args| parse_route_defaults(&args))
+    {
+        Ok(_) => TokenStream::new(),
+        Err(err) => err.to_compile_error().into(),
+    }
+}
 
-    let (route_lit, options) = match parse_host_attr(args, macro_name, audience_requirement) {
-        Ok(parsed) => parsed,
-        Err(err) => return err.to_compile_error().into(),
-    };
-
-    let route = route_lit.value();
-    let Some((namespace, method)) = route.rsplit_once('.') else {
+/// `lingxia::routes!()` at a library crate's root: includes the registry its `build.rs`
+/// writes and exports the `__lingxia_install_routes` that `host!(…, routes = [..])` and
+/// `lingxia::test_host!` call. Its routes' `Host<A>` resolve from whichever host links them.
+#[proc_macro]
+pub fn routes(input: TokenStream) -> TokenStream {
+    if !input.is_empty() {
         return syn::Error::new(
-            route_lit.span(),
-            format!("{macro_name} route must look like \"namespace.method\""),
-        )
-        .to_compile_error()
-        .into();
-    };
-    if namespace.trim().is_empty() || method.trim().is_empty() {
-        return syn::Error::new(
-            route_lit.span(),
-            format!("{macro_name} route must contain non-empty namespace and method"),
+            proc_macro2::TokenStream::from(input).span(),
+            "routes!() takes no arguments",
         )
         .to_compile_error()
         .into();
     }
-    if namespace == "channel" {
-        return syn::Error::new(
-            route_lit.span(),
-            format!("{macro_name} namespace 'channel' is reserved by the JS API; choose a different namespace"),
-        )
-        .to_compile_error()
-        .into();
-    }
+    quote! {
+        include!(concat!(env!("OUT_DIR"), "/lingxia_native_handlers.rs"));
 
+        #[doc(hidden)]
+        #[allow(dead_code)]
+        pub(crate) type __LingxiaHostAddon = dyn ::core::any::Any;
+
+        #[doc(hidden)]
+        pub fn __lingxia_install_routes() {
+            static INSTALLED: ::std::sync::Once = ::std::sync::Once::new();
+            INSTALLED.call_once(|| {
+                __lingxia_native::install();
+                __lingxia_extensions::install();
+                ::lingxia::host::register_linked_extensions(__lingxia_extensions::LINKED);
+            });
+        }
+    }
+    .into()
+}
+
+/// `#[derive(Default, lingxia::FromLxApp)]`: the lxapp's state opens as `Self::default()`.
+#[proc_macro_derive(FromLxApp)]
+pub fn derive_from_lxapp(item: TokenStream) -> TokenStream {
+    let item = parse_macro_input!(item as syn::DeriveInput);
+    let ident = &item.ident;
+    let (impl_generics, ty_generics, where_clause) = item.generics.split_for_impl();
+    // Spanned at the type: a missing `Default` is reported there.
+    let default = quote_spanned! {ident.span()=> <Self as ::core::default::Default>::default() };
+    quote! {
+        impl #impl_generics ::lingxia::FromLxApp for #ident #ty_generics #where_clause {
+            async fn open(_app: &::lingxia::LxApp) -> ::lingxia::Result<Self> {
+                ::core::result::Result::Ok(#default)
+            }
+        }
+    }
+    .into()
+}
+
+/// An app error a route returns: each variant's serde `code` tag is its code, its fields
+/// arrive as `data`, and a `#[native_error(internal)]` variant is sent as `E_INTERNAL`.
+#[proc_macro_derive(NativeError, attributes(native_error))]
+pub fn derive_native_error(item: TokenStream) -> TokenStream {
+    let item = parse_macro_input!(item as syn::ItemEnum);
+    match expand_native_error(&item) {
+        Ok(tokens) => tokens.into(),
+        Err(err) => err.to_compile_error().into(),
+    }
+}
+
+fn expand_native_error(item: &syn::ItemEnum) -> syn::Result<proc_macro2::TokenStream> {
+    let variants = lingxia_native_codegen::native_error::read(item)?;
+    let ident = &item.ident;
+    let internal: Vec<_> = variants
+        .iter()
+        .filter(|v| v.code.is_none())
+        .map(|v| &v.ident)
+        .collect();
+    let internal_arm = (!internal.is_empty()).then(|| {
+        quote! {
+            if matches!(error, #( #ident::#internal { .. } )|*) {
+                return ::lingxia::Error::internal(message).with_source(error);
+            }
+        }
+    });
+    Ok(quote! {
+        impl ::std::convert::From<#ident> for ::lingxia::Error {
+            fn from(error: #ident) -> Self {
+                let message = ::std::string::ToString::to_string(&error);
+                #internal_arm
+                ::lingxia::Error::__app(&error, message)
+            }
+        }
+    })
+}
+
+fn expand_host_attribute(attr: TokenStream, item: TokenStream, macro_name: &str) -> TokenStream {
+    let parser = Punctuated::<Expr, Token![,]>::parse_terminated;
+    let options = match parser
+        .parse(attr)
+        .and_then(|args| parse_host_attr(&args, macro_name))
+    {
+        Ok(options) => options,
+        Err(err) => return err.to_compile_error().into(),
+    };
     let input_fn = parse_macro_input!(item as ItemFn);
     match options.mode {
-        HostMode::Stream => {
-            expand_stream(route_lit.clone(), namespace, method, options, input_fn).into()
-        }
-        HostMode::Channel => {
-            expand_channel(route_lit.clone(), namespace, method, options, input_fn).into()
-        }
-        HostMode::Unary => {
-            expand_host(route_lit.clone(), namespace, method, options, input_fn).into()
-        }
+        HostMode::Stream => expand_stream(input_fn).into(),
+        HostMode::Watch => expand_watch(input_fn).into(),
+        HostMode::Channel => expand_channel(input_fn).into(),
+        HostMode::Unary => expand_host(options, input_fn).into(),
     }
 }
 
 fn parse_host_attr(
-    args: Punctuated<Expr, Token![,]>,
+    args: &Punctuated<Expr, Token![,]>,
     macro_name: &str,
-    audience_requirement: AudienceRequirement,
-) -> syn::Result<(LitStr, HostOptions)> {
-    let Some(first) = args.first() else {
-        return Err(syn::Error::new(
-            proc_macro2::Span::call_site(),
-            format!("expected #[{macro_name}(\"namespace.method\")]"),
-        ));
+) -> syn::Result<HostOptions> {
+    let attr = parse_route_attr(args, macro_name)?;
+    let (mode, sync) = match attr.shape {
+        Shape::Call => (HostMode::Unary, false),
+        Shape::Sync => (HostMode::Unary, true),
+        Shape::Stream => (HostMode::Stream, false),
+        Shape::Watch => (HostMode::Watch, false),
+        Shape::Channel => (HostMode::Channel, false),
     };
-    let Expr::Lit(first_lit) = first else {
-        return Err(syn::Error::new_spanned(
-            first,
-            format!("expected #[{macro_name}(\"namespace.method\")]"),
-        ));
-    };
-    let Lit::Str(route_lit) = &first_lit.lit else {
-        return Err(syn::Error::new_spanned(
-            &first_lit.lit,
-            format!("expected #[{macro_name}(\"namespace.method\")]"),
-        ));
-    };
-
-    let mut mode = HostMode::Unary;
-    let mut blocking = false;
-    let mut audience = None;
-    for arg in args.iter().skip(1) {
-        match arg {
-            Expr::Path(path) if path.path.is_ident("stream") => {
-                if !matches!(mode, HostMode::Unary) {
-                    return Err(syn::Error::new_spanned(
-                        arg,
-                        format!("duplicate or conflicting mode flag in #[{macro_name}(...)]"),
-                    ));
-                }
-                mode = HostMode::Stream;
-            }
-            Expr::Path(path) if path.path.is_ident("channel") => {
-                if !matches!(mode, HostMode::Unary) {
-                    return Err(syn::Error::new_spanned(
-                        arg,
-                        format!("duplicate or conflicting mode flag in #[{macro_name}(...)]"),
-                    ));
-                }
-                mode = HostMode::Channel;
-            }
-            Expr::Path(path) if path.path.is_ident("blocking") => {
-                if blocking {
-                    return Err(syn::Error::new_spanned(
-                        arg,
-                        format!("duplicate blocking flag in #[{macro_name}(...)]"),
-                    ));
-                }
-                blocking = true;
-            }
-            Expr::Assign(assign) if matches!(assign.left.as_ref(), Expr::Path(path) if path.path.is_ident("audience")) =>
-            {
-                if audience.is_some() {
-                    return Err(syn::Error::new_spanned(
-                        arg,
-                        format!("duplicate audience option in #[{macro_name}(...)]"),
-                    ));
-                }
-                let Expr::Lit(value) = assign.right.as_ref() else {
-                    return Err(syn::Error::new_spanned(
-                        &assign.right,
-                        format!("audience must be a string literal in #[{macro_name}(...)]"),
-                    ));
-                };
-                let Lit::Str(value) = &value.lit else {
-                    return Err(syn::Error::new_spanned(
-                        &value.lit,
-                        format!("audience must be a string literal in #[{macro_name}(...)]"),
-                    ));
-                };
-                audience = Some(RouteAudience::parse(value, macro_name)?);
-            }
-            _ => {
-                return Err(syn::Error::new_spanned(
-                    arg,
-                    format!(
-                        "expected a mode flag (`blocking`, `stream`, or `channel`) or `audience = \"…\"` in #[{macro_name}(...)]"
-                    ),
-                ));
-            }
-        }
-    }
-
-    if blocking && !matches!(mode, HostMode::Unary) {
-        return Err(syn::Error::new_spanned(
-            route_lit,
-            format!("blocking is only supported for unary #[{macro_name}] handlers"),
-        ));
-    }
-
-    let audience = match (audience, audience_requirement) {
-        (Some(audience), _) => audience,
-        (None, AudienceRequirement::Optional) => RouteAudience::AppSessionOnly,
-        (None, AudienceRequirement::Required) => {
-            return Err(syn::Error::new_spanned(
-                route_lit,
-                format!("#[{macro_name}] requires `audience = \"…\"`"),
-            ));
-        }
-    };
-
-    Ok((
-        route_lit.clone(),
-        HostOptions {
-            mode,
-            blocking,
-            audience,
-        },
-    ))
+    Ok(HostOptions { mode, sync })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostMode {
     Unary,
     Stream,
+    Watch,
     Channel,
-}
-
-#[derive(Clone, Copy)]
-enum AudienceRequirement {
-    Optional,
-    Required,
-}
-
-// The `Only` suffix makes the security audience constraints explicit at call sites.
-#[allow(clippy::enum_variant_names)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RouteAudience {
-    AppSessionOnly,
-    AnyAuthenticated,
-    ControlAppOnly,
-    ControlSurfaceOnly,
-    BrowserControlOnly,
-    ControlAppOrBrowserOnly,
-}
-
-impl RouteAudience {
-    fn parse(value: &LitStr, macro_name: &str) -> syn::Result<Self> {
-        match value.value().as_str() {
-            "app-session-only" => Ok(Self::AppSessionOnly),
-            "any-authenticated" => Ok(Self::AnyAuthenticated),
-            "control-app-only" => Ok(Self::ControlAppOnly),
-            "control-surface-only" => Ok(Self::ControlSurfaceOnly),
-            "browser-control-only" => Ok(Self::BrowserControlOnly),
-            "control-app-or-browser-only" => Ok(Self::ControlAppOrBrowserOnly),
-            _ => Err(syn::Error::new_spanned(
-                value,
-                format!(
-                    "unknown audience `{}` in #[{macro_name}(...)]; expected one of `app-session-only`, `any-authenticated`, `control-app-only`, `control-surface-only`, `browser-control-only`, or `control-app-or-browser-only`",
-                    value.value()
-                ),
-            )),
-        }
-    }
-
-    fn tokens(self) -> proc_macro2::TokenStream {
-        match self {
-            Self::AppSessionOnly => quote!(::lingxia::host::RouteAudience::AppSessionOnly),
-            Self::AnyAuthenticated => {
-                quote!(::lingxia::host::RouteAudience::AnyAuthenticated)
-            }
-            Self::ControlAppOnly => quote!(::lingxia::host::RouteAudience::ControlAppOnly),
-            Self::ControlSurfaceOnly => {
-                quote!(::lingxia::host::RouteAudience::ControlSurfaceOnly)
-            }
-            Self::BrowserControlOnly => {
-                quote!(::lingxia::host::RouteAudience::BrowserControlOnly)
-            }
-            Self::ControlAppOrBrowserOnly => {
-                quote!(::lingxia::host::RouteAudience::ControlAppOrBrowserOnly)
-            }
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
 struct HostOptions {
     mode: HostMode,
-    blocking: bool,
-    audience: RouteAudience,
+    sync: bool,
 }
 
-fn expand_host(
-    route_lit: LitStr,
-    namespace: &str,
-    method: &str,
-    options: HostOptions,
-    input_fn: ItemFn,
+/// `pub(crate) fn __lingxia_route_{fn}(namespace, method, audience)`: the registry supplies the
+/// route's name and audience; `entry` builds the registration from them and `handler`.
+fn registration_helper(
+    fn_ident: &syn::Ident,
+    entry: proc_macro2::TokenStream,
 ) -> proc_macro2::TokenStream {
-    let fn_ident = input_fn.sig.ident.clone();
-    let helper_ident = format_ident!("{}_host", fn_ident);
-    let handler_ident = format_ident!("__LingxiaHostHandler_{}", fn_ident);
-    let namespace_lit = LitStr::new(namespace, route_lit.span());
-    let method_lit = LitStr::new(method, route_lit.span());
-    let audience = options.audience.tokens();
+    let helper_ident = format_ident!("__lingxia_route_{}", fn_ident);
+    quote! {
+        #[doc(hidden)]
+        pub(crate) fn #helper_ident(
+            namespace: &'static str,
+            method: &'static str,
+            audience: ::lingxia::host::RouteAudience,
+        ) -> ::lingxia::host::HostRegistrationEntry {
+            #entry
+        }
+    }
+}
 
-    let call_plan = match HostFnPlan::from_fn(&input_fn) {
+fn expand_host(options: HostOptions, input_fn: ItemFn) -> proc_macro2::TokenStream {
+    let fn_ident = input_fn.sig.ident.clone();
+    let handler_ident = format_ident!("__LingxiaHostHandler_{}", fn_ident);
+
+    let shape = if options.sync {
+        Shape::Sync
+    } else {
+        Shape::Call
+    };
+    let call_plan = match Plan::new(&input_fn, shape) {
         Ok(plan) => plan,
         Err(err) => return err.to_compile_error(),
     };
 
     let is_async = input_fn.sig.asyncness.is_some();
-    if options.blocking && is_async {
+    if options.sync && is_async {
         return syn::Error::new_spanned(
             input_fn.sig.asyncness,
-            "#[native(..., blocking)] is only supported on non-async functions",
+            "#[native(..., sync)] is only supported on non-async functions",
         )
         .to_compile_error();
     }
 
-    let call_expr = call_plan.call_expr(&fn_ident, is_async, options.blocking);
-    let ctor_ident = match options.mode {
-        HostMode::Unary => format_ident!("new"),
-        HostMode::Stream => format_ident!("stream"),
-        HostMode::Channel => unreachable!("channel mode is handled by expand_channel"),
-    };
-    let serialize_expr = match options.mode {
-        HostMode::Unary => quote! {
-            ::lingxia::host::serialize_result(__lingxia_result)
+    if options.sync {
+        let call_expr = call_plan.call_expr(&fn_ident, false);
+        let checks = call_plan.host_checks();
+        let helper = registration_helper(
+            &fn_ident,
+            quote! {
+                ::lingxia::host::HostRegistrationEntry::SyncHandler(
+                    ::lingxia::host::SyncHostRegistration::new(
+                        namespace,
+                        method,
+                        audience,
+                        std::sync::Arc::new(#handler_ident),
+                    )
+                )
+            },
+        );
+        return quote! {
+            #input_fn
+
+            #[doc(hidden)]
+            #[allow(non_camel_case_types)]
+            pub struct #handler_ident;
+
+            impl ::lingxia::host::SyncHostHandler for #handler_ident {
+                fn call_sync(
+                    &self,
+                    __lingxia_invocation: ::lingxia::host::HostInvocationContext,
+                    __lingxia_input: Option<String>,
+                ) -> ::lingxia::Result<::lingxia::host::HostOutput> {
+                    ::lingxia::host::serialize_result(#call_expr)
+                }
+            }
+
+            #checks
+            #helper
+        };
+    }
+
+    let call_expr = call_plan.call_expr(&fn_ident, is_async);
+    let checks = call_plan.host_checks();
+    let helper = registration_helper(
+        &fn_ident,
+        quote! {
+            ::lingxia::host::HostRegistrationEntry::Handler(
+                ::lingxia::host::HostRegistration::new(
+                    namespace,
+                    method,
+                    audience,
+                    std::sync::Arc::new(#handler_ident),
+                )
+            )
         },
-        HostMode::Stream => unreachable!("stream mode is handled by expand_stream"),
-        HostMode::Channel => unreachable!("channel mode is handled by expand_channel"),
-    };
+    );
     quote! {
         #input_fn
 
@@ -329,144 +283,219 @@ fn expand_host(
                 __lingxia_cancel: ::lingxia::host::HostCancel,
             ) -> ::lingxia::host::HostFuture<'a> {
                 Box::pin(async move {
-                    let __lingxia_result = {
-                        let __lingxia_result = #call_expr;
-                        __lingxia_result.map_err(::std::convert::Into::into)
-                    };
-                    #serialize_expr
+                    let __lingxia_result = #call_expr;
+                    ::lingxia::host::serialize_result(__lingxia_result)
                 })
             }
         }
 
-        #[doc(hidden)]
-        pub fn #helper_ident() -> ::lingxia::host::HostRegistrationEntry {
-            ::lingxia::host::HostRegistrationEntry::Handler(
-                ::lingxia::host::HostRegistration::#ctor_ident(
-                    #namespace_lit,
-                    #method_lit,
-                    #audience,
-                    std::sync::Arc::new(#handler_ident),
-                )
-            )
-        }
+        #checks
+        #helper
     }
 }
 
-#[derive(Clone, Copy)]
-enum HostAuthorityArg {
-    None,
-    LxApp,
-    Invocation,
+/// Call glue for one route; parameters come in any order, classified by type.
+struct Plan {
+    shape: Shape,
+    params: Params,
+    /// The fn's return type, `(T, E)` for a `Result<T, E>`; `None` when it returns `()`.
+    output: Option<(Type, Option<Type>)>,
+    fallible: bool,
 }
 
-impl HostAuthorityArg {
-    fn tokens(self) -> Option<proc_macro2::TokenStream> {
-        match self {
-            Self::None => None,
-            Self::LxApp => Some(quote! { __lingxia_invocation.lxapp() }),
-            Self::Invocation => Some(quote! { __lingxia_invocation }),
-        }
-    }
-}
-
-struct HostFnPlan {
-    authority: HostAuthorityArg,
-    input_ty: Option<Type>,
-    has_cancel: bool,
-}
-
-impl HostFnPlan {
-    fn from_fn(input_fn: &ItemFn) -> syn::Result<Self> {
-        let mut authority = HostAuthorityArg::None;
-        let mut input_ty = None;
-        let mut has_cancel = false;
-        let input_count = input_fn.sig.inputs.len();
-
-        for (index, arg) in input_fn.sig.inputs.iter().enumerate() {
-            let FnArg::Typed(arg) = arg else {
-                return Err(syn::Error::new_spanned(
-                    arg,
-                    "#[native] does not support methods with a receiver",
-                ));
-            };
-
-            if index == 0 {
-                if is_lxapp_arg(arg) {
-                    authority = HostAuthorityArg::LxApp;
-                    continue;
-                }
-                if is_host_invocation_context_arg(arg) {
-                    authority = HostAuthorityArg::Invocation;
-                    continue;
-                }
+impl Plan {
+    fn new(input_fn: &ItemFn, shape: Shape) -> syn::Result<Self> {
+        let sig = &input_fn.sig;
+        let fallible = returns_result(sig);
+        let output = match &sig.output {
+            syn::ReturnType::Type(_, ty) if fallible => {
+                let mut args = result_args(ty).into_iter();
+                args.next().map(|ok| (ok, args.next()))
             }
-
-            if is_host_cancel_arg(arg) {
-                if index + 1 != input_count {
-                    return Err(syn::Error::new_spanned(
-                        arg,
-                        "HostCancel must be the last argument in a #[native] function",
-                    ));
-                }
-                if has_cancel {
-                    return Err(syn::Error::new_spanned(
-                        arg,
-                        "#[native] functions can only take one HostCancel argument",
-                    ));
-                }
-                has_cancel = true;
-                continue;
-            }
-
-            if input_ty.is_some() {
-                return Err(syn::Error::new_spanned(
-                    arg,
-                    "#[native] functions support at most one JSON payload argument",
-                ));
-            }
-            input_ty = Some((*arg.ty).clone());
-        }
-
+            syn::ReturnType::Type(_, ty) => Some(((**ty).clone(), None)),
+            syn::ReturnType::Default => None,
+        };
         Ok(Self {
-            authority,
-            input_ty,
-            has_cancel,
+            shape,
+            params: classify(sig, shape)?,
+            output,
+            fallible,
         })
     }
 
-    fn call_expr(
+    /// `value` as a `lingxia::Result`. The turbofish repeats the user's own return types,
+    /// so a missing `Serialize` or error conversion is reported at them.
+    fn wrap(&self, value: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
+        let named = |ty: &Type| -> proc_macro2::TokenStream {
+            if matches!(ty, Type::ImplTrait(_)) {
+                quote!(_)
+            } else {
+                quote!(#ty)
+            }
+        };
+        let (ok, err) = match &self.output {
+            Some((ok, err)) => (named(ok), err.as_ref().map(named).unwrap_or(quote!(_))),
+            None => (quote!(()), quote!(_)),
+        };
+        match (self.shape, self.fallible) {
+            (Shape::Watch, true) => {
+                quote! { ::lingxia::host::__native::opened::<_, #err>(#value) }
+            }
+            (Shape::Watch, false) => {
+                quote! { ::core::result::Result::Ok::<_, ::lingxia::Error>(#value) }
+            }
+            (_, true) => {
+                // Spanned at the error type: a missing `From` for `lingxia::Error` lands there.
+                let span = match &self.output {
+                    Some((_, Some(err))) => err.span(),
+                    _ => proc_macro2::Span::call_site(),
+                };
+                quote_spanned! {span=> ::lingxia::host::__native::result::<#ok, #err>(#value) }
+            }
+            (_, false) => quote! { ::lingxia::host::__native::ok::<#ok>(#value) },
+        }
+    }
+
+    fn progress_event(&self) -> Type {
+        self.params
+            .progress()
+            .flatten()
+            .cloned()
+            .unwrap_or_else(|| syn::parse_quote!(::lingxia::host::JsonValue))
+    }
+
+    fn channel_types(&self) -> (Type, Type) {
+        let (inbound, outbound) = self.params.channel().unwrap_or_default();
+        let json = || syn::parse_quote!(::lingxia::host::JsonValue);
+        (
+            inbound.cloned().unwrap_or_else(json),
+            outbound.cloned().unwrap_or_else(json),
+        )
+    }
+
+    /// `let ident: ty = value?;`, or on a channel, close it with the error.
+    fn bind(
         &self,
-        fn_ident: &syn::Ident,
-        is_async: bool,
-        blocking: bool,
+        ident: &syn::Ident,
+        ty: &Type,
+        value: proc_macro2::TokenStream,
     ) -> proc_macro2::TokenStream {
-        let mut args = Vec::new();
+        if self.shape == Shape::Channel {
+            quote! {
+                let #ident: #ty = match #value {
+                    Ok(v) => v,
+                    Err(e) => {
+                        __lingxia_close.close_with(e);
+                        return;
+                    }
+                };
+            }
+        } else {
+            quote! { let #ident: #ty = #value?; }
+        }
+    }
+
+    /// Each `Host<A>` names the addon passed to `lingxia::host!`; a different type fails
+    /// to compile at the parameter.
+    fn host_checks(&self) -> proc_macro2::TokenStream {
+        let checks = self.params.0.iter().filter_map(|param| match param {
+            Param::Host(addon_ty) => Some(quote_spanned! {addon_ty.span()=>
+                const _: () = {
+                    fn check<H: ?Sized + ::lingxia::__HostAddonIs<#addon_ty>>() {}
+                    let _ = check::<crate::__LingxiaHostAddon>;
+                };
+            }),
+            _ => None,
+        });
+        quote! { #(#checks)* }
+    }
+
+    /// A plain `fn` runs on the blocking pool unless it is `sync` (the Logic JS thread).
+    fn call_expr(&self, fn_ident: &syn::Ident, is_async: bool) -> proc_macro2::TokenStream {
+        let mut call_args = Vec::new();
         let mut prelude = Vec::new();
 
-        if let Some(authority) = self.authority.tokens() {
-            args.push(authority);
-        }
-
-        if let Some(input_ty) = &self.input_ty {
-            prelude.push(quote! {
-                let __lingxia_payload: #input_ty =
-                    ::lingxia::host::parse_input(__lingxia_input.as_deref())?;
-            });
-            args.push(quote! { __lingxia_payload });
-        }
-
-        if self.has_cancel {
-            args.push(quote! { __lingxia_cancel });
-        }
-
-        let invoke = if is_async {
-            quote! { #fn_ident(#(#args),*).await }
-        } else if blocking {
-            quote! {
-                ::lingxia::host::__native::spawn_blocking(move || #fn_ident(#(#args),*)).await?
+        for (index, param) in self.params.0.iter().enumerate() {
+            match param {
+                Param::LxApp => call_args.push(quote! { __lingxia_invocation.lxapp() }),
+                Param::Invocation => call_args.push(quote! { __lingxia_invocation.clone() }),
+                Param::Cancel => call_args.push(quote! { __lingxia_cancel }),
+                Param::Progress(_) => call_args.push(quote! { __lingxia_progress }),
+                Param::Channel { .. } => call_args.push(quote! { __lingxia_channel }),
+                Param::Payload(input_ty) => {
+                    let parse = quote_spanned! {input_ty.span()=>
+                        ::lingxia::host::__native::payload::<#input_ty>(__lingxia_input.as_deref())
+                    };
+                    prelude.push(if self.shape == Shape::Channel {
+                        quote! {
+                            let __lingxia_payload: #input_ty = match #parse {
+                                Ok(v) => v,
+                                Err(e) => {
+                                    __lingxia_close.close_with(e);
+                                    return;
+                                }
+                            };
+                        }
+                    } else {
+                        quote! { let __lingxia_payload: #input_ty = #parse?; }
+                    });
+                    call_args.push(quote! { __lingxia_payload });
+                }
+                Param::LxAppState(state_ty) | Param::Ext(state_ty) => {
+                    let ident = format_ident!("__lingxia_lxapp_state_{index}");
+                    let open = quote_spanned! {state_ty.span()=>
+                        <#state_ty>::__acquire(&__lingxia_invocation).await
+                    };
+                    prelude.push(self.bind(&ident, state_ty, open));
+                    call_args.push(quote! { #ident });
+                }
+                Param::LogicFunction => {
+                    let ident = format_ident!("__lingxia_logic_function_{index}");
+                    let ty: Type = syn::parse_quote!(::lingxia::host::LogicFunction);
+                    prelude.push(self.bind(
+                        &ident,
+                        &ty,
+                        quote! { <#ty>::__acquire(&__lingxia_invocation) },
+                    ));
+                    call_args.push(quote! { #ident });
+                }
+                Param::Host(addon_ty) => {
+                    let ident = format_ident!("__lingxia_host_{index}");
+                    let ty = quote! { ::lingxia::Host<#addon_ty> };
+                    let ty: Type = syn::parse_quote!(#ty);
+                    prelude.push(self.bind(
+                        &ident,
+                        &ty,
+                        quote! { <#ty>::__acquire(&__lingxia_invocation) },
+                    ));
+                    call_args.push(quote! { #ident });
+                }
+                Param::PageState(state_ty) => {
+                    let ident = format_ident!("__lingxia_page_state_{index}");
+                    prelude.push(if self.shape == Shape::Sync {
+                        quote! {
+                            let #ident: #state_ty =
+                                <#state_ty>::acquire_sync(&__lingxia_invocation)?;
+                        }
+                    } else {
+                        quote! {
+                            let #ident: #state_ty =
+                                <#state_ty>::acquire_async(&__lingxia_invocation).await?;
+                        }
+                    });
+                    call_args.push(quote! { #ident });
+                }
             }
+        }
+
+        let call = quote! { #fn_ident(#(#call_args),*) };
+        let invoke = if is_async {
+            self.wrap(quote! { #call.await })
+        } else if self.shape == Shape::Sync {
+            self.wrap(call)
         } else {
-            quote! { #fn_ident(#(#args),*) }
+            let wrapped = self.wrap(call);
+            quote! { ::lingxia::host::__native::call_blocking(move || #wrapped).await }
         };
 
         quote! {
@@ -478,295 +507,62 @@ impl HostFnPlan {
     }
 }
 
-fn is_lxapp_arg(arg: &PatType) -> bool {
-    type_is_arc_lxapp(&arg.ty)
-}
+// ===== Stream and watch expansion =====
 
-fn is_host_invocation_context_arg(arg: &PatType) -> bool {
-    type_is_host_invocation_context(&arg.ty)
-}
-
-fn is_host_cancel_arg(arg: &PatType) -> bool {
-    type_is_host_cancel(&arg.ty)
-}
-
-fn type_is_arc_lxapp(ty: &Type) -> bool {
-    let Type::Path(type_path) = ty else {
-        return false;
-    };
-    let Some(last_segment) = type_path.path.segments.last() else {
-        return false;
-    };
-    if last_segment.ident != "Arc" {
-        return false;
-    }
-    let PathArguments::AngleBracketed(args) = &last_segment.arguments else {
-        return false;
-    };
-    let Some(GenericArgument::Type(inner_ty)) = args.args.first() else {
-        return false;
-    };
-    type_is_lxapp(inner_ty)
-}
-
-fn type_is_lxapp(ty: &Type) -> bool {
-    let Type::Path(type_path) = ty else {
-        return false;
-    };
-    type_path
-        .path
-        .segments
-        .last()
-        .map(|segment| segment.ident == "LxApp")
-        .unwrap_or(false)
-}
-
-fn type_is_host_cancel(ty: &Type) -> bool {
-    let Type::Path(type_path) = ty else {
-        return false;
-    };
-    type_path
-        .path
-        .segments
-        .last()
-        .map(|segment| segment.ident == "HostCancel")
-        .unwrap_or(false)
-}
-
-fn type_is_host_invocation_context(ty: &Type) -> bool {
-    let Type::Path(type_path) = ty else {
-        return false;
-    };
-    type_path
-        .path
-        .segments
-        .last()
-        .map(|segment| segment.ident == "HostInvocationContext")
-        .unwrap_or(false)
-}
-
-fn type_is_stream_context(ty: &Type) -> bool {
-    let Type::Path(type_path) = ty else {
-        return false;
-    };
-    type_path
-        .path
-        .segments
-        .last()
-        .map(|segment| segment.ident == "StreamContext")
-        .unwrap_or(false)
-}
-
-fn type_is_channel_context(ty: &Type) -> bool {
-    let Type::Path(type_path) = ty else {
-        return false;
-    };
-    type_path
-        .path
-        .segments
-        .last()
-        .map(|segment| segment.ident == "ChannelContext")
-        .unwrap_or(false)
-}
-
-fn context_type_args(ty: &Type, expected_ident: &str) -> syn::Result<Vec<Type>> {
-    let Type::Path(type_path) = ty else {
-        return Err(syn::Error::new_spanned(
-            ty,
-            format!("expected `{expected_ident}`"),
-        ));
-    };
-    let Some(last_segment) = type_path.path.segments.last() else {
-        return Err(syn::Error::new_spanned(
-            ty,
-            format!("expected `{expected_ident}`"),
-        ));
-    };
-    if last_segment.ident != expected_ident {
-        return Err(syn::Error::new_spanned(
-            ty,
-            format!("expected `{expected_ident}`"),
-        ));
-    }
-
-    let PathArguments::AngleBracketed(args) = &last_segment.arguments else {
-        return Ok(Vec::new());
-    };
-
-    let mut out = Vec::new();
-    for arg in &args.args {
-        let GenericArgument::Type(ty) = arg else {
-            return Err(syn::Error::new_spanned(
-                arg,
-                format!("`{expected_ident}` only supports type generic arguments"),
-            ));
-        };
-        out.push(ty.clone());
-    }
-    Ok(out)
-}
-
-fn parse_stream_context_types(ty: &Type) -> syn::Result<(Type, Type)> {
-    let args = context_type_args(ty, "StreamContext")?;
-    Ok(match args.len() {
-        0 => (
-            syn::parse_quote!(::lingxia::host::JsonValue),
-            syn::parse_quote!(()),
-        ),
-        1 => (args[0].clone(), syn::parse_quote!(())),
-        2 => (args[0].clone(), args[1].clone()),
-        _ => {
-            return Err(syn::Error::new_spanned(
-                ty,
-                "`StreamContext` supports at most two generic arguments",
-            ));
-        }
-    })
-}
-
-fn parse_channel_context_types(ty: &Type) -> syn::Result<(Type, Type)> {
-    let args = context_type_args(ty, "ChannelContext")?;
-    Ok(match args.len() {
-        0 => (
-            syn::parse_quote!(::lingxia::host::JsonValue),
-            syn::parse_quote!(::lingxia::host::JsonValue),
-        ),
-        1 => (args[0].clone(), args[0].clone()),
-        2 => (args[0].clone(), args[1].clone()),
-        _ => {
-            return Err(syn::Error::new_spanned(
-                ty,
-                "`ChannelContext` supports at most two generic arguments",
-            ));
-        }
-    })
-}
-
-// ===== Stream expansion =====
-
-struct StreamFnPlan {
-    authority: HostAuthorityArg,
-    input_ty: Option<Type>,
-    event_ty: Type,
-    result_ty: Type,
-}
-
-impl StreamFnPlan {
-    fn from_fn(input_fn: &ItemFn) -> syn::Result<Self> {
-        let inputs = &input_fn.sig.inputs;
-
-        let Some(last) = inputs.last() else {
-            return Err(syn::Error::new(
-                proc_macro2::Span::call_site(),
-                "#[native(..., stream)] function must take `StreamContext` as its last argument",
-            ));
-        };
-        let FnArg::Typed(last_arg) = last else {
-            return Err(syn::Error::new_spanned(
-                last,
-                "#[native] does not support methods with a receiver",
-            ));
-        };
-        if !type_is_stream_context(&last_arg.ty) {
-            return Err(syn::Error::new_spanned(
-                last,
-                "last argument of a #[native(..., stream)] function must be `StreamContext`",
-            ));
-        }
-
-        let (event_ty, result_ty) = parse_stream_context_types(&last_arg.ty)?;
-        let mut authority = HostAuthorityArg::None;
-        let mut input_ty = None;
-        let prefix_count = inputs.len() - 1;
-
-        for (index, arg) in inputs.iter().take(prefix_count).enumerate() {
-            let FnArg::Typed(arg) = arg else {
-                return Err(syn::Error::new_spanned(
-                    arg,
-                    "#[native] does not support methods with a receiver",
-                ));
-            };
-            if index == 0 {
-                if is_lxapp_arg(arg) {
-                    authority = HostAuthorityArg::LxApp;
-                    continue;
-                }
-                if is_host_invocation_context_arg(arg) {
-                    authority = HostAuthorityArg::Invocation;
-                    continue;
-                }
-            }
-            if input_ty.is_some() {
-                return Err(syn::Error::new_spanned(
-                    arg,
-                    "#[native(stream)] functions support at most one JSON payload argument",
-                ));
-            }
-            input_ty = Some((*arg.ty).clone());
-        }
-
-        Ok(Self {
-            authority,
-            input_ty,
-            event_ty,
-            result_ty,
-        })
-    }
-
-    fn call_expr(&self, fn_ident: &syn::Ident, is_async: bool) -> proc_macro2::TokenStream {
-        let mut args: Vec<proc_macro2::TokenStream> = Vec::new();
-        let mut prelude: Vec<proc_macro2::TokenStream> = Vec::new();
-
-        if let Some(authority) = self.authority.tokens() {
-            args.push(authority);
-        }
-
-        if let Some(input_ty) = &self.input_ty {
-            prelude.push(quote! {
-                let __lingxia_payload: #input_ty =
-                    ::lingxia::host::parse_input(__lingxia_input.as_deref())?;
-            });
-            args.push(quote! { __lingxia_payload });
-        }
-
-        args.push(quote! { __lingxia_stream });
-
-        let invoke = if is_async {
-            quote! { #fn_ident(#(#args),*).await }
-        } else {
-            quote! { #fn_ident(#(#args),*) }
-        };
-
-        quote! {
-            {
-                #(#prelude)*
-                #invoke
-            }
-        }
-    }
-}
-
-fn expand_stream(
-    route_lit: LitStr,
-    namespace: &str,
-    method: &str,
-    options: HostOptions,
-    input_fn: ItemFn,
-) -> proc_macro2::TokenStream {
-    let fn_ident = input_fn.sig.ident.clone();
-    let helper_ident = format_ident!("{}_host", fn_ident);
-    let handler_ident = format_ident!("__LingxiaStreamHandler_{}", fn_ident);
-    let namespace_lit = LitStr::new(namespace, route_lit.span());
-    let method_lit = LitStr::new(method, route_lit.span());
-    let audience = options.audience.tokens();
-
-    let plan = match StreamFnPlan::from_fn(&input_fn) {
+fn expand_stream(input_fn: ItemFn) -> proc_macro2::TokenStream {
+    let plan = match Plan::new(&input_fn, Shape::Stream) {
         Ok(p) => p,
         Err(err) => return err.to_compile_error(),
     };
-    let call_expr = plan.call_expr(&fn_ident, input_fn.sig.asyncness.is_some());
-    let event_ty = &plan.event_ty;
-    let result_ty = &plan.result_ty;
+    let call_expr = plan.call_expr(&input_fn.sig.ident, input_fn.sig.asyncness.is_some());
+    let event_ty = plan.progress_event();
+    let body = quote! {
+        Ok(::lingxia::host::__stream::run::<#event_ty, _, _, _>(
+            __lingxia_cancel,
+            move |__lingxia_progress| async move { #call_expr },
+        ))
+    };
+    stream_route(&plan, input_fn, body)
+}
+
+fn expand_watch(input_fn: ItemFn) -> proc_macro2::TokenStream {
+    let plan = match Plan::new(&input_fn, Shape::Watch) {
+        Ok(p) => p,
+        Err(err) => return err.to_compile_error(),
+    };
+    if let Err(err) = watch_event(&input_fn.sig) {
+        return err.to_compile_error();
+    }
+    let call_expr = plan.call_expr(&input_fn.sig.ident, input_fn.sig.asyncness.is_some());
+    let body = quote! {
+        let __lingxia_events = #call_expr?;
+        Ok(::lingxia::host::__stream::watch(__lingxia_events, __lingxia_cancel))
+    };
+    stream_route(&plan, input_fn, body)
+}
+
+/// A route on the stream wire: `body` builds its `HostOutput`.
+fn stream_route(
+    plan: &Plan,
+    input_fn: ItemFn,
+    body: proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    let fn_ident = &input_fn.sig.ident;
+    let handler_ident = format_ident!("__LingxiaStreamHandler_{}", fn_ident);
+    let checks = plan.host_checks();
+    let helper = registration_helper(
+        fn_ident,
+        quote! {
+            ::lingxia::host::HostRegistrationEntry::Handler(
+                ::lingxia::host::HostRegistration::stream(
+                    namespace,
+                    method,
+                    audience,
+                    std::sync::Arc::new(#handler_ident),
+                )
+            )
+        },
+    );
 
     quote! {
         #input_fn
@@ -782,186 +578,43 @@ fn expand_stream(
                 __lingxia_input: Option<String>,
                 __lingxia_cancel: ::lingxia::host::HostCancel,
             ) -> ::lingxia::host::HostFuture<'a> {
-                Box::pin(async move {
-                    let (__lingxia_stream, __lingxia_rx) =
-                        ::lingxia::host::new_stream_context::<#event_ty, #result_ty>(__lingxia_cancel);
-                    let __lingxia_error_tx = __lingxia_stream.error_sender();
-
-                    ::lingxia::host::__native::spawn(async move {
-                        let __lingxia_result: ::lingxia::host::HostResult<()> = {
-                            let __lingxia_invocation = __lingxia_invocation;
-                            let __lingxia_input = __lingxia_input;
-                            let __lingxia_stream = __lingxia_stream;
-                            #call_expr
-                        }
-                        .map_err(::std::convert::Into::into);
-                        if let Err(err) = __lingxia_result {
-                            let _ = __lingxia_error_tx.send(Err(err));
-                        }
-                    });
-
-                    Ok(::lingxia::host::stream_output_from_rx(__lingxia_rx))
-                })
+                Box::pin(async move { #body })
             }
         }
 
-        #[doc(hidden)]
-        pub fn #helper_ident() -> ::lingxia::host::HostRegistrationEntry {
-            ::lingxia::host::HostRegistrationEntry::Handler(
-                ::lingxia::host::HostRegistration::stream(
-                    #namespace_lit,
-                    #method_lit,
-                    #audience,
-                    std::sync::Arc::new(#handler_ident),
-                )
-            )
-        }
+        #checks
+        #helper
     }
 }
 
 // ===== Channel expansion =====
 
-struct ChannelFnPlan {
-    authority: HostAuthorityArg,
-    input_ty: Option<Type>,
-    inbound_ty: Type,
-    outbound_ty: Type,
-}
-
-impl ChannelFnPlan {
-    fn from_fn(input_fn: &ItemFn) -> syn::Result<Self> {
-        let inputs = &input_fn.sig.inputs;
-
-        // Last argument must be ChannelContext.
-        let Some(last) = inputs.last() else {
-            return Err(syn::Error::new(
-                proc_macro2::Span::call_site(),
-                "#[native(..., channel)] function must take `ChannelContext` as its last argument",
-            ));
-        };
-        let FnArg::Typed(last_arg) = last else {
-            return Err(syn::Error::new_spanned(
-                last,
-                "#[native] does not support methods with a receiver",
-            ));
-        };
-        if !type_is_channel_context(&last_arg.ty) {
-            return Err(syn::Error::new_spanned(
-                last,
-                "last argument of a #[native(..., channel)] function must be `ChannelContext`",
-            ));
-        }
-
-        let (inbound_ty, outbound_ty) = parse_channel_context_types(&last_arg.ty)?;
-
-        let mut authority = HostAuthorityArg::None;
-        let mut input_ty = None;
-        let prefix_count = inputs.len() - 1;
-
-        for (index, arg) in inputs.iter().take(prefix_count).enumerate() {
-            let FnArg::Typed(arg) = arg else {
-                return Err(syn::Error::new_spanned(
-                    arg,
-                    "#[native] does not support methods with a receiver",
-                ));
-            };
-            if index == 0 {
-                if is_lxapp_arg(arg) {
-                    authority = HostAuthorityArg::LxApp;
-                    continue;
-                }
-                if is_host_invocation_context_arg(arg) {
-                    authority = HostAuthorityArg::Invocation;
-                    continue;
-                }
-            }
-            if input_ty.is_some() {
-                return Err(syn::Error::new_spanned(
-                    arg,
-                    "#[native(channel)] functions support at most one JSON payload argument",
-                ));
-            }
-            input_ty = Some((*arg.ty).clone());
-        }
-
-        Ok(Self {
-            authority,
-            input_ty,
-            inbound_ty,
-            outbound_ty,
-        })
-    }
-
-    fn call_expr(
-        &self,
-        fn_ident: &syn::Ident,
-        is_async: bool,
-        channel_ident: &syn::Ident,
-    ) -> proc_macro2::TokenStream {
-        let mut args: Vec<proc_macro2::TokenStream> = Vec::new();
-        let mut prelude: Vec<proc_macro2::TokenStream> = Vec::new();
-
-        if let Some(authority) = self.authority.tokens() {
-            args.push(authority);
-        }
-
-        if let Some(input_ty) = &self.input_ty {
-            prelude.push(quote! {
-                let __lingxia_payload: #input_ty =
-                    match ::lingxia::host::parse_input(__lingxia_input.as_deref()) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            __lingxia_close.close_with("INVALID_PARAMS", e.to_string());
-                            return;
-                        }
-                    };
-            });
-            args.push(quote! { __lingxia_payload });
-        }
-
-        args.push(quote! { #channel_ident });
-
-        if is_async {
-            quote! {
-                {
-                    #(#prelude)*
-                    #fn_ident(#(#args),*).await
-                }
-            }
-        } else {
-            quote! {
-                {
-                    #(#prelude)*
-                    #fn_ident(#(#args),*)
-                }
-            }
-        }
-    }
-}
-
-fn expand_channel(
-    route_lit: LitStr,
-    namespace: &str,
-    method: &str,
-    options: HostOptions,
-    input_fn: ItemFn,
-) -> proc_macro2::TokenStream {
+fn expand_channel(input_fn: ItemFn) -> proc_macro2::TokenStream {
     let fn_ident = input_fn.sig.ident.clone();
-    let helper_ident = format_ident!("{}_host", fn_ident);
     let handler_ident = format_ident!("__LingxiaChannelHandler_{}", fn_ident);
-    let namespace_lit = LitStr::new(namespace, route_lit.span());
-    let method_lit = LitStr::new(method, route_lit.span());
-    let audience = options.audience.tokens();
 
-    let plan = match ChannelFnPlan::from_fn(&input_fn) {
+    let plan = match Plan::new(&input_fn, Shape::Channel) {
         Ok(p) => p,
         Err(err) => return err.to_compile_error(),
     };
 
     let channel_ident = format_ident!("__lingxia_channel");
-    let call_expr = plan.call_expr(&fn_ident, input_fn.sig.asyncness.is_some(), &channel_ident);
-    let inbound_ty = &plan.inbound_ty;
-    let outbound_ty = &plan.outbound_ty;
+    let call_expr = plan.call_expr(&fn_ident, input_fn.sig.asyncness.is_some());
+    let (inbound_ty, outbound_ty) = plan.channel_types();
+    let checks = plan.host_checks();
+    let helper = registration_helper(
+        &fn_ident,
+        quote! {
+            ::lingxia::host::HostRegistrationEntry::Channel(
+                ::lingxia::host::ChannelRegistration::new(
+                    namespace,
+                    method,
+                    audience,
+                    std::sync::Arc::new(#handler_ident),
+                )
+            )
+        },
+    );
 
     quote! {
         #input_fn
@@ -984,30 +637,37 @@ fn expand_channel(
                     __lingxia_ctx.disable_close_on_drop();
                     let #channel_ident =
                         __lingxia_ctx.with_types::<#inbound_ty, #outbound_ty>();
-                    let __lingxia_result: ::lingxia::host::HostResult<()> = {
-                        #call_expr
-                    }
-                    .map_err(::std::convert::Into::into);
+                    let __lingxia_result: ::lingxia::Result<()> = #call_expr;
                     match __lingxia_result {
                         Ok(()) => __lingxia_close.close(),
-                        Err(err) => __lingxia_close.close_with("HOST_ERROR", err.to_string()),
+                        Err(err) => __lingxia_close.close_with(err),
                     }
                 });
             }
         }
 
-        #[doc(hidden)]
-        pub fn #helper_ident() -> ::lingxia::host::HostRegistrationEntry {
-            ::lingxia::host::HostRegistrationEntry::Channel(
-                ::lingxia::host::ChannelRegistration::new(
-                    #namespace_lit,
-                    #method_lit,
-                    #audience,
-                    std::sync::Arc::new(#handler_ident),
-                )
-            )
-        }
+        #checks
+        #helper
     }
+}
+
+/// The generic arguments of a `Result<T, E>` (or a one-argument alias).
+fn result_args(ty: &Type) -> Vec<Type> {
+    let Type::Path(path) = ty else {
+        return Vec::new();
+    };
+    let Some(syn::PathArguments::AngleBracketed(args)) =
+        path.path.segments.last().map(|segment| &segment.arguments)
+    else {
+        return Vec::new();
+    };
+    args.args
+        .iter()
+        .filter_map(|arg| match arg {
+            syn::GenericArgument::Type(ty) => Some(ty.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1021,139 +681,291 @@ mod tests {
     }
 
     #[test]
-    fn native_defaults_audience_to_app_session_only() {
-        let (_, options) = parse_host_attr(
-            parse_args(quote!("demo.load")),
-            "native",
-            AudienceRequirement::Optional,
-        )
-        .expect("default audience");
-
-        assert_eq!(options.audience, RouteAudience::AppSessionOnly);
-        assert_eq!(
-            options.audience.tokens().to_string(),
-            ":: lingxia :: host :: RouteAudience :: AppSessionOnly"
-        );
-    }
-
-    #[test]
-    fn parses_all_supported_audiences_with_modes() {
+    fn the_attribute_sets_the_mode_and_leaves_the_name_to_the_registry() {
         let cases = [
+            (quote!(), HostMode::Unary, false),
+            (quote!("demo.load", sync), HostMode::Unary, true),
             (
-                quote!("demo.app", audience = "app-session-only"),
-                RouteAudience::AppSessionOnly,
-                HostMode::Unary,
-            ),
-            (
-                quote!("demo.read", audience = "any-authenticated"),
-                RouteAudience::AnyAuthenticated,
-                HostMode::Unary,
-            ),
-            (
-                quote!("demo.host", audience = "control-app-only"),
-                RouteAudience::ControlAppOnly,
-                HostMode::Unary,
-            ),
-            (
-                quote!("demo.browser", stream, audience = "browser-control-only"),
-                RouteAudience::BrowserControlOnly,
+                quote!(stream, audience = "control-surface-only"),
                 HostMode::Stream,
+                false,
             ),
+            (quote!("watch", watch), HostMode::Watch, false),
             (
-                quote!(
-                    "demo.any",
-                    audience = "control-app-or-browser-only",
-                    channel
-                ),
-                RouteAudience::ControlAppOrBrowserOnly,
+                quote!(audience = "control-app-or-surface", channel),
                 HostMode::Channel,
+                false,
             ),
         ];
-
-        for (args, audience, mode) in cases {
-            let (_, options) =
-                parse_host_attr(parse_args(args), "native", AudienceRequirement::Optional)
-                    .expect("supported audience");
-            assert_eq!(options.audience, audience);
-            assert!(matches!(
-                (options.mode, mode),
-                (HostMode::Unary, HostMode::Unary)
-                    | (HostMode::Stream, HostMode::Stream)
-                    | (HostMode::Channel, HostMode::Channel)
-            ));
+        for (args, mode, sync) in cases {
+            let options = parse_host_attr(&parse_args(args), "native").expect("route attribute");
+            assert_eq!((options.mode, options.sync), (mode, sync));
         }
     }
 
     #[test]
-    fn rejects_invalid_or_duplicate_audience() {
-        for args in [
-            quote!("demo.invalid", audience = "guest"),
-            quote!("demo.nonliteral", audience = DEFAULT_AUDIENCE),
-            quote!(
-                "demo.duplicate",
-                audience = "app-session-only",
-                audience = "control-app-only"
-            ),
-        ] {
-            assert!(
-                parse_host_attr(parse_args(args), "native", AudienceRequirement::Optional).is_err()
-            );
-        }
-    }
-
-    #[test]
-    fn framework_native_requires_an_explicit_audience() {
-        let result = parse_host_attr(
-            parse_args(quote!("framework.route")),
-            "framework_native",
-            AudienceRequirement::Required,
-        );
-        let error = match result {
-            Ok(_) => panic!("framework routes require an audience"),
-            Err(error) => error,
+    fn the_helper_takes_the_name_and_audience_from_the_registry() {
+        let item: ItemFn = syn::parse_quote! {
+            fn load() -> lingxia::Result<()> { Ok(()) }
         };
-        assert!(error.to_string().contains("requires `audience = \"…\"`"));
+        let out = expand(quote!(), item);
+        assert!(
+            out.contains("pub(crate)fn__lingxia_route_load(namespace:&'staticstr,method:&'staticstr,audience:::lingxia::host::RouteAudience,)"),
+            "{out}"
+        );
+        assert!(
+            out.contains("HostRegistration::new(namespace,method,audience,"),
+            "{out}"
+        );
     }
 
     #[test]
-    fn invocation_context_is_an_authority_argument_for_every_native_mode() {
+    fn app_and_host_state_bind_before_the_call() {
+        let item: ItemFn = syn::parse_quote! {
+            async fn list(notes: lingxia::LxAppState<Notes>, host: lingxia::Host<App>) -> lingxia::Result<()> {
+                Ok(())
+            }
+        };
+        let out = expand(quote!(), item);
+        assert!(
+            out.contains("<lingxia::LxAppState<Notes>>::__acquire(&__lingxia_invocation).await?"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<::lingxia::Host<App>>::__acquire(&__lingxia_invocation)?"),
+            "{out}"
+        );
+        assert!(
+            out.contains("fncheck<H:?Sized+::lingxia::__HostAddonIs<App>>(){}"),
+            "{out}"
+        );
+        assert!(
+            out.contains("list(__lingxia_lxapp_state_0,__lingxia_host_1).await"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn extractors_bind_in_declaration_order_for_every_mode() {
         let unary: ItemFn = syn::parse_quote! {
-            fn scoped(context: lingxia::host::HostInvocationContext, input: String) -> Result<()> {
+            fn scoped(input: String, cancel: HostCancel, context: HostInvocationContext) -> Result<()> {
                 Ok(())
             }
         };
         let stream: ItemFn = syn::parse_quote! {
             async fn scoped_stream(
+                progress: lingxia::Progress<String>,
+                input: Query,
                 context: lingxia::host::HostInvocationContext,
-                stream: lingxia::host::StreamContext<String>,
             ) -> Result<()> {
                 Ok(())
             }
         };
         let channel: ItemFn = syn::parse_quote! {
             async fn scoped_channel(
-                context: lingxia::host::HostInvocationContext,
                 channel: lingxia::host::ChannelContext<String>,
+                app: Arc<LxApp>,
             ) -> Result<()> {
                 Ok(())
             }
         };
 
-        assert!(matches!(
-            HostFnPlan::from_fn(&unary).expect("unary plan").authority,
-            HostAuthorityArg::Invocation
+        let call = |item: &ItemFn, shape| {
+            Plan::new(item, shape)
+                .expect("plan")
+                .call_expr(&item.sig.ident, true)
+                .to_string()
+                .replace(' ', "")
+        };
+        assert!(
+            call(&unary, Shape::Call).contains(
+                "scoped(__lingxia_payload,__lingxia_cancel,__lingxia_invocation.clone())"
+            )
+        );
+        assert!(call(&stream, Shape::Stream).contains(
+            "scoped_stream(__lingxia_progress,__lingxia_payload,__lingxia_invocation.clone())"
         ));
-        assert!(matches!(
-            StreamFnPlan::from_fn(&stream)
-                .expect("stream plan")
-                .authority,
-            HostAuthorityArg::Invocation
-        ));
-        assert!(matches!(
-            ChannelFnPlan::from_fn(&channel)
-                .expect("channel plan")
-                .authority,
-            HostAuthorityArg::Invocation
-        ));
+        assert!(
+            call(&channel, Shape::Channel)
+                .contains("scoped_channel(__lingxia_channel,__lingxia_invocation.lxapp())")
+        );
+    }
+
+    #[test]
+    fn a_second_payload_fails_the_expansion() {
+        let item: ItemFn = syn::parse_quote! {
+            fn two(a: Query, b: Filter) -> Result<()> { Ok(()) }
+        };
+        let options = HostOptions {
+            mode: HostMode::Unary,
+            sync: false,
+        };
+        let out = expand_host(options, item).to_string();
+        assert!(out.contains("compile_error"), "{out}");
+        assert!(out.contains("one payload argument"), "{out}");
+    }
+
+    fn expand(args: proc_macro2::TokenStream, item: ItemFn) -> String {
+        let options = parse_host_attr(&parse_args(args), "native").expect("route attribute");
+        match options.mode {
+            HostMode::Stream => expand_stream(item),
+            HostMode::Watch => expand_watch(item),
+            HostMode::Channel => expand_channel(item),
+            HostMode::Unary => expand_host(options, item),
+        }
+        .to_string()
+        .replace(' ', "")
+    }
+
+    #[test]
+    fn a_plain_fn_runs_on_the_blocking_pool_and_sync_on_the_caller() {
+        let plain: ItemFn = syn::parse_quote! {
+            fn load(input: Query) -> lingxia::Result<String> { Ok(String::new()) }
+        };
+        let out = expand(quote!("demo.load"), plain.clone());
+        assert!(
+            out.contains(
+                "::lingxia::host::__native::call_blocking(move||::lingxia::host::__native::result::<String,_>(load(__lingxia_payload))).await"
+            ),
+            "{out}"
+        );
+        assert!(out.contains("impl::lingxia::host::HostHandlerfor"), "{out}");
+
+        let out = expand(quote!("demo.load", sync), plain);
+        assert!(!out.contains("call_blocking"), "{out}");
+        assert!(
+            out.contains("impl::lingxia::host::SyncHostHandlerfor"),
+            "{out}"
+        );
+        assert!(out.contains("load(__lingxia_payload)"), "{out}");
+
+        let asynchronous: ItemFn = syn::parse_quote! {
+            async fn fetch() -> lingxia::Result<()> { Ok(()) }
+        };
+        let out = expand(quote!("demo.fetch"), asynchronous);
+        assert!(!out.contains("call_blocking"), "{out}");
+        assert!(out.contains("fetch().await"), "{out}");
+
+        let stream: ItemFn = syn::parse_quote! {
+            fn export(progress: lingxia::Progress<u32>) -> lingxia::Result<String> { Ok(String::new()) }
+        };
+        let out = expand(quote!("demo.export", stream), stream);
+        assert!(
+            out.contains("call_blocking(move||::lingxia::host::__native::result::<String,_>(export(__lingxia_progress))).await"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_stream_returns_its_result_and_a_watch_returns_its_events() {
+        let stream: ItemFn = syn::parse_quote! {
+            async fn import(input: Query, progress: lingxia::Progress<Step>) -> Result<Summary, NotesError> {
+                todo!()
+            }
+        };
+        let out = expand(quote!("notes.import", stream), stream);
+        assert!(
+            out.contains("::lingxia::host::__stream::run::<Step,_,_,_>(__lingxia_cancel"),
+            "{out}"
+        );
+        assert!(
+            out.contains("import(__lingxia_payload,__lingxia_progress).await"),
+            "{out}"
+        );
+
+        let watch: ItemFn = syn::parse_quote! {
+            async fn follow(app: Arc<LxApp>) -> lingxia::Result<impl Stream<Item = Change> + Send + 'static> {
+                todo!()
+            }
+        };
+        let out = expand(quote!("notes.watch", watch), watch);
+        assert!(
+            out.contains("::lingxia::host::__stream::watch(__lingxia_events,__lingxia_cancel)"),
+            "{out}"
+        );
+        assert!(out.contains("HostRegistration::stream("), "{out}");
+
+        let not_a_stream: ItemFn = syn::parse_quote! {
+            async fn follow() -> lingxia::Result<Vec<Change>> { todo!() }
+        };
+        let out = expand(quote!("notes.watch", watch), not_a_stream);
+        assert!(out.contains("implStream<Item=Event>"), "{out}");
+
+        let with_progress: ItemFn = syn::parse_quote! {
+            async fn follow(progress: lingxia::Progress<Change>) -> lingxia::Result<impl Stream<Item = Change>> {
+                todo!()
+            }
+        };
+        let out = expand(quote!("notes.watch", watch), with_progress);
+        assert!(out.contains("needs`#[native(...,stream)]`"), "{out}");
+    }
+
+    #[test]
+    fn the_blocking_flag_is_rejected_with_the_fix() {
+        let error = match parse_host_attr(&parse_args(quote!("demo.load", blocking)), "native") {
+            Ok(_) => panic!("`blocking` is not a flag"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("remove `blocking`"), "{error}");
+    }
+
+    #[test]
+    fn sync_flag_rejects_async_and_supports_page_state() {
+        let sync_fn: ItemFn = syn::parse_quote! {
+            fn bump(mut state: lingxia::host::PageState<Counter>, delta: i32) -> Result<i32> {
+                Ok(delta)
+            }
+        };
+        let plan = Plan::new(&sync_fn, Shape::Sync).expect("sync plan with PageState");
+        let tokens = plan.call_expr(&sync_fn.sig.ident, false).to_string();
+        assert!(tokens.contains("acquire_sync"), "{tokens}");
+        assert!(tokens.contains("payload"), "{tokens}");
+
+        let async_fn: ItemFn = syn::parse_quote! {
+            async fn bad_sync() -> Result<()> { Ok(()) }
+        };
+        let options = HostOptions {
+            mode: HostMode::Unary,
+            sync: true,
+        };
+        let out = expand_host(options, async_fn).to_string();
+        assert!(
+            out.contains("only supported on non-async functions"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_plain_return_value_and_the_payload_are_checked_at_the_users_types() {
+        let infallible: ItemFn = syn::parse_quote! {
+            fn ping(input: Query) -> String { String::new() }
+        };
+        let out = expand(quote!("demo.ping"), infallible);
+        assert!(
+            out.contains("call_blocking(move||::lingxia::host::__native::ok::<String>(ping(__lingxia_payload))).await"),
+            "{out}"
+        );
+        assert!(
+            out.contains("::lingxia::host::__native::payload::<Query>(__lingxia_input.as_deref())"),
+            "{out}"
+        );
+
+        let unit: ItemFn = syn::parse_quote! {
+            async fn touch() {}
+        };
+        let out = expand(quote!("demo.touch"), unit);
+        assert!(
+            out.contains("::lingxia::host::__native::ok::<()>(touch().await)"),
+            "{out}"
+        );
+
+        let watch: ItemFn = syn::parse_quote! {
+            fn follow() -> impl Stream<Item = Change> + Send + 'static { todo!() }
+        };
+        let out = expand(quote!("demo.watch", watch), watch);
+        assert!(
+            out.contains("::core::result::Result::Ok::<_,::lingxia::Error>(follow())"),
+            "{out}"
+        );
     }
 }

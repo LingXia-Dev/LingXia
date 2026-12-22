@@ -2,16 +2,16 @@ name: Website
 
 # The workspace pipeline ignores `website/**`, so the site gets its own check.
 # Building it is the check that matters: the Logic API reference is generated
-# from the pinned `@lingxia/types`, and that generator fails when the published
-# surface no longer matches its capability grouping.
+# from `packages/lingxia-logic`, and that generator fails when the surface no
+# longer matches its capability grouping.
 
 on:
   push:
     branches: [main]
-    paths: ['website/**', '.github/workflows/website.yml']
+    paths: ['website/**', 'packages/lingxia-logic/src/**', '.github/workflows/website.yml']
   pull_request:
     branches: [main]
-    paths: ['website/**', '.github/workflows/website.yml']
+    paths: ['website/**', 'packages/lingxia-logic/src/**', '.github/workflows/website.yml']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

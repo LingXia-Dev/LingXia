@@ -3,7 +3,7 @@ use crate::traits::app_runtime::DesktopBannerBackground;
 impl DesktopBannerBackground {
     pub fn parse(value: &str) -> Result<Self, String> {
         let value = value.trim();
-        if value.is_empty() || value.eq_ignore_ascii_case("system") {
+        if value.is_empty() || value.eq_ignore_ascii_case("auto") {
             return Ok(Self::System);
         }
         if value.eq_ignore_ascii_case("light") {
@@ -15,7 +15,7 @@ impl DesktopBannerBackground {
         parse_css_color(value)
             .map(|(r, g, b, a)| Self::Color { r, g, b, a })
             .ok_or_else(|| {
-                "banner background must be system, light, dark, or #RGB/#RRGGBB/#RRGGBBAA".into()
+                "banner background must be auto, light, dark, or #RGB/#RRGGBB/#RRGGBBAA".into()
             })
     }
 

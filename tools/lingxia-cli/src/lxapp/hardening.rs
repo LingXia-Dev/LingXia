@@ -16,7 +16,7 @@ pub(crate) const INTEGRITY_MANIFEST: &str = "lxapp.integrity.json";
 
 pub(crate) fn harden_release_output(project: &Project) -> Result<()> {
     let view = crate::lxapp::view::read_view_build_config(&project.root)?;
-    let preserve_view_js = view.es5() || view.plugins;
+    let preserve_view_js = view.plugins;
     harden_text_artifacts(project, preserve_view_js)?;
     audit_release_output(project)?;
     write_integrity_manifest(project)?;
@@ -24,11 +24,22 @@ pub(crate) fn harden_release_output(project: &Project) -> Result<()> {
 }
 
 fn harden_javascript_source(path: &Path, source: &str) -> Result<String> {
+    // A View script module ships as built: its completion value is an otherwise unused
+    // function, and its checkpoints are counted in the manifest. It still has to parse.
+    if source
+        .lines()
+        .next()
+        .is_some_and(|line| line.starts_with(crate::lxapp::framework::VIEW_MODULE_HEADER))
+    {
+        let allocator = Allocator::default();
+        parse_javascript(&allocator, path, source, SourceType::script())?;
+        return Ok(source.to_owned());
+    }
     let allocator = Allocator::default();
     minify_javascript_with_source_type(&allocator, path, source, source_type(path)?)
 }
 
-/// Oxc can undo the target an ES5 or plugin View build chose, so that output
+/// Oxc can undo the target a plugin View build chose, so that output
 /// ships as built; it still has to parse.
 fn check_javascript_source(path: &Path, source: &str) -> Result<()> {
     let allocator = Allocator::default();
@@ -67,6 +78,11 @@ fn parse_javascript<'a>(
     Ok(parse_result.program)
 }
 
+/// Compress passes at most. Dead code goes one layer of references per pass, and without a limit
+/// of ours the minifier's debug build asserts past ten, so a deep unused chain in a bundle
+/// would panic a debug CLI. At the limit it stops with what is left, as its release build does.
+const COMPRESS_PASSES: u8 = 64;
+
 fn minify_javascript_with_source_type<'a>(
     allocator: &'a Allocator,
     path: &Path,
@@ -78,6 +94,7 @@ fn minify_javascript_with_source_type<'a>(
         compress: Some(CompressOptions {
             drop_console: true,
             drop_debugger: true,
+            max_iterations: Some(COMPRESS_PASSES),
             ..CompressOptions::smallest()
         }),
         mangle: Some(MangleOptions {
@@ -158,6 +175,11 @@ fn audit_release_output(project: &Project) -> Result<()> {
                 continue;
             }
             Some("ts") | Some("tsx") => {
+                if project.kind == super::project::ProjectKind::LxPlugin
+                    && (rel == "api.d.ts" || (rel.starts_with("_types/") && rel.ends_with(".d.ts")))
+                {
+                    continue;
+                }
                 let Ok(source) = fs::read_to_string(&path) else {
                     violations.push(format!("{rel}: source files are not allowed in release"));
                     continue;
@@ -519,6 +541,26 @@ mod tests {
         assert!(!output.contains('\n'));
     }
 
+    // The View compiler stamps each component (`Name.__lxid = …`), so an unused one stays in the
+    // bundle with all it references, and each compress pass frees one layer of that chain.
+    #[test]
+    fn a_deep_chain_of_unused_stamped_components_is_removed_without_the_minifiers_pass_assertion() {
+        let chain: String = (0..20)
+            .map(|i| {
+                format!(
+                    "function L{i}(p) {{ return h(L{}, {{ a: p.a }}); }}\nL{i}.__lxid = \"m#L{i}\";\n",
+                    i + 1
+                )
+            })
+            .collect();
+        let source = format!(
+            "{chain}function L20() {{ return 'unreachable-marker'; }}\nL20.__lxid = \"m#L20\";\nfunction h(t, p) {{ return [t, p]; }}\nexport function render() {{ return 'kept-marker'; }}\n"
+        );
+        let output = harden_javascript_source(Path::new("page.mjs"), &source).unwrap();
+        assert!(output.contains("kept-marker"), "{output}");
+        assert!(!output.contains("unreachable-marker"), "{output}");
+    }
+
     // The spread helper's lazy array initialization was recompressed to ||=,
     // preventing the entire View bundle from parsing in older WebViews.
     const LEGACY_VIEW: &str = r#"
@@ -564,10 +606,32 @@ mod tests {
         );
     }
 
+    const VIEW_SCRIPT: &str = "// LingXia View module; {\"viewAbi\":2,\"contract\":\"a1b2\",\"compiler\":\"0.32.0\",\"checkpoints\":2}\n(function (require, module, exports, __lx_abort) {\"use strict\";\n// kept comment\nfunction unused() {if(--__lx_b<0&&__lx_cp())throw __lx_abort; console.log(1); }\nfor (;;) {if(--__lx_b<0&&__lx_cp())throw __lx_abort; break; }\n})\n";
+
+    #[test]
+    fn gpu_release_ships_view_script_modules_as_built() {
+        let output =
+            harden_javascript_source(Path::new("pages/home/index.js"), VIEW_SCRIPT).unwrap();
+        assert_eq!(output, VIEW_SCRIPT);
+        let broken = VIEW_SCRIPT.replace("})\n", "}\n");
+        let error = harden_javascript_source(Path::new("pages/home/index.js"), &broken)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("Failed to parse release JavaScript"),
+            "{error}"
+        );
+        let plain = "// ordinary comment\nexport const logic = 1;";
+        assert!(
+            !harden_javascript_source(Path::new("logic.js"), plain)
+                .unwrap()
+                .contains("comment")
+        );
+    }
+
     #[test]
     fn release_preserves_view_targets_and_inline_scripts_but_not_native_logic() {
         for config in [
-            "export default { view: { target: 'es5' } };",
             "export default { view: { plugins: [] } };",
             "export default { view: { target: 'es2020', plugins: [] } };",
             "const view = { plugins: [] }; const config = { view }; export default { ...config };",

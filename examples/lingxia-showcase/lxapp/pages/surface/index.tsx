@@ -1,137 +1,74 @@
-import React from 'react';
-import { useLxPage } from '@lingxia/react';
-import '../../tailwind.css';
+import { t, useEnv, useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { MetadataList } from '@liulidesign/core/MetadataList';
+import { Section } from '@liulidesign/core/Section';
+import { TextInput } from '@liulidesign/core/TextInput';
+import type { View } from './$types';
 
-export default function SurfacePage() {
-  const { data, actions } = useLxPage();
-  const { logSurfaceMessage, hideSelf, closeSelf } = actions;
-  const queryString = data.queryString ?? '';
-  const showCount = data.showCount ?? 0;
-  const hideCount = data.hideCount ?? 0;
-  const lastLifecycle = data.lastLifecycle ?? 'onLoad';
-  const inboundCount = data.inboundCount ?? 0;
-  const lastInbound = data.lastInbound ?? '';
-  const [message, setMessage] = React.useState('');
-  // The counter survives hide() → show() round-trips because the page mount
-  // is preserved. After close() the page is destroyed and the counter resets,
-  // which is the visible difference between hide and close.
-  const [counter, setCounter] = React.useState(0);
-
-  const handleSend = React.useCallback(async () => {
-    const text = message.trim();
-    if (!text) {
-      return;
-    }
-
-    try {
-      await logSurfaceMessage({ message: text });
-      setMessage('');
-    } catch (error) {
-      console.error('logSurfaceMessage failed:', error);
-    }
-  }, [message, logSurfaceMessage]);
-
+export function render({ data, actions }: View) {
+  const count = useLocal(0);
+  const env = useEnv();
+  const message = useLocal('');
+  const send = async () => {
+    await actions.logSurfaceMessage({ message: message.value.trim() });
+    message.set('');
+  };
+  const intro = data.placement === 'window'
+    ? t('surface.introWindow')
+    : data.placement === 'float'
+      ? t('surface.introFloat')
+      : t('surface.introPage');
   return (
-    <div
-      data-testid="surface-page"
-      className="min-h-screen bg-surface-100 text-gray-900 flex flex-col items-center px-4 py-6"
-    >
-      <div className="w-full max-w-md space-y-6">
-        <header>
-          <h1 className="text-lg font-semibold tracking-wide text-gray-900">Surface Page</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Inspect the query string and send a message to the opener.
-          </p>
-        </header>
-
-        <section className="bg-surface rounded-xl border border-line-200 p-4 space-y-2 shadow-sm">
-          <div className="text-xs uppercase text-gray-500 tracking-wide">Query String</div>
-          <div className="font-mono text-sm text-gray-800 break-words">
-            {queryString || '(none)'}
-          </div>
-        </section>
-
-        <section className="bg-surface rounded-xl border border-line-200 p-4 space-y-3 shadow-sm">
-          <div className="text-xs uppercase text-gray-500 tracking-wide">Page lifecycle</div>
-          <div className="grid grid-cols-2 gap-2 text-sm">
-            <div className="bg-surface-50 rounded-md px-3 py-2">
-              <div className="text-xs text-gray-500">onShow</div>
-              <div data-testid="surface-show-count" className="font-mono text-base text-gray-900">
-                {showCount}
-              </div>
-            </div>
-            <div className="bg-surface-50 rounded-md px-3 py-2">
-              <div className="text-xs text-gray-500">onHide</div>
-              <div className="font-mono text-base text-gray-900">{hideCount}</div>
-            </div>
-          </div>
-          <div className="text-xs text-gray-500">
-            Last event: <span className="font-mono text-gray-800">{lastLifecycle}</span>
-          </div>
-        </section>
-
-        <section className="bg-surface rounded-xl border border-line-200 p-4 space-y-3 shadow-sm">
-          <div className="text-xs uppercase text-gray-500 tracking-wide">In-page counter</div>
-          <div className="font-mono text-2xl text-gray-900">{counter}</div>
-          <div className="text-xs text-gray-500">
-            Hide preserves this counter; close resets it on re-open.
-          </div>
-          <button
-            type="button"
-            onClick={() => setCounter((value) => value + 1)}
-            className="w-full h-10 text-sm font-medium rounded-md bg-surface-200 hover:bg-surface-300 text-gray-900 transition-colors"
-          >
-            Increment
-          </button>
-        </section>
-
-        <section className="bg-surface rounded-xl border border-line-200 p-4 space-y-2 shadow-sm">
-          <div className="text-xs uppercase text-gray-500 tracking-wide">From opener</div>
-          <div className="text-xs text-gray-500">
-            Received: <span data-testid="surface-inbound-count" className="font-mono text-gray-800">{inboundCount}</span>
-          </div>
-          <div data-testid="surface-inbound" className="font-mono text-sm text-gray-800 break-words">
-            {lastInbound || '(none)'}
-          </div>
-        </section>
-
-        <section className="bg-surface rounded-xl border border-line-200 p-4 space-y-3 shadow-sm">
-          <div className="text-xs uppercase text-gray-500 tracking-wide">Message</div>
-          <input
-            className="w-full px-3 py-2 rounded-md bg-surface border border-line-300 text-sm text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-            placeholder="Message to parent page"
-            data-controlled-value={message}
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-          />
-          <button
-            type="button"
-            data-testid="surface-send-message"
-            onClick={handleSend}
-            className="w-full h-10 text-sm font-medium rounded-md bg-blue-500 hover:bg-blue-600 text-white transition-colors"
-          >
-            Send then close
-          </button>
-        </section>
-
-        <section className="bg-surface rounded-xl border border-line-200 p-4 space-y-3 shadow-sm">
-          <div className="text-xs uppercase text-gray-500 tracking-wide">Self actions</div>
-          <button
-            type="button"
-            onClick={() => hideSelf?.()}
-            className="w-full h-10 text-sm font-medium rounded-md bg-amber-500 hover:bg-amber-600 text-white transition-colors"
-          >
-            Hide (parent can show again)
-          </button>
-          <button
-            type="button"
-            onClick={() => closeSelf?.()}
-            className="w-full h-10 text-sm font-medium rounded-md bg-rose-500 hover:bg-rose-600 text-white transition-colors"
-          >
-            Close (destroys this page)
-          </button>
-        </section>
-      </div>
-    </div>
+    <page title={t('title.surface')} data-testid="surface-page" className="bg-canvas text-text">
+      <scroll data-testid="surface-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <text className="text-sm text-muted text-center line-clamp-3">{intro}</text>
+          <Section title={t('surface.queryString')} description={t('surface.queryStringLine')}>
+            <text data-testid="surface-query" className="font-mono text-sm">
+              {data.queryString || t('surface.none')}
+            </text>
+          </Section>
+          <Section title={t('surface.pageLifecycle')} description={t('surface.pageLifecycleLine')}>
+            <MetadataList
+              label={t('surface.pageLifecycle')}
+              data-testid="surface"
+              items={[
+                { id: 'show-count', label: t('surface.onshow'), value: String(data.showCount) },
+                { id: 'hide-count', label: t('surface.onhide'), value: String(data.hideCount) },
+                { id: 'lifecycle', label: t('surface.lastEvent'), value: data.lastLifecycle },
+                { id: 'top-inset', label: t('surface.topInset'), value: String(env.insets.top) },
+                { id: 'appearance', label: t('surface.appearance'), value: env.appearance === 'dark' ? t('surface.dark') : t('surface.light') },
+              ]}
+            />
+          </Section>
+          <Section title={t('surface.inPageCounter')} description={t('surface.hidePreservesThisCounter')}>
+            <text data-testid="surface-counter" className="font-mono text-2xl">
+              {String(count.value)}
+            </text>
+            <Button variant="secondary" data-testid="surface-increment" label={t('surface.increment')} onClick={() => count.set(count.value + 1)} />
+          </Section>
+          {data.hasOpener ? (
+            <Section title={t('surface.fromOpener')} description={t('surface.fromOpenerLine')}>
+              <MetadataList label={t('surface.fromOpener')} data-testid="surface-received" items={[{ id: 'count', label: t('surface.received'), value: String(data.inboundCount) }]} />
+              <text data-testid="surface-inbound" className="font-mono text-sm">
+                {data.lastInbound || t('surface.none')}
+              </text>
+            </Section>
+          ) : null}
+          {data.hasOpener ? (
+            <Section title={t('surface.message')} description={t('surface.messageLine')}>
+              <TextInput data-testid="surface-message" label={t('surface.messageToParentPage')} bind={message} placeholder={t('surface.messageToParentPage')} />
+              <Button variant="primary" data-testid="surface-send-message" label={t('surface.sendThenClose')} disabled={!message.value.trim()} clickAction={send} />
+            </Section>
+          ) : null}
+          {data.placement !== 'page' ? (
+            <Section title={t('surface.selfActions')} description={t('surface.selfActionsLine')}>
+              <Button variant="secondary" data-testid="surface-hide" label={t('surface.hide')} clickAction={actions.hideSelf} />
+              <Button variant="destructive" data-testid="surface-close" label={t('surface.close')} clickAction={actions.closeSelf} />
+            </Section>
+          ) : null}
+        </view>
+      </scroll>
+    </page>
   );
 }

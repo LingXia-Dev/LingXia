@@ -1,0 +1,21 @@
+{
+  "__KEY__.title": { "defaultMessage": "Sign in", "description": "Title of the sign-in page." },
+  "__KEY__.heading": { "defaultMessage": "Welcome back", "description": "Heading of the sign-in form." },
+  "__KEY__.lead": { "defaultMessage": "Sign in to pick up where you left off.", "description": "Line under the sign-in heading." },
+  "__KEY__.email": { "defaultMessage": "Email", "description": "Label of the email field." },
+  "__KEY__.emailPlaceholder": { "defaultMessage": "you@example.com", "description": "Example address in the empty email field." },
+  "__KEY__.emailMissing": { "defaultMessage": "Enter your email.", "description": "Error under an empty email field." },
+  "__KEY__.emailInvalid": { "defaultMessage": "Enter an email like you@example.com.", "description": "Error under an email field that holds no address." },
+  "__KEY__.password": { "defaultMessage": "Password", "description": "Label of the password field." },
+  "__KEY__.passwordMissing": { "defaultMessage": "Enter your password.", "description": "Error under an empty password field." },
+  "__KEY__.remember": { "defaultMessage": "Remember me", "description": "Checkbox that keeps the person signed in." },
+  "__KEY__.rememberHelp": { "defaultMessage": "On this device only.", "description": "Help under Remember me." },
+  "__KEY__.submit": { "defaultMessage": "Sign in", "description": "Button that signs in." },
+  "__KEY__.failedTitle": { "defaultMessage": "Couldn't sign in", "description": "Title of the banner shown when signing in fails." },
+  "__KEY__.wrongPassword": { "defaultMessage": "That email and password don't match. Check them and try again.", "description": "Why signing in failed: the service refused the credentials." },
+  "__KEY__.failed": { "defaultMessage": "Something went wrong. Check your connection and try again.", "description": "Why signing in failed, for any error but refused credentials." },
+  "__KEY__.welcome": { "defaultMessage": "You're in", "description": "Heading once signed in." },
+  "__KEY__.signedIn": { "defaultMessage": "Signed in", "description": "Badge shown once signed in." },
+  "__KEY__.signedInAs": { "defaultMessage": "Signed in as {email}.", "description": "Who is signed in. email = the account's address." },
+  "__KEY__.signOut": { "defaultMessage": "Sign out", "description": "Button that signs out." }
+}

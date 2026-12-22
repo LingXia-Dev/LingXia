@@ -1,9 +1,10 @@
 use super::WorkerTermination;
 use crate::bridge::{self, AppServiceCommand};
-use crate::error::LxAppError;
+use crate::error::EvalError;
 use crate::lx;
 use crate::lxapp::LxApp;
-use crate::{debug, error, info};
+use crate::{debug, error, info, warn};
+use lingxia_error::code;
 
 use rong::{JSContext, JSResult, JSRuntime, JSValue, RongJSError, Source, error::HostError};
 use rong_console as console;
@@ -22,8 +23,19 @@ use crate::lifecycle::AppServiceEvent;
 #[path = "context_lifecycle.rs"]
 mod context_lifecycle;
 
+#[path = "intl.rs"]
+mod intl;
+pub use intl::install_system as install_system_intl;
+
 #[path = "event_bus.rs"]
 pub(crate) mod event_bus;
+
+#[path = "logic_call.rs"]
+pub(crate) mod logic_call;
+
+#[path = "lx_error.rs"]
+mod lx_error;
+pub use lx_error::lx_error_classes;
 
 #[path = "page.rs"]
 mod page;
@@ -38,7 +50,7 @@ mod runtime_ctx;
 pub(crate) use runtime_ctx::set_app_svc_for_ctx;
 use runtime_ctx::{register_app_ctx, remove_app_ctx, with_app_svc, with_page_svc_map};
 
-pub(crate) async fn shutdown_app_context(ctx: &JSContext) {
+pub(crate) async fn shutdown_js_context(ctx: &JSContext) {
     context_lifecycle::shutdown(ctx).await;
     console::clear_trace_context(ctx);
     remove_app_ctx(ctx);
@@ -47,6 +59,17 @@ pub(crate) async fn shutdown_app_context(ctx: &JSContext) {
     // leftover engine callback firing after the last owner drops panics in
     // `from_borrowed_raw_ptr` and aborts across the FFI boundary.
     let _ = ctx.runtime().run_pending_jobs();
+    // Services (the storage database) close here, not when the last owner drops: an engine can
+    // keep an owner until its collector finalizes it, and the next context reopens the same files.
+    ctx.shutdown_services();
+}
+
+/// Prepares `ctx` as the worker does before the Logic extension runs: app context, Rong modules, `lx`.
+#[cfg(feature = "test-utils")]
+pub(crate) fn prepare_test_context(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
+    register_app_ctx(ctx, lxapp);
+    rong_modules::init(ctx, RONG_MODULES)?;
+    lx::init(ctx)
 }
 
 /// Rong modules initialized in every Logic worker. Every name must be backed
@@ -73,6 +96,23 @@ const RONG_MODULES: [&str; 14] = [
 #[cfg(test)]
 #[path = "page_startup_tests.rs"]
 mod page_startup_tests;
+
+#[cfg(test)]
+mod number_json_tests {
+    use super::number_json;
+
+    #[test]
+    fn a_whole_number_is_written_as_an_integer() {
+        let json = |value: f64| number_json(value).unwrap();
+        assert_eq!(json(1.0), "1");
+        assert_eq!(json(-0.0), "0");
+        assert_eq!(json(1.5), "1.5");
+        assert_eq!(json(9_007_199_254_740_992.0), "9007199254740992");
+        assert_eq!(json(-1e20), "-100000000000000000000");
+        assert_eq!(json(1e21), "1e+21");
+        assert!(number_json(f64::NAN).is_err());
+    }
+}
 
 #[cfg(test)]
 mod rong_modules_tests {
@@ -124,6 +164,8 @@ pub(crate) enum ServiceMessage {
     // Create a new AppService (JS runtime) for this LxApp instance
     CreateAppSvc {
         lxapp: Arc<LxApp>,
+        /// The runtime-wide number of the context this creates.
+        context: u64,
     },
     // Terminate AppService for this LxApp instance. ACK returned when cleanup completes.
     TerminateAppSvc {
@@ -175,9 +217,20 @@ pub(crate) enum ServiceMessage {
         capture_calls: bool,
         lxapp: Arc<LxApp>,
         script: String,
-        tx: oneshot::Sender<Result<String, LxAppError>>,
+        tx: oneshot::Sender<Result<String, EvalError>>,
+    },
+    /// Run `job` in the lxapp's Logic context.
+    RunInLogic { lxapp: Arc<LxApp>, job: LogicJob },
+    /// Spawn `task` in Logic context `context` of the lxapp; dropped when that context ended.
+    CallInLogic {
+        lxapp: Arc<LxApp>,
+        context: u64,
+        task: logic_call::LogicTask,
     },
 }
+
+/// Work for an lxapp's Logic context; it spawns whatever it awaits.
+pub type LogicJob = Box<dyn FnOnce(JSContext) + Send>;
 
 #[derive(Clone, Debug)]
 pub(crate) enum WorkerAssignment {
@@ -198,12 +251,22 @@ impl WorkerAssignment {
 }
 
 static NEXT_TERMINATION_TOKEN: AtomicU64 = AtomicU64::new(1);
+static NEXT_LOGIC_CONTEXT: AtomicU64 = AtomicU64::new(1);
+
+/// Numbers the context a queued `CreateAppSvc` starts and makes it `lxapp`'s current one,
+/// which ends every older context's functions and leases at once.
+fn begin_logic_context(lxapp: &LxApp) -> u64 {
+    let context = NEXT_LOGIC_CONTEXT.fetch_add(1, Ordering::Relaxed);
+    lxapp.logic_context.store(context, Ordering::SeqCst);
+    context
+}
 
 /// Enum representing different sources of PageInstance service calls
 pub enum PageSvcSource {
     /// Call from view layer after the top-level bridge has parsed and routed it.
     Bridge {
-        message: crate::bridge::AppServiceCommand,
+        /// Boxed: a command is several times larger than the other service messages.
+        message: Box<crate::bridge::AppServiceCommand>,
     },
     /// Call from native layer with explicit function name and args
     Native {
@@ -216,14 +279,46 @@ pub(crate) struct WorkerService {
     pub(crate) svc: ServiceMessage,
 }
 
+static LOGIC_VISIBILITY_OBSERVER: std::sync::OnceLock<fn(&JSContext, bool)> =
+    std::sync::OnceLock::new();
+
+/// Observe an lxapp's onShow/onHide on its Logic thread, before the App
+/// handler runs, so Logic-owned resources can follow the app's visibility.
+pub fn register_logic_visibility_observer(observer: fn(&JSContext, bool)) {
+    let _ = LOGIC_VISIBILITY_OBSERVER.set(observer);
+}
+
 // Handles a typed AppService event
+/// Runs an App hook; for `onLaunch`, returns the first page it chose as JSON.
 async fn handle_app_service_event(
     worker_id: usize,
     ctx: &JSContext,
     appid: String,
     event: AppServiceEvent,
     args: Option<String>,
-) {
+) -> Option<String> {
+    // Before the App lookup: an lxapp without `App({})` still owns Logic resources.
+    if event == AppServiceEvent::OnFocusChange {
+        let focused = args.as_deref() != Some("false");
+        if let Ok(setter) = ctx.global().get::<_, rong::JSFunc>("__lxSetHostFocus") {
+            let _ = setter.call::<_, JSValue>(None, (focused,));
+        }
+        return None;
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    if matches!(event, AppServiceEvent::OnShow | AppServiceEvent::OnHide)
+        && let Ok(setter) = ctx.global().get::<_, rong::JSFunc>("__lxSetHostFocus")
+    {
+        let focused = event == AppServiceEvent::OnShow;
+        let _ = setter.call::<_, JSValue>(None, (focused,));
+    }
+    if let Some(observer) = LOGIC_VISIBILITY_OBSERVER.get() {
+        match event {
+            AppServiceEvent::OnShow => observer(ctx, true),
+            AppServiceEvent::OnHide => observer(ctx, false),
+            _ => {}
+        }
+    }
     // Resolve AppSvc from registry via JSContext and clone it for use in this async handler.
     let svc = match with_app_svc(ctx, |svc| Ok(svc.clone())) {
         Ok(svc) => svc,
@@ -233,83 +328,133 @@ async fn handle_app_service_event(
                 worker_id, event, e
             )
             .with_appid(appid);
-            return;
+            return None;
         }
     };
 
+    if event == AppServiceEvent::OnLaunch {
+        return match svc.call_launch(ctx, args).await {
+            Ok(target) => (target != "null").then_some(target),
+            Err(e) => {
+                let error = thrown_error(ctx, e);
+                error!(
+                    "[Worker {}] App service event '{}' failed, Error: {}",
+                    worker_id, event, error
+                )
+                .with_appid(appid);
+                None
+            }
+        };
+    }
     if matches!(
         event,
-        AppServiceEvent::OnLaunch
-            | AppServiceEvent::OnShow
-            | AppServiceEvent::OnHide
-            | AppServiceEvent::OnUserCaptureScreen
+        AppServiceEvent::OnShow | AppServiceEvent::OnHide | AppServiceEvent::OnUserCaptureScreen
     ) && let Err(e) = svc.call_event(ctx, event, args.clone()).await
     {
-        error!(
-            "[Worker {}] App service event '{}' failed, Error: {}",
-            worker_id, event, e
-        )
-        .with_appid(appid);
+        let error = thrown_error(ctx, e);
+        if error.is(code::PERMISSION_DENIED) {
+            warn!(
+                "[Worker {}] App '{}' was refused: {}",
+                worker_id, event, error
+            )
+            .with_appid(appid);
+        } else {
+            error!(
+                "[Worker {}] App service event '{}' failed, Error: {}",
+                worker_id, event, error
+            )
+            .with_appid(appid);
+        }
     }
+    None
 }
 
-fn js_value_to_json_string(value: JSValue) -> Result<String, LxAppError> {
+pub(crate) fn js_value_to_json_string(value: JSValue) -> Result<String, lingxia_error::Error> {
     if value.is_undefined() || value.is_null() {
         return Ok("null".to_string());
     }
     if value.is_boolean() {
-        let value: bool = value.into_value().try_into().map_err(LxAppError::from)?;
+        let value: bool = value.into_value().try_into().map_err(crate::rong_error)?;
         return Ok(if value { "true" } else { "false" }.to_string());
     }
     if value.is_number() {
-        let value: f64 = value.into_value().try_into().map_err(LxAppError::from)?;
-        let number = serde_json::Number::from_f64(value)
-            .ok_or_else(|| LxAppError::Runtime("eval returned invalid number".to_string()))?;
-        return Ok(number.to_string());
+        let value: f64 = value.into_value().try_into().map_err(crate::rong_error)?;
+        return number_json(value);
     }
     if value.is_string() {
-        let value: String = value.into_value().try_into().map_err(LxAppError::from)?;
-        return serde_json::to_string(&value).map_err(LxAppError::from);
+        let value: String = value.into_value().try_into().map_err(crate::rong_error)?;
+        return serde_json::to_string(&value).map_err(lingxia_error::Error::from);
     }
     if let Some(object) = value.into_object() {
-        return object.to_json_string().map_err(LxAppError::from);
+        return object.to_json_string().map_err(crate::rong_error);
     }
     Ok("null".to_string())
 }
 
-pub(crate) fn eval_error_from_rong(ctx: &JSContext, error: RongJSError) -> LxAppError {
+/// A number as `JSON.stringify` writes it: a whole number below 1e21 without a fraction, so it
+/// reads back as an integer.
+fn number_json(value: f64) -> Result<String, lingxia_error::Error> {
+    if value.fract() == 0.0 && value.abs() < 1e21 {
+        // Exact: every whole f64 below 1e21 fits an i128.
+        return Ok((value as i128).to_string());
+    }
+    serde_json::Number::from_f64(value)
+        .map(|number| number.to_string())
+        .ok_or_else(|| lingxia_error::Error::internal("eval returned invalid number"))
+}
+
+/// What a Logic script threw: an `LxError` keeps its code, reason and data; anything else is
+/// `E_INTERNAL`, so a stray `code` field (Node's `ENOENT`) never reads as a LingXia code.
+pub(crate) fn thrown_error(ctx: &JSContext, error: RongJSError) -> lingxia_error::Error {
     if let Some(thrown) = error.thrown_value(ctx) {
         if thrown.is_string() {
             let value: Result<String, RongJSError> = thrown.into_value().try_into();
             if let Ok(value) = value {
-                return LxAppError::RongJS(value);
+                return lingxia_error::Error::internal(value);
             }
         } else if let Some(object) = thrown.into_object() {
             let name = object
                 .get::<_, String>("name")
                 .unwrap_or_else(|_| "Error".to_string());
             if let Ok(message) = object.get::<_, String>("message") {
-                let message = format!("{name}: {message}");
-                // A coded rejection (every `lx.*` error) keeps its code and
-                // data, e.g. `{ bizCode }`, for the caller to act on.
-                if let Ok(code) = object.get::<_, String>("code") {
+                let code = object.get::<_, String>("code").ok();
+                if let Some(code) = code.clone().filter(|_| is_lx_error(ctx, &object)) {
                     let data = object
                         .get::<_, JSValue>("data")
                         .ok()
                         .and_then(|value| js_value_to_json_string(value).ok())
                         .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
                         .filter(|value| !value.is_null());
-                    return LxAppError::RongJSHost {
-                        code,
-                        message,
-                        data,
+                    let error = crate::error::host_error(code, message, data);
+                    return match object.get::<_, String>("reason") {
+                        Ok(reason) if !reason.is_empty() => error.with_reason(reason),
+                        _ => error,
                     };
                 }
-                return LxAppError::RongJS(message);
+                // A rethrown Web abort (`fetch` with a signal) is still the caller's cancel or
+                // deadline, not a framework bug.
+                match name.as_str() {
+                    "AbortError" => return lingxia_error::Error::aborted(message),
+                    "TimeoutError" => return lingxia_error::Error::timeout(message),
+                    _ => {}
+                }
+                return lingxia_error::Error::internal(match code {
+                    Some(code) => format!("{name} ({code}): {message}"),
+                    None => format!("{name}: {message}"),
+                });
             }
         }
     }
-    LxAppError::from(error)
+    crate::rong_error(error)
+}
+
+/// `object instanceof LxError`, the class the Logic runtime registers under `Symbol.for`.
+fn is_lx_error(ctx: &JSContext, object: &rong::JSObject) -> bool {
+    const IS_LX_ERROR: &str = "(e) => { const LxError = globalThis[Symbol.for('lingxia.LxError')]; \
+        return typeof LxError === 'function' && e instanceof LxError; }";
+    ctx.eval::<rong::JSFunc>(Source::from_bytes(IS_LX_ERROR))
+        .and_then(|check| check.call::<_, bool>(None, (object.clone(),)))
+        .unwrap_or(false)
 }
 
 /// Wraps the caller's script so that `lx` inside it is a recording proxy.
@@ -320,7 +465,7 @@ pub(crate) fn eval_error_from_rong(ctx: &JSContext, error: RongJSError) -> LxApp
 /// global instead would record every background call the app happened to make
 /// and credit it to whatever spec was running.
 ///
-/// Primitive members (`lx.env.USER_DATA_PATH`) are published capabilities too;
+/// Primitive members (`lx.fs.userData`) are published capabilities too;
 /// recording only functions and objects would miss the get that reached them.
 const RECORDER_PRELUDE: &str = r#"
 const __lxCalls = new Set();
@@ -351,8 +496,9 @@ async fn eval_logic_script_inner(
     ctx: &JSContext,
     script: &str,
     capture_calls: bool,
-) -> Result<String, LxAppError> {
-    let expression_json = serde_json::to_string(script).map_err(LxAppError::from)?;
+) -> Result<String, EvalError> {
+    let expression_json =
+        serde_json::to_string(script).map_err(|error| EvalError::Unavailable(error.into()))?;
     let (prelude, wrap_result) = if capture_calls {
         (RECORDER_PRELUDE, true)
     } else {
@@ -377,7 +523,7 @@ async fn eval_logic_script_inner(
         .eval_async::<JSValue>(Source::from_bytes(expression))
         .await
     {
-        Ok(value) => js_value_to_json_string(value),
+        Ok(value) => js_value_to_json_string(value).map_err(EvalError::Thrown),
         Err(expression_error) if script_may_be_function_body(ctx, script, &expression_error) => {
             let body = if wrap_result {
                 format!(
@@ -399,10 +545,10 @@ async fn eval_logic_script_inner(
             let value = ctx
                 .eval_async::<JSValue>(Source::from_bytes(body))
                 .await
-                .map_err(|body_error| eval_error_from_rong(ctx, body_error))?;
-            js_value_to_json_string(value)
+                .map_err(|body_error| EvalError::Thrown(thrown_error(ctx, body_error)))?;
+            js_value_to_json_string(value).map_err(EvalError::Thrown)
         }
-        Err(expression_error) => Err(eval_error_from_rong(ctx, expression_error)),
+        Err(expression_error) => Err(EvalError::Thrown(thrown_error(ctx, expression_error))),
     }
 }
 
@@ -439,26 +585,18 @@ fn reply_to_view_req(
     work_id: Option<bridge::SessionWorkId>,
     outbound: Option<&bridge::OutboundContext>,
     id: String,
-    result: Result<String, bridge::RpcError>,
+    result: Result<bridge::Payload, bridge::RpcError>,
 ) {
     let bridge = page_svc.bridge();
     let (sent, canceled) = match result {
-        Ok(json) => (
-            bridge.send_res_ok_for_context(page_svc, work_id, outbound, id, json),
+        Ok(result) => (
+            bridge.send_res_ok_for_context(page_svc, work_id, outbound, id, result),
             false,
         ),
         Err(err) => {
-            let canceled = err.code == bridge::BRIDGE_CANCELED;
+            let canceled = err.code == code::ABORT;
             (
-                bridge.send_res_err_for_context(
-                    page_svc,
-                    work_id,
-                    outbound,
-                    id,
-                    &err.code,
-                    err.message,
-                    err.data,
-                ),
+                bridge.send_res_err_for_context(page_svc, work_id, outbound, id, err),
                 canceled,
             )
         }
@@ -468,7 +606,7 @@ fn reply_to_view_req(
     };
     let page = page_svc.get_page();
     // Cancellation is teardown control flow; a concurrent WebView detach is expected.
-    if canceled || page.document_is_departing() || page.webview().is_none() {
+    if canceled || page.document_is_departing() || !page.has_webview() {
         debug!("Dropping bridge response for departed page: {}", e)
             .with_appid(page.appid())
             .with_path(page.path());
@@ -483,7 +621,7 @@ fn reply_to_view_req(
 async fn handle_bridge_source(
     page_svc: &PageSvc,
     message: AppServiceCommand,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     match message {
         AppServiceCommand::BeginSessionWork { work_id } => {
             page_svc.begin_session_work(work_id).await;
@@ -507,7 +645,10 @@ async fn handle_bridge_source(
                 return Ok(());
             }
             let bridge = page_svc.bridge();
-            match page_svc.get_state_snapshot(scope.as_deref()).await {
+            let gpu = outbound
+                .as_ref()
+                .is_some_and(bridge::OutboundContext::is_gpu);
+            match page_svc.get_state_snapshot(scope.as_deref(), gpu).await {
                 Ok(snapshot) => bridge.send_res_ok_for_context(
                     page_svc,
                     work_id,
@@ -520,9 +661,7 @@ async fn handle_bridge_source(
                     work_id,
                     outbound.as_ref(),
                     id,
-                    bridge::BRIDGE_INTERNAL_ERROR,
-                    Some(err.to_string()),
-                    None,
+                    bridge::RpcError::new(code::INTERNAL, Some(err.to_string())),
                 )?,
             }
             Ok(())
@@ -532,9 +671,10 @@ async fn handle_bridge_source(
             outbound,
             id,
             method,
-            params_json,
+            params,
             cancel_rx,
             pending_request,
+            sent_us,
         } => {
             if !page_svc.session_work_is_active(work_id).await {
                 return Ok(());
@@ -546,9 +686,7 @@ async fn handle_bridge_source(
                     work_id,
                     outbound.as_ref(),
                     id,
-                    bridge::BRIDGE_CANCELED,
-                    None,
-                    None,
+                    bridge::RpcError::new(code::ABORT, None),
                 );
                 return Ok(());
             };
@@ -556,17 +694,17 @@ async fn handle_bridge_source(
             // only later messages (evals, clock ticks, other actions) can drive.
             let page_svc = page_svc.clone();
             context_lifecycle::spawn(&ctx, move |_ctx| async move {
+                bridge::probe::record(
+                    bridge::probe::Probe::EventHandler,
+                    outbound
+                        .as_ref()
+                        .is_some_and(bridge::OutboundContext::is_gpu),
+                    sent_us,
+                );
                 let result = page::with_document_callback_work(
                     work_id,
                     outbound.clone(),
-                    page_svc.handle_req(
-                        work_id,
-                        outbound.clone(),
-                        &id,
-                        &method,
-                        params_json.as_deref(),
-                        cancel_rx,
-                    ),
+                    page_svc.handle_req(work_id, outbound.clone(), &id, &method, params, cancel_rx),
                 )
                 .await;
                 drop(pending_request);
@@ -593,20 +731,14 @@ async fn handle_bridge_source(
             outbound,
             id,
             topic,
-            params_json,
+            params,
         } => {
             if !page_svc.session_work_is_active(work_id).await {
                 return Ok(());
             }
             let bridge = page_svc.bridge();
             match page_svc
-                .handle_ch_open(
-                    work_id,
-                    outbound.clone(),
-                    &id,
-                    &topic,
-                    params_json.as_deref(),
-                )
+                .handle_ch_open(work_id, outbound.clone(), &id, &topic, params)
                 .await
             {
                 Ok(result_rx) => {
@@ -615,9 +747,9 @@ async fn handle_bridge_source(
                     };
                     let page_svc = page_svc.clone();
                     context_lifecycle::spawn(&ctx, move |_ctx| async move {
-                        let result = result_rx.await.unwrap_or_else(|_| {
-                            Err(bridge::RpcError::new(bridge::BRIDGE_CANCELED, None))
-                        });
+                        let result = result_rx
+                            .await
+                            .unwrap_or_else(|_| Err(bridge::RpcError::new(code::ABORT, None)));
                         match result {
                             Ok(()) => {
                                 let _ = bridge.send_ch_ack_ok_for_context(
@@ -633,9 +765,7 @@ async fn handle_bridge_source(
                                     work_id,
                                     outbound.as_ref(),
                                     id,
-                                    &err.code,
-                                    err.message,
-                                    err.data,
+                                    err,
                                 );
                             }
                         }
@@ -646,9 +776,7 @@ async fn handle_bridge_source(
                     work_id,
                     outbound.as_ref(),
                     id,
-                    &err.code,
-                    err.message,
-                    err.data,
+                    err,
                 )?,
             }
             Ok(())
@@ -656,30 +784,23 @@ async fn handle_bridge_source(
         AppServiceCommand::ChData {
             work_id,
             id,
-            payload_json,
+            payload,
         } => {
             if !page_svc.session_work_is_active(work_id).await {
                 return Ok(());
             }
-            if let Err(err) = page_svc.handle_ch_data(work_id, &id, &payload_json).await {
+            if let Err(err) = page_svc.handle_ch_data(work_id, &id, payload).await {
                 error!("channel '{}' data handler failed: {}", id, err.code)
                     .with_appid(page_svc.page.appid())
                     .with_path(page_svc.page.path());
             }
             Ok(())
         }
-        AppServiceCommand::ChClose {
-            work_id,
-            id,
-            code,
-            reason,
-        } => {
+        AppServiceCommand::ChClose { work_id, id, error } => {
             if !page_svc.session_work_is_active(work_id).await {
                 return Ok(());
             }
-            page_svc
-                .handle_ch_close(work_id, &id, code.as_deref(), reason.as_deref())
-                .await;
+            page_svc.handle_ch_close(work_id, &id, error).await;
             Ok(())
         }
         AppServiceCommand::StateAck {
@@ -688,6 +809,30 @@ async fn handle_bridge_source(
             rev,
         } => {
             page_svc.handle_state_ack(work_id, scope, rev).await;
+            Ok(())
+        }
+        AppServiceCommand::HandlerFailure { work_id, failure } => {
+            if page_svc.session_work_is_active(work_id).await {
+                page_svc.report_view_failure(&failure);
+            }
+            Ok(())
+        }
+        AppServiceCommand::StateResync { work_id, outbound } => {
+            if !page_svc.session_work_is_active(work_id).await {
+                return Ok(());
+            }
+            let gpu = outbound
+                .as_ref()
+                .is_some_and(bridge::OutboundContext::is_gpu);
+            let (rev, state) = page_svc.state_snapshot_parts(gpu).await?;
+            page_svc.bridge().send_state_snapshot_for_context(
+                page_svc,
+                work_id,
+                outbound.as_ref(),
+                None,
+                rev,
+                state,
+            )?;
             Ok(())
         }
     }
@@ -728,6 +873,48 @@ pub(crate) async fn lxapp_service_handler(
     let _ = runtime.run_pending_jobs();
 }
 
+/// App ids whose next Logic context fails to start in its worker, as a failed init does.
+#[cfg(feature = "testing")]
+static LOGIC_START_FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[cfg(feature = "testing")]
+pub(crate) fn fail_next_logic_start(appid: &str) {
+    LOGIC_START_FAILURES
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .push(appid.to_string());
+}
+
+#[cfg(feature = "testing")]
+fn take_logic_start_failure(appid: &str) -> bool {
+    let mut failures = LOGIC_START_FAILURES
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let found = failures.iter().position(|id| id == appid);
+    found.map(|index| failures.remove(index)).is_some()
+}
+
+/// A Logic context being created; one that never started is not the app's live context, so
+/// its handles and leases are dead.
+struct StartingContext {
+    lxapp: Arc<LxApp>,
+    context: u64,
+    started: bool,
+}
+
+impl Drop for StartingContext {
+    fn drop(&mut self) {
+        if !self.started {
+            let _ = self.lxapp.logic_context.compare_exchange(
+                self.context,
+                0,
+                std::sync::atomic::Ordering::SeqCst,
+                std::sync::atomic::Ordering::SeqCst,
+            );
+        }
+    }
+}
+
 async fn handle_service_message(
     worker_id: usize,
     runtime: JSRuntime,
@@ -735,7 +922,16 @@ async fn handle_service_message(
     current_ctx: &mut Option<JSContext>,
 ) {
     match message {
-        ServiceMessage::CreateAppSvc { lxapp } => {
+        ServiceMessage::CreateAppSvc { lxapp, context } => {
+            let mut starting = StartingContext {
+                lxapp: lxapp.clone(),
+                context,
+                started: false,
+            };
+            #[cfg(feature = "testing")]
+            if take_logic_start_failure(&lxapp.appid) {
+                return;
+            }
             if lxapp
                 .session
                 .while_alive(lxapp.wait_permissions_ready())
@@ -748,14 +944,20 @@ async fn handle_service_message(
 
             // Register LxApp runtime context and bind identity to JSContext
             register_app_ctx(&ctx, &lxapp);
+            logic_call::install(&ctx, context);
 
-            // register PageInstance, App and getApp function
+            // register PageInstance and App
             if let Err(e) = app::init(&ctx) {
                 error!(
                     "[Worker {}] Failed to initialize App runtime: {}",
                     worker_id, e
                 )
                 .with_appid(lxapp.appid.clone());
+                return;
+            }
+            if let Err(e) = intl::install(&ctx, &lxapp) {
+                error!("[Worker {}] Failed to initialize Intl: {}", worker_id, e)
+                    .with_appid(lxapp.appid.clone());
                 return;
             }
             if let Err(e) = page::init(&ctx) {
@@ -840,6 +1042,10 @@ async fn handle_service_message(
                     // Iterate through the list and initialize each extension.
                     for (index, user_extension) in user_extensions.iter().enumerate() {
                         if let Err(e) = user_extension.init(&ctx) {
+                            // Closed while starting: the extension's abort is not a fault.
+                            if lxapp.session.is_cancelled() {
+                                break;
+                            }
                             error!(
                                 "[Worker {}] Failed to initialize user extension #{}: {}",
                                 worker_id, index, e
@@ -857,7 +1063,7 @@ async fn handle_service_message(
                 .while_alive(lxapp.logic_entry_source(&ctx))
                 .await
             else {
-                shutdown_app_context(&ctx).await;
+                shutdown_js_context(&ctx).await;
                 return;
             };
             match source {
@@ -871,13 +1077,13 @@ async fn handle_service_message(
                         .await
                     {
                         None => {
-                            shutdown_app_context(&ctx).await;
+                            shutdown_js_context(&ctx).await;
                             return;
                         }
                         Some(Err(e)) => {
                             error!("[Worker {}] Logic was not started: {}", worker_id, e)
                                 .with_appid(lxapp.appid.clone());
-                            shutdown_app_context(&ctx).await;
+                            shutdown_js_context(&ctx).await;
                             return;
                         }
                         Some(Ok(_)) => {}
@@ -911,10 +1117,11 @@ async fn handle_service_message(
             }
 
             *current_ctx = Some(ctx.clone());
+            starting.started = true;
         }
         ServiceMessage::TerminateAppSvc { lxapp, ack_tx, .. } => {
             if let Some(ctx) = current_ctx.as_ref() {
-                shutdown_app_context(ctx).await;
+                shutdown_js_context(ctx).await;
                 *current_ctx = None;
                 info!("[Worker {}] Removed LxApp context ", worker_id)
                     .with_appid(lxapp.appid.clone());
@@ -1036,7 +1243,10 @@ async fn handle_service_message(
                 if let Some(page_svc) = page_svc {
                     page_svc.mark_terminated();
                     page_svc
-                        .close_channels(bridge::BRIDGE_CANCELED, "Page terminated")
+                        .close_channels(bridge::RpcError::new(
+                            code::ABORT,
+                            Some("Page terminated".to_string()),
+                        ))
                         .await;
                     // Instance-scoped: terminating one instance must not clear
                     // a same-path sibling's subscriptions.
@@ -1044,6 +1254,8 @@ async fn handle_service_message(
                     if page_svc.lifecycle_pending() {
                         runtime_ctx::retire_page_svc(ctx, page_svc.clone());
                     } else {
+                        // No owed `onUnload` will settle the opener's result.
+                        page_svc.settle_result(ctx);
                         page_svc.release_js();
                     }
 
@@ -1066,10 +1278,12 @@ async fn handle_service_message(
                     let appid = lxapp.appid.clone();
                     let launched = (event == AppServiceEvent::OnLaunch).then(|| lxapp.clone());
                     context_lifecycle::spawn(ctx, move |ctx| async move {
-                        handle_app_service_event(worker_id, &ctx, appid, event, args).await;
+                        let target =
+                            handle_app_service_event(worker_id, &ctx, appid, event, args).await;
                         // onLaunch's promise has settled: its start-up work
                         // (and any navigation it awaited) is done.
                         if let Some(lxapp) = launched {
+                            lxapp.launch_gate.record(target);
                             lxapp.launch_settled.send_replace(true);
                         }
                     });
@@ -1093,9 +1307,9 @@ async fn handle_service_message(
                         .unwrap_or(None);
 
                         if let Some(page_svc) = page_svc {
-                            if let Err(e) = handle_bridge_source(&page_svc, message).await {
+                            if let Err(e) = handle_bridge_source(&page_svc, *message).await {
                                 let page = page_svc.get_page();
-                                if page.document_is_departing() || page.webview().is_none() {
+                                if page.document_is_departing() || !page.has_webview() {
                                     debug!(
                                         "[Worker {}] Dropping bridge response for departed page: {}",
                                         worker_id, e
@@ -1210,9 +1424,8 @@ async fn handle_service_message(
             tx,
         } => {
             let Some(ctx) = current_ctx.as_ref() else {
-                let _ = tx.send(Err(LxAppError::Runtime(format!(
-                    "logic runtime is not ready for {}",
-                    lxapp.appid
+                let _ = tx.send(Err(EvalError::Unavailable(lingxia_error::Error::internal(
+                    format!("logic runtime is not ready for {}", lxapp.appid),
                 ))));
                 return;
             };
@@ -1220,9 +1433,11 @@ async fn handle_service_message(
                 .map(|ctx_app| ctx_app.session.id == lxapp.session.id)
                 .unwrap_or(false);
             if !same_app {
-                let _ = tx.send(Err(LxAppError::Runtime(format!(
-                    "logic runtime is bound to a different lxapp than {}",
-                    lxapp.appid
+                let _ = tx.send(Err(EvalError::Unavailable(lingxia_error::Error::internal(
+                    format!(
+                        "logic runtime is bound to a different lxapp than {}",
+                        lxapp.appid
+                    ),
                 ))));
                 return;
             }
@@ -1240,6 +1455,34 @@ async fn handle_service_message(
                 }
             });
         }
+        ServiceMessage::RunInLogic { lxapp, job } => {
+            let Some(ctx) = current_ctx.as_ref() else {
+                return;
+            };
+            let same_app = LxApp::from_ctx(ctx)
+                .map(|ctx_app| ctx_app.session.id == lxapp.session.id)
+                .unwrap_or(false);
+            // Dropping `job` unanswered tells its caller the Logic is gone.
+            if same_app {
+                job(ctx.clone());
+            }
+        }
+        ServiceMessage::CallInLogic {
+            lxapp,
+            context,
+            task,
+        } => {
+            let Some(ctx) = current_ctx.as_ref() else {
+                return;
+            };
+            let same_app = LxApp::from_ctx(ctx)
+                .map(|ctx_app| ctx_app.session.id == lxapp.session.id)
+                .unwrap_or(false);
+            // Off the pump, ungated: a dropped `task` tells its caller the context ended.
+            if same_app {
+                logic_call::spawn_in(ctx, context, task);
+            }
+        }
     }
 }
 
@@ -1249,7 +1492,7 @@ pub(crate) fn create_app_svc(
     sender: &mpsc::Sender<ServiceMessage>,
     instance_assignments: &Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
     free_workers: &Arc<Mutex<VecDeque<usize>>>,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     let _creation = crate::device::logic_creation_guard()?;
     let appid = lxapp.appid.clone();
 
@@ -1262,8 +1505,9 @@ pub(crate) fn create_app_svc(
     let worker_id = {
         let mut free_workers_guard = free_workers.lock().unwrap();
         if free_workers_guard.is_empty() {
-            return Err(LxAppError::ResourceExhausted(
-                "No available workers for new mini-app".to_string(),
+            return Err(lingxia_error::Error::new(
+                lingxia_error::code::QUOTA,
+                "No available workers for new mini-app",
             ));
         }
         free_workers_guard.pop_front().unwrap()
@@ -1282,6 +1526,7 @@ pub(crate) fn create_app_svc(
         lxapp.logic_contexts.send_modify(|count| *count += 1);
         if let Err(e) = sender.send(ServiceMessage::CreateAppSvc {
             lxapp: lxapp.clone(),
+            context: begin_logic_context(&lxapp),
         }) {
             release_logic_context(&lxapp);
             free_workers.lock().unwrap().push_front(worker_id);
@@ -1299,7 +1544,7 @@ fn reactivate_or_reuse_assignment(
     sender: &mpsc::Sender<ServiceMessage>,
     instance_assignments: &Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
     key: usize,
-) -> Result<bool, LxAppError> {
+) -> Result<bool, lingxia_error::Error> {
     let mut assignments = instance_assignments.lock().unwrap();
     reactivate_or_reuse_locked(lxapp, sender, &mut assignments, key)
 }
@@ -1309,10 +1554,10 @@ fn reactivate_or_reuse_locked(
     sender: &mpsc::Sender<ServiceMessage>,
     assignments: &mut HashMap<usize, WorkerAssignment>,
     key: usize,
-) -> Result<bool, LxAppError> {
+) -> Result<bool, lingxia_error::Error> {
     if lxapp.session.is_cancelled() {
-        return Err(LxAppError::Runtime(
-            "Cannot start a terminated LxApp session".into(),
+        return Err(lingxia_error::Error::internal(
+            "Cannot start a terminated LxApp session",
         ));
     }
     let Some(assignment) = assignments.get(&key).cloned() else {
@@ -1326,6 +1571,7 @@ fn reactivate_or_reuse_locked(
         lxapp.logic_contexts.send_modify(|count| *count += 1);
         if let Err(e) = sender.send(ServiceMessage::CreateAppSvc {
             lxapp: lxapp.clone(),
+            context: begin_logic_context(lxapp),
         }) {
             release_logic_context(lxapp);
             return Err(e.into());
@@ -1345,7 +1591,7 @@ pub(crate) fn terminate_app_svc(
     instance_assignments: &Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
     free_workers: &Arc<Mutex<VecDeque<usize>>>,
     ack_timeout: Duration,
-) -> Result<WorkerTermination, LxAppError> {
+) -> Result<WorkerTermination, lingxia_error::Error> {
     let appid = lxapp_arc.appid.clone();
     let key = lxapp_arc.as_ref() as *const _ as usize;
     let (worker_id, token, rx, done_tx, completion) = {
@@ -1365,6 +1611,7 @@ pub(crate) fn terminate_app_svc(
         let worker_id = assignment.worker_id();
         let token = NEXT_TERMINATION_TOKEN.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
+        lxapp_arc.logic_context.store(0, Ordering::SeqCst);
         // Enqueue and publish Terminating under one lock so a concurrent reopen
         // cannot put CreateAppSvc ahead of this termination.
         sender.send(ServiceMessage::TerminateAppSvc {
@@ -1407,7 +1654,7 @@ async fn await_termination_ack(
     worker_id: usize,
     token: u64,
     mut rx: oneshot::Receiver<()>,
-    done_tx: tokio::sync::watch::Sender<Option<Result<(), LxAppError>>>,
+    done_tx: tokio::sync::watch::Sender<Option<Result<(), lingxia_error::Error>>>,
     assignments: Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
     free_workers: Arc<Mutex<VecDeque<usize>>>,
     ack_timeout: Duration,
@@ -1424,8 +1671,8 @@ async fn await_termination_ack(
                 // the mapping lock until then, including for repeated shutdowns.
                 done_tx.send_replace(Some(Ok(())));
             } else {
-                done_tx.send_replace(Some(Err(LxAppError::Runtime(
-                    "Worker termination was superseded".into(),
+                done_tx.send_replace(Some(Err(lingxia_error::Error::internal(
+                    "Worker termination was superseded",
                 ))));
             }
         }
@@ -1436,15 +1683,15 @@ async fn await_termination_ack(
                 error!("Terminate ACK channel closed; quarantining worker {worker_id}")
                     .with_appid(appid);
             }
-            done_tx.send_replace(Some(Err(LxAppError::Runtime(
-                "Worker termination ACK channel closed".into(),
+            done_tx.send_replace(Some(Err(lingxia_error::Error::internal(
+                "Worker termination ACK channel closed",
             ))));
         }
         Err(_) => {
             let quarantined =
                 take_terminated_assignment(&mut assignments.lock().unwrap(), key, worker_id, token);
-            done_tx.send_replace(Some(Err(LxAppError::Runtime(
-                "Worker termination ACK timed out".into(),
+            done_tx.send_replace(Some(Err(lingxia_error::Error::internal(
+                "Worker termination ACK timed out",
             ))));
             if quarantined.is_none() {
                 return;
@@ -1494,20 +1741,20 @@ pub(crate) fn restart_app_svc(
     lxapp: Arc<LxApp>,
     sender: &mpsc::Sender<ServiceMessage>,
     instance_assignments: &Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     let _creation = crate::device::logic_creation_guard()?;
     let key = lxapp.as_ref() as *const _ as usize;
     let mut assignments = instance_assignments.lock().unwrap();
     let Some(assignment) = assignments.get(&key).cloned() else {
-        return Err(LxAppError::Runtime(format!(
+        return Err(lingxia_error::Error::internal(format!(
             "No active worker mapping for app {}",
             lxapp.appid
         )));
     };
 
     if lxapp.session.is_cancelled() {
-        return Err(LxAppError::Runtime(
-            "Cannot restart a terminated LxApp session".into(),
+        return Err(lingxia_error::Error::internal(
+            "Cannot restart a terminated LxApp session",
         ));
     }
     // Reserve the replacement before the old termination can acknowledge.
@@ -1516,6 +1763,7 @@ pub(crate) fn restart_app_svc(
         sender
             .send(ServiceMessage::CreateAppSvc {
                 lxapp: lxapp.clone(),
+                context: begin_logic_context(&lxapp),
             })
             .map(|()| {
                 assignments.insert(key, WorkerAssignment::Active(assignment.worker_id()));
@@ -1529,6 +1777,7 @@ pub(crate) fn restart_app_svc(
         }) {
             Ok(()) => sender.send(ServiceMessage::CreateAppSvc {
                 lxapp: lxapp.clone(),
+                context: begin_logic_context(&lxapp),
             }),
             Err(e) => Err(e),
         }
@@ -1577,7 +1826,7 @@ mod worker_assignment_tests {
                     crate::LxApp::new_with_session_class_for_test(
                         appid,
                         platform,
-                        crate::appservice::LxAppWorkers::init(1),
+                        crate::appservice::LxAppWorkers::init(1).unwrap(),
                         crate::lxapp::AppSessionClass::StandardApp,
                     )
                     .unwrap(),
@@ -1651,7 +1900,7 @@ mod worker_assignment_tests {
                     crate::LxApp::new_with_session_class_for_test(
                         appid,
                         platform,
-                        crate::appservice::LxAppWorkers::init(1),
+                        crate::appservice::LxAppWorkers::init(1).unwrap(),
                         crate::lxapp::AppSessionClass::StandardApp,
                     )
                     .unwrap(),
@@ -1706,8 +1955,7 @@ mod worker_assignment_tests {
     /// A JS function native calls (a setData ack resolving `page.flush()`)
     /// only queues its promise continuations, and Rong's own fallback drains
     /// them every 50 ms. The pump must run them before taking the next message.
-    /// JavaScriptCore drains on its own when the outermost call returns.
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    /// An engine that drains on its own when the outermost call returns passes as well.
     #[tokio::test(flavor = "current_thread")]
     async fn the_pump_runs_continuations_queued_by_native_js_calls() {
         use rong::{JSEngine, JSFunc, RongJS, Source};
@@ -1728,7 +1976,7 @@ mod worker_assignment_tests {
                     crate::LxApp::new_with_session_class_for_test(
                         appid,
                         platform,
-                        crate::appservice::LxAppWorkers::init(1),
+                        crate::appservice::LxAppWorkers::init(1).unwrap(),
                         crate::lxapp::AppSessionClass::StandardApp,
                     )
                     .unwrap(),
@@ -1785,15 +2033,15 @@ mod worker_assignment_tests {
                 );
                 let appid = format!("app.lingxia.logic-action.{}", uuid::Uuid::new_v4());
                 crate::lxapp::register_synthetic_lxapp(appid.clone());
-                let app = Arc::new(
+                let app = crate::lxapp::TestApp(Arc::new(
                     crate::LxApp::new_with_session_class_for_test(
                         appid.clone(),
                         platform,
-                        crate::appservice::LxAppWorkers::init(1),
+                        crate::appservice::LxAppWorkers::init(1).unwrap(),
                         crate::lxapp::AppSessionClass::StandardApp,
                     )
                     .unwrap(),
-                );
+                ));
                 app.bind_arc();
                 let runtime = RongJS::runtime();
                 let ctx = runtime.context();
@@ -1815,12 +2063,12 @@ mod worker_assignment_tests {
                     .unwrap()
                     .insert(instance.clone(), page);
                 let script = format!(
-                    "__registerApp({{ onLaunch() {{}} }}, '[\"onLaunch\"]'); \
-                     __registerPage('pages/home/index', {{ data: {{}}, \
+                    "__registerApp({{ onLaunch() {{}} }}); \
+                     __registerPage('pages/home/index', {{ data: {{}}, actions: {{ \
                        async start() {{ \
                          await new Promise((resolve) => {{ globalThis.__release = resolve; }}); \
                          globalThis.__settled = true; \
-                       }} }}); \
+                       }} }} }}); \
                      __LX_CREATE_PAGE__('pages/home/index', null, {instance:?});"
                 );
                 ctx.eval::<()>(Source::from_bytes(script)).unwrap();
@@ -1829,7 +2077,9 @@ mod worker_assignment_tests {
                     lxapp: app.clone(),
                     path: "pages/home/index".to_string(),
                     page_instance_id: Some(instance.clone()),
-                    source: super::PageSvcSource::Bridge { message },
+                    source: super::PageSvcSource::Bridge {
+                        message: Box::new(message),
+                    },
                 };
                 let eval = |script: &str| {
                     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -1862,9 +2112,10 @@ mod worker_assignment_tests {
                             outbound: None,
                             id: "c1".to_string(),
                             method: "start".to_string(),
-                            params_json: None,
+                            params: None,
                             cancel_rx,
                             pending_request,
+                            sent_us: 0,
                         }),
                         &mut current,
                     ),
@@ -1907,6 +2158,144 @@ mod worker_assignment_tests {
             .await;
     }
 
+    /// The View canceling a unary action aborts the `signal` the action takes second, so Logic
+    /// stops the work rather than finishing into a call nobody awaits.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_canceled_action_aborts_its_signal() {
+        use crate::bridge::{AppServiceCommand, PendingRequestGuard, SessionWorkId};
+        use rong::{JSEngine, RongJS, Source};
+        tokio::task::LocalSet::new()
+            .run_until(async {
+                let root = tempfile::tempdir().unwrap();
+                let platform = Arc::new(
+                    lingxia_platform::Platform::new(
+                        root.path().join("data").display().to_string(),
+                        root.path().join("cache").display().to_string(),
+                        "en-US".to_string(),
+                    )
+                    .unwrap(),
+                );
+                let appid = format!("app.lingxia.action-signal.{}", uuid::Uuid::new_v4());
+                crate::lxapp::register_synthetic_lxapp(appid.clone());
+                let app = crate::lxapp::TestApp(Arc::new(
+                    crate::LxApp::new_with_session_class_for_test(
+                        appid.clone(),
+                        platform,
+                        crate::appservice::LxAppWorkers::init(1).unwrap(),
+                        crate::lxapp::AppSessionClass::StandardApp,
+                    )
+                    .unwrap(),
+                ));
+                app.bind_arc();
+                let runtime = RongJS::runtime();
+                let ctx = runtime.context();
+                super::register_app_ctx(&ctx, &app);
+                super::app::init(&ctx).unwrap();
+                super::page::init(&ctx).unwrap();
+                rong_modules::init(&ctx, super::RONG_MODULES).unwrap();
+                let page = crate::page::PageInstance::new_headless(
+                    appid.clone(),
+                    "pages/home/index".to_string(),
+                    &app,
+                );
+                let instance = page.instance_id_string();
+                app.state
+                    .lock()
+                    .unwrap()
+                    .pages_by_id
+                    .lock()
+                    .unwrap()
+                    .insert(instance.clone(), page);
+                let script = format!(
+                    "__registerApp({{ onLaunch() {{}} }}); \
+                     __registerPage('pages/home/index', {{ data: {{}}, actions: {{ \
+                       search(query, {{ signal }}) {{ \
+                         globalThis.__query = query; \
+                         return new Promise((resolve) => {{ \
+                           signal.addEventListener('abort', () => {{ globalThis.__aborted = signal.reason.name; resolve(); }}); \
+                         }}); \
+                       }} }} }}); \
+                     __LX_CREATE_PAGE__('pages/home/index', null, {instance:?});"
+                );
+                ctx.eval::<()>(Source::from_bytes(script)).unwrap();
+                let mut current = Some(ctx);
+                let bridge_message = |message| super::ServiceMessage::CallPageSvc {
+                    lxapp: app.clone(),
+                    path: "pages/home/index".to_string(),
+                    page_instance_id: Some(instance.clone()),
+                    source: super::PageSvcSource::Bridge {
+                        message: Box::new(message),
+                    },
+                };
+                let work_id = SessionWorkId::for_test(1);
+                super::lxapp_service_handler(
+                    0,
+                    runtime.clone(),
+                    bridge_message(AppServiceCommand::BeginSessionWork { work_id }),
+                    &mut current,
+                )
+                .await;
+                let (cancel_rx, pending_request, cancel) =
+                    PendingRequestGuard::cancelable_for_test("s1", work_id);
+                super::lxapp_service_handler(
+                    0,
+                    runtime.clone(),
+                    bridge_message(AppServiceCommand::Req {
+                        work_id: Some(work_id),
+                        outbound: None,
+                        id: "s1".to_string(),
+                        method: "search".to_string(),
+                        params: Some(crate::bridge::Payload::Json("\"tea\"".to_string())),
+                        cancel_rx,
+                        pending_request,
+                        sent_us: 0,
+                    }),
+                    &mut current,
+                )
+                .await;
+                // Cancel only once the action runs: a cancel before it starts never calls it.
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let started = super::ServiceMessage::Eval {
+                    capture_calls: false,
+                    lxapp: app.clone(),
+                    script: "(async () => { \
+                       while (globalThis.__query === undefined) await new Promise((r) => setTimeout(r, 1)); \
+                       return true; \
+                     })()"
+                        .to_string(),
+                    tx,
+                };
+                super::lxapp_service_handler(0, runtime.clone(), started, &mut current).await;
+                tokio::time::timeout(Duration::from_secs(5), rx)
+                    .await
+                    .expect("the action started")
+                    .unwrap()
+                    .unwrap();
+                cancel();
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                let wait = super::ServiceMessage::Eval {
+                    capture_calls: false,
+                    lxapp: app.clone(),
+                    script: "(async () => { \
+                       while (globalThis.__aborted === undefined) await new Promise((r) => setTimeout(r, 1)); \
+                       return [globalThis.__query, globalThis.__aborted]; \
+                     })()"
+                        .to_string(),
+                    tx,
+                };
+                super::lxapp_service_handler(0, runtime.clone(), wait, &mut current).await;
+                assert_eq!(
+                    tokio::time::timeout(Duration::from_secs(5), rx)
+                        .await
+                        .expect("the action heard the cancel")
+                        .unwrap()
+                        .unwrap(),
+                    "[\"tea\",\"AbortError\"]"
+                );
+            })
+            .await;
+    }
+
     /// Counts the Logic contexts whose last Rust owner let go.
     #[derive(Clone)]
     struct ReleaseProbe(Arc<std::sync::atomic::AtomicUsize>);
@@ -1920,7 +2309,7 @@ mod worker_assignment_tests {
     /// Every Logic context an app replaces (a relaunch, a dev reload, a
     /// profile rollback per spec) must be released with it: no page service,
     /// registry or task may keep a Rust handle to it. A page service used to
-    /// hold its own JS object natively — a GC root on JavaScriptCore — so the
+    /// hold its own JS object natively — a GC root on some engines — so the
     /// context stayed alive forever. Whether and when the engine then frees
     /// the context's heap is the engine's business; this checks our part.
     #[tokio::test(flavor = "current_thread")]
@@ -1941,15 +2330,15 @@ mod worker_assignment_tests {
                 );
                 let appid = format!("app.lingxia.logic-release.{}", uuid::Uuid::new_v4());
                 crate::lxapp::register_synthetic_lxapp(appid.clone());
-                let app = Arc::new(
+                let app = crate::lxapp::TestApp(Arc::new(
                     crate::LxApp::new_with_session_class_for_test(
                         appid.clone(),
                         platform,
-                        crate::appservice::LxAppWorkers::init(1),
+                        crate::appservice::LxAppWorkers::init(1).unwrap(),
                         crate::lxapp::AppSessionClass::StandardApp,
                     )
                     .unwrap(),
-                );
+                ));
                 app.bind_arc();
                 let runtime = RongJS::runtime();
                 let released = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -1976,7 +2365,7 @@ mod worker_assignment_tests {
                         state.pages_by_id.lock().unwrap().insert(id.clone(), page);
                     }
                     let script = format!(
-                        "__registerApp({{ onLaunch() {{}}, globalData: {{ ballast: [] }} }}, '[\"onLaunch\"]'); \
+                        "__registerApp({{ onLaunch() {{}} }}); \
                          __registerPage('pages/home/index', {{ data: {{}}, onLoad() {{}} }}); \
                          (() => {{ \
                            const svc = __LX_CREATE_PAGE__('pages/home/index', null, {id:?}); \
@@ -1989,8 +2378,12 @@ mod worker_assignment_tests {
                     // The registry's shared native root must survive a GC
                     // even when JavaScript itself holds no page reference.
                     runtime.run_gc();
+                    let svc = super::with_page_svc_map(&ctx, |pages| {
+                        Ok(pages.borrow().get(&id).and_then(|page| page.js_object()).unwrap())
+                    }).unwrap();
                     let ballast: usize = ctx
-                        .eval(Source::from_bytes(format!("__lxGetPage({id:?}).ballast.length")))
+                        .eval::<rong::JSFunc>(Source::from_bytes("(svc) => svc.ballast.length"))
+                        .and_then(|read| read.call(None, (svc,)))
                         .unwrap();
                     assert_eq!(ballast, 20000, "GC must not collect a live page service");
                     let replaced = super::with_page_svc_map(&ctx, |pages| {
@@ -2179,27 +2572,32 @@ mod eval_script_shape_tests {
     #[test]
     fn await_without_semicolon_is_a_function_body() {
         assert!(script_looks_like_function_body(
-            r#"await lx.host.control.displayLanguage.setPreference("zh-CN")"#
+            r#"await lx.control.preferences.language.set("zh-CN")"#
         ));
         assert!(script_looks_like_function_body(
-            "await(lx.host.cache.clear())"
+            "await(lx.control.cache.clear())"
         ));
     }
 
     #[test]
     fn return_and_declarations_are_function_bodies() {
         assert!(script_looks_like_function_body(
-            "return lx.host.control.displayLanguage.getPreference()"
+            "return lx.control.preferences.language.get()"
         ));
         assert!(script_looks_like_function_body("const x = 1; return x"));
     }
 
     #[test]
     fn a_plain_expression_is_not_a_function_body() {
-        assert!(!script_looks_like_function_body("lx.host.getBaseInfo()"));
+        assert!(!script_looks_like_function_body("lx.host.info"));
     }
 
-    /// An `lx.*` rejection reaches the eval caller with its code and data.
+    /// The runtime's `LxError` class, as the Logic runtime registers it.
+    const LX_ERROR_CLASS: &str =
+        "globalThis[Symbol.for('lingxia.LxError')] = class LxError extends Error {};";
+
+    /// An `LxError` reaches the eval caller with its code and data; another object with a `code`
+    /// is `E_INTERNAL`.
     #[test]
     fn a_coded_rejection_keeps_its_code_and_data() {
         use rong::{Rong, RongJS};
@@ -2207,7 +2605,7 @@ mod eval_script_shape_tests {
             .enable_all()
             .build()
             .unwrap();
-        let error = rt.block_on(async {
+        let thrown = rt.block_on(async {
             let pool = Rong::<RongJS>::builder()
                 .shared()
                 .workers(1)
@@ -2216,25 +2614,88 @@ mod eval_script_shape_tests {
             let worker = pool.worker(0).unwrap();
             let handle = worker
                 .spawn(
-                    async move |js_runtime, _receiver| -> rong::JSResult<String> {
+                    async move |js_runtime, _receiver| -> rong::JSResult<Vec<lingxia_error::Error>> {
                         let ctx = js_runtime.context();
-                        let script = "(async () => { const e = new Error('Wi-Fi is off'); \
-                        e.code = 'E_INVALID_STATE'; e.data = { bizCode: 12009 }; throw e; })()";
-                        let error = super::eval_logic_script_inner(&ctx, script, false)
-                            .await
-                            .unwrap_err();
-                        Ok(format!("{error:?}"))
+                        ctx.eval::<()>(rong::Source::from_bytes(LX_ERROR_CLASS))?;
+                        let mut thrown = Vec::new();
+                        for class in ["globalThis[Symbol.for('lingxia.LxError')]", "Error"] {
+                            let script = format!(
+                                "(async () => {{ const e = new ({class})('Wi-Fi is off'); \
+                                 e.code = 'E_INVALID_STATE'; e.data = {{ ssid: 'home' }}; throw e; }})()"
+                            );
+                            let super::EvalError::Thrown(error) =
+                                super::eval_logic_script_inner(&ctx, &script, false)
+                                    .await
+                                    .unwrap_err()
+                            else {
+                                panic!("the script's throw must be reported as thrown");
+                            };
+                            thrown.push(error);
+                        }
+                        Ok(thrown)
                     },
                 )
                 .await
                 .unwrap();
-            let error = handle.join().await.unwrap();
+            let thrown = handle.join().await.unwrap();
             pool.shutdown().unwrap();
-            error
+            thrown
         });
-        assert!(error.contains("RongJSHost"), "{error}");
-        assert!(error.contains("E_INVALID_STATE"), "{error}");
-        assert!(error.contains("12009"), "{error}");
+        let [lx, plain] = &thrown[..] else {
+            panic!("two throws: {thrown:?}");
+        };
+        assert_eq!(lx.code(), "E_INVALID_STATE");
+        assert_eq!(lx.message(), "Wi-Fi is off");
+        assert_eq!(lx.data(), Some(&serde_json::json!({ "ssid": "home" })));
+        assert_eq!(plain.code(), "E_INTERNAL");
+    }
+
+    /// A rethrown Web `AbortError` or `TimeoutError` keeps its meaning; another Web error is
+    /// `E_INTERNAL`.
+    #[test]
+    fn a_rethrown_web_abort_keeps_its_meaning() {
+        use rong::{Rong, RongJS};
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let codes = rt.block_on(async {
+            let pool = Rong::<RongJS>::builder()
+                .shared()
+                .workers(1)
+                .build()
+                .unwrap();
+            let worker = pool.worker(0).unwrap();
+            let handle = worker
+                .spawn(
+                    async move |js_runtime, _receiver| -> rong::JSResult<Vec<String>> {
+                        let ctx = js_runtime.context();
+                        ctx.eval::<()>(rong::Source::from_bytes(LX_ERROR_CLASS))?;
+                        let mut codes = Vec::new();
+                        for name in ["AbortError", "TimeoutError", "TypeError"] {
+                            let script = format!(
+                                "(async () => {{ const e = new Error('fetch ended'); \
+                                 e.name = '{name}'; throw e; }})()"
+                            );
+                            let super::EvalError::Thrown(error) =
+                                super::eval_logic_script_inner(&ctx, &script, false)
+                                    .await
+                                    .unwrap_err()
+                            else {
+                                panic!("the script's throw must be reported as thrown");
+                            };
+                            codes.push(error.code().to_string());
+                        }
+                        Ok(codes)
+                    },
+                )
+                .await
+                .unwrap();
+            let codes = handle.join().await.unwrap();
+            pool.shutdown().unwrap();
+            codes
+        });
+        assert_eq!(codes, ["E_ABORT", "E_TIMEOUT", "E_INTERNAL"]);
     }
 }
 
@@ -2282,7 +2743,5 @@ impl http::NetworkAccessGuard for LxAppCtx {
 }
 
 fn network_access_denied_error(detail: impl AsRef<str>) -> RongJSError {
-    HostError::new(rong::error::E_PERMISSION_DENIED, "Permission denied")
-        .with_data(rong::err_data!({ bizCode: (3000), detail: (detail.as_ref()) }))
-        .into()
+    HostError::new(rong::error::E_PERMISSION_DENIED, detail.as_ref()).into()
 }

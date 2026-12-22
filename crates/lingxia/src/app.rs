@@ -72,16 +72,19 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Once, OnceLock};
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 
-pub use lingxia_app_context::{AppEnv, ServiceEnvSnapshot as ServiceEnvState};
+pub use lingxia_host_config::{AppEnv, ServiceEnvSnapshot as ServiceEnvState};
 pub use lxapp::page_chrome::{AppearancePreference, ResolvedAppearance};
 pub use lxapp::{
     DisplayLanguageEffectiveSource, DisplayLanguagePreference, DisplayLanguageState, LanguageTag,
 };
 
 pub mod autostart;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub(crate) mod declared_panel;
 mod observe;
+pub(crate) mod service_env_routes;
 pub use observe::{Changes, Subscription};
 use observe::{Delivery, Observable};
 
@@ -93,27 +96,27 @@ pub(crate) fn set_data_dir(path: PathBuf) {
 
 /// Returns the host app's display name from the initialized app config.
 pub fn product_name() -> Option<&'static str> {
-    lingxia_app_context::product_name()
+    lingxia_host_config::product_name()
 }
 
 /// Returns the host app version from the initialized app config.
 pub fn product_version() -> Option<&'static str> {
-    lingxia_app_context::product_version()
+    lingxia_host_config::product_version()
 }
 
 /// Returns the host deployment environment baked into the running product.
 pub fn env() -> AppEnv {
-    lingxia_app_context::env()
+    lingxia_host_config::env()
 }
 
 /// Effective service environment for this process (override or build env).
 pub fn service_env() -> AppEnv {
-    lingxia_app_context::service_env()
+    lingxia_host_config::service_env()
 }
 
 /// Current and next-launch service environments, with available targets.
 pub fn service_env_state() -> ServiceEnvState {
-    lingxia_app_context::service_env_snapshot()
+    lingxia_host_config::service_env_snapshot()
 }
 
 /// The environment is saved for the next launch even if requesting exit fails.
@@ -129,7 +132,7 @@ pub struct ToggleServiceEnvResult {
 /// Retrying after an exit failure keeps the same target until the next launch.
 /// Inspect `exit_error` to offer a manual restart when the platform cannot exit.
 pub fn toggle_service_env() -> crate::Result<ToggleServiceEnvResult> {
-    let state = lingxia_app_context::prepare_toggle().map_err(service_env_error)?;
+    let state = lingxia_host_config::prepare_toggle().map_err(service_env_error)?;
     let exit_error = exit().err().map(|err| err.to_string());
     Ok(ToggleServiceEnvResult {
         state,
@@ -138,21 +141,19 @@ pub fn toggle_service_env() -> crate::Result<ToggleServiceEnvResult> {
     })
 }
 
-fn service_env_error(error: lingxia_app_context::ServiceEnvError) -> crate::Error {
+fn service_env_error(error: lingxia_host_config::ServiceEnvError) -> crate::Error {
     match error {
-        lingxia_app_context::ServiceEnvError::NotInitialized => {
+        lingxia_host_config::ServiceEnvError::NotInitialized => {
             crate::Error::internal(error.to_string())
         }
-        lingxia_app_context::ServiceEnvError::Invalid(detail) => {
-            crate::Error::invalid_request(detail)
-        }
-        lingxia_app_context::ServiceEnvError::Persist(detail) => crate::Error::internal(detail),
+        lingxia_host_config::ServiceEnvError::Invalid(detail) => crate::Error::invalid_arg(detail),
+        lingxia_host_config::ServiceEnvError::Persist(detail) => crate::Error::internal(detail),
     }
 }
 
 /// Returns the configured home LxApp id from the initialized app config.
 pub fn home_app_id() -> Option<&'static str> {
-    lingxia_app_context::home_app_id()
+    lingxia_host_config::home_app_id()
 }
 
 #[cfg(any(target_os = "ios", target_os = "macos", target_os = "windows"))]
@@ -169,12 +170,12 @@ pub(crate) fn launch_home_control_logic() -> crate::Result<()> {
 
 /// Returns the configured LingXia host identifier, if any.
 pub fn lingxia_id() -> Option<&'static str> {
-    lingxia_app_context::lingxia_id()
+    lingxia_host_config::lingxia_id()
 }
 
 /// Reports whether push-notification capability is enabled for the host app.
 pub fn notifications_enabled() -> bool {
-    lingxia_app_context::notifications_enabled()
+    lingxia_host_config::notifications_enabled()
 }
 
 // One delivery thread per area, started on first use: a foreground callback
@@ -217,7 +218,7 @@ pub fn display_language_preference() -> DisplayLanguagePreference {
 
 /// Persist the product's display language and publish it after the write succeeds.
 pub fn set_display_language_preference(preference: DisplayLanguagePreference) -> crate::Result<()> {
-    lxapp::set_display_language_preference_in(&data_dir()?, preference).map_err(Into::into)
+    lxapp::set_display_language_preference_in(&data_dir()?, preference)
 }
 
 /// Follow the choice, not what it resolves to: a system locale change under
@@ -283,9 +284,7 @@ pub fn appearance_preference() -> AppearancePreference {
 /// bar, navigation bar, status bar) and every lxapp that has not pinned its
 /// own scheme in its manifest follow it.
 pub fn set_appearance_preference(preference: AppearancePreference) -> crate::Result<()> {
-    lxapp::set_host_appearance_preference(preference)
-        .map(|_| ())
-        .map_err(Into::into)
+    lxapp::set_host_appearance_preference(preference).map(|_| ())
 }
 
 /// Follow [`appearance_preference`]; see [the module docs](self#observable-values).
@@ -384,7 +383,7 @@ pub(crate) fn data_dir() -> crate::Result<PathBuf> {
 
 /// Returns the host-owned state directory.
 pub fn state_dir() -> crate::Result<PathBuf> {
-    Ok(lingxia_app_context::app_state_dir(&data_dir()?))
+    Ok(lingxia_host_config::app_state_dir(&data_dir()?))
 }
 
 /// Returns the full path to a file inside the host-owned state directory.
@@ -394,7 +393,7 @@ pub fn state_file(name: &str) -> crate::Result<PathBuf> {
 
 /// Returns the state directory for a specific running [`crate::LxApp`].
 pub fn state_dir_for(app: &crate::LxApp) -> PathBuf {
-    lingxia_app_context::app_state_dir(&app.user_data_dir)
+    lingxia_host_config::app_state_dir(&app.user_data_dir)
 }
 
 /// Returns a file path inside an [`crate::LxApp`]'s state directory.
@@ -408,8 +407,11 @@ pub fn state_file_for(app: &crate::LxApp, name: &str) -> crate::Result<PathBuf> 
 /// and a tap resolves through [`crate::navigation`], so a native host can send
 /// the user to a native screen without inventing a product URL for it.
 pub mod notification {
+    use lingxia_platform::traits::app_runtime::LocalNotificationShow;
     pub use lingxia_platform::traits::app_runtime::LocalNotificationStatus;
-    use lingxia_platform::traits::app_runtime::{AppRuntime, LocalNotificationShow};
+    pub use lingxia_platform::traits::permissions::PermissionState;
+    use lingxia_platform::traits::permissions::Permissions;
+    use lingxia_platform::traits::prelude::*;
     use lingxia_service::navigation::{self, NavigationTarget, intent};
 
     /// One notification to post or replace.
@@ -463,53 +465,54 @@ pub mod notification {
     /// declare `capabilities.notifications` has no notification API at all,
     /// in Rust or in Logic.
     fn require_capability() -> crate::Result<()> {
-        if lingxia_app_context::capability::notifications() {
+        if lingxia_host_config::capability::notifications() {
             return Ok(());
         }
-        Err(crate::Error::invalid_request(
+        Err(crate::Error::invalid_arg(
             "this host did not declare capabilities.notifications",
         ))
     }
 
-    /// `"granted"`, `"denied"`, or `"default"`. Never prompts.
-    pub fn permission() -> crate::Result<String> {
+    /// Never prompts.
+    pub async fn permission() -> crate::Result<PermissionState> {
         require_capability()?;
-        crate::runtime::platform()?
-            .notification_permission()
-            .map_err(crate::Error::from)
+        crate::runtime::platform()?.notification_permission().await
     }
 
     /// Prompts where the OS has a prompt; otherwise reports the setting.
-    pub fn request_permission() -> crate::Result<String> {
+    pub async fn request_permission() -> crate::Result<PermissionState> {
         require_capability()?;
         crate::runtime::platform()?
-            .notification_request_permission()
-            .map_err(crate::Error::from)
+            .request_notification_permission()
+            .await
     }
 
     /// Post or replace. The target is validated before anything is persisted
     /// or handed to the OS, so an unknown route fails here rather than on tap.
-    pub fn show(request: Notification) -> crate::Result<LocalNotificationStatus> {
+    pub async fn show(request: Notification) -> crate::Result<LocalNotificationStatus> {
         require_capability()?;
         if request.id.trim().is_empty() {
-            return Err(crate::Error::invalid_request("notification id is empty"));
+            return Err(crate::Error::invalid_arg("notification id is empty"));
         }
         if request.title.trim().is_empty() {
-            return Err(crate::Error::invalid_request("notification title is empty"));
+            return Err(crate::Error::invalid_arg("notification title is empty"));
         }
         navigation::validate(&request.target)
-            .map_err(|error| crate::Error::invalid_request(error.to_string()))?;
+            .map_err(|error| crate::Error::invalid_arg(error.to_string()))?;
         let platform = crate::runtime::platform()?;
         let staged = intent::stage(&request.id, &request.target)
             .map_err(|error| crate::Error::internal(error.to_string()))?;
-        let outcome = platform.notification_show(&LocalNotificationShow {
-            id: request.id,
-            title: request.title,
-            body: request.body,
-            activation_token: staged.token.clone(),
-            deliver_at_ms: request.deliver_at_ms,
-            silent: request.silent,
-        });
+        let outcome = platform
+            .show_notification(&LocalNotificationShow {
+                id: request.id,
+                title: request.title,
+                body: request.body,
+                activation_token: staged.token.clone(),
+                deliver_at_ms: request.deliver_at_ms,
+                silent: request.silent,
+                post_when_frontmost: false,
+            })
+            .await;
         match outcome {
             // Suppressed posts nothing, so nothing may resolve this token.
             Ok(LocalNotificationStatus::Suppressed) => {
@@ -522,49 +525,48 @@ pub mod notification {
             }
             Err(error) => {
                 intent::rollback(&staged);
-                Err(crate::Error::from(error))
+                Err(error)
             }
         }
     }
 
     /// Remove what is pending or delivered under `id`, and retire its target.
-    pub fn cancel(id: &str) -> crate::Result<()> {
+    pub async fn cancel(id: &str) -> crate::Result<()> {
         require_capability()?;
         intent::invalidate(id);
-        crate::runtime::platform()?
-            .notification_cancel(id)
-            .map_err(crate::Error::from)
+        crate::runtime::platform()?.cancel_notification(id).await
     }
 
-    pub fn cancel_all() -> crate::Result<()> {
+    pub async fn cancel_all() -> crate::Result<()> {
         require_capability()?;
         intent::invalidate_all();
-        crate::runtime::platform()?
-            .notification_cancel_all()
-            .map_err(crate::Error::from)
+        crate::runtime::platform()?.cancel_all_notifications().await
     }
 }
 
 /// Product-drawn desktop banner (top-right). Not an OS notification.
 pub mod banner {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
     pub use lingxia_platform::traits::app_runtime::{
         DesktopBannerAction, DesktopBannerActionStyle, DesktopBannerBackground,
         DesktopBannerOutcome, DesktopBannerShow,
     };
+    use lingxia_platform::traits::prelude::*;
 
     /// Present a banner and wait until it is answered, dismissed, timed out, or replaced.
-    pub fn show(request: DesktopBannerShow) -> crate::Result<DesktopBannerOutcome> {
-        crate::runtime::platform()?
-            .banner_show(&request)
-            .map_err(crate::Error::from)
+    pub async fn show(request: DesktopBannerShow) -> crate::Result<DesktopBannerOutcome> {
+        let platform = crate::runtime::platform()?;
+        let pending = platform
+            .require_desktop("banner")?
+            .show_banner(&request, None)
+            .await?;
+        pending.outcome().await
     }
 
     /// Dismiss a visible or queued banner. Unknown ids are fine.
     pub fn dismiss(id: &str) -> crate::Result<()> {
         crate::runtime::platform()?
-            .banner_dismiss(id)
-            .map_err(crate::Error::from)
+            .require_desktop("banner")?
+            .dismiss_banner(id)
     }
 }
 
@@ -575,8 +577,8 @@ pub mod banner {
 #[doc(hidden)]
 pub fn set_control_session_indicator(active: bool) -> crate::Result<()> {
     crate::runtime::platform()?
+        .require_desktop("control session indicator")?
         .set_control_session_indicator(active)
-        .map_err(crate::Error::from)
 }
 
 /// What the indicator's Stop button does. Installed by the control runtime.
@@ -588,27 +590,25 @@ pub fn set_control_session_stop_handler(handler: impl Fn() + Send + Sync + 'stat
 /// Requests host app termination through the active platform runtime.
 pub fn exit() -> crate::Result<()> {
     crate::bootstrap::teardown_runner_display_language_session();
-    crate::runtime::platform()?
-        .exit()
-        .map_err(crate::Error::from)?;
+    crate::runtime::platform()?.exit()?;
     Ok(())
 }
 
 fn state_file_in(root: impl AsRef<Path>, name: &str) -> crate::Result<PathBuf> {
     validate_state_file_name(name)?;
-    Ok(lingxia_app_context::app_state_file(root.as_ref(), name))
+    Ok(lingxia_host_config::app_state_file(root.as_ref(), name))
 }
 
 fn validate_state_file_name(name: &str) -> crate::Result<()> {
     let path = Path::new(name);
     if name.trim().is_empty() {
-        return Err(crate::Error::invalid_request("state file name is empty"));
+        return Err(crate::Error::invalid_arg("state file name is empty"));
     }
     if path
         .components()
         .any(|component| !matches!(component, Component::Normal(_) | Component::CurDir))
     {
-        return Err(crate::Error::invalid_request(
+        return Err(crate::Error::invalid_arg(
             "state file name must be relative and stay inside the state directory",
         ));
     }

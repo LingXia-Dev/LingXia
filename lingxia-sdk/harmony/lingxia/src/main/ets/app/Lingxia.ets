@@ -2,18 +2,21 @@ import { window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { i18n } from '@kit.LocalizationKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
 import {
+  AbilityConstant,
   Want,
   Configuration,
   ConfigurationConstant,
   EnvironmentCallback,
-  ApplicationStateChangeCallback
+  ApplicationStateChangeCallback,
+  bundleManager
 } from '@kit.AbilityKit';
 import common from '@ohos.app.ability.common';
 import deviceInfo from '@ohos.deviceInfo';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { LxApp } from '../lxapp/LxApp';
+import { DevPairingManager } from '../lxapp/DevPairingManager';
 import { LxAppPush } from '../lxapp/APIs/LxAppPush';
 import { PermissionManager } from './PermissionManager';
 import { PermissionGate, PermissionGates } from './PermissionGate';
@@ -29,10 +32,13 @@ import {
   getDisplayLanguage as getRuntimeDisplayLanguage,
   shouldEnableWebViewDebugging,
   onHostAppearanceChanged,
+  onMemoryPressure,
   onHostForegroundChanged,
   onHostLocaleChanged,
+  onHostRegionChanged,
   onApplinkReceived,
   onNotificationActivated,
+  onCallback,
   CurrentLxApp
 } from 'liblingxia.so';
 
@@ -77,14 +83,33 @@ export class Lingxia {
   // (file/share/scan/media/push) — lxapp code reads these, never owns them.
   public static context: common.UIAbilityContext | null = null;
   public static windowStage: window.WindowStage | null = null;
+  /**
+   * The ability's main window, for system-bar properties: `getLastWindow` answers the topmost
+   * window, which may be a sub-window (the dev mark, a float surface, an overlay).
+   */
+  public static async mainWindow(context: common.Context): Promise<window.Window> {
+    const main = Lingxia.windowStage?.getMainWindowSync();
+    return main ?? await window.getLastWindow(context);
+  }
   /** True while the application is in the foreground (any ability). */
   public static inForeground: boolean = true;
   private static environmentCallback: EnvironmentCallback | null = null;
+  private static regionSubscriber: commonEventManager.CommonEventSubscriber | null = null;
+  /** The app's colour mode: under a pin the configuration reports the pin, not the system. */
+  private static hostColorMode: string = 'auto';
   private static applicationStateCallback: ApplicationStateChangeCallback | null = null;
   /** Suspend delays held for Rust's background callbacks: token -> requestId. */
   private static backgroundGrace: Map<number, number> = new Map<number, number>();
   private static lastGraceToken: number = 0;
   private static pendingNotificationWant: Want | null = null;
+  /** A link the launch carried before the runtime could take it; it opens in place of home. */
+  private static pendingLaunchLink: string | null = null;
+  // Last orientation asked of the window, and the shape it had when a force replaced the free one.
+  private static appliedOrientation: window.Orientation | null = null;
+  private static declaredOrientation: window.Orientation | null = null;
+  private static freeShape: window.Orientation | null = null;
+  private static releaseTimer: number = -1;
+  private static releaseListener: ((size: window.Size) => void) | null = null;
 
   /**
    * Product-app entry point, paired with `LxAppNavigation`. Only stages the
@@ -155,6 +180,8 @@ export class Lingxia {
 
     // Get application-level file system paths (not module-specific)
     const appContext = context!.getApplicationContext();
+    DevPairingManager.bootstrap(appContext);
+    DevPairingManager.startBrowsing(appContext);
     const dataDir = appContext.filesDir;
     const cacheDir = appContext.cacheDir;
     const resourceManager = context!.resourceManager;
@@ -178,7 +205,7 @@ export class Lingxia {
     // Tablets stay mobile for showOn; this only widens the compact tab strip.
     setPad(deviceInfo.deviceType === 'tablet');
 
-    const locale = Lingxia.getSystemLocale();
+    const languages = Lingxia.getPreferredLanguages();
 
     const hostAppearanceDark = context?.config?.colorMode ===
       ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
@@ -187,7 +214,7 @@ export class Lingxia {
       dataDir,
       cacheDir,
       resourceManager,
-      locale,
+      languages,
       hostAppearanceDark
     );
 
@@ -199,6 +226,7 @@ export class Lingxia {
         webview.WebviewController.setWebDebuggingAccess(true);
       }
       Lingxia.observeHostAppearance(appContext);
+      Lingxia.observeHostRegion();
       Lingxia.observeHostForeground(appContext);
       Lingxia.flushPendingNotificationWant();
     } else {
@@ -235,8 +263,14 @@ export class Lingxia {
     } else if (mode === 'light') {
       colorMode = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
     }
+    Lingxia.hostColorMode = mode === 'dark' || mode === 'light' ? mode : 'auto';
     try {
-      context.getApplicationContext().setColorMode(colorMode);
+      const appContext = context.getApplicationContext();
+      appContext.setColorMode(colorMode);
+      // Back to following the system: its scheme now, which a pin hid from the callback.
+      if (Lingxia.hostColorMode === 'auto' && context.config?.colorMode !== undefined) {
+        onHostAppearanceChanged(context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+      }
     } catch (error) {
       LxLog.e(TAG, `setColorMode(${mode}) failed: ${error}`);
     }
@@ -248,14 +282,63 @@ export class Lingxia {
     }
     const callback: EnvironmentCallback = {
       onConfigurationUpdated: (config: Configuration): void => {
-        onHostLocaleChanged(Lingxia.getSystemLocale());
-        const dark = config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-        onHostAppearanceChanged(dark);
+        onHostLocaleChanged(Lingxia.getPreferredLanguages());
+        Lingxia.pushHostRegion();
+        // Under a pin the configuration carries the pin; the system's own scheme is unknown.
+        if (Lingxia.hostColorMode === 'auto') {
+          onHostAppearanceChanged(config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+        }
       },
-      onMemoryLevel: (_level: number): void => {}
+      onMemoryLevel: (level: number): void => {
+        if (level >= AbilityConstant.MemoryLevel.MEMORY_LEVEL_LOW) {
+          onMemoryPressure();
+        }
+      }
     };
     Lingxia.environmentCallback = callback;
     appContext.on('environment', callback);
+  }
+
+  private static pushHostRegion(): void {
+    try {
+      const locale = Lingxia.getSystemLocale();
+      const timeZone = i18n.getTimeZone().getID();
+      const hourCycle = i18n.System.is24HourClock() ? 'h23' : 'h12';
+      const firstWeekday = i18n.getCalendar(locale).getFirstDayOfWeek();
+      onHostRegionChanged(timeZone, hourCycle, firstWeekday);
+    } catch (error) {
+      LxLog.w(TAG, `pushHostRegion failed: ${error}`);
+    }
+  }
+
+  private static observeHostRegion(): void {
+    Lingxia.pushHostRegion();
+    if (Lingxia.regionSubscriber !== null) {
+      return;
+    }
+    const subscribeInfo: commonEventManager.CommonEventSubscribeInfo = {
+      events: [
+        commonEventManager.Support.COMMON_EVENT_TIMEZONE_CHANGED,
+        commonEventManager.Support.COMMON_EVENT_TIME_CHANGED,
+        commonEventManager.Support.COMMON_EVENT_LOCALE_CHANGED,
+      ],
+    };
+    commonEventManager.createSubscriber(subscribeInfo, (err: BusinessError, subscriber: commonEventManager.CommonEventSubscriber) => {
+      if (err || !subscriber) {
+        LxLog.w(TAG, `observeHostRegion createSubscriber failed: ${err?.message ?? err}`);
+        return;
+      }
+      Lingxia.regionSubscriber = subscriber;
+      commonEventManager.subscribe(subscriber, (subErr: BusinessError, data: commonEventManager.CommonEventData) => {
+        if (subErr) {
+          return;
+        }
+        if (data?.event === commonEventManager.Support.COMMON_EVENT_LOCALE_CHANGED) {
+          onHostLocaleChanged(Lingxia.getPreferredLanguages());
+        }
+        Lingxia.pushHostRegion();
+      });
+    });
   }
 
   /**
@@ -316,6 +399,15 @@ export class Lingxia {
     }
   }
 
+  /** The user's preferred languages, `,`-joined, the system locale first. */
+  private static getPreferredLanguages(): string {
+    const first = Lingxia.getSystemLocale();
+    const systemLanguage = i18n.System.getSystemLanguage();
+    const rest = i18n.System.getPreferredLanguageList()
+      .filter((tag: string): boolean => tag !== systemLanguage && tag !== first);
+    return [first, ...rest].join(',');
+  }
+
   private static getSystemLocale(): string {
     const systemLanguage = i18n.System.getSystemLanguage();
     const systemRegion = i18n.System.getSystemRegion();
@@ -358,7 +450,7 @@ export class Lingxia {
     }
 
     const orientation: number = getPageOrientation(appId, path);
-    let targetOrientation: window.Orientation = window.Orientation.UNSPECIFIED;
+    let targetOrientation: window.Orientation = Lingxia.hostOrientation();
     if (orientation === 1 || orientation === 3) {
       targetOrientation = window.Orientation.PORTRAIT;
     } else if (orientation === 2 || orientation === 4) {
@@ -371,16 +463,107 @@ export class Lingxia {
         hilog.warn(DOMAIN, TAG, `updateOrientationUI skipped: mainWindow unavailable (${appId})`);
         return false;
       }
-      mainWindow.setPreferredOrientation(targetOrientation)
-        .catch((error: Error) => {
-          const message: string = error?.message ?? String(error);
-          LxLog.e(TAG, `updateOrientationUI failed: ${message}`);
-        });
+      Lingxia.applyOrientation(mainWindow, targetOrientation);
       return true;
     } catch (error) {
       LxLog.e(TAG, `updateOrientationUI failed: ${error}`);
       return false;
     }
+  }
+
+  // A lifted force first turns the window back to the shape it had, since releasing alone leaves a flat phone where the force put it.
+  private static applyOrientation(mainWindow: window.Window, target: window.Orientation): void {
+    const free: window.Orientation = Lingxia.hostOrientation();
+    const wasFree: boolean = (Lingxia.appliedOrientation ?? free) === free;
+    if (target !== free) {
+      const returning: boolean = Lingxia.releaseListener !== null;
+      Lingxia.stopRelease(mainWindow);
+      if (wasFree && !returning) {
+        Lingxia.freeShape = Lingxia.windowShape(mainWindow);
+      }
+      Lingxia.setOrientation(mainWindow, target);
+      return;
+    }
+    if (Lingxia.releaseListener !== null) {
+      return;
+    }
+    const recorded: window.Orientation | null = Lingxia.freeShape;
+    Lingxia.freeShape = null;
+    if (wasFree || recorded === null || Lingxia.windowShape(mainWindow) === recorded) {
+      Lingxia.setOrientation(mainWindow, free);
+      return;
+    }
+    const listener = (size: window.Size): void => {
+      const shape = size.width > size.height ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT;
+      if (shape === recorded) {
+        Lingxia.release(mainWindow);
+      }
+    };
+    Lingxia.releaseListener = listener;
+    mainWindow.on('windowSizeChange', listener);
+    Lingxia.releaseTimer = setTimeout(() => Lingxia.release(mainWindow), 1500);
+    Lingxia.setOrientation(mainWindow, recorded);
+  }
+
+  private static release(mainWindow: window.Window): void {
+    Lingxia.stopRelease(mainWindow);
+    Lingxia.setOrientation(mainWindow, Lingxia.hostOrientation());
+  }
+
+  private static stopRelease(mainWindow: window.Window): void {
+    if (Lingxia.releaseListener !== null) {
+      try {
+        mainWindow.off('windowSizeChange', Lingxia.releaseListener);
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, `orientation listener off failed: ${error}`);
+      }
+      Lingxia.releaseListener = null;
+    }
+    if (Lingxia.releaseTimer !== -1) {
+      clearTimeout(Lingxia.releaseTimer);
+      Lingxia.releaseTimer = -1;
+    }
+  }
+
+  /** What the host's module declares for its ability: where a page without its own lands. */
+  public static hostOrientation(): window.Orientation {
+    if (Lingxia.declaredOrientation === null) {
+      Lingxia.declaredOrientation = Lingxia.windowOrientation(Lingxia.context?.abilityInfo.orientation);
+    }
+    return Lingxia.declaredOrientation;
+  }
+
+  private static windowOrientation(declared?: bundleManager.DisplayOrientation): window.Orientation {
+    switch (declared) {
+      case bundleManager.DisplayOrientation.PORTRAIT: return window.Orientation.PORTRAIT;
+      case bundleManager.DisplayOrientation.LANDSCAPE: return window.Orientation.LANDSCAPE;
+      case bundleManager.DisplayOrientation.PORTRAIT_INVERTED: return window.Orientation.PORTRAIT_INVERTED;
+      case bundleManager.DisplayOrientation.LANDSCAPE_INVERTED: return window.Orientation.LANDSCAPE_INVERTED;
+      case bundleManager.DisplayOrientation.AUTO_ROTATION: return window.Orientation.AUTO_ROTATION;
+      case bundleManager.DisplayOrientation.AUTO_ROTATION_PORTRAIT: return window.Orientation.AUTO_ROTATION_PORTRAIT;
+      case bundleManager.DisplayOrientation.AUTO_ROTATION_LANDSCAPE: return window.Orientation.AUTO_ROTATION_LANDSCAPE;
+      case bundleManager.DisplayOrientation.AUTO_ROTATION_RESTRICTED: return window.Orientation.AUTO_ROTATION_RESTRICTED;
+      case bundleManager.DisplayOrientation.AUTO_ROTATION_PORTRAIT_RESTRICTED:
+        return window.Orientation.AUTO_ROTATION_PORTRAIT_RESTRICTED;
+      case bundleManager.DisplayOrientation.AUTO_ROTATION_LANDSCAPE_RESTRICTED:
+        return window.Orientation.AUTO_ROTATION_LANDSCAPE_RESTRICTED;
+      case bundleManager.DisplayOrientation.LOCKED: return window.Orientation.LOCKED;
+      default: return window.Orientation.UNSPECIFIED;
+    }
+  }
+
+  private static windowShape(mainWindow: window.Window): window.Orientation {
+    const rect = mainWindow.getWindowProperties().windowRect;
+    return rect.width > rect.height ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT;
+  }
+
+  private static setOrientation(mainWindow: window.Window, orientation: window.Orientation): void {
+    Lingxia.appliedOrientation = orientation;
+    mainWindow.setPreferredOrientation(orientation)
+      .catch((error: Error) => {
+        const message: string = error?.message ?? String(error);
+        LxLog.e(TAG, `updateOrientationUI failed: ${message}`);
+      });
   }
 
   /**
@@ -400,6 +583,28 @@ export class Lingxia {
       .catch((err: Error) => {
         LxLog.e(TAG, `Failed to launch URL: ${url}, error: ${JSON.stringify(err)}`);
       });
+  }
+
+  /**
+   * `lx.openExternal`: answers `callbackId` once the system has opened `url`, or with
+   * business code 1006 when no app on this device opens it.
+   */
+  public static openExternal(url: string, callbackId: string): boolean {
+    if (!Lingxia.context) {
+      onCallback(callbackId, false, '1000');
+      return false;
+    }
+    Lingxia.context.openLink(url)
+      .then(() => {
+        onCallback(callbackId, true, '');
+      })
+      .catch((err: BusinessError) => {
+        // 16000019: no ability matches the link.
+        const noApp = err?.code === 16000019;
+        LxLog.e(TAG, `openExternal failed: code=${err?.code ?? '?'} msg=${err?.message ?? ''}`);
+        onCallback(callbackId, false, noApp ? '1006' : '1000');
+      });
+    return true;
   }
 
   /**
@@ -467,6 +672,26 @@ export class Lingxia {
   }
 
   /**
+   * Delivers the link the launch carried, as the cold open; false when there was none or it
+   * did not open, and home opens instead.
+   */
+  public static openLaunchLink(): boolean {
+    const url: string | null = Lingxia.pendingLaunchLink;
+    Lingxia.pendingLaunchLink = null;
+    if (!url) {
+      return false;
+    }
+    try {
+      const result: number = onApplinkReceived(url);
+      hilog.info(DOMAIN, TAG, `Launch AppLink processed with result: ${result}`);
+      return result > 0;
+    } catch (error) {
+      LxLog.e(TAG, `Error processing launch AppLink: ${url}, error: ${JSON.stringify(error)}`);
+      return false;
+    }
+  }
+
+  /**
    * Handle Want from UIAbility - call this in your UIAbility onCreate/onNewWant methods.
    * This provides a simple one-line integration for applink handling.
    * @param want The Want object containing the applink URI
@@ -474,7 +699,14 @@ export class Lingxia {
   public static handleWant(want: Want): void {
     try {
       if (!want) { return; }
+      if (DevPairingManager.handleWant(want)) {
+        return;
+      }
       if (want.uri && typeof want.uri === 'string' && want.uri.startsWith('https://')) {
+        if (LxApp.getInstance().getHomeAppId() === null) {
+          Lingxia.pendingLaunchLink = want.uri;
+          return;
+        }
         Lingxia.handleAppLink(want.uri);
         return;
       }

@@ -35,7 +35,7 @@ pub fn execute(options: &ReportOptions) -> Result<()> {
         }
         ReportFormat::Text => {
             let report = read(&report_path)?;
-            eprint!("{}", render(&report, run_dir, options.failures));
+            print!("{}", render(&report, run_dir, options.failures));
             Ok(())
         }
     }
@@ -192,10 +192,6 @@ mod tests {
         assert!(text.contains("cart totals"), "{text}");
         let clean = json!({ "cases": [{ "id": "A", "status": "passed" }] });
         assert!(render(&clean, Path::new("/r"), true).contains("No failed tests."));
-        // A report without a recorded rerun command still renders.
-        let mut legacy = report();
-        legacy["meta"] = json!({});
-        assert!(!render(&legacy, Path::new("/r"), false).contains("Rerun"));
     }
 
     #[test]

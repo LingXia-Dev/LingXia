@@ -4,6 +4,14 @@ The Rust workspace version is the base-library version shared by the native
 runtime, SDKs, and embedded JS runtime assets. The CLI has an explicit package
 version so it can ship hotfixes against an unchanged base.
 
+Invariants:
+
+- Compatibility is decided by major.minor only; a patch never gates anything.
+- Everything except the CLI and Runner moves together at the workspace
+  version; the CLI may run ahead on patches within the base line.
+- A host never runs a package built for a newer line than its own, and the CLI
+  never builds for a line it cannot target.
+
 ## Components
 
 | Family | Where | Version |
@@ -17,51 +25,64 @@ version so it can ship hotfixes against an unchanged base.
 
 ### Tier 1 — base runtime
 
-`@lingxia/bridge`, `@lingxia/polyfills`, and `@lingxia/types` release at the
+`@lingxia/webview` (which carries the bridge) and `@lingxia/logic` release at the
 workspace version with the Rust crates and SDKs.
 
-- The CLI embeds bridge/polyfills `dist/` output. Its build rejects package
-  versions that differ from `package.metadata.lingxia.{bridge,polyfills}-version`.
+- The CLI embeds the bridge runtime built from `@lingxia/webview`. Its build rejects
+  a package version that differs from `package.metadata.lingxia.bridge-version`.
 - Types are not embedded. `lingxia new` uses `~M.m.0` to resolve the latest
   published patch on the base runtime's line.
-- Bridge and native `lingxia-lxapp` must share the [wire contract](bridge-protocol.md):
-  ordinary app documents use `LegacyV2`; BrowserControlDocument uses
-  non-downgradable `RequiredV3`. Both modes release with the base runtime.
+- The View compiler is not embedded either: the CLI runs the engine the
+  project's `@lingxia/view` ships, and serves the `ENGINE_ABI` of every line in
+  its build window ([view-authoring.md](view-authoring.md#compiler-hosts)).
+- Bridge and native `lingxia-lxapp` must share the [wire contract](bridge-protocol.md)
+  (`v: 2`); both release with the base runtime.
 
 ### Tier 2 — framework libraries
 
-`@lingxia/page-runtime`, `@lingxia/elements`, `@lingxia/react`,
-and `@lingxia/html` are bundled into the lxapp. Their major.minor must match
-its base runtime; patches may differ.
+The libraries an lxapp builds with: `@lingxia/webview` (bundled into pages),
+`@lingxia/logic` (what Logic imports) and `@lingxia/test` (lxapp tests). Their
+major.minor must match the base runtime; patches may differ.
 
 Published internal `@lingxia/*` dependencies use `~M.m.P`, floored at the
 published patch. Scaffolds use `~M.m.0`, allowing packages ahead of or behind
-the base patch to resolve on the same minor line. The release scripts currently
+the base patch to resolve on the same minor line. The release scripts
 version all npm packages together; there is no `npm:<package>` component.
+
+Liuli (`@liulidesign/core`, `charts`, `jinshu`) is not in that set: it releases
+on its own line through its own workflow and peers `@lingxia/*` on one minor line
+(`>=0.32.0 <0.33.0`), the View contract's, so each LingXia minor needs a Liuli
+release that moves that peer range. The CLI scaffolds the Liuli line it was built
+with and warns when an installed Liuli's peer range excludes the installed
+`@lingxia/view`; the `minRuntime` rule below covers `@lingxia/*` only.
 
 ## `minRuntime` is a build target
 
 `minRuntime` gates on major.minor everywhere; patches never gate. The host
-refuses a package whose line is above its own. The CLI builds only for lines in
-`[BUILD_TARGET_FLOOR, CLI line]` (`lingxia_control_protocol::dev_session::compat`)
-and refuses others with the CLI to use instead. `lingxia dev` and `lingxia build` use that window for a
-standalone lxapp and for a host project: SDK pins must agree and sit in the
-window, each embedded lxapp's `minRuntime` must not exceed the host, and
-`@lingxia/*` packages sit on the lxapp's `minRuntime` line — neither older nor
-newer, since a newer package may call APIs that line's host lacks. A newer CLI compiles an
-older project inside the window without an environment variable.
+refuses a package whose line is above its own (`hostUpgradeRequired`), and a
+downloaded or bundled one below `lingxia_update::OLDEST_READABLE_PACKAGE_LINE`
+(`appIncompatible`), before reading its fields: the runtime keeps no shims for
+older packages, so a change that stops reading an older line's output raises
+that floor. A manifest the runtime refuses is `appIncompatible` too, also at open; an
+installed package is not refused for its line alone, so its update can replace it. The CLI builds only for lines in
+`[build-target floor, CLI line]` and refuses others with the CLI to use instead.
+`lingxia dev` and `lingxia build` use that window for a standalone lxapp and for
+a host project: SDK pins must agree and sit in the window, each embedded lxapp's
+`minRuntime` must not exceed the host, and `@lingxia/*` packages sit on the
+lxapp's `minRuntime` line — neither older nor newer, since a newer package may
+call APIs that line's host lacks. A newer CLI compiles an older project inside
+the window without an environment variable.
 
 A change to CLI-generated output that a host line inside the window cannot read
-must either emit the old form for that `minRuntime` or raise
-`BUILD_TARGET_FLOOR` in the same change and say so in the release notes. CLI-
-generated output: dist `lxapp.json`, injected page HTML, `logic.js` wrapper and
+must either emit the old form for that `minRuntime` or raise the CLI's
+build-target floor in the same change and say so in the release notes. CLI-
+generated output: dist `lxapp.json`, injected page HTML, Logic bundle wrapper and
 registration calls, package layout. View entry scaffolds count too: they import
 `@lingxia/*` subpaths, so a new import ties the build to that npm line.
 
 ## Release commands
 
-[version.sh](../../scripts/release/version.sh) and the
-[prepare-release workflow](../../.github/workflows/prepare-release.yml)
+The release versioning script and the prepare-release workflow
 accept `all` or `cli`:
 
 - `--component all X` sets the workspace, CLI/Runner, npm packages, and embedded
@@ -75,11 +96,22 @@ For example, a CLI hotfix `0.20.1` can still embed base assets `0.20.0`.
 When publishing its CLI release, pass `0.20.1` from
 `tools/lingxia-cli/Cargo.toml`, rather than the workspace version.
 
-CLI metadata pins embedded or downloaded assets (`bridge`, `polyfills`,
-`rust-crate`, `sdk`). App npm packages, browser-shell-webui, and terminal-settings
+CLI metadata pins embedded or downloaded assets (`bridge`,
+`rust-crate`, `sdk`). App npm packages
 resolve via `~M.m.0`; Cargo dependencies use `~M.m.P`, floored at the base patch
 so they cannot resolve older than the paired SDK. A new minor requires a new CLI;
 `lingxia new` warns when GitHub has a newer release.
+
+The CLI installs patches of its own line on its own, once a day (never under `CI`); a newer line
+only with `lingxia upgrade`, and it says once a day that one exists. A project's
+`.lingxia-version` names its CLI line or release: `lingxia` and `lxdev` of
+another version run that one (newest patch of the line, checked daily) from
+`~/.lingxia/cli/versions/`, so raising the build-target floor never breaks a
+project the global CLI moved past. A checkout build ignores the pin. Only the
+working directory selects: `check <dir>` and `i18n add … <dir>` refuse a `<dir>`
+pinning another line. A pinned project keeps the running CLI's skill in its
+`.agents/skills/lingxia` (unless `lingxia.lock` owns it), and `lingxia upgrade`
+removes pinned CLIs idle for 30 days (`.last-used`, touched on each delegation).
 
 ## Agent skill
 
@@ -102,9 +134,13 @@ The project half compares major.minor only. Applying a newer line updates:
 - Android's Gradle `lingxia.sdkVersion` and cached Maven SDK under
   `~/.lingxia/sdk/android-maven/<ver>/`;
 - Apple's cached source SDK under `~/.lingxia/sdk/apple/<ver>/` and generated
-  `Package.swift` path references. The SDK's `unsafeFlags` require a local package;
+  SwiftPM manifest path references. The SDK's `unsafeFlags` require a local package;
   custom manifests are left alone;
 - Harmony's cached HAR under `~/.lingxia/sdk/harmony/<ver>/`.
+
+Each platform's cache, and each project's `.lingxia/source-sdk/<platform>/`,
+keeps the SDK just installed and the one used last before it; installing
+removes the rest, so moving between versions or local trees does not grow it.
 
 Framework workspace checkouts use source paths and are not re-fetched.
 Skipping the project half non-interactively exits non-zero. On Windows,
@@ -116,11 +152,9 @@ returns 10 even with `--yes`. The new binary synchronizes its own skill copy.
 The `lingxia-cli-v*` release carries CLI binaries and the development Runner
 used by `lingxia dev` for standalone lxapps.
 
-- `install.sh` / `install.ps1` install `lingxia-*` and `lxdev-*`.
+- The repo-root installer scripts install `lingxia-*` and `lxdev-*`.
 - CLI release targets are macOS arm64/x64 and Windows x64. Windows 11 Arm
   uses x64 emulation; installers and self-update select the x64 assets there.
-  Existing native Arm CLIs from 0.28.1 or earlier must be reinstalled with the
-  updated installer when a newer release no longer has Arm64 assets.
 - Runner assets are fetched into `~/.lingxia/runner/<version>` as needed.
 - The Windows Runner zip contains `lingxia-runner.exe` and `VERSION`.
   `lingxia dev` generates temporary host assets and passes them via `--asset-dir`.

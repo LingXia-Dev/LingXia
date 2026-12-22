@@ -5,7 +5,7 @@ import type {
   ScenarioCallFilter,
   ScenarioInput,
   ScenarioRuleInfo,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 import { truncate } from "./format.js";
 import { errorText, scenarioCall, waitForNextCall, type CallCursor, type NetworkHost } from "./network.js";
 import type { ScenarioCallTarget, TestScenario, WaitForCallOptions } from "./types.js";
@@ -91,6 +91,7 @@ function describeScenario(definition: ScenarioInput, variant: string | undefined
 
 function describeTarget(target: ScenarioCallTarget): string {
   if ("http" in target) return target.http;
+  if ("native" in target) return `native ${target.native}`;
   if ("function" in target) return `function ${target.function}`;
   return `rule ${target.rule}`;
 }
@@ -98,7 +99,8 @@ function describeTarget(target: ScenarioCallTarget): string {
 function validTarget(target: unknown): target is ScenarioCallTarget {
   if (!target || typeof target !== "object") return false;
   const record = target as Record<string, unknown>;
-  return typeof record.http === "string" || typeof record.function === "string" || typeof record.rule === "number";
+  return typeof record.http === "string" || typeof record.native === "string"
+    || typeof record.function === "string" || typeof record.rule === "number";
 }
 
 /**
@@ -164,10 +166,7 @@ export function installScenario(
  * what was already said).
  */
 export async function resetMocks(driver: LxAppDriver, reasons: Set<string>): Promise<string | undefined> {
-  const mock = (driver as Partial<LxAppDriver>).mock;
-  // A host that predates mocks has nothing to reset.
-  if (!mock || typeof mock.reset !== "function") return undefined;
-  const result = await mock.reset();
+  const result = await driver.mock.reset();
   const reason = result.function && result.function.reset === false
     ? result.function.reason ?? "the companion cannot start its handler state over"
     : undefined;

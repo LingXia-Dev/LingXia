@@ -16,10 +16,12 @@ pub mod signer;
 
 pub use agc::{AgcApiCredentials, AgcConnectClient, AgcToken};
 pub use capabilities::resolve_effective_acl_permissions;
+pub use deploy::bundle_installed;
+pub(crate) use deploy::resolve_command_path;
 pub use doctor::doctor_checks;
 pub use project::{
     generate_icons, read_bundle_name, resolve_harmony_dir, resolve_harmony_rawfile_dir,
-    sync_acl_permissions, sync_app_links,
+    sync_acl_permissions, sync_app_links, sync_web_credentials,
 };
 pub use provisioning::{ProvisioningManager, SigningMode};
 pub use signer::{HarmonySigner, SigningConfig};
@@ -77,12 +79,25 @@ impl Platform for HarmonyPlatform {
                 "[Harmony]".cyan()
             );
         }
+        let web_credential_hosts = config.resolved_env.web_credential_hosts.as_slice();
+        if sync_web_credentials(&harmony_dir, web_credential_hosts)? {
+            println!(
+                "{} Synced Harmony web credentials to module.json5",
+                "[Harmony]".cyan()
+            );
+        }
 
         // Harmony renders the start window from committed module resources, so
         // splash generation syncs them in place rather than staging an overlay.
         if let Some(splash_config) = lingxia_config.and_then(|config| config.splash.as_ref()) {
-            let resolved =
-                crate::splash::ResolvedSplash::resolve(&config.project_root, splash_config)?;
+            let theme_id = lingxia_config
+                .and_then(|config| config.theme.as_ref())
+                .and_then(|theme| theme.id());
+            let resolved = crate::splash::ResolvedSplash::resolve(
+                &config.project_root,
+                splash_config,
+                theme_id,
+            )?;
             if crate::splash::sync_harmony_splash(&resolved, &harmony_dir)? {
                 println!(
                     "{} Synced Harmony splash start-window resources",

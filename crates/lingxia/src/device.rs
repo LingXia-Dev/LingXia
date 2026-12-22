@@ -13,10 +13,11 @@
 //! log::info!("running on {} {}", info.brand, info.model);
 //! ```
 
+pub use lingxia_platform::HapticKind;
 use lingxia_platform::ScreenInfo;
-use lingxia_platform::traits::device::Device;
+use lingxia_platform::traits::connectivity::Connectivity;
 use lingxia_platform::traits::location::Location;
-use lingxia_platform::traits::wifi::Wifi;
+use lingxia_platform::traits::prelude::*;
 use serde::Serialize;
 
 /// Static device identity reported by the host platform.
@@ -65,27 +66,25 @@ pub fn screen() -> crate::Result<ScreenInfo> {
     Ok(crate::runtime::platform()?.screen_info())
 }
 
-/// Triggers device haptics.
-///
-/// `long` requests a sustained vibration where the host supports it.
-pub fn vibrate(long: bool) -> crate::Result<()> {
+/// Plays a haptic pulse of `kind`.
+pub fn haptics(kind: HapticKind) -> crate::Result<()> {
     crate::runtime::platform()?
-        .vibrate(long)
-        .map_err(Into::into)
+        .require_handheld("haptics")?
+        .haptics(kind)
 }
 
 /// Places a phone call to `number` via the host platform.
 pub fn make_phone_call(number: &str) -> crate::Result<()> {
     crate::runtime::platform()?
+        .require_handheld("phone calls")?
         .make_phone_call(number)
-        .map_err(Into::into)
 }
 
 /// Reports coarse Wi-Fi and location system toggles.
 pub fn system_settings() -> crate::Result<SystemSettings> {
     let runtime = crate::runtime::platform()?;
-    let wifi_enabled = runtime.is_wifi_enabled().map_err(crate::Error::from)?;
-    let location_enabled = runtime.is_location_enabled().map_err(crate::Error::from)?;
+    let wifi_enabled = runtime.wifi_enabled()?;
+    let location_enabled = runtime.location_services_enabled()?;
     Ok(SystemSettings {
         wifi_enabled,
         location_enabled,

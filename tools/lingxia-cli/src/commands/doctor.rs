@@ -1,8 +1,10 @@
-use crate::commands::rust::cargo_version_line;
-use crate::config::{HOST_CONFIG_FILE, LingXiaConfig, has_host_config};
+use crate::cargo::cargo_version_line;
+use crate::cli::SilentExit;
+use crate::config::LingXiaConfig;
 use crate::platform::detector::PlatformType;
 use crate::platform::doctor::{CheckResult, CheckStatus, command_version_line};
-use crate::platform::{android, detector, harmony, ios, macos, windows};
+use crate::platform::{android, harmony, ios, macos, windows};
+use crate::project_context::ProjectContext;
 use anyhow::Result;
 use colored::Colorize;
 use std::env;
@@ -12,52 +14,108 @@ use std::env;
 /// If `platforms` is empty:
 /// - Prefer platforms from `lingxia.yaml` when available.
 /// - Otherwise, check all supported platforms.
-pub fn execute(platforms: Vec<String>) -> Result<()> {
-    println!("{}", "🔍 LingXia Doctor".bold().cyan());
-    println!();
-
-    let mut all_checks = Vec::new();
-
-    println!("{}", "[common]".bold().cyan());
-    for check in common_checks() {
-        print_check(&check);
-        all_checks.push(check);
+pub fn execute(platforms: Vec<String>, json: bool) -> Result<()> {
+    if !json {
+        println!("{}", "🔍 LingXia Doctor".bold().cyan());
+        if let Ok((id_path, id_src, st_path, st_src)) = crate::state_root::describe_homes() {
+            println!("  identity: {} ({})", id_path.display(), id_src);
+            println!("  state:    {} ({})", st_path.display(), st_src);
+        }
+        println!();
     }
-    println!();
+
+    let mut all_checks: Vec<(String, CheckResult)> = Vec::new();
+
+    if !json {
+        println!("{}", "[common]".bold().cyan());
+    }
+    for check in common_checks() {
+        if !json {
+            print_check(&check);
+        }
+        all_checks.push(("common".to_string(), check));
+    }
+    if !json {
+        println!();
+    }
 
     let target_platforms = resolve_target_platforms(platforms)?;
 
     if let Some(root) = crate::commands::project_upgrade::find_project_root() {
-        println!("{}", "[source]".bold().cyan());
-        for check in source_checks(&root, &target_platforms) {
-            print_check(&check);
-            all_checks.push(check);
+        if !json {
+            println!("{}", "[source]".bold().cyan());
         }
-        println!();
+        for check in source_checks(&root, &target_platforms) {
+            if !json {
+                print_check(&check);
+            }
+            all_checks.push(("source".to_string(), check));
+        }
+        if !json {
+            println!();
+        }
     }
 
     for platform in target_platforms {
-        println!("{}", format!("[{}]", platform.as_str()).bold().cyan());
-        let checks = platform_checks(&platform);
-        for check in checks {
-            print_check(&check);
-            all_checks.push(check);
+        if !json {
+            println!("{}", format!("[{}]", platform.as_str()).bold().cyan());
         }
-        println!();
+        let mut checks = platform_checks(&platform);
+        checks.extend(rust_target_check(&platform));
+        for check in checks {
+            if !json {
+                print_check(&check);
+            }
+            all_checks.push((platform.as_str().to_string(), check));
+        }
+        if !json {
+            println!();
+        }
     }
 
     let failed = all_checks
         .iter()
-        .filter(|c| c.status == CheckStatus::Fail)
+        .filter(|(_, c)| c.status == CheckStatus::Fail)
         .count();
     let warned = all_checks
         .iter()
-        .filter(|c| c.status == CheckStatus::Warn)
+        .filter(|(_, c)| c.status == CheckStatus::Warn)
         .count();
     let passed = all_checks
         .iter()
-        .filter(|c| c.status == CheckStatus::Pass)
+        .filter(|(_, c)| c.status == CheckStatus::Pass)
         .count();
+
+    if json {
+        let checks_json: Vec<serde_json::Value> = all_checks
+            .iter()
+            .map(|(section, c)| {
+                serde_json::json!({
+                    "section": section,
+                    "name": c.name,
+                    "status": match c.status {
+                        CheckStatus::Pass => "pass",
+                        CheckStatus::Warn => "warn",
+                        CheckStatus::Fail => "fail",
+                    },
+                    "detail": c.detail,
+                    "hint": c.hint,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "ok": failed == 0,
+                "summary": { "passed": passed, "warned": warned, "failed": failed },
+                "checks": checks_json,
+            })
+        );
+        if failed == 0 {
+            return Ok(());
+        }
+        return Err(SilentExit(1).into());
+    }
 
     println!(
         "{} passed, {} warnings, {} failed",
@@ -67,14 +125,14 @@ pub fn execute(platforms: Vec<String>) -> Result<()> {
     );
     if failed == 0 {
         println!("{}", "✅ Doctor finished with no blocking issues.".green());
+        Ok(())
     } else {
         println!(
             "{}",
             "⚠️  Doctor found blocking issues. Fix failed checks first.".yellow()
         );
+        Err(SilentExit(1).into())
     }
-
-    Ok(())
 }
 
 /// Which LingXia source the project builds against, and whether each
@@ -199,21 +257,6 @@ fn resolve_target_platforms(requested: Vec<String>) -> Result<Vec<PlatformType>>
 fn parse_requested_platforms(requested: Vec<String>) -> Result<Vec<PlatformType>> {
     let mut parsed = Vec::new();
     for item in requested {
-        if item.eq_ignore_ascii_case("all") {
-            for platform in [
-                PlatformType::Android,
-                PlatformType::Ios,
-                PlatformType::MacOs,
-                PlatformType::Harmony,
-                PlatformType::Windows,
-            ] {
-                if !parsed.contains(&platform) {
-                    parsed.push(platform);
-                }
-            }
-            continue;
-        }
-
         let platform: PlatformType = item.parse()?;
         if !parsed.contains(&platform) {
             parsed.push(platform);
@@ -224,17 +267,7 @@ fn parse_requested_platforms(requested: Vec<String>) -> Result<Vec<PlatformType>
 
 fn platforms_from_project_config() -> Result<Option<Vec<PlatformType>>> {
     let current_dir = env::current_dir()?;
-    let config_root = if has_host_config(&current_dir) {
-        Some(current_dir.clone())
-    } else if let Some(ctx) =
-        crate::platform::spm::find_apple_swift_package_context(&current_dir, HOST_CONFIG_FILE)?
-    {
-        Some(ctx.host_project_root)
-    } else {
-        detector::find_host_project_root(&current_dir, HOST_CONFIG_FILE)
-    };
-
-    let Some(config_root) = config_root else {
+    let Some(config_root) = ProjectContext::discover_host_root(&current_dir)? else {
         return Ok(None);
     };
 
@@ -272,6 +305,27 @@ fn platform_checks(platform: &PlatformType) -> Vec<CheckResult> {
         PlatformType::Harmony => harmony::doctor_checks(),
         PlatformType::Windows => windows::doctor_checks(),
     }
+}
+
+/// Whether the toolchain this project builds with has the platform's cross target; the
+/// desktop platforms build for the host itself.
+fn rust_target_check(platform: &PlatformType) -> Option<CheckResult> {
+    let target = match platform {
+        PlatformType::Android => "aarch64-linux-android",
+        PlatformType::Ios => crate::platform::apple::IOS_TARGET,
+        PlatformType::Harmony => crate::platform::harmony::OHOS_TARGET,
+        PlatformType::MacOs | PlatformType::Windows => return None,
+    };
+    let dir = crate::commands::project_upgrade::find_project_root()
+        .or_else(|| env::current_dir().ok())?;
+    Some(match crate::cargo::missing_rust_target(&dir, target) {
+        Some(toolchain) => CheckResult::fail(
+            "Rust target",
+            format!("{target} is not installed for toolchain {toolchain}"),
+            Some(format!("Run `rustup target add {target}`.")),
+        ),
+        None => CheckResult::pass("Rust target", target.to_string()),
+    })
 }
 
 fn print_check(check: &CheckResult) {

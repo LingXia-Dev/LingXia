@@ -21,6 +21,7 @@ final class SidebarPeekPresentation {
     private var resignObserver: NSObjectProtocol?
     private(set) var isDismissing = false
     private var isPinned = false
+    private var isTornDown = false
 
     var onDismissRequested: (() -> Void)?
 
@@ -79,7 +80,7 @@ final class SidebarPeekPresentation {
         sidebar?.setPeeking(false)
     }
 
-    func dismiss(to collapsedWidth: CGFloat, animated: Bool, completion: @escaping () -> Void) {
+    func dismiss(to collapsedWidth: CGFloat, animated: Bool, completion: @escaping @MainActor () -> Void) {
         isDismissing = true
         removeDismissTriggers()
         let animate = animated && !isPinned
@@ -104,6 +105,9 @@ final class SidebarPeekPresentation {
     }
 
     private func tearDown() {
+        // A slide cut short still completes later; the constraints may belong to a newer peek by then.
+        guard !isTornDown else { return }
+        isTornDown = true
         widthConstraint.isActive = false
         followsSlot.isActive = true
         sidebar?.setPeeking(false)

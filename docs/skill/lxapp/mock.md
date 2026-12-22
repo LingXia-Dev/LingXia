@@ -1,6 +1,7 @@
 # Mocks: who answers the app's calls
 
-The app calls `fetch` (or a Worker Function). In development, for each call:
+The app calls `fetch` (Logic's, or a GPU page's of an http(s) URL), a native
+route (`native.notes.list()`), or a Worker Function. In development, for each call:
 
 ```text
 test route  >  scenario rule  >  selection → mock handler (mocks/) | real backend
@@ -15,11 +16,11 @@ never imports them; release builds contain none.
 |---|---|
 | `mocks/config.json` | the project default |
 | `lingxia dev --mock all\|none` | this session, from its first request; also CI |
-| `lxdev mock all\|none [TARGET…]` | live, temporary; `lxdev mock reset` drops it |
+| `lxdev mock all\|none [TARGET…]` | live, temporary; `lxdev mock reset` returns to the session's start |
 
-With none of them, everything is real. Tests see the first two (live changes
-stand aside during a run) and add scenario states with
-[`t.scenario.use`](#in-tests).
+With none of them, everything is real. Tests see the session's selection as it
+stands, live changes included; `lxdev test --mock all|none` overrides it for one
+run. Specs add scenario states with [`t.scenario.use`](#in-tests).
 
 ## `mocks/index.ts`: the handlers
 
@@ -28,15 +29,15 @@ so any call can switch to a mock. Split it freely with relative imports inside
 `mocks/`.
 
 ```ts
-import type { Mocks } from '@lingxia/types/mocks';
+import { defineMocks } from '@lingxia/logic/mocks';
 import { DEVICES, ME } from './fixtures';
 
 let signedIn = true; // module state
 
-export default {
+export default defineMocks({
   'POST **/auth/sessions': async (req) => {
     const { email } = await req.json<{ email: string }>();
-    if (!email.includes('@')) return { status: 401, json: { reason: 'Check your email.' }, delay: 600 };
+    if (!email.includes('@')) return { status: 401, json: { reason: 'Check your email.' }, delayMs: 600 };
     signedIn = true;
     return { json: ME };
   },
@@ -45,7 +46,13 @@ export default {
   'GET **/legal-documents': { json: [] },
   'GET **/ai/runs/*/events': { sse: [{ data: { state: 'done' } }, { drop: true }] },
   'GET **/qoe/summary': { continue: true }, // real even under `all`
-} satisfies Mocks;
+  'native notes.list': () => [{ id: 1, title: 'Groceries' }],
+  'native notes.delete': ({ id }, ctx) => {
+    if (id === 7) throw ctx.error('LOCKED');
+    return null;
+  },
+  'native notes.import': async function* () { yield { done: 1, total: 1 }; return { imported: 1 }; },
+});
 ```
 
 - **Keys** are HTTP targets, `'METHOD url-glob'` (`*` for any method; the
@@ -54,26 +61,31 @@ export default {
   key that matches answers.
 - **Values** are an answer or a handler `(req, ctx) => answer`. An answer is
   a [scenario](#scenarios) `http` answer without `sequence`, `times`,
-  `match` or `bodyBase64`: code handles those. `req` is
+  `match` or `bodyBase64`: code handles those. `defineMocks` rejects an
+  unknown answer key (`delay` for `delayMs`), also in a handler's return. `req` is
   `{ method, url: URL, headers, text(), json() }`; `ctx.fetch` is the
   original `fetch`, so a handler can proxy without being intercepted again.
-- **Reload.** A dev session follows `mocks/` live: saves anywhere under it,
-  a `mocks/` created after the start, and deleting it (the app then has no
-  mocks) — no restart.
+- **Native keys** are `'native route-glob'` (`*` within a dotted segment, `**`
+  across them). The value is the result, or `(input, ctx) => result`; a
+  stream route's handler is a generator that yields events and returns the
+  result. `throw ctx.error(code, data)` fails the call with the route's own
+  error; `ctx.call(input)` reaches the real route. Logic, View and WebView
+  calls all pass through these, and the generated native client types them
+  per route.
+- **Reload.** A dev session follows `mocks/` live, without rebuilding or
+  restarting: saves anywhere under it, a `mocks/` created after the start,
+  and deleting it (the app then has no mocks). An invalid save keeps the last
+  valid handlers.
 - **State.** Module state lives until a save under `mocks/`,
   `lxdev mock reset`, an app restart, or the next test. `lxdev mock` counts
   handler hits since the last load, save, reset or test, and says since when.
-- **Errors fail the call, loudly**: a handler that throws, returns
-  `undefined`, or returns an invalid answer rejects the `fetch` with
-  `TypeError: fetch failed` (`error.data.detail` says which handler and why).
-  A call the selection sends to mocks with no matching key fails the same
-  way: `no mock handler for GET https://…/x; add 'GET **/x' to mocks/index.ts,
-  or run: lxdev mock none 'GET **/x'`. Nothing falls through to real.
-- **Hot reload.** Saving under `mocks/` reloads the handlers without
-  rebuilding or restarting the app; an invalid save keeps the last valid ones.
-- **Never shipped.** Any build fails when product code imports `mocks/`:
-  `pages/home/index.ts imports from mocks/ (mocks/fixtures.ts)`.
-- Add `"mocks/**/*.ts"` to `tsconfig.logic.json` (`lingxia new` does).
+- **Errors fail the call, loudly**: a handler that throws or returns no valid
+  answer rejects the `fetch` with `TypeError: fetch failed`
+  (`error.data.detail` names the handler). A call sent to mocks with no
+  matching key fails the same way, naming the key to add; nothing falls
+  through to real. A selected native route with no key fails `E_NOT_FOUND`.
+- **Never shipped.** Any build fails when product code imports `mocks/`.
+- A GPU lxapp's Logic project includes `mocks/`; a WebView one lists `"mocks/**/*.ts"` in `tsconfig.logic.json` (`lingxia new` does).
 
 ## `mocks/config.json`: the project default
 
@@ -84,7 +96,9 @@ export default {
 
 - `all`: mocks answer, `overrides` go real. `none` (the default): real
   answers, `overrides` go to mocks (each must be a key of `mocks/index.ts`).
-- Only HTTP targets; a Worker project selects its Functions itself.
+- HTTP and native targets; a Worker project selects its Functions itself.
+- **Native routes under `all`** use the native mocks that exist and fall through to the host's
+  route otherwise; a named native target (`'native notes.*'`) is strict, like HTTP.
 - **A whole value replaces the layers below entirely**: `--mock none` means
   everything real, whatever the config says, overrides included; a live
   `lxdev mock all` (no targets) likewise. A live change with targets changes
@@ -92,52 +106,25 @@ export default {
 
 ## Commands
 
-```bash
-lxdev mock                                # who answers now, and from which layer
-lxdev mock all                            # everything from mocks
-lxdev mock none 'GET **/qoe/*'            # only this target real
-lxdev mock all orders.submit              # a Worker Function (the companion switches it)
-lxdev mock use checkout:unknown [--watch] # a scenario state on top
-lxdev mock clear                          # drop the scenario (the selection stays)
-lxdev mock list                           # scenarios and their variants
-lxdev mock reset                          # project defaults, no scenario, fresh state
-```
+`lxdev mock --help` lists them (`all`, `none`, `use NAME[:VARIANT]`, `clear`,
+`list`, `reset`). A target is `'GET **/qoe/*'`, `'native notes.*'`, or a Worker
+Function name (`orders.submit`, switched by the companion).
 
-Every change applies to later calls: pages already loaded keep their data,
-and `lxdev lxapp restart` reloads them. `lingxia dev` and `lxdev mock` print
-the effective selection and its source:
-
-```text
-mock: none — from lingxia dev --mock (mocks/config.json: all, 2 real overrides — not in effect)
-mock: all — live (lxdev mock all) over lingxia dev --mock none; lxdev mock reset to return
-functions: 1/1 mocked — live (lxdev mock all)
-```
-
-`lxdev network status` names who answered each call:
-
-```text
-GET https://api.example.com/cart → 200  answered by: rule 1 (checkout:unknown)
-GET https://api.example.com/locations/l1/clients → 200  answered by: mock (GET **/locations/*/clients) · config
-GET https://api.example.com/qoe/summary → 200  answered by: real · live target
-```
+- A change applies to later calls: pages already loaded keep their data;
+  `lxdev app restart` reloads them.
+- `lingxia dev` and `lxdev mock` print the effective selection and which layer
+  set it; `lxdev network status` names who answered each call (route, rule,
+  mock or real).
 
 ## In tests
-
-```ts
-import checkout from '../scenarios/checkout.json';
-
-const scenario = await t.scenario.use(checkout, { variant: 'unknown' });
-// { name, variant, rules, calls(filter?), waitForCall(target), remove() }
-```
 
 - A test answers from the session's selection (`mocks/config.json`, over it
   `lingxia dev --mock`). To run a whole suite against mocks:
   `lingxia dev --background --mock all`, then `lxdev test`.
-- Each test starts with fresh handler state and no scenario; a second `use`
-  replaces the first; the test's end removes it.
+- Each test starts with fresh handler state. A test adds a scenario with
+  `t.scenario.use`: [Scenarios in tests](./testing.md#scenarios-in-tests).
 - With `lxdev test --openapi`, a handler's answer is checked like a routed
   one: off the contract, it fails the test with `E_OPENAPI_CONTRACT`.
-- More: [Scenarios in tests](./testing.md#scenarios-in-tests).
 
 ## Scenarios
 
@@ -153,6 +140,8 @@ scenario under `tests/scenarios/`; its name is the path without `.json`.
     { "http": "GET **/cart", "json": { "items": [{ "sku": "A1", "qty": 2 }] } },
     { "http": "PATCH **/devices/*", "match": { "json": { "name": "Office" } },
       "status": 409, "json": { "error": "conflict" } },
+    { "native": "notes.delete", "match": { "input": { "id": 7 } },
+      "error": { "code": "LOCKED" } },
     { "function": "coupons.apply", "match": { "args": { "code": "SPRING" } },
       "error": { "code": "COUPON_EXPIRED" } }
   ],
@@ -169,12 +158,14 @@ scenario under `tests/scenarios/`; its name is the path without `.json`.
 Rules are tried in file order (a variant's first); the first that matches
 answers, and a call none matches goes to the selection.
 
-| | `http` rule | `function` rule |
-|---|---|---|
-| Target | `"http": "METHOD url-glob"` | `"function": "orders.submit"` |
-| Narrow | `match.json`: the request's JSON body | `match.args`: the call's arguments |
-| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delay`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delay` |
-| Both | `sequence: [answer, …]` (call order, the last repeats), `times: n`, `note`, `{{now}}` / `{{now-2h}}` / `{{nowMs}}` in strings | |
+| | `http` rule | `native` rule | `function` rule |
+|---|---|---|---|
+| Target | `"http": "METHOD url-glob"` | `"native": "notes.*"` | `"function": "orders.submit"` |
+| Narrow | `match.json`: the request's JSON body | `match.input`: the route's input | `match.args`: the call's arguments |
+| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delayMs`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, data }`; `delay` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delay` |
+
+Every rule also takes `sequence: [answer, …]` (call order, the last repeats),
+`times: n` and `note`; an `http` answer's strings expand `{{now}}` / `{{now-2h}}` / `{{nowMs}}`.
 
 - `match` is a deep subset: listed keys must match, arrays match element by
   element, a `"/regex/flags"` string matches a scalar's text.

@@ -9,7 +9,8 @@ import {
   LxNativeVideoState,
   VideoErrorDetail
 } from './player/LxNativeVideoPlayer';
-import { VideoControlsView, VideoControlSize } from './player/VideoControls';
+import { VideoControlsView } from './player/VideoControls';
+import { Lingxia } from '../../../app/Lingxia';
 import { LxMediaFrameCache } from './player/LxMediaFrameCache';
 import { isRemoteHttpUri, resolveLxUriForFileAccess } from './LxUri';
 import { LxLog } from '../../../app/LxLog';
@@ -28,18 +29,6 @@ export interface MediaPreviewPageParams {
   items: MediaPreviewItem[];
   initialIndex?: number;
   callbackId?: string;
-  /**
-   * Callback id for the JS-side `presented` Promise. Fired once when the
-   * first item becomes visually ready. Omit / pass empty for callers that
-   * don't need the signal — overlay then no-ops on it.
-   */
-  presentedCallbackId?: string;
-  /**
-   * Callback id for the JS-side change stream. Fired with `{"index": N}`
-   * whenever the displayed item changes, including the initial item.
-   * Omit / pass "0" or empty to disable.
-   */
-  changeCallbackId?: string;
   advance?: MediaPreviewAdvance;
   showIndexIndicator: boolean;
 }
@@ -70,13 +59,7 @@ export class MediaPreviewOverlayManager {
   private static overlayData: MediaPreviewPageParams | null = null;
   private static activePreviewPlayers: Set<string> = new Set();
   private static currentIndex: number = 0;
-  private static lastNotifiedIndex: number = -1;
   private static callbackSent: boolean = false;
-  /**
-   * Pending JS-side `presented` Promise callback id. Set in show(); cleared
-   * after firing or on overlay teardown to keep the signal idempotent.
-   */
-  private static pendingPresentedCallbackId: string = '';
 
   private static listeners: Set<() => void> = new Set();
   private static playerDestroyTimer: number = -1;
@@ -94,20 +77,16 @@ export class MediaPreviewOverlayManager {
     // Defensive cleanup in case previous overlay exited abnormally.
     MediaPreviewOverlayManager.destroyActivePlayers();
     const clampedIndex = MediaPreviewOverlayManager.clampIndex(params.initialIndex ?? 0, params.items.length);
-    MediaPreviewOverlayManager.lastNotifiedIndex = -1;
     MediaPreviewOverlayManager.overlayData = {
       items: params.items,
       initialIndex: clampedIndex,
       callbackId: params.callbackId,
-      presentedCallbackId: params.presentedCallbackId,
-      changeCallbackId: params.changeCallbackId,
       advance: params.advance ?? 'manual',
       showIndexIndicator: params.showIndexIndicator
     };
     MediaPreviewOverlayManager.isShowing = true;
     MediaPreviewOverlayManager.currentIndex = clampedIndex;
     MediaPreviewOverlayManager.callbackSent = false;
-    MediaPreviewOverlayManager.pendingPresentedCallbackId = String(params.presentedCallbackId ?? '').trim();
     hilog.info(DOMAIN, TAG, `Showing media preview overlay with ${params.items.length} items`);
     MediaPreviewOverlayManager.notifyListeners();
   }
@@ -173,24 +152,6 @@ export class MediaPreviewOverlayManager {
   public static updateCurrentIndex(index: number): void {
     const total = MediaPreviewOverlayManager.overlayData?.items.length ?? 0;
     MediaPreviewOverlayManager.currentIndex = MediaPreviewOverlayManager.clampIndex(index, total);
-    MediaPreviewOverlayManager.notifyIndexChanged();
-  }
-
-  /**
-   * Notify the JS-side change stream that {@link currentIndex} is on screen.
-   * Dedupes consecutive fires for the same index.
-   */
-  private static notifyIndexChanged(): void {
-    const id = String(MediaPreviewOverlayManager.overlayData?.changeCallbackId ?? '').trim();
-    if (!id || id === '0') {
-      return;
-    }
-    const index = MediaPreviewOverlayManager.currentIndex;
-    if (index === MediaPreviewOverlayManager.lastNotifiedIndex) {
-      return;
-    }
-    MediaPreviewOverlayManager.lastNotifiedIndex = index;
-    onCallback(id, true, JSON.stringify({ index: index }));
   }
 
   public static registerListener(listener: () => void): void {
@@ -230,47 +191,7 @@ export class MediaPreviewOverlayManager {
     MediaPreviewOverlayManager.listeners.forEach(listener => listener());
   }
 
-  /**
-   * Fire the JS-side `presented` Promise exactly once. Safe to call from
-   * multiple visual-ready paths (first image painted / first video frame /
-   * teardown fallback) — second call is a no-op.
-   *
-   * Use this directly only from teardown paths where the visual is no
-   * longer on screen anyway. Visual-ready paths should go through
-   * {@link signalPresentedAfterCompositorCommit} so the consumer's `.then`
-   * runs after the first pixel has actually been painted, matching the
-   * Android/iOS timing semantics.
-   */
-  public static signalPresentedOnce(): void {
-    const id = MediaPreviewOverlayManager.pendingPresentedCallbackId;
-    if (!id) {
-      return;
-    }
-    MediaPreviewOverlayManager.pendingPresentedCallbackId = '';
-    onCallback(id, true, '{}');
-  }
-
-  /**
-   * Defer {@link signalPresentedOnce} until after the next compositor tick
-   * so the consumer's `presented.then(…)` callback runs against a frame
-   * that has already painted the preview content. `setTimeout(0)` schedules
-   * to the next macrotask, which Harmony's ArkTS runtime processes after
-   * the pending paint commit.
-   */
-  public static signalPresentedAfterCompositorCommit(): void {
-    if (!MediaPreviewOverlayManager.pendingPresentedCallbackId) {
-      return;
-    }
-    setTimeout(() => {
-      MediaPreviewOverlayManager.signalPresentedOnce();
-    }, 0);
-  }
-
   private static emitSessionResult(reason: MediaPreviewCloseReason): void {
-    // Settle `presented` first so the JS Promise resolves even on a
-    // session that ended before any item painted (degenerate path).
-    MediaPreviewOverlayManager.signalPresentedOnce();
-
     const callbackId = String(MediaPreviewOverlayManager.overlayData?.callbackId ?? '').trim();
     if (!callbackId || MediaPreviewOverlayManager.callbackSent) {
       return;
@@ -380,7 +301,7 @@ export struct MediaPreviewOverlay {
             if (opVersion !== this.windowOpVersion) {
               return;
             }
-            return mainWindow.setPreferredOrientation(window.Orientation.UNSPECIFIED);
+            return mainWindow.setPreferredOrientation(Lingxia.hostOrientation());
           })
           .then(() => {
             if (opVersion !== this.windowOpVersion) {
@@ -507,11 +428,6 @@ struct MediaPreviewContent {
               onVideoTerminal: (event: 'ended' | 'error') => {
                 if (this.currentIndex === index) {
                   this.handleVideoTerminal(event);
-                }
-              },
-              onVisualReady: () => {
-                if (this.currentIndex === index) {
-                  MediaPreviewOverlayManager.signalPresentedAfterCompositorCommit();
                 }
               }
             })
@@ -693,7 +609,7 @@ struct MediaPreviewContent {
 
 /**
  * Media viewer component (supports both images and videos)
- * Uses LxNativeVideoPlayer for video playback (same as video component)
+ * Uses LxNativeVideoPlayer for video playback
  * Automatically detects video orientation and rotates content for landscape videos
  */
 @Component
@@ -708,7 +624,6 @@ struct MediaViewer {
   onZoomStateChanged: (zoomed: boolean) => void = () => {};
   onDismiss: () => void = () => {};
   onVideoTerminal: (event: 'ended' | 'error') => void = () => {};
-  onVisualReady: () => void = () => {};
 
   @State private imageScale: number = 1;
   @State private imageLoadFailed: boolean = false;
@@ -1051,8 +966,6 @@ struct MediaViewer {
     config.loop = this.loopPlayback;
     config.muted = false;
     config.volume = 1.0;
-    config.controls = false;
-    config.cornerRadius = 0;
     config.objectFit = this.normalizeObjectFit(this.item.objectFit);
 
     this.playerId = nextPlayerId;
@@ -1122,11 +1035,6 @@ struct MediaViewer {
     }
   }
 
-  private settleImageVisualReady(): void {
-    if (this.isActive) {
-      this.onVisualReady();
-    }
-  }
 
   private markImageLoadFailed(): void {
     if (this.imageLoadFailed) {
@@ -1134,11 +1042,10 @@ struct MediaViewer {
     }
     this.imageLoadFailed = true;
     hilog.warn(DOMAIN, TAG, `preview image failed to load: ${this.item.uri}`);
-    this.settleImageVisualReady();
   }
 
-  // ArkUI Image(http) never fires onComplete/onError for some 404s, so
-  // `presented` would hang. Fetch ourselves and treat a non-2xx like iOS.
+  // ArkUI Image(http) never fires onComplete/onError for some 404s, so the
+  // item would never fail. Fetch ourselves and treat a non-2xx like iOS.
   private loadPreviewImage(): void {
     if (this.item.mediaType === 1) {
       return;
@@ -1183,7 +1090,6 @@ struct MediaViewer {
           return;
         }
         this.imagePixelMap = pixelMap;
-        this.settleImageVisualReady();
       });
     }).catch(() => {
       this.finishRemoteImageRequest(request);
@@ -1252,11 +1158,6 @@ struct MediaViewer {
         if (this.isActive) {
           this.startProgressTimer();
           this.detectVideoOrientation();
-        }
-        break;
-      case 'firstframerendered':
-        if (this.isActive) {
-          this.onVisualReady();
         }
         break;
       case 'play':
@@ -1355,11 +1256,6 @@ struct MediaViewer {
       sliderValue: this.sliderValue,
       volume: this.volume,
       muted: this.muted,
-      controlSize: VideoControlSize.COMPACT,
-      showVolumeSlider: true,
-      showFullscreenButton: false,
-      showExitButton: false,
-      showTimeRemaining: false,
       onSliderChange: (value: number, mode: SliderChangeMode) => {
         if (mode === SliderChangeMode.Begin) {
           this.isSeeking = true;
@@ -1430,11 +1326,6 @@ struct MediaViewer {
         .height(72)
         .fillColor(Color.White)
         .objectFit(ImageFit.Contain)
-        .onComplete(() => {
-          if (this.isActive) {
-            this.onVisualReady();
-          }
-        })
     }
     .width('100%')
     .height('100%')
@@ -1558,11 +1449,6 @@ struct MediaViewer {
               .height('100%')
               .objectFit(this.resolveImageFit(this.item.objectFit))
               .scale({ x: this.imageScale, y: this.imageScale })
-              .onComplete(() => {
-                if (this.isActive) {
-                  this.onVisualReady();
-                }
-              })
               .gesture(
                 PinchGesture({ fingers: 2, distance: 1 })
                   .onActionUpdate((event: GestureEvent) => {
@@ -1588,11 +1474,6 @@ struct MediaViewer {
               .height('100%')
               .objectFit(this.resolveImageFit(this.item.objectFit))
               .scale({ x: this.imageScale, y: this.imageScale })
-              .onComplete(() => {
-                if (this.isActive) {
-                  this.onVisualReady();
-                }
-              })
               .onError(() => {
                 this.markImageLoadFailed();
               })

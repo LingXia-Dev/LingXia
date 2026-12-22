@@ -36,4 +36,15 @@ class BootstrapHandoffTest {
             bootstrapHandoff(isTaskRoot = true, taskId = 9, liveAppTaskId = 7),
         )
     }
+
+    @Test
+    fun onlyAColdStartOpensHome() {
+        assertEquals(true, bootstrapOpensHome(liveAppTaskId = null, appLinkDelivered = false))
+        assertEquals(false, bootstrapOpensHome(liveAppTaskId = 7, appLinkDelivered = false))
+    }
+
+    @Test
+    fun aDeliveredAppLinkIsTheColdOpen() {
+        assertEquals(false, bootstrapOpensHome(liveAppTaskId = null, appLinkDelivered = true))
+    }
 }

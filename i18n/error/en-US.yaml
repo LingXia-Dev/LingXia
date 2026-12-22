@@ -17,9 +17,10 @@ err_code:
   1003: "Resource not found"
   1004: "Initialization failed"
   1005: "Internal error"
+  1006: "No app on this device opens this link"
 
   # 2xxx - User actions
-  2000: "User cancelled"
+  2000: "User canceled"
   2001: "User declined"
 
   # 3xxx - Permission errors
@@ -39,6 +40,7 @@ err_code:
   4002: "Bluetooth disabled"
   4003: "NFC disabled"
   4004: "Feature not enabled"
+  4005: "Another picker is already open"
 
   # 5xxx - Network errors
   5000: "Network error"
@@ -52,7 +54,7 @@ err_code:
   6001: "Device not supported"
   6002: "System version too low"
   # 12xxx - WiFi errors
-  12000: "Not initialized (call startWifi first)"
+  12000: "Wi-Fi is not initialized"
   12001: "System error (internal error)"
   12002: "Password error (incorrect WiFi password)"
   12003: "Connection timeout"

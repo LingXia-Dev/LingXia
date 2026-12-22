@@ -1,19 +1,22 @@
+use crate::dialog_scope_kinds as kinds;
 use crate::dismissal::{canceled, completed};
 use crate::i18n::{
-    js_error_from_business_code_with_detail, js_error_from_lxapp_error,
-    js_error_from_platform_error, js_internal_error, js_invalid_parameter_error,
-    js_resource_not_found_error,
+    js_error, js_error_from_business_code_with_detail, js_internal_error,
+    js_invalid_parameter_error, js_resource_not_found_error, js_state_error,
 };
 use base64::{Engine as _, engine::general_purpose};
+use lingxia_platform::dialog_scope::presented;
 use lingxia_service::file::{
-    FileDialogFilter, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
+    FileDialogFilter, OpenFile, PickDirectory, PickFiles, PickedFiles, UserChoice,
 };
 use lxapp::LxApp;
+use lxapp::lx::LxPluginScope;
 use rong::{
     AnyJSTypedArray, Class, FromJSObject, HostError, IntoJSObject, JSArrayBuffer, JSContext,
-    JSObject, JSResult, JSTypedArray, JSValue, JsonToJSValue, function::Optional, js_class,
+    JSFunc, JSObject, JSResult, JSTypedArray, JSValue, JsonToJSValue, function::Optional, js_class,
     js_method,
 };
+use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
@@ -22,46 +25,39 @@ use tokio::fs as tokio_fs;
 
 mod download;
 mod network_security;
-mod storage;
+pub(crate) mod storage;
 mod upload;
+
+pub(crate) use download::read_url_argument;
 
 const READ_FILE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
-#[derive(FromJSObject)]
-#[ts_skip]
-struct JSOpenFileOptions {
-    #[js_name = "filePath"]
-    file_path: String,
-    #[js_name = "fileType"]
-    file_type: Option<String>,
-    mode: Option<String>,
-    #[js_name = "showMenu"]
-    show_menu: Option<bool>,
-}
-
+/// Who shows the file: the host's in-app viewer, the OS's default app for it, or the
+/// in-app viewer with the OS app as fallback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OpenFileMode {
+enum OpenFileViewer {
     Auto,
-    Review,
-    External,
+    App,
+    System,
 }
 
-impl OpenFileMode {
+impl OpenFileViewer {
     fn parse(raw: Option<&str>, api_name: &'static str) -> JSResult<Self> {
         match raw.map(str::trim).filter(|value| !value.is_empty()) {
             None | Some("auto") => Ok(Self::Auto),
-            Some("review") => Ok(Self::Review),
-            Some("external") => Ok(Self::External),
-            Some(_) => Err(js_error_from_business_code_with_detail(
+            Some("app") => Ok(Self::App),
+            Some("system") => Ok(Self::System),
+            Some(other) => Err(js_error_from_business_code_with_detail(
                 1002,
-                format!("{api_name} requires mode to be auto, review, or external"),
+                format!("{api_name} viewer must be 'auto' | 'app' | 'system'; got {other}"),
             )),
         }
     }
 }
 
-fn map_file_type_to_mime(file_type: Option<String>) -> Option<String> {
-    match file_type.unwrap_or_default().to_lowercase().as_str() {
+fn mime_from_extension(path: &Path) -> Option<String> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    match extension.as_str() {
         "pdf" => Some("application/pdf".to_string()),
         "doc" => Some("application/msword".to_string()),
         "docx" => Some(
@@ -82,88 +78,153 @@ fn map_file_type_to_mime(file_type: Option<String>) -> Option<String> {
 
 fn resolve_open_file_request(
     lxapp: &LxApp,
-    options: &JSOpenFileOptions,
+    plugin_id: Option<&str>,
+    path: &str,
     api_name: &'static str,
-) -> JSResult<OpenFileRequest> {
-    if options.file_path.is_empty() {
+) -> JSResult<OpenFile> {
+    if path.is_empty() {
         return Err(js_error_from_business_code_with_detail(
             1002,
-            format!("{api_name} requires filePath"),
+            format!("{api_name} requires path"),
         ));
     }
 
-    let resolved_path = lxapp
-        .resolve_accessible_path(&options.file_path)
-        .map_err(|err| crate::i18n::js_error_from_lxapp_error(&err))?;
+    let resolved_path = match plugin_id {
+        Some(pid) => {
+            let resolved = lxapp
+                .resolve_plugin_accessible_path(pid, path.trim())
+                .map_err(js_error)?;
+            if !resolved.exists() {
+                return Err(js_resource_not_found_error(format!("no such file: {path}")));
+            }
+            resolved
+        }
+        None => crate::media::resolve_input_file(lxapp, path)?,
+    };
 
-    Ok(OpenFileRequest {
+    Ok(OpenFile {
+        mime_type: mime_from_extension(&resolved_path),
         path: resolved_path.to_string_lossy().into_owned(),
-        mime_type: map_file_type_to_mime(options.file_type.clone()),
-        show_menu: options.show_menu,
+        show_menu: None,
     })
 }
 
-async fn open_file_with_mode(
+async fn open_file_with_viewer(
     lxapp: &LxApp,
-    request: OpenFileRequest,
-    mode: OpenFileMode,
+    request: OpenFile,
+    viewer: OpenFileViewer,
 ) -> JSResult<()> {
-    match mode {
-        OpenFileMode::Auto => {
-            if let Err(review_error) =
-                lingxia_service::file::review_file(&*lxapp.runtime, request.clone()).await
-            {
-                match lingxia_service::file::open_external(&*lxapp.runtime, request).await {
-                    Ok(()) => Ok(()),
-                    Err(open_external_error) => {
-                        let _ = review_error;
-                        Err(js_error_from_platform_error(&open_external_error))
+    let runtime = &*lxapp.platform;
+    // One scope for `Auto`: the in-app viewer may refuse the type before it reads a booked
+    // answer, and the system viewer it falls back to is the one that shows.
+    presented(
+        lxapp.appid.as_str(),
+        kinds::OPEN_FILE,
+        Value::default,
+        kinds::settled,
+        || async move {
+            match viewer {
+                OpenFileViewer::Auto => {
+                    if lingxia_service::file::preview_file(runtime, request.clone())
+                        .await
+                        .is_ok()
+                    {
+                        return Ok(());
                     }
+                    lingxia_service::file::open_in_other_app(runtime, request).await
                 }
-            } else {
-                Ok(())
+                OpenFileViewer::App => lingxia_service::file::preview_file(runtime, request).await,
+                OpenFileViewer::System => {
+                    lingxia_service::file::open_in_other_app(runtime, request).await
+                }
             }
-        }
-        OpenFileMode::Review => lingxia_service::file::review_file(&*lxapp.runtime, request)
-            .await
-            .map_err(|e| js_error_from_platform_error(&e)),
-        OpenFileMode::External => lingxia_service::file::open_external(&*lxapp.runtime, request)
-            .await
-            .map_err(|e| js_error_from_platform_error(&e)),
-    }
+        },
+    )
+    .await
+    .map_err(js_error)
 }
 
-/// Open a local file with the requested strategy.
+/// Open a local file for the person to read; its type comes from the path's
+/// extension, or `type`. Resolves once it is shown.
 ///
-/// Use `mode: "review"` when the UX requires in-app preview; otherwise prefer
-/// `mode: "auto"`.
-async fn open_file(ctx: JSContext, options: JSOpenFileOptions) -> JSResult<()> {
+/// @example
+/// ```ts
+/// await lx.openFile('lx://userdata/report.pdf');
+/// await lx.openFile('lx://userdata/archive.zip', { viewer: 'system' });
+/// ```
+///
+/// @throws {E_INVALID_ARG} An empty path, or one the lxapp may not read.
+/// @throws {E_NOT_FOUND} No file at the path.
+async fn open_file(ctx: JSContext, path: String, options: Optional<JSObject>) -> JSResult<()> {
+    open_file_scoped(ctx, None, path, options).await
+}
+
+async fn open_file_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    path: String,
+    options: Optional<JSObject>,
+) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let mode = OpenFileMode::parse(options.mode.as_deref(), "openFile")?;
-    let request = resolve_open_file_request(&lxapp, &options, "openFile")?;
-    open_file_with_mode(&lxapp, request, mode).await
+    let (mut viewer, mut mime_type) = (None, None);
+    if let Some(options) = options.0 {
+        for key in options.keys_as::<String>()? {
+            let value = options
+                .get::<_, Option<String>>(key.as_str())
+                .map_err(|_| {
+                    js_error_from_business_code_with_detail(
+                        1002,
+                        format!("openFile {key} must be a string"),
+                    )
+                })?;
+            match key.as_str() {
+                "viewer" => viewer = value,
+                "type" => mime_type = value,
+                // `placement` is the name a surface API would use; a file has a viewer instead.
+                _ => {
+                    return Err(js_error_from_business_code_with_detail(
+                        1002,
+                        format!("openFile has no option '{key}'; it accepts 'viewer', 'type'"),
+                    ));
+                }
+            }
+        }
+    }
+    let viewer = OpenFileViewer::parse(viewer.as_deref(), "openFile")?;
+    let mut request = resolve_open_file_request(&lxapp, plugin_id.as_deref(), &path, "openFile")?;
+    if let Some(mime) = mime_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        request.mime_type = Some(mime.to_string());
+    }
+    open_file_with_viewer(&lxapp, request, viewer).await
 }
 
 #[derive(FromJSObject, Clone, Default)]
 #[ts_skip]
 struct JSFileDialogFilter {
     name: Option<String>,
-    extensions: Option<Vec<String>>,
+    extensions: Vec<String>,
 }
 
 #[derive(FromJSObject, Clone, Default)]
 #[ts_skip]
 struct JSPickFileOptions {
     filters: Option<Vec<JSFileDialogFilter>>,
-    #[js_name = "defaultPath"]
-    default_path: Option<String>,
+    #[js_name = "startIn"]
+    start_in: Option<JSValue>,
+    mode: Option<String>,
+    signal: Option<JSObject>,
 }
 
 #[derive(FromJSObject, Clone, Default)]
 #[ts_skip]
 struct JSPickDirectoryOptions {
-    #[js_name = "defaultPath"]
-    default_path: Option<String>,
+    #[js_name = "startIn"]
+    start_in: Option<JSValue>,
+    signal: Option<JSObject>,
 }
 
 #[derive(Default, FromJSObject)]
@@ -179,9 +240,11 @@ struct JSFsWriteOptions {
     overwrite: Option<bool>,
 }
 
-#[derive(Default, FromJSObject)]
+/// `fs.copy` / `fs.rename` options: the destination and whether to replace it.
+#[derive(FromJSObject)]
 #[ts_skip]
-struct JSFsOverwriteOptions {
+struct JSFsMoveOptions {
+    to: String,
     overwrite: Option<bool>,
 }
 
@@ -191,20 +254,22 @@ struct JSFsRemoveOptions {
     recursive: Option<bool>,
 }
 
+/// A managed path's kind, size and times.
 #[derive(Debug, Clone, IntoJSObject)]
 struct FileStats {
-    #[js_name = "isFile"]
-    is_file: bool,
-    #[js_name = "isDirectory"]
-    is_directory: bool,
-    #[js_name = "isSymlink"]
-    is_symlink: bool,
+    /// What the path is; for a `symlink` the other fields describe the link itself.
+    #[ts_type = "FsEntryKind"]
+    kind: String,
+    /// Size in bytes.
     size: u64,
-    #[js_name = "lastModifiedTime"]
+    /// Epoch milliseconds; absent where the file system does not record it.
+    #[js_name = "modifiedAt"]
     last_modified_time: Option<u64>,
-    #[js_name = "lastAccessedTime"]
+    /// Epoch milliseconds; absent where the file system does not record it.
+    #[js_name = "accessedAt"]
     last_accessed_time: Option<u64>,
-    #[js_name = "createTime"]
+    /// Epoch milliseconds; absent where the file system does not record it.
+    #[js_name = "createdAt"]
     create_time: Option<u64>,
 }
 
@@ -212,14 +277,16 @@ struct FileStats {
 struct JSLxFile {
     lxapp: Weak<LxApp>,
     user_data_dir: PathBuf,
+    plugin_id: Option<String>,
     path: String,
 }
 
 impl JSLxFile {
-    fn new(lxapp: &Arc<LxApp>, path: String) -> Self {
+    fn new(lxapp: &Arc<LxApp>, plugin_id: Option<String>, path: String) -> Self {
         Self {
             lxapp: Arc::downgrade(lxapp),
             user_data_dir: lxapp.user_data_dir.clone(),
+            plugin_id,
             path,
         }
     }
@@ -242,7 +309,7 @@ enum ManagedPathKind {
     UserData,
     UserCache,
     /// A transient grant to a file/directory the user explicitly picked
-    /// (pickFile / pickDirectory / pickMedia on desktop). Read-only:
+    /// (lx.pick on desktop). Read-only:
     /// the readable resolver accepts it, the writable resolver does not.
     Granted,
 }
@@ -268,23 +335,28 @@ impl ManagedPathKind {
     }
 }
 
-fn managed_root(lxapp: &LxApp, kind: ManagedPathKind) -> Option<&Path> {
+fn managed_root(lxapp: &LxApp, plugin_id: Option<&str>, kind: ManagedPathKind) -> Option<PathBuf> {
     match kind {
         ManagedPathKind::Temp | ManagedPathKind::Granted => None,
-        ManagedPathKind::UserData => Some(&lxapp.user_data_dir),
-        ManagedPathKind::UserCache => Some(&lxapp.user_cache_dir),
+        ManagedPathKind::UserData => Some(match plugin_id {
+            Some(pid) => lxapp.plugin_user_data_dir(pid),
+            None => lxapp.user_data_dir.clone(),
+        }),
+        ManagedPathKind::UserCache => Some(match plugin_id {
+            Some(pid) => lxapp.plugin_user_cache_dir(pid),
+            None => lxapp.user_cache_dir.clone(),
+        }),
     }
 }
 
+/// One child of a managed directory.
 #[derive(Debug, Clone, IntoJSObject)]
 struct DirEntry {
+    /// The entry's name, one path component.
     name: String,
-    #[js_name = "isFile"]
-    is_file: bool,
-    #[js_name = "isDirectory"]
-    is_directory: bool,
-    #[js_name = "isSymlink"]
-    is_symlink: bool,
+    /// What the entry is; a `symlink` is not followed.
+    #[ts_type = "FsEntryKind"]
+    kind: String,
 }
 
 fn normalize_extensions(raw: Option<Vec<String>>) -> Vec<String> {
@@ -295,49 +367,127 @@ fn normalize_extensions(raw: Option<Vec<String>>) -> Vec<String> {
         .collect()
 }
 
-fn resolve_dialog_default_path(lxapp: &LxApp, raw_path: &str) -> JSResult<String> {
+fn dialog_filters(
+    raw: Option<Vec<JSFileDialogFilter>>,
+    api_name: &str,
+) -> JSResult<Vec<FileDialogFilter>> {
+    raw.unwrap_or_default()
+        .into_iter()
+        .map(|item| {
+            let extensions = normalize_extensions(Some(item.extensions));
+            if extensions.is_empty() {
+                return Err(js_invalid_parameter_error(format!(
+                    "{api_name} each filter requires non-empty extensions"
+                )));
+            }
+            Ok(FileDialogFilter {
+                name: item.name,
+                extensions,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn parse_filters_from_object(
+    options: &JSObject,
+    api_name: &str,
+) -> JSResult<Vec<FileDialogFilter>> {
+    let raw = match options.get::<_, JSValue>("filters") {
+        Ok(v) if !v.is_undefined() && !v.is_null() => v,
+        _ => return Ok(Vec::new()),
+    };
+    let parsed: Vec<JSFileDialogFilter> = raw.to_rust().map_err(|_| {
+        js_invalid_parameter_error(format!(
+            "{api_name} filters must be an array of {{ name?, extensions }}"
+        ))
+    })?;
+    dialog_filters(Some(parsed), api_name)
+}
+
+pub(crate) fn resolve_dialog_start_in(
+    lxapp: &LxApp,
+    plugin_id: Option<&str>,
+    raw_path: &str,
+    api_name: &str,
+) -> JSResult<String> {
     let trimmed = raw_path.trim();
     if trimmed.is_empty() {
         return Ok(String::new());
     }
 
-    let resolved = lxapp
-        .resolve_accessible_path(trimmed)
-        .map_err(|err| crate::i18n::js_error_from_lxapp_error(&err))?;
-
-    Ok(resolved.to_string_lossy().into_owned())
+    let resolved = match plugin_id {
+        Some(pid) => lxapp.resolve_plugin_accessible_path(pid, trimmed),
+        None => lxapp.resolve_accessible_path(trimmed),
+    };
+    match resolved {
+        Ok(path) => Ok(path.to_string_lossy().into_owned()),
+        // A picked directory's grant ends with its session; the app cannot tell, so the dialog
+        // opens where it would without one. Any other path that does not resolve is the app's
+        // mistake.
+        Err(error) if error.code() == lingxia_error::code::NOT_FOUND => {
+            if lxapp.is_ended_transient_grant(trimmed) {
+                log::warn!("{api_name} startIn no longer resolves; opening at the default");
+                Ok(String::new())
+            } else {
+                Err(js_invalid_parameter_error(format!(
+                    "{api_name} startIn is not a path in lxapp storage or a directory picked this session: {trimmed}"
+                )))
+            }
+        }
+        Err(error) => Err(js_error(error)),
+    }
 }
 
-fn selected_file_path_to_uri(lxapp: &LxApp, raw_path: &str) -> JSResult<String> {
+/// The picked path as the lxapp sees it, and the file on disk when the core
+/// can read it (not a platform reference).
+fn selected_file(
+    lxapp: &LxApp,
+    plugin_id: Option<&str>,
+    raw_path: &str,
+) -> JSResult<(String, Option<PathBuf>)> {
     let path = raw_path.trim();
     if path.is_empty() {
-        return Err(js_internal_error("pickFile returned an empty path"));
+        return Err(js_internal_error("pick.file returned an empty path"));
     }
 
     if is_platform_file_reference(path) {
-        return lxapp.grant_transient_file_reference(path).map_err(|err| {
-            js_internal_error(format!("pickFile failed to grant file access: {err}"))
-        });
+        let uri = lxapp.grant_transient_file_reference(path).map_err(|err| {
+            crate::i18n::js_refused_error(
+                lingxia_error::code::IO,
+                lingxia_error::Error::internal(format!(
+                    "pick.file failed to grant file access: {err}"
+                )),
+            )
+        })?;
+        return Ok((uri, None));
     }
 
-    if let Ok(resolved) = lxapp.resolve_accessible_path(path)
-        && let Some(uri) = lxapp.to_uri(&resolved)
-    {
-        return Ok(uri.into_string());
+    let resolved_opt = match plugin_id {
+        Some(pid) => lxapp.resolve_plugin_accessible_path(pid, path).ok(),
+        None => lxapp.resolve_accessible_path(path).ok(),
+    };
+    if let Some(resolved) = resolved_opt {
+        let uri_opt = match plugin_id {
+            Some(pid) => lxapp.to_plugin_uri(pid, &resolved),
+            None => lxapp.to_uri(&resolved),
+        };
+        if let Some(uri) = uri_opt {
+            return Ok((uri.into_string(), Some(resolved)));
+        }
     }
 
     let path_ref = Path::new(path);
     if path_ref.is_absolute() {
         // A file removed between the pick and the grant is not found, not an
         // internal failure.
-        return lxapp
+        let uri = lxapp
             .grant_transient_file_access(path_ref)
-            .map(|uri| uri.into_string())
-            .map_err(|err| js_error_from_lxapp_error(&err));
+            .map_err(js_error)?;
+        return Ok((uri.into_string(), Some(path_ref.to_path_buf())));
     }
 
     Err(js_internal_error(format!(
-        "pickFile returned an inaccessible path: {}",
+        "pick.file returned an inaccessible path: {}",
         path
     )))
 }
@@ -352,10 +502,14 @@ fn is_platform_file_reference(path: &str) -> bool {
     )
 }
 
-fn selected_directory_path_to_uri(lxapp: &LxApp, raw_path: &str) -> JSResult<String> {
+fn selected_directory_path_to_uri(
+    lxapp: &LxApp,
+    plugin_id: Option<&str>,
+    raw_path: &str,
+) -> JSResult<String> {
     let path = raw_path.trim();
     if path.is_empty() {
-        return Err(js_internal_error("pickDirectory returned an empty path"));
+        return Err(js_internal_error("pick.directory returned an empty path"));
     }
 
     // Unlike a picked file, a directory reference has no consumer: nothing
@@ -363,14 +517,22 @@ fn selected_directory_path_to_uri(lxapp: &LxApp, raw_path: &str) -> JSResult<Str
     if is_platform_file_reference(path) {
         return Err(js_error_from_business_code_with_detail(
             6000,
-            "pickDirectory returned a platform directory reference, which no file API can read",
+            "pick.directory returned a platform directory reference, which no file API can read",
         ));
     }
 
-    if let Ok(resolved) = lxapp.resolve_accessible_path(path)
-        && let Some(uri) = lxapp.to_uri(&resolved)
-    {
-        return Ok(uri.into_string());
+    let resolved_opt = match plugin_id {
+        Some(pid) => lxapp.resolve_plugin_accessible_path(pid, path).ok(),
+        None => lxapp.resolve_accessible_path(path).ok(),
+    };
+    if let Some(resolved) = resolved_opt {
+        let uri_opt = match plugin_id {
+            Some(pid) => lxapp.to_plugin_uri(pid, &resolved),
+            None => lxapp.to_uri(&resolved),
+        };
+        if let Some(uri) = uri_opt {
+            return Ok(uri.into_string());
+        }
     }
 
     let path_ref = Path::new(path);
@@ -378,171 +540,250 @@ fn selected_directory_path_to_uri(lxapp: &LxApp, raw_path: &str) -> JSResult<Str
         return lxapp
             .grant_transient_directory_access(path_ref)
             .map(|uri| uri.into_string())
-            .map_err(|err| js_error_from_lxapp_error(&err));
+            .map_err(js_error);
     }
 
     Err(js_internal_error(format!(
-        "pickDirectory returned an inaccessible path: {}",
+        "pick.directory returned an inaccessible path: {}",
         path
     )))
 }
 
-/// Pick one file. A completed selection is `{ status: 'ok', uri, name }`.
+// Precise correlated overloads live in `packages/lingxia-logic/typegen/logic-prelude.ts`.
 async fn pick_file(ctx: JSContext, options: Optional<JSPickFileOptions>) -> JSResult<JSObject> {
-    let picked = run_file_picker(&ctx, options.0.unwrap_or_default(), false).await?;
-    let Some(mut picked) = picked else {
-        return canceled(&ctx);
-    };
-    let (uri, name) = picked
-        .pop()
-        .ok_or_else(|| js_internal_error("pickFile invalid payload: no file"))?;
-    let result = completed(&ctx)?;
-    result.set("uri", uri)?;
-    result.set("name", name)?;
-    Ok(result)
+    pick_file_scoped(ctx, None, options).await
 }
 
-/// Pick one or more files. A completed selection is
-/// `{ status: 'ok', files: [{ uri, name }, ...] }` with at least one file.
-async fn pick_files(ctx: JSContext, options: Optional<JSPickFileOptions>) -> JSResult<JSObject> {
-    let Some(picked) = run_file_picker(&ctx, options.0.unwrap_or_default(), true).await? else {
-        return canceled(&ctx);
-    };
-    let files = rong::JSArray::new(&ctx)?;
-    for (uri, name) in picked {
-        let file = JSObject::new(&ctx);
-        file.set("uri", uri)?;
-        file.set("name", name)?;
-        files.push(file)?;
+async fn pick_file_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    options: Optional<JSPickFileOptions>,
+) -> JSResult<JSObject> {
+    let opts = options.0.unwrap_or_default();
+    if let Some(mode) = opts.mode.as_deref() {
+        if mode != "readwrite" {
+            return Err(js_invalid_parameter_error(format!(
+                "pick.file mode must be 'readwrite', got '{mode}'"
+            )));
+        }
+        let lxapp = LxApp::from_ctx(&ctx)?;
+        let start_in = crate::file_handle::resolve_start_in(
+            &lxapp,
+            plugin_id.as_deref(),
+            opts.start_in,
+            "pick.file",
+        )?;
+        let filters = dialog_filters(opts.filters, "pick.file")?;
+        return crate::file_handle::pick_editable_file_scoped(
+            &ctx,
+            plugin_id.as_deref(),
+            filters,
+            start_in,
+            opts.signal,
+        )
+        .await;
     }
-    let result = completed(&ctx)?;
-    result.set("files", files)?;
-    Ok(result)
+    let picked = run_file_picker(&ctx, plugin_id.as_deref(), opts, false).await?;
+    match picked.and_then(|files| files.into_iter().next()) {
+        Some(file) => crate::pick::file_result(&ctx, &file),
+        None => canceled(&ctx),
+    }
+}
+
+/// Pick one or more files to read in this session.
+///
+/// @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session, or a filter without `extensions`.
+/// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
+/// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+/// @throws {E_IO} The picker failed or returned a file the lxapp cannot read.
+async fn pick_files(ctx: JSContext, options: Optional<JSPickFileOptions>) -> JSResult<JSObject> {
+    pick_files_scoped(ctx, None, options).await
+}
+
+async fn pick_files_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    options: Optional<JSPickFileOptions>,
+) -> JSResult<JSObject> {
+    let opts = options.0.unwrap_or_default();
+    if opts.mode.is_some() {
+        return Err(js_invalid_parameter_error(
+            "pick.files does not accept mode; use pick.file({ mode: 'readwrite' }) for editable handles",
+        ));
+    }
+    match run_file_picker(&ctx, plugin_id.as_deref(), opts, true).await? {
+        Some(files) => crate::pick::files_result(&ctx, &files),
+        None => canceled(&ctx),
+    }
 }
 
 /// `None` only when the user dismisses the picker; otherwise at least one
-/// `(uri, name)`. Rejects when the picker fails or returns an invalid payload.
+/// file. Rejects when the picker fails or returns an invalid payload.
 async fn run_file_picker(
     ctx: &JSContext,
+    plugin_id: Option<&str>,
     opts: JSPickFileOptions,
     multiple: bool,
-) -> JSResult<Option<Vec<(String, String)>>> {
+) -> JSResult<Option<Vec<crate::pick::PickedFile>>> {
     let lxapp = LxApp::from_ctx(ctx)?;
-    let default_path = opts
-        .default_path
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| resolve_dialog_default_path(&lxapp, value))
-        .transpose()?
-        .filter(|path| !path.is_empty());
+    let api_name = if multiple { "pick.files" } else { "pick.file" };
+    let start_in =
+        crate::file_handle::resolve_start_in_path(&lxapp, plugin_id, opts.start_in, api_name)?;
+    let filters = dialog_filters(opts.filters, api_name)?;
 
-    let filters = opts
-        .filters
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|item| {
-            let extensions = normalize_extensions(item.extensions);
-            if extensions.is_empty() {
-                return None;
+    let request = PickFiles {
+        multiple,
+        filters,
+        title: None,
+        start_in,
+        owner: lxapp.dialog_owner(),
+    };
+    let app = lxapp.clone();
+    let work = async move {
+        // The picker's own future holds the gate: after an abort it runs on until the person
+        // closes the picker.
+        let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
+        let call = || lingxia_service::file::pick_files(&*app.platform, request);
+        presented(
+            &app.appid,
+            kinds::PICK_FILE,
+            Value::default,
+            |result| {
+                kinds::choice(result, |files| {
+                    (kinds::first_file_name(files), String::new())
+                })
+            },
+            call,
+        )
+        .await
+        .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
+    };
+    let temp_dir = lxapp.temp_dir.clone();
+    let owner = crate::ui::owner_end(&lxapp);
+    let result = crate::pick::abortable(
+        ctx,
+        opts.signal,
+        owner,
+        work,
+        || PickedFiles::Dismissed,
+        move |late| {
+            if let UserChoice::Chosen(entries) = late {
+                let paths = entries.into_iter().map(|entry| entry.path.into());
+                crate::pick::remove_copies(&temp_dir, paths);
             }
-            Some(FileDialogFilter {
-                name: item.name,
-                extensions,
-            })
-        })
-        .collect();
-
-    let result = lingxia_service::file::pick_file(
-        &*lxapp.runtime,
-        PickFileRequest {
-            multiple,
-            filters,
-            title: None,
-            default_path,
-            owner: lxapp.dialog_owner(),
         },
     )
-    .await
-    .map_err(|e| js_error_from_platform_error(&e))?;
+    .await?;
 
-    if result.canceled {
+    let UserChoice::Chosen(entries) = result else {
         return Ok(None);
-    }
-    if result.entries.is_empty() {
+    };
+    if entries.is_empty() {
         return Err(js_internal_error(
-            "pickFile invalid payload: non-canceled result must include at least one path",
+            "pick.file invalid payload: non-canceled result must include at least one path",
         ));
     }
-    if !multiple && result.entries.len() != 1 {
+    if !multiple && entries.len() != 1 {
         return Err(js_internal_error(
-            "pickFile invalid payload: single selection must include exactly one path",
+            "pick.file invalid payload: single selection must include exactly one path",
         ));
     }
 
     // The name is read from the platform entry before the grant replaces the
     // path with an opaque URI.
-    result
-        .entries
+    entries
         .iter()
         .map(|entry| {
-            Ok((
-                selected_file_path_to_uri(&lxapp, &entry.path)?,
-                picked_name(entry.name.as_deref(), &entry.path),
+            let (path, local) = selected_file(&lxapp, plugin_id, &entry.path)?;
+            Ok(crate::pick::PickedFile::new(
+                path,
+                local.as_deref(),
+                Some(picked_name(entry.name.as_deref(), &entry.path)),
+                entry.size,
             ))
         })
         .collect::<JSResult<Vec<_>>>()
         .map(Some)
 }
 
-/// Opens a directory picker.
+/// Ask the person for a folder; resolves `canceled` only when they dismiss the picker.
+/// The picked `path` is a read-only root that `lx.fs` reads and `lx.fs.copy`
+/// take as `<path>/<relative>`, each segment percent-encoded; nothing outside
+/// it resolves, including through a symlink.
 ///
-/// Resolves `{ status: 'canceled' }` only when the user dismisses the picker. A
-/// completed selection resolves `{ status: 'ok', uri, name }`. Rejects when the
-/// picker fails or returns an invalid payload, and with `E_NOT_SUPPORTED` when
-/// the host has no readable system folder picker (Android, HarmonyOS phones and
-/// tablets) and `defaultPath` is not in lxapp storage.
-///
-/// The `uri` is a read-only root: `lx.fs` read APIs, and `lx.fs.copy` as a
-/// source, also take `<uri>/<relative>` with each segment percent-encoded. A
-/// child outside the directory, including through a symlink, does not resolve.
+/// @platform Android, HarmonyOS phones and tablets: no system folder picker, so only a `startIn` path in lxapp storage works.
+/// @supports pick.directory
+/// @throws {E_INVALID_ARG} A `startIn` that is neither a path in lxapp storage nor a directory picked this session.
+/// @throws {E_NOT_SUPPORTED} No system folder picker and `startIn` is not a path in lxapp storage.
+/// @throws {E_INVALID_STATE} Another system picker is open: `reason` `'pickerOpen'`.
+/// @throws {E_ABORT} `signal` aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
 async fn pick_directory(
     ctx: JSContext,
     options: Optional<JSPickDirectoryOptions>,
 ) -> JSResult<JSObject> {
+    pick_directory_scoped(ctx, None, options).await
+}
+
+async fn pick_directory_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    options: Optional<JSPickDirectoryOptions>,
+) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let opts = options.as_ref().cloned().unwrap_or_default();
-    let default_path = opts
-        .default_path
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| resolve_dialog_default_path(&lxapp, value))
-        .transpose()?
-        .filter(|path| !path.is_empty());
+    let start_in = crate::file_handle::resolve_start_in_path(
+        &lxapp,
+        plugin_id.as_deref(),
+        opts.start_in,
+        "pick.directory",
+    )?;
 
-    let result = lingxia_service::file::pick_directory(
-        &*lxapp.runtime,
-        PickDirectoryRequest {
-            title: None,
-            default_path,
-            owner: lxapp.dialog_owner(),
-        },
+    let request = PickDirectory {
+        title: None,
+        start_in,
+        owner: lxapp.dialog_owner(),
+    };
+    let app = lxapp.clone();
+    let work = async move {
+        // The picker's own future holds the gate: after an abort it runs on until the person
+        // closes the picker.
+        let _picker = app.begin_modal_picker().map_err(crate::i18n::js_error)?;
+        let call = || lingxia_service::file::pick_directory(&*app.platform, request);
+        presented(
+            &app.appid,
+            kinds::PICK_DIRECTORY,
+            Value::default,
+            kinds::settled,
+            call,
+        )
+        .await
+        .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::IO, error))
+    };
+    let owner = crate::ui::owner_end(&lxapp);
+    let result = crate::pick::abortable(
+        &ctx,
+        opts.signal.clone(),
+        owner,
+        work,
+        || UserChoice::Dismissed,
+        |_| {},
     )
-    .await
-    .map_err(|e| js_error_from_platform_error(&e))?;
+    .await?;
 
-    if result.canceled {
+    let UserChoice::Chosen(entry) = result else {
         return canceled(&ctx);
-    }
-    // Same tripwire as the file picker: the union removed the type, not the state.
-    let [entry] = result.entries.as_slice() else {
-        return Err(js_internal_error(
-            "pickDirectory invalid payload: non-canceled result must include exactly one path",
-        ));
     };
 
+    let directory = JSObject::new(&ctx);
+    directory.set(
+        "path",
+        selected_directory_path_to_uri(&lxapp, plugin_id.as_deref(), &entry.path)?,
+    )?;
+    directory.set("name", picked_name(entry.name.as_deref(), &entry.path))?;
     let chosen = completed(&ctx)?;
-    chosen.set("uri", selected_directory_path_to_uri(&lxapp, &entry.path)?)?;
-    chosen.set("name", picked_name(entry.name.as_deref(), &entry.path))?;
+    chosen.set("directory", directory)?;
     Ok(chosen)
 }
 
@@ -640,7 +881,11 @@ fn resolve_relative_managed_path(
     Ok(user_data_dir.join(relative))
 }
 
-fn classify_managed_path(lxapp: &LxApp, path: &Path) -> Option<ManagedPathKind> {
+fn classify_managed_path(
+    lxapp: &LxApp,
+    plugin_id: Option<&str>,
+    path: &Path,
+) -> Option<ManagedPathKind> {
     fn path_starts_with_root(path: &Path, root: &Path) -> bool {
         if root.as_os_str().is_empty() {
             return false;
@@ -654,22 +899,37 @@ fn classify_managed_path(lxapp: &LxApp, path: &Path) -> Option<ManagedPathKind> 
         false
     }
 
+    let user_data = match plugin_id {
+        Some(pid) => lxapp.plugin_user_data_dir(pid),
+        None => lxapp.user_data_dir.clone(),
+    };
+    let user_cache = match plugin_id {
+        Some(pid) => lxapp.plugin_user_cache_dir(pid),
+        None => lxapp.user_cache_dir.clone(),
+    };
+
     if path_starts_with_root(path, &lxapp.temp_dir) {
         Some(ManagedPathKind::Temp)
-    } else if path_starts_with_root(path, &lxapp.user_data_dir) {
+    } else if path_starts_with_root(path, &user_data) {
         Some(ManagedPathKind::UserData)
-    } else if path_starts_with_root(path, &lxapp.user_cache_dir) {
+    } else if path_starts_with_root(path, &user_cache) {
         Some(ManagedPathKind::UserCache)
     } else {
         None
     }
 }
 
-fn is_storage_root(lxapp: &LxApp, path: &ManagedPath) -> bool {
+fn is_storage_root(lxapp: &LxApp, plugin_id: Option<&str>, path: &ManagedPath) -> bool {
     match path.kind {
         ManagedPathKind::Temp | ManagedPathKind::Granted => false,
-        ManagedPathKind::UserData => path.path == lxapp.user_data_dir,
-        ManagedPathKind::UserCache => path.path == lxapp.user_cache_dir,
+        ManagedPathKind::UserData => match plugin_id {
+            Some(pid) => path.path == lxapp.plugin_user_data_dir(pid),
+            None => path.path == lxapp.user_data_dir,
+        },
+        ManagedPathKind::UserCache => match plugin_id {
+            Some(pid) => path.path == lxapp.plugin_user_cache_dir(pid),
+            None => path.path == lxapp.user_cache_dir,
+        },
     }
 }
 
@@ -695,6 +955,7 @@ fn ensure_managed_path_kind_allowed(
 
 fn resolve_managed_path(
     lxapp: &LxApp,
+    plugin_id: Option<&str>,
     raw_path: &str,
     api_name: &'static str,
     field_name: &'static str,
@@ -706,21 +967,23 @@ fn resolve_managed_path(
     let allow_granted = !require_child;
     let path = raw_path.trim();
     if path.starts_with("lx://") {
-        let resolved = lxapp
-            .resolve_accessible_path(path)
-            .map_err(|err| js_error_from_lxapp_error(&err))?;
+        let resolved = match plugin_id {
+            Some(pid) => lxapp.resolve_plugin_accessible_path(pid, path),
+            None => lxapp.resolve_accessible_path(path),
+        }
+        .map_err(js_error)?;
         // A picked directory can contain this lxapp's own storage; a path
         // reached through the grant stays read-only even then.
         let classified = if is_directory_grant_child(path) {
             None
         } else {
-            classify_managed_path(lxapp, &resolved)
+            classify_managed_path(lxapp, plugin_id, &resolved)
         };
         let kind = match classified {
             Some(kind) => kind,
             // The URI resolved (so the lxapp may access this path) but it is
             // not under managed storage: a transient grant to a file the
-            // user explicitly picked (pickFile / pickMedia on desktop).
+            // user explicitly picked (lx.pick on desktop).
             None if allow_granted => ManagedPathKind::Granted,
             None => {
                 return Err(js_invalid_parameter_error(format!(
@@ -733,7 +996,7 @@ fn resolve_managed_path(
             path: resolved,
             kind,
         };
-        if require_child && is_storage_root(lxapp, &path) {
+        if require_child && is_storage_root(lxapp, plugin_id, &path) {
             return Err(js_invalid_parameter_error(format!(
                 "{api_name} {field_name} must reference a path under {}",
                 kind.label()
@@ -742,8 +1005,12 @@ fn resolve_managed_path(
         return Ok(path);
     }
 
+    let user_data_dir = match plugin_id {
+        Some(pid) => lxapp.plugin_user_data_dir(pid),
+        None => lxapp.user_data_dir.clone(),
+    };
     Ok(ManagedPath {
-        path: resolve_relative_managed_path(&lxapp.user_data_dir, path, api_name, field_name)?,
+        path: resolve_relative_managed_path(&user_data_dir, path, api_name, field_name)?,
         kind: ManagedPathKind::UserData,
     })
 }
@@ -754,8 +1021,52 @@ pub(crate) fn is_directory_grant_child(path: &str) -> bool {
         .is_some_and(|rest| rest.trim_matches('/').contains('/'))
 }
 
+/// A granted reference can still point at a file that was deleted or revoked since.
+async fn platform_reference_exists(lxapp: &LxApp, reference: String) -> bool {
+    let grant = lingxia_platform::traits::file_handle::FileHandleGrant(reference);
+    lingxia_service::file::stat_file_handle(&*lxapp.platform, &grant)
+        .await
+        .is_ok()
+}
+
+enum ReadableSource {
+    Managed(ManagedPath),
+    PlatformRef(String),
+}
+
+struct ScratchFileGuard(PathBuf);
+
+impl Drop for ScratchFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn resolve_readable_source(
+    lxapp: &LxApp,
+    plugin_id: Option<&str>,
+    raw_path: &str,
+    api_name: &'static str,
+    field_name: &'static str,
+) -> JSResult<ReadableSource> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() {
+        return Err(js_invalid_parameter_error(format!(
+            "{api_name} requires {field_name}"
+        )));
+    }
+    if crate::share::is_platform_file_reference(trimmed)
+        && lxapp.has_transient_file_reference(trimmed)
+    {
+        return Ok(ReadableSource::PlatformRef(trimmed.to_string()));
+    }
+    resolve_readable_path(lxapp, plugin_id, trimmed, api_name, field_name)
+        .map(ReadableSource::Managed)
+}
+
 fn resolve_readable_path(
     lxapp: &LxApp,
+    plugin_id: Option<&str>,
     raw_path: &str,
     api_name: &'static str,
     field_name: &'static str,
@@ -766,16 +1077,21 @@ fn resolve_readable_path(
             "{api_name} requires {field_name}"
         )));
     }
-    resolve_managed_path(lxapp, path, api_name, field_name, true, true, false)
+    resolve_managed_path(
+        lxapp, plugin_id, path, api_name, field_name, true, true, false,
+    )
 }
 
 fn resolve_writable_path(
     lxapp: &LxApp,
+    plugin_id: Option<&str>,
     raw_path: &str,
     api_name: &'static str,
     field_name: &'static str,
 ) -> JSResult<ManagedPath> {
-    resolve_managed_path(lxapp, raw_path, api_name, field_name, false, true, true)
+    resolve_managed_path(
+        lxapp, plugin_id, raw_path, api_name, field_name, false, true, true,
+    )
 }
 
 pub(crate) fn resolve_writable_file_path(
@@ -786,9 +1102,9 @@ pub(crate) fn resolve_writable_file_path(
     allow_temp: bool,
 ) -> JSResult<PathBuf> {
     let path = resolve_managed_path(
-        lxapp, raw_path, api_name, field_name, allow_temp, true, true,
+        lxapp, None, raw_path, api_name, field_name, allow_temp, true, true,
     )?;
-    ensure_no_symlink_ancestors(lxapp, &path, api_name, field_name)?;
+    ensure_no_symlink_ancestors(lxapp, None, &path, api_name, field_name)?;
     match std::fs::symlink_metadata(&path.path) {
         Ok(metadata) if metadata.file_type().is_file() => {}
         Ok(metadata) if metadata.file_type().is_symlink() => {
@@ -811,12 +1127,20 @@ pub(crate) fn resolve_writable_file_path(
     Ok(path.path)
 }
 
+fn entry_kind(file_type: std::fs::FileType) -> &'static str {
+    if file_type.is_symlink() {
+        "symlink"
+    } else if file_type.is_dir() {
+        "directory"
+    } else {
+        "file"
+    }
+}
+
 fn file_stats(metadata: std::fs::Metadata) -> FileStats {
     let file_type = metadata.file_type();
     FileStats {
-        is_file: file_type.is_file(),
-        is_directory: file_type.is_dir(),
-        is_symlink: file_type.is_symlink(),
+        kind: entry_kind(file_type).to_string(),
         size: metadata.len(),
         last_modified_time: system_time_millis(metadata.modified()),
         last_accessed_time: system_time_millis(metadata.accessed()),
@@ -826,30 +1150,34 @@ fn file_stats(metadata: std::fs::Metadata) -> FileStats {
 
 fn ensure_not_exists(path: &Path, api_name: &'static str) -> JSResult<()> {
     if std::fs::symlink_metadata(path).is_ok() {
-        return Err(js_error_from_business_code_with_detail(
-            1002,
-            format!("{api_name} destination already exists"),
-        ));
+        return Err(already_exists(format!(
+            "{api_name} destination already exists"
+        )));
     }
     Ok(())
 }
 
+fn already_exists(detail: String) -> rong::RongJSError {
+    rong::HostError::new(rong::error::E_ALREADY_EXISTS, detail).into()
+}
+
 fn ensure_no_symlink_ancestors(
     lxapp: &LxApp,
+    plugin_id: Option<&str>,
     managed: &ManagedPath,
     api_name: &'static str,
     field_name: &'static str,
 ) -> JSResult<()> {
-    let Some(root) = managed_root(lxapp, managed.kind) else {
+    let Some(root) = managed_root(lxapp, plugin_id, managed.kind) else {
         return Ok(());
     };
-    let Ok(relative) = managed.path.strip_prefix(root) else {
+    let Ok(relative) = managed.path.strip_prefix(&root) else {
         return Err(js_invalid_parameter_error(format!(
             "{api_name} {field_name} must stay inside {}",
             managed.kind.label()
         )));
     };
-    let mut current = root.to_path_buf();
+    let mut current = root;
     let mut components = relative.components().peekable();
     while let Some(component) = components.next() {
         if components.peek().is_none() {
@@ -890,7 +1218,9 @@ fn filesystem_error(err: std::io::Error, api_name: &'static str) -> rong::RongJS
         std::io::ErrorKind::PermissionDenied => {
             js_error_from_business_code_with_detail(3000, format!("{api_name}: permission denied"))
         }
-        _ => js_internal_error(format!("{api_name} failed: {err}")),
+        _ => js_error(lingxia_error::Error::io(format!(
+            "{api_name} failed: {err}"
+        ))),
     }
 }
 
@@ -950,7 +1280,11 @@ fn ensure_write_quota(
                     removed_source,
                 ),
             },
-            ManagedPathKind::Temp => Err(storage::StorageQuotaError::Temp),
+            ManagedPathKind::Temp => Err(storage::StorageQuotaError::exceeded(
+                storage::Quota::Temp,
+                Some(lingxia_service::storage::temp_used_bytes(&lxapp.temp_dir)),
+                Some(incoming_bytes),
+            )),
             // The writable resolver never yields grants (allow_granted is
             // derived from !require_child), so a granted destination cannot
             // reach quota accounting.
@@ -998,15 +1332,50 @@ fn decode_encoding(raw: Option<&str>, api_name: &'static str) -> JSResult<Option
     }
 }
 
-fn js_value_to_bytes(
+pub(crate) async fn resolve_save_from_path(
+    lxapp: &LxApp,
+    plugin_id: Option<&str>,
+    raw_path: &str,
+) -> JSResult<(PathBuf, Option<PathBuf>)> {
+    match resolve_readable_source(lxapp, plugin_id, raw_path, "pick.saveFile", "from")? {
+        ReadableSource::Managed(path) => {
+            ensure_no_symlink_ancestors(lxapp, plugin_id, &path, "pick.saveFile", "from")?;
+            let meta = symlink_metadata(&path, "pick.saveFile")?;
+            if !meta.file_type().is_file() {
+                return Err(js_invalid_parameter_error(
+                    "pick.saveFile from must reference a file",
+                ));
+            }
+            mark_usercache_access(&path);
+            Ok((path.path, None))
+        }
+        ReadableSource::PlatformRef(reference) => {
+            let scratch = lxapp
+                .temp_output_path("save-from", None)
+                .map_err(js_error)?;
+            if let Err(err) = lingxia_service::file::read_file_reference(
+                &*lxapp.platform,
+                &reference,
+                &scratch,
+                None,
+            )
+            .await
+            {
+                let _ = std::fs::remove_file(&scratch);
+                return Err(js_error(err));
+            }
+            Ok((scratch.clone(), Some(scratch)))
+        }
+    }
+}
+
+pub(crate) fn js_value_to_bytes(
     value: JSValue,
     encoding: Option<&str>,
     api_name: &'static str,
 ) -> JSResult<Vec<u8>> {
     if value.is_string() {
-        let text = value
-            .to_rust::<String>()
-            .map_err(|_| js_invalid_parameter_error(format!("{api_name} data must be a string")))?;
+        let text = value.to_rust::<String>()?;
         return match decode_encoding(encoding, api_name)? {
             Some("base64") => general_purpose::STANDARD.decode(text).map_err(|err| {
                 js_invalid_parameter_error(format!("{api_name} invalid base64 data: {err}"))
@@ -1058,24 +1427,50 @@ fn read_file_bytes(path: &Path, expected_size: u64, api_name: &'static str) -> J
     Ok(bytes)
 }
 
-fn read_managed_file(lxapp: &LxApp, raw_path: &str, api_name: &'static str) -> JSResult<Vec<u8>> {
-    let path = resolve_readable_path(lxapp, raw_path, api_name, "path")?;
-    ensure_no_symlink_ancestors(lxapp, &path, api_name, "path")?;
-    let metadata = symlink_metadata(&path, api_name)?;
-    if !metadata.file_type().is_file() {
-        return Err(js_invalid_parameter_error(format!(
-            "{api_name} path must reference a file"
-        )));
+async fn read_readable_file(
+    lxapp: &LxApp,
+    plugin_id: Option<&str>,
+    raw_path: &str,
+    api_name: &'static str,
+) -> JSResult<Vec<u8>> {
+    match resolve_readable_source(lxapp, plugin_id, raw_path, api_name, "path")? {
+        ReadableSource::Managed(path) => {
+            ensure_no_symlink_ancestors(lxapp, plugin_id, &path, api_name, "path")?;
+            let metadata = symlink_metadata(&path, api_name)?;
+            if !metadata.file_type().is_file() {
+                return Err(js_invalid_parameter_error(format!(
+                    "{api_name} path must reference a file"
+                )));
+            }
+            mark_usercache_access(&path);
+            read_file_bytes(&path.path, metadata.len(), api_name)
+        }
+        ReadableSource::PlatformRef(reference) => {
+            let scratch = lxapp.temp_output_path("ref-read", None).map_err(js_error)?;
+            let _guard = ScratchFileGuard(scratch.clone());
+            let written = lingxia_service::file::read_file_reference(
+                &*lxapp.platform,
+                &reference,
+                &scratch,
+                Some(READ_FILE_MAX_BYTES),
+            )
+            .await
+            .map_err(js_error)?;
+            read_file_bytes(&scratch, written, api_name)
+        }
     }
-    mark_usercache_access(&path);
-    read_file_bytes(&path.path, metadata.len(), api_name)
 }
 
+/// A lazy reference to a managed path from `lx.fs.file`; nothing is read until a method runs.
 #[js_class(rename = "LxFile")]
 impl JSLxFile {
     #[js_method(constructor, private)]
     fn _ctor() -> JSResult<()> {
-        Err(HostError::new(rong::error::E_ILLEGAL_CONSTRUCTOR, "Use lx.fs.file(path)").into())
+        Err(
+            HostError::new(rong::error::E_NOT_SUPPORTED, "Use lx.fs.file(path)")
+                .with_name("TypeError")
+                .into(),
+        )
     }
 
     /// The path supplied to `lx.fs.file`.
@@ -1085,34 +1480,54 @@ impl JSLxFile {
     }
 
     /// Read the complete file as strict UTF-8 text.
+    ///
+    /// @throws {E_INVALID_DATA} The file is not UTF-8.
     #[js_method]
     async fn text(&self) -> JSResult<String> {
         let lxapp = self.lxapp()?;
-        let bytes = read_managed_file(&lxapp, &self.path, "LxFile.text")?;
+        let bytes =
+            read_readable_file(&lxapp, self.plugin_id.as_deref(), &self.path, "LxFile.text")
+                .await?;
         String::from_utf8(bytes).map_err(|err| {
-            js_invalid_parameter_error(format!("LxFile.text invalid utf8 data: {err}"))
+            js_error(lingxia_error::Error::invalid_data(format!(
+                "LxFile.text invalid utf8 data: {err}"
+            )))
         })
     }
 
-    /// Read and parse the complete file as JSON. Stays `unknown`: a class
-    /// method cannot carry a type parameter through the binding, so unlike
-    /// `lx.getStorage().get<T>()` the assertion is spelled `as` at the call
-    /// site rather than passed in.
+    /// Read and parse the complete file as JSON; `json<T>()` names the
+    /// parsed shape, unchecked.
+    ///
+    /// @throws {E_INVALID_DATA} The file is not UTF-8 or not valid JSON.
     #[js_method(ts_return = "Promise<unknown>")]
     async fn json(&self, ctx: JSContext) -> JSResult<JSValue> {
         let lxapp = self.lxapp()?;
-        let bytes = read_managed_file(&lxapp, &self.path, "LxFile.json")?;
+        let bytes =
+            read_readable_file(&lxapp, self.plugin_id.as_deref(), &self.path, "LxFile.json")
+                .await?;
         let text = String::from_utf8(bytes).map_err(|err| {
-            js_invalid_parameter_error(format!("LxFile.json invalid utf8 data: {err}"))
+            js_error(lingxia_error::Error::invalid_data(format!(
+                "LxFile.json invalid utf8 data: {err}"
+            )))
         })?;
-        text.as_str().json_to_js_value(&ctx)
+        text.as_str().json_to_js_value(&ctx).map_err(|err| {
+            js_error(lingxia_error::Error::invalid_data(format!(
+                "LxFile.json invalid JSON: {err}"
+            )))
+        })
     }
 
     /// Read the complete file as a Base64 string.
     #[js_method]
     async fn base64(&self) -> JSResult<String> {
         let lxapp = self.lxapp()?;
-        let bytes = read_managed_file(&lxapp, &self.path, "LxFile.base64")?;
+        let bytes = read_readable_file(
+            &lxapp,
+            self.plugin_id.as_deref(),
+            &self.path,
+            "LxFile.base64",
+        )
+        .await?;
         Ok(general_purpose::STANDARD.encode(bytes))
     }
 
@@ -1120,7 +1535,13 @@ impl JSLxFile {
     #[js_method]
     async fn bytes(&self, ctx: JSContext) -> JSResult<JSTypedArray> {
         let lxapp = self.lxapp()?;
-        let bytes = read_managed_file(&lxapp, &self.path, "LxFile.bytes")?;
+        let bytes = read_readable_file(
+            &lxapp,
+            self.plugin_id.as_deref(),
+            &self.path,
+            "LxFile.bytes",
+        )
+        .await?;
         let len = bytes.len();
         let buffer = JSArrayBuffer::from_bytes_owned(&ctx, bytes)?;
         JSTypedArray::from_array_buffer(&ctx, buffer, 0, Some(len))
@@ -1130,7 +1551,13 @@ impl JSLxFile {
     #[js_method(rename = "arrayBuffer")]
     async fn array_buffer(&self, ctx: JSContext) -> JSResult<JSArrayBuffer> {
         let lxapp = self.lxapp()?;
-        let bytes = read_managed_file(&lxapp, &self.path, "LxFile.arrayBuffer")?;
+        let bytes = read_readable_file(
+            &lxapp,
+            self.plugin_id.as_deref(),
+            &self.path,
+            "LxFile.arrayBuffer",
+        )
+        .await?;
         JSArrayBuffer::from_bytes_owned(&ctx, bytes)
     }
 
@@ -1138,9 +1565,26 @@ impl JSLxFile {
     #[js_method]
     async fn exists(&self) -> JSResult<bool> {
         let lxapp = self.lxapp()?;
-        match resolve_readable_path(&lxapp, &self.path, "LxFile.exists", "path") {
-            Ok(path) => {
-                if ensure_no_symlink_ancestors(&lxapp, &path, "LxFile.exists", "path").is_err() {
+        match resolve_readable_source(
+            &lxapp,
+            self.plugin_id.as_deref(),
+            &self.path,
+            "LxFile.exists",
+            "path",
+        ) {
+            Ok(ReadableSource::PlatformRef(reference)) => {
+                Ok(platform_reference_exists(&lxapp, reference).await)
+            }
+            Ok(ReadableSource::Managed(path)) => {
+                if ensure_no_symlink_ancestors(
+                    &lxapp,
+                    self.plugin_id.as_deref(),
+                    &path,
+                    "LxFile.exists",
+                    "path",
+                )
+                .is_err()
+                {
                     return Ok(false);
                 }
                 let exists = std::fs::symlink_metadata(&path.path).is_ok();
@@ -1157,8 +1601,20 @@ impl JSLxFile {
     #[js_method]
     async fn stat(&self) -> JSResult<FileStats> {
         let lxapp = self.lxapp()?;
-        let path = resolve_readable_path(&lxapp, &self.path, "LxFile.stat", "path")?;
-        ensure_no_symlink_ancestors(&lxapp, &path, "LxFile.stat", "path")?;
+        let path = resolve_readable_path(
+            &lxapp,
+            self.plugin_id.as_deref(),
+            &self.path,
+            "LxFile.stat",
+            "path",
+        )?;
+        ensure_no_symlink_ancestors(
+            &lxapp,
+            self.plugin_id.as_deref(),
+            &path,
+            "LxFile.stat",
+            "path",
+        )?;
         let metadata = symlink_metadata(&path, "LxFile.stat")?;
         mark_usercache_access(&path);
         Ok(file_stats(metadata))
@@ -1181,23 +1637,41 @@ fn fs_namespace(ctx: &JSContext) -> JSResult<JSObject> {
 
 /// Create a lazy reference to a LingXia-managed path.
 ///
-/// Relative paths resolve under `lx.env.USER_DATA_PATH`. Creating a reference
+/// Relative paths resolve under `lx.fs.userData`. Creating a reference
 /// does not require the path to exist.
 fn fs_file(ctx: JSContext, path: String) -> JSResult<JSObject> {
+    fs_file_scoped(ctx, None, path)
+}
+
+fn fs_file_scoped(ctx: JSContext, plugin_id: Option<String>, path: String) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     // Validate the namespace and traversal rules now; existence is deliberately
     // checked only by operations on the lazy reference.
-    let _ = resolve_readable_path(&lxapp, &path, "fs.file", "path")?;
+    let _ = resolve_readable_source(&lxapp, plugin_id.as_deref(), &path, "fs.file", "path")?;
     let class = Class::lookup::<JSLxFile>(&ctx)?;
-    Ok(class.instance(JSLxFile::new(&lxapp, path)))
+    Ok(class.instance(JSLxFile::new(&lxapp, plugin_id, path)))
 }
 
-/// Test whether a managed path currently exists.
+/// Test whether a managed path currently exists. Never rejects: a path it may
+/// not read, or one outside lxapp storage, is `false`.
 async fn fs_exists(ctx: JSContext, path: String) -> JSResult<bool> {
+    fs_exists_scoped(ctx, None, path).await
+}
+
+async fn fs_exists_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    path: String,
+) -> JSResult<bool> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    match resolve_readable_path(&lxapp, &path, "fs.exists", "path") {
-        Ok(path) => {
-            if ensure_no_symlink_ancestors(&lxapp, &path, "fs.exists", "path").is_err() {
+    match resolve_readable_source(&lxapp, plugin_id.as_deref(), &path, "fs.exists", "path") {
+        Ok(ReadableSource::PlatformRef(reference)) => {
+            Ok(platform_reference_exists(&lxapp, reference).await)
+        }
+        Ok(ReadableSource::Managed(path)) => {
+            if ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.exists", "path")
+                .is_err()
+            {
                 return Ok(false);
             }
             let exists = std::fs::symlink_metadata(&path.path).is_ok();
@@ -1211,26 +1685,50 @@ async fn fs_exists(ctx: JSContext, path: String) -> JSResult<bool> {
 }
 
 /// Read metadata for a managed path.
+///
+/// @throws {E_NOT_FOUND} Nothing at the path.
+/// @throws {E_INVALID_ARG} An empty path, one outside lxapp storage, or one through a symlink.
+/// @throws {E_PERMISSION_DENIED} The OS refused access.
 async fn fs_stat(ctx: JSContext, path: String) -> JSResult<FileStats> {
+    fs_stat_scoped(ctx, None, path).await
+}
+
+async fn fs_stat_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    path: String,
+) -> JSResult<FileStats> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let path = resolve_readable_path(&lxapp, &path, "fs.stat", "path")?;
-    ensure_no_symlink_ancestors(&lxapp, &path, "fs.stat", "path")?;
+    let path = resolve_readable_path(&lxapp, plugin_id.as_deref(), &path, "fs.stat", "path")?;
+    ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.stat", "path")?;
     let metadata = symlink_metadata(&path, "fs.stat")?;
     mark_usercache_access(&path);
     Ok(file_stats(metadata))
 }
 
 /// The direct children of a managed directory.
+///
+/// @throws {E_NOT_FOUND} Nothing at the path.
+/// @throws {E_INVALID_ARG} Not a directory, outside lxapp storage, or through a symlink.
 async fn fs_read_dir(ctx: JSContext, path: String) -> JSResult<Vec<DirEntry>> {
+    fs_read_dir_scoped(ctx, None, path).await
+}
+
+async fn fs_read_dir_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    path: String,
+) -> JSResult<Vec<DirEntry>> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let path = resolve_readable_path(&lxapp, &path, "fs.readDir", "path")?;
-    ensure_no_symlink_ancestors(&lxapp, &path, "fs.readDir", "path")?;
+    let path = resolve_readable_path(&lxapp, plugin_id.as_deref(), &path, "fs.readDir", "path")?;
+    ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.readDir", "path")?;
     if !symlink_metadata(&path, "fs.readDir")?.file_type().is_dir() {
         return Err(js_invalid_parameter_error(
             "fs.readDir path must reference a directory",
         ));
     }
-    mark_usercache_access(&path);
+    // Eviction ranks files, not directories, so listing refreshes the listed files.
+    let touch_files = path.kind == ManagedPathKind::UserCache;
     let mut entries = tokio_fs::read_dir(&path.path)
         .await
         .map_err(|err| js_internal_error(format!("fs.readDir failed: {err}")))?;
@@ -1244,25 +1742,40 @@ async fn fs_read_dir(ctx: JSContext, path: String) -> JSResult<Vec<DirEntry>> {
             .await
             .map(|metadata| metadata.file_type())
             .map_err(|err| js_internal_error(format!("fs.readDir file type failed: {err}")))?;
+        if touch_files && file_type.is_file() {
+            lxapp::touch_access_time(&entry.path());
+        }
         children.push(DirEntry {
             name: entry.file_name().to_string_lossy().into_owned(),
-            is_file: file_type.is_file(),
-            is_directory: file_type.is_dir(),
-            is_symlink: file_type.is_symlink(),
+            kind: entry_kind(file_type).to_string(),
         });
     }
     Ok(children)
 }
 
-/// Create a managed directory.
+/// Create a managed directory. An existing directory resolves.
+///
+/// @throws {E_INVALID_ARG} A read-only or outside path, or one through a symlink.
+/// @throws {E_NOT_FOUND} The parent is missing without `recursive`.
+/// @throws {E_PERMISSION_DENIED} The OS refused access.
+/// @throws {E_IO} The OS failed the write.
 async fn fs_mkdir(
     ctx: JSContext,
     path: String,
     options: Optional<JSFsMkdirOptions>,
 ) -> JSResult<()> {
+    fs_mkdir_scoped(ctx, None, path, options).await
+}
+
+async fn fs_mkdir_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    path: String,
+    options: Optional<JSFsMkdirOptions>,
+) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let path = resolve_writable_path(&lxapp, &path, "fs.mkdir", "path")?;
-    ensure_no_symlink_ancestors(&lxapp, &path, "fs.mkdir", "path")?;
+    let path = resolve_writable_path(&lxapp, plugin_id.as_deref(), &path, "fs.mkdir", "path")?;
+    ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.mkdir", "path")?;
     if std::fs::symlink_metadata(&path.path)
         .map(|metadata| metadata.file_type().is_dir())
         .unwrap_or(false)
@@ -1270,96 +1783,217 @@ async fn fs_mkdir(
         finish_write(&lxapp, &path);
         return Ok(());
     }
+    if let Some(root) = managed_root(&lxapp, plugin_id.as_deref(), path.kind) {
+        let _ = std::fs::create_dir_all(&root);
+    }
     if options.0.unwrap_or_default().recursive.unwrap_or(false) {
         std::fs::create_dir_all(&path.path)
     } else {
         std::fs::create_dir(&path.path)
     }
-    .map_err(|err| js_internal_error(format!("fs.mkdir failed: {err}")))?;
+    .map_err(|err| filesystem_error(err, "fs.mkdir"))?;
     finish_write(&lxapp, &path);
     Ok(())
 }
 
-/// Write UTF-8 text or bytes to a managed file.
+/// Write UTF-8 text or bytes to a managed file, replacing one already there.
+///
+/// @example
+/// ```ts
+/// await lx.fs.write('notes/today.md', '# Today');
+/// ```
+///
+/// @throws {E_INVALID_ARG} A read-only path, or data that does not encode.
+/// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+/// @throws {E_ALREADY_EXISTS} A file already there with `overwrite: false`.
 async fn fs_write(
     ctx: JSContext,
     path: String,
     data: JSValue,
     options: Optional<JSFsWriteOptions>,
 ) -> JSResult<()> {
-    let lxapp = LxApp::from_ctx(&ctx)?;
-    let path = resolve_writable_path(&lxapp, &path, "fs.write", "path")?;
-    ensure_no_symlink_ancestors(&lxapp, &path, "fs.write", "path")?;
+    fs_write_scoped(ctx, None, path, data, options).await
+}
+
+async fn fs_write_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    path: String,
+    data: JSValue,
+    options: Optional<JSFsWriteOptions>,
+) -> JSResult<()> {
     let options = options.0.unwrap_or_default();
-    let overwrite = options.overwrite.unwrap_or(false);
+    let lxapp = LxApp::from_ctx(&ctx)?;
+    let path = resolve_writable_path(&lxapp, plugin_id.as_deref(), &path, "fs.write", "path")?;
+    ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.write", "path")?;
+    let overwrite = options.overwrite.unwrap_or(true);
     if !overwrite {
         ensure_not_exists(&path.path, "fs.write")?;
     }
     let bytes = js_value_to_bytes(data, options.encoding.as_deref(), "fs.write")?;
     ensure_write_quota(&lxapp, &path, bytes.len() as u64, None, false)?;
     storage::with_disk_pressure_recovery(
-        &lxapp.user_cache_dir,
+        &path.path,
         bytes.len() as u64,
         &[path.path.as_path()],
         || storage::write_file_atomic(&bytes, &path.path, overwrite),
     )
     .map(|_| ())
-    .map_err(|err| js_internal_error(format!("fs.write failed: {err}")))?;
+    .map_err(|err| storage::write_error_to_js(err, "fs.write failed"))?;
     finish_write(&lxapp, &path);
     Ok(())
 }
 
 /// Copy a managed file.
-async fn fs_copy(
+///
+/// @example
+/// ```ts
+/// await lx.fs.copy(picked, { to: 'lx://userdata/avatar.jpg', overwrite: true });
+/// ```
+///
+/// @throws {E_NOT_FOUND} No source file.
+/// @throws {E_INVALID_ARG} A source that is not a file, or a read-only destination.
+/// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+/// @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
+async fn fs_copy(ctx: JSContext, source: String, options: JSFsMoveOptions) -> JSResult<()> {
+    fs_copy_scoped(ctx, None, source, options).await
+}
+
+async fn fs_copy_scoped(
     ctx: JSContext,
+    plugin_id: Option<String>,
     source: String,
-    destination: String,
-    options: Optional<JSFsOverwriteOptions>,
+    options: JSFsMoveOptions,
 ) -> JSResult<()> {
+    let JSFsMoveOptions {
+        to: destination,
+        overwrite,
+    } = options;
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let source = resolve_readable_path(&lxapp, &source, "fs.copy", "source")?;
-    ensure_no_symlink_ancestors(&lxapp, &source, "fs.copy", "source")?;
-    if !symlink_metadata(&source, "fs.copy")?.file_type().is_file() {
-        return Err(js_invalid_parameter_error(
-            "fs.copy source must reference a file",
-        ));
-    }
-    mark_usercache_access(&source);
-    let destination = resolve_writable_path(&lxapp, &destination, "fs.copy", "destination")?;
-    ensure_no_symlink_ancestors(&lxapp, &destination, "fs.copy", "destination")?;
-    let overwrite = options.0.unwrap_or_default().overwrite.unwrap_or(false);
+    let source =
+        resolve_readable_source(&lxapp, plugin_id.as_deref(), &source, "fs.copy", "source")?;
+    let destination =
+        resolve_writable_path(&lxapp, plugin_id.as_deref(), &destination, "fs.copy", "to")?;
+    ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &destination, "fs.copy", "to")?;
+    let overwrite = overwrite.unwrap_or(false);
     if !overwrite {
         ensure_not_exists(&destination.path, "fs.copy")?;
     }
-    let incoming = std::fs::symlink_metadata(&source.path)
-        .map_err(|err| js_internal_error(format!("fs.copy metadata failed: {err}")))?
-        .len();
-    ensure_write_quota(&lxapp, &destination, incoming, Some(&source), false)?;
-    storage::with_disk_pressure_recovery(
-        &lxapp.user_cache_dir,
-        incoming,
-        &[source.path.as_path(), destination.path.as_path()],
-        || storage::copy_file_atomic_with_overwrite(&source.path, &destination.path, overwrite),
-    )
-    .map(|_| ())
-    .map_err(|err| js_internal_error(format!("fs.copy failed: {err}")))?;
+    match source {
+        ReadableSource::Managed(source) => {
+            ensure_no_symlink_ancestors(
+                &lxapp,
+                plugin_id.as_deref(),
+                &source,
+                "fs.copy",
+                "source",
+            )?;
+            if !symlink_metadata(&source, "fs.copy")?.file_type().is_file() {
+                return Err(js_invalid_parameter_error(
+                    "fs.copy source must reference a file",
+                ));
+            }
+            mark_usercache_access(&source);
+            let incoming = std::fs::symlink_metadata(&source.path)
+                .map_err(|err| js_internal_error(format!("fs.copy metadata failed: {err}")))?
+                .len();
+            ensure_write_quota(&lxapp, &destination, incoming, Some(&source), false)?;
+            storage::with_disk_pressure_recovery(
+                &destination.path,
+                incoming,
+                &[source.path.as_path(), destination.path.as_path()],
+                || {
+                    storage::copy_file_atomic_with_overwrite(
+                        &source.path,
+                        &destination.path,
+                        overwrite,
+                    )
+                },
+            )
+            .map(|_| ())
+            .map_err(|err| storage::write_error_to_js(err, "fs.copy failed"))?;
+        }
+        ReadableSource::PlatformRef(reference) => {
+            let scratch = lxapp.temp_output_path("ref-copy", None).map_err(js_error)?;
+            let _guard = ScratchFileGuard(scratch.clone());
+            let incoming = lingxia_service::file::read_file_reference(
+                &*lxapp.platform,
+                &reference,
+                &scratch,
+                None,
+            )
+            .await
+            .map_err(js_error)?;
+            ensure_write_quota(&lxapp, &destination, incoming, None, false)?;
+            storage::with_disk_pressure_recovery(
+                &destination.path,
+                incoming,
+                &[scratch.as_path(), destination.path.as_path()],
+                || storage::copy_file_atomic_with_overwrite(&scratch, &destination.path, overwrite),
+            )
+            .map(|_| ())
+            .map_err(|err| storage::write_error_to_js(err, "fs.copy failed"))?;
+        }
+    }
     finish_write(&lxapp, &destination);
     Ok(())
 }
 
 /// Rename or move a managed file or directory.
-async fn fs_rename(
+///
+/// @example
+/// ```ts
+/// await lx.fs.rename('drafts/a.txt', { to: 'notes/a.txt' });
+/// ```
+///
+/// @throws {E_NOT_FOUND} No source.
+/// @throws {E_INVALID_ARG} An overwrite of a directory.
+/// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
+/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+/// @throws {E_ALREADY_EXISTS} A destination already there without `overwrite`.
+async fn fs_rename(ctx: JSContext, source: String, options: JSFsMoveOptions) -> JSResult<()> {
+    fs_rename_scoped(ctx, None, source, options).await
+}
+
+async fn fs_rename_scoped(
     ctx: JSContext,
+    plugin_id: Option<String>,
     source: String,
-    destination: String,
-    options: Optional<JSFsOverwriteOptions>,
+    options: JSFsMoveOptions,
 ) -> JSResult<()> {
+    let JSFsMoveOptions {
+        to: destination,
+        overwrite,
+    } = options;
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let source = resolve_managed_path(&lxapp, &source, "fs.rename", "source", true, true, true)?;
-    let destination = resolve_writable_path(&lxapp, &destination, "fs.rename", "destination")?;
-    ensure_no_symlink_ancestors(&lxapp, &source, "fs.rename", "source")?;
-    ensure_no_symlink_ancestors(&lxapp, &destination, "fs.rename", "destination")?;
-    let overwrite = options.0.unwrap_or_default().overwrite.unwrap_or(false);
+    let source = resolve_managed_path(
+        &lxapp,
+        plugin_id.as_deref(),
+        &source,
+        "fs.rename",
+        "source",
+        true,
+        true,
+        true,
+    )?;
+    let destination = resolve_writable_path(
+        &lxapp,
+        plugin_id.as_deref(),
+        &destination,
+        "fs.rename",
+        "to",
+    )?;
+    ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &source, "fs.rename", "source")?;
+    ensure_no_symlink_ancestors(
+        &lxapp,
+        plugin_id.as_deref(),
+        &destination,
+        "fs.rename",
+        "to",
+    )?;
+    let overwrite = overwrite.unwrap_or(false);
     if source.path == destination.path {
         return Ok(());
     }
@@ -1374,9 +2008,8 @@ async fn fs_rename(
     ensure_write_quota(&lxapp, &destination, incoming, Some(&source), true)?;
     if std::fs::symlink_metadata(&destination.path).is_ok() {
         if !overwrite {
-            return Err(js_error_from_business_code_with_detail(
-                1002,
-                "fs.rename destination already exists",
+            return Err(already_exists(
+                "fs.rename destination already exists".to_string(),
             ));
         }
         if !(symlink_metadata(&source, "fs.rename")?
@@ -1391,12 +2024,12 @@ async fn fs_rename(
             ));
         }
         storage::with_disk_pressure_recovery(
-            &lxapp.user_cache_dir,
+            &destination.path,
             incoming,
             &[source.path.as_path(), destination.path.as_path()],
             || storage::move_file_atomic_with_overwrite(&source.path, &destination.path, true),
         )
-        .map_err(|err| js_internal_error(format!("fs.rename failed: {err}")))?;
+        .map_err(|err| storage::write_error_to_js(err, "fs.rename failed"))?;
         finish_write(&lxapp, &destination);
         return Ok(());
     }
@@ -1405,36 +2038,56 @@ async fn fs_rename(
             .map_err(|err| js_internal_error(format!("fs.rename create dir failed: {err}")))?;
     }
     storage::with_disk_pressure_recovery(
-        &lxapp.user_cache_dir,
+        &destination.path,
         incoming,
         &[source.path.as_path(), destination.path.as_path()],
         || storage::move_file_atomic(&source.path, &destination.path),
     )
-    .map_err(|err| js_internal_error(format!("fs.rename failed: {err}")))?;
+    .map_err(|err| storage::write_error_to_js(err, "fs.rename failed"))?;
     finish_write(&lxapp, &destination);
     Ok(())
 }
 
 /// Remove a managed file or directory.
+///
+/// @throws {E_NOT_FOUND} Nothing at the path.
+/// @throws {E_INVALID_ARG} A read-only path, or one through a symlink.
+/// @throws {E_INVALID_STATE} A non-empty directory without `recursive`; `reason` is `'directoryNotEmpty'`.
+/// @throws {E_PERMISSION_DENIED} The OS refused access.
+/// @throws {E_IO} The OS failed the removal.
 async fn fs_remove(
     ctx: JSContext,
     path: String,
     options: Optional<JSFsRemoveOptions>,
 ) -> JSResult<()> {
+    fs_remove_scoped(ctx, None, path, options).await
+}
+
+async fn fs_remove_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    path: String,
+    options: Optional<JSFsRemoveOptions>,
+) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let path = resolve_writable_path(&lxapp, &path, "fs.remove", "path")?;
-    ensure_no_symlink_ancestors(&lxapp, &path, "fs.remove", "path")?;
+    let path = resolve_writable_path(&lxapp, plugin_id.as_deref(), &path, "fs.remove", "path")?;
+    ensure_no_symlink_ancestors(&lxapp, plugin_id.as_deref(), &path, "fs.remove", "path")?;
     let metadata = symlink_metadata(&path, "fs.remove")?;
     if metadata.is_file() || metadata.file_type().is_symlink() {
-        std::fs::remove_file(&path.path)
-            .map_err(|err| js_internal_error(format!("fs.remove file failed: {err}")))?;
+        std::fs::remove_file(&path.path).map_err(|err| filesystem_error(err, "fs.remove"))?;
     } else if metadata.is_dir() {
         if options.0.unwrap_or_default().recursive.unwrap_or(false) {
             std::fs::remove_dir_all(&path.path)
         } else {
             std::fs::remove_dir(&path.path)
         }
-        .map_err(|err| js_internal_error(format!("fs.remove directory failed: {err}")))?;
+        .map_err(|err| match err.kind() {
+            std::io::ErrorKind::DirectoryNotEmpty => js_state_error(
+                "directoryNotEmpty",
+                "fs.remove directory is not empty; pass recursive: true",
+            ),
+            _ => filesystem_error(err, "fs.remove"),
+        })?;
     } else {
         return Err(js_invalid_parameter_error(
             "fs.remove path must reference a file, symlink, or directory",
@@ -1443,9 +2096,163 @@ async fn fs_remove(
     Ok(())
 }
 
+pub(crate) fn plugin_open_file_func(ctx: &JSContext, scope: &LxPluginScope) -> JSResult<JSFunc> {
+    let plugin_id = scope.plugin_id().to_string();
+    JSFunc::new(ctx, move |ctx, path, options| {
+        open_file_scoped(ctx, Some(plugin_id.clone()), path, options)
+    })?
+    .name("openFile")
+}
+
+pub(crate) fn plugin_pick_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResult<JSObject> {
+    let ns = JSObject::new(ctx);
+    let pid = scope.plugin_id().to_string();
+
+    let p = pid.clone();
+    ns.set(
+        "file",
+        JSFunc::new(ctx, move |ctx, options| {
+            pick_file_scoped(ctx, Some(p.clone()), options)
+        })?
+        .name("file")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "files",
+        JSFunc::new(ctx, move |ctx, options| {
+            pick_files_scoped(ctx, Some(p.clone()), options)
+        })?
+        .name("files")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "directory",
+        JSFunc::new(ctx, move |ctx, options| {
+            pick_directory_scoped(ctx, Some(p.clone()), options)
+        })?
+        .name("directory")?,
+    )?;
+    let p = pid;
+    ns.set(
+        "saveFile",
+        JSFunc::new(ctx, move |ctx, options| {
+            crate::file_handle::pick_save_file_scoped(ctx, Some(p.clone()), options)
+        })?
+        .name("saveFile")?,
+    )?;
+    Ok(ns)
+}
+
+pub(crate) fn plugin_fs_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResult<JSObject> {
+    let ns = JSObject::new(ctx);
+    let pid = scope.plugin_id().to_string();
+    ns.set("userData", "lx://userdata")?;
+    ns.set("userCache", "lx://usercache")?;
+
+    let p = pid.clone();
+    ns.set(
+        "file",
+        JSFunc::new(ctx, move |ctx, path| {
+            fs_file_scoped(ctx, Some(p.clone()), path)
+        })?
+        .name("file")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "handle",
+        JSFunc::new(ctx, move |ctx, id| {
+            crate::file_handle::fs_handle_scoped(ctx, Some(p.clone()), id)
+        })?
+        .name("handle")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "handles",
+        JSFunc::new(ctx, move |ctx| {
+            crate::file_handle::fs_handles_scoped(ctx, Some(p.clone()))
+        })?
+        .name("handles")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "exists",
+        JSFunc::new(ctx, move |ctx, path| {
+            fs_exists_scoped(ctx, Some(p.clone()), path)
+        })?
+        .name("exists")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "stat",
+        JSFunc::new(ctx, move |ctx, path| {
+            fs_stat_scoped(ctx, Some(p.clone()), path)
+        })?
+        .name("stat")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "readDir",
+        JSFunc::new(ctx, move |ctx, path| {
+            fs_read_dir_scoped(ctx, Some(p.clone()), path)
+        })?
+        .name("readDir")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "mkdir",
+        JSFunc::new(ctx, move |ctx, path, options| {
+            fs_mkdir_scoped(ctx, Some(p.clone()), path, options)
+        })?
+        .name("mkdir")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "write",
+        JSFunc::new(ctx, move |ctx, path, data, options| {
+            fs_write_scoped(ctx, Some(p.clone()), path, data, options)
+        })?
+        .name("write")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "copy",
+        JSFunc::new(ctx, move |ctx, source, options| {
+            fs_copy_scoped(ctx, Some(p.clone()), source, options)
+        })?
+        .name("copy")?,
+    )?;
+    let p = pid.clone();
+    ns.set(
+        "rename",
+        JSFunc::new(ctx, move |ctx, source, options| {
+            fs_rename_scoped(ctx, Some(p.clone()), source, options)
+        })?
+        .name("rename")?,
+    )?;
+    let p = pid;
+    ns.set(
+        "remove",
+        JSFunc::new(ctx, move |ctx, path, options| {
+            fs_remove_scoped(ctx, Some(p.clone()), path, options)
+        })?
+        .name("remove")?,
+    )?;
+    Ok(ns)
+}
+
+pub(crate) fn plugin_download_func(ctx: &JSContext, scope: &LxPluginScope) -> JSResult<JSFunc> {
+    download::plugin_download_func(ctx, scope)
+}
+
+pub(crate) fn plugin_upload_func(ctx: &JSContext, scope: &LxPluginScope) -> JSResult<JSFunc> {
+    upload::plugin_upload_func(ctx, scope)
+}
+
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<JSLxFile>()?;
+    ctx.register_hidden_class::<crate::file_handle::JSFileHandle>()?;
     register_file_api(ctx)?;
+    register_pick_api(ctx)?;
     register_fs_property(ctx)?;
     register_fs_api(ctx)?;
     download::init(ctx)?;
@@ -1462,13 +2269,26 @@ pub(crate) fn init_download(ctx: &JSContext) -> JSResult<()> {
 rong::js_api! {
     fn register_file_api(ctx) {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        fn openFile(ts_params = "options: OpenFileOptions", ts_return = "void") = open_file;
-        fn pickFile(ts_params = "options?: PickFileOptions", ts_return = "Promise<PickFileResult>") = pick_file;
-        fn pickFiles(ts_params = "options?: PickFileOptions", ts_return = "Promise<PickFilesResult>") = pick_files;
-        fn pickDirectory(
+        fn openFile(
+            ts_params = "path: ManagedPath, options?: OpenFileOptions",
+            ts_return = "Promise<void>"
+        ) = open_file;
+    }
+}
+
+rong::js_api! {
+    fn register_pick_api(ctx) {
+        namespace PickApi = crate::pick::pick_namespace(ctx)?;
+        fn file(ts_params = "options: never", ts_return = "never") = pick_file;
+        fn files(ts_params = "options?: PickFileOptions", ts_return = "Promise<PickFilesResult>") = pick_files;
+        fn directory(
             ts_params = "options?: PickDirectoryOptions",
             ts_return = "Promise<PickDirectoryResult>"
         ) = pick_directory;
+        fn saveFile(
+            ts_params = "options: SaveFileOptions",
+            ts_return = "Promise<SaveFileResult>"
+        ) = crate::file_handle::pick_save_file;
     }
 }
 
@@ -1482,25 +2302,23 @@ rong::js_api! {
 rong::js_api! {
     fn register_fs_api(ctx) {
         namespace FileSystemApi = fs_namespace(ctx)?;
+        const userData: "'lx://userdata'" = "lx://userdata";
+        const userCache: "'lx://usercache'" = "lx://usercache";
         fn file(ts_params = "path: ManagedPath", ts_return = "LxFile") = fs_file;
+        fn handle(ts_params = "id: string", ts_return = "Promise<FileHandle>") = crate::file_handle::fs_handle;
+        fn handles(ts_return = "Promise<readonly FileHandle[]>") = crate::file_handle::fs_handles;
         fn exists(ts_params = "path: ManagedPath") = fs_exists;
         fn stat(ts_params = "path: ManagedPath") = fs_stat;
         fn readDir(
             ts_params = "path: ManagedPath",
-            ts_return = "Promise<DirEntry[]>"
+            ts_return = "Promise<readonly DirEntry[]>"
         ) = fs_read_dir;
         fn mkdir(ts_params = "path: ManagedPath, options?: FsMkdirOptions") = fs_mkdir;
-        // Text only here; the byte overload is merged in `lingxia-types`, where
-        // a second signature can express that bytes take no `encoding`.
         fn write(
-            ts_params = "path: ManagedPath, data: string, options?: FsWriteOptions"
+            ts_params = "path: ManagedPath, data: string | BinaryFileData, options?: FsWriteOptions"
         ) = fs_write;
-        fn copy(
-            ts_params = "source: ManagedPath, destination: ManagedPath, options?: FsCopyOptions"
-        ) = fs_copy;
-        fn rename(
-            ts_params = "source: ManagedPath, destination: ManagedPath, options?: FsRenameOptions"
-        ) = fs_rename;
+        fn copy(ts_params = "source: ManagedPath, options: FsCopyOptions") = fs_copy;
+        fn rename(ts_params = "source: ManagedPath, options: FsRenameOptions") = fs_rename;
         fn remove(ts_params = "path: ManagedPath, options?: FsRemoveOptions") = fs_remove;
     }
 }
@@ -1572,7 +2390,7 @@ mod tests {
             &user_data_dir,
             "pages/home/index.js",
             "compressVideo",
-            "outputPath",
+            "to",
         )
         .unwrap();
 
@@ -1590,8 +2408,7 @@ mod tests {
             "/bundle.js",
         ] {
             assert!(
-                resolve_relative_managed_path(&user_data_dir, path, "compressVideo", "outputPath",)
-                    .is_err(),
+                resolve_relative_managed_path(&user_data_dir, path, "compressVideo", "to").is_err(),
                 "path should be rejected: {path}"
             );
         }
@@ -1603,7 +2420,7 @@ mod tests {
             ensure_managed_path_kind_allowed(
                 ManagedPathKind::Temp,
                 "compressVideo",
-                "outputPath",
+                "to",
                 true,
                 true,
             )

@@ -3,22 +3,16 @@
 #![allow(clippy::let_underscore_future)]
 
 use crate::package_download::{self, partial_download_len};
-use bytes::Bytes;
-use http::Request;
-use http_body_util::{BodyExt, Empty};
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_platform::traits::update::UpdateService;
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::update::StoreUpdate;
+pub use lingxia_platform::traits::update::{StorePrompt, StoreUpdateInfo};
 use lingxia_provider::BoxFuture;
 use lingxia_update::AppUpdateHost;
-use rong_rt::download::BodySink;
-use rong_rt::http as host_http;
 use std::fs;
-use std::io::Error as IoError;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
-use std::time::Duration;
 
 pub use lingxia_update::{
     AppUpdateApply, AppUpdateEvent, AppUpdateEventReceiver, AppUpdateProgressReporter,
@@ -73,13 +67,16 @@ pub fn has_host_app_installer() -> bool {
 
 #[derive(Clone)]
 pub struct HostAppUpdateService {
-    runtime: Arc<Platform>,
+    platform: Arc<Platform>,
     provider: &'static dyn UpdateProvider,
 }
 
 impl HostAppUpdateService {
     pub fn new(runtime: Arc<Platform>, provider: &'static dyn UpdateProvider) -> Self {
-        Self { runtime, provider }
+        Self {
+            platform: runtime,
+            provider,
+        }
     }
 
     pub async fn check(&self) -> Result<Option<UpdatePackageInfo>, UpdateError> {
@@ -96,31 +93,31 @@ impl HostAppUpdateService {
     /// Whether this process may download and self-install. False when the
     /// platform cannot, yaml says `store`, or the OS reports a store install.
     pub fn self_update_supported(&self) -> bool {
-        lingxia_app_context::update::self_update_allowed(
-            self.runtime.self_update_supported(),
-            self.runtime.installed_from_store(),
+        lingxia_host_config::update::self_update_allowed(
+            self.platform.installer().is_some(),
+            self.platform.installed_from_store(),
         )
     }
 
     /// Open the platform store page so the user can update through the store.
     /// Returns `true` if a store page was opened.
-    pub fn open_update_store(&self, info_json: &str) -> bool {
-        match self.runtime.open_update_store(info_json) {
-            Ok(opened) => opened,
+    pub async fn open_update_store(&self, update: &StoreUpdateInfo) -> bool {
+        match self.platform.open_store_listing(update).await {
+            Ok(()) => true,
             Err(error) => {
-                log::debug!("[lingxia] open_update_store unavailable: {error}");
+                log::debug!("[lingxia] store listing not opened: {error}");
                 false
             }
         }
     }
 
-    /// Prompt the user to open the store. Returns `true` when a UI was shown.
-    pub fn present_store_update(&self, info_json: &str) -> bool {
-        match self.runtime.present_store_update(info_json) {
-            Ok(shown) => shown,
+    /// Prompt the user to open the store. `None` when no prompt was shown.
+    pub async fn present_store_update(&self, update: &StoreUpdateInfo) -> Option<StorePrompt> {
+        match self.platform.present_store_prompt(update).await {
+            Ok(prompt) => Some(prompt),
             Err(error) => {
-                log::debug!("[lingxia] present_store_update unavailable: {error}");
-                false
+                log::debug!("[lingxia] store prompt not shown: {error}");
+                None
             }
         }
     }
@@ -215,25 +212,22 @@ fn validate_host_update_package(
     Ok(())
 }
 
-/// Prompt metadata for a store-channel update. `openStore` tells the ready
-/// card to open the marketplace instead of installing a downloaded package.
-pub fn store_update_info_json(update: &UpdatePackageInfo, package_id: Option<&str>) -> String {
-    serde_json::json!({
-        "version": update.version,
-        "size": update.size,
-        "releaseNotes": update.release_notes,
-        "openStore": true,
-        "storeUrl": lingxia_app_context::update::store_update_url(package_id),
-    })
-    .to_string()
+/// The store-channel offer for `update`.
+pub fn store_update_info(update: &UpdatePackageInfo, package_id: Option<&str>) -> StoreUpdateInfo {
+    StoreUpdateInfo {
+        version: update.version.clone(),
+        size: update.size,
+        release_notes: update.release_notes.clone(),
+        store_url: lingxia_host_config::update::store_update_url(package_id),
+    }
 }
 
 fn apply_open_store(runner: HostAppUpdateService, update: UpdatePackageInfo) -> AppUpdateApply {
     let (apply, sender) = AppUpdateApply::channel();
     let _ = rong_rt::RongExecutor::global().spawn(async move {
-        let package_id = runner.runtime.get_app_identifier().ok();
-        let info = store_update_info_json(&update, package_id.as_deref());
-        if runner.open_update_store(&info) {
+        let package_id = runner.platform.get_app_identifier().ok();
+        let info = store_update_info(&update, package_id.as_deref());
+        if runner.open_update_store(&info).await {
             lingxia_update::send_app_update_event(
                 &sender,
                 AppUpdateEvent::StoreOpened {
@@ -286,7 +280,7 @@ impl lingxia_update::AppUpdateHost for HostAppUpdateService {
         Box::pin(lingxia_transfer::scope_host_network_owner(
             "update",
             download_host_app_update_package(
-                self.runtime.clone(),
+                self.platform.clone(),
                 &update.url,
                 &update.checksum_sha256,
                 &update.version,
@@ -305,8 +299,9 @@ impl lingxia_update::AppUpdateHost for HostAppUpdateService {
             return installer(package_path);
         }
 
-        self.runtime
-            .install_update(package_path, info_json)
+        self.platform
+            .require_installer("self-update")
+            .and_then(|installer| installer.install_update(package_path, info_json))
             .map_err(|error| {
                 UpdateError::runtime(format!("failed to request app update install: {error}"))
             })
@@ -314,50 +309,6 @@ impl lingxia_update::AppUpdateHost for HostAppUpdateService {
 
     fn log_app_update_warning(&self, detail: &str) {
         log::warn!("{detail}");
-    }
-}
-
-struct ProgressSink {
-    total_bytes: Option<u64>,
-    downloaded_bytes: u64,
-    reporter: AppUpdateProgressReporter,
-}
-
-impl ProgressSink {
-    fn new(
-        total_bytes: Option<u64>,
-        downloaded_bytes: u64,
-        reporter: AppUpdateProgressReporter,
-    ) -> Self {
-        Self {
-            total_bytes,
-            downloaded_bytes,
-            reporter,
-        }
-    }
-
-    /// A server that ignores `Range` resends the whole body after the resumed
-    /// bytes were counted, so never report past the total.
-    fn shown_bytes(&self) -> u64 {
-        self.total_bytes.map_or(self.downloaded_bytes, |total| {
-            self.downloaded_bytes.min(total)
-        })
-    }
-}
-
-impl BodySink for ProgressSink {
-    fn write(&mut self, chunk: &[u8]) -> Result<(), String> {
-        self.downloaded_bytes += chunk.len() as u64;
-        self.reporter.report(self.shown_bytes(), self.total_bytes);
-        Ok(())
-    }
-
-    fn close(&mut self, result: &Result<(), String>) {
-        if result.is_ok() {
-            let shown = self.shown_bytes();
-            self.reporter
-                .report(shown, self.total_bytes.or(Some(shown)));
-        }
     }
 }
 
@@ -422,27 +373,27 @@ async fn download_host_app_update_package(
         let _ = fs::remove_file(&dest);
     }
 
-    let file_size = match expected_size.filter(|size| *size > 0) {
-        Some(size) => Some(size),
-        None => match get_content_length(url).await {
-            Ok(size) => Some(size),
-            Err(error) => {
-                log::debug!("App update content length unavailable: {error}");
-                None
-            }
-        },
-    };
-
+    // Without a size from the release record, the transfer's declared length fills it in.
+    let file_size = expected_size.filter(|size| *size > 0);
     progress.report(partial_download_len(&dest), file_size);
-    package_download::download_package(url, &dest, checksum_sha256, |resumed| {
-        Some(Box::new(ProgressSink::new(
-            file_size,
-            resumed,
-            progress.clone(),
-        )))
-    })
-    .await
-    .map_err(|error| UpdateError::runtime(error.to_string()))?;
+    // A server that ignores `Range` resends the whole body after the resumed
+    // bytes were counted, so never report past the total.
+    let report = |bytes: u64, total: Option<u64>| {
+        let total = file_size.or(total);
+        progress.report(total.map_or(bytes, |total| bytes.min(total)), total);
+    };
+    package_download::download_package(url, &dest, checksum_sha256, Some(&report))
+        .await
+        .map_err(|error| match error {
+            package_download::PackageDownloadError::StorageFull(message) => {
+                UpdateError::StorageFull(message)
+            }
+            error => UpdateError::runtime(error.to_string()),
+        })?;
+    progress.report(
+        fs::metadata(&dest).map(|meta| meta.len()).unwrap_or(0),
+        file_size.or_else(|| fs::metadata(&dest).ok().map(|meta| meta.len())),
+    );
     Ok(dest)
 }
 
@@ -457,43 +408,8 @@ fn app_update_filename(url: &str, version: &str) -> String {
     }
 }
 
-async fn get_content_length(url: &str) -> Result<u64, String> {
-    let request = Request::builder()
-        .method("HEAD")
-        .uri(url)
-        .body(
-            Empty::<Bytes>::new()
-                .map_err(|_| IoError::other("body error"))
-                .boxed(),
-        )
-        .map_err(|error| format!("failed to build HEAD request: {error}"))?;
-
-    // Add a connect timeout so weak-network HEAD probes don't hang on the
-    // system default (which can be a minute or more on some networks).
-    let response = host_http::send_with_small_body_limit(
-        request,
-        1024,
-        host_http::RequestOptions::new()
-            .with_connect_timeout(Duration::from_secs(10))
-            .with_request_timeout(Duration::from_secs(15)),
-    )
-    .await
-    .map_err(|error| format!("HEAD request failed: {error}"))?;
-
-    if !response.status.is_success() {
-        return Err(format!("HEAD request returned HTTP {}", response.status));
-    }
-
-    response
-        .headers
-        .get(http::header::CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok())
-        .ok_or_else(|| "No Content-Length header".to_string())
-}
-
 fn resolve_required_app_version() -> Result<&'static str, UpdateError> {
-    let product_version = lingxia_app_context::product_version()
+    let product_version = lingxia_host_config::product_version()
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| {

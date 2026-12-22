@@ -1,14 +1,11 @@
-//! Display and screen orientation APIs.
+//! Page orientation locks and screen change notifications.
 
-use crate::i18n::{js_error_from_platform_error, js_invalid_parameter_error};
-use lingxia_platform::traits::ui::UIUpdate;
-use lxapp::{
-    LxApp, OrientationConfig, publish_app_event, register_app_handler, unregister_app_handler_token,
-};
-use rong::{JSContext, JSFunc, JSObject, JSResult};
-use std::cell::Cell;
+use crate::i18n::{js_error, js_invalid_parameter_error};
+use lingxia_platform::traits::prelude::*;
+use lxapp::{LxApp, OrientationConfig, publish_app_event};
+use rong::JSResult;
 
-const DEVICE_ORIENTATION_CHANGE_EVENT: &str = "DeviceOrientationChange";
+pub(crate) const DEVICE_ORIENTATION_CHANGE_EVENT: &str = "DeviceOrientationChange";
 const ORIENTATION_PORTRAIT: &str = "portrait";
 const ORIENTATION_LANDSCAPE: &str = "landscape";
 
@@ -28,82 +25,54 @@ fn emit_orientation_change_event(appid: &str, value: &str) {
 #[inline]
 fn should_emit_orientation_event_after_set() -> bool {
     // iOS/Harmony may not deliver a host orientation callback immediately after
-    // setDeviceOrientation, so we actively emit one to keep JS state in sync.
+    // page.orientation.lock, so notify screen watchers to reread the geometry.
     // Android already emits orientation events from Activity callbacks; emitting
     // again here would create duplicate events.
     cfg!(target_os = "ios") || cfg!(target_os = "macos") || cfg!(target_env = "ohos")
 }
 
-/// Lock this lxapp to `portrait` or `landscape`.
-///
-/// Any other value rejects. Where the host does not report the change back,
-/// the runtime emits the orientation event itself so JS state stays in sync.
-fn set_device_orientation(ctx: JSContext, orientation: String) -> JSResult<bool> {
-    if orientation != "portrait" && orientation != "landscape" {
-        return Err(js_invalid_parameter_error(format!(
-            "Invalid orientation value: {} (expected portrait or landscape)",
-            orientation
-        )));
-    }
-
-    let lxapp = LxApp::from_ctx(&ctx)?;
-    let config = OrientationConfig::from_label(&orientation).ok_or_else(|| {
-        js_invalid_parameter_error(format!("Invalid orientation value: {}", orientation))
-    })?;
-    lxapp.set_app_orientation(config);
-
-    lxapp
-        .runtime
-        .update_orientation_ui(lxapp.appid.clone())
-        .map_err(|e| js_error_from_platform_error(&e))?;
-
-    if should_emit_orientation_event_after_set() {
-        emit_orientation_change_event(&lxapp.appid, &orientation);
-    }
-
-    Ok(true)
-}
-
-/// Subscribes to orientation changes and returns the unsubscribe fn.
-fn on_device_orientation_change(ctx: JSContext, callback: JSFunc) -> JSResult<JSFunc> {
-    let lxapp = LxApp::from_ctx(&ctx)?;
+/// The lock or declared orientation the current page resolves to; `None` when
+/// it follows the screen.
+fn resolved_orientation(lxapp: &LxApp) -> Option<&'static str> {
     let current_path = lxapp.peek_current_page_path().unwrap_or_default();
     let current = if current_path.is_empty() {
         lxapp.get_app_orientation()
     } else {
         lxapp.get_page_orientation(&current_path)
     };
+    normalize_orientation_value(current.to_label())
+}
 
-    let value = normalize_orientation_value(current.to_label())
-        .ok_or_else(|| js_invalid_parameter_error("Current orientation unavailable"))?;
-
-    let token = register_app_handler(&ctx, DEVICE_ORIENTATION_CHANGE_EVENT, callback.clone())?;
-
-    let payload = JSObject::new(&ctx);
-    payload.set("value", value)?;
-    let _ = callback.call::<_, ()>(None, (payload,));
-
-    let off_ctx = ctx.clone();
-    let unsubscribed = Cell::new(false);
-    JSFunc::new(&ctx, move || {
-        if unsubscribed.replace(true) {
-            return;
+/// Place or remove (`None`) `page`'s orientation lock: `portrait` or
+/// `landscape`. It applies while the page is current and ends at its unload.
+pub(crate) fn apply_page_orientation_lock(
+    lxapp: &LxApp,
+    page: &lxapp::PageInstance,
+    orientation: Option<String>,
+) -> JSResult<()> {
+    let lock = match orientation.as_deref() {
+        None => None,
+        Some(value @ ("portrait" | "landscape")) => OrientationConfig::from_label(value),
+        Some(other) => {
+            return Err(js_invalid_parameter_error(format!(
+                "Invalid orientation value: {other} (expected portrait or landscape)"
+            )));
         }
-        unregister_app_handler_token(&off_ctx, DEVICE_ORIENTATION_CHANGE_EVENT, token);
-    })
-}
+    };
+    page.set_orientation_lock(lock);
 
-pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
-    register_api(ctx)
-}
+    lxapp
+        .platform
+        .update_orientation_ui(lxapp.appid.clone())
+        .map_err(js_error)?;
 
-rong::js_api! {
-    fn register_api(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        fn setDeviceOrientation(ts_params = "orientation: DeviceOrientation") = set_device_orientation;
-        fn onDeviceOrientationChange(
-            ts_params = "callback: (event: DeviceOrientationChangeEvent) => void",
-            ts_return = "() => void"
-        ) = on_device_orientation_change;
+    // A page that follows the screen waits for the host's report: the screen
+    // size read here predates the window turning.
+    if should_emit_orientation_event_after_set()
+        && let Some(value) = resolved_orientation(lxapp)
+    {
+        emit_orientation_change_event(&lxapp.appid, value);
     }
+
+    Ok(())
 }

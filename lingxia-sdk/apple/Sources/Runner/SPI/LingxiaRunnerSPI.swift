@@ -30,7 +30,7 @@ import WebKit
     @MainActor
     public enum Runtime {
         /// Handler receives `(ownerAppId, ownerSessionId, url, aside)`; `aside`
-        /// marks an `{ url, as: 'aside' }` open for compact one-row chrome.
+        /// marks an `{ url } with placement: 'aside'` open for compact one-row chrome.
         public static func setOpenUrlHandler(
             _ handler: @escaping (String, UInt64, String, Bool) -> Bool
         ) {
@@ -169,11 +169,18 @@ import WebKit
             RunnerBridge.closeBrowserTab(tabId: tabId)
         }
 
+        /// What a submitted address does: load `url`, or hand the words to the browser's web UI,
+        /// which loads their results in the tab. Nil when the input goes nowhere.
+        public enum AddressSubmission {
+            case navigate(url: String, displayText: String)
+            case search
+        }
+
         public static func handleAddressSubmission(
             rawInput: String,
             currentURL: String?,
             tabId: String
-        ) -> (url: String, displayText: String)? {
+        ) -> AddressSubmission? {
             RunnerBridge.handleBrowserAddressSubmission(
                 rawInput: rawInput,
                 currentURL: currentURL,
@@ -191,6 +198,11 @@ import WebKit
             _ provider: @escaping (String) -> [String: Double]?
         ) {
             LxAppCapsuleButtons.capsuleRectProvider = provider
+        }
+
+        /// The current page's content view, WebView or GPU view: the space a capsule rect is in.
+        public static func currentPageView() -> NSView? {
+            LxAppCore.getCurrentPageView()
         }
 
         /// Recompute and publish Page Chrome after host-owned geometry changes.
@@ -313,12 +325,29 @@ import WebKit
             RunnerBridge.activateSurfaceShell(shell)
         }
 
+        /// Moves the live URL asides between `shell` and the phone frame's side panel, page
+        /// state intact. Into the phone once its screen is up; into the shell once it is active
+        /// and before the lxapp opens there.
+        public static func moveAsides(_ shell: LxAppShell, intoPhone: Bool) {
+            LxAppSurface.moveAsides(to: intoPhone ? .phone : .shell, shell: shell)
+        }
+
+        /// Gives the core this shell's width now, so a commit that follows is laid out for it.
+        public static func reportWidth(_ shell: LxAppShell) {
+            shell.reportSurfaceWidth()
+        }
+
         public static func setTrafficLightsVisible(_ shell: LxAppShell, visible: Bool) {
             RunnerBridge.setSurfaceShellTrafficLightsVisible(shell, visible: visible)
         }
 
         public static func setTopAccessory(_ shell: LxAppShell, view: NSView?, height: CGFloat) {
             RunnerBridge.setSurfaceShellTopAccessory(shell, view: view, height: height)
+        }
+
+        /// The shell's window keeps a simulated device's size on a screen too small for it.
+        public static func setKeepsSizeOffScreen(_ shell: LxAppShell, keeps: Bool) {
+            (shell.window as? LxAppWindow)?.keepsSizeOffScreen = keeps
         }
 
         public static func setDeviceCompactProjectionEnabled(
@@ -337,10 +366,6 @@ import WebKit
 
         public static func setBrowserRootVisible(_ shell: LxAppShell, visible: Bool) {
             RunnerBridge.setSurfaceShellBrowserRootVisible(shell, visible: visible)
-        }
-
-        public static func setBrowserBlankNewTabs(_ shell: LxAppShell, enabled: Bool) {
-            RunnerBridge.setSurfaceShellBrowserBlankNewTabs(shell, enabled: enabled)
         }
 
         public static func setBrowserClosesWindowOnLastTab(
@@ -385,6 +410,137 @@ import WebKit
         public static func presentBrowserTab(_ shell: LxAppShell, tabId: String) {
             RunnerBridge.presentBrowserTabInSurfaceShell(shell, tabId: tabId)
         }
+
+        /// The viewport `appId`'s page has in the shell, or nil before it is laid out.
+        public static func viewportSize(_ shell: LxAppShell, appId: String) -> CGSize? {
+            shell.surfaceViewportSize(appId: appId)
+        }
+    }
+
+    /// The side panel over the phone screen.
+    @MainActor
+    public enum PhoneAside {
+        /// The device's status bar height on the screen; the panel's strip starts below it.
+        public static func setStatusInset(_ inset: @escaping @MainActor () -> CGFloat) {
+            LxAppPhoneAsideRegion.statusInset = inset
+        }
+    }
+
+    /// One viewport per lxapp reaches the core: the presenting host's.
+    @MainActor
+    public enum SurfaceViewport {
+        /// `host` (a window) presents `appId` from now on; other hosts' reports are dropped.
+        /// Once the switch settles, `measure` gives the page's viewport in its own points, or
+        /// nil while it cannot yet.
+        public static func present(appId: String, by host: AnyObject, measure: @escaping @MainActor () -> CGSize?) {
+            SurfaceViewportPresenter.present(appId: appId, by: host, measure: measure)
+        }
+
+        /// Whether a report from `host` reaches the core.
+        public static func admits(appId: String, from host: AnyObject?) -> Bool {
+            SurfaceViewportPresenter.admits(appId: appId, from: host)
+        }
+
+        public static func devicePoints(_ size: CGSize, displayScale: CGFloat) -> CGSize {
+            SurfaceViewportPresenter.devicePoints(size, displayScale: displayScale)
+        }
+
+        /// Lay open floats (covers, sheets, drawers) out again over the window that now
+        /// presents their lxapp; call after the device, posture or orientation changes.
+        public static func relayoutFloats() {
+            LxAppSurface.relayoutFloats()
+        }
+    }
+
+    /// GPU pages in the Runner's simulated phone, mounted as the macOS lxapp host mounts them.
+    @MainActor
+    public enum GpuPage {
+        /// The page's GPU view, or nil when it renders in a WebView.
+        public static func view(appId: String, pageInstanceId: String?) -> NSView? {
+            guard let session = RunnerBridge.sessionId(for: appId) else { return nil }
+            return GpuPageMount.view(appId: appId, sessionId: session, pageInstanceId: pageInstanceId)
+        }
+
+        /// Pin `view` in `container`; the GPU page there stays on screen until `view` has a
+        /// frame to open on (see `GpuPageMount.attach(_:to:over:retired:)`).
+        public static func attach(_ view: NSView, to container: NSView) {
+            guard let view = view as? GpuPageView else { return }
+            // Surfaces find the phone's screen from here, as from a WebView page's container.
+            LxAppSurface.hostAnchorView = container
+            GpuPageMount.attach(view, to: container, over: true)
+        }
+
+        public static func detach(_ view: NSView?) {
+            GpuPageMount.detach(view)
+        }
+
+        /// Every GPU page in `container`, including one still on screen under a new page.
+        public static func detachAll(in container: NSView) {
+            GpuPageMount.detachAll(in: container)
+        }
+
+        public static func shown(appId: String, path: String) {
+            GpuPageMount.shown(appId: appId, path: path)
+        }
+
+        /// Calls `ready` once the page exists (a GPU page has no WebView to wait for).
+        public static func whenReady(
+            appId: String, pageInstanceId: String?, _ ready: @escaping @MainActor (Bool) -> Void
+        ) {
+            WebViewManager.awaitPageWebView(
+                appId: appId, sessionId: RunnerBridge.sessionId(for: appId) ?? 0,
+                pageInstanceId: pageInstanceId, completion: ready)
+        }
+
+        /// The simulated phone around the page: its viewport, its system bars, the host bars
+        /// drawn over the page and its width, in the phone's points. The page lays out in
+        /// `viewport` however small the view is shown.
+        public static func simulate(
+            _ view: NSView, viewport: CGSize, safeArea: NSEdgeInsets, chromeTop: CGFloat,
+            chromeBottom: CGFloat
+        ) {
+            (view as? GpuPageView)?.simulation = .init(
+                viewport: viewport, safeArea: safeArea, chromeTop: chromeTop,
+                chromeBottom: chromeBottom)
+        }
+
+        /// The simulated device's pixels per point: GPU pages report it and render at it
+        /// whatever screen their window is on. Nil follows the window's screen.
+        public static func setPixelRatio(_ ratio: CGFloat?) {
+            GpuPages.simulatedPixelRatio = ratio
+        }
+
+        /// The simulated foldable device's local hinge JSON (`{x,y,width,height,orientation,posture}`),
+        /// or nil when no hinge intersects the screen.
+        public static func setHinge(_ hingeJson: String?) {
+            GpuPages.simulatedHinge = hingeJson
+        }
+
+        /// Window points above the simulated screen in a shell window, so a docked page's
+        /// hinge is measured from the screen's top rather than the window's.
+        public static func setScreenTopInset(_ inset: CGFloat) {
+            GpuPages.simulatedScreenTopInset = inset
+        }
+
+        /// The simulated device's system text size (a factor of the default) and its
+        /// increased-contrast setting, which GPU pages read as their environment's. Nil
+        /// follows the Mac.
+        public static func setAccessibility(textScale: CGFloat?, highContrast: Bool?) {
+            GpuPages.simulatedTextScale = textScale
+            GpuPages.simulatedHighContrast = highContrast
+        }
+
+        /// Called when a top-layer dialog opens or closes: lift the page above the phone's bars.
+        public static func onTopLayer(_ view: NSView, _ handler: @escaping @MainActor (Bool) -> Void) {
+            (view as? GpuPageView)?.topLayerChanged = handler
+        }
+
+        /// The colour the page asks its host to paint around it, once its first frame resolved it.
+        public static func canvas(_ view: NSView) -> NSColor? {
+            (view as? GpuPageView)?.chrome?.canvas
+        }
+
+        public static let chromeChanged = GpuHostChrome.changed
     }
 }
 

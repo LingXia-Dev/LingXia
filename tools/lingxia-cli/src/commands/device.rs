@@ -10,8 +10,48 @@ use std::env;
 use std::path::PathBuf;
 
 /// List connected devices
-pub fn list_devices(platform_arg: Option<String>) -> Result<()> {
+pub fn list_devices(platform_arg: Option<String>, json: bool) -> Result<()> {
     let platforms = resolve_platforms(platform_arg)?;
+
+    if json {
+        let mut entries = Vec::new();
+        for platform_type in platforms {
+            match platform::detector::create_platform(&platform_type) {
+                Ok(p) => match p.list_devices() {
+                    Ok(devices) => {
+                        let list: Vec<serde_json::Value> = devices
+                            .into_iter()
+                            .map(|d| serde_json::json!({ "id": d.id, "name": d.name }))
+                            .collect();
+                        entries.push(serde_json::json!({
+                            "platform": platform_type.as_str(),
+                            "available": true,
+                            "devices": list,
+                            "error": serde_json::Value::Null,
+                        }));
+                    }
+                    Err(e) => {
+                        entries.push(serde_json::json!({
+                            "platform": platform_type.as_str(),
+                            "available": true,
+                            "devices": [],
+                            "error": e.to_string(),
+                        }));
+                    }
+                },
+                Err(_) => {
+                    entries.push(serde_json::json!({
+                        "platform": platform_type.as_str(),
+                        "available": false,
+                        "devices": [],
+                        "error": serde_json::Value::Null,
+                    }));
+                }
+            }
+        }
+        println!("{}", serde_json::json!({ "platforms": entries }));
+        return Ok(());
+    }
 
     let mut found_any = false;
     let mut first = true;
@@ -84,9 +124,11 @@ pub fn launch(
 
     let run_config = RunConfig {
         package_id: bundle_id,
+        application_id: None,
         main_activity: None,
         device_id: device,
         restart,
+        dev_bootstrap: None,
     };
 
     p.run(&run_config)?;
@@ -184,6 +226,7 @@ mod tests {
                 package_id: "com.example.demo".into(),
                 product_name: "Demo".into(),
                 product_names: Default::default(),
+                languages: Vec::new(),
                 product_version: "0.1.0".into(),
                 lingxia_server: None,
                 lingxia_id: None,
@@ -203,9 +246,9 @@ mod tests {
                 ndk_version: None,
                 api_level: None,
                 google_play_store: None,
-                xiaomi_store: None,
                 oppo_store: None,
                 honor_store: None,
+                gpu: None,
             }),
             ios: Some(IosConfig {
                 bundle_id: Some("app.example.demo".into()),
@@ -231,16 +274,18 @@ mod tests {
                 publisher: None,
                 publisher_display_name: None,
                 store: None,
+                js_engine: Default::default(),
             }),
             features: None,
             capabilities: None,
             theme: None,
             settings_destination: None,
             browser: None,
+            terminal: None,
             generated_ui: None,
             surfaces: None,
             app_links: None,
-            storage: None,
+            web_credentials: None,
             resources: None,
             splash: None,
             assets: None,

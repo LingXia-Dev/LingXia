@@ -31,7 +31,7 @@ internal object LxAppBrowser {
     private const val TAG = "LingXia.Browser"
     private const val ATTACH_RETRY_DELAY_MS = 100L
     private const val ATTACH_MAX_RETRIES = 8
-    private const val HIDDEN_NEW_TAB_URL = "lingxia://newtab"
+    private const val HIDDEN_NEW_TAB_URL = "about:blank"
 
     private val openTabIds = mutableListOf<String>()
     private var activeTabId: String? = null
@@ -43,7 +43,7 @@ internal object LxAppBrowser {
     private var bottomBar: View? = null
     private var tabSwitcher: View? = null
     private var overflowMenu: View? = null
-    private var activeWebView: WebView? = null
+    private var activeWebView: android.webkit.WebView? = null
     private var activeWebViewTabId: String? = null
     private var currentActivity: Activity? = null
 
@@ -63,6 +63,18 @@ internal object LxAppBrowser {
     // (page touch or address navigation), auto-created history (SPA pushState
     // redirects) must not light back/forward.
     private val interactedTabIds = mutableSetOf<String>()
+
+    /** The web UI's start page, shown over the active tab while it is at its start. */
+    private data class StartPage(val appId: String, val sessionId: Long, val pageInstanceId: String)
+    private const val START_VIEW_RETRY_MS = 100L
+    private const val START_VIEW_MAX_WAITS = 15
+    private var startPage: StartPage? = null
+    private var startMounted = false
+    private var startPresented = false
+    /** None is declared, or making one failed during this showing: the tab shows its blank WebView. */
+    private var startUnavailable = false
+    private var startViewWaits = 0
+    private var startViewWaitPending = false
 
     /** Chrome colors; the light set is the original design. */
     private data class Palette(
@@ -150,11 +162,20 @@ internal object LxAppBrowser {
         closeOverflowMenu()
         closeTabSwitcher()
         startChromeRefreshLoop()
+        // Made before the first New Tab, so it opens drawn; a failure is retried once per showing.
+        startUnavailable = false
+        liveStartPage()
         beginAttachActiveTab(activity, initialUrl.trim())
         return true
     }
 
     fun dismiss() {
+        parkStartPage()
+        startPage?.let { page ->
+            NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)?.let { view ->
+                (view.parent as? ViewGroup)?.removeView(view)
+            }
+        }
         pendingAttachToken += 1
         pendingTabId = null
         stopChromeRefreshLoop()
@@ -458,7 +479,9 @@ internal object LxAppBrowser {
                 }
             }
             setOnFocusChangeListener { _, hasFocus ->
-                if (!hasFocus) {
+                if (hasFocus) {
+                    NativeApi.browserAddressBarFocused()
+                } else {
                     updateAddressBar(activeWebView?.url.orEmpty())
                 }
             }
@@ -515,6 +538,7 @@ internal object LxAppBrowser {
         actionRow.addView(plusBtn)
         actionRow.addView(tabsBtn)
         actionRow.addView(menuBtn)
+        if (!NativeApi.browserSystemPagesEnabled()) menuBtn.visibility = View.GONE
         actionRow.addView(closeBtn)
         bar.addView(actionRow)
 
@@ -568,7 +592,7 @@ internal object LxAppBrowser {
         attachWebView(managedWebView, tabId, initialUrl)
     }
 
-    private fun attachWebView(managedWebView: WebView, tabId: String, initialUrl: String) {
+    private fun attachWebView(managedWebView: android.webkit.WebView, tabId: String, initialUrl: String) {
         val host = contentHost ?: return
         if (activeWebView !== managedWebView) {
             activeWebView?.pause()
@@ -599,6 +623,116 @@ internal object LxAppBrowser {
         scheduleChromeRefreshSoon()
     }
 
+    /** The live start page: made on first use, and again once the web UI's session restarted. */
+    private fun liveStartPage(): StartPage? {
+        startPage?.let { page ->
+            if (NativeApi.browserStartPageAlive(page.appId, page.pageInstanceId)) return page
+            NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)?.let { view ->
+                (view.parent as? ViewGroup)?.removeView(view)
+            }
+            NativeApi.disposePageInstance(page.pageInstanceId, "programmatic")
+            startPage = null
+            startMounted = false
+            startPresented = false
+            startViewWaits = 0
+        }
+        if (startUnavailable) return null
+        val made = NativeApi.createBrowserStartPage()?.let { json ->
+            runCatching {
+                val obj = org.json.JSONObject(json)
+                StartPage(obj.getString("appId"), obj.getLong("sessionId"), obj.getString("pageInstanceId"))
+            }.getOrNull()
+        }
+        if (made == null) {
+            startUnavailable = true
+            Log.i(TAG, "No start page: a tab at its start shows a blank page")
+            return null
+        }
+        startPage = made
+        return made
+    }
+
+    /** Level-triggered: reads whether the active tab is at its start, so a repeat is harmless. */
+    private fun applyStartPresentation() {
+        val tabId = activeTabId
+        val host = contentHost
+        val page = if (tabId != null && host != null && activeWebViewTabId == tabId && !isAsideActive &&
+            NativeApi.browserTabAtStart(tabId)) liveStartPage() else null
+        if (tabId == null || host == null || page == null) {
+            parkStartPage()
+            return
+        }
+        val view = NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)
+        if (view == null) {
+            // Its view comes with its first frame; the blank WebView shows until then.
+            if (startViewWaitPending) return
+            startViewWaits += 1
+            if (startViewWaits > START_VIEW_MAX_WAITS) {
+                // Given up for this instance: said once, until a new instance starts over.
+                if (startViewWaits == START_VIEW_MAX_WAITS + 1) {
+                    Log.e(TAG, "Start page has no view after $START_VIEW_MAX_WAITS tries")
+                }
+                parkStartPage()
+                return
+            }
+            startViewWaitPending = true
+            host.postDelayed({
+                startViewWaitPending = false
+                applyStartPresentation()
+            }, START_VIEW_RETRY_MS)
+            return
+        }
+        startViewWaits = 0
+        val focusWasInWebView = activeWebView?.hasFocus() == true
+        activeWebView?.visibility = View.INVISIBLE
+        if (view.parent !== host) {
+            (view.parent as? ViewGroup)?.removeView(view)
+            host.addView(
+                view,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            )
+            if (!startMounted) {
+                startMounted = true
+                NativeApi.notifyPageInstanceMounted(page.pageInstanceId)
+            }
+        }
+        view.visibility = View.VISIBLE
+        if (!startPresented) {
+            startPresented = true
+            view.resume()
+            NativeApi.notifyPageInstanceVisible(page.pageInstanceId)
+            // What the tab loads from here is the user's own navigation, so Back may return.
+            markActiveTabInteracted()
+            updateAddressBar("")
+        }
+        // A user's New Tab hands it focus; a hidden WebView must not keep it.
+        if (NativeApi.browserTakeStartFocus(tabId) || focusWasInWebView) {
+            view.isFocusableInTouchMode = true
+            view.requestFocus()
+        }
+    }
+
+    private fun parkStartPage() {
+        activeWebView?.visibility = View.VISIBLE
+        val page = startPage ?: return
+        if (!startPresented) return
+        startPresented = false
+        NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)?.let { view ->
+            // Back to the start finds the field unfocused.
+            view.clearFocus()
+            view.pause()
+            view.visibility = View.GONE
+        }
+        NativeApi.notifyPageInstanceHidden(page.pageInstanceId, "parked")
+    }
+
+    /** A tab at its start is named by the start page. */
+    private fun startPageTitle(tabId: String): String? {
+        val page = startPage ?: return null
+        if (!NativeApi.browserTabAtStart(tabId)) return null
+        return NativeApi.browserStartPageTitle(page.appId, page.pageInstanceId).ifEmpty { null }
+    }
+
     private fun openNewTab(activity: Activity) {
         if (isAsideActive) {
             return
@@ -615,7 +749,7 @@ internal object LxAppBrowser {
             Log.w(TAG, "openNewTab failed: invalid session for appId=$appId")
             return
         }
-        val tabId = NativeApi.openTrustedBrowserTabWithId(appId, sessionId, HIDDEN_NEW_TAB_URL, "tab-" + java.util.UUID.randomUUID().toString())
+        val tabId = NativeApi.openUserNewBrowserTab(appId, sessionId)
         if (tabId.isNullOrBlank()) {
             Log.w(TAG, "openNewTab failed: native open returned empty tab")
             return
@@ -682,9 +816,23 @@ internal object LxAppBrowser {
             return
         }
         val raw = addressField?.text?.toString().orEmpty()
+        val submitted = runCatching {
+            org.json.JSONObject(NativeApi.browserSubmitAddress(raw, activeWebView?.url.orEmpty(), activeTabId.orEmpty()))
+        }.getOrNull()
+        if (submitted?.optString("action") == "search") {
+            // The web UI took the words: they stay in the field until the results' address replaces them.
+            hideKeyboard(activity, addressField)
+            addressField?.clearFocus()
+            markActiveTabInteracted()
+            return
+        }
         hideKeyboard(activity, addressField)
         addressField?.clearFocus()
-        val targetUrl = normalizeAddressInput(raw)
+        val targetUrl = when (submitted?.optString("action")) {
+            "navigate" -> submitted.optString("url").takeIf { it.isNotEmpty() }
+            "reject" -> null
+            else -> normalizeAddressInput(raw)
+        }
         if (targetUrl == null) {
             updateAddressBar(activeWebView?.url.orEmpty())
             return
@@ -901,7 +1049,7 @@ internal object LxAppBrowser {
                 Lingxia.localizedString(activity, R.string.lx_browser_downloads)
             ) {
                 closeOverflowMenu()
-                navigateActiveTab(activity, "lingxia://downloads")
+                openSystemPage("downloads")
             }
         )
         panel.addView(
@@ -911,7 +1059,7 @@ internal object LxAppBrowser {
                 Lingxia.localizedString(activity, R.string.lx_browser_settings)
             ) {
                 closeOverflowMenu()
-                navigateActiveTab(activity, "lingxia://settings")
+                openSystemPage("settings")
             }
         )
 
@@ -986,7 +1134,7 @@ internal object LxAppBrowser {
         // Secure is the norm — no padlock (misread as "locked"); only insecure
         // pages get an icon.
         val scheme = runCatching { URI(cleanUrl).scheme?.lowercase() }.getOrNull()
-        if (scheme == "https" || scheme == "lingxia") {
+        if (scheme == "https") {
             icon.visibility = View.GONE
         } else {
             icon.visibility = View.VISIBLE
@@ -1017,6 +1165,7 @@ internal object LxAppBrowser {
             updateTabsBadge()
             return
         }
+        applyStartPresentation()
         updateAddressBar(activeWebView?.url.orEmpty())
         updateNavigationButtons()
     }
@@ -1043,7 +1192,9 @@ internal object LxAppBrowser {
         }
         addressRow?.visibility = if (aside) View.GONE else View.VISIBLE
         plusButton?.visibility = if (aside) View.GONE else View.VISIBLE
-        menuButton?.visibility = if (aside) View.GONE else View.VISIBLE
+        // Downloads and Settings are the browser's system pages; a host without them has no menu.
+        menuButton?.visibility =
+            if (aside || !NativeApi.browserSystemPagesEnabled()) View.GONE else View.VISIBLE
         asideRefreshButton?.visibility = if (aside) View.VISIBLE else View.GONE
         updateTabsBadge()
         overlayContainer?.let(ViewCompat::requestApplyInsets)
@@ -1077,16 +1228,17 @@ internal object LxAppBrowser {
         overlayContainer?.removeCallbacks(chromeRefreshRunnable)
     }
 
+    /** Opens one of the browser's system pages (`app.lingxia.browser`). */
+    private fun openSystemPage(page: String) {
+        if (!NativeApi.openBrowserSystemPage(page, "")) {
+            Log.w(TAG, "failed to open browser system page $page")
+        }
+    }
+
     private fun navigateActiveTab(activity: Activity, targetUrl: String): Boolean {
         val tabId = activeTabId ?: return false
         updateAddressBar(targetUrl)
-        val navigated = if (targetUrl == "lingxia://downloads" || targetUrl == "lingxia://settings") {
-            val appId = LxApp.homeAppId ?: return false
-            val sessionId = NativeApi.getLxAppSessionId(appId)
-            sessionId > 0L && NativeApi.openTrustedBrowserTabWithId(appId, sessionId, targetUrl, tabId) != null
-        } else {
-            NativeApi.browserTabNavigate(tabId, targetUrl)
-        }
+        val navigated = NativeApi.browserTabNavigate(tabId, targetUrl)
         if (!navigated) {
             Log.w(TAG, "navigate failed: tabId=$tabId url=$targetUrl")
             scheduleChromeRefreshSoon()
@@ -1129,7 +1281,7 @@ internal object LxAppBrowser {
     private fun tabIdsForMode(aside: Boolean = isAsideActive): List<String> =
         openTabIds.filter { tabIsAside(it) == aside }
 
-    private fun findManagedWebView(tabId: String): WebView? =
+    private fun findManagedWebView(tabId: String): android.webkit.WebView? =
         NativeApi.findBrowserTabWebView(tabId)
 
     private fun closeBrowserTab(tabId: String) {
@@ -1138,6 +1290,7 @@ internal object LxAppBrowser {
     }
 
     private fun tabTitle(tabId: String): String {
+        startPageTitle(tabId)?.let { return it }
         val view = findManagedWebView(tabId)
         val title = view?.title?.trim()
         if (!title.isNullOrEmpty()) {
@@ -1172,7 +1325,7 @@ internal object LxAppBrowser {
             return HIDDEN_NEW_TAB_URL
         }
         val explicitScheme = runCatching { URI(input).scheme?.lowercase() }.getOrNull()
-        if (explicitScheme == "http" || explicitScheme == "https" || explicitScheme == "lingxia") {
+        if (explicitScheme == "http" || explicitScheme == "https") {
             return input
         }
         val looksLikeHost = input.contains(".") && !input.contains(" ")

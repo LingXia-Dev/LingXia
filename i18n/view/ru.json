@@ -1,0 +1,62 @@
+{
+  "@view.cancel": {
+    "defaultMessage": "Отмена"
+  },
+  "@view.done": {
+    "defaultMessage": "Готово"
+  },
+  "@view.clear": {
+    "defaultMessage": "Очистить"
+  },
+  "@view.today": {
+    "defaultMessage": "Сегодня"
+  },
+  "@view.now": {
+    "defaultMessage": "Сейчас"
+  },
+  "@view.previousMonth": {
+    "defaultMessage": "Предыдущий месяц"
+  },
+  "@view.nextMonth": {
+    "defaultMessage": "Следующий месяц"
+  },
+  "@view.hour": {
+    "defaultMessage": "Час"
+  },
+  "@view.minute": {
+    "defaultMessage": "Минута"
+  },
+  "@view.second": {
+    "defaultMessage": "Секунда"
+  },
+  "@view.period": {
+    "defaultMessage": "AM/PM"
+  },
+  "@view.options": {
+    "defaultMessage": "Параметры"
+  },
+  "@view.error.failed": {
+    "defaultMessage": "Не получилось. Попробуйте ещё раз."
+  },
+  "@view.error.network": {
+    "defaultMessage": "Нет подключения. Проверьте соединение и попробуйте ещё раз."
+  },
+  "@view.error.timeout": {
+    "defaultMessage": "Это занимает слишком много времени. Попробуйте ещё раз."
+  },
+  "@view.error.permission": {
+    "defaultMessage": "Требуется ваше разрешение. Его можно дать в настройках."
+  },
+  "@view.error.unsupported": {
+    "defaultMessage": "Недоступно на этом устройстве."
+  },
+  "@view.error.notFound": {
+    "defaultMessage": "Не удалось найти."
+  },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "Это приложение не установлено."
+  },
+  "@view.error.limit": {
+    "defaultMessage": "Достигнут лимит. Попробуйте позже."
+  }
+}

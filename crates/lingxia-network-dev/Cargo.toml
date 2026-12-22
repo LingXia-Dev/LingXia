@@ -2,6 +2,7 @@
 name = "lingxia-network-dev"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Development and test network layer for LingXia: Logic fetch and SSE interception, mocks and scenarios, and traffic observation for lxdev and host automation runs"
 license = "MIT"
 repository.workspace = true
@@ -13,19 +14,24 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 # `standard`: Logic contexts (`LxApp::from_ctx`). `network-observer`: Logic
-# and transfer traffic carries its lxapp owner.
-lxapp = { workspace = true, default-features = false, features = ["standard", "network-observer"] }
+# and transfer traffic carries its lxapp owner. `automation`: the native mock hook.
+lxapp = { workspace = true, default-features = false, features = ["standard", "network-observer", "automation"] }
+lingxia-error = { workspace = true }
+futures = { workspace = true }
 tokio = { workspace = true }
 base64 = { workspace = true }
 http = { workspace = true }
 regex = "1"
 flate2 = "1"
 lingxia-log = { workspace = true }
+lingxia-host-config = { workspace = true }
 lingxia-control-protocol = { workspace = true, features = ["scenario-match"] }
 lingxia-transfer = { workspace = true }
 rong_rt = { workspace = true, default-features = false, features = ["network-observer"] }
 
 [dev-dependencies]
+# Paused time for the mock-readiness deadlines.
+tokio = { workspace = true, features = ["test-util"] }
 # Tests attribute their context's `fetch` like lxapp does for Logic.
 rong_http = { workspace = true, default-features = false, features = ["network-observer"] }
 bytes = { workspace = true }
@@ -38,7 +44,7 @@ rong = { workspace = true, features = ["jscore"] }
 rong = { workspace = true, features = ["quickjs"] }
 
 [target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]
-rong = { workspace = true, features = ["arkjs"] }
+rong = { workspace = true, features = ["jsvm"] }
 
 [target.'cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android", all(target_os = "linux", target_env = "ohos"))))'.dependencies]
 rong = { workspace = true, features = ["quickjs"] }

@@ -13,29 +13,92 @@
  * - Same-level native embed (enableNativeEmbedMode, lifecycle, gesture)
  * - Embed manager setup/cleanup/sync
  * - NodeContainer rendering for same-level components
- * - Fullscreen detection → notifies container via callback
  */
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { webview } from '@kit.ArkWeb';
 import { requestWebFileChooser } from './WebFileChooserBridge';
 import {
+  embedPortInit,
   getWebViewEmbedManager,
   handleWebViewDownloadStart,
   handleWebViewLoadError,
   handleWebViewNavigationPolicy,
+  handleWebViewNewWindowPolicy,
   isEphemeralDataMode,
-  isBrowserRelaxed as isWebViewBrowserRelaxed,
   notifyWebViewControllerAttached,
+  profileRules,
+  registerFullScreenExitHandler,
+  supportsWebViewNewWindows,
   WebViewManager
 } from './WebViewBridge';
+import { ProfileRules } from './WebViewCore';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
 import { Lingxia } from '../app/Lingxia';
-import { urlCallbackDispatch } from 'liblingxia.so';
+import { LxLog } from '../app/LxLog';
+import { PermissionManager } from '../app/PermissionManager';
+import { PermissionFeature } from '../app/PermissionGate';
+import {
+  checkWebPermissionPolicy,
+  notifyWebViewState,
+  onWebFullscreenChanged,
+  urlCallbackDispatch
+} from 'liblingxia.so';
 import { isExternalWindowUrl } from './APIs/surface/SurfaceUrlPolicy';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.WebView';
+
+function buildEmbedBootstrapScript(initToken: string): string {
+  const encodedToken: string = JSON.stringify(initToken);
+  return '(function(){\n'
+    + '  if (window !== window.top) return;\n'
+    + '  var initToken = ' + encodedToken + ';\n'
+    + '  var port = null, early = [];\n'
+    + '  window.addEventListener(\'message\', function onInit(ev) {\n'
+    + '    if (ev && !ev.source && ev.data === initToken && ev.ports && ev.ports.length === 1) {\n'
+    + '      ev.stopImmediatePropagation();\n'
+    + '      window.removeEventListener(\'message\', onInit, true);\n'
+    + '      port = ev.ports[0];\n'
+    + '      for (var i = 0; i < early.length; i++) {\n'
+    + '        try { port.postMessage(early[i]); } catch (_) {}\n'
+    + '      }\n'
+    + '      early.length = 0;\n'
+    + '    }\n'
+    + '  }, true);\n'
+    + '  function sendWire(w) {\n'
+    + '    if (port) { port.postMessage(w); }\n'
+    + '    else if (early.length < 128) { early.push(w); }\n'
+    + '  }\n'
+    + '  var p = location.protocol;\n'
+    + '  if (p !== \'https:\' && p !== \'http:\' && p !== \'lx:\') return;\n'
+    + '  if (Object.prototype.hasOwnProperty.call(window, \'lingxia\')) return;\n'
+    + '  var enc = typeof TextEncoder === \'function\' ? new TextEncoder() : null;\n'
+    + '  function utf8Len(s) {\n'
+    + '    if (enc) return enc.encode(s).length;\n'
+    + '    return unescape(encodeURIComponent(s)).length;\n'
+    + '  }\n'
+    + '  var api = Object.freeze({\n'
+    + '    postMessage: function(data, options) {\n'
+    + '      if (options !== undefined && options !== null && typeof options !== \'object\') {\n'
+    + '        throw new TypeError(\'window.lingxia.postMessage: options must be an object\');\n'
+    + '      }\n'
+    + '      var queue = !!(options && options.queue === true);\n'
+    + '      var raw = JSON.stringify(data);\n'
+    + '      if (typeof raw !== \'string\') {\n'
+    + '        throw new TypeError(\'window.lingxia.postMessage: data must be JSON-serializable\');\n'
+    + '      }\n'
+    + '      if (utf8Len(raw) > 65536) {\n'
+    + '        throw new RangeError(\'window.lingxia.postMessage: payload exceeds 65536 UTF-8 bytes\');\n'
+    + '      }\n'
+    + '      sendWire((queue ? \'1\' : \'0\') + raw);\n'
+    + '    }\n'
+    + '  });\n'
+    + '  try {\n'
+    + '    Object.defineProperty(window, \'lingxia\', { value: api, configurable: false, enumerable: true, writable: false });\n'
+    + '  } catch (_) {}\n'
+    + '})();\n';
+}
 
 // Layout snapshot for same-level NodeContainer
 interface NodeLayoutState {
@@ -50,6 +113,79 @@ interface ApplyNodeLayoutsResult {
   changed: boolean;
   nextMap: Map<string, NodeLayoutState>;
 }
+
+/**
+ * A drag the screen takes from a GPU page's `<webview>`: ArkWeb gives the page no cancel, so the
+ * page is told here. Tracks the live touches and pointers; `__lingxiaHandOff()` sends each target
+ * a `touchcancel` / `pointercancel` at its last point (`isTrusted` false), then swallows the rest
+ * of that gesture until every touch ends.
+ */
+const HAND_OFF_SCRIPT: string = `(function(){
+  if (window !== window.top || window.__lingxiaHandOff) return;
+  var touches = {}, pointers = {}, swallowing = false, ours = false;
+  var touchTypes = ['touchstart', 'touchmove', 'touchend', 'touchcancel'];
+  var pointerTypes = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'click'];
+  function onTouch(e) {
+    if (ours) return;
+    // A fresh first finger starts a new gesture even if the old one's end never came.
+    if (swallowing && e.type === 'touchstart' && e.touches.length === e.changedTouches.length) swallowing = false;
+    if (swallowing) {
+      e.stopImmediatePropagation();
+      if (e.touches.length === 0) { swallowing = false; touches = {}; pointers = {}; }
+      return;
+    }
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i];
+      if (e.type === 'touchend' || e.type === 'touchcancel') delete touches[t.identifier];
+      else touches[t.identifier] = { touch: t, target: (touches[t.identifier] || {}).target || t.target };
+    }
+  }
+  function onPointer(e) {
+    if (ours) return;
+    if (swallowing) { e.stopImmediatePropagation(); return; }
+    if (!e.pointerId && e.pointerId !== 0) return;
+    if (e.type === 'pointerup' || e.type === 'pointercancel') delete pointers[e.pointerId];
+    else if (e.type === 'pointerdown' || pointers[e.pointerId]) {
+      var held = pointers[e.pointerId];
+      pointers[e.pointerId] = { event: e, target: held ? held.target : e.target, captured: held ? held.captured : null };
+    }
+  }
+  function send(target, event) { try { target.dispatchEvent(event); } catch (_) {} }
+  touchTypes.forEach(function(type) { window.addEventListener(type, onTouch, { capture: true, passive: true }); });
+  pointerTypes.forEach(function(type) { window.addEventListener(type, onPointer, true); });
+  window.addEventListener('gotpointercapture', function(e) { if (pointers[e.pointerId]) pointers[e.pointerId].captured = e.target; }, true);
+  window.addEventListener('lostpointercapture', function(e) { if (pointers[e.pointerId]) pointers[e.pointerId].captured = null; }, true);
+  Object.defineProperty(window, '__lingxiaHandOff', { value: function() {
+    var liveTouches = Object.keys(touches).map(function(id) { return touches[id]; });
+    var livePointers = Object.keys(pointers).map(function(id) { return pointers[id]; });
+    if (liveTouches.length === 0 && livePointers.length === 0) return;
+    ours = true;
+    try {
+      livePointers.forEach(function(held) {
+        var e = held.event, at = held.captured || held.target;
+        var init = { bubbles: true, composed: true, pointerId: e.pointerId, pointerType: e.pointerType,
+          isPrimary: e.isPrimary, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY };
+        send(at, new PointerEvent('pointercancel', init));
+        if (held.captured) send(held.captured, new PointerEvent('lostpointercapture', init));
+      });
+      if (liveTouches.length > 0 && typeof Touch === 'function') {
+        var byTarget = new Map();
+        liveTouches.forEach(function(held) {
+          var t = held.touch;
+          var copy = new Touch({ identifier: t.identifier, target: held.target, clientX: t.clientX, clientY: t.clientY,
+            screenX: t.screenX, screenY: t.screenY, pageX: t.pageX, pageY: t.pageY });
+          if (!byTarget.has(held.target)) byTarget.set(held.target, []);
+          byTarget.get(held.target).push(copy);
+        });
+        byTarget.forEach(function(changed, target) {
+          send(target, new TouchEvent('touchcancel', { bubbles: true, composed: true, changedTouches: changed, touches: [], targetTouches: [] }));
+        });
+      }
+    } finally { ours = false; }
+    swallowing = liveTouches.length > 0;
+    touches = {}; pointers = {};
+  } });
+})();`
 
 @Component
 export struct LingXiaWebView {
@@ -70,21 +206,22 @@ export struct LingXiaWebView {
   @Prop renderZIndex: number = 0
   @Prop renderHitTest: HitTestMode = HitTestMode.Default
   @Prop appearanceDark: boolean = false
+  @Prop syncRender: boolean = false
   /// URL-callback (login) surfaces: target=_blank / window.open leave the
   /// sheet in place and hand http(s) to the system browser.
   @Prop openNewWindowExternally: boolean = false
   controller: webview.WebviewController = new webview.WebviewController()
-  onFullscreenChange?: (webTag: string, componentId: string, isFullscreen: boolean) => void
+  /// A GPU page's `<webview>`: true when ArkWeb's own pan should yield a drag of `dx`, `dy` vp.
+  yieldsPan?: (dx: number, dy: number) => boolean
 
   // Same-level rendering state (simplified: single webTag, no Map wrappers)
   @State private embedComponentIds: string[] = []
   @State private nodeLayoutCache: Map<string, NodeLayoutState> = new Map()
-  @State private fullscreenRefreshKey: number = 0
+  @State private nodeRefreshKey: number = 0
   private embedManager: NativeComponentEmbedManager | undefined
   private controllerAcked: boolean = false
   private embedSyncScheduled: boolean = false
   private embedSyncTimerId: number | null = null
-  private lastFullscreenId: string = ''
   private pageEpoch: string = ''
   // ArkWeb can skip onPageVisible (splash, zero-size, off-screen tabs),
   // which is the Harmony analogue of Android skipping onPageCommitVisible.
@@ -103,9 +240,11 @@ export struct LingXiaWebView {
 
   build() {
     Stack() {
-      ForEach(this.embedComponentIds, (componentId: string) => {
-        this.buildNodeContainer(componentId, this.fullscreenRefreshKey)
-      }, (componentId: string) => componentId)
+      if (this.rules().nativeComponentBridge) {
+        ForEach(this.embedComponentIds, (componentId: string) => {
+          this.buildNodeContainer(componentId, this.nodeRefreshKey)
+        }, (componentId: string) => componentId)
+      }
       this.buildManagedWeb()
     }
     .width('100%')
@@ -124,8 +263,39 @@ export struct LingXiaWebView {
   // Profile Resolution
   // ============================================================================
 
-  private isBrowserRelaxed(): boolean {
-    return isWebViewBrowserRelaxed(this.webTag);
+  private rules(): ProfileRules {
+    return profileRules(this.webTag);
+  }
+
+  private documentStartScripts(): Array<ScriptItem> {
+    const items: Array<ScriptItem> = [];
+    if (this.yieldsPan !== undefined) {
+      const handOff: ScriptItem = { script: HAND_OFF_SCRIPT, scriptRules: ['*'] };
+      items.push(handOff);
+    }
+    if (!this.rules().embedMailbox) {
+      return items;
+    }
+    const initToken: string = embedPortInit(this.webTag);
+    if (initToken.length === 0) {
+      return items;
+    }
+    const item: ScriptItem = {
+      script: buildEmbedBootstrapScript(initToken),
+      scriptRules: ['*']
+    };
+    items.push(item);
+    return items;
+  }
+
+  private handOff(): void {
+    try {
+      this.controller.runJavaScript('window.__lingxiaHandOff && window.__lingxiaHandOff()')
+        .catch((e: Error) => LxLog.w(TAG, `webview hand-off cancel failed: ${e.message}`));
+      LxLog.i(TAG, `webview yields pan ${this.webTag}: page told to cancel`);
+    } catch (e) {
+      LxLog.w(TAG, `webview hand-off cancel failed: ${e}`);
+    }
   }
 
   /** The same document: equal URLs once any fragment is dropped, never about:blank. */
@@ -154,20 +324,54 @@ export struct LingXiaWebView {
     );
   }
 
+  private pushWebViewState(titleOverride?: string): void {
+    try {
+      const gen = WebViewManager.getGenerationForController(this.webTag, this.controller);
+      if (!gen) {
+        return;
+      }
+      notifyWebViewState(
+        this.webTag,
+        gen,
+        this.controller.getUrl() ?? '',
+        titleOverride ?? (this.controller.getTitle() ?? ''),
+        this.controller.accessBackward(),
+        this.controller.accessForward()
+      );
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `notifyWebViewState failed for ${this.webTag}: ${error}`);
+    }
+  }
+
+  /** The Web component's inspector id, which a touch recognizer names its target by. */
+  private webInspectorId(): string {
+    return `lx-web-${this.webTag}`;
+  }
+
   @Builder
   private buildManagedWeb(): void {
-    Web({ src: '', controller: this.controller, incognitoMode: isEphemeralDataMode(this.webTag) })
+    Web({
+      src: '',
+      controller: this.controller,
+      renderMode: this.syncRender ? RenderMode.SYNC_RENDER : RenderMode.ASYNC_RENDER,
+      incognitoMode: isEphemeralDataMode(this.webTag)
+    })
+      .id(this.webInspectorId())
       .darkMode(this.appearanceDark ? WebDarkMode.On : WebDarkMode.Off)
       // Form controls are web-rendered (lx-input is a real <input> in the
       // page); RESIZE_CONTENT lets ArkWeb shrink the page and scroll the
       // focused editable above the IME — engine-owned keyboard avoidance,
       // replacing the removed native-embed input's manual position sync.
       .keyboardAvoidMode(WebKeyboardAvoidMode.RESIZE_CONTENT)
-      .multiWindowAccess(this.openNewWindowExternally)
-      .allowWindowOpenMethod(this.openNewWindowExternally)
+      .javaScriptOnDocumentStart(this.documentStartScripts())
+      .multiWindowAccess(this.openNewWindowExternally || supportsWebViewNewWindows(this.webTag))
+      .allowWindowOpenMethod(this.openNewWindowExternally || supportsWebViewNewWindows(this.webTag))
       .onWindowNew((event) => {
-        if (!this.openNewWindowExternally || !event ||
-          !WebViewManager.getGenerationForController(this.webTag, this.controller)) {
+        const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
+        if (!event || !token) {
+          return;
+        }
+        if (!this.openNewWindowExternally && !supportsWebViewNewWindows(this.webTag)) {
           return;
         }
         try {
@@ -176,12 +380,102 @@ export struct LingXiaWebView {
           hilog.warn(DOMAIN, TAG, `onWindowNew: setWebController(null) failed: ${error}`);
         }
         const targetUrl = String(event.targetUrl ?? '').trim();
-        if (urlCallbackDispatch(targetUrl)) {
+        if (this.openNewWindowExternally) {
+          if (urlCallbackDispatch(targetUrl)) {
+            return;
+          }
+          if (isExternalWindowUrl(targetUrl)) {
+            Lingxia.launchWithUrl(targetUrl);
+          }
           return;
         }
-        if (isExternalWindowUrl(targetUrl)) {
-          Lingxia.launchWithUrl(targetUrl);
+        if (handleWebViewNewWindowPolicy(this.webTag, token, targetUrl) === 1) {
+          WebViewManager.loadUrl(this.webTag, targetUrl);
         }
+      })
+      .onFullScreenEnter((event) => {
+        if (!this.rules().embedMailbox || !event) {
+          return;
+        }
+        const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
+        if (!token) {
+          return;
+        }
+        registerFullScreenExitHandler(this.webTag, event.handler);
+        onWebFullscreenChanged(this.webTag, token, true);
+      })
+      .onFullScreenExit(() => {
+        if (!this.rules().embedMailbox) {
+          return;
+        }
+        registerFullScreenExitHandler(this.webTag, null);
+        const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
+        if (token) {
+          onWebFullscreenChanged(this.webTag, token, false);
+        }
+      })
+      .onGeolocationShow((event) => {
+        if (!event) {
+          return;
+        }
+        const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
+        if (!this.rules().embedMailbox || !token || !event.origin
+          || !checkWebPermissionPolicy(this.webTag, token, event.origin)) {
+          event.geolocation.invoke(event.origin ?? '', false, false);
+          return;
+        }
+        PermissionManager.ensureLocationAccess()
+          .then((granted: boolean) => {
+            event.geolocation.invoke(event.origin, granted, false);
+          })
+          .catch(() => {
+            event.geolocation.invoke(event.origin, false, false);
+          });
+      })
+      .onPermissionRequest((event) => {
+        if (!event || !event.request) {
+          return;
+        }
+        const req = event.request;
+        const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
+        const origin = req.getOrigin() ?? '';
+        if (!this.rules().embedMailbox || !token || !origin
+          || !checkWebPermissionPolicy(this.webTag, token, origin)) {
+          req.deny();
+          return;
+        }
+        const requested = req.getAccessibleResource() ?? [];
+        const grantList: Array<string> = [];
+        let needCamera = false;
+        let needMic = false;
+        for (let i = 0; i < requested.length; i++) {
+          const item = requested[i];
+          if (item === 'TYPE_VIDEO_CAPTURE') {
+            needCamera = true;
+            grantList.push(item);
+          } else if (item === 'TYPE_AUDIO_CAPTURE') {
+            needMic = true;
+            grantList.push(item);
+          }
+        }
+        if (grantList.length === 0) {
+          req.deny();
+          return;
+        }
+        const checkPromise = needCamera
+          ? PermissionManager.ensureCameraAccess(PermissionFeature.CAMERA, needMic)
+          : PermissionManager.ensureMicrophoneAccess();
+        checkPromise
+          .then((granted: boolean) => {
+            if (granted) {
+              req.grant(grantList);
+            } else {
+              req.deny();
+            }
+          })
+          .catch(() => {
+            req.deny();
+          });
       })
       .onLoadIntercept((event) => {
         if (event && event.data) {
@@ -253,19 +547,28 @@ export struct LingXiaWebView {
         // without a bridge.
         this.commitDocument(this.pageBeginUrl || (this.controller.getUrl() ?? ''));
       })
+      .onTitleReceive((event) => {
+        if (event?.title) {
+          this.pushWebViewState(event.title);
+        }
+      })
+      .onRefreshAccessedHistory(() => {
+        this.pushWebViewState();
+      })
       .onPageEnd((event) => {
         // lxapp fallback when ArkWeb never delivers onPageVisible, for the
         // document this begin started only: not after a main-frame error, not
         // about:blank, and not an end that names another URL (a late end for a
         // replaced document). Commit with the begin URL: native matches it
         // exactly, and a fragment-only difference must not revoke the load.
-        // BrowserControl keeps requiring visible-commit proof.
+        // The browser profile keeps requiring visible-commit proof.
         if (!this.documentCommitted
-          && !this.isBrowserRelaxed()
+          && !this.rules().provenDocumentBinding
           && !this.mainFrameFailed
           && this.isSameDocumentUrl(this.pageBeginUrl, event?.url ?? '')) {
           this.commitDocument(this.pageBeginUrl);
         }
+        this.pushWebViewState();
         WebViewManager.pageEnd(
           this.webTag,
           this.controller,
@@ -297,26 +600,26 @@ export struct LingXiaWebView {
         );
       })
       .onAlert((event) => {
-        if (this.isBrowserRelaxed()) {
+        if (this.rules().jsDialogs) {
           return false;
         }
-        hilog.info(DOMAIN, TAG, `Suppressed JavaScript alert in strict profile for ${this.webTag}: ${event.url}`);
+        hilog.info(DOMAIN, TAG, `Suppressed JavaScript alert for ${this.webTag}: ${event.url}`);
         event.result.handleConfirm();
         return true;
       })
       .onConfirm((event) => {
-        if (this.isBrowserRelaxed()) {
+        if (this.rules().jsDialogs) {
           return false;
         }
-        hilog.info(DOMAIN, TAG, `Suppressed JavaScript confirm in strict profile for ${this.webTag}: ${event.url}`);
+        hilog.info(DOMAIN, TAG, `Suppressed JavaScript confirm for ${this.webTag}: ${event.url}`);
         event.result.handleCancel();
         return true;
       })
       .onPrompt((event) => {
-        if (this.isBrowserRelaxed()) {
+        if (this.rules().jsDialogs) {
           return false;
         }
-        hilog.info(DOMAIN, TAG, `Suppressed JavaScript prompt in strict profile for ${this.webTag}: ${event.url}`);
+        hilog.info(DOMAIN, TAG, `Suppressed JavaScript prompt for ${this.webTag}: ${event.url}`);
         event.result.handleCancel();
         return true;
       })
@@ -331,30 +634,32 @@ export struct LingXiaWebView {
         }
       })
       .onControllerAttached(() => {
-        this.setupEmbedManager();
-        hilog.info(DOMAIN, TAG, `Same-level embed manager setup for webTag: ${this.webTag}`);
+        if (this.rules().nativeComponentBridge) {
+          this.setupEmbedManager();
+          hilog.info(DOMAIN, TAG, `Same-level embed manager setup for webTag: ${this.webTag}`);
+        }
       })
       .onDisAppear(() => {
         this.cleanupEmbedManager();
         hilog.info(DOMAIN, TAG, `Same-level cleanup for webTag: ${this.webTag}`);
       })
-      .verticalScrollBarAccess(this.isBrowserRelaxed())
-      .horizontalScrollBarAccess(this.isBrowserRelaxed())
-      .enableNativeEmbedMode(true)
+      .verticalScrollBarAccess(this.rules().scrollbars)
+      .horizontalScrollBarAccess(this.rules().scrollbars)
+      .enableNativeEmbedMode(this.rules().nativeComponentBridge)
       .onNativeEmbedLifecycleChange((embed: NativeEmbedDataInfo) => {
-        if (this.embedManager) {
+        if (this.rules().nativeComponentBridge && this.embedManager) {
           this.embedManager.setUIContext(this.getUIContext());
           this.embedManager.handleLifecycleChange(embed);
         }
       })
       .onNativeEmbedGestureEvent((touch: NativeEmbedTouchInfo) => {
-        if (this.embedManager) {
+        if (this.rules().nativeComponentBridge && this.embedManager) {
           this.embedManager.handleGestureEvent(touch);
         }
       })
-      .domStorageAccess(this.isBrowserRelaxed())
+      .domStorageAccess(this.rules().siteStorage)
       .fileAccess(false)
-      .databaseAccess(this.isBrowserRelaxed())
+      .databaseAccess(this.rules().siteStorage)
       .mixedMode(MixedMode.None)
       // Transparent keeps the light-container behavior; a dark lxapp must
       // paint its own canvas or the container bleeds white before first paint.
@@ -368,6 +673,20 @@ export struct LingXiaWebView {
       .clip(this.renderClip)
       .zIndex(this.renderZIndex)
       .hitTestBehavior(this.renderHitTest)
+      .onGestureRecognizerJudgeBegin((event: BaseGestureEvent, current: GestureRecognizer,
+        recognizers: Array<GestureRecognizer>, touchRecognizers?: Array<TouchRecognizer>): GestureJudgeResult => {
+        if (this.yieldsPan !== undefined && current.isBuiltIn()
+          && current.getType() === GestureControl.GestureType.PAN_GESTURE) {
+          const pan = event as PanGestureEvent;
+          if (this.yieldsPan(pan.offsetX, pan.offsetY)) {
+            // The page saw the finger go down and move; the screen takes the drag, so the page
+            // gets a cancel rather than a touchend that would finish its gesture.
+            this.handOff();
+            return GestureJudgeResult.REJECT;
+          }
+        }
+        return GestureJudgeResult.CONTINUE;
+      })
   }
 
   // ============================================================================
@@ -406,11 +725,6 @@ export struct LingXiaWebView {
     if (this.nodeLayoutCache.size > 0) {
       this.nodeLayoutCache = new Map();
     }
-    // Notify container if fullscreen was active
-    if (this.lastFullscreenId.length > 0) {
-      this.lastFullscreenId = '';
-      this.onFullscreenChange?.(this.webTag, '', false);
-    }
   }
 
   /**
@@ -444,25 +758,8 @@ export struct LingXiaWebView {
         this.nodeLayoutCache = layoutResult.nextMap;
       }
 
-      // Check fullscreen state change
-      let fullscreenId = '';
-      const componentIds = this.embedManager.getComponentIds();
-      for (let i = 0; i < componentIds.length; i++) {
-        const id = componentIds[i];
-        const controller = this.embedManager.getNodeController(id);
-        if (controller?.getIsFullscreen()) {
-          fullscreenId = id;
-          break;
-        }
-      }
-
-      if (fullscreenId !== this.lastFullscreenId) {
-        this.lastFullscreenId = fullscreenId;
-        this.onFullscreenChange?.(this.webTag, fullscreenId, fullscreenId.length > 0);
-      }
-
       if (idsChanged || layoutResult.changed) {
-        this.fullscreenRefreshKey++;
+        this.nodeRefreshKey++;
       }
     }, 0);
   }
@@ -498,19 +795,17 @@ export struct LingXiaWebView {
     // Update current entries
     componentIds.forEach((componentId: string) => {
       const controller = this.embedManager!.getNodeController(componentId);
-      const isFullscreen = controller?.getIsFullscreen() ?? false;
-      const normalPosition: Position = {
+      const position: Position = {
         x: controller?.getX() ?? 0,
         y: controller?.getY() ?? 0
       };
       const layout: NodeLayoutState = {
-        width: isFullscreen ? '100%' : (controller?.getWidth() ?? 0),
-        height: isFullscreen ? '100%' : (controller?.getHeight() ?? 0),
-        position: isFullscreen ? { x: 0, y: 0 } : normalPosition,
-        // Must be higher than backdrop (49999) to appear on top
-        // Ensure same-level native nodes are above the Web node in the Stack (Web is rendered later).
-        zIndex: isFullscreen ? 50000 : 1,
-        cornerRadius: isFullscreen ? 0 : (controller?.getCornerRadius() ?? 0)
+        width: controller?.getWidth() ?? 0,
+        height: controller?.getHeight() ?? 0,
+        position: position,
+        // Same-level native nodes sit above the Web node in the Stack (Web is rendered later).
+        zIndex: 1,
+        cornerRadius: controller?.getCornerRadius() ?? 0
       };
       const prev = source.get(componentId);
       const prevPos = prev?.position;
@@ -560,7 +855,6 @@ export struct LingXiaWebView {
 
   @Builder
   buildNodeContainer(componentId: string, refreshKey: number): void {
-    // Fullscreen uses separate XComponent in renderFullscreenOverlay(); original stays at same-level position
     if (this.embedManager && this.embedManager.getNodeController(componentId)) {
       Stack({ alignContent: Alignment.TopStart }) {
         NodeContainer(this.embedManager.getNodeController(componentId)!)
@@ -574,7 +868,6 @@ export struct LingXiaWebView {
       .width(this.embedManager.getNodeController(componentId)?.getClip()?.width ?? this.getNodeContainerWidth(componentId))
       .height(this.embedManager.getNodeController(componentId)?.getClip()?.height ?? this.getNodeContainerHeight(componentId))
       .clip(true)
-      .opacity(this.embedManager.getNodeController(componentId)?.getVideoOpacity() ?? 1)
       .position(this.clippedNodePosition(componentId))
       .zIndex(this.getNodeContainerZIndex(componentId))
       .hitTestBehavior(HitTestMode.Transparent)
@@ -600,9 +893,6 @@ export struct LingXiaWebView {
   private getNodeContainerCornerRadius(componentId: string): number {
     const controller = this.embedManager?.getNodeController(componentId);
     if (controller) {
-      if (controller.getIsFullscreen()) {
-        return 0;
-      }
       const radius = controller.getCornerRadius();
       if (radius !== undefined) {
         return radius;

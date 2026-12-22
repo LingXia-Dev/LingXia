@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=.lingxia/lingxia.schema.json
 # Source of truth for the host app. Edit this file, not generated app.json / ui.json.
 
 app:
@@ -8,6 +9,8 @@ app:
   productName: {{PRODUCT_NAME}}
   # productNames:          # locale → name; do not repeat productName
   #   zh-CN: 我的应用
+  # What ships and what the host and the OS offer; first = fallback.
+  languages: {{LANGUAGES}}
   # Stamped into every platform package. Do not set versionCode / CFBundleVersion
   # in the platform project.
   productVersion: 0.0.1
@@ -32,38 +35,26 @@ app:
 #   query:
 #     tab: general
 
-# Opaque #RRGGBB. Omitted roles keep platform defaults.
-# theme:
-#   light:
-#     windowBackgroundColor: "#F4F5F7"
-#     surfaceBackgroundColor: "#FFFFFF"
-#     foregroundColor: "#111827"
-#     mutedForegroundColor: "#667085"
-#     accentColor: "#2865FF"
-#     separatorColor: "#E5E7EB"
-#     selectionBackgroundColor: "#EEF3FF"
-#   dark:
-#     windowBackgroundColor: "#17191C"
-#     surfaceBackgroundColor: "#23262B"
-#     foregroundColor: "#F3F4F6"
-#     mutedForegroundColor: "#9CA3AF"
-#     accentColor: "#5B8CFF"
-#     separatorColor: "#343840"
-#     selectionBackgroundColor: "#303641"
+# The product's colours: themes/<id>.json (`lingxia theme new <id> -o themes/<id>.json`).
+# theme: ocean          # or { id: ocean, defaultAppearance: dark }
 {{ANDROID_SECTION}}{{IOS_SECTION}}{{MACOS_SECTION}}{{HARMONY_SECTION}}{{WINDOWS_SECTION}}{{UI_SECTION}}
 features:
-  # false → native-only host; bundled/home lxapps must use logic: false.
+  # false → native-only host; bundled/control lxapps must use logic: false.
   appService: {{APP_SERVICE}}
   # `lingxia dev` may enable this without editing the file.
   devtools: false
+  # true → release builds compile the View's per-frame crates for speed: smoother GPU
+  # pages for about 1.6 MB more library.
+  fastView: false
 
 # Predeclared integrations. Ordinary SDK APIs (camera, …) are not listed here.
 capabilities:
   notifications: false  # unlocks lx.host.notification; on iOS/Harmony also registers a push token. Never prompts by itself
-  browser: {{BROWSER_CAPABILITY}}
+  webview: {{WEBVIEW_CAPABILITY}}  # WebView pages and <webview>; off, the app carries no WebView code
+  browser: {{BROWSER_CAPABILITY}}  # requires webview
   terminal: {{TERMINAL_CAPABILITY}}
   proxy: false          # desktop; requires browser
-  autostart: false      # unlocks lx.host.autostart; does not register by itself
+  autostart: false      # unlocks lx.control.autostart; does not register by itself
   # appUse: true
   # computerUse: true   # implies appUse
   # browserUse: true    # requires browser
@@ -72,15 +63,13 @@ capabilities:
 
 {{RESOURCES_SECTION}}
 # When capabilities.terminal is true, ship the published settings lxapp.
-# resources:
-#   bundles:
-#     - type: lxapp
-#       appId: app.lingxia.terminal-settings
-#       package: '@lingxia/terminal-settings'
+# terminal:
+#   settings:
+#     package: '@lingxia/terminal-settings'
 
 # Paths relative to the host project root; image/mark must be PNG.
+# The splash ground is the image's edge colour; without an image, the theme's canvas.
 # splash:
-#   background: "#171C22"
 #   image: design/splash.png
 #   mark: design/splash-mark.png
 #   minDuration: 600
@@ -98,17 +87,12 @@ capabilities:
 # Raw host assets. Use resources.bundles for lxapps.
 # assets: assets
 
-# Required when capabilities.browser is true. `path` builds from source;
+# The browser's system pages (History, Bookmarks, Downloads, its Settings); without
+# them the browser chrome hides those entries. `path` builds from source;
 # `package` / `version` fetch a prebuilt bundle from npm.
 # browser:
 #   webui:
-#     path: vendor/browser-shell-webui
+#     path: browser
 
 {{SHELL_SECTION}}
 {{APP_LINKS_SECTION}}
-# Limits in MiB. 0 disables a limit.
-storage:
-  tempMaxSizeMB: 1024
-  cacheMaxSizeMB: 2048     # cleanup at 80%, LRU-evict to 50%
-  dataMaxSizeMB: 4096
-  appStorageMaxSizeMB: 16384

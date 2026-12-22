@@ -19,7 +19,7 @@ pub struct WindowsShellNavigationBarLayout {
     pub text_color: u32,
     pub show_back_button: bool,
     pub show_home_button: bool,
-    /// The page declared `enablePullDownRefresh`: a desktop has no pull
+    /// The page sets `pullToRefresh` in its config: a desktop has no pull
     /// gesture to discover, so the bar offers a button after Back/Home.
     pub show_refresh_button: bool,
     pub height: i32,
@@ -104,6 +104,11 @@ impl WindowsShellTabBarLayout {
     }
 
     /// Folded badges still have to surface, so "more" aggregates them.
+    /// The column draws its narrow form: footer actions stack as icons.
+    pub fn narrow_column(&self) -> bool {
+        self.collapsed || self.icon_rail || self.tab_rail
+    }
+
     pub fn overflow_has_notification(&self) -> bool {
         self.bottom_overflow_start().is_some_and(|start| {
             self.items[start..]
@@ -167,6 +172,8 @@ pub struct WindowsShellTabBarLayout {
     pub visible: bool,
     pub position: WindowsShellTabBarPosition,
     pub dimension: i32,
+    /// A bottom bar's items sit this far down it: centred in the simulated host's band.
+    pub item_offset: i32,
     pub app_name: String,
     /// Absolute path to the lxapp's own icon (resolved via the app-info API),
     /// shown in the group header and the icon rail. Empty falls back to the
@@ -205,6 +212,12 @@ pub struct WindowsShellTabBarLayout {
     /// Compact desktop keeps the rail expand glyph visible but rejects the
     /// click so a narrow window cannot persist an expanded sidebar choice.
     pub rail_expand_disabled: bool,
+    /// A touch tab bar standing as an edge column: one app's tab items, icon
+    /// over label, low in the column; no header, peek, or resize.
+    pub tab_rail: bool,
+    /// A touch tab bar as a pill floating at the main region's leading bottom
+    /// corner, over a strip the page keeps clear.
+    pub floating: bool,
     /// The lxapp explicitly hid its tabbar. Desktop keeps the group and the
     /// surrounding sidebar visible, but removes the child rows and disables
     /// the chevron until `visibility: 'auto'` clears this state.
@@ -236,21 +249,29 @@ pub struct WindowsShellAddressBarLayout {
     /// buttons dim while their direction is unavailable.
     pub can_go_back: bool,
     pub can_go_forward: bool,
-    /// Whether the current page is stored as a bookmark.
-    pub bookmarked: bool,
     /// Whether the current page is pinned as a sidebar shortcut.
     pub pinned: bool,
-    /// Whether desktop browser chrome exposes the current-page bookmark action.
-    pub show_bookmark: bool,
+    /// The browser web UI's buttons for the current page, drawn before the pin.
+    pub actions: Vec<WindowsShellAddressAction>,
     /// Whether desktop browser chrome exposes the current-page pin action.
     pub show_pin: bool,
     /// Whether desktop browser chrome exposes the generic page overflow menu.
     pub show_page_menu: bool,
-    /// Current page is an http(s) website; the capsule's star/pin buttons
-    /// only exist then (internal pages cannot be bookmarked, as on macOS).
+    /// Current page is an http(s) website; the capsule's action and pin buttons
+    /// only exist then, as on macOS.
     pub web: bool,
     /// Open browser-tab count, shown on the phone bar's tabs button.
     pub tab_count: usize,
+}
+
+/// One address-bar action: an SVG template tinted accent while selected, muted otherwise.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct WindowsShellAddressAction {
+    pub id: String,
+    pub icon_path: String,
+    /// Tooltip and page-menu title, already localized.
+    pub label: String,
+    pub selected: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -292,6 +313,10 @@ pub struct WindowsShellWindowLayout {
     pub navigation_bar: Option<WindowsShellNavigationBarLayout>,
     pub address_bar: Option<WindowsShellAddressBarLayout>,
     pub tab_bar: Option<WindowsShellTabBarLayout>,
+    /// A touch host's tabs in Regular, apart from the sidebar: a floating bar
+    /// (`floating`, `Bottom`) or an edge column (`tab_rail`, `Left`/`Right`).
+    /// `tab_bar` then holds only an app rail, or nothing.
+    pub touch_tab_bar: Option<WindowsShellTabBarLayout>,
     pub footer_actions: Vec<WindowsShellFooterActionLayout>,
     /// The shared surface graph resolved the shell to Compact, so a presented
     /// browser projects its mobile browser controls at the bottom. This is
@@ -304,6 +329,9 @@ pub struct WindowsShellWindowLayout {
     /// Pixels reserved at the top for a device frame's simulated status bar, so
     /// the navigation bar + content sit below it. 0 for un-framed windows.
     pub top_inset: i32,
+    /// The status bar's height even under an immersive page: a sidebar never sits beneath the
+    /// clock and indicators, though a page may bleed up behind them.
+    pub sidebar_top_inset: i32,
 }
 
 #[cfg(test)]
@@ -328,6 +356,7 @@ mod click_index_tests {
             visible: true,
             position: WindowsShellTabBarPosition::Left,
             dimension: 184,
+            item_offset: 0,
             app_name: "App".to_string(),
             app_icon_path: String::new(),
             group_id: "app".to_string(),
@@ -347,6 +376,8 @@ mod click_index_tests {
             collapsed: false,
             icon_rail: false,
             rail_expand_disabled: false,
+            tab_rail: false,
+            floating: false,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,

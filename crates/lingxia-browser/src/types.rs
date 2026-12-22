@@ -18,6 +18,9 @@ pub enum BrowserAddressAction {
     Navigate,
     Suggest,
     Reject,
+    /// The words went to the browser's web UI, which loads its results in the tab; the field
+    /// keeps them until then.
+    Search,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -68,8 +71,6 @@ pub struct BrowserAddressInputContext {
     pub current_url: Option<String>,
     #[serde(default)]
     pub tab_id: Option<String>,
-    #[serde(default)]
-    pub allow_search_fallback: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,16 +138,9 @@ pub struct BrowserTabInfo {
     pub can_go_back: bool,
     #[serde(default)]
     pub can_go_forward: bool,
-}
-
-/// Opaque identity of a newly requested trusted control-page navigation.
-///
-/// Document authority is intentionally absent: only the native navigation
-/// commit can mint and activate it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TrustedControlPageNavigation {
-    pub tab_id: String,
-    pub browser_session_id: u64,
+    /// The tab is on its start: the shell shows the browser's start page over it.
+    #[serde(default)]
+    pub at_start: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -236,7 +230,7 @@ pub enum BrowserAutomationError {
     #[error("browser tab webview not found: {0}")]
     WebViewNotFound(String),
     #[error(transparent)]
-    Open(#[from] lxapp::LxAppError),
+    Open(#[from] lingxia_error::Error),
     #[error(transparent)]
     Script(#[from] WebViewScriptError),
     #[error(transparent)]

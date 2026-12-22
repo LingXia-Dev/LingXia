@@ -155,6 +155,29 @@ fn looks_like_svg(data: &[u8]) -> bool {
 
 /// Rasterizes an SVG (icons may be SVG, as on macOS) to an `size`x`size`
 /// straight-alpha RGBA image, fit to the square and centered.
+/// An SVG file as premultiplied ARGB pixels in `tint`, for a menu item bitmap.
+pub(in crate::shell) fn svg_argb_premultiplied(
+    path: &str,
+    size: u32,
+    tint: u32,
+) -> Option<Vec<u32>> {
+    let data = std::fs::read(path).ok()?;
+    let image = rasterize_svg(&data, size)
+        .inspect_err(|err| log::warn!("{err}"))
+        .ok()?;
+    let [_, r, g, b] = tint.to_be_bytes();
+    Some(
+        image
+            .pixels()
+            .map(|pixel| {
+                let a = u32::from(pixel.0[3]);
+                let pm = |c: u8| u32::from(c) * a / 255;
+                (a << 24) | (pm(r) << 16) | (pm(g) << 8) | pm(b)
+            })
+            .collect(),
+    )
+}
+
 fn rasterize_svg(svg: &[u8], size: u32) -> Result<image::RgbaImage, String> {
     let svg = std::str::from_utf8(svg).map_err(|err| format!("SVG icon is not UTF-8: {err}"))?;
     let tree = usvg::Tree::from_str(svg, &usvg::Options::default())

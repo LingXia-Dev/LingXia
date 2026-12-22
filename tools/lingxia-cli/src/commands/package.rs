@@ -29,7 +29,6 @@ pub struct PackageOptions {
     /// comma-separated; also reads LINGXIA_NATIVE_FEATURES.
     #[arg(
         long = "native-feature",
-        alias = "native-features",
         value_delimiter = ',',
         env = "LINGXIA_NATIVE_FEATURES"
     )]
@@ -57,11 +56,7 @@ pub struct PackageOptions {
     #[arg(long = "format", value_enum, value_delimiter = ',')]
     pub formats: Vec<WindowsPackageFormat>,
 
-    /// Package Windows build as an (unsigned) MSIX installer.
-    #[arg(long)]
-    pub msix: bool,
-
-    /// Self-sign the Windows MSIX for local installation. Implies --msix.
+    /// Self-sign the Windows MSIX for local installation. Implies `--format msix`.
     #[arg(long)]
     pub self_signed: bool,
 }

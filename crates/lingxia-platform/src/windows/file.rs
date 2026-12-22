@@ -1,16 +1,20 @@
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use lingxia_webview::{FileChooserFile, FileChooserResponse};
 
 use super::Platform;
-use super::file_dialog::{self, DialogFilter, DialogKind, OpenDialog};
-use crate::error::PlatformError;
+use super::file_dialog::{self, DialogFilter, DialogKind, OpenDialog, SaveDialog};
+use crate::traits::UserChoice;
 use crate::traits::file::{
-    FileDialogFilter, FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest,
-    PickFileRequest, PickedPath, RevealInFileManagerRequest,
+    FileDialogFilter, Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath,
 };
+use crate::traits::file_handle::{
+    DialogStartIn, FileHandleGrant, FileHandleStamp, FileHandles, OpenFileHandle, OpenedFileHandle,
+    SaveFileHandle,
+};
+use lingxia_error::Error;
 
 impl Platform {
     pub fn file_chooser_handler(
@@ -40,31 +44,31 @@ impl Platform {
         }
 
         let result = if request.allow_directories {
-            self.pick_directory(PickDirectoryRequest {
+            self.pick_directory(PickDirectory {
                 title: Some(crate::i18n::text(
                     "file_chooser.select_folder",
                     "Select folder",
                 )),
-                default_path: None,
+                start_in: None,
                 owner: None,
             })
             .await
+            .map(|choice| choice.map(|entry| vec![entry]))
         } else {
-            self.pick_file(PickFileRequest {
+            self.pick_files(PickFiles {
                 multiple: request.allow_multiple,
                 filters: filters_from_accept_types(&request.accept_types),
                 title: Some(crate::i18n::text("file_chooser.select_file", "Select file")),
-                default_path: None,
+                start_in: None,
                 owner: None,
             })
             .await
         };
 
         match result {
-            Ok(result) if result.canceled => FileChooserResponse::Cancel,
-            Ok(result) => FileChooserResponse::Files(
-                result
-                    .entries
+            Ok(UserChoice::Dismissed) => FileChooserResponse::Cancel,
+            Ok(UserChoice::Chosen(entries)) => FileChooserResponse::Files(
+                entries
                     .into_iter()
                     .map(|entry| FileChooserFile {
                         path: Some(entry.path),
@@ -77,47 +81,60 @@ impl Platform {
     }
 }
 
-impl FileService for Platform {
-    fn review_file(
-        &self,
-        request: OpenFileRequest,
-    ) -> impl Future<Output = Result<(), PlatformError>> + Send {
-        async move { crate::rt::blocking(move || open_with_shell(&request.path)).await }
+impl Files for Platform {
+    fn preview_file(&self, request: OpenFile) -> impl Future<Output = Result<(), Error>> + Send {
+        async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_file(&request) {
+                return result;
+            }
+            crate::rt::blocking(move || open_with_shell(&request.path)).await
+        }
     }
 
-    fn open_external(
+    fn open_in_other_app(
         &self,
-        request: OpenFileRequest,
-    ) -> impl Future<Output = Result<(), PlatformError>> + Send {
-        async move { crate::rt::blocking(move || open_with_shell(&request.path)).await }
+        request: OpenFile,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_file(&request) {
+                return result;
+            }
+            crate::rt::blocking(move || open_with_shell(&request.path)).await
+        }
     }
 
     fn reveal_in_file_manager(
         &self,
-        request: RevealInFileManagerRequest,
-    ) -> impl Future<Output = Result<(), PlatformError>> + Send {
+        path: &Path,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        // explorer /select, requires backslashes and exits non-zero even on
+        // success, so only spawn failures are reported.
+        let path = path.to_string_lossy().replace('/', "\\");
         async move {
-            // explorer /select, requires backslashes and exits non-zero even on
-            // success, so only spawn failures are reported.
-            let path = request.path.replace('/', "\\");
             Command::new("explorer")
                 .arg(format!("/select,{path}"))
                 .spawn()
                 .map(drop)
-                .map_err(|err| PlatformError::Platform(format!("failed to start explorer: {err}")))
+                .map_err(|err| Error::internal(format!("failed to start explorer: {err}")))
         }
     }
 
-    fn pick_file(
+    fn pick_files(
         &self,
-        request: PickFileRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, PlatformError>> + Send {
-        pick(OpenDialog {
+        request: PickFiles,
+    ) -> impl Future<Output = Result<PickedFiles, Error>> + Send {
+        #[cfg(feature = "dev")]
+        let answered = crate::system_answer::try_pick_file(&request);
+        #[cfg(not(feature = "dev"))]
+        let answered = None;
+        let dialog = OpenDialog {
             kind: DialogKind::File {
                 multiple: request.multiple,
             },
             title: request.title,
-            default_path: request.default_path,
+            start_in: request.start_in,
             filters: request
                 .filters
                 .into_iter()
@@ -127,39 +144,160 @@ impl FileService for Platform {
                 })
                 .collect(),
             owner: request.owner,
-        })
+        };
+        async move {
+            match answered {
+                Some(result) => result,
+                None => pick(dialog).await,
+            }
+        }
     }
 
     fn pick_directory(
         &self,
-        request: PickDirectoryRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, PlatformError>> + Send {
-        pick(OpenDialog {
+        request: PickDirectory,
+    ) -> impl Future<Output = Result<UserChoice<PickedPath>, Error>> + Send {
+        let picked = pick(OpenDialog {
             kind: DialogKind::Folder,
             title: request.title,
-            default_path: request.default_path,
+            start_in: request.start_in,
             filters: Vec::new(),
             owner: request.owner,
-        })
+        });
+        async move { picked.await?.into_directory() }
     }
 }
 
-async fn pick(dialog: OpenDialog) -> Result<FileDialogResult, PlatformError> {
-    let Some(paths) = file_dialog::show(dialog).await? else {
-        return Ok(FileDialogResult::canceled());
+fn start_in_dir_windows(start_in: Option<DialogStartIn>) -> Option<String> {
+    let path = match start_in? {
+        DialogStartIn::Path(p) => p,
+        DialogStartIn::Grant(g) => PathBuf::from(g.0),
     };
-    Ok(FileDialogResult {
-        canceled: false,
-        entries: paths
+    let dir = if path.is_dir() {
+        path
+    } else {
+        path.parent().map(Path::to_path_buf).unwrap_or(path)
+    };
+    Some(dir.to_string_lossy().into_owned())
+}
+
+impl FileHandles for Platform {
+    async fn open_file_handle(
+        &self,
+        req: OpenFileHandle,
+    ) -> Result<UserChoice<OpenedFileHandle>, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_open_file_handle(&req) {
+            return result;
+        }
+        let dialog = OpenDialog {
+            kind: DialogKind::File { multiple: false },
+            title: None,
+            start_in: start_in_dir_windows(req.start_in),
+            filters: req
+                .filters
+                .into_iter()
+                .map(|filter| DialogFilter {
+                    name: filter.name.unwrap_or_else(|| "Files".to_string()),
+                    extensions: filter.extensions,
+                })
+                .collect(),
+            owner: req.owner,
+        };
+        let Some(paths) = file_dialog::show(dialog).await? else {
+            return Ok(UserChoice::Dismissed);
+        };
+        let Some(first) = paths.into_iter().next() else {
+            return Ok(UserChoice::Dismissed);
+        };
+        Ok(UserChoice::Chosen(
+            crate::path_file_handle::opened_from_path(&first),
+        ))
+    }
+
+    async fn save_file_handle(
+        &self,
+        req: SaveFileHandle,
+    ) -> Result<UserChoice<(OpenedFileHandle, FileHandleStamp)>, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_save_file_handle(&req) {
+            return result;
+        }
+        let dialog = SaveDialog {
+            suggested_name: req.suggested_name,
+            start_in: start_in_dir_windows(req.start_in),
+            filters: req
+                .filters
+                .into_iter()
+                .map(|filter| DialogFilter {
+                    name: filter.name.unwrap_or_else(|| "Files".to_string()),
+                    extensions: filter.extensions,
+                })
+                .collect(),
+            owner: req.owner,
+        };
+        let Some(path) = file_dialog::show_save(dialog).await? else {
+            return Ok(UserChoice::Dismissed);
+        };
+        let payload = req.payload;
+        let saved =
+            crate::rt::blocking(move || crate::path_file_handle::save_new_path(&path, payload))
+                .await?;
+        Ok(UserChoice::Chosen(saved))
+    }
+
+    async fn stat_file_handle(&self, grant: &FileHandleGrant) -> Result<FileHandleStamp, Error> {
+        let path = PathBuf::from(&grant.0);
+        crate::rt::blocking(move || crate::path_file_handle::stat_path(&path)).await
+    }
+
+    async fn read_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        max_bytes: u64,
+    ) -> Result<(Vec<u8>, FileHandleStamp), Error> {
+        let path = PathBuf::from(&grant.0);
+        crate::rt::blocking(move || crate::path_file_handle::read_path(&path, max_bytes)).await
+    }
+
+    async fn replace_file_handle(
+        &self,
+        grant: &FileHandleGrant,
+        data: Vec<u8>,
+    ) -> Result<FileHandleStamp, Error> {
+        let path = PathBuf::from(&grant.0);
+        crate::rt::blocking(move || crate::path_file_handle::replace_path(&path, &data)).await
+    }
+
+    async fn retain_file_handle(&self, grant: &FileHandleGrant) -> Result<FileHandleGrant, Error> {
+        Ok(grant.clone())
+    }
+
+    async fn release_file_handle(&self, _grant: &FileHandleGrant) -> Result<(), Error> {
+        Ok(())
+    }
+
+    async fn retained_file_handles(&self) -> Result<Vec<FileHandleGrant>, Error> {
+        Ok(Vec::new())
+    }
+}
+
+async fn pick(dialog: OpenDialog) -> Result<PickedFiles, Error> {
+    let Some(paths) = file_dialog::show(dialog).await? else {
+        return Ok(PickedFiles::Dismissed);
+    };
+    Ok(PickedFiles::Chosen(
+        paths
             .into_iter()
             .map(|path| PickedPath {
                 name: path
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned()),
                 path: path.to_string_lossy().into_owned(),
+                size: None,
             })
             .collect(),
-    })
+    ))
 }
 
 fn filters_from_accept_types(accept_types: &[String]) -> Vec<FileDialogFilter> {
@@ -203,15 +341,15 @@ fn filters_from_accept_types(accept_types: &[String]) -> Vec<FileDialogFilter> {
 }
 
 /// Blocking shell open; call via `crate::rt::blocking` from async contexts.
-pub(super) fn open_with_shell(target: &str) -> Result<(), PlatformError> {
+pub(super) fn open_with_shell(target: &str) -> Result<(), Error> {
     let status = Command::new("rundll32")
         .args(["url.dll,FileProtocolHandler", target])
         .status()
-        .map_err(|err| PlatformError::Platform(format!("failed to launch shell open: {err}")))?;
+        .map_err(|err| Error::internal(format!("failed to launch shell open: {err}")))?;
     if status.success() {
         Ok(())
     } else {
-        Err(PlatformError::Platform(format!(
+        Err(Error::internal(format!(
             "shell open exited with status {status}"
         )))
     }
@@ -219,28 +357,67 @@ pub(super) fn open_with_shell(target: &str) -> Result<(), PlatformError> {
 
 /// Shell open for sync trait methods that cannot offload to a blocking task:
 /// launch without waiting so the executor thread never blocks on the child.
-pub(super) fn open_with_shell_detached(target: &str) -> Result<(), PlatformError> {
+pub(super) fn open_with_shell_detached(target: &str) -> Result<(), Error> {
     Command::new("rundll32")
         .args(["url.dll,FileProtocolHandler", target])
         .spawn()
         .map(drop)
-        .map_err(|err| PlatformError::Platform(format!("failed to launch shell open: {err}")))
+        .map_err(|err| Error::internal(format!("failed to launch shell open: {err}")))
 }
 
-pub(super) fn normalize_file_uri(uri: &str) -> Result<PathBuf, PlatformError> {
+/// Open `target` with the app associated with its scheme or type, and wait for the shell's
+/// answer: business code 1006 when nothing on this machine is associated with it.
+pub(super) fn open_url_with_shell(target: &str) -> Result<(), Error> {
+    use windows::Win32::Foundation::{ERROR_NO_ASSOCIATION, HWND};
+    use windows::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR, w};
+
+    let file = HSTRING::from(target);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        // No shell dialog: a missing association is the caller's to report.
+        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+        hwnd: HWND::default(),
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    // Some protocol handlers are COM objects that need an apartment on this thread.
+    let initialized =
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
+    let result = unsafe { ShellExecuteExW(&mut info) };
+    if initialized {
+        unsafe { CoUninitialize() };
+    }
+    match result {
+        Ok(()) => Ok(()),
+        Err(err) if err.code() == ERROR_NO_ASSOCIATION.to_hresult() => {
+            Err(Error::business(1006, format!("no app opens {target}")))
+        }
+        Err(err) => Err(Error::internal(format!(
+            "shell open failed: {}",
+            err.message()
+        ))),
+    }
+}
+
+pub(super) fn normalize_file_uri(uri: &str) -> Result<PathBuf, Error> {
     let trimmed = uri.trim();
     if trimmed.is_empty() {
-        return Err(PlatformError::InvalidParameter(
-            "file uri is empty".to_string(),
-        ));
+        return Err(Error::invalid_arg("file uri is empty".to_string()));
     }
     let path = if let Some(rest) = trimmed.strip_prefix("file://") {
         if let Some(local) = rest.strip_prefix('/') {
             percent_decode(local)
         } else if rest.is_empty() {
-            return Err(PlatformError::InvalidParameter(format!(
-                "file uri has no path: {uri}"
-            )));
+            return Err(Error::invalid_arg(format!("file uri has no path: {uri}")));
         } else {
             // file://server/share -> \\server\share UNC path.
             format!("\\\\{}", percent_decode(rest))

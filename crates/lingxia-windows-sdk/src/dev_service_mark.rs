@@ -13,6 +13,7 @@ use windows::Win32::Graphics::Gdi::{
     GetDeviceCaps, HGDIOBJ, LOGPIXELSX, ReleaseDC, SelectObject,
 };
 use windows::Win32::System::LibraryLoader;
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::{
     self, CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindow, GetWindowRect, HWND_TOP,
     IsIconic, IsWindowVisible, RegisterClassW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW,
@@ -29,6 +30,7 @@ struct Mark {
     window: isize,
     width: i32,
     height: i32,
+    dpi: i32,
 }
 
 static MARKS: OnceLock<Mutex<HashMap<isize, Mark>>> = OnceLock::new();
@@ -51,10 +53,11 @@ pub(crate) fn sync(hwnd: HWND) {
     if !is_host(hwnd) {
         return;
     }
-    let Some(label) = lingxia_app_context::dev_mark(false) else {
+    if lingxia_host_config::dev_mark() == lingxia_host_config::DevMark::Hidden {
         destroy(hwnd);
         return;
-    };
+    }
+    let label = "DEV";
     if !unsafe { IsWindowVisible(hwnd) }.as_bool() || unsafe { IsIconic(hwnd) }.as_bool() {
         destroy(hwnd);
         return;
@@ -70,17 +73,18 @@ pub(crate) fn sync(hwnd: HWND) {
         return;
     }
     let dpi = window_dpi(hwnd);
-    let (width, height) = chip_size(dpi, &label);
+    let (width, height) = chip_size(dpi, label);
     let x = frame.right - width - px(dpi, 16);
     let y = frame.bottom - height - px(dpi, 16);
     let owner = handle(hwnd);
     let existing = marks().lock().ok().and_then(|map| {
         map.get(&owner)
-            .map(|mark| (mark.window, mark.width, mark.height))
+            .map(|mark| (mark.window, mark.width, mark.height, mark.dpi))
     });
-    let window = if let Some((window, painted_width, painted_height)) = existing
+    let window = if let Some((window, painted_width, painted_height, painted_dpi)) = existing
         && painted_width == width
         && painted_height == height
+        && painted_dpi == dpi
         && is_alive(window)
     {
         window
@@ -89,7 +93,7 @@ pub(crate) fn sync(hwnd: HWND) {
         let Some(window) = create(hwnd, x, y, width, height) else {
             return;
         };
-        if !paint(from_handle(window), width, height, dpi, &label) {
+        if !paint(from_handle(window), width, height, dpi, label) {
             unsafe {
                 let _ = DestroyWindow(from_handle(window));
             }
@@ -102,12 +106,23 @@ pub(crate) fn sync(hwnd: HWND) {
                     window,
                     width,
                     height,
+                    dpi,
                 },
             );
         }
         log::info!("dev service mark shown");
         window
     };
+    let mut placed = RECT::default();
+    let in_place = unsafe { GetWindowRect(from_handle(window), &mut placed) }.is_ok()
+        && placed.left == x
+        && placed.top == y
+        && placed.right - placed.left == width
+        && placed.bottom - placed.top == height
+        && unsafe { IsWindowVisible(from_handle(window)) }.as_bool();
+    if in_place && on_top(window) {
+        return;
+    }
     unsafe {
         let _ = SetWindowPos(
             from_handle(window),
@@ -144,6 +159,9 @@ pub(crate) fn raise_owner(hwnd: HWND) {
 
 /// After a float is brought to the top, put the chip back above it.
 pub(crate) fn raise(owner: HWND) {
+    thread_local! {
+        static RAISING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
     let Some(window) = marks()
         .lock()
         .ok()
@@ -151,7 +169,9 @@ pub(crate) fn raise(owner: HWND) {
     else {
         return;
     };
-    if !is_alive(window) {
+    // Raising the chip restacks its owner, whose position change raises the chip again: only
+    // move it when something of this app covers it, and never from inside that restack.
+    if !is_alive(window) || on_top(window) || RAISING.with(|raising| raising.replace(true)) {
         return;
     }
     unsafe {
@@ -165,6 +185,29 @@ pub(crate) fn raise(owner: HWND) {
             SWP_NOACTIVATE | SWP_NOSIZE | WindowsAndMessaging::SWP_NOMOVE,
         );
     }
+    RAISING.with(|raising| raising.set(false));
+}
+
+/// No visible, non-topmost window of this process is above `window`.
+fn on_top(window: isize) -> bool {
+    let pid = unsafe { GetCurrentProcessId() };
+    let mut above = unsafe { GetWindow(from_handle(window), WindowsAndMessaging::GW_HWNDPREV) };
+    while let Ok(hwnd) = above
+        && !hwnd.0.is_null()
+    {
+        let mut owner_pid = 0u32;
+        unsafe { WindowsAndMessaging::GetWindowThreadProcessId(hwnd, Some(&mut owner_pid)) };
+        let topmost =
+            unsafe { WindowsAndMessaging::GetWindowLongW(hwnd, WindowsAndMessaging::GWL_EXSTYLE) }
+                as u32
+                & WindowsAndMessaging::WS_EX_TOPMOST.0
+                != 0;
+        if owner_pid == pid && !topmost && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            return false;
+        }
+        above = unsafe { GetWindow(hwnd, WindowsAndMessaging::GW_HWNDPREV) };
+    }
+    true
 }
 
 pub(crate) fn destroy(owner: HWND) {
@@ -199,6 +242,10 @@ fn is_alive(window: isize) -> bool {
 }
 
 fn window_dpi(hwnd: HWND) -> i32 {
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) } as i32;
+    if dpi > 0 {
+        return dpi;
+    }
     unsafe {
         let dc = GetDC(Some(hwnd));
         if dc.is_invalid() {

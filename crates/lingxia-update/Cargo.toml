@@ -2,12 +2,14 @@
 name = "lingxia-update"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "LingXia update domain models and shared policy helpers"
 license = "MIT"
 repository.workspace = true
 
 [dependencies]
-lingxia-app-context = { workspace = true }
+lingxia-error = { workspace = true }
+lingxia-host-config = { workspace = true }
 lingxia-provider = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

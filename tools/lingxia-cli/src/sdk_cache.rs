@@ -59,7 +59,7 @@ impl SdkPlatform {
 
 /// Root of the SDK cache: `<state root>/sdk` (mirrors `update.rs`'s `cli/`).
 pub fn sdk_cache_root() -> Option<PathBuf> {
-    Some(crate::state_root::lingxia_dir().ok()?.join("sdk"))
+    Some(crate::state_root::lingxia_state_dir().ok()?.join("sdk"))
 }
 
 /// GitHub release tag for an SDK version (the release workflow's tag).
@@ -145,7 +145,7 @@ pub fn ensure_sdk(platform: SdkPlatform, version: &str) -> Result<PathBuf> {
     let sentinel = dest.join(READY_SENTINEL);
 
     if sentinel.exists() {
-        return resolve_cached_path(platform, &dest);
+        return cache_hit(platform, &dest);
     }
 
     let asset_name = platform.asset_name(version);
@@ -253,7 +253,50 @@ fn install_asset(
     fs::write(dest.join(READY_SENTINEL), label.as_bytes())
         .with_context(|| format!("Failed to write {READY_SENTINEL} in {}", dest.display()))?;
 
+    prune_beside(dest);
     resolve_cached_path(platform, dest)
+}
+
+/// A hit marks the SDK used: [`prune_beside`] keeps what builds still use.
+fn cache_hit(platform: SdkPlatform, dest: &Path) -> Result<PathBuf> {
+    if let Ok(sentinel) = fs::File::options()
+        .write(true)
+        .open(dest.join(READY_SENTINEL))
+    {
+        let _ = sentinel.set_modified(std::time::SystemTime::now());
+    }
+    resolve_cached_path(platform, dest)
+}
+
+/// Keeps `kept` and the most recently used SDK beside it, so switching back and
+/// forth does not download or build again; removes the platform's other SDKs.
+/// Every version and every source tree gets its own directory, so without this
+/// the cache only grows. Only a directory this cache marked ready is touched.
+fn prune_beside(kept: &Path) {
+    let Some(parent) = kept.parent() else {
+        return;
+    };
+    let mut others: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(parent)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path == kept {
+                return None;
+            }
+            let used = fs::metadata(path.join(READY_SENTINEL))
+                .and_then(|meta| meta.modified())
+                .ok()?;
+            Some((used, path))
+        })
+        .collect();
+    others.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+    for (_, dir) in others.into_iter().skip(1) {
+        if fs::remove_dir_all(&dir).is_ok() {
+            eprintln!("Removed the unused SDK {}", dir.display());
+        }
+    }
 }
 
 /// The SDK for `project_root`: its `lingxia.lock` when it has one (an
@@ -346,7 +389,7 @@ fn ensure_pinned_sdk(
 ) -> Result<PathBuf> {
     let dest = source_sdk_dir(project_root, platform, &pinned.commit);
     if dest.join(READY_SENTINEL).exists() {
-        return resolve_cached_path(platform, &dest);
+        return cache_hit(platform, &dest);
     }
     let asset_name = platform.asset_name(&pinned.workspace_version);
     let bytes = build_from_source(project_root, pinned, platform, &asset_name)?;
@@ -363,7 +406,7 @@ fn ensure_override_sdk(
     let key = crate::pin::overrides::tree_key(source);
     let dest = source_sdk_dir(project_root, platform, &key);
     if dest.join(READY_SENTINEL).exists() {
-        return resolve_cached_path(platform, &dest);
+        return cache_hit(platform, &dest);
     }
     require_build_tools(platform, &key)?;
     let version = crate::pin::manifest_version(&source.join("Cargo.toml"))?;
@@ -637,6 +680,42 @@ fn extract_zip_strip_top(bytes: &[u8], out_dir: &Path, top: &str) -> Result<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installing_an_sdk_keeps_it_and_the_last_one_used_beside_it() {
+        let root = tempfile::tempdir().unwrap();
+        let now = std::time::SystemTime::now();
+        let ready = |name: &str, minutes_ago: u64| {
+            let dir = root.path().join(name);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(READY_SENTINEL), name).unwrap();
+            let used = now - std::time::Duration::from_secs(minutes_ago * 60);
+            filetime::set_file_mtime(
+                dir.join(READY_SENTINEL),
+                filetime::FileTime::from_system_time(used),
+            )
+            .unwrap();
+            dir
+        };
+        let oldest = ready("0.30.0", 30);
+        let recent = ready("0.29.0", 5);
+        let older = ready("0.31.0", 20);
+        let unready = root.path().join("0.28.0");
+        fs::create_dir_all(&unready).unwrap();
+        let kept = ready("0.32.0", 0);
+
+        prune_beside(&kept);
+
+        assert!(
+            kept.is_dir() && recent.is_dir(),
+            "the new one and the last used stay"
+        );
+        assert!(!oldest.exists() && !older.exists());
+        assert!(
+            unready.is_dir(),
+            "what this cache did not mark ready is not its own"
+        );
+    }
 
     #[test]
     fn this_workspace_speaks_the_xtask_interface_this_cli_calls() {

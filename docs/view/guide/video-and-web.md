@@ -1,0 +1,108 @@
+# Video and web content
+
+```tsx
+import { useLocal, useVideo, useWebView } from '@lingxia/view';
+
+export function render() {
+  const player = useVideo();
+  const help = useWebView();
+  const big = useLocal(false);
+  return (
+    <page className="p-4 gap-3">
+      <video player={player} src="https://media.example.com/intro.mp4" poster="images/intro.jpg"
+        aria-label="Intro" className="w-full aspect-video rounded-xl" />
+      <view className="flex-row gap-2">
+        <button onClick={() => (player.paused ? player.play() : player.pause())} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">
+          {player.paused ? 'Play' : 'Pause'}
+        </button>
+        <button onClick={() => big.set(true)} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">Help</button>
+      </view>
+      <dialog bind={big} closedBy="any" aria-label="Help" className="mt-auto mb-0 w-full h-[80%] rounded-t-2xl bg-surface-overlay">
+        <webview webView={help} src="https://example.com/help" aria-label="Help" className="grow" />
+      </dialog>
+    </page>
+  );
+}
+```
+
+## `<video>`
+
+`<video src>` plays one file; `sources={[{ src, label }]}` offers the same video at several qualities,
+which the player picks from (`auto`) or the person chooses. Not both (`VIEW_PROP`). A new source starts
+over from the beginning. `poster` shows until the first frame.
+
+`autoPlay` and `muted` set how a source starts, as HTML's attributes do; `loop` follows its prop.
+Everything after the start goes through the player.
+
+`useVideo()` is the page's player, given to the element as `player` (`ref` stays the element's own
+`useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `loadState`,
+`bufferedAhead` in seconds, `error`, …): a field you read re-renders the component when it changes. Call `play()`, `pause()`,
+`seek(seconds)`, `setMuted`, `setVolume`, `setPlaybackRate` or `setQuality(label)` from a handler.
+Times are in seconds, as on the web.
+
+Events report what happened: `onPlay`, `onPlaying`, `onPause` (with a `reason`), `onWaiting`,
+`onSeeked`, `onTimeUpdate`, `onEnded`, `onRateChange`, `onVolumeChange`, `onQualityChange`,
+`onLoadedMetadata` and `onError`. `onError`'s `event.error` is an `LxError` (`E_NETWORK`, `E_QUOTA` with reason
+`videoSessionLimit`, …) with `recoverable`; show `errorText(event.error)` and, when it is recoverable,
+offer `retry()`.
+
+A playing video out of view for 100 ms (scrolled away, a carousel page swiped off) pauses silently
+with reason `parked` and keeps its last frame; back in view it plays on from there. A `play()` while
+parked waits for the view; a `pause()` keeps it paused when it returns.
+
+The View draws no controls: build them from the player's state.
+
+### Full screen
+
+`player.requestFullscreen()` shows one player full screen. Draw the full-screen page yourself in an
+open `<dialog>` holding a `<video>` with the same `player` and no source: the picture moves there
+without restarting. Without such a dialog, the bare picture fills the window. Back or
+`exitFullscreen()` leaves; `player.fullscreen` and `onFullscreenChange` follow it.
+
+## `<webview>`
+
+`<webview src>` embeds a web document: help pages, a payment form, a map. It needs `aria-label`. The
+host app needs the `webview` capability in `lingxia.yaml`.
+
+- Navigation stays inside the lxapp's `trustedDomains` over https; anything else is canceled and
+  reported to `onBlocked({ url })`.
+- `onLoad({ url, title })` fires when a document has loaded; `onError`'s `event.error` is an `LxError`
+  (`E_NETWORK`, `E_PERMISSION_DENIED` with reason `sourceNotGranted` for a host outside `trustedDomains`, …).
+- The web page talks to the View with `window.lingxia.postMessage(data)`, which arrives at
+  `onMessage({ data, origin })`.
+- Its `prefers-color-scheme` follows the page's appearance.
+- `handlesDrags` leaves drags that start on it to the web page (a map, a drawing); otherwise the
+  View's scrolls and sheets may take them.
+
+`useWebView()` is one live document that several `<webview>`s can show in turn, given to each as
+`webView`: moving it from an inline card into a sheet keeps its page, scroll and form state without
+reloading. It reads the document's `url`, `title` and `error`, and `requestFullscreen()` works as
+the player's does.
+
+A `<webview>` cannot sit inside a pressable control (`VIEW_BUTTON`). It moves live with a
+translation; while it fades, is masked or blurred, or scales or rotates as it enters or leaves, it
+shows a still picture of the page and takes no input ([Motion](motion.md)).
+
+## Players and documents
+
+`useVideo()` and `useWebView()` return one handle per call site, the same object on every render, so a
+handler or a child given it stays equal. Each handle belongs to the component that calls the hook and
+shows wherever you pass it: as `player` to each `<video>`, as `webView` to each `<webview>`.
+
+| `useVideo()` | |
+| --- | --- |
+| state, read in render (a field you read re-renders on its change) | `paused`, `ended`, `buffering`, `seeking`, `loadState`, `currentTime`, `duration`, `bufferedAhead`, `videoWidth`, `videoHeight`, `playbackRate`, `volume`, `muted`, `quality`, `qualities`, `error`, `fullscreen` |
+| commands, from a handler, each a Promise | `play()`, `pause()`, `seek(seconds)`, `setMuted(muted)`, `setVolume(0–1)`, `setPlaybackRate(0.25–4)`, `setQuality(label)`, `retry()`, `requestFullscreen()`, `exitFullscreen()` |
+
+| `useWebView()` | |
+| --- | --- |
+| state | `url`, `title`, `error`, `fullscreen` |
+| commands | `requestFullscreen()`, `exitFullscreen()` |
+
+The player and the document live while a `<video>` or `<webview>` showing them is on the page. Moving
+one between elements in the same render (an inline card into a sheet) keeps it playing or loaded. When
+the last element showing a player leaves, playback stops and the player is released. While the
+component that called `useVideo()` is still mounted, a command then rejects with `E_NOT_SUPPORTED`
+(reason `videoPlayerMissing`): render a `<video>` with it first. Once that component unmounts, a command
+does nothing and rejects with `E_ABORT`, as every hook's method does. A command in render throws
+`VIEW_RENDER`.

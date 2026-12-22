@@ -1,30 +1,21 @@
-use crate::error::LxAppError;
+use lingxia_error::code;
 use lingxia_update::UpdateError;
 
-pub(super) fn lxapp_error_to_update_error(error: LxAppError) -> UpdateError {
-    let is_runtime_gate = error.is_requires_runtime_upgrade();
-    match error {
-        LxAppError::InvalidParameter(detail) => UpdateError::invalid_parameter(detail),
-        LxAppError::UnsupportedOperation(detail) | LxAppError::SurfaceRoleLocked(detail) => {
-            UpdateError::unsupported(detail)
+pub(super) fn update_error(error: lingxia_error::Error) -> UpdateError {
+    if crate::error::is_requires_runtime_upgrade(&error) {
+        return UpdateError::requires_runtime_upgrade(error.message());
+    }
+    if crate::error::is_app_incompatible(&error) {
+        return UpdateError::incompatible(error.message());
+    }
+    let message = error.message().to_string();
+    match (error.code(), error.reason()) {
+        (code::INVALID_ARG, _) => UpdateError::invalid_parameter(message),
+        (code::NOT_SUPPORTED, _) | (code::INVALID_STATE, Some("rootSurfaceLocked")) => {
+            UpdateError::unsupported(message)
         }
-        LxAppError::ResourceNotFound(detail) => UpdateError::not_found(detail),
-        LxAppError::IoError(detail) => UpdateError::io(detail),
-        LxAppError::WebView(detail)
-        | LxAppError::Runtime(detail)
-        | LxAppError::ChannelError(detail)
-        | LxAppError::ResourceExhausted(detail)
-        | LxAppError::SurfaceConflict(detail)
-        | LxAppError::Bridge(detail)
-        | LxAppError::RongJS(detail)
-        | LxAppError::PluginNotConfigured(detail)
-        | LxAppError::PluginDownloadFailed(detail)
-        | LxAppError::InvalidJsonFile(detail) => UpdateError::runtime(detail),
-        LxAppError::RongJSHost { message, .. } if is_runtime_gate => {
-            UpdateError::requires_runtime_upgrade(message)
-        }
-        LxAppError::RongJSHost { code, message, .. } => {
-            UpdateError::runtime(format!("{code}: {message}"))
-        }
+        (code::NOT_FOUND, _) => UpdateError::not_found(message),
+        (code::IO, _) => UpdateError::io(message),
+        _ => UpdateError::runtime(message),
     }
 }

@@ -6,19 +6,20 @@ use jni::{
 use std::sync::OnceLock;
 
 mod app;
+mod audio;
 mod clipboard;
 mod device;
+#[cfg(not(any(test, feature = "fake")))]
+mod extension;
 mod file;
-mod keyboard;
+mod gesture;
 mod location;
 mod media;
-mod mouse;
 mod network;
 mod pull_to_refresh;
 mod screenshot;
 mod surface;
 mod ui_update;
-mod user_feedback;
 mod video_player;
 mod wifi;
 pub use app::Platform;
@@ -26,6 +27,9 @@ pub use device::{
     get_android_id, get_api_level, get_system_property, has_telephony_feature,
     read_external_storage_text, write_external_storage_text,
 };
+#[cfg(not(any(test, feature = "fake")))]
+pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
+pub use screenshot::deliver_app_screenshot_result;
 
 static JAVA_VM: OnceLock<JavaVM> = OnceLock::new();
 static APPLICATION_CONTEXT: OnceLock<Global<JObject<'static>>> = OnceLock::new();
@@ -34,13 +38,17 @@ pub fn initialize_jni(vm: JavaVM) {
     let _ = JAVA_VM.set(vm);
 }
 
-/// Register the host application's `android.content.Context` exactly once,
-/// at platform initialization. The platform crate uses this to fulfill any
+/// Register the host application's `android.content.Context` at platform
+/// initialization; later calls keep the first. The platform crate uses this to fulfill any
 /// API that internally needs a Context (display metrics, Settings.Secure,
 /// resources). Hosts that integrate this crate directly — not just lingxia
 /// SDK apps — provide their own Context here without dragging in the SDK's
 /// LxApp class.
 pub fn set_application_context(env: &mut Env, ctx: &JObject) -> Result<(), String> {
+    // A pre-init dev bundle pull builds a Platform before init does; same context.
+    if APPLICATION_CONTEXT.get().is_some() {
+        return Ok(());
+    }
     let global = env
         .new_global_ref(ctx)
         .map_err(|e| format!("Failed to create global ref for application context: {}", e))?;
@@ -76,26 +84,23 @@ pub enum CachedClass {
     LxAppDevice = 3,
     LxAppLocation = 4,
     LxAppSurface = 5,
-    LxAppToast = 6,
-    LxAppModal = 7,
-    LxAppActionSheet = 8,
-    LxAppPicker = 9,
-    LxAppFile = 10,
-    ComponentRouter = 11,
-    LxAppPullToRefresh = 12,
-    UpdateManager = 13,
-    LxAppCapsule = 14,
-    LxAppWifi = 15,
-    LxAppNetwork = 16,
-    AppScreenshot = 17,
-    LxApp = 18,
-    LxAppShare = 19,
-    LxAppClipboard = 20,
-    LxAppNotification = 21,
+    LxAppFile = 6,
+    LxAppPullToRefresh = 7,
+    UpdateManager = 8,
+    LxAppCapsule = 9,
+    LxAppWifi = 10,
+    LxAppNetwork = 11,
+    AppScreenshot = 12,
+    LxApp = 13,
+    LxAppShare = 14,
+    LxAppClipboard = 15,
+    LxAppNotification = 16,
+    LxAppAudio = 17,
+    NativeExtensions = 18,
 }
 
 impl CachedClass {
-    const COUNT: usize = 22;
+    const COUNT: usize = 19;
 
     pub const fn class_path(self) -> &'static str {
         match self {
@@ -106,12 +111,7 @@ impl CachedClass {
             CachedClass::LxAppDevice => "com/lingxia/lxapp/APIs/LxAppDevice",
             CachedClass::LxAppLocation => "com/lingxia/lxapp/APIs/LxAppLocation",
             CachedClass::LxAppSurface => "com/lingxia/lxapp/APIs/LxAppSurface",
-            CachedClass::LxAppToast => "com/lingxia/lxapp/APIs/LxAppToast",
-            CachedClass::LxAppModal => "com/lingxia/lxapp/APIs/LxAppModal",
-            CachedClass::LxAppActionSheet => "com/lingxia/lxapp/APIs/LxAppActionSheet",
-            CachedClass::LxAppPicker => "com/lingxia/lxapp/APIs/LxAppPicker",
             CachedClass::LxAppFile => "com/lingxia/lxapp/APIs/LxAppFile",
-            CachedClass::ComponentRouter => "com/lingxia/lxapp/NativeComponents/ComponentRouter",
             CachedClass::LxAppPullToRefresh => "com/lingxia/lxapp/APIs/LxAppPullToRefresh",
             CachedClass::UpdateManager => "com/lingxia/app/UpdateManager",
             CachedClass::LxAppWifi => "com/lingxia/lxapp/APIs/LxAppWifi",
@@ -120,7 +120,9 @@ impl CachedClass {
             CachedClass::AppScreenshot => "com/lingxia/app/AppScreenshot",
             CachedClass::LxAppShare => "com/lingxia/lxapp/APIs/LxAppShare",
             CachedClass::LxAppClipboard => "com/lingxia/lxapp/APIs/LxAppClipboard",
+            CachedClass::NativeExtensions => "com/lingxia/app/NativeExtensions",
             CachedClass::LxAppNotification => "com/lingxia/lxapp/APIs/LxAppNotification",
+            CachedClass::LxAppAudio => "com/lingxia/lxapp/APIs/LxAppAudio",
         }
     }
 
@@ -154,29 +156,9 @@ impl CachedClass {
                 "Global class reference not found: ",
                 "com/lingxia/lxapp/APIs/LxAppSurface"
             ),
-            CachedClass::LxAppToast => concat!(
-                "Global class reference not found: ",
-                "com/lingxia/lxapp/APIs/LxAppToast"
-            ),
-            CachedClass::LxAppModal => concat!(
-                "Global class reference not found: ",
-                "com/lingxia/lxapp/APIs/LxAppModal"
-            ),
-            CachedClass::LxAppActionSheet => concat!(
-                "Global class reference not found: ",
-                "com/lingxia/lxapp/APIs/LxAppActionSheet"
-            ),
-            CachedClass::LxAppPicker => concat!(
-                "Global class reference not found: ",
-                "com/lingxia/lxapp/APIs/LxAppPicker"
-            ),
             CachedClass::LxAppFile => concat!(
                 "Global class reference not found: ",
                 "com/lingxia/lxapp/APIs/LxAppFile"
-            ),
-            CachedClass::ComponentRouter => concat!(
-                "Global class reference not found: ",
-                "com/lingxia/lxapp/NativeComponents/ComponentRouter"
             ),
             CachedClass::LxAppPullToRefresh => concat!(
                 "Global class reference not found: ",
@@ -214,35 +196,21 @@ impl CachedClass {
                 "Global class reference not found: ",
                 "com/lingxia/lxapp/APIs/LxAppNotification"
             ),
+            CachedClass::LxAppAudio => concat!(
+                "Global class reference not found: ",
+                "com/lingxia/lxapp/APIs/LxAppAudio"
+            ),
+            CachedClass::NativeExtensions => concat!(
+                "Global class reference not found: ",
+                "com/lingxia/app/NativeExtensions"
+            ),
         }
     }
 }
 
 fn cached_slot(kind: CachedClass) -> &'static OnceLock<Global<JClass<'static>>> {
-    static CLASS_CACHE: [OnceLock<Global<JClass<'static>>>; CachedClass::COUNT] = [
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-        OnceLock::new(),
-    ];
+    static CLASS_CACHE: [OnceLock<Global<JClass<'static>>>; CachedClass::COUNT] =
+        [const { OnceLock::new() }; CachedClass::COUNT];
     &CLASS_CACHE[kind as usize]
 }
 

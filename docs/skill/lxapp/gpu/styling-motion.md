@@ -1,0 +1,71 @@
+# GPU View styling and motion
+
+Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxia api class bg`),
+`lingxia api <style key>` (`lingxia api cursor`). This page holds what a lookup cannot show.
+
+## Colours and steps
+
+- Style with complete Tailwind classes. `style` (CSS-named: `backgroundColor`) is only for values computed at
+  render time; a `style` of fixed values warns `VIEW_STYLE_STATIC`. Each element accepts only styles it renders.
+- RTL: use `ps`/`ms`/`start-`/`text-start`; they mirror with `env.direction` or a `dir` prop. Mirror icons with `rtl:-scale-x-100`.
+- One colour grammar everywhere (classes, `style`, gradients, vectors, canvas, theme): any CSS colour,
+  `light-dark()`, `color-mix()`, a role (`accent/12`) or `app.<name>`; `rgb(from …)` is refused.
+  A bad literal fails the build (`VIEW_COLOR`); a bad run-time value is dropped and logged, which fails `lxdev test`.
+- Prefer theme roles to fixed colours; roles follow appearance, so `dark:` on a role fails (`VIEW_COLOR`):
+  - surfaces `bg-surface`, `bg-surface-raised`, `bg-surface-overlay`; text `text-muted`, tints `bg-text/8`.
+  - edges: `border-line` (decorative), `border-line-strong` (editors, controls), dividers `bg-line`. An edge in
+    another role at an opacity fails `VIEW_CLASS_EDGE`. Inside a raised or overlay surface keep writing `border-line`.
+  - `bg-accent-solid text-on-accent-solid` for pressed or switched controls; badges and labels keep `bg-accent text-on-accent`.
+  - plot series `chart-1`..`chart-8`; controls over video `bg-media text-on-media`.
+- Type, radius, spacing and motion are theme steps: `text-sm`, `rounded-lg`, `p-4`, `duration-fast|base|slow`,
+  `ease-standard|enter|exit|spring` (not milliseconds). Liuli's names come from the same ramps:
+  `text-caption|footnote|body|callout|title|display`, `rounded-checkbox|segment|control|container|dialog`, `*-control-sm|md|lg`.
+  Arbitrary values (`p-[13px]`) stay fixed and do not follow the theme.
+- `sans-serif`/`serif`/`monospace` take the theme's faces; `system-ui`/`ui-*` stay the platform's. Undeclared families fail (`VIEW_FONT`).
+
+## Theme
+
+- `theme.json` at the lxapp root gives the lxapp its own look: `{"name":"…","version":1,"accent":{"seed":"#…","derive":true}}`
+  derives every accent role from one colour; `appearance` may also set surfaces, lines, text and status colours
+  for light and dark, and `type`, `shape.radius`, `space.unit` and `motion` retune the steps (`type.family` `{sans, serif, mono}`: a declared face or `"system"`). Every other role
+  is derived to pass its contrast pairs.
+- Without a `theme.json`, pages use the host's theme ([`theme`](../../app/project.md#theme)), else the
+  LingXia default. `"extends": "<id>"` starts from a theme file beside it.
+- An app for another product's host ships no `theme.json`: its own replaces the host's whole theme.
+  `lingxia dev` takes the host's from the [template](../../cli/lingxia.md#template-host).
+- `lingxia build` checks every role pair in light, dark and high contrast and fails listing each pair that misses.
+- App-owned colours go in `colors` (≤32): `{"trend-up":{"light":"#…","dark":"#…","use":"text|graphic|fill","on":["surface"]}}`;
+  classes are role-shaped (`text-trend-up`, a fill's label `text-on-<name>`), and style values `app.<name>`.
+- `theme/index.css` (optional) holds the lxapp's own `@theme`, `@utility` and `@font-face`; the build applies it
+  to every page, and a page that imports it fails (`VIEW_CSS`). The build writes the theme's steps to
+  `.lingxia/theme/tokens.css`; `"names": "@liulidesign/core"` in `theme.json` adds Liuli's names, and
+  `@import "../.lingxia/theme/tokens.css";` in `theme/index.css` gives the editor their completion.
+- A palette the host pushes wins over the pack. Host chrome around the page (bars, window floor) takes the page's palette.
+
+## Variants and motion
+
+- Variants: `dark:`, `rtl:`/`ltr:`, `regular:`, `motion-safe:`/`motion-reduce:`, `first:`/`last:`/`odd:`/`even:`/`only:`/`empty:`,
+  `sm:`–`2xl:`, `focus:`, `focus-visible:`, `active:`, `hover:`, `disabled:`, `indeterminate:`, `placeholder:`, `backdrop:`,
+  `starting:`/`exit:`, `data-*`, `has-checked:`/`has-[:disabled]:`/`has-focus:`, `focus-within:`, `group-active:`, `side-*:` on popovers.
+  `*:` only places grid children; `**:`, `in-*:`, other `group-*:` and `peer-*:` fail.
+- Part variants style a control's pieces: slider `track:`/`range:`/`thumb:`, switch `track:`/`thumb:`; a state goes first
+  (`active:thumb:size-4`); `checked:` works only before a part (`checked:track:bg-success`).
+- `translate`/`rotate`/`scale` are static and state variants may set them; skew and 3D fail.
+- `transition-*`/`animate-*` animate paint and transforms only; gradients and `scale-0` jump. A box that is or holds an
+  editor, scroll or slider may only translate. `starting:`/`exit:` animate enter and removal; `transition-layout` animates
+  position; `transition-[d]` morphs a `<vector>`'s paths between sources with the same commands (pair by `key`).
+- `ease-spring`/`ease-spring-bouncy` time a transition by a spring; `duration-*` stays the knob.
+- Utilities that would draw nothing (filters but `blur-*`, text shadows, outlines) fail naming what to use.
+
+## Drag and snap
+
+- Scroll snap: `snap-x`/`snap-y` on a `<scroll>` or `<List>`, `snap-start|center|end` on children; every snap is mandatory.
+  Pager: `<scroll snapBind={page} className="overflow-x-auto snap-x snap-always">`; `snapBind` is the resting page, two-way.
+- `drag="x|y" dragSnapPoints={[0, 120, '50%']}` lets the finger move an element; it springs (its
+  `transition-transform duration-* ease-spring`) to the nearest point, a flick one on. `snapBind={cell}` is the point's
+  index (setting it springs there). Needs `aria-label`: screen readers and arrow keys step it. A same-axis scroll inside
+  it scrolls only once it is fully open. On desktop a two-finger trackpad swipe drags it too (momentum = flick); a mouse wheel never does.
+- Swipe row: `<button drag="x" dragSnapPoints={[0, -144, '-100%']} aria-actions="archive-1 delete-1">` over `<button id="archive-1">`s;
+  screen readers get those as the row's actions; tests call `locator.performAction('Delete')`.
+- Sheet detents: `<dialog drag="y" dragSnapPoints={[0, '50%', '100%']} snapBind={detent}>`; resting wholly off screen is a close request (`reason: 'drag'`).
+- Non-modal sheet: `<popover mode="manual" role="dialog" drag="y" …>`, no scrim; resting off screen closes nothing, so close it from `onSnapIndexChange`.

@@ -1,28 +1,25 @@
-use rong::FromJSObject;
+use rong::{FromJSObject, JSObject};
 use serde::{Deserialize, Serialize};
+
+#[derive(FromJSObject, Clone, Default)]
+#[ts_skip]
+pub(super) struct JSPickMediaOptions {
+    pub(super) sources: Option<Vec<String>>,
+    #[js_name = "limit"]
+    pub(super) count: Option<u32>,
+    pub(super) kinds: Option<Vec<String>>,
+    pub(super) camera: Option<JSObject>,
+    pub(super) signal: Option<JSObject>,
+}
 
 #[derive(FromJSObject, Clone)]
 #[ts_skip]
-pub(super) struct JSPickMediaOptions {
-    #[js_name = "count"]
-    pub(super) count: Option<u32>,
-    #[js_name = "mediaType"]
-    pub(super) media_type: Option<Vec<String>>,
-    #[js_name = "sourceType"]
-    pub(super) source_type: Option<Vec<String>>,
-    pub(super) camera: Option<String>,
-    #[js_name = "maxDurationSeconds"]
-    pub(super) max_duration: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(super) struct PickedMediaEntry {
-    #[serde(rename = "uri")]
-    pub(super) path: String,
-    #[serde(rename = "fileType")]
+pub(super) struct JSCaptureOptions {
     pub(super) kind: String,
-    #[serde(rename = "isOriginal")]
-    pub(super) is_original: bool,
+    pub(super) facing: Option<String>,
+    #[js_name = "maxDurationMs"]
+    pub(super) max_duration_ms: Option<f64>,
+    pub(super) signal: Option<JSObject>,
 }
 
 #[derive(Deserialize, Serialize, Hash, Clone)]
@@ -34,6 +31,21 @@ pub(super) struct MediaKey {
     pub(super) is_original: bool,
     #[serde(rename = "fileExt", default)]
     pub(super) file_ext: Option<String>,
+    /// The item's own file name, when the platform knows it.
+    #[serde(rename = "fileName", default)]
+    pub(super) file_name: Option<String>,
+}
+
+impl From<lingxia_service::media::PickedMedia> for MediaKey {
+    fn from(picked: lingxia_service::media::PickedMedia) -> Self {
+        Self {
+            uri: picked.uri,
+            kind: picked.file_type.unwrap_or_else(default_kind),
+            is_original: picked.is_original.unwrap_or_else(default_is_original),
+            file_ext: picked.file_ext,
+            file_name: picked.file_name,
+        }
+    }
 }
 
 fn default_kind() -> String {

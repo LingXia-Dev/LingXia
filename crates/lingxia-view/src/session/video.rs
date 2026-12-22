@@ -1,0 +1,321 @@
+//! `<video>` events and commands: player states become the page's typed events, and its
+//! handles' commands reach the players.
+use super::ViewSession;
+use crate::engine::{JSContext, JSFunc};
+use crate::protocol::{field, tag};
+use crate::scene::video::{Status, VideoOp};
+
+/// `__lingxiaVideoCommand(player, op, value)`: `""` once applied, else the error message.
+/// `__lingxiaVideoMediaKey(player, name, repeat)`: a media key on the full-screen player.
+/// `__lingxiaVideoOrientation(orientation)`: what the full-screen layer asks of the window:
+/// `""` for nothing, `"free"` for full screen without a lock.
+pub(super) fn install(
+    context: &JSContext,
+    scope: u64,
+    presentation: impl Fn(crate::scene::video::Presentation) + 'static,
+) -> Result<(), String> {
+    let request =
+        JSFunc::new(
+            context,
+            move |text: String| match crate::scene::video::Presentation::parse(&text) {
+                Some(value) => {
+                    presentation(value);
+                    String::new()
+                }
+                None => format!("VIEW_VIDEO: unknown orientation {text}"),
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    context
+        .global()
+        .set("__lingxiaVideoOrientation", request)
+        .map_err(|e| e.to_string())?;
+    let command = JSFunc::new(
+        context,
+        move |player: String, op: String, value: f64, text: String| {
+            let Some(op) = VideoOp::parse(&op, value, &text) else {
+                return format!("VIDEO_SOURCE: unknown command {op}");
+            };
+            let key = crate::scene::video::key(scope, &player);
+            match crate::renderer::video_command(&key, op) {
+                Ok(()) => String::new(),
+                Err(error) => {
+                    log::warn!(target: "lingxia_view", "video {key}: command refused: {}", error.message);
+                    error.message
+                }
+            }
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    context
+        .global()
+        .set("__lingxiaVideoCommand", command)
+        .map_err(|e| e.to_string())?;
+    let media_key = JSFunc::new(
+        context,
+        move |player: String, name: String, repeat: bool| {
+            crate::renderer::video::media_key(
+                &crate::scene::video::key(scope, &player),
+                &name,
+                repeat,
+            ) == crate::renderer::video::MediaKeyOutcome::Taken
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    context
+        .global()
+        .set("__lingxiaVideoMediaKey", media_key)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// The events between two states of one player, in the order a viewer sees them.
+fn events(before: &Status, now: &Status) -> Vec<serde_json::Value> {
+    use serde_json::json;
+    let mut out = Vec::new();
+    if before.duration.is_none()
+        && let Some(duration) = now.duration
+    {
+        out.push(
+            json!({"type": "loadedmetadata", "duration": duration, "videoWidth": now.video_width,
+            "videoHeight": now.video_height, "live": duration.is_infinite()}),
+        );
+    }
+    if before.error.is_none() && now.error.is_some() {
+        out.push(json!({"type": "error"}));
+    }
+    if before.paused && !now.paused {
+        out.push(json!({"type": "play"}));
+    }
+    // Fires when the frames on screen change rendition, not when a switch is asked for.
+    let mode = before.quality != now.quality && (now.quality == "auto" || now.quality == now.shown);
+    if before.load_state == "ready" && !now.shown.is_empty() && (before.shown != now.shown || mode)
+    {
+        out.push(
+            json!({"type": "qualitychange", "quality": now.shown, "auto": now.quality == "auto"}),
+        );
+    }
+    let moving = |s: &Status| !s.paused && !s.buffering && s.load_state == "ready";
+    if !now.buffering && moving(now) && !moving(before) {
+        out.push(json!({"type": "playing"}));
+    }
+    if !before.buffering && now.buffering && !now.paused {
+        out.push(json!({"type": "waiting"}));
+    }
+    if (now.current_time - before.current_time).abs() >= 0.25 || (now.ended && !before.ended) {
+        out.push(json!({"type": "timeupdate", "currentTime": now.current_time}));
+    }
+    if !before.paused && now.paused {
+        let reason = if now.parked { "parked" } else { "api" };
+        out.push(json!({"type": "pause", "reason": reason}));
+    }
+    if !before.ended && now.ended {
+        out.push(json!({"type": "ended"}));
+    }
+    if before.playback_rate != now.playback_rate {
+        out.push(json!({"type": "ratechange", "playbackRate": now.playback_rate}));
+    }
+    if before.volume != now.volume || before.muted != now.muted {
+        out.push(json!({"type": "volumechange", "volume": now.volume, "muted": now.muted}));
+    }
+    out
+}
+
+impl ViewSession {
+    /// Players whose state moved since it was last reported get their views' events; true when
+    /// a handler ran or a poster must give way to the first frame. They go to the latest commit's
+    /// handlers: a page that commits every frame (a spinner) is always a commit past its last
+    /// present.
+    pub fn dispatch_video_events(&mut self, hold_time: bool) -> Result<bool, String> {
+        let generation = self.generation;
+        let records = self.input_records.clone().unwrap_or_default();
+        let mut statuses = std::collections::HashMap::new();
+        let mut views = Vec::new();
+        let mut repaint = false;
+        for record in records.iter().filter(|r| r.tag == tag::VIDEO) {
+            let key = self
+                .renderer
+                .videos
+                .key(record.string(field::VIDEO_PLAYER).unwrap_or_default());
+            let Some(now) = crate::renderer::video_status(&key) else {
+                continue;
+            };
+            let before = self.video_reported.get(&key).cloned().unwrap_or_default();
+            if before == now || (hold_time && time_only(&before, &now)) {
+                continue;
+            }
+            // A poster, or a layer's cleared box, gives way to the first frame in a new scene.
+            repaint |= (record.string(field::VIDEO_POSTER).is_some()
+                || crate::renderer::video_on_layer(&key))
+                && (before.load_state == "ready") != (now.load_state == "ready");
+            if let Some(handle) = record
+                .fields
+                .iter()
+                .find(|(id, _)| *id == field::ON_VIDEO_EVENT)
+                .and_then(|(_, value)| value.as_u64())
+            {
+                views.push((key.clone(), handle));
+            }
+            statuses.insert(key, (before, now));
+        }
+        let mut changed = repaint;
+        for (key, handle) in views {
+            let (before, now) = &statuses[&key];
+            let payload = serde_json::json!({"status": now, "events": events(before, now), "timeStamp": self.event_time()});
+            changed |= self.text_event(generation, handle, &payload.to_string())?;
+        }
+        for (key, (_, now)) in statuses {
+            self.video_reported.insert(key, now);
+        }
+        Ok(changed)
+    }
+}
+
+impl ViewSession {
+    pub(crate) fn video_scope(&self) -> u64 {
+        self.renderer.videos.scope()
+    }
+}
+
+/// Only playback time moved: nothing a reader acts on besides a time label.
+fn time_only(before: &Status, now: &Status) -> bool {
+    let mut held = now.clone();
+    held.current_time = before.current_time;
+    held.buffered_ahead = before.buffered_ahead;
+    held == *before
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_player_reports_metadata_then_play_then_ended() {
+        let empty = Status::default();
+        let ready = Status {
+            load_state: "ready",
+            duration: Some(6.0),
+            paused: false,
+            ..Status::default()
+        };
+        let kinds = |events: Vec<serde_json::Value>| {
+            events
+                .into_iter()
+                .map(|e| e["type"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            kinds(events(&empty, &ready)),
+            ["loadedmetadata", "play", "playing"]
+        );
+        let ended = Status {
+            current_time: 6.0,
+            paused: true,
+            ended: true,
+            ..ready.clone()
+        };
+        assert_eq!(
+            kinds(events(&ready, &ended)),
+            ["timeupdate", "pause", "ended"]
+        );
+        let failed = Status {
+            error: Some(crate::scene::video::VideoError::new(
+                "VIDEO_NOT_FOUND",
+                "clip.mp4",
+            )),
+            ..empty.clone()
+        };
+        assert_eq!(kinds(events(&empty, &failed)), ["error"]);
+    }
+
+    #[test]
+    fn a_quality_change_reports_the_label_that_shows() {
+        let ready = Status {
+            load_state: "ready",
+            shown: "720p".into(),
+            ..Status::default()
+        };
+        let pinned = Status {
+            quality: "360p".into(),
+            ..ready.clone()
+        };
+        assert!(events(&ready, &pinned).is_empty());
+        let shows = Status {
+            shown: "360p".into(),
+            ..pinned.clone()
+        };
+        let change = &events(&pinned, &shows)[0];
+        assert_eq!(
+            (&change["quality"], &change["auto"]),
+            (&"360p".into(), &false.into())
+        );
+        let loading = Status {
+            load_state: "loading",
+            ..Status::default()
+        };
+        assert!(
+            events(&loading, &ready)
+                .iter()
+                .all(|e| e["type"] != "qualitychange")
+        );
+    }
+
+    #[test]
+    fn sources_need_unique_labels_other_than_auto() {
+        use crate::scene::video::variants;
+        let two = r#"[{"src":"a.mp4","label":"360p"},{"src":"b.mp4","label":"720p"}]"#;
+        assert_eq!(variants(&crate::test_value(two)).unwrap().len(), 2);
+        assert!(
+            variants(&crate::test_value(
+                r#"[{"src":"a.mp4","label":"x"},{"src":"b.mp4","label":"x"}]"#
+            ))
+            .is_none()
+        );
+        assert!(variants(&crate::test_value(r#"[{"src":"a.mp4","label":"auto"}]"#)).is_none());
+        assert!(variants(&crate::test_value("[]")).is_none());
+    }
+
+    #[test]
+    fn a_park_pauses_with_its_reason_and_its_return_plays() {
+        let playing = Status {
+            load_state: "ready",
+            paused: false,
+            ..Status::default()
+        };
+        let parked = Status {
+            paused: true,
+            parked: true,
+            ..playing.clone()
+        };
+        let pause = events(&playing, &parked);
+        assert_eq!(pause.len(), 1);
+        assert_eq!(pause[0]["reason"], "parked");
+        assert_eq!(events(&parked, &playing)[0]["type"], "play");
+        let paused = Status {
+            paused: true,
+            ..playing.clone()
+        };
+        assert_eq!(events(&playing, &paused)[0]["reason"], "api");
+    }
+
+    #[test]
+    fn a_scroll_holds_back_time_but_not_a_pause() {
+        let playing = Status {
+            load_state: "ready",
+            paused: false,
+            current_time: 1.0,
+            ..Status::default()
+        };
+        let later = Status {
+            current_time: 1.5,
+            buffered_ahead: 3.0,
+            ..playing.clone()
+        };
+        assert!(time_only(&playing, &later));
+        let paused = Status {
+            paused: true,
+            ..later
+        };
+        assert!(!time_only(&playing, &paused));
+    }
+}

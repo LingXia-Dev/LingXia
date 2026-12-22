@@ -3,13 +3,17 @@ param(
   [int]$TimeoutSeconds = 900,
   [ValidateRange(1, 64)]
   [int]$BuildJobs = 2,
-  [string]$Grep
+  [string]$Grep,
+  # Passed as `lxdev test --tag` (CI: '!perf').
+  [string]$Tag,
+  # Passed as `lxdev test --shard` (e.g. '1/2').
+  [string]$Shard
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $showcaseRoot = Join-Path $repoRoot 'examples\lingxia-showcase'
-$lxappRoot = Join-Path $showcaseRoot 'lxapp'
+$conformanceRoot = Join-Path $showcaseRoot 'conformance'
 $userProfile = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
 $installRoot = Join-Path $userProfile '.local\bin'
 $env:CARGO_BUILD_JOBS = $BuildJobs.ToString()
@@ -64,7 +68,7 @@ function Install-AutomationTools {
   if ($env:LINGXIA_CI_RESOLVED_CLI -eq '1') {
     Push-Location $repoRoot
     try {
-      Invoke-Checked 'bash' @('scripts/ci/resolve-cli.sh', '--dest', 'target/debug')
+      Invoke-Checked 'bash' @('scripts/ci/resolve-cli.sh', '--dest', 'target/debug', '--profile', 'release')
     } finally {
       Pop-Location
     }
@@ -85,10 +89,10 @@ function Install-AutomationTools {
   # that pipe open and PowerShell waits forever for EOF.
   Start-Process -FilePath $builtLingXia -ArgumentList 'dev-broker' -WindowStyle Hidden
   Start-Sleep -Milliseconds 500
-  $liveSessionsJson = (& $builtLxdev session --json | Out-String).Trim()
+  $liveSessionsJson = (& $builtLxdev status --json | Out-String).Trim()
   if ($LASTEXITCODE -ne 0) { throw 'Could not inspect live dev sessions before installing CLIs.' }
-  $liveSessions = $liveSessionsJson | ConvertFrom-Json
-  if (@($liveSessions).Count -gt 0) {
+  $liveSessions = @(($liveSessionsJson | ConvertFrom-Json).sessions)
+  if ($liveSessions.Count -gt 0) {
     throw 'Live LingXia dev sessions exist. Stop them before replacing the locally installed CLIs.'
   }
 
@@ -107,7 +111,7 @@ function Install-AutomationTools {
 }
 
 function Start-HttpFixture {
-  $fixtureScript = Join-Path $lxappRoot 'tests\harness\http-fixture.mjs'
+  $fixtureScript = Join-Path $conformanceRoot 'tests\harness\http-fixture.mjs'
   $fixtureToken = [Guid]::NewGuid().ToString('N')
   $script:fixtureOutput = Join-Path ([IO.Path]::GetTempPath()) "lingxia-http-fixture-$fixtureToken.out"
   $script:fixtureError = Join-Path ([IO.Path]::GetTempPath()) "lingxia-http-fixture-$fixtureToken.err"
@@ -176,16 +180,37 @@ function Get-LxdevArguments {
 
 function Invoke-SameRouteRelaunchStress {
   for ($iteration = 1; $iteration -le 10; $iteration += 1) {
-    Invoke-Checked $lxdev (Get-LxdevArguments @('lxapp', 'nav', 'relaunch', 'home', '--json'))
+    Invoke-Checked $lxdev (Get-LxdevArguments @('app', 'nav', 'reset', 'home', '--json'))
     Invoke-Checked $lxdev (Get-LxdevArguments @(
-      'lxapp', 'page', 'wait', '--page', 'home',
+      'page', 'wait', '--page', 'home',
       '[data-testid="home-page"]', '--state', 'visible', '--timeout-ms', '10000'
     ))
   }
 }
 
 function Test-BenignWindowsSessionError {
-  param([string]$Message)
+  param($Entry)
+  $Message = [string]$Entry.data.message
+  $Target = [string]$Entry.data.target
+  $Path = [string]$Entry.data.path
+  # Conformance specs intentionally provoke these error-level logs:
+  # - canvas negative tests (VIEW_CANVAS: ... was ignored (invalid|valid CSS, not supported))
+  # - page failure & recovery tests (spec-fault, spec-unloadable, spec-stall, spec-break)
+  # - View budget timeout recovery test (PERF-FAIL-001 on perf-lab)
+  if ($Target -eq 'lingxia_view' -and $Message -match '^VIEW_CANVAS: .* was ignored \((invalid|valid CSS, not supported)\)') {
+    return $true
+  }
+  if ($Path -eq 'pages/spec-style/index.js' -and $Message -match '^VIEW_COLOR: ') {
+    return $true
+  }
+  if ($Target -eq 'lingxia::page_failed') {
+    if ($Path -match '^pages/spec-(fault|unloadable|stall|break)/') {
+      return $true
+    }
+    if ($Path -eq 'pages/perf-lab/index.js' -and $Message -match 'VIEW_TIMEOUT') {
+      return $true
+    }
+  }
   # setData already landed in this.data. These WebView races recover on the
   # next snapshot and have been failing otherwise-green Windows CI.
   if ($Message -match 'Error in setData:.*(WebView not ready|WebView UI thread did not reply|timed out waiting on channel)') {
@@ -205,7 +230,7 @@ function Test-BenignWindowsSessionError {
   # the page after its own teardown, so nothing is left to catch it and the
   # WebView reports the uncaught rejection to the console. A call that fails
   # for any other reason still carries its own code and still fails here.
-  if ($Message -match 'BRIDGE_CANCELED.*Page unloaded') {
+  if ($Message -match 'E_ABORT.*Page unloaded') {
     return $true
   }
   # Home relaunch remounts the chat aside. In-flight lx:// fetches then hit a
@@ -234,7 +259,7 @@ function Get-UnexpectedWindowsSessionErrors {
   }
 
   $unexpected = @(
-    $entries | Where-Object { -not (Test-BenignWindowsSessionError ([string]$_.data.message)) }
+    $entries | Where-Object { -not (Test-BenignWindowsSessionError $_) }
   )
   if ($unexpected.Count -eq 0) { return $null }
   ($unexpected | ConvertTo-Json -Compress -Depth 8)
@@ -255,13 +280,14 @@ function Stop-ShowcaseSession {
 
 function Invoke-ShowcaseSuite {
   param(
-    [string]$ResultDirectory
+    [string]$ResultDirectory,
+    [string]$LastFailed
   )
   Write-Host "Running Windows Showcase automation..."
   # A function returns its whole output stream, so anything lxdev writes to
   # stdout would come back joined to the exit code -- one warning line was
   # enough to fail a suite that had passed. Send the output to the host.
-  # The windows preset of lxapp/lxdev.json: the entry, --forbid-only and the
+  # The windows preset of conformance/lxdev.json: the entry, --forbid-only and the
   # platform arg.
   $testArguments = Get-LxdevArguments @(
     'test', '--preset', 'windows',
@@ -271,6 +297,15 @@ function Invoke-ShowcaseSuite {
   )
   if (-not [string]::IsNullOrWhiteSpace($Grep)) {
     $testArguments += @('--grep', $Grep)
+  }
+  if (-not [string]::IsNullOrWhiteSpace($Tag)) {
+    $testArguments += @('--tag', $Tag)
+  }
+  if (-not [string]::IsNullOrWhiteSpace($LastFailed)) {
+    # The ids already name this shard's failures; sharding them again would drop some.
+    $testArguments += @('--last-failed', $LastFailed)
+  } elseif (-not [string]::IsNullOrWhiteSpace($Shard)) {
+    $testArguments += @('--shard', $Shard)
   }
   & $lxdev @testArguments | Out-Host
   return $LASTEXITCODE
@@ -306,10 +341,10 @@ try {
 
   Push-Location $showcaseRoot
   try {
-    $sessionsJson = (& $lxdev session --json | Out-String).Trim()
+    $sessionsJson = (& $lxdev status --json | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing LingXia dev sessions.' }
     $projectRoot = (Resolve-Path $showcaseRoot).Path.TrimEnd('\')
-    $sessions = @($sessionsJson | ConvertFrom-Json)
+    $sessions = @(($sessionsJson | ConvertFrom-Json).sessions)
     if ($sessions.Where({
       $_.target -eq 'windows' -and ([string]$_.context_root).TrimEnd('\') -ieq $projectRoot
     }).Count -gt 0) {
@@ -322,9 +357,16 @@ try {
       Start-ShowcaseSession
       $started = $true
 
-      Push-Location $lxappRoot
+      Push-Location $conformanceRoot
       try {
         $resultDirectory = "test-results/automation/windows"
+        # Before the suite: when a run ends the session rebuilds what it queued during the
+        # run, and reloading those lxapps races the stress.
+        $runRelaunchStress = [string]::IsNullOrWhiteSpace($Shard) -or $Shard.StartsWith('1/')
+        if ([string]::IsNullOrWhiteSpace($Grep) -and $runRelaunchStress) {
+          Write-Host "Running same-route relaunch stress..."
+          Invoke-SameRouteRelaunchStress
+        }
         $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory
         if ($testExitCode -ne 0) {
           # A wedged WebView UI thread surfaces as `request timed out` and
@@ -336,15 +378,21 @@ try {
           $started = $false
           Start-ShowcaseSession
           $started = $true
-          Set-Location $lxappRoot
-          $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory
+          Set-Location $conformanceRoot
+          # A run that finished reruns only what failed: on a software renderer a few timing
+          # specs fail at random, and a whole-shard retry rarely comes back clean. A cut-off
+          # run, or one that failed without a failing case, reruns in full.
+          $report = Join-Path $resultDirectory 'report.json'
+          $lastFailed = ''
+          $first = if (Test-Path -LiteralPath $report) { Get-Content -Raw -LiteralPath $report | ConvertFrom-Json } else { $null }
+          if ($first -and -not $first.partial -and ($first.failed + $first.timeout + $first.xpass) -gt 0) {
+            $lastFailed = Join-Path (Resolve-Path -LiteralPath (Split-Path $resultDirectory)).Path 'windows-attempt-1.json'
+            Copy-Item -LiteralPath $report $lastFailed
+          }
+          $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory -LastFailed $lastFailed
         }
 
         New-Item -ItemType Directory -Force -Path $resultDirectory | Out-Null
-        if ($testExitCode -eq 0 -and [string]::IsNullOrWhiteSpace($Grep)) {
-          Write-Host "Running same-route relaunch stress..."
-          Invoke-SameRouteRelaunchStress
-        }
         Write-Host "Collecting Windows session logs..."
           & $lxdev @(Get-LxdevArguments @('logs', '--jsonl', '--limit', '5000')) |
             Set-Content -LiteralPath (Join-Path $resultDirectory 'session.jsonl') -Encoding utf8

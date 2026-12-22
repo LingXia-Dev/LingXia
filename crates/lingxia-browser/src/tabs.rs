@@ -2,17 +2,16 @@
 //! and the create-token machinery shared with WebView creation.
 
 use crate::BUILTIN_BROWSER_APPID;
-use crate::internal_pages::registered_control_page_route;
-use crate::policy::{is_lingxia_startup_url, normalize_browser_target_url};
-use crate::types::{BrowserAutomationError, BrowserTabInfo, TrustedControlPageNavigation};
+use crate::policy::normalize_browser_target_url;
+use crate::types::{BrowserAutomationError, BrowserTabInfo};
 use crate::webview::{
     browser_create_webview, browser_destroy_webview_if_matches, browser_find_webview,
     browser_load_url,
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_webview::{WebView, WebViewDataMode};
-use lxapp::{LxApp, LxAppError};
-use std::collections::HashMap;
+use lxapp::LxApp;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -37,9 +36,8 @@ pub(crate) struct BrowserTabState {
     pub(crate) create_token: u64,
     /// True while a WebView create for `create_token` has not yet applied its
     /// first navigation. An open in that window only updates `pending_url`;
-    /// the ready callback is the one load. A second trusted load races the
-    /// first and the loser fails attestation (`lost its WebView lifecycle
-    /// binding`). Cleared when that callback finishes, including when create
+    /// the ready callback is the one load; a second load would race it.
+    /// Cleared when that callback finishes, including when create
     /// itself fails, so a dead tab can be recreated instead of keeping a
     /// `pending_url` that is never replayed.
     pub(crate) create_in_flight: bool,
@@ -85,6 +83,14 @@ pub(crate) struct BrowserTabState {
     /// Session that owned the tab. Keeping this separately from the browser
     /// lxapp's `session_id` lets shells retire tabs after their owner restarts.
     pub(crate) owner_session_id: Option<u64>,
+    /// The browser's load-error document is showing. It sits at `about:blank`, so a load
+    /// whose failing URL was empty would otherwise read as the tab's start.
+    pub(crate) error_document: bool,
+    /// The user's new-tab action asked the start page to take focus; taken once.
+    pub(crate) start_focus: bool,
+    /// `current_url` before a requested load set it ahead of its commit, restored when that
+    /// load ends without one (a cancel, or a response handed to a download).
+    pub(crate) uncommitted_from: Option<Option<String>>,
 }
 
 fn tab_generation_matches(tab: &BrowserTabState, session_id: u64, create_token: u64) -> bool {
@@ -103,23 +109,6 @@ pub(crate) fn browser_tab_generation_matches(
         .tabs
         .get(&normalized)
         .is_some_and(|tab| tab_generation_matches(tab, session_id, create_token))
-}
-
-pub(crate) fn browser_internal_url_if_token_matches(
-    tab_id: &str,
-    session_id: u64,
-    create_token: u64,
-) -> Option<String> {
-    let normalized = normalize_runtime_tab_id(tab_id)?;
-    let url = {
-        let state = lock_state();
-        let tab = state.tabs.get(&normalized)?;
-        tab_generation_matches(tab, session_id, create_token)
-            .then(|| tab.pending_url.clone().or_else(|| tab.current_url.clone()))
-            .flatten()?
-    };
-    (crate::policy::extract_url_scheme(&url).as_deref() == Some(crate::policy::LINGXIA_SCHEME))
-        .then_some(url)
 }
 
 fn browser_find_webview_for_generation(
@@ -228,9 +217,9 @@ fn validate_reused_tab_policy(
     tab: &BrowserTabState,
     data_mode: WebViewDataMode,
     standalone: bool,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     if tab.data_mode != data_mode || tab.standalone != standalone {
-        return Err(LxAppError::InvalidParameter(
+        return Err(lingxia_error::Error::invalid_arg(
             "an existing browser tab cannot change data mode or standalone status".to_string(),
         ));
     }
@@ -290,6 +279,7 @@ pub(crate) fn notify_tabs_changed() {
     if let Some(handler) = handler {
         handler();
     }
+    let _ = tabs_changes_channel().send(());
 }
 
 fn notify_tab_present_requested(tab_id: &str) {
@@ -332,16 +322,118 @@ fn lock_automation_tab() -> MutexGuard<'static, Option<String>> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
+/// Main tabs a declared browser main holds: internal to it, so no main of their own.
+static DECLARED_TABS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn declared_tabs() -> MutexGuard<'static, HashSet<String>> {
+    DECLARED_TABS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether `tab_id` is a window main of its own: a main-area tab that no declared browser
+/// main holds and no flow (URL callback, ephemeral data, side panel) owns.
+fn is_window_main(tab_id: &str) -> bool {
+    let own = lock_state().tabs.get(tab_id).is_some_and(|tab| {
+        !tab.standalone
+            && !tab.aside
+            && !tab.url_callback.load(Ordering::Acquire)
+            && tab.data_mode != WebViewDataMode::Ephemeral
+    });
+    own && !declared_tabs().contains(tab_id)
+}
+
+/// Lists `tab_id` among the window's mains. Never called with a browser lock held: the graph
+/// commit presents the layout synchronously.
+fn add_window_main(tab_id: &str) {
+    if !is_window_main(tab_id) {
+        return;
+    }
+    let url = lock_state()
+        .tabs
+        .get(tab_id)
+        .and_then(|tab| tab.initial_url.clone().or_else(|| tab.current_url.clone()))
+        .unwrap_or_default();
+    if let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID)
+        && let Err(error) = browser.add_browser_main(tab_id, &url)
+    {
+        lxapp::warn!("[InternalBrowser] browser tab {tab_id} has no window main: {error}");
+    }
+}
+
+fn remove_window_main(tab_id: &str) {
+    if let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID) {
+        browser.remove_browser_main(tab_id);
+    }
+}
+
+/// Showing a main tab selects its main; the shell never takes the main area on its own.
+fn select_window_main(tab_id: &str) {
+    if is_window_main(tab_id)
+        && let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID)
+    {
+        browser.set_active_main_surface(&lxapp::browser_main_surface_id(tab_id));
+    }
+}
+
+/// Opens (or, under a known `tab_key`, reuses) a main-area tab a declared browser main holds.
+/// The tab is marked before it opens, so it never gets a main of its own.
+pub(crate) fn open_declared_main_tab(
+    owner_appid: &str,
+    owner_session_id: u64,
+    url: &str,
+    tab_key: Option<&str>,
+) -> Result<String, lingxia_error::Error> {
+    let scope = BrowserTabScope::OwnerSession {
+        owner_appid,
+        owner_session_id,
+    };
+    let tab_key = tab_key.map_or_else(generate_tab_id, str::to_string);
+    let tab_id = resolve_browser_tab_id(Some(&tab_key), scope)?;
+    let existed = lock_state().tabs.contains_key(&tab_id);
+    declared_tabs().insert(tab_id.clone());
+    let opened = open_internal_browser_tab_for_owner(
+        owner_appid,
+        owner_session_id,
+        url,
+        Some(&tab_key),
+        false,
+        false,
+        WebViewDataMode::ProfileDefault,
+        false,
+    );
+    match &opened {
+        Ok(tab_id) => remove_window_main(tab_id),
+        Err(_) if !existed => {
+            declared_tabs().remove(&tab_id);
+        }
+        Err(_) => {}
+    }
+    opened
+}
+
 /// Sets the active tab; returns whether the active tab actually changed.
 fn set_active_browser_tab(tab_id: &str) -> bool {
     if is_standalone_tab(tab_id) {
         return false;
     }
-    let mut active = lock_active_tab();
-    if active.as_deref() == Some(tab_id) {
-        return false;
+    // The graph may have selected another main since; selecting is idempotent there.
+    select_window_main(tab_id);
+    let previous = {
+        let mut active = lock_active_tab();
+        if active.as_deref() == Some(tab_id) {
+            return false;
+        }
+        active.replace(tab_id.to_string())
+    };
+    // A switch away drops the focus the user's new tab asked for, and any claim outstanding.
+    lock_start_focus_grant().take();
+    if let Some(previous) = previous
+        && let Some(tab) = lock_state().tabs.get_mut(&previous)
+    {
+        tab.start_focus = false;
     }
-    *active = Some(tab_id.to_string());
     true
 }
 
@@ -352,29 +444,6 @@ pub(crate) enum BrowserTabScope<'a> {
         owner_appid: &'a str,
         owner_session_id: u64,
     },
-}
-
-/// Which scope a tab opened for `url` belongs to.
-///
-/// A registered control page is one surface, not one per session. The host
-/// reaches its Settings through `settingsDestination`, which is global, and the
-/// browser reaches the same page from its own chrome, which is owned — scoping
-/// it both ways gives one page two tab identities, and the two WebViews then
-/// contend for a single page binding. The one that loses it never completes its
-/// bridge handshake, so that page reports the failure or sits on its skeleton.
-/// Control pages therefore resolve the same way whoever asks for them.
-fn internal_tab_scope<'a>(
-    url: &str,
-    owner_appid: &'a str,
-    owner_session_id: u64,
-) -> BrowserTabScope<'a> {
-    match registered_control_page_route(url) {
-        Some(_) => BrowserTabScope::Global,
-        None => BrowserTabScope::OwnerSession {
-            owner_appid,
-            owner_session_id,
-        },
-    }
 }
 
 fn generate_tab_id() -> String {
@@ -389,10 +458,10 @@ fn generate_tab_id() -> String {
     }
 }
 
-fn validate_requested_tab_key(input: &str) -> Result<String, LxAppError> {
+fn validate_requested_tab_key(input: &str) -> Result<String, lingxia_error::Error> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return Err(LxAppError::InvalidParameter(
+        return Err(lingxia_error::Error::invalid_arg(
             "tab_id is required".to_string(),
         ));
     }
@@ -400,7 +469,7 @@ fn validate_requested_tab_key(input: &str) -> Result<String, LxAppError> {
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     {
-        return Err(LxAppError::InvalidParameter(
+        return Err(lingxia_error::Error::invalid_arg(
             "tab_id must contain only ASCII letters, digits, '-' or '_'".to_string(),
         ));
     }
@@ -443,7 +512,7 @@ fn deterministic_tab_suffix(seed: &str) -> String {
 fn resolve_browser_tab_id(
     requested_tab_key: Option<&str>,
     scope: BrowserTabScope<'_>,
-) -> Result<String, LxAppError> {
+) -> Result<String, lingxia_error::Error> {
     match requested_tab_key {
         Some(tab_key) => {
             let stable_tab_key = validate_requested_tab_key(tab_key)?;
@@ -463,17 +532,6 @@ fn resolve_browser_tab_id(
     }
 }
 
-fn resolve_internal_browser_tab_id(
-    url: &str,
-    requested_tab_key: Option<&str>,
-    scope: BrowserTabScope<'_>,
-) -> Result<String, LxAppError> {
-    let route = registered_control_page_route(url);
-    // Native callers may pass an existing runtime id to navigate in place.
-    // Only default a missing key, including on the global Windows entrypoint.
-    resolve_browser_tab_id(requested_tab_key.or(route.as_deref()), scope)
-}
-
 fn next_browser_create_token() -> u64 {
     BROWSER_CREATE_TOKEN.fetch_add(1, Ordering::Relaxed)
 }
@@ -486,23 +544,26 @@ fn next_browser_created_order() -> u64 {
 // Owner resolution (used by FFI bridge layer)
 // ---------------------------------------------------------------------------
 
-fn resolve_owner_lxapp(owner_appid: &str, owner_session_id: u64) -> Result<Arc<LxApp>, LxAppError> {
+fn resolve_owner_lxapp(
+    owner_appid: &str,
+    owner_session_id: u64,
+) -> Result<Arc<LxApp>, lingxia_error::Error> {
     let owner_appid = owner_appid.trim();
     if owner_appid.is_empty() || owner_session_id == 0 {
-        return Err(LxAppError::InvalidParameter(
+        return Err(lingxia_error::Error::invalid_arg(
             "owner_appid and owner_session_id are required".to_string(),
         ));
     }
 
     let owner = lxapp::try_get(owner_appid).ok_or_else(|| {
-        LxAppError::ResourceNotFound(format!(
+        lingxia_error::Error::not_found(format!(
             "owner lxapp not found for browser tab operation: {}",
             owner_appid
         ))
     })?;
 
     if owner.session_id() != owner_session_id {
-        return Err(LxAppError::InvalidParameter(format!(
+        return Err(lingxia_error::Error::invalid_arg(format!(
             "owner session mismatch for {}: expected {}, got {}",
             owner_appid,
             owner.session_id(),
@@ -514,13 +575,13 @@ fn resolve_owner_lxapp(owner_appid: &str, owner_session_id: u64) -> Result<Arc<L
 }
 
 pub(crate) fn register_builtin_browser_host() {
-    // Synthetic host: just owns tab session_id + page lifecycle. browser-shell
-    // upgrades this to a real asset bundle later (see lingxia-browser-shell).
+    // Synthetic host: owns the tab session. browser-shell upgrades it to the
+    // host-bundled system-pages lxapp (see lingxia-browser-shell).
     lxapp::register_synthetic_lxapp(BUILTIN_BROWSER_APPID);
 }
 
 /// Ensure browser lxapp instance exists in manager.
-pub(crate) fn ensure_browser_lxapp() -> Result<Arc<LxApp>, LxAppError> {
+pub(crate) fn ensure_browser_lxapp() -> Result<Arc<LxApp>, lingxia_error::Error> {
     let _load_guard = BROWSER_LOAD_MUTEX
         .get_or_init(|| Mutex::new(()))
         .lock()
@@ -529,7 +590,21 @@ pub(crate) fn ensure_browser_lxapp() -> Result<Arc<LxApp>, LxAppError> {
     if let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID) {
         return Ok(browser);
     }
-
+    // With browser-shell the tab owner is also the system-pages lxapp. Creating
+    // it as anything but a ControlSurface would make the first system-page open
+    // replace the session every tab belongs to.
+    if lxapp::is_host_bundled_lxapp(BUILTIN_BROWSER_APPID) {
+        let authority = crate::native_control_authority().ok_or_else(|| {
+            lingxia_error::Error::not_supported(
+                "browser native control authority is not installed".to_string(),
+            )
+        })?;
+        return lxapp::ensure_control_surface_lxapp(
+            authority,
+            BUILTIN_BROWSER_APPID,
+            lxapp::Channel::Release,
+        );
+    }
     lxapp::ensure_builtin_lxapp(BUILTIN_BROWSER_APPID)
 }
 
@@ -568,6 +643,148 @@ fn build_tab_info(tab_id: &str, state: &BrowserTabState) -> BrowserTabInfo {
         title: state.title.clone(),
         can_go_back: state.can_go_back,
         can_go_forward: state.can_go_forward,
+        at_start: tab_at_start(state),
+    }
+}
+
+/// Whether the tab shows the browser's start page: a main tab opened without a page that is
+/// still, or again, on its first blank entry.
+fn tab_at_start(tab: &BrowserTabState) -> bool {
+    let blank = |url: &Option<String>| url.as_deref().is_none_or(is_blank_url);
+    !tab.standalone
+        && !tab.aside
+        && !tab.url_callback.load(Ordering::Acquire)
+        && !tab.error_document
+        && blank(&tab.initial_url)
+        && blank(&tab.pending_url)
+        && blank(&tab.current_url)
+}
+
+fn is_blank_url(url: &str) -> bool {
+    url.trim().eq_ignore_ascii_case("about:blank")
+}
+
+/// Whether the start page over `tab_id` should take focus now, which only the user's
+/// new-tab action asks for; the request is consumed.
+pub fn browser_take_start_focus(tab_id: &str) -> bool {
+    let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
+        return false;
+    };
+    let active = lock_active_tab().clone();
+    let granted = {
+        let mut state = lock_state();
+        let Some(tab) = state.tabs.get_mut(&normalized) else {
+            return false;
+        };
+        let requested = std::mem::take(&mut tab.start_focus);
+        requested && active.as_deref() == Some(normalized.as_str()) && tab_at_start(tab)
+    };
+    if granted {
+        let token = format!("focus-{}", START_FOCUS_SEQ.fetch_add(1, Ordering::Relaxed));
+        *lock_start_focus_grant() = Some((normalized, token));
+        notify_tabs_changed();
+    }
+    granted
+}
+
+/// The one outstanding start-page focus claim: the tab and its token.
+static START_FOCUS_GRANT: Mutex<Option<(String, String)>> = Mutex::new(None);
+static START_FOCUS_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn lock_start_focus_grant() -> MutexGuard<'static, Option<(String, String)>> {
+    START_FOCUS_GRANT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The token the start page over `tab_id` claims focus with, while one is outstanding.
+pub fn browser_start_focus_token(tab_id: &str) -> Option<String> {
+    let normalized = normalize_runtime_tab_id(tab_id)?;
+    lock_start_focus_grant()
+        .as_ref()
+        .filter(|(tab, _)| *tab == normalized)
+        .map(|(_, token)| token.clone())
+}
+
+/// Whether the start page over `tab_id` may take focus with `token`. A claim is refused once
+/// the active tab changed, the address bar took focus, or a newer token replaced it.
+pub fn browser_claim_start_focus(tab_id: &str, token: &str) -> bool {
+    let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
+        return false;
+    };
+    let claimed = {
+        let mut grant = lock_start_focus_grant();
+        let matches = grant
+            .as_ref()
+            .is_some_and(|(tab, issued)| *tab == normalized && issued == token);
+        matches && grant.take().is_some()
+    };
+    claimed
+        && lock_active_tab().as_deref() == Some(normalized.as_str())
+        && lock_state().tabs.get(&normalized).is_some_and(tab_at_start)
+}
+
+/// The address bar took focus (Cmd/Ctrl+L or a click): an outstanding start-page claim loses.
+pub fn browser_address_bar_focused() {
+    lock_start_focus_grant().take();
+}
+
+fn tabs_changes_channel() -> &'static tokio::sync::broadcast::Sender<()> {
+    static CHANNEL: OnceLock<tokio::sync::broadcast::Sender<()>> = OnceLock::new();
+    CHANNEL.get_or_init(|| tokio::sync::broadcast::channel(16).0)
+}
+
+/// Every tabs-changed, for in-process observers; the platform's handler is separate.
+pub fn browser_tabs_changes() -> tokio::sync::broadcast::Receiver<()> {
+    tabs_changes_channel().subscribe()
+}
+
+/// Marks a freshly opened tab as opened by the user's new-tab action. The open already
+/// announced the tab, so a shell that applied it before this flag hears again.
+pub(crate) fn request_start_focus(tab_id: &str) {
+    let marked = match lock_state().tabs.get_mut(tab_id) {
+        Some(tab) => {
+            tab.start_focus = true;
+            true
+        }
+        None => false,
+    };
+    if marked {
+        notify_tabs_changed();
+    }
+}
+
+pub(crate) fn browser_tab_is_ephemeral(tab_id: &str) -> bool {
+    normalize_runtime_tab_id(tab_id).is_some_and(|normalized| {
+        lock_state()
+            .tabs
+            .get(&normalized)
+            .is_some_and(|tab| tab.data_mode == WebViewDataMode::Ephemeral)
+    })
+}
+
+/// Records whether the browser's load-error document shows in this generation of the tab.
+pub(crate) fn browser_set_error_document_if_token_matches(
+    tab_id: &str,
+    session_id: u64,
+    create_token: u64,
+    showing: bool,
+) {
+    let changed = {
+        let mut state = lock_state();
+        match state.tabs.get_mut(tab_id) {
+            Some(tab)
+                if tab_generation_matches(tab, session_id, create_token)
+                    && tab.error_document != showing =>
+            {
+                tab.error_document = showing;
+                true
+            }
+            _ => false,
+        }
+    };
+    if changed {
+        notify_tabs_changed();
     }
 }
 
@@ -681,7 +898,7 @@ fn browser_update_tab_info_inner(
     let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
         return false;
     };
-    let (changed, changed_title) = {
+    let (changed, changed_title, new_title) = {
         let mut state = lock_state();
         let Some(tab) = state.tabs.get_mut(&normalized) else {
             return false;
@@ -693,9 +910,15 @@ fn browser_update_tab_info_inner(
         }
         let mut changed = false;
         let mut changed_title = None;
+        let mut new_title = None;
         if current_url.is_some() {
             let value = normalize_optional_string(current_url);
+            // The WebView's own report: the requested load has committed.
+            tab.uncommitted_from = None;
             if tab.current_url != value {
+                if value.as_deref().is_some_and(|url| !is_blank_url(url)) {
+                    tab.start_focus = false;
+                }
                 tab.current_url = value;
                 changed = true;
             }
@@ -709,6 +932,7 @@ fn browser_update_tab_info_inner(
             tab.title_url = tab.current_url.clone();
             if tab.title.as_deref() != Some(value.as_str()) {
                 tab.title = Some(value.clone());
+                new_title = Some(value.clone());
                 if records_browser_history(tab)
                     && let Some(url) = tab.current_url.clone()
                 {
@@ -717,8 +941,17 @@ fn browser_update_tab_info_inner(
                 changed = true;
             }
         }
-        (changed, changed_title)
+        (changed, changed_title, new_title)
     };
+    if let Some(title) = &new_title
+        && is_window_main(&normalized)
+        && let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID)
+    {
+        browser.update_shell_surface_automatic_title(
+            &lxapp::browser_main_surface_id(&normalized),
+            Some(title),
+        );
+    }
     if changed {
         notify_tabs_changed();
     }
@@ -849,7 +1082,7 @@ pub(crate) fn browser_tab_create_state(
         Some(tab) if tab.session_id == session_id && tab.create_token == create_token => {
             // Leave `create_in_flight` set until the ready callback finishes
             // the first navigation. Clearing it here lets an open find the
-            // live WebView and start a second trusted load.
+            // live WebView and start a second load.
             TabCreateState::Active {
                 pending_url: tab.pending_url.clone(),
                 user_agent_override,
@@ -915,12 +1148,49 @@ pub(crate) fn browser_commit_navigation_if_token_matches(
                 tab.pending_url = None;
             }
             tab.current_url = committed_url;
+            tab.uncommitted_from = None;
             true
         } else {
             false
         }
     };
     if committed {
+        notify_tabs_changed();
+    }
+}
+
+/// Shows `url` as the tab's address while its load is requested, ahead of the commit.
+fn mark_requested_url(tab: &mut BrowserTabState, url: &str) {
+    if tab.uncommitted_from.is_none() {
+        tab.uncommitted_from = Some(tab.current_url.clone());
+    }
+    tab.current_url = Some(url.to_string());
+}
+
+/// The newest load ended: committed, it keeps its address; otherwise the tab returns to the
+/// address it had, so a tab whose first load was cancelled is at its start again.
+pub(crate) fn browser_settle_requested_url_if_token_matches(
+    tab_id: &str,
+    session_id: u64,
+    create_token: u64,
+    committed: bool,
+) {
+    let restored = {
+        let mut state = lock_state();
+        match state.tabs.get_mut(tab_id) {
+            Some(tab) if tab.session_id == session_id && tab.create_token == create_token => {
+                match tab.uncommitted_from.take() {
+                    Some(previous) if !committed => {
+                        tab.current_url = previous;
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    };
+    if restored {
         notify_tabs_changed();
     }
 }
@@ -965,15 +1235,6 @@ fn browser_clear_pending_url(tab_id: &str) {
 // Open / close
 // ---------------------------------------------------------------------------
 
-fn open_target_url(raw: &str) -> String {
-    // An explicit new-tab request must load its startup document even when
-    // reusing a website tab. Empty input still means focus-only reuse.
-    match is_lingxia_startup_url(raw.trim()) {
-        Some(true) => "lingxia://newtab".to_string(),
-        _ => normalize_browser_target_url(raw),
-    }
-}
-
 fn open_internal_browser_tab_with_scope(
     url: &str,
     requested_tab_key: Option<&str>,
@@ -982,11 +1243,12 @@ fn open_internal_browser_tab_with_scope(
     aside: bool,
     data_mode: WebViewDataMode,
     url_callback: bool,
-) -> Result<String, LxAppError> {
+) -> Result<String, lingxia_error::Error> {
     let browser = ensure_browser_lxapp()?;
     let browser_session_id = browser.session_id();
 
-    let normalized_target_url = open_target_url(url);
+    // Empty input means focus-only reuse.
+    let normalized_target_url = normalize_browser_target_url(url);
     let has_target_url = !normalized_target_url.is_empty();
     let (owner_appid, owner_session_id) = match scope {
         BrowserTabScope::Global => (None, None),
@@ -995,7 +1257,7 @@ fn open_internal_browser_tab_with_scope(
             owner_session_id,
         } => (Some(owner_appid.to_string()), Some(owner_session_id)),
     };
-    let tab_id = resolve_internal_browser_tab_id(url, requested_tab_key, scope)?;
+    let tab_id = resolve_browser_tab_id(requested_tab_key, scope)?;
     let path = browser_tab_path_for_runtime_id(&tab_id);
     let session_id = browser_session_id;
     let mut create_token: Option<u64> = None;
@@ -1049,6 +1311,9 @@ fn open_internal_browser_tab_with_scope(
                     aside,
                     owner_appid,
                     owner_session_id,
+                    error_document: false,
+                    start_focus: false,
+                    uncommitted_from: None,
                 },
             );
             url_callback_policy
@@ -1071,6 +1336,7 @@ fn open_internal_browser_tab_with_scope(
         // A standalone browser is hosted outside product browser chrome, so it
         // must not drive the main coordinator's active-tab and memory policy.
         if !standalone {
+            add_window_main(&tab_id);
             let _ = set_active_browser_tab(&tab_id);
         }
         notify_tabs_changed();
@@ -1081,12 +1347,12 @@ fn open_internal_browser_tab_with_scope(
     // still owns the first navigation, `pending_url` (set above) is the
     // request; loading here as well races that callback.
     if has_target_url {
-        let (create_token, create_in_flight) = lock_state()
+        let create_in_flight = lock_state()
             .tabs
             .get(&tab_id)
-            .map(|tab| (tab.create_token, tab.create_in_flight))
+            .map(|tab| tab.create_in_flight)
             .ok_or_else(|| {
-                LxAppError::ResourceNotFound(format!("browser tab not found: {tab_id}"))
+                lingxia_error::Error::not_found(format!("browser tab not found: {tab_id}"))
             })?;
         if create_in_flight {
             if !standalone {
@@ -1095,14 +1361,14 @@ fn open_internal_browser_tab_with_scope(
             notify_tabs_changed();
             return Ok(tab_id);
         }
-        match browser_load_url(&path, session_id, create_token, &normalized_target_url) {
+        match browser_load_url(&path, session_id, &normalized_target_url) {
             Ok(()) => {
                 if let Some(s) = lock_state().tabs.get_mut(&tab_id) {
                     s.pending_url = None;
-                    s.current_url = Some(normalized_target_url.clone());
+                    mark_requested_url(s, &normalized_target_url);
                 }
             }
-            Err(LxAppError::ResourceNotFound(_)) => {
+            Err(error) if error.is(lingxia_error::code::NOT_FOUND) => {
                 // WebView is missing. If a create is still in-flight, keep
                 // pending_url for replay once the WebView becomes ready.
                 // Otherwise the earlier create failed (or the WebView is gone),
@@ -1151,7 +1417,7 @@ fn open_internal_browser_tab_with_scope(
 pub(crate) fn open_internal_browser_tab(
     url: &str,
     tab_id: Option<&str>,
-) -> Result<String, LxAppError> {
+) -> Result<String, lingxia_error::Error> {
     open_internal_browser_tab_with_scope(
         url,
         tab_id,
@@ -1163,36 +1429,6 @@ pub(crate) fn open_internal_browser_tab(
     )
 }
 
-/// Start a new trusted top-level load for a registered browser control page.
-/// Stable-tab reuse never degrades to focus-only: a live tab reloads through
-/// `browser_load_internal_document`, while a missing/discarded generation is
-/// recreated with this URL pending.
-pub(crate) fn navigate_trusted_control_page(
-    url: &str,
-) -> Result<TrustedControlPageNavigation, LxAppError> {
-    let route = registered_control_page_route(url).ok_or_else(|| {
-        LxAppError::InvalidParameter(format!(
-            "trusted browser control route is not registered: {url}"
-        ))
-    })?;
-    let tab_id = open_internal_browser_tab_with_scope(
-        url,
-        Some(&route),
-        BrowserTabScope::Global,
-        false,
-        false,
-        WebViewDataMode::ProfileDefault,
-        false,
-    )?;
-    let identity = browser_tab_info(&tab_id).ok_or_else(|| {
-        LxAppError::ResourceNotFound(format!("trusted browser control tab disappeared: {tab_id}"))
-    })?;
-    Ok(TrustedControlPageNavigation {
-        tab_id,
-        browser_session_id: identity.session_id,
-    })
-}
-
 pub(crate) fn open_internal_browser_tab_for_owner(
     owner_appid: &str,
     owner_session_id: u64,
@@ -1202,7 +1438,7 @@ pub(crate) fn open_internal_browser_tab_for_owner(
     aside: bool,
     data_mode: WebViewDataMode,
     url_callback: bool,
-) -> Result<String, LxAppError> {
+) -> Result<String, lingxia_error::Error> {
     let _owner = resolve_owner_lxapp(owner_appid, owner_session_id)?;
     if aside && tab_id.is_none() {
         let normalized_target = normalize_browser_target_url(url);
@@ -1226,7 +1462,10 @@ pub(crate) fn open_internal_browser_tab_for_owner(
     open_internal_browser_tab_with_scope(
         url,
         tab_id,
-        internal_tab_scope(url, owner_appid, owner_session_id),
+        BrowserTabScope::OwnerSession {
+            owner_appid,
+            owner_session_id,
+        },
         standalone,
         aside,
         data_mode,
@@ -1263,6 +1502,16 @@ pub(crate) fn is_aside_tab(tab_id: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether `tab_id` is a product tab: not standalone, aside or a URL callback.
+pub(crate) fn is_main_tab(tab_id: &str) -> bool {
+    let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
+        return false;
+    };
+    lock_state().tabs.get(&normalized).is_some_and(|tab| {
+        !tab.standalone && !tab.aside && !tab.url_callback.load(Ordering::Acquire)
+    })
+}
+
 /// Whether `tab_id` is hosted outside product browser chrome. New-window
 /// requests from a URL-callback (login) tab go to the OS browser; other
 /// standalone tabs spawn a sibling aside rather than a main-area tab.
@@ -1292,32 +1541,33 @@ pub(crate) fn can_promote_standalone_tab(tab_id: &str) -> bool {
     })
 }
 
-pub(crate) fn promote_standalone_tab(tab_id: &str) -> Result<(), LxAppError> {
+pub(crate) fn promote_standalone_tab(tab_id: &str) -> Result<(), lingxia_error::Error> {
     let normalized = normalize_runtime_tab_id(tab_id)
-        .ok_or_else(|| LxAppError::InvalidParameter(format!("invalid tab id: {tab_id}")))?;
+        .ok_or_else(|| lingxia_error::Error::invalid_arg(format!("invalid tab id: {tab_id}")))?;
     {
         let mut state = lock_state();
         let tab = state
             .tabs
             .get_mut(&normalized)
-            .ok_or_else(|| LxAppError::ResourceNotFound(format!("browser tab {normalized}")))?;
+            .ok_or_else(|| lingxia_error::Error::not_found(format!("browser tab {normalized}")))?;
         if !tab.standalone {
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "browser tab {normalized} is not docked"
             )));
         }
         if tab.url_callback.load(Ordering::Acquire) {
-            return Err(LxAppError::UnsupportedOperation(
+            return Err(lingxia_error::Error::not_supported(
                 "a URL-callback tab cannot move into the main browser".to_string(),
             ));
         }
         if tab.data_mode == WebViewDataMode::Ephemeral {
-            return Err(LxAppError::UnsupportedOperation(
+            return Err(lingxia_error::Error::not_supported(
                 "an ephemeral tab cannot move into the main browser".to_string(),
             ));
         }
         tab.standalone = false;
     }
+    add_window_main(&normalized);
     set_active_browser_tab(&normalized);
     // It now appears in the product listing, which excludes standalone tabs.
     notify_tabs_changed();
@@ -1344,22 +1594,22 @@ pub(crate) fn demote_tab_to_standalone(
     tab_id: &str,
     owner_appid: &str,
     owner_session_id: u64,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     let normalized = normalize_runtime_tab_id(tab_id)
-        .ok_or_else(|| LxAppError::InvalidParameter(format!("invalid tab id: {tab_id}")))?;
+        .ok_or_else(|| lingxia_error::Error::invalid_arg(format!("invalid tab id: {tab_id}")))?;
     {
         let mut state = lock_state();
         let tab = state
             .tabs
             .get_mut(&normalized)
-            .ok_or_else(|| LxAppError::ResourceNotFound(format!("browser tab {normalized}")))?;
+            .ok_or_else(|| lingxia_error::Error::not_found(format!("browser tab {normalized}")))?;
         if tab.standalone {
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "browser tab {normalized} is already docked"
             )));
         }
         if tab.url_callback.load(Ordering::Acquire) || tab.data_mode == WebViewDataMode::Ephemeral {
-            return Err(LxAppError::UnsupportedOperation(
+            return Err(lingxia_error::Error::not_supported(
                 "a URL-callback or ephemeral tab cannot move into the side panel".to_string(),
             ));
         }
@@ -1367,6 +1617,8 @@ pub(crate) fn demote_tab_to_standalone(
         tab.owner_appid = Some(owner_appid.to_string());
         tab.owner_session_id = Some(owner_session_id);
     }
+    // The side panel shows it now; one surface at a time, never a main and an aside.
+    remove_window_main(&normalized);
     {
         let mut active = lock_active_tab();
         if active.as_deref() == Some(normalized.as_str()) {
@@ -1384,13 +1636,15 @@ pub fn browser_tab_exists(tab_id: &str) -> bool {
     lock_state().tabs.contains_key(&normalized)
 }
 
-pub(crate) fn close_browser_tab(tab_id: &str) -> Result<(), LxAppError> {
+pub(crate) fn close_browser_tab(tab_id: &str) -> Result<(), lingxia_error::Error> {
     close_browser_tab_inner(tab_id, true)
 }
 
-fn close_browser_tab_inner(tab_id: &str, remember: bool) -> Result<(), LxAppError> {
+fn close_browser_tab_inner(tab_id: &str, remember: bool) -> Result<(), lingxia_error::Error> {
     let normalized = normalize_runtime_tab_id(tab_id).ok_or_else(|| {
-        LxAppError::InvalidParameter("tab_id must be a valid runtime browser tab id".to_string())
+        lingxia_error::Error::invalid_arg(
+            "tab_id must be a valid runtime browser tab id".to_string(),
+        )
     })?;
 
     let tab_path = browser_tab_path_for_runtime_id(&normalized);
@@ -1424,33 +1678,11 @@ fn close_browser_tab_inner(tab_id: &str, remember: bool) -> Result<(), LxAppErro
     let removed_any = removed.is_some();
     if removed_any {
         crate::page::forget_tab(&normalized);
+        declared_tabs().remove(&normalized);
+        remove_window_main(&normalized);
     }
-    if let Some(tab) = removed {
-        // Detach only when this tab currently backs the startup page bridge.
-        // Closing a background tab must not break the active tab bridge.
-        if let Ok(browser) = ensure_browser_lxapp() {
-            let startup_path = browser.initial_route();
-            if let Some(page) = browser.get_page(&startup_path) {
-                let startup_webview = page.webview();
-                let closing_tab_webview = closing_webview.clone();
-                if let (Some(startup_webview), Some(closing_tab_webview)) =
-                    (startup_webview, closing_tab_webview)
-                    && Arc::ptr_eq(&startup_webview, &closing_tab_webview)
-                {
-                    page.detach_webview();
-                }
-            }
-            if let Some(page) = browser.get_page(&tab_path) {
-                page.detach_webview();
-            }
-            // remove_pages takes instance ids; resolve the tab page's live instance.
-            if let Some(page) = browser.get_page(&tab_path) {
-                browser.remove_pages(std::slice::from_ref(&page.instance_id_string()));
-            }
-        }
-        if let Some(webview) = closing_webview {
-            browser_destroy_webview_if_matches(&tab_path, tab.session_id, &webview);
-        }
+    if removed_any && let Some(webview) = closing_webview {
+        browser_destroy_webview_if_matches(&webview);
     }
     let active_matches_closed = lock_active_tab().as_deref() == Some(normalized.as_str());
     if active_matches_closed {
@@ -1498,12 +1730,14 @@ pub(crate) fn prune_stale_owner_tabs(owner_appid: &str, current_session_id: u64)
 /// memory while keeping the tab entry (`current_url` / `title`) so the sidebar
 /// still shows it. Reactivation recreates the WebView and reloads the URL.
 /// Refuses to discard the active tab.
-pub(crate) fn discard_browser_tab(tab_id: &str) -> Result<(), LxAppError> {
+pub(crate) fn discard_browser_tab(tab_id: &str) -> Result<(), lingxia_error::Error> {
     let normalized = normalize_runtime_tab_id(tab_id).ok_or_else(|| {
-        LxAppError::InvalidParameter("tab_id must be a valid runtime browser tab id".to_string())
+        lingxia_error::Error::invalid_arg(
+            "tab_id must be a valid runtime browser tab id".to_string(),
+        )
     })?;
     if lock_active_tab().as_deref() == Some(normalized.as_str()) {
-        return Err(LxAppError::InvalidParameter(
+        return Err(lingxia_error::Error::invalid_arg(
             "cannot discard the active browser tab".to_string(),
         ));
     }
@@ -1530,29 +1764,8 @@ pub(crate) fn discard_browser_tab(tab_id: &str) -> Result<(), LxAppError> {
         state.create_token = next_browser_create_token();
     }
 
-    // Detach from the shared startup bridge if this tab backs it, and drop any
-    // per-tab internal page — same dance as close_browser_tab.
-    if let Ok(browser) = ensure_browser_lxapp() {
-        let startup_path = browser.initial_route();
-        if let Some(page) = browser.get_page(&startup_path) {
-            let startup_webview = page.webview();
-            let tab_webview = webview.clone();
-            if let (Some(startup_webview), Some(tab_webview)) = (startup_webview, tab_webview)
-                && Arc::ptr_eq(&startup_webview, &tab_webview)
-            {
-                page.detach_webview();
-            }
-        }
-        if let Some(page) = browser.get_page(&tab_path) {
-            page.detach_webview();
-        }
-        // remove_pages takes instance ids; resolve the tab page's live instance.
-        if let Some(page) = browser.get_page(&tab_path) {
-            browser.remove_pages(std::slice::from_ref(&page.instance_id_string()));
-        }
-    }
     if let Some(webview) = webview {
-        browser_destroy_webview_if_matches(&tab_path, tab.session_id, &webview);
+        browser_destroy_webview_if_matches(&webview);
     }
 
     // Keep the entry; remember where to reload from on reactivation. Preserve
@@ -1561,6 +1774,8 @@ pub(crate) fn discard_browser_tab(tab_id: &str) -> Result<(), LxAppError> {
     if let Some(state) = lock_state().tabs.get_mut(&normalized) {
         state.discarded = true;
         state.create_in_flight = false;
+        // The recreated WebView loads the page, not the error document it last showed.
+        state.error_document = false;
         if state.pending_url.is_none() {
             state.pending_url = state.current_url.clone();
         }
@@ -1593,16 +1808,18 @@ pub(crate) fn clear_active_browser_tab() {
 
 /// Recreate a discarded tab's WebView and reload its saved URL, then make it
 /// the active tab. No-op if the tab is already live.
-pub(crate) fn reactivate_browser_tab(tab_id: &str) -> Result<(), LxAppError> {
+pub(crate) fn reactivate_browser_tab(tab_id: &str) -> Result<(), lingxia_error::Error> {
     let normalized = normalize_runtime_tab_id(tab_id).ok_or_else(|| {
-        LxAppError::InvalidParameter("tab_id must be a valid runtime browser tab id".to_string())
+        lingxia_error::Error::invalid_arg(
+            "tab_id must be a valid runtime browser tab id".to_string(),
+        )
     })?;
     // Returns the create params when the tab needs its WebView rebuilt, or
     // `None` when it is already live (just needs (re)activating below).
     let recreate = {
         let mut state = lock_state();
         let Some(tab) = state.tabs.get_mut(&normalized) else {
-            return Err(LxAppError::ResourceNotFound(
+            return Err(lingxia_error::Error::not_found(
                 "browser tab not found".to_string(),
             ));
         };
@@ -1669,7 +1886,7 @@ impl ClosedBrowserTab {
             .current_url
             .clone()
             .or_else(|| tab.pending_url.clone())?;
-        // Restore website tabs only; internal pages require a fresh native trusted load.
+        // Restore website tabs only.
         if !matches!(
             crate::policy::extract_url_scheme(&url).as_deref(),
             Some("http" | "https")
@@ -1690,14 +1907,14 @@ pub fn recently_closed() -> Vec<ClosedBrowserTab> {
     lock_state().recently_closed.iter().rev().cloned().collect()
 }
 
-pub fn reopen_closed(id: Option<&str>) -> Result<String, LxAppError> {
+pub fn reopen_closed(id: Option<&str>) -> Result<String, lingxia_error::Error> {
     let entry = {
         let mut state = lock_state();
         let index = state
             .recently_closed
             .iter()
             .rposition(|entry| id.is_none_or(|id| entry.id == id))
-            .ok_or_else(|| LxAppError::ResourceNotFound("no recently closed tab".to_string()))?;
+            .ok_or_else(|| lingxia_error::Error::not_found("no recently closed tab".to_string()))?;
         state.recently_closed.remove(index)
     };
     let result = match (&entry.owner_appid, entry.owner_session_id) {
@@ -1721,88 +1938,307 @@ pub fn reopen_closed(id: Option<&str>) -> Result<String, LxAppError> {
     }
 }
 
+/// A main tab opened without a page, as the user's new tab leaves it before its WebView reports.
+#[cfg(test)]
+pub(crate) fn insert_blank_main_tab_for_test(tab_id: &str, session_id: u64) {
+    lock_state().tabs.insert(
+        tab_id.to_string(),
+        BrowserTabState {
+            session_id,
+            created_order: next_browser_created_order(),
+            create_token: 1,
+            create_in_flight: false,
+            pending_url: None,
+            initial_url: None,
+            current_url: None,
+            title: None,
+            title_url: None,
+            favicon_png: None,
+            can_go_back: false,
+            can_go_forward: false,
+            discarded: false,
+            data_mode: WebViewDataMode::ProfileDefault,
+            url_callback: Arc::new(AtomicBool::new(false)),
+            standalone: false,
+            aside: false,
+            owner_appid: None,
+            owner_session_id: None,
+            error_document: false,
+            start_focus: false,
+            uncommitted_from: None,
+        },
+    );
+}
+
+#[cfg(test)]
+pub(crate) fn active_tab_test_lock_for_webview() -> MutexGuard<'static, ()> {
+    tests::active_tab_test_lock()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The active product tab is process-global: tests that set or read it take turns.
+    pub(super) fn active_tab_test_lock() -> MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn at_start(tab_id: &str) -> bool {
+        browser_tab_info(tab_id).unwrap().at_start
+    }
+
     #[test]
-    fn explicit_newtab_navigates_instead_of_only_focusing_a_website() {
-        assert_eq!(open_target_url("lingxia://newtab"), "lingxia://newtab");
-        assert_eq!(open_target_url(" lingxia:// "), "lingxia://newtab");
-        assert_eq!(open_target_url(""), "");
+    fn a_main_tab_opened_without_a_page_is_at_its_start_until_it_leaves_and_again_when_back() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        assert!(at_start(&tab_id), "before its WebView reports");
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        assert!(at_start(&tab_id), "on its first blank entry");
+        browser_update_tab_info(&tab_id, Some("https://example.test/"), None);
+        assert!(!at_start(&tab_id), "a site was committed");
+        // Back lands on the first entry the WebView loaded for the blank tab.
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        assert!(at_start(&tab_id), "back at its start");
+        // A navigation queued while the blank page shows is not the start any more.
+        lock_state().tabs.get_mut(&tab_id).unwrap().pending_url = Some("https://next.test/".into());
+        assert!(!at_start(&tab_id));
+        lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn a_requested_load_that_ends_without_a_commit_leaves_the_tab_where_it_was() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        let (session, token) = {
+            let state = lock_state();
+            let tab = &state.tabs[&tab_id];
+            (tab.session_id, tab.create_token)
+        };
+        let request = |url: &str| {
+            mark_requested_url(lock_state().tabs.get_mut(&tab_id).unwrap(), url);
+        };
+        request("https://file.test/report.zip");
+        assert!(!at_start(&tab_id), "the address shows the request");
+        browser_settle_requested_url_if_token_matches(&tab_id, session, token, false);
+        assert!(
+            at_start(&tab_id),
+            "the download left the blank tab at its start"
+        );
         assert_eq!(
-            open_target_url("https://example.com"),
-            "https://example.com"
+            browser_tab_info(&tab_id).unwrap().current_url.as_deref(),
+            Some("about:blank")
         );
+
+        request("https://site.test/");
+        browser_update_tab_info(&tab_id, Some("https://site.test/"), None);
+        browser_settle_requested_url_if_token_matches(&tab_id, session, token, false);
+        assert_eq!(
+            browser_tab_info(&tab_id).unwrap().current_url.as_deref(),
+            Some("https://site.test/"),
+            "a load the WebView reported stays"
+        );
+
+        request("https://a.test/");
+        request("https://b.test/");
+        browser_settle_requested_url_if_token_matches(&tab_id, session, token, false);
+        assert_eq!(
+            browser_tab_info(&tab_id).unwrap().current_url.as_deref(),
+            Some("https://site.test/"),
+            "back to the page before both requests"
+        );
+        lock_state().tabs.remove(&tab_id);
     }
 
     #[test]
-    fn a_control_page_gets_one_identity_whoever_opens_it() {
-        let _ = crate::internal_pages::register_browser_internal_page(
-            "settings",
-            "pages/settings/index.html",
+    fn only_a_main_tab_opened_blank_has_a_start() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        let set = |edit: &dyn Fn(&mut BrowserTabState)| {
+            let mut state = lock_state();
+            let tab = state.tabs.get_mut(&tab_id).unwrap();
+            edit(tab);
+        };
+        // `window.open('')` and an automation `open("about:blank")` open a blank main tab.
+        set(&|tab| tab.initial_url = Some("about:blank".into()));
+        assert!(at_start(&tab_id));
+        set(&|tab| tab.initial_url = Some("https://first.test/".into()));
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        assert!(
+            !at_start(&tab_id),
+            "a tab opened on a site has that site as its start"
         );
-        // The browser's own chrome opens this owned, and the host's settings
-        // destination opens it globally. One page, one tab, either way.
-        assert!(matches!(
-            internal_tab_scope("lingxia://settings", "app.example", 7),
-            BrowserTabScope::Global
-        ));
-        assert!(matches!(
-            internal_tab_scope("lingxia://settings#agent", "app.example", 7),
-            BrowserTabScope::Global
-        ));
-        // Everything else stays with the session that opened it.
-        assert!(matches!(
-            internal_tab_scope("https://example.test/", "app.example", 7),
-            BrowserTabScope::OwnerSession { .. }
-        ));
-        assert!(matches!(
-            internal_tab_scope("lingxia://newtab", "app.example", 7),
-            BrowserTabScope::OwnerSession { .. }
-        ));
+        set(&|tab| tab.initial_url = None);
+        set(&|tab| tab.aside = true);
+        assert!(!at_start(&tab_id), "an aside");
+        set(&|tab| tab.aside = false);
+        set(&|tab| tab.standalone = true);
+        assert!(!at_start(&tab_id), "standalone");
+        set(&|tab| tab.standalone = false);
+        set(&|tab| tab.url_callback.store(true, Ordering::Release));
+        assert!(!at_start(&tab_id), "a URL callback");
+        set(&|tab| tab.url_callback.store(false, Ordering::Release));
+        assert!(at_start(&tab_id));
+        lock_state().tabs.remove(&tab_id);
     }
 
     #[test]
-    fn control_page_without_a_key_reuses_the_host_settings_identity() {
-        crate::internal_pages::register_browser_internal_page(
-            "settings",
-            "pages/settings/index.html",
-        )
-        .unwrap();
-        let host = resolve_internal_browser_tab_id(
-            "lingxia://settings",
-            Some("settings"),
-            BrowserTabScope::Global,
-        )
-        .unwrap();
-        for url in ["lingxia://settings", "lingxia://settings#clear-site-data"] {
-            for scope in [
-                BrowserTabScope::Global,
-                internal_tab_scope(url, "app.example", 7),
-            ] {
-                assert_eq!(
-                    resolve_internal_browser_tab_id(url, None, scope).unwrap(),
-                    host
-                );
+    fn a_discarded_start_tab_comes_back_at_its_start() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        // What discard leaves: the WebView gone, its last URL queued for the recreate.
+        {
+            let mut state = lock_state();
+            let tab = state.tabs.get_mut(&tab_id).unwrap();
+            tab.discarded = true;
+            tab.pending_url = tab.current_url.clone();
+        }
+        assert!(at_start(&tab_id));
+        lock_state().tabs.remove(&tab_id);
+    }
+
+    /// A start tab, active, whose start page was handed focus: the token it claims with.
+    fn issued_token(tab_id: &str) -> String {
+        insert_blank_main_tab_for_test(tab_id, 5);
+        let _ = set_active_browser_tab(tab_id);
+        request_start_focus(tab_id);
+        assert!(browser_take_start_focus(tab_id));
+        browser_start_focus_token(tab_id).expect("a token after focus was handed over")
+    }
+
+    #[test]
+    fn a_fresh_focus_token_is_granted_once() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        let token = issued_token(&tab_id);
+        assert!(!browser_claim_start_focus(&tab_id, "forged"));
+        assert!(browser_claim_start_focus(&tab_id, &token));
+        assert!(!browser_claim_start_focus(&tab_id, &token), "granted once");
+        assert_eq!(browser_start_focus_token(&tab_id), None);
+        lock_state().tabs.remove(&tab_id);
+        clear_active_browser_tab();
+    }
+
+    #[test]
+    fn a_late_claim_loses_to_the_address_bar_a_tab_switch_or_a_newer_token() {
+        let _active = active_tab_test_lock();
+        let (tab_id, other) = (generate_tab_id(), generate_tab_id());
+        insert_blank_main_tab_for_test(&other, 5);
+
+        let token = issued_token(&tab_id);
+        browser_address_bar_focused();
+        assert!(
+            !browser_claim_start_focus(&tab_id, &token),
+            "the address bar took focus"
+        );
+
+        let token = issued_token(&tab_id);
+        let _ = set_active_browser_tab(&other);
+        let _ = set_active_browser_tab(&tab_id);
+        assert!(!browser_claim_start_focus(&tab_id, &token), "a tab switch");
+
+        let first = issued_token(&tab_id);
+        let second = issued_token(&tab_id);
+        assert_ne!(first, second);
+        assert!(!browser_claim_start_focus(&tab_id, &first), "replaced");
+        assert!(browser_claim_start_focus(&tab_id, &second));
+        lock_state().tabs.remove(&tab_id);
+        lock_state().tabs.remove(&other);
+        clear_active_browser_tab();
+    }
+
+    #[test]
+    fn every_start_change_is_announced_outside_the_state_lock() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        let mut changes = browser_tabs_changes();
+        let seen: Arc<Mutex<Vec<Option<bool>>>> = Arc::default();
+        let recorded = seen.clone();
+        let watched = tab_id.clone();
+        let this_test = std::thread::current().id();
+        set_tabs_changed_handler(Arc::new(move || {
+            // Other tests announce too, and may hold the state lock on their own threads.
+            if std::thread::current().id() != this_test {
+                return;
             }
-        }
+            // Under the state lock this never succeeds; another thread holds it only briefly.
+            let readable = (0..500).any(|_| {
+                let free = BROWSER_STATE
+                    .get()
+                    .is_some_and(|state| state.try_lock().is_ok());
+                if !free {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                free
+            });
+            let at_start = readable.then(|| browser_tab_info(&watched).is_some_and(|t| t.at_start));
+            let mut seen = recorded.lock().unwrap();
+            if seen.last().copied().unwrap_or(Some(true)) != at_start {
+                seen.push(at_start);
+            }
+        }));
+        browser_set_error_document_if_token_matches(&tab_id, 5, 1, true);
+        browser_set_error_document_if_token_matches(&tab_id, 5, 1, false);
+        browser_update_tab_info(&tab_id, Some("https://example.test/"), None);
+        browser_update_tab_info(&tab_id, Some("about:blank"), None);
+        let _ = BROWSER_TABS_CHANGED_HANDLER
+            .get()
+            .map(|slot| slot.lock().unwrap().take());
         assert_eq!(
-            resolve_internal_browser_tab_id(
-                "lingxia://settings#clear-site-data",
-                Some("tab-42"),
-                BrowserTabScope::Global,
-            )
-            .unwrap(),
-            "tab-42"
+            *seen.lock().unwrap(),
+            [Some(false), Some(true), Some(false), Some(true)]
         );
-        for url in ["https://example.test/", "lingxia://newtab"] {
-            let first =
-                resolve_internal_browser_tab_id(url, None, BrowserTabScope::Global).unwrap();
-            let second =
-                resolve_internal_browser_tab_id(url, None, BrowserTabScope::Global).unwrap();
-            assert_ne!(first, second);
-        }
+        assert!(
+            changes.try_recv().is_ok(),
+            "in-process observers hear it too"
+        );
+        lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn only_the_users_new_tab_asks_the_start_page_for_focus_and_only_once() {
+        let _active = active_tab_test_lock();
+        let (first, second) = (generate_tab_id(), generate_tab_id());
+        insert_blank_main_tab_for_test(&first, 5);
+        insert_blank_main_tab_for_test(&second, 5);
+        let _ = set_active_browser_tab(&first);
+        assert!(
+            !browser_take_start_focus(&first),
+            "a blank tab not opened by the user's action"
+        );
+        request_start_focus(&first);
+        assert!(browser_take_start_focus(&first));
+        assert!(!browser_take_start_focus(&first), "taken once");
+
+        request_start_focus(&first);
+        let _ = set_active_browser_tab(&second);
+        let _ = set_active_browser_tab(&first);
+        assert!(
+            !browser_take_start_focus(&first),
+            "a tab switch drops the request"
+        );
+
+        request_start_focus(&first);
+        browser_update_tab_info(&first, Some("https://example.test/"), None);
+        browser_update_tab_info(&first, Some("about:blank"), None);
+        assert!(!browser_take_start_focus(&first), "a navigation drops it");
+
+        request_start_focus(&second);
+        assert!(
+            !browser_take_start_focus(&second),
+            "only the active tab's page takes focus"
+        );
+        lock_state().tabs.remove(&first);
+        lock_state().tabs.remove(&second);
+        clear_active_browser_tab();
     }
 
     #[test]
@@ -1827,6 +2263,9 @@ mod tests {
             aside: false,
             owner_appid: Some("owner".into()),
             owner_session_id: Some(42),
+            error_document: false,
+            start_focus: false,
+            uncommitted_from: None,
         };
         let entry = ClosedBrowserTab::from_tab(&tab).unwrap();
         assert_eq!(entry.url, "https://example.test/");
@@ -1841,7 +2280,7 @@ mod tests {
         tab.standalone = true;
         assert!(ClosedBrowserTab::from_tab(&tab).is_none());
         tab.standalone = false;
-        tab.current_url = Some("lingxia://settings".into());
+        tab.current_url = Some("about:blank".into());
         assert!(ClosedBrowserTab::from_tab(&tab).is_none());
     }
 
@@ -1871,6 +2310,9 @@ mod tests {
                     aside,
                     owner_appid: None,
                     owner_session_id: None,
+                    error_document: false,
+                    start_focus: false,
+                    uncommitted_from: None,
                 },
             );
             tab_id
@@ -1892,6 +2334,54 @@ mod tests {
         );
         let mut state = lock_state();
         for tab_id in [product, callback, other, older, newer] {
+            state.tabs.remove(&tab_id);
+        }
+    }
+
+    #[test]
+    fn only_product_tabs_are_main_tabs() {
+        let insert = |standalone: bool, aside: bool, url_callback: bool| {
+            let tab_id = generate_tab_id();
+            lock_state().tabs.insert(
+                tab_id.clone(),
+                BrowserTabState {
+                    session_id: 42,
+                    created_order: next_browser_created_order(),
+                    create_token: 1,
+                    create_in_flight: false,
+                    pending_url: None,
+                    initial_url: None,
+                    current_url: None,
+                    title: None,
+                    title_url: None,
+                    favicon_png: None,
+                    can_go_back: false,
+                    can_go_forward: false,
+                    discarded: false,
+                    data_mode: WebViewDataMode::ProfileDefault,
+                    url_callback: Arc::new(AtomicBool::new(url_callback)),
+                    standalone,
+                    aside,
+                    owner_appid: None,
+                    owner_session_id: None,
+                    error_document: false,
+                    start_focus: false,
+                    uncommitted_from: None,
+                },
+            );
+            tab_id
+        };
+        let product = insert(false, false, false);
+        let standalone = insert(true, false, false);
+        let aside = insert(false, true, false);
+        let callback = insert(false, false, true);
+        assert!(is_main_tab(&product));
+        assert!(!is_main_tab(&standalone));
+        assert!(!is_main_tab(&aside));
+        assert!(!is_main_tab(&callback));
+        assert!(!is_main_tab("no-such-tab"));
+        let mut state = lock_state();
+        for tab_id in [product, standalone, aside, callback] {
             state.tabs.remove(&tab_id);
         }
     }
@@ -1926,6 +2416,9 @@ mod tests {
                     aside: false,
                     owner_appid: None,
                     owner_session_id: None,
+                    error_document: false,
+                    start_focus: false,
+                    uncommitted_from: None,
                 },
             );
             previous
@@ -1960,8 +2453,8 @@ mod tests {
                     created_order: next_browser_created_order(),
                     create_token: 7,
                     create_in_flight: true,
-                    pending_url: Some("lingxia://settings".into()),
-                    initial_url: Some("lingxia://settings".into()),
+                    pending_url: Some("https://example.test/a".into()),
+                    initial_url: Some("https://example.test/a".into()),
                     current_url: None,
                     title: None,
                     title_url: None,
@@ -1975,22 +2468,25 @@ mod tests {
                     aside: false,
                     owner_appid: None,
                     owner_session_id: None,
+                    error_document: false,
+                    start_focus: false,
+                    uncommitted_from: None,
                 },
             );
         }
-        browser_commit_navigation_if_token_matches(&tab_id, 42, 7, Some("lingxia://settings"));
+        browser_commit_navigation_if_token_matches(&tab_id, 42, 7, Some("https://example.test/a"));
         assert!(lock_state().tabs[&tab_id].pending_url.is_none());
 
         lock_state().tabs.get_mut(&tab_id).unwrap().pending_url =
-            Some("lingxia://downloads".into());
-        browser_commit_navigation_if_token_matches(&tab_id, 42, 7, Some("lingxia://settings"));
+            Some("https://example.test/b".into());
+        browser_commit_navigation_if_token_matches(&tab_id, 42, 7, Some("https://example.test/a"));
         assert_eq!(
             lock_state().tabs[&tab_id].pending_url.as_deref(),
-            Some("lingxia://downloads")
+            Some("https://example.test/b")
         );
         assert_eq!(
-            browser_pending_url_replaced(&tab_id, 42, 7, "lingxia://settings").as_deref(),
-            Some("lingxia://downloads")
+            browser_pending_url_replaced(&tab_id, 42, 7, "https://example.test/a").as_deref(),
+            Some("https://example.test/b")
         );
         lock_state().tabs.remove(&tab_id);
     }
@@ -2017,48 +2513,14 @@ mod tests {
             aside: false,
             owner_appid: None,
             owner_session_id: None,
+            error_document: false,
+            start_focus: false,
+            uncommitted_from: None,
         };
 
         assert!(tab_generation_matches(&tab, 42, 8));
         assert!(!tab_generation_matches(&tab, 42, 7));
         assert!(!tab_generation_matches(&tab, 41, 8));
-    }
-
-    #[test]
-    fn discarded_or_recreated_tab_rejects_stale_internal_reload() {
-        let tab_id = generate_tab_id();
-        lock_state().tabs.insert(
-            tab_id.clone(),
-            BrowserTabState {
-                session_id: 42,
-                created_order: next_browser_created_order(),
-                create_token: 8,
-                create_in_flight: false,
-                pending_url: None,
-                initial_url: Some("lingxia://settings".to_string()),
-                current_url: Some("lingxia://settings".to_string()),
-                title: None,
-                title_url: None,
-                favicon_png: None,
-                can_go_back: false,
-                can_go_forward: false,
-                discarded: false,
-                data_mode: WebViewDataMode::ProfileDefault,
-                url_callback: Arc::new(AtomicBool::new(false)),
-                standalone: false,
-                aside: false,
-                owner_appid: None,
-                owner_session_id: None,
-            },
-        );
-
-        assert_eq!(
-            browser_internal_url_if_token_matches(&tab_id, 42, 8).as_deref(),
-            Some("lingxia://settings")
-        );
-        lock_state().tabs.get_mut(&tab_id).unwrap().create_token = 9;
-        assert_eq!(browser_internal_url_if_token_matches(&tab_id, 42, 8), None);
-        lock_state().tabs.remove(&tab_id);
     }
 
     #[test]
@@ -2090,7 +2552,7 @@ mod tests {
     #[test]
     fn stable_browser_tab_ids_reject_invalid_keys() {
         let result = resolve_browser_tab_id(Some("settings/main"), BrowserTabScope::Global);
-        assert!(matches!(result, Err(LxAppError::InvalidParameter(_))));
+        assert!(result.is_err_and(|error| error.is(lingxia_error::code::INVALID_ARG)));
     }
 
     #[test]
@@ -2119,6 +2581,9 @@ mod tests {
                 aside: false,
                 owner_appid: None,
                 owner_session_id: None,
+                error_document: false,
+                start_focus: false,
+                uncommitted_from: None,
             },
         );
         assert!(browser_update_tab_info(
@@ -2235,6 +2700,9 @@ mod tests {
             aside: false,
             owner_appid: None,
             owner_session_id: None,
+            error_document: false,
+            start_focus: false,
+            uncommitted_from: None,
         };
 
         assert!(validate_reused_tab_policy(&tab, WebViewDataMode::ProfileDefault, false).is_ok());
@@ -2280,6 +2748,9 @@ mod tests {
                 aside: false,
                 owner_appid: Some("app.demo".to_string()),
                 owner_session_id: Some(3),
+                error_document: false,
+                start_focus: false,
+                uncommitted_from: None,
             },
         );
 
@@ -2296,6 +2767,7 @@ mod tests {
 
     #[test]
     fn activating_standalone_tab_does_not_replace_product_active_tab() {
+        let _turn = active_tab_test_lock();
         let product_tab_id = generate_tab_id();
         let standalone_tab_id = generate_tab_id();
         let make_tab = |standalone| BrowserTabState {
@@ -2318,6 +2790,9 @@ mod tests {
             aside: false,
             owner_appid: None,
             owner_session_id: None,
+            error_document: false,
+            start_focus: false,
+            uncommitted_from: None,
         };
         lock_state()
             .tabs
@@ -2360,6 +2835,7 @@ mod tests {
 
     #[test]
     fn promoting_a_docked_tab_makes_it_the_active_product_tab() {
+        let _turn = active_tab_test_lock();
         let docked_tab_id = generate_tab_id();
         let callback_tab_id = generate_tab_id();
         let ephemeral_tab_id = generate_tab_id();
@@ -2383,6 +2859,9 @@ mod tests {
             aside: false,
             owner_appid: Some("app.demo".to_string()),
             owner_session_id: Some(3),
+            error_document: false,
+            start_focus: false,
+            uncommitted_from: None,
         };
         lock_state().tabs.insert(
             docked_tab_id.clone(),
@@ -2425,6 +2904,7 @@ mod tests {
 
     #[test]
     fn demoting_a_main_tab_docks_it_and_promoting_brings_it_back() {
+        let _turn = active_tab_test_lock();
         let tab_id = generate_tab_id();
         let callback_tab_id = generate_tab_id();
         let make_tab = |url_callback| BrowserTabState {
@@ -2447,6 +2927,9 @@ mod tests {
             aside: false,
             owner_appid: None,
             owner_session_id: None,
+            error_document: false,
+            start_focus: false,
+            uncommitted_from: None,
         };
         lock_state().tabs.insert(tab_id.clone(), make_tab(false));
         lock_state()

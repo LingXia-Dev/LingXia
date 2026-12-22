@@ -33,6 +33,7 @@ use super::style::*;
 
 mod aside_panel;
 mod drawing;
+mod floating_tab_bar;
 mod icons;
 mod layout;
 mod native_panel;
@@ -45,6 +46,9 @@ mod top_bar;
 pub(crate) use aside_panel::aside_tab_drag_source;
 use aside_panel::*;
 pub(super) use drawing::*;
+use floating_tab_bar::*;
+pub(crate) use floating_tab_bar::{floating_tabbar_overlay_rect, paint_floating_tabbar_overlay};
+pub(super) use icons::svg_argb_premultiplied;
 pub use layout::*;
 use native_panel::*;
 pub(crate) use notice::paint_shell_notice;
@@ -130,7 +134,8 @@ pub(crate) fn sidebar_resize_edge(
 ) -> Option<(i32, bool)> {
     let layout = shell_layout(&state.layout)?;
     let tabbar = layout.tab_bar.as_ref()?;
-    if tabbar.collapsed {
+    // A compact window cannot keep an expanded sidebar, so it has no width to drag.
+    if tabbar.collapsed || tabbar.rail_expand_disabled || tabbar.tab_rail {
         return None;
     }
     let left = match tabbar.position {
@@ -147,16 +152,18 @@ pub(crate) fn sidebar_resize_edge(
     Some((rect_width(&bar), left))
 }
 
-/// Width of the icon-only rail (the macOS first-collapse state).
+/// Width of the icon-only rail: `lingxia_surface::SIDEBAR_RAIL_WIDTH`, as on macOS.
 pub(super) fn shell_sidebar_rail_width() -> i32 {
-    crate::dpi::px(44)
+    crate::dpi::px(56)
 }
 
 /// Column width for a sidebar in its current state: 0 only for auto-hidden
 /// legacy/full-hidden state, the rail width when collapsed to icons, else the
 /// expanded width.
 pub(super) fn sidebar_column_width(tabbar: &WindowsShellTabBarLayout) -> i32 {
-    if tabbar.collapsed || tabbar.icon_rail {
+    if tabbar.tab_rail {
+        tab_rail_width()
+    } else if tabbar.collapsed || tabbar.icon_rail {
         shell_sidebar_rail_width()
     } else {
         tabbar.dimension.max(shell_sidebar_width())
@@ -325,8 +332,11 @@ pub(super) const SHELL_TEXT_POINT_SIZE: i32 = 9;
 
 pub(super) const SHELL_TEXT_WEIGHT: i32 = 400;
 
+/// A docked left/right aside's width; the sidebar budget subtracts it too.
+pub(super) const ATTACHED_PANEL_WIDTH_DIP: i32 = 380;
+
 pub(super) fn attached_panel_width() -> i32 {
-    crate::dpi::px(380)
+    crate::dpi::px(ATTACHED_PANEL_WIDTH_DIP)
 }
 
 pub(super) fn attached_panel_bottom_height() -> i32 {
@@ -351,7 +361,7 @@ pub(super) fn attached_panel_handle_size() -> i32 {
 }
 
 pub(super) fn attached_main_min_width() -> i32 {
-    crate::dpi::px(320)
+    crate::dpi::px(lingxia_surface::Policy::default().main_min_width as i32)
 }
 
 pub(super) fn attached_main_min_height() -> i32 {
@@ -402,7 +412,8 @@ pub(super) mod command_id {
     pub(super) const BROWSER_NAV_FORWARD: &str = "browser.nav.forward";
     pub(super) const BROWSER_NAV_RELOAD: &str = "browser.nav.reload";
     pub(super) const BROWSER_ADDRESS_BAR: &str = "browser.address-bar";
-    pub(super) const BROWSER_BOOKMARK_TOGGLE: &str = "browser.bookmark.toggle";
+    /// Payload `{id}`: the address-bar action pressed.
+    pub(super) const BROWSER_ADDRESS_ACTION: &str = "browser.address-action";
     pub(super) const BROWSER_PIN_TOGGLE: &str = "browser.pin.toggle";
     pub(super) const BROWSER_PAGE_MENU: &str = "browser.page-menu";
     pub(super) const BROWSER_CLOSE: &str = "browser.close";
@@ -463,6 +474,17 @@ impl WindowsChromeRenderer for ShellChromeRenderer {
             return client;
         };
         compute_chrome_rects(client, layout).content
+    }
+
+    fn bottom_tab_bar(&self, layout: &WindowsWindowLayout) -> bool {
+        shell_layout(layout).is_none_or(|layout| {
+            layout.tab_bar.as_ref().is_some_and(|tabbar| {
+                tabbar.visible && matches!(tabbar.position, WindowsShellTabBarPosition::Bottom)
+            }) || layout
+                .touch_tab_bar
+                .as_ref()
+                .is_some_and(|tabbar| tabbar.visible && tabbar.floating)
+        })
     }
 
     fn attached_layout(
@@ -663,11 +685,14 @@ fn chrome_hover_rect(
         controls.nav_forward,
         controls.nav_reload,
         controls.browser_close,
-        controls.bookmark,
         controls.pin,
         controls.page_menu,
     ];
-    for rect in top_bar_buttons.into_iter().flatten() {
+    for rect in top_bar_buttons
+        .into_iter()
+        .flatten()
+        .chain(controls.actions.iter().copied())
+    {
         if rect_contains(&rect, point) {
             return Some(rect);
         }
@@ -831,6 +856,12 @@ pub(super) fn sidebar_hover_rect(
         return None;
     }
 
+    if tabbar.tab_rail {
+        return (0..tabbar.items.len())
+            .map(|slot| tab_rail_item_rect(tabbar_rect, slot, tabbar.items.len()))
+            .find(|rect| rect_contains(rect, point));
+    }
+
     if tabbar.collapsed || tabbar.icon_rail {
         let (scroll_offset, _, viewport_bottom) =
             sidebar_scroll_metrics(tabbar_rect, layout).unwrap_or((0, 0, tabbar_rect.bottom));
@@ -954,6 +985,7 @@ fn sync_sidebar_surface_title_rects(hwnd: HWND, client: RECT, layout: &WindowsSh
         tabbar.visible
             && !tabbar.collapsed
             && !tabbar.icon_rail
+            && !tabbar.tab_rail
             && matches!(
                 tabbar.position,
                 WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
@@ -1119,6 +1151,7 @@ fn tabbar_requires_full_repaint(
         || old_tabbar.items != new_tabbar.items
         || old_tabbar.collapsed != new_tabbar.collapsed
         || old_tabbar.icon_rail != new_tabbar.icon_rail
+        || old_tabbar.tab_rail != new_tabbar.tab_rail
         || old_tabbar.rail_expand_disabled != new_tabbar.rail_expand_disabled
         || old_tabbar.items_api_hidden != new_tabbar.items_api_hidden
         || old_tabbar.items_collapsed != new_tabbar.items_collapsed
@@ -1281,6 +1314,9 @@ pub(super) struct ChromeRects {
     pub(super) tab_bar: Option<RECT>,
     /// Compact browser chrome, confined to the current content workspace.
     pub(super) phone_bar: Option<RECT>,
+    /// The strip a floating tab bar keeps clear, and the bar's pill inside it.
+    pub(super) touch_tab_strip: Option<RECT>,
+    pub(super) touch_tab_bar: Option<RECT>,
 }
 
 /// Desktop windows draw the floating workspace card under native caption
@@ -1308,6 +1344,10 @@ pub(super) fn compute_chrome_rects(client: RECT, layout: &WindowsShellWindowLayo
     let desktop_card = is_desktop_card(layout);
     let mut content = client;
     content.top += top_inset;
+    let sidebar_top = content
+        .top
+        .max(client.top + layout.sidebar_top_inset)
+        .min(client.bottom);
     let tab_bar = layout
         .tab_bar
         .as_ref()
@@ -1327,7 +1367,7 @@ pub(super) fn compute_chrome_rects(client: RECT, layout: &WindowsShellWindowLayo
                 let right = (content.left + width).min(content.right);
                 let rect = RECT {
                     left: content.left,
-                    top: content.top,
+                    top: sidebar_top,
                     right,
                     bottom: content.bottom,
                 };
@@ -1339,7 +1379,7 @@ pub(super) fn compute_chrome_rects(client: RECT, layout: &WindowsShellWindowLayo
                 let left = (content.right - width).max(content.left);
                 let rect = RECT {
                     left,
-                    top: content.top + right_sidebar_caption_clearance(layout),
+                    top: sidebar_top + right_sidebar_caption_clearance(layout),
                     right: content.right,
                     bottom: content.bottom,
                 };
@@ -1361,12 +1401,53 @@ pub(super) fn compute_chrome_rects(client: RECT, layout: &WindowsShellWindowLayo
             }
         });
 
+    // An immersive page runs under a floating bar's strip; any other keeps
+    // clear of it. A tab column always takes its own width.
+    let floating = layout
+        .touch_tab_bar
+        .as_ref()
+        .filter(|tabbar| tabbar.visible && !tabbar.items.is_empty())
+        .map(|tabbar| match tabbar.position {
+            WindowsShellTabBarPosition::Bottom => {
+                let strip = RECT {
+                    top: (content.bottom - tabbar.dimension).max(content.top),
+                    ..content
+                };
+                if !tabbar.background_transparent {
+                    content.bottom = strip.top;
+                }
+                (strip, floating_tab_bar_rect(strip, tabbar))
+            }
+            WindowsShellTabBarPosition::Left => {
+                let right = (content.left + tabbar.dimension).min(content.right);
+                let column = RECT {
+                    top: sidebar_top,
+                    right,
+                    ..content
+                };
+                content.left = right;
+                (column, column)
+            }
+            WindowsShellTabBarPosition::Right => {
+                let left = (content.right - tabbar.dimension).max(content.left);
+                let column = RECT {
+                    top: sidebar_top,
+                    left,
+                    ..content
+                };
+                content.right = left;
+                (column, column)
+            }
+        });
+
     let side_tabbar = tab_bar.is_some()
         && matches!(
             layout.tab_bar.as_ref().map(|tabbar| tabbar.position),
             Some(WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right)
         );
-    let reserve_top_bar = side_tabbar
+    // A device-framed screen has no caption, so a sidebar alone keeps its toggle in its own header
+    // row instead of reserving an empty band across the page.
+    let reserve_top_bar = (side_tabbar && !layout.suppress_window_controls)
         || desktop_card
         || (address_bar_visible(layout) && !phone_browser_bar_active(client, layout));
 
@@ -1425,6 +1506,8 @@ pub(super) fn compute_chrome_rects(client: RECT, layout: &WindowsShellWindowLayo
         navigation_bar: navigation_bar.map(normalize_rect),
         tab_bar: tab_bar.map(normalize_rect),
         phone_bar,
+        touch_tab_strip: floating.map(|(strip, _)| strip),
+        touch_tab_bar: floating.map(|(_, bar)| bar),
     }
 }
 
@@ -1483,6 +1566,71 @@ pub(crate) fn transparent_tabbar_overlay_rect(
     compute_chrome_rects(client, layout).tab_bar
 }
 
+/// Paints an opaque bottom tab bar into a `width × height` overlay surface; false when the
+/// layout has none to paint.
+pub(crate) fn paint_opaque_tabbar_overlay(
+    hdc: HDC,
+    layout: &WindowsWindowLayout,
+    width: i32,
+    height: i32,
+) -> bool {
+    let Some(tabbar) = shell_layout(layout).and_then(|layout| layout.tab_bar.as_ref()) else {
+        return false;
+    };
+    if !tabbar.visible
+        || tabbar.background_transparent
+        || !matches!(tabbar.position, WindowsShellTabBarPosition::Bottom)
+    {
+        return false;
+    }
+    let rect = RECT {
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
+    };
+    draw_tab_bar(hdc, rect, tabbar, None, 0, height);
+    true
+}
+
+/// The lxapp navigation bar, when one shows: the address bar owns the top bar otherwise.
+pub(crate) fn navigation_bar_rect(client: RECT, layout: &WindowsWindowLayout) -> Option<RECT> {
+    let layout = shell_layout(layout)?;
+    layout.navigation_bar.as_ref()?;
+    if address_bar_visible(layout) {
+        return None;
+    }
+    compute_chrome_rects(client, layout).navigation_bar
+}
+
+/// Paints the navigation bar into a `width × height` overlay surface.
+pub(crate) fn paint_navigation_bar_overlay(
+    hdc: HDC,
+    layout: &WindowsWindowLayout,
+    width: i32,
+    height: i32,
+) {
+    let Some(navbar) = shell_layout(layout).and_then(|layout| layout.navigation_bar.as_ref())
+    else {
+        return;
+    };
+    let rect = RECT {
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
+    };
+    draw_navigation_bar(
+        hdc,
+        rect,
+        [0; 4],
+        false,
+        navbar_buttons_left(rect),
+        navbar,
+        None,
+    );
+}
+
 pub(crate) fn bottom_tabbar_rect(client: RECT, layout: &WindowsWindowLayout) -> Option<RECT> {
     let layout = shell_layout(layout)?;
     let tabbar = layout.tab_bar.as_ref()?;
@@ -1490,6 +1638,13 @@ pub(crate) fn bottom_tabbar_rect(client: RECT, layout: &WindowsWindowLayout) -> 
         return None;
     }
     compute_chrome_rects(client, layout).tab_bar
+}
+
+/// Rect of the page-level navigation bar (below the status bar on framed phones
+/// and below the window caption strip on desktop), when visible.
+pub(crate) fn top_navbar_rect(client: RECT, layout: &WindowsWindowLayout) -> Option<RECT> {
+    let layout = shell_layout(layout)?;
+    compute_chrome_rects(client, layout).navigation_bar
 }
 
 pub(crate) fn collapsed_sidebar_tabbar_popup(
@@ -1569,6 +1724,9 @@ pub(crate) fn sidebar_tooltip(
         tabbar.position,
         WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
     ) {
+        return None;
+    }
+    if tabbar.tab_rail {
         return None;
     }
     if !(tabbar.collapsed || tabbar.icon_rail) {
@@ -2084,7 +2242,11 @@ fn covering_panel_layout(
     let attached = state.attached.as_ref()?;
     if attached.panels.iter().any(panel_is_maximized) {
         Some(layout_for_maximized_native_panel(layout))
-    } else if attached.panels.iter().any(|panel| panel.overlay) {
+    } else if attached
+        .panels
+        .iter()
+        .any(|panel| panel.overlay || panel_is_main_surface(panel))
+    {
         Some(layout_without_covered_main_chrome(layout))
     } else {
         None
@@ -2105,7 +2267,10 @@ fn compute_attached_layout(
         .any(|panel| !panel.overlay && panel.docked && panel.maximized)
     {
         Some(layout_for_maximized_native_panel(layout))
-    } else if panels.iter().any(|panel| panel.overlay && !panel.maximized) {
+    } else if panels
+        .iter()
+        .any(|panel| panel.main_surface || (panel.overlay && !panel.maximized))
+    {
         Some(layout_without_covered_main_chrome(layout))
     } else {
         None
@@ -2138,7 +2303,10 @@ fn compute_attached_layout(
         };
     }
 
-    for panel in ordered {
+    for &panel in &ordered {
+        if panel.main_surface {
+            continue;
+        }
         if panel.overlay && !panel.maximized {
             let rect = shell_maximized_panel_rect(workspace);
             let header_rect = (matches!(
@@ -2284,6 +2452,17 @@ fn compute_attached_layout(
             WindowsPanelPosition::Left => main_region.left += collapsed_aside_handle_width(),
             WindowsPanelPosition::Top | WindowsPanelPosition::Bottom => {}
         }
+    }
+    if let Some(&main_panel) = ordered.iter().find(|panel| panel.main_surface) {
+        out.push(WindowsChromePanelLayout {
+            panel_id: main_panel.panel_id.clone(),
+            webtag_key: main_panel.webtag_key.clone(),
+            rect: shell_maximized_panel_rect(main_region),
+            header_rect: None,
+            resize_handle: None,
+            overlay: false,
+        });
+        main_region.bottom = main_region.top;
     }
     let main_region = normalize_rect(main_region);
     let (_, main) = split_main_navigation_bar(main_region, layout);
@@ -2465,6 +2644,8 @@ pub(super) fn chrome_rects_for_state(
             // header band. Leaving the hidden main's navbar here overwrites the
             // aside tab strip and routes input back to the covered page.
             rects.navigation_bar = None;
+            rects.touch_tab_strip = None;
+            rects.touch_tab_bar = None;
             if layout
                 .tab_bar
                 .as_ref()
@@ -2561,6 +2742,23 @@ pub(super) fn draw_window_chrome(
         );
     }
     draw_content_cards(hdc, state, &rects, desktop_card);
+    if let (Some(tabbar), Some(column)) = (&layout.touch_tab_bar, rects.touch_tab_bar)
+        && tabbar.tab_rail
+    {
+        draw_sidebar_tab_bar(hdc, column, tabbar, None, 0, column.bottom);
+    }
+    // The strip under a floating bar is page floor, not bar.
+    if let (Some(tabbar), Some(strip)) = (&layout.touch_tab_bar, rects.touch_tab_strip)
+        && tabbar.floating
+        && !tabbar.background_transparent
+    {
+        fill_rect(
+            hdc,
+            strip,
+            tabbar_overflow::declared_page_background()
+                .unwrap_or(shell_palette().window_background),
+        );
+    }
     draw_shell_top_bar(hdc, &rects);
 
     // The address bar owns the top bar while a browser surface is
@@ -2662,6 +2860,27 @@ pub(super) fn chrome_hit_test(
     let client = state.client;
     let rects = chrome_rects_for_state(state, layout);
 
+    if let (Some(tabbar), Some(bar)) = (&layout.touch_tab_bar, rects.touch_tab_bar)
+        && rect_contains(&bar, point)
+    {
+        let index = if tabbar.tab_rail {
+            (0..tabbar.items.len())
+                .find(|slot| {
+                    rect_contains(&tab_rail_item_rect(bar, *slot, tabbar.items.len()), point)
+                })
+                .and_then(|slot| tabbar.click_index_at_slot(slot))
+        } else {
+            floating_tab_index_at(bar, tabbar, point)
+        };
+        return Some(match index {
+            Some(index) => chrome_command(
+                command_id::TAB_BAR_CLICK,
+                json!({ "group": tabbar.group_id, "index": index }),
+            ),
+            None => WindowsChromeHit::Chrome,
+        });
+    }
+
     // Device-framed screens have no shell caption / app-menu (the simulator
     // toolbar owns them), so skip those hit regions entirely.
     if !layout.suppress_window_controls
@@ -2760,14 +2979,18 @@ pub(super) fn chrome_hit_test(
     {
         return Some(chrome_command(command_id::BROWSER_NAV_RELOAD, json!({})));
     }
-    // The star/pin buttons sit inside the address capsule, so they must win
-    // the hit-test over the address edit.
-    if let Some(bookmark) = controls.bookmark
-        && rect_contains(&bookmark, point)
+    // The action and pin buttons sit inside the address capsule, so they must
+    // win the hit-test over the address edit.
+    if let Some(address_bar) = &layout.address_bar
+        && let Some(action) = controls
+            .actions
+            .iter()
+            .zip(&address_bar.actions)
+            .find_map(|(rect, action)| rect_contains(rect, point).then_some(action))
     {
         return Some(chrome_command(
-            command_id::BROWSER_BOOKMARK_TOGGLE,
-            json!({}),
+            command_id::BROWSER_ADDRESS_ACTION,
+            json!({ "id": action.id }),
         ));
     }
     if let Some(pin) = controls.pin
@@ -2889,6 +3112,21 @@ pub(super) fn sidebar_hit_test(
     if let (Some(tabbar), Some(tabbar_rect)) = (&layout.tab_bar, rects.tab_bar)
         && rect_contains(&tabbar_rect, point)
     {
+        if tabbar.tab_rail {
+            for slot in 0..tabbar.items.len() {
+                if rect_contains(
+                    &tab_rail_item_rect(tabbar_rect, slot, tabbar.items.len()),
+                    point,
+                ) && let Some(index) = tabbar.click_index_at_slot(slot)
+                {
+                    return Some(chrome_command(
+                        command_id::TAB_BAR_CLICK,
+                        json!({ "group": tabbar.group_id, "index": index }),
+                    ));
+                }
+            }
+            return Some(WindowsChromeHit::Chrome);
+        }
         let sidebar = matches!(
             tabbar.position,
             WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
@@ -3135,6 +3373,163 @@ pub(super) fn sidebar_hit_test(
         return Some(WindowsChromeHit::Chrome);
     }
     None
+}
+
+/// One pressable piece of the shell's own chrome, as host automation reads it.
+pub(crate) struct ChromeItem {
+    pub label: String,
+    pub scope: &'static str,
+    pub selected: bool,
+    pub rect: RECT,
+}
+
+/// The chrome a user can press, at the rects [`chrome_hit_test`] answers for.
+pub(crate) fn chrome_items(state: &WindowsChromeState) -> Vec<ChromeItem> {
+    let mut items = Vec::new();
+    let Some(layout) = shell_layout(&state.layout) else {
+        return items;
+    };
+    let covered_layout = covering_panel_layout(state, layout);
+    let layout = covered_layout.as_ref().unwrap_or(layout);
+    let rects = chrome_rects_for_state(state, layout);
+    let mut push = |label: &str, scope, selected, rect: RECT| {
+        if rect.right > rect.left && rect.bottom > rect.top {
+            items.push(ChromeItem {
+                label: label.to_owned(),
+                scope,
+                selected,
+                rect,
+            });
+        }
+    };
+    if !layout.suppress_window_controls {
+        for (button, rect) in window_frame_button_rects(state.client) {
+            let label = match button {
+                WindowsFrameButton::Minimize => "Minimize",
+                WindowsFrameButton::Maximize => "Maximize",
+                WindowsFrameButton::Close => "Close",
+            };
+            push(label, "window", false, rect);
+        }
+    }
+    if let Some(address_bar) = layout.address_bar.as_ref().filter(|bar| bar.visible) {
+        let controls = top_bar_controls(state.client, rects.top_bar, layout);
+        for (rect, action) in controls.actions.iter().zip(&address_bar.actions) {
+            push(&action.label, "navigationBar", action.selected, *rect);
+        }
+    }
+    if !address_bar_visible(layout)
+        && let (Some(navbar), Some(navbar_rect)) = (&layout.navigation_bar, rects.navigation_bar)
+    {
+        let left = navbar_buttons_left(navbar_rect);
+        if navbar.show_back_button {
+            push(
+                "Back",
+                "navigationBar",
+                false,
+                nav_button_rect(navbar_rect, left, 0),
+            );
+        }
+        if navbar.show_home_button {
+            let index = i32::from(navbar.show_back_button);
+            push(
+                "Home",
+                "navigationBar",
+                false,
+                nav_button_rect(navbar_rect, left, index),
+            );
+        }
+    }
+    if let (Some(tabbar), Some(bar)) = (&layout.touch_tab_bar, rects.touch_tab_bar) {
+        for (slot, item) in tabbar.items.iter().enumerate() {
+            push(
+                &item.text,
+                "tabBar",
+                tabbar.selected_index == item.index as i32,
+                if tabbar.tab_rail {
+                    tab_rail_item_rect(bar, slot, tabbar.items.len())
+                } else {
+                    floating_tab_cell_rect(bar, slot)
+                },
+            );
+        }
+    }
+    let (Some(tabbar), Some(tabbar_rect)) = (&layout.tab_bar, rects.tab_bar) else {
+        return items;
+    };
+    let selected = |index: usize| tabbar.selected_index == index as i32;
+    match tabbar.position {
+        WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right => {
+            if tabbar.tab_rail {
+                for (slot, item) in tabbar.items.iter().enumerate() {
+                    push(
+                        &item.text,
+                        "tabBar",
+                        selected(item.index),
+                        tab_rail_item_rect(tabbar_rect, slot, tabbar.items.len()),
+                    );
+                }
+                return items;
+            }
+            if tabbar.collapsed || tabbar.icon_rail {
+                // A rail lists apps, not tabs: its expand control shows them.
+                if !tabbar.rail_expand_disabled {
+                    push(
+                        "Show sidebar",
+                        "sidebar",
+                        false,
+                        sidebar_rail_expand_rect(tabbar_rect),
+                    );
+                }
+                return items;
+            }
+            items.extend(sidebar_rows(tabbar_rect, layout));
+        }
+        WindowsShellTabBarPosition::Bottom => {
+            let count = tabbar.bottom_slot_count();
+            for slot in 0..count {
+                let rect = tab_item_rect(tabbar_rect, tabbar.position, count, slot);
+                match tabbar.bottom_slot(slot) {
+                    Some(BottomSlot::Tab(visible)) => {
+                        if let Some(item) = tabbar.items.get(visible) {
+                            push(&item.text, "tabBar", selected(item.index), rect);
+                        }
+                    }
+                    Some(BottomSlot::More) => push("More", "tabBar", false, rect),
+                    None => {}
+                }
+            }
+        }
+    }
+    items
+}
+
+/// The expanded sidebar's tab rows a press can reach; the list scrolls under its header.
+pub(super) fn sidebar_rows(
+    tabbar_rect: RECT,
+    layout: &WindowsShellWindowLayout,
+) -> Vec<ChromeItem> {
+    let Some(tabbar) = layout.tab_bar.as_ref() else {
+        return Vec::new();
+    };
+    if tabbar.items_collapsed || tabbar.items_api_hidden {
+        return Vec::new();
+    }
+    let (scroll_offset, _, viewport_bottom) =
+        sidebar_scroll_metrics(tabbar_rect, layout).unwrap_or((0, 0, tabbar_rect.bottom));
+    let viewport_top = tabbar_rect.top + sidebar_header_height();
+    tabbar
+        .items
+        .iter()
+        .enumerate()
+        .map(|(slot, item)| ChromeItem {
+            label: item.text.clone(),
+            scope: "sidebar",
+            selected: tabbar.selected_index == item.index as i32,
+            rect: sidebar_item_rect(tabbar_rect, tabbar, slot, scroll_offset),
+        })
+        .filter(|item| item.rect.top >= viewport_top && item.rect.bottom <= viewport_bottom)
+        .collect()
 }
 
 fn sidebar_caption_contains(rect: RECT, point: (i32, i32)) -> bool {
@@ -3505,6 +3900,7 @@ mod scroll_tests {
             visible,
             position: WindowsShellTabBarPosition::Bottom,
             dimension: 64,
+            item_offset: 0,
             app_name: "App".to_string(),
             app_icon_path: String::new(),
             group_id: "app".to_string(),
@@ -3531,6 +3927,8 @@ mod scroll_tests {
             collapsed: false,
             icon_rail: false,
             rail_expand_disabled: false,
+            tab_rail: false,
+            floating: false,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -3576,6 +3974,87 @@ mod scroll_tests {
         let hidden = compute_chrome_rects(client, &layout_for(false, false));
         assert!(hidden.tab_bar.is_none());
         assert_eq!(hidden.content.bottom, 852);
+    }
+
+    #[test]
+    fn a_framed_rail_clears_the_status_bar_under_an_immersive_page() {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 784,
+            bottom: 868,
+        };
+        let mut rail = bottom_tabbar(true, false);
+        rail.position = WindowsShellTabBarPosition::Left;
+        rail.icon_rail = true;
+        let layout = WindowsShellWindowLayout {
+            top_inset: 0,
+            sidebar_top_inset: 40,
+            suppress_window_controls: true,
+            tab_bar: Some(rail),
+            ..Default::default()
+        };
+        let rects = compute_chrome_rects(client, &layout);
+        let sidebar = rects.tab_bar.unwrap();
+        assert_eq!(sidebar.top, 40);
+        assert_eq!(rects.content.top, 0);
+        assert_eq!(rects.content.left, sidebar.right);
+        assert_eq!(super::rect_height(&rects.top_bar), 0);
+    }
+
+    #[test]
+    fn a_tab_rail_cell_opens_its_declared_tab_and_ignores_the_rail_state() {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 784,
+            bottom: 868,
+        };
+        let mut rail = bottom_tabbar(true, false);
+        rail.position = WindowsShellTabBarPosition::Left;
+        // A persisted icon-rail choice must not turn the tab rail back into an app rail.
+        rail.icon_rail = false;
+        rail.tab_rail = true;
+        // `showOn` dropped declaration 1, so the second cell is declaration 2.
+        rail.items.push(WindowsShellTabBarItemLayout {
+            index: 2,
+            page_path: "perf".to_string(),
+            text: "Perf".to_string(),
+            icon_path: String::new(),
+            badge: None,
+            has_red_dot: false,
+        });
+        let layout = WindowsShellWindowLayout {
+            sidebar_top_inset: 39,
+            top_inset: 39,
+            suppress_window_controls: true,
+            tab_bar: Some(rail),
+            ..Default::default()
+        };
+        let window_layout = WindowsWindowLayout::new(layout.clone());
+        let state = tooltip_state(client, &window_layout);
+        let rail_rect = compute_chrome_rects(client, &layout).tab_bar.unwrap();
+        assert_eq!(super::rect_width(&rail_rect), super::tab_rail_width());
+
+        let second =
+            super::tab_rail_item_rect(rail_rect, 1, layout.tab_bar.as_ref().unwrap().items.len());
+        let center = (
+            (second.left + second.right) / 2,
+            (second.top + second.bottom) / 2,
+        );
+        assert!(matches!(
+            chrome_hit_test(&state, &layout, center),
+            Some(WindowsChromeHit::Command(command))
+                if command.id == super::command_id::TAB_BAR_CLICK
+                    && command.payload["index"] == 2
+        ));
+        // Cells sit low, so the column above the first one is inert.
+        let above = (center.0, rail_rect.top + 4);
+        assert!(matches!(
+            chrome_hit_test(&state, &layout, above),
+            Some(WindowsChromeHit::Chrome)
+        ));
+        assert!(super::sidebar_resize_edge(&state, (rail_rect.right, center.1)).is_none());
     }
 
     #[test]
@@ -4074,7 +4553,7 @@ mod scroll_tests {
         rail.position = WindowsShellTabBarPosition::Left;
         rail.icon_rail = true;
         rail.auxiliary_items.push(WindowsShellAuxiliaryItemLayout {
-            id: "pin:bookmark:docs".to_string(),
+            id: "pin:site:docs".to_string(),
             title: "Pinned docs".to_string(),
             active: false,
             pinned: true,
@@ -4296,7 +4775,51 @@ mod scroll_tests {
         let controls = top_bar_controls(client, top_bar, &layout);
         assert!(controls.address.is_some());
         assert!(controls.page_menu.is_none());
-        assert!(controls.bookmark.is_none());
+        assert!(controls.actions.is_empty());
+        assert!(controls.pin.is_none());
+    }
+
+    #[test]
+    fn address_actions_sit_in_order_before_the_pin_on_web_pages_only() {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 1024,
+            bottom: 768,
+        };
+        let top_bar = RECT {
+            bottom: shell_top_bar_height(),
+            ..client
+        };
+        let action = |id: &str| super::WindowsShellAddressAction {
+            id: id.to_string(),
+            icon_path: String::new(),
+            label: id.to_string(),
+            selected: false,
+        };
+        let layout = |web: bool| WindowsShellWindowLayout {
+            address_bar: Some(WindowsShellAddressBarLayout {
+                visible: true,
+                web,
+                show_pin: true,
+                show_page_menu: true,
+                actions: vec![action("bookmark"), action("share")],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let controls = top_bar_controls(client, top_bar, &layout(true));
+        let address = controls.address.unwrap();
+        let pin = controls.pin.unwrap();
+        assert_eq!(controls.actions.len(), 2);
+        assert!(address.left < controls.actions[0].left);
+        assert!(controls.actions[0].right < controls.actions[1].left);
+        assert!(controls.actions[1].right < pin.left);
+        assert!(pin.right <= address.right);
+
+        let controls = top_bar_controls(client, top_bar, &layout(false));
+        assert!(controls.actions.is_empty());
         assert!(controls.pin.is_none());
     }
 
@@ -4316,7 +4839,6 @@ mod scroll_tests {
             address_bar: Some(WindowsShellAddressBarLayout {
                 visible: true,
                 web: true,
-                show_bookmark: false,
                 show_pin: false,
                 show_page_menu: false,
                 ..Default::default()
@@ -4326,7 +4848,7 @@ mod scroll_tests {
 
         let controls = top_bar_controls(client, top_bar, &layout);
         assert!(controls.address.is_some());
-        assert!(controls.bookmark.is_none());
+        assert!(controls.actions.is_empty());
         assert!(controls.pin.is_none());
         assert!(controls.page_menu.is_none());
     }
@@ -4392,6 +4914,7 @@ mod scroll_tests {
             visible: true,
             position: WindowsShellTabBarPosition::Left,
             dimension: 56,
+            item_offset: 0,
             app_name: "App".to_string(),
             app_icon_path: String::new(),
             group_id: "app".to_string(),
@@ -4411,6 +4934,8 @@ mod scroll_tests {
             collapsed: true,
             icon_rail: true,
             rail_expand_disabled: false,
+            tab_rail: false,
+            floating: false,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -4459,6 +4984,7 @@ mod scroll_tests {
             visible: true,
             position: WindowsShellTabBarPosition::Left,
             dimension: 220,
+            item_offset: 0,
             app_name: "App".to_string(),
             app_icon_path: String::new(),
             group_id: "app".to_string(),
@@ -4485,6 +5011,8 @@ mod scroll_tests {
             collapsed: false,
             icon_rail: false,
             rail_expand_disabled: false,
+            tab_rail: false,
+            floating: false,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -4547,6 +5075,7 @@ mod scroll_tests {
             docked: true,
             overlay: false,
             maximized: false,
+            main_surface: false,
         };
 
         let attached = compute_attached_layout(client, &layout, &[panel]);
@@ -4602,6 +5131,7 @@ mod scroll_tests {
             docked: false,
             overlay: true,
             maximized: false,
+            main_surface: false,
         };
 
         let attached = compute_attached_layout(client, &layout, &[panel]);
@@ -4678,6 +5208,7 @@ mod scroll_tests {
             docked: true,
             overlay: false,
             maximized: false,
+            main_surface: false,
         };
         let before = compute_attached_layout(client, &layout, std::slice::from_ref(&docked));
 
@@ -4706,6 +5237,88 @@ mod scroll_tests {
                 .header_rect
                 .map(|_| super::aside_panel_toolbar_rect(workspace))
         );
+    }
+
+    #[test]
+    fn every_readable_chrome_element_presses_what_it_names() {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 1024,
+            bottom: 768,
+        };
+        for position in [
+            WindowsShellTabBarPosition::Left,
+            WindowsShellTabBarPosition::Right,
+            WindowsShellTabBarPosition::Bottom,
+        ] {
+            let mut tabbar = bottom_tabbar(true, false);
+            tabbar.position = position;
+            if position != WindowsShellTabBarPosition::Bottom {
+                tabbar.dimension = 220;
+            }
+            // Declared index 2 is hidden here: a row's position is not its index.
+            tabbar.selected_index = 3;
+            tabbar.items.push(WindowsShellTabBarItemLayout {
+                index: 3,
+                page_path: "api".to_string(),
+                text: "API".to_string(),
+                ..tabbar.items[0].clone()
+            });
+            let layout = WindowsShellWindowLayout {
+                navigation_bar: Some(WindowsShellNavigationBarLayout {
+                    visible: true,
+                    title: "API".to_string(),
+                    background_color: 0,
+                    text_color: 0,
+                    show_back_button: true,
+                    show_home_button: true,
+                    show_refresh_button: false,
+                    height: 38,
+                }),
+                tab_bar: Some(tabbar),
+                ..Default::default()
+            };
+            let state = tooltip_state(client, &WindowsWindowLayout::new(layout.clone()));
+            let items = super::chrome_items(&state);
+            let labels: Vec<_> = items
+                .iter()
+                .map(|i| (i.label.as_str(), i.selected))
+                .collect();
+            for expected in [("Back", false), ("Home", false), ("API", true)] {
+                assert!(labels.contains(&expected), "{position:?}: {labels:?}");
+            }
+            for item in &items {
+                let center = (
+                    (item.rect.left + item.rect.right) / 2,
+                    (item.rect.top + item.rect.bottom) / 2,
+                );
+                let hit = chrome_hit_test(&state, &layout, center);
+                let pressed = match &hit {
+                    Some(WindowsChromeHit::FrameButton(_)) => item.scope == "window",
+                    Some(WindowsChromeHit::Command(command))
+                    | Some(WindowsChromeHit::CommandWithContext { command, .. }) => {
+                        match item.label.as_str() {
+                            "Back" => command.id == super::command_id::NAVIGATION_BACK,
+                            "Home" if item.scope == "navigationBar" => {
+                                command.id == super::command_id::NAVIGATION_HOME
+                            }
+                            "API" => {
+                                command.id == super::command_id::TAB_BAR_CLICK
+                                    && command.payload["index"].as_u64() == Some(3)
+                            }
+                            _ => command.id == super::command_id::TAB_BAR_CLICK,
+                        }
+                    }
+                    _ => false,
+                };
+                assert!(
+                    pressed,
+                    "{position:?} {} at {center:?}: {hit:?}",
+                    item.label
+                );
+            }
+        }
     }
 
     #[test]
@@ -4752,6 +5365,7 @@ mod scroll_tests {
             docked: true,
             overlay: false,
             maximized: true,
+            main_surface: false,
         };
         let attached = compute_attached_layout(client, &layout, &[input]);
 
@@ -4825,6 +5439,7 @@ mod scroll_tests {
             visible: true,
             position: WindowsShellTabBarPosition::Left,
             dimension: 220,
+            item_offset: 0,
             app_name: "App".to_string(),
             app_icon_path: String::new(),
             group_id: "app".to_string(),
@@ -4844,6 +5459,8 @@ mod scroll_tests {
             collapsed: false,
             icon_rail: false,
             rail_expand_disabled: false,
+            tab_rail: false,
+            floating: false,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -4889,6 +5506,7 @@ mod scroll_tests {
             visible: true,
             position: WindowsShellTabBarPosition::Left,
             dimension: 220,
+            item_offset: 0,
             app_name: "App".to_string(),
             app_icon_path: String::new(),
             group_id: "app".to_string(),
@@ -4908,6 +5526,8 @@ mod scroll_tests {
             collapsed: false,
             icon_rail: false,
             rail_expand_disabled: false,
+            tab_rail: false,
+            floating: false,
             items_api_hidden: false,
             items_collapsed: false,
             footer_action_height: 0,
@@ -4931,6 +5551,73 @@ mod scroll_tests {
         pinned.auxiliary_items[0].closable = false;
 
         assert!(tabbar_requires_full_repaint(&old, &pinned));
+    }
+
+    #[test]
+    fn main_surface_terminal_docks_beside_right_aside() {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 1200,
+            bottom: 768,
+        };
+        let mut sidebar = bottom_tabbar(true, false);
+        sidebar.position = WindowsShellTabBarPosition::Left;
+        sidebar.dimension = 220;
+        let layout = WindowsShellWindowLayout {
+            navigation_bar: Some(WindowsShellNavigationBarLayout {
+                visible: true,
+                title: "Home".to_string(),
+                background_color: 0,
+                text_color: 0,
+                show_back_button: false,
+                show_home_button: false,
+                show_refresh_button: false,
+                height: 38,
+            }),
+            tab_bar: Some(sidebar),
+            ..Default::default()
+        };
+        let aside = WindowsChromePanelLayoutInput {
+            panel_id: "lxapp-aside".to_string(),
+            webtag_key: "app.lingxia.terminal-settings:pages/terminal-settings/index".to_string(),
+            position: WindowsPanelPosition::Right,
+            requested_size: Some(360),
+            docked: true,
+            overlay: false,
+            maximized: false,
+            main_surface: false,
+        };
+        let terminal = WindowsChromePanelLayoutInput {
+            panel_id: "native:terminal:1".to_string(),
+            webtag_key: String::new(),
+            position: WindowsPanelPosition::Bottom,
+            requested_size: None,
+            docked: true,
+            overlay: false,
+            maximized: false,
+            main_surface: true,
+        };
+        let attached = compute_attached_layout(client, &layout, &[aside, terminal]);
+
+        assert_eq!(attached.panels.len(), 2);
+        let aside_layout = attached
+            .panels
+            .iter()
+            .find(|panel| panel.panel_id == "lxapp-aside")
+            .unwrap();
+        let terminal_layout = attached
+            .panels
+            .iter()
+            .find(|panel| panel.panel_id == "native:terminal:1")
+            .unwrap();
+        assert!(aside_layout.rect.right > aside_layout.rect.left);
+        assert!(terminal_layout.rect.right > terminal_layout.rect.left);
+        assert_eq!(
+            aside_layout.rect.left - terminal_layout.rect.right,
+            attached_panel_handle_size()
+        );
+        assert_eq!(attached.main_region.top, attached.main_region.bottom);
     }
 
     #[test]
@@ -4971,6 +5658,7 @@ mod corner_tests {
             docked: true,
             overlay: false,
             maximized: false,
+            main_surface: false,
         }
     }
 
@@ -5084,6 +5772,7 @@ mod corner_tests {
             docked: true,
             overlay: false,
             maximized: false,
+            main_surface: false,
         };
         let attached = compute_attached_layout(client(), &layout, &[browser]);
         let silhouette = compute_chrome_rects(client(), &layout).workspace;

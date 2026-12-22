@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.util.Base64;
 import android.util.Log;
@@ -27,8 +28,10 @@ import androidx.webkit.ProxyConfig;
 import androidx.webkit.ProxyController;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
+import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -72,6 +75,7 @@ public class LingXiaWebView extends WebView {
     private boolean messagePortCapable;
     // Written on the JavaBridge thread by getPort, read on the UI thread.
     private volatile boolean messagePortRequested;
+    private long drawnLoadToken = Long.MIN_VALUE;
     private final AndroidDocumentBridgeState documentBridgeState =
             new AndroidDocumentBridgeState();
 
@@ -85,13 +89,74 @@ public class LingXiaWebView extends WebView {
     // credential and is used only to reject callbacks from a stale instance.
     private final NativeViewIdBinding nativeViewIdBinding = new NativeViewIdBinding();
     private boolean pageLoaded = false;
-    private CreateOptions createOptions = CreateOptions.strictDefault();
+    private CreateOptions createOptions = CreateOptions.unconfigured();
     private String ephemeralProfileName;
     private boolean usesGlobalEphemeralFallback;
-    private boolean browserControlDegradationReported;
     private static volatile boolean sHttpProxyEnabled = false;
     private final ConcurrentHashMap<Long, ValueCallback<android.net.Uri[]>> pendingFileChoosers =
             new ConcurrentHashMap<>();
+    private static final String EMBED_BRIDGE_NAME = "__LingXiaEmbedBridge";
+    private static final int MAX_EMBED_WIRE_CHARS = 1 + 65536;
+    private static final String EMBED_BOOTSTRAP_SCRIPT =
+            "(function(){\n"
+            + "  var b = window.__LingXiaEmbedBridge;\n"
+            + "  try { delete window.__LingXiaEmbedBridge; } catch (_) {}\n"
+            + "  if (window !== window.top || !b || typeof b.postMessage !== 'function') return;\n"
+            + "  var sendWire = b.postMessage.bind(b);\n"
+            + "  var p = location.protocol;\n"
+            + "  if (p !== 'https:' && p !== 'http:' && p !== 'lx:') return;\n"
+            + "  if (Object.prototype.hasOwnProperty.call(window, 'lingxia')) return;\n"
+            + "  var enc = typeof TextEncoder === 'function' ? new TextEncoder() : null;\n"
+            + "  function utf8Len(s) {\n"
+            + "    if (enc) return enc.encode(s).length;\n"
+            + "    return unescape(encodeURIComponent(s)).length;\n"
+            + "  }\n"
+            + "  var api = Object.freeze({\n"
+            + "    postMessage: function(data, options) {\n"
+            + "      if (options !== undefined && options !== null && typeof options !== 'object') {\n"
+            + "        throw new TypeError('window.lingxia.postMessage: options must be an object');\n"
+            + "      }\n"
+            + "      var queue = !!(options && options.queue === true);\n"
+            + "      var raw = JSON.stringify(data);\n"
+            + "      if (typeof raw !== 'string') {\n"
+            + "        throw new TypeError('window.lingxia.postMessage: data must be JSON-serializable');\n"
+            + "      }\n"
+            + "      if (utf8Len(raw) > 65536) {\n"
+            + "        throw new RangeError('window.lingxia.postMessage: payload exceeds 65536 UTF-8 bytes');\n"
+            + "      }\n"
+            + "      sendWire((queue ? '1' : '0') + raw);\n"
+            + "    }\n"
+            + "  });\n"
+            + "  try {\n"
+            + "    Object.defineProperty(window, 'lingxia', { value: api, configurable: false, enumerable: true, writable: false });\n"
+            + "  } catch (_) {}\n"
+            + "})();\n";
+    private ScriptHandler embedScriptHandler;
+    private boolean embedListenerInstalled;
+    private WebChromeClient.CustomViewCallback activeCustomViewCallback;
+    private View activeCustomView;
+    private CustomViewListener customViewListener;
+    private static volatile WebPermissionDelegate sWebPermissionDelegate;
+
+    public interface CustomViewListener {
+        void onShowCustomView(View view);
+        void onHideCustomView();
+    }
+
+    public interface WebPermissionDelegate {
+        void requestPermissions(String[] androidPermissions, ValueCallback<Boolean> callback);
+    }
+
+    public static void setWebPermissionDelegate(WebPermissionDelegate delegate) {
+        sWebPermissionDelegate = delegate;
+    }
+
+    public void setCustomViewListener(CustomViewListener listener) {
+        this.customViewListener = listener;
+        if (listener != null && this.activeCustomView != null) {
+            listener.onShowCustomView(this.activeCustomView);
+        }
+    }
 
     public static class WebResourceResponseData {
         public final String mimeType;
@@ -130,75 +195,50 @@ public class LingXiaWebView extends WebView {
     public static class CreateOptions {
         public String profile;
         public String dataMode;
-        public boolean domStorageEnabled;
-        public boolean databaseEnabled;
         public boolean hasNewWindowHandler;
         public boolean hasDownloadHandler;
         public boolean hasFileChooserHandler;
+        ProfileRules rules = ProfileRules.NONE;
 
-        static CreateOptions strictDefault() {
+        /** Placeholder until a token is applied. */
+        static CreateOptions unconfigured() {
             CreateOptions options = new CreateOptions();
-            options.profile = "strict_default";
+            options.profile = "";
             options.dataMode = "profile_default";
-            options.domStorageEnabled = false;
-            options.databaseEnabled = false;
-            options.hasNewWindowHandler = false;
-            options.hasDownloadHandler = false;
-            options.hasFileChooserHandler = false;
             return options;
-        }
-
-        static CreateOptions browserRelaxed() {
-            CreateOptions options = new CreateOptions();
-            options.profile = "browser_relaxed";
-            options.dataMode = "profile_default";
-            options.domStorageEnabled = true;
-            options.databaseEnabled = true;
-            options.hasNewWindowHandler = false;
-            options.hasDownloadHandler = false;
-            options.hasFileChooserHandler = false;
-            return options;
-        }
-
-        static CreateOptions fromProfile(String profile) {
-            if ("browser_relaxed".equals(profile)) {
-                return browserRelaxed();
-            }
-            return strictDefault();
         }
 
         static CreateOptions fromToken(String optionsToken) {
             if (optionsToken == null || optionsToken.isEmpty()) {
-                return strictDefault();
+                throw new IllegalArgumentException("create options token is missing");
             }
 
+            JSONObject obj;
             try {
                 byte[] decoded = Base64.decode(
                         optionsToken,
                         Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING
                 );
-                String json = new String(decoded, java.nio.charset.StandardCharsets.UTF_8);
-                JSONObject obj = new JSONObject(json);
-                String profile = obj.optString("profile", "strict_default");
-                if (!"strict_default".equals(profile) && !"browser_relaxed".equals(profile)) {
-                    Log.w(TAG, "Invalid profile in options token: " + profile + ", fallback to strict_default");
-                    profile = "strict_default";
-                }
-                CreateOptions options = fromProfile(profile);
-                String dataMode = obj.optString("data_mode", "profile_default");
-                if (!"profile_default".equals(dataMode) && !"ephemeral".equals(dataMode)) {
-                    Log.w(TAG, "Invalid data mode in options token: " + dataMode + ", fallback to profile_default");
-                    dataMode = "profile_default";
-                }
-                options.dataMode = dataMode;
-                options.hasNewWindowHandler = obj.optBoolean("has_new_window_handler", false);
-                options.hasDownloadHandler = obj.optBoolean("has_download_handler", false);
-                options.hasFileChooserHandler = obj.optBoolean("has_file_chooser_handler", false);
-                return options;
+                obj = new JSONObject(new String(decoded, java.nio.charset.StandardCharsets.UTF_8));
             } catch (Throwable e) {
-                Log.w(TAG, "Failed to decode create options token, fallback to strict default", e);
-                return strictDefault();
+                throw new IllegalArgumentException("create options token is not decodable", e);
             }
+            CreateOptions options = new CreateOptions();
+            // The name is only logged; what the profile permits is in `rules`.
+            options.profile = obj.optString("profile", "");
+            if (options.profile.isEmpty()) {
+                throw new IllegalArgumentException("create options name no security profile");
+            }
+            options.rules = ProfileRules.fromJson(obj.optJSONObject("rules"));
+            String dataMode = obj.optString("data_mode", "profile_default");
+            if (!"profile_default".equals(dataMode) && !"ephemeral".equals(dataMode)) {
+                throw new IllegalArgumentException("unknown data mode in create options: " + dataMode);
+            }
+            options.dataMode = dataMode;
+            options.hasNewWindowHandler = obj.optBoolean("has_new_window_handler", false);
+            options.hasDownloadHandler = obj.optBoolean("has_download_handler", false);
+            options.hasFileChooserHandler = obj.optBoolean("has_file_chooser_handler", false);
+            return options;
         }
     }
 
@@ -241,6 +281,8 @@ public class LingXiaWebView extends WebView {
                         throw new RuntimeException("Application context not set. Call LingXiaWebView.setApplicationContext() first.");
                     }
 
+                    // Decoded before any view exists: a rejected token creates nothing.
+                    final CreateOptions createOptions = CreateOptions.fromToken(optionsToken);
                     LingXiaWebView webView;
                     android.content.Context creationContext = creationContextFor(appId);
 
@@ -257,7 +299,7 @@ public class LingXiaWebView extends WebView {
                     }
 
                     final LingXiaWebView createdWebView = webView;
-                    createdWebView.applyCreateOptionsToken(optionsToken);
+                    createdWebView.applyCreateOptions(createOptions);
                     createdWebView.prepareDataMode(() -> {
                         try {
                             createdWebView.initializeWebView(appId, path, sessionId);
@@ -336,12 +378,17 @@ public class LingXiaWebView extends WebView {
         }
     }
 
-    private boolean isBrowserProfile() {
-        return createOptions != null && "browser_relaxed".equals(createOptions.profile);
+    private ProfileRules rules() {
+        return createOptions != null ? createOptions.rules : ProfileRules.NONE;
     }
 
-    public boolean usesStrictSecurityProfile() {
-        return createOptions != null && "strict_default".equals(createOptions.profile);
+    boolean reportsNativeConsole() {
+        return rules().nativeConsole;
+    }
+
+    /** True when this WebView's profile permits the native-component JS interface. */
+    public boolean allowsNativeComponentBridge() {
+        return rules().nativeComponentBridge;
     }
 
     private boolean hasDownloadHandler() {
@@ -350,7 +397,7 @@ public class LingXiaWebView extends WebView {
 
     public boolean supportsNewWindows() {
         return createOptions != null &&
-                (isBrowserProfile() || createOptions.hasNewWindowHandler);
+                (rules().newWindowsWithoutHandler || createOptions.hasNewWindowHandler);
     }
 
     public boolean handleNewWindowRequest(String url) {
@@ -377,11 +424,21 @@ public class LingXiaWebView extends WebView {
     }
 
     public boolean shouldSkipRustIntercept(String url) {
-        if (!isBrowserProfile() || !sHttpProxyEnabled || url == null) {
+        if (!rules().proxy || !sHttpProxyEnabled || url == null) {
             return false;
         }
         String lower = url.toLowerCase(Locale.ROOT);
-        return lower.startsWith("http://") || lower.startsWith("https://");
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            return false;
+        }
+        String host = android.net.Uri.parse(url).getHost();
+        if (host != null) {
+            String hostLower = host.toLowerCase(Locale.ROOT);
+            if ("lx-local.invalid".equals(hostLower) || hostLower.endsWith(".lx-local.invalid")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static String applyHttpProxy(final String host, final int port, final String[] bypassRules) {
@@ -487,18 +544,30 @@ public class LingXiaWebView extends WebView {
         });
     }
 
-    private void applyCreateOptionsToken(String optionsToken) {
-        this.createOptions = CreateOptions.fromToken(optionsToken);
+    void applyCreateOptions(CreateOptions options) {
+        this.createOptions = options;
         Log.i(
             TAG,
             "Apply create options: profile=" + this.createOptions.profile
                 + ", dataMode=" + this.createOptions.dataMode
-                + ", domStorage=" + this.createOptions.domStorageEnabled
-                + ", database=" + this.createOptions.databaseEnabled
+                + ", siteStorage=" + this.createOptions.rules.siteStorage
                 + ", hasNewWindowHandler=" + this.createOptions.hasNewWindowHandler
                 + ", hasDownloadHandler=" + this.createOptions.hasDownloadHandler
                 + ", hasFileChooserHandler=" + this.createOptions.hasFileChooserHandler
         );
+    }
+
+    /**
+     * Older WebViews lack {@code MULTI_PROFILE} and share one process-wide cookie/storage store
+     * with browser tabs. Only a persistent-by-default profile ({@code BrowserTab}) that explicitly
+     * requested {@code ephemeral} (rare modal auth handoffs) may wipe that global store; inline
+     * {@code Embedded} {@code <webview>} mounts ({@code persistentData == false}) must never log
+     * out open browser tabs.
+     */
+    boolean shouldUseGlobalEphemeralFallback(boolean multiProfileSupported) {
+        return "ephemeral".equals(this.createOptions.dataMode)
+                && !multiProfileSupported
+                && rules().persistentData;
     }
 
     private void prepareDataMode(Runnable continuation, ValueCallback<Throwable> onError) {
@@ -506,10 +575,19 @@ public class LingXiaWebView extends WebView {
             continuation.run();
             return;
         }
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+        boolean multiProfileSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
+        if (!multiProfileSupported) {
+            if (!shouldUseGlobalEphemeralFallback(false)) {
+                try {
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
+                } catch (Throwable ignored) {
+                }
+                continuation.run();
+                return;
+            }
             // Old engines have only a process-global cookie/storage store.
-            // Clear it before publishing the WebView so the first navigation
-            // cannot race stale SSO cookies; clear again on teardown below.
+            // Clear it before publishing an explicit ephemeral browser/auth surface
+            // so the first navigation cannot race stale SSO cookies; clear again on teardown.
             this.usesGlobalEphemeralFallback = true;
             CookieManager cookieManager = CookieManager.getInstance();
             cookieManager.removeAllCookies(value -> {
@@ -565,16 +643,31 @@ public class LingXiaWebView extends WebView {
             Log.w(TAG, "applyWebViewSettings failed, continuing with defaults", t);
         }
 
-        try {
-            setupJavaScriptInterface();
-        } catch (Throwable t) {
-            Log.w(TAG, "setupJavaScriptInterface failed, JS bridge may be unavailable", t);
+        setVerticalScrollBarEnabled(rules().scrollbars);
+        setHorizontalScrollBarEnabled(rules().scrollbars);
+
+        // Without the bridge transport the page gets neither LingXiaProxy nor
+        // a message port: no script in it can reach the bridge.
+        if (rules().bridgeTransport) {
+            try {
+                setupJavaScriptInterface();
+            } catch (Throwable t) {
+                Log.w(TAG, "setupJavaScriptInterface failed, JS bridge may be unavailable", t);
+            }
+
+            try {
+                maybeInitMessagePortBridge();
+            } catch (Throwable t) {
+                Log.w(TAG, "maybeInitMessagePortBridge failed", t);
+            }
         }
 
-        try {
-            maybeInitMessagePortBridge();
-        } catch (Throwable t) {
-            Log.w(TAG, "maybeInitMessagePortBridge failed", t);
+        if (rules().embedMailbox) {
+            try {
+                setupEmbedMailbox();
+            } catch (Throwable t) {
+                Log.w(TAG, "setupEmbedMailbox failed", t);
+            }
         }
 
         try {
@@ -590,19 +683,13 @@ public class LingXiaWebView extends WebView {
         // Android 5 (API 21/22) does not have WebMessagePort, must not load those classes.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             clearMessagePortReflection();
-            reportBrowserControlDegradation(
-                    BrowserControlBridgePolicy.degradationReason(
-                            Build.VERSION.SDK_INT, false));
             return;
         }
         // createWebMessageChannel can SIGSEGV on old Chromium builds — a native
         // crash Java try/catch cannot rescue. Probe capability before touching it.
         if (!isMessagePortSafe()) {
             clearMessagePortReflection();
-            reportBrowserControlDegradation(
-                    BrowserControlBridgePolicy.degradationReason(
-                            Build.VERSION.SDK_INT, false));
-            Log.i(TAG, "MessagePort bridge disabled; BrowserControl remains fail closed");
+            Log.i(TAG, "MessagePort bridge disabled on this WebView build");
             return;
         }
         try {
@@ -617,9 +704,7 @@ public class LingXiaWebView extends WebView {
             Log.i(TAG, "MessagePort bridge enabled (API=" + Build.VERSION.SDK_INT + ")");
         } catch (Throwable t) {
             clearMessagePortReflection();
-            reportBrowserControlDegradation(
-                    BrowserControlBridgePolicy.REASON_MESSAGE_PORT_UNAVAILABLE);
-            Log.w(TAG, "MessagePort bridge unavailable; BrowserControl remains fail closed", t);
+            Log.w(TAG, "MessagePort bridge unavailable", t);
         }
     }
 
@@ -631,16 +716,6 @@ public class LingXiaWebView extends WebView {
         postMessageMethod = null;
         cleanupMethod = null;
         messagePortCapable = false;
-    }
-
-    private void reportBrowserControlDegradation(String reason) {
-        if (!isBrowserProfile() || browserControlDegradationReported) {
-            return;
-        }
-        browserControlDegradationReported = true;
-        Log.w(TAG, "metric=browser_control_bridge_degraded reason=" + reason
-                + " sdk=" + Build.VERSION.SDK_INT);
-        onBrowserControlBridgeDegraded(reason);
     }
 
     // Two gates: androidx feature flag, then a Chromium major-version floor
@@ -681,7 +756,7 @@ public class LingXiaWebView extends WebView {
         ensureMainThread(new Runnable() {
             @Override
             public void run() {
-                prepareHostLoad(AndroidDocumentBridgeState.nextLoadToken(), false);
+                prepareHostLoad(AndroidDocumentBridgeState.nextLoadToken());
                 LingXiaWebView.super.loadUrl(url);
                 Log.d(TAG, "URL loaded on main thread: " + url);
             }
@@ -691,10 +766,7 @@ public class LingXiaWebView extends WebView {
     @Override
     public void reload() {
         ensureMainThread(() -> {
-            // WebView.reload() does not replay the native trusted-data loader,
-            // so it starts untrusted. Browser UI can regain authority only by
-            // asking the host to regenerate the internal document.
-            prepareHostLoad(AndroidDocumentBridgeState.nextLoadToken(), false);
+            prepareHostLoad(AndroidDocumentBridgeState.nextLoadToken());
             LingXiaWebView.super.reload();
         });
     }
@@ -750,7 +822,7 @@ public class LingXiaWebView extends WebView {
      */
     @SuppressWarnings("deprecation")
     public static void applyWebViewSettings(WebSettings settings) {
-        applyWebViewSettings(settings, CreateOptions.strictDefault());
+        applyWebViewSettings(settings, CreateOptions.unconfigured());
     }
 
     @SuppressWarnings("deprecation")
@@ -758,11 +830,8 @@ public class LingXiaWebView extends WebView {
         try {
             // Enable JavaScript
             settings.setJavaScriptEnabled(true);
-            // Profile policy on Android:
-            // - strict_default: disable JS popup windows
-            // - browser_relaxed or explicit new-window handler: enable JS popup windows
             boolean supportsNewWindows =
-                    "browser_relaxed".equals(options.profile) || options.hasNewWindowHandler;
+                    options.rules.newWindowsWithoutHandler || options.hasNewWindowHandler;
             settings.setJavaScriptCanOpenWindowsAutomatically(supportsNewWindows);
             settings.setSupportMultipleWindows(supportsNewWindows);
 
@@ -783,8 +852,8 @@ public class LingXiaWebView extends WebView {
             // Caching - minimal caching for security
             settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
-            settings.setDatabaseEnabled(options.databaseEnabled);
-            settings.setDomStorageEnabled(options.domStorageEnabled);
+            settings.setDatabaseEnabled(options.rules.siteStorage);
+            settings.setDomStorageEnabled(options.rules.siteStorage);
 
             // File access is always disabled (not profile-configurable).
             settings.setAllowFileAccess(false);
@@ -819,10 +888,10 @@ public class LingXiaWebView extends WebView {
         addJavascriptInterface(new LingXiaProxy(), "LingXiaProxy");
     }
 
-    private void prepareHostLoad(long loadToken, boolean trustedHostLoad) {
+    private void prepareHostLoad(long loadToken) {
         messagePortRequested = false;
         cleanupDocumentMessagePort();
-        documentBridgeState.prepareHostLoad(loadToken, trustedHostLoad);
+        documentBridgeState.prepareHostLoad(loadToken);
     }
 
     AndroidDocumentBridgeState.Navigation beginTopLevelNavigation(String url) {
@@ -834,9 +903,9 @@ public class LingXiaWebView extends WebView {
         // placeholder a re-entered page reloads over), the request can only be
         // the new document's, and dropping it stalls that page until its 5 s
         // port timeout. If the old document asked instead, the new one merely
-        // receives a port it adopts or ignores. The browser profile still drops
-        // it: a port minted for a trusted document must not outlive it.
-        if (isBrowserProfile() && documentBridgeState.hasCommittedDocument()) {
+        // receives a port it adopts or ignores. The browser profile, which
+        // never mints a port, drops it.
+        if (rules().provenDocumentBinding && documentBridgeState.hasCommittedDocument()) {
             messagePortRequested = false;
         }
         cleanupDocumentMessagePort();
@@ -845,6 +914,26 @@ public class LingXiaWebView extends WebView {
 
     long currentNavigationLoadToken() {
         return documentBridgeState.currentLoadToken();
+    }
+
+    /** The load of the document now shown; it changes when a top-level navigation starts. */
+    public long documentLoadToken() {
+        return documentBridgeState.currentLoadToken();
+    }
+
+    /**
+     * Whether the engine has drawn the document now shown. Until it has, it does not know the
+     * page's touch handlers and drops a touch that starts then; the rest of that touch arrives.
+     */
+    public boolean documentDrawn() {
+        return drawnLoadToken == documentBridgeState.currentLoadToken();
+    }
+
+    /** A frame of the document loaded as {@code loadToken} was drawn. */
+    public void noteDocumentDrawn(long loadToken) {
+        if (loadToken == documentBridgeState.currentLoadToken()) {
+            drawnLoadToken = loadToken;
+        }
     }
 
     void commitTopLevelDocument() {
@@ -860,12 +949,7 @@ public class LingXiaWebView extends WebView {
      * finish reaches Rust, which retires the pending commit on finish.
      */
     void commitTopLevelDocumentOnFinish(String url) {
-        commitNavigation(documentBridgeState.pendingFinishCommit(url, isBrowserProfile()));
-    }
-
-    boolean awaitsTrustedVisibleCommit(String url) {
-        return isBrowserProfile() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && documentBridgeState.awaitsTrustedVisibleCommit(url);
+        commitNavigation(documentBridgeState.pendingFinishCommit(url, rules().provenDocumentBinding));
     }
 
     void recordMainFrameLoadFailure() {
@@ -900,7 +984,7 @@ public class LingXiaWebView extends WebView {
         }
         if (messagePortCapable
                 && documentBridgeState.mayInstallPort(
-                        pending.loadToken, generation, isBrowserProfile())) {
+                        pending.loadToken, generation, rules().provenDocumentBinding)) {
             installDocumentMessagePort(pending.loadToken, generation);
         }
     }
@@ -909,20 +993,7 @@ public class LingXiaWebView extends WebView {
         return documentBridgeState.acceptsPort(loadToken, documentGeneration);
     }
 
-    void handleVisitedHistoryUpdate(String url) {
-        if (documentBridgeState.historyRestoreNeedsReproof(isBrowserProfile())) {
-            // The Java gate closes before JNI/delegate work so neither stale
-            // inbound nor queued platform delivery can race the trusted reload.
-            messagePortRequested = false;
-            cleanupDocumentMessagePort();
-            onDocumentRestored(
-                    getAppId() != null ? getAppId() : "",
-                    getCurrentPath() != null ? getCurrentPath() : "",
-                    getSessionId(),
-                    getNativeViewId(),
-                    url != null ? url : ""
-            );
-        }
+    void handleVisitedHistoryUpdate() {
         pushWebViewState();
     }
 
@@ -939,8 +1010,6 @@ public class LingXiaWebView extends WebView {
             }
         } catch (Throwable t) {
             cleanupDocumentMessagePort();
-            reportBrowserControlDegradation(
-                    BrowserControlBridgePolicy.REASON_MESSAGE_PORT_UNAVAILABLE);
             Log.w(TAG, "Failed to install document MessagePort", t);
         }
     }
@@ -968,7 +1037,7 @@ public class LingXiaWebView extends WebView {
      * document; the browser profile keeps its one-shot port.
      */
     private void handlePortRequest() {
-        if (messagePortBridge != null && renewPortMethod != null && !isBrowserProfile()) {
+        if (messagePortBridge != null && renewPortMethod != null && !rules().provenDocumentBinding) {
             try {
                 renewPortMethod.invoke(messagePortBridge);
             } catch (Throwable t) {
@@ -1087,15 +1156,294 @@ public class LingXiaWebView extends WebView {
         }
     }
 
+    /**
+     * Evaluates a script in a page that has no bridge: the result returns
+     * through the platform callback, never through anything the page can see.
+     * The script must evaluate to a string; a Promise is not awaited.
+     */
+    void evaluateForResult(final long requestId, final String token, final String script) {
+        ensureMainThread(new Runnable() {
+            @Override
+            public void run() {
+                LingXiaWebView.super.evaluateJavascript(script, value -> {
+                    String result = null;
+                    try {
+                        // The callback hands over the value as JSON text.
+                        Object decoded = new org.json.JSONTokener(value).nextValue();
+                        if (decoded instanceof String) {
+                            result = (String) decoded;
+                        }
+                    } catch (Throwable ignored) {
+                        // Reported below as no result.
+                    }
+                    if (result != null) {
+                        onEvaluateJavascriptResult(requestId, token, result, "");
+                    } else {
+                        onEvaluateJavascriptResult(
+                                requestId, token, "", "JavaScript evaluation produced no result");
+                    }
+                });
+            }
+        });
+    }
+
     private void setupWebViewClients() {
-        setWebChromeClient(new LingXiaWebChromeClient(this, isBrowserProfile()));
+        setWebChromeClient(new LingXiaWebChromeClient(this, rules().jsDialogs));
         setWebViewClient(new LingXiaWebViewClient(this));
         setupDownloadSupport();
         Log.i(TAG, "WebView clients setup completed");
     }
 
+    private void setupEmbedMailbox() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+                || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            Log.i(TAG, "Embed mailbox unavailable on this WebView runtime");
+            return;
+        }
+        java.util.Set<String> allowAll = Collections.singleton("*");
+        WebViewCompat.addWebMessageListener(
+                this,
+                EMBED_BRIDGE_NAME,
+                allowAll,
+                (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                    if (!isMainFrame || message == null) {
+                        return;
+                    }
+                    String wire = message.getData();
+                    if (wire == null || wire.isEmpty()) {
+                        return;
+                    }
+                    if (wire.length() > MAX_EMBED_WIRE_CHARS) {
+                        rejectOversizedPostMessage();
+                        return;
+                    }
+                    String origin = sourceOrigin != null ? sourceOrigin.toString() : "";
+                    if (origin.isEmpty() || "null".equalsIgnoreCase(origin)) {
+                        String currentUrl = getUrl();
+                        if (currentUrl != null && currentUrl.startsWith("lx://")) {
+                            origin = currentUrl;
+                        }
+                    }
+                    try {
+                        onEmbedMessage(
+                                getAppId() != null ? getAppId() : "",
+                                getCurrentPath() != null ? getCurrentPath() : "",
+                                getSessionId(),
+                                getNativeViewId(),
+                                origin,
+                                wire
+                        );
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Failed to forward embed message", t);
+                    }
+                }
+        );
+        embedListenerInstalled = true;
+        embedScriptHandler =
+                WebViewCompat.addDocumentStartJavaScript(this, EMBED_BOOTSTRAP_SCRIPT, allowAll);
+    }
+
+    private void cleanupEmbedMailbox() {
+        if (embedScriptHandler != null) {
+            try {
+                embedScriptHandler.remove();
+            } catch (Throwable ignored) {
+            }
+            embedScriptHandler = null;
+        }
+        if (embedListenerInstalled) {
+            embedListenerInstalled = false;
+            try {
+                WebViewCompat.removeWebMessageListener(this, EMBED_BRIDGE_NAME);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    boolean supportsEmbedFeatures() {
+        return rules().embedMailbox;
+    }
+
+    void handleShowCustomView(View view, WebChromeClient.CustomViewCallback callback) {
+        if (!supportsEmbedFeatures()) {
+            if (callback != null) {
+                callback.onCustomViewHidden();
+            }
+            return;
+        }
+        activeCustomView = view;
+        activeCustomViewCallback = callback;
+        if (customViewListener != null && view != null) {
+            customViewListener.onShowCustomView(view);
+        }
+        try {
+            onWebFullscreenChanged(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    true
+            );
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to report fullscreen enter", t);
+        }
+    }
+
+    void handleHideCustomView() {
+        if (activeCustomView == null && activeCustomViewCallback == null) {
+            return;
+        }
+        activeCustomView = null;
+        activeCustomViewCallback = null;
+        if (customViewListener != null) {
+            customViewListener.onHideCustomView();
+        }
+        try {
+            onWebFullscreenChanged(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    false
+            );
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to report fullscreen exit", t);
+        }
+    }
+
+    public void exitWebFullscreen() {
+        ensureMainThread(() -> {
+            WebChromeClient.CustomViewCallback cb = activeCustomViewCallback;
+            if (cb != null) {
+                try {
+                    cb.onCustomViewHidden();
+                } catch (Throwable ignored) {
+                }
+                handleHideCustomView();
+            }
+        });
+    }
+
+    void handleGeolocationPermission(
+            final String origin, final android.webkit.GeolocationPermissions.Callback callback) {
+        if (callback == null) {
+            return;
+        }
+        if (!supportsEmbedFeatures() || origin == null || origin.isEmpty()) {
+            callback.invoke(origin, false, false);
+            return;
+        }
+        boolean allowed = false;
+        try {
+            allowed = checkWebPermissionPolicy(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    origin
+            );
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to check geolocation policy", t);
+        }
+        if (!allowed) {
+            callback.invoke(origin, false, false);
+            return;
+        }
+        android.content.Context ctx = sApplicationContext != null ? sApplicationContext : getContext();
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            callback.invoke(origin, true, false);
+            return;
+        }
+        String[] perms = new String[] {
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION
+        };
+        requestAppPermissions(perms, granted -> {
+            boolean ok = Boolean.TRUE.equals(granted)
+                    || androidx.core.content.ContextCompat.checkSelfPermission(
+                            ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            callback.invoke(origin, ok, false);
+        });
+    }
+
+    void handleMediaPermission(final android.webkit.PermissionRequest request) {
+        if (request == null) {
+            return;
+        }
+        if (!supportsEmbedFeatures() || request.getOrigin() == null) {
+            request.deny();
+            return;
+        }
+        String origin = request.getOrigin().toString();
+        boolean allowed = false;
+        try {
+            allowed = checkWebPermissionPolicy(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    origin
+            );
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to check media permission policy", t);
+        }
+        if (!allowed) {
+            request.deny();
+            return;
+        }
+        String[] resources = request.getResources();
+        if (resources == null || resources.length == 0) {
+            request.deny();
+            return;
+        }
+        java.util.List<String> grantResources = new java.util.ArrayList<>();
+        java.util.List<String> androidPerms = new java.util.ArrayList<>();
+        for (String res : resources) {
+            if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                grantResources.add(res);
+                androidPerms.add(android.Manifest.permission.CAMERA);
+            } else if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                grantResources.add(res);
+                androidPerms.add(android.Manifest.permission.RECORD_AUDIO);
+            }
+        }
+        if (grantResources.isEmpty()) {
+            request.deny();
+            return;
+        }
+        final String[] grantedArray = grantResources.toArray(new String[0]);
+        requestAppPermissions(androidPerms.toArray(new String[0]), granted -> {
+            if (Boolean.TRUE.equals(granted)) {
+                request.grant(grantedArray);
+            } else {
+                request.deny();
+            }
+        });
+    }
+
+    private void requestAppPermissions(String[] perms, ValueCallback<Boolean> callback) {
+        WebPermissionDelegate delegate = sWebPermissionDelegate;
+        if (delegate != null) {
+            delegate.requestPermissions(perms, callback);
+            return;
+        }
+        android.content.Context ctx = sApplicationContext != null ? sApplicationContext : getContext();
+        for (String perm : perms) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, perm)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                callback.onReceiveValue(false);
+                return;
+            }
+        }
+        callback.onReceiveValue(true);
+    }
+
     private void setupDownloadSupport() {
-        if (!isBrowserProfile()) {
+        // With a listener set, WebView cancels the load and only reports it.
+        if (!rules().downloads && !rules().reportsBlockedDownloads) {
             setDownloadListener(null);
             return;
         }
@@ -1113,15 +1461,18 @@ public class LingXiaWebView extends WebView {
                     return;
                 }
                 if (!hasDownloadHandler()) {
-                    Log.i(TAG, "Browser download suppressed without handler, url=" + url);
+                    Log.i(TAG, "Download suppressed without handler, url=" + url);
                     return;
                 }
 
+                // A blocked download is reported by URL; its cookies stay here.
                 String cookie = null;
-                try {
-                    cookie = CookieManager.getInstance().getCookie(url);
-                } catch (Throwable e) {
-                    Log.w(TAG, "Failed to read cookie for download URL: " + url, e);
+                if (rules().downloads) {
+                    try {
+                        cookie = CookieManager.getInstance().getCookie(url);
+                    } catch (Throwable e) {
+                        Log.w(TAG, "Failed to read cookie for download URL: " + url, e);
+                    }
                 }
 
                 try {
@@ -1172,7 +1523,7 @@ public class LingXiaWebView extends WebView {
         });
     }
 
-    /** Queue a RequiredV3 outbound operation onto the UI thread. */
+    /** Queue a document-bound outbound message onto the UI thread. */
     public void scheduleDocumentMessage(final long requestId) {
         ensureMainThread(() -> dispatchDocumentMessage(requestId));
     }
@@ -1464,23 +1815,7 @@ public class LingXiaWebView extends WebView {
         ensureMainThread(new Runnable() {
             @Override
             public void run() {
-                prepareHostLoad(AndroidDocumentBridgeState.nextLoadToken(), false);
-                resetViewport();
-                loadDataWithBaseURL(baseUrl, data, "text/html", "UTF-8", historyUrl);
-            }
-        });
-    }
-
-    public long allocateNavigationLoadToken() {
-        return AndroidDocumentBridgeState.nextLoadToken();
-    }
-
-    /** Rust arms this exact token before UI work can emit onPageStarted. */
-    public void loadTrustedHtmlData(long loadToken, String data, String baseUrl, String historyUrl) {
-        ensureMainThread(new Runnable() {
-            @Override
-            public void run() {
-                prepareHostLoad(loadToken, true);
+                prepareHostLoad(AndroidDocumentBridgeState.nextLoadToken());
                 resetViewport();
                 loadDataWithBaseURL(baseUrl, data, "text/html", "UTF-8", historyUrl);
             }
@@ -1517,6 +1852,9 @@ public class LingXiaWebView extends WebView {
                     stopLoading();
                     setWebViewClient(new WebViewClient());
                     setWebChromeClient(new WebChromeClient());
+                    cleanupEmbedMailbox();
+                    handleHideCustomView();
+                    customViewListener = null;
                     revokeDocumentTransport();
                     createPortMethod = null;
                     sendPortMethod = null;
@@ -1644,12 +1982,40 @@ public class LingXiaWebView extends WebView {
     native void onPageStarted(String appId, String path, long sessionId, long nativeViewId, long loadToken, String url);
     native void onPageFinished(String appId, String path, long sessionId, long nativeViewId, long loadToken, String url);
     native long onPageCommitVisible(String appId, String path, long sessionId, long nativeViewId, long loadToken);
-    native void onDocumentRestored(String appId, String path, long sessionId, long nativeViewId, String url);
     native void onRendererProcessGone(String appId, String path, long sessionId, long nativeViewId);
-    native void onBrowserControlBridgeDegraded(String reason);
     native void onWebViewStateChanged(String appId, String path, long sessionId, long nativeViewId, String url, String title, boolean canGoBack, boolean canGoForward);
     native void onFaviconChanged(String appId, String path, long sessionId, long nativeViewId, byte[] pngBytes);
     native void onLoadError(String appId, String path, long sessionId, long nativeViewId, long loadToken, String url, int errorCode, String description);
+    boolean checkNavigationPolicy(String url, boolean hasUserGesture, boolean isMainFrame) {
+        return handleNavigationPolicy(
+                getAppId() != null ? getAppId() : "",
+                getCurrentPath() != null ? getCurrentPath() : "",
+                getSessionId(),
+                getNativeViewId(),
+                url,
+                hasUserGesture,
+                isMainFrame
+        );
+    }
+
+    WebResourceResponseData interceptSchemeRequest(
+            String url,
+            String method,
+            String[] headerKeysAndValues,
+            boolean isMainFrame
+    ) {
+        return handleRequest(
+                getAppId() != null ? getAppId() : "",
+                getCurrentPath() != null ? getCurrentPath() : "",
+                getSessionId(),
+                getNativeViewId(),
+                url,
+                method,
+                headerKeysAndValues,
+                isMainFrame
+        );
+    }
+
     native WebResourceResponseData handleRequest(String appId, String path, long sessionId, long nativeViewId, String url, String method, String[] headerKeysAndValues, boolean isMainFrame);
     native boolean handleNavigationPolicy(
         String appId,
@@ -1661,6 +2027,9 @@ public class LingXiaWebView extends WebView {
         boolean isMainFrame
     );
     native int handleNewWindowPolicy(String appId, String path, long sessionId, long nativeViewId, String url);
+    native void onEmbedMessage(String appId, String path, long sessionId, long nativeViewId, String origin, String wire);
+    native void onWebFullscreenChanged(String appId, String path, long sessionId, long nativeViewId, boolean fullscreen);
+    native boolean checkWebPermissionPolicy(String appId, String path, long sessionId, long nativeViewId, String origin);
     native void onFileChooserRequested(
         String appId,
         String path,
@@ -1688,11 +2057,30 @@ public class LingXiaWebView extends WebView {
     native void onEvaluateJavascriptResult(long requestId, String token, String value, String error);
     native void onScreenshotResult(long requestId, byte[] pngBytes, String error);
 
+    private static volatile Handler sScreenshotBgHandler;
+
+    private static Handler getScreenshotBgHandler() {
+        Handler existing = sScreenshotBgHandler;
+        if (existing != null) {
+            return existing;
+        }
+        synchronized (LingXiaWebView.class) {
+            if (sScreenshotBgHandler == null) {
+                HandlerThread thread = new HandlerThread("LingXia.WebViewShot");
+                thread.setDaemon(true);
+                thread.start();
+                sScreenshotBgHandler = new Handler(thread.getLooper());
+            }
+            return sScreenshotBgHandler;
+        }
+    }
+
     /**
      * Capture the WebView's visible content into a PNG byte[].
      * Result is delivered asynchronously via {@link #onScreenshotResult}.
-     * Implementation: PixelCopy from the containing window on API 26+, with
-     * draw(Canvas) as a fallback, then compress to PNG.
+     * Implementation: PixelCopy from the containing window on API 26+ (callback and PNG
+     * compression run on a background HandlerThread so the UI thread is never blocked),
+     * with draw(Canvas) as a fallback.
      * Caller (Rust side) is expected to hold the requestId in a pending map.
      */
     public void captureScreenshot(final long requestId) {
@@ -1734,11 +2122,16 @@ public class LingXiaWebView extends WebView {
                                             } else {
                                                 bitmap.recycle();
                                                 Log.w(TAG, "PixelCopy screenshot failed: result=" + result);
-                                                captureScreenshotByDraw(requestId, width, height);
+                                                ensureMainThread(new Runnable() {
+                                                    @Override
+                                                    public void run() {
+                                                        captureScreenshotByDraw(requestId, width, height);
+                                                    }
+                                                });
                                             }
                                         }
                                     },
-                                    new Handler(Looper.getMainLooper())
+                                    getScreenshotBgHandler()
                                 );
                                 return;
                             } catch (Throwable pixelCopyError) {
@@ -1773,10 +2166,15 @@ public class LingXiaWebView extends WebView {
             int liveHeight = getHeight();
             if (liveWidth <= 0) liveWidth = width;
             if (liveHeight <= 0) liveHeight = height;
-            Bitmap bitmap = Bitmap.createBitmap(liveWidth, liveHeight, Bitmap.Config.ARGB_8888);
+            final Bitmap bitmap = Bitmap.createBitmap(liveWidth, liveHeight, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
             draw(canvas);
-            deliverScreenshotBitmap(requestId, bitmap);
+            getScreenshotBgHandler().post(new Runnable() {
+                @Override
+                public void run() {
+                    deliverScreenshotBitmap(requestId, bitmap);
+                }
+            });
         } catch (Throwable error) {
             try {
                 onScreenshotResult(requestId, new byte[0],

@@ -1,107 +1,57 @@
-import React from 'react';
-import { useLxPage } from '@lingxia/react';
-import '../../tailwind.css';
-import './feedback.css';
+import { t, useAction, useLocal } from '@lingxia/view';
+import { Banner } from '@liulidesign/core/Banner';
+import { Button } from '@liulidesign/core/Button';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
+import { TextArea } from '@liulidesign/core/TextArea';
+import { TextInput } from '@liulidesign/core/TextInput';
+import type { View } from './$types';
 
-type FeedbackCategory = 'Product' | 'Bug' | 'Idea';
-
-type PageData = Record<string, never>;
-
-type PageActions = {
-  submitFeedback: (params: {
-    category: FeedbackCategory;
-    message: string;
-    email: string;
-  }) => Promise<void>;
-};
-
-const categories: FeedbackCategory[] = ['Product', 'Bug', 'Idea'];
-
-export default function FeedbackPage() {
-  const { actions } = useLxPage<PageData, PageActions>();
-  const [category, setCategory] = React.useState<FeedbackCategory>('Product');
-  const [message, setMessage] = React.useState('');
-  const [email, setEmail] = React.useState('');
-  const [submitting, setSubmitting] = React.useState(false);
-
-  const submit = React.useCallback(async () => {
-    if (!message.trim() || submitting) return;
-    setSubmitting(true);
-    try {
-      await actions.submitFeedback({ category, message, email });
-    } finally {
-      setSubmitting(false);
-    }
-  }, [actions, category, email, message, submitting]);
-
+export function render({ actions }: View) {
+  const category = useLocal('product');
+  const message = useLocal('');
+  const email = useLocal('');
+  const send = useAction(actions.submitFeedback);
+  const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`), disabled: send.pending }));
+  const canSubmit = Boolean(message.value.trim()) && !send.pending;
+  const submit = () => {
+    if (!canSubmit) return;
+    send.run({
+      category: categories.find(item => item.value === category.value)?.label ?? category.value,
+      message: message.value.trim(),
+      email: email.value.trim(),
+    });
+  };
   return (
-    <main className="min-h-screen bg-surface-50 px-5 py-6 text-gray-900">
-      <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
-        <header>
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-xl">
-            ✦
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Help us improve</h1>
-          <p className="mt-2 text-sm leading-6 text-gray-500">
-            Share a bug, an idea, or anything that felt confusing in the showcase.
-          </p>
-        </header>
-
-        <section className="space-y-3">
-          <div className="text-sm font-medium text-gray-700">What is this about?</div>
-          <div className="grid grid-cols-3 gap-2">
-            {categories.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setCategory(item)}
-                className={`h-10 rounded-xl border text-sm font-medium transition-colors ${
-                  category === item
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:text-emerald-400'
-                    : 'border-line-200 bg-surface text-gray-600'
-                }`}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <label className="space-y-2">
-          <span className="text-sm font-medium text-gray-700">Your feedback</span>
-          <textarea
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            placeholder="What happened, and what would you prefer?"
+    <page title={t('title.feedback')} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <view className="items-center gap-2 pb-1">
+            <text role="heading" aria-level={1} className="text-2xl font-light text-center">{t('feedback.title')}</text>
+            <text className="text-sm text-muted text-center line-clamp-3">{t('feedback.subtitle')}</text>
+          </view>
+          <SegmentedControl data-testid="feedback" label={t('feedback.about')} items={categories} bind={category} />
+          <TextArea
+            data-testid="feedback-message"
+            label={t('feedback.message')}
+            bind={message}
+            disabled={send.pending}
+            placeholder={t('feedback.messagePlaceholder')}
             rows={6}
-            className="w-full resize-none rounded-2xl border border-line-200 bg-surface px-4 py-3 text-sm leading-6 outline-hidden transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
           />
-        </label>
-
-        <label className="space-y-2">
-          <span className="text-sm font-medium text-gray-700">Email (optional)</span>
-          <input
+          <TextInput
+            translate="no"
+            data-testid="feedback-email"
+            label={t('feedback.email')}
+            bind={email}
+            disabled={send.pending}
             type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
             placeholder="you@example.com"
-            className="h-11 w-full rounded-xl border border-line-200 bg-surface px-4 text-sm outline-hidden transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
           />
-        </label>
-
-        <button
-          type="button"
-          disabled={!message.trim() || submitting}
-          onClick={submit}
-          className="h-12 rounded-2xl bg-surface-900 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-35"
-        >
-          {submitting ? 'Sending…' : 'Send feedback'}
-        </button>
-
-        <p className="text-center text-xs text-gray-400">
-          Demo only — submissions are written to the Logic log.
-        </p>
-      </div>
-    </main>
+          <Button variant="primary" data-testid="feedback-submit" label={send.pending ? t('feedback.sending') : t('feedback.send')} disabled={!canSubmit} onClick={submit} />
+          <Banner error={send.error} data-testid="feedback-error" />
+          <text className="text-center text-xs text-muted">{t('feedback.demoOnly')}</text>
+        </view>
+      </scroll>
+    </page>
   );
 }

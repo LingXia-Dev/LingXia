@@ -1,0 +1,8 @@
+{
+  "selectedId": null,
+  "items": [
+    { "id": "ord-101", "title": "Order #101", "status": "Paid", "detail": "Express delivery to Shenzhen · 3 items" },
+    { "id": "ord-102", "title": "Order #102", "status": "Processing", "detail": "Warehouse pickup · 1 item" },
+    { "id": "ord-103", "title": "Order #103", "status": "Shipped", "detail": "Standard shipping · 5 items" }
+  ]
+}

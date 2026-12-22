@@ -217,12 +217,14 @@ mod tests {
         let src = dunce::canonicalize(src).unwrap();
         assert!(text.contains(&format!(
             "foo = {{ path = {} }}",
-            toml::Value::String(src.join("crates/foo").to_string_lossy().into_owned())
+            toml::Value::String(src.join("crates").join("foo").to_string_lossy().into_owned())
         )));
         assert!(
             !text.contains("bar ="),
             "an unused crate gets no patch:\n{text}"
         );
-        assert!(text.contains(&src.join("vendor/pty").to_string_lossy().into_owned()));
+        // A carried patch keeps the manifest's `/` after the source.
+        let pty = toml::Value::String(format!("{}/vendor/pty", src.display()));
+        assert!(text.contains(&pty.to_string()), "{text}");
     }
 }

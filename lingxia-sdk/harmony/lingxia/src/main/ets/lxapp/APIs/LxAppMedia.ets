@@ -37,13 +37,6 @@ interface PreviewMediaRequestPayload {
   advance: string;
   showIndexIndicator: boolean;
   callbackId: string;
-  // JS-side `presented` Promise callback id; fired once when the first
-  // item becomes visually ready. May be "0" or empty for callers that
-  // don't care; native side then no-ops.
-  presentedCallbackId: string;
-  // JS-side change-stream callback id; fired with {"index": N} whenever the
-  // displayed item changes (including the initial item). "0"/empty disables.
-  changeCallbackId: string;
 }
 
 interface SaveMediaPayload {
@@ -69,7 +62,7 @@ interface PhotoAssetFdHandle extends FileDescriptorHandle {
   close?: () => Promise<void>;
 }
 
-interface ChooseMediaResult { uri: string; fileType: string; isOriginal: boolean }
+interface ChooseMediaResult { uri: string; fileType: string; isOriginal: boolean; fileName?: string }
 
 interface ChooseMediaOptions {
   callbackId: string;
@@ -322,7 +315,15 @@ export class LxAppMedia {
             // Enforce mode-specific filtering as safeguard
             if (normalized.mode === 'images' && fileType !== 'image') { continue; }
             if (normalized.mode === 'videos' && fileType !== 'video') { continue; }
-            results.push({ uri, fileType, isOriginal: isOriginalPick });
+            // A media library URI ends with the asset's display name.
+            const entry: ChooseMediaResult = { uri, fileType, isOriginal: isOriginalPick };
+            try {
+              const fileName = decodeURIComponent(uri.split('?')[0].split('/').pop() ?? '');
+              if (fileName.includes('.')) { entry.fileName = fileName; }
+            } catch (e) {
+              // A malformed escape leaves the name to the core's fallback.
+            }
+            results.push(entry);
           }
           if (results.length === 0) {
             LxAppMedia.logError('chooseMedia: picker returned entries but none were usable');
@@ -1032,8 +1033,6 @@ export class LxAppMedia {
         items: items,
         initialIndex: Math.trunc(request.startIndex),
         callbackId: request.callbackId,
-        presentedCallbackId: request.presentedCallbackId,
-        changeCallbackId: request.changeCallbackId,
         advance: LxAppMedia.normalizeAdvance(request.advance),
         showIndexIndicator: request.showIndexIndicator
       };

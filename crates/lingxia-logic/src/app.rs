@@ -1,136 +1,190 @@
 use crate::authorization::{self, LogicRoute};
-use crate::i18n::{js_error_from_platform_error, js_service_unavailable_error};
-use lingxia_app_context::{app_config, env};
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use rong::{IntoJSObject, JSContext, JSObject, JSResult, JSValue, function::Optional};
+use crate::i18n::{js_error, js_service_unavailable_error};
+use lingxia_error::Error;
+use lingxia_host_config::{app_config, env};
+use lingxia_platform::traits::capabilities::{BadgeCapabilities, HostCapabilities};
+use lingxia_platform::traits::prelude::*;
+use rong::{IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 
 mod appearance;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
 mod autostart;
 mod banner;
 mod cache;
+mod contrast;
 mod display_language;
 mod notification;
+pub(crate) use notification::{notification_permission, request_notification_permission};
 mod screenshot;
-mod service_env;
 mod update;
 
 /// Host app identity. Everything here is fixed for the life of the process;
-/// the language the app renders in is not, and lives on
-/// `lx.host.displayLanguage`.
+/// the language the app renders in is not, and lives on `lx.app.language`.
 #[derive(Debug, Clone, IntoJSObject)]
-struct AppBaseInfo {
-    /// Platform family: `"iOS"` / `"macOS"` / `"Android"` / `"Windows"` /
-    /// `"Harmony"`. Matches the View-side `useLxHost().os` value.
+struct HostInfo {
+    /// Platform family, lower case.
     #[ts_type = "HostOs"]
     os: String,
+    /// `mobile` (phones, tablets, folds) or `desktop`: the machine, not the room it gives a page.
+    #[js_name = "formFactor"]
+    #[ts_type = "HostFormFactor"]
+    form_factor: String,
+    /// The product's name.
     #[js_name = "productName"]
     product_name: String,
+    /// The product's version.
     #[js_name = "version"]
     version: String,
-    #[js_name = "sdkVersion"]
-    sdk_version: String,
+    /// The LingXia runtime version.
+    #[js_name = "runtimeVersion"]
+    runtime_version: String,
+    /// The host's build environment, fixed at launch. Not the lxapp's publish
+    /// channel (`release` | `draft`).
+    #[js_name = "buildEnv"]
+    #[ts_type = "HostEnv"]
+    build_env: String,
 }
 
-/// Read the host app's identity: OS, product name, product version, and SDK
-/// runtime version.
-fn get_app_base_info(_ctx: JSContext) -> JSResult<AppBaseInfo> {
+/// The host app's identity: OS, product name, product version, and runtime
+/// version.
+fn host_info() -> JSResult<HostInfo> {
     let app_cfg =
         app_config().ok_or_else(|| js_service_unavailable_error("app config not available"))?;
-    Ok(AppBaseInfo {
-        os: lingxia_platform::os_label().to_string(),
-        product_name: lingxia_app_context::product_name()
+    Ok(HostInfo {
+        os: lingxia_platform::os_id().to_string(),
+        form_factor: lxapp::host_class::host_class().as_str().to_string(),
+        product_name: lingxia_host_config::product_name()
             .unwrap_or(app_cfg.product_name.as_str())
             .to_string(),
         version: app_cfg.product_version.clone(),
-        sdk_version: lxapp::SDK_RUNTIME_VERSION.to_string(),
+        runtime_version: lxapp::SDK_RUNTIME_VERSION.to_string(),
+        build_env: env().as_str().to_string(),
     })
 }
 
 /// Exit the host app immediately without a confirmation dialog.
 ///
-/// Control app only: quitting the product is not an lxapp's decision. Other
-/// lxapps get a permission error.
-///
-/// If the user should confirm first, call `lx.showModal(...)` and invoke this
+/// If the user should confirm first, call `lx.ui.confirm(...)` and invoke this
 /// only after confirmation.
 fn exit_app(ctx: JSContext) -> JSResult<()> {
     let invocation = authorization::require(&ctx, LogicRoute::AppExit)?;
     let lxapp = invocation.lxapp();
     lxapp::clear_active_display_language_session_override();
-    lxapp
-        .runtime
-        .exit()
-        .map_err(|e| js_error_from_platform_error(&e))
+    lxapp.platform.exit().map_err(js_error)
 }
 
-/// Mark the product in system chrome, for example with an unread count.
-///
-/// One call, because "where the count goes" is the platform's answer, not the
-/// caller's: `auto` paints every product-owned surface this platform has — the
-/// dock and the menu-bar item on macOS, the taskbar and the notification-area
-/// item on Windows, the home-screen icon on iOS and HarmonyOS. Name a
-/// `surface` only when one of them is the point.
-///
-/// It is the product's chrome, not the calling lxapp's, so it is Control app
-/// only. Null or an empty string clears it.
-///
-/// Returns whether anything was actually painted. A platform with no such
-/// chrome is a no-op that returns `false` rather than an error — portable code
-/// can call this unconditionally.
-async fn set_app_badge(
+/// `lx.control.badge`: a mark on the product's own system chrome, such as an unread count.
+fn init_badge(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
+    let badge = JSObject::new(ctx);
+    badge.set("set", JSFunc::new(ctx, set_badge)?.name("set")?)?;
+    badge.set("clear", JSFunc::new(ctx, clear_badge)?.name("clear")?)?;
+    app.set("badge", badge)?;
+    Ok(())
+}
+
+async fn set_badge(
     ctx: JSContext,
     value: JSValue,
     options: Optional<JSObject>,
-) -> JSResult<bool> {
-    let invocation = authorization::require(&ctx, LogicRoute::AppSetBadge)?;
-    let lxapp = invocation.lxapp();
+) -> JSResult<JSObject> {
+    let invocation = authorization::require(&ctx, LogicRoute::AppBadgeSet)?;
+    let available = badge_capabilities(&invocation.lxapp());
     let surface = badge_surface(options.0)?;
-    let available = lingxia_platform::badge_surfaces();
-    let text = badge_text(value, "lx.host.setBadge")?;
-    if available.numeric_only && !text.is_empty() && text.parse::<i64>().is_err() {
+    let value_is_number = value.is_number();
+    let text = badge_text(value)?;
+    let clears = text == "0" && value_is_number;
+    if text.is_empty() {
+        return Err(rong::HostError::new(
+            rong::error::E_INVALID_ARG,
+            "lx.control.badge.set needs a count or text; remove a badge with lx.control.badge.clear()",
+        )
+        .into());
+    }
+    // A surface the platform lacks is reported before a count-only refusal, as text is valid elsewhere.
+    reachable(available, surface)?;
+    // A count of 0 clears, so a counter can be passed through unchanged.
+    if clears {
+        return paint_badge(&ctx, invocation.lxapp(), String::new(), surface).await;
+    }
+    if !available.app_icon_text && text.parse::<i64>().is_err() {
         return Err(rong::HostError::new(
             rong::error::E_INVALID_ARG,
             format!(
-                "lx.host.setBadge on this platform paints a count, so {text:?} is not a badge it can draw; pass a number or null"
+                "lx.control.badge.set on this platform paints a count, so {text:?} is not a badge it can draw; pass a number"
             ),
         )
         .into());
     }
+    paint_badge(&ctx, invocation.lxapp(), text, surface).await
+}
 
-    // The platform answers "painted" as a value, so a surface that has no
-    // chrome to paint on — a macOS status item the product never showed — is
-    // reported, not raised. Only a malfunction rejects, and it does so whether
-    // the caller named a surface or took `auto`.
+async fn clear_badge(ctx: JSContext, options: Optional<JSObject>) -> JSResult<JSObject> {
+    let invocation = authorization::require(&ctx, LogicRoute::AppBadgeClear)?;
+    let surface = badge_surface(options.0)?;
+    reachable(badge_capabilities(&invocation.lxapp()), surface)?;
+    paint_badge(&ctx, invocation.lxapp(), String::new(), surface).await
+}
+
+fn badge_capabilities(lxapp: &lxapp::LxApp) -> BadgeCapabilities {
+    lxapp.platform.capabilities().badge
+}
+
+/// A surface this platform lacks rejects; one that exists but declines resolves `painted: false`.
+fn reachable(available: BadgeCapabilities, surface: BadgeSurface) -> JSResult<()> {
+    let app_icon = surface != BadgeSurface::Tray && available.app_icon;
+    let tray = surface != BadgeSurface::AppIcon && available.tray;
+    if app_icon || tray {
+        return Ok(());
+    }
+    Err(rong::HostError::new(
+        rong::error::E_NOT_SUPPORTED,
+        "this platform has no badge surface of that kind; check lx.supports('control.badge') first",
+    )
+    .into())
+}
+
+/// Paints `text` (empty clears) on the surfaces `options` names.
+async fn paint_badge(
+    ctx: &JSContext,
+    lxapp: std::sync::Arc<lxapp::LxApp>,
+    text: String,
+    surface: BadgeSurface,
+) -> JSResult<JSObject> {
+    let available = badge_capabilities(&lxapp);
     let mut painted = false;
     // Off the JS thread: a platform may block, and HarmonyOS answers through a
     // callback it can only wait for inside the async runtime.
     if surface != BadgeSurface::Tray && available.app_icon {
-        let runtime = lxapp.runtime.clone();
+        let runtime = lxapp.platform.clone();
         let text = text.clone();
         painted |= blocking(move || runtime.set_app_badge(&text)).await?;
     }
     if surface != BadgeSurface::AppIcon && available.tray {
-        let runtime = lxapp.runtime.clone();
+        let runtime = lxapp.platform.clone();
         let text = text.clone();
-        painted |= blocking(move || runtime.set_tray_badge(&text)).await?;
+        painted |= blocking(move || match runtime.desktop() {
+            Some(desktop) => desktop.set_tray_badge(&text),
+            None => Ok(false),
+        })
+        .await?;
     }
-    Ok(painted)
+    let result = JSObject::new(ctx);
+    result.set("painted", painted)?;
+    Ok(result)
 }
 
 async fn blocking<F>(work: F) -> JSResult<bool>
 where
-    F: FnOnce() -> Result<bool, lingxia_platform::error::PlatformError> + Send + 'static,
+    F: FnOnce() -> Result<bool, Error> + Send + 'static,
 {
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|error| {
             rong::HostError::new(
                 rong::error::E_INTERNAL,
-                format!("lx.host.setBadge task failed: {error}"),
+                format!("lx.control.badge task failed: {error}"),
             )
         })?
-        .map_err(|error| js_error_from_platform_error(&error))
+        .map_err(js_error)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,41 +198,55 @@ fn badge_surface(options: Option<JSObject>) -> JSResult<BadgeSurface> {
     let Some(options) = options else {
         return Ok(BadgeSurface::Auto);
     };
-    let Ok(surface) = options.get::<_, String>("surface") else {
+    let surface: JSValue = options.get("surface")?;
+    if surface.is_undefined() {
         return Ok(BadgeSurface::Auto);
-    };
+    }
+    let surface: String = surface
+        .to_rust()
+        .map_err(|error: rong::RongJSError| error.at_field("surface").at_argument(2))?;
     match surface.as_str() {
         "auto" => Ok(BadgeSurface::Auto),
         "appIcon" => Ok(BadgeSurface::AppIcon),
         "tray" => Ok(BadgeSurface::Tray),
         other => Err(rong::HostError::new(
             rong::error::E_INVALID_ARG,
-            format!("lx.host.setBadge surface must be auto, appIcon, or tray (received {other:?})"),
+            format!("lx.control.badge surface must be auto, appIcon, or tray (received {other:?})"),
         )
         .into()),
     }
 }
 
-/// A badge is `string | number | null`. Coercing anything else would paint
+/// A badge is a string or a number. Coercing anything else would paint
 /// `[object Object]` on the dock, so reject it at the boundary instead.
-pub(crate) fn badge_text(value: JSValue, api: &str) -> JSResult<String> {
-    if value.is_undefined() || value.is_null() {
-        return Ok(String::new());
-    }
-    if value.is_string() || value.is_number() {
+fn badge_text(value: JSValue) -> JSResult<String> {
+    if value.is_string() {
         return value.to_rust::<String>();
+    }
+    if value.is_number() {
+        let count = value.to_rust::<f64>()?;
+        if count.is_finite() && count >= 0.0 && count.fract() == 0.0 && count <= u64::MAX as f64 {
+            return Ok((count as u64).to_string());
+        }
+        return Err(rong::RongJSError::from(rong::HostError::new(
+            rong::error::E_INVALID_ARG,
+            format!(
+                "lx.control.badge.set: a count is a whole number from 0, not {count}; pass a string for other text"
+            ),
+        ))
+        .at_argument(1));
     }
     Err(rong::HostError::new(
         rong::error::E_INVALID_ARG,
         format!(
-            "{api} value must be a string, a number, or null (received {})",
+            "lx.control.badge.set value must be a string or a number (received {})",
             value.type_of()
         ),
     )
     .into())
 }
 
-/// The native host app around this lxapp — its identity, updates, and window.
+/// `lx.host`: the product around this lxapp — what it is, and how it gets a person's attention.
 pub(crate) fn app_namespace(ctx: &JSContext) -> JSResult<JSObject> {
     let lx = ctx.global().get::<_, JSObject>("lx")?;
     match lx.get::<_, JSObject>("host") {
@@ -192,18 +260,17 @@ pub(crate) fn app_namespace(ctx: &JSContext) -> JSResult<JSObject> {
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
-    let app = app_namespace(ctx)?;
+    let host = app_namespace(ctx)?;
+    let control = crate::namespace::control(ctx)?;
     init_base(ctx)?;
     register_app_controls(ctx)?;
-    init_control_namespace(ctx, &app)?;
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    autostart::init(ctx, &app)?;
-    banner::init(ctx, &app)?;
-    notification::init(ctx, &app)?;
-    cache::init(ctx, &app)?;
+    autostart::init(ctx, &control)?;
+    init_badge(ctx, &control)?;
+    banner::init(ctx, &host)?;
+    notification::init(ctx, &host)?;
+    cache::init(ctx, &control)?;
     screenshot::init(ctx)?;
     update::init(ctx)?;
-    service_env::init(ctx)?;
 
     Ok(())
 }
@@ -211,53 +278,92 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 /// Register read-only host identity for every lxapp context, including focused
 /// system apps that intentionally do not receive the broader `lx.*` surface.
 ///
-/// `lx.host.displayLanguage` belongs here: rendering in the product's language
-/// is what every context does, control surfaces included.
+/// `lx.app.language` and `lx.app.appearance` belong here: rendering in the
+/// product's language and scheme is what every context does, control surfaces
+/// included. `lx.control.preferences` authorizes on each call, so only the
+/// Control app and control surfaces get past it.
 pub(crate) fn init_base(ctx: &JSContext) -> JSResult<()> {
     register_app_property(ctx)?;
     register_app_base_api(ctx)?;
-    let app = app_namespace(ctx)?;
-    display_language::init_follower(ctx, &app)?;
-    appearance::init_follower(ctx, &app)
-}
-
-/// `lx.host.control` — the members that edit product-wide settings, and the one
-/// writer for each. Injected only into the ControlApp session, so
-/// `lx.host.control !== undefined` reports that identity. Every member
-/// behind it still authorizes on its own.
-fn init_control_namespace(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
-    if !crate::capability::is_control_app(ctx) {
-        return Ok(());
-    }
-    let control = JSObject::new(ctx);
-    display_language::init_control(ctx, &control)?;
-    appearance::init_control(ctx, &control)?;
-    app.set("control", control)?;
-    Ok(())
+    let lxapp_namespace = crate::namespace::app(ctx)?;
+    display_language::init_app(ctx, &lxapp_namespace)?;
+    appearance::init_app(ctx, &lxapp_namespace)?;
+    let preferences = crate::namespace::preferences(ctx)?;
+    display_language::init_host(ctx, &preferences)?;
+    contrast::init_host(ctx, &preferences)?;
+    appearance::init_host(ctx, &preferences)
 }
 
 rong::js_api! {
     fn register_app_property(ctx) {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        const host: "HostAppApi" = app_namespace(ctx)?;
+        const host: "HostApi" = app_namespace(ctx)?;
+        const control: "ControlApi" = crate::namespace::control(ctx)?;
     }
 }
 
 rong::js_api! {
     fn register_app_base_api(ctx) {
-        namespace HostAppApi = app_namespace(ctx)?;
-        const env: "HostAppEnv" = env().as_str();
-        fn getBaseInfo = get_app_base_info;
+        namespace HostApi = app_namespace(ctx)?;
+        const info: "Readonly<HostInfo>" = host_info()?;
     }
 }
 
 rong::js_api! {
     fn register_app_controls(ctx) {
-        namespace HostAppApi = app_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         fn exit = exit_app;
-        fn setBadge(
-            ts_params = "value: string | number | null, options?: SetBadgeOptions",
-            ts_return = "Promise<boolean>"
-        ) = set_app_badge;
+    }
+}
+
+fn unsupported_autostart(ctx: &JSContext, control: &JSObject) -> JSResult<()> {
+    crate::capability::unsupported_namespace(
+        ctx,
+        control,
+        "lx.control.autostart",
+        "control.autostart",
+    )?;
+    Ok(())
+}
+
+/// `lx.control.terminal` outside the Terminal Settings lxapp: only `open`, which
+/// authorizes the Control app and fails `E_NOT_FOUND` without a declared terminal.
+pub(crate) fn terminal_open_only(ctx: &JSContext) -> JSResult<()> {
+    let terminal = JSObject::new(ctx);
+    terminal.set(
+        "open",
+        JSFunc::new(ctx, crate::surface::open_terminal)?.name("open")?,
+    )?;
+    crate::namespace::control(ctx)?.set("terminal", terminal)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BadgeSurface, badge_surface, badge_text};
+    use rong::{JSEngine, JSObject, JSValue};
+
+    /// A count is a whole number from 0; a wrong `surface` type is refused at argument 2.
+    #[test]
+    fn a_badge_number_paints_and_a_wrong_surface_is_refused() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        let number = |value: f64| JSValue::from_rust(&ctx, value);
+        assert_eq!(badge_text(number(2.0)).unwrap(), "2");
+        assert_eq!(badge_text(number(0.0)).unwrap(), "0");
+        for refused in [1.5, -3.0, f64::NAN, f64::INFINITY] {
+            let error = badge_text(number(refused)).unwrap_err();
+            assert_eq!(error.code(), Some(rong::error::E_INVALID_ARG), "{refused}");
+        }
+        assert_eq!(badge_text(number(1e6)).unwrap(), "1000000");
+        assert_eq!(badge_text(JSValue::from_rust(&ctx, "new")).unwrap(), "new");
+
+        let options = JSObject::new(&ctx);
+        options.set("surface", "tray").unwrap();
+        assert_eq!(badge_surface(Some(options)).unwrap(), BadgeSurface::Tray);
+        let options = JSObject::new(&ctx);
+        options.set("surface", 5).unwrap();
+        let error = badge_surface(Some(options)).unwrap_err();
+        assert_eq!(error.code(), Some(rong::error::E_INVALID_ARG));
     }
 }

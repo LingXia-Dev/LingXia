@@ -2,12 +2,13 @@
 name = "lingxia-terminal-config"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Terminal configuration: schema, storage and resolution shared by every platform"
 license = "MIT"
 repository.workspace = true
 
 [dependencies]
-lingxia-app-context = { workspace = true }
+lingxia-host-config = { workspace = true }
 lingxia-terminal = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true }

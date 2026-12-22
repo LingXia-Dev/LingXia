@@ -4,6 +4,12 @@
 
 use std::io::Read;
 
+/// Link-only Swift host substitutes, so a Rust test binary links on Apple targets.
+#[cfg(all(feature = "testing", target_vendor = "apple"))]
+#[doc(hidden)]
+#[path = "../tests/support/apple_host_stubs.rs"]
+pub mod apple_host_stubs;
+
 /// Asset file entry with reader for streaming content
 pub struct AssetFileEntry<'a> {
     pub path: String,
@@ -20,6 +26,14 @@ pub struct DeviceInfo {
     pub os_version: String,
 }
 
+/// A haptic pulse: the light tick of a changed selection, or a short or long vibration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HapticKind {
+    Selection,
+    Short,
+    Long,
+}
+
 /// Screen information reported in logical pixels (dp/pt) and scale factor
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ScreenInfo {
@@ -30,10 +44,25 @@ pub struct ScreenInfo {
 
 mod banner_background;
 pub mod control_session;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+mod declared_panel;
+pub mod dialog_scope;
+pub mod extension_channel;
+#[cfg(any(target_os = "windows", test))]
+mod extension_modules;
+#[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos", test))]
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "android", target_env = "ohos")),
+    allow(dead_code)
+)]
+pub(crate) mod file_handle_bridge;
+pub mod path_file_handle;
 pub(crate) mod rt;
+#[cfg(feature = "dev")]
+pub mod system_answer;
 pub mod traits;
 
-/// Independent realtime capture contract. Not an `AppRuntime` supertrait.
+/// Independent realtime capture contract. Not a `Host` supertrait.
 #[cfg(feature = "capture-contract")]
 pub mod capture;
 
@@ -49,6 +78,9 @@ pub mod harmony;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
+pub mod screen_session;
+pub mod subscription;
+
 #[cfg(not(any(
     target_os = "android",
     target_os = "ios",
@@ -61,11 +93,25 @@ mod unsupported;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub mod desktop;
 
-/// Canonical platform-family label — the single source of truth for "which
-/// OS is this," shared by the WebView bridge config injection
-/// (`lingxia-lxapp`), `lx.host.getBaseInfo().os`, and `lx.getDeviceInfo().osName`
-/// (`lingxia-logic`) so the three can never drift apart. Matches the values
-/// the View-side bridge already exposes via `useLxHost().os`.
+/// The OS id (`ios`, `macos`, `android`, `windows`, `harmony`): `lx.host.info.os`
+/// and the WebView bridge config both carry it, so the two never drift apart.
+pub fn os_id() -> &'static str {
+    os_id_for(os_label())
+}
+
+/// The OS id for a product name from [`os_label`]; `unknown` for anything else.
+pub fn os_id_for(label: &str) -> &'static str {
+    match label {
+        "iOS" => "ios",
+        "macOS" => "macos",
+        "Android" => "android",
+        "Windows" => "windows",
+        "Harmony" => "harmony",
+        _ => "unknown",
+    }
+}
+
+/// The OS's product name (`macOS`, `iOS`, …), for display.
 pub fn os_label() -> &'static str {
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     {
@@ -99,117 +145,9 @@ pub fn os_label() -> &'static str {
     }
 }
 
-/// Local notifications are implemented on every LingXia host. Presence of
-/// `lx.host.notification` also requires the declared yaml capability.
-#[cfg(any(
-    target_os = "macos",
-    target_os = "windows",
-    target_os = "ios",
-    target_os = "android",
-    all(target_os = "linux", target_env = "ohos"),
-))]
-pub fn notification_supported() -> bool {
-    true
-}
-
-/// Desktop banner is a product-drawn overlay, not an OS notification.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub fn banner_supported() -> bool {
-    true
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn banner_supported() -> bool {
-    false
-}
-
-/// The product-owned chrome this platform can actually paint a count on.
-///
-/// `lx.host.setBadge` skips unsupported surfaces and returns `false` when
-/// none can be painted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct BadgeSurfaces {
-    /// Dock (macOS), taskbar (Windows), home-screen icon (iOS, HarmonyOS).
-    pub app_icon: bool,
-    /// Menu-bar (macOS) / notification-area (Windows) status item.
-    pub tray: bool,
-    /// The platform draws the badge itself and only understands a count, so a
-    /// non-numeric value is a parameter error rather than a silent clear.
-    pub numeric_only: bool,
-}
-
-/// Android is deliberately absent: there is no cross-vendor launcher badge.
-/// What a launcher shows comes from active notifications, so a standalone
-/// count is not something the platform can honour — and claiming it, then
-/// no-opping, is what this reports instead of.
-pub fn badge_surfaces() -> BadgeSurfaces {
-    #[cfg(target_os = "macos")]
-    {
-        BadgeSurfaces {
-            app_icon: true,
-            tray: true,
-            numeric_only: false,
-        }
-    }
-    #[cfg(target_os = "ios")]
-    {
-        // The home-screen badge is drawn by the notification system: it takes
-        // a count, and only with notification permission.
-        BadgeSurfaces {
-            app_icon: true,
-            tray: false,
-            numeric_only: true,
-        }
-    }
-    #[cfg(target_os = "windows")]
-    {
-        // Taskbar overlay only. The notify-area icon lives in the host SDK and
-        // would need its own compositing path; claiming it here before that
-        // exists is exactly the lie this type is for.
-        BadgeSurfaces {
-            app_icon: true,
-            tray: false,
-            numeric_only: true,
-        }
-    }
-    #[cfg(target_env = "ohos")]
-    {
-        BadgeSurfaces {
-            app_icon: true,
-            tray: false,
-            numeric_only: true,
-        }
-    }
-    #[cfg(not(any(
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "windows",
-        target_env = "ohos"
-    )))]
-    {
-        BadgeSurfaces::default()
-    }
-}
-
-/// Whether launch-at-startup can actually work on this host, probed at
-/// runtime. macOS builds target 12 but SMAppService needs 13+, so the
-/// `lx.host.autostart` member must not be registered from a compile-time
-/// gate alone — presence is the JS support contract.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub fn autostart_supported() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        apple::autostart_probe_supported()
-    }
-    #[cfg(target_os = "windows")]
-    {
-        true
-    }
-}
-
 #[cfg(target_os = "android")]
 pub use android::{
-    CachedClass, Platform, get_android_id, get_api_level, get_system_property,
+    CachedClass, deliver_app_screenshot_result, get_android_id, get_api_level, get_system_property,
     has_telephony_feature, init_cached_class, initialize_jni, read_external_storage_text,
     write_external_storage_text,
 };
@@ -219,50 +157,64 @@ pub use control_session::{
 };
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-pub use apple::Platform;
-#[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use apple::apply_staged_macos_update;
-
-#[cfg(target_env = "ohos")]
-pub use harmony::Platform;
 
 #[cfg(target_os = "windows")]
 pub use windows::close_windows_url_surface_for_browser_tab;
+#[cfg(all(target_os = "windows", not(feature = "fake")))]
+pub use windows::ensure_toast_activator;
+#[cfg(target_os = "windows")]
+pub use windows::{NativeExtensionModule, NativeExtensionReply, register_native_extension};
 #[cfg(target_os = "windows")]
 pub use windows::{
-    Platform, WindowsMediaPreviewCancel, WindowsMediaPreviewOpen, WindowsUrlSurfaceWebTag,
-    WindowsVideoCommandDispatcher, apply_staged_windows_update, ensure_toast_activator,
-    install_windows_aside_panel_bridge, register_windows_media_preview_host,
-    register_windows_video_command_dispatcher, remove_toast_registration,
-    replay_windows_exclusive_update_ready, set_toast_activate_handler,
-    set_windows_activate_browser_tab_handler, set_windows_app_exit_handler,
-    set_windows_builtin_browser_downloads_handler, set_windows_capsule_rect_provider,
-    set_windows_close_browser_tab_handler, set_windows_exclusive_update_ready_handler,
-    set_windows_home_first_ready_handler, set_windows_host_appearance_dark,
-    set_windows_host_color_mode_handler, set_windows_layout_plan_handler,
-    set_windows_lxapp_hidden_handler, set_windows_lxapp_main_activation_handler,
-    set_windows_lxapp_region_move_handler, set_windows_managed_aside_event_handler,
-    set_windows_managed_native_surface_open_handler, set_windows_managed_surface_close_handler,
-    set_windows_managed_surface_visible_handler, set_windows_open_url_handler,
-    set_windows_page_visibility_handler, set_windows_page_webview_awaiter,
-    set_windows_pull_to_refresh_handler, set_windows_shell_pins_handler,
-    set_windows_sidebar_actions_handler, set_windows_surface_closed_handler,
-    set_windows_surface_dispose_handler, set_windows_tray_click_intercept_handler,
-    set_windows_tray_menu_handler, set_windows_ui_update_async_handler,
-    set_windows_ui_update_handler, set_windows_url_surface_handler, sync_windows_ui,
+    WindowsTrayChange, WindowsUrlSurfaceWebTag, apply_staged_windows_update,
+    install_windows_aside_panel_bridge, install_windows_runtime_events, install_windows_shell,
+    remove_toast_registration, replay_windows_exclusive_update_ready,
+    set_windows_host_appearance_dark, sync_windows_ui,
 };
 
-#[cfg(not(any(
-    target_os = "android",
-    target_os = "ios",
-    target_os = "macos",
-    target_os = "windows",
-    target_env = "ohos"
-)))]
-pub use unsupported::Platform;
+/// A fake platform registers nothing with the OS.
+#[cfg(all(target_os = "windows", feature = "fake"))]
+pub fn ensure_toast_activator(_platform: &Platform) -> Result<(), lingxia_error::Error> {
+    Ok(())
+}
+
+/// This target's OS platform. Host entry points construct it and convert with
+/// `Platform::from`, so they also type-check when `fake` replaces `Platform`.
+pub mod os {
+    #[cfg(target_os = "android")]
+    pub use crate::android::Platform;
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    pub use crate::apple::Platform;
+    #[cfg(target_env = "ohos")]
+    pub use crate::harmony::Platform;
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_env = "ohos"
+    )))]
+    pub use crate::unsupported::Platform;
+    #[cfg(target_os = "windows")]
+    pub use crate::windows::Platform;
+}
+
+#[cfg(all(feature = "fake", not(debug_assertions)))]
+compile_error!("lingxia-platform `fake` is for test builds; a release build must not enable it");
+
+#[cfg(feature = "fake")]
+pub mod fake;
+#[cfg(feature = "fake")]
+pub use fake::FakePlatform as Platform;
+#[cfg(not(feature = "fake"))]
+pub use os::Platform;
 
 pub mod error;
 pub use error::*;
+
+mod volume;
+pub use volume::{DiskSpace, disk_space, same_volume};
 
 pub mod surface_wait;
 

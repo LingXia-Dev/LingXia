@@ -27,8 +27,13 @@ dependencyResolutionManagement {
 
 rootProject.name = "lingxia-example"
 include(":app")
-include(":lingxia", ":lingxia-core", ":lingxia-camera", ":lingxia-scanner")
-project(":lingxia").projectDir = file("../../../lingxia-sdk/android/lingxia-full")
+include(":lingxia-core", ":lingxia-camera", ":lingxia-scanner")
+// `lingxia build` passes lingxia.webview from capabilities.webview; the complete SDK carries WebView.
+if (providers.gradleProperty("lingxia.webview").orNull != "false") {
+    include(":lingxia", ":lingxia-webview")
+    project(":lingxia").projectDir = file("../../../lingxia-sdk/android/lingxia-full")
+    project(":lingxia-webview").projectDir = file("../../../lingxia-sdk/android/lingxia-webview")
+}
 project(":lingxia-core").projectDir = file("../../../lingxia-sdk/android/lingxia")
 project(":lingxia-camera").projectDir = file("../../../lingxia-sdk/android/lingxia-camera")
 project(":lingxia-scanner").projectDir = file("../../../lingxia-sdk/android/lingxia-scanner")

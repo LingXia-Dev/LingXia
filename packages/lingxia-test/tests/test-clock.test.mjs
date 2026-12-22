@@ -15,7 +15,7 @@ function fakeClock(world) {
   const clock = {
     installed: false,
     now: 0,
-    pending: 0,
+    pendingCount: 0,
     calls: [],
     async install(options) {
       clock.calls.push(["install", options]);
@@ -24,7 +24,7 @@ function fakeClock(world) {
       }
       clock.installed = true;
       clock.now = options?.now ?? 1_000;
-      return { now: clock.now, pending: 0 };
+      return { now: clock.now, pendingCount: 0 };
     },
     async tick(ms) {
       clock.calls.push(["tick", ms]);
@@ -32,20 +32,20 @@ function fakeClock(world) {
         throw Object.assign(new Error("the test clock is not installed"), { code: "E_CLOCK_NOT_INSTALLED" });
       }
       clock.now += ms;
-      return { now: clock.now, fired: 1, pending: clock.pending };
+      return { now: clock.now, fired: 1, pendingCount: clock.pendingCount };
     },
     async runAll(options) {
       clock.calls.push(["runAll", options]);
-      return { now: clock.now, fired: 0, pending: 0 };
+      return { now: clock.now, fired: 0, pendingCount: 0 };
     },
     async setSystemTime(time) {
       clock.calls.push(["setSystemTime", time]);
       clock.now = typeof time === "string" ? Date.parse(time) : time;
-      return { now: clock.now, pending: clock.pending };
+      return { now: clock.now, pendingCount: clock.pendingCount };
     },
     async uninstall() {
       clock.calls.push(["uninstall"]);
-      const result = { uninstalled: clock.installed, dropped: clock.installed ? clock.pending : 0 };
+      const result = { uninstalled: clock.installed, dropped: clock.installed ? clock.pendingCount : 0 };
       clock.installed = false;
       return result;
     },
@@ -77,10 +77,10 @@ test("t.app.clock is traced and uninstalled when the spec ends", async () => {
   assert.deepEqual(clock.calls[0], ["install", { now: Date.UTC(2030, 0, 1) }]);
   assert.deepEqual(clock.calls[2], ["setSystemTime", "2031-01-01T00:00:00Z"]);
   // ClockState from every call; tick and runAll add what they fired.
-  assert.deepEqual(installed, { now: Date.UTC(2030, 0, 1), pending: 0 });
-  assert.deepEqual(ticked, { now: Date.UTC(2030, 0, 1) + 3_000, fired: 1, pending: 0 });
-  assert.deepEqual(set, { now: Date.UTC(2031, 0, 1), pending: 0 });
-  assert.deepEqual(ran, { now: Date.UTC(2031, 0, 1), fired: 0, pending: 0 });
+  assert.deepEqual(installed, { now: Date.UTC(2030, 0, 1), pendingCount: 0 });
+  assert.deepEqual(ticked, { now: Date.UTC(2030, 0, 1) + 3_000, fired: 1, pendingCount: 0 });
+  assert.deepEqual(set, { now: Date.UTC(2031, 0, 1), pendingCount: 0 });
+  assert.deepEqual(ran, { now: Date.UTC(2031, 0, 1), fired: 0, pendingCount: 0 });
   assert.deepEqual(clock.calls.at(-1), ["uninstall"], "the spec's clock is removed at its end");
   assert.equal(clock.installed, false);
   const traced = report.cases[0].steps.map((step) => `${step.name} ${step.detail ?? ""}`.trim());
@@ -90,7 +90,7 @@ test("t.app.clock is traced and uninstalled when the spec ends", async () => {
     "clock.setSystemTime 2031-01-01T00:00:00Z",
     "clock.runAll max 5",
   ]);
-  assert.equal(world.navCalls.filter(([name]) => name === "relaunch").length, 0, "nothing was dropped");
+  assert.equal(world.navCalls.filter(([name]) => name === "reset").length, 0, "nothing was dropped");
 });
 
 test("dropping pending test timers relaunches the next spec", async () => {
@@ -100,14 +100,14 @@ test("dropping pending test timers relaunches the next spec", async () => {
 
   lxTest("leaves a poll pending", async (t) => {
     await t.app.clock.install();
-    clock.pending = 1;
+    clock.pendingCount = 1;
   });
   lxTest("starts clean", async () => {});
 
   const report = await run();
   assert.equal(report.failed, 0, JSON.stringify(report.cases));
   assert.deepEqual(clock.calls.map(([name]) => name), ["install", "uninstall"]);
-  assert.equal(world.navCalls.filter(([name]) => name === "relaunch").length, 1);
+  assert.equal(world.navCalls.filter(([name]) => name === "reset").length, 1);
   const notes = events.filter((event) => event.type === "diagnostic" && event.phase === "clock");
   assert.equal(notes.length, 1);
   assert.match(notes[0].message, /uninstalled the test clock of .* and dropped 1 pending test timer; they never fired/);
@@ -140,7 +140,7 @@ test("uninstall resolves nothing and notes the timers it dropped", async () => {
 
   lxTest("drops two", async (t) => {
     await t.app.clock.install();
-    clock.pending = 2;
+    clock.pendingCount = 2;
     result = await t.app.clock.uninstall();
   });
 

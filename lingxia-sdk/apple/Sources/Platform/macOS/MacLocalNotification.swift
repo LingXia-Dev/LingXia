@@ -43,7 +43,7 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
     }
 
     static func isFrontmost() -> Bool {
-        let check = {
+        let check: @MainActor @Sendable () -> Bool = {
             #if os(macOS)
             NSApp.isActive
             #else
@@ -51,9 +51,11 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
             #endif
         }
         if Thread.isMainThread {
-            return check()
+            return MainActor.assumeIsolated(check)
         }
-        return DispatchQueue.main.sync(execute: check)
+        return DispatchQueue.main.sync {
+            MainActor.assumeIsolated(check)
+        }
     }
 
     /// A value one completion handler writes and the calling thread reads.
@@ -109,12 +111,15 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
                         done(false)
                         return
                     }
+                    // The answer arrives off the main actor; both callbacks run back on it.
+                    let reply = Box((finish, done))
                     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) {
                         granted, error in
                         if let error {
                             setLastError(error.localizedDescription)
                         }
                         Task { @MainActor in
+                            let (finish, done) = reply.value
                             finish(granted ? .granted : .deniedPermanently)
                             done(granted)
                         }
@@ -155,7 +160,8 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
         body: String,
         activationToken: String,
         deliverAtMs: Int64,
-        silent: Bool
+        silent: Bool,
+        postWhenFrontmost: Bool = false
     ) -> String {
         var trigger: UNNotificationTrigger?
         if deliverAtMs > 0 {
@@ -167,7 +173,7 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
                 )
             }
         }
-        if trigger == nil && isFrontmost() {
+        if trigger == nil && !postWhenFrontmost && isFrontmost() {
             // Still an upsert: whatever the id held must not outlive this call.
             _ = cancel(id: id)
             return "suppressed"

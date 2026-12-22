@@ -1,0 +1,62 @@
+{
+  "@view.cancel": {
+    "defaultMessage": "取消"
+  },
+  "@view.done": {
+    "defaultMessage": "完成"
+  },
+  "@view.clear": {
+    "defaultMessage": "清除"
+  },
+  "@view.today": {
+    "defaultMessage": "今天"
+  },
+  "@view.now": {
+    "defaultMessage": "此刻"
+  },
+  "@view.previousMonth": {
+    "defaultMessage": "上个月"
+  },
+  "@view.nextMonth": {
+    "defaultMessage": "下个月"
+  },
+  "@view.hour": {
+    "defaultMessage": "时"
+  },
+  "@view.minute": {
+    "defaultMessage": "分"
+  },
+  "@view.second": {
+    "defaultMessage": "秒"
+  },
+  "@view.period": {
+    "defaultMessage": "上午/下午"
+  },
+  "@view.options": {
+    "defaultMessage": "选项"
+  },
+  "@view.error.failed": {
+    "defaultMessage": "操作没有成功，请重试。"
+  },
+  "@view.error.network": {
+    "defaultMessage": "无法连接，请检查网络后重试。"
+  },
+  "@view.error.timeout": {
+    "defaultMessage": "等待时间过长，请重试。"
+  },
+  "@view.error.permission": {
+    "defaultMessage": "需要你的授权，可以在“设置”中开启。"
+  },
+  "@view.error.unsupported": {
+    "defaultMessage": "此设备不支持该功能。"
+  },
+  "@view.error.notFound": {
+    "defaultMessage": "找不到此内容。"
+  },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "未安装此应用。"
+  },
+  "@view.error.limit": {
+    "defaultMessage": "已达到使用上限，请稍后再试。"
+  }
+}

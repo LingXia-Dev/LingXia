@@ -6,7 +6,7 @@
 //! (and `lingxia dev stop`) query the broker instead of scanning a
 //! project-local sessions directory.
 //!
-//! Transport: Unix domain socket (macOS/Linux, `~/.lingxia/broker.sock`,
+//! Transport: Unix domain socket (macOS/Linux, `$LINGXIA_HOME` or `~/.lingxia` + `broker.sock`,
 //! 0600) or a per-user named pipe (Windows). Wire format: one JSON value per
 //! line, versioned; records are self-describing so older brokers pass through
 //! fields they do not know.
@@ -45,6 +45,36 @@ impl SessionContent {
     }
 }
 
+/// A standalone lxapp `lingxia dev listen` attached to a host session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachedLxApp {
+    pub app_id: String,
+    /// The lxapp's directory.
+    pub path: String,
+}
+
+/// The file in a session's `output` where its host lists the lxapps attached to it.
+const ATTACHED_FILE: &str = "attached.json";
+
+/// Lists `attached` in the session output `output`, replacing the last list.
+pub fn write_attached(output: &std::path::Path, attached: &[AttachedLxApp]) -> std::io::Result<()> {
+    let file = output.join(ATTACHED_FILE);
+    let partial = output.join(format!("{ATTACHED_FILE}.partial"));
+    std::fs::write(&partial, serde_json::to_vec(attached)?)?;
+    std::fs::rename(partial, file)
+}
+
+/// The lxapps attached to `session` now, from its output; none when it lists none.
+fn read_attached(session: &SessionInfo) -> Vec<AttachedLxApp> {
+    let Some(output) = &session.output else {
+        return Vec::new();
+    };
+    std::fs::read(std::path::Path::new(output).join(ATTACHED_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
 /// One live dev session, as registered with the broker.
 ///
 /// `target` is `"lxapp"` for a standalone lxapp Runner session, otherwise the
@@ -66,12 +96,19 @@ pub struct SessionInfo {
     pub executable: String,
     pub ws_url: String,
     pub log_file: String,
+    /// Where the session builds and serves its lxapps; the project's `dist` is not it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
     /// Stable alias given with `lingxia dev --name`; `--session` accepts it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Build of the `lingxia` that owns the session (`0.19.0 (abc1234 …)`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
+    /// Lxapps attached to this session now. Not in the record: [`list_sessions`] reads them
+    /// from the session's output, so a broker of any build serves them.
+    #[serde(skip)]
+    pub attached: Vec<AttachedLxApp>,
     /// Fields of a newer record this build does not know, kept so a broker
     /// passes them through to newer clients instead of dropping them.
     #[serde(flatten, default)]
@@ -144,8 +181,11 @@ pub struct BrokerInfo {
 pub enum BrokerProbe {
     /// No broker is running.
     Absent,
-    /// A broker that predates `info` (closes the connection on it).
-    Legacy,
+    /// A broker with no readable `info` reply (another protocol version, or
+    /// wedged). `pid` is the process serving this socket, when the OS reports it.
+    Unanswered {
+        pid: Option<u32>,
+    },
     Running(BrokerInfo),
 }
 
@@ -224,7 +264,29 @@ fn broker_name() -> std::io::Result<Name<'static>> {
 
 #[cfg(windows)]
 fn windows_broker_name(user_sid: &str) -> String {
-    format!("lingxia-dev-broker-{user_sid}")
+    pipe_name(user_sid, lingxia_home().as_deref(), instance().as_deref())
+}
+
+#[cfg(any(windows, test))]
+/// A pipe has no directory, so a `LINGXIA_HOME` is folded into its name.
+fn pipe_name(user_sid: &str, home: Option<&std::path::Path>, instance: Option<&str>) -> String {
+    let mut name = format!("lingxia-dev-broker-{user_sid}");
+    if let Some(home) = home {
+        // FNV-1a: stable across builds, so `lingxia` and `lxdev` agree.
+        let hash = home
+            .as_os_str()
+            .as_encoded_bytes()
+            .iter()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+                (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+            });
+        name.push_str(&format!("-h{hash:016x}"));
+    }
+    if let Some(instance) = instance {
+        name.push('-');
+        name.push_str(instance);
+    }
+    name
 }
 
 #[cfg(windows)]
@@ -284,14 +346,128 @@ impl Drop for OwnedHandle {
     }
 }
 
+/// Names a private broker beside the user's default one, so a second CLI build (an export,
+/// another checkout) neither replaces nor joins the default broker.
+pub const INSTANCE_ENV: &str = "LINGXIA_RUNNER_INSTANCE";
+
+fn instance() -> Option<String> {
+    std::env::var(INSTANCE_ENV)
+        .ok()
+        .and_then(|value| instance_suffix(&value))
+}
+
+/// `value` reduced to a file- and pipe-safe suffix; `None` when empty.
+fn instance_suffix(value: &str) -> Option<String> {
+    let suffix: String = value
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(64)
+        .collect();
+    (!suffix.is_empty()).then_some(suffix)
+}
+
+#[cfg(any(unix, test))]
+fn socket_file(instance: Option<&str>) -> String {
+    match instance {
+        Some(instance) => format!("broker-{instance}.sock"),
+        None => "broker.sock".into(),
+    }
+}
+
+/// The CLI's identity/state root, so a `LINGXIA_HOME` keeps its broker with the rest of its state.
+pub const HOME_ENV: &str = "LINGXIA_HOME";
+/// Optional disposable state root (`LINGXIA_STATE_HOME`), overriding `LINGXIA_HOME` for broker and caches.
+pub const STATE_HOME_ENV: &str = "LINGXIA_STATE_HOME";
+
+fn lingxia_home() -> Option<std::path::PathBuf> {
+    std::env::var_os(STATE_HOME_ENV)
+        .filter(|value| !value.is_empty())
+        .or_else(|| std::env::var_os(HOME_ENV).filter(|value| !value.is_empty()))
+        .map(std::path::PathBuf::from)
+}
+
+/// The effective disposable state home (`LINGXIA_STATE_HOME` -> `LINGXIA_HOME` -> `~/.lingxia`).
+pub fn state_home_display() -> Option<String> {
+    if let Some(dir) = lingxia_home() {
+        return Some(dir.display().to_string());
+    }
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(|home| {
+            std::path::PathBuf::from(home)
+                .join(".lingxia")
+                .display()
+                .to_string()
+        })
+}
+
+/// Human-readable broker endpoint (Unix socket path or Windows named pipe).
+pub fn broker_endpoint_display() -> Option<String> {
+    #[cfg(unix)]
+    {
+        let dir = match lingxia_home() {
+            Some(home) => home,
+            None => std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".lingxia"))?,
+        };
+        Some(
+            dir.join(socket_file(instance().as_deref()))
+                .display()
+                .to_string(),
+        )
+    }
+    #[cfg(windows)]
+    {
+        current_user_sid()
+            .ok()
+            .map(|sid| format!(r"\\.\pipe\{}", windows_broker_name(&sid)))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        None
+    }
+}
+
 #[cfg(unix)]
 fn socket_path() -> std::io::Result<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| std::io::Error::other("HOME not set"))?;
-    let dir = home.join(".lingxia");
+    let dir = match lingxia_home() {
+        Some(home) => home,
+        None => std::env::var_os("HOME")
+            .map(|home| PathBuf::from(home).join(".lingxia"))
+            .ok_or_else(|| std::io::Error::other("HOME not set"))?,
+    };
+    let path = dir.join(socket_file(instance().as_deref()));
+    fits_socket_path(&path)?;
     std::fs::create_dir_all(&dir)?;
-    Ok(dir.join("broker.sock"))
+    Ok(path)
+}
+
+#[cfg(any(unix, test))]
+/// `sun_path` holds the path and its NUL: 104 bytes on macOS and the BSDs, 108 on Linux.
+const SOCKET_PATH_MAX: usize = if cfg!(any(target_os = "linux", target_os = "android")) {
+    108
+} else {
+    104
+};
+
+#[cfg(any(unix, test))]
+/// A path too long to bind is an error naming it, never a silent move elsewhere.
+fn fits_socket_path(path: &std::path::Path) -> std::io::Result<()> {
+    let len = path.as_os_str().len();
+    if len < SOCKET_PATH_MAX {
+        return Ok(());
+    }
+    Err(std::io::Error::other(format!(
+        "the dev broker socket path {} is {len} bytes; this platform allows {}. Use a shorter {HOME_ENV}.",
+        path.display(),
+        SOCKET_PATH_MAX - 1
+    )))
 }
 
 fn write_json<W: Write, T: Serialize>(w: &mut W, value: &T) -> std::io::Result<()> {
@@ -488,6 +664,8 @@ fn connect_or_spawn(spawn_broker: &dyn Fn() -> std::io::Result<()>) -> std::io::
 /// List live sessions. Never spawns a broker: with no broker there are no
 /// registered sessions, which reads as an empty list.
 pub fn list_sessions() -> std::io::Result<Vec<SessionInfo>> {
+    // A broker path that cannot exist (too long, no home) is an error, not "no sessions".
+    broker_name()?;
     let stream = match connect() {
         Ok(stream) => stream,
         Err(_) => return Ok(Vec::new()),
@@ -500,7 +678,12 @@ pub fn list_sessions() -> std::io::Result<Vec<SessionInfo>> {
         },
     )?;
     match read_json(&mut reader)? {
-        Some(Response::Sessions { sessions, .. }) => Ok(sessions),
+        Some(Response::Sessions { mut sessions, .. }) => {
+            for session in &mut sessions {
+                session.attached = read_attached(session);
+            }
+            Ok(sessions)
+        }
         Some(Response::Error { message, .. }) => Err(std::io::Error::other(message)),
         _ => Err(std::io::Error::other("unexpected broker reply")),
     }
@@ -511,6 +694,7 @@ pub fn probe_broker() -> BrokerProbe {
     let Ok(stream) = connect() else {
         return BrokerProbe::Absent;
     };
+    let pid = serving_pid(&stream);
     let mut reader = BufReader::new(stream);
     if write_json(
         reader.get_mut(),
@@ -520,12 +704,49 @@ pub fn probe_broker() -> BrokerProbe {
     )
     .is_err()
     {
-        return BrokerProbe::Legacy;
+        return BrokerProbe::Unanswered { pid };
     }
     match read_json::<_, Response>(&mut reader) {
         Ok(Some(Response::Info { info, .. })) => BrokerProbe::Running(info),
-        // An older broker cannot parse `info` and drops the connection.
-        _ => BrokerProbe::Legacy,
+        _ => BrokerProbe::Unanswered { pid },
+    }
+}
+
+/// The process on the other end of `stream`: the broker serving this socket,
+/// never another instance's.
+fn serving_pid(stream: &Stream) -> Option<u32> {
+    #[cfg(target_vendor = "apple")]
+    {
+        use std::os::fd::AsRawFd;
+        // Darwin's peer credentials carry no pid; LOCAL_PEERPID does.
+        let Stream::UdSocket(socket) = stream;
+        let mut pid: libc::pid_t = 0;
+        let mut len = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+        // SAFETY: a live socket fd and an out buffer of the size passed.
+        let rc = unsafe {
+            libc::getsockopt(
+                socket.inner().as_raw_fd(),
+                libc::SOL_LOCAL,
+                libc::LOCAL_PEERPID,
+                (&mut pid as *mut libc::pid_t).cast(),
+                &mut len,
+            )
+        };
+        (rc == 0)
+            .then_some(pid)
+            .and_then(|pid| u32::try_from(pid).ok())
+    }
+    #[cfg(windows)]
+    {
+        stream.peer_creds().ok()?.pid()
+    }
+    #[cfg(all(unix, not(target_vendor = "apple")))]
+    {
+        stream
+            .peer_creds()
+            .ok()?
+            .pid()
+            .and_then(|pid| u32::try_from(pid).ok())
     }
 }
 
@@ -623,7 +844,67 @@ pub fn register_session(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_over_long_socket_path_is_an_error_naming_it() {
+        let short = std::path::Path::new("/tmp/lx/broker.sock");
+        assert!(fits_socket_path(short).is_ok());
+        let long = std::path::PathBuf::from(format!("/{}/broker.sock", "h".repeat(120)));
+        let error = fits_socket_path(&long).unwrap_err().to_string();
+        assert!(error.contains(&long.display().to_string()), "{error}");
+        assert!(
+            error.contains(&format!("{} bytes", long.as_os_str().len())),
+            "{error}"
+        );
+        assert!(error.contains("shorter LINGXIA_HOME"), "{error}");
+    }
+
+    #[test]
+    fn a_lingxia_home_gets_its_own_pipe() {
+        let sid = "S-1-5-21-1-2-3-1001";
+        assert_eq!(
+            pipe_name(sid, None, None),
+            "lingxia-dev-broker-S-1-5-21-1-2-3-1001"
+        );
+        let a = pipe_name(sid, Some(std::path::Path::new("C:/lanes/a")), Some("x"));
+        let b = pipe_name(sid, Some(std::path::Path::new("C:/lanes/b")), Some("x"));
+        assert_ne!(a, b);
+        assert!(a.ends_with("-x"), "{a}");
+        assert_eq!(
+            a,
+            pipe_name(sid, Some(std::path::Path::new("C:/lanes/a")), Some("x"))
+        );
+    }
+
+    #[test]
+    fn an_instance_gets_its_own_broker_and_none_keeps_the_default() {
+        assert_eq!(socket_file(None), "broker.sock");
+        assert_eq!(instance_suffix("  "), None);
+        assert_eq!(instance_suffix("gpu-agent_2"), Some("gpu-agent_2".into()));
+        assert_eq!(instance_suffix("a/b c.d"), Some("a-b-c-d".into()));
+        assert_eq!(instance_suffix(&"x".repeat(100)).unwrap().len(), 64);
+        assert_eq!(socket_file(Some("gpu")), "broker-gpu.sock");
+    }
+
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_serving_pid_is_the_listener_on_this_socket() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = dir
+            .path()
+            .join("probe.sock")
+            .to_fs_name::<GenericFilePath>()
+            .unwrap();
+        let listener = ListenerOptions::new()
+            .name(name.clone())
+            .create_sync()
+            .unwrap();
+        let stream = Stream::connect(name).unwrap();
+        let _accepted = listener.accept().unwrap();
+        assert_eq!(serving_pid(&stream), Some(std::process::id()));
+    }
 
     fn session(id: &str) -> SessionInfo {
         SessionInfo {
@@ -638,10 +919,33 @@ mod tests {
             executable: "/usr/local/bin/lingxia".to_string(),
             ws_url: "ws://127.0.0.1:1".to_string(),
             log_file: "/tmp/p/.lingxia/logs/x.jsonl".to_string(),
+            output: None,
             name: None,
             build: None,
+            attached: Vec::new(),
             extra: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_listed_session_carries_the_lxapps_its_host_lists_in_its_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = session("host");
+        assert!(read_attached(&host).is_empty(), "no output");
+        host.output = Some(dir.path().display().to_string());
+        assert!(read_attached(&host).is_empty(), "nothing attached yet");
+        let lumen = AttachedLxApp {
+            app_id: "lumen".into(),
+            path: "/work/lumen".into(),
+        };
+        write_attached(dir.path(), std::slice::from_ref(&lumen)).unwrap();
+        assert_eq!(read_attached(&host), std::slice::from_ref(&lumen));
+        // The list stays out of the record, so a broker of any build serves it.
+        host.attached = vec![lumen];
+        let wire = serde_json::to_value(&host).unwrap();
+        assert!(wire.get("attached").is_none(), "{wire}");
+        write_attached(dir.path(), &[]).unwrap();
+        assert!(read_attached(&host).is_empty(), "detached");
     }
 
     #[test]

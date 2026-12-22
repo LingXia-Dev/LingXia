@@ -122,7 +122,6 @@ let package = Package(
             path: "Sources",
             resources: [
                 .copy("Resources/icons"),
-                .copy("Resources/favicon.ico"),
                 .process("Resources/en.lproj"),
                 .process("Resources/zh-Hans.lproj"),
             ],
@@ -139,6 +138,9 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-u", "-Xlinker", "_lingxia_register_host_addon"], .when(platforms: [.macOS])),
                 .linkedFramework("JavaScriptCore"),
                 .linkedFramework("WebKit"),
+                .linkedFramework("VideoToolbox"),
+                // LZFSE, for the system emoji font's images on iOS.
+                .linkedLibrary("compression"),
                 .linkedFramework("QuickLookThumbnailing", .when(platforms: [.iOS])),
                 .linkedFramework("AudioToolbox", .when(platforms: [.iOS])),
                 .linkedFramework("CoreLocation", .when(platforms: [.iOS])),

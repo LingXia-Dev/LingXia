@@ -1,7 +1,6 @@
 use super::uri as lx_uri;
-use crate::plugin;
 use http::{Request, Response, StatusCode, Uri};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_webview::{WebResourceBody, WebResourceResponse};
 use std::fs;
 use std::io::Read;
@@ -9,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::error;
-use crate::error::LxAppError;
 use crate::lxapp::LxApp;
 use crate::page::PageInstance;
 
@@ -179,7 +177,7 @@ impl LxApp {
             ));
         }
 
-        let mut reader = match self.runtime.read_asset(path) {
+        let mut reader = match self.platform.read_asset(path) {
             Ok(reader) => reader,
             Err(e) => {
                 error!("Failed to read sdk asset {}: {}", path, e).with_appid(self.appid.clone());
@@ -226,7 +224,7 @@ impl LxApp {
         &self,
         page: &PageInstance,
         uri: &Uri,
-    ) -> Result<ResolvedLxAsset, LxAppError> {
+    ) -> Result<ResolvedLxAsset, lingxia_error::Error> {
         match uri.host() {
             Some(lx_uri::HOST_LXAPP) => {
                 if self.synced_dev_root().is_some() {
@@ -249,16 +247,26 @@ impl LxApp {
             Some(lx_uri::HOST_TEMP) => self
                 .resolve_lx_path_uri(
                     &lx_uri::LxUri::from_str(&uri.to_string())
-                        .map_err(|_| LxAppError::ResourceNotFound(uri.to_string()))?,
+                        .map_err(|_| lingxia_error::Error::not_found(uri.to_string()))?,
                 )
                 .map(ResolvedLxAsset::FilePath),
-            Some(lx_uri::HOST_USER_CACHE) => self
-                .resolve_user_dir_uri(uri, &self.user_cache_dir)
-                .map(ResolvedLxAsset::FilePath),
-            Some(lx_uri::HOST_USER_DATA) => self
-                .resolve_user_dir_uri(uri, &self.user_data_dir)
-                .map(ResolvedLxAsset::FilePath),
-            _ => Err(LxAppError::ResourceNotFound(uri.to_string())),
+            Some(lx_uri::HOST_USER_CACHE) => {
+                let base = match page.plugin_id() {
+                    Some(plugin_id) => self.plugin_user_cache_dir(&plugin_id),
+                    None => self.user_cache_dir.clone(),
+                };
+                self.resolve_user_dir_uri_scoped(uri, &base, page.plugin_id().as_deref())
+                    .map(ResolvedLxAsset::FilePath)
+            }
+            Some(lx_uri::HOST_USER_DATA) => {
+                let base = match page.plugin_id() {
+                    Some(plugin_id) => self.plugin_user_data_dir(&plugin_id),
+                    None => self.user_data_dir.clone(),
+                };
+                self.resolve_user_dir_uri_scoped(uri, &base, page.plugin_id().as_deref())
+                    .map(ResolvedLxAsset::FilePath)
+            }
+            _ => Err(lingxia_error::Error::not_found(uri.to_string())),
         }
     }
 
@@ -279,7 +287,7 @@ impl LxApp {
             relative_path.trim_start_matches('/')
         );
 
-        let mut reader = match self.runtime.read_asset(&asset_path) {
+        let mut reader = match self.platform.read_asset(&asset_path) {
             Ok(reader) => reader,
             Err(e) => {
                 error!("Failed to read builtin lxapp asset {}: {}", asset_path, e)
@@ -338,7 +346,12 @@ impl LxApp {
         Some((parts, body).into())
     }
 
-    fn resolve_user_dir_uri(&self, uri: &Uri, base_dir: &Path) -> Result<PathBuf, LxAppError> {
+    fn resolve_user_dir_uri_scoped(
+        &self,
+        uri: &Uri,
+        base_dir: &Path,
+        plugin_id: Option<&str>,
+    ) -> Result<PathBuf, lingxia_error::Error> {
         let decoded_path = lx_uri::decode_lx_path(uri.path());
         let rel = decoded_path.trim_matches('/');
         if rel.is_empty()
@@ -346,15 +359,24 @@ impl LxApp {
             || rel.contains(':')
             || rel.contains('\\')
         {
-            return Err(LxAppError::ResourceNotFound(uri.to_string()));
+            return Err(lingxia_error::Error::not_found(uri.to_string()));
         }
 
         let absolute = base_dir.join(rel);
         let absolute_str = absolute.to_string_lossy();
-        self.resolve_accessible_path(absolute_str.as_ref())
+        match plugin_id {
+            Some(plugin_id) => {
+                self.resolve_plugin_accessible_path(plugin_id, absolute_str.as_ref())
+            }
+            None => self.resolve_accessible_path(absolute_str.as_ref()),
+        }
     }
 
-    fn resolve_lxapp_uri(&self, page: &PageInstance, uri: &Uri) -> Result<PathBuf, LxAppError> {
+    fn resolve_lxapp_uri(
+        &self,
+        page: &PageInstance,
+        uri: &Uri,
+    ) -> Result<PathBuf, lingxia_error::Error> {
         let relative = self.resolve_lxapp_relative_path(page, uri)?;
         if let Ok(local_path) = self.resolve_accessible_path(&relative) {
             return Ok(local_path);
@@ -365,14 +387,14 @@ impl LxApp {
             return Ok(local_path);
         }
 
-        Err(LxAppError::ResourceNotFound(uri.to_string()))
+        Err(lingxia_error::Error::not_found(uri.to_string()))
     }
 
     fn resolve_lxapp_relative_path(
         &self,
         _page: &PageInstance,
         uri: &Uri,
-    ) -> Result<String, LxAppError> {
+    ) -> Result<String, lingxia_error::Error> {
         let decoded_path = lx_uri::decode_lx_path(uri.path());
         if Path::new(&decoded_path).is_absolute()
             && let Ok(local_path) = self.resolve_accessible_path(&decoded_path)
@@ -397,43 +419,46 @@ impl LxApp {
             raw_path.trim_matches('/')
         };
         if normalized.is_empty() {
-            return Err(LxAppError::ResourceNotFound(uri.to_string()));
+            return Err(lingxia_error::Error::not_found(uri.to_string()));
         }
         if lx_uri::has_invalid_segment(normalized) {
-            return Err(LxAppError::ResourceNotFound(uri.to_string()));
+            return Err(lingxia_error::Error::not_found(uri.to_string()));
         }
         let normalized = normalized.to_string();
 
         Ok(normalized)
     }
 
-    fn resolve_plugin_uri(&self, _page: &PageInstance, uri: &Uri) -> Result<PathBuf, LxAppError> {
+    fn resolve_plugin_uri(
+        &self,
+        _page: &PageInstance,
+        uri: &Uri,
+    ) -> Result<PathBuf, lingxia_error::Error> {
         let decoded_path = lx_uri::decode_lx_path(uri.path());
         let raw_path = decoded_path.trim_start_matches('/');
-        let (plugin_name, rest) = raw_path
+        // Support both `/<plugin_id>/<rest>` (base `lx://lxplugin/<plugin_id>/`) and
+        // `/lxplugin/<plugin_id>/<rest>`.
+        let raw_path = raw_path.strip_prefix("lxplugin/").unwrap_or(raw_path);
+        let (plugin_id, rest) = raw_path
             .split_once('/')
-            .ok_or_else(|| LxAppError::ResourceNotFound(uri.to_string()))?;
+            .ok_or_else(|| lingxia_error::Error::not_found(uri.to_string()))?;
 
         let normalized = rest.trim_matches('/');
-        if normalized.is_empty() {
-            return Err(LxAppError::ResourceNotFound(uri.to_string()));
-        }
-        if lx_uri::has_invalid_segment(normalized) {
-            return Err(LxAppError::ResourceNotFound(uri.to_string()));
+        if normalized.is_empty() || lx_uri::has_invalid_segment(normalized) {
+            return Err(lingxia_error::Error::not_found(uri.to_string()));
         }
 
-        let plugins = self.config().plugins.clone();
-        let last_err = match plugin::resolve_plugin_resource_path(
-            &self.runtime,
-            &plugins,
-            plugin_name,
-            normalized,
-        ) {
-            Ok(local_path) => return Ok(local_path),
-            Err(e) => e,
-        };
-
-        Err(last_err)
+        if !self.is_plugin_id_declared(plugin_id) {
+            return Err(lingxia_error::Error::not_found(format!(
+                "plugin '{plugin_id}' is not declared in lxapp.json"
+            )));
+        }
+        let locked = self.locked_plugin(plugin_id).ok_or_else(|| {
+            lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
+        })?;
+        crate::plugin::canonical_plugin_resource_path(&locked.dir, normalized).ok_or_else(|| {
+            lingxia_error::Error::not_found(format!("lxplugin/{plugin_id}/{normalized}"))
+        })
     }
 
     /// Text resources carry `charset=utf-8`.
@@ -442,13 +467,21 @@ impl LxApp {
     /// script or stylesheet served without one is decoded as Latin-1 and every
     /// non-ASCII string in it renders as mojibake — the localized strings in an
     /// lxapp's own JS being the obvious casualty.
-    fn infer_mime_type(path: &str) -> &'static str {
+    pub(crate) fn infer_mime_type(path: &str) -> &'static str {
         // Camera files arrive upper-case (`IMG_0001.MOV`).
         let path = path.to_ascii_lowercase();
-        if path.ends_with(".js") {
+        if path.ends_with(".html") || path.ends_with(".htm") {
+            "text/html; charset=utf-8"
+        } else if path.ends_with(".xhtml") {
+            "application/xhtml+xml; charset=utf-8"
+        } else if path.ends_with(".js") || path.ends_with(".mjs") {
             "application/javascript; charset=utf-8"
         } else if path.ends_with(".css") {
             "text/css; charset=utf-8"
+        } else if path.ends_with(".txt") {
+            "text/plain; charset=utf-8"
+        } else if path.ends_with(".xml") {
+            "application/xml; charset=utf-8"
         } else if path.ends_with(".png") {
             "image/png"
         } else if path.ends_with(".jpg") || path.ends_with(".jpeg") {
@@ -463,6 +496,10 @@ impl LxApp {
             "image/x-icon"
         } else if path.ends_with(".json") {
             "application/json; charset=utf-8"
+        } else if path.ends_with(".wasm") {
+            "application/wasm"
+        } else if path.ends_with(".pdf") {
+            "application/pdf"
         } else if path.ends_with(".woff") {
             "font/woff"
         } else if path.ends_with(".woff2") {

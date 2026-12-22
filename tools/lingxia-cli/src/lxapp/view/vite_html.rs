@@ -22,8 +22,8 @@ pub(super) fn copy_html_page(project: &Project, page_path: &str) -> Result<()> {
     }
     let html = fs::read_to_string(&source_path)
         .with_context(|| format!("Failed to read {}", source_path.display()))?;
-    let include_polyfills = read_view_build_config(&project.root)?.es5();
-    let output_html = inject_runtime_script(html, include_polyfills);
+    read_view_build_config(&project.root)?;
+    let output_html = inject_runtime_script(html);
     fs::write(&output_path, &output_html)
         .with_context(|| format!("Failed to write {}", output_path.display()))?;
 
@@ -31,18 +31,6 @@ pub(super) fn copy_html_page(project: &Project, page_path: &str) -> Result<()> {
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("index");
-    let config_path = source_path
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .join(format!("{base}.json"));
-    if config_path.exists() {
-        let output_config = output_path
-            .parent()
-            .unwrap_or_else(|| Path::new(""))
-            .join(format!("{base}.json"));
-        fs::copy(&config_path, output_config)?;
-    }
-
     copy_html_page_support_files(page_dir, output_dir, base)?;
     Ok(())
 }
@@ -62,25 +50,10 @@ pub(super) fn html_pages_require_bundling(project: &Project) -> Result<bool> {
     Ok(false)
 }
 
-/// Read `view.target` from a bundle's `lxapp.config.ts`, if present.
-/// Public so the build-time WebView-compatibility check in `assets.rs` can
-/// use the same parser as the legacy-mode detector here.
-pub(crate) fn view_target_from_dir(bundle_dir: &Path) -> Result<Option<String>> {
-    Ok(read_view_build_config(bundle_dir)?.target)
-}
-
-#[derive(Default, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub(crate) struct ViewBuildConfig {
     target: Option<String>,
     pub(crate) plugins: bool,
-}
-
-impl ViewBuildConfig {
-    pub(crate) fn es5(&self) -> bool {
-        self.target
-            .as_deref()
-            .is_some_and(|target| target.eq_ignore_ascii_case("es5"))
-    }
 }
 
 pub(crate) fn read_view_build_config(bundle_dir: &Path) -> Result<ViewBuildConfig> {
@@ -90,8 +63,20 @@ pub(crate) fn read_view_build_config(bundle_dir: &Path) -> Result<ViewBuildConfi
     }
     let source = fs::read_to_string(&config_path)
         .with_context(|| format!("Failed to read {}", config_path.display()))?;
-    parse_view_build_config(&source)
-        .with_context(|| format!("Invalid View config in {}", config_path.display()))
+    let config = parse_view_build_config(&source)
+        .with_context(|| format!("Invalid View config in {}", config_path.display()))?;
+    if config
+        .target
+        .as_deref()
+        .is_some_and(|target| target.eq_ignore_ascii_case("es5"))
+    {
+        bail!(
+            "{}: view.target 'es5' is not supported; WebView pages run as ES2020. \
+             Remove view.target or set a modern one.",
+            config_path.display()
+        );
+    }
+    Ok(config)
 }
 
 pub(super) fn copy_html_page_support_files(
@@ -104,7 +89,6 @@ pub(super) fn copy_html_page_support_files(
     }
 
     let html_name = format!("{base}.html");
-    let config_name = format!("{base}.json");
     let logic_ts_name = format!("{base}.ts");
     let logic_js_name = format!("{base}.js");
 
@@ -116,12 +100,17 @@ pub(super) fn copy_html_page_support_files(
         let destination_path = output_dir.join(&file_name);
 
         if entry.file_type()?.is_dir() {
+            // Root-level HTML pages must not copy their output back into itself.
+            if output_dir.starts_with(&source_path)
+                || matches!(file_name_str.as_ref(), "node_modules" | ".git" | ".lingxia")
+            {
+                continue;
+            }
             copy_dir_recursive(&source_path, &destination_path)?;
             continue;
         }
 
         if file_name_str == html_name
-            || file_name_str == config_name
             || file_name_str == logic_ts_name
             || file_name_str == logic_js_name
         {
@@ -153,166 +142,28 @@ pub(super) fn rewrite_entry_script_path(mut html: String, page_id: &str) -> Stri
             html = html.replace(pattern, "src=\"./view.js\"");
         }
     }
-    html
-}
-
-pub(super) fn rewrite_module_entry_script(
-    mut html: String,
-    original_src: &str,
-    new_src: &str,
-) -> String {
-    let patterns = [
-        format!("type=\"module\" src=\"{original_src}\""),
-        format!("type='module' src='{original_src}'"),
-        format!("TYPE='MODULE' src='{original_src}'"),
-        format!("type = \"module\" src=\"{original_src}\""),
-        format!("type=module src={original_src}"),
-        format!("defer type=module src={original_src}"),
-        format!("src=\"{original_src}\" type=\"module\""),
-        format!("src='{original_src}' type='module'"),
-    ];
-
-    for pattern in patterns {
-        if html.contains(&pattern) {
-            let replacement = format!("src=\"{new_src}\"");
-            html = html.replace(&pattern, &replacement);
-        }
-    }
-
-    html
-}
-
-pub(super) fn extract_html_module_entry_script_path(source: &str) -> Option<String> {
-    let bytes = source.as_bytes();
-    let mut i = 0;
-
-    while i < bytes.len() {
-        if bytes[i] != b'<' {
-            i += 1;
-            continue;
-        }
-        i += 1;
-
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= bytes.len() || matches!(bytes[i], b'/' | b'!' | b'?') {
-            continue;
-        }
-
-        let tag_start = i;
-        while i < bytes.len() && is_html_name_char(bytes[i]) {
-            i += 1;
-        }
-        if !source[tag_start..i].eq_ignore_ascii_case("script") {
-            continue;
-        }
-
-        let mut is_module = false;
-        let mut src = None;
-
-        while i < bytes.len() {
-            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-                i += 1;
-            }
-            if i >= bytes.len() || bytes[i] == b'>' {
-                break;
-            }
-            if bytes[i] == b'/' {
-                i += 1;
-                continue;
-            }
-
-            let attr_start = i;
-            while i < bytes.len() && is_html_name_char(bytes[i]) {
-                i += 1;
-            }
-            if attr_start == i {
-                i += 1;
-                continue;
-            }
-            let attr_name = &source[attr_start..i];
-
-            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-                i += 1;
-            }
-
-            let mut value = None;
-            if i < bytes.len() && bytes[i] == b'=' {
-                i += 1;
-                while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-                    i += 1;
-                }
-                if i >= bytes.len() {
-                    break;
-                }
-                let value_start;
-                let value_end;
-                if matches!(bytes[i], b'"' | b'\'') {
-                    let quote = bytes[i];
-                    i += 1;
-                    value_start = i;
-                    while i < bytes.len() && bytes[i] != quote {
-                        i += 1;
-                    }
-                    value_end = i.min(bytes.len());
-                    if i < bytes.len() {
-                        i += 1;
-                    }
-                } else {
-                    value_start = i;
-                    while i < bytes.len()
-                        && !bytes[i].is_ascii_whitespace()
-                        && !matches!(bytes[i], b'>' | b'/')
-                    {
-                        i += 1;
-                    }
-                    value_end = i;
-                }
-                value = Some(&source[value_start..value_end]);
-            }
-
-            if attr_name.eq_ignore_ascii_case("type")
-                && value.is_some_and(|v| v.eq_ignore_ascii_case("module"))
-            {
-                is_module = true;
-            }
-            if attr_name.eq_ignore_ascii_case("src") {
-                src = value.map(str::to_string);
-            }
-        }
-
-        if is_module && src.is_some() {
-            return src;
-        }
-    }
-
-    None
-}
-
-const BRIDGE_RUNTIME_SCRIPT: &str = "<script data-lingxia-bridge-runtime=\"v3-bootstrap\" src=\"lx://assets/bridge-runtime.js\"></script>";
-const LEGACY_BRIDGE_RUNTIME_SCRIPT: &str =
-    "<script src=\"lx://assets/bridge-runtime.js\"></script>";
-
-pub(super) fn inject_runtime_script(mut html: String, include_polyfills: bool) -> String {
-    // Polyfills must load and execute BEFORE the bridge runtime so that any
-    // ES5 stdlib gap (Object.assign, Promise.prototype.finally, ...) is filled
-    // before bridge — and everything downstream — runs. Only inject the
-    // polyfills tag in the legacy ES5 pipeline; modern builds run on Chromium
-    // >= 51 where every method we'd polyfill is native.
-    let polyfills_script = "<script src=\"lx://assets/polyfills.es5.js\"></script>";
-    let to_insert = if include_polyfills {
-        format!("{polyfills_script}{BRIDGE_RUNTIME_SCRIPT}")
-    } else {
-        BRIDGE_RUNTIME_SCRIPT.to_string()
-    };
-    // Preserve hand-authored/older V2 pages without injecting a second runtime.
-    // Trusted V3 bootstrap intentionally requires the generated sentinel.
-    if !(html.contains(BRIDGE_RUNTIME_SCRIPT) || html.contains(LEGACY_BRIDGE_RUNTIME_SCRIPT)) {
-        if let Some(index) = html.find("</head>") {
-            html.insert_str(index, &to_insert);
+    // Plugin WebView builds set Vite `base` to `/<lxPluginId>/`, producing `src="/<lxPluginId>/pages/{page_id}/{page_id}.js"`.
+    let suffix = format!("/pages/{page_id}/{page_id}.js\"");
+    while let Some(end_idx) = html.find(&suffix) {
+        if let Some(src_start) = html[..end_idx].rfind("src=\"/") {
+            let replace_end = end_idx + suffix.len();
+            html.replace_range(src_start..replace_end, "src=\"./view.js\"");
         } else {
-            html = format!("{to_insert}{html}");
+            break;
+        }
+    }
+    html
+}
+
+const BRIDGE_RUNTIME_SCRIPT: &str = "<script src=\"lx://assets/bridge-runtime.js\"></script>";
+
+pub(super) fn inject_runtime_script(mut html: String) -> String {
+    // A hand-authored page may already load the runtime; never load it twice.
+    if !html.contains(BRIDGE_RUNTIME_SCRIPT) {
+        if let Some(index) = html.find("</head>") {
+            html.insert_str(index, BRIDGE_RUNTIME_SCRIPT);
+        } else {
+            html = format!("{BRIDGE_RUNTIME_SCRIPT}{html}");
         }
     }
     inject_app_chrome_style(html)
@@ -576,7 +427,7 @@ fn parse_view_build_config(source: &str) -> Result<ViewBuildConfig> {
         let target = config_property(view, "target", &bindings, 0)
             .and_then(|value| resolve_config_expression(value, &bindings, 0))
             .and_then(|value| match value {
-                Expression::StringLiteral(target) => Some(target.value.to_string()),
+                Expression::StringLiteral(target) => target.value.as_str().map(str::to_owned),
                 _ => None,
             });
         return Ok(ViewBuildConfig {
@@ -650,6 +501,21 @@ mod tests {
     use crate::lxapp::project::ProjectKind;
     use tempfile::tempdir;
 
+    #[test]
+    fn root_html_support_copy_excludes_output_and_tooling() {
+        let temp = tempdir().unwrap();
+        let output = temp.path().join("dist");
+        fs::create_dir_all(&output).unwrap();
+        fs::create_dir_all(temp.path().join("node_modules")).unwrap();
+        fs::write(output.join("already-built.js"), "built").unwrap();
+        fs::write(temp.path().join("node_modules/dep.js"), "dependency").unwrap();
+        fs::write(temp.path().join("style.css"), "body{}").unwrap();
+        copy_html_page_support_files(temp.path(), &output, "index").unwrap();
+        assert!(output.join("style.css").exists());
+        assert!(!output.join("dist").exists());
+        assert!(!output.join("node_modules").exists());
+    }
+
     fn write_file(root: &Path, relative: &str, content: &str) {
         let path = root.join(relative);
         if let Some(parent) = path.parent() {
@@ -709,21 +575,10 @@ mod tests {
     }
 
     #[test]
-    fn runtime_injection_preserves_legacy_v2_runtime_without_a_sentinel() {
-        let html = format!("<html><head>{LEGACY_BRIDGE_RUNTIME_SCRIPT}</head></html>");
-        let output = inject_runtime_script(html, false);
-
-        assert!(output.contains(LEGACY_BRIDGE_RUNTIME_SCRIPT));
-        assert_eq!(output.matches(LEGACY_BRIDGE_RUNTIME_SCRIPT).count(), 1);
-        assert!(!output.contains("data-lingxia-bridge-runtime"));
-        assert_hides_css_scrollbars(&output);
-    }
-
-    #[test]
     fn inject_runtime_script_hides_css_scrollbars_once() {
         let html = "<!DOCTYPE html><html><head></head><body><p>hi</p></body></html>";
-        let once = inject_runtime_script(html.to_string(), false);
-        let twice = inject_runtime_script(once.clone(), false);
+        let once = inject_runtime_script(html.to_string());
+        let twice = inject_runtime_script(once.clone());
         assert_eq!(
             once.matches(APP_CHROME_NO_SCROLLBAR_MARKER).count(),
             1,
@@ -742,28 +597,13 @@ mod tests {
             "<script src=\"lx://assets/bridge-runtime.js\"></script>",
             "</head><body></body></html>",
         );
-        let stamped = inject_runtime_script(html.to_string(), false);
+        let stamped = inject_runtime_script(html.to_string());
         assert_hides_css_scrollbars(&stamped);
-        assert!(!stamped.contains("data-lingxia-bridge-runtime"));
-
-        let v3 = format!(
-            "<!DOCTYPE html><html><head>{BRIDGE_RUNTIME_SCRIPT}</head><body></body></html>"
-        );
-        let stamped_v3 = inject_runtime_script(v3, false);
-        assert_hides_css_scrollbars(&stamped_v3);
         assert_eq!(
-            stamped_v3.matches(BRIDGE_RUNTIME_SCRIPT).count(),
+            stamped.matches(BRIDGE_RUNTIME_SCRIPT).count(),
             1,
-            "{stamped_v3}"
+            "{stamped}"
         );
-    }
-
-    #[test]
-    fn inject_runtime_script_hides_scrollbars_on_legacy_es5_pages() {
-        let html = "<!DOCTYPE html><html><head></head><body></body></html>";
-        let stamped = inject_runtime_script(html.to_string(), true);
-        assert!(stamped.contains("lx://assets/polyfills.es5.js"));
-        assert_hides_css_scrollbars(&stamped);
     }
 
     #[test]
@@ -784,7 +624,6 @@ mod tests {
     fn inject_bridge_metadata_leaves_no_scrollbar_style_last() {
         let html = inject_runtime_script(
             "<!DOCTYPE html><html><head></head><body></body></html>".to_string(),
-            false,
         );
         let html = inject_bridge_metadata(
             html,
@@ -855,7 +694,11 @@ mod tests {
             "pages/downloads/download.js",
             "console.log('download helper');",
         );
-        write_file(temp.path(), "pages/downloads/index.ts", "Page({});");
+        write_file(
+            temp.path(),
+            "pages/downloads/index.ts",
+            "export default definePage({});",
+        );
 
         copy_html_page(&project, "pages/downloads/index.html").unwrap();
 
@@ -919,38 +762,13 @@ mod tests {
     }
 
     #[test]
-    fn extract_module_entry_script_path_variants() {
-        assert_eq!(
-            extract_html_module_entry_script_path(
-                "<script type = \"module\" src=\"./entry.js\"></script>"
-            )
-            .as_deref(),
-            Some("./entry.js")
-        );
-        assert_eq!(
-            extract_html_module_entry_script_path(
-                "<script TYPE='MODULE' src='./entry.js'></script>"
-            )
-            .as_deref(),
-            Some("./entry.js")
-        );
-    }
-
-    #[test]
-    fn rewrite_module_entry_script_to_classic_script() {
-        let html = "<script type=\"module\" src=\"./entry.js\"></script>".to_string();
-        let rewritten = rewrite_module_entry_script(html, "./entry.js", "./view.js");
-        assert_eq!(rewritten, "<script src=\"./view.js\"></script>");
-    }
-
-    #[test]
     fn extract_view_target_from_config_source() {
         assert_eq!(
-            parse_view_build_config("export default { view: { target: 'es5' } };")
+            parse_view_build_config("export default { view: { target: 'es2017' } };")
                 .unwrap()
                 .target
                 .as_deref(),
-            Some("es5")
+            Some("es2017")
         );
         assert_eq!(
             parse_view_build_config("export default { view: { target: \"es2020\" } };")
@@ -967,12 +785,12 @@ mod tests {
             r#"
             // view: { target: 'wrong' }
             export default defineConfig({ view: {
-                plugins: [plugin({ targets: ['chrome >= 37'] })], target: 'es5'
+                plugins: [plugin({ targets: ['chrome >= 80'] })], target: 'es2017'
             } } satisfies Config);
         "#,
         )
         .unwrap();
-        assert_eq!(config.target.as_deref(), Some("es5"));
+        assert_eq!(config.target.as_deref(), Some("es2017"));
         assert!(config.plugins);
         assert!(
             parse_view_build_config("export default { view: { plugins: makePlugins() } }")
@@ -980,7 +798,7 @@ mod tests {
                 .plugins
         );
         assert!(
-            !parse_view_build_config("export default { view: { target: 'es5' } }")
+            !parse_view_build_config("export default { view: { target: 'es2017' } }")
                 .unwrap()
                 .plugins
         );
@@ -989,18 +807,18 @@ mod tests {
     #[test]
     fn view_config_resolves_variables_and_spreads() {
         for source in [
-            "const config = { view: { target: 'es5', plugins: [] } }; export default config;",
-            "const config = { view: { target: 'es5', plugins: [] } }; export default { ...config };",
-            "const view = { target: 'es5', plugins: [] }; export default { view };",
-            "const settings = { target: 'es5', plugins: [] }; export default { view: { ...settings } };",
-            "const target = 'es5'; export default { view: { target, plugins: [] } };",
-            "export default { ['view']: { ['target']: 'es5', plugins: [] } };",
+            "const config = { view: { target: 'es2017', plugins: [] } }; export default config;",
+            "const config = { view: { target: 'es2017', plugins: [] } }; export default { ...config };",
+            "const view = { target: 'es2017', plugins: [] }; export default { view };",
+            "const settings = { target: 'es2017', plugins: [] }; export default { view: { ...settings } };",
+            "const target = 'es2017'; export default { view: { target, plugins: [] } };",
+            "export default { ['view']: { ['target']: 'es2017', plugins: [] } };",
         ] {
             let config = parse_view_build_config(source).unwrap();
-            assert_eq!(config.target.as_deref(), Some("es5"), "{source}");
+            assert_eq!(config.target.as_deref(), Some("es2017"), "{source}");
             assert!(config.plugins, "{source}");
         }
-        let config = parse_view_build_config("const defaults = { target: 'es5', plugins: [] }; export default { view: { ...defaults, target: 'es2020' } };").unwrap();
+        let config = parse_view_build_config("const defaults = { target: 'es2017', plugins: [] }; export default { view: { ...defaults, target: 'es2020' } };").unwrap();
         assert_eq!(config.target.as_deref(), Some("es2020"));
         assert!(config.plugins);
     }
@@ -1012,9 +830,9 @@ mod tests {
             "export default { ...settings };",
             "export default { view: { ...settings } };",
             "export default { view: { target: process.env.TARGET } };",
-            "export default { ['vi' + 'ew']: { target: 'es5' } };",
-            "export default { view: { ['tar' + 'get']: 'es5' } };",
-            "export default function config() { return { view: { target: 'es5' } }; }",
+            "export default { ['vi' + 'ew']: { target: 'es2017' } };",
+            "export default { view: { ['tar' + 'get']: 'es2017' } };",
+            "export default function config() { return { view: { target: 'es2017' } }; }",
             "export default class Config {}",
             "export default defineConfig(...configs);",
             "const view = { ...view }; export default { view };",
@@ -1025,5 +843,17 @@ mod tests {
                 "{source}"
             );
         }
+    }
+
+    #[test]
+    fn read_view_build_config_refuses_es5_target() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("lxapp.config.ts"),
+            "export default { view: { target: 'ES5' } };",
+        )
+        .unwrap();
+        let err = read_view_build_config(dir.path()).unwrap_err().to_string();
+        assert!(err.contains("view.target 'es5' is not supported"), "{err}");
     }
 }

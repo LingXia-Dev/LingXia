@@ -28,11 +28,26 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
     public struct Layout {
         @MainActor public static var currentNotchSpec: iPhoneNotchSpec = .iPhoneSE
+        /// The selected device as laid out: oriented and shrunk to fit the screen.
+        @MainActor public static var currentDevice: MobileDeviceSize?
 
+        /// The strip above the navigation bar: the device's safe-area top, where its host puts
+        /// the bar, drawn at the skin's fit.
         @MainActor public static var systemStatusBarHeight: CGFloat {
-            return currentNotchSpec.statusBarHeight
+            guard let device = currentDevice else { return currentNotchSpec.statusBarHeight }
+            return device.safeArea.top * device.fit
         }
-        public static let navBarHeight: CGFloat = 40
+        /// The row the clock and battery sit in: the device's own status bar, shorter than the
+        /// safe-area top on Dynamic Island phones.
+        @MainActor public static var statusRowHeight: CGFloat {
+            let row = currentNotchSpec.statusBarHeight
+            return row > 0 ? min(row, systemStatusBarHeight) : systemStatusBarHeight
+        }
+        /// The host's navigation bar at the skin's fit.
+        @MainActor public static var navBarHeight: CGFloat {
+            guard let device = currentDevice else { return DeviceChrome.iOSNavigationBar }
+            return device.navigationBarHeight * device.fit
+        }
         // Matches the iOS capsule (LxAppCapsuleButtons): 2 buttons, 32 tall.
         public static let capsuleContainerWidth: CGFloat = 84
         public static let capsuleContainerHeight: CGFloat = 32
@@ -92,7 +107,15 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     private var viewController: SimulatorViewController?
     private var systemStatusBar: NSView?
     private var statusBarHeightConstraint: NSLayoutConstraint?
+    private var statusRowHeightConstraint: NSLayoutConstraint?
     private var navigationBar: NSView?
+    private var navigationBarHeightConstraint: NSLayoutConstraint?
+    private var capsuleTopConstraint: NSLayoutConstraint?
+    /// Our own window refits in flight: their animation steps are not a requested resize.
+    private var refitting = 0
+    /// A refit answering a requested resize lands at once, so the next request (an automation
+    /// turn right after) finds no animation in flight.
+    private var refitsImmediately = false
     private var floatingCapsuleContainer: NSView?
     private var floatingCapsuleMoreButton: NSButton?
     private var floatingCapsuleCloseButton: NSButton?
@@ -126,6 +149,23 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     nonisolated(unsafe) private var navBarStateChangedObserver: NSObjectProtocol?
     private var suppressRuntimeCloseNotification = false
     private var preserveRuntimeSessionOnClose = false
+
+    // MARK: - Sheet
+
+    /// Set when this controller shows an lxapp as a bottom sheet over `sheetOpener`.
+    private(set) var sheetOptions: RunnerSheetOptions?
+    var isSheet: Bool { sheetOptions != nil }
+    private(set) weak var sheetOpener: SimulatorWindowController?
+    private var sheetSurface: RunnerSheetSurfaceView?
+    private var sheetSurfaceHeight: NSLayoutConstraint?
+    private var sheetExpanded = false
+    private var sheetDragStartHeight: CGFloat?
+    private var sheetClosing = false
+    /// The downward speed of the drag that dismissed the sheet, for its slide-out.
+    private var sheetReleaseVelocity: CGFloat = 0
+    nonisolated(unsafe) private var sheetOpenerObservers: [NSObjectProtocol] = []
+    /// The dim over this phone's screen while a sheet is up over it.
+    private var sheetBackdrop: RunnerSheetBackdropView?
     
     // MARK: - Initialization
     
@@ -139,6 +179,26 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         
         setupSimulatorMode()
+        setupNotificationObservers()
+    }
+
+    /// A bottom sheet showing `sheetAppId` over `opener`'s simulated screen.
+    init(
+        sheetAppId: String,
+        path: String,
+        options: RunnerSheetOptions,
+        opener: SimulatorWindowController
+    ) {
+        self.appId = sheetAppId
+        self.currentPath = path
+        self.webTarget = nil
+        self.headlessWebTarget = false
+        self.sheetOptions = options
+
+        super.init(window: RunnerSheetWindow())
+
+        sheetOpener = opener
+        setupSheetMode()
         setupNotificationObservers()
     }
 
@@ -166,6 +226,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         navigationBarObserver.map(NotificationCenter.default.removeObserver)
         navBarStateChangedObserver.map(NotificationCenter.default.removeObserver)
         automationMoveObserver.map(NotificationCenter.default.removeObserver)
+        sheetOpenerObservers.forEach(NotificationCenter.default.removeObserver)
         clockTimer?.invalidate()
         appearanceObservation?.invalidate()
     }
@@ -209,6 +270,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     public static func setWindowSize(_ deviceSize: MobileDeviceSize) {
         currentDeviceSize = deviceSize
         Layout.currentNotchSpec = layoutDevice().notchSpec
+        Layout.currentDevice = layoutDevice()
     }
 
     /// The selected device shrunk to fit the screen; everything lays out 1:1 at
@@ -306,6 +368,10 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
             RunnerApp.shared.setDeviceSize(device)
         }
 
+        toolbar.onPostureSelected = { posture in
+            RunnerApp.shared.setDevicePosture(posture)
+        }
+
         toolbar.onRotateClicked = {
             RunnerApp.shared.toggleDeviceOrientation()
         }
@@ -390,11 +456,12 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         let newFrame = NSRect(origin: newOrigin, size: newSize)
 
         placeWindow(at: newFrame.origin)
-        NSAnimationContext.runAnimationGroup { ctx in
+        refitting += 1
+        NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.25
             ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             window.animator().setFrame(newFrame, display: true)
-        }
+        }, completionHandler: { [weak self] in self?.refitting -= 1 })
 
         if show {
             devToolsPanel?.updateInfo(device: Self.currentDeviceSize, path: currentPath)
@@ -404,8 +471,8 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: - Phone Content Setup
     
-    private func setupPhoneContent(appId: String, path: String) {
-        guard let deviceFrame = deviceFrame, let screenContainer = deviceFrame.contentView else { return }
+    private func setupPhoneContent(appId: String, path: String, in container: NSView? = nil) {
+        guard let screenContainer = container ?? deviceFrame?.contentView else { return }
         
         // Create phone content view
         let phoneContent = NSView()
@@ -446,6 +513,8 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
         // Create view controller for WebView content
         let vc = SimulatorViewController(appId: appId, path: path, displayScale: appliedScale)
+        vc.onTopLayer = { [weak self] modal in self?.applyTopLayer(modal) }
+        if isSheet { vc.sheetTopInset = Self.sheetGrabberHeight }
         viewController = vc
         
         // Add view controller's view to phone content
@@ -458,6 +527,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
             vc.view.trailingAnchor.constraint(equalTo: phoneContent.trailingAnchor),
             vc.view.bottomAnchor.constraint(equalTo: phoneContent.bottomAnchor)
         ])
+        vc.presentSurface(in: window)
         
         // Phone UI overlay (status bar, nav bar, floating buttons) — phone only
         if Self.currentDeviceSize.usesPhoneChrome {
@@ -472,18 +542,24 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     private func setupPhoneUIOverlay() {
         guard let phoneContent = phoneContentView else { return }
         
-        // Create system status bar and navigation bar
-        let statusBar = createSystemStatusBar()
+        // Create system status bar (a sheet's grabber strip) and navigation bar
+        let statusBar = isSheet ? createSheetGrabber() : createSystemStatusBar()
         let navBar = createNavigationBar()
-        
-        // Setup drag behavior
-        setupDragBehavior(statusBar)
+
+        if isSheet {
+            (navBar as? SimulatorNavigationBarView)?.onDrag = { [weak self] drag in
+                self?.handleSheetDrag(drag)
+            }
+        } else {
+            setupDragBehavior(statusBar)
+        }
         
         phoneContent.addSubview(statusBar)
         phoneContent.addSubview(navBar)
         
         // Setup constraints
-        let statusBarHeight = statusBar.heightAnchor.constraint(equalToConstant: Layout.systemStatusBarHeight)
+        let statusBarHeight = statusBar.heightAnchor.constraint(equalToConstant: topBarHeight)
+        let navBarHeight = navBar.heightAnchor.constraint(equalToConstant: Layout.navBarHeight)
         NSLayoutConstraint.activate([
             statusBar.topAnchor.constraint(equalTo: phoneContent.topAnchor),
             statusBar.leadingAnchor.constraint(equalTo: phoneContent.leadingAnchor),
@@ -493,12 +569,13 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
             navBar.topAnchor.constraint(equalTo: statusBar.bottomAnchor),
             navBar.leadingAnchor.constraint(equalTo: phoneContent.leadingAnchor),
             navBar.trailingAnchor.constraint(equalTo: phoneContent.trailingAnchor),
-            navBar.heightAnchor.constraint(equalToConstant: Layout.navBarHeight)
+            navBarHeight
         ])
 
         self.systemStatusBar = statusBar
         self.statusBarHeightConstraint = statusBarHeight
         self.navigationBar = navBar
+        self.navigationBarHeightConstraint = navBarHeight
         
         // Setup floating capsule buttons
         setupFloatingCapsuleButtons(in: phoneContent)
@@ -579,16 +656,23 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         statusBar.addSubview(notch)
         self.notchView = notch
 
-        // Constraints
+        let row = NSLayoutGuide()
+        statusBar.addLayoutGuide(row)
+        let rowHeight = row.heightAnchor.constraint(equalToConstant: Layout.statusRowHeight)
+        statusRowHeightConstraint = rowHeight
+
         NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: statusBar.topAnchor),
+            rowHeight,
+
             time.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: Layout.statusBarSideMargin),
-            time.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            time.centerYAnchor.constraint(equalTo: row.centerYAnchor),
 
             battery.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -Layout.statusBarSideMargin),
-            battery.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            battery.centerYAnchor.constraint(equalTo: row.centerYAnchor),
 
             signal.trailingAnchor.constraint(equalTo: battery.leadingAnchor, constant: -8),
-            signal.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            signal.centerYAnchor.constraint(equalTo: row.centerYAnchor),
 
             notch.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor),
             notch.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor),
@@ -600,7 +684,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     }
     
     private func createNavigationBar() -> NSView {
-        let navBar = NSView()
+        let navBar = SimulatorNavigationBarView()
         navBar.wantsLayer = true
         navBar.layer?.backgroundColor = NSColor.clear.cgColor
         navBar.translatesAutoresizingMaskIntoConstraints = false
@@ -807,9 +891,11 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         capsuleContainer.addSubview(divider)
         capsuleContainer.addSubview(closeButton)
 
-        let navBarCenterOffset = Layout.systemStatusBarHeight + (Layout.navBarHeight - Layout.capsuleContainerHeight) / 2
+        let capsuleTop = capsuleContainer.topAnchor.constraint(
+            equalTo: contentView.topAnchor, constant: capsuleTop())
+        capsuleTopConstraint = capsuleTop
         NSLayoutConstraint.activate([
-            capsuleContainer.topAnchor.constraint(equalTo: contentView.topAnchor, constant: navBarCenterOffset),
+            capsuleTop,
             capsuleContainer.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Layout.capsuleTrailingMargin),
             capsuleContainer.widthAnchor.constraint(equalToConstant: Layout.capsuleContainerWidth),
             capsuleContainer.heightAnchor.constraint(equalToConstant: Layout.capsuleContainerHeight)
@@ -876,10 +962,12 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         guard requestedAppId == appId,
               let capsule = floatingCapsuleContainer,
               !capsule.isHidden,
-              capsule.window != nil,
-              let webView = RunnerSupport.WebView.current(),
-              webView.window === capsule.window else { return nil }
-        let rect = capsule.convert(capsule.bounds, to: webView)
+              capsule.window != nil else { return nil }
+        // The SDK's current page is the sheet's while one is up; the opener measures its own.
+        let current = RunnerSupport.PageChrome.currentPageView()
+        guard let page = current?.window === capsule.window ? current : viewController?.pageView,
+              page.window === capsule.window else { return nil }
+        let rect = capsule.convert(capsule.bounds, to: page)
         guard rect.width > 0, rect.height > 0 else { return nil }
         return [
             "width": Double(rect.width),
@@ -911,6 +999,8 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         toolbar?.setCurrentDevice(newDevice)
         DevToolsLogger.shared.log("Device → \(newDevice.displayName) (\(newDevice.sizeDescription))", level: .debug)
         refitToCurrentScreen()
+        // A switch back from the desktop shell lands here too: the phone presents again.
+        viewController?.presentSurface(in: window)
     }
 
     /// Re-fit the selected device to the window's current screen and resize. Runs
@@ -918,10 +1008,13 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     /// screen needs a smaller scale). The device identity is unchanged; only the
     /// scaled layout differs.
     private func refitToCurrentScreen() {
+        // A sheet follows its opener's screen instead.
+        guard !isSheet else { return }
         let scale = Self.fitScale(for: Self.currentDeviceSize, screen: window?.screen)
         appliedScale = scale
         let layout = Self.currentDeviceSize.scaled(by: scale)
         Layout.currentNotchSpec = layout.notchSpec
+        Layout.currentDevice = layout
 
         // Resize window (preserve devtools panel if open).
         let devToolsWidth = isDevToolsVisible ? Self.devToolsPanelWidth : 0
@@ -934,10 +1027,15 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         let newOrigin = centeredOrigin(for: newWindowSize, around: anchorFrame(of: window))
         let newFrame = NSRect(origin: newOrigin, size: newWindowSize)
         placeWindow(at: newFrame.origin)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.3
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            window.animator().setFrame(newFrame, display: true)
+        if refitsImmediately {
+            window.setFrame(newFrame, display: true)
+        } else {
+            refitting += 1
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.3
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                window.animator().setFrame(newFrame, display: true)
+            }, completionHandler: { [weak self] in self?.refitting -= 1 })
         }
 
         updateDeviceFrameSize(for: layout)
@@ -1006,8 +1104,21 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     }
     
     private func updateStatusBarConstraints() {
-        statusBarHeightConstraint?.constant = Layout.systemStatusBarHeight
+        statusBarHeightConstraint?.constant = topBarHeight
+        statusRowHeightConstraint?.constant = Layout.statusRowHeight
+        navigationBarHeightConstraint?.constant = Layout.navBarHeight
+        capsuleTopConstraint?.constant = capsuleTop()
         systemStatusBar?.needsLayout = true
+    }
+
+    /// The capsule centred on the navigation bar, as the iOS host places it.
+    private func capsuleTop() -> CGFloat {
+        topBarHeight + (Layout.navBarHeight - Layout.capsuleContainerHeight) / 2
+    }
+
+    /// The strip above the navigation bar: the status bar, or a sheet's grabber.
+    private var topBarHeight: CGFloat {
+        isSheet ? Self.sheetGrabberHeight * appliedScale : Layout.systemStatusBarHeight
     }
     
     private func applyInitialNavigationConfiguration() {
@@ -1021,6 +1132,17 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         }
     }
     
+    /// A GPU page's open dialog covers the navigation bar, which takes no clicks meanwhile;
+    /// the status bar keeps its text over the dialog's scrim.
+    private func applyTopLayer(_ modal: Bool) {
+        if modal {
+            navigationBar?.isHidden = true
+            systemStatusBar?.layer?.backgroundColor = NSColor.clear.cgColor
+        } else if !appId.isEmpty, !currentPath.isEmpty {
+            updateNavigationBar(with: RunnerSupport.Navigation.state(appId: appId, path: currentPath))
+        }
+    }
+
     // MARK: - Navigation Bar Update
     
     public func updateNavigationBar(with config: NavigationBarState?) {
@@ -1047,7 +1169,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
                 } else {
                     navBar.layer?.backgroundColor = bgColor.cgColor
                     systemStatusBar?.layer?.backgroundColor = bgColor.cgColor
-                    viewController?.updateTopMargin(Layout.systemStatusBarHeight + Layout.navBarHeight)
+                    viewController?.updateTopMargin(topBarHeight + Layout.navBarHeight)
                 }
 
                 updateStatusBarTextColors(textStyle: textStyle)
@@ -1110,10 +1232,12 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         
         if config.show_back_button, let image = CapsuleButtonImages.createBackButtonImage(color: iconColor) {
             let backButton = makeButton(image: image, action: #selector(backButtonClicked))
+            backButton.setAccessibilityLabel("Back")
             backButton.frame = NSRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
             navBar.addSubview(backButton)
         } else if config.show_home_button, let image = CapsuleButtonImages.createHomeButtonImage(color: iconColor) {
             let homeButton = makeButton(image: image, action: #selector(homeButtonClicked))
+            homeButton.setAccessibilityLabel("Home")
             homeButton.frame = NSRect(x: buttonX, y: buttonY, width: buttonSize, height: buttonSize)
             navBar.addSubview(homeButton)
         }
@@ -1168,7 +1292,10 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     private var capsuleSheetDimmed: NSView?
     private var capsuleSheetSurface: NSView?
     private var capsuleSheetTitle: NSTextField?
+    private var capsuleSheetDot: NSTextField?
     private var capsuleSheetVersion: NSTextField?
+    private var capsuleSheetBadge: NSView?
+    private var capsuleSheetBadgeLabel: NSTextField?
     private var capsuleSheetSeparator: NSView?
     private var capsuleSheetActionButtons: [NSButton] = []
 
@@ -1183,7 +1310,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         let appName = info.app_name.toString()
         let displayName = appName.isEmpty ? appId : appName
         let appVersion = info.version.toString()
-        let versionText = appVersion.isEmpty ? "—" : "v\(appVersion)"
+        let versionText = appVersion.isEmpty ? "—" : appVersion
         let releaseType = info.release_type.toString().lowercased()
 
         let palette = CapsuleOverlayPalette.current()
@@ -1208,9 +1335,16 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
         let name = NSTextField(labelWithString: displayName)
         name.font = .boldSystemFont(ofSize: 16)
+        name.lineBreakMode = .byTruncatingTail
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         name.translatesAutoresizingMaskIntoConstraints = false
+        let dot = NSTextField(labelWithString: " · ")
+        dot.font = .systemFont(ofSize: 16)
+        dot.setContentCompressionResistancePriority(.required, for: .horizontal)
+        dot.translatesAutoresizingMaskIntoConstraints = false
         let ver = NSTextField(labelWithString: versionText)
-        ver.font = .systemFont(ofSize: 13)
+        ver.font = .systemFont(ofSize: 14)
+        ver.setContentCompressionResistancePriority(.required, for: .horizontal)
         ver.translatesAutoresizingMaskIntoConstraints = false
 
         let separator = NSView()
@@ -1245,6 +1379,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         }
 
         sheet.addSubview(name)
+        sheet.addSubview(dot)
         sheet.addSubview(ver)
         sheet.addSubview(separator)
         sheet.addSubview(actions)
@@ -1256,8 +1391,11 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
             name.topAnchor.constraint(equalTo: sheet.topAnchor, constant: 16),
             name.leadingAnchor.constraint(equalTo: sheet.leadingAnchor, constant: 20),
+            dot.firstBaselineAnchor.constraint(equalTo: name.firstBaselineAnchor),
+            dot.leadingAnchor.constraint(equalTo: name.trailingAnchor),
             ver.firstBaselineAnchor.constraint(equalTo: name.firstBaselineAnchor),
-            ver.leadingAnchor.constraint(equalTo: name.trailingAnchor, constant: 8),
+            ver.leadingAnchor.constraint(equalTo: dot.trailingAnchor),
+            ver.trailingAnchor.constraint(lessThanOrEqualTo: sheet.trailingAnchor, constant: -20),
 
             separator.topAnchor.constraint(equalTo: name.bottomAnchor, constant: 12),
             separator.leadingAnchor.constraint(equalTo: sheet.leadingAnchor),
@@ -1271,18 +1409,21 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         ])
 
         if let badge = Self.makeReleaseBadge(releaseType) {
-            sheet.addSubview(badge)
+            sheet.addSubview(badge.pill)
             NSLayoutConstraint.activate([
-                badge.leadingAnchor.constraint(equalTo: ver.trailingAnchor, constant: 6),
-                badge.centerYAnchor.constraint(equalTo: ver.centerYAnchor),
-                badge.trailingAnchor.constraint(lessThanOrEqualTo: sheet.trailingAnchor, constant: -20),
+                badge.pill.leadingAnchor.constraint(equalTo: ver.trailingAnchor, constant: 4),
+                badge.pill.centerYAnchor.constraint(equalTo: ver.centerYAnchor),
+                badge.pill.trailingAnchor.constraint(lessThanOrEqualTo: sheet.trailingAnchor, constant: -20),
             ])
+            capsuleSheetBadge = badge.pill
+            capsuleSheetBadgeLabel = badge.label
         }
 
         capsuleSheetOverlay = overlay
         capsuleSheetDimmed = dimmed
         capsuleSheetSurface = sheet
         capsuleSheetTitle = name
+        capsuleSheetDot = dot
         capsuleSheetVersion = ver
         capsuleSheetSeparator = separator
         capsuleSheetActionButtons = actionButtons
@@ -1294,7 +1435,15 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         capsuleSheetDimmed?.layer?.backgroundColor = palette.scrim.cgColor
         capsuleSheetSurface?.layer?.backgroundColor = palette.surface.cgColor
         capsuleSheetTitle?.textColor = palette.title
+        capsuleSheetDot?.textColor = palette.secondary
         capsuleSheetVersion?.textColor = palette.secondary
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        capsuleSheetBadgeLabel?.textColor = dark
+            ? NSColor(srgbRed: 0.58, green: 0.77, blue: 0.99, alpha: 1)
+            : NSColor(srgbRed: 0.11, green: 0.31, blue: 0.85, alpha: 1)
+        capsuleSheetBadge?.layer?.backgroundColor = (dark
+            ? NSColor(srgbRed: 0.12, green: 0.23, blue: 0.37, alpha: 1)
+            : NSColor(srgbRed: 0.86, green: 0.92, blue: 0.99, alpha: 1)).cgColor
         capsuleSheetSeparator?.layer?.backgroundColor = palette.separator.cgColor
         for button in capsuleSheetActionButtons {
             styleCapsuleSheetButton(button, palette: palette)
@@ -1303,27 +1452,18 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
     /// A DFT channel pill for the capsule sheet, mirroring iOS's release
     /// badge (colors match LxAppCapsuleMenu.releaseBadge). Nil for Release.
-    private static func makeReleaseBadge(_ releaseType: String) -> NSView? {
-        let style: (text: String, fg: NSColor, bg: NSColor)?
-        if releaseType == "draft" {
-            style = ("DFT", NSColor(srgbRed: 0.11, green: 0.31, blue: 0.85, alpha: 1),
-                     NSColor(srgbRed: 0.86, green: 0.92, blue: 0.99, alpha: 1))
-        } else {
-            style = nil
-        }
-        guard let style else { return nil }
+    private static func makeReleaseBadge(_ releaseType: String) -> (pill: NSView, label: NSTextField)? {
+        guard releaseType == "draft" else { return nil }
 
-        let label = NSTextField(labelWithString: style.text)
+        let label = NSTextField(labelWithString: "DFT")
         label.font = .systemFont(ofSize: 10, weight: .semibold)
-        label.textColor = style.fg
         label.alignment = .center
         label.translatesAutoresizingMaskIntoConstraints = false
 
         let pill = NSView()
         pill.translatesAutoresizingMaskIntoConstraints = false
         pill.wantsLayer = true
-        pill.layer?.backgroundColor = style.bg.cgColor
-        pill.layer?.cornerRadius = 4
+        pill.layer?.cornerRadius = 8
         pill.addSubview(label)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 5),
@@ -1331,7 +1471,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
             label.topAnchor.constraint(equalTo: pill.topAnchor, constant: 2),
             label.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -2),
         ])
-        return pill
+        return (pill, label)
     }
 
     private func makeCapsuleSheetButton(
@@ -1418,12 +1558,20 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func capsuleCleanTapped() {
         dismissCapsuleSheet()
-        RunnerApp.shared.cleanCacheAndRestartCurrentLxApp()
+        if isSheet {
+            RunnerApp.shared.sheetCapsuleAction("clean_cache_restart", from: self)
+        } else {
+            RunnerApp.shared.cleanCacheAndRestartCurrentLxApp()
+        }
     }
 
     @objc private func capsuleRestartTapped() {
         dismissCapsuleSheet()
-        RunnerApp.shared.restartCurrentLxApp()
+        if isSheet {
+            RunnerApp.shared.sheetCapsuleAction("restart", from: self)
+        } else {
+            RunnerApp.shared.restartCurrentLxApp()
+        }
     }
 
     @objc private func capsuleMoreTapped(_ sender: NSButton) {
@@ -1440,17 +1588,39 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         capsuleSheetDimmed = nil
         capsuleSheetSurface = nil
         capsuleSheetTitle = nil
+        capsuleSheetDot = nil
         capsuleSheetVersion = nil
+        capsuleSheetBadge = nil
+        capsuleSheetBadgeLabel = nil
         capsuleSheetSeparator = nil
         capsuleSheetActionButtons = []
     }
 
     @objc private func closeButtonClicked() {
+        if isSheet {
+            RunnerApp.shared.dismissSheetByUser(self)
+            return
+        }
         // Match iOS: the close circle exits the lxapp (runner quit stays on the red dot).
         RunnerApp.shared.closeCurrentLxAppFromCapsule()
     }
     
     // MARK: - NSWindowDelegate
+
+    /// A window given the other aspect, by automation or a script, turns the device as a user
+    /// would: device frame, bars and page then all relayout; the refit settles the window size.
+    public func windowDidResize(_ notification: Notification) {
+        guard !isSheet, let window, !window.inLiveResize, refitting == 0 else { return }
+        let app = RunnerApp.shared
+        let device = app.selectedDeviceSize
+        guard device.supportsOrientation, !device.isResizableDesktop else { return }
+        let size = window.contentLayoutRect.size
+        let wide = size.width > size.height
+        guard wide != (app.deviceOrientation == .landscape) else { return }
+        refitsImmediately = true
+        defer { refitsImmediately = false }
+        app.setDeviceOrientation(wide ? .landscape : .portrait)
+    }
     
     public func windowWillMove(_ notification: Notification) {
         if NSApp.currentEvent?.type == .leftMouseDragged {
@@ -1491,6 +1661,17 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     public func windowWillClose(_ notification: Notification) {
+        if isSheet {
+            phoneBrowserSurface.dismiss(closeTab: true)
+            // `closeSheet` already took the dim away; it may be a newer sheet's by now.
+            guard !sheetClosing else { return }
+            sheetClosing = true
+            stopFollowingOpener()
+            sheetOpener?.hideSheetBackdrop(duration: nil)
+            RunnerApp.shared.sheetWindowClosed(self)
+            return
+        }
+        RunnerApp.shared.phoneWindowWillClose(self)
         if let window { RunnerWindowPlacement.remember(window) }
         phoneBrowserSurface.dismiss(closeTab: !preserveBrowserTabsOnClose)
         if webTarget != nil {
@@ -1513,9 +1694,24 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         // Moving to a shorter display needs a smaller scale (a taller one frees it
         // back up). Only re-fit when the scale actually changes — skips the notch
         // backing-scale notifications and avoids feedback from our own resize.
+        guard !isSheet else { return }
         let scale = Self.fitScale(for: Self.currentDeviceSize, screen: window?.screen)
         guard abs(scale - appliedScale) > 0.001 else { return }
         refitToCurrentScreen()
+    }
+
+    /// Hide while another lxapp's window covers this one; that window opens where this one stands.
+    func suspend() {
+        guard let window else { return }
+        RunnerWindowPlacement.remember(window)
+        window.orderOut(nil)
+    }
+
+    /// Stand where the window this one replaces stood. Lxapp windows take turns in
+    /// one place, as apps do on a phone; a later refit keeps this spot, not the old drag.
+    func takeLastPlacement() {
+        guard let window, RunnerWindowPlacement.restore(window) else { return }
+        placeWindow(at: window.frame.origin)
     }
 
     func closeFromRuntime() {
@@ -1532,6 +1728,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
         guard let phoneContent = phoneContentView else { return }
         let vc = SimulatorViewController(appId: appId, path: path, displayScale: appliedScale)
+        vc.onTopLayer = { [weak self] modal in self?.applyTopLayer(modal) }
         viewController = vc
         vc.view.translatesAutoresizingMaskIntoConstraints = false
         phoneContent.addSubview(vc.view, positioned: .below, relativeTo: nil)
@@ -1541,10 +1738,11 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
             vc.view.trailingAnchor.constraint(equalTo: phoneContent.trailingAnchor),
             vc.view.bottomAnchor.constraint(equalTo: phoneContent.bottomAnchor),
         ])
+        vc.presentSurface(in: window)
         // Restart drops back to the entry page, so re-sync the navbar to it —
         // otherwise the previous page's nav state lingers (stale title/buttons).
         updateNavigationBar(with: RunnerSupport.Navigation.state(appId: appId, path: path))
-        window?.makeKeyAndOrderFront(nil)
+        RunnerFront.show(window)
     }
 
     func detachForHostSwitch() {
@@ -1573,7 +1771,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
                 : 0
         )
         if !headlessWebTarget {
-            window?.makeKeyAndOrderFront(nil)
+            RunnerFront.show(window)
         }
     }
     
@@ -1596,5 +1794,337 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
 
         viewController?.navigate(
             to: path, pageInstanceId: pageInstanceId, animationType: animationType)
+    }
+}
+
+/// The simulated navigation bar: its class name places its buttons in host chrome's
+/// navigation-bar area for accessibility and automation.
+final class SimulatorNavigationBarView: NSView {
+    /// In a sheet, a drag on the bar's background moves the sheet.
+    var onDrag: ((RunnerSheetDrag) -> Void)?
+    private var tracker = RunnerSheetDragTracker()
+
+    // In a sheet, the title and background take the drag; buttons keep their clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard onDrag != nil, let hit, !(hit is NSButton) else { return hit }
+        return self
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        onDrag != nil || super.acceptsFirstMouse(for: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let onDrag else { return super.mouseDown(with: event) }
+        onDrag(tracker.began(event))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let onDrag else { return super.mouseDragged(with: event) }
+        onDrag(tracker.changed(event))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let onDrag else { return super.mouseUp(with: event) }
+        onDrag(tracker.ended(event))
+    }
+}
+
+// MARK: - Bottom sheet
+
+extension SimulatorWindowController {
+    /// The grabber strip's height, in device points.
+    static let sheetGrabberHeight: CGFloat = 20
+
+    private func setupSheetMode() {
+        guard let window, let contentView = window.contentView else { return }
+        window.delegate = self
+        contentView.wantsLayer = true
+        contentView.layer?.backgroundColor = NSColor.clear.cgColor
+        appliedScale = sheetOpener?.appliedScale ?? 1
+
+        // Pinned to the window's top at a fixed height: shrinking the window from the top
+        // slides the sheet down past the screen's bottom edge instead of squeezing the page.
+        let surface = RunnerSheetSurfaceView()
+        surface.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(surface)
+        let height = surface.heightAnchor.constraint(equalToConstant: 1)
+        NSLayoutConstraint.activate([
+            surface.topAnchor.constraint(equalTo: contentView.topAnchor),
+            surface.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            surface.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            height,
+        ])
+        sheetSurface = surface
+        sheetSurfaceHeight = height
+
+        setupPhoneContent(appId: appId, path: currentPath, in: surface)
+        applyInitialNavigationConfiguration()
+        DevToolsLogger.shared.log("Opened \(appId) → \(currentPath) as a sheet", level: .nav)
+    }
+
+    private func createSheetGrabber() -> NSView {
+        let grabber = RunnerSheetGrabberView()
+        grabber.translatesAutoresizingMaskIntoConstraints = false
+        grabber.layer?.backgroundColor = NSColor.clear.cgColor
+        grabber.onDrag = { [weak self] drag in self?.handleSheetDrag(drag) }
+        return grabber
+    }
+
+    // MARK: Opener side
+
+    /// This phone's simulated screen, in screen coordinates.
+    func simulatedScreenRect() -> NSRect? {
+        guard let view = phoneContentView, let window = view.window else { return nil }
+        return window.convertToScreen(view.convert(view.bounds, to: nil))
+    }
+
+    func showSheetBackdrop(duration: TimeInterval, onTap: @escaping () -> Void) {
+        guard let phoneContent = phoneContentView else { return }
+        let backdrop = sheetBackdrop ?? RunnerSheetBackdropView(frame: phoneContent.bounds)
+        backdrop.frame = phoneContent.bounds
+        backdrop.autoresizingMask = [.width, .height]
+        backdrop.onTap = onTap
+        let appearing = backdrop.superview == nil
+        phoneContent.addSubview(backdrop, positioned: .above, relativeTo: nil)
+        sheetBackdrop = backdrop
+        guard appearing else { return }
+        backdrop.alphaValue = 0
+        setSheetBackdropAlpha(1, duration: duration)
+    }
+
+    /// The dim follows how much of the sheet is up.
+    func setSheetBackdropAlpha(_ alpha: CGFloat, duration: TimeInterval = 0) {
+        guard let backdrop = sheetBackdrop else { return }
+        guard duration > 0 else {
+            backdrop.alphaValue = alpha
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = RunnerSheetMetrics.decelerate
+            backdrop.animator().alphaValue = alpha
+        }
+    }
+
+    /// `duration` nil: at once.
+    func hideSheetBackdrop(duration: TimeInterval?) {
+        guard let backdrop = sheetBackdrop else { return }
+        sheetBackdrop = nil
+        backdrop.onTap = nil
+        guard let duration else {
+            backdrop.removeFromSuperview()
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = duration
+            backdrop.animator().alphaValue = 0
+        }, completionHandler: {
+            backdrop.removeFromSuperview()
+        })
+    }
+
+    // MARK: Sheet side
+
+    private var openerScreen: NSRect? { sheetOpener?.simulatedScreenRect() }
+
+    /// Device points to screen points at this skin's fit.
+    private var sheetScale: CGFloat { sheetOpener?.appliedScale ?? appliedScale }
+
+    /// Expanded, the sheet leaves the status bar and a gap above it showing.
+    private func sheetExpandedHeight(in screen: NSRect) -> CGFloat {
+        max(screen.height - Layout.systemStatusBarHeight - RunnerSheetMetrics.expandedTopGap * sheetScale, 1)
+    }
+
+    private func sheetNormalHeight(in screen: NSRect) -> CGFloat {
+        let maxHeight = sheetExpandedHeight(in: screen)
+        let ratio = sheetOptions?.heightRatio ?? RunnerSheetOptions.defaultHeightRatio
+        return min(max((maxHeight * ratio).rounded(), RunnerSheetMetrics.minCompactHeight * sheetScale), maxHeight)
+    }
+
+    private func sheetRestingHeight(in screen: NSRect) -> CGFloat {
+        sheetExpanded ? sheetExpandedHeight(in: screen) : sheetNormalHeight(in: screen)
+    }
+
+    private func sheetFrame(height: CGFloat, in screen: NSRect) -> NSRect {
+        NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: max(1, height))
+    }
+
+    /// Rise over the opener's screen and dim it.
+    func presentSheet() {
+        guard let opener = sheetOpener, let openerWindow = opener.window, let window,
+              let screen = openerScreen else { return }
+        let height = sheetRestingHeight(in: screen)
+        sheetSurfaceHeight?.constant = height
+        sheetSurface?.bottomRadius = Layout.currentDevice?.screenRadius ?? 0
+        window.appearance = openerWindow.appearance
+        window.setFrame(sheetFrame(height: 1, in: screen), display: false)
+        openerWindow.addChildWindow(window, ordered: .above)
+        if !window.isVisible { window.orderFront(nil) }
+        opener.showSheetBackdrop(duration: RunnerSheetMetrics.enterDuration) { [weak self] in
+            self?.sheetBackdropTapped()
+        }
+        followOpener(openerWindow)
+        animateSheet(to: sheetFrame(height: height, in: screen), duration: RunnerSheetMetrics.enterDuration,
+                     timing: RunnerSheetMetrics.decelerate)
+    }
+
+    /// The same lxapp opened as a sheet again moves to the new call's options, keeping
+    /// its detent where they still allow it.
+    func updateSheetOptions(_ options: RunnerSheetOptions) {
+        guard isSheet, !sheetClosing else { return }
+        sheetDragStartHeight = nil
+        sheetOptions = options
+        if !options.expandable { sheetExpanded = false }
+        settleSheet(velocity: 0)
+    }
+
+    /// Slide down and go; the caller has already settled the runtime side.
+    func closeSheet(animated: Bool) {
+        guard isSheet, !sheetClosing else { return }
+        sheetClosing = true
+        sheetDragStartHeight = nil
+        stopFollowingOpener()
+        let velocity = sheetReleaseVelocity
+        sheetReleaseVelocity = 0
+        guard animated, let window, window.isVisible, let screen = openerScreen else {
+            sheetOpener?.hideSheetBackdrop(duration: nil)
+            removeSheetWindow()
+            return
+        }
+        let height = max(sheetSurfaceHeight?.constant ?? window.frame.height, 1)
+        let duration = RunnerSheetMetrics.exitDuration(
+            remaining: window.frame.height, height: height, speed: velocity)
+        sheetOpener?.hideSheetBackdrop(duration: duration)
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = duration
+            // A flung sheet keeps the pointer's pace; one let go of or closed accelerates out.
+            context.timingFunction = velocity > 0 ? CAMediaTimingFunction(name: .linear) : RunnerSheetMetrics.accelerate
+            window.animator().setFrame(sheetFrame(height: 1, in: screen), display: true)
+        }, completionHandler: {
+            // Strong: nothing else holds a closing sheet's controller.
+            MainActor.assumeIsolated { self.removeSheetWindow() }
+        })
+    }
+
+    private func removeSheetWindow() {
+        guard let window else { return }
+        window.parent?.removeChildWindow(window)
+        window.close()
+    }
+
+    private func sheetBackdropTapped() {
+        guard sheetOptions?.dismissible == true, !sheetClosing else { return }
+        RunnerApp.shared.dismissSheetByUser(self)
+    }
+
+    private func animateSheet(to frame: NSRect, duration: TimeInterval, timing: CAMediaTimingFunction,
+                              completion: (() -> Void)? = nil) {
+        guard let window else { return }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = duration
+            context.timingFunction = timing
+            context.allowsImplicitAnimation = true
+            window.animator().setFrame(frame, display: true)
+        }, completionHandler: {
+            MainActor.assumeIsolated { completion?() }
+        })
+    }
+
+    /// Keep to the opener's screen when it is refitted (device, rotation, display).
+    private func followOpener(_ openerWindow: NSWindow) {
+        stopFollowingOpener()
+        let center = NotificationCenter.default
+        sheetOpenerObservers = [NSWindow.didResizeNotification, NSWindow.didMoveNotification].map { name in
+            center.addObserver(forName: name, object: openerWindow, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.relayoutSheet() }
+            }
+        }
+    }
+
+    private func stopFollowingOpener() {
+        sheetOpenerObservers.forEach(NotificationCenter.default.removeObserver)
+        sheetOpenerObservers = []
+    }
+
+    private func relayoutSheet() {
+        guard isSheet, !sheetClosing, sheetDragStartHeight == nil,
+              let window, let screen = openerScreen else { return }
+        let scale = sheetOpener?.appliedScale ?? appliedScale
+        if abs(scale - appliedScale) > 0.001 {
+            appliedScale = scale
+            viewController?.setDisplayScale(scale)
+            updateStatusBarConstraints()
+        }
+        sheetSurface?.bottomRadius = Layout.currentDevice?.screenRadius ?? 0
+        let height = sheetRestingHeight(in: screen)
+        sheetSurfaceHeight?.constant = height
+        window.setFrame(sheetFrame(height: height, in: screen), display: true)
+        sheetOpener?.setSheetBackdropAlpha(1)
+    }
+
+    /// Moves the sheet from where it is to its detent; a release toward it arrives at its speed.
+    private func settleSheet(velocity: CGFloat) {
+        guard let window, let screen = openerScreen else { return }
+        let rest = sheetRestingHeight(in: screen)
+        let current = window.frame.height
+        let distance = abs(rest - current)
+        // Positive velocity is up, which grows the sheet.
+        let towardTarget = rest > current ? velocity : -velocity
+        let duration = RunnerSheetMetrics.settleDuration(distance: distance, speedTowardTarget: towardTarget)
+        // Growing resizes the page once, up front; shrinking keeps it until it rests.
+        sheetSurfaceHeight?.constant = max(rest, current)
+        sheetOpener?.setSheetBackdropAlpha(1, duration: duration)
+        animateSheet(to: sheetFrame(height: rest, in: screen), duration: duration,
+                     timing: RunnerSheetMetrics.decelerate) { [weak self] in
+            guard let self, !self.sheetClosing, self.sheetDragStartHeight == nil else { return }
+            self.sheetSurfaceHeight?.constant = rest
+        }
+    }
+
+    /// Drag the grabber or the navigation bar: the sheet follows the pointer and settles
+    /// on the detent nearest where the release would carry it, as on a phone.
+    private func handleSheetDrag(_ drag: RunnerSheetDrag) {
+        guard let options = sheetOptions, !sheetClosing, let window, let screen = openerScreen else { return }
+        let normal = sheetNormalHeight(in: screen)
+        let ceiling = options.expandable ? sheetExpandedHeight(in: screen) : normal
+        let band = { (distance: CGFloat) in RunnerSheetMetrics.rubberBand(distance, scale: self.sheetScale) }
+        switch drag {
+        case .began:
+            // Catch a settle in flight where it is on screen.
+            let current = window.frame
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                window.animator().setFrame(current, display: false)
+            }
+            sheetDragStartHeight = current.height
+        case .changed(let travel):
+            guard let start = sheetDragStartHeight else { return }
+            var height = start + travel
+            if height > ceiling { height = ceiling + band(height - ceiling) }
+            if !options.dismissible, height < normal { height = normal - band(normal - height) }
+            height = min(max(height, 1), screen.height)
+            // Growing past compact resizes the page; shrinking below it only slides it down.
+            sheetSurfaceHeight?.constant = max(height, normal)
+            window.setFrame(sheetFrame(height: height, in: screen), display: true)
+            sheetOpener?.setSheetBackdropAlpha(min(1, max(0, height / normal)))
+        case .ended(_, let velocity):
+            guard sheetDragStartHeight != nil else { return }
+            sheetDragStartHeight = nil
+            let projected = window.frame.height + velocity * RunnerSheetMetrics.flingProjection
+            var stops: [(height: CGFloat, target: Int)] = [(normal, 0)]
+            if options.expandable { stops.append((sheetExpandedHeight(in: screen), 1)) }
+            if options.dismissible { stops.append((0, -1)) }
+            let target = stops.min { abs($0.height - projected) < abs($1.height - projected) }?.target ?? 0
+            if target == -1 {
+                sheetReleaseVelocity = max(-velocity, 0)
+                RunnerApp.shared.dismissSheetByUser(self)
+                sheetReleaseVelocity = 0
+                return
+            }
+            sheetExpanded = target == 1
+            settleSheet(velocity: velocity)
+        }
     }
 }

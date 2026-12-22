@@ -23,6 +23,7 @@ android {
 
 dependencies {
     api(project(":lingxia-core"))
+    api(project(":lingxia-webview"))
     api(project(":lingxia-camera"))
     api(project(":lingxia-scanner"))
     implementation(libs.androidx.appcompat)

@@ -2,6 +2,7 @@
 name = "lingxia-logic"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "JavaScript runtime for LingXia lightweight application"
 license = "MIT"
 repository.workspace = true
@@ -11,8 +12,11 @@ categories = ["web-programming", "api-bindings"]
 [features]
 default = []
 terminal = ["dep:lingxia-terminal-config", "dep:lingxia-terminal"]
+# Dev and test hosts: shown system dialog answers, and removing the documents their saves create.
+dev = ["lingxia-platform/dev"]
 
 [dependencies]
+lingxia-error = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
@@ -20,7 +24,7 @@ lxapp = { workspace = true, default-features = false, features = ["standard"] }
 lingxia-service = { workspace = true }
 lingxia-transfer = { workspace = true }
 lingxia-media = { workspace = true }
-lingxia-app-context = { workspace = true }
+lingxia-host-config = { workspace = true }
 lingxia-platform = { workspace = true }
 lingxia-surface = { workspace = true }
 lingxia-shell = { workspace = true }
@@ -30,6 +34,7 @@ lingxia-terminal = { workspace = true, optional = true }
 futures = { workspace = true }
 tokio = { workspace = true }
 urlencoding = { workspace = true }
+url = { workspace = true }
 base64 = { workspace = true }
 uuid = { version = "1.26", features = ["v4"] }
 sha2 = "0.11"
@@ -49,10 +54,10 @@ rong_modules = { workspace = true, default-features = false, features = ["jscore
 rong = { workspace = true, features = ["quickjs"] }
 rong_modules = { workspace = true, default-features = false, features = ["quickjs"] }
 
-# HarmonyOS uses ArkJS.
+# HarmonyOS uses JSVM.
 [target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]
-rong = { workspace = true, features = ["arkjs"] }
-rong_modules = { workspace = true, default-features = false, features = ["arkjs"] }
+rong = { workspace = true, features = ["jsvm"] }
+rong_modules = { workspace = true, default-features = false, features = ["jsvm"] }
 
 # Fallback for other targets.
 [target.'cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android", all(target_os = "linux", target_env = "ohos"))))'.dependencies]
@@ -66,5 +71,15 @@ rong_modules = { workspace = true, default-features = false, features = ["tls-ri
 rong_modules = { workspace = true, default-features = false, features = ["tls-aws-lc"] }
 
 [dev-dependencies]
+# Tests run the runtime against the recording fake, on every host.
+lingxia-platform = { workspace = true, features = ["fake"] }
+lingxia-control-protocol = { workspace = true }
 tempfile = "3"
 lxapp = { workspace = true, default-features = false, features = ["standard", "test-utils"] }
+
+# The product tracks unhandled rejections on JavaScriptCore; tests must see the same.
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dev-dependencies]
+rong_jscore = { workspace = true, features = ["rejection-spi"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(lx_surface_stubs)"] }

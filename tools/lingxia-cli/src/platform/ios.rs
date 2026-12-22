@@ -6,7 +6,7 @@ use super::apple::{self, IOS_TARGET};
 use super::spm;
 use super::{
     BuildArtifacts, BuildConfig, BuildProfile, Device, InstallConfig, Platform, RunConfig,
-    native_client_out_for_host_project, resolve_cargo_target_dir, resolve_lingxia_target_dir,
+    resolve_cargo_target_dir, resolve_lingxia_target_dir,
 };
 use crate::config::{AppEnv, IosConfig, LingXiaConfig};
 use crate::permission_cache::{DEFAULT_MAX_AGE_SECONDS, PermissionCache, PermissionPlatform};
@@ -17,11 +17,23 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
 
+#[cfg(target_os = "macos")]
+pub(crate) mod dialog_operator;
 mod doctor;
 pub use doctor::doctor_checks;
 
 /// iOS platform implementation
 pub struct IosPlatform;
+
+/// An app as it was signed and installed.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct InstalledIosApp {
+    pub bundle_id: String,
+    /// The team that signed it.
+    pub team_id: Option<String>,
+    /// The CoreDevice identifier of the phone.
+    pub device_identifier: String,
+}
 
 impl IosPlatform {
     /// Create a new iOS platform instance
@@ -45,7 +57,6 @@ impl IosPlatform {
         config: &BuildConfig,
         ios_config: Option<&IosConfig>,
     ) -> Result<PathBuf> {
-        let is_release = matches!(config.profile, BuildProfile::Release);
         let profile_dir = config.profile.as_str();
         let cargo_target_dir = resolve_cargo_target_dir(project_root);
 
@@ -66,21 +77,11 @@ impl IosPlatform {
             .ok_or_else(|| anyhow!("app.projectName is required in lingxia.config.json"))?;
 
         let rust_lib_dir = project_root.join(&rust_lib_name);
-        let native_client_out = native_client_out_for_host_project(project_root, lingxia_config)?;
 
         // Get deployment target from config
         let deployment_target = ios_config.and_then(|c| c.deployment_target.as_deref());
 
-        apple::build_rust_staticlib(
-            project_root,
-            &rust_lib_dir,
-            IOS_TARGET,
-            is_release,
-            deployment_target,
-            &config.native_features,
-            config.native_default_features,
-            native_client_out.as_deref(),
-        )
+        apple::build_rust_staticlib(config, &rust_lib_dir, IOS_TARGET, deployment_target)
     }
 
     /// Build Swift Package (library only, for dependency compilation)
@@ -116,6 +117,7 @@ impl IosPlatform {
                 "--sdk",
                 &sdk_path,
             ]);
+        cmd.args(super::apple::SWIFT_BUILD_SYSTEM);
 
         if is_release {
             cmd.arg("-c").arg("release");
@@ -187,9 +189,18 @@ impl IosPlatform {
         let splash = config
             .lingxia_config
             .as_ref()
-            .and_then(|c| c.splash.as_ref())
-            .map(|splash| crate::splash::ResolvedSplash::resolve(&config.project_root, splash))
+            .and_then(|c| Some((c.splash.as_ref()?, c.theme.as_ref().and_then(|t| t.id()))))
+            .map(|(splash, theme_id)| {
+                crate::splash::ResolvedSplash::resolve(&config.project_root, splash, theme_id)
+            })
             .transpose()?;
+        let dev_bonjour = config.native_features.iter().any(|f| {
+            f == "dev-bridge"
+                || f.ends_with("/dev-bridge")
+                || f == "devtools"
+                || f.ends_with("/devtools")
+        });
+
         let bundle_config = AppBundleConfig {
             bundle_id,
             bundle_name,
@@ -197,8 +208,9 @@ impl IosPlatform {
             swift_product_name,
             deployment_target,
             info_plist_path: info_plist,
-            splash_background: splash.as_ref().map(|s| s.background().to_string()),
+            splash_ground: splash.as_ref().map(|s| s.ground().clone()),
             product_version: app_config.product_version.clone(),
+            dev_bonjour,
         };
 
         let app_bundle = AppBundler::create_app_bundle(
@@ -216,6 +228,13 @@ impl IosPlatform {
             &app_config.product_version,
             config.resolved_env.version,
         )?;
+        crate::product_i18n::declare_apple_localizations(
+            &app_bundle.join("Info.plist"),
+            &app_config.product_languages(),
+        )?;
+        if let Some(text) = crate::sdk_text::load(project_root, &app_config.product_languages())? {
+            text.write_apple_overlay(&app_bundle)?;
+        }
         Ok(app_bundle)
     }
 
@@ -224,7 +243,7 @@ impl IosPlatform {
     /// Searches in the target directory where AppBundler places the .app.
     /// Sign a copy of the app for the device and install it. Returns the
     /// bundle id the device now has, which signing may have changed.
-    pub fn install_app(&self, config: &InstallConfig) -> Result<String> {
+    pub fn install_app(&self, config: &InstallConfig) -> Result<InstalledIosApp> {
         apple::ensure_macos()?;
         apple::devicectl::DeviceCtl::ensure_available()?;
 
@@ -243,7 +262,12 @@ impl IosPlatform {
         let staged = stage_app_for_install(&source)?;
         let app_path = staged.app_path.clone();
 
-        let app_link_hosts = app_link_hosts_for_install(host_config.as_ref(), &app_path);
+        let (app_links, web_credentials) =
+            associated_hosts_for_install(host_config.as_ref(), &app_path);
+        let hosts = apple::capabilities::AssociatedHosts {
+            app_links: &app_links,
+            web_credentials: &web_credentials,
+        };
 
         let device_identifier = if let Some(device_id) = config.device_id.as_deref() {
             device_id.to_string()
@@ -252,7 +276,7 @@ impl IosPlatform {
         };
 
         // Sign the app before installing
-        apple::provisioning::sign_app(&app_path, Some(&device_identifier), &app_link_hosts)?;
+        apple::provisioning::sign_app(&app_path, Some(&device_identifier), hosts)?;
         if !config.quiet {
             println!("Installing {}", describe_app(&app_path, &source));
         }
@@ -279,10 +303,16 @@ impl IosPlatform {
         }
 
         apple::devicectl::install_app(&app_path, Some(&device_identifier))?;
-        read_bundle_id(&app_path)
+        Ok(InstalledIosApp {
+            bundle_id: read_bundle_id(&app_path)?,
+            team_id: fs::read(app_path.join("embedded.mobileprovision"))
+                .ok()
+                .and_then(|profile| apple::signer::extract_team_id_from_profile(&profile).ok()),
+            device_identifier,
+        })
     }
 
-    fn find_app_bundle(
+    pub(crate) fn find_app_bundle(
         &self,
         project_root: &Path,
         _profile: Option<BuildProfile>,
@@ -335,12 +365,11 @@ impl Platform for IosPlatform {
             eprintln!("{} {}", "Warning:".yellow(), err);
         }
 
-        let app_link_hosts = config.resolved_env.app_link_hosts.as_slice();
-        if apple::capabilities::sync_ios_capability_files(
-            &ios_dir,
-            &granted_entitlements,
-            app_link_hosts,
-        )? {
+        let hosts = apple::capabilities::AssociatedHosts {
+            app_links: &config.resolved_env.app_link_hosts,
+            web_credentials: &config.resolved_env.web_credential_hosts,
+        };
+        if apple::capabilities::sync_ios_capability_files(&ios_dir, &granted_entitlements, hosts)? {
             println!(
                 "{} Synced iOS capability metadata (Info.plist/App.entitlements)",
                 "[iOS]".cyan()
@@ -407,8 +436,16 @@ impl Platform for IosPlatform {
             .and_then(|c| c.splash.as_ref());
         let resources_for_compile = match splash_config {
             Some(splash_config) => {
-                let resolved =
-                    crate::splash::ResolvedSplash::resolve(&config.project_root, splash_config)?;
+                let theme_id = config
+                    .lingxia_config
+                    .as_ref()
+                    .and_then(|c| c.theme.as_ref())
+                    .and_then(|t| t.id());
+                let resolved = crate::splash::ResolvedSplash::resolve(
+                    &config.project_root,
+                    splash_config,
+                    theme_id,
+                )?;
                 // Also install the images as plain bundle resources: the
                 // runtime overlay reads those, so it survives an actool
                 // failure that would leave the compiled catalog missing.
@@ -467,7 +504,7 @@ impl Platform for IosPlatform {
         }
 
         let ipa_path = if config.ipa {
-            apple::provisioning::sign_app_for_app_store(&app_path, app_link_hosts)?;
+            apple::provisioning::sign_app_for_app_store(&app_path, hosts)?;
             let app_name = app_path
                 .file_stem()
                 .and_then(|n| n.to_str())
@@ -525,6 +562,7 @@ impl Platform for IosPlatform {
             &config.package_id,
             config.device_id.as_deref(),
             config.restart,
+            None,
         )
     }
 
@@ -559,7 +597,6 @@ fn embed_packet_tunnel_extension_if_present(
     let executable_name = "PacketTunnel";
     let executable = ios_dir
         .join(".build")
-        .join("arm64-apple-ios")
         .join(build_config)
         .join(executable_name);
     if !executable.is_file() {
@@ -667,6 +704,65 @@ pub(crate) fn resolve_ios_dir(
     _ios_config: Option<&IosConfig>,
 ) -> Result<PathBuf> {
     spm::resolve_apple_swift_package_dir(project_root, "ios", None, "iOS")
+}
+
+/// The line an iOS host carries so the runtime sees a launch link before the first view.
+pub(crate) const APP_DELEGATE_LINE: &str =
+    "@UIApplicationDelegateAdaptor(LingxiaAppDelegate.self) private var appDelegate";
+
+/// `lingxia check`: iOS host wiring that otherwise only shows at run time.
+pub(crate) fn check_host(project_root: &Path, config: &LingXiaConfig) -> Vec<String> {
+    let links = config
+        .app_links
+        .as_ref()
+        .is_some_and(|links| !links.hosts.is_empty());
+    if !links {
+        return Vec::new();
+    }
+    let Ok(ios_dir) = resolve_ios_dir(project_root, config.ios.as_ref()) else {
+        return Vec::new();
+    };
+    let mut sources = Vec::new();
+    swift_sources(&ios_dir.join("Sources"), &mut sources);
+    let texts: Vec<(PathBuf, String)> = sources
+        .into_iter()
+        .filter_map(|path| fs::read_to_string(&path).ok().map(|text| (path, text)))
+        .collect();
+    if texts.is_empty()
+        || texts
+            .iter()
+            .any(|(_, text)| text.contains("LingxiaAppDelegate"))
+    {
+        return Vec::new();
+    }
+    let app = texts
+        .iter()
+        .find(|(_, text)| text.contains("@main"))
+        .map_or_else(|| ios_dir.join("Sources"), |(path, _)| path.clone());
+    let shown = app
+        .strip_prefix(project_root)
+        .unwrap_or(&app)
+        .to_string_lossy()
+        .replace('\\', "/");
+    vec![format!(
+        "{}: appLinks are configured but the iOS app does not install LingxiaAppDelegate, so a \
+         cold link opens over the home page. Add to the App struct:\n    {APP_DELEGATE_LINE}",
+        shown
+    )]
+}
+
+fn swift_sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            swift_sources(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "swift") {
+            out.push(path);
+        }
+    }
 }
 
 /// Get the iOS SDK path using xcrun
@@ -800,43 +896,51 @@ fn describe_app(app_path: &Path, source: &Path) -> String {
     format!("{text} from {}", source.display())
 }
 
-/// Hosts to re-sign into an already-built app. Prefer the list baked into
-/// the bundle's `app.json` so a release artifact is not signed with
-/// developer domains (Apple disables associated domains if any requested
-/// host is missing from the profile).
-fn app_link_hosts_for_install(config: Option<&LingXiaConfig>, app_path: &Path) -> Vec<String> {
-    if let Some(hosts) = app_link_hosts_from_app_json(app_path) {
-        return hosts;
-    }
-    config
-        .and_then(|config| config.app_links.as_ref())
-        .map(|links| links.hosts.for_env(AppEnv::Prod).to_vec())
-        .unwrap_or_default()
+/// App Link and web-credential hosts to re-sign into an already-built app.
+/// Both follow the bundle's `app.json` (its App Link list, its `env` for web
+/// credentials) so a release artifact is not signed with developer domains.
+fn associated_hosts_for_install(
+    config: Option<&LingXiaConfig>,
+    app_path: &Path,
+) -> (Vec<String>, Vec<String>) {
+    let app_json = built_app_json(app_path);
+    let app_links = match &app_json {
+        Some(value) => app_link_hosts_in(value),
+        None => config
+            .and_then(|config| config.app_links.as_ref())
+            .map(|links| links.hosts.for_env(AppEnv::Prod).to_vec())
+            .unwrap_or_default(),
+    };
+    let env = app_json
+        .as_ref()
+        .and_then(|value| value.get("env")?.as_str())
+        .and_then(|env| AppEnv::parse_cli(env).ok())
+        .unwrap_or(AppEnv::Prod);
+    let web_credentials = config
+        .and_then(|config| config.web_credentials.as_ref())
+        .map(|credentials| credentials.hosts.for_env(env).to_vec())
+        .unwrap_or_default();
+    (app_links, web_credentials)
 }
 
-fn app_link_hosts_from_app_json(app_path: &Path) -> Option<Vec<String>> {
-    for rel in ["app.json", "Assets/app.json", "Contents/Resources/app.json"] {
-        let path = app_path.join(rel);
-        let Ok(bytes) = fs::read(&path) else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
-            continue;
-        };
-        let Some(hosts) = value.get("appLinks").and_then(|links| links.get("hosts")) else {
-            return Some(Vec::new());
-        };
-        let Some(hosts) = hosts.as_array() else {
-            return Some(Vec::new());
-        };
-        return Some(
+fn built_app_json(app_path: &Path) -> Option<serde_json::Value> {
+    ["app.json", "Assets/app.json", "Contents/Resources/app.json"]
+        .into_iter()
+        .find_map(|rel| serde_json::from_slice(&fs::read(app_path.join(rel)).ok()?).ok())
+}
+
+fn app_link_hosts_in(value: &serde_json::Value) -> Vec<String> {
+    value
+        .get("appLinks")
+        .and_then(|links| links.get("hosts"))
+        .and_then(serde_json::Value::as_array)
+        .map(|hosts| {
             hosts
                 .iter()
                 .filter_map(|value| value.as_str().map(str::to_string))
-                .collect(),
-        );
-    }
-    None
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Get the resources directory path for an iOS Swift Package
@@ -856,6 +960,38 @@ pub fn get_resources_dir(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_flags_an_ios_app_without_the_launch_link_delegate() {
+        use crate::config::{AppLinkHosts, AppLinksConfig};
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let app = root.join("ios/Sources/App/App.swift");
+        fs::create_dir_all(app.parent().unwrap()).unwrap();
+        fs::write(root.join("ios/Package.swift"), "").unwrap();
+        fs::write(&app, "@main\npublic struct LxAppApp: App {}\n").unwrap();
+        let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "demo");
+
+        assert!(
+            check_host(root, &config).is_empty(),
+            "no app links, no rule"
+        );
+
+        config.app_links = Some(AppLinksConfig {
+            hosts: AppLinkHosts::Single(vec!["app.example.com".to_string()]),
+        });
+        let problems = check_host(root, &config);
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].starts_with("ios/Sources/App/App.swift: "));
+        assert!(problems[0].contains(APP_DELEGATE_LINE));
+
+        fs::write(
+            &app,
+            format!("@main\npublic struct LxAppApp: App {{\n    {APP_DELEGATE_LINE}\n}}\n"),
+        )
+        .unwrap();
+        assert!(check_host(root, &config).is_empty());
+    }
 
     fn write_app(dir: &Path, name: &str) -> PathBuf {
         let app = dir.join(name);
@@ -931,9 +1067,32 @@ mod tests {
         )
         .unwrap();
 
+        let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "demo");
+        config.app_links = Some(crate::config::AppLinksConfig {
+            hosts: crate::config::AppLinkHosts::Single(vec!["app.example.com".to_string()]),
+        });
+        config.web_credentials = Some(crate::config::WebCredentialsConfig {
+            hosts: crate::config::AppLinkHosts::PerEnv(crate::config::PerEnvHosts {
+                dev: Some(vec!["id-dev.example.com".to_string()]),
+                prod: Some(vec!["id.example.com".to_string()]),
+            }),
+        });
+
         assert_eq!(
-            app_link_hosts_from_app_json(&app).unwrap(),
-            ["app-dev.example.com"]
+            associated_hosts_for_install(Some(&config), &app),
+            (
+                vec!["app-dev.example.com".to_string()],
+                vec!["id-dev.example.com".to_string()]
+            )
+        );
+
+        fs::remove_file(app.join("app.json")).unwrap();
+        assert_eq!(
+            associated_hosts_for_install(Some(&config), &app),
+            (
+                vec!["app.example.com".to_string()],
+                vec!["id.example.com".to_string()]
+            )
         );
     }
 
@@ -942,7 +1101,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let ios = root.path().join("ios");
         let packet_tunnel = ios.join("PacketTunnel");
-        let binary_dir = ios.join(".build/arm64-apple-ios/debug");
+        let binary_dir = ios.join(".build/debug");
         let app = root.path().join("Farshore.app");
         fs::create_dir_all(&packet_tunnel).unwrap();
         fs::create_dir_all(&binary_dir).unwrap();

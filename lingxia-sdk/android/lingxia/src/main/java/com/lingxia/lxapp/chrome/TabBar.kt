@@ -74,6 +74,13 @@ internal data class TabBarState(
     }
 }
 
+/**
+ * How the bar stands. A touch host in regular width floats it as a pill at the
+ * bottom-left of a clearly portrait screen, and otherwise stands it in a column
+ * at the right edge; everywhere else it is the phone's full-width strip.
+ */
+internal enum class TabBarShape { STRIP, FLOATING, COLUMN }
+
 internal data class TabBarItem(
     // Index in lxapp.json, which selection and clicks key on. Only the items
     // this host shows are sent, so this is not the item's position in the list.
@@ -125,6 +132,18 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         // icon, standing in for the selected artwork it does not have.
         private const val ACTIVE_INDICATOR_SIZE_DP = 36
         private const val ACTIVE_INDICATOR_ALPHA = 0x33
+
+        const val FLOATING_CELL_DP = 60
+        const val FLOATING_PADDING_DP = 6
+        const val FLOATING_MARGIN_DP = 12
+        /** The strip a floating bar keeps clear: its pill and margins. */
+        const val FLOATING_STRIP_DP = FLOATING_CELL_DP + 2 * FLOATING_MARGIN_DP
+        const val FLOATING_ALPHA = 240
+        /** An immersive bar lets more of the page through, never so much that labels lose their plate. */
+        const val IMMERSIVE_PLATE_ALPHA = 217
+        const val COLUMN_WIDTH_DP = 80
+        private const val COLUMN_CELL_PITCH_DP = 64
+        private const val COLUMN_BOTTOM_DP = 24
     }
 
     /** One rendered strip slot: a declared tab, or the overflow affordance. */
@@ -134,6 +153,8 @@ internal class TabBar(context: Context) : LinearLayout(context) {
     }
 
     internal var config = TabBarState()
+    internal var shape = TabBarShape.STRIP
+        private set
     private var items = listOf<TabBarItem>()
     private var tabViews = mutableListOf<LinearLayout>()
     /** Parallel to [tabViews]: what each rendered slot stands for. */
@@ -142,6 +163,28 @@ internal class TabBar(context: Context) : LinearLayout(context) {
     private var onTabSelectedListener: ((Int, String) -> Unit)? = null
     private var onMoreRequestedListener: ((List<Int>) -> Unit)? = null
     private var moreOpen = false
+
+    /** Keep labels inside the strip when the system enlarges text. */
+    fun calculatedThicknessPx(state: TabBarState = config): Int {
+        val density = resources.displayMetrics.density
+        val configured = (state.dimension * density).toInt()
+        if (state.position != TabBarState.Position.BOTTOM) return configured
+        val hasLabel = state.list.any { !it.text.isNullOrBlank() } || state.overflowStartIndex >= 0
+        val labelHeight = if (hasLabel) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+                    HORIZONTAL_ITEM_TEXT_SIZE_SP, resources.displayMetrics)
+            }
+            paint.fontMetricsInt.descent - paint.fontMetricsInt.ascent
+        } else 0
+        val iconAndBadge = ((HORIZONTAL_ITEM_ICON_SIZE_DP + 8) * density).toInt()
+        val contentPadding = 2 * (4 * density).toInt()
+        val slotMargins = 2 * (2 * density).toInt()
+        val labelMargins = if (hasLabel) (ITEM_TEXT_TOP_MARGIN_DP * density).toInt() +
+            (ITEM_TEXT_BOTTOM_MARGIN_DP * density).toInt() else 0
+        val border = if (state.isBackgroundTransparent()) 0 else (ITEM_BORDER_THICKNESS_DP * density).toInt()
+        return maxOf(configured, iconAndBadge + contentPadding + slotMargins + labelHeight + labelMargins + border)
+    }
 
 
     init {
@@ -168,12 +211,15 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         updateItemsContainerLayoutOnly(currentConfig)
         itemsContainer?.apply {
             val isVerticalTabBar = currentConfig.position.value == TabBarState.POSITION_LEFT || currentConfig.position.value == TabBarState.POSITION_RIGHT
-            val backgroundColor = when {
-                currentConfig.backgroundColor == Color.TRANSPARENT -> Color.TRANSPARENT
-                isVerticalTabBar -> VERTICAL_TABBAR_BACKGROUND_COLOR
-                else -> currentConfig.backgroundColor
+            when (shape) {
+                TabBarShape.FLOATING -> background = floatingPill(currentConfig)
+                TabBarShape.COLUMN -> setBackgroundColor(Color.TRANSPARENT)
+                TabBarShape.STRIP -> setBackgroundColor(when {
+                    currentConfig.backgroundColor == Color.TRANSPARENT -> Color.TRANSPARENT
+                    isVerticalTabBar -> VERTICAL_TABBAR_BACKGROUND_COLOR
+                    else -> currentConfig.backgroundColor
+                })
             }
-            setBackgroundColor(backgroundColor)
         }
     }
 
@@ -199,7 +245,8 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                 // For horizontal TabBar, itemsContainer matches parent width and has fixed height
                 layoutParams = LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    (tabBarDimension * resources.displayMetrics.density).toInt()
+                    calculatedThicknessPx(currentConfig) -
+                        if (currentConfig.isBackgroundTransparent()) 0 else (ITEM_BORDER_THICKNESS_DP * resources.displayMetrics.density).toInt()
                 )
             }
 
@@ -209,7 +256,68 @@ internal class TabBar(context: Context) : LinearLayout(context) {
             } else { // itemsContainer is horizontal (TabBar is BOTTOM)
                 Gravity.CENTER
             }
+            setPadding(0, 0, 0, 0)
+            val density = resources.displayMetrics.density
+            when (shape) {
+                TabBarShape.FLOATING -> {
+                    layoutParams = LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        (FLOATING_CELL_DP * density).toInt(),
+                    ).apply { marginStart = (FLOATING_MARGIN_DP * density).toInt() }
+                    val pad = (FLOATING_PADDING_DP * density).toInt()
+                    setPadding(pad, 0, pad, 0)
+                }
+                // Cells sit low, where the hand holding the screen reaches them.
+                TabBarShape.COLUMN -> {
+                    layoutParams = LayoutParams(
+                        (tabBarDimension * density).toInt(),
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    setPadding(0, 0, 0, (COLUMN_BOTTOM_DP * density).toInt())
+                }
+                TabBarShape.STRIP -> {}
+            }
         }
+        gravity = if (shape == TabBarShape.FLOATING) Gravity.CENTER_VERTICAL or Gravity.START
+            else Gravity.TOP or Gravity.START
+    }
+
+    /** The see-through plate behind an immersive bar's labels, in the page theme's bar colour. */
+    private fun immersivePlate(): Int =
+        ((theme?.background ?: Color.WHITE) and 0x00FFFFFF) or (IMMERSIVE_PLATE_ALPHA shl 24)
+
+    /**
+     * Where a GPU page draws this bar's material, in the bar's own pixels, and its corner
+     * radius: x, y, width, height, radius. The pill when floating, the whole strip otherwise;
+     * null for a bar with a plate of its own or one beside the page.
+     */
+    internal fun materialShape(): FloatArray? {
+        if (theme == null || !config.isBackgroundTransparent() ||
+            config.position.value != TabBarState.POSITION_BOTTOM) return null
+        return when (shape) {
+            TabBarShape.FLOATING -> itemsContainer?.takeIf { it.width > 0 && it.height > 0 }?.let {
+                floatArrayOf(it.left.toFloat(), it.top.toFloat(), it.width.toFloat(), it.height.toFloat(), floatingRadius())
+            }
+            TabBarShape.STRIP -> floatArrayOf(0f, 0f, width.toFloat(), height.toFloat(), 0f)
+            TabBarShape.COLUMN -> null
+        }
+    }
+
+    private fun floatingRadius(): Float = FLOATING_CELL_DP * resources.displayMetrics.density / 2f
+
+    /** A rounded, slightly see-through plate: the page shows faintly around the tabs. */
+    private fun floatingPill(state: TabBarState): Drawable = GradientDrawable().apply {
+        cornerRadius = floatingRadius()
+        val density = resources.displayMetrics.density
+        val immersive = state.isBackgroundTransparent()
+        // Over a GPU page the page draws the pill's plate itself, blurred, in this shape.
+        setColor(when {
+            immersive && theme != null -> Color.TRANSPARENT
+            immersive -> immersivePlate()
+            else -> (state.backgroundColor and 0x00FFFFFF) or (FLOATING_ALPHA shl 24)
+        })
+        if (state.borderStyle != 0) setStroke(maxOf(1, density.toInt()), state.borderStyle)
     }
 
     private fun performLayoutForPosition() {
@@ -217,6 +325,10 @@ internal class TabBar(context: Context) : LinearLayout(context) {
 
         val isBackgroundTransparent = config.isBackgroundTransparent()
 
+        if (shape == TabBarShape.FLOATING) {
+            addView(itemsContainer)
+            return
+        }
         when (config.position.value) {
             TabBarState.POSITION_BOTTOM -> {
                 if (!isBackgroundTransparent) {
@@ -247,7 +359,7 @@ internal class TabBar(context: Context) : LinearLayout(context) {
                 orientation = HORIZONTAL
                 if (!isBackgroundTransparent) {
                     addView(View(context).apply {
-                        setBackgroundColor(VERTICAL_BORDER_COLOR)
+                        setBackgroundColor(if (shape == TabBarShape.COLUMN) config.borderStyle else VERTICAL_BORDER_COLOR)
                         layoutParams = LayoutParams(
                             (ITEM_BORDER_THICKNESS_DP * resources.displayMetrics.density).toInt(),
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -264,32 +376,59 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         super.onDetachedFromWindow()
     }
 
-    fun setConfig(newConfig: TabBarState) {
+    /** Colours a GPU page's theme gives the bar; layout, items and transparency stay the config's. */
+    internal data class Theme(val background: Int, val color: Int, val selected: Int, val border: Int)
+    private var theme: Theme? = null
+    private var rawConfig: TabBarState? = null
+
+    fun setTheme(newTheme: Theme?) {
+        if (theme == newTheme) return
+        theme = newTheme
+        rawConfig?.let { setConfig(it.copy(selectedIndex = config.selectedIndex)) }
+    }
+
+    fun setConfig(newConfig: TabBarState, newShape: TabBarShape = shape) {
         if (!isValidConfig(newConfig)) {
             Log.w(TAG, "Invalid TabBar config provided")
             return
         }
 
-        config = newConfig
+        rawConfig = newConfig
+        shape = newShape
+        config = theme?.let { t ->
+            newConfig.copy(
+                backgroundColor = if (newConfig.isBackgroundTransparent()) newConfig.backgroundColor else t.background,
+                color = t.color,
+                selectedColor = t.selected,
+                borderStyle = t.border,
+            )
+        } ?: newConfig
 
         val isBackgroundTransparent = config.isBackgroundTransparent()
 
         val tabBarBackgroundColor = when {
-            config.backgroundColor == Color.TRANSPARENT -> Color.TRANSPARENT
+            shape == TabBarShape.FLOATING -> Color.TRANSPARENT
+            shape == TabBarShape.COLUMN -> config.backgroundColor
+            // Immersive: the page runs under the bar, but its labels keep a plate. A GPU page
+            // (one that gives the bar a theme) draws that plate itself, blurred, under the bar.
+            config.backgroundColor == Color.TRANSPARENT ->
+                if (config.position.value == TabBarState.POSITION_BOTTOM && theme == null) immersivePlate()
+                else Color.TRANSPARENT
             config.position.value == TabBarState.POSITION_LEFT || config.position.value == TabBarState.POSITION_RIGHT -> VERTICAL_TABBAR_BACKGROUND_COLOR
             else -> config.backgroundColor
         }
 
         setBackgroundColor(tabBarBackgroundColor)
-        elevation = if (isBackgroundTransparent) 0f else 8f * resources.displayMetrics.density
+        elevation = if (isBackgroundTransparent || shape != TabBarShape.STRIP) 0f
+            else 8f * resources.displayMetrics.density
 
         updateItemsContainerLayout(this.config)
         performLayoutForPosition()
-        setItems(newConfig.list)
+        setItems(config.list)
 
         // Set visibility based on Rust config
-        visibility = if (newConfig.visible) View.VISIBLE else View.GONE
-        TabBarOverflowSheet.refresh(this, newConfig, overflowItemIndices())
+        visibility = if (config.visible) View.VISIBLE else View.GONE
+        TabBarOverflowSheet.refresh(this, config, overflowItemIndices())
     }
 
     fun setItems(newItems: List<TabBarItem>) {
@@ -435,10 +574,19 @@ internal class TabBar(context: Context) : LinearLayout(context) {
         return LinearLayout(context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER
+            this.isSelected = isSelected
             val padH = ((if (isVertical) 6 else 0) * resources.displayMetrics.density).toInt()
             val padV = (4 * resources.displayMetrics.density).toInt()
 
-            layoutParams = if (isVertical) {
+            val density = resources.displayMetrics.density
+            layoutParams = if (shape == TabBarShape.FLOATING) {
+                LayoutParams((FLOATING_CELL_DP * density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT)
+            } else if (shape == TabBarShape.COLUMN) {
+                val margin = ((COLUMN_CELL_PITCH_DP - FLOATING_CELL_DP) / 2 * density).toInt()
+                LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (FLOATING_CELL_DP * density).toInt()).apply {
+                    setMargins(margin, margin, margin, margin)
+                }
+            } else if (isVertical) {
                 LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     0,
@@ -579,11 +727,21 @@ internal class TabBar(context: Context) : LinearLayout(context) {
     }
 
     private fun updateTabState(tabView: LinearLayout, slot: Slot, selected: Boolean) {
+        // Accessibility and automation read the selection off the cell.
+        tabView.isSelected = selected
         val content = tabView.getChildAt(0) as LinearLayout
         val iconContainer = content.getChildAt(0) as FrameLayout
         iconContainer.background = if (selected) activeIndicatorDrawable() else null
         val icon = iconContainer.getChildAt(0) as ImageView
-        icon.setImageDrawable(slotIcon(slot, selected))
+        val current = icon.drawable
+        // Selection only retints: reloading re-parses and re-rasterizes every SVG glyph.
+        if (slot is Slot.Tab && current != null) {
+            if (ChromeIcon.isTemplateGlyph(items[slot.itemIndex].iconPath)) {
+                current.setTint(if (selected) config.selectedColor else config.color)
+            }
+        } else {
+            icon.setImageDrawable(slotIcon(slot, selected))
+        }
 
         if (content.childCount > 1) {
             (content.getChildAt(1) as? TextView)?.setTextColor(

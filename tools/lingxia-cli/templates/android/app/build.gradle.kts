@@ -111,6 +111,13 @@ android {
     namespace = "{{PACKAGE_ID}}"
     compileSdk = {{COMPILE_SDK}}
 
+    // The default filter drops `_`-prefixed directories and dotfiles; lxapp bundles
+    // (e.g. `_view/` View chunks) must ship verbatim. Only VCS/OS clutter is skipped.
+    androidResources {
+        ignoreAssetsPatterns.clear()
+        ignoreAssetsPatterns += listOf("!.svn", "!.git", "!.ds_store", "!*.scc", "!CVS", "!thumbs.db", "!picasa.ini", "!*~")
+    }
+
     defaultConfig {
         applicationId = providers
             .gradleProperty("lingxia.applicationId")
@@ -149,7 +156,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: the SDK's consumer rules keep what its native runtime reaches by name.
+            isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -184,6 +192,10 @@ dependencies {
     // Add lingxia-camera / lingxia-scanner explicitly when the host needs them.
     val lingxiaSdkArtifact = providers.gradleProperty("lingxia.sdkArtifact").orElse("lingxia-core").get()
     implementation("io.github.lingxia-dev:$lingxiaSdkArtifact:$lingxiaSdkVersion")
+    // WebView pages and `<webview>`; `lingxia build` passes lingxia.webview from capabilities.webview.
+    if (providers.gradleProperty("lingxia.webview").orNull != "false") {
+        implementation("io.github.lingxia-dev:lingxia-webview:$lingxiaSdkVersion")
+    }
 
     // Android dependencies
     implementation(libs.androidx.core.ktx)

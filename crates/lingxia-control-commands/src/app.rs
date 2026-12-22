@@ -5,6 +5,11 @@ use clap::{Args, Subcommand, ValueEnum};
 use lingxia_control_protocol::methods;
 use serde_json::{Map, Value, json};
 
+#[cfg(feature = "dev")]
+mod dev;
+#[cfg(feature = "dev")]
+pub use dev::*;
+
 /// What these commands need beyond the transport.
 ///
 /// `lxdev` fills this from a dev session; a shipped product fills it from
@@ -18,12 +23,6 @@ pub struct AppContext<'a> {
     pub session: Option<String>,
 }
 
-#[derive(Args, Clone)]
-pub struct AppOptions {
-    #[command(subcommand)]
-    pub command: DevAppCommand,
-}
-
 /// What a shipped product exposes about its own windows.
 #[derive(Subcommand, Clone)]
 pub enum AppCommand {
@@ -33,17 +32,16 @@ pub enum AppCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Capture a PNG screenshot of the host app's window
+    /// Capture a PNG screenshot of the host app's window (defaults to main window)
     Screenshot {
-        /// Specific window id (from the `windows` command); defaults to the
-        /// platform's focused/main window.
+        /// Window target: `main` (default), `focused`, `overlay`, or a window id from `windows`
         #[arg(long)]
         window: Option<String>,
         /// Output path; use `-` for stdout. Default:
         /// `.lingxia/screenshots/app-<target>-<ts>.png`
         #[arg(long, short = 'o')]
         output: Option<String>,
-        /// Print the JSON envelope (format, size_bytes, data_base64)
+        /// Print the JSON envelope (`image.data`, `width`, `height`, `size_bytes`)
         #[arg(long)]
         json: bool,
     },
@@ -53,44 +51,15 @@ pub enum AppCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Send mouse input to the host app window
-    Mouse {
+    /// Send pointer input to the host app window (defaults to main window)
+    Pointer {
         #[command(subcommand)]
-        command: MouseCommand,
+        command: PointerCommand,
     },
-    /// Send keyboard input to the host app window's focused control
+    /// Send keyboard input to the host app's focused window (including a focused feedback overlay)
     Key {
         #[command(subcommand)]
         command: KeyCommand,
-    },
-}
-
-/// `lxdev host`: the product's commands plus the ones only development needs.
-/// A product mounts [`AppCommand`] alone; its control socket refuses these
-/// anyway, so listing them there only advertised a command that cannot run.
-#[derive(Subcommand, Clone)]
-pub enum DevAppCommand {
-    #[command(flatten)]
-    Own(AppCommand),
-    /// Bring the host window to the front and make it key. The app raises its
-    /// own window, so no Accessibility permission is needed
-    Focus {
-        /// Specific window id (from the `windows` command); defaults to the
-        /// focused/main window
-        #[arg(long)]
-        window: Option<String>,
-        /// Print JSON output
-        #[arg(long)]
-        json: bool,
-    },
-    /// Inject an App Link (warm path)
-    Applink {
-        /// `https://` AppLink URL
-        #[arg(allow_hyphen_values = true)]
-        url: String,
-        /// Print JSON output
-        #[arg(long)]
-        json: bool,
     },
 }
 
@@ -107,6 +76,9 @@ pub struct KeyTypeOptions {
     /// Text to type
     #[arg(allow_hyphen_values = true)]
     text: String,
+    /// Send the text as one key event instead of a key per character
+    #[arg(long)]
+    raw: bool,
     #[command(flatten)]
     target: KeyTargetOptions,
 }
@@ -115,8 +87,8 @@ pub struct KeyTypeOptions {
 pub struct KeyPressOptions {
     /// Key name: return, tab, escape, delete, space, left, right, up, down
     key: String,
-    /// Modifier keys held during the press (repeatable)
-    #[arg(long, value_enum)]
+    /// Modifier keys held during the press (repeatable: ctrl, shift, alt, meta)
+    #[arg(long = "modifier", value_enum)]
     modifiers: Vec<KeyModifierArg>,
     #[command(flatten)]
     target: KeyTargetOptions,
@@ -124,8 +96,8 @@ pub struct KeyPressOptions {
 
 #[derive(Args, Clone)]
 pub struct KeyTargetOptions {
-    /// Specific window id (from the `windows` command); defaults to the
-    /// platform's focused/main window.
+    /// Target window: `focused` (default, including a focused feedback overlay),
+    /// `main`, `overlay`, or a window id from `windows`.
     #[arg(long)]
     window: Option<String>,
     /// Print JSON output
@@ -135,43 +107,42 @@ pub struct KeyTargetOptions {
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum KeyModifierArg {
-    Command,
+    Ctrl,
     Shift,
-    Option,
-    Control,
+    Alt,
+    Meta,
 }
 
 impl KeyModifierArg {
     fn as_protocol_str(self) -> &'static str {
         match self {
-            Self::Command => "command",
+            Self::Ctrl => "control",
             Self::Shift => "shift",
-            Self::Option => "option",
-            Self::Control => "control",
+            Self::Alt => "option",
+            Self::Meta => "command",
         }
     }
 }
 
 #[derive(Subcommand, Clone)]
-pub enum MouseCommand {
-    /// Move the mouse pointer to a window content coordinate
-    Move(MousePointOptions),
-    /// Press a mouse button at a window content coordinate
-    Down(MouseButtonPointOptions),
-    /// Release a mouse button at a window content coordinate
-    Up(MouseButtonPointOptions),
+pub enum PointerCommand {
+    /// Move the pointer to a window content coordinate
+    Move(PointerPointOptions),
+    /// Press a pointer button at a window content coordinate
+    Down(PointerButtonPointOptions),
+    /// Release a pointer button at a window content coordinate
+    Up(PointerButtonPointOptions),
     /// Click at a window content coordinate
-    Click(MouseClickOptions),
+    Click(PointerClickOptions),
     /// Drag between two window content coordinates
-    Drag(MouseDragOptions),
+    Drag(PointerDragOptions),
     /// Scroll at a window content coordinate
-    Scroll(MouseScrollOptions),
+    Scroll(PointerScrollOptions),
 }
 
 #[derive(Args, Clone)]
-pub struct MouseTargetOptions {
-    /// Specific window id (from the `windows` command); defaults to the
-    /// platform's focused/main window.
+pub struct PointerTargetOptions {
+    /// Target window: `main` (default), `focused`, `overlay`, or a window id from `windows`.
     #[arg(long)]
     window: Option<String>,
     /// Print JSON output
@@ -180,79 +151,61 @@ pub struct MouseTargetOptions {
 }
 
 #[derive(Args, Clone)]
-pub struct MousePointOptions {
-    /// X coordinate in platform window-content units
-    #[arg(long)]
-    x: f64,
-    /// Y coordinate in platform window-content units
-    #[arg(long)]
-    y: f64,
+pub struct PointerPointOptions {
+    /// Target point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    at: [f64; 2],
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Args, Clone)]
-pub struct MouseButtonPointOptions {
-    /// X coordinate in platform window-content units
-    #[arg(long)]
-    x: f64,
-    /// Y coordinate in platform window-content units
-    #[arg(long)]
-    y: f64,
-    /// Mouse button
+pub struct PointerButtonPointOptions {
+    /// Target point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    at: [f64; 2],
+    /// Pointer button
     #[arg(long, value_enum, default_value = "left")]
     button: MouseButtonArg,
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Args, Clone)]
-pub struct MouseClickOptions {
-    /// X coordinate in platform window-content units
-    #[arg(long)]
-    x: f64,
-    /// Y coordinate in platform window-content units
-    #[arg(long)]
-    y: f64,
-    /// Mouse button
+pub struct PointerClickOptions {
+    /// Target point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    at: [f64; 2],
+    /// Pointer button
     #[arg(long, value_enum, default_value = "left")]
     button: MouseButtonArg,
     /// Number of clicks to report in the event
     #[arg(long, default_value_t = 1)]
     click_count: u8,
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Args, Clone)]
-pub struct MouseDragOptions {
-    /// Starting X coordinate in platform window-content units
-    #[arg(long)]
-    from_x: f64,
-    /// Starting Y coordinate in platform window-content units
-    #[arg(long)]
-    from_y: f64,
-    /// Ending X coordinate in platform window-content units
-    #[arg(long)]
-    to_x: f64,
-    /// Ending Y coordinate in platform window-content units
-    #[arg(long)]
-    to_y: f64,
-    /// Mouse button
+pub struct PointerDragOptions {
+    /// Starting point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    from: [f64; 2],
+    /// Ending point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    to: [f64; 2],
+    /// Pointer button
     #[arg(long, value_enum, default_value = "left")]
     button: MouseButtonArg,
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Args, Clone)]
-pub struct MouseScrollOptions {
-    /// X coordinate in platform window-content units
-    #[arg(long)]
-    x: f64,
-    /// Y coordinate in platform window-content units
-    #[arg(long)]
-    y: f64,
+pub struct PointerScrollOptions {
+    /// Target point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    at: [f64; 2],
     /// Horizontal scroll delta in platform window-content units
     #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
     dx: f64,
@@ -260,7 +213,7 @@ pub struct MouseScrollOptions {
     #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
     dy: f64,
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -280,39 +233,6 @@ impl MouseButtonArg {
     }
 }
 
-pub fn execute(context: &AppContext, options: AppOptions) -> Result<()> {
-    match options.command {
-        DevAppCommand::Own(command) => execute_own(context, command),
-        DevAppCommand::Focus { window, json } => execute_focus(context, window, json),
-        DevAppCommand::Applink { url, json } => execute_applink(context, url, json),
-    }
-}
-
-fn execute_focus(context: &AppContext, window: Option<String>, json_output: bool) -> Result<()> {
-    let args = window.map(|window_id| json!({ "window_id": window_id }));
-    let data = context
-        .transport
-        .request(methods::app::FOCUS, args)?
-        .unwrap_or(Value::Null);
-    if json_output {
-        println!("{}", encode_machine_json(&data)?);
-        return Ok(());
-    }
-    let id = data.get("id").and_then(Value::as_str).unwrap_or("-");
-    let focused = data
-        .get("focused")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    if focused {
-        println!("Window {id} is in front and focused.");
-    } else {
-        // Activation is cooperative on macOS: the system may keep another app
-        // active, and the window is then raised without keyboard focus.
-        println!("Window {id} is in front; macOS kept keyboard focus in the active app.");
-    }
-    Ok(())
-}
-
 /// Run one of the product's own window commands.
 pub fn execute_own(context: &AppContext, command: AppCommand) -> Result<()> {
     match command {
@@ -323,9 +243,9 @@ pub fn execute_own(context: &AppContext, command: AppCommand) -> Result<()> {
             json,
         } => execute_screenshot(context, window, output, json),
         AppCommand::Windows { json } => execute_windows(context, json),
-        AppCommand::Mouse { command } => {
-            require_desktop_input(context, "mouse")?;
-            execute_mouse(context, command)
+        AppCommand::Pointer { command } => {
+            require_desktop_input(context, "pointer")?;
+            execute_pointer(context, command)
         }
         AppCommand::Key { command } => {
             require_desktop_input(context, "key")?;
@@ -334,18 +254,17 @@ pub fn execute_own(context: &AppContext, command: AppCommand) -> Result<()> {
     }
 }
 
-fn execute_applink(context: &AppContext, url: String, json_output: bool) -> Result<()> {
-    let data = context
-        .transport
-        .request(methods::app::APPLINK, Some(json!({ "url": url })))?
-        .unwrap_or_else(|| json!({ "accepted": true, "code": 1 }));
+fn execute_doctor(context: &AppContext, json_output: bool) -> Result<()> {
+    let data = doctor_data(context)?;
     if json_output {
         println!("{}", encode_machine_json(&data)?);
+        return Ok(());
     }
+    print_doctor(context, &data);
     Ok(())
 }
 
-fn execute_doctor(context: &AppContext, json_output: bool) -> Result<()> {
+fn doctor_data(context: &AppContext) -> Result<Value> {
     let mut data = context
         .transport
         .request(methods::app::DOCTOR, None)?
@@ -353,11 +272,10 @@ fn execute_doctor(context: &AppContext, json_output: bool) -> Result<()> {
     if let (Value::Object(map), Some(session)) = (&mut data, context.session.as_ref()) {
         map.insert("session_id".to_string(), json!(session));
     }
-    if json_output {
-        println!("{}", encode_machine_json(&data)?);
-        return Ok(());
-    }
+    Ok(data)
+}
 
+fn print_doctor(context: &AppContext, data: &Value) {
     let capabilities = data.get("capabilities").and_then(Value::as_object);
     let supported = |name: &str| {
         capabilities
@@ -387,7 +305,6 @@ fn execute_doctor(context: &AppContext, json_output: bool) -> Result<()> {
         .and_then(Value::as_str)
         .unwrap_or("unsupported");
     println!("modifiers    {modifiers}");
-    Ok(())
 }
 
 fn require_desktop_input(context: &AppContext, what: &str) -> Result<()> {
@@ -396,7 +313,7 @@ fn require_desktop_input(context: &AppContext, what: &str) -> Result<()> {
         "android" => "`adb shell input`",
         "harmony" => "`hdc shell uitest uiInput`",
         // Named without a binary: this table is mounted by more than one.
-        _ => "the `lxapp page click/type` commands (web content)",
+        _ => "the `page click/type` commands",
     };
     bail!(
         "app {what} is desktop-only; on {} use {hint}",
@@ -471,65 +388,65 @@ fn execute_screenshot(
     output::write_png(output, format!("app-{target}-{ts}.png"), &bytes)
 }
 
-fn execute_mouse(context: &AppContext, command: MouseCommand) -> Result<()> {
-    let (target, actions): (MouseTargetOptions, Vec<Value>) = match command {
-        MouseCommand::Move(options) => (
+fn execute_pointer(context: &AppContext, command: PointerCommand) -> Result<()> {
+    let (target, actions): (PointerTargetOptions, Vec<Value>) = match command {
+        PointerCommand::Move(options) => (
             options.target,
-            vec![json!({ "kind": "move", "x": options.x, "y": options.y })],
+            vec![json!({ "kind": "move", "x": options.at[0], "y": options.at[1] })],
         ),
-        MouseCommand::Down(options) => (
+        PointerCommand::Down(options) => (
             options.target,
             vec![json!({
                 "kind": "down",
-                "x": options.x,
-                "y": options.y,
+                "x": options.at[0],
+                "y": options.at[1],
                 "button": options.button.as_protocol_str(),
             })],
         ),
-        MouseCommand::Up(options) => (
+        PointerCommand::Up(options) => (
             options.target,
             vec![json!({
                 "kind": "up",
-                "x": options.x,
-                "y": options.y,
+                "x": options.at[0],
+                "y": options.at[1],
                 "button": options.button.as_protocol_str(),
             })],
         ),
-        MouseCommand::Click(options) => {
+        PointerCommand::Click(options) => {
             if options.click_count == 0 {
                 bail!("--click-count must be greater than zero");
             }
             (
                 options.target,
                 vec![
-                    json!({ "kind": "move", "x": options.x, "y": options.y }),
+                    json!({ "kind": "move", "x": options.at[0], "y": options.at[1] }),
                     json!({
                         "kind": "click",
-                        "x": options.x,
-                        "y": options.y,
+                        "x": options.at[0],
+                        "y": options.at[1],
                         "button": options.button.as_protocol_str(),
                         "click_count": options.click_count,
                     }),
                 ],
             )
         }
-        MouseCommand::Drag(options) => (
+        PointerCommand::Drag(options) => (
             options.target,
             vec![json!({
                 "kind": "drag",
-                "from_x": options.from_x,
-                "from_y": options.from_y,
-                "to_x": options.to_x,
-                "to_y": options.to_y,
+                "from_x": options.from[0],
+                "from_y": options.from[1],
+                "to_x": options.to[0],
+                "to_y": options.to[1],
                 "button": options.button.as_protocol_str(),
             })],
         ),
-        MouseCommand::Scroll(options) => (
+        PointerCommand::Scroll(options) => (
             options.target,
             vec![json!({
                 "kind": "scroll",
-                "x": options.x,
-                "y": options.y,
+                "x": options.at[0],
+                "y": options.at[1],
                 "dx": options.dx,
                 "dy": options.dy,
             })],
@@ -556,7 +473,7 @@ fn execute_key(context: &AppContext, command: KeyCommand) -> Result<()> {
     let (target, action) = match command {
         KeyCommand::Type(options) => (
             options.target,
-            json!({ "kind": "type", "text": options.text }),
+            json!({ "kind": "type", "text": options.text, "raw": options.raw }),
         ),
         KeyCommand::Press(options) => {
             let modifiers: Vec<&str> = options
@@ -606,101 +523,16 @@ fn encode_machine_json(value: &Value) -> Result<String> {
     serde_json::to_string(value).map_err(Into::into)
 }
 
+fn parse_point(raw: &str) -> Result<[f64; 2], String> {
+    let (x, y) = raw.split_once(',').ok_or("expected x,y")?;
+    let parse = |v: &str| v.trim().parse::<f64>().map_err(|e| format!("{v}: {e}"));
+    Ok([parse(x)?, parse(y)?])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use clap::Parser;
-
-    #[derive(Parser)]
-    struct TestCli {
-        #[command(flatten)]
-        app: AppOptions,
-    }
-
-    #[test]
-    fn parses_window_screenshot() {
-        let cli = TestCli::try_parse_from([
-            "test",
-            "screenshot",
-            "--window",
-            "42",
-            "--output",
-            "capture.png",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.app.command,
-            DevAppCommand::Own(AppCommand::Screenshot {
-                window: Some(window),
-                output: Some(output),
-                json: false,
-            }) if window == "42" && output == "capture.png"
-        ));
-    }
-
-    #[test]
-    fn parses_focus_with_a_window() {
-        let cli = TestCli::try_parse_from(["test", "focus", "--window", "42"]).unwrap();
-        assert!(matches!(
-            cli.app.command,
-            DevAppCommand::Focus { window: Some(window), json: false } if window == "42"
-        ));
-    }
-
-    #[test]
-    fn parses_app_doctor_json() {
-        let cli = TestCli::try_parse_from(["test", "doctor", "--json"]).unwrap();
-        assert!(matches!(
-            cli.app.command,
-            DevAppCommand::Own(AppCommand::Doctor { json: true })
-        ));
-    }
-
-    #[test]
-    fn parses_mouse_click() {
-        let cli = TestCli::try_parse_from([
-            "test", "mouse", "click", "--x", "10", "--y", "20", "--window", "42",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.app.command,
-            DevAppCommand::Own(AppCommand::Mouse {
-                command: MouseCommand::Click(MouseClickOptions {
-                    target: MouseTargetOptions {
-                        window: Some(window),
-                        ..
-                    },
-                    ..
-                }),
-            }) if window == "42"
-        ));
-    }
-
-    #[test]
-    fn app_key_type_accepts_leading_hyphen_text() {
-        let cli = TestCli::try_parse_from(["test", "key", "type", "-typed"]).unwrap();
-        assert!(matches!(
-            cli.app.command,
-            DevAppCommand::Own(AppCommand::Key {
-                command: KeyCommand::Type(KeyTypeOptions { text, .. })
-            }) if text == "-typed"
-        ));
-    }
-
-    #[test]
-    fn parses_applink_url() {
-        let cli = TestCli::try_parse_from([
-            "test",
-            "applink",
-            "https://applink.lingxia.app/lxapp/open?page=order&id=42",
-        ])
-        .unwrap();
-        assert!(matches!(
-            cli.app.command,
-            DevAppCommand::Applink { url, json: false }
-                if url == "https://applink.lingxia.app/lxapp/open?page=order&id=42"
-        ));
-    }
 
     /// A product mounts only the window commands; `applink` is development
     /// tooling its control socket refuses.
@@ -718,6 +550,7 @@ mod tests {
             .map(|command| command.get_name().to_string())
             .collect();
         assert!(!names.iter().any(|name| name == "applink"), "{names:?}");
+        assert!(!names.iter().any(|name| name == "system"), "{names:?}");
         assert!(names.iter().any(|name| name == "screenshot"), "{names:?}");
     }
 

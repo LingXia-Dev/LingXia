@@ -2,7 +2,6 @@ package com.lingxia.lxapp.APIs.media.player
 
 import android.os.Handler
 import android.os.Looper
-import android.view.View
 import com.lingxia.app.media.UrlPlayerEngine
 import com.lingxia.app.media.UrlPlayerEngineEvent
 import com.lingxia.app.media.UrlPlayerErrorCode
@@ -18,7 +17,7 @@ internal class HostUrlEngineAdapter(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var coreListener: EngineListener? = null
     private var loopEnabled = false
-    private var boundView: View? = null
+    private var boundTarget: Any? = null
     private var released = false
 
     override var capabilities: PlayerCapabilities = PlayerCapabilities(
@@ -49,17 +48,17 @@ internal class HostUrlEngineAdapter(
 
     override fun attachSurface(token: SurfaceToken) {
         if (released) return
-        val view = viewOf(output)
-        if (boundView === view) return
-        boundView = view
+        val target = targetOf(output)
+        if (boundTarget === target) return
+        boundTarget = target
         safe { host.attachOutput(output) }
     }
 
     override fun detachSurface(token: SurfaceToken) {
         if (released) return
-        if (boundView == null) return
+        if (boundTarget == null) return
         if (token.ownerKey != expectedToken.ownerKey) return
-        boundView = null
+        boundTarget = null
         safe { host.detachOutput() }
     }
 
@@ -77,10 +76,6 @@ internal class HostUrlEngineAdapter(
 
     override fun seek(positionMs: Long) {
         safe { host.seek(positionMs) }
-    }
-
-    override fun setDurationMs(durationMs: Long?) {
-        // Feed-only. URL duration comes from Prepared / TimeUpdate.
     }
 
     override fun setVolume(volume: Float) {
@@ -110,8 +105,8 @@ internal class HostUrlEngineAdapter(
         if (released) return
         released = true
         coreListener = null
-        val stillBound = boundView != null
-        boundView = null
+        val stillBound = boundTarget != null
+        boundTarget = null
         try {
             if (stillBound) host.detachOutput()
             host.setListener(null)
@@ -157,7 +152,6 @@ internal class HostUrlEngineAdapter(
                 nativeCode = event.error.nativeCode,
                 httpStatus = event.error.httpStatus,
                 retryable = event.error.retryable,
-                backend = BackendKind.URL,
             )
         )
     }
@@ -180,7 +174,6 @@ internal class HostUrlEngineAdapter(
                     code = ErrorCode.INTERNAL,
                     message = t.message ?: "Host URL engine error",
                     nativeCode = t.javaClass.simpleName,
-                    backend = BackendKind.URL,
                 )
             )
         )
@@ -206,7 +199,7 @@ internal class HostUrlEngineAdapter(
     }
 
     companion object {
-        fun viewOf(output: UrlPlayerOutput): View = when (output) {
+        fun targetOf(output: UrlPlayerOutput): Any = when (output) {
             is UrlPlayerOutput.Texture -> output.textureView
             is UrlPlayerOutput.Surface -> output.surfaceView
         }

@@ -54,14 +54,6 @@ class HostUrlEngineAdapterTest {
     }
 
     @Test
-    fun setDurationMsIsNoOp() {
-        val host = RecordingUrlPlayerEngine()
-        val adapter = adapter(host)
-        adapter.setDurationMs(1200)
-        assertTrue(host.calls.none { it.startsWith("setDuration") })
-    }
-
-    @Test
     fun methodThrowBecomesInternalError() {
         val host = object : RecordingUrlPlayerEngine() {
             override fun play() {

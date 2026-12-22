@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -18,7 +17,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -45,14 +43,11 @@ internal class LxMediaControlsOverlay(
     }
 
     init {
-        // If the overlay view gets detached (e.g. fullscreen transition), ongoing animations may not
-        // complete, leaving the dim overlay/popup stuck on top of the video (audio plays, video looks black).
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
             override fun onViewDetachedFromWindow(v: View) {
                 cancelAutoHide()
                 cancelResumeAfterSeek()
-                dismissSettingsPopup(immediate = true)
             }
         })
     }
@@ -62,46 +57,30 @@ internal class LxMediaControlsOverlay(
     private var controlsVisible = false
     private var isEnabled = true
     private var suppressAutoShow = false  // Suppress automatic control showing (for preview mode)
-    private var showCloseButton = false
-    private var showFullscreenButton = true
-    private var showSettingsButton = false
-    private var showProgressBar = true
     private var isSeeking = false
     private var lockedSeekSeconds: Double? = null
     private var pendingResumeAfterSeekRunnable: Runnable? = null
 
     companion object {
         val ACCENT_BLUE = Color.rgb(0, 122, 255)
-        val ACCENT_BLUE_ALPHA = Color.argb(51, 0, 122, 255)
         val TRACK_BG = Color.argb(77, 255, 255, 255)
-        val POPUP_BG = Color.argb(247, 46, 46, 46)
-        val POPUP_BORDER = Color.argb(38, 255, 255, 255)
-        val TEXT_SECONDARY = Color.argb(153, 255, 255, 255)
-        const val POPUP_OVERLAY_TAG = 9999
-        const val POPUP_MENU_TAG = 9998
     }
 
     private lateinit var topGradient: View
     private lateinit var bottomGradient: View
-    private lateinit var topBar: FrameLayout
     private lateinit var bottomBar: FrameLayout
-    private lateinit var closeButton: ImageButton
-    private lateinit var titleLabel: TextView
     private lateinit var progressRow: LinearLayout
     private lateinit var progressSeekBar: SeekBar
     private lateinit var timeLabel: TextView
     private lateinit var playPauseButton: ImageButton
     private lateinit var volumeButton: ImageButton
     private lateinit var volumeSeekBar: SeekBar
-    private lateinit var settingsButton: ImageButton
-    private lateinit var fullscreenButton: ImageButton
     private var currentDurationSeconds: Double = 0.0
     private var timeLabelWide = false
 
     init {
         setupUI()
         setControlsVisible(false)
-        updateSettingsButton()
     }
 
     private fun setupUI() {
@@ -152,54 +131,8 @@ internal class LxMediaControlsOverlay(
         }
         view.addView(bottomGradient)
 
-        topBar = createTopBar()
-        view.addView(topBar)
-
         bottomBar = createBottomBar()
         view.addView(bottomBar)
-    }
-
-    private fun createTopBar(): FrameLayout {
-        val bar = FrameLayout(context).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(50),
-                Gravity.TOP
-            )
-            alpha = 0f
-        }
-
-        closeButton = ImageButton(context).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(44), dp(40)).apply {
-                leftMargin = dp(8)
-                topMargin = dp(5)
-            }
-            setBackgroundColor(Color.TRANSPARENT)
-            setImageResource(R.drawable.icon_close)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            visibility = View.GONE
-            setOnClickListener { onCloseClick() }
-        }
-        bar.addView(closeButton)
-
-        titleLabel = TextView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                dp(40)
-            ).apply {
-                leftMargin = dp(60)
-                topMargin = dp(5)
-            }
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            gravity = Gravity.CENTER_VERTICAL
-            text = ""
-        }
-        bar.addView(titleLabel)
-
-        return bar
     }
 
     private fun createBottomBar(): FrameLayout {
@@ -230,7 +163,6 @@ internal class LxMediaControlsOverlay(
                 topMargin = progressTop
             }
         }
-        updateProgressRowVisibility()
 
         progressSeekBar = SeekBar(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
@@ -266,7 +198,7 @@ internal class LxMediaControlsOverlay(
                 cancelResumeAfterSeek()
                 isSeeking = true
                 lockedSeekSeconds = null
-                // Pause during drag for ALL modes (including stream) to prevent slider jumping
+                // Pause during drag to prevent slider jumping
                 pausedPlaybackForScrub = player.isPlaying()
                 seekProgress = seekBar?.progress ?: 0
                 if (pausedPlaybackForScrub) player.pause()
@@ -281,9 +213,7 @@ internal class LxMediaControlsOverlay(
                     isSeeking = true
                     updateProgressUI(positionSeconds, durationSeconds)
                     player.seek(positionSeconds)
-                    
-                    // Defer play until after seek completes to avoid race condition
-                    // where seek and play both trigger stream session creation
+                    // Defer play until the seek has been issued.
                     if (pausedPlaybackForScrub) {
                         scheduleResumeAfterSeek()
                     }
@@ -377,45 +307,6 @@ internal class LxMediaControlsOverlay(
         leftControls.addView(volumeSeekBar)
 
         bar.addView(leftControls)
-
-        val rightControls = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                buttonWidth
-            ).apply {
-                gravity = Gravity.END or Gravity.TOP
-                rightMargin = padding
-                topMargin = controlY
-            }
-        }
-
-        settingsButton = ImageButton(context).apply {
-            layoutParams = LinearLayout.LayoutParams(buttonWidth, buttonWidth)
-            setBackgroundColor(Color.TRANSPARENT)
-            setImageResource(R.drawable.icon_browser_settings)
-            setColorFilter(Color.WHITE)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            visibility = View.GONE
-            setOnClickListener { onSettingsClick() }
-        }
-        rightControls.addView(settingsButton)
-
-        fullscreenButton = ImageButton(context).apply {
-            layoutParams = LinearLayout.LayoutParams(buttonWidth, buttonWidth).apply {
-                marginStart = spacing
-            }
-            setBackgroundColor(Color.TRANSPARENT)
-            setImageResource(R.drawable.icon_fullscreen_enter)
-            imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            setOnClickListener { onFullscreenClick() }
-        }
-        rightControls.addView(fullscreenButton)
-
-        bar.addView(rightControls)
         return bar
     }
 
@@ -427,8 +318,6 @@ internal class LxMediaControlsOverlay(
     fun updatePlayPauseButton() {
         val shouldShowPause = player.shouldShowPauseIconForUi()
         playPauseButton.setImageResource(if (shouldShowPause) R.drawable.icon_pause else R.drawable.icon_play)
-        updateFullscreenButton()
-        updateSettingsButton()
     }
 
     fun showCenterPlayButton(show: Boolean) {
@@ -438,9 +327,7 @@ internal class LxMediaControlsOverlay(
     }
 
     fun updateProgress(currentTime: Double, duration: Double) {
-        // Update cached duration (clear it when duration is 0 for live streams)
         currentDurationSeconds = if (duration > 0) duration else 0.0
-        updateProgressRowVisibility()
         updateTimeLabelWidth(duration)
         lockedSeekSeconds?.let { target ->
             if (abs(currentTime - target) > 0.5) return
@@ -458,7 +345,6 @@ internal class LxMediaControlsOverlay(
 
     private fun toggleControls() {
         if (!isEnabled) return
-        dismissSettingsPopup()
         setControlsVisible(!controlsVisible)
     }
 
@@ -470,11 +356,10 @@ internal class LxMediaControlsOverlay(
 
         topGradient.animate().alpha(targetAlpha).setDuration(duration).start()
         bottomGradient.animate().alpha(targetAlpha).setDuration(duration).start()
-        if (showCloseButton) topBar.animate().alpha(targetAlpha).setDuration(duration).start()
         bottomBar.animate().alpha(targetAlpha).setDuration(duration).start()
 
         // Disable interaction when controls are hidden to prevent accidental clicks
-        // on invisible buttons (e.g., fullscreen, progress bar)
+        // on invisible buttons (e.g. the progress bar)
         setControlsInteractionEnabled(visible)
 
         if (visible) {
@@ -510,30 +395,18 @@ internal class LxMediaControlsOverlay(
     }
 
     private fun setControlsInteractionEnabled(enabled: Boolean) {
-        // Top bar controls
-        closeButton.isEnabled = enabled
-        closeButton.isClickable = enabled
-
-        // Bottom bar controls
         progressSeekBar.isEnabled = enabled
         playPauseButton.isEnabled = enabled
         playPauseButton.isClickable = enabled
         volumeButton.isEnabled = enabled
         volumeButton.isClickable = enabled
         volumeSeekBar.isEnabled = enabled
-        settingsButton.isEnabled = enabled
-        settingsButton.isClickable = enabled
-        fullscreenButton.isEnabled = enabled
-        fullscreenButton.isClickable = enabled
     }
 
     private fun scheduleAutoHide() {
         cancelAutoHide()
-        hideControlsRunnable = Runnable {
-            dismissSettingsPopup()
-            setControlsVisible(false)
-        }
-        mainHandler.postDelayed(hideControlsRunnable!!, if (player.isFullscreen()) 5000L else 3000L)
+        hideControlsRunnable = Runnable { setControlsVisible(false) }
+        mainHandler.postDelayed(hideControlsRunnable!!, 3000L)
     }
 
     private fun cancelAutoHide() {
@@ -544,19 +417,6 @@ internal class LxMediaControlsOverlay(
     private fun onPlayPauseClick() {
         cancelResumeAfterSeek()
         if (player.isPlaying()) player.pause() else player.play()
-        scheduleAutoHide()
-    }
-
-    private fun onFullscreenClick() {
-        dismissSettingsPopup()
-        if (player.isFullscreen()) player.exitFullscreen() else player.enterFullscreen()
-        scheduleAutoHide()
-    }
-
-    private fun onCloseClick() {
-        cancelResumeAfterSeek()
-        dismissSettingsPopup()
-        player.requestClose()
         scheduleAutoHide()
     }
 
@@ -589,51 +449,6 @@ internal class LxMediaControlsOverlay(
         pendingResumeAfterSeekRunnable = null
     }
 
-    private fun onSettingsClick() {
-        if (player.getAvailableQualities().isEmpty() && player.getAvailableSpeeds().isEmpty()) return
-        if (view.findViewWithTag<View>(POPUP_MENU_TAG) != null) {
-            dismissSettingsPopup()
-            return
-        }
-        showSettingsPopup()
-        cancelAutoHide()
-    }
-
-    internal fun onFullscreenChanged(isFullscreen: Boolean) {
-        dismissSettingsPopup()
-        if (!suppressAutoShow) {
-            if (showCloseButton) topBar.alpha = 1f
-            setControlsVisible(true)
-        }
-        updateFullscreenButton()
-    }
-
-    private fun updateFullscreenButton() {
-        fullscreenButton.setImageResource(if (player.isFullscreen()) R.drawable.icon_fullscreen_exit else R.drawable.icon_fullscreen_enter)
-        fullscreenButton.imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-        fullscreenButton.visibility = if (showFullscreenButton) View.VISIBLE else View.GONE
-    }
-
-    fun setShowProgressBar(show: Boolean) {
-        if (showProgressBar == show) return
-        showProgressBar = show
-        updateProgressRowVisibility()
-    }
-
-    private fun updateProgressRowVisibility() {
-        if (!::progressRow.isInitialized) return
-        // Only show progress bar if explicitly enabled OR in stream mode with valid seekable duration
-        // Don't show for live streams (duration == null or infinite)
-        val streamHasDuration = player.isStreamDecoderMode() && effectiveDurationSeconds() != null
-        val isLiveStream = player.isStreamDecoderMode() && effectiveDurationSeconds() == null
-        progressRow.visibility = if ((showProgressBar && !isLiveStream) || streamHasDuration) View.VISIBLE else View.GONE
-    }
-
-    fun updateSettingsButton() {
-        showSettingsButton = player.getAvailableQualities().isNotEmpty() || player.getAvailableSpeeds().isNotEmpty()
-        settingsButton.visibility = if (showSettingsButton) View.VISIBLE else View.GONE
-    }
-
     internal fun updateVolumeButton(isMuted: Boolean) {
         volumeButton.setImageResource(if (isMuted) R.drawable.icon_volume_off else R.drawable.icon_volume_on)
     }
@@ -641,16 +456,6 @@ internal class LxMediaControlsOverlay(
     internal fun updateVolumeState(isMuted: Boolean, volume: Double) {
         updateVolumeButton(isMuted)
         volumeSeekBar.progress = (volume * 100).toInt().coerceIn(0, 100)
-    }
-
-    internal fun setShowCloseButton(show: Boolean) {
-        showCloseButton = show
-        closeButton.visibility = if (show) View.VISIBLE else View.GONE
-    }
-
-    internal fun setShowFullscreenButton(show: Boolean) {
-        showFullscreenButton = show
-        updateFullscreenButton()
     }
 
     private fun updateProgressUI(currentSeconds: Double, durationSeconds: Double) {
@@ -696,296 +501,11 @@ internal class LxMediaControlsOverlay(
         return "%d:%02d".format(minutes, seconds)
     }
 
-    private fun formatRate(rate: Double): String =
-        if (rate == rate.toLong().toDouble()) "${rate.toLong()}x" else "${rate}x"
-
     private fun dp(value: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP,
         value.toFloat(),
         context.resources.displayMetrics
     ).toInt()
-
-    private fun createPopupContainer(): FrameLayout = FrameLayout(context).apply {
-        tag = POPUP_MENU_TAG
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(13).toFloat()
-            setColor(POPUP_BG)
-            setStroke(1, POPUP_BORDER)
-        }
-        elevation = dp(12).toFloat()
-    }
-
-    private fun createPopupOverlay(): View = View(context).apply {
-        tag = POPUP_OVERLAY_TAG
-        layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        setBackgroundColor(Color.argb((0.3 * 255).toInt(), 0, 0, 0))
-        setOnClickListener { dismissSettingsPopup() }
-        alpha = 0f
-    }
-
-    private fun showPopup(menuWidth: Int, content: View) {
-        val popup = createPopupContainer().apply { addView(content) }
-
-        popup.measure(
-            View.MeasureSpec.makeMeasureSpec(menuWidth, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val popupHeight = popup.measuredHeight
-
-        val (settingsX, settingsY) = locationInOverlay(settingsButton)
-
-        var popupX = settingsX + settingsButton.width / 2 - menuWidth / 2
-        var popupY = settingsY - popupHeight - dp(12)
-
-        val minX = dp(12)
-        val maxX = maxOf(minX, view.width - menuWidth - dp(12))
-        val minY = dp(12)
-        val maxY = maxOf(minY, view.height - popupHeight - dp(12))
-        popupX = popupX.coerceIn(minX, maxX)
-        popupY = popupY.coerceIn(minY, maxY)
-
-        popup.layoutParams = FrameLayout.LayoutParams(menuWidth, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = popupX
-            topMargin = popupY
-            gravity = Gravity.TOP or Gravity.START
-        }
-
-        val overlay = createPopupOverlay()
-        view.addView(overlay)
-        view.addView(popup)
-
-        popup.alpha = 0f
-        popup.scaleX = 0.8f
-        popup.scaleY = 0.8f
-        popup.pivotX = menuWidth / 2f
-        popup.pivotY = popupHeight.toFloat()
-
-        popup.animate()
-            .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(300)
-            .setInterpolator(OvershootInterpolator(0.8f))
-            .start()
-
-        overlay.animate().alpha(1f).setDuration(200).start()
-    }
-
-    private fun showSettingsPopup() {
-        val qualities = player.getAvailableQualities()
-        val speeds = player.getAvailableSpeeds()
-        val currentQuality = player.getCurrentQuality() ?: qualities.firstOrNull()?.label
-        val currentSpeed = player.getCurrentSpeed()
-
-        val content = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-
-        // Quality option
-        if (qualities.isNotEmpty()) {
-            val qualityButton = createMainMenuButton(
-                title = context.getString(R.string.lx_video_quality),
-                subtitle = currentQuality ?: "Auto"
-            ) { showQualitySubmenu() }
-            content.addView(qualityButton)
-        }
-
-        // Speed option
-        if (speeds.isNotEmpty()) {
-            val speedButton = createMainMenuButton(
-                title = context.getString(R.string.lx_video_speed),
-                subtitle = formatRate(currentSpeed)
-            ) { showSpeedSubmenu() }
-            content.addView(speedButton)
-        }
-
-        showPopup(dp(180), content)
-    }
-
-    private fun showQualitySubmenu() {
-        dismissSettingsPopup()
-        val qualities = player.getAvailableQualities()
-        val currentQuality = player.getCurrentQuality() ?: qualities.firstOrNull()?.label
-        showSubmenu(qualities.map { it.label }, currentQuality) { selected ->
-            // Emit quality change event
-            player.emitQualityChange(selected)
-        }
-    }
-
-    private fun showSpeedSubmenu() {
-        dismissSettingsPopup()
-        val speeds = player.getAvailableSpeeds()
-        val currentSpeed = player.getCurrentSpeed()
-        showSubmenu(speeds.map { formatRate(it) }, formatRate(currentSpeed)) { selected ->
-            val rate = selected.removeSuffix("x").toDoubleOrNull() ?: 1.0
-            player.setPlaybackRate(rate)
-        }
-    }
-
-    private fun showSubmenu(items: List<String>, current: String?, onSelect: (String) -> Unit) {
-        val content = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-
-        for (item in items) {
-            val isSelected = item == current
-            val button = createSubmenuButton(item, isSelected) {
-                dismissSettingsPopup()
-                onSelect(item)
-                scheduleAutoHide()
-            }
-            content.addView(button)
-        }
-        showPopup(dp(200), content)
-    }
-
-    private fun createMainMenuButton(title: String, subtitle: String, onClick: () -> Unit): LinearLayout {
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(44)
-            )
-            setBackgroundColor(Color.TRANSPARENT)
-            setPadding(dp(12), 0, dp(12), 0)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
-
-            // Text container
-            val textContainer = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-
-            val titleView = TextView(context).apply {
-                text = title
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            }
-            textContainer.addView(titleView)
-
-            val subtitleView = TextView(context).apply {
-                text = subtitle
-                setTextColor(TEXT_SECONDARY)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            }
-            textContainer.addView(subtitleView)
-
-            addView(textContainer)
-
-            // Chevron
-            val chevron = TextView(context).apply {
-                text = "›"
-                setTextColor(Color.argb((0.4 * 255).toInt(), 255, 255, 255))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            }
-            addView(chevron)
-        }
-    }
-
-    private fun locationInOverlay(anchor: View): Pair<Int, Int> {
-        // Prefer descendant-rect conversion: robust against fullscreen dialog re-parenting,
-        // translations, and nested view offsets.
-        try {
-            val rect = Rect()
-            anchor.getDrawingRect(rect)
-            view.offsetDescendantRectToMyCoords(anchor, rect)
-            return rect.left to rect.top
-        } catch (_: Throwable) {
-            // Fall back to screen coordinates.
-        }
-
-        val anchorLoc = IntArray(2)
-        val viewLoc = IntArray(2)
-        anchor.getLocationOnScreen(anchorLoc)
-        view.getLocationOnScreen(viewLoc)
-        return (anchorLoc[0] - viewLoc[0]) to (anchorLoc[1] - viewLoc[1])
-    }
-
-    private fun createSubmenuButton(title: String, isSelected: Boolean, onClick: () -> Unit): LinearLayout {
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(36)
-            ).apply { bottomMargin = dp(2) }
-
-            if (isSelected) {
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(8).toFloat()
-                    setColor(ACCENT_BLUE_ALPHA)
-                }
-            }
-            setPadding(dp(12), 0, dp(12), 0)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
-
-            val titleView = TextView(context).apply {
-                text = title
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                typeface = if (isSelected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            addView(titleView)
-
-            if (isSelected) {
-                val checkmark = TextView(context).apply {
-                    text = "✓"
-                    setTextColor(ACCENT_BLUE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                }
-                addView(checkmark)
-            }
-        }
-    }
-
-    private fun dismissSettingsPopup(immediate: Boolean = false) {
-        val overlay = view.findViewWithTag<View>(POPUP_OVERLAY_TAG)
-        val popup = view.findViewWithTag<View>(POPUP_MENU_TAG)
-
-        if (overlay == null && popup == null) return
-
-        if (immediate || !view.isAttachedToWindow) {
-            if (popup != null) view.removeView(popup)
-            if (overlay != null) view.removeView(overlay)
-            return
-        }
-
-        popup?.animate()
-            ?.alpha(0f)
-            ?.scaleX(0.9f)
-            ?.scaleY(0.9f)
-            ?.setDuration(200)
-            ?.withEndAction { view.removeView(popup) }
-            ?.start()
-
-        overlay?.animate()
-            ?.alpha(0f)
-            ?.setDuration(200)
-            ?.withEndAction { view.removeView(overlay) }
-            ?.start()
-    }
 
     private fun createThumbDrawable(): Drawable {
         val size = dp(12)

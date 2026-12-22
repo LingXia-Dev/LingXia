@@ -25,14 +25,17 @@ pub mod settings_bundle;
 pub mod signer;
 pub mod srp;
 
-use crate::commands::rust::{resolve_build_profile, run_cargo_rustc_staticlib_for_target};
-use crate::platform::resolve_cargo_target_dir;
-use crate::platform::set_native_client_codegen_env;
+use crate::cargo::{Artifact, HostBuild};
+use crate::platform::{BuildConfig, resolve_cargo_target_dir};
 use anyhow::{Context, Result, anyhow};
 use colored::Colorize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// The swiftbuild system (default from Swift 6.4) merges the SDK target into one object, where the
+/// hidden `@_cdecl` functions the Rust library calls become local and the link fails.
+pub(crate) const SWIFT_BUILD_SYSTEM: [&str; 2] = ["--build-system", "native"];
 
 /// Get a shared HTTP agent with native root certificates (using rustls)
 pub fn http_agent() -> &'static ureq::Agent {
@@ -421,22 +424,29 @@ pub fn ensure_tools() -> Result<()> {
     Ok(())
 }
 
+/// Proc-macros linked for a deployment target come out unloadable once stripped by the Xcode 27
+/// toolchain, and build dependencies never ship. `package."*"` outranks `build-override`.
+fn set_macos_deployment_target(cmd: &mut Command, version: &str) {
+    cmd.env("MACOSX_DEPLOYMENT_TARGET", version);
+    for profile in ["release", "dev"] {
+        for scope in ["build-override", "package.\"*\""] {
+            cmd.arg("--config")
+                .arg(format!("profile.{profile}.{scope}.strip=\"none\""));
+        }
+    }
+}
+
 /// Build Rust static library for iOS/macOS
 ///
 /// iOS requires static libraries (.a), not dynamic libraries (.dylib).
 ///
-/// - `project_root`: Host project root (where target/ directory is located)
 /// - `rust_lib_dir`: The crate directory containing Cargo.toml
 /// - `deployment_target`: Optional iOS deployment target (e.g., "17.0")
 pub fn build_rust_staticlib(
-    project_root: &Path,
+    config: &BuildConfig,
     rust_lib_dir: &Path,
     target: &str,
-    release: bool,
     deployment_target: Option<&str>,
-    features: &[String],
-    default_features: bool,
-    native_client_out: Option<&Path>,
 ) -> Result<PathBuf> {
     println!("{}", "Compiling native static library...".cyan());
 
@@ -448,45 +458,46 @@ pub fn build_rust_staticlib(
         ));
     }
 
-    let profile = resolve_build_profile(release);
-    let cargo_target_dir = resolve_cargo_target_dir(project_root);
-    run_cargo_rustc_staticlib_for_target(
-        &rust_manifest,
-        rust_lib_dir,
-        &cargo_target_dir,
-        target,
-        profile,
-        |cmd| {
-            if !default_features {
-                cmd.arg("--no-default-features");
-            }
-            set_native_client_codegen_env(cmd, native_client_out);
-            if !features.is_empty() {
-                cmd.arg("--features").arg(features.join(","));
-            }
-            if target.contains("ios") {
-                let deploy_ver = deployment_target.unwrap_or("17.0");
-                cmd.env("IPHONEOS_DEPLOYMENT_TARGET", deploy_ver);
-                println!("  {} iOS deployment target: {}", "ℹ".blue(), deploy_ver);
-            } else if target.contains("darwin")
-                && let Some(deploy_ver) = deployment_target
-            {
-                cmd.env("MACOSX_DEPLOYMENT_TARGET", deploy_ver);
-                println!("  {} macOS deployment target: {}", "ℹ".blue(), deploy_ver);
-            }
-        },
-    )?;
+    let platform = if target.contains("ios") {
+        "ios"
+    } else {
+        "macos"
+    };
+    let lib = Artifact::Lib {
+        crate_type: "staticlib",
+        package: None,
+    };
+    HostBuild::new(config, platform, &rust_manifest, Some(target), lib).run(|cmd| {
+        if target.contains("ios") {
+            let deploy_ver = deployment_target.unwrap_or("17.0");
+            cmd.env("IPHONEOS_DEPLOYMENT_TARGET", deploy_ver);
+            println!("  {} iOS deployment target: {}", "ℹ".blue(), deploy_ver);
+        } else if target.contains("darwin")
+            && let Some(deploy_ver) = deployment_target
+        {
+            set_macos_deployment_target(cmd, deploy_ver);
+            println!("  {} macOS deployment target: {}", "ℹ".blue(), deploy_ver);
+        }
+    })?;
 
     // Determine output path - force host project's target directory.
-    let profile_dir = if release { "release" } else { "debug" };
-
+    let cargo_target_dir = resolve_cargo_target_dir(&config.project_root);
+    let profile_dir = config.profile.as_str();
     let target_dir = cargo_target_dir.join(target).join(profile_dir);
-    let dest_path = target_dir.join("liblingxia.a");
-    if !dest_path.exists() {
-        return Err(anyhow!(
-            "Static library not found: {}. Expected fixed library name 'liblingxia.a'",
-            dest_path.display()
-        ));
+    let (_, lib_name) = crate::cargo::crate_and_lib_name(&rust_manifest)?;
+    let built = target_dir.join(format!("lib{lib_name}.a"));
+    if !built.exists() {
+        return Err(anyhow!("Static library not found: {}", built.display()));
+    }
+    let dest_path = target_dir.join(format!("lib{}.a", crate::cargo::SDK_LIB));
+    if built != dest_path {
+        std::fs::copy(&built, &dest_path).with_context(|| {
+            format!(
+                "Failed to copy {} to {}",
+                built.display(),
+                dest_path.display()
+            )
+        })?;
     }
 
     println!("  {} Native library → {}", "✓".green(), dest_path.display());
@@ -639,13 +650,17 @@ pub fn install_resource_bundles(
         }
         return Ok(());
     };
-    // `.copy("Resources")` nests the payload one level down.
-    let payload = host_bundle.join("Resources");
-    let payload = if payload.is_dir() {
-        payload
+    // swiftbuild (Swift 6.4's default) lays a macOS resource bundle out as a real bundle,
+    // its payload under `Contents/Resources`.
+    let contents = host_bundle.join("Contents/Resources");
+    let root = if contents.is_dir() {
+        contents
     } else {
         host_bundle
     };
+    // `.copy("Resources")` nests the payload one level down.
+    let payload = root.join("Resources");
+    let payload = if payload.is_dir() { payload } else { root };
     for entry in fs::read_dir(&payload)? {
         let entry = entry?;
         let name = entry.file_name();
@@ -971,6 +986,38 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
+    fn a_macos_deployment_target_leaves_build_dependencies_unstripped() {
+        let mut cmd = Command::new("cargo");
+        set_macos_deployment_target(&mut cmd, "12.0");
+
+        let env: Vec<_> = cmd.get_envs().collect();
+        assert_eq!(
+            env,
+            [(
+                std::ffi::OsStr::new("MACOSX_DEPLOYMENT_TARGET"),
+                Some(std::ffi::OsStr::new("12.0"))
+            )]
+        );
+        let args: Vec<_> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "--config",
+                "profile.release.build-override.strip=\"none\"",
+                "--config",
+                "profile.release.package.\"*\".strip=\"none\"",
+                "--config",
+                "profile.dev.build-override.strip=\"none\"",
+                "--config",
+                "profile.dev.package.\"*\".strip=\"none\"",
+            ]
+        );
+    }
+
+    #[test]
     fn host_resource_bundle_is_merged_into_resource_root() {
         let dir = TempDir::new().unwrap();
         let build = dir.path().join("build");
@@ -992,6 +1039,23 @@ mod tests {
         assert!(!root.join("lxapp_lxapp.bundle").exists());
         assert!(!root.join("Assets.xcassets").exists());
         assert!(root.join("lingxia_lingxia.bundle/404.html").is_file());
+    }
+
+    #[test]
+    fn a_swiftbuild_macos_bundle_merges_its_contents_resources() {
+        let dir = TempDir::new().unwrap();
+        let build = dir.path().join("build");
+        let host = build.join("Runner_Runner.bundle/Contents/Resources/Resources");
+        fs::create_dir_all(&host).unwrap();
+        fs::write(host.join("devices.json"), "{}").unwrap();
+        fs::write(build.join("Runner_Runner.bundle/Contents/Info.plist"), "").unwrap();
+        let root = dir.path().join("Resources");
+        fs::create_dir_all(&root).unwrap();
+
+        install_resource_bundles(dir.path(), &build, "Runner", &root).unwrap();
+
+        assert!(root.join("devices.json").is_file());
+        assert!(!root.join("Contents").exists());
     }
 
     #[test]

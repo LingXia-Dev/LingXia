@@ -1,7 +1,8 @@
+use super::download::options_string;
 use super::{network_security, normalize_relative_path};
 use crate::i18n::{
-    js_error_from_business_code_with_detail, js_error_from_lxapp_error, js_internal_error,
-    js_invalid_parameter_error,
+    js_error, js_error_from_business_code_with_detail, js_internal_error,
+    js_invalid_parameter_error, js_resource_not_found_error, server_error_status,
 };
 use futures::channel::{mpsc, oneshot};
 use futures::lock::Mutex;
@@ -12,10 +13,12 @@ use lingxia_transfer::{
     upload_file_with_behavior,
 };
 use lxapp::LxApp;
-use rong::{HostError, IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, Promise};
+use rong::{
+    HostError, IntoJSObject, JSArrayBuffer, JSContext, JSFunc, JSObject, JSResult, JSValue,
+    Promise, Source,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::oneshot as tokio_oneshot;
 
 #[derive(Debug, Clone)]
@@ -24,23 +27,14 @@ struct ParsedUploadOptions {
     file_path: String,
     method: UploadMethod,
     body_mode: UploadBodyMode,
-    /// `None` when the lxapp left `name` unset, so a raw body can reject an
+    /// `None` when the lxapp left `field` unset, so a raw body can reject an
     /// explicit multipart field name instead of silently dropping it.
     field_name: Option<String>,
     headers: Vec<(String, String)>,
     form_data: Vec<(String, String)>,
-    timeout_ms: Option<u64>,
     file_name: Option<String>,
     mime_type: Option<String>,
     signal: Option<JSObject>,
-}
-
-#[derive(Debug, Clone, IntoJSObject)]
-#[ts_skip]
-struct JSUploadResult {
-    #[js_name = "statusCode"]
-    status_code: u16,
-    data: String,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -52,7 +46,6 @@ struct JSUploadEvent {
     #[js_name = "totalBytes"]
     total_bytes: Option<u64>,
     progress: Option<f64>,
-    result: Option<JSUploadResult>,
 }
 
 #[derive(Debug, Clone, IntoJSObject)]
@@ -89,7 +82,8 @@ struct UploadTaskConfig {
 #[derive(Debug, Clone)]
 struct UploadCompletion {
     status_code: u16,
-    data: String,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
 }
 
 struct UploadIteratorState {
@@ -166,7 +160,7 @@ fn upload_failure_to_js_error(error: UploadFailure) -> rong::RongJSError {
         UploadFailureKind::NetworkUnavailable => {
             js_error_from_business_code_with_detail(5001, error.error)
         }
-        UploadFailureKind::Server => js_error_from_business_code_with_detail(5003, error.error),
+        UploadFailureKind::Server => server_error_status(error.http_status(), &error.error),
         UploadFailureKind::Connection => js_error_from_business_code_with_detail(5004, error.error),
         UploadFailureKind::AccessDenied => {
             js_error_from_business_code_with_detail(3000, error.error)
@@ -199,57 +193,21 @@ fn get_present_property(obj: &JSObject, field: &str) -> Option<JSValue> {
         .filter(|value| !value.is_undefined() && !value.is_null())
 }
 
-fn read_required_string_field(obj: &JSObject, field: &str, api_name: &str) -> JSResult<String> {
+fn read_required_string_field(obj: &JSObject, field: &str, _api_name: &str) -> JSResult<String> {
     let value = get_present_property(obj, field).ok_or_else(|| {
-        js_error_from_business_code_with_detail(1002, format!("{api_name} requires {field}"))
+        rong::RongJSError::from(rong::HostError::missing_field(field)).at_argument(2)
     })?;
-    if !value.is_string() {
-        return Err(js_invalid_parameter_error(format!(
-            "{api_name} {field} must be a string"
-        )));
-    }
-    value
-        .to_rust::<String>()
-        .map_err(|_| js_invalid_parameter_error(format!("{api_name} {field} must be a string")))
+    options_string(value, &[field])
 }
 
 fn read_optional_string_field(
     obj: &JSObject,
     field: &str,
-    api_name: &str,
+    _api_name: &str,
 ) -> JSResult<Option<String>> {
-    let Some(value) = get_present_property(obj, field) else {
-        return Ok(None);
-    };
-    if !value.is_string() {
-        return Err(js_invalid_parameter_error(format!(
-            "{api_name} {field} must be a string"
-        )));
-    }
-    value
-        .to_rust::<String>()
-        .map(Some)
-        .map_err(|_| js_invalid_parameter_error(format!("{api_name} {field} must be a string")))
-}
-
-fn read_optional_timeout_field(obj: &JSObject) -> JSResult<Option<u64>> {
-    let Some(value) = get_present_property(obj, "timeoutMs") else {
-        return Ok(None);
-    };
-    if !value.is_number() {
-        return Err(js_invalid_parameter_error(
-            "uploadFile timeoutMs must be a positive number",
-        ));
-    }
-    let timeout = value.to_rust::<f64>().map_err(|_| {
-        js_invalid_parameter_error("uploadFile timeoutMs must be a positive number")
-    })?;
-    if !timeout.is_finite() || timeout <= 0.0 {
-        return Err(js_invalid_parameter_error(
-            "uploadFile timeoutMs must be a positive number",
-        ));
-    }
-    Ok(Some(timeout.round() as u64))
+    get_present_property(obj, field)
+        .map(|value| options_string(value, &[field]))
+        .transpose()
 }
 
 fn read_optional_signal(obj: &JSObject) -> JSResult<Option<JSObject>> {
@@ -259,7 +217,7 @@ fn read_optional_signal(obj: &JSObject) -> JSResult<Option<JSObject>> {
     value
         .into_object()
         .map(Some)
-        .ok_or_else(|| js_invalid_parameter_error("uploadFile signal must be an AbortSignal"))
+        .ok_or_else(|| js_invalid_parameter_error("network.upload signal must be an AbortSignal"))
 }
 
 fn read_string_map(obj: &JSObject, field: &str, api_name: &str) -> JSResult<Vec<(String, String)>> {
@@ -278,52 +236,46 @@ fn read_string_map(obj: &JSObject, field: &str, api_name: &str) -> JSResult<Vec<
         if value.is_undefined() || value.is_null() {
             continue;
         }
-        if !value.is_string() {
-            return Err(js_invalid_parameter_error(format!(
-                "{api_name} {field}.{key} must be a string"
-            )));
-        }
-        let parsed = value.to_rust::<String>().map_err(|_| {
-            js_invalid_parameter_error(format!("{api_name} {field}.{key} must be a string"))
-        })?;
+        let parsed = options_string(value, &[field, &key])?;
         entries.push((key, parsed));
     }
     Ok(entries)
 }
 
-fn parse_upload_options(options: JSValue) -> JSResult<ParsedUploadOptions> {
+fn parse_upload_options(url: JSValue, options: JSValue) -> JSResult<ParsedUploadOptions> {
+    let url = super::download::read_url_argument(&url, "network.upload")?;
     let Some(obj) = options.into_object() else {
         return Err(js_invalid_parameter_error(
-            "uploadFile expects an options object",
+            "network.upload expects an options object with file",
         ));
     };
     let body_mode = read_upload_body_mode_field(&obj)?;
-    let field_name = read_optional_string_field(&obj, "name", "uploadFile")?;
-    let form_data = read_string_map(&obj, "formData", "uploadFile")?;
-    let file_name = read_optional_string_field(&obj, "fileName", "uploadFile")?;
+    let field_name = read_optional_string_field(&obj, "field", "network.upload")?;
+    let form_data = read_string_map(&obj, "fields", "network.upload")?;
+    let file_name = read_optional_string_field(&obj, "fileName", "network.upload")?;
     // A raw body has nowhere to carry multipart framing, so reject it rather
-    // than dropping fields the lxapp believes it sent. An empty formData
+    // than dropping fields the lxapp believes it sent. An empty fields
     // object is still an explicit multipart field and is rejected too.
     if body_mode == UploadBodyMode::Raw {
-        if get_present_property(&obj, "formData").is_some() {
+        if get_present_property(&obj, "fields").is_some() {
             return Err(js_invalid_parameter_error(
-                "uploadFile formData requires bodyMode \"multipart\"",
+                "network.upload fields requires bodyMode \"multipart\"",
             ));
         }
         if field_name.is_some() {
             return Err(js_invalid_parameter_error(
-                "uploadFile name requires bodyMode \"multipart\"",
+                "network.upload field requires bodyMode \"multipart\"",
             ));
         }
         if file_name.is_some() {
             return Err(js_invalid_parameter_error(
-                "uploadFile fileName requires bodyMode \"multipart\"",
+                "network.upload fileName requires bodyMode \"multipart\"",
             ));
         }
     } else {
-        if get_present_property(&obj, "formData").is_some() && form_data.is_empty() {
+        if get_present_property(&obj, "fields").is_some() && form_data.is_empty() {
             return Err(js_invalid_parameter_error(
-                "uploadFile formData must include at least one field",
+                "network.upload fields must include at least one field",
             ));
         }
         if file_name
@@ -331,27 +283,26 @@ fn parse_upload_options(options: JSValue) -> JSResult<ParsedUploadOptions> {
             .is_some_and(|name| name.trim().is_empty())
         {
             return Err(js_invalid_parameter_error(
-                "uploadFile fileName must be a non-empty string",
+                "network.upload fileName must be a non-empty string",
             ));
         }
     }
     Ok(ParsedUploadOptions {
-        url: read_required_string_field(&obj, "url", "uploadFile")?,
-        file_path: read_required_string_field(&obj, "filePath", "uploadFile")?,
+        url,
+        file_path: read_required_string_field(&obj, "path", "network.upload")?,
         method: read_upload_method_field(&obj)?,
         body_mode,
         field_name,
-        headers: read_string_map(&obj, "headers", "uploadFile")?,
+        headers: read_string_map(&obj, "headers", "network.upload")?,
         form_data,
-        timeout_ms: read_optional_timeout_field(&obj)?,
         file_name,
-        mime_type: read_optional_string_field(&obj, "mimeType", "uploadFile")?,
+        mime_type: read_optional_string_field(&obj, "type", "network.upload")?,
         signal: read_optional_signal(&obj)?,
     })
 }
 
 fn read_upload_method_field(obj: &JSObject) -> JSResult<UploadMethod> {
-    let Some(method) = read_optional_string_field(obj, "method", "uploadFile")? else {
+    let Some(method) = read_optional_string_field(obj, "method", "network.upload")? else {
         return Ok(UploadMethod::Post);
     };
     match method.trim().to_ascii_uppercase().as_str() {
@@ -359,20 +310,20 @@ fn read_upload_method_field(obj: &JSObject) -> JSResult<UploadMethod> {
         "PUT" => Ok(UploadMethod::Put),
         "PATCH" => Ok(UploadMethod::Patch),
         _ => Err(js_invalid_parameter_error(
-            "uploadFile method must be \"POST\", \"PUT\", or \"PATCH\"",
+            "network.upload method must be \"POST\", \"PUT\", or \"PATCH\"",
         )),
     }
 }
 
 fn read_upload_body_mode_field(obj: &JSObject) -> JSResult<UploadBodyMode> {
-    let Some(body_mode) = read_optional_string_field(obj, "bodyMode", "uploadFile")? else {
+    let Some(body_mode) = read_optional_string_field(obj, "bodyMode", "network.upload")? else {
         return Ok(UploadBodyMode::Multipart);
     };
     match body_mode.trim().to_ascii_lowercase().as_str() {
         "multipart" => Ok(UploadBodyMode::Multipart),
         "raw" => Ok(UploadBodyMode::Raw),
         _ => Err(js_invalid_parameter_error(
-            "uploadFile bodyMode must be \"multipart\" or \"raw\"",
+            "network.upload bodyMode must be \"multipart\" or \"raw\"",
         )),
     }
 }
@@ -386,7 +337,7 @@ fn resolve_upload_path(
     if trimmed.is_empty() {
         return Err(js_error_from_business_code_with_detail(
             1002,
-            "uploadFile requires filePath",
+            "network.upload requires file",
         ));
     }
 
@@ -394,13 +345,13 @@ fn resolve_upload_path(
     let resolved = if trimmed.starts_with("lx://") || path.is_absolute() || trimmed.contains(':') {
         resolve_accessible_path(trimmed)?
     } else {
-        let relative = normalize_relative_path(trimmed, "uploadFile", "filePath")?;
+        let relative = normalize_relative_path(trimmed, "network.upload", "path")?;
         user_data_dir.join(relative)
     };
 
     if !resolved.exists() {
-        return Err(js_invalid_parameter_error(
-            "uploadFile filePath does not exist",
+        return Err(js_resource_not_found_error(
+            "network.upload file does not exist",
         ));
     }
     Ok(resolved)
@@ -454,7 +405,6 @@ fn spawn_upload_worker(state: Arc<Mutex<UploadIteratorState>>) {
 
         match result {
             Ok(success) => {
-                let data = String::from_utf8_lossy(&success.body).into_owned();
                 let completion = {
                     let mut guard = state.lock().await;
                     if guard.status.is_terminal() {
@@ -465,13 +415,15 @@ fn spawn_upload_worker(state: Arc<Mutex<UploadIteratorState>>) {
                     guard.uploaded_bytes = guard.total_bytes.unwrap_or(guard.uploaded_bytes);
                     guard.result = Some(UploadCompletion {
                         status_code: success.status_code,
-                        data: data.clone(),
+                        headers: success.headers.clone(),
+                        body: success.body.clone(),
                     });
                     guard.completion.take()
                 };
                 let upload = UploadCompletion {
                     status_code: success.status_code,
-                    data,
+                    headers: success.headers,
+                    body: success.body,
                 };
                 if let Some(completion) = completion {
                     let _ = completion.send(UploadCompletionOutcome::Success(upload.clone()));
@@ -511,50 +463,101 @@ fn spawn_upload_worker(state: Arc<Mutex<UploadIteratorState>>) {
     }));
 }
 
-/// Upload a file over HTTP, streamed from disk.
+/// The answer as a real `Response`: any HTTP answer resolves, so a 500 is `ok: false` with its
+/// body readable.
+fn upload_result_to_js(ctx: &JSContext, result: UploadCompletion) -> JSResult<JSObject> {
+    let headers = JSObject::new(ctx);
+    for (name, value) in result.headers {
+        headers.set(name.to_ascii_lowercase().as_str(), value)?;
+    }
+    // A null-body status takes no body: `Response` throws on one.
+    let body = if matches!(result.status_code, 204 | 205 | 304) {
+        JSValue::null(ctx)
+    } else {
+        JSValue::from_rust(ctx, JSArrayBuffer::from_bytes_owned(ctx, result.body)?)
+    };
+    let respond: JSFunc = ctx.eval(Source::from_bytes(
+        "(body, status, headers) => new Response(body, { status, headers })",
+    ))?;
+    respond.call(None, (body, result.status_code, headers))
+}
+
+/// Upload a file over HTTP, streamed from disk. `method: 'PUT'` with
+/// `bodyMode: 'raw'` sends the file as the whole body, as presigned
+/// object-storage URLs expect. The task comes back before the transfer starts;
+/// iterate it for progress, await `result` for the answer.
 ///
-/// Defaults to a `POST` with a `multipart/form-data` body. Set
-/// `method: 'PUT'` with `bodyMode: 'raw'` to send the file bytes as the whole
-/// body instead, which is what presigned object-storage URLs expect.
+/// @default A `POST` with a `multipart/form-data` body.
 ///
-/// Returns the task handle synchronously, before the transfer starts, so
-/// progress and cancellation can be wired up without racing it: `result` settles
-/// once, `progress` streams to one consumer, and `cancel()` aborts.
-fn upload_file(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
+/// @throws {E_INVALID_ARG} A URL that is not absolute http(s), an unreadable file, or bad headers.
+/// @throws {E_NOT_FOUND} No file at `path`.
+/// @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
+/// @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
+/// @throws {E_TIMEOUT} The server stopped answering, or `signal` came from `AbortSignal.timeout` and its time ran out (on `result`).
+fn upload_file(ctx: JSContext, url: JSValue, options: JSValue) -> JSResult<JSObject> {
+    upload_file_scoped(ctx, None, url, options)
+}
+
+pub(super) fn plugin_upload_func(
+    ctx: &JSContext,
+    scope: &::lxapp::lx::LxPluginScope,
+) -> JSResult<JSFunc> {
+    let plugin_id = scope.plugin_id().to_string();
+    JSFunc::new(
+        ctx,
+        move |ctx: JSContext, url: JSValue, options: JSValue| {
+            upload_file_scoped(ctx, Some(plugin_id.clone()), url, options)
+        },
+    )?
+    .name("upload")
+}
+
+fn upload_file_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    url: JSValue,
+    options: JSValue,
+) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let options = parse_upload_options(options)?;
+    let options = parse_upload_options(url, options)?;
     crate::task_object::validate_abort_signal(options.signal.as_ref())?;
     let url = options.url.trim().to_string();
     if url.is_empty() {
         return Err(js_error_from_business_code_with_detail(
             1002,
-            "uploadFile requires url",
+            "network.upload requires url",
         ));
     }
 
-    let resolved_path = resolve_upload_path(&lxapp.user_data_dir, &options.file_path, |path| {
-        lxapp
-            .resolve_accessible_path(path)
-            .map_err(|err| js_error_from_lxapp_error(&err))
+    let scoped_user_data = match plugin_id.as_deref() {
+        Some(pid) => lxapp.plugin_user_data_dir(pid),
+        None => lxapp.user_data_dir.clone(),
+    };
+    let resolved_path = resolve_upload_path(&scoped_user_data, &options.file_path, |path| {
+        match plugin_id.as_deref() {
+            Some(pid) => lxapp.resolve_plugin_accessible_path(pid, path),
+            None => lxapp.resolve_accessible_path(path),
+        }
+        .map_err(js_error)
     })?;
     let file_name = resolve_upload_file_name(&resolved_path, options.file_name.as_deref());
-    let mut behavior = UploadBehavior::default();
-    if let Some(timeout_ms) = options.timeout_ms {
-        behavior.request_timeout = Duration::from_millis(timeout_ms);
-    }
+    let behavior = UploadBehavior {
+        resolve_http_errors: true,
+        ..UploadBehavior::default()
+    };
 
     let (tx, rx) = mpsc::channel::<UploadIteratorMessage>(64);
     let (completion_tx, completion_rx) = oneshot::channel::<UploadCompletionOutcome>();
 
+    let result_ctx = ctx.clone();
     let final_promise = Promise::from_future(&ctx, None, async move {
         match completion_rx.await {
-            Ok(UploadCompletionOutcome::Success(result)) => Ok(JSUploadResult {
-                status_code: result.status_code,
-                data: result.data,
-            }),
+            Ok(UploadCompletionOutcome::Success(result)) => {
+                upload_result_to_js(&result_ctx, result)
+            }
             Ok(UploadCompletionOutcome::Failed(error)) => Err(upload_failure_to_js_error(error)),
-            Ok(UploadCompletionOutcome::Canceled) => Err(js_abort_error("uploadFile canceled")),
-            Err(_) => Err(js_abort_error("uploadFile canceled")),
+            Ok(UploadCompletionOutcome::Canceled) => Err(js_abort_error("network.upload canceled")),
+            Err(_) => Err(js_abort_error("network.upload canceled")),
         }
     })?;
 
@@ -618,10 +621,31 @@ fn upload_file(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         })?,
     )?;
 
-    let task = crate::task_object::create_task(&ctx, iterator, final_promise, &["cancel"])?;
-    crate::task_object::bind_abort_signal(&ctx, options.signal, &task)?;
-
-    spawn_upload_worker(state);
+    let aborted = match options.signal.as_ref() {
+        Some(signal) => signal.get::<_, bool>("aborted")?,
+        None => false,
+    };
+    if aborted {
+        // Settled before any request starts; a fast failure must not win the race
+        // against an asynchronous cancel.
+        settle_canceled(
+            state
+                .try_lock()
+                .expect("an upload's state is unshared until its worker starts"),
+        );
+    }
+    // An aborted signal still requests the cancel, a no-op on the settled state.
+    let task = crate::task_object::create_task(
+        &ctx,
+        iterator,
+        final_promise,
+        &["cancel"],
+        crate::task_object::byte_events("uploadedBytes"),
+        options.signal,
+    )?;
+    if !aborted {
+        spawn_upload_worker(state);
+    }
     Ok(task)
 }
 
@@ -689,7 +713,6 @@ async fn handle_upload_message(
                     uploaded_bytes: Some(uploaded_bytes),
                     total_bytes: Some(total_bytes),
                     progress,
-                    result: None,
                 }),
             })
         }
@@ -711,7 +734,6 @@ async fn handle_upload_message(
                     uploaded_bytes: Some(uploaded_bytes),
                     total_bytes: Some(total_bytes),
                     progress,
-                    result: None,
                 }),
             })
         }
@@ -731,7 +753,6 @@ async fn handle_upload_message(
                             &mut state_guard.fallback_progress,
                         )
                     }),
-                    result: None,
                 }),
             })
         }
@@ -746,10 +767,6 @@ async fn handle_upload_message(
                     uploaded_bytes: Some(state_guard.uploaded_bytes),
                     total_bytes: state_guard.total_bytes,
                     progress: Some(1.0),
-                    result: Some(JSUploadResult {
-                        status_code: result.status_code,
-                        data: result.data,
-                    }),
                 }),
             })
         }
@@ -762,29 +779,31 @@ async fn handle_upload_message(
 }
 
 async fn upload_cancel_task(state: &Arc<Mutex<UploadIteratorState>>) -> JSResult<()> {
-    let completion = {
-        let mut guard = state.lock().await;
-        if guard.status.is_terminal() {
-            return Ok(());
-        }
-        if let Some(abort_tx) = guard.abort_tx.take() {
-            let _ = abort_tx.send(());
-        }
-        guard.status = UploadTaskStatus::Canceled;
-        guard.terminal_seen = false;
-        if guard
-            .sender
-            .try_send(UploadIteratorMessage::Canceled)
-            .is_err()
-        {
-            guard.pending_message = Some(UploadIteratorMessage::Canceled);
-        }
-        guard.completion.take()
-    };
+    settle_canceled(state.lock().await);
+    Ok(())
+}
+
+fn settle_canceled(mut guard: futures::lock::MutexGuard<'_, UploadIteratorState>) {
+    if guard.status.is_terminal() {
+        return;
+    }
+    if let Some(abort_tx) = guard.abort_tx.take() {
+        let _ = abort_tx.send(());
+    }
+    guard.status = UploadTaskStatus::Canceled;
+    guard.terminal_seen = false;
+    if guard
+        .sender
+        .try_send(UploadIteratorMessage::Canceled)
+        .is_err()
+    {
+        guard.pending_message = Some(UploadIteratorMessage::Canceled);
+    }
+    let completion = guard.completion.take();
+    drop(guard);
     if let Some(completion) = completion {
         let _ = completion.send(UploadCompletionOutcome::Canceled);
     }
-    Ok(())
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
@@ -805,15 +824,18 @@ mod tests {
         (runtime, ctx)
     }
 
-    /// Options carrying the two fields every upload needs, plus `extra`.
+    /// Options carrying the file every upload needs, plus `extra`.
     fn options(ctx: &rong::JSContext, extra: &[(&str, JSValue)]) -> JSValue {
         let obj = JSObject::new(ctx);
-        obj.set("url", "https://example.com/upload").unwrap();
-        obj.set("filePath", "clip.mp4").unwrap();
+        obj.set("path", "clip.mp4").unwrap();
         for (key, value) in extra {
             obj.set(*key, value.clone()).unwrap();
         }
         JSValue::from_raw(ctx, obj.into_value())
+    }
+
+    fn url(ctx: &rong::JSContext) -> JSValue {
+        JSValue::from_rust(ctx, "https://example.com/upload")
     }
 
     fn string(ctx: &rong::JSContext, value: &str) -> JSValue {
@@ -824,11 +846,50 @@ mod tests {
         JSValue::from_rust(ctx, value)
     }
 
+    /// A field of the wrong type is refused like an argument: `E_INVALID_ARG` at argument 2, with
+    /// the path inside the options.
+    #[test]
+    fn a_wrong_option_field_is_refused_with_its_argument_and_path() {
+        let (_runtime, ctx) = js_context();
+        let located = |error: rong::RongJSError| {
+            (
+                error.code().unwrap_or_default().to_string(),
+                format!(
+                    "{:?}",
+                    error.as_host_error().and_then(|host| host.data.clone())
+                ),
+            )
+        };
+        let (code, data) = located(
+            parse_upload_options(url(&ctx), options(&ctx, &[("type", number(&ctx, 5.0))]))
+                .unwrap_err(),
+        );
+        assert_eq!(code, rong::error::E_INVALID_ARG);
+        assert!(
+            data.contains("argument") && data.contains("\"type\""),
+            "{data}"
+        );
+
+        let headers = JSObject::new(&ctx);
+        headers.set("accept", 1).unwrap();
+        let headers = JSValue::from_raw(&ctx, headers.into_value());
+        let (code, data) = located(
+            parse_upload_options(url(&ctx), options(&ctx, &[("headers", headers)])).unwrap_err(),
+        );
+        assert_eq!(code, rong::error::E_INVALID_ARG);
+        assert!(data.contains("headers.accept"), "{data}");
+
+        let bare = JSValue::from_raw(&ctx, JSObject::new(&ctx).into_value());
+        let (code, data) = located(parse_upload_options(url(&ctx), bare).unwrap_err());
+        assert_eq!(code, rong::error::E_INVALID_ARG);
+        assert!(data.contains("\"path\""), "{data}");
+    }
+
     #[test]
     fn upload_method_defaults_to_post_and_reads_any_case() {
         let (_runtime, ctx) = js_context();
 
-        let parsed = parse_upload_options(options(&ctx, &[])).unwrap();
+        let parsed = parse_upload_options(url(&ctx), options(&ctx, &[])).unwrap();
         assert_eq!(parsed.method, UploadMethod::Post);
 
         for (input, expected) in [
@@ -838,7 +899,8 @@ mod tests {
             ("post", UploadMethod::Post),
         ] {
             let value = string(&ctx, input);
-            let parsed = parse_upload_options(options(&ctx, &[("method", value)])).unwrap();
+            let parsed =
+                parse_upload_options(url(&ctx), options(&ctx, &[("method", value)])).unwrap();
             assert_eq!(parsed.method, expected, "method {input}");
         }
     }
@@ -850,21 +912,21 @@ mod tests {
         for input in ["DELETE", "GET", ""] {
             let value = string(&ctx, input);
             assert!(
-                parse_upload_options(options(&ctx, &[("method", value)])).is_err(),
+                parse_upload_options(url(&ctx), options(&ctx, &[("method", value)])).is_err(),
                 "method {input} should be rejected"
             );
         }
 
         // A non-string reaches the same rejection, not a silent default.
         let value = number(&ctx, 5.0);
-        assert!(parse_upload_options(options(&ctx, &[("method", value)])).is_err());
+        assert!(parse_upload_options(url(&ctx), options(&ctx, &[("method", value)])).is_err());
     }
 
     #[test]
     fn body_mode_defaults_to_multipart_and_reads_any_case() {
         let (_runtime, ctx) = js_context();
 
-        let parsed = parse_upload_options(options(&ctx, &[])).unwrap();
+        let parsed = parse_upload_options(url(&ctx), options(&ctx, &[])).unwrap();
         assert_eq!(parsed.body_mode, UploadBodyMode::Multipart);
 
         for (input, expected) in [
@@ -873,12 +935,13 @@ mod tests {
             (" Multipart ", UploadBodyMode::Multipart),
         ] {
             let value = string(&ctx, input);
-            let parsed = parse_upload_options(options(&ctx, &[("bodyMode", value)])).unwrap();
+            let parsed =
+                parse_upload_options(url(&ctx), options(&ctx, &[("bodyMode", value)])).unwrap();
             assert_eq!(parsed.body_mode, expected, "bodyMode {input}");
         }
 
         let value = string(&ctx, "binary");
-        assert!(parse_upload_options(options(&ctx, &[("bodyMode", value)])).is_err());
+        assert!(parse_upload_options(url(&ctx), options(&ctx, &[("bodyMode", value)])).is_err());
     }
 
     #[test]
@@ -890,24 +953,29 @@ mod tests {
         form_data.set("note", "spec").unwrap();
         let form_data = JSValue::from_raw(&ctx, form_data.into_value());
         assert!(
-            parse_upload_options(options(
-                &ctx,
-                &[("bodyMode", raw()), ("formData", form_data.clone())]
-            ))
+            parse_upload_options(
+                url(&ctx),
+                options(&ctx, &[("bodyMode", raw()), ("fields", form_data.clone())])
+            )
             .is_err(),
-            "formData has nowhere to go in an unframed body"
+            "fields has nowhere to go in an unframed body"
         );
 
         let name = string(&ctx, "asset");
         assert!(
-            parse_upload_options(options(&ctx, &[("bodyMode", raw()), ("name", name)])).is_err(),
+            parse_upload_options(
+                url(&ctx),
+                options(&ctx, &[("bodyMode", raw()), ("field", name)])
+            )
+            .is_err(),
             "a field name has nowhere to go in an unframed body"
         );
 
-        // Populated formData stays legal under the multipart default, and raw
+        // Populated fields stays legal under the multipart default, and raw
         // alone is fine.
-        assert!(parse_upload_options(options(&ctx, &[("formData", form_data)])).is_ok());
-        let parsed = parse_upload_options(options(&ctx, &[("bodyMode", raw())])).unwrap();
+        assert!(parse_upload_options(url(&ctx), options(&ctx, &[("fields", form_data)])).is_ok());
+        let parsed =
+            parse_upload_options(url(&ctx), options(&ctx, &[("bodyMode", raw())])).unwrap();
         assert_eq!(parsed.body_mode, UploadBodyMode::Raw);
         assert_eq!(parsed.field_name, None);
     }
@@ -917,7 +985,7 @@ mod tests {
         let (_runtime, ctx) = js_context();
 
         // `{}` and a map of nulls both mean "no fields". Passing the key is
-        // still an explicit formData value, so both modes reject it.
+        // still an explicit fields value, so both modes reject it.
         let empty = JSObject::new(&ctx);
         let empty = JSValue::from_raw(&ctx, empty.into_value());
         let nulls = JSObject::new(&ctx);
@@ -927,13 +995,15 @@ mod tests {
         for form_data in [empty, nulls] {
             let raw = string(&ctx, "raw");
             assert!(
-                parse_upload_options(options(
-                    &ctx,
-                    &[("bodyMode", raw), ("formData", form_data.clone())]
-                ))
+                parse_upload_options(
+                    url(&ctx),
+                    options(&ctx, &[("bodyMode", raw), ("fields", form_data.clone())])
+                )
                 .is_err()
             );
-            assert!(parse_upload_options(options(&ctx, &[("formData", form_data)])).is_err());
+            assert!(
+                parse_upload_options(url(&ctx), options(&ctx, &[("fields", form_data)])).is_err()
+            );
         }
     }
 
@@ -943,29 +1013,12 @@ mod tests {
         let raw = string(&ctx, "raw");
         let file_name = string(&ctx, "clip.mp4");
         assert!(
-            parse_upload_options(options(&ctx, &[("bodyMode", raw), ("fileName", file_name)]))
-                .is_err()
+            parse_upload_options(
+                url(&ctx),
+                options(&ctx, &[("bodyMode", raw), ("fileName", file_name)])
+            )
+            .is_err()
         );
-    }
-
-    #[test]
-    fn timeout_takes_positive_numbers_only() {
-        let (_runtime, ctx) = js_context();
-
-        let value = number(&ctx, 1500.6);
-        let parsed = parse_upload_options(options(&ctx, &[("timeoutMs", value)])).unwrap();
-        assert_eq!(parsed.timeout_ms, Some(1501));
-
-        for input in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            let value = number(&ctx, input);
-            assert!(
-                parse_upload_options(options(&ctx, &[("timeoutMs", value)])).is_err(),
-                "timeout {input} should be rejected"
-            );
-        }
-
-        let value = string(&ctx, "3000");
-        assert!(parse_upload_options(options(&ctx, &[("timeoutMs", value)])).is_err());
     }
 
     #[test]
@@ -973,12 +1026,14 @@ mod tests {
         let (_runtime, ctx) = js_context();
 
         let not_a_map = string(&ctx, "x-token: dev");
-        assert!(parse_upload_options(options(&ctx, &[("headers", not_a_map)])).is_err());
+        assert!(parse_upload_options(url(&ctx), options(&ctx, &[("headers", not_a_map)])).is_err());
 
         let numeric_value = JSObject::new(&ctx);
         numeric_value.set("x-retry", 3).unwrap();
         let numeric_value = JSValue::from_raw(&ctx, numeric_value.into_value());
-        assert!(parse_upload_options(options(&ctx, &[("headers", numeric_value)])).is_err());
+        assert!(
+            parse_upload_options(url(&ctx), options(&ctx, &[("headers", numeric_value)])).is_err()
+        );
 
         // A null entry is absent, not an error -- callers build these maps
         // conditionally.
@@ -986,7 +1041,8 @@ mod tests {
         with_null.set("x-token", "dev").unwrap();
         with_null.set("x-absent", JSValue::null(&ctx)).unwrap();
         let with_null = JSValue::from_raw(&ctx, with_null.into_value());
-        let parsed = parse_upload_options(options(&ctx, &[("headers", with_null)])).unwrap();
+        let parsed =
+            parse_upload_options(url(&ctx), options(&ctx, &[("headers", with_null)])).unwrap();
         assert_eq!(
             parsed.headers,
             vec![("x-token".to_string(), "dev".to_string())]
@@ -994,26 +1050,15 @@ mod tests {
     }
 
     #[test]
-    fn url_and_file_path_are_required_and_must_be_strings() {
+    fn url_comes_first_and_file_is_required() {
         let (_runtime, ctx) = js_context();
+        let empty = || JSValue::from_raw(&ctx, JSObject::new(&ctx).into_value());
 
-        let empty = JSObject::new(&ctx);
-        let empty = JSValue::from_raw(&ctx, empty.into_value());
-        assert!(parse_upload_options(empty).is_err());
-
-        let url_only = JSObject::new(&ctx);
-        url_only.set("url", "https://example.com/upload").unwrap();
-        let url_only = JSValue::from_raw(&ctx, url_only.into_value());
-        assert!(parse_upload_options(url_only).is_err());
-
-        let numeric_url = JSObject::new(&ctx);
-        numeric_url.set("url", 42).unwrap();
-        numeric_url.set("filePath", "clip.mp4").unwrap();
-        let numeric_url = JSValue::from_raw(&ctx, numeric_url.into_value());
-        assert!(parse_upload_options(numeric_url).is_err());
-
-        // Not an object at all.
-        assert!(parse_upload_options(string(&ctx, "https://example.com/upload")).is_err());
+        assert!(parse_upload_options(url(&ctx), empty()).is_err());
+        assert!(parse_upload_options(number(&ctx, 42.0), options(&ctx, &[])).is_err());
+        // The old single-object shape is refused with a pointer to the new one.
+        assert!(parse_upload_options(options(&ctx, &[]), empty()).is_err());
+        assert!(parse_upload_options(url(&ctx), string(&ctx, "clip.mp4")).is_err());
     }
 
     #[test]
@@ -1035,9 +1080,9 @@ mod tests {
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        fn uploadFile(
-            ts_params = "options: UploadOptions",
+        namespace NetworkApi = crate::namespace::network(ctx)?;
+        fn upload(
+            ts_params = "url: string | URL, options: UploadOptions",
             ts_return = "UploadTask"
         ) = upload_file;
     }

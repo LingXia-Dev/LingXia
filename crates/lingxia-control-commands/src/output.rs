@@ -7,7 +7,36 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
+use clap::Args;
 use serde_json::Value;
+
+/// Shared machine-output flags mounted globally by `lxdev` and product CLIs.
+#[derive(Args, Clone, Copy, Debug, Default)]
+pub struct OutputFlags {
+    /// Print compact JSON output
+    #[arg(long, global = true)]
+    pub json: bool,
+    /// Pretty-print JSON output (implies `--json`)
+    #[arg(long, global = true)]
+    pub pretty: bool,
+}
+
+impl OutputFlags {
+    pub fn is_json(self) -> bool {
+        self.json || self.pretty
+    }
+}
+
+/// Print a JSON value compactly or pretty-printed.
+pub fn print_json(value: &Value, pretty: bool) -> Result<()> {
+    let text = if pretty {
+        serde_json::to_string_pretty(value)?
+    } else {
+        serde_json::to_string(value)?
+    };
+    println!("{text}");
+    Ok(())
+}
 
 /// Reduce a title or app name to something safe in a filename.
 pub fn safe_component(value: &str) -> String {

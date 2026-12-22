@@ -60,17 +60,15 @@ final class LxAppBrowser: NSObject {
         if activeTabId.map({ browserTabIsAside($0) }) ?? false {
             return false
         }
-        // Browser control documents have no ordinary lxapp session. The live
-        // host app owns the request; Rust supplies the sealed native authority.
+        // The live host app owns a new tab.
         guard let appId = LxAppCore.getHomeLxAppId() else { return false }
         let sessionId = getLxAppSessionId(appId)
         guard sessionId > 0 else {
             LXLog.error("openNewTab failed: no session for host app", category: "Browser")
             return false
         }
-        guard let newId = openTrustedBrowserTabWithId(
-            appId, sessionId, "lingxia://newtab", "tab-" + UUID().uuidString.lowercased()
-        )?.toString(),
+        // The user's New Tab: the start page over it takes focus.
+        guard let newId = openUserNewBrowserTab(appId, sessionId)?.toString(),
               !normalizeTabId(newId).isEmpty else {
             LXLog.error("openNewTab failed: runtime returned no tab id", category: "Browser")
             return false
@@ -79,6 +77,11 @@ final class LxAppBrowser: NSObject {
         register(tabId: normalizedTabId)
         activate(tabId: normalizedTabId)
         return true
+    }
+
+    /// The core's tabs changed: a tab may have reached or left its start.
+    static func tabsChanged() {
+        currentController?.applyStartPresentation()
     }
 
     /// Make an already-open tab the active, displayed one.
@@ -177,6 +180,8 @@ final class LxAppBrowser: NSObject {
 private final class LxAppBrowserViewController: UIViewController, UIGestureRecognizerDelegate, UITextFieldDelegate {
     private static let attachRetryDelay: TimeInterval = 0.1
     private static let maxAttachRetries = 8
+    /// 1.5 s at `attachRetryDelay` for a start page's first frame before the tab falls back.
+    private static let startViewMaxWaits = 15
 
     // Address row
     private let addressPill = UIView()
@@ -206,6 +211,20 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
     // The webview displayed for the active tab, plus the tab id it belongs to.
     private var activeBrowserWebView: WKWebView?
     private var activeWebViewTabId: String?
+
+    /// The web UI's start page, shown over the active tab while it is at its start.
+    private struct StartPage {
+        let appId: String
+        let sessionId: UInt64
+        let pageInstanceId: String
+    }
+    private var startPage: StartPage?
+    private var startPresented = false
+    /// The web UI's entry page is no GPU page, or making one failed: a tab at its start shows
+    /// its blank WebView.
+    private var startPageUnavailable = false
+    private var startViewWaits = 0
+    private var startViewWaitPending = false
 
     private var urlObservation: NSKeyValueObservation?
     private var canGoBackObservation: NSKeyValueObservation?
@@ -271,6 +290,11 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
+    }
+
+    override func setNeedsStatusBarAppearanceUpdate() {
+        super.setNeedsStatusBarAppearanceUpdate()
+        DevServiceMarkWindow.statusBarChanged()
     }
 
     /// Chrome follows the built-in browser app's resolved scheme — the
@@ -408,7 +432,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         addressField.autocorrectionType = .no
         addressField.returnKeyType = .go
         addressField.clearButtonMode = .whileEditing
-        addressField.placeholder = "Enter address"
+        addressField.placeholder = L10n.Browser.addressPlaceholder
         addressPill.addSubview(addressField)
 
         configureIconButton(
@@ -451,6 +475,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         newTabButton.tintColor = BrowserPalette.icon
         newTabButton.setImage(iconImage(named: "icon_plus", size: 20)?.withRenderingMode(.alwaysTemplate), for: .normal)
         newTabButton.addTarget(self, action: #selector(newTabTapped), for: .touchUpInside)
+        newTabButton.accessibilityLabel = L10n.string("lx_browser_new_tab")
         NSLayoutConstraint.activate([
             newTabButton.widthAnchor.constraint(equalToConstant: 40),
             newTabButton.heightAnchor.constraint(equalToConstant: 36),
@@ -472,6 +497,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
             menuButton.heightAnchor.constraint(equalToConstant: 36),
         ])
         actionRow.addArrangedSubview(menuButton)
+        menuButton.isHidden = !browserSystemPagesEnabled()
 
         configureIconButton(closeButton, iconName: "icon_close_x", iconSize: 20, tintColor: BrowserPalette.icon, action: #selector(closeTapped))
         actionRow.addArrangedSubview(closeButton)
@@ -548,7 +574,8 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
     private func applyActiveModeChrome() {
         let aside = LxAppBrowser.activeTabIsAside
         newTabButton.isHidden = aside
-        menuButton.isHidden = aside
+        // Downloads and Settings are the browser's system pages; a host without them has no menu.
+        menuButton.isHidden = aside || !browserSystemPagesEnabled()
         asideRefreshButton.isHidden = !aside
         if aside, addressField.isFirstResponder {
             addressField.resignFirstResponder()
@@ -569,6 +596,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         tabsButton.tintColor = BrowserPalette.icon
         tabsButton.setImage(iconImage(named: "icon_tabs", size: 20)?.withRenderingMode(.alwaysTemplate), for: .normal)
         tabsButton.addTarget(self, action: #selector(tabsTapped), for: .touchUpInside)
+        tabsButton.accessibilityLabel = L10n.string("lx_browser_tabs")
         NSLayoutConstraint.activate([
             tabsButton.widthAnchor.constraint(equalToConstant: 40),
             tabsButton.heightAnchor.constraint(equalToConstant: 36),
@@ -657,12 +685,12 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
 
     @objc private func downloadsTapped() {
         dismissOverflowMenu()
-        navigateToInternalPage("lingxia://downloads")
+        openSystemPage("downloads")
     }
 
     @objc private func settingsTapped() {
         dismissOverflowMenu()
-        navigateToInternalPage("lingxia://settings")
+        openSystemPage("settings")
     }
 
     private func dismissOverflowMenu() {
@@ -670,17 +698,11 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         menuOverlay = nil
     }
 
-    /// Open one of the browser's own `lingxia://` pages in the active tab.
-    private func navigateToInternalPage(_ url: String) {
-        guard let tabId = LxAppBrowser.activeTabId else { return }
-        guard let appId = LxAppCore.getHomeLxAppId() else { return }
-        let sessionId = getLxAppSessionId(appId)
-        guard sessionId > 0,
-              openTrustedBrowserTabWithId(appId, sessionId, url, tabId) != nil else {
-            LXLog.error("Internal browser navigation failed", category: "Browser")
-            return
+    /// Open one of the browser's system pages (`app.lingxia.browser`).
+    private func openSystemPage(_ page: String) {
+        if !openBrowserSystemPage(page, "") {
+            LXLog.error("Failed to open browser system page \(page)", category: "Browser")
         }
-        displayActiveTab()
     }
 
     private func setupBackGestureRecognizer() {
@@ -743,6 +765,113 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         }
     }
 
+    // MARK: - Start page
+
+    /// The live start page: made on first use, and again once the web UI's session restarted.
+    private func liveStartPage() -> StartPage? {
+        if let page = startPage {
+            if browserStartPageAlive(page.appId, page.pageInstanceId) { return page }
+            startView(page)?.removeFromSuperview()
+            _ = disposePageInstance(page.pageInstanceId, "programmatic")
+            startPage = nil
+            startPresented = false
+            startViewWaits = 0
+        }
+        guard !startPageUnavailable else { return nil }
+        let made = createBrowserStartPage()
+        guard made.ok else {
+            startPageUnavailable = true
+            LXLog.info("No start page: a tab at its start shows a blank page", category: "BrowserViewController")
+            return nil
+        }
+        let page = StartPage(
+            appId: made.appid.toString(),
+            sessionId: made.session_id,
+            pageInstanceId: made.page_instance_id.toString()
+        )
+        startPage = page
+        return page
+    }
+
+    private func startView(_ page: StartPage) -> GpuPageView? {
+        let token = GpuPages.token(appId: page.appId, sessionId: page.sessionId, pageInstanceId: page.pageInstanceId)
+        return token == 0 ? nil : GpuPages.view(for: token)
+    }
+
+    /// Level-triggered: each apply reads whether the active tab is at its start, so a stale or
+    /// repeated signal is harmless.
+    fileprivate func applyStartPresentation() {
+        guard let tabId = LxAppBrowser.activeTabId, let webView = activeBrowserWebView,
+              activeWebViewTabId == tabId,
+              browserTabAtStart(tabId),
+              let page = liveStartPage() else {
+            parkStartPage()
+            return
+        }
+        guard let view = startView(page) else {
+            // Its view comes with its first frame; the blank WebView shows until then.
+            guard !startViewWaitPending else { return }
+            startViewWaits += 1
+            guard startViewWaits <= Self.startViewMaxWaits else {
+                // Given up for this instance: said once, until a new instance starts over.
+                if startViewWaits == Self.startViewMaxWaits + 1 {
+                    LXLog.error("Start page has no view after \(Self.startViewMaxWaits) tries", category: "BrowserViewController")
+                }
+                parkStartPage()
+                return
+            }
+            startViewWaitPending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.attachRetryDelay) { [weak self] in
+                self?.startViewWaitPending = false
+                self?.applyStartPresentation()
+            }
+            return
+        }
+        startViewWaits = 0
+        // A field in the hidden page must not keep the keyboard.
+        webView.endEditing(true)
+        webView.isHidden = true
+        if view.superview !== contentContainer {
+            view.removeFromSuperview()
+            view.translatesAutoresizingMaskIntoConstraints = false
+            contentContainer.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+                view.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+                view.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
+            ])
+            _ = notifyPageInstanceMounted(page.pageInstanceId)
+        }
+        contentContainer.bringSubviewToFront(view)
+        view.isHidden = false
+        if !startPresented {
+            startPresented = true
+            _ = notifyPageInstanceVisible(page.pageInstanceId)
+            // What the tab loads from here is the user's own navigation, so Back may return.
+            LxAppBrowser.interactedTabIds.insert(tabId)
+            updateNavigationButtons()
+            tabSwitcherOverlay?.refresh()
+        }
+        // A user's New Tab hands it focus; a hidden WebView must not keep it.
+        if browserTakeStartFocus(tabId) {
+            _ = view.becomeFirstResponder()
+        }
+    }
+
+    private func parkStartPage() {
+        activeBrowserWebView?.isHidden = false
+        guard startPresented, let page = startPage else { return }
+        startPresented = false
+        if let view = startView(page) {
+            // Back to the start finds the field unfocused.
+            if view.ime.isActive { view.ime.clear(blur: true, reason: "the start page parked") }
+            view.isHidden = true
+        }
+        _ = notifyPageInstanceHidden(page.pageInstanceId, "parked")
+        tabSwitcherOverlay?.refresh()
+    }
+
     // MARK: - Webview attach
 
     private func attachManagedWebViewIfNeeded(attempt: Int = 0) {
@@ -768,6 +897,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
 
             updateAddressBar(url: webView.url)
             updateNavigationButtons()
+            applyStartPresentation()
             if pendingReloadTabId == activeTabId {
                 pendingReloadTabId = nil
                 webView.reload()
@@ -798,6 +928,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         urlObservation = webView.observe(\.url, options: [.initial, .new]) { [weak self] webView, _ in
             Task { @MainActor in
                 self?.updateAddressBar(url: webView.url)
+                self?.applyStartPresentation()
             }
         }
 
@@ -827,8 +958,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         // URL KVO can fire repeatedly while a page redirects or a new tab is
         // attaching. Never replace text that the user is actively editing.
         guard !addressField.isFirstResponder else { return }
-        // A new/blank tab (lingxia://newtab) shows just the placeholder, like a
-        // fresh browser tab — never the raw internal URL.
+        // A new/blank tab shows just the placeholder, like a fresh browser tab.
         if let url, browserUrlIsHidden(url.absoluteString) {
             addressField.text = ""
             addressIcon.isHidden = true
@@ -858,14 +988,6 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
             return BrowserUrlDisplay(text: "", iconName: nil, tintColor: BrowserPalette.secondaryIcon)
         }
         switch url.scheme?.lowercased() {
-        case "lingxia":
-            // The browser's own internal pages (newtab / settings / downloads):
-            // show the full lingxia:// address, no security chrome.
-            return BrowserUrlDisplay(
-                text: url.absoluteString,
-                iconName: nil,
-                tintColor: BrowserPalette.secondaryIcon
-            )
         case "https":
             return BrowserUrlDisplay(
                 text: url.host?.isEmpty == false ? url.host! : "Web page",
@@ -987,6 +1109,11 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         guard LxAppBrowser.openNewTab() else { return }
         addressField.text = ""
         addressIcon.isHidden = true
+        // A start page takes focus itself, inside this tap so the keyboard may rise.
+        if liveStartPage() != nil {
+            applyStartPresentation()
+            return
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self,
                   !(LxAppBrowser.activeTabId.map { browserTabIsAside($0) } ?? false),
@@ -998,6 +1125,11 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
     /// Resolve a tab's display label from its managed webview, falling back to a
     /// generic label so the switcher always has something to show.
     fileprivate func tabLabel(forTabId tabId: String) -> String {
+        if let page = startPage, browserTabAtStart(tabId),
+           case let title = browserStartPageTitle(page.appId, page.pageInstanceId).toString(),
+           !title.isEmpty {
+            return title
+        }
         if let webView = findManagedBrowserWebView(tabId: tabId) {
             if let title = webView.title, !title.isEmpty {
                 return title
@@ -1016,6 +1148,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
     }
 
     func textFieldDidBeginEditing(_ textField: UITextField) {
+        browserAddressBarFocused()
         // Reveal the full URL for editing and select it for quick replacement,
         // except on a blank new tab, where there is nothing to reveal.
         if let full = activeBrowserWebView?.url?.absoluteString, !browserUrlIsHidden(full) {
@@ -1039,7 +1172,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         }
         // Capture the input BEFORE resigning: resignFirstResponder fires
         // textFieldDidEndEditing synchronously, which rewrites the field to the
-        // current page URL (empty for a hidden newtab) — reading text after that
+        // current page URL — reading text after that
         // would lose what the user typed.
         let input = textField.text ?? ""
         textField.resignFirstResponder()
@@ -1055,7 +1188,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         guard !trimmed.isEmpty, let tabId = LxAppBrowser.activeTabId else { return }
         let target: URL?
         if let url = URL(string: trimmed),
-           let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" || scheme == "lingxia" {
+           let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
             target = url
         } else if !trimmed.contains(" "), trimmed.contains("."), let url = URL(string: "https://\(trimmed)") {
             target = url
@@ -1132,7 +1265,7 @@ private final class LxAppBrowserTabSwitcherView: UIView, UITableViewDataSource, 
 
         let titleLabel = UILabel()
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.text = "Tabs"
+        titleLabel.text = L10n.string("lx_browser_tabs")
         titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
         panel.addSubview(titleLabel)
 
@@ -1141,6 +1274,7 @@ private final class LxAppBrowserTabSwitcherView: UIView, UITableViewDataSource, 
         addButton.tintColor = BrowserPalette.icon
         addButton.setImage(lxAppBrowserIconImage(named: "icon_plus", size: 20)?.withRenderingMode(.alwaysTemplate), for: .normal)
         addButton.addTarget(self, action: #selector(newTabTapped), for: .touchUpInside)
+        addButton.accessibilityLabel = L10n.string("lx_browser_new_tab")
         // New tabs are self mode; hide the affordance while an aside is active.
         addButton.isHidden = LxAppBrowser.activeTabId.map { browserTabIsAside($0) } ?? false
         panel.addSubview(addButton)

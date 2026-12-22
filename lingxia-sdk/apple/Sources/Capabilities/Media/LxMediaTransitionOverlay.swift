@@ -4,7 +4,7 @@ import Foundation
 import UIKit
 
 /// Thin `UIImageView` placed above the player layer to bridge visual gaps
-/// during media-item transitions (cold start, manual jumps, error recovery).
+/// while a video cold-starts.
 ///
 /// Mirrors the Android `VideoTransitionOverlay`:
 /// - Hidden by default; shown only during transitions.

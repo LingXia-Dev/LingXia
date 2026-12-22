@@ -1,7 +1,8 @@
 [package]
 name = "lingxia-devtools-cli"
-version.workspace = true
+version = "0.32.1"
 edition.workspace = true
+rust-version.workspace = true
 # Distributed with the lingxia CLI GitHub Release, not through crates.io.
 publish = false
 
@@ -18,7 +19,7 @@ chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 lingxia-control-protocol = { workspace = true, features = ["broker", "project"] }
-lingxia-control-commands = { workspace = true, features = ["desktop-local"] }
+lingxia-control-commands = { workspace = true, features = ["desktop-local", "dev"] }
 tungstenite = { version = "0.30", features = ["native-tls"] }
 owo-colors = "4.4"
 base64 = { workspace = true }
@@ -29,19 +30,21 @@ sha2 = "0.11"
 serde_yaml_ng = "0.10"
 # `lxdev test list --grep` without a session.
 regex = "1"
+# `--visual`: decode shots, encode diffs.
+png = "0.18"
 
 # `lxdev test` bundler — the same Oxc components as lingxia-cli's Logic
-# bundler, but a dedicated entry mode (no Page()/App() rewrites).
-oxc_parser = "0.149"
+# bundler, but a dedicated entry mode (no app or page registration).
+oxc_parser = "0.163"
 oxc_resolver = "11.24.3"
-oxc_transformer = "0.149"
-oxc_codegen = "0.149"
-oxc_allocator = "0.149"
-oxc_span = "0.149"
-oxc_ast = "0.149"
-oxc_ast_visit = "0.149"
-oxc_semantic = "0.149"
-oxc_sourcemap = "8.1.2"
+oxc_transformer = "0.163"
+oxc_codegen = "0.163"
+oxc_allocator = "0.163"
+oxc_span = "0.163"
+oxc_ast = "0.163"
+oxc_ast_visit = "0.163"
+oxc_semantic = "0.163"
+oxc_sourcemap = "11.0.0"
 
 [dev-dependencies]
 tempfile = "3"

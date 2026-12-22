@@ -24,16 +24,13 @@ Uploads a package to the LingXia server (OS stores are `lingxia store`).
   comes from the package's layout; `lingxiaId`, `productVersion`, and `env`
   from its `app.json`. An `--env` other than the package's is an error. No
   `--channel`.
-- `--lingxia-server` picks the upload server; otherwise the default below.
-- `--env dev|prod` picks the token and server default for an lxapp or lxplugin
-  (default `dev`). `--channel release|draft` picks the lxapp line (default
-  `release`).
 - Token: `--token`, `LINGXIA_PUBLISH_TOKEN`, or the wallet
-  (`lingxia auth login lingxia --env prod --token …`, keyed by server + env).
+  (`lingxia account login lingxia --env prod --token …`, keyed by server + env).
 
 Draft lxapp publishes (`--channel draft`) print an HTTPS `/lxapp/open` URL
-on the publish server origin. Scan it with `lx.scanCode()` in a host using that
-server. Interactive terminals show a QR code (PNG on supported image terminals,
+on the publish server origin. Scan it with `lx.pick.code()` in a host using that
+server and open what it names: read `appId` and `channel` from the URL and call
+`lx.nav.go({ app, channel })`; the scan opens nothing by itself. Interactive terminals show a QR code (PNG on supported image terminals,
 text otherwise); redirected output keeps only the URL. HTTP servers cannot
 produce this HTTPS scan trigger. The link selects the draft channel, not a
 fixed package revision; opening preserves the normal update lifecycle.
@@ -71,7 +68,7 @@ LINGXIA_UPDATE_SIGNING_KEY=<seed> lingxia publish --env prod
 
 ### Server default
 
-Set a per-user server with `lingxia auth login lingxia --server …`, which
+Set a per-user server with `lingxia account login lingxia --server …`, which
 writes `~/.lingxia/cli/config.toml`; `--lingxia-server` wins. Publish never
 reads the server from `lingxia.yaml` or the package.
 
@@ -83,7 +80,7 @@ prod = "https://prod.example.com"
 
 ## App signing
 
-`lingxia auth` stores credentials under `~/.lingxia/`; environment variables
+`lingxia account` stores credentials under `~/.lingxia/`; environment variables
 override them. Development signing (Apple ad-hoc, Android debug keystore)
 does not satisfy store distribution requirements.
 
@@ -101,15 +98,15 @@ Direct distribution needs two credentials from the same team:
 
 | Credential | Used for | Stored by |
 |---|---|---|
-| App Store Connect API key | notarization | `lingxia auth login apple --mode key` |
-| Developer ID Application certificate + key | code signing | login keychain, or `lingxia auth login apple --mode developer-id` |
+| App Store Connect API key | notarization | `lingxia account login apple --mode key` |
+| Developer ID Application certificate + key | code signing | login keychain, or `lingxia account login apple --mode developer-id` |
 
 ```bash
-lingxia auth login apple --mode key \
+lingxia account login apple --mode key \
   --key-id <KEY_ID> --issuer-id <ISSUER_ID> \
   --private-key-path AuthKey_XXXX.p8 --team-id <TEAM_ID>
 
-lingxia auth login apple --mode developer-id --p12 DeveloperID.p12   # optional
+lingxia account login apple --mode developer-id --p12 DeveloperID.p12   # optional
 ```
 
 A `.p12` must include the certificate's private key (export both from Keychain
@@ -119,7 +116,7 @@ Access). Env overrides, each group complete: `LINGXIA_APPLE_KEY_PATH` /
 
 ### iOS
 
-Sign in with `lingxia auth login apple`. Password login follows Xcode: on a
+Sign in with `lingxia account login apple`. Password login follows Xcode: on a
 paid team, Account Holder or Admin gets an App Store IPA; other roles get
 device development profiles. `--mode key` signs an IPA with no interactive
 login, for CI. Embedded extensions need matching profiles and capabilities.
@@ -162,10 +159,9 @@ names. All four → release-signed; otherwise debug-signed.
   `--format msix --self-signed`, which may omit it (stand-in
   `CN=LingXia Local Test`). Store uploads can be unsigned; Microsoft signs
   distribution packages.
-- Store validation requires MSIX `PublisherDisplayName` to equal the Partner
-  Center publisher display name; set it with `windows.publisherDisplayName`
-  (Partner Center's Publisher is a `CN=<GUID>`, so the default taken from
-  `windows.publisher` is not enough there).
+- Store validation requires MSIX `PublisherDisplayName` to equal Partner
+  Center's; set `windows.publisherDisplayName` (the default derived from a
+  `CN=<GUID>` publisher is not enough).
 - The first install downloads WebView2 when it is missing.
 
 ### Harmony
@@ -174,18 +170,14 @@ The CLI resolves AGC credentials and manages the signing key, certificate, and
 profile. `harmony.vendor` is written to `AppScope/app.json5` `vendor` at build
 time; without it `vendor` is left empty, never a placeholder.
 
-## `lingxia auth`
+## `lingxia account`
 
-Signing, publishing, and store credentials:
-
-- `lingxia auth login|logout apple|harmony|googleplay|xiaomi|oppo|honor|msstore`
-  — add, refresh, or remove credentials (Apple modes `key`, `password`,
-  `developer-id`, `app-password`)
-- `lingxia auth login|logout lingxia` — a LingXia server publish token
-- `lingxia auth status [--json]` — per-project diagnosis and the wallet,
-  with what each Apple team can sign, upload, and read (build status)
-- `lingxia auth forget --platform <channel>` — re-resolve this checkout's
-  credential selection
+`login`/`logout <provider>` (Apple modes `key`, `password`, `developer-id`,
+`app-password`; `lingxia` is a LingXia server publish token), `status` (with
+what each Apple team can sign, upload and read), `forget --platform` to
+re-resolve this checkout's credential selection, and read-only `list`:
+`lingxia account list apple <teams|certificates|identifiers|devices|profiles>`,
+`lingxia account list harmony <appids|devices|certificates|profiles>`.
 
 ## `lingxia store`
 
@@ -193,23 +185,31 @@ Signing, publishing, and store credentials:
 `dist/<platform>/manifest.json` records for the store (Harmony `.app`, iOS
 App Store–signed `.ipa`, Google Play `.aab`). Store records
 and default tracks live in the platform blocks of `lingxia.yaml`; credentials
-come from `lingxia auth` or complete provider-specific env groups.
+come from `lingxia account` or complete provider-specific env groups.
 
 Readable artifact identities are checked against `lingxia.yaml` before login;
 unsupported formats print a note. The CLI never submits for review or invites
 testers. Processing completion is not review approval.
 
+`--platform` takes `ios`, `macos`, `harmony`, `windows`, and the Android stores `googleplay`,
+`xiaomi`, `oppo`, `honor` (records in `android.googlePlayStore` / `oppoStore` / `honorStore`;
+Xiaomi needs none; credentials from the matching `lingxia account login`).
+
 ### Microsoft Store
 
 - Partner Center: create the app and complete an initial submission with age
   ratings. Associate an Entra application and grant it the Manager role.
-- `lingxia auth login msstore`: Tenant ID, Client ID, Client Secret. Login saves
-  credentials; submit/status verify access. CI uses `LINGXIA_MSSTORE_TENANT`,
-  `LINGXIA_MSSTORE_CLIENT_ID`, and `LINGXIA_MSSTORE_CLIENT_SECRET` together.
-- Set the [Windows identities](../app/project.md#macos-and-windows) from
-  Partner Center. The CLI uploads a ZIP containing the package. Existing pending
-  submissions block uploads; finish or remove them in Partner Center.
-- Windows has no `--wait` / `--json` support yet.
+- `lingxia account login windows`: Tenant ID, Client ID, Client Secret. Login saves
+  credentials; submit/status verify access. CI uses `LINGXIA_WINDOWS_TENANT`,
+  `LINGXIA_WINDOWS_CLIENT_ID`, and `LINGXIA_WINDOWS_CLIENT_SECRET` together.
+- Copy Partner Center's Product identity: Package/Identity/Name →
+  `windows.store.identityName` (the MSIX Identity Name only; NSIS, update feeds
+  and the taskbar keep `windows.appId`), Package/Identity/Publisher →
+  `windows.publisher`, Package/Properties/PublisherDisplayName →
+  `windows.publisherDisplayName`; `windows.store.appId` is the Store ID.
+- The CLI uploads a ZIP containing the package. Existing pending submissions
+  block uploads; finish or remove them in Partner Center.
+- `--wait` and `--json` are Apple and Harmony only.
 
 ```bash
 lingxia package --platform windows --env prod --format msix
@@ -226,7 +226,7 @@ Connect. External testing may need beta review.
 
 Uploading takes an App Store Connect API key, or an Apple ID with an
 App-specific password from account.apple.com
-(`lingxia auth login apple --mode app-password`). `--wait` and `store status`
+(`lingxia account login apple --mode app-password`). `--wait` and `store status`
 read App Store Connect and need the API key.
 
 ```bash
@@ -237,8 +237,8 @@ lingxia store submit --platform ios --wait --json
 
 AppTest uploads to the test area, waits for package parsing, then
 creates and binds an invitation-test draft. `--release-notes` supplies its
-description (1–50 characters); `--test-version-id <id>` reuses an existing
-draft. Configure testers and submit test review in AppGallery Connect:
+description (1–50 characters); `--test-version-id <id>` (with `--track apptest --wait`)
+reuses an existing draft. Configure testers and submit test review in AppGallery Connect:
 
 ```bash
 lingxia store submit --platform harmony --track apptest --wait --json
@@ -246,9 +246,3 @@ lingxia store submit --platform harmony --track apptest --wait --json
 
 JSON includes `submission_id` and optional `test_version_id`. Omit `--track`
 (or use `production`) to upload to the production draft.
-
-## `lingxia ds`
-
-Read-only developer-service queries: `lingxia ds apple` (teams, certificates,
-bundle ids, devices, profiles) and `lingxia ds harmony`. Needs the matching
-`lingxia auth` credentials.

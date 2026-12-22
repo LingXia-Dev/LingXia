@@ -23,9 +23,8 @@
 //! Handlers navigate and nothing else. A side effect the user has to approve
 //! belongs behind the screen the handler opens, not in the handler.
 //!
-//! This is not the lxapp-facing page router. `lx.navigateTo` and friends move
-//! between pages of the lxapp that called them, and `lx.navigateToApp` moves
-//! between lxapps — both are in-process calls from a live lxapp. A target
+//! This is not the lxapp-facing page router. `lx.nav` moves between pages of
+//! the lxapp that called it, and `lx.nav.go({ app })` moves between lxapps — both are in-process calls from a live lxapp. A target
 //! here comes from outside the product (an OS notification tap, a menu, the
 //! tray) and has to survive the process exiting. `{ kind: 'page' }` and
 //! `{ kind: 'app' }` use the same page-name + query contract as those APIs
@@ -47,14 +46,14 @@ pub use lingxia_service::navigation::{
 /// allowlist) and waits for the runtime when it is still starting.
 pub fn open(target: NavigationTarget, source: NavigationSource) -> crate::Result<()> {
     service::dispatch(NavigationRequest::new(target, source))
-        .map_err(|error| crate::Error::invalid_request(error.to_string()))
+        .map_err(|error| crate::Error::invalid_arg(error.to_string()))
 }
 
 /// A route that opens one page of one lxapp.
 ///
 /// The lxapp and the page are fixed here, at registration: a caller names the
 /// route, never a path. `page` is the configured page name from `lxapp.json`,
-/// resolved the same way `lx.navigateToApp` resolves it — internal paths are
+/// resolved the same way `lx.nav.go({ app })` resolves it — internal paths are
 /// not a public selector anywhere else, and a navigation target is no place to
 /// reintroduce them.
 ///
@@ -105,7 +104,7 @@ fn spawn_open_lxapp_page(
     Ok(())
 }
 
-/// Same steps `lx.navigateToApp` takes, minus the caller's lxapp.
+/// Same steps `lx.nav.go({ app })` takes, minus the caller's lxapp.
 async fn open_lxapp_page(
     appid: &str,
     page: Option<&str>,
@@ -120,7 +119,7 @@ async fn open_lxapp_page(
     let options = lxapp::LxAppStartupOptions::for_page(page, Some(query))?;
     // Already docked in an aside: an app target opens in main, which an lxapp
     // holding the aside cannot take. Bring the aside back where it is and hand
-    // its Logic the page and query (App `onShow`, `switch_back`) instead.
+    // its Logic the page and query (App `onShow`, `switchBack`) instead.
     if let Some(app) = lxapp::try_get(appid)
         && let Some(panel_id) = app.open_panel_id()
     {
@@ -153,7 +152,7 @@ fn validate_lxapp_page(appid: &str, page: Option<&str>) -> Result<(), Navigation
 
 /// Check a target without opening it. Same rules the dispatcher applies.
 pub fn validate(target: &NavigationTarget) -> crate::Result<()> {
-    service::validate(target).map_err(|error| crate::Error::invalid_request(error.to_string()))
+    service::validate(target).map_err(|error| crate::Error::invalid_arg(error.to_string()))
 }
 
 /// The route names this build registered, sorted. For diagnostics.
@@ -210,18 +209,22 @@ pub(crate) fn install_handlers() {
 /// The feedback handler: `lingxia_service` has already logged the reason, so
 /// this only has to put it in front of the user.
 fn show_unavailable(_detail: &str) {
-    let Ok(platform) = crate::runtime::platform() else {
+    use lxapp::feedback::{FeedbackPosition, FeedbackToast, FeedbackTone};
+    let Some(layer) = lxapp::feedback::feedback_layer() else {
         return;
     };
-    use lingxia_platform::traits::ui::{ToastIcon, ToastOptions, ToastPosition, UserFeedback};
-    let _ = platform.show_toast(ToastOptions {
-        title: unavailable_message(),
-        icon: ToastIcon::Error,
-        image: None,
-        duration: 2.5,
-        mask: false,
-        position: ToastPosition::Center,
-    });
+    // No lxapp asked: the layer shows it over the shell's window.
+    let _ = layer.toast(
+        "",
+        FeedbackToast {
+            title: unavailable_message(),
+            tone: FeedbackTone::Danger,
+            loading: false,
+            modal: false,
+            position: FeedbackPosition::Center,
+            duration: Some(std::time::Duration::from_millis(2500)),
+        },
+    );
 }
 
 #[cfg(feature = "standard")]
@@ -233,5 +236,5 @@ fn unavailable_message() -> String {
 
 #[cfg(not(feature = "standard"))]
 fn unavailable_message() -> String {
-    "This is no longer available.".to_string()
+    "Couldn't open this.".to_string()
 }

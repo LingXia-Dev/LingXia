@@ -4,50 +4,35 @@ The project lifecycle: scaffold, start dev sessions, build, package. Driving a
 running session is [`lxdev`](./lxdev.md); signing, publishing, and stores are
 in [Distribution](./distribution.md).
 
-## `--help` is the source of truth
-
-This file teaches what each command is for. It lists no flags, defaults, or
-value enums; the installed binary's `--help` is exhaustive and current.
-
-```bash
-lingxia --help               # the command list + global flags
-lingxia <cmd> --help         # exact flags, defaults, and which are required
-lingxia <cmd> <sub> --help   # e.g. lingxia auth login apple --help
-```
-
-Platforms: `android`, `ios`, `macos`, `harmony`, `windows`.
+`lingxia --help`, `lingxia <cmd> --help` and `lingxia <cmd> <sub> --help` are
+exhaustive and current: every command, flag, default and value. This file holds
+only what they do not say. Platforms: `android`, `ios`, `macos`, `harmony`,
+`windows`.
 
 ## `lingxia new`
-
-Scaffold a project, interactively or scripted:
 
 ```bash
 lingxia new my-lxapp -t lxapp -y                                   # standalone lxapp
 lingxia new my-app -t native-app -p macos,windows --package-id com.example.myapp -y
 lingxia new my-terminal -t native-app --main terminal --control native -y
-lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
-lingxia new . -t lxapp -y                                          # in the current directory
 ```
 
-- `lingxia new .` scaffolds into the current directory, which must be empty
-  or a fresh repository.
-
-- `--main lxapp|terminal|browser` picks a host's main experience (default
-  `lxapp`); `--control lxapp|native` picks where host control lives. Terminal
-  and browser mains are macOS/Windows and default to native control. Both flags
-  are host-only, and native control with an lxapp main is rejected.
-- `--template <name>` scaffolds an lxapp from an installed template provider;
-  arguments after `--` go to the template:
-
-```bash
-lingxia new my-lxapp --template acme-starter --yes -- --preset dashboard
-```
+- `lingxia new .` needs an empty directory or a fresh repository.
+- An lxapp's pages are a GPU View unless you pick React or HTML at the prompt
+  or with `--framework react|html`; `-y` takes the GPU View.
+  A GPU lxapp depends on Liuli (`@liulidesign/core`),
+  has a `theme.json` and declares `en` with its `i18n/en.json`; the starter page
+  is built from Liuli parts and worded from that catalogue.
+- `--no-app-service` scaffolds a host whose lxapp has no JS Logic.
+- `--main terminal|browser` is macOS/Windows only and defaults to native
+  control; native control with an lxapp main is rejected.
+- `--template <name> -- <args>` scaffolds from an installed template provider,
+  passing what follows `--` to it.
 
 ## `lingxia template`
 
-`add <git-url|local-repo>`, `list`, `update [name]`, `remove <name>` manage
-template providers: repositories with a `lingxia-template.json` manifest that
-may ship project files, CLI commands, and skills.
+Template providers are Git repositories with a `lingxia-template.json` manifest
+that may ship project files, CLI commands and skills; `add` again updates one.
 
 ### Projects from a template
 
@@ -62,6 +47,10 @@ A `lingxia:prepare` script in the lxapp's `package.json` generates build
 inputs. `lingxia build` runs it before dependency installation on every source
 build, and `lingxia dev` once at start; failure stops the build.
 
+Then each lxapp the build compiles gets `npm install` (`npm ci` with `--release`) in its
+folder, or its npm workspace, when `node_modules` is missing or older than `package-lock.json`;
+one error lists every folder whose install failed.
+
 ### Template lifecycles
 
 `create` and `companion` in `lingxia-template.json` are
@@ -70,156 +59,163 @@ directory with `LINGXIA_TEMPLATE_ROOT` set (`.js`/`.mjs`/`.cjs` through `node`).
 `companion` runs for the dev session and must keep generated inputs current:
 dev rebuilds never rerun `lingxia:prepare`.
 
+### Template host
+
+`"host": { "theme": "<path>" }` in `lingxia-template.json` is the host's theme
+under `lingxia dev`, for apps without a `theme.json`. Builds ignore it.
+
 ## `lingxia dev`
 
-Starts a dev session. In a host project it builds, installs, launches, and
-opens the dev websocket `lxdev` connects to; in an lxapp it launches the
-LingXia Runner (macOS/Windows).
-
-```bash
-lingxia dev                                # this project
-lingxia dev ../my-lxapp                    # Runner target elsewhere; state stays here
-lingxia dev <http(s)://url> --headless --background
-lingxia dev -p runner                      # the Runner explicitly
-lingxia dev --background --mock all        # answer from mocks/ (CI against mocks)
-lingxia dev --env prod                     # Runner against the prod server
-```
-
-`--env` selects the Runner cloud server saved by
-`lingxia auth login lingxia --server` for that env (default `dev`).
-
-Device, orientation, appearance, and display language of a running Runner:
-[`lxdev runner`](./lxdev.md#lxdev-runner).
+In a host project it builds, installs, launches, and opens the dev websocket
+`lxdev` connects to; in an lxapp it launches the LingXia Runner
+(macOS/Windows). In an lxplugin it opens the plugin
+[playground](../lxapp/plugins.md#developing-the-playground) in the Runner. `lingxia dev <http(s)://url> --headless --background` runs a
+web page in a hidden Runner.
 
 - **Takeover.** Re-running for the same platform stops that project's session
   and starts fresh. Different platforms run side by side.
-- **Watch and reload.** [Auto-reload](./dev-reload.md).
-- **Background.** `--background` returns once the session it started is
-  ready (`--json` prints it); parallel starts of the same project (one per
-  platform) each wait for their own. On failure or no readiness within 30 minutes it stops what it
-  started, prints the log tail, and exits non-zero.
+- **Background.** `--background` returns once the session is ready, reusing a ready one started
+  with the same target and flags (`--fresh` starts another); on failure it prints the log tail and exits non-zero.
 - **Names.** `--name NAME` gives a stable alias for `lxdev --session` and
-  `lingxia dev stop`.
-- **Mocks.** `--mock all|none` answers the session from `mocks/` handlers or
-  the real backend from its first request, replacing `mocks/config.json`;
-  the ready output prints the selection. [Mocks](../lxapp/mock.md).
-- **Env.** `--env dev|prod` (default `dev`) also reaches the template's
-  dev companion. A Worker template runs its local Worker only in `dev`;
-  with `--env prod` none starts and Functions call the deployed `prod`
-  Worker. `--mock all` needs `--env dev`.
-- **Stop.** `lingxia dev stop [SESSION]` ends a session (exit 0 when none).
-  `lxdev session` lists live ones.
-- **Compatibility.** `dev`, `build`, and `lxdev test` build any project from
-  the oldest supported line (0.25) up to this CLI's line. Each lxapp's `@lingxia/*`
-  packages follow that lxapp's `minRuntime`; a host's SDK pins must agree and
-  sit in the same window, and no embedded lxapp may be newer than the host.
-  A live session must speak a dev protocol this tool still speaks. The message
-  names the fix; `lingxia doctor --project` prints the window and the pins.
-  If a check misreads the project, `LINGXIA_SKIP_COMPAT=1` turns it into a
-  warning; the session handshake still refuses an unknown protocol.
-- **Home lxapp.** Inside a host app whose `homeAppId` is this lxapp, the Runner
-  draws no capsule on it, as the host does; other lxapps it opens keep theirs.
-- **Devices.** Android and Harmony get reverse port forwarding. iOS devices
-  connect over the LAN, so the device must reach the Mac; set
-  `LINGXIA_DEV_HOST` to override the detected address.
+  `lingxia dev stop`; `lxdev status` lists live ones.
+- **Mocks.** `--mock all|none`: [Mocks](../lxapp/mock.md).
+- **Env.** `--env dev|prod` (default `dev`) selects the Runner cloud server
+  saved by `lingxia account login lingxia --server` and reaches the template's
+  companion: a Worker template runs its local Worker only in `dev`; with
+  `--env prod` Functions call the deployed `prod` Worker. `--mock all` needs
+  `--env dev`.
+- **Compatibility.** `dev`, `build` and `lxdev test` build any project from
+  the oldest supported line (0.32) up to this CLI's line. Each lxapp's
+  `@lingxia/*` packages follow its `minRuntime`; a host's SDK pins must agree,
+  and no embedded lxapp may be newer than the host. The message names the fix;
+  `lingxia doctor --project` prints the window and the pins.
+- **Control app.** The Runner draws no capsule on a host's `controlAppId` lxapp, as
+  the host does.
+- **Installed app & devices.** `--no-build` (Android, iOS, HarmonyOS) skips native compilation
+  and serves the dev host already on the phone; `--build-only` builds that portable dev host
+  without a device. USB devices connect automatically; wireless devices show a 6-digit PIN when
+  tapping `PAIR` in the app (`lingxia dev pair [-p <platform>]` pairs explicitly;
+  `lingxia dev devices [--unpair <device>]` lists or revokes; `--background` exits with code 12
+  if unpaired). Set `LINGXIA_DEV_HOST` when LAN discovery is blocked.
 - **Remote machines.** Run `lingxia dev` and `lxdev` on the same machine (over
   SSH if needed). On Windows over SSH the same account must be signed in to
   the desktop; use `--background`.
+
+Saving and mobile push: [Auto-reload](./dev-reload.md). The Runner's
+device, appearance and language: [`lxdev simulate`](./lxdev.md#lxdev-simulate).
 
 ## `lingxia build`
 
 `--env dev|prod` picks the host environment (package-id suffix, server);
 `--release` picks the compiler profile. They are independent:
-`lingxia build --env prod --release` is shippable. See
-[Environment](../app/project.md#environment).
+`lingxia build --env prod --release` is shippable
+([Environment](../app/project.md#environment)). A build generates the
+[native client](../native/development.md#generated-native-client), enforces
+the [View/Logic boundary](../lxapp/guide.md#build), and type-checks an lxapp
+with a root `tsconfig.json`; `lingxia dev` prints type errors as you save
+without holding the reload, and GPU pages show them in a banner: click it to copy
+every error. Automation and accessibility read it as a button whose value is the report.
+Signing: [Distribution](./distribution.md#app-signing).
 
-`build` can also sign and package per platform (iOS IPA, macOS DMG, Windows
-MSIX, Android APK or AAB), build only the native library, reuse native
-binaries, add native features or a provider crate, and pick Android ABIs or
-macOS arch. It generates the native client when `lxapp.config.ts` declares
-`native`, and enforces the [View/Logic boundary](../lxapp/guide.md#build).
-Signing setup: [Distribution](./distribution.md#app-signing).
+## `lingxia check`
 
-### iOS Packet Tunnel extensions
+Lists every problem in an lxapp without building, as
+`file:line:col: CODE: message`. It drives the project's own TypeScript at the
+version `lingxia new` put in `package.json`, and with another stops, printing
+the `npm i -D typescript@…` to run. It also counts each catalogue's
+untranslated keys, and in a host project flags an iOS app without
+`LingxiaAppDelegate` when `appLinks` is set.
 
-`ios/PacketTunnel/Info.plist` opts in. Provide a SwiftPM executable
-product/target named `PacketTunnel`; the CLI embeds it as
-`PlugIns/PacketTunnel.appex` with bundle id `<app bundle id>.PacketTunnel`.
-Extension entitlements go in `ios/PacketTunnel/PacketTunnel.entitlements`.
-Device builds need the Network Extension capability and provisioning for app
-and extension.
+## `lingxia gen`
+
+`lingxia gen types` writes what a build derives into `.lingxia/` (theme tokens,
+page types, native clients) without building: for a fresh checkout or CI type-checking.
+A scaffold's `prepare` script runs it on `npm install`.
+
+## `lingxia theme`
+
+`new`, `check`, `preview` (`--help` for each). A host theme is
+`lingxia theme new <id> -o themes/<id>.json`; `check` names the nearest passing
+value for each contrast miss.
 
 ## `lingxia clean`
 
-Removes generated artifacts (host outputs and platform build directories, or
-an lxapp's `dist/` and caches). Use it when a `lingxia.yaml` change seems
-ignored after a rebuild.
+Removes generated artifacts. Use it when a `lingxia.yaml` change seems ignored
+after a rebuild. `node_modules` stay unless `--deps` is given.
 
 ## `lingxia package`
 
-A release build staged for delivery: Android under `dist/android/`, macOS
-update zips under `dist/macos/`, Windows under `dist/windows/`.
-
-```bash
-lingxia package -p windows                         # NSIS + update ZIP
-lingxia package -p windows --format nsis,portable,zip
-lingxia package -p windows --format msix             # OS-managed distribution
-lingxia package -p windows --msix --self-signed      # local MSIX testing
-```
-
-Windows needs NSIS 3 (or `LINGXIA_MAKENSIS`) for Setup, the Windows SDK for
-MSIX. Build every direct format you ship in one run; `*-windows.zip` is the
-update payload for `lingxia publish` (MSIX-only builds have none). More:
+A release build (`--env prod` by default) staged under `dist/<platform>/`.
+Windows Setup needs NSIS 3 (or `LINGXIA_MAKENSIS`), MSIX the Windows SDK.
+Build every direct Windows format you ship in one run: `*-windows.zip` is the
+update payload for `lingxia publish` (MSIX-only builds have none).
 [Windows](./distribution.md#windows).
 
-## Devices: `devices`, `install`, `uninstall`, `launch`
+## `lingxia device`
 
-- `lingxia devices` lists devices; pass the id when more than one is connected.
-- `lingxia install` installs onto an Android, iOS, or HarmonyOS device: the
-  latest build, an `.apk`/`.app`/`.ipa`/`.hap`, or a `lingxia package`
-  `dist/<platform>` directory. iOS and HarmonyOS sign a copy for the device.
-- `lingxia uninstall` removes the app (id from `lingxia.yaml` by default).
-- `lingxia launch` starts it; `--restart` works on Android and iOS.
+`install` takes the latest build, an `.apk`/`.ipa`/`.hap`, an iOS `.app`, a
+HarmonyOS AppGallery `.app` (it installs the HAPs inside), or a `lingxia package`
+`dist/<platform>` directory; iOS and HarmonyOS sign a copy for the device.
+`launch --restart` works on Android, iOS and Windows.
 
 ## `lingxia icon`
 
-Generates app icons from one full-bleed source image, or converts to a
-standalone `.ico`/`.png`. For Android/Harmony layered icons, keep the
-background colour matched to the source, or pass a transparent foreground.
+One full-bleed source image. For Android/Harmony layered icons keep the
+background colour matched to the source, or pass a transparent `--foreground`.
 
-## `lingxia doctor`
+## `lingxia api` and `lingxia ui`
 
-```bash
-lingxia doctor
-lingxia doctor --platform harmony
-lingxia doctor --project   # build window vs this project's pins
-```
+`lingxia api lx.network.download` (or a namespace, type, View element, prop
+such as `textarea.maxLength`, hook, `VIEW_*` code, style key, or words) looks up
+the Logic and View APIs instead of reading `.d.ts` files. `lingxia ui search date range`
+finds a UI part by what the user sees, and `lingxia ui info Button` prints its
+import, props and doc path, from the catalogues of the project's direct npm
+dependencies.
+
+`lingxia ui scaffold settings prefs` writes a whole GPU page from a pattern
+(`lingxia ui patterns` lists them):
+`pages/prefs/` View and Logic, a `tests/pages/` device spec, a `tests/logic/` Node test, its keys (prefixed
+`prefs.`) in the source catalogue. It refuses,
+writing nothing, when any of these exists; other languages' catalogues are left
+to translate (`lingxia check` lists the keys). A pattern needing another Liuli
+package adds it to `package.json`: run `npm install`.
 
 ## `lingxia skill install`
 
 Writes the skill to `~/.agents/skills/lingxia/`; with Claude Code installed,
-`~/.claude/skills/lingxia/` links to it. It never edits the current project:
-a stale `AGENTS.md` pointer is reported with its replacement block (only
-`lingxia new` writes the pointer). `lingxia new` and `lingxia upgrade` do
-this themselves; afterwards every `lingxia` command keeps an existing copy in
-step. A machine without `~/.agents/skills` (CI) is never written to.
+`~/.claude/skills/lingxia/` links to it. `lingxia new` and the installers write
+it too, and other commands keep an existing copy in step. A copy you linked,
+copied in by hand or edited is kept and reported; `--force` replaces it.
+Inside a project it also installs the skills its direct npm dependencies offer
+(Liuli's, for one) into `.agents/skills/<name>/`, kept out of git; automatic
+runs write nothing when `CI` is set.
+
+## The CLI a project builds with
+
+`.lingxia-version` (written by `lingxia new`, nearest one up from the working
+directory) names a line (`0.33`) or an exact release (`0.33.2`). Any other
+`lingxia` or `lxdev` runs that one instead, installed under
+`~/.lingxia/cli/versions/` on first use. Commit the file; to move the project,
+run `lingxia upgrade` in it, not an edit. A checkout build of the CLI ignores it.
+The CLI updates itself only to patches of its own line. Which CLI runs follows
+the working directory only: a command pointed at another project's directory
+that pins another line is refused; run it from there. In a pinned project the
+skill of the CLI running there is kept in `.agents/skills/lingxia` (git-ignored).
 
 ## `lingxia upgrade`
 
-Updates the CLI, `lxdev`, and the Runner. Inside a project it then moves the
-project's LingXia pins (npm, crates, platform SDKs, `lxapp.json` `minRuntime`)
-to the CLI's major.minor line, after a prompt.
-
-- `--yes` applies without prompting; non-interactive runs need it.
-- `--check` reports drift without writing.
-- Exit 10 means something is still behind; re-run `lingxia upgrade`.
+Updates the CLI, `lxdev` and the Runner to the newest release, then, inside a
+project, moves its LingXia pins (npm, crates, platform SDKs, `minRuntime`,
+`.lingxia-version`) to the CLI's major.minor line after a prompt. Exit 10 means something is still behind:
+re-run. Host code a new line retired is listed, not rewritten, and
+`lingxia build` refuses the host until it is changed.
 
 ## `lingxia pin`
 
 `lingxia.lock` pins the LingXia commit a project's native code builds against.
-Change it only with `lingxia pin <ref>` (or `<path>` for a local checkout; never
-edit the `# lingxia.lock` block). `lingxia upgrade` drops the pin once a release
-contains it. In a fresh clone, run a `lingxia build` once before plain `cargo`.
+Change it only with `lingxia pin <ref|path>`, never by editing the
+`# lingxia.lock` block. `lingxia upgrade` drops the pin once a release contains
+it. In a fresh clone, run a `lingxia build` once before plain `cargo`.
 
 ## Environment variables
 

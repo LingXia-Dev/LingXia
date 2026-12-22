@@ -5,19 +5,19 @@
 //! chrome alike) rather than `SendInput`, so it works without an interactive
 //! desktop or real foreground focus.
 //!
-//! Limitation: modifier state is delivered as bare key-down/up messages, which
-//! the target's `GetKeyState` does not observe, so chorded shortcuts
-//! (e.g. Ctrl+A) are best-effort. Plain keys and text typing are reliable.
+//! Posted modifiers never reach the target's `GetKeyState`, so each posted key
+//! carries `AUTOMATION_KEY`: the GPU View host tracks the modifiers from it, and
+//! its chords are reliable. Elsewhere (WebView content) chords are best-effort.
 
 use async_trait::async_trait;
 
 use super::Platform;
 use super::screenshot::resolve_screenshot_window;
-use crate::error::PlatformError;
 use crate::traits::keyboard::{
-    AppKeyboard, AppKeyboardAction, AppKeyboardModifier, AppKeyboardRequest, AppKeyboardResult,
+    AppKeyboardAction, AppKeyboardModifier, AppKeyboardRequest, AppKeyboardResult, NativeKeyboard,
 };
 
+use lingxia_error::Error;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     MAPVK_VK_TO_VSC, MapVirtualKeyW, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END,
@@ -29,15 +29,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 #[async_trait]
-impl AppKeyboard for Platform {
+impl NativeKeyboard for Platform {
     async fn perform_app_keyboard(
         &self,
         request: AppKeyboardRequest,
-    ) -> Result<AppKeyboardResult, PlatformError> {
+    ) -> Result<AppKeyboardResult, Error> {
         let hwnd = resolve_screenshot_window(request.window_id.as_deref())?;
         // HWND is not Send; carry the raw handle (no awaits below need it back).
         let window = hwnd.0 as isize;
-        let window_id = window.to_string();
+        let window_id = super::screenshot::window_id_of(window as usize);
         let action_kind = request.action.kind().to_string();
         let modifier_reliability = match &request.action {
             AppKeyboardAction::Press { modifiers, .. } if !modifiers.is_empty() => {
@@ -54,10 +54,10 @@ impl AppKeyboard for Platform {
     }
 }
 
-fn dispatch_key(window: isize, action: &AppKeyboardAction) -> Result<(), PlatformError> {
+fn dispatch_key(window: isize, action: &AppKeyboardAction) -> Result<(), Error> {
     let target = focus_target(window);
     match action {
-        AppKeyboardAction::Type { text } => {
+        AppKeyboardAction::Type { text, .. } => {
             for unit in text.encode_utf16() {
                 post(target, WindowsAndMessaging::WM_CHAR, unit as usize, 1)?;
             }
@@ -65,19 +65,24 @@ fn dispatch_key(window: isize, action: &AppKeyboardAction) -> Result<(), Platfor
         }
         AppKeyboardAction::Press { key, modifiers } => {
             let (vk, ch) = resolve_key(key)
-                .ok_or_else(|| PlatformError::Platform(format!("unknown key '{key}'")))?;
+                .ok_or_else(|| Error::invalid_arg(format!("unknown key '{key}'")))?;
             let mods: Vec<u16> = modifiers.iter().map(|m| modifier_vk(*m)).collect();
             // Modifier downs, key down (+ char), key up, modifier ups (reverse).
+            let mut held = Vec::new();
             for &m in &mods {
-                key_event(target, m, true)?;
+                held.push(m);
+                key_event(target, m, true, &held)?;
             }
-            key_event(target, vk, true)?;
-            if let Some(ch) = ch {
+            key_event(target, vk, true, &held)?;
+            // Ctrl and Alt chords type no text.
+            let chorded = held.contains(&VK_CONTROL.0) || held.contains(&VK_MENU.0);
+            if let Some(ch) = ch.filter(|_| !chorded) {
                 post(target, WindowsAndMessaging::WM_CHAR, ch as usize, 1)?;
             }
-            key_event(target, vk, false)?;
+            key_event(target, vk, false, &held)?;
             for &m in mods.iter().rev() {
-                key_event(target, m, false)?;
+                held.pop();
+                key_event(target, m, false, &held)?;
             }
             Ok(())
         }
@@ -103,25 +108,38 @@ fn focus_target(window: isize) -> HWND {
     top
 }
 
-/// Post a WM_KEYDOWN/WM_KEYUP for a virtual-key, with a realistic lParam
-/// (scan code + transition flags) so key-aware controls accept it.
-fn key_event(target: HWND, vk: u16, down: bool) -> Result<(), PlatformError> {
+/// A reserved `lParam` bit marking automation's keys; the GPU View host reads
+/// modifiers from the keys carrying it.
+const AUTOMATION_KEY: u32 = 1 << 28;
+
+/// Post a key-down/up for a virtual-key, with a realistic lParam (scan code +
+/// transition flags) so key-aware controls accept it. `held` are the modifiers
+/// down while it is posted: Alt without Ctrl makes it a system key, as a keyboard does.
+fn key_event(target: HWND, vk: u16, down: bool, held: &[u16]) -> Result<(), Error> {
     let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } & 0xFF;
-    let mut lparam = (scan << 16) | 1;
-    let msg = if down {
-        WindowsAndMessaging::WM_KEYDOWN
-    } else {
+    let mut lparam = (scan << 16) | 1 | AUTOMATION_KEY;
+    let system = held.contains(&VK_MENU.0) && !held.contains(&VK_CONTROL.0);
+    if system {
+        // The context bit: Alt is down.
+        lparam |= 1 << 29;
+    }
+    if !down {
         // Key-up sets the previous-state (30) and transition (31) bits.
         lparam |= (1 << 30) | (1 << 31);
-        WindowsAndMessaging::WM_KEYUP
+    }
+    let msg = match (down, system) {
+        (true, false) => WindowsAndMessaging::WM_KEYDOWN,
+        (false, false) => WindowsAndMessaging::WM_KEYUP,
+        (true, true) => WindowsAndMessaging::WM_SYSKEYDOWN,
+        (false, true) => WindowsAndMessaging::WM_SYSKEYUP,
     };
     post(target, msg, vk as usize, lparam as isize)
 }
 
-fn post(target: HWND, msg: u32, wparam: usize, lparam: isize) -> Result<(), PlatformError> {
+fn post(target: HWND, msg: u32, wparam: usize, lparam: isize) -> Result<(), Error> {
     unsafe {
         PostMessageW(Some(target), msg, WPARAM(wparam), LPARAM(lparam))
-            .map_err(|err| PlatformError::Platform(format!("PostMessageW failed: {err}")))
+            .map_err(|err| Error::internal(format!("PostMessageW failed: {err}")))
     }
 }
 

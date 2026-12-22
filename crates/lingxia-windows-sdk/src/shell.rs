@@ -10,6 +10,9 @@ pub mod context_menu;
 mod runtime;
 mod style;
 
+#[cfg(feature = "browser-runtime")]
+pub(crate) use runtime::install_start_page;
+
 /// The panel card's colors. The terminal owns them — its scheme decides what
 /// the card around it looks like — so both the real grid module and its stub
 /// hand back the same shape and the painter never reaches past them.
@@ -80,6 +83,7 @@ pub use chrome::{
 pub use chrome::begin_address_edit;
 
 pub(crate) use chrome::shell_chrome_dirty_rects;
+pub(crate) use chrome::{ChromeItem, chrome_items};
 pub(crate) use chrome::{
     PHONE_SWITCHER_SHEET_RADIUS, PhoneTabSwitcherHit, PhoneTabSwitcherLayout,
     paint_phone_tab_switcher, paint_shell_notice, phone_tab_click_command, phone_tab_close_command,
@@ -97,20 +101,29 @@ pub(crate) use chrome::{
 pub(crate) use chrome::{aside_tab_drag_source, set_aside_tab_drop_targeted, sidebar_drop_rect};
 pub(crate) use chrome::{
     bottom_tabbar_rect, collapsed_sidebar_tabbar_click_command, collapsed_sidebar_tabbar_popup,
-    collapsed_sidebar_tabbar_popup_hit, paint_collapsed_sidebar_tabbar_popup,
-    paint_sidebar_tooltip, paint_transparent_tabbar_overlay, rail_expand_hit,
-    sidebar_rail_tooltip_radius, sidebar_tabbar_popup_radius, sidebar_tooltip,
-    transparent_tabbar_overlay_rect,
+    collapsed_sidebar_tabbar_popup_hit, navigation_bar_rect, paint_collapsed_sidebar_tabbar_popup,
+    paint_navigation_bar_overlay, paint_opaque_tabbar_overlay, paint_sidebar_tooltip,
+    paint_transparent_tabbar_overlay, rail_expand_hit, sidebar_rail_tooltip_radius,
+    sidebar_tabbar_popup_radius, sidebar_tooltip, top_navbar_rect, transparent_tabbar_overlay_rect,
 };
 pub(crate) use chrome::{
     collapsed_aside_handle_hit, drag_ghost_colors, main_aside_drop_rect, sidebar_resize_edge,
 };
+pub(crate) use chrome::{floating_tabbar_overlay_rect, paint_floating_tabbar_overlay};
 pub(crate) use runtime::{
     aside_tab_drag_label, aside_tab_promotable, cancel_sidebar_drag, demote_lxapp_main,
     promote_aside_tab, set_sidebar_drag_width, sidebar_main_drag_label, sidebar_main_drag_source,
 };
 
 pub(crate) use chrome::{workspace_corner_radii, workspace_silhouette_rect};
+pub(crate) use runtime::{
+    apply_windows_host_color_mode, apply_windows_layout_plan, close_managed_surface_for_api,
+    handle_activate_browser_tab, handle_close_browser_tab, handle_managed_aside_event,
+    handle_open_url_request, move_lxapp_region_for_api, open_managed_native_surface_for_api,
+    request_lxapp_main_activation, request_related_shell_sync, set_managed_surface_visible_for_api,
+    set_runtime_shell_pins, set_runtime_sidebar_actions, sync_related_shell_layouts,
+    take_lxapp_main_activation,
+};
 
 #[cfg(feature = "device-frame")]
 pub(crate) fn draw_icon_from_path(
@@ -157,9 +170,12 @@ pub(crate) use runtime::handle_menu_bar_surface_action;
 pub(crate) use runtime::open_declared_browser;
 #[cfg(feature = "terminal-runtime")]
 pub(crate) use runtime::open_declared_terminal;
+#[cfg(feature = "browser-shell")]
+pub(crate) use runtime::press_presented_address_action_key;
 pub(crate) use runtime::{
     configure_static_settings_source, open_home_app_with_target, open_self_browser,
-    prime_lxapp_shell_layout, set_shell_owner_app_id, update_surface_width,
+    prime_lxapp_shell_layout, set_shell_owner_app_id, update_surface_portrait,
+    update_surface_width,
 };
 pub(crate) use runtime::{restore_maximized_aside_from_keyboard, toggle_lxapp_aside_from_keyboard};
 

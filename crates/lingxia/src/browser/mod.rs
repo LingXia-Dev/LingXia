@@ -27,11 +27,9 @@ pub(crate) fn install_native_control_authority(
 
 #[cfg(feature = "browser-runtime")]
 pub(crate) fn native_control_authority()
--> Result<&'static lxapp::NativeControlPlaneAuthority, lxapp::LxAppError> {
+-> Result<&'static lxapp::NativeControlPlaneAuthority, lingxia_error::Error> {
     NATIVE_CONTROL_AUTHORITY.get().ok_or_else(|| {
-        lxapp::LxAppError::UnsupportedOperation(
-            "native browser control authority is not initialized".to_string(),
-        )
+        lingxia_error::Error::not_supported("native browser control authority is not initialized")
     })
 }
 
@@ -39,38 +37,55 @@ pub(crate) fn native_control_authority()
 pub(crate) use runtime::navigate;
 #[cfg(all(target_env = "ohos", not(any(target_os = "ios", target_os = "macos"))))]
 pub(crate) use runtime::navigate;
-#[cfg(any(target_os = "ios", target_os = "macos"))]
-pub(crate) use runtime::open;
 pub(crate) use runtime::open_standalone_for_app;
+pub(crate) use runtime::open_system_page;
 #[cfg(any(
     target_os = "ios",
     target_os = "macos",
     target_os = "android",
     target_env = "ohos"
 ))]
-pub(crate) use runtime::open_trusted_for_app;
+pub(crate) use runtime::open_system_page_json;
+#[cfg(any(not(target_os = "android"), feature = "webview"))]
+pub(crate) use runtime::tab_path;
 #[cfg(target_env = "ohos")]
 pub(crate) use runtime::tab_webtag;
-pub(crate) use runtime::{
-    APP_ID, close, mark_active, navigate_trusted_control_page, open_for_app, tab_path,
-};
+pub(crate) use runtime::{APP_ID, close, mark_active, open_for_app};
 #[cfg(target_os = "windows")]
 pub(crate) use runtime::{
     BrowserTabSummary, activate, go_back, go_forward, navigate, reload, runtime_enabled,
     set_tabs_changed_handler, tab_summary, tabs,
 };
+#[cfg(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "macos")),
+    allow(unused_imports)
+)]
+pub(crate) use runtime::{
+    address_bar_focused, create_start_page, open_user_new_tab, start_page_alive, start_page_title,
+    tab_at_start, take_start_focus,
+};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{clear_active, discard, reactivate};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{download, navigate, tab_exists, update_tab};
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) use runtime::{open, open_declared_main};
 pub(crate) use runtime::{open_aside_for_app, tab_is_aside};
 #[cfg(any(target_os = "ios", target_os = "macos", target_env = "ohos"))]
 pub(crate) use shell::should_hide_url;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub(crate) use shell::submit_address;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use shell::{
-    bookmark_favicon_path, bookmark_pin, bookmark_remove_by_url, bookmark_state, bookmark_status,
-    bookmark_toggle, bookmarks_command_json, bookmarks_snapshot_json, normalize_bookmark_url,
-    open_panel_lxapp, panel_item_for_id, panels_config_json, resolve_input_json, store_favicon,
+    address_bar_actions_json, open_panel_lxapp, panel_item_for_id, panels_config_json,
+    press_address_bar_action, resolve_input_json, site_favicon_path, store_favicon,
 };
 
 pub(crate) fn register_bundled_app() {
@@ -93,12 +108,6 @@ fn settings_required_routes() -> Vec<&'static str> {
         "privacy.clearSiteData",
         "privacy.getSiteDataContext",
         "privacy.getUsage",
-        "app.getDisplayLanguagePreference",
-        "app.setDisplayLanguagePreference",
-        "app.watchDisplayLanguagePreference",
-        "app.getAppearancePreference",
-        "app.setAppearancePreference",
-        "app.watchAppearancePreference",
     ];
     #[cfg(feature = "proxy")]
     let routes = {
@@ -136,20 +145,16 @@ pub(crate) fn register_builtin_runtime() {
     });
 }
 
-pub(crate) fn register_builtin_assets(authority: &lxapp::NativeControlPlaneAuthority) {
+pub(crate) fn register_builtin_assets() {
     #[cfg(feature = "browser-shell")]
-    shell::register_bundled_assets(authority);
+    shell::register_bundled_assets();
     #[cfg(all(feature = "browser-runtime", not(feature = "browser-shell")))]
     runtime::register_bundled_app_once();
-    #[cfg(not(feature = "browser-shell"))]
-    let _ = authority;
 }
 
 pub(crate) fn warmup() {
     #[cfg(feature = "browser-shell")]
     shell::warmup();
-    #[cfg(all(feature = "browser-runtime", not(feature = "browser-shell")))]
-    runtime::warmup();
 }
 
 #[cfg(all(test, feature = "browser-shell"))]
@@ -157,7 +162,6 @@ mod tests {
     #[test]
     fn settings_catalog_routes_match_production_inventory_and_policy() {
         crate::host_addon::run_install_host_apis();
-        crate::display_language_host::register();
         super::register_builtin_route_inventory();
         lxapp::host::register_builtin_routes();
 
@@ -167,11 +171,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing production Settings route: {route}"))
                 .audience();
             assert!(
-                matches!(
-                    audience,
-                    lxapp::host::RouteAudience::BrowserControlOnly
-                        | lxapp::host::RouteAudience::ControlAppOrBrowserOnly
-                ),
+                audience != lxapp::host::RouteAudience::AppSessionOnly
+                    && audience.admits_control_surface_app("app.lingxia.browser"),
                 "incompatible production Settings route {route}: {audience:?}"
             );
         }

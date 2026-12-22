@@ -2,9 +2,6 @@
 //!
 //! Built-in host capabilities and third-party host extensions share the same
 //! registry. External crates can define handlers and register them here.
-
-use crate::ControlDocumentAuthority;
-use crate::error::LxAppError;
 use crate::lxapp::{AppSessionClass, LxApp, LxAppSessionStatus};
 
 use futures::Stream;
@@ -16,6 +13,7 @@ use std::future::Future;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use tokio::sync::{mpsc, oneshot};
 
@@ -23,16 +21,51 @@ use tokio::sync::{mpsc, oneshot};
 mod macros;
 
 mod device;
+mod extension;
+mod lxapp_state;
+pub(crate) use lxapp_state::LxAppStates;
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub mod testing;
+#[cfg(feature = "js-appservice")]
+pub use crate::appservice::{LogicCallError, LogicFunction};
+#[cfg(feature = "js-appservice")]
+pub use crate::lxapp::LogicLease;
+pub use extension::{
+    Ext, Extension, ExtensionContext, PlatformChannel, linked_extension_version,
+    register_linked_extensions,
+};
+pub(crate) use extension::{release_extension_states, set_host_data_dir};
+pub use lxapp_state::{FromLxApp, LxAppState};
+/// The facade exports it as `lingxia::CancellationToken`, beside `LogicFunction`.
+#[doc(hidden)]
+#[cfg(feature = "js-appservice")]
+pub use tokio_util::sync::CancellationToken;
+pub mod page_state;
+pub use page_state::{PageCallGuard, PageState, clear_page_state, track_page_call};
+#[cfg(all(feature = "automation", feature = "webview"))]
+mod embedded_document_probe;
+#[cfg(all(feature = "automation", feature = "js-appservice"))]
+mod native_mocks;
+mod view_fetch;
+#[cfg(all(feature = "automation", feature = "js-appservice"))]
+pub use native_mocks::{NativeMockHook, register_native_mock_hook};
+pub(crate) use view_fetch::view_fetch_hook;
+pub use view_fetch::{
+    ViewFetchFuture, ViewFetchHook, ViewFetchResponse, ViewFetchResult, ViewFetchStep,
+    register_view_fetch_hook,
+};
 mod navigation;
+pub(crate) use navigation::follow_link_without_logic;
 mod navigator;
 
-pub type HostResult<T> = Result<T, LxAppError>;
 pub type JsonValue = serde_json::Value;
 
 pub type HostCancel = oneshot::Receiver<()>;
 pub type HostStream =
-    Pin<Box<dyn Stream<Item = Result<HostStreamItem, LxAppError>> + Send + 'static>>;
-pub type HostFuture<'a> = Pin<Box<dyn Future<Output = Result<HostOutput, LxAppError>> + Send + 'a>>;
+    Pin<Box<dyn Stream<Item = Result<HostStreamItem, lingxia_error::Error>> + Send + 'static>>;
+pub type HostFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<HostOutput, lingxia_error::Error>> + Send + 'a>>;
 
 pub enum HostStreamItem {
     Event(String),
@@ -46,7 +79,50 @@ pub enum HostOutput {
 
 #[doc(hidden)]
 pub mod __native {
-    use super::{Future, HostResult, LxAppError};
+    use super::Future;
+    use serde::Serialize;
+    use serde::de::DeserializeOwned;
+
+    // The macro calls these at the user's own types, so a missing trait names that type.
+    #[diagnostic::on_unimplemented(
+        message = "`{Self}` cannot be a `#[lingxia::native]` payload",
+        label = "the payload must implement `serde::Deserialize`",
+        note = "add `#[derive(serde::Deserialize)]` to it"
+    )]
+    pub trait NativePayload: DeserializeOwned {}
+    impl<T: DeserializeOwned> NativePayload for T {}
+
+    #[diagnostic::on_unimplemented(
+        message = "`{Self}` cannot be returned from a `#[lingxia::native]` route",
+        label = "the result must implement `serde::Serialize`",
+        note = "add `#[derive(serde::Serialize)]` to it"
+    )]
+    pub trait NativeOutput: Serialize {}
+    impl<T: Serialize> NativeOutput for T {}
+
+    pub fn payload<T: NativePayload>(input: Option<&str>) -> lingxia_error::Result<T> {
+        super::parse_input(input)
+    }
+
+    pub fn result<T: NativeOutput, E>(result: Result<T, E>) -> lingxia_error::Result<T>
+    where
+        lingxia_error::Error: From<E>,
+    {
+        result.map_err(Into::into)
+    }
+
+    /// An infallible route's return value.
+    pub fn ok<T: NativeOutput>(value: T) -> lingxia_error::Result<T> {
+        Ok(value)
+    }
+
+    /// A watch route's stream, or why it could not open.
+    pub fn opened<S, E>(result: Result<S, E>) -> lingxia_error::Result<S>
+    where
+        lingxia_error::Error: From<E>,
+    {
+        result.map_err(Into::into)
+    }
 
     pub fn spawn<F>(future: F) -> tokio::task::JoinHandle<F::Output>
     where
@@ -56,15 +132,29 @@ pub mod __native {
         crate::executor::spawn(future)
     }
 
-    pub async fn spawn_blocking<F, R>(f: F) -> HostResult<R>
+    /// Runs a plain-`fn` route on the blocking pool; a panic there fails the call as `E_INTERNAL`.
+    pub async fn call_blocking<F, T>(f: F) -> lingxia_error::Result<T>
     where
-        F: FnOnce() -> R + Send + 'static,
-        R: Send + 'static,
+        F: FnOnce() -> lingxia_error::Result<T> + Send + 'static,
+        T: Send + 'static,
     {
-        rong_rt::RongExecutor::global()
-            .spawn_blocking(f)
-            .await
-            .map_err(|err| LxAppError::Runtime(err.to_string()))
+        // Task-locals do not follow onto a blocking thread; carry the admitting document work.
+        let work = crate::bridge::in_host_effect_work(f);
+        match rong_rt::RongExecutor::global().spawn_blocking(work).await {
+            Ok(result) => result,
+            Err(err) if err.is_panic() => {
+                let payload = err.into_panic();
+                let message = payload
+                    .downcast_ref::<&str>()
+                    .map(|s| s.to_string())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "non-string panic payload".to_string());
+                Err(lingxia_error::Error::internal(format!(
+                    "native route panicked: {message}"
+                )))
+            }
+            Err(err) => Err(lingxia_error::Error::internal(err.to_string())),
+        }
     }
 }
 
@@ -90,22 +180,43 @@ pub enum HostRouteKind {
 /// payload or an app manifest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RouteAudience {
-    /// Any lxapp session, of any class.
+    /// Any lxapp session, of any class. Constrains the caller, not what the
+    /// route may change.
     AppSessionOnly,
-    /// Any lxapp session, plus a browser control document. Constrains the
-    /// caller class only; it does not make the route read-only.
-    AnyAuthenticated,
     /// The `ControlApp` session only.
     ControlAppOnly,
-    /// Only the host-bundled `ControlSurface` session (Terminal Settings).
-    /// Deliberately disjoint from `ControlAppOnly`: neither class reaches the
-    /// other's routes.
+    /// Any host-bundled `ControlSurface` session (Terminal Settings, the browser
+    /// system pages). Disjoint from `ControlAppOnly`.
     ControlSurfaceOnly,
-    /// A browser control document only.
-    BrowserControlOnly,
-    /// The `ControlApp` session, plus a browser control document. The
-    /// `ControlSurface` is a distinct class and is not admitted.
-    ControlAppOrBrowserOnly,
+    /// One specific host-bundled `ControlSurface` session identified by its app ID
+    /// (for example `"app.lingxia.browser"` or `"app.lingxia.terminal-settings"`).
+    ControlSurfaceApp(&'static str),
+    /// The `ControlApp` session and every `ControlSurface` session.
+    ControlAppOrSurface,
+    /// The `ControlApp` session and one specific `ControlSurface` app ID.
+    ControlAppOrSurfaceApp(&'static str),
+}
+
+impl RouteAudience {
+    /// Whether this audience admits the `ControlApp` session.
+    pub fn admits_control_app(self) -> bool {
+        matches!(
+            self,
+            Self::AppSessionOnly
+                | Self::ControlAppOnly
+                | Self::ControlAppOrSurface
+                | Self::ControlAppOrSurfaceApp(_)
+        )
+    }
+
+    /// Whether this audience admits a `ControlSurface` session with `app_id`.
+    pub fn admits_control_surface_app(self, app_id: &str) -> bool {
+        match self {
+            Self::AppSessionOnly | Self::ControlSurfaceOnly | Self::ControlAppOrSurface => true,
+            Self::ControlSurfaceApp(owner) | Self::ControlAppOrSurfaceApp(owner) => owner == app_id,
+            Self::ControlAppOnly => false,
+        }
+    }
 }
 
 /// A privileged native resource that may be assigned to one lxapp session.
@@ -397,9 +508,9 @@ impl fmt::Debug for AppResourceGrants {
 }
 
 impl AppResourceGrants {
-    fn live_owner(&self) -> Result<Arc<LxApp>, LxAppError> {
+    fn live_owner(&self) -> Result<Arc<LxApp>, lingxia_error::Error> {
         let app = self.owner.upgrade().ok_or_else(|| {
-            LxAppError::ResourceNotFound("lxapp resource scope is no longer live".to_string())
+            lingxia_error::Error::not_found("lxapp resource scope is no longer live")
         })?;
         if app.appid != self.app_id.as_ref()
             || app.session_id() != self.session_id
@@ -410,18 +521,18 @@ impl AppResourceGrants {
                     | LxAppSessionStatus::Restarting
             )
         {
-            return Err(LxAppError::ResourceNotFound(
-                "lxapp resource scope no longer matches its native session".to_string(),
+            return Err(lingxia_error::Error::not_found(
+                "lxapp resource scope no longer matches its native session",
             ));
         }
         Ok(app)
     }
 
     /// Resolve a native-issued transient `lx://temp/...` grant.
-    pub fn resolve_transient_file(&self, resource: &str) -> Result<PathBuf, LxAppError> {
+    pub fn resolve_transient_file(&self, resource: &str) -> Result<PathBuf, lingxia_error::Error> {
         if !resource.trim().starts_with("lx://temp/") {
-            return Err(LxAppError::InvalidParameter(
-                "expected a native-issued lx://temp resource grant".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "expected a native-issued lx://temp resource grant",
             ));
         }
         self.live_owner()?.resolve_accessible_path(resource)
@@ -491,7 +602,7 @@ impl AppScope {
 
     /// Resolve a path only within this app's native storage namespace or its
     /// native-issued transient grants.
-    pub fn resolve_accessible_path(&self, resource: &str) -> Result<PathBuf, LxAppError> {
+    pub fn resolve_accessible_path(&self, resource: &str) -> Result<PathBuf, lingxia_error::Error> {
         self.resource_grants
             .live_owner()?
             .resolve_accessible_path(resource)
@@ -526,11 +637,8 @@ impl AppScope {
     }
 }
 
-/// Authenticated source for a native route invocation.
-///
-/// Browser construction is reserved for the browser document lifecycle TCB:
-/// ordinary bridge frames derive only the `LxAppSession` variant from their
-/// owning native `LxApp` session.
+/// Authenticated source for a native route invocation: the native lxapp
+/// session that owns the calling bridge, never a value from the payload.
 #[derive(Clone)]
 pub struct AuthenticatedCaller {
     source: AuthenticatedCallerSource,
@@ -541,9 +649,6 @@ enum AuthenticatedCallerSource {
     LxAppSession {
         class: AppSessionClass,
         scope: AppScope,
-    },
-    BrowserDocument {
-        _authority: ControlDocumentAuthority,
     },
 }
 
@@ -557,47 +662,39 @@ impl AuthenticatedCaller {
         }
     }
 
-    /// Host-TCB constructor used only after the browser registry has promoted
-    /// the exact document binding to Active.
-    #[doc(hidden)]
-    pub fn active_browser_document(
-        native_authority: &crate::NativeControlPlaneAuthority,
-        authority: ControlDocumentAuthority,
-    ) -> Result<Self, LxAppError> {
-        if !native_authority.validate() {
-            return Err(LxAppError::UnsupportedOperation(
-                "browser caller promotion requires the live native host authority".to_string(),
-            ));
+    pub fn app_scope(&self) -> &AppScope {
+        match &self.source {
+            AuthenticatedCallerSource::LxAppSession { scope, .. } => scope,
         }
-        Ok(Self {
-            source: AuthenticatedCallerSource::BrowserDocument {
-                _authority: authority,
-            },
+    }
+
+    /// Whether the caller's live session holds registry privilege class `id` as `access` reads
+    /// it; a closed one holds none.
+    pub fn has_security_privilege(&self, id: &str, access: ExtensionAccess) -> bool {
+        let Ok(app) = self.app_scope().resource_grants().live_owner() else {
+            return false;
+        };
+        crate::LxAppSecurityPrivilege::new(id).is_ok_and(|privilege| match access {
+            ExtensionAccess::Default => app.has_security_privilege(&privilege),
+            ExtensionAccess::Granted => app.is_granted_security_privilege(&privilege),
         })
     }
 
-    pub fn app_scope(&self) -> Option<&AppScope> {
-        match &self.source {
-            AuthenticatedCallerSource::LxAppSession { scope, .. } => Some(scope),
-            AuthenticatedCallerSource::BrowserDocument { .. } => None,
-        }
+    /// Whether the caller's live session declares extension `id` in its `nativeExtensions`; a
+    /// closed one declares none.
+    pub fn declares_extension(&self, id: &str) -> bool {
+        self.app_scope()
+            .resource_grants()
+            .live_owner()
+            .is_ok_and(|app| app.declares_extension(id))
     }
 
-    /// The native-assigned class of an lxapp caller; `None` for a browser
-    /// document. For routes that admit every session and then scope what
-    /// each class may touch. It is not an authorization check.
-    pub fn session_class(&self) -> Option<AppSessionClass> {
+    /// The native-assigned class of the caller's session. For routes that
+    /// admit every session and then scope what each class may touch; it is
+    /// not an authorization check.
+    pub fn session_class(&self) -> AppSessionClass {
         match &self.source {
-            AuthenticatedCallerSource::LxAppSession { class, .. } => Some(*class),
-            AuthenticatedCallerSource::BrowserDocument { .. } => None,
-        }
-    }
-
-    #[cfg(test)]
-    fn app_session_for_test(&self) -> Option<(AppSessionClass, &AppScope)> {
-        match &self.source {
-            AuthenticatedCallerSource::LxAppSession { class, scope } => Some((*class, scope)),
-            AuthenticatedCallerSource::BrowserDocument { .. } => None,
+            AuthenticatedCallerSource::LxAppSession { class, .. } => *class,
         }
     }
 
@@ -644,17 +741,6 @@ impl AuthenticatedCaller {
             },
         }
     }
-
-    #[cfg(feature = "test-utils")]
-    pub(crate) fn browser_document_for_test() -> Self {
-        let native_authority = crate::NativeControlPlaneAuthority::for_test_harness();
-        let (_, authority) = crate::issue_control_document_bootstrap(
-            &native_authority,
-            &ring::rand::SystemRandom::new(),
-        )
-        .expect("native test entropy");
-        Self::active_browser_document(&native_authority, authority).expect("native test authority")
-    }
 }
 
 /// Authenticated, native-created context passed to every host handler.
@@ -668,22 +754,73 @@ pub struct HostInvocationContext {
     /// The page whose View issued the call; `None` for Logic-originated
     /// calls. An id, so a stored context does not keep the page alive.
     page: Option<crate::page::PageInstanceId>,
+    /// The native extension whose route is called, from the route's registration.
+    extension: Option<&'static str>,
+    /// The function a Logic caller passed after its input.
+    #[cfg(feature = "js-appservice")]
+    logic_function: Option<crate::appservice::LogicFunction>,
 }
 
 impl HostInvocationContext {
     /// Derive an invocation context from a live Logic worker context.
     ///
-    /// Browser documents do not carry the private app-service context, so this
-    /// cannot turn a browser invocation into its owning app's authority.
     #[doc(hidden)]
     #[cfg(feature = "js-appservice")]
     pub fn for_logic_context(ctx: &rong::JSContext) -> rong::JSResult<Self> {
+        Self::for_logic_context_with_page(ctx, None)
+    }
+
+    /// Derive an invocation context from a live Logic worker context, optionally bound to
+    /// a page instance (`page.native`).
+    #[doc(hidden)]
+    #[cfg(feature = "js-appservice")]
+    pub fn for_logic_context_with_page(
+        ctx: &rong::JSContext,
+        page_id: Option<String>,
+    ) -> rong::JSResult<Self> {
         let lxapp = LxApp::from_ctx(ctx)?;
+        let page = match page_id {
+            Some(id) if !id.is_empty() => {
+                crate::page::PageInstanceId::parse(id).and_then(|parsed| {
+                    lxapp
+                        .get_page_by_instance_id(&parsed)
+                        .map(|p| p.instance_id())
+                })
+            }
+            _ => None,
+        };
         Ok(Self {
             caller: AuthenticatedCaller::for_lxapp(&lxapp),
             lxapp,
-            page: None,
+            page,
+            extension: None,
+            logic_function: None,
         })
+    }
+
+    /// Carries `function`, which the calling Logic passed after its input, to the route as
+    /// its `LogicFunction` argument. The function stays in `ctx`, the caller's own context.
+    #[doc(hidden)]
+    #[cfg(feature = "js-appservice")]
+    pub fn with_logic_function(
+        mut self,
+        ctx: &rong::JSContext,
+        function: rong::JSFunc,
+    ) -> rong::JSResult<Self> {
+        if !LxApp::from_ctx(ctx).is_ok_and(|app| Arc::ptr_eq(&app, &self.lxapp)) {
+            return Err(rong::HostError::new(
+                rong::error::E_INVALID_STATE,
+                "a function is passed only by the Logic making the call",
+            )
+            .into());
+        }
+        self.logic_function = Some(crate::appservice::LogicFunction::hold(ctx, function)?);
+        Ok(self)
+    }
+
+    #[cfg(feature = "js-appservice")]
+    pub(crate) fn logic_function(&self) -> Option<crate::appservice::LogicFunction> {
+        self.logic_function.clone()
     }
 
     pub(crate) fn for_dispatch(
@@ -700,6 +837,9 @@ impl HostInvocationContext {
             caller: caller.clone(),
             lxapp,
             page: page.map(|page| page.instance_id()),
+            extension: None,
+            #[cfg(feature = "js-appservice")]
+            logic_function: None,
         })
     }
 
@@ -707,7 +847,7 @@ impl HostInvocationContext {
         &self.caller
     }
 
-    pub fn app_scope(&self) -> Option<&AppScope> {
+    pub fn app_scope(&self) -> &AppScope {
         self.caller.app_scope()
     }
 
@@ -715,41 +855,115 @@ impl HostInvocationContext {
         Arc::clone(&self.lxapp)
     }
 
-    /// The page whose View made this call, while it is still alive.
+    /// The page whose View or `page.native` made this call, while it is still alive.
     pub(crate) fn page(&self) -> Option<crate::page::PageInstance> {
         self.lxapp.get_page_by_instance_id(self.page.as_ref()?)
     }
+
+    /// The native extension whose route this call reached, if any.
+    pub fn extension(&self) -> Option<&'static str> {
+        self.extension
+    }
+
+    /// The page instance id attached to this call, if any (`None` for module-level `native`).
+    pub fn page_id(&self) -> Option<&str> {
+        self.page.as_ref().map(|id| id.as_str())
+    }
 }
 
-/// The sole route-audience decision point.
-pub fn authorize(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
-    matches!(
-        (&caller.source, audience),
-        (
-            AuthenticatedCallerSource::LxAppSession { .. },
-            RouteAudience::AppSessionOnly
-        ) | (
-            AuthenticatedCallerSource::LxAppSession { .. },
-            RouteAudience::AnyAuthenticated
-        ) | (
-            AuthenticatedCallerSource::LxAppSession {
-                class: AppSessionClass::ControlApp,
-                ..
-            },
-            RouteAudience::ControlAppOnly | RouteAudience::ControlAppOrBrowserOnly
-        ) | (
-            AuthenticatedCallerSource::LxAppSession {
-                class: AppSessionClass::ControlSurface,
-                ..
-            },
-            RouteAudience::ControlSurfaceOnly
-        ) | (
-            AuthenticatedCallerSource::BrowserDocument { .. },
-            RouteAudience::AnyAuthenticated
-                | RouteAudience::BrowserControlOnly
-                | RouteAudience::ControlAppOrBrowserOnly
-        )
-    )
+/// The sole route authorization point: the route's audience admits the caller's class, and a
+/// native extension's route also needs the caller to declare the extension in its manifest and
+/// to hold the registry privilege class named by its id.
+pub fn authorize(caller: &AuthenticatedCaller, policy: EffectiveRoutePolicy) -> bool {
+    admits_audience(caller, policy.audience())
+        && policy.extension().is_none_or(|id| {
+            caller.declares_extension(id)
+                && caller.has_security_privilege(id, policy.extension_access)
+        })
+}
+
+/// [`authorize`] for a call: an extension refusal is logged once per app, extension and
+/// reason, since the caller only sees the route as missing.
+fn authorize_call(name: &str, caller: &AuthenticatedCaller, policy: EffectiveRoutePolicy) -> bool {
+    if authorize(caller, policy) {
+        return true;
+    }
+    if let Some((id, refusal)) = extension_refusal(caller, policy) {
+        type Reported = HashSet<(String, &'static str, ExtensionRefusal)>;
+        static REPORTED: Mutex<Option<Reported>> = Mutex::new(None);
+        let app_id = caller.app_scope().identity().app_id().to_string();
+        let mut reported = REPORTED.lock().unwrap_or_else(|poison| poison.into_inner());
+        if reported
+            .get_or_insert_default()
+            .insert((app_id.clone(), id, refusal))
+        {
+            let why = match refusal {
+                ExtensionRefusal::Undeclared => {
+                    format!("without declaring it; add \"{id}\" to lxapp.json nativeExtensions")
+                }
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Default) => {
+                    format!("but its registry grant leaves out privilege class \"{id}\"")
+                }
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Granted) => {
+                    format!("which is granted only: its registry grant must name \"{id}\"")
+                }
+            };
+            crate::warn!("{app_id} called {name} of native extension {id} {why}");
+        }
+    }
+    false
+}
+
+/// Why a caller whose class the audience admits, in an open session with its registry grant
+/// decided, was refused an extension route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ExtensionRefusal {
+    Undeclared,
+    Unprivileged(ExtensionAccess),
+}
+
+/// The refusal worth telling the developer about; `None` when [`authorize`] would admit the
+/// call or refused it for the audience, a closed session or a pending grant.
+fn extension_refusal(
+    caller: &AuthenticatedCaller,
+    policy: EffectiveRoutePolicy,
+) -> Option<(&'static str, ExtensionRefusal)> {
+    let id = policy.extension()?;
+    if !admits_audience(caller, policy.audience()) {
+        return None;
+    }
+    let app = caller.app_scope().resource_grants().live_owner().ok()?;
+    if !app.permissions_ready() {
+        return None;
+    }
+    if !caller.declares_extension(id) {
+        Some((id, ExtensionRefusal::Undeclared))
+    } else if !caller.has_security_privilege(id, policy.extension_access) {
+        Some((id, ExtensionRefusal::Unprivileged(policy.extension_access)))
+    } else {
+        None
+    }
+}
+
+fn admits_audience(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
+    let class = caller.session_class();
+    let app_id = caller.app_scope().identity().app_id();
+    match audience {
+        RouteAudience::AppSessionOnly => true,
+        RouteAudience::ControlAppOnly => class == AppSessionClass::ControlApp,
+        RouteAudience::ControlSurfaceOnly => class == AppSessionClass::ControlSurface,
+        RouteAudience::ControlSurfaceApp(owner) => {
+            class == AppSessionClass::ControlSurface && app_id == owner
+        }
+        RouteAudience::ControlAppOrSurface => matches!(
+            class,
+            AppSessionClass::ControlApp | AppSessionClass::ControlSurface
+        ),
+        RouteAudience::ControlAppOrSurfaceApp(owner) => {
+            class == AppSessionClass::ControlApp
+                || (class == AppSessionClass::ControlSurface && app_id == owner)
+        }
+    }
 }
 
 /// The admission policy resolved when a route is registered.
@@ -760,6 +974,21 @@ pub fn authorize(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EffectiveRoutePolicy {
     audience: RouteAudience,
+    /// The native extension that registered the route.
+    extension: Option<&'static str>,
+    extension_access: ExtensionAccess,
+}
+
+/// Which lxapps hold a native extension's privilege class, from its
+/// `[package.metadata.lingxia.extension] access`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ExtensionAccess {
+    /// The registry privilege model: allowed unless the app's registry grant leaves it out.
+    #[default]
+    Default,
+    /// Only home, and an app whose registry grant's allowlist names the id (or `*`); no
+    /// registry, no record and an unconstrained grant are all refused.
+    Granted,
 }
 
 /// Read-only metadata for one production route.
@@ -788,11 +1017,34 @@ impl EffectiveRouteMetadata {
 
 impl EffectiveRoutePolicy {
     pub const fn new(audience: RouteAudience) -> Self {
-        Self { audience }
+        Self {
+            audience,
+            extension: None,
+            extension_access: ExtensionAccess::Default,
+        }
     }
 
     pub const fn audience(self) -> RouteAudience {
         self.audience
+    }
+
+    /// The id of the native extension that registered the route, which is also the registry
+    /// privilege class a caller needs.
+    pub const fn extension(self) -> Option<&'static str> {
+        self.extension
+    }
+
+    /// Which callers hold the extension's privilege class.
+    pub const fn extension_access(self) -> ExtensionAccess {
+        self.extension_access
+    }
+
+    const fn in_extension(self, id: &'static str, access: ExtensionAccess) -> Self {
+        Self {
+            extension: Some(id),
+            extension_access: access,
+            ..self
+        }
     }
 }
 
@@ -861,9 +1113,116 @@ pub trait HostHandler: Send + Sync + 'static {
     ) -> HostFuture<'a>;
 }
 
+/// Synchronous host route handler (`#[lingxia::native("ns.method", sync)]`).
+/// Runs directly on the Logic JS thread: must be short, non-blocking, and I/O-free.
+pub trait SyncHostHandler: Send + Sync + 'static {
+    fn call_sync(
+        &self,
+        invocation: HostInvocationContext,
+        input: Option<String>,
+    ) -> lingxia_error::Result<HostOutput>;
+}
+
+struct SyncAsAsyncHostHandler(Arc<dyn SyncHostHandler>);
+
+impl HostHandler for SyncAsAsyncHostHandler {
+    fn call<'a>(
+        &'a self,
+        invocation: HostInvocationContext,
+        input: Option<String>,
+        _cancel: HostCancel,
+    ) -> HostFuture<'a> {
+        let handler = Arc::clone(&self.0);
+        Box::pin(async move { handler.call_sync(invocation, input) })
+    }
+}
+
+/// Registration record for a synchronous native route.
+pub struct SyncHostRegistration {
+    namespace: &'static str,
+    method: &'static str,
+    handler: Arc<dyn SyncHostHandler>,
+    policy: EffectiveRoutePolicy,
+}
+
+impl SyncHostRegistration {
+    pub fn new(
+        namespace: &'static str,
+        method: &'static str,
+        audience: RouteAudience,
+        handler: Arc<dyn SyncHostHandler>,
+    ) -> Self {
+        Self {
+            namespace,
+            method,
+            handler,
+            policy: EffectiveRoutePolicy::new(audience),
+        }
+    }
+
+    pub const fn policy(&self) -> EffectiveRoutePolicy {
+        self.policy
+    }
+}
+
 enum RouteHandler {
     Host(Arc<dyn HostHandler>),
+    SyncHost(Arc<dyn SyncHostHandler>),
     Channel(Arc<dyn ChannelHandler>),
+}
+
+/// An extension route's handler: its invocations name the extension, for `Ext<T>`.
+struct InExtension<H: ?Sized> {
+    id: &'static str,
+    inner: Arc<H>,
+}
+
+impl HostHandler for InExtension<dyn HostHandler> {
+    fn call<'a>(
+        &'a self,
+        mut invocation: HostInvocationContext,
+        input: Option<String>,
+        cancel: HostCancel,
+    ) -> HostFuture<'a> {
+        invocation.extension = Some(self.id);
+        self.inner.call(invocation, input, cancel)
+    }
+}
+
+impl SyncHostHandler for InExtension<dyn SyncHostHandler> {
+    fn call_sync(
+        &self,
+        mut invocation: HostInvocationContext,
+        input: Option<String>,
+    ) -> lingxia_error::Result<HostOutput> {
+        invocation.extension = Some(self.id);
+        self.inner.call_sync(invocation, input)
+    }
+}
+
+impl ChannelHandler for InExtension<dyn ChannelHandler> {
+    fn on_open(
+        &self,
+        mut invocation: HostInvocationContext,
+        ctx: ChannelContext,
+        params: Option<String>,
+    ) {
+        invocation.extension = Some(self.id);
+        self.inner.on_open(invocation, ctx, params)
+    }
+}
+
+impl RouteHandler {
+    fn for_policy(self, policy: EffectiveRoutePolicy) -> Self {
+        let Some(id) = policy.extension() else {
+            return self;
+        };
+        match self {
+            Self::Host(inner) => Self::Host(Arc::new(InExtension { id, inner })),
+            Self::SyncHost(inner) => Self::SyncHost(Arc::new(InExtension { id, inner })),
+            Self::Channel(inner) => Self::Channel(Arc::new(InExtension { id, inner })),
+        }
+    }
 }
 
 /// One fully resolved production route. There is no constructor for a handler
@@ -900,7 +1259,7 @@ impl EffectiveRouteRegistry {
     ) -> HashMap<String, EffectiveRouteMetadata> {
         self.routes
             .iter()
-            .filter(|(_, route)| authorize(caller, route.metadata.audience()))
+            .filter(|(_, route)| authorize(caller, route.metadata.policy()))
             .map(|(key, route)| (key.clone(), route.metadata))
             .collect()
     }
@@ -915,12 +1274,30 @@ impl EffectiveRouteRegistry {
         caller: &AuthenticatedCaller,
     ) -> Option<Arc<dyn HostHandler>> {
         let route = self.routes.get(name)?;
-        if !authorize(caller, route.metadata.audience()) {
+        if !authorize_call(name, caller, route.metadata.policy()) {
             return None;
         }
         match &route.handler {
             RouteHandler::Host(handler) => Some(Arc::clone(handler)),
+            RouteHandler::SyncHost(handler) => {
+                Some(Arc::new(SyncAsAsyncHostHandler(Arc::clone(handler))))
+            }
             RouteHandler::Channel(_) => None,
+        }
+    }
+
+    fn sync_host_for_caller(
+        &self,
+        name: &str,
+        caller: &AuthenticatedCaller,
+    ) -> Option<Arc<dyn SyncHostHandler>> {
+        let route = self.routes.get(name)?;
+        if !authorize_call(name, caller, route.metadata.policy()) {
+            return None;
+        }
+        match &route.handler {
+            RouteHandler::SyncHost(handler) => Some(Arc::clone(handler)),
+            RouteHandler::Host(_) | RouteHandler::Channel(_) => None,
         }
     }
 
@@ -930,12 +1307,12 @@ impl EffectiveRouteRegistry {
         caller: &AuthenticatedCaller,
     ) -> Option<Arc<dyn ChannelHandler>> {
         let route = self.routes.get(name)?;
-        if !authorize(caller, route.metadata.audience()) {
+        if !authorize_call(name, caller, route.metadata.policy()) {
             return None;
         }
         match &route.handler {
             RouteHandler::Channel(handler) => Some(Arc::clone(handler)),
-            RouteHandler::Host(_) => None,
+            RouteHandler::Host(_) | RouteHandler::SyncHost(_) => None,
         }
     }
 }
@@ -954,7 +1331,8 @@ fn validate_host_namespace(namespace: &str) {
     );
 }
 
-fn register_effective_route(key: String, route: EffectiveRouteRecord) {
+fn register_effective_route(key: String, mut route: EffectiveRouteRecord) {
+    route.handler = route.handler.for_policy(route.metadata.policy);
     let inserted = {
         let mut registry = get_route_registry().lock().unwrap();
         registry.try_register(key.clone(), route)
@@ -1008,6 +1386,7 @@ pub fn register_host(registration: HostRegistration) {
 /// effective route inventory.
 pub enum HostRegistrationEntry {
     Handler(HostRegistration),
+    SyncHandler(SyncHostRegistration),
     Channel(ChannelRegistration),
 }
 
@@ -1015,6 +1394,7 @@ impl HostRegistrationEntry {
     pub const fn policy(&self) -> EffectiveRoutePolicy {
         match self {
             Self::Handler(registration) => registration.policy(),
+            Self::SyncHandler(registration) => registration.policy(),
             Self::Channel(registration) => registration.policy(),
         }
     }
@@ -1022,13 +1402,130 @@ impl HostRegistrationEntry {
     pub const fn audience(&self) -> RouteAudience {
         self.policy().audience()
     }
+
+    /// Tags the route as native extension `id`'s, so `authorize` requires that privilege class
+    /// as `access` reads it.
+    #[doc(hidden)]
+    pub fn in_extension(mut self, id: &'static str, access: ExtensionAccess) -> Self {
+        let policy = match &mut self {
+            Self::Handler(registration) => &mut registration.policy,
+            Self::SyncHandler(registration) => &mut registration.policy,
+            Self::Channel(registration) => &mut registration.policy,
+        };
+        *policy = policy.in_extension(id, access);
+        self
+    }
+}
+
+pub fn register_sync_host(registration: SyncHostRegistration) {
+    validate_host_namespace(registration.namespace);
+    let key = format!("{}.{}", registration.namespace, registration.method);
+    register_effective_route(
+        key,
+        EffectiveRouteRecord {
+            metadata: EffectiveRouteMetadata {
+                kind: HostRouteKind::Call,
+                policy: registration.policy,
+            },
+            handler: RouteHandler::SyncHost(registration.handler),
+        },
+    );
 }
 
 pub fn register_host_entry(entry: HostRegistrationEntry) {
     match entry {
         HostRegistrationEntry::Handler(reg) => register_host(reg),
+        HostRegistrationEntry::SyncHandler(reg) => register_sync_host(reg),
         HostRegistrationEntry::Channel(reg) => register_channel_handler(reg),
     }
+}
+
+/// Authorized lookup for Logic runtime native dispatch (unary or stream).
+#[doc(hidden)]
+pub fn lookup_host_for_caller(
+    name: &str,
+    caller: &AuthenticatedCaller,
+) -> Option<Arc<dyn HostHandler>> {
+    get_host_for_caller(name, caller)
+}
+
+/// Authorized lookup for Logic runtime native channel dispatch.
+#[doc(hidden)]
+pub fn lookup_channel_for_caller(
+    name: &str,
+    caller: &AuthenticatedCaller,
+) -> Option<Arc<dyn ChannelHandler>> {
+    let registry = get_route_registry().lock().unwrap();
+    registry.channel_for_caller(name, caller)
+}
+
+/// Synchronously executes a `#[lingxia::native("ns.method", sync)]` route on the caller thread.
+/// In debug/dev builds, warns if execution exceeds 8 ms.
+#[doc(hidden)]
+pub fn dispatch_host_call_sync(
+    name: &str,
+    invocation: HostInvocationContext,
+    input: Option<String>,
+) -> lingxia_error::Result<HostOutput> {
+    dispatch_sync(name, invocation, input)
+}
+
+/// [`dispatch_host_call_sync`] from the Logic context that issued it, so dev mocks can
+/// answer there.
+#[doc(hidden)]
+#[cfg(feature = "js-appservice")]
+pub fn dispatch_host_call_sync_from_logic(
+    logic: &rong::JSContext,
+    name: &str,
+    invocation: HostInvocationContext,
+    input: Option<String>,
+) -> lingxia_error::Result<HostOutput> {
+    #[cfg(feature = "automation")]
+    if let Some(hook) = native_mocks::hook() {
+        let real = {
+            let registry = get_route_registry().lock().unwrap();
+            let real = registry.sync_host_for_caller(name, invocation.caller());
+            if real.is_none() && registry.routes.contains_key(name) {
+                None
+            } else {
+                Some(real)
+            }
+        };
+        if let Some(real) = real {
+            return hook.call_sync(logic, name, invocation, input, real);
+        }
+    }
+    let _ = logic;
+    dispatch_sync(name, invocation, input)
+}
+
+fn dispatch_sync(
+    name: &str,
+    invocation: HostInvocationContext,
+    input: Option<String>,
+) -> lingxia_error::Result<HostOutput> {
+    let handler = {
+        let registry = get_route_registry().lock().unwrap();
+        registry.sync_host_for_caller(name, invocation.caller())
+    };
+    let Some(handler) = handler else {
+        return Err(lingxia_error::Error::not_found(format!(
+            "sync native route '{name}' is not registered or not authorized"
+        )));
+    };
+    let appid = invocation.lxapp().appid.clone();
+    let started = std::time::Instant::now();
+    let result = handler.call_sync(invocation, input);
+    if cfg!(debug_assertions) {
+        let elapsed_ms = started.elapsed().as_millis();
+        if elapsed_ms > 8 {
+            crate::warn!(
+                "sync native route '{name}' took {elapsed_ms}ms (> 8ms budget); move I/O or heavy work to an async route"
+            )
+            .with_appid(appid);
+        }
+    }
+    result
 }
 
 pub(crate) fn get_host_for_caller(
@@ -1037,24 +1534,20 @@ pub(crate) fn get_host_for_caller(
 ) -> Option<Arc<dyn HostHandler>> {
     let registry = get_route_registry();
     let registry = registry.lock().unwrap();
+    // Every native caller looks routes up here, so dev mocks answer Logic, View and WebView
+    // calls alike, even for a route no host registered.
+    #[cfg(all(feature = "automation", feature = "js-appservice"))]
+    if native_mocks::hook().is_some() {
+        let real = registry.host_for_caller(name, caller);
+        if real.is_none() && registry.routes.contains_key(name) {
+            return None;
+        }
+        return Some(Arc::new(native_mocks::Mocked {
+            route: name.to_string(),
+            real,
+        }));
+    }
     registry.host_for_caller(name, caller)
-}
-
-/// Inspect only immutable route policy. Browser ingress uses this while its
-/// lifecycle registry lock is held; cloning a handler is deliberately deferred
-/// until after that lock is released.
-pub(crate) fn host_route_is_authorized(name: &str, caller: &AuthenticatedCaller) -> bool {
-    get_route_registry()
-        .lock()
-        .unwrap()
-        .routes
-        .get(name)
-        .is_none_or(|route| {
-            !matches!(
-                route.metadata.kind(),
-                HostRouteKind::Call | HostRouteKind::Stream
-            ) || authorize(caller, route.metadata.audience())
-        })
 }
 
 /// Returns a caller-filtered snapshot of production route metadata.
@@ -1120,118 +1613,129 @@ pub fn route_policy(name: &str) -> Result<Option<EffectiveRoutePolicy>, RoutePol
         .map(|route| route.metadata.policy()))
 }
 
-pub fn parse_input<T: DeserializeOwned>(input: Option<&str>) -> HostResult<T> {
+/// A route's input. With none sent, an `Option` payload is `None`; any other is missing.
+pub fn parse_input<T: DeserializeOwned>(input: Option<&str>) -> lingxia_error::Result<T> {
     match input {
         Some(json) => serde_json::from_str(json)
-            .map_err(|e| LxAppError::InvalidParameter(format!("Invalid input JSON: {}", e))),
-        None => Err(LxAppError::InvalidParameter("Missing input".to_string())),
+            .map_err(|e| lingxia_error::Error::invalid_arg(format!("Invalid input JSON: {}", e))),
+        None => serde_json::from_value(serde_json::Value::Null)
+            .map_err(|_| lingxia_error::Error::invalid_arg("Missing input")),
     }
 }
 
-pub fn serialize_result<T: Serialize>(result: HostResult<T>) -> HostResult<HostOutput> {
+pub fn serialize_result<T: Serialize>(
+    result: lingxia_error::Result<T>,
+) -> lingxia_error::Result<HostOutput> {
     let value = result?;
     serde_json::to_string(&value)
         .map(HostOutput::Json)
-        .map_err(|e| LxAppError::Bridge(e.to_string()))
+        .map_err(|e| lingxia_error::Error::internal(e.to_string()))
 }
 
-/// Imperative stream context passed to `#[native(..., stream)]` handlers.
-///
-/// Handlers emit zero or more events with [`send`](Self::send), then finish
-/// with [`end`](Self::end) or [`error`](Self::error).
-pub struct StreamContext<TEvent, TResult = ()> {
-    tx: mpsc::UnboundedSender<HostResult<HostStreamItem>>,
-    cancel: HostCancel,
-    canceled: bool,
-    _marker: PhantomData<fn(TEvent) -> TResult>,
+/// Sends the events of a `#[native(..., stream)]` route; the route's return value is the result.
+pub struct Progress<T> {
+    tx: mpsc::UnboundedSender<lingxia_error::Result<HostStreamItem>>,
+    canceled: Arc<AtomicBool>,
+    _marker: PhantomData<fn(T)>,
 }
 
-impl<TEvent, TResult> StreamContext<TEvent, TResult> {
-    /// Resolves when the view cancels the stream.
-    pub async fn canceled(&mut self) -> bool {
-        if self.canceled {
-            return true;
+impl<T> Clone for Progress<T> {
+    fn clone(&self) -> Self {
+        Self {
+            tx: self.tx.clone(),
+            canceled: Arc::clone(&self.canceled),
+            _marker: PhantomData,
         }
-        let _ = (&mut self.cancel).await;
-        self.canceled = true;
-        true
-    }
-
-    #[doc(hidden)]
-    pub fn error_sender(&self) -> mpsc::UnboundedSender<HostResult<HostStreamItem>> {
-        self.tx.clone()
     }
 }
 
-impl<TEvent, TResult> StreamContext<TEvent, TResult>
-where
-    TEvent: Serialize,
-    TResult: Serialize,
-{
-    /// Emit one event chunk to the view.
-    pub fn send(&mut self, event: TEvent) -> HostResult<()> {
-        let payload =
-            serde_json::to_string(&event).map_err(|e| LxAppError::Bridge(e.to_string()))?;
+impl<T: Serialize> Progress<T> {
+    /// Sends one event; fails with `E_ABORT` once the caller has canceled.
+    pub fn send(&self, event: T) -> lingxia_error::Result<()> {
+        if self.is_canceled() {
+            return Err(lingxia_error::Error::aborted("Canceled"));
+        }
+        let payload = serde_json::to_string(&event)
+            .map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
         self.tx
             .send(Ok(HostStreamItem::Event(payload)))
-            .map_err(|_| LxAppError::Bridge("Stream closed".to_string()))
+            .map_err(|_| lingxia_error::Error::aborted("Canceled"))
     }
 
-    /// Finish the stream with a final result.
-    pub fn end(self, result: TResult) -> HostResult<()> {
-        let payload =
-            serde_json::to_string(&result).map_err(|e| LxAppError::Bridge(e.to_string()))?;
-        self.tx
-            .send(Ok(HostStreamItem::Return(payload)))
-            .map_err(|_| LxAppError::Bridge("Stream closed".to_string()))
-    }
-
-    /// Finish the stream with a structured bridge error.
-    pub fn error(self, code: impl Into<String>, message: impl Into<String>) -> HostResult<()> {
-        self.tx
-            .send(Err(LxAppError::RongJSHost {
-                code: code.into(),
-                message: message.into(),
-                data: None,
-            }))
-            .map_err(|_| LxAppError::Bridge("Stream closed".to_string()))
+    /// Whether the caller has canceled. An `async fn` route is dropped at its next
+    /// `.await` instead; a plain `fn` route checks this between steps.
+    pub fn is_canceled(&self) -> bool {
+        self.canceled.load(Ordering::Acquire) || self.tx.is_closed()
     }
 }
 
 #[doc(hidden)]
-pub fn new_stream_context<TEvent, TResult>(
-    cancel: HostCancel,
-) -> (
-    StreamContext<TEvent, TResult>,
-    mpsc::UnboundedReceiver<HostResult<HostStreamItem>>,
-) {
-    let (tx, rx) = mpsc::unbounded_channel();
-    (
-        StreamContext {
-            tx,
-            cancel,
-            canceled: false,
+pub mod __stream {
+    use super::*;
+
+    /// Runs a stream route: its events, then its return value as the result.
+    /// On cancel the route is dropped and the call fails with `E_ABORT`.
+    pub fn run<T, R, F, Fut>(mut cancel: HostCancel, start: F) -> HostOutput
+    where
+        F: FnOnce(Progress<T>) -> Fut,
+        Fut: Future<Output = lingxia_error::Result<R>> + Send + 'static,
+        R: Serialize,
+    {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let canceled = Arc::new(AtomicBool::new(false));
+        let work = start(Progress {
+            tx: tx.clone(),
+            canceled: Arc::clone(&canceled),
             _marker: PhantomData,
-        },
-        rx,
-    )
-}
+        });
+        __native::spawn(async move {
+            let last = tokio::select! {
+                biased;
+                _ = &mut cancel => {
+                    canceled.store(true, Ordering::Release);
+                    Err(lingxia_error::Error::aborted("Canceled"))
+                }
+                result = work => result.and_then(|value| {
+                    serde_json::to_string(&value)
+                        .map(HostStreamItem::Return)
+                        .map_err(|e| lingxia_error::Error::internal(e.to_string()))
+                }),
+            };
+            let _ = tx.send(last);
+        });
+        // Ends at the result even while a canceled plain `fn` still holds a `Progress`.
+        HostOutput::Stream(Box::pin(futures::stream::unfold(
+            Some(rx),
+            |rx| async move {
+                let mut rx = rx?;
+                let item = rx.recv().await?;
+                let last = !matches!(item, Ok(HostStreamItem::Event(_)));
+                Some((item, (!last).then_some(rx)))
+            },
+        )))
+    }
 
-#[doc(hidden)]
-pub fn stream_output_from_rx(
-    rx: mpsc::UnboundedReceiver<HostResult<HostStreamItem>>,
-) -> HostOutput {
-    HostOutput::Stream(Box::pin(futures::stream::unfold(rx, |mut rx| async move {
-        rx.recv().await.map(|item| (item, rx))
-    })))
+    /// Forwards a watch route's events until the stream ends or the caller cancels.
+    pub fn watch<S, T>(events: S, cancel: HostCancel) -> HostOutput
+    where
+        S: Stream<Item = T> + Send + 'static,
+        T: Serialize,
+    {
+        use futures::StreamExt;
+        HostOutput::Stream(Box::pin(events.take_until(cancel).map(|event| {
+            serde_json::to_string(&event)
+                .map(HostStreamItem::Event)
+                .map_err(|e| lingxia_error::Error::internal(e.to_string()))
+        })))
+    }
 }
 
 pub async fn await_or_cancel<T>(
     cancel: &mut HostCancel,
-    fut: impl Future<Output = HostResult<T>>,
-) -> HostResult<T> {
+    fut: impl Future<Output = lingxia_error::Result<T>>,
+) -> lingxia_error::Result<T> {
     tokio::select! {
-        _ = cancel => Err(LxAppError::Bridge("Canceled".to_string()))?,
+        _ = cancel => Err(lingxia_error::Error::aborted("Canceled")),
         res = fut => res,
     }
 }
@@ -1239,28 +1743,55 @@ pub async fn await_or_cancel<T>(
 /// Inbound message from the View layer delivered to the channel handler.
 pub(crate) enum RawChannelInbound {
     Data(String),
+    /// `error` is set when the channel ended in failure.
     Close {
-        code: Option<String>,
-        reason: Option<String>,
+        error: Option<lingxia_error::Error>,
     },
 }
 
 /// Typed inbound message received from [`ChannelContext::recv_json`].
 pub enum ChannelMessage<T> {
     Data(T),
+    /// `error` is set when the channel ended in failure.
     Close {
-        code: Option<String>,
-        reason: Option<String>,
+        error: Option<lingxia_error::Error>,
     },
 }
 
 /// Outbound message from the channel handler to the View layer.
 pub(crate) enum ChannelOutbound {
     Data(String),
+    /// `error` is set when the channel ended in failure.
     Close {
-        code: Option<String>,
-        reason: Option<String>,
+        error: Option<lingxia_error::Error>,
     },
+}
+
+/// Outbound channel frame exposed to Logic runtime native channel dispatch.
+#[doc(hidden)]
+pub enum LogicChannelOutbound {
+    Data(String),
+    /// `error` is set when the channel ended in failure.
+    Close {
+        error: Option<lingxia_error::Error>,
+    },
+}
+
+/// Inbound channel sender held by Logic runtime native channel dispatch.
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct LogicChannelInbound {
+    tx: mpsc::UnboundedSender<RawChannelInbound>,
+}
+
+impl LogicChannelInbound {
+    pub fn send_data(&self, json: String) {
+        let _ = self.tx.send(RawChannelInbound::Data(json));
+    }
+
+    pub fn send_close(&self, error: Option<lingxia_error::Error>) {
+        let _ = self.tx.send(RawChannelInbound::Close { error });
+    }
 }
 
 /// Context passed to a channel handler when a channel is opened.
@@ -1280,6 +1811,39 @@ impl<TIn, TOut> ChannelContext<TIn, TOut> {
     /// The channel identifier (matches the `id` field in the wire protocol).
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// Creates a `ChannelContext` pair for in-process Logic runtime native channel dispatch.
+    #[doc(hidden)]
+    pub fn for_logic(
+        id: String,
+    ) -> (
+        ChannelContext<JsonValue, JsonValue>,
+        LogicChannelInbound,
+        mpsc::UnboundedReceiver<LogicChannelOutbound>,
+    ) {
+        let (inbound_tx, inbound_rx) = mpsc::unbounded_channel();
+        let (outbound_tx, mut raw_outbound_rx) = mpsc::unbounded_channel();
+        let (logic_out_tx, logic_out_rx) = mpsc::unbounded_channel();
+        __native::spawn(async move {
+            while let Some(item) = raw_outbound_rx.recv().await {
+                let mapped = match item {
+                    ChannelOutbound::Data(json) => LogicChannelOutbound::Data(json),
+                    ChannelOutbound::Close { error } => LogicChannelOutbound::Close { error },
+                };
+                if logic_out_tx.send(mapped).is_err() {
+                    break;
+                }
+            }
+        });
+        let ctx = ChannelContext {
+            id,
+            inbound_rx,
+            outbound_tx,
+            close_on_drop: true,
+            _marker: PhantomData,
+        };
+        (ctx, LogicChannelInbound { tx: inbound_tx }, logic_out_rx)
     }
 
     #[doc(hidden)]
@@ -1306,10 +1870,10 @@ impl<TIn, TOut> ChannelContext<TIn, TOut> {
         self.inbound_rx.recv().await
     }
 
-    pub(crate) fn send_raw_json(&self, payload_json: String) -> HostResult<()> {
+    pub(crate) fn send_raw_json(&self, payload_json: String) -> lingxia_error::Result<()> {
         self.outbound_tx
             .send(ChannelOutbound::Data(payload_json))
-            .map_err(|_| LxAppError::Bridge("Channel closed".to_string()))
+            .map_err(|_| lingxia_error::Error::internal("Channel closed"))
     }
 
     #[doc(hidden)]
@@ -1334,25 +1898,26 @@ where
     ///
     /// Returns `None` when the channel has been closed from the View side or
     /// the session was reset.
-    pub async fn recv(&mut self) -> HostResult<Option<ChannelMessage<TIn>>> {
+    pub async fn recv(&mut self) -> lingxia_error::Result<Option<ChannelMessage<TIn>>> {
         match self.recv_raw().await {
             Some(RawChannelInbound::Data(payload_json)) => {
                 let payload = serde_json::from_str(&payload_json).map_err(|e| {
-                    LxAppError::InvalidParameter(format!("Invalid channel payload JSON: {}", e))
+                    lingxia_error::Error::invalid_arg(format!(
+                        "Invalid channel payload JSON: {}",
+                        e
+                    ))
                 })?;
                 Ok(Some(ChannelMessage::Data(payload)))
             }
-            Some(RawChannelInbound::Close { code, reason }) => {
-                Ok(Some(ChannelMessage::Close { code, reason }))
-            }
+            Some(RawChannelInbound::Close { error }) => Ok(Some(ChannelMessage::Close { error })),
             None => Ok(None),
         }
     }
 
     /// Send a JSON-serialisable payload to the view.
-    pub fn send(&self, payload: TOut) -> HostResult<()> {
-        let payload_json =
-            serde_json::to_string(&payload).map_err(|e| LxAppError::Bridge(e.to_string()))?;
+    pub fn send(&self, payload: TOut) -> lingxia_error::Result<()> {
+        let payload_json = serde_json::to_string(&payload)
+            .map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
         self.send_raw_json(payload_json)
     }
 }
@@ -1361,18 +1926,16 @@ impl<TIn, TOut> ChannelContext<TIn, TOut> {
     /// Close the channel cleanly from the Logic side.
     pub fn close(mut self) {
         self.close_on_drop = false;
-        let _ = self.outbound_tx.send(ChannelOutbound::Close {
-            code: None,
-            reason: None,
-        });
+        let _ = self
+            .outbound_tx
+            .send(ChannelOutbound::Close { error: None });
     }
 
-    /// Close the channel with an error code and human-readable reason.
-    pub fn close_with(mut self, code: impl Into<String>, reason: impl Into<String>) {
+    /// Close the channel because it failed; the View's close event carries `error`.
+    pub fn close_with(mut self, error: impl Into<lingxia_error::Error>) {
         self.close_on_drop = false;
         let _ = self.outbound_tx.send(ChannelOutbound::Close {
-            code: Some(code.into()),
-            reason: Some(reason.into()),
+            error: Some(error.into()),
         });
     }
 }
@@ -1382,10 +1945,9 @@ impl<TIn, TOut> Drop for ChannelContext<TIn, TOut> {
         if !self.close_on_drop {
             return;
         }
-        let _ = self.outbound_tx.send(ChannelOutbound::Close {
-            code: None,
-            reason: None,
-        });
+        let _ = self
+            .outbound_tx
+            .send(ChannelOutbound::Close { error: None });
     }
 }
 
@@ -1396,16 +1958,14 @@ pub struct ChannelCloseHandle {
 
 impl ChannelCloseHandle {
     pub fn close(&self) {
-        let _ = self.outbound_tx.send(ChannelOutbound::Close {
-            code: None,
-            reason: None,
-        });
+        let _ = self
+            .outbound_tx
+            .send(ChannelOutbound::Close { error: None });
     }
 
-    pub fn close_with(&self, code: impl Into<String>, reason: impl Into<String>) {
+    pub fn close_with(&self, error: impl Into<lingxia_error::Error>) {
         let _ = self.outbound_tx.send(ChannelOutbound::Close {
-            code: Some(code.into()),
-            reason: Some(reason.into()),
+            error: Some(error.into()),
         });
     }
 }
@@ -1421,10 +1981,8 @@ impl ChannelContextSender {
         let _ = self.inbound_tx.send(RawChannelInbound::Data(payload_json));
     }
 
-    pub(crate) fn send_close(&self, code: Option<String>, reason: Option<String>) {
-        let _ = self
-            .inbound_tx
-            .send(RawChannelInbound::Close { code, reason });
+    pub(crate) fn send_close(&self, error: Option<lingxia_error::Error>) {
+        let _ = self.inbound_tx.send(RawChannelInbound::Close { error });
     }
 }
 
@@ -1498,20 +2056,6 @@ pub(crate) fn get_channel_handler_for_caller(
     registry.channel_for_caller(name, caller)
 }
 
-/// See [`host_route_is_authorized`]. Unknown channels remain eligible for the
-/// normal post-lock "not found" response.
-pub(crate) fn channel_route_is_authorized(name: &str, caller: &AuthenticatedCaller) -> bool {
-    get_route_registry()
-        .lock()
-        .unwrap()
-        .routes
-        .get(name)
-        .is_none_or(|route| {
-            route.metadata.kind() != HostRouteKind::Channel
-                || authorize(caller, route.metadata.audience())
-        })
-}
-
 /// Create a linked `(ChannelContext, ChannelContextSender, outbound_rx)` triple.
 ///
 /// - `ChannelContext` goes to the handler.
@@ -1548,12 +2092,29 @@ pub fn register_builtin_routes() {
     REGISTERED.get_or_init(|| {
         device::register_all();
         navigation::register_all();
+        #[cfg(all(feature = "automation", feature = "webview"))]
+        embedded_document_probe::register_all();
         navigator::register_all();
     });
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_omitted_input_is_none_for_an_optional_payload_and_missing_otherwise() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Input {
+            #[allow(dead_code)]
+            count: Option<u32>,
+        }
+        let omitted: Option<Input> = super::parse_input(None).unwrap();
+        assert!(omitted.is_none());
+        let error = super::parse_input::<Input>(None).unwrap_err();
+        assert_eq!(error.message(), "Missing input");
+        let sent: Option<Input> = super::parse_input(Some("{}")).unwrap();
+        assert!(sent.is_some());
+    }
+
     use super::*;
     use crate::appservice::LxAppWorkers;
     use crate::register_synthetic_lxapp;
@@ -1617,9 +2178,11 @@ mod tests {
             )
             .expect("test platform"),
         );
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let app_id = format!("app.lingxia.scope-test.{}", Uuid::new_v4());
         register_synthetic_lxapp(app_id.clone());
+        // A test session has no manifest to declare the extensions it calls.
+        crate::lxapp::declare_every_extension_for_test(&app_id);
         let mut standard = LxApp::new_with_session_class_for_test(
             app_id.clone(),
             Arc::clone(&runtime),
@@ -1659,9 +2222,11 @@ mod tests {
             )
             .expect("test platform"),
         );
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let app_id = format!("app.lingxia.grant-late.{}", Uuid::new_v4());
         register_synthetic_lxapp(app_id.clone());
+        // A test session has no manifest to declare the extensions it calls.
+        crate::lxapp::declare_every_extension_for_test(&app_id);
         let mut app = LxApp::new_with_session_class_for_test(
             app_id,
             runtime,
@@ -1691,6 +2256,227 @@ mod tests {
         assert!(
             app.has_security_privilege(&crate::LxAppSecurityPrivilege::new("downloads").unwrap())
         );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_plain_fn_route_runs_off_the_calling_thread_and_keeps_its_error_codes() {
+        let caller = std::thread::current().id();
+        let ran_on =
+            __native::call_blocking(|| Ok::<_, lingxia_error::Error>(std::thread::current().id()))
+                .await
+                .expect("blocking result");
+        assert_ne!(ran_on, caller);
+
+        let err = __native::call_blocking(|| {
+            Err::<(), _>(lingxia_error::Error::permission_denied("no grant"))
+        })
+        .await
+        .expect_err("route error");
+        assert_eq!(
+            (err.code(), err.message()),
+            ("E_PERMISSION_DENIED", "no grant")
+        );
+
+        let err = __native::call_blocking(|| {
+            __native::result(Err::<(), _>(std::io::Error::other("disk full")))
+        })
+        .await
+        .expect_err("converted error");
+        assert_eq!(
+            err.code(),
+            lingxia_error::Error::from(std::io::Error::other("x")).code()
+        );
+    }
+
+    async fn stream_items(output: HostOutput) -> Vec<String> {
+        use futures::StreamExt;
+        let HostOutput::Stream(stream) = output else {
+            panic!("expected a stream");
+        };
+        stream
+            .map(|item| match item {
+                Ok(HostStreamItem::Event(json)) => format!("event {json}"),
+                Ok(HostStreamItem::Return(json)) => format!("return {json}"),
+                Err(err) => format!("error {}", err.code()),
+            })
+            .collect()
+            .await
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stream_sends_its_events_then_its_return_value() {
+        let (_cancel_tx, cancel) = oneshot::channel();
+        let output = __stream::run(cancel, |progress: Progress<u32>| async move {
+            progress.send(1)?;
+            progress.send(2)?;
+            Ok("done")
+        });
+        assert_eq!(
+            stream_items(output).await,
+            ["event 1", "event 2", "return \"done\""]
+        );
+
+        let (_cancel_tx, cancel) = oneshot::channel();
+        let output = __stream::run(cancel, |progress: Progress<u32>| async move {
+            progress.send(1)?;
+            Err::<(), _>(lingxia_error::Error::permission_denied("no grant"))
+        });
+        assert_eq!(
+            stream_items(output).await,
+            ["event 1", "error E_PERMISSION_DENIED"]
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_canceled_stream_ends_at_once_and_refuses_later_events() {
+        let (cancel_tx, cancel) = oneshot::channel();
+        let (kept_tx, kept_rx) = std::sync::mpsc::channel();
+        let output = __stream::run(cancel, move |progress: Progress<u32>| {
+            // Stands in for a plain `fn` route still running on its blocking thread.
+            kept_tx.send(progress.clone()).unwrap();
+            std::future::pending::<lingxia_error::Result<()>>()
+        });
+        let kept = kept_rx.recv().unwrap();
+        assert!(!kept.is_canceled());
+        cancel_tx.send(()).unwrap();
+        assert_eq!(stream_items(output).await, ["error E_ABORT"]);
+        assert!(kept.is_canceled());
+        assert_eq!(kept.send(1).unwrap_err().code(), "E_ABORT");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_watch_forwards_its_events_until_it_ends_or_is_canceled() {
+        use futures::StreamExt;
+        let (_cancel_tx, cancel) = oneshot::channel::<()>();
+        let output = __stream::watch(futures::stream::iter([1u32, 2]), cancel);
+        assert_eq!(stream_items(output).await, ["event 1", "event 2"]);
+
+        let (cancel_tx, cancel) = oneshot::channel();
+        let endless = futures::stream::iter([7u32]).chain(futures::stream::pending());
+        let HostOutput::Stream(mut stream) = __stream::watch(endless, cancel) else {
+            panic!("expected a stream");
+        };
+        assert!(
+            matches!(stream.next().await, Some(Ok(HostStreamItem::Event(json))) if json == "7")
+        );
+        cancel_tx.send(()).unwrap();
+        assert!(stream.next().await.is_none());
+    }
+
+    static OPENS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static DROPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static FAIL_NEXT_OPEN: AtomicBool = AtomicBool::new(false);
+
+    struct Pool;
+
+    impl FromLxApp for Pool {
+        async fn open(_app: &LxApp) -> lingxia_error::Result<Self> {
+            OPENS.fetch_add(1, Ordering::SeqCst);
+            tokio::task::yield_now().await;
+            if FAIL_NEXT_OPEN.swap(false, Ordering::SeqCst) {
+                return Err(lingxia_error::Error::io("disk not ready"));
+            }
+            Ok(Pool)
+        }
+    }
+
+    impl Drop for Pool {
+        fn drop(&mut self) {
+            DROPS.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn a_logic_function_argument_is_the_hosts_own_routes_alone() {
+        let (_root, standard, _control) = same_app_id_with_different_classes();
+        let caller = AuthenticatedCaller::for_lxapp(&standard);
+        let mut invocation =
+            HostInvocationContext::for_dispatch(Arc::clone(&standard), &caller, None)
+                .expect("matching scope");
+        let missing = crate::appservice::LogicFunction::__acquire(&invocation).unwrap_err();
+        assert_eq!(missing.code(), "E_INVALID_ARG");
+        invocation.extension = Some("test.ext");
+        let refused = crate::appservice::LogicFunction::__acquire(&invocation).unwrap_err();
+        assert_eq!(refused.code(), "E_INVALID_STATE");
+        assert!(
+            refused.message().contains("native extension"),
+            "{refused:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn lxapp_state_opens_once_retries_a_failure_and_drops_with_the_lxapp() {
+        let (_root, standard, _control) = same_app_id_with_different_classes();
+        let caller = AuthenticatedCaller::for_lxapp(&standard);
+        let invocation = HostInvocationContext::for_dispatch(Arc::clone(&standard), &caller, None)
+            .expect("matching scope");
+
+        FAIL_NEXT_OPEN.store(true, Ordering::SeqCst);
+        let failed = LxAppState::<Pool>::__acquire(&invocation).await;
+        assert_eq!(
+            failed.err().map(|e| e.code().to_string()).as_deref(),
+            Some("E_IO")
+        );
+        assert_eq!(OPENS.load(Ordering::SeqCst), 1);
+
+        let (a, b) = tokio::join!(
+            LxAppState::<Pool>::__acquire(&invocation),
+            LxAppState::<Pool>::__acquire(&invocation)
+        );
+        let (a, b) = (a.expect("opened"), b.expect("shared"));
+        assert!(std::ptr::eq(&*a, &*b));
+        assert_eq!(
+            OPENS.load(Ordering::SeqCst),
+            2,
+            "one open after the failed one"
+        );
+        drop((a, b));
+
+        standard.session.cancel();
+        standard.lxapp_states.clear();
+        assert_eq!(DROPS.load(Ordering::SeqCst), 1);
+        let closed = LxAppState::<Pool>::__acquire(&invocation).await;
+        assert!(closed.is_err_and(|e| e.message().contains("has closed")));
+    }
+
+    struct ThreadRecordingSyncHandler(Arc<Mutex<Option<std::thread::ThreadId>>>);
+
+    impl SyncHostHandler for ThreadRecordingSyncHandler {
+        fn call_sync(
+            &self,
+            _invocation: HostInvocationContext,
+            _input: Option<String>,
+        ) -> lingxia_error::Result<HostOutput> {
+            *self.0.lock().unwrap() = Some(std::thread::current().id());
+            Ok(HostOutput::Json("null".to_string()))
+        }
+    }
+
+    #[test]
+    fn a_sync_route_runs_on_the_calling_thread() {
+        let (_root, standard, _control) = same_app_id_with_different_classes();
+        let ran_on = Arc::new(Mutex::new(None));
+        register_sync_host(SyncHostRegistration::new(
+            "syncthread",
+            "where",
+            RouteAudience::AppSessionOnly,
+            Arc::new(ThreadRecordingSyncHandler(Arc::clone(&ran_on))),
+        ));
+        let caller = AuthenticatedCaller::for_lxapp(&standard);
+        let invocation =
+            HostInvocationContext::for_dispatch(standard, &caller, None).expect("matching scope");
+        dispatch_host_call_sync("syncthread.where", invocation, None).expect("sync result");
+        assert_eq!(*ran_on.lock().unwrap(), Some(std::thread::current().id()));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_panicking_plain_fn_route_fails_as_internal() {
+        let err = __native::call_blocking(|| -> lingxia_error::Result<()> { panic!("boom") })
+            .await
+            .expect_err("panic is an error");
+        assert_eq!(err.code(), "E_INTERNAL");
+        assert!(err.message().contains("boom"), "{}", err.message());
     }
 
     struct TestHostHandler;
@@ -1726,10 +2512,8 @@ mod tests {
     }
 
     fn observe_scope(invocation: &HostInvocationContext) -> ObservedScope {
-        let (class, scope) = invocation
-            .caller()
-            .app_session_for_test()
-            .expect("expected lxapp caller");
+        let caller = invocation.caller();
+        let (class, scope) = (caller.session_class(), caller.app_scope());
         ObservedScope {
             class,
             app_id: scope.identity().app_id().to_string(),
@@ -1844,8 +2628,8 @@ mod tests {
         let (_root, standard, control) = same_app_id_with_different_classes();
         let standard_caller = AuthenticatedCaller::for_lxapp(&standard);
         let control_caller = AuthenticatedCaller::for_lxapp(&control);
-        let standard_scope = standard_caller.app_scope().expect("standard scope");
-        let control_scope = control_caller.app_scope().expect("control scope");
+        let standard_scope = standard_caller.app_scope();
+        let control_scope = control_caller.app_scope();
 
         assert_eq!(
             standard_scope.identity().app_id(),
@@ -1985,7 +2769,6 @@ mod tests {
 
         let scope = AuthenticatedCaller::for_lxapp(&standard)
             .app_scope()
-            .expect("app scope")
             .clone();
         assert!(
             scope
@@ -2102,7 +2885,7 @@ mod tests {
             register_channel_handler(ChannelRegistration::new(
                 "inventory_cross_family",
                 "same",
-                RouteAudience::BrowserControlOnly,
+                RouteAudience::ControlSurfaceOnly,
                 Arc::new(TestChannelHandler),
             ));
         }));
@@ -2154,16 +2937,16 @@ mod tests {
         let channel = HostRegistrationEntry::Channel(ChannelRegistration::new(
             "test",
             "channel",
-            RouteAudience::ControlAppOrBrowserOnly,
+            RouteAudience::ControlAppOrSurface,
             Arc::new(TestChannelHandler),
         ));
 
         assert_eq!(handler.audience(), RouteAudience::ControlAppOnly);
         assert_eq!(handler.policy().audience(), RouteAudience::ControlAppOnly);
-        assert_eq!(channel.audience(), RouteAudience::ControlAppOrBrowserOnly);
+        assert_eq!(channel.audience(), RouteAudience::ControlAppOrSurface);
         assert_eq!(
             channel.policy().audience(),
-            RouteAudience::ControlAppOrBrowserOnly
+            RouteAudience::ControlAppOrSurface
         );
     }
 
@@ -2241,77 +3024,275 @@ mod tests {
         drop(admitted);
     }
 
+    /// A live standard session; `permissions` is its registry grant, `None` unrestricted.
+    fn standard_session(
+        permissions: Option<crate::provider::LxAppPermissions>,
+    ) -> (tempfile::TempDir, Arc<LxApp>) {
+        session_declaring(permissions, true)
+    }
+
+    /// `declares_all` stands in for a manifest naming every extension; without it the session
+    /// declares none, as a manifest-less production lxapp (a synthetic one) does.
+    fn session_declaring(
+        permissions: Option<crate::provider::LxAppPermissions>,
+        declares_all: bool,
+    ) -> (tempfile::TempDir, Arc<LxApp>) {
+        session_with(declares_all, |app| match permissions {
+            Some(permissions) => app.grant_permissions_for_test(permissions),
+            None => app.approve_unrestricted_permissions_for_test(),
+        })
+    }
+
+    /// A live standard session; `grant` sets its registry grant.
+    fn session_with(
+        declares_all: bool,
+        grant: impl FnOnce(&mut LxApp),
+    ) -> (tempfile::TempDir, Arc<LxApp>) {
+        let root = tempfile::tempdir().expect("test app root");
+        let runtime = Platform::new(
+            root.path().join("data").display().to_string(),
+            root.path().join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .expect("test platform");
+        let app_id = format!("app.lingxia.extension-test.{}", Uuid::new_v4());
+        register_synthetic_lxapp(app_id.clone());
+        if declares_all {
+            crate::lxapp::declare_every_extension_for_test(&app_id);
+        }
+        let mut app = LxApp::new_with_session_class_for_test(
+            app_id,
+            Arc::new(runtime),
+            LxAppWorkers::init(1).unwrap(),
+            AppSessionClass::StandardApp,
+        )
+        .expect("standard app");
+        grant(&mut app);
+        let app = Arc::new(app);
+        app.bind_arc();
+        app.set_status(LxAppSessionStatus::Opened);
+        (root, app)
+    }
+
+    #[test]
+    fn an_extension_route_needs_the_callers_privilege_class() {
+        use crate::provider::LxAppPermissions;
+        register_host_entry(
+            HostRegistrationEntry::Handler(HostRegistration::new(
+                "ext_privilege",
+                "scan",
+                RouteAudience::AppSessionOnly,
+                Arc::new(TestHostHandler),
+            ))
+            .in_extension("com.test.scanner", ExtensionAccess::Default),
+        );
+        let reaches = |permissions: Option<LxAppPermissions>| {
+            let (_root, app) = standard_session(permissions);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let dispatched = get_host_for_caller("ext_privilege.scan", &caller).is_some();
+            let listed = effective_route_inventory(&caller).contains_key("ext_privilege.scan");
+            assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
+            dispatched
+        };
+        assert!(reaches(None), "no registry grant: default allow");
+        assert!(reaches(Some(LxAppPermissions::network([
+            "api.example.com"
+        ]))));
+        assert!(reaches(Some(LxAppPermissions::privileges([
+            "com.test.scanner"
+        ]))));
+        assert!(reaches(Some(LxAppPermissions::privileges(["*"]))));
+        assert!(!reaches(Some(LxAppPermissions::privileges(["downloads"]))));
+        assert!(!reaches(Some(LxAppPermissions::privileges(
+            Vec::<String>::new()
+        ))));
+
+        let (_root, app) = standard_session(None);
+        let caller = AuthenticatedCaller::for_lxapp(&app);
+        app.set_status(LxAppSessionStatus::Closed);
+        assert!(
+            get_host_for_caller("ext_privilege.scan", &caller).is_none(),
+            "a closed session holds no privilege"
+        );
+    }
+
+    #[test]
+    fn a_granted_extension_route_needs_a_grant_naming_it() {
+        use crate::provider::LxAppPermissions;
+        register_host_entry(
+            HostRegistrationEntry::Handler(HostRegistration::new(
+                "ext_granted",
+                "pay",
+                RouteAudience::AppSessionOnly,
+                Arc::new(TestHostHandler),
+            ))
+            .in_extension("com.test.pay", ExtensionAccess::Granted),
+        );
+        let reaches_session = |(_root, app): (tempfile::TempDir, Arc<LxApp>)| {
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let dispatched = get_host_for_caller("ext_granted.pay", &caller).is_some();
+            let listed = effective_route_inventory(&caller).contains_key("ext_granted.pay");
+            assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
+            dispatched
+        };
+        let reaches = |permissions| reaches_session(standard_session(Some(permissions)));
+        let home = || session_with(true, |app| app.approve_unrestricted_permissions_for_test());
+        assert!(reaches_session(home()), "home holds every class");
+        let guest = || session_with(true, |app| app.start_guest_permissions_for_test());
+        assert!(
+            !reaches_session(guest()),
+            "a guest the registry gave no grant does not hold it"
+        );
+        assert!(
+            !reaches(LxAppPermissions::network(["api.example.com"])),
+            "a grant that leaves privileges open does not name it"
+        );
+        assert!(reaches(LxAppPermissions::privileges(["com.test.pay"])));
+        assert!(reaches(LxAppPermissions::privileges(["*"])));
+        assert!(!reaches(LxAppPermissions::privileges(["downloads"])));
+    }
+
+    #[test]
+    fn an_extension_route_needs_the_caller_to_declare_it_even_when_synthetic() {
+        register_host_entry(
+            HostRegistrationEntry::Handler(HostRegistration::new(
+                "ext_declared",
+                "scan",
+                RouteAudience::AppSessionOnly,
+                Arc::new(TestHostHandler),
+            ))
+            .in_extension("com.test.declared", ExtensionAccess::Default),
+        );
+        let reaches = |declares_all: bool| {
+            let (_root, app) = session_declaring(None, declares_all);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let dispatched = get_host_for_caller("ext_declared.scan", &caller).is_some();
+            let listed = effective_route_inventory(&caller).contains_key("ext_declared.scan");
+            assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
+            dispatched
+        };
+        assert!(reaches(true));
+        // Production registers synthetic lxapps (the built-in browser): its bundle source is no
+        // declaration, and home holds every privilege class, so only the declaration refuses it.
+        assert!(!reaches(false));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn an_extension_refusal_is_told_only_to_an_admitted_open_decided_caller() {
+        use crate::provider::LxAppPermissions;
+        let route = |access| {
+            EffectiveRoutePolicy::new(RouteAudience::AppSessionOnly)
+                .in_extension("com.test.why", access)
+        };
+        let refusal = |permissions: Option<LxAppPermissions>,
+                       declares_all: bool,
+                       policy: EffectiveRoutePolicy| {
+            let (_root, app) = session_declaring(permissions, declares_all);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let refusal = extension_refusal(&caller, policy);
+            assert!(refusal.is_none() || !authorize(&caller, policy));
+            refusal.map(|(id, why)| {
+                assert_eq!(id, "com.test.why");
+                why
+            })
+        };
+        let default = route(ExtensionAccess::Default);
+        let granted = route(ExtensionAccess::Granted);
+        let downloads = || Some(LxAppPermissions::privileges(["downloads"]));
+
+        assert_eq!(refusal(None, true, default), None, "admitted");
+        assert_eq!(
+            refusal(None, false, default),
+            Some(ExtensionRefusal::Undeclared)
+        );
+        assert_eq!(
+            refusal(downloads(), true, default),
+            Some(ExtensionRefusal::Unprivileged(ExtensionAccess::Default))
+        );
+        assert_eq!(
+            refusal(
+                Some(LxAppPermissions::network(["api.example.com"])),
+                true,
+                granted
+            ),
+            Some(ExtensionRefusal::Unprivileged(ExtensionAccess::Granted))
+        );
+        let control_only = EffectiveRoutePolicy::new(RouteAudience::ControlAppOnly)
+            .in_extension("com.test.why", ExtensionAccess::Default);
+        assert_eq!(refusal(downloads(), true, control_only), None, "audience");
+
+        let (_root, closed) = session_declaring(downloads(), true);
+        closed.set_status(LxAppSessionStatus::Closed);
+        let caller = AuthenticatedCaller::for_lxapp(&closed);
+        assert_eq!(extension_refusal(&caller, default), None, "closed");
+
+        let mut deferred = None;
+        let (_root, pending) = session_with(true, |app| {
+            deferred = Some(app.defer_permissions_for_test());
+        });
+        let caller = AuthenticatedCaller::for_lxapp(&pending);
+        assert!(!authorize(&caller, default));
+        assert_eq!(extension_refusal(&caller, default), None, "pending");
+        deferred
+            .unwrap()
+            .resolve(Some(LxAppPermissions::privileges(["downloads"])));
+        assert_eq!(
+            extension_refusal(&caller, default),
+            Some((
+                "com.test.why",
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Default)
+            ))
+        );
+    }
+
     #[test]
     fn audience_matrix_uses_authenticated_caller_class() {
         let standard = AuthenticatedCaller::standard_for_test(1);
         let control = AuthenticatedCaller::control_for_test(1);
-        let native_authority = crate::NativeControlPlaneAuthority::for_test();
-        let (_, authority) = crate::issue_control_document_bootstrap(
-            &native_authority,
-            &ring::rand::SystemRandom::new(),
-        )
-        .expect("native entropy");
-        let browser = AuthenticatedCaller::active_browser_document(&native_authority, authority)
-            .expect("native test authority");
-
         let surface = AuthenticatedCaller::surface_for_test(1);
 
         let audiences = [
             RouteAudience::AppSessionOnly,
-            RouteAudience::AnyAuthenticated,
             RouteAudience::ControlAppOnly,
             RouteAudience::ControlSurfaceOnly,
-            RouteAudience::BrowserControlOnly,
-            RouteAudience::ControlAppOrBrowserOnly,
+            RouteAudience::ControlAppOrSurface,
         ];
         assert_eq!(
-            audiences.map(|audience| authorize(&standard, audience)),
-            [true, true, false, false, false, false]
+            audiences.map(|audience| authorize(&standard, EffectiveRoutePolicy::new(audience))),
+            [true, false, false, false]
         );
         assert_eq!(
-            audiences.map(|audience| authorize(&control, audience)),
-            [true, true, true, false, false, true]
+            audiences.map(|audience| authorize(&control, EffectiveRoutePolicy::new(audience))),
+            [true, true, false, true]
         );
         assert_eq!(
-            audiences.map(|audience| authorize(&surface, audience)),
-            [true, true, false, true, false, false]
-        );
-        assert_eq!(
-            audiences.map(|audience| authorize(&browser, audience)),
-            [false, true, false, false, true, true]
+            audiences.map(|audience| authorize(&surface, EffectiveRoutePolicy::new(audience))),
+            [true, false, true, true]
         );
     }
 
     #[test]
     fn same_app_id_schema_and_all_dispatch_families_use_authenticated_caller_class() {
-        let native_authority = crate::NativeControlPlaneAuthority::for_test();
-        let (_, authority) = crate::issue_control_document_bootstrap(
-            &native_authority,
-            &ring::rand::SystemRandom::new(),
-        )
-        .expect("native entropy");
         let callers = [
-            AuthenticatedCaller {
-                source: AuthenticatedCallerSource::LxAppSession {
-                    class: AppSessionClass::StandardApp,
-                    scope: AppScope::for_test("same.app", 42),
-                },
+            AppSessionClass::StandardApp,
+            AppSessionClass::ControlApp,
+            AppSessionClass::ControlSurface,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, class)| AuthenticatedCaller {
+            source: AuthenticatedCallerSource::LxAppSession {
+                class,
+                scope: AppScope::for_test("same.app", 42 + index as u64),
             },
-            AuthenticatedCaller {
-                source: AuthenticatedCallerSource::LxAppSession {
-                    class: AppSessionClass::ControlApp,
-                    scope: AppScope::for_test("same.app", 43),
-                },
-            },
-            AuthenticatedCaller::active_browser_document(&native_authority, authority)
-                .expect("native test authority"),
-        ];
+        })
+        .collect::<Vec<_>>();
         let audiences = [
             RouteAudience::AppSessionOnly,
-            RouteAudience::AnyAuthenticated,
             RouteAudience::ControlAppOnly,
-            RouteAudience::BrowserControlOnly,
-            RouteAudience::ControlAppOrBrowserOnly,
+            RouteAudience::ControlSurfaceOnly,
+            RouteAudience::ControlAppOrSurface,
         ];
         let mut registry = EffectiveRouteRegistry::new();
         for (index, audience) in audiences.into_iter().enumerate() {
@@ -2347,7 +3328,7 @@ mod tests {
         for caller in &callers {
             let schema = registry.schema_for_caller(caller);
             for (index, audience) in audiences.iter().copied().enumerate() {
-                let expected = authorize(caller, audience);
+                let expected = authorize(caller, EffectiveRoutePolicy::new(audience));
                 let call = format!("test.call{index}");
                 let stream = format!("test.stream{index}");
                 let channel = format!("test.channel{index}");

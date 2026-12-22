@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 
 const LXAPP_PATH_ENV: &str = "LINGXIA_LXAPP_PATH";
 const RUNNER_WEB_URL_ENV: &str = "LINGXIA_RUNNER_WEB_URL";
@@ -58,6 +58,7 @@ pub fn install_lxapp_dev_config(config: LxAppDevConfig) -> bool {
 
     match LXAPP_DEV_CONFIG.set(config.clone()) {
         Ok(()) => {
+            enable_dev_view_globals();
             log::info!(
                 "Installed explicit lxapp dev config: appid={}, version={}, root={}",
                 config.identity.appid,
@@ -73,6 +74,16 @@ pub fn install_lxapp_dev_config(config: LxAppDevConfig) -> bool {
     }
 }
 
+/// GPU page isolates created from now on carry the dev-session globals.
+fn enable_dev_view_globals() {
+    #[cfg(target_os = "android")]
+    lingxia_view_android::lingxia_view::engine::enable_dev_globals();
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    lingxia_view_apple::lingxia_view::engine::enable_dev_globals();
+    #[cfg(target_env = "ohos")]
+    lingxia_view_harmony::lingxia_view::engine::enable_dev_globals();
+}
+
 pub(crate) fn lxapp_dev_config() -> Option<&'static LxAppDevConfig> {
     LXAPP_DEV_CONFIG.get()
 }
@@ -82,7 +93,8 @@ pub(crate) fn lxapp_dev_config() -> Option<&'static LxAppDevConfig> {
 // here to keep the `lingxia::dev::device_*` / `register_device_controller`
 // surface (and the runner's call site) unchanged.
 pub use lxapp::device::{
-    Appearance, DeviceController, DeviceEntry, DeviceState, device_get, device_list, device_set,
+    Appearance, Contrast, DeviceChange, DeviceController, DeviceEntry, DevicePostureEntry,
+    DeviceState, adaptive_device_target, device_get, device_list, device_set,
     register_device_controller,
 };
 
@@ -172,7 +184,7 @@ pub fn install_lxapp_dev_config_from_env() -> bool {
 fn build_host_app_config(
     runtime: &lingxia_platform::Platform,
     dev_config: &LxAppDevConfig,
-) -> lingxia_app_context::AppConfig {
+) -> lingxia_host_config::AppConfig {
     build_default_host_app_config(
         runtime,
         dev_config.identity.appid.clone(),
@@ -184,45 +196,48 @@ fn build_default_host_app_config(
     runtime: &lingxia_platform::Platform,
     home_app_id: String,
     home_app_version: String,
-) -> lingxia_app_context::AppConfig {
+) -> lingxia_host_config::AppConfig {
     let product_name = runtime
         .get_app_identifier()
         .ok()
         .filter(|value: &String| !value.trim().is_empty())
         .unwrap_or_else(|| "LingXia Host".to_string());
 
-    lingxia_app_context::AppConfig {
+    lingxia_host_config::AppConfig {
         product_name,
         product_names: Default::default(),
+        languages: Vec::new(),
+        sdk_text: Default::default(),
         product_version: env!("CARGO_PKG_VERSION").to_string(),
         lingxia_id: None,
         lingxia_server: None,
         lingxia_servers: Default::default(),
-        env: lingxia_app_context::AppEnv::Dev,
+        env: lingxia_host_config::AppEnv::Dev,
         home_app_id,
         home_app_version,
-        cache_max_size_mb: 1024,
-        storage: None,
         splash: None,
         dev_ws_url: None,
         dev_bundle_base_url: None,
+        dev_pairing: None,
         app_links: None,
         theme: None,
         settings_destination: None,
         browser: Default::default(),
         capabilities: None,
         panels: None,
+        guest_surfaces: Vec::new(),
         update_trusted_public_keys: Vec::new(),
         update_channel: None,
         update_channels: Default::default(),
         update_check_interval_secs: None,
         store_listing_ids: Default::default(),
+        guest_network: Default::default(),
     }
 }
 
 fn build_web_runner_app_config(
     runtime: &lingxia_platform::Platform,
-) -> lingxia_app_context::AppConfig {
+) -> lingxia_host_config::AppConfig {
     build_default_host_app_config(runtime, String::new(), String::new())
 }
 
@@ -230,8 +245,8 @@ pub(crate) fn prepare_host_app_config(
     runtime: &std::sync::Arc<lingxia_platform::Platform>,
     load_bundled: impl FnOnce(
         &std::sync::Arc<lingxia_platform::Platform>,
-    ) -> Option<lingxia_app_context::AppConfig>,
-) -> Option<lingxia_app_context::AppConfig> {
+    ) -> Option<lingxia_host_config::AppConfig>,
+) -> Option<lingxia_host_config::AppConfig> {
     let _ = install_lxapp_dev_config_from_env();
 
     let Some(dev_config) = lxapp_dev_config() else {
@@ -241,8 +256,9 @@ pub(crate) fn prepare_host_app_config(
         {
             let mut config = match runtime.read_asset("app.json") {
                 Ok(_) => load_bundled(runtime)?,
-                Err(lingxia_platform::error::PlatformError::AssetNotFound(path))
-                    if path == "app.json" =>
+                Err(error)
+                    if error.is(lingxia_error::code::NOT_FOUND)
+                        && error.message() == "app.json" =>
                 {
                     build_web_runner_app_config(runtime.as_ref())
                 }
@@ -260,7 +276,7 @@ pub(crate) fn prepare_host_app_config(
 
     let mut app_config = match runtime.read_asset("app.json") {
         Ok(_) => load_bundled(runtime)?,
-        Err(lingxia_platform::error::PlatformError::AssetNotFound(path)) if path == "app.json" => {
+        Err(error) if error.is(lingxia_error::code::NOT_FOUND) && error.message() == "app.json" => {
             log::info!(
                 "Bootstrapping host in explicit lxapp dev mode using host defaults for {}",
                 dev_config.identity.appid
@@ -277,27 +293,130 @@ pub(crate) fn prepare_host_app_config(
     Some(app_config)
 }
 
+/// Active bundle sync endpoint and optional HMAC auth credentials, populated
+/// by `dev-bridge` after authenticating with a paired CLI (or loaded from the
+/// last-known paired endpoint for the 3s pre-init prefetch).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevBundleAuth {
+    pub device_id: String,
+    pub device_token: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevBundleEndpoint {
+    pub base_url: String,
+    pub auth: Option<DevBundleAuth>,
+}
+
+static ACTIVE_BUNDLE_ENDPOINT: std::sync::RwLock<Option<DevBundleEndpoint>> =
+    std::sync::RwLock::new(None);
+
+pub fn set_active_bundle_endpoint(endpoint: Option<DevBundleEndpoint>) {
+    *ACTIVE_BUNDLE_ENDPOINT
+        .write()
+        .unwrap_or_else(|e| e.into_inner()) = endpoint;
+}
+
+pub fn active_bundle_endpoint() -> Option<DevBundleEndpoint> {
+    ACTIVE_BUNDLE_ENDPOINT
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+/// Pull the home lxapp's dev bundle before the runtime starts. Dev sessions
+/// only; a no-op without a dev bundle server.
+///
+/// The dev server is a network hop (adb reverse, Wi-Fi), so the platform
+/// shell calls this on a background thread before init: init then adopts the
+/// outcome without fetching on its own (UI) thread.
+pub fn prepare_dev_bundles(platform: impl Into<lingxia_platform::Platform>) {
+    let runtime = std::sync::Arc::new(platform.into());
+    let Some(config) = prepare_host_app_config(&runtime, crate::bootstrap::load_bundled_app_config)
+    else {
+        return;
+    };
+    let home_id = config.home_app_id.trim().to_string();
+    if home_id.is_empty() {
+        return;
+    }
+    let (base_url, auth, deadline) = if let Some(endpoint) = active_bundle_endpoint() {
+        (
+            Some(endpoint.base_url),
+            endpoint.auth,
+            std::time::Instant::now() + PREFETCH_PAIRING_DEADLINE,
+        )
+    } else if let Some(url) = config.dev_bundle_base_url.clone() {
+        (
+            Some(url),
+            None,
+            std::time::Instant::now() + PREPARE_DEADLINE,
+        )
+    } else {
+        // Mobile dev-pairing host with no pre-loaded endpoint yet: skip prefetch
+        // and let hot-reload sync once the authenticated bridge connects.
+        return;
+    };
+    let outcome = sync::sync_from(
+        runtime,
+        base_url.as_deref(),
+        auth.as_ref(),
+        &home_id,
+        deadline,
+    );
+    *lock(&PREPARED_HOME) = Some((home_id, outcome));
+}
+
+/// Home's pre-init sync outcome, taken by init.
+type Prepared = (String, Result<sync::DevBundleSync, String>);
+static PREPARED_HOME: std::sync::Mutex<Option<Prepared>> = std::sync::Mutex::new(None);
+/// Pre-init, off the UI thread: a whole bundle over a slow link.
+const PREPARE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
+/// Pre-init prefetch for mobile pairing builds: try last-known address briefly,
+/// then defer to hot-reload once the authenticated bridge connects.
+const PREFETCH_PAIRING_DEADLINE: std::time::Duration = std::time::Duration::from_secs(3);
+/// A sync on the thread that needs it (init without a pre-init pull, a dev restart).
+const SYNC_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long an open waits for its app's sync before using the installed bundle.
+const OPEN_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 pub(crate) fn prepare_bundle_sources(runtime: &std::sync::Arc<lingxia_platform::Platform>) {
     lxapp::set_dev_bundle_preparer(prepare_dev_bundle_for_open);
-    let home_id = lingxia_app_context::app_config()
+    let home_id = lingxia_host_config::app_config()
         .map(|config| config.home_app_id.trim().to_string())
         .unwrap_or_default();
     if !home_id.is_empty() {
+        let prepared = lock(&PREPARED_HOME)
+            .take()
+            .filter(|(id, _)| *id == home_id)
+            .map(|(_, outcome)| outcome);
+        let outcome = prepared.unwrap_or_else(|| {
+            sync::sync_dev_bundle(
+                runtime.clone(),
+                &home_id,
+                std::time::Instant::now() + SYNC_DEADLINE,
+            )
+        });
         // Home's own instance asks next, so record the answer: a `listen`
         // session publishes only its lxapp, and an unreachable server must
         // not cost home a second timeout.
-        match sync::sync_dev_bundle(runtime.clone(), &home_id) {
-            Ok(sync::DevBundleSync::NotPublished) => {
-                lock(&UNPUBLISHED).insert(home_id);
-            }
-            Ok(_) => {}
-            Err(err) => {
-                *lock(&UNREACHABLE_UNTIL) = Some(std::time::Instant::now() + UNREACHABLE_BACKOFF);
-                log::warn!("Failed to sync dev home lxapp bundle: {}", err);
-            }
-        }
+        record_sync(&home_id, outcome, "home lxapp");
     }
     register_bundle_source_override();
+}
+
+/// Remember what a sync of `app_id` told about the server.
+fn record_sync(app_id: &str, outcome: Result<sync::DevBundleSync, String>, what: &str) {
+    match outcome {
+        Ok(sync::DevBundleSync::NotPublished) => {
+            lock(&UNPUBLISHED).insert(app_id.to_string());
+        }
+        Ok(_) => {}
+        Err(err) => {
+            *lock(&UNREACHABLE_UNTIL) = Some(std::time::Instant::now() + UNREACHABLE_BACKOFF);
+            log::warn!("Failed to sync dev {what} bundle for {app_id}: {err}");
+        }
+    }
 }
 
 /// App ids the dev server had no manifest for, since the dev session last
@@ -310,6 +429,9 @@ static UNREACHABLE_UNTIL: std::sync::Mutex<Option<std::time::Instant>> =
     std::sync::Mutex::new(None);
 const UNREACHABLE_BACKOFF: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Opens can run on a UI thread, so the sync runs on its own thread and the open
+/// waits at most [`OPEN_WAIT`]; a sync still running then finishes for later
+/// opens while this one uses the installed bundle.
 fn prepare_dev_bundle_for_open(app_id: &str) {
     if lxapp::is_dev_bundle_appid(app_id) || lock(&UNPUBLISHED).contains(app_id) {
         return;
@@ -320,21 +442,74 @@ fn prepare_dev_bundle_for_open(app_id: &str) {
     let Ok(runtime) = crate::runtime::platform() else {
         return;
     };
-    match sync::sync_dev_bundle(runtime, app_id) {
-        Ok(sync::DevBundleSync::NotPublished) => {
-            lock(&UNPUBLISHED).insert(app_id.to_string());
-        }
-        Ok(_) => {}
-        Err(err) => {
-            *lock(&UNREACHABLE_UNTIL) = Some(std::time::Instant::now() + UNREACHABLE_BACKOFF);
-            log::warn!("Failed to sync dev lxapp bundle for {app_id}: {err}");
-        }
+    if !lock(&SYNCING).insert(app_id.to_string()) {
+        return;
     }
+    let (done, wait) = std::sync::mpsc::channel();
+    let id = app_id.to_string();
+    let spawned = std::thread::Builder::new()
+        .name("lingxia-dev-sync".into())
+        .spawn(move || {
+            let deadline = std::time::Instant::now() + SYNC_DEADLINE;
+            record_sync(&id, sync::sync_dev_bundle(runtime, &id, deadline), "lxapp");
+            lock(&SYNCING).remove(&id);
+            let _ = done.send(());
+        });
+    if let Err(err) = spawned {
+        lock(&SYNCING).remove(app_id);
+        log::warn!("Failed to start the dev bundle sync for {app_id}: {err}");
+        return;
+    }
+    // An app never installed here has nothing to fall back on: the open waits out the sync.
+    let installed = lxapp::installed_lxapp_path(app_id, lxapp::default_channel())
+        .is_some_and(|path| std::path::Path::new(&path).join("lxapp.json").is_file());
+    let patience = if installed { OPEN_WAIT } else { SYNC_DEADLINE };
+    if wait.recv_timeout(patience).is_err() {
+        log::warn!("Dev bundle for {app_id} is still syncing; this open uses the installed bundle");
+    }
+}
+
+/// App ids with a sync in flight.
+static SYNCING: std::sync::Mutex<std::collections::BTreeSet<String>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// The GPU View contract this build renders, `(View ABI, contract hash)`, for the dev session to
+/// tell whether its compiled pages run here; `None` on a platform without a View.
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos",
+    target_os = "windows"
+))]
+pub fn view_wire() -> Option<(u32, &'static str)> {
+    #[cfg(target_os = "android")]
+    use lingxia_view_android::lingxia_view::protocol;
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    use lingxia_view_apple::lingxia_view::protocol;
+    #[cfg(target_env = "ohos")]
+    use lingxia_view_harmony::lingxia_view::protocol;
+    #[cfg(target_os = "windows")]
+    use lingxia_view_windows::lingxia_view::protocol;
+    Some((protocol::VIEW_ABI, protocol::VIEW_CONTRACT))
+}
+
+/// No View on this platform.
+#[cfg(not(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos",
+    target_os = "windows"
+)))]
+pub fn view_wire() -> Option<(u32, &'static str)> {
+    None
 }
 
 /// The dev session (re)connected: what it publishes, and whether it is
 /// reachable, may have changed.
 pub fn dev_session_connected() {
+    enable_dev_view_globals();
     lock(&UNPUBLISHED).clear();
     *lock(&UNREACHABLE_UNTIL) = None;
 }
@@ -352,10 +527,10 @@ fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// no manifest keeps the source it already opened from.
 pub fn sync_dev_bundle(appid: &str) -> Result<(), String> {
     let runtime = crate::runtime::platform().map_err(|err| err.to_string())?;
-    let home_id = lingxia_app_context::app_config()
+    let home_id = lingxia_host_config::app_config()
         .map(|config| config.home_app_id.trim().to_string())
         .unwrap_or_default();
-    match sync::sync_dev_bundle(runtime, appid)? {
+    match sync::sync_dev_bundle(runtime, appid, std::time::Instant::now() + SYNC_DEADLINE)? {
         sync::DevBundleSync::Ready { root } => {
             lock(&UNPUBLISHED).remove(appid);
             if let Some(app) = lxapp::try_get(appid) {
@@ -375,6 +550,87 @@ fn register_bundle_source_override() {
         return;
     };
     lxapp::register_dev_bundle_source(dev_config.identity.appid.clone(), dev_config.root.clone());
+}
+
+/// Dev sessions: pull `appid`'s latest bundle once and swap the module of its live GPU
+/// pages at each of `paths`, keeping their state. Per path: how many pages took it.
+pub fn hot_swap_gpu_pages(
+    appid: &str,
+    paths: &[String],
+) -> Result<Vec<Result<usize, String>>, String> {
+    let started = std::time::Instant::now();
+    sync_dev_bundle(appid)?;
+    // Device-side swap timing: the bundle sync here, the module swap in the page host.
+    log::info!(
+        target: "lingxia_view",
+        "VIEW_SWAP pages={} sync_ms={}",
+        paths.len(),
+        started.elapsed().as_millis()
+    );
+    Ok(paths
+        .iter()
+        .map(|path| {
+            lxapp::reapply_dev_page_config(appid, path);
+            swap_one(appid, path)
+        })
+        .collect())
+}
+
+/// Dev sessions: pull `appid`'s latest bundle once and load the HTML of its live WebView pages
+/// at each of `paths` again; Logic and its `data` stay. Per path: how many pages reloaded.
+pub fn reload_web_pages(
+    appid: &str,
+    paths: &[String],
+) -> Result<Vec<Result<usize, String>>, String> {
+    sync_dev_bundle(appid)?;
+    Ok(paths
+        .iter()
+        .map(|path| {
+            lxapp::reapply_dev_page_config(appid, path);
+            lxapp::reload_dev_web_pages(appid, path).map_err(|err| err.message().to_string())
+        })
+        .collect())
+}
+
+/// Dev sessions: a saved theme reaches the open pages and chrome of `appid`, or with `None` of
+/// every lxapp that takes the host's theme, without a rebuild. Returns how many pages took it.
+pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> Result<usize, String> {
+    // Pages opened later read `theme.json` from the bundle, which carries the saved one.
+    if let Some(appid) = appid {
+        sync_dev_bundle(appid)?;
+    }
+    Ok(lxapp::theme::apply_dev_theme(appid, pack))
+}
+
+/// Dev sessions: the project type-check's report for `appid` (`None`: clean), shown over its
+/// open GPU pages and those that open later. Returns how many pages got it now.
+pub fn show_dev_problems(appid: &str, report: Option<&str>) -> usize {
+    lxapp::show_dev_problems(appid, report)
+}
+
+fn swap_one(appid: &str, path: &str) -> Result<usize, String> {
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows",
+        test
+    ))]
+    // The dev terminal prints this beside the page path: say what happened, not its category.
+    return crate::gpu_page::hot_swap(appid, path).map_err(|err| err.message().to_string());
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows",
+        test
+    )))]
+    {
+        let _ = (appid, path);
+        Ok(0)
+    }
 }
 
 /// Reports whether page element input actions are supported on this platform build.

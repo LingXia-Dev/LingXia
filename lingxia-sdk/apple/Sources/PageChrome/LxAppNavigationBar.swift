@@ -15,13 +15,42 @@ final class NavigationBarStateManager: ObservableObject {
 
     private init() {}
 
+    /// The page's own state, before a GPU page's palette paints it.
+    private var rawState: NavigationBarState?
+
+    private func publish(_ state: NavigationBarState?) {
+        rawState = state
+        currentState = painted(state)
+    }
+
+    #if os(iOS)
+    /// A GPU page's palette; while that page is on screen the bar and the capsule take it.
+    var chrome: GpuHostChrome? {
+        didSet { if chrome != oldValue { currentState = painted(rawState) } }
+    }
+
+    func painted(_ state: NavigationBarState?) -> NavigationBarState? {
+        guard let chrome, var state else { return state }
+        state.background_color = chrome.bar.toARGB()
+        state.foreground_color = chrome.content.toARGB()
+        state.divider_color = chrome.barLine.toARGB()
+        // The capsule sits on the bar: the same roles, its press a wash of the content colour.
+        state.capsule_background_color = chrome.bar.toARGB()
+        state.capsule_foreground_color = chrome.content.toARGB()
+        state.capsule_divider_color = chrome.barLine.toARGB()
+        state.capsule_interaction_color = chrome.content.withAlphaComponent(0.12).toARGB()
+        return state
+    }
+    #else
+    func painted(_ state: NavigationBarState?) -> NavigationBarState? { state }
+    #endif
+
     func updateState(appId: String, path: String) {
         guard !appId.isEmpty, !path.isEmpty else {
-            currentState = nil
+            publish(nil)
             return
         }
-        let newState = lingxia.getNavigationBarState(appId, path)
-        currentState = newState
+        publish(lingxia.getNavigationBarState(appId, path))
         currentAppId = appId
     }
 
@@ -39,8 +68,8 @@ final class NavigationBarStateManager: ObservableObject {
         }
 
         let path = lxAppManager.getCurrentPath()
-        let newState = lingxia.getNavigationBarState(appId, path)
-        currentState = newState
+        publish(lingxia.getNavigationBarState(appId, path))
+        let newState = currentState
 
         // Force immediate UI update on main thread
         DispatchQueue.main.async {
@@ -97,6 +126,8 @@ struct NavigationButton: View {
             buttonContent
         }
         .frame(width: 44, height: 44)
+        .hostChrome(isBackButton ? "Back" : (title?.isEmpty == false ? title! : "Home"),
+                    press: isEnabled ? action : nil)
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1.0 : 0.4)
         .scaleEffect(isPressed && isEnabled ? 0.95 : 1.0)
@@ -177,7 +208,14 @@ struct macOSNavigationBarView: View {
         if let state = state {
             let bgColor = state.show_navbar ? backgroundColor : Color.clear
 
-            // Main NavigationBar content - always show the structure
+            #if os(iOS)
+            // The host sizes the bar to the status band plus the bar and paints the band and
+            // the divider; the content sits on the bottom edge, so the band can never cover it.
+            navigationBarContent
+                .frame(height: NavigationBarState.DEFAULT_HEIGHT)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .background(bgColor)
+            #else
             VStack(spacing: 0) {
                 Rectangle()
                     .fill(bgColor)
@@ -195,6 +233,7 @@ struct macOSNavigationBarView: View {
             .background(bgColor)
             .ignoresSafeArea(.container, edges: .top)
             .clipped()
+            #endif
         }
     }
 
@@ -314,12 +353,16 @@ import UIKit
 
 @MainActor
 class iOSNavigationBarView: UIView, NavigationBarProtocol {
+    private let includesStatusBar: Bool
     private var hostingController: UIHostingController<ReactiveNavigationBarView>?
     private var currentState: NavigationBarState?
     private var statusBarBackgroundView: UIView?
+    private var statusBarHeightConstraint: NSLayoutConstraint?
+    private let divider = UIView()
     var heightConstraint: NSLayoutConstraint?
 
-    override init(frame: CGRect) {
+    init(frame: CGRect = .zero, includesStatusBar: Bool = true) {
+        self.includesStatusBar = includesStatusBar
         super.init(frame: frame)
         backgroundColor = UIColor.clear
         clipsToBounds = false // Allow content to extend beyond bounds
@@ -327,6 +370,7 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
     }
 
     required init?(coder: NSCoder) {
+        self.includesStatusBar = true
         super.init(coder: coder)
         backgroundColor = UIColor.clear
         clipsToBounds = false // Allow content to extend beyond bounds
@@ -342,11 +386,21 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
         hostingController.view.clipsToBounds = false // Allow SwiftUI content to extend beyond bounds
 
         addSubview(hostingController.view)
+        // Buttons and title stay clear of the notch on whichever side it is.
         NSLayoutConstraint.activate([
             hostingController.view.topAnchor.constraint(equalTo: topAnchor),
-            hostingController.view.leadingAnchor.constraint(equalTo: leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: trailingAnchor),
+            hostingController.view.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             hostingController.view.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+
+        divider.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(divider)
+        NSLayoutConstraint.activate([
+            divider.leadingAnchor.constraint(equalTo: leadingAnchor),
+            divider.trailingAnchor.constraint(equalTo: trailingAnchor),
+            divider.bottomAnchor.constraint(equalTo: bottomAnchor),
+            divider.heightAnchor.constraint(equalToConstant: 0.5)
         ])
 
         self.hostingController = hostingController
@@ -364,20 +418,41 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
 
         if let statusBarBg = statusBarBackgroundView {
             addSubview(statusBarBg)
+            let status = includesStatusBar ? LxAppTheme.getStatusBarHeight() : 0
+            let height = statusBarBg.heightAnchor.constraint(equalToConstant: status)
+            statusBarHeightConstraint = height
             NSLayoutConstraint.activate([
                 statusBarBg.topAnchor.constraint(equalTo: topAnchor),
                 statusBarBg.leadingAnchor.constraint(equalTo: leadingAnchor),
                 statusBarBg.trailingAnchor.constraint(equalTo: trailingAnchor),
-                statusBarBg.heightAnchor.constraint(equalToConstant: LxAppTheme.getStatusBarHeight())
+                height
             ])
         }
     }
 
+    /// The status band is gone in a notched phone's landscape: the band and the bar's height
+    /// follow it together, on every turn and not only when the page's bar state changes.
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        refreshHeight()
+    }
+
+    /// A GPU page's palette; while that page is on screen it paints the bar and the capsule.
+    var chrome: GpuHostChrome? {
+        didSet {
+            guard chrome != oldValue else { return }
+            NavigationBarStateManager.shared.chrome = chrome
+            updateWithState(NavigationBarStateManager.shared.currentState)
+        }
+    }
+
+    /// Takes the manager's state, or the page's own from Rust: either way painted by the shown palette.
     func updateWithState(_ state: NavigationBarState?) {
+        let state = NavigationBarStateManager.shared.painted(state)
         NavigationBarStateManager.shared.currentState = state
 
         let showNavbar = state?.show_navbar ?? false
-        updateContainerHeight(showNavbar: showNavbar)
+        refreshHeight()
 
         // Set the visibility of the entire NavigationBar
         self.isHidden = !showNavbar
@@ -392,21 +467,28 @@ class iOSNavigationBarView: UIView, NavigationBarProtocol {
             isOpaque = true
             statusBarBackgroundView?.backgroundColor = color
             statusBarBackgroundView?.isHidden = false
+            divider.backgroundColor = UIColor(argb: state.divider_color)
+            divider.isHidden = false
         } else {
+            divider.isHidden = true
             // Make navbar completely transparent
             statusBarBackgroundView?.backgroundColor = UIColor.clear
             statusBarBackgroundView?.isHidden = true
             self.backgroundColor = UIColor.clear
             self.layer.backgroundColor = UIColor.clear.cgColor
         }
+        NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: self)
     }
 
-    private func updateContainerHeight(showNavbar: Bool) {
-        guard let heightConstraint = heightConstraint else { return }
-
-        let newHeight = LxAppTheme.getStatusBarHeight() + NavigationBarState.DEFAULT_HEIGHT
-        if heightConstraint.constant != newHeight {
-            heightConstraint.constant = newHeight
+    private func refreshHeight() {
+        let status = includesStatusBar ? LxAppTheme.getStatusBarHeight() : 0
+        if statusBarHeightConstraint?.constant != status {
+            statusBarHeightConstraint?.constant = status
+        }
+        let total = status + NavigationBarState.DEFAULT_HEIGHT
+        if let heightConstraint, heightConstraint.constant != total {
+            heightConstraint.constant = total
+            NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: self)
         }
     }
 

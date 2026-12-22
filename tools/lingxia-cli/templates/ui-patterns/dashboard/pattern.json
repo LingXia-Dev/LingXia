@@ -1,0 +1,5 @@
+{
+  "summary": "Headline figures with their change, a trend chart and a top-items table for a chosen period, loaded from Logic",
+  "packages": ["@liulidesign/core", "@liulidesign/charts"],
+  "parts": ["SegmentedControl", "Card", "Stat", "LineChart", "Table", "Badge", "Banner"]
+}

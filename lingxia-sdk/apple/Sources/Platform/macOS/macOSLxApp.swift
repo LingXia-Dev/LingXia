@@ -18,7 +18,7 @@ class macOSLxApp: ObservableObject {
     private static let log = OSLog(subsystem: "LingXia", category: "macOSLxApp")
 
     nonisolated(unsafe) private static var lifecycleObservers: [NSObjectProtocol] = []
-    nonisolated(unsafe) private static var hasResignedActive = false
+    nonisolated(unsafe) private static var isHiddenFromUser = false
 
     private init() {}
 
@@ -46,7 +46,7 @@ class macOSLxApp: ObservableObject {
             let shell = LxAppShell(configuration: config)
             shell.show()
         } else {
-            activeShell()?.window?.makeKeyAndOrderFront(nil)
+            activeShell()?.orderFrontIfActive()
         }
     }
 
@@ -112,50 +112,113 @@ class macOSLxApp: ObservableObject {
         if !isInitialized {
             LXLog.error("Failed to initialize LxApps - no home app ID", category: "macOSLxApp")
         } else {
-            setupLifecycleObservers()
+            installLifecycleObservers()
         }
         return isInitialized
     }
 
-    private static func setupLifecycleObservers() {
-        let activeObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in
-                handleAppShow()
+    /// Once per process, from runtime initialization: every macOS host gets the lifecycle.
+    static func installLifecycleObservers() {
+        guard lifecycleObservers.isEmpty else { return }
+        // Seen or not is whether a content window is on screen: minimized, hidden, on
+        // another Space or behind the lock screen all hide. Losing activation is not
+        // hiding: a window left on screen while another app is active stays shown.
+        for name in [NSWindow.didChangeOcclusionStateNotification,
+                     NSApplication.didHideNotification,
+                     NSApplication.didUnhideNotification] {
+            let observer = NotificationCenter.default.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { _ in
+                Task { @MainActor in
+                    handleOcclusionChange()
+                }
             }
+            lifecycleObservers.append(observer)
         }
-        lifecycleObservers.append(activeObserver)
+        for name in [NSWindow.didBecomeKeyNotification,
+                     NSWindow.didResignKeyNotification,
+                     NSApplication.didBecomeActiveNotification,
+                     NSApplication.didResignActiveNotification] {
+            let observer = NotificationCenter.default.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { _ in
+                Task { @MainActor in
+                    syncFocus()
+                }
+            }
+            lifecycleObservers.append(observer)
+        }
+    }
 
-        let resignObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in
-                handleAppHide()
-            }
+    /// Lxapps whose window last reported holding input focus.
+    @MainActor
+    private static var focusedAppIds: Set<String> = []
+
+    @MainActor
+    private static var keyWindowAppIds: Set<String> {
+        guard NSApp.isActive, let key = NSApp.keyWindow, key.canBecomeMain, !(key is NSPanel) else {
+            return []
         }
-        lifecycleObservers.append(resignObserver)
+        return appIds(presentedIn: key)
     }
 
     @MainActor
-    private static func handleAppShow() {
-        guard hasResignedActive else { return }
-        hasResignedActive = false
-        guard let currentAppId = LxAppCore.currentAppId else { return }
-        os_log("App became active, notifying appId: %@", log: log, type: .info, currentAppId)
-        lingxia.onAppShow(currentAppId)
+    private static func appIds(presentedIn window: NSWindow) -> Set<String> {
+        if let shell = window.windowController as? LxAppShell {
+            return shell.presentedAppIds
+        }
+        var ids: Set<String> = []
+        var pending: [NSViewController] = window.contentViewController.map { [$0] } ?? []
+        while let controller = pending.popLast() {
+            if let lxapp = controller as? macOSLxAppViewController {
+                ids.insert(lxapp.appId)
+            }
+            pending.append(contentsOf: controller.children)
+        }
+        return ids
+    }
+
+    /// Also called when a window changes which lxapps it shows.
+    @MainActor
+    static func syncFocus() {
+        let focused = keyWindowAppIds
+        guard focused != focusedAppIds else { return }
+        for appId in focusedAppIds.subtracting(focused) {
+            lingxia.onAppFocusChange(appId, false)
+        }
+        for appId in focused.subtracting(focusedAppIds) {
+            lingxia.onAppFocusChange(appId, true)
+        }
+        focusedAppIds = focused
+    }
+
+    /// The menu bar item and panels stay on screen whatever the app does, so they don't
+    /// count: only windows that can be main do.
+    @MainActor
+    private static var contentWindowOnScreen: Bool {
+        !NSApp.isHidden && NSApp.windows.contains { window in
+            window.canBecomeMain && !(window is NSPanel) && window.isVisible && !window.isMiniaturized
+                && window.occlusionState.contains(.visible)
+        }
     }
 
     @MainActor
-    private static func handleAppHide() {
-        hasResignedActive = true
+    private static func handleOcclusionChange() {
+        let seen = contentWindowOnScreen
+        guard seen == isHiddenFromUser else { return }
+        isHiddenFromUser = !seen
         guard let currentAppId = LxAppCore.currentAppId else { return }
-        os_log("App resigned active, notifying appId: %@", log: log, type: .info, currentAppId)
-        lingxia.onAppHide(currentAppId)
+        os_log("App %{public}@, notifying appId: %@", log: log, type: .info,
+               seen ? "came on screen" : "left the screen", currentAppId)
+        if seen {
+            lingxia.onAppShow(currentAppId)
+        } else {
+            lingxia.onAppHide(currentAppId)
+        }
     }
 }
 
@@ -212,7 +275,7 @@ extension macOSLxApp {
             s.openLxApp(appId: appId, path: path, pageInstanceId: pageInstanceId, sessionId: sessionId)
             // Restart and self-close also land here; only the explicit
             // activation request may raise the app over others.
-            s.window?.makeKeyAndOrderFront(nil)
+            s.orderFrontIfActive()
         } else {
             Self.openShellWindow()
             Self.activeShell()?.openLxApp(
@@ -267,8 +330,13 @@ extension macOSLxApp {
     }
 
     @MainActor
-    internal static func browserBookmarksChanged() {
-        activeShell()?.refreshSidebarBookmarks()
+    internal static func browserSitePinsChanged() {
+        activeShell()?.refreshSidebarPins()
+    }
+
+    @MainActor
+    internal static func browserAddressBarActionsChanged() {
+        activeShell()?.refreshAddressBarActions()
     }
 
     @MainActor
@@ -291,7 +359,7 @@ extension macOSLxApp {
 
         guard let s = activeShell() else { return false }
         s.presentInternalBrowserTab(id: normalized)
-        s.window?.makeKeyAndOrderFront(nil)
+        s.orderFrontIfActive()
         return true
     }
 

@@ -1,0 +1,156 @@
+import type { TestApp } from '@lingxia/test';
+import { expect, test } from '@lingxia/test';
+import type { LxAppRuntimeTabBarInfo } from '@lingxia/logic/automation';
+import { SHOWCASE_APP_ID } from '../helpers/app.js';
+import { eventually } from '../helpers/poll.js';
+import {
+  currentPageOrNull,
+  waitForCurrentPage,
+  waitForCurrentPageVisible,
+  waitForElementEnabled,
+  waitForElementText,
+} from '../helpers/page.js';
+
+async function waitForTabBar(
+  app: TestApp,
+  accept: (state: LxAppRuntimeTabBarInfo) => boolean,
+  describe: string,
+): Promise<LxAppRuntimeTabBarInfo> {
+  return eventually(
+    async () => {
+      const state = (await app.info()).tabBar;
+      if (state === null) throw new Error('showcase TabBar is not declared');
+      return state;
+    },
+    accept,
+    { describe, timeoutMs: 15_000, retryIf: () => true },
+  );
+}
+
+test('home View MessagePort is up without relaunch', async (t) => {
+  const app = t.automation.lxapp(SHOWCASE_APP_ID);
+  const current = await currentPageOrNull(app);
+  if (current?.name !== 'home') {
+    await app.nav.go({ tab: 'home' });
+  }
+  // `ready` waits on View handshake. Do not relaunch: that remounts a visible
+  // WebView and hides the cold-start MessagePort miss.
+  await waitForCurrentPage(app, 'home', 20_000);
+});
+
+test('greets through real page input and the Logic bridge', async (t) => {
+  const app = t.automation.lxapp(SHOWCASE_APP_ID);
+  await app.nav.reset({ page: 'home' });
+  await waitForCurrentPageVisible(app, 'home', '[data-testid="home-page"]');
+  await eventually(
+    () => app.logic.eval({ timeout: 20_000 }, ({ lx }) => typeof lx.app.language.get),
+    (kind) => kind === 'function',
+    { describe: 'home Logic runtime', timeoutMs: 20_000, retryIf: () => true },
+  );
+
+  const home = await app.page({ name: 'home' });
+  const name = `Gate ${Date.now()}`;
+  await home.view.testId('home-name').fill(name);
+  await expect(home.view.testId('home-name')).toHaveValue(name);
+  await waitForElementEnabled(home.view, '[data-testid="home-greet"]');
+  await home.view.testId('home-greet').click();
+
+  expect(await waitForElementText(
+    t,
+    home.view,
+    '[data-testid="home-greeting"]',
+    (text) => text.includes(name),
+    30_000,
+  )).toContain(name);
+});
+
+// Labels both showcases' tab sets share; their order and other tabs differ.
+function hasTabLabels(state: { items: readonly { label: string | null }[] }, labels: string[]): boolean {
+  const shown = state.items.map((item) => item.label);
+  return labels.every((label) => shown.includes(label));
+}
+
+test('switches display language from the home control', {
+  id: 'UI-LANGUAGE-001',
+  covers: [
+    'lx.app.language.watch',
+    'lx.app.t',
+    'lx.control.preferences.language.watch',
+    'lx.control.preferences.language.get',
+    'lx.control.preferences.language.set',
+    'lx.control.preferences.language.watch',
+  ],
+  app: SHOWCASE_APP_ID,
+  timeout: 60_000,
+}, async (t) => {
+  const app = t.automation.lxapp(SHOWCASE_APP_ID);
+  await app.nav.reset({ page: 'home' });
+  await waitForCurrentPageVisible(app, 'home', '[data-testid="home-language"]');
+  await eventually(
+    () => app.logic.eval({ timeout: 20_000 }, ({ lx }) => typeof lx.control.preferences.language.set),
+    (kind) => kind === 'function',
+    { describe: 'home Logic displayLanguage control', timeoutMs: 20_000, retryIf: () => true },
+  );
+
+  const original = await app.logic.eval(({ lx }) => lx.control.preferences.language.get());
+
+  // Switching the language re-renders home in place; it does not remount it.
+  const home = await app.page({ name: 'home' });
+  try {
+    await waitForElementEnabled(home.view, '[data-testid="home-language-zh-CN"]');
+    await home.view.testId('home-language-zh-CN').click();
+    await eventually(
+      () => app.logic.eval({ timeout: 15_000 }, ({ lx }) => lx.control.preferences.language.get()),
+      (preference) => preference === 'zh-CN',
+      {
+        describe: 'home language control to set zh-CN',
+        timeoutMs: 15_000,
+        intervalMs: 400,
+      },
+    );
+    expect(await waitForElementText(
+      t,
+      home.view,
+      '[data-testid="home-tagline"]',
+      (text) => text.includes('轻量应用框架'),
+      15_000,
+    )).toContain('轻量应用框架');
+    await expect(home.view.testId('home-language-zh-CN')).toBeChecked();
+    await waitForTabBar(
+      app,
+      (state) => hasTabLabels(state, ['首页', '接口', '待办']),
+      'tab bar labels after zh-CN',
+    );
+    // Logic's own words, for native dialogs nothing re-renders, follow too.
+    expect(await app.logic.eval(({ lx }) => lx.app.t('app.moreFeedback'))).toBe('反馈');
+
+    await waitForElementEnabled(home.view, '[data-testid="home-language-en-US"]');
+    await home.view.testId('home-language-en-US').click();
+    await eventually(
+      () => app.logic.eval({ timeout: 15_000 }, ({ lx }) => lx.control.preferences.language.get()),
+      (preference) => preference === 'en-US',
+      {
+        describe: 'home language control to set en-US',
+        timeoutMs: 15_000,
+        intervalMs: 400,
+      },
+    );
+    expect(await waitForElementText(
+      t,
+      home.view,
+      '[data-testid="home-tagline"]',
+      (text) => text.includes('Lightweight Application Framework'),
+      15_000,
+    )).toContain('Lightweight Application Framework');
+    await expect(home.view.testId('home-language-en-US')).toBeChecked();
+    await waitForTabBar(
+      app,
+      (state) => hasTabLabels(state, ['Home', 'API', 'ToDo']),
+      'tab bar labels after en-US',
+    );
+  } finally {
+    await app.logic.eval(async ({ lx }, original) => {
+      await lx.control.preferences.language.set(original);
+    }, original);
+  }
+});

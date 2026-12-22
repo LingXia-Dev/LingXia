@@ -2,6 +2,7 @@
 name = "lingxia-platform"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Platform abstraction layer for LingXia framework (Android, iOS, macOS, HarmonyOS, Windows)"
 license = "MIT"
 repository.workspace = true
@@ -19,11 +20,20 @@ android-capture-provider = ["capture-contract"]
 apple-capture-provider = ["capture-contract"]
 # HarmonyOS native provider, constructed after the N-API bridge is ready.
 harmony-capture-provider = ["capture-contract"]
+# Link-only Swift host substitutes for Rust test binaries; never in an app build.
+testing = []
+# Replaces `Platform` with `fake::FakePlatform`, which records calls. Only from
+# `[dev-dependencies]`; a release build refuses it.
+fake = []
+# Dev/test-only hooks (e.g. system dialog answer booking and native request recording).
+# Enabled only by development/test hosts (`lingxia-control-runtime/test-runtime`, `lingxia-automation/system-answer`).
+dev = []
 
 [dependencies]
+lingxia-error = { workspace = true }
 # The macOS badge has to know whether this host registered with
 # Notification Center, which is a declared capability.
-lingxia-app-context = { workspace = true }
+lingxia-host-config = { workspace = true }
 thiserror = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true }
@@ -31,17 +41,18 @@ serde_json = { workspace = true }
 lingxia-surface = { workspace = true }
 lingxia-shell = { workspace = true }
 lingxia-messaging = { workspace = true }
-tokio = { workspace = true, features = ["rt", "time"] }
+tokio = { workspace = true, features = ["rt", "time", "sync"] }
 rong_rt = { workspace = true, default-features = false }
 async-trait = "0.1"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 
 # Desktop-specific dependencies (macOS, Windows)
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 imagesize = "0.15"
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
-# Held at 0.8.3: every later rxing pins `image = "=0.25.8"`, which conflicts
-# with the CLI's `image` requirement.
-rxing = "0.8.3"
+# Without `image`, rxing's own `image = "=0.25.8"` pin and imageproc stay out;
+# `scan.rs` decodes with `image` and hands rxing the luma pixels.
+rxing = { version = "0.9.4", default-features = false, features = ["decoders", "encoding_rs", "full_barcode_format_support"] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 rfd = { version = "0.17.2", default-features = false }
 serde_json = { workspace = true }
 
@@ -50,17 +61,23 @@ lingxia-windows-contract = { workspace = true }
 # The `implement` macro expands to `windows_core` paths, so the toast COM
 # activator needs the crate in scope by name.
 windows-core = { workspace = true }
+# Hosts every Windows page window, GPU pages included, so it stays without WebView pages.
 lingxia-webview = { workspace = true }
 windows = { workspace = true, features = [
     "ApplicationModel",
     "Devices_Geolocation",
+    "Win32_Devices_FunctionDiscovery",
     "Foundation",
+    "Media",
+    "Media_Core",
+    "Media_Playback",
     "Networking",
     "Networking_Connectivity",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
     "Win32_Media_MediaFoundation",
     "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_WiFi",
@@ -78,6 +95,7 @@ windows = { workspace = true, features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
     "Win32_System_Variant",
     "Foundation_Collections",
@@ -97,7 +115,6 @@ android_logger = "0.15.1"
 serde_json = { workspace = true }
 ndk-sys = "0.6.0"
 base64 = { workspace = true }
-lingxia-webview = { workspace = true }
 
 # Apple-specific dependencies (iOS and macOS)
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
@@ -110,17 +127,22 @@ swift-bridge = "0.1.59"
 log = { workspace = true }
 oslog = "0.2.0"
 serde_json = { workspace = true }
-base64 = { workspace = true }
 percent-encoding = "2.3"
 security-framework = "3.7.0"
+base64 = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSEvent", "NSGraphicsContext", "NSView", "NSWindow", "objc2-core-graphics"] }
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGBase", "CGDirectDisplay", "CGEvent", "CGEventTypes", "CGGeometry", "objc2"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGBase", "CGDirectDisplay", "CGEvent", "CGEventTypes", "CGGeometry", "CGImage", "CGRemoteOperation", "CGSession", "CGWindow", "objc2"] }
+# IOPMAssertionDeclareUserActivity: an automation run wakes a sleeping display.
+objc2-io-kit = { version = "0.3", default-features = false, features = ["std", "pwr_mgt"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-photos = "0.3"
 block2 = "0.6"
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
 
 # HarmonyOS-specific dependencies
 [target.'cfg(target_env = "ohos")'.dependencies]
@@ -130,11 +152,11 @@ napi-derive-ohos = { workspace = true }
 ohos-raw-sys = "0.1.0"
 serde_json = { workspace = true }
 base64 = { workspace = true }
-lingxia-webview = { workspace = true }
-libc = "0.2"
-image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 percent-encoding = "2.3"
 
 [build-dependencies]
 swift-bridge-build = "0.1.59"
 napi-build-ohos = "1.2.0"
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dev-dependencies]
+qrcode = { version = "0.15", default-features = false, features = ["std"] }

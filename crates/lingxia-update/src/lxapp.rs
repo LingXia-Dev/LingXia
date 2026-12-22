@@ -52,7 +52,7 @@ pub trait LxAppUpdateHost: Clone + Send + Sync + 'static {
     fn emit_update_failed(
         &self,
         update: &UpdatePackageInfo,
-        error: &str,
+        error: UpdateError,
     ) -> Result<(), UpdateError>;
     fn is_bundled_available(&self) -> bool;
     fn register_builtin_bundle(&self) -> Result<(), UpdateError>;
@@ -129,7 +129,12 @@ fn ensure_runtime_version_compatible<H: LxAppUpdateHost>(
     pkg: &UpdatePackageInfo,
 ) -> Result<(), UpdateError> {
     pkg.ensure_runtime_compatible(host.runtime_version(), host.target_appid())
-        .map_err(runtime_compatibility_to_update_error)
+        .map_err(runtime_compatibility_to_update_error)?;
+    crate::ensure_package_line_readable(
+        pkg.min_runtime_trimmed(),
+        host.target_appid(),
+        &pkg.version,
+    )
 }
 
 pub fn spawn_background_update_check<H: LxAppUpdateHost>(host: H, current_version: Option<String>) {
@@ -194,7 +199,7 @@ pub fn spawn_background_update_check<H: LxAppUpdateHost>(host: H, current_versio
         }
 
         if let Err(error) = ensure_runtime_version_compatible(&runner, &pkg) {
-            let _ = runner.emit_update_failed(&pkg, &error.to_string());
+            let _ = runner.emit_update_failed(&pkg, error);
             return;
         }
 
@@ -210,11 +215,11 @@ pub fn spawn_background_update_check<H: LxAppUpdateHost>(host: H, current_versio
                     let _ = runner.emit_update_ready(&pkg.version);
                 }
                 Err(error) => {
-                    let _ = runner.emit_update_failed(&pkg, &error.to_string());
+                    let _ = runner.emit_update_failed(&pkg, error);
                 }
             },
             Err(error) => {
-                let _ = runner.emit_update_failed(&pkg, &error.to_string());
+                let _ = runner.emit_update_failed(&pkg, error);
             }
         }
     }));
@@ -235,7 +240,7 @@ pub async fn ensure_first_install<H: LxAppUpdateHost>(host: &H) -> Result<(), Up
     }
 
     if !host.has_update_provider() {
-        return Err(UpdateError::unsupported(format!(
+        return Err(UpdateError::not_installed(format!(
             "lxapp '{}' is not installed; remote install unavailable",
             host.target_appid()
         )));

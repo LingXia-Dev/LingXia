@@ -4,59 +4,71 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+/// The host's own dialog calls: a test's booked answer for the app applies to them too.
+async fn presented<U, F: std::future::Future<Output = crate::Result<U>>>(
+    appid: &str,
+    kind: &'static str,
+    call: impl FnOnce() -> F,
+) -> crate::Result<U> {
+    lingxia_platform::dialog_scope::presented(
+        appid,
+        kind,
+        serde_json::Value::default,
+        |_| lingxia_platform::dialog_scope::DialogOutcome::Dismissed,
+        call,
+    )
+    .await
+}
+
 pub use lingxia_service::file::{
-    FileDialogFilter, FileDialogResult, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
-    PickedPath, RevealInFileManagerRequest,
+    FileDialogFilter, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath, UserChoice,
 };
 
 /// Opens a file for in-app review using the platform's preview UI.
-pub async fn review(app: &crate::LxApp, request: OpenFileRequest) -> crate::Result<()> {
-    lingxia_service::file::review_file(&*app.runtime, request)
-        .await
-        .map_err(crate::Error::from)
+pub async fn review(app: &crate::LxApp, request: OpenFile) -> crate::Result<()> {
+    presented(&app.appid, "openFile", || {
+        lingxia_service::file::preview_file(&*app.platform, request)
+    })
+    .await
 }
 
 /// Opens a file or URL in an external app chosen by the host platform.
-pub async fn open_external(app: &crate::LxApp, request: OpenFileRequest) -> crate::Result<()> {
-    lingxia_service::file::open_external(&*app.runtime, request)
-        .await
-        .map_err(crate::Error::from)
+pub async fn open_external(app: &crate::LxApp, request: OpenFile) -> crate::Result<()> {
+    presented(&app.appid, "openFile", || {
+        lingxia_service::file::open_in_other_app(&*app.platform, request)
+    })
+    .await
 }
 
 /// Reveals a file or directory in the host platform's file manager.
-pub async fn reveal_in_file_manager(
-    app: &crate::LxApp,
-    request: RevealInFileManagerRequest,
-) -> crate::Result<()> {
-    lingxia_service::file::reveal_in_file_manager(&*app.runtime, request)
-        .await
-        .map_err(crate::Error::from)
+pub async fn reveal_in_file_manager(app: &crate::LxApp, path: &Path) -> crate::Result<()> {
+    lingxia_service::file::reveal_in_file_manager(&*app.platform, path).await
 }
 
-/// Presents a file picker and returns the selected entries.
+/// Presents a file picker; `Dismissed` when the person closes it.
 ///
 /// Each entry's `path` may be an opaque platform reference (for example an
 /// Android `content://` URI), so its tail is not a file name; use `name`.
 /// Desktop returns the original file, iOS a copy, Android and Harmony a
 /// reference to the original.
-pub async fn pick_file(
-    app: &crate::LxApp,
-    request: PickFileRequest,
-) -> crate::Result<FileDialogResult> {
-    lingxia_service::file::pick_file(&*app.runtime, request)
-        .await
-        .map_err(crate::Error::from)
+pub async fn pick_file(app: &crate::LxApp, request: PickFiles) -> crate::Result<PickedFiles> {
+    presented(&app.appid, "pick.file", || {
+        lingxia_service::file::pick_files(&*app.platform, request)
+    })
+    .await
 }
 
-/// Presents a directory picker and returns the selected entry. `name` is
-/// the directory's display name; `path` may be an opaque platform reference.
+/// Presents a directory picker; `Dismissed` when the person closes it.
+/// `name` is the directory's display name; `path` may be an opaque platform
+/// reference.
 pub async fn pick_directory(
     app: &crate::LxApp,
-    request: PickDirectoryRequest,
-) -> crate::Result<FileDialogResult> {
-    lingxia_service::file::pick_directory(&*app.runtime, request)
-        .await
-        .map_err(crate::Error::from)
+    request: PickDirectory,
+) -> crate::Result<UserChoice<PickedPath>> {
+    presented(&app.appid, "pick.directory", || {
+        lingxia_service::file::pick_directory(&*app.platform, request)
+    })
+    .await
 }
 
 /// Request builder for [`download`].
@@ -368,17 +380,28 @@ fn map_download_error(failure: lingxia_transfer::user_cache::DownloadFailure) ->
     match failure.kind {
         lingxia_transfer::user_cache::DownloadFailureKind::InvalidRequest
         | lingxia_transfer::user_cache::DownloadFailureKind::Conflict => {
-            crate::Error::invalid_request(failure.error)
+            crate::Error::invalid_arg(failure.error)
         }
-        lingxia_transfer::user_cache::DownloadFailureKind::Timeout
-        | lingxia_transfer::user_cache::DownloadFailureKind::NetworkUnavailable
+        lingxia_transfer::user_cache::DownloadFailureKind::Timeout => {
+            crate::Error::timeout(failure.error)
+        }
+        lingxia_transfer::user_cache::DownloadFailureKind::NetworkUnavailable
         | lingxia_transfer::user_cache::DownloadFailureKind::Server
-        | lingxia_transfer::user_cache::DownloadFailureKind::Connection
-        | lingxia_transfer::user_cache::DownloadFailureKind::Canceled => {
-            crate::Error::platform(failure.error)
+        | lingxia_transfer::user_cache::DownloadFailureKind::Connection => {
+            crate::Error::network(failure.error)
+        }
+        lingxia_transfer::user_cache::DownloadFailureKind::Canceled => {
+            crate::Error::aborted(failure.error)
         }
         lingxia_transfer::user_cache::DownloadFailureKind::AccessDenied => {
             crate::Error::permission_denied(failure.error)
+        }
+        lingxia_transfer::user_cache::DownloadFailureKind::StorageFull => {
+            lingxia_service::storage::StorageShort::unknown().into()
+        }
+        // Past a size bound the request set; no LingXia quota is involved.
+        lingxia_transfer::user_cache::DownloadFailureKind::TooLarge => {
+            crate::Error::invalid_data(failure.error)
         }
         lingxia_transfer::user_cache::DownloadFailureKind::Internal => {
             crate::Error::internal(failure.error)
@@ -390,13 +413,13 @@ fn map_upload_error(failure: lingxia_transfer::UploadFailure) -> crate::Error {
     match failure.kind {
         lingxia_transfer::UploadFailureKind::InvalidRequest
         | lingxia_transfer::UploadFailureKind::InvalidFile => {
-            crate::Error::invalid_request(failure.error)
+            crate::Error::invalid_arg(failure.error)
         }
-        lingxia_transfer::UploadFailureKind::Timeout
-        | lingxia_transfer::UploadFailureKind::NetworkUnavailable
+        lingxia_transfer::UploadFailureKind::Timeout => crate::Error::timeout(failure.error),
+        lingxia_transfer::UploadFailureKind::NetworkUnavailable
         | lingxia_transfer::UploadFailureKind::Server
-        | lingxia_transfer::UploadFailureKind::Connection
-        | lingxia_transfer::UploadFailureKind::Canceled => crate::Error::platform(failure.error),
+        | lingxia_transfer::UploadFailureKind::Connection => crate::Error::network(failure.error),
+        lingxia_transfer::UploadFailureKind::Canceled => crate::Error::aborted(failure.error),
         lingxia_transfer::UploadFailureKind::AccessDenied => {
             crate::Error::permission_denied(failure.error)
         }
@@ -459,6 +482,7 @@ mod tests {
 
         let upload = upload_response_from_result(lingxia_transfer::UploadResult {
             status_code: 201,
+            headers: Vec::new(),
             body: b"created".to_vec(),
         });
         let json = serde_json::to_value(upload).expect("serialize upload response");

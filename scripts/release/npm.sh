@@ -9,10 +9,15 @@ usage() {
 Release LingXia npm packages.
 
 Usage:
-  scripts/release/npm.sh [--package bridge|elements|react|html|page-runtime|polyfills|terminal-settings|types|test|all] [--publish] [--dry-run]
+  scripts/release/npm.sh [--package webview|logic|view|test|all|liuli] [--publish] [--dry-run]
 
 Options:
-  --package <name>  Package set to process (default: all)
+  --package <name>  Package set to process (default: all). `liuli` is Liuli's
+                    published parts (core, charts, jinshu), released on their own
+                    version line (the Liuli release workflow), after the @lingxia/view
+                    they peer on; `all` never includes them.
+                    A prerelease version publishes under its first identifier
+                    as the dist-tag (0.31.0-preview.1 -> `preview`), never `latest`.
   --publish         Publish to npm registry.
   --dry-run         Build + npm pack --dry-run.
   -h, --help        Show help.
@@ -45,35 +50,27 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
   DRY_RUN=1
 fi
 
-# Tier 1, then framework in dep order (bridge → elements/page-runtime → html/react),
-# then prebuilt lxapps.
-ALL_TARGETS=("bridge" "polyfills" "types" "test" "elements" "page-runtime" "html" "react" "terminal-settings")
+ALL_TARGETS=("logic" "view" "test" "webview")
 
 case "$PACKAGE_SET" in
-  bridge) targets=("bridge") ;;
-  elements) targets=("elements") ;;
-  react) targets=("react") ;;
-  html) targets=("html") ;;
-  page-runtime) targets=("page-runtime") ;;
-  polyfills) targets=("polyfills") ;;
-  terminal-settings) targets=("terminal-settings") ;;
-  types) targets=("types") ;;
+  webview) targets=("webview") ;;
+  logic) targets=("logic") ;;
+  view) targets=("view") ;;
   test) targets=("test") ;;
   all) targets=("${ALL_TARGETS[@]}") ;;
+  liuli) targets=("liuli-core" "liuli-charts" "liuli-jinshu") ;;
   *) echo "Unknown package set: $PACKAGE_SET" >&2; exit 2 ;;
 esac
 
 pkg_dir() {
   case "$1" in
-    bridge) echo "$ROOT_DIR/packages/lingxia-bridge" ;;
-    elements) echo "$ROOT_DIR/packages/lingxia-elements" ;;
-    react) echo "$ROOT_DIR/packages/lingxia-react" ;;
-    html) echo "$ROOT_DIR/packages/lingxia-html" ;;
-    page-runtime) echo "$ROOT_DIR/packages/lingxia-page-runtime" ;;
-    polyfills) echo "$ROOT_DIR/packages/lingxia-polyfills" ;;
-    terminal-settings) echo "$ROOT_DIR/packages/lingxia-terminal-settings" ;;
-    types) echo "$ROOT_DIR/packages/lingxia-types" ;;
+    webview) echo "$ROOT_DIR/packages/lingxia-webview" ;;
+    logic) echo "$ROOT_DIR/packages/lingxia-logic" ;;
+    view) echo "$ROOT_DIR/packages/lingxia-view" ;;
     test) echo "$ROOT_DIR/packages/lingxia-test" ;;
+    liuli-core) echo "$ROOT_DIR/packages/liuli/core" ;;
+    liuli-charts) echo "$ROOT_DIR/packages/liuli/charts" ;;
+    liuli-jinshu) echo "$ROOT_DIR/packages/liuli/jinshu" ;;
     *) return 1 ;;
   esac
 }
@@ -126,15 +123,10 @@ verify_workflow_inventory() {
 
 pkg_target_for_name() {
   case "$1" in
-    @lingxia/bridge) echo "bridge" ;;
-    @lingxia/polyfills) echo "polyfills" ;;
-    @lingxia/types) echo "types" ;;
+    @lingxia/logic) echo "logic" ;;
+    @lingxia/view) echo "view" ;;
     @lingxia/test) echo "test" ;;
-    @lingxia/elements) echo "elements" ;;
-    @lingxia/page-runtime) echo "page-runtime" ;;
-    @lingxia/html) echo "html" ;;
-    @lingxia/react) echo "react" ;;
-    @lingxia/terminal-settings) echo "terminal-settings" ;;
+    @lingxia/webview) echo "webview" ;;
     *) return 1 ;;
   esac
 }
@@ -146,15 +138,10 @@ const path = require("path");
 const root = process.argv[2];
 const targets = process.argv.slice(3);
 const dirOf = {
-  bridge: "packages/lingxia-bridge",
-  polyfills: "packages/lingxia-polyfills",
-  types: "packages/lingxia-types",
+  view: "packages/lingxia-view",
+  logic: "packages/lingxia-logic",
   test: "packages/lingxia-test",
-  elements: "packages/lingxia-elements",
-  "page-runtime": "packages/lingxia-page-runtime",
-  html: "packages/lingxia-html",
-  react: "packages/lingxia-react",
-  "terminal-settings": "packages/lingxia-terminal-settings",
+  webview: "packages/lingxia-webview",
 };
 const nameOf = {};
 for (const target of targets) {
@@ -203,12 +190,36 @@ const path = process.argv[2];
 const pkg = JSON.parse(fs.readFileSync(`${path}/package.json`, "utf8"));
 const sections = ["dependencies", "peerDependencies", "optionalDependencies"];
 const mismatches = [];
+// Liuli is on its own line: its own packages pin each other with a tilde on
+// that line, and it peers @lingxia/* on one minor line, the View contract's.
+if (pkg.name.startsWith("@liulidesign/")) {
+  for (const section of sections) {
+    for (const [name, spec] of Object.entries(pkg[section] ?? {})) {
+      const lingxia = /^>=(\d+)\.(\d+)\.0 <(\d+)\.(\d+)\.0$/.exec(spec);
+      if (name.startsWith("@liulidesign/") && spec !== `~${pkg.version}`) {
+        mismatches.push(`${section}.${name}=${spec} (expected ~${pkg.version})`);
+      } else if (
+        name.startsWith("@lingxia/") &&
+        !(lingxia && lingxia[1] === lingxia[3] && Number(lingxia[2]) + 1 === Number(lingxia[4]))
+      ) {
+        mismatches.push(`${section}.${name}=${spec} (expected >=M.m.0 <M.m+1.0)`);
+      }
+    }
+  }
+  if (mismatches.length > 0) {
+    console.error(`ERROR: ${pkg.name}@${pkg.version} internal ranges:`);
+    for (const item of mismatches) console.error(`  - ${item}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+if (!pkg.name.startsWith("@lingxia/")) process.exit(0);
 
 // Internal deps must be tilde ranges on the same major.minor line as the
 // publishing package: major.minor stays in lockstep across @lingxia/*,
 // patch versions may drift per package.
 const [major, minor] = pkg.version.split(".");
-const expected = new RegExp(`^~${major}\\.${minor}\\.\\d+$`);
+const expected = new RegExp(`^~${major}\\.${minor}\\.\\d+(-[0-9A-Za-z.]+)?$`);
 
 for (const section of sections) {
   const deps = pkg[section];
@@ -246,9 +257,7 @@ fi
 
 # Install the packages/ workspace before building any member. Members carry no
 # lockfile of their own: their dev tooling is hoisted to packages/node_modules,
-# and the in-repo @lingxia/* links live there too. A member installed on its
-# own therefore still cannot build -- lingxia-terminal-settings runs the CLI,
-# whose build.rs resolves rolldown from this workspace.
+# and the in-repo @lingxia/* links live there too.
 install_packages_workspace() {
   local workspace="$ROOT_DIR/packages"
   [[ -f "$workspace/package.json" ]] || return 0
@@ -297,8 +306,15 @@ for target in "${targets[@]}"; do
     continue
   fi
 
-  (cd "$dir" && npm publish --access public)
-  echo "✓ Published $name@$version"
+  publish_args=(--access public)
+  dist_tag=""
+  if [[ "$version" == *-* ]]; then
+    dist_tag="${version#*-}"
+    dist_tag="${dist_tag%%.*}"
+    publish_args+=(--tag "$dist_tag")
+  fi
+  (cd "$dir" && npm publish "${publish_args[@]}")
+  echo "✓ Published $name@$version ${dist_tag:+(dist-tag $dist_tag)}"
 done
 
 echo ""

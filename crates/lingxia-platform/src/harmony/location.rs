@@ -7,12 +7,12 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use crate::error::PlatformError;
 use crate::traits::location::Location;
+use lingxia_messaging::arkts as tsfn;
 use lingxia_messaging::{CallbackResult, invoke_callback, register_handler, remove_callback};
-use lingxia_webview::platform::harmony::tsfn;
 
 use super::Platform;
+use lingxia_error::Error;
 
 #[allow(non_camel_case_types)]
 type Location_ResultCode = i32;
@@ -191,23 +191,23 @@ unsafe extern "C" fn handle_location_update(location: *mut Location_Info, user_d
 }
 
 impl Location for Platform {
-    fn is_location_enabled(&self) -> Result<bool, PlatformError> {
+    fn location_services_enabled(&self) -> Result<bool, Error> {
         let mut enabled = false;
         let result = unsafe { OH_Location_IsLocatingEnabled(&mut enabled as *mut bool) };
         if result == LOCATION_SUCCESS {
             Ok(enabled)
         } else {
-            Err(PlatformError::Platform(format!(
+            Err(Error::internal(format!(
                 "OH_Location_IsLocatingEnabled failed with code {}",
                 result
             )))
         }
     }
 
-    async fn request_location(
+    async fn current_location(
         &self,
-        config: crate::traits::location::LocationRequestConfig,
-    ) -> Result<String, PlatformError> {
+        config: crate::traits::location::LocationRequest,
+    ) -> Result<crate::traits::location::Position, Error> {
         let platform = self.clone();
         crate::rt::native_call(|callback_id| {
             let request_config = config.clone();
@@ -251,6 +251,7 @@ impl Location for Platform {
             platform.start_locating(callback_id, request_config)
         })
         .await
+        .and_then(|json| crate::traits::location::Position::from_native(&json))
     }
 }
 
@@ -258,8 +259,8 @@ impl Platform {
     fn start_locating(
         &self,
         callback_id: u64,
-        config: crate::traits::location::LocationRequestConfig,
-    ) -> Result<(), PlatformError> {
+        config: crate::traits::location::LocationRequest,
+    ) -> Result<(), Error> {
         unsafe {
             let request_config = OH_Location_CreateRequestConfig();
             if request_config.is_null() {

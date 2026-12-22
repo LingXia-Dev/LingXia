@@ -4,6 +4,68 @@
 //! page stack operations, and view-call convenience APIs.
 
 use super::*;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Host-window focus as last observed and as last reported to Logic, and the app's one native
+/// modal picker. While it is open nothing is reported, so the picker's own focus bounce never
+/// reaches `page.focused`.
+pub(crate) struct HostFocus {
+    picker_open: AtomicBool,
+    observed: AtomicBool,
+    reported: AtomicBool,
+}
+
+impl HostFocus {
+    pub(crate) fn new() -> Self {
+        Self {
+            picker_open: AtomicBool::new(false),
+            observed: AtomicBool::new(true),
+            reported: AtomicBool::new(true),
+        }
+    }
+
+    /// False while another picker is open.
+    fn begin_picker(&self) -> bool {
+        self.picker_open
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    /// The change to report as the picker closes, so focus moved meanwhile is not lost.
+    fn end_picker(&self) -> Option<bool> {
+        if !self.picker_open.swap(false, Ordering::AcqRel) {
+            return None;
+        }
+        self.report(self.observed.load(Ordering::Acquire))
+    }
+
+    /// The change to report now, if any.
+    fn observe(&self, focused: bool) -> Option<bool> {
+        self.observed.store(focused, Ordering::Release);
+        if self.picker_open.load(Ordering::Acquire) {
+            return None;
+        }
+        self.report(focused)
+    }
+
+    fn report(&self, focused: bool) -> Option<bool> {
+        (self.reported.swap(focused, Ordering::AcqRel) != focused).then_some(focused)
+    }
+}
+
+/// RAII guard returned by [`LxApp::begin_modal_picker`]: the picker counts as open until it
+/// drops, and focus changes meanwhile are reported then.
+pub struct ModalPickerGuard {
+    lxapp: Arc<LxApp>,
+}
+
+impl Drop for ModalPickerGuard {
+    fn drop(&mut self) {
+        if let Some(focused) = self.lxapp.host_focus.end_picker() {
+            self.lxapp.notify_host_focus(focused);
+        }
+    }
+}
 
 fn navigation_operation(nav_type: crate::page::NavigationType) -> &'static str {
     match nav_type {
@@ -20,18 +82,13 @@ fn navigation_entry_error(
     nav_type: crate::page::NavigationType,
     target: &str,
     detail: String,
-) -> LxAppError {
-    LxAppError::RongJSHost {
-        code: "E_INVALID_ARG".to_string(),
-        message: detail.clone(),
-        data: Some(serde_json::json!({
-            "bizCode": 1002,
-            "detail": detail,
-            "reason": reason,
+) -> lingxia_error::Error {
+    lingxia_error::Error::invalid_state(detail)
+        .with_reason(reason)
+        .with_data(serde_json::json!({
             "operation": navigation_operation(nav_type),
             "target": target,
-        })),
-    }
+        }))
 }
 
 fn validate_navigation_stack(
@@ -39,7 +96,7 @@ fn validate_navigation_stack(
     pinned_instance: Option<&str>,
     target_path: &str,
     nav_type: crate::page::NavigationType,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     match nav_type {
         // Every forward entry mints its own instance, so the same route may
         // stack repeatedly. Only a path-pinned singleton (tab page) can
@@ -48,22 +105,22 @@ fn validate_navigation_stack(
             if pinned_instance.is_some_and(|id| stack.iter().any(|entry| entry == id)) =>
         {
             Err(navigation_entry_error(
-                "duplicate_route",
+                "tabAlreadyOpen",
                 nav_type,
                 target_path,
                 format!(
-                    "navigateTo target '{target_path}' is already on the page stack; \
-                     use lx.switchTab or lx.navigateBack to return to it."
+                    "'{target_path}' is already on the page stack; \
+                     use lx.nav.go({{ tab }}) or lx.nav.back() to return to it."
                 ),
             ))
         }
         crate::page::NavigationType::Forward if stack.len() >= PAGE_STACK_MAX => {
             Err(navigation_entry_error(
-                "stack_full",
+                "stackFull",
                 nav_type,
                 target_path,
                 format!(
-                    "navigateTo cannot open '{target_path}': the page stack is full \
+                    "cannot push '{target_path}': the page stack is full \
                      (capacity: {PAGE_STACK_MAX})."
                 ),
             ))
@@ -84,8 +141,33 @@ impl LxApp {
         self.config().page_path_by_name(name)
     }
 
+    pub fn find_plugin_page_path(&self, plugin_id: &str, path: &str) -> Option<String> {
+        let locked = self.locked_plugin(plugin_id)?;
+        let pages: Vec<String> = locked
+            .manifest
+            .pages
+            .iter()
+            .map(|p| p.path.clone())
+            .collect();
+        find_matching_page_path(&pages, path).map(|s| s.to_string())
+    }
+
+    pub fn find_plugin_page_path_by_name(&self, plugin_id: &str, name: &str) -> Option<String> {
+        let locked = self.locked_plugin(plugin_id)?;
+        locked.manifest.page_path_by_name(name)
+    }
+
+    pub fn page_or_plugin_name_by_path(&self, path: &str) -> Option<String> {
+        if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(path) {
+            return self
+                .locked_plugin(&plugin_id)
+                .and_then(|locked| locked.manifest.page_name_by_path(&rel_path));
+        }
+        self.config().page_name_by_path(path)
+    }
+
     /// Validate that a page URL resolves to a configured page before navigation.
-    pub fn ensure_page_exists(&self, url: &str) -> Result<(), LxAppError> {
+    pub fn ensure_page_exists(&self, url: &str) -> Result<(), lingxia_error::Error> {
         let resolved = crate::route::resolve_route(self, url)?;
         self.ensure_resolved_route_exists(&resolved)
     }
@@ -93,22 +175,25 @@ impl LxApp {
     fn ensure_resolved_route_exists(
         &self,
         resolved: &crate::route::ResolvedRoute,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         match &resolved.target {
             crate::route::RouteTarget::Normal { path } => {
                 if self.is_configured_page(path) {
                     Ok(())
                 } else {
-                    Err(LxAppError::ResourceNotFound(path.clone()))
+                    Err(lingxia_error::Error::not_found(path.clone()))
                 }
             }
-            crate::route::RouteTarget::Plugin { name, path } => {
-                if self.is_plugin_page_configured(name, path, &resolved.original) {
+            crate::route::RouteTarget::Plugin { plugin_id, path } => {
+                if self.is_plugin_id_declared(plugin_id)
+                    && !path.trim_start_matches('/').is_empty()
+                    && self.find_plugin_page_path(plugin_id, path).is_some()
+                {
                     Ok(())
                 } else {
-                    Err(LxAppError::ResourceNotFound(format!(
-                        "plugin/{}/{}",
-                        name, path
+                    Err(lingxia_error::Error::not_found(format!(
+                        "lxplugin/{}/{}",
+                        plugin_id, path
                     )))
                 }
             }
@@ -120,45 +205,15 @@ impl LxApp {
         !path.trim_start_matches('/').is_empty() && find_matching_page_path(&pages, path).is_some()
     }
 
-    fn is_plugin_page_configured(
-        &self,
-        plugin_name: &str,
-        resolved_page_path: &str,
-        original_url: &str,
-    ) -> bool {
-        let Some(plugin_cfg) = self.config().plugins.get(plugin_name).cloned() else {
-            return false;
-        };
-
-        let requested_path = extract_plugin_page_path(original_url)
-            .unwrap_or_else(|| resolved_page_path.to_string());
-
-        if !plugin_cfg.pages.is_empty() {
-            return plugin_page_map_contains(
-                &plugin_cfg.pages,
-                &requested_path,
-                resolved_page_path,
-            );
-        }
-
-        if let Some(pages) =
-            crate::plugin::load_plugin_manifest_pages(&self.runtime, plugin_name, &plugin_cfg)
-        {
-            return plugin_page_map_contains(&pages, &requested_path, resolved_page_path);
-        }
-
-        true
-    }
-
     fn build_page_target_url(
         &self,
         target: &PageTarget,
         query: Option<&PageQueryInput>,
-    ) -> Result<String, LxAppError> {
+    ) -> Result<String, lingxia_error::Error> {
         let base = match target {
             PageTarget::Name(name) => self
                 .find_page_path_by_name(name.trim())
-                .ok_or_else(|| LxAppError::ResourceNotFound(format!("page name: {}", name)))?,
+                .ok_or_else(|| lingxia_error::Error::not_found(format!("page name: {}", name)))?,
             PageTarget::Path(path) => {
                 let trimmed = path.trim();
                 if trimmed.is_empty() {
@@ -170,8 +225,8 @@ impl LxApp {
         };
 
         if base.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "page target path must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "page target path must not be empty",
             ));
         }
 
@@ -215,7 +270,6 @@ impl LxApp {
         PageInstanceRuntimeRecord {
             owner: PageOwner::Host,
             surface: PresentationKind::Window,
-            dispose_ttl: None,
             page: ResolvedPage {
                 appid: self.appid.clone(),
                 path: path.clone(),
@@ -231,7 +285,6 @@ impl LxApp {
         page: &PageInstance,
         owner: PageOwner,
         surface: PresentationKind,
-        dispose_ttl: Option<std::time::Duration>,
         resolved: ResolvedPage,
     ) {
         if let Ok(state) = self.state.lock() {
@@ -240,7 +293,6 @@ impl LxApp {
                 PageInstanceRuntimeRecord {
                     owner,
                     surface,
-                    dispose_ttl,
                     page: resolved,
                     lifecycle: PageInstanceLifecycleState::Created,
                 },
@@ -252,7 +304,7 @@ impl LxApp {
         &self,
         target: &PageTarget,
         query: Option<&PageQueryInput>,
-    ) -> Result<ResolvedPage, LxAppError> {
+    ) -> Result<ResolvedPage, lingxia_error::Error> {
         let target_url = self.build_page_target_url(target, query)?;
         let resolved = crate::route::resolve_route(self, &target_url)?;
         self.ensure_resolved_route_exists(&resolved)?;
@@ -273,8 +325,28 @@ impl LxApp {
         target: PageTarget,
         query: Option<PageQueryInput>,
         surface: PresentationKind,
-        dispose_ttl: Option<std::time::Duration>,
-    ) -> Result<CreatedPageInstance, LxAppError> {
+    ) -> Result<CreatedPageInstance, lingxia_error::Error> {
+        let isolated = matches!(owner, PageOwner::Page(_));
+        self.create_page_instance_with_isolation(owner, target, query, surface, isolated)
+    }
+
+    /// `isolated` gives the page its own instance even without an owning page: a
+    /// native-opened surface must never take over the canonical instance at its path.
+    pub(crate) fn create_page_instance_with_isolation(
+        &self,
+        owner: PageOwner,
+        target: PageTarget,
+        query: Option<PageQueryInput>,
+        surface: PresentationKind,
+        isolated: bool,
+    ) -> Result<CreatedPageInstance, lingxia_error::Error> {
+        // A host reacting to this session's close (revealing the "next" app) can still hold
+        // it; a page made here would run on no Logic and present nothing.
+        if self.session.is_cancelled() {
+            return Err(lingxia_error::Error::invalid_state(
+                "lxapp session is closed; open the app again",
+            ));
+        }
         let target_url = self.build_page_target_url(&target, query.as_ref())?;
         let resolved = self.resolve_page_target(&target, query.as_ref())?;
 
@@ -289,23 +361,23 @@ impl LxApp {
             .with_appid(self.appid.clone());
         }
 
-        let page = match &owner {
-            PageOwner::Page(_) => {
+        let page = match isolated {
+            true => {
                 let page = self.create_isolated_page_instance(&resolved.path);
                 if !resolved.query.is_empty() {
                     page.set_query(resolved.query.clone());
                 }
                 page
             }
-            _ => {
+            false => {
                 let resolved_path = crate::delegate::LxAppDelegate::on_lxapp_opened(
                     self.clone_arc(),
                     target_url,
                     self.session.id,
                 );
                 if resolved_path.is_empty() {
-                    return Err(LxAppError::UnsupportedOperation(
-                        "failed to open page instance for current session".to_string(),
+                    return Err(lingxia_error::Error::not_supported(
+                        "failed to open page instance for current session",
                     ));
                 }
 
@@ -320,15 +392,7 @@ impl LxApp {
                 }
             }
         };
-        self.cancel_page_instance_dispose_timer(&page.instance_id());
-
-        self.upsert_page_instance_runtime_record(
-            &page,
-            owner,
-            surface,
-            dispose_ttl,
-            resolved.clone(),
-        );
+        self.upsert_page_instance_runtime_record(&page, owner, surface, resolved.clone());
 
         Ok(CreatedPageInstance {
             page_instance_id: page.instance_id(),
@@ -363,7 +427,7 @@ impl LxApp {
                 }
 
                 page_clone
-                    .load_html()
+                    .reload_view()
                     .map_err(|e| format!("Failed to load HTML for page: {}", e))?;
                 lxapp_arc
                     .notify_page_instance(&page_clone.instance_id(), PageInstanceEvent::Mounted)
@@ -371,9 +435,8 @@ impl LxApp {
                 // Isolated pages are never `current_page()`, so sync_host_ui
                 // would leave chrome:full's drag-strip inset at 0.
                 let revision = lxapp_arc.next_page_chrome_revision();
-                let appearance = lxapp_arc.appearance_state().resolved;
                 if let Err(err) = lxapp_arc
-                    .publish_realized_page_chrome(&page_clone, revision, appearance)
+                    .publish_realized_page_chrome(&page_clone, revision)
                     .await
                 {
                     warn!("Failed to publish isolated page chrome: {}", err)
@@ -390,14 +453,13 @@ impl LxApp {
         &self,
         id: &PageInstanceId,
         event: PageInstanceEvent,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let page = self.get_page_by_instance_id(id).ok_or_else(|| {
-            LxAppError::ResourceNotFound(format!("page instance id: {}", id.as_str()))
+            lingxia_error::Error::not_found(format!("page instance id: {}", id.as_str()))
         })?;
         let (
             owner_for_log,
             presentation_for_log,
-            dispose_ttl,
             resolved_path_for_log,
             query_for_log,
             definition_path_for_log,
@@ -411,7 +473,6 @@ impl LxApp {
             (
                 record.owner.clone(),
                 record.surface,
-                record.dispose_ttl,
                 record.page.path.clone(),
                 record.page.query.clone(),
                 record.page.definition.path.clone(),
@@ -432,26 +493,24 @@ impl LxApp {
         .with_path(page.path());
 
         match event {
-            PageInstanceEvent::Mounted => {
-                self.cancel_page_instance_dispose_timer(id);
-            }
+            PageInstanceEvent::Mounted => {}
             PageInstanceEvent::Visible => {
-                self.cancel_page_instance_dispose_timer(id);
                 page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
                 page.mark_active();
             }
             PageInstanceEvent::Hidden { reason } => {
+                if matches!(
+                    reason,
+                    CloseReason::User | CloseReason::Programmatic | CloseReason::OwnerClosed
+                ) {
+                    page.leave_view();
+                }
                 page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnHide);
                 if matches!(reason, CloseReason::AppClosed) {
                     self.dispose_page_instance_internal(id, reason, false)?;
-                } else if let Some(dispose_ttl) = dispose_ttl {
-                    self.schedule_page_instance_dispose_timer(id, dispose_ttl)?;
-                } else {
-                    self.cancel_page_instance_dispose_timer(id);
                 }
             }
             PageInstanceEvent::Disposed { reason } => {
-                self.cancel_page_instance_dispose_timer(id);
                 self.dispose_page_instance(id, reason)?;
             }
             PageInstanceEvent::Resized { .. } => {}
@@ -460,11 +519,72 @@ impl LxApp {
         Ok(())
     }
 
+    /// Leave a stack page the way Back does: `this.close()` on a pushed page.
+    /// Only the top entry above the root can leave.
+    pub(crate) fn leave_page_instance(&self, id: &str) -> Result<(), lingxia_error::Error> {
+        let (position, depth, pinned) = {
+            let state = self.state.lock().unwrap();
+            let (position, depth) = {
+                let stack = state.page_stack.lock().unwrap();
+                (stack.iter().position(|entry| entry == id), stack.len())
+            };
+            let pinned = state
+                .path_pins
+                .lock()
+                .is_ok_and(|pins| pins.values().any(|pinned| pinned == id));
+            (position, depth, pinned)
+        };
+        // Gone from the instance table, or unloaded and kept for a while.
+        let closed = position.is_none()
+            && self
+                .get_page_by_instance_id_str(id)
+                .is_none_or(|page| !page.owes_on_unload());
+        if let Some(pos) = position
+            && self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .is_some_and(|flow| {
+                    matches!(
+                        flow.carrier,
+                        super::PluginFlowCarrier::Stack { base_stack_len } if pos == base_stack_len
+                    )
+                })
+        {
+            return Err(lingxia_error::Error::invalid_state(
+                "the plugin flow entry page cannot close itself with page.close(); call lx.plugin.close(result) instead",
+            ));
+        }
+        match leave_outcome(position, depth, pinned, closed) {
+            Leave::Back => self.current_page()?.navigate_back(1),
+            Leave::AlreadyClosed => Ok(()),
+            Leave::Refused(detail) => Err(lingxia_error::Error::invalid_state(detail.to_string())),
+        }
+    }
+
+    /// On this app's stack or path-pinned, so not owned by a surface alone.
+    pub(crate) fn page_instance_is_retained(&self, id: &str) -> bool {
+        let Ok(state) = self.state.lock() else {
+            return false;
+        };
+        state
+            .page_stack
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|entry| entry == id)
+            || state
+                .path_pins
+                .lock()
+                .is_ok_and(|pins| pins.values().any(|pinned| pinned == id))
+    }
+
     pub fn dispose_page_instance(
         &self,
         id: &PageInstanceId,
         reason: CloseReason,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.dispose_page_instance_internal(id, reason, true)
     }
 
@@ -473,8 +593,45 @@ impl LxApp {
         id: &PageInstanceId,
         reason: CloseReason,
         dispatch_on_hide: bool,
-    ) -> Result<(), LxAppError> {
-        self.cancel_page_instance_dispose_timer(id);
+    ) -> Result<(), lingxia_error::Error> {
+        // Closing a hosting surface disposes its content page, and disposing a
+        // page closes the surfaces it hosts; the second entry must not unload twice.
+        let (first_entry, lifecycle) = {
+            let state = self.state.lock().unwrap();
+            let first = state
+                .disposing_page_instances
+                .lock()
+                .unwrap()
+                .insert(id.to_string());
+            let lifecycle = state
+                .page_instance_runtime
+                .lock()
+                .unwrap()
+                .get(id.as_str())
+                .map(|record| record.lifecycle);
+            (first, lifecycle)
+        };
+        if !first_entry {
+            return Ok(());
+        }
+        let result = self.dispose_page_instance_once(id, reason, dispatch_on_hide, lifecycle);
+        if let Ok(state) = self.state.lock() {
+            state
+                .disposing_page_instances
+                .lock()
+                .unwrap()
+                .remove(id.as_str());
+        }
+        result
+    }
+
+    fn dispose_page_instance_once(
+        &self,
+        id: &PageInstanceId,
+        reason: CloseReason,
+        dispatch_on_hide: bool,
+        lifecycle: Option<PageInstanceLifecycleState>,
+    ) -> Result<(), lingxia_error::Error> {
         self.cancel_page_reset(id.as_str());
         let child_reason = if matches!(reason, CloseReason::AppClosed) {
             CloseReason::AppClosed
@@ -492,21 +649,20 @@ impl LxApp {
         self.close_surfaces_hosting(id, reason);
 
         let page = self.get_page_by_instance_id(id).ok_or_else(|| {
-            LxAppError::ResourceNotFound(format!("page instance id: {}", id.as_str()))
+            lingxia_error::Error::not_found(format!("page instance id: {}", id.as_str()))
         })?;
         let path = page.path();
 
-        if dispatch_on_hide {
+        // A page already reported hidden got its onHide then.
+        let hidden = matches!(lifecycle, Some(PageInstanceLifecycleState::Hidden));
+        if dispatch_on_hide && !hidden {
             page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnHide);
         }
+        page.set_leave_reason(reason);
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload);
+        #[cfg(feature = "webview")]
         let webview = page.webview();
         page.detach_webview();
-
-        crate::view_call::cancel_view_calls_for_page_instances(
-            &[id.to_string()],
-            "PageInstance disposed while waiting for view response",
-        );
 
         if let Ok(mut state) = self.state.lock() {
             state.pages_by_id.lock().unwrap().remove(id.as_str());
@@ -525,7 +681,9 @@ impl LxApp {
             }
             state.page_chrome_layouts.remove(id.as_str());
         }
+        crate::host::clear_page_state(id.as_str());
 
+        #[cfg(feature = "webview")]
         if let Some(webview) = webview {
             destroy_webview_if_matches(&page.webtag(), &webview);
         }
@@ -556,7 +714,7 @@ impl LxApp {
         &self,
         url: &str,
         nav_type: crate::page::NavigationType,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let resolved = match crate::route::resolve_route(self, url) {
             Ok(resolved) => resolved,
             Err(_) => return Ok(()),
@@ -614,7 +772,7 @@ impl LxApp {
                     .map_err(|e| format!("PageInstance service creation failed: {}", e))?;
 
                 page_clone
-                    .load_html()
+                    .reload_view()
                     .map_err(|e| format!("Failed to load HTML for page: {}", e))
             }
         });
@@ -637,14 +795,10 @@ impl LxApp {
     pub fn get_or_create_page(&self, url: &str) -> PageInstance {
         let resolved = self.resolve_entry_route(url);
         let path = resolved.internal_path();
-        // A cached instance serves every URL on its route. Every requested URL
-        // must therefore replace the cached query, including the empty query;
-        // if it only updates on `Some`, a later `/page` navigation incorrectly
-        // inherits state from an earlier `/page?mode=...` visit.
         let query = resolved.query.unwrap_or_default();
 
         if let Some(page) = self.get_page(&path) {
-            page.set_query(query);
+            page.take_requested_query(query);
             return page;
         }
 
@@ -681,6 +835,12 @@ impl LxApp {
     /// a fresh instance — two stack entries never share one — which is what
     /// lets the same route appear on the stack twice.
     pub fn create_page_for_entry(&self, url: &str) -> PageInstance {
+        let page = self.resolve_page_for_entry(url);
+        page.mark_entering();
+        page
+    }
+
+    fn resolve_page_for_entry(&self, url: &str) -> PageInstance {
         let resolved = self.resolve_entry_route(url);
         let path = resolved.internal_path();
         let query = resolved.query.unwrap_or_default();
@@ -688,7 +848,7 @@ impl LxApp {
         // Path-pinned singletons (tab pages, headless services) always
         // re-enter their warm instance.
         if let Some(page) = self.pinned_page(&path) {
-            page.set_query(query);
+            page.take_requested_query(query);
             return page;
         }
 
@@ -711,6 +871,7 @@ impl LxApp {
         self.pin_if_tabbar_page(&page, &path);
         self.evict_inactive_pages_if_needed();
         page.set_query(query);
+        page.mark_entering();
         self.start_page_instance(&page);
         page
     }
@@ -788,25 +949,15 @@ impl LxApp {
                         .with_appid(self.appid.clone())
                         .with_path(removed_page.path())
                 });
-            if let Some(cancel) = state
-                .page_instance_dispose_timers
-                .lock()
-                .unwrap()
-                .remove(id.as_str())
-            {
-                let _ = cancel.send(());
-            }
-            crate::view_call::cancel_view_calls_for_page_instances(
-                std::slice::from_ref(&id),
-                "PageInstance evicted while waiting for view response",
-            );
             state
                 .page_instance_runtime
                 .lock()
                 .unwrap()
                 .remove(id.as_str());
+            #[cfg(feature = "webview")]
             let webview = removed_page.webview();
             removed_page.detach_webview();
+            #[cfg(feature = "webview")]
             if let Some(webview) = webview {
                 destroy_webview_if_matches(&removed_page.webtag(), &webview);
             }
@@ -816,25 +967,120 @@ impl LxApp {
 
     /// Clear the page navigation stack
     /// This removes all pages from the navigation history
-    pub(crate) fn clear_page_stack(&self) -> Result<(), LxAppError> {
-        let state = self.state.lock().unwrap();
-        state.page_stack.lock().unwrap().clear();
+    pub(crate) fn clear_page_stack(&self) -> Result<(), lingxia_error::Error> {
+        {
+            let state = self.state.lock().unwrap();
+            let cleared: Vec<String> = state.page_stack.lock().unwrap().drain(..).collect();
+            let pages_by_id = state.pages_by_id.lock().unwrap();
+            for id in cleared {
+                if let Some(page) = pages_by_id.get(&id) {
+                    page.set_reset_root(false);
+                }
+            }
+        }
+        self.check_plugin_flow_after_stack_shrink(0);
         Ok(())
     }
 
+    /// A navigation a later reLaunch overtook on its way to the platform: that one presents
+    /// the app, so a reLaunch or tab switch is done where it went; a push, a replace or a
+    /// plugin open is cancelled, its page never shown. `target` leaves the stack it may have
+    /// reached last, and ends if it outlived the reLaunch without being its page.
+    pub(crate) fn settle_overtaken_navigation(
+        &self,
+        target: PageInstance,
+        nav_type: crate::page::NavigationType,
+    ) -> Result<PageInstance, lingxia_error::Error> {
+        use crate::lifecycle::PageLifecycleEvent;
+        use crate::page::NavigationType;
+        let target_id = target.instance_id_string();
+        let current = self.current_page().ok();
+        let is_current = current
+            .as_ref()
+            .is_some_and(|page| page.instance_id_string() == target_id);
+        if !is_current {
+            self.drop_from_page_stack(&target_id);
+            if self.get_page_by_instance_id_str(&target_id).is_some() {
+                if target.owes_on_unload() {
+                    target.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
+                }
+                self.remove_pages(&[target_id]);
+            }
+        }
+        let landed = self.current_page().ok();
+        if let Some(landed) = &landed {
+            let path = landed.path();
+            self.with_tabbar_mut(|t| {
+                match t.find_index_by_path(&path) {
+                    Some(index) => t.set_selected_index(index),
+                    None => t.clear_selected_index(),
+                };
+            });
+            self.sync_host_ui();
+            self.publish_current_page();
+        }
+        match nav_type {
+            NavigationType::Launch | NavigationType::SwitchTab => {
+                // The reLaunch may not have put its page up yet; this one is done either way.
+                Ok(landed.unwrap_or(target))
+            }
+            _ => Err(lingxia_error::Error::aborted(
+                "the navigation was overtaken by a reLaunch",
+            )),
+        }
+    }
+
+    /// Drop one instance's entry from the navigation stack, wherever it is.
+    pub(crate) fn drop_from_page_stack(&self, instance_id: &str) {
+        let new_len = {
+            let state = self.state.lock().unwrap();
+            let new_len = {
+                let mut stack = state.page_stack.lock().unwrap();
+                stack.retain(|id| id != instance_id);
+                stack.len()
+            };
+            if let Some(page) = state.pages_by_id.lock().unwrap().get(instance_id) {
+                page.set_reset_root(false);
+            }
+            new_len
+        };
+        self.check_plugin_flow_after_stack_shrink(new_len);
+    }
+
     /// Push a page instance onto the navigation stack.
-    pub(crate) fn push_to_page_stack(&self, page: &PageInstance) -> Result<(), LxAppError> {
+    pub(crate) fn push_to_page_stack(
+        &self,
+        page: &PageInstance,
+    ) -> Result<(), lingxia_error::Error> {
+        self.push_page_stack_entry(page, false)
+    }
+
+    pub(crate) fn push_reset_root_to_page_stack(
+        &self,
+        page: &PageInstance,
+    ) -> Result<(), lingxia_error::Error> {
+        self.push_page_stack_entry(page, true)
+    }
+
+    fn push_page_stack_entry(
+        &self,
+        page: &PageInstance,
+        from_reset: bool,
+    ) -> Result<(), lingxia_error::Error> {
         let state = self.state.lock().unwrap();
         let mut stack = state.page_stack.lock().unwrap();
 
         // Navigation preflight normally catches this before any page state is
         // mutated. Keep the stack primitive strict as a final invariant guard.
         if stack.len() >= PAGE_STACK_MAX {
-            return Err(LxAppError::ResourceExhausted(format!(
-                "Page stack is full (capacity: {PAGE_STACK_MAX})"
-            )));
+            return Err(lingxia_error::Error::new(
+                lingxia_error::code::QUOTA,
+                format!("Page stack is full (capacity: {PAGE_STACK_MAX})"),
+            ));
         }
 
+        // Only a reset installing an empty stack's root marks the page; other entries clear it.
+        page.set_reset_root(from_reset && stack.is_empty());
         // Add to the back of the stack (most recent)
         stack.push_back(page.instance_id_string());
 
@@ -844,18 +1090,24 @@ impl LxApp {
     /// Remove the most recent entry from the navigation stack and return its
     /// instance, when it is still alive.
     pub(crate) fn pop_from_page_stack(&self) -> Option<PageInstance> {
-        let state = self.state.lock().unwrap();
-        let id = state.page_stack.lock().unwrap().pop_back()?;
-        state.pages_by_id.lock().unwrap().get(&id).cloned()
+        let (page, new_len) = {
+            let state = self.state.lock().unwrap();
+            let mut stack = state.page_stack.lock().unwrap();
+            let id = stack.pop_back()?;
+            let new_len = stack.len();
+            let page = state.pages_by_id.lock().unwrap().get(&id).cloned();
+            if let Some(ref page) = page {
+                page.set_reset_root(false);
+            }
+            (page, new_len)
+        };
+        self.check_plugin_flow_after_stack_shrink(new_len);
+        page
     }
 
     /// Remove specific page instances and terminate their PageSvc.
     pub fn remove_pages(&self, instance_ids: &[String]) {
-        crate::view_call::cancel_view_calls_for_page_instances(
-            instance_ids,
-            "PageInstance removed while waiting for view response",
-        );
-
+        let mut removed = Vec::new();
         if let Ok(state) = self.state.lock() {
             // Drop the ids from the stack in the same critical section. A
             // caller that reads the stack head while it still names a removed
@@ -869,6 +1121,7 @@ impl LxApp {
             let mut pages_by_id = state.pages_by_id.lock().unwrap();
             for id in instance_ids {
                 if let Some(page) = pages_by_id.remove(id) {
+                    removed.push(page.clone());
                     let _ = self
                         .executor
                         .terminate_page_svc(self.clone_arc(), page.path(), Some(id.clone()))
@@ -877,14 +1130,6 @@ impl LxApp {
                                 .with_appid(self.appid.clone())
                                 .with_path(page.path())
                         });
-                    if let Some(cancel) = state
-                        .page_instance_dispose_timers
-                        .lock()
-                        .unwrap()
-                        .remove(id.as_str())
-                    {
-                        let _ = cancel.send(());
-                    }
                     state
                         .page_instance_runtime
                         .lock()
@@ -896,6 +1141,13 @@ impl LxApp {
                 }
             }
         }
+        // After the map removal, so a call racing this cannot re-create the page's state.
+        crate::host::page_state::clear_page_states(instance_ids);
+        // A platform view holds its page, so dropping the map entry alone never frees it.
+        for page in removed {
+            page.detach_webview();
+        }
+        self.check_plugin_flow_after_stack_shrink(self.get_page_stack_size());
     }
 
     /// Get the current page stack size
@@ -916,6 +1168,28 @@ impl LxApp {
             .collect()
     }
 
+    /// Whether a browser start page instance lives; one holds its session open.
+    pub(crate) fn has_live_browser_start_instance(&self) -> bool {
+        let Ok(state) = self.state.lock() else {
+            return false;
+        };
+        let starts: Vec<String> = state
+            .page_instance_runtime
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .filter(|(_, record)| {
+                matches!(&record.owner, PageOwner::Scene(scene) if scene.0 == BROWSER_START_SCENE)
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        let pages = state
+            .pages_by_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        starts.iter().any(|id| pages.contains_key(id))
+    }
+
     /// Every live page instance, including surface-owned pages that are not on
     /// the navigation stack. App-wide state has to reach all of them.
     pub fn live_page_instances(&self) -> Vec<PageInstance> {
@@ -929,12 +1203,22 @@ impl LxApp {
     }
 
     /// Send every live page's View this lxapp's adaptive context — the JSON
-    /// Logic's `watchContext` was just sent — after it changed. A page whose
+    /// the Logic `page.env` event was just sent — after it changed. A page whose
     /// bridge is not up yet gets it once it is.
     pub fn push_surface_context_to_views(&self, context_json: &str, revision: u64) {
-        let script = super::surface::view_surface_context_script_for(context_json, revision);
         for page in self.live_page_instances() {
-            page.push_view_script(&script);
+            page.push_surface_context_value(context_json, revision);
+        }
+        // The capsule's place over the page moves with the window's size.
+        if let Ok(page) = self.current_page() {
+            let revision = self.next_page_chrome_revision();
+            let app = self.clone_arc();
+            std::mem::drop(crate::executor::spawn(async move {
+                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
+                    warn!("Failed to publish Page Chrome after a resize: {}", err)
+                        .with_appid(app.appid.clone());
+                }
+            }));
         }
     }
 
@@ -1000,6 +1284,16 @@ impl LxApp {
         self.current_page().ok().map(|page| page.path())
     }
 
+    /// reLaunch from any entry point. It resolves the target only after every
+    /// instance is retired, so callers must not create the target page first.
+    pub fn relaunch(&self, target_url: &str) -> Result<PageInstance, lingxia_error::Error> {
+        let current = self
+            .current_page()
+            // An app whose initial page has not reached the stack yet.
+            .unwrap_or_else(|_| self.get_or_create_page(target_url));
+        current.relaunch_to_url(target_url)
+    }
+
     /// Route paths on the navigation stack, oldest → newest.
     pub fn get_page_stack_paths(&self) -> Vec<String> {
         self.get_page_stack_pages()
@@ -1013,7 +1307,7 @@ impl LxApp {
     /// The stack head and the instance map are read under one lock: reading
     /// them separately let a concurrent teardown land in between, so a caller
     /// saw an id the map had already dropped.
-    pub fn current_page(&self) -> Result<PageInstance, LxAppError> {
+    pub fn current_page(&self) -> Result<PageInstance, lingxia_error::Error> {
         let state = self.state.lock().unwrap();
         let id = state
             .page_stack
@@ -1021,14 +1315,16 @@ impl LxApp {
             .unwrap()
             .back()
             .cloned()
-            .ok_or_else(|| LxAppError::WebView("No current page".to_string()))?;
+            .ok_or_else(|| lingxia_error::Error::internal("No current page"))?;
         state
             .pages_by_id
             .lock()
             .unwrap()
             .get(&id)
             .cloned()
-            .ok_or_else(|| LxAppError::WebView(format!("Current page instance not found: {id}")))
+            .ok_or_else(|| {
+                lingxia_error::Error::internal(format!("Current page instance not found: {id}"))
+            })
     }
 
     /// WebView key of the current page, whose window owns a system dialog.
@@ -1039,9 +1335,10 @@ impl LxApp {
     }
 
     /// Return a page by path or an error when that page is not currently alive.
-    pub fn require_page(&self, path: &str) -> Result<PageInstance, LxAppError> {
-        self.get_page(path)
-            .ok_or_else(|| LxAppError::WebView(format!("PageInstance not found: {}", path)))
+    pub fn require_page(&self, path: &str) -> Result<PageInstance, lingxia_error::Error> {
+        self.get_page(path).ok_or_else(|| {
+            lingxia_error::Error::internal(format!("PageInstance not found: {}", path))
+        })
     }
 
     /// Snapshot every live page instance, including isolated surface pages.
@@ -1122,51 +1419,6 @@ impl LxApp {
         infos
     }
 
-    /// Call the current page View method without a payload and deserialize the response.
-    pub async fn call_view<R>(&self, method: &str) -> Result<R, LxAppError>
-    where
-        R: DeserializeOwned,
-    {
-        self.current_page()?.call_view(method).await
-    }
-
-    /// Call the current page View method without a payload using explicit call options.
-    pub async fn call_view_in<R>(
-        &self,
-        method: &str,
-        options: ViewCallOptions,
-    ) -> Result<R, LxAppError>
-    where
-        R: DeserializeOwned,
-    {
-        self.current_page()?.call_view_in(method, options).await
-    }
-
-    /// Call the current page View method with a typed payload and deserialize the response.
-    pub async fn call_view_with<P, R>(&self, method: &str, params: &P) -> Result<R, LxAppError>
-    where
-        P: Serialize + ?Sized,
-        R: DeserializeOwned,
-    {
-        self.current_page()?.call_view_with(method, params).await
-    }
-
-    /// Call the current page View method with explicit call options.
-    pub async fn call_view_with_in<P, R>(
-        &self,
-        method: &str,
-        params: &P,
-        options: ViewCallOptions,
-    ) -> Result<R, LxAppError>
-    where
-        P: Serialize + ?Sized,
-        R: DeserializeOwned,
-    {
-        self.current_page()?
-            .call_view_with_in(method, params, options)
-            .await
-    }
-
     pub(crate) fn recover_terminated_renderers(&self) {
         if !self.shown.load(Ordering::SeqCst)
             || !matches!(
@@ -1207,11 +1459,53 @@ impl LxApp {
         &self,
         event: AppServiceEvent,
         payload_json: Option<String>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
+        self.notify_app_service(event, payload_json, false)
+    }
+
+    /// Opens this app's one native modal picker, holding back host-window focus reports until the
+    /// guard drops. A second while one is open fails with `E_INVALID_STATE` `pickerOpen`:
+    /// platforms would stack it on the first or leave one of them unanswered.
+    pub fn begin_modal_picker(&self) -> Result<ModalPickerGuard, lingxia_error::Error> {
+        if !self.host_focus.begin_picker() {
+            return Err(
+                lingxia_error::Error::invalid_state("a system picker is already open")
+                    .with_reason("pickerOpen"),
+            );
+        }
+        Ok(ModalPickerGuard {
+            lxapp: self.clone_arc(),
+        })
+    }
+
+    /// Updates whether the host window presenting this app holds OS input focus.
+    pub fn set_host_window_focused(&self, focused: bool) {
+        if let Some(focused) = self.host_focus.observe(focused) {
+            self.notify_host_focus(focused);
+        }
+    }
+
+    fn notify_host_focus(&self, focused: bool) {
+        let payload = if focused { "true" } else { "false" }.to_string();
+        let _ = self.appservice_notify(AppServiceEvent::OnFocusChange, Some(payload));
+    }
+
+    /// `reveal`: the show a closing main sends the lxapp it leaves in front.
+    pub(crate) fn notify_app_service(
+        &self,
+        event: AppServiceEvent,
+        payload_json: Option<String>,
+        reveal: bool,
+    ) -> Result<(), lingxia_error::Error> {
+        let mut payload_json = payload_json;
         match event {
             AppServiceEvent::OnHide => self.mark_hidden(),
             AppServiceEvent::OnShow => {
-                self.shown.store(true, Ordering::SeqCst);
+                match self.foreground_show(payload_json.as_deref(), reveal) {
+                    ForegroundShow::Drop => return Ok(()),
+                    ForegroundShow::Repeat => payload_json = payload_json.map(mark_repeat),
+                    ForegroundShow::New => {}
+                }
                 self.recover_terminated_renderers();
             }
             _ => {}
@@ -1221,6 +1515,222 @@ impl LxApp {
         }
         self.executor
             .call_app_service_event(self.clone_arc(), event, payload_json)
+    }
+    /// Back to the topmost instance of `url`'s page on the stack, closing the pages above it as
+    /// a back by that many does (their results settle canceled); `url`'s params become its
+    /// params and reach the `onShow` that reveals it. `false` when no instance is on the stack:
+    /// the caller opens one.
+    pub fn reuse_page(&self, url: &str) -> Result<bool, lingxia_error::Error> {
+        let resolved = self.resolve_entry_route(url);
+        let path = resolved.internal_path().to_string();
+        let pages = self.get_page_stack_pages();
+        let paths: Vec<String> = pages.iter().map(|page| page.path()).collect();
+        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())
+            .ok()
+            .filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
+        let Some(plan) = reuse_plan(&paths, &path, params.is_some()) else {
+            return Ok(false);
+        };
+        let target = &pages[pages.len() - 1 - plan.depth()];
+        target.hand_off(params);
+        match plan {
+            ReusePlan::Stay => {}
+            ReusePlan::ShowAgain => {
+                target.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
+                self.publish_current_page();
+            }
+            ReusePlan::Back(depth) => self.current_page()?.navigate_back(depth as u32)?,
+        }
+        Ok(true)
+    }
+
+    /// Reuse within the active plugin flow's contiguous stack segment `[base_stack_len..]`.
+    pub fn reuse_plugin_page(
+        &self,
+        plugin_id: &str,
+        url: &str,
+    ) -> Result<bool, lingxia_error::Error> {
+        let base = self.plugin_flow_base_index(plugin_id)?;
+        let resolved = self.resolve_entry_route(url);
+        let path = resolved.internal_path().to_string();
+        let pages = self.get_page_stack_pages();
+        if pages.len() <= base {
+            return Ok(false);
+        }
+        let flow_pages = &pages[base..];
+        let paths: Vec<String> = flow_pages.iter().map(|page| page.path()).collect();
+        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())
+            .ok()
+            .filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
+        let Some(plan) = reuse_plan(&paths, &path, params.is_some()) else {
+            return Ok(false);
+        };
+        let target = &flow_pages[flow_pages.len() - 1 - plan.depth()];
+        target.hand_off(params);
+        match plan {
+            ReusePlan::Stay => {}
+            ReusePlan::ShowAgain => {
+                target.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
+                self.publish_current_page();
+            }
+            ReusePlan::Back(depth) => self.current_page()?.navigate_back(depth as u32)?,
+        }
+        Ok(true)
+    }
+
+    /// Report the stack top to `lx.nav.current` when it changed. Called once at the end of each
+    /// navigation, so a back over several pages reports only where it lands.
+    pub(crate) fn publish_current_page(&self) {
+        let Ok(top) = self.current_page() else {
+            return;
+        };
+        let top_path = top.path();
+        if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(&top_path) {
+            let instance = top.instance_id_string();
+            let value = serde_json::json!({
+                "page": self.page_or_plugin_name_by_path(&top_path),
+                "params": top.automation_state().query,
+            });
+            let revision = {
+                let mut map = self
+                    .plugin_nav_currents
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let current = map.entry(plugin_id.clone()).or_default();
+                if !current.update(instance, value.clone()) {
+                    return;
+                }
+                current.revision
+            };
+            let event_name = format!("{}::{plugin_id}", crate::NAV_CURRENT_CHANGE_EVENT);
+            crate::publish_app_event(
+                &self.appid,
+                &event_name,
+                Some(serde_json::json!({ "revision": revision, "current": value }).to_string()),
+            );
+            return;
+        }
+
+        // Clear any plugin `lx.nav.current` values when back on a host page.
+        let cleared_plugins: Vec<(String, u64)> = {
+            let mut map = self
+                .plugin_nav_currents
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let mut out = Vec::new();
+            for (plugin_id, state) in map.iter_mut() {
+                if state.value.as_ref().is_some_and(|v| !v.is_null()) {
+                    state.instance = None;
+                    state.value = Some(serde_json::Value::Null);
+                    state.revision += 1;
+                    out.push((plugin_id.clone(), state.revision));
+                }
+            }
+            out
+        };
+        for (plugin_id, revision) in cleared_plugins {
+            let event_name = format!("{}::{plugin_id}", crate::NAV_CURRENT_CHANGE_EVENT);
+            crate::publish_app_event(
+                &self.appid,
+                &event_name,
+                Some(
+                    serde_json::json!({ "revision": revision, "current": serde_json::Value::Null })
+                        .to_string(),
+                ),
+            );
+        }
+
+        let instance = top.instance_id_string();
+        let value = serde_json::json!({
+            "page": self.config().page_name_by_path(&top_path),
+            "params": top.automation_state().query,
+        });
+        let revision = {
+            let mut current = self.nav_current.lock().unwrap_or_else(|e| e.into_inner());
+            if !current.update(instance, value.clone()) {
+                return;
+            }
+            current.revision
+        };
+        crate::publish_app_event(
+            &self.appid,
+            crate::NAV_CURRENT_CHANGE_EVENT,
+            Some(serde_json::json!({ "revision": revision, "current": value }).to_string()),
+        );
+    }
+
+    /// `lx.nav.current` as last reported, with its revision; `null` before the first page.
+    pub fn nav_current(&self) -> (u64, serde_json::Value) {
+        let current = self.nav_current.lock().unwrap_or_else(|e| e.into_inner());
+        (
+            current.revision,
+            current.value.clone().unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    pub fn plugin_nav_current(&self, plugin_id: &str) -> (u64, serde_json::Value) {
+        let map = self
+            .plugin_nav_currents
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        match map.get(plugin_id) {
+            Some(current) => (
+                current.revision,
+                current.value.clone().unwrap_or(serde_json::Value::Null),
+            ),
+            None => (0, serde_json::Value::Null),
+        }
+    }
+}
+
+/// What `lx.nav.current` last reported.
+#[derive(Debug, Default)]
+pub(crate) struct NavCurrent {
+    revision: u64,
+    instance: Option<String>,
+    value: Option<serde_json::Value>,
+}
+
+impl NavCurrent {
+    /// Record the stack top; true when it differs from the last one reported.
+    fn update(&mut self, instance: String, value: serde_json::Value) -> bool {
+        if self.instance.as_deref() == Some(instance.as_str())
+            && self.value.as_ref() == Some(&value)
+        {
+            return false;
+        }
+        self.instance = Some(instance);
+        self.value = Some(value);
+        self.revision += 1;
+        true
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum ReusePlan {
+    /// Already on top and no params: nothing moves and nothing is shown.
+    Stay,
+    /// Already on top with params: shown again with them, without a navigation.
+    ShowAgain,
+    /// Close this many pages above it.
+    Back(usize),
+}
+
+impl ReusePlan {
+    fn depth(&self) -> usize {
+        match self {
+            Self::Stay | Self::ShowAgain => 0,
+            Self::Back(depth) => *depth,
+        }
+    }
+}
+
+/// How a reuse reaches the topmost stack entry on `path`; `None` when none is on the stack.
+fn reuse_plan(stack_paths: &[String], path: &str, carries_params: bool) -> Option<ReusePlan> {
+    match stack_paths.iter().rev().position(|entry| entry == path)? {
+        0 if carries_params => Some(ReusePlan::ShowAgain),
+        0 => Some(ReusePlan::Stay),
+        depth => Some(ReusePlan::Back(depth)),
     }
 }
 
@@ -1261,57 +1771,222 @@ fn normalize_page_path(path: &str) -> &str {
     path.trim_start_matches('/')
 }
 
-/// Strip view extensions from path for comparison
+/// A compiled page's route without its `.js`: dev tools name a page by its route.
 fn strip_extension(path: &str) -> &str {
-    for ext in [".tsx", ".jsx"] {
-        if let Some(p) = path.strip_suffix(ext) {
-            return p;
-        }
-    }
-    path
+    path.strip_suffix(".js").unwrap_or(path)
 }
 
 /// Find matching page in config, return with extension
 fn find_matching_page_path<'a>(pages: &'a [String], path: &str) -> Option<&'a str> {
     let path = normalize_page_path(path);
     let path_no_ext = strip_extension(path);
-    pages
+    if let Some(exact) = pages.iter().find(|p| normalize_page_path(p) == path) {
+        return Some(exact);
+    }
+    let mut candidates = pages
         .iter()
-        .find(|p| {
+        .filter(|p| {
             let p = normalize_page_path(p);
             p == path || strip_extension(p) == path_no_ext
         })
-        .map(|s| s.as_str())
+        .map(|s| s.as_str());
+    let candidate = candidates.next()?;
+    candidates.next().is_none().then_some(candidate)
 }
 
-fn extract_plugin_page_path(url: &str) -> Option<String> {
-    let (path, _) = crate::startup::split_path_query(url);
-    crate::plugin::parse_plugin_url(&path)
-        .or_else(|| crate::plugin::parse_plugin_page_path(&path))
-        .map(|(_, page_path)| page_path)
+/// Why a page at `position` on a stack `depth` deep cannot close itself. A tab
+/// page pushed over the root pops like any other page.
+#[derive(Debug, PartialEq)]
+enum Leave {
+    Back,
+    /// An earlier navigation closed it, so its result is settled; closing again does nothing.
+    AlreadyClosed,
+    Refused(&'static str),
 }
 
-fn plugin_page_map_contains(
-    pages: &std::collections::BTreeMap<String, String>,
-    requested_path: &str,
-    resolved_path: &str,
-) -> bool {
-    let requested = normalize_page_path(requested_path);
-    let resolved = normalize_page_path(resolved_path);
-    pages.iter().any(|(key, value)| {
-        let key = normalize_page_path(key);
-        let value = normalize_page_path(value);
-        key == requested || value == requested || key == resolved || value == resolved
-    })
+/// A reopen this soon after the show that began a foreground belongs to that foreground.
+const SAME_FOREGROUND: Duration = Duration::from_secs(2);
+/// The `scene` of a show an App Link brought.
+const APP_LINK_SCENE: u64 = 8003;
+
+enum ForegroundShow {
+    /// Starts a foreground, or a reopen while the app is in front.
+    New,
+    /// Repeats this foreground's show: not dispatched.
+    Drop,
+    /// A link reopen joining this foreground's show: `onOpen` runs, `onShow` does not run again.
+    Repeat,
+}
+
+impl LxApp {
+    /// `onShow` runs once per foreground. The host's foreground is dropped while the app is shown
+    /// and before the session's open show, which carries the launch; a second open show is
+    /// dropped; a reopen just after the foreground began joins it. A reveal is dropped while the
+    /// app is shown, and a reopen that is not a link joining a reveal is dropped: both say the
+    /// same page is in front again.
+    fn foreground_show(&self, payload: Option<&str>, reveal: bool) -> ForegroundShow {
+        let args = payload.and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok());
+        let field = |name: &str| {
+            args.as_ref()
+                .and_then(|args| args.get(name))
+                .and_then(|value| value.as_str())
+                .map(str::to_owned)
+        };
+        let link = args
+            .as_ref()
+            .and_then(|args| args.get("scene"))
+            .and_then(|scene| scene.as_u64())
+            == Some(APP_LINK_SCENE);
+        let opened = self.open_shown.load(Ordering::SeqCst);
+        let shown = opened && self.shown.load(Ordering::SeqCst);
+        let verdict = match (field("source").as_deref(), field("reason").as_deref()) {
+            (Some("host"), _) if shown || !opened => ForegroundShow::Drop,
+            (_, Some("open")) if opened => ForegroundShow::Drop,
+            _ if reveal && shown => ForegroundShow::Drop,
+            (_, Some("switchBack")) if shown && self.foreground_age() < SAME_FOREGROUND => {
+                if !link && self.foreground_revealed.load(Ordering::SeqCst) {
+                    ForegroundShow::Drop
+                } else {
+                    ForegroundShow::Repeat
+                }
+            }
+            _ => ForegroundShow::New,
+        };
+        if matches!(verdict, ForegroundShow::New) && !shown {
+            *self
+                .foreground_since
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+            self.foreground_revealed.store(reveal, Ordering::SeqCst);
+        }
+        if field("source").as_deref() != Some("host") {
+            self.open_shown.store(true, Ordering::SeqCst);
+        }
+        self.shown.store(true, Ordering::SeqCst);
+        verdict
+    }
+
+    fn foreground_age(&self) -> Duration {
+        self.foreground_since
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .map_or(Duration::MAX, |since| since.elapsed())
+    }
+}
+
+/// Marks a reopen's show as part of a show already sent.
+fn mark_repeat(json: String) -> String {
+    match serde_json::from_str::<serde_json::Value>(&json) {
+        Ok(serde_json::Value::Object(mut args)) => {
+            args.insert("repeat".into(), serde_json::Value::Bool(true));
+            serde_json::Value::Object(args).to_string()
+        }
+        _ => json,
+    }
+}
+
+fn leave_outcome(position: Option<usize>, depth: usize, pinned: bool, closed: bool) -> Leave {
+    match position {
+        None | Some(0) if pinned => {
+            Leave::Refused("a tab page cannot be closed; switch tabs instead")
+        }
+        None if closed => Leave::AlreadyClosed,
+        None => Leave::Refused("this page is not on the page stack"),
+        Some(0) => Leave::Refused("the root page cannot be closed"),
+        Some(index) if index + 1 != depth => {
+            Leave::Refused("only the top page can close itself; a page under it cannot yet")
+        }
+        Some(_) => Leave::Back,
+    }
+}
+
+#[cfg(test)]
+mod host_focus_tests {
+    use super::HostFocus;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn focus_lost_during_a_picker_is_reported_when_it_closes() {
+        let focus = HostFocus::new();
+        focus.begin_picker();
+        assert_eq!(focus.observe(false), None);
+        assert_eq!(focus.end_picker(), Some(false));
+        assert!(!focus.reported.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn focus_regained_during_a_picker_is_reported_when_it_closes() {
+        let focus = HostFocus::new();
+        assert_eq!(focus.observe(false), Some(false));
+        focus.begin_picker();
+        assert_eq!(focus.observe(true), None);
+        assert_eq!(focus.end_picker(), Some(true));
+        assert!(focus.reported.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_pickers_own_focus_bounce_reports_nothing() {
+        let focus = HostFocus::new();
+        focus.begin_picker();
+        assert_eq!(focus.observe(false), None);
+        assert_eq!(focus.observe(true), None);
+        assert_eq!(focus.end_picker(), None);
+    }
+
+    #[test]
+    fn one_picker_at_a_time_until_it_closes() {
+        let focus = HostFocus::new();
+        assert!(focus.begin_picker());
+        assert!(!focus.begin_picker(), "a second is refused");
+        assert_eq!(focus.observe(false), None, "the first is still open");
+        assert_eq!(focus.end_picker(), Some(false));
+        assert_eq!(focus.end_picker(), None, "closing twice reports once");
+        assert!(focus.begin_picker(), "the next opens once it closed");
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        PAGE_STACK_MAX, PageInstanceLifecycleState, effective_page_instance_lifecycle,
-        find_matching_page_path, isolated_page_waits_for_page_service, validate_navigation_stack,
+        Leave, PAGE_STACK_MAX, PageInstanceLifecycleState, effective_page_instance_lifecycle,
+        find_matching_page_path, isolated_page_waits_for_page_service, leave_outcome,
+        validate_navigation_stack,
     };
     use crate::NavigationType;
+
+    #[test]
+    fn compiled_routes_resolve_from_extensionless_paths() {
+        let pages = vec!["pages/home/index.js".to_string()];
+        for path in ["pages/home/index", "/pages/home/index.js"] {
+            assert_eq!(
+                find_matching_page_path(&pages, path),
+                Some("pages/home/index.js")
+            );
+        }
+        let pages = vec![
+            "pages/home/index.tsx".to_string(),
+            "pages/home/index.js".to_string(),
+        ];
+        assert_eq!(
+            find_matching_page_path(&pages, "pages/home/index.js"),
+            Some("pages/home/index.js")
+        );
+        // A source extension is never stripped, so only the `.js` route answers.
+        assert_eq!(
+            find_matching_page_path(&pages, "pages/home/index"),
+            Some("pages/home/index.js")
+        );
+        assert_eq!(
+            find_matching_page_path(&pages, "pages/home/index.tsx"),
+            Some("pages/home/index.tsx"),
+            "a configured path matches itself"
+        );
+        let pages = vec!["pages/home/index".to_string()];
+        assert_eq!(
+            find_matching_page_path(&pages, "pages/home/index.tsx"),
+            None
+        );
+    }
 
     #[test]
     fn automation_lifecycle_does_not_report_ready_pages_as_created() {
@@ -1335,28 +2010,13 @@ mod tests {
     }
 
     #[test]
-    fn host_webview_source_extension_resolves_to_the_configured_page() {
-        let pages = vec!["pages/home/index".to_string()];
-
-        assert_eq!(
-            find_matching_page_path(&pages, "pages/home/index.tsx"),
-            Some("pages/home/index")
-        );
-    }
-
-    #[test]
     fn logic_disabled_isolated_page_does_not_wait_for_page_service() {
         assert!(!isolated_page_waits_for_page_service(false));
         assert!(isolated_page_waits_for_page_service(true));
     }
 
-    fn navigation_reason(error: crate::LxAppError) -> String {
-        match error {
-            crate::LxAppError::RongJSHost {
-                data: Some(data), ..
-            } => data["reason"].as_str().unwrap().to_string(),
-            other => panic!("unexpected navigation error: {other:?}"),
-        }
+    fn navigation_reason(error: lingxia_error::Error) -> String {
+        error.reason().unwrap().to_string()
     }
 
     #[test]
@@ -1370,7 +2030,7 @@ mod tests {
             NavigationType::Forward,
         )
         .unwrap_err();
-        assert_eq!(navigation_reason(error), "duplicate_route");
+        assert_eq!(navigation_reason(error), "tabAlreadyOpen");
     }
 
     #[test]
@@ -1389,6 +2049,89 @@ mod tests {
 
         let error = validate_navigation_stack(&stack, None, "pages/new", NavigationType::Forward)
             .unwrap_err();
-        assert_eq!(navigation_reason(error), "stack_full");
+        assert_eq!(navigation_reason(error), "stackFull");
+    }
+
+    #[test]
+    fn reuse_returns_to_the_topmost_instance_of_the_page() {
+        use super::{ReusePlan, reuse_plan};
+        let stack: Vec<String> = [
+            "pages/home",
+            "pages/cart",
+            "pages/item",
+            "pages/cart",
+            "pages/pay",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+        assert_eq!(
+            reuse_plan(&stack, "pages/cart", false),
+            Some(ReusePlan::Back(1)),
+            "the upper of two, one page above it"
+        );
+        assert_eq!(
+            reuse_plan(&stack, "pages/home", true),
+            Some(ReusePlan::Back(4))
+        );
+        assert_eq!(
+            reuse_plan(&stack, "pages/other", true),
+            None,
+            "none open: a plain go"
+        );
+    }
+
+    #[test]
+    fn reusing_the_top_page_shows_it_again_only_with_params() {
+        use super::{ReusePlan, reuse_plan};
+        let stack = vec!["pages/home".to_string(), "pages/pay".to_string()];
+        assert_eq!(
+            reuse_plan(&stack, "pages/pay", true),
+            Some(ReusePlan::ShowAgain)
+        );
+        assert_eq!(
+            reuse_plan(&stack, "pages/pay", false),
+            Some(ReusePlan::Stay)
+        );
+    }
+
+    #[test]
+    fn nav_current_changes_once_per_landing() {
+        let mut current = super::NavCurrent::default();
+        let at = |page: &str, id: &str| serde_json::json!({ "page": page, "params": { "id": id } });
+        assert!(current.update("a".into(), at("home", "1")));
+        assert_eq!(current.revision, 1);
+        // The same instance and params again (a second report of one navigation): no change.
+        assert!(!current.update("a".into(), at("home", "1")));
+        // Replacing a page with itself and new params is a change.
+        assert!(current.update("a".into(), at("home", "2")));
+        // Another instance of the same page with the same params is a change too.
+        assert!(current.update("b".into(), at("home", "2")));
+        assert_eq!(current.revision, 3);
+    }
+
+    #[test]
+    fn a_tab_page_pushed_over_the_root_closes_but_not_as_the_root() {
+        let refused = |outcome| matches!(outcome, Leave::Refused(_));
+        assert!(
+            matches!(leave_outcome(Some(0), 1, true, false), Leave::Refused(why) if why.contains("tab page"))
+        );
+        assert!(
+            matches!(leave_outcome(None, 1, true, false), Leave::Refused(why) if why.contains("tab page"))
+        );
+        assert_eq!(leave_outcome(Some(1), 2, true, false), Leave::Back);
+        assert_eq!(leave_outcome(Some(1), 2, false, false), Leave::Back);
+        assert!(refused(leave_outcome(Some(1), 3, true, false)));
+        assert!(refused(leave_outcome(Some(0), 2, false, false)));
+    }
+
+    #[test]
+    fn closing_a_page_an_earlier_navigation_closed_does_nothing() {
+        assert_eq!(leave_outcome(None, 1, false, true), Leave::AlreadyClosed);
+        // Never on this stack (a surface's page) is still refused.
+        assert!(matches!(
+            leave_outcome(None, 1, false, false),
+            Leave::Refused(_)
+        ));
     }
 }

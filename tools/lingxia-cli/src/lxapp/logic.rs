@@ -9,7 +9,9 @@ use oxc_ast::ast::{
 };
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_parser::Parser;
-use oxc_resolver::{ModuleType, ResolveOptions, Resolver};
+use oxc_resolver::{
+    ModuleType, ResolveOptions, Resolver, TsconfigDiscovery, TsconfigOptions, TsconfigReferences,
+};
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{GetSpan, SourceType};
 use oxc_transformer::{TransformOptions, Transformer};
@@ -42,15 +44,27 @@ pub fn build(
     }
 
     let Some(logic_entry) = &project.logic_entry else {
+        write_logic_record(options, &[])?;
         return Ok(LogicBuildReport {
             status: LogicBuildStatus::Disabled,
         });
     };
 
-    let app_logic = discover_app_logic(project.root.as_path())?;
-    let page_logic_entries = discover_page_logic_entries(project)?;
+    let entry_logic = match project.kind {
+        ProjectKind::LxApp => {
+            discover_app_logic(project.root.as_path())?.map(|path| (path, ModuleRole::App))
+        }
+        ProjectKind::LxPlugin => {
+            if discover_app_logic(project.root.as_path())?.is_some() {
+                bail!("lxplugin projects use lxplugin.ts as their entry, not lxapp.ts");
+            }
+            discover_plugin_logic(project.root.as_path())?.map(|path| (path, ModuleRole::Plugin))
+        }
+    };
+    let (page_logic_entries, view_only_pages) = discover_page_logic_entries(project)?;
 
-    if app_logic.is_none() && page_logic_entries.is_empty() {
+    if entry_logic.is_none() && page_logic_entries.is_empty() {
+        write_logic_record(options, &[])?;
         return Ok(LogicBuildReport {
             status: LogicBuildStatus::Skipped,
         });
@@ -64,12 +78,40 @@ pub fn build(
     }
 
     let mut bundler = LogicBundler::new(project);
-    if let Some(app_logic) = app_logic {
-        bundler.add_entry(app_logic, ModuleRole::App)?;
+    // Each entry's refusal is collected, so one build names every page that has one.
+    let mut failures = Vec::new();
+    // The generated client installs `page.native`, so it ships first whether or not a module
+    // imports it; an `@lingxia/native` import resolves to this same module.
+    let native_client = native_client_path(&project.root);
+    let entries = native_client
+        .is_file()
+        .then_some((native_client, ModuleRole::Plain))
+        .into_iter()
+        .chain(entry_logic)
+        .chain(
+            page_logic_entries
+                .into_iter()
+                .map(|(path, page_path)| (path, ModuleRole::Page { page_path })),
+        );
+    for (path, role) in entries {
+        if let Err(error) = bundler.add_entry(path, role) {
+            // A module abandoned mid-compile is not a cycle for the next entry that imports it.
+            bundler.visiting.clear();
+            let message = format!("{error:#}");
+            // A shared module's refusal reached again through another page is said once.
+            if !failures.contains(&message) {
+                failures.push(message);
+            }
+        }
     }
-    for (logic_path, page_path) in page_logic_entries {
-        bundler.add_entry(logic_path, ModuleRole::Page { page_path })?;
+    if !failures.is_empty() {
+        bail!(failures.join("\n"));
     }
+    for page_path in view_only_pages {
+        bundler.add_view_only_page(&page_path)?;
+    }
+    let modules: Vec<PathBuf> = bundler.module_vars.keys().cloned().collect();
+    write_logic_record(options, &modules)?;
 
     let bundle = bundler.render_bundle(options.release)?;
     let output_path = project.output_dir.join(logic_entry);
@@ -86,10 +128,27 @@ pub fn build(
     })
 }
 
+/// Dev sessions: the files the Logic bundle compiled, so a save to one of them never takes the
+/// View-only reload path.
+fn write_logic_record(options: &BuildOptions, modules: &[PathBuf]) -> Result<()> {
+    let Some(gpu_record) = &options.inputs_record else {
+        return Ok(());
+    };
+    let mut modules: Vec<String> = modules
+        .iter()
+        .map(|module| module.to_string_lossy().into_owned())
+        .collect();
+    modules.sort();
+    let record = crate::lxapp::record_beside(gpu_record, "logic");
+    fs::write(&record, serde_json::to_string(&modules)?)
+        .with_context(|| format!("Failed to write {}", record.display()))
+}
+
 #[derive(Debug, Clone)]
 enum ModuleRole {
     Plain,
     App,
+    Plugin,
     Page {
         page_path: String,
     },
@@ -131,7 +190,33 @@ pub fn build_mocks(root: &Path) -> Result<Option<MocksBundle>> {
     let Some(entry) = mocks_entry(root)? else {
         return Ok(None);
     };
-    // Mocks are plain modules: no `App()` / `Page()` registration, so the
+    let label = relative_to(&entry, root);
+    let source = fs::read_to_string(&entry)
+        .with_context(|| format!("Failed to read {}", entry.display()))?;
+    let keys = mock_keys(&entry, &source).map_err(|err| anyhow!("{label}: {err}"))?;
+    Ok(Some(MocksBundle {
+        source: bundle_default_export(root, entry)?,
+        keys,
+        entry: label,
+    }))
+}
+
+/// Bundle a plugin's `mocks/grants.ts` as `build_mocks` bundles the handlers: a script whose
+/// value is its default export. `None` when it has none.
+pub fn build_grants(root: &Path) -> Result<Option<String>> {
+    grants_entry(root)?
+        .map(|entry| bundle_default_export(root, entry))
+        .transpose()
+}
+
+/// A script whose value is the default export of the module at `entry`, with what it imports.
+fn bundle_default_export(root: &Path, entry: PathBuf) -> Result<String> {
+    // A dev session bundles mocks before its first build: the `.lingxia/` projects the
+    // tsconfig references carry the `paths` aliases imports resolve through.
+    if crate::lxapp::page_types::references_generated_projects(root) {
+        crate::lxapp::generate_page_types(&Project::discover(root)?)?;
+    }
+    // Mocks are plain modules: no app or page registration, so the
     // bundler needs only the root.
     let project = &Project {
         root: root.to_path_buf(),
@@ -145,10 +230,6 @@ pub fn build_mocks(root: &Path) -> Result<Option<MocksBundle>> {
         package_name: None,
         version: String::new(),
     };
-    let label = relative_to(&entry, project.root.as_path());
-    let source = fs::read_to_string(&entry)
-        .with_context(|| format!("Failed to read {}", entry.display()))?;
-    let keys = mock_keys(&entry, &source).map_err(|err| anyhow!("{label}: {err}"))?;
     let mut bundler = LogicBundler::new(project);
     let module_var = bundler.add_entry(entry, ModuleRole::Mocks)?;
     let mut output = String::from("(function() {\n\n");
@@ -160,16 +241,201 @@ pub fn build_mocks(root: &Path) -> Result<Option<MocksBundle>> {
         "return {};\n}})();\n",
         module_export_access_expr(&module_var, "default")
     ));
-    Ok(Some(MocksBundle {
-        source: output,
-        keys,
-        entry: label,
+    Ok(output)
+}
+
+/// A module's default export as written, through `satisfies`/`as` and a same-file
+/// `export default name` of a `const name = …`.
+fn default_export_value<'a>(program: &'a oxc_ast::ast::Program<'a>) -> Option<&'a Expression<'a>> {
+    let expression = program
+        .body
+        .iter()
+        .find_map(|statement| match statement {
+            Statement::ExportDefaultDeclaration(export) => Some(&export.declaration),
+            _ => None,
+        })?
+        .as_expression()
+        .map(unwrap_expression)?;
+    Some(resolve_const(program, expression))
+}
+
+/// `expression`, or for an identifier the initializer of its top-level `const`; an identifier
+/// with none stays as it is.
+fn resolve_const<'a>(
+    program: &'a oxc_ast::ast::Program<'a>,
+    expression: &'a Expression<'a>,
+) -> &'a Expression<'a> {
+    let Expression::Identifier(identifier) = expression else {
+        return expression;
+    };
+    program
+        .body
+        .iter()
+        .find_map(|statement| {
+            let declaration = match statement {
+                Statement::VariableDeclaration(declaration) => declaration,
+                Statement::ExportDeclaration(export) => match &export.declaration {
+                    Declaration::VariableDeclaration(declaration) => declaration,
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            declaration.declarations.iter().find_map(|declarator| {
+                match (&declarator.id, &declarator.init) {
+                    (oxc_ast::ast::BindingPattern::BindingIdentifier(id), Some(init))
+                        if id.name == identifier.name =>
+                    {
+                        Some(unwrap_expression(init))
+                    }
+                    _ => None,
+                }
+            })
+        })
+        .unwrap_or(expression)
+}
+
+/// Parse a module for a shape check; a parse error names the file.
+fn with_program<T>(
+    path: &Path,
+    check: impl for<'a> FnOnce(&'a oxc_ast::ast::Program<'a>) -> Result<T>,
+) -> Result<T> {
+    let source =
+        fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(path).map_err(|_| anyhow!("unsupported file type"))?;
+    let parsed = Parser::new(&allocator, &source, source_type).parse();
+    if !parsed.diagnostics.is_empty() {
+        bail!(
+            "failed to parse: {}",
+            format_diagnostics(&parsed.diagnostics)
+        );
+    }
+    check(&parsed.program)
+}
+
+/// The static keys of an object literal, in order; spreads and computed keys are skipped.
+fn object_keys(object: &oxc_ast::ast::ObjectExpression<'_>) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for property in &object.properties {
+        let key = match property {
+            ObjectPropertyKind::ObjectProperty(property) if !property.key.is_computed() => {
+                &property.key
+            }
+            ObjectPropertyKind::MethodProperty(method) if !method.key.is_computed() => &method.key,
+            _ => continue,
+        };
+        if let Some(name) = key
+            .static_name()
+            .and_then(|n| n.as_str().map(str::to_owned))
+            && !keys.contains(&name)
+        {
+            keys.push(name);
+        }
+    }
+    keys
+}
+
+/// The member names a plugin's `lxplugin.ts` exports: the keys of
+/// `export default definePlugin({ … })`, or of the `const` object it names. Spread members are
+/// not listed. A shape it cannot read lists none and warns: the playground still runs.
+pub fn plugin_exports(root: &Path) -> Result<Vec<String>> {
+    let Some(entry) = discover_plugin_logic(root)? else {
+        return Ok(Vec::new());
+    };
+    let read = with_program(&entry, |program| {
+        let object = default_export_value(program).and_then(|value| {
+            let value = match value {
+                Expression::CallExpression(call) => call
+                    .arguments
+                    .first()
+                    .and_then(|argument| argument.as_expression())
+                    .map(|argument| resolve_const(program, unwrap_expression(argument)))?,
+                other => other,
+            };
+            match value {
+                Expression::ObjectExpression(object) => Some(object_keys(object)),
+                _ => None,
+            }
+        });
+        object.ok_or_else(|| {
+            anyhow!(
+                "exports are listed from definePlugin({{ name() {{ … }} }}) or a const object; \
+                 the playground lists none"
+            )
+        })
+    });
+    Ok(read.unwrap_or_else(|err| {
+        use colored::Colorize;
+        eprintln!(
+            "{} {}: {err}",
+            "warning:".yellow(),
+            relative_to(&entry, root)
+        );
+        Vec::new()
     }))
+}
+
+/// A plugin's `mocks/grants.ts` (or `.js`): what a host grants it, for the dev playground only.
+pub fn grants_entry(root: &Path) -> Result<Option<PathBuf>> {
+    let dir = root.join(lingxia_control_protocol::mock::MOCKS_DIR);
+    let found: Vec<PathBuf> = ["grants.ts", "grants.js"]
+        .iter()
+        .map(|name| dir.join(name))
+        .filter(|path| path.is_file())
+        .collect();
+    match found.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        _ => bail!("mocks/: found both grants.ts and grants.js; keep one"),
+    }
+}
+
+/// The `lx` members `mocks/grants.ts` grants (`auth`, `device`, …), in order; `{}` grants none.
+/// Its default export must be an object literal, so what the playground stands in for is visible
+/// in one place.
+pub fn grants_keys(root: &Path, entry: &Path) -> Result<Vec<String>> {
+    let label = relative_to(entry, root);
+    with_program(entry, |program| {
+        let shape = "the default export must be the lx members the host grants: \
+                     export default { auth: { account: { async session() { … } } } }";
+        let Some(Expression::ObjectExpression(object)) = default_export_value(program) else {
+            bail!("{shape}");
+        };
+        if object.properties.iter().any(|property| {
+            !matches!(
+                property,
+                ObjectPropertyKind::ObjectProperty(property) if !property.key.is_computed()
+            ) && !matches!(
+                property,
+                ObjectPropertyKind::MethodProperty(method) if !method.key.is_computed()
+            )
+        }) {
+            bail!("list each lx member under its own key; a spread or computed key hides what is granted");
+        }
+        Ok(object_keys(object))
+    })
+    .map_err(|err| anyhow!("{label}: {err}"))
+}
+
+/// The handlers object of `defineMocks({ … })`; any other expression as is.
+fn unwrap_define_mocks<'a>(expression: &'a Expression<'a>) -> &'a Expression<'a> {
+    match expression {
+        Expression::CallExpression(call)
+            if matches!(&call.callee, Expression::Identifier(callee) if callee.name == "defineMocks")
+                && call.arguments.len() == 1 =>
+        {
+            call.arguments[0]
+                .as_expression()
+                .map(unwrap_expression)
+                .unwrap_or(expression)
+        }
+        _ => expression,
+    }
 }
 
 /// The handler keys of a `mocks/index.ts` default export, in order.
 fn mock_keys(path: &Path, source: &str) -> Result<Vec<String>> {
-    use lingxia_control_protocol::mock::{SCENARIO_ONLY_FIELDS, parse_handler_key};
+    use lingxia_control_protocol::mock::{MockTarget, SCENARIO_ONLY_FIELDS, parse_handler_key};
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(path).map_err(|_| anyhow!("unsupported file type"))?;
     let parsed = Parser::new(&allocator, source, source_type).parse();
@@ -181,82 +447,51 @@ fn mock_keys(path: &Path, source: &str) -> Result<Vec<String>> {
     }
     let program = parsed.program;
     let shape = "the default export must be an object of handlers: \
-                 export default { 'GET **/path': (req) => ({ json: … }) } satisfies Mocks";
-    let default = program
-        .body
-        .iter()
-        .find_map(|statement| match statement {
-            Statement::ExportDefaultDeclaration(export) => Some(&export.declaration),
-            _ => None,
-        })
-        .ok_or_else(|| anyhow!("{shape}"))?;
-    let expression = default
-        .as_expression()
-        .map(unwrap_expression)
-        .ok_or_else(|| anyhow!("{shape}"))?;
-    // `export default mocks` of a `const mocks = { … }` in the same file.
-    let expression = match expression {
-        Expression::Identifier(identifier) => program
-            .body
-            .iter()
-            .find_map(|statement| {
-                let declaration = match statement {
-                    Statement::VariableDeclaration(declaration) => declaration,
-                    Statement::ExportDeclaration(export) => match &export.declaration {
-                        Declaration::VariableDeclaration(declaration) => declaration,
-                        _ => return None,
-                    },
-                    _ => return None,
-                };
-                declaration.declarations.iter().find_map(|declarator| {
-                    match (&declarator.id, &declarator.init) {
-                        (oxc_ast::ast::BindingPattern::BindingIdentifier(id), Some(init))
-                            if id.name == identifier.name =>
-                        {
-                            Some(unwrap_expression(init))
-                        }
-                        _ => None,
-                    }
-                })
-            })
-            .ok_or_else(|| anyhow!("{shape}"))?,
-        other => other,
-    };
-    let Expression::ObjectExpression(object) = expression else {
+                 export default defineMocks({ 'GET **/path': (req) => ({ json: … }) })";
+    let expression = default_export_value(&program).ok_or_else(|| anyhow!("{shape}"))?;
+    let Expression::ObjectExpression(object) = unwrap_define_mocks(expression) else {
         bail!("{shape}");
     };
     let mut keys: Vec<String> = Vec::new();
     for property in &object.properties {
-        let ObjectPropertyKind::ObjectProperty(property) = property else {
-            bail!(
-                "list every handler in the default export under its own 'METHOD url-glob' key; \
-                 a spread (...) hides which calls it answers"
-            );
+        let (prop_key, prop_value) = match property {
+            ObjectPropertyKind::ObjectProperty(property) => (&property.key, Some(&property.value)),
+            ObjectPropertyKind::MethodProperty(method) => (&method.key, None),
+            ObjectPropertyKind::SpreadProperty(_) => {
+                bail!(
+                    "list every handler in the default export under its own 'METHOD url-glob' or \
+                     'native route' key; a spread (...) hides which calls it answers"
+                );
+            }
         };
-        let key = match &property.key {
-            PropertyKey::StringLiteral(literal) if !property.computed => {
-                literal.value.as_str().to_string()
-            }
-            PropertyKey::StaticIdentifier(identifier) if !property.computed => {
-                identifier.name.as_str().to_string()
-            }
+        let key = match prop_key {
+            PropertyKey::StaticStringLiteral(literal) => literal
+                .value
+                .as_str()
+                .ok_or_else(|| anyhow!("a handler key must be valid UTF-8"))?
+                .to_string(),
+            PropertyKey::StaticIdentifier(identifier) => identifier.name.as_str().to_string(),
             _ => bail!(
-                "a handler key must be a 'METHOD url-glob' string, like 'GET **/devices/*'; \
-                 a computed key hides which calls it answers"
+                "a handler key must be a 'METHOD url-glob' or 'native route' string, like \
+                 'GET **/devices/*'; a computed key hides which calls it answers"
             ),
         };
-        parse_handler_key(&key).map_err(|err| anyhow!("{err}"))?;
+        let target = parse_handler_key(&key).map_err(|err| anyhow!("{err}"))?;
         if keys.contains(&key) {
             bail!("'{key}' is listed twice");
         }
-        if let Expression::ObjectExpression(answer) = unwrap_expression(&property.value) {
+        // A native answer is the route's result, whose fields are its own.
+        if let (MockTarget::Http { .. }, Some(Expression::ObjectExpression(answer))) =
+            (&target, prop_value.map(unwrap_expression))
+        {
             for field in &answer.properties {
                 if let ObjectPropertyKind::ObjectProperty(field) = field
                     && let Some(name) = field.key.static_name()
-                    && SCENARIO_ONLY_FIELDS.contains(&name.as_ref())
+                    && let Some(name_str) = name.as_str()
+                    && SCENARIO_ONLY_FIELDS.contains(&name_str)
                 {
                     bail!(
-                        "'{key}': '{name}' is a scenario field; a handler returns one answer per \
+                        "'{key}': '{name_str}' is a scenario field; a handler returns one answer per \
                          call"
                     );
                 }
@@ -307,6 +542,7 @@ struct LogicBundler<'a> {
     modules: Vec<ModuleArtifact>,
     module_vars: HashMap<PathBuf, String>,
     visiting: HashSet<PathBuf>,
+    view_only: Vec<String>,
 }
 
 impl<'a> LogicBundler<'a> {
@@ -316,6 +552,7 @@ impl<'a> LogicBundler<'a> {
             modules: Vec::new(),
             module_vars: HashMap::new(),
             visiting: HashSet::new(),
+            view_only: Vec::new(),
         }
     }
 
@@ -323,11 +560,28 @@ impl<'a> LogicBundler<'a> {
         self.compile_module(path, role)
     }
 
+    /// A page without Logic still gets a service once the lxapp has Logic, so it
+    /// registers an empty definition: no data, no actions.
+    fn add_view_only_page(&mut self, page_path: &str) -> Result<()> {
+        self.view_only.push(format!(
+            "globalThis.__registerDefinedPage({}, Object.defineProperty({{}}, Symbol.for(\"lingxia.page\"), {{ value: true }}));\n",
+            json_string_literal(&page_registration_path(self.project, page_path)?)
+        ));
+        Ok(())
+    }
+
     fn render_bundle(self, release: bool) -> Result<String> {
-        let mut output = String::from("(function() {\n\n");
+        let mut output = String::from("(function() {\n");
+        if self.project.kind == ProjectKind::LxPlugin {
+            output.push_str("const __lx_scope__ = lx;\n");
+        }
+        output.push('\n');
         for module in self.modules {
             output.push_str(&module.rendered);
             output.push('\n');
+        }
+        for registration in self.view_only {
+            output.push_str(&registration);
         }
         output.push_str("})();\n");
         if release {
@@ -363,6 +617,52 @@ impl<'a> LogicBundler<'a> {
             );
         }
         let program = parse_result.program;
+        let project_root =
+            normalize_path(&self.project.root).unwrap_or_else(|_| self.project.root.clone());
+        if path.starts_with(&project_root)
+            && !path
+                .components()
+                .any(|part| part.as_os_str() == "node_modules")
+        {
+            if let Some(line) = unimported_lx_line(&program, &source) {
+                bail!(
+                    "{}:{line}: `lx` is not imported; add `import {{ lx }} from '@lingxia/logic'`",
+                    relative_to(&path, &project_root)
+                );
+            }
+            if let Some(line) = awaited_page_handle_line(&program, &source) {
+                bail!(
+                    "{}:{line}: `await lx.nav.open({{ page }})` waits for nothing: `lx.nav.open` \
+                     returns a handle at once. Await `.opened` or `.result`, or use \
+                     `await lx.nav.go({{ page }})` for plain navigation",
+                    relative_to(&path, &project_root)
+                );
+            }
+            if self.project.kind == ProjectKind::LxPlugin
+                && let Some((line, expr_name)) = forbidden_plugin_global_lx(&program, &source)
+            {
+                bail!(
+                    "{}:{line}: `{expr_name}` is forbidden in a plugin; use `import {{ lx }} from '@lingxia/logic'` so calls run in the plugin's isolated scope",
+                    relative_to(&path, &project_root)
+                );
+            }
+        }
+        if normalize_path(&native_client_path(&self.project.root))
+            .ok()
+            .as_deref()
+            != Some(path.as_path())
+            && let Some(line) = native_bridge_line(&program, &source)
+        {
+            bail!(
+                "{}:{line}: `{NATIVE_BRIDGE_GLOBAL}` is the runtime's private native bridge; \
+                 call routes through `page.native` or `import {{ native }} from '@lingxia/native'`",
+                relative_to(
+                    &path,
+                    &normalize_path(&self.project.root)
+                        .unwrap_or_else(|_| self.project.root.clone())
+                )
+            );
+        }
 
         let imports = collect_imports(&program, &source, &path, self.project.root.as_path())?;
         let export_dependencies =
@@ -466,11 +766,28 @@ fn discover_app_logic(project_root: &Path) -> Result<Option<PathBuf>> {
     }
 }
 
-fn discover_page_logic_entries(project: &Project) -> Result<Vec<(PathBuf, String)>> {
+pub(crate) fn discover_plugin_logic(project_root: &Path) -> Result<Option<PathBuf>> {
+    let ts_path = project_root.join("lxplugin.ts");
+    let js_path = project_root.join("lxplugin.js");
+    match (ts_path.exists(), js_path.exists()) {
+        (true, true) => Err(anyhow!(
+            "Logic layer conflict: found both lxplugin.ts and lxplugin.js"
+        )),
+        (true, false) => Ok(Some(ts_path)),
+        (false, true) => Ok(Some(js_path)),
+        (false, false) => Ok(None),
+    }
+}
+
+/// `(module, compiled page path)` for each page with Logic, then the compiled
+/// paths of the pages without it.
+type PageLogicEntries = (Vec<(PathBuf, String)>, Vec<String>);
+
+fn discover_page_logic_entries(project: &Project) -> Result<PageLogicEntries> {
     let mut entries = Vec::new();
+    let mut view_only = Vec::new();
     for page_path in &project.pages {
-        let page_path_obj = Path::new(page_path);
-        let without_ext = page_path_obj.with_extension("");
+        let without_ext = PathBuf::from(crate::lxapp::framework::page_base(page_path));
         let ts_path = project.root.join(&without_ext).with_extension("ts");
         let js_path = project.root.join(&without_ext).with_extension("js");
         match (ts_path.exists(), js_path.exists()) {
@@ -479,12 +796,21 @@ fn discover_page_logic_entries(project: &Project) -> Result<Vec<(PathBuf, String
                     "Logic layer conflict for {page_path}: found both .ts and .js"
                 ));
             }
-            (true, false) => entries.push((ts_path, page_path.clone())),
-            (false, true) => entries.push((js_path, page_path.clone())),
-            (false, false) => {}
+            (true, false) => entries.push((
+                ts_path,
+                crate::lxapp::framework::compiled_page_path(&project.root, page_path),
+            )),
+            (false, true) => entries.push((
+                js_path,
+                crate::lxapp::framework::compiled_page_path(&project.root, page_path),
+            )),
+            (false, false) => view_only.push(crate::lxapp::framework::compiled_page_path(
+                &project.root,
+                page_path,
+            )),
         }
     }
-    Ok(entries)
+    Ok((entries, view_only))
 }
 
 fn collect_imports(
@@ -499,7 +825,17 @@ fn collect_imports(
             continue;
         };
 
-        let import_source = import_decl.source.value.as_str().to_string();
+        let import_source = import_decl
+            .source
+            .value
+            .as_str()
+            .ok_or_else(|| {
+                anyhow!(
+                    "Unsupported non-UTF-8 import source in {}",
+                    module_path.display()
+                )
+            })?
+            .to_string();
         let bindings = import_decl
             .specifiers
             .as_ref()
@@ -587,11 +923,13 @@ fn collect_export_dependencies(
                         .iter()
                         .any(|specifier| specifier.export_kind != ImportOrExportKind::Type);
                 let resolved_local = if has_runtime_specifiers {
-                    Some(resolve_import_specifier(
-                        module_path,
-                        export_decl.source.value.as_str(),
-                        project_root,
-                    )?)
+                    let source = export_decl.source.value.as_str().ok_or_else(|| {
+                        anyhow!(
+                            "Unsupported non-UTF-8 export source in {}",
+                            module_path.display()
+                        )
+                    })?;
+                    Some(resolve_import_specifier(module_path, source, project_root)?)
                 } else {
                     None
                 };
@@ -605,11 +943,13 @@ fn collect_export_dependencies(
                 let resolved_local = if export_decl.export_kind == ImportOrExportKind::Type {
                     None
                 } else {
-                    Some(resolve_import_specifier(
-                        module_path,
-                        export_decl.source.value.as_str(),
-                        project_root,
-                    )?)
+                    let source = export_decl.source.value.as_str().ok_or_else(|| {
+                        anyhow!(
+                            "Unsupported non-UTF-8 export source in {}",
+                            module_path.display()
+                        )
+                    })?;
+                    Some(resolve_import_specifier(module_path, source, project_root)?)
                 };
                 exports.push(ExportDependencyRecord {
                     statement_span: export_decl.span,
@@ -742,19 +1082,24 @@ fn rewrite_module_source(
                 }
             }
             Statement::ExportDefaultDeclaration(export_default) => {
+                if let Some(expression) = export_default.declaration.as_expression() {
+                    refuse_app_in_plugin(expression, role)?;
+                }
+                if matches!(role, ModuleRole::App)
+                    && !may_be_defined_app(&export_default.declaration)
+                {
+                    bail!(
+                        "lxapp.ts must default-export defineApp({{ onLaunch }}) from '@lingxia/logic'"
+                    );
+                }
                 let (replacement, export_name) =
                     rewrite_export_default(source, &export_default.declaration)?;
                 output.push_str(&replacement);
                 exports.push(("default".to_string(), export_name));
             }
             Statement::ExpressionStatement(expr_stmt) => {
-                if let Some(rewritten) =
-                    rewrite_registration_call(project, source, &expr_stmt.expression, role)?
-                {
-                    output.push_str(&rewritten);
-                } else {
-                    output.push_str(slice(source, span)?);
-                }
+                refuse_app_in_plugin(&expr_stmt.expression, role)?;
+                output.push_str(slice(source, span)?);
             }
             _ => {
                 output.push_str(slice(source, span)?);
@@ -775,6 +1120,29 @@ fn rewrite_module_source(
     }
     for (exported, local) in &exports {
         output.push_str(&format!("__lx_module_exports[\"{exported}\"] = {local};\n"));
+    }
+    // `export default defineApp({ ... })` is the app; `export default definePage({ ... })` is a page.
+    if matches!(role, ModuleRole::App) {
+        if !exports.iter().any(|(exported, _)| exported == "default") {
+            bail!("lxapp.ts must default-export defineApp({{ onLaunch }}) from '@lingxia/logic'");
+        }
+        output.push_str("globalThis.__registerDefinedApp(__lx_module_exports[\"default\"]);\n");
+    }
+    if let ModuleRole::Page { page_path } = role {
+        if !exports.iter().any(|(exported, _)| exported == "default") {
+            bail!(
+                "{page_path}: a page's Logic must `export default definePage({{ data, setup }})` from '@lingxia/logic'"
+            );
+        }
+        output.push_str(&format!(
+            "globalThis.__registerDefinedPage({}, __lx_module_exports[\"default\"]);\n",
+            json_string_literal(&page_registration_path(project, page_path)?)
+        ));
+    }
+    if matches!(role, ModuleRole::Plugin)
+        && exports.iter().any(|(exported, _)| exported == "default")
+    {
+        output.push_str("registerPlugin(__lx_module_exports[\"default\"]);\n");
     }
     Ok(output)
 }
@@ -935,7 +1303,11 @@ fn collect_binding_names(pattern: &oxc_ast::ast::BindingPattern<'_>, output: &mu
             }
         }
         oxc_ast::ast::BindingPattern::ArrayPattern(pattern) => {
-            for element in pattern.elements.iter().flatten() {
+            for element in pattern
+                .elements
+                .iter()
+                .filter_map(|element| element.as_binding_pattern())
+            {
                 collect_binding_names(element, output);
             }
             if let Some(rest) = &pattern.rest {
@@ -948,144 +1320,35 @@ fn collect_binding_names(pattern: &oxc_ast::ast::BindingPattern<'_>, output: &mu
     }
 }
 
-fn rewrite_registration_call(
-    project: &Project,
-    source: &str,
-    expression: &Expression<'_>,
-    role: &ModuleRole,
-) -> Result<Option<String>> {
+/// A plugin's entry has no `App(`; it default-exports `definePlugin`.
+fn refuse_app_in_plugin(expression: &Expression<'_>, role: &ModuleRole) -> Result<()> {
     let Expression::CallExpression(call_expr) = unwrap_expression(expression) else {
-        return Ok(None);
+        return Ok(());
     };
     let Expression::Identifier(identifier) = unwrap_expression(&call_expr.callee) else {
-        return Ok(None);
+        return Ok(());
     };
-
     match identifier.name.as_str() {
-        "App" => {
-            if !matches!(role, ModuleRole::App) {
-                return Ok(None);
-            }
-            let first_arg = call_expr
-                .arguments
-                .first()
-                .ok_or_else(|| anyhow!("App() must be called with a configuration object"))?;
-            let config_expr = slice(source, first_arg.span())?;
-            let handler_names = match unwrap_expression(first_arg.to_expression()) {
-                Expression::ObjectExpression(object) => collect_app_handler_names(object),
-                _ => Vec::new(),
-            };
-            let handler_json = serde_json::to_string(&handler_names)?;
-            Ok(Some(format!(
-                "globalThis.__registerApp({}, {});",
-                config_expr,
-                json_string_literal(&handler_json)
-            )))
-        }
-        "Page" | "PageInstance" => {
-            let ModuleRole::Page { page_path } = role else {
-                return Ok(None);
-            };
-            let first_arg = call_expr.arguments.first().ok_or_else(|| {
-                anyhow!(
-                    "{}() must be called with a configuration expression",
-                    identifier.name.as_str()
-                )
-            })?;
-            let config_expr = slice(source, first_arg.span())?;
-            let binding_meta_json = match unwrap_expression(first_arg.to_expression()) {
-                Expression::ObjectExpression(object) => serde_json::to_string(&BindingMeta {
-                    handlers: collect_page_handler_names(object),
-                })?,
-                _ => serde_json::to_string(&BindingMeta {
-                    handlers: Vec::new(),
-                })?,
-            };
-            let final_path = match project.kind {
-                ProjectKind::LxApp => page_path.clone(),
-                ProjectKind::LxPlugin => format!(
-                    "plugin/{}/{}",
-                    project
-                        .plugin_id
-                        .as_deref()
-                        .ok_or_else(|| anyhow!("Missing plugin id"))?,
-                    page_path
-                ),
-            };
-            Ok(Some(format!(
-                "globalThis.__registerPage({}, {}, {});",
-                json_string_literal(&final_path),
-                config_expr,
-                json_string_literal(&binding_meta_json)
-            )))
-        }
-        _ => Ok(None),
+        "App" if matches!(role, ModuleRole::Plugin) => bail!(
+            "App() is not available in a plugin; export default definePlugin({{ ... }}) from lxplugin.ts"
+        ),
+        _ => Ok(()),
     }
 }
 
-#[derive(serde::Serialize)]
-struct BindingMeta {
-    handlers: Vec<String>,
-}
-
-fn collect_page_handler_names(object: &oxc_ast::ast::ObjectExpression<'_>) -> Vec<String> {
-    collect_object_handler_names(object, |name| {
-        name != "data" && !name.starts_with('_') && !super::is_page_lifecycle(name)
+/// The path a page registers under: plugin pages are namespaced by `lxplugin/<plugin_id>/`.
+fn page_registration_path(project: &Project, page_path: &str) -> Result<String> {
+    Ok(match project.kind {
+        ProjectKind::LxApp => page_path.to_string(),
+        ProjectKind::LxPlugin => format!(
+            "lxplugin/{}/{}",
+            project
+                .plugin_id
+                .as_deref()
+                .ok_or_else(|| anyhow!("Missing plugin id"))?,
+            page_path
+        ),
     })
-}
-
-fn collect_app_handler_names(object: &oxc_ast::ast::ObjectExpression<'_>) -> Vec<String> {
-    let allowed: HashSet<&str> = ["onLaunch", "onShow", "onHide", "onUserCaptureScreen"]
-        .into_iter()
-        .collect();
-    collect_object_handler_names(object, |name| allowed.contains(name))
-}
-
-fn collect_object_handler_names<F>(
-    object: &oxc_ast::ast::ObjectExpression<'_>,
-    include: F,
-) -> Vec<String>
-where
-    F: Fn(&str) -> bool,
-{
-    let mut names = Vec::new();
-    for property in &object.properties {
-        let ObjectPropertyKind::ObjectProperty(property) = property else {
-            continue;
-        };
-        let Some(name) = property_name(&property.key) else {
-            continue;
-        };
-        if !include(&name) {
-            continue;
-        }
-        if is_function_like_property(property) {
-            names.push(name);
-        }
-    }
-    names
-}
-
-fn is_function_like_property(property: &oxc_ast::ast::ObjectProperty<'_>) -> bool {
-    if property.method {
-        return true;
-    }
-    matches!(
-        unwrap_expression(&property.value),
-        Expression::FunctionExpression(_)
-            | Expression::ArrowFunctionExpression(_)
-            | Expression::Identifier(_)
-            | Expression::StaticMemberExpression(_)
-            | Expression::ComputedMemberExpression(_)
-    )
-}
-
-fn property_name(key: &PropertyKey<'_>) -> Option<String> {
-    match key {
-        PropertyKey::StaticIdentifier(identifier) => Some(identifier.name.as_str().to_string()),
-        PropertyKey::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
-        _ => None,
-    }
 }
 
 fn module_export_name(name: &ModuleExportName<'_>) -> Option<String> {
@@ -1094,8 +1357,30 @@ fn module_export_name(name: &ModuleExportName<'_>) -> Option<String> {
         ModuleExportName::IdentifierReference(identifier) => {
             Some(identifier.name.as_str().to_string())
         }
-        ModuleExportName::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        ModuleExportName::StringLiteral(literal) => literal.value.as_str().map(str::to_owned),
     }
+}
+
+/// Whether an app's default export can be `defineApp(...)`. Only a value that is plainly
+/// something else fails here; a call or a binding (possibly aliased) is left to the
+/// runtime's brand check.
+fn may_be_defined_app(declaration: &ExportDefaultDeclarationKind<'_>) -> bool {
+    let Some(expression) = declaration.as_expression() else {
+        return false;
+    };
+    !matches!(
+        unwrap_expression(expression),
+        Expression::ObjectExpression(_)
+            | Expression::ArrayExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::FunctionExpression(_)
+            | Expression::ClassExpression(_)
+            | Expression::StringLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::TemplateLiteral(_)
+    )
 }
 
 fn unwrap_expression<'a>(expression: &'a Expression<'a>) -> &'a Expression<'a> {
@@ -1107,6 +1392,222 @@ fn unwrap_expression<'a>(expression: &'a Expression<'a>) -> &'a Expression<'a> {
         Expression::TSNonNullExpression(expr) => unwrap_expression(&expr.expression),
         _ => expression,
     }
+}
+
+/// The line of the first `lx` that no import or local binding provides: the runtime has a
+/// global `lx`, but Logic imports it so a View cannot reach it by mistake.
+fn unimported_lx_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Option<usize> {
+    use oxc_ast_visit::Visit;
+    struct Uses<'s> {
+        scoping: &'s oxc_semantic::Scoping,
+        first: Option<u32>,
+    }
+    impl<'a> Visit<'a> for Uses<'_> {
+        fn visit_identifier_reference(&mut self, ident: &oxc_ast::ast::IdentifierReference<'a>) {
+            let unresolved = ident
+                .reference_id
+                .get()
+                .is_some_and(|id| self.scoping.get_reference(id).symbol_id().is_none());
+            if ident.name == "lx" && unresolved {
+                self.first = Some(
+                    self.first
+                        .map_or(ident.span.start, |f| f.min(ident.span.start)),
+                );
+            }
+        }
+    }
+    let semantic = SemanticBuilder::new().build(program).semantic;
+    let mut uses = Uses {
+        scoping: semantic.scoping(),
+        first: None,
+    };
+    uses.visit_program(program);
+    let start = uses.first?;
+    Some(source[..start as usize].matches('\n').count() + 1)
+}
+
+/// The line of the first `await lx.nav.open(…)` call: `lx.nav.open` always returns a handle
+/// synchronously, not a promise, so the `await` passes at once.
+fn awaited_page_handle_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Option<usize> {
+    use oxc_ast_visit::{Visit, walk};
+    fn opens_page(call: &oxc_ast::ast::CallExpression<'_>) -> bool {
+        let Expression::StaticMemberExpression(open) = unwrap_expression(&call.callee) else {
+            return false;
+        };
+        let Expression::StaticMemberExpression(nav) = unwrap_expression(&open.object) else {
+            return false;
+        };
+        let names_lx =
+            matches!(unwrap_expression(&nav.object), Expression::Identifier(id) if id.name == "lx");
+        open.property.name == "open" && nav.property.name == "nav" && names_lx
+    }
+    struct Awaits {
+        first: Option<u32>,
+    }
+    impl<'a> Visit<'a> for Awaits {
+        fn visit_await_expression(&mut self, expr: &oxc_ast::ast::AwaitExpression<'a>) {
+            if let Expression::CallExpression(call) = unwrap_expression(&expr.argument)
+                && opens_page(call)
+            {
+                self.first = Some(
+                    self.first
+                        .map_or(expr.span.start, |f| f.min(expr.span.start)),
+                );
+            }
+            walk::walk_await_expression(self, expr);
+        }
+    }
+    let mut awaits = Awaits { first: None };
+    awaits.visit_program(program);
+    let start = awaits.first?;
+    Some(source[..start as usize].matches('\n').count() + 1)
+}
+
+/// The Logic global the generated native client dispatches through; only that client may name it.
+const NATIVE_BRIDGE_GLOBAL: &str = "__lingxiaNative";
+
+/// The line of the first reach for the native bridge: the global itself (also when declared
+/// ambient), the name as a property or key, or the name as a string
+/// (`globalThis["__lingxiaNative"]`). Local bindings and comments are not reaches.
+fn native_bridge_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Option<usize> {
+    use oxc_ast_visit::{Visit, walk};
+    struct Reaches<'s> {
+        scoping: &'s oxc_semantic::Scoping,
+        in_global: bool,
+        first: Option<u32>,
+    }
+    impl Reaches<'_> {
+        fn hit(&mut self, start: u32) {
+            self.first = Some(self.first.map_or(start, |f| f.min(start)));
+        }
+    }
+    impl<'a> Visit<'a> for Reaches<'_> {
+        fn visit_identifier_reference(&mut self, ident: &oxc_ast::ast::IdentifierReference<'a>) {
+            let global = ident.reference_id.get().is_some_and(|id| {
+                self.scoping
+                    .get_reference(id)
+                    .symbol_id()
+                    .is_none_or(|symbol| {
+                        self.scoping
+                            .symbol_flags(symbol)
+                            .contains(oxc_semantic::SymbolFlags::Ambient)
+                    })
+            });
+            if ident.name == NATIVE_BRIDGE_GLOBAL && global {
+                self.hit(ident.span.start);
+            }
+        }
+        fn visit_binding_identifier(&mut self, ident: &oxc_ast::ast::BindingIdentifier<'a>) {
+            if self.in_global && ident.name == NATIVE_BRIDGE_GLOBAL {
+                self.hit(ident.span.start);
+            }
+        }
+        fn visit_ts_global_declaration(&mut self, decl: &oxc_ast::ast::TSGlobalDeclaration<'a>) {
+            let outer = std::mem::replace(&mut self.in_global, true);
+            walk::walk_ts_global_declaration(self, decl);
+            self.in_global = outer;
+        }
+        fn visit_identifier_name(&mut self, ident: &oxc_ast::ast::IdentifierName<'a>) {
+            if ident.name == NATIVE_BRIDGE_GLOBAL {
+                self.hit(ident.span.start);
+            }
+        }
+        fn visit_string_literal(&mut self, literal: &oxc_ast::ast::StringLiteral<'a>) {
+            if literal.value.as_str() == Some(NATIVE_BRIDGE_GLOBAL) {
+                self.hit(literal.span.start);
+            }
+        }
+        fn visit_template_literal(&mut self, literal: &oxc_ast::ast::TemplateLiteral<'a>) {
+            let plain = literal.expressions.is_empty()
+                && literal
+                    .quasis
+                    .first()
+                    .and_then(|q| q.value.cooked.as_ref())
+                    .is_some_and(|cooked| cooked.as_str() == Some(NATIVE_BRIDGE_GLOBAL));
+            if plain {
+                self.hit(literal.span.start);
+            }
+            walk::walk_template_literal(self, literal);
+        }
+    }
+    let semantic = SemanticBuilder::new().build(program).semantic;
+    let mut reaches = Reaches {
+        scoping: semantic.scoping(),
+        in_global: false,
+        first: None,
+    };
+    reaches.visit_program(program);
+    let start = reaches.first?;
+    Some(source[..start as usize].matches('\n').count() + 1)
+}
+
+/// Rejects `globalThis.lx`, `window.lx`, and `self.lx` (including bracket notation) in plugins
+/// so plugin modules cannot escape their scoped `lx` parameter to reach the host lxapp's `lx`.
+fn forbidden_plugin_global_lx(
+    program: &oxc_ast::ast::Program<'_>,
+    source: &str,
+) -> Option<(usize, String)> {
+    use oxc_ast_visit::Visit;
+    struct GlobalLx<'s> {
+        scoping: &'s oxc_semantic::Scoping,
+        first: Option<(u32, String)>,
+    }
+    impl<'s> GlobalLx<'s> {
+        fn is_unresolved_global_alias(&self, expr: &Expression<'_>) -> Option<&'static str> {
+            let Expression::Identifier(ident) = unwrap_expression(expr) else {
+                return None;
+            };
+            let name = match ident.name.as_str() {
+                "globalThis" => "globalThis",
+                "window" => "window",
+                "self" => "self",
+                _ => return None,
+            };
+            let unresolved = ident
+                .reference_id
+                .get()
+                .is_some_and(|id| self.scoping.get_reference(id).symbol_id().is_none());
+            unresolved.then_some(name)
+        }
+        fn record(&mut self, pos: u32, label: String) {
+            if self.first.as_ref().is_none_or(|(prev, _)| pos < *prev) {
+                self.first = Some((pos, label));
+            }
+        }
+    }
+    impl<'a> Visit<'a> for GlobalLx<'_> {
+        fn visit_static_member_expression(
+            &mut self,
+            expr: &oxc_ast::ast::StaticMemberExpression<'a>,
+        ) {
+            if expr.property.name == "lx"
+                && let Some(root) = self.is_unresolved_global_alias(&expr.object)
+            {
+                self.record(expr.span.start, format!("{root}.lx"));
+            }
+            oxc_ast_visit::walk::walk_static_member_expression(self, expr);
+        }
+        fn visit_computed_member_expression(
+            &mut self,
+            expr: &oxc_ast::ast::ComputedMemberExpression<'a>,
+        ) {
+            if let Expression::StringLiteral(lit) = unwrap_expression(&expr.expression)
+                && lit.value == "lx"
+                && let Some(root) = self.is_unresolved_global_alias(&expr.object)
+            {
+                self.record(expr.span.start, format!("{root}[\"lx\"]"));
+            }
+            oxc_ast_visit::walk::walk_computed_member_expression(self, expr);
+        }
+    }
+    let semantic = SemanticBuilder::new().build(program).semantic;
+    let mut visitor = GlobalLx {
+        scoping: semantic.scoping(),
+        first: None,
+    };
+    visitor.visit_program(program);
+    let (start, label) = visitor.first?;
+    Some((source[..start as usize].matches('\n').count() + 1, label))
 }
 
 pub(crate) fn transpile_module(path: &Path, source: &str) -> Result<String> {
@@ -1144,12 +1645,11 @@ pub(crate) fn transpile_module(path: &Path, source: &str) -> Result<String> {
             format_diagnostics(&transformer_return.diagnostics)
         );
     }
-    // Harmony's Logic engine cannot parse `\p{…}`; see `regexp_lowering`.
-    crate::lxapp::regexp_lowering::lower_unicode_property_escapes(&allocator, &mut program);
 
     let mut codegen = Codegen::new();
     codegen = codegen.with_options(CodegenOptions::default());
-    Ok(codegen.build(&program).code)
+    crate::lxapp::regex_lowering::lower(&codegen.build(&program).code)
+        .with_context(|| format!("Failed to lower patterns in {}", path.display()))
 }
 
 fn resolve_local_import(
@@ -1179,11 +1679,30 @@ fn resolve_local_import(
     ))
 }
 
+/// The module name the generated Logic native client is imported by.
+const NATIVE_CLIENT_SPECIFIER: &str = "@lingxia/native";
+
+fn native_client_path(project_root: &Path) -> PathBuf {
+    project_root
+        .join(".lingxia")
+        .join(lingxia_native_codegen::LOGIC_CLIENT)
+}
+
 fn resolve_bare_import(
     from_module: &Path,
     specifier: &str,
     project_root: &Path,
 ) -> Result<PathBuf> {
+    if specifier == NATIVE_CLIENT_SPECIFIER {
+        let client = native_client_path(project_root);
+        if !client.is_file() {
+            bail!(
+                "{} imports {specifier}, but this lxapp has no native client: no Rust crate serves it",
+                relative_to(from_module, project_root)
+            );
+        }
+        return normalize_path(&client);
+    }
     let mut options = ResolveOptions::default()
         .with_condition_names(&["import", "module", "default"])
         .with_builtin_modules(true);
@@ -1215,15 +1734,24 @@ fn resolve_bare_import(
         ),
     ];
 
-    let resolver = Resolver::new(options);
-    let resolution = resolver
+    // A runtime import through a tsconfig `paths` alias resolves as the type check resolved it.
+    let config_file = project_root.join("tsconfig.json");
+    if config_file.is_file() {
+        options.tsconfig = Some(TsconfigDiscovery::Manual(TsconfigOptions {
+            config_file,
+            references: TsconfigReferences::Auto,
+        }));
+    }
+
+    let resolution = Resolver::new(options)
         .resolve_file(from_module, specifier)
-        .with_context(|| {
-            format!(
-                "Failed to resolve logic import {specifier:?} from {}. \
-Run npm install in the lxapp root if this package is missing.",
-                relative_to(from_module, project_root)
-            )
+        .map_err(|error| {
+            anyhow::anyhow!(unresolved_import(
+                from_module,
+                specifier,
+                project_root,
+                &error.to_string()
+            ))
         })?;
 
     if is_commonjs_resolution(&resolution) {
@@ -1238,6 +1766,54 @@ Use an ESM package or ESM entrypoint for logic-layer imports.",
     }
 
     normalize_path(resolution.path())
+}
+
+/// Why a bare Logic import did not resolve: the package is not installed, or it is installed
+/// without the file its export names (an unbuilt LingXia source package, or a broken install).
+fn unresolved_import(
+    from_module: &Path,
+    specifier: &str,
+    project_root: &Path,
+    error: &str,
+) -> String {
+    let from = relative_to(from_module, project_root);
+    let mut parts = specifier.split('/');
+    let package = match (parts.next(), parts.next()) {
+        (Some(scope), Some(name)) if scope.starts_with('@') => format!("{scope}/{name}"),
+        (Some(name), _) => name.to_string(),
+        _ => specifier.to_string(),
+    };
+    let installed = from_module
+        .ancestors()
+        .map(|dir| dir.join("node_modules").join(&package))
+        .find(|dir| dir.join("package.json").is_file());
+    let Some(installed) = installed else {
+        return format!(
+            "{from} imports {specifier:?}, but `{package}` is not installed in {}: add it to \
+package.json and run `npm install` there",
+            project_root.display()
+        );
+    };
+    let real = dunce::canonicalize(&installed).unwrap_or(installed);
+    let source_workspace = real.parent().filter(|packages| {
+        packages.file_name().is_some_and(|name| name == "packages")
+            && packages
+                .parent()
+                .is_some_and(|repo| repo.join("lingxia-sdk").is_dir())
+    });
+    match source_workspace {
+        Some(packages) => format!(
+            "{from} imports {specifier:?} from the LingXia source package {}, which is not built \
+({error}); run `npm run build --workspace {package}` in {}",
+            real.display(),
+            packages.display()
+        ),
+        None => format!(
+            "{from} imports {specifier:?}, which `{package}` at {} does not provide ({error}); \
+reinstall it, or use a version that exports it",
+            real.display()
+        ),
+    }
 }
 
 /// `oxc_resolver` reports a module type only when the extension or the nearest
@@ -1412,7 +1988,7 @@ mod tests {
         };
         let mut bundler = LogicBundler::new(&project);
         bundler
-            .add_entry(root.join(entry), ModuleRole::App)
+            .add_entry(root.join(entry), ModuleRole::Plain)
             .unwrap();
         bundler.render_bundle(false).unwrap()
     }
@@ -1439,10 +2015,402 @@ mod tests {
     }
 
     #[test]
+    fn logic_using_lx_without_the_import_names_the_import() {
+        let temp = TempDir::new().unwrap();
+        let error = page_build_error(temp.path(), "export default {};\n\nlx.nav.back();\n");
+        assert!(
+            error.contains("pages/home/index.ts:3: `lx` is not imported; add `import { lx } from '@lingxia/logic'`"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_logic_module_reaches_the_bundle_without_property_escapes() {
+        let temp = TempDir::new().unwrap();
+        write(
+            temp.path(),
+            "words.ts",
+            "export const ogham: RegExp = /^\\p{Script=Ogham}+$/u;\nexport const word = (tail: string) => new RegExp(`[\\\\p{Script=Ogham}${tail}]`, 'u');\n",
+        );
+        let bundle = build_test_bundle(temp.path(), "words.ts");
+        assert!(!bundle.contains("p{"), "{bundle}");
+        assert!(bundle.contains("/^[\\u{1680}-\\u{169C}]+$/u"), "{bundle}");
+        assert!(
+            bundle.contains("`[\\\\u{1680}-\\\\u{169C}${tail}]`"),
+            "{bundle}"
+        );
+    }
+
+    #[test]
+    fn awaiting_a_pushed_page_names_opened_and_result() {
+        let temp = TempDir::new().unwrap();
+        let error = page_build_error(
+            temp.path(),
+            "import { lx } from '@lingxia/logic';\nexport default {};\n\nexport async function f() {\n  await lx.nav.open({ page: 'detail' }, { placement: 'float' });\n}\n",
+        );
+        assert!(
+            error
+                .contains("pages/home/index.ts:5: `await lx.nav.open({ page })` waits for nothing"),
+            "{error}"
+        );
+        for fine in [
+            "await lx.nav.go({ page: 'detail' });",
+            "await lx.nav.open({ page: 'detail' }).opened;",
+            "await lx.nav.go({ page: 'detail' }, { replace: true });",
+            "await lx.nav.go({ tab: 'home' });",
+            "await lx.nav.go({ app: 'other', page: 'chat' });",
+            "await lx.nav.go({ page: 'detail' }, options);",
+        ] {
+            let source = format!(
+                "import {{ lx }} from '@lingxia/logic';\nexport async function f(options) {{\n  {fine}\n}}\n"
+            );
+            let program_source = source.clone();
+            let allocator = Allocator::default();
+            let program = Parser::new(&allocator, &program_source, SourceType::ts())
+                .parse()
+                .program;
+            assert_eq!(awaited_page_handle_line(&program, &source), None, "{fine}");
+        }
+    }
+
+    #[test]
+    fn logic_reaching_for_the_native_bridge_names_the_generated_client() {
+        for reach in [
+            "__lingxiaNative.invoke('a.b');",
+            "globalThis.__lingxiaNative.invoke('a.b');",
+            "globalThis['__lingxiaNative'].invoke('a.b');",
+            "globalThis[`__lingxiaNative`].invoke('a.b');",
+            "const { __lingxiaNative: bridge } = globalThis;",
+            "const present = '__lingxiaNative' in globalThis;",
+            "declare const __lingxiaNative: any; __lingxiaNative.invoke('a.b');",
+            "declare global { var __lingxiaNative: any }",
+        ] {
+            let temp = TempDir::new().unwrap();
+            let error =
+                page_build_error(temp.path(), &format!("export default {{}};\n\n{reach}\n"));
+            assert!(
+                error.contains("pages/home/index.ts:3: `__lingxiaNative` is the runtime's private native bridge; call routes through `page.native` or `import { native } from '@lingxia/native'`"),
+                "{reach}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_local_binding_or_comment_named_like_the_native_bridge_builds() {
+        let temp = TempDir::new().unwrap();
+        write(
+            temp.path(),
+            "lxapp.ts",
+            "// __lingxiaNative stays private\nconst __lingxiaNative = 1;\nglobalThis.n = __lingxiaNative + 1;\nexport default {};\n",
+        );
+        build_test_bundle(temp.path(), "lxapp.ts");
+    }
+
+    /// The exemption is the generated client's own path, not its contents.
+    #[test]
+    fn a_copy_of_the_generated_client_outside_its_path_is_refused() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            "rust/lib.rs",
+            "#[lingxia::native(\"greet.hello\")]\npub async fn hello() -> lingxia::Result<()> { todo!() }\n",
+        );
+        lingxia_native_codegen::generate_clients(
+            &[root.join("rust")],
+            &root.join(".lingxia"),
+            None,
+            lingxia_native_codegen::CallerClass::StandardApp,
+        )
+        .unwrap();
+        let client = fs::read_to_string(
+            root.join(".lingxia")
+                .join(lingxia_native_codegen::LOGIC_CLIENT),
+        )
+        .unwrap();
+        let error = page_build_error(root, &client);
+        assert!(
+            error.contains("pages/home/index.ts:") && error.contains("private native bridge"),
+            "{error}"
+        );
+    }
+
+    /// The real `@lingxia/logic` runtime entry, bundled as a project would, run on this host's
+    /// engine: the app entry and every page see the one injected `lx`, the app entry first.
+    #[test]
+    fn imported_lx_is_the_injected_object_in_the_app_entry_and_pages() {
+        use crate::lxapp::view::engine::RongJS;
+        use rong::{JSEngine, Source};
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            "node_modules/@lingxia/logic/package.json",
+            include_str!("../../../../packages/lingxia-logic/package.json"),
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/index.js",
+            include_str!("../../../../packages/lingxia-logic/index.js"),
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/package-text.js",
+            include_str!("../../../../packages/lingxia-logic/package-text.js"),
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/dist/page.js",
+            "export function definePage(d) { return d; }\nexport function defineApp(d) { return d; }\n",
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/dist/error.js",
+            "export function isLxError() { return false; }\n",
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/format.js",
+            include_str!("../../../../packages/lingxia-logic/format.js"),
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/dist/format.js",
+            "export function formatter() { return {}; }\n",
+        );
+        write(
+            root,
+            "lxapp.ts",
+            "import { defineApp, lx } from '@lingxia/logic';\nglobalThis.seen.push(['app', lx]);\nexport default defineApp({});\n",
+        );
+        write(
+            root,
+            "pages/home/index.ts",
+            "import { definePage, lx } from '@lingxia/logic';\nglobalThis.seen.push(['page', lx]);\nexport default definePage({});\n",
+        );
+        let project = test_project(root);
+        let mut bundler = LogicBundler::new(&project);
+        bundler
+            .add_entry(root.join("lxapp.ts"), ModuleRole::App)
+            .unwrap();
+        bundler
+            .add_entry(
+                root.join("pages/home/index.ts"),
+                ModuleRole::Page {
+                    page_path: "pages/home/index".to_string(),
+                },
+            )
+            .unwrap();
+        let bundle = bundler.render_bundle(false).unwrap();
+
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        let prelude = "globalThis.lx = { nav: {} }; globalThis.seen = []; \
+                       globalThis.__registerDefinedApp = () => seen.push(['App', null]); \
+                       globalThis.__registerDefinedPage = () => seen.push(['register', null]);";
+        ctx.eval::<()>(Source::from_bytes(prelude)).unwrap();
+        ctx.eval::<()>(Source::from_bytes(bundle)).unwrap();
+        let order: String = ctx
+            .eval(Source::from_bytes(
+                "JSON.stringify(seen.map(([who, value]) => [who, value === null || value === globalThis.lx]))",
+            ))
+            .unwrap();
+        assert_eq!(
+            order,
+            r#"[["app",true],["App",true],["page",true],["register",true]]"#
+        );
+    }
+
+    /// A View-only page in an lxapp with Logic registers an empty, branded definition.
+    #[test]
+    fn a_page_without_logic_registers_an_empty_definition() {
+        use crate::lxapp::view::engine::RongJS;
+        use rong::{JSEngine, Source};
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            "pages/home/index.tsx",
+            "export default function Home() {}\n",
+        );
+        write(
+            root,
+            "pages/about/index.ts",
+            "export default { data: {} };\n",
+        );
+        let mut project = test_project(root);
+        project.pages = vec!["pages/home/index".into(), "pages/about/index".into()];
+        let (entries, view_only) = discover_page_logic_entries(&project).unwrap();
+        assert_eq!(entries.len(), 1);
+        let home = crate::lxapp::framework::compiled_page_path(root, "pages/home/index");
+        assert_eq!(view_only, std::slice::from_ref(&home));
+
+        let mut bundler = LogicBundler::new(&project);
+        for page_path in &view_only {
+            bundler.add_view_only_page(page_path).unwrap();
+        }
+        let bundle = bundler.render_bundle(false).unwrap();
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        ctx.eval::<()>(Source::from_bytes(
+            "globalThis.seen = []; globalThis.__registerDefinedPage = (path, d) => \
+             seen.push([path, d[Symbol.for('lingxia.page')] === true, Object.keys(d).length]);",
+        ))
+        .unwrap();
+        ctx.eval::<()>(Source::from_bytes(bundle)).unwrap();
+        let seen: String = ctx
+            .eval(Source::from_bytes("JSON.stringify(seen)"))
+            .unwrap();
+        assert_eq!(seen, format!(r#"[["{home}",true,0]]"#));
+    }
+
+    #[test]
+    fn a_page_module_default_export_is_its_page() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            "define.ts",
+            "export const definePage = (d: object) => d;
+",
+        );
+        write(
+            root,
+            "pages/home/index.ts",
+            "import { definePage } from '../../define';
+             export default definePage({ data: { n: 0 } });
+",
+        );
+        let project = test_project(root);
+        let mut bundler = LogicBundler::new(&project);
+        bundler
+            .add_entry(
+                root.join("pages/home/index.ts"),
+                ModuleRole::Page {
+                    page_path: "pages/home/index".to_string(),
+                },
+            )
+            .unwrap();
+        let bundle = bundler.render_bundle(false).unwrap();
+        assert!(
+            bundle.contains(
+                "globalThis.__registerDefinedPage(\"pages/home/index\", __lx_module_exports[\"default\"]);"
+            ),
+            "{bundle}"
+        );
+    }
+
+    #[test]
+    fn a_page_calling_page_fails_with_the_replacement() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            "pages/home/index.ts",
+            "Page({ data: {} });
+",
+        );
+        let project = test_project(root);
+        let mut bundler = LogicBundler::new(&project);
+        let error = bundler
+            .add_entry(
+                root.join("pages/home/index.ts"),
+                ModuleRole::Page {
+                    page_path: "pages/home/index".to_string(),
+                },
+            )
+            .and_then(|_| bundler.render_bundle(false))
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("definePage"), "{error:#}");
+    }
+
+    fn page_build_error(root: &Path, source: &str) -> String {
+        write(root, "pages/home/index.ts", source);
+        let project = test_project(root);
+        let mut bundler = LogicBundler::new(&project);
+        let error = bundler
+            .add_entry(
+                root.join("pages/home/index.ts"),
+                ModuleRole::Page {
+                    page_path: "pages/home/index".to_string(),
+                },
+            )
+            .and_then(|_| bundler.render_bundle(false))
+            .unwrap_err();
+        format!("{error:#}")
+    }
+
+    #[test]
+    fn a_page_without_a_default_export_fails_with_the_fix() {
+        let temp = TempDir::new().unwrap();
+        let error = page_build_error(temp.path(), "export const data = { n: 0 };\n");
+        assert!(
+            error.contains("pages/home/index") && error.contains("export default definePage"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_app_calling_app_or_missing_default_export_fails_with_the_replacement() {
+        for source in [
+            "App({ onLaunch() {} });\n",
+            "export const x = 1;\n",
+            "export default { onLaunch() {} };\n",
+            "export default ({ onLaunch() {} }) as const;\n",
+            "export default function onLaunch() {}\n",
+        ] {
+            let temp = TempDir::new().unwrap();
+            let root = temp.path();
+            write(root, "lxapp.ts", source);
+            let project = test_project(root);
+            let mut bundler = LogicBundler::new(&project);
+            let error = bundler
+                .add_entry(root.join("lxapp.ts"), ModuleRole::App)
+                .and_then(|_| bundler.render_bundle(false))
+                .unwrap_err();
+            assert!(
+                format!("{error:#}").contains("defineApp({ onLaunch })"),
+                "{error:#}"
+            );
+        }
+    }
+
+    /// A binding or a call may still be `defineApp(...)` (aliased or re-exported), so only the
+    /// runtime's brand check can refuse it.
+    #[test]
+    fn an_app_exporting_a_binding_or_call_builds() {
+        for source in [
+            "const app = globalThis.made;\nexport default app;\n",
+            "export default globalThis.make({});\n",
+        ] {
+            let temp = TempDir::new().unwrap();
+            let root = temp.path();
+            write(root, "lxapp.ts", source);
+            let project = test_project(root);
+            let mut bundler = LogicBundler::new(&project);
+            bundler
+                .add_entry(root.join("lxapp.ts"), ModuleRole::App)
+                .unwrap();
+            let bundle = bundler.render_bundle(false).unwrap();
+            assert!(bundle.contains("__registerDefinedApp"), "{bundle}");
+        }
+    }
+
+    #[test]
     fn mocks_bundle_to_a_script_whose_value_is_the_default_export() {
         let temp = TempDir::new().unwrap();
         let root = temp.path();
         assert_eq!(build_mocks(root).unwrap(), None);
+        write(
+            root,
+            "node_modules/@lingxia/logic/package.json",
+            include_str!("../../../../packages/lingxia-logic/package.json"),
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/dist/mocks.js",
+            "export function defineMocks(m) { return m; }\n",
+        );
         write(
             root,
             "shared/format.ts",
@@ -1456,15 +2424,15 @@ mod tests {
         write(
             root,
             "mocks/index.ts",
-            "import type { Mocks } from '@lingxia/types/mocks';\n\
+            "import { defineMocks } from '@lingxia/logic/mocks';\n\
              import { DEVICES } from './fixtures';\n\
              import { label } from '../shared/format';\n\
              let signedIn = true;\n\
-             export default {\n\
+             export default defineMocks({\n\
                'GET **/devices': () => (signedIn ? { json: DEVICES } : { status: 401 }),\n\
                \"DELETE **/sessions/current\": () => { signedIn = false; return { status: 204 }; },\n\
                'GET **/label': { json: label(1) },\n\
-             } satisfies Mocks;\n",
+             });\n",
         );
         let bundle = build_mocks(root).unwrap().unwrap();
         assert_eq!(bundle.entry, "mocks/index.ts");
@@ -1489,6 +2457,52 @@ mod tests {
         );
         assert!(!bundle.source.contains("satisfies"), "{}", bundle.source);
         assert!(bundle.source.contains("DEVICES"), "{}", bundle.source);
+    }
+
+    #[test]
+    fn mocks_resolve_a_paths_alias_before_any_build_generated_the_projects() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            "lxapp.json",
+            r#"{ "appId": "demo.app", "appName": "Demo", "version": "1.0.0" }"#,
+        );
+        write(
+            root,
+            "pages/home/index.tsx",
+            "export default function Home() { return null; }\n",
+        );
+        // A GPU lxapp's tsconfig: the projects it references live in the gitignored `.lingxia/`.
+        write(
+            root,
+            "tsconfig.json",
+            r#"{
+  "compilerOptions": { "paths": { "@fixtures/*": ["./mocks/fixtures/*"] } },
+  "files": [],
+  "references": [
+    { "path": "./.lingxia/tsconfig.logic.json" },
+    { "path": "./.lingxia/tsconfig.view.json" },
+    { "path": "./.lingxia/tsconfig.tests.json" }
+  ]
+}"#,
+        );
+        write(
+            root,
+            "mocks/fixtures/devices.ts",
+            "export const DEVICES = [{ id: 'd1' }];\n",
+        );
+        write(
+            root,
+            "mocks/index.ts",
+            "import { DEVICES } from '@fixtures/devices';\n\
+             export default { 'GET **/devices': { json: DEVICES } };\n",
+        );
+        assert!(!root.join(".lingxia").exists());
+        let bundle = build_mocks(root).unwrap().unwrap();
+        assert_eq!(bundle.keys, ["GET **/devices"]);
+        assert!(bundle.source.contains("DEVICES"), "{}", bundle.source);
+        assert!(root.join(".lingxia/tsconfig.logic.json").is_file());
     }
 
     #[test]
@@ -1532,10 +2546,75 @@ mod tests {
         assert_eq!(
             mock_keys(
                 Path::new("index.ts"),
-                "const mocks = { '* **/y': { continue: true } } as const;\nexport default mocks;"
+                "const mocks = defineMocks({ '* **/y': { continue: true } });\nexport default mocks;"
             )
             .unwrap(),
             ["* **/y"]
+        );
+        assert_eq!(
+            mock_keys(
+                Path::new("index.ts"),
+                "export default { 'native notes.list': [{ match: 1 }], 'native notes.*': () => null };"
+            )
+            .unwrap(),
+            ["native notes.list", "native notes.*"]
+        );
+    }
+
+    /// A plugin playground's Logic bundles the plugin's `mocks/grants.ts` and what it imports;
+    /// the plugin's own build refuses it like any mock.
+    #[test]
+    fn a_plugin_playground_bundles_the_plugins_grants_and_the_plugin_never_does() {
+        let temp = TempDir::new().unwrap();
+        let plugin = temp.path();
+        write(
+            plugin,
+            "mocks/fixtures.ts",
+            "export const ADA = { id: 'u1', name: 'Ada' };\n",
+        );
+        write(
+            plugin,
+            "mocks/grants.ts",
+            "import { ADA } from './fixtures';\n\
+             export default { auth: { account: { async session() { return { user: ADA }; } } } };\n",
+        );
+        assert_eq!(
+            grants_keys(plugin, &grants_entry(plugin).unwrap().unwrap()).unwrap(),
+            ["auth"]
+        );
+        let host = plugin.join(".lingxia/dev-host");
+        write(
+            &host,
+            "playground/grants.ts",
+            "import grants from '../../../mocks/grants';\nexport default grants;\n",
+        );
+        write(
+            &host,
+            "lxapp.ts",
+            "import grants from './playground/grants';\n\
+             globalThis.__LX_SET_PLUGIN_GRANTS__('com.example.pay', grants);\n",
+        );
+        let bundle = build_test_bundle(&host, "lxapp.ts");
+        assert!(
+            bundle.contains("name: 'Ada'") || bundle.contains("name: \"Ada\""),
+            "{bundle}"
+        );
+        assert!(bundle.contains("async session()"), "{bundle}");
+        assert!(bundle.contains("__LX_SET_PLUGIN_GRANTS__"), "{bundle}");
+
+        write(
+            plugin,
+            "lxplugin.ts",
+            "import grants from './mocks/grants';\nexport default { grants };\n",
+        );
+        let project = test_project(plugin);
+        let err = LogicBundler::new(&project)
+            .add_entry(plugin.join("lxplugin.ts"), ModuleRole::Plain)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("lxplugin.ts imports from mocks/ (mocks/grants.ts)"),
+            "{err}"
         );
     }
 
@@ -1593,7 +2672,7 @@ mod tests {
         let module_path = temp.path().join("index.ts");
         fs::write(
             &module_path,
-            "import type { PreviewMediaOptions } from '@lingxia/types';\nconst ok = true;\n",
+            "import type { PreviewMediaOptions } from '@lingxia/logic';\nconst ok = true;\n",
         )
         .unwrap();
         let source = fs::read_to_string(&module_path).unwrap();
@@ -1604,6 +2683,36 @@ mod tests {
         assert_eq!(imports.len(), 1);
         assert!(imports[0].resolved_local.is_none());
         assert!(imports[0].bindings.iter().all(|binding| binding.type_only));
+    }
+
+    #[test]
+    fn a_paths_alias_resolves_through_the_project_reference_that_includes_the_file() {
+        let temp = TempDir::new().unwrap();
+        let module_path = temp.path().join("pages/home/index.ts");
+        fs::create_dir_all(module_path.parent().unwrap()).unwrap();
+        fs::create_dir_all(temp.path().join("shared")).unwrap();
+        fs::write(&module_path, "import { label } from '@shared/format';\n").unwrap();
+        fs::write(
+            temp.path().join("shared/format.ts"),
+            "export const label = 1;\n",
+        )
+        .unwrap();
+        fs::write(
+            temp.path().join("tsconfig.json"),
+            r#"{ "files": [], "references": [{ "path": "./tsconfig.logic.json" }] }"#,
+        )
+        .unwrap();
+        fs::write(
+            temp.path().join("tsconfig.logic.json"),
+            r#"{ "compilerOptions": { "composite": true, "paths": { "@shared/*": ["./shared/*"] } }, "include": ["pages/**/*.ts", "shared/**/*.ts"] }"#,
+        )
+        .unwrap();
+
+        let resolved = resolve_bare_import(&module_path, "@shared/format", temp.path()).unwrap();
+        assert_eq!(
+            resolved,
+            normalize_path(&temp.path().join("shared/format.ts")).unwrap()
+        );
     }
 
     #[test]
@@ -1679,7 +2788,7 @@ mod tests {
 
     #[test]
     fn rejects_commonjs_package_without_a_type_field() {
-        // Regression: `@lingxia/types` shipped a CommonJS `dist/index.js` behind
+        // Regression: `@lingxia/types` (now `@lingxia/logic`) shipped a CommonJS `dist/index.js` behind
         // the `import` condition and declared no `"type"`, so the resolver
         // reported no module type and the file was inlined verbatim. The bundle
         // then threw `require is not defined` while evaluating, registering no
@@ -1882,5 +2991,221 @@ mod tests {
             "{bundle}"
         );
         assert!(!bundle.contains("__lx_module_exports[\"Erased\"]"));
+    }
+
+    /// An lxapp served by one `greet.hello` route, its client generated as the build does.
+    fn native_project(root: &Path, app_logic: &str) -> String {
+        write(
+            root,
+            "rust/lib.rs",
+            r#"
+            #[derive(serde::Deserialize)]
+            pub struct HelloInput { pub name: String }
+            #[lingxia::native("greet.hello")]
+            pub async fn hello(input: HelloInput) -> lingxia::Result<String> { todo!() }
+            "#,
+        );
+        lingxia_native_codegen::generate_clients(
+            &[root.join("rust")],
+            &root.join(".lingxia"),
+            None,
+            lingxia_native_codegen::CallerClass::StandardApp,
+        )
+        .unwrap();
+        write(root, "lxapp.ts", app_logic);
+        let options = BuildOptions {
+            dev_session: false,
+            release: false,
+            package: false,
+            typecheck: false,
+            progress: crate::lxapp::options::ProgressMode::Plain,
+            inputs_record: None,
+            messages: None,
+        };
+        let report = build(&test_project(root), &options, None).unwrap();
+        let LogicBuildStatus::Built { output_path } = report.status else {
+            panic!("logic was not built");
+        };
+        fs::read_to_string(output_path).unwrap()
+    }
+
+    /// Runs `bundle` with a bridge that answers each call with its route, input name and page.
+    fn run_with_bridge(bundle: &str, script: &str) -> String {
+        use crate::lxapp::view::engine::RongJS;
+        use rong::{JSEngine, Source};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        ctx.eval::<()>(Source::from_bytes(
+            "globalThis.__registerDefinedApp = () => {}; globalThis.defineApp = (app) => app; \
+             globalThis.__lingxiaNative = { invoke: (route, input, pageId) => `${route}:${input.name}:${pageId}` };",
+        ))
+        .unwrap();
+        ctx.eval::<()>(Source::from_bytes(bundle)).unwrap();
+        ctx.eval(Source::from_bytes(script)).unwrap()
+    }
+
+    #[test]
+    fn the_generated_native_client_ships_first_without_an_import() {
+        let temp = TempDir::new().unwrap();
+        let bundle = native_project(
+            &dunce::canonicalize(temp.path()).unwrap(),
+            "export default globalThis.defineApp({});\n",
+        );
+        let client = bundle
+            .find("//#region .lingxia/native.logic.ts")
+            .expect("client bundled");
+        assert!(
+            client < bundle.find("//#region lxapp.ts").unwrap(),
+            "{bundle}"
+        );
+        // What `page.native` builds for a page: its calls carry that page's id.
+        let answer = run_with_bridge(
+            &bundle,
+            r#"globalThis.__lingxiaCreatePageNative("p1").greet.hello({ name: "ada" })"#,
+        );
+        assert_eq!(answer, "greet.hello:ada:p1");
+    }
+
+    #[test]
+    fn an_lingxia_native_import_is_the_bundled_client() {
+        let temp = TempDir::new().unwrap();
+        let bundle = native_project(
+            &dunce::canonicalize(temp.path()).unwrap(),
+            "import { native } from '@lingxia/native';\nglobalThis.client = native;\nexport default globalThis.defineApp({});\n",
+        );
+        assert_eq!(
+            bundle.matches("//#region .lingxia/native.logic.ts").count(),
+            1
+        );
+        let answer = run_with_bridge(&bundle, r#"client.greet.hello({ name: "ada" })"#);
+        assert_eq!(answer, "greet.hello:ada:undefined");
+    }
+
+    #[test]
+    fn an_lingxia_native_import_without_a_client_names_the_cause() {
+        let temp = TempDir::new().unwrap();
+        write(
+            temp.path(),
+            "lxapp.ts",
+            "import { native } from '@lingxia/native';\nexport default { native };\n",
+        );
+        let project = test_project(temp.path());
+        let mut bundler = LogicBundler::new(&project);
+        let error = bundler
+            .add_entry(temp.path().join("lxapp.ts"), ModuleRole::App)
+            .unwrap_err();
+        assert!(
+            format!("{error:#}")
+                .contains("lxapp.ts imports @lingxia/native, but this lxapp has no native client"),
+            "{error:#}"
+        );
+    }
+
+    #[test]
+    fn plugin_logic_bundles_scoped_lx_registers_plugin_and_forbids_global_lx() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("pages/checkout")).unwrap();
+        fs::create_dir_all(root.join("node_modules/@lingxia/logic")).unwrap();
+        fs::write(
+            root.join("node_modules/@lingxia/logic/package.json"),
+            r#"{"name":"@lingxia/logic","main":"index.js"}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("node_modules/@lingxia/logic/index.js"),
+            "export const lx = typeof __lx_scope__ !== 'undefined' ? __lx_scope__ : globalThis.lx;\nexport function definePlugin(p) { return p; }\nexport function definePage(p) { return p; }\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("lxplugin.json"),
+            r#"{"lxPluginId":"com.example.pay","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        fs::write(root.join("pages/checkout/index.html"), "<!doctype html>").unwrap();
+        fs::write(
+            root.join("pages/checkout/index.ts"),
+            "import { definePage } from '@lingxia/logic';\nexport default definePage({ data: {}, setup() { return {}; } });\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("lxplugin.ts"),
+            "import { definePlugin, lx } from '@lingxia/logic';\nexport default definePlugin({ open() { return lx.plugin.open({ page: 'checkout' }); } });\n",
+        )
+        .unwrap();
+
+        let project = Project::discover(root).unwrap();
+        let options = BuildOptions {
+            dev_session: false,
+            release: false,
+            package: false,
+            typecheck: false,
+            progress: crate::lxapp::options::ProgressMode::Plain,
+            inputs_record: None,
+            messages: None,
+        };
+        build(&project, &options, None).unwrap();
+        let compiled = fs::read_to_string(project.output_dir.join("logic.js")).unwrap();
+        assert!(compiled.contains("const __lx_scope__ = lx;"), "{compiled}");
+        assert!(
+            compiled.contains("registerPlugin(__lx_module_exports[\"default\"]);"),
+            "{compiled}"
+        );
+        assert!(
+            compiled.contains("\"lxplugin/com.example.pay/pages/checkout/index.html\""),
+            "{compiled}"
+        );
+
+        // Escaping to globalThis.lx / window.lx / self.lx must fail the plugin build.
+        fs::write(
+            root.join("lxplugin.ts"),
+            "export default { leak() { return (globalThis as any).lx.storage; } };\n",
+        )
+        .unwrap();
+        let err = build(&project, &options, None).unwrap_err().to_string();
+        assert!(err.contains("globalThis.lx"), "{err}");
+    }
+
+    /// Unix only: the package is linked as npm links a `file:` dependency.
+    #[cfg(unix)]
+    #[test]
+    fn an_unresolved_import_names_whether_the_package_is_missing_or_unbuilt() {
+        let temp = TempDir::new().unwrap();
+        let repo = temp.path();
+        let app = repo.join("examples/app");
+        let page = app.join("pages/home/index.ts");
+        fs::create_dir_all(page.parent().unwrap()).unwrap();
+        fs::write(&page, "").unwrap();
+        let resolve = || resolve_bare_import(&page, "@lingxia/logic/page", &app).unwrap_err();
+
+        let missing = format!("{:#}", resolve());
+        assert!(
+            missing.contains("`@lingxia/logic` is not installed in")
+                && missing.contains("npm install"),
+            "{missing}"
+        );
+
+        // A package linked from a LingXia source tree whose dist was never built.
+        let source = repo.join("packages/lingxia-logic");
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(repo.join("lingxia-sdk")).unwrap();
+        fs::write(
+            source.join("package.json"),
+            r#"{"name":"@lingxia/logic","type":"module","exports":{"./page":"./dist/page.js"}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(app.join("node_modules/@lingxia")).unwrap();
+        std::os::unix::fs::symlink(&source, app.join("node_modules/@lingxia/logic")).unwrap();
+        let unbuilt = format!("{:#}", resolve());
+        assert!(
+            unbuilt.contains("LingXia source package") && unbuilt.contains("not built"),
+            "{unbuilt}"
+        );
+        assert!(!unbuilt.contains("is not installed"), "{unbuilt}");
+
+        // The same package anywhere else is an incomplete install.
+        fs::remove_dir_all(repo.join("lingxia-sdk")).unwrap();
+        let broken = format!("{:#}", resolve());
+        assert!(broken.contains("does not provide"), "{broken}");
     }
 }

@@ -1,0 +1,242 @@
+  ExtensionRecords:
+    uri [/com.huawei.hmos.aibase/entry/SubscribeAwarenessActionAbility]
+      AbilityRecord ID #421   state #ACTIVE   start time [1104468]
+      main name [SubscribeAwarenessActionAbility]
+      bundle name [com.huawei.hmos.aibase]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+    uri [/com.huawei.hmos.aibase/entry/WakeUpExtAbility]
+      AbilityRecord ID #418   state #ACTIVE   start time [1103705]
+      main name [WakeUpExtAbility]
+      bundle name [com.huawei.hmos.aibase]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+    uri [/com.huawei.hmos.aidataservice/entry/AiDataServiceAbility]
+      AbilityRecord ID #6   state #ACTIVE   start time [54411]
+      main name [AiDataServiceAbility]
+      bundle name [com.huawei.hmos.aidataservice]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 5
+       > com.huawei.hmos.aidataservice/AiDataServiceAbility   connectionState #CONNECTED
+       > com.huawei.hmos.aidataservice/AiDataServiceAbility   connectionState #CONNECTED
+       > com.huawei.hmos.aidataservice/AiDataServiceAbility   connectionState #CONNECTED
+       > com.huawei.hmos.aidataservice/AiDataServiceAbility   connectionState #CONNECTED
+       > com.huawei.hmos.aidataservice/AiDataServiceAbility   connectionState #CONNECTED
+    uri [/com.huawei.hmos.aidispatchservice/entry/AiDispatchNotifyAbility]
+      AbilityRecord ID #29393   state #ACTIVE   start time [1195096638]
+      main name [AiDispatchNotifyAbility]
+      bundle name [com.huawei.hmos.aidispatchservice]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 1
+       > com.huawei.hmos.aidispatchservice/AiDispatchNotifyAbility   connectionState #CONNECTED
+    uri [/com.huawei.hmos.aidispatchservice/entry/AiDispatchRemoteAbility]
+      AbilityRecord ID #5   state #ACTIVE   start time [54388]
+      main name [AiDispatchRemoteAbility]
+      bundle name [com.huawei.hmos.aidispatchservice]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+    uri [/com.huawei.hmos.aidispatchservice/infraservice/InfraService]
+      AbilityRecord ID #29397   state #ACTIVE   start time [1195097936]
+      main name [InfraService]
+      bundle name [com.huawei.hmos.aidispatchservice]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 1
+       > com.huawei.hmos.aidispatchservice/InfraService   connectionState #CONNECTED
+    uri [/com.huawei.hmos.filemanager/phone/FilePickerUIExtAbility518]
+      AbilityRecord ID #29400   state #FOREGROUND   start time [1195121442]
+      main name [FilePickerUIExtAbility]
+      bundle name [com.huawei.hmos.filemanager]
+      ability type [UIEXTENSION]
+      app state #FOREGROUND
+        isKeepAlive: false
+      Connections: 0
+      root host bundle name [app.lingxia.lxapp.example]
+      root host module name [entry]
+      root host ability name [EntryAbility]
+      pid: 43073
+    uri [/com.huawei.hmos.inputmethod/default/InputService]
+      AbilityRecord ID #18005   state #ACTIVE   start time [742570987]
+      main name [InputService]
+      bundle name [com.huawei.hmos.inputmethod]
+      ability type [SERVICE]
+      app state #BACKGROUND
+        isKeepAlive: false
+      Connections: 1
+       > com.huawei.hmos.inputmethod/InputService   connectionState #CONNECTED
+    uri [/com.huawei.hms.adsservice/ads_service/AdsCommonService]
+      AbilityRecord ID #24926   state #ACTIVE   start time [1009871419]
+      main name [AdsCommonService]
+      bundle name [com.huawei.hms.adsservice]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+    uri [/com.huawei.hms.mapservice/OHMapService/SiteServiceExtAbility]
+      AbilityRecord ID #3698   state #ACTIVE   start time [168378342]
+      main name [SiteServiceExtAbility]
+      bundle name [com.huawei.hms.mapservice]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: false
+      Connections: 1
+       > com.huawei.hms.mapservice/SiteServiceExtAbility   connectionState #CONNECTED
+    uri [/com.huawei.hms.pafservice/PAFServiceMain/PAFCoreServiceExtensionAbility]
+      AbilityRecord ID #9   state #ACTIVE   start time [54496]
+      main name [PAFCoreServiceExtensionAbility]
+      bundle name [com.huawei.hms.pafservice]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+    uri [/com.huawei.hmsapp.intelligent/service/ResidentServiceAbility]
+      AbilityRecord ID #20594   state #ACTIVE   start time [836942892]
+      main name [ResidentServiceAbility]
+      bundle name [com.huawei.hmsapp.intelligent]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+    uri [/com.ohos.FusionSearch/core/CoreAbility]
+      AbilityRecord ID #4   state #ACTIVE   start time [54378]
+      main name [CoreAbility]
+      bundle name [com.ohos.FusionSearch]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+    uri [/com.ohos.contactsdataability/contactsdata/ContactsDataAbility]
+      AbilityRecord ID #803   state #ACTIVE   start time [17694283]
+      main name [ContactsDataAbility]
+      bundle name [com.ohos.contactsdataability]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: false
+      Connections: 1
+       > com.ohos.contactsdataability/ContactsDataAbility   connectionState #CONNECTED
+    uri [/com.ohos.contactsdataability/contactsdata/com.ohos.contactsdataability.ServiceAbility]
+      AbilityRecord ID #88   state #ACTIVE   start time [73003]
+      main name [com.ohos.contactsdataability.ServiceAbility]
+      bundle name [com.ohos.contactsdataability]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: false
+      Connections: 0
+    uri [/com.ohos.formrenderservice/entry/ServiceExtension0]
+      AbilityRecord ID #63   state #ACTIVE   start time [67746]
+      main name [ServiceExtension]
+      bundle name [com.ohos.formrenderservice]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: false
+      Connections: 40
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+       > com.ohos.formrenderservice/ServiceExtension   connectionState #CONNECTED
+    uri [/com.ohos.medialibrary.medialibrarydata/entry/DataShareExtAbility]
+      AbilityRecord ID #3   state #ACTIVE   start time [54317]
+      main name [DataShareExtAbility]
+      bundle name [com.ohos.medialibrary.medialibrarydata]
+      ability type [SERVICE]
+      app state #BEGIN
+        isKeepAlive: false
+      Connections: 5
+       > com.ohos.medialibrary.medialibrarydata/DataShareExtAbility   connectionState #CONNECTED
+       > com.ohos.medialibrary.medialibrarydata/DataShareExtAbility   connectionState #CONNECTED
+       > com.ohos.medialibrary.medialibrarydata/DataShareExtAbility   connectionState #CONNECTED
+       > com.ohos.medialibrary.medialibrarydata/DataShareExtAbility   connectionState #CONNECTED
+       > com.ohos.medialibrary.medialibrarydata/DataShareExtAbility   connectionState #CONNECTED
+    uri [/com.ohos.sceneboard/engineservice/EngineServiceAbility1]
+      AbilityRecord ID #29   state #FOREGROUND   start time [59035]
+      main name [EngineServiceAbility]
+      bundle name [com.ohos.sceneboard]
+      ability type [UIEXTENSION]
+      app state #FOREGROUND
+        isKeepAlive: true
+      Connections: 0
+      root host bundle name [com.ohos.sceneboard]
+      root host module name [phone_sceneboard]
+      root host ability name [com.ohos.sceneboard.MainAbility]
+      pid: 6688
+    uri [/com.ohos.sceneboard/phone_sceneboard/com.ohos.sceneboard.MainAbility]
+      AbilityRecord ID #1   state #ACTIVE   start time [54195]
+      main name [com.ohos.sceneboard.MainAbility]
+      bundle name [com.ohos.sceneboard]
+      ability type [SERVICE]
+      app state #FOREGROUND
+        isKeepAlive: true
+      Connections: 0
+    uri [/com.ohos.sceneboard/themecomponent/ScreenLockEditUIExtAbility133]
+      AbilityRecord ID #9572   state #INACTIVE   start time [445263004]
+      main name [ScreenLockEditUIExtAbility]
+      bundle name [com.ohos.sceneboard]
+      ability type [UIEXTENSION]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+      pid: 47734
+    uri [/com.ohos.sceneboard/themecomponent/ScreenLockEditUIExtAbility134]
+      AbilityRecord ID #9573   state #INACTIVE   start time [445263007]
+      main name [ScreenLockEditUIExtAbility]
+      bundle name [com.ohos.sceneboard]
+      ability type [UIEXTENSION]
+      app state #BEGIN
+        isKeepAlive: true
+      Connections: 0
+      pid: 47793
+    uri [/com.ohos.sceneboard/themeservice_core/ThemeServiceAbility]
+      AbilityRecord ID #12   state #ACTIVE   start time [55219]
+      main name [ThemeServiceAbility]
+      bundle name [com.ohos.sceneboard]
+      ability type [SERVICE]
+      app state #FOREGROUND
+        isKeepAlive: true
+      Connections: 0

@@ -61,6 +61,9 @@ pub fn execute(opts: PublishOptions) -> Result<()> {
     let lingxia_server = resolve_lingxia_server(meta.env, opts.lingxia_server)?;
     let lingxia_server = lingxia_server.trim_end_matches('/').to_string();
     let token = resolve_token(meta.env, &lingxia_server, opts.token)?;
+    if meta.target == "lxplugin" {
+        verify_plugin_semver_compat(&cwd, &lingxia_server, &meta, package_path)?;
+    }
     let file_name = package_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -260,7 +263,7 @@ fn print_draft_qr(url: &str) -> Result<()> {
     Ok(())
 }
 
-/// `lingxia auth login lingxia`: store the token in the wallet, keyed by the
+/// `lingxia account login lingxia`: store the token in the wallet, keyed by the
 /// canonical server URL + env, so publish finds it from the server and env
 /// alone. `--server` also saves the machine-wide server default.
 pub fn publish_login(
@@ -319,7 +322,7 @@ pub fn publish_login(
     Ok(())
 }
 
-/// `lingxia auth logout lingxia`: remove the stored token for (server, env).
+/// `lingxia account logout lingxia`: remove the stored token for (server, env).
 pub fn publish_logout(server: Option<String>, env: Option<String>) -> Result<()> {
     let env = env
         .as_deref()
@@ -425,22 +428,16 @@ fn resolve_publish_target(
 }
 
 fn package_current_project(cwd: &Path, progress: Option<String>) -> Result<ResolvedPackage> {
-    let args = publish_build_args(progress.as_deref());
-    lxapp::run_in_dir(&args, cwd)?;
+    // A release build; env and channel are the package's, not the build's.
+    lxapp::build_in_dir(
+        cwd,
+        lxapp::BuildOptions::cli(true, false, progress.as_deref())?,
+    )?;
     Ok(ResolvedPackage {
         path: lxapp::package_in_dir(cwd)?,
         platform: None,
         cleanup_after_publish: true,
     })
-}
-
-fn publish_build_args(progress: Option<&str>) -> Vec<String> {
-    let mut args = vec!["build".to_string(), "--release".to_string()];
-    if let Some(progress) = progress {
-        args.push("--progress".to_string());
-        args.push(progress.to_string());
-    }
-    args
 }
 
 fn resolve_meta(
@@ -468,14 +465,14 @@ fn resolve_meta(
         });
     }
     if cwd.join("lxplugin.json").exists() {
-        let (id, version) = read_lxplugin_json(cwd)?;
+        let (id, version, min_runtime) = read_lxplugin_json(cwd)?;
         return Ok(PackageMeta {
             target: "lxplugin".to_string(),
             target_id: id,
             version,
             env,
             channel,
-            min_runtime: String::new(),
+            min_runtime,
         });
     }
     if has_host_config(cwd) {
@@ -736,7 +733,7 @@ fn read_lxapp_json(cwd: &Path) -> Result<(String, String, String)> {
     parse_lxapp_manifest(&read_project_manifest(cwd, "lxapp.json")?)
 }
 
-fn read_lxplugin_json(cwd: &Path) -> Result<(String, String)> {
+fn read_lxplugin_json(cwd: &Path) -> Result<(String, String, String)> {
     parse_lxplugin_manifest(&read_project_manifest(cwd, "lxplugin.json")?)
 }
 
@@ -756,10 +753,11 @@ fn parse_lxapp_manifest(val: &serde_json::Value) -> Result<(String, String, Stri
     Ok((id, version, min_runtime))
 }
 
-fn parse_lxplugin_manifest(val: &serde_json::Value) -> Result<(String, String)> {
+fn parse_lxplugin_manifest(val: &serde_json::Value) -> Result<(String, String, String)> {
     let id = non_empty_str(&val["lxPluginId"], "lxPluginId in lxplugin.json")?;
     let version = non_empty_str(&val["version"], "version in lxplugin.json")?;
-    Ok((id, version))
+    let min_runtime = crate::versions::lxplugin_min_runtime(val)?.unwrap_or_default();
+    Ok((id, version, min_runtime))
 }
 
 /// The uploader vouches for what it uploads: id, version, and minRuntime come
@@ -768,11 +766,7 @@ fn parse_lxplugin_manifest(val: &serde_json::Value) -> Result<(String, String)> 
 fn apply_packaged_manifest(meta: &mut PackageMeta, package: &Path) -> Result<()> {
     let (id, version, min_runtime) = match meta.target.as_str() {
         "lxapp" => parse_lxapp_manifest(&read_archive_manifest(package, "lxapp.json")?)?,
-        "lxplugin" => {
-            let (id, version) =
-                parse_lxplugin_manifest(&read_archive_manifest(package, "lxplugin.json")?)?;
-            (id, version, String::new())
-        }
+        "lxplugin" => parse_lxplugin_manifest(&read_archive_manifest(package, "lxplugin.json")?)?,
         _ => return Ok(()),
     };
     if (&id, &version, &min_runtime) != (&meta.target_id, &meta.version, &meta.min_runtime) {
@@ -792,6 +786,136 @@ fn apply_packaged_manifest(meta: &mut PackageMeta, package: &Path) -> Result<()>
 
 fn display_or_none(value: &str) -> &str {
     if value.is_empty() { "none" } else { value }
+}
+
+/// Enforces SemVer major compatibility when publishing an `lxplugin`: if an earlier release in the
+/// same major line (`^<major>.0.0`) exists on the server and shipped `api.d.ts`, the new package's
+/// `api.d.ts` must be assignable to it; breaking changes require bumping the major version.
+fn verify_plugin_semver_compat(
+    cwd: &Path,
+    server: &str,
+    meta: &PackageMeta,
+    package_path: &Path,
+) -> Result<()> {
+    let ver = lingxia_update::Version::parse(&meta.version)
+        .map_err(|e| anyhow::anyhow!("Invalid plugin version '{}': {e}", meta.version))?;
+    let channel = meta.channel.as_deref().unwrap_or("release");
+    let query_url = format!(
+        "{}/api/v2/lxapp/{}/update?channel={}&version={}",
+        server.trim_end_matches('/'),
+        urlencoding::encode(meta.target_id.trim()),
+        urlencoding::encode(channel),
+        urlencoding::encode(&format!("^{}.0.0", ver.major)),
+    );
+    let agent = http_client::create_agent(30);
+    let Ok(mut resp) = agent.get(&query_url).call() else {
+        return Ok(());
+    };
+    if resp.status().as_u16() != 200 {
+        return Ok(());
+    }
+    let Ok(body) = resp.body_mut().read_to_string() else {
+        return Ok(());
+    };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) else {
+        return Ok(());
+    };
+    if json.get("hasUpdate").and_then(serde_json::Value::as_bool) != Some(true) {
+        return Ok(());
+    }
+    let Some(pkg) = json.get("package") else {
+        return Ok(());
+    };
+    let Some(prev_version_str) = pkg.get("version").and_then(serde_json::Value::as_str) else {
+        return Ok(());
+    };
+    let Ok(prev_ver) = lingxia_update::Version::parse(prev_version_str) else {
+        return Ok(());
+    };
+    if prev_ver.major != ver.major {
+        return Ok(());
+    }
+    let Some(download_url) = pkg.get("downloadUrl").and_then(serde_json::Value::as_str) else {
+        return Ok(());
+    };
+    let resolved_download_url = if download_url.starts_with('/') {
+        format!("{}{download_url}", server.trim_end_matches('/'))
+    } else {
+        download_url.to_string()
+    };
+    let Ok(mut pkg_resp) = agent.get(&resolved_download_url).call() else {
+        return Ok(());
+    };
+    if pkg_resp.status().as_u16() != 200 {
+        return Ok(());
+    }
+    let mut prev_bytes = Vec::new();
+    if pkg_resp
+        .body_mut()
+        .as_reader()
+        .read_to_end(&mut prev_bytes)
+        .is_err()
+    {
+        return Ok(());
+    }
+    let temp = tempfile::tempdir()?;
+    let prev_dir = temp.path().join("prev");
+    let next_dir = temp.path().join("next");
+    if extract_archive_dts_bytes(&prev_bytes, &prev_dir).is_err()
+        || !prev_dir.join("api.d.ts").is_file()
+    {
+        return Ok(());
+    }
+    let next_bytes = fs::read(package_path)?;
+    extract_archive_dts_bytes(&next_bytes, &next_dir)?;
+    if !next_dir.join("api.d.ts").is_file() {
+        bail!(
+            "Breaking plugin API change vs v{prev_version_str}: previous release exported api.d.ts, \
+             but v{} has none. Bump major version to {}.0.0.",
+            meta.version,
+            ver.major + 1
+        );
+    }
+    let problems = lxapp::check_plugin_api_compat(
+        cwd,
+        &prev_dir.join("api.d.ts"),
+        &next_dir.join("api.d.ts"),
+    )?;
+    if !problems.is_empty() {
+        bail!(
+            "Breaking plugin API change detected against published {} v{prev_version_str} (same major line ^{}.0.0):\n  {}\nBump version in lxplugin.json to {}.0.0 before publishing.",
+            meta.target_id,
+            ver.major,
+            problems.join("\n  "),
+            ver.major + 1
+        );
+    }
+    Ok(())
+}
+
+fn extract_archive_dts_bytes(archive_bytes: &[u8], out_dir: &Path) -> Result<()> {
+    fs::create_dir_all(out_dir)?;
+    let decoder = zstd::stream::read::Decoder::new(archive_bytes)?;
+    let mut archive = tar::Archive::new(decoder);
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        let path = entry.path()?.into_owned();
+        let normalized: PathBuf = path
+            .components()
+            .filter(|c| matches!(c, std::path::Component::Normal(_)))
+            .collect();
+        let rel_str = normalized.to_string_lossy().replace('\\', "/");
+        if rel_str == "api.d.ts" || (rel_str.starts_with("_types/") && rel_str.ends_with(".d.ts")) {
+            let dest = out_dir.join(&normalized);
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut content = Vec::new();
+            entry.read_to_end(&mut content)?;
+            fs::write(dest, content)?;
+        }
+    }
+    Ok(())
 }
 
 fn read_archive_manifest(package: &Path, name: &str) -> Result<serde_json::Value> {
@@ -849,7 +973,7 @@ fn resolve_token(env: AppEnv, server: &str, token_arg: Option<String>) -> Result
         return Ok(token);
     }
     bail!(
-        "No LingXia publish token for {canonical} ({}). Fix: lingxia auth login lingxia --env {} --token <token>",
+        "No LingXia publish token for {canonical} ({}). Fix: lingxia account login lingxia --env {} --token <token>",
         env.as_str(),
         env.as_str()
     );
@@ -896,7 +1020,7 @@ fn publish_upload(
 }
 
 /// The upload server is the publisher's choice: `--lingxia-server`, else the
-/// default `lingxia auth login lingxia --server` saved. Packages and project
+/// default `lingxia account login lingxia --server` saved. Packages and project
 /// files never pick it.
 fn resolve_lingxia_server(env: AppEnv, lingxia_server_arg: Option<String>) -> Result<String> {
     if let Some(s) = lingxia_server_arg {
@@ -945,8 +1069,8 @@ fn signed_multipart_fields(
     req: &lingxia_update::SignRequest<'_>,
 ) -> Result<Vec<(String, String)>> {
     let env = match env {
-        AppEnv::Dev => lingxia_app_context::AppEnv::Dev,
-        AppEnv::Prod => lingxia_app_context::AppEnv::Prod,
+        AppEnv::Dev => lingxia_host_config::AppEnv::Dev,
+        AppEnv::Prod => lingxia_host_config::AppEnv::Prod,
     };
     match lingxia_update::sign_package_from_key(env, key, req)
         .map_err(|e| anyhow::anyhow!("{e}"))?
@@ -999,9 +1123,9 @@ fn build_multipart(
 mod tests {
     use super::{
         AppPackageMetadata, PackageMeta, PublishOptions, apply_packaged_manifest, build_multipart,
-        classify_host_package, host_package_path, normalize_channel, publish_build_args,
-        publish_upload, read_host_package, reject_env_mismatch, resolve_meta,
-        resolve_publish_target, signed_multipart_fields,
+        classify_host_package, host_package_path, normalize_channel, publish_upload,
+        read_host_package, reject_env_mismatch, resolve_meta, resolve_publish_target,
+        signed_multipart_fields,
     };
     use super::{CPU_TYPE_ARM64, CPU_TYPE_X86_64, require_declared_macos_archs};
     use super::{draft_open_url, draft_qr_png};
@@ -1253,13 +1377,6 @@ mod tests {
     }
 
     #[test]
-    fn publish_build_does_not_pass_env_or_channel() {
-        let args = publish_build_args(Some("plain"));
-
-        assert_eq!(args, vec!["build", "--release", "--progress", "plain"]);
-    }
-
-    #[test]
     fn a_host_project_publishes_its_package_not_itself() {
         let temp = TempDir::new().unwrap();
         fs::write(temp.path().join("lingxia.yaml"), "app: {}\n").unwrap();
@@ -1313,7 +1430,7 @@ mod tests {
         let dir = temp.path().join("dist/macos");
         fs::create_dir_all(&dir).unwrap();
         let update = write_macos_package(&dir, "0.2.6");
-        let dmg = dir.join("Flourish-0.2.6.dmg");
+        let dmg = dir.join("MyApp-0.2.6.dmg");
         fs::write(&dmg, b"dmg").unwrap();
         // An older build left beside it is not what was packaged.
         write_macos_package(&dir, "0.2.5");
@@ -1621,22 +1738,19 @@ mod tests {
     }
 
     fn write_macos_package(dir: &std::path::Path, version: &str) -> std::path::PathBuf {
-        let path = dir.join(format!("Flourish-{version}-macos.zip"));
+        let path = dir.join(format!("MyApp-{version}-macos.zip"));
         let app_json =
             format!(r#"{{"lingxiaId":"demo","productVersion":"{version}","env":"prod"}}"#);
         write_zip(
             &path,
             &[
                 (
-                    "Flourish.app/Contents/Info.plist",
-                    &info_plist("Flourish", Some("universal")),
+                    "MyApp.app/Contents/Info.plist",
+                    &info_plist("MyApp", Some("universal")),
                 ),
+                ("MyApp.app/Contents/Resources/app.json", app_json.as_bytes()),
                 (
-                    "Flourish.app/Contents/Resources/app.json",
-                    app_json.as_bytes(),
-                ),
-                (
-                    "Flourish.app/Contents/MacOS/Flourish",
+                    "MyApp.app/Contents/MacOS/MyApp",
                     &fat_macho(&[CPU_TYPE_X86_64, CPU_TYPE_ARM64]),
                 ),
             ],
@@ -1714,7 +1828,7 @@ mod tests {
 
     #[test]
     fn host_publish_refuses_an_env_the_package_was_not_built_for() {
-        let package = std::path::Path::new("Flourish-0.2.6-macos.zip");
+        let package = std::path::Path::new("MyApp-0.2.6-macos.zip");
         reject_env_mismatch(None, package, AppEnv::Prod).unwrap();
         reject_env_mismatch(Some("prod"), package, AppEnv::Prod).unwrap();
         let error = reject_env_mismatch(Some("dev"), package, AppEnv::Prod)

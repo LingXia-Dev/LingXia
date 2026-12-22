@@ -7,6 +7,7 @@ use lingxia_control_protocol::{
     methods,
 };
 use lingxia_log::now_timestamp_ms;
+use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -22,6 +23,10 @@ pub const DEFAULT_LOG_RETENTION_DAYS: u64 = 7;
 pub const KEPT_SESSION_LOGS: usize = 10;
 pub const DEV_DIR_NAME: &str = ".lingxia";
 const WS_PROBE_TIMEOUT: Duration = Duration::from_millis(200);
+/// How long a connected app may take to put its home on screen before its
+/// session counts as ready anyway: a home that never renders must not hold
+/// `--background` for its whole build budget.
+const PRESENT_GRACE_MS: u64 = 60_000;
 /// Read/write budget for an interactive command round trip (e.g. shutdown).
 /// The 200ms probe timeout is only meant for liveness checks; reusing it for a
 /// full hello+command+result exchange makes graceful stop fail on a busy host.
@@ -31,6 +36,8 @@ const WS_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct DevLogSession {
     pub session_id: String,
     pub log_file: PathBuf,
+    /// The session's own build output, once its server has claimed it.
+    pub output: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,8 +64,9 @@ pub fn dev_dir(project_root: &Path) -> PathBuf {
 pub fn create_session(project_root: &Path) -> Result<DevLogSession> {
     let dev_dir = dev_dir(project_root);
     let logs_dir = dev_dir.join("logs");
-    cleanup_old_logs(&logs_dir, DEFAULT_LOG_RETENTION_DAYS)?;
-    prune_session_logs(&logs_dir, KEPT_SESSION_LOGS)?;
+    let live = live_session_ids();
+    cleanup_old_logs(&logs_dir, DEFAULT_LOG_RETENTION_DAYS, &live)?;
+    prune_session_logs(&logs_dir, KEPT_SESSION_LOGS, &live)?;
     fs::create_dir_all(&logs_dir)
         .with_context(|| format!("Failed to create {}", logs_dir.display()))?;
 
@@ -68,6 +76,7 @@ pub fn create_session(project_root: &Path) -> Result<DevLogSession> {
     Ok(DevLogSession {
         session_id: session_id.clone(),
         log_file: logs_dir.join(format!("{session_id}.jsonl")),
+        output: None,
     })
 }
 
@@ -81,7 +90,7 @@ pub fn canonical_project_root(project_root: &Path) -> String {
 
 /// On Windows `fs::canonicalize` returns extended-length paths (`\\?\C:\…`,
 /// `\\?\UNC\server\share\…`). The verbatim prefix is noise in an identity
-/// that is also shown to users (`lxdev session`'s CONTENT column) — strip
+/// that is also shown to users (`lxdev status`'s CONTENT column) — strip
 /// it back to the conventional form. Both sides of every comparison come from
 /// this function, so matching stays consistent.
 fn strip_verbatim_prefix(display: &str) -> String {
@@ -140,6 +149,74 @@ pub fn set_session_name(name: Option<String>) {
     let _ = SESSION_NAME.set(name);
 }
 
+/// What a session was started with beyond its project, content, target and name: every flag
+/// that shapes what it builds or runs, each as it resolves (`--env dev` and no `--env` are one
+/// key). `lingxia dev --background` reuses only a session started the same way.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LaunchKey {
+    pub release: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mock: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub headless: bool,
+    /// `launch` for `--installed`, `no-launch` for `--no-launch`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reinstall: bool,
+    /// Sorted, without duplicates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub native_features: Vec<String>,
+    /// `name=source` per provider, the source as `--provider-path` or its env resolve it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub providers: Vec<String>,
+    /// `lingxia dev listen` and its arguments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listen: Option<String>,
+    /// The installed Runner a Runner session launches, so a reinstall starts a new session
+    /// rather than handing back one that runs the old binary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<String>,
+}
+
+/// The registration field that carries a session's [`LaunchKey`]; a broker passes it through.
+const LAUNCH_KEY_FIELD: &str = "launch";
+
+static LAUNCH_KEY: std::sync::OnceLock<LaunchKey> = std::sync::OnceLock::new();
+
+pub fn set_launch_key(key: LaunchKey) {
+    let _ = LAUNCH_KEY.set(key);
+}
+
+/// The key `session` registered; `None` for one from a build that records none.
+pub fn launch_key_of(session: &SessionInfo) -> Option<LaunchKey> {
+    serde_json::from_value(session.extra.get(LAUNCH_KEY_FIELD)?.clone()).ok()
+}
+
+fn launch_extra() -> serde_json::Map<String, serde_json::Value> {
+    let mut extra = serde_json::Map::new();
+    if let Some(value) = LAUNCH_KEY
+        .get()
+        .and_then(|key| serde_json::to_value(key).ok())
+    {
+        extra.insert(LAUNCH_KEY_FIELD.to_string(), value);
+    }
+    extra
+}
+
+/// How another session names this one: its `--name`, else its pid.
+pub fn session_label() -> String {
+    SESSION_NAME
+        .get()
+        .cloned()
+        .flatten()
+        .unwrap_or_else(|| format!("pid {}", std::process::id()))
+}
+
 /// Register this dev session with the per-user broker. The returned guard
 /// keeps the registration alive (re-registering across broker restarts);
 /// dropping it — or process exit — removes the session.
@@ -167,7 +244,6 @@ pub fn register_session_with_content(
     ws_url: &str,
     content: lingxia_control_protocol::dev_session::broker::SessionContent,
 ) -> Result<Registration> {
-    let name = SESSION_NAME.get().cloned().flatten();
     let info = SessionInfo {
         session_id: session.session_id.clone(),
         project_root: canonical_project_root(context_root),
@@ -180,62 +256,34 @@ pub fn register_session_with_content(
             .unwrap_or_default(),
         ws_url: ws_url.to_string(),
         log_file: session.log_file.display().to_string(),
-        name: name.clone(),
+        output: session
+            .output
+            .as_ref()
+            .map(|output| output.display().to_string()),
+        name: SESSION_NAME.get().cloned().flatten(),
         build: Some(env!("LINGXIA_BUILD_VERSION").to_string()),
-        extra: Default::default(),
+        attached: Vec::new(),
+        extra: launch_extra(),
     };
-    ensure_current_broker(name.is_some())?;
-    let registration =
-        lingxia_control_protocol::dev_session::broker::register_session(info, spawn_broker);
-    if let Some(name) = &name {
-        verify_registered_name(&session.session_id, name)?;
-    }
-    Ok(registration)
-}
-
-/// `--name` is how scripts address the session: a broker that dropped it
-/// must stop the session here, not leave `lxdev --session NAME` to fail.
-fn verify_registered_name(session_id: &str, name: &str) -> Result<()> {
-    use lingxia_control_protocol::dev_session::broker;
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        let sessions = broker::list_sessions().unwrap_or_default();
-        if let Some(registered) = sessions.iter().find(|s| s.session_id == session_id) {
-            return check_registered_name(registered, name);
-        }
-        if std::time::Instant::now() >= deadline {
-            eprintln!(
-                "⚠ Could not confirm that the dev broker registered this session as {name:?}."
-            );
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
-fn check_registered_name(registered: &SessionInfo, name: &str) -> Result<()> {
-    if registered.name.as_deref() == Some(name) {
-        return Ok(());
-    }
-    Err(anyhow!(
-        "the dev broker registered this session without its name {name:?} (it is an older \
-         build that does not know `--name`). Stop the `lingxia dev-broker` process and \
-         start the session again."
-    ))
+    ensure_current_broker();
+    Ok(lingxia_control_protocol::dev_session::broker::register_session(info, spawn_broker))
 }
 
 /// The per-user broker outlives the `lingxia` that spawned it, so it can be
-/// a stale build (another checkout, rebuilt or upgraded since) — and a stale
-/// broker drops the record fields it does not know, such as `--name`.
-/// Replace it: asked to exit when idle, else terminated; its live sessions
-/// re-register with the new broker by themselves. When it cannot be
-/// replaced, `required` (a `--name` depends on it) makes that an error.
-pub fn ensure_current_broker(required: bool) -> Result<()> {
+/// a stale build of this executable (rebuilt or upgraded in place since), or
+/// one that does not answer `info`. Replace those: asked to exit when idle,
+/// else terminated; its live sessions re-register with the new broker by
+/// themselves. A broker another install runs is kept (see [`replaceable`]).
+pub fn ensure_current_broker() {
     use lingxia_control_protocol::dev_session::broker;
     let current = broker::BrokerBuild::current(env!("CARGO_PKG_VERSION"));
     let Some(stale) = stale_broker(broker::probe_broker(), &current) else {
-        return Ok(());
+        return;
     };
+    let pid = stale
+        .pid
+        .map(|pid| format!(" (pid {pid})"))
+        .unwrap_or_default();
     match replace_broker(&stale, &current) {
         Ok(()) => {
             let moved = match stale.sessions {
@@ -244,34 +292,16 @@ pub fn ensure_current_broker(required: bool) -> Result<()> {
                 }
                 _ => String::new(),
             };
-            let pid = stale
-                .pid
-                .map(|pid| format!(" (pid {pid})"))
-                .unwrap_or_default();
             eprintln!(
                 "ℹ Replaced the dev broker{pid}: it was {}{moved}.",
                 stale.why
             );
-            Ok(())
         }
-        Err(err) => {
-            let pid = stale
-                .pid
-                .map(|pid| format!(" (pid {pid})"))
-                .unwrap_or_default();
-            let message = format!(
-                "The dev broker{pid} is {} and could not be replaced ({err:#}). Stop that \
-                 `lingxia dev-broker` process; the next `lingxia dev` starts a current one.",
-                stale.why
-            );
-            if required {
-                return Err(anyhow!(
-                    "{message}\n`--name` needs a current broker: an older one drops the name."
-                ));
-            }
-            eprintln!("⚠ {message}");
-            Ok(())
-        }
+        Err(err) => eprintln!(
+            "⚠ The dev broker{pid} is {} and could not be replaced ({err:#}). Stop that \
+             `lingxia dev-broker` process; the next `lingxia dev` starts a current one.",
+            stale.why
+        ),
     }
 }
 
@@ -280,7 +310,7 @@ pub fn ensure_current_broker(required: bool) -> Result<()> {
 struct StaleBroker {
     why: String,
     pid: Option<u32>,
-    /// `None` for a broker too old to report them.
+    /// `None` when it did not answer `info`.
     sessions: Option<usize>,
 }
 
@@ -291,14 +321,14 @@ fn stale_broker(
     use lingxia_control_protocol::dev_session::broker::BrokerProbe;
     match probe {
         BrokerProbe::Absent => None,
-        BrokerProbe::Legacy => Some(StaleBroker {
-            why: "an older build without version reporting".to_string(),
-            pid: None,
+        BrokerProbe::Unanswered { pid } => Some(StaleBroker {
+            why: "not answering `info`".to_string(),
+            pid,
             sessions: None,
         }),
         BrokerProbe::Running(info) => {
             // Only a broker started as a library reports no build.
-            let why = info.build.as_ref()?.mismatch(current)?;
+            let why = replaceable(info.build.as_ref()?, current)?;
             Some(StaleBroker {
                 why,
                 pid: Some(info.pid),
@@ -308,21 +338,49 @@ fn stale_broker(
     }
 }
 
+/// Why `running` should give way to this CLI's build, if it should.
+///
+/// Every broker that reports its build speaks the same protocol and passes
+/// unknown record fields through, so only a stale build of this very
+/// executable is replaced. A broker another install runs (a release beside a
+/// checkout, another checkout) or a newer one keeps serving its sessions:
+/// replacing it would cut them off, and that install would replace ours back.
+fn replaceable(
+    running: &lingxia_control_protocol::dev_session::broker::BrokerBuild,
+    current: &lingxia_control_protocol::dev_session::broker::BrokerBuild,
+) -> Option<String> {
+    if running.executable != current.executable {
+        return None;
+    }
+    let newer = match (
+        semver::Version::parse(&running.version),
+        semver::Version::parse(&current.version),
+    ) {
+        (Ok(running), Ok(current)) => running > current,
+        _ => false,
+    };
+    if newer {
+        return None;
+    }
+    running.mismatch(current)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum BrokerRestart {
     /// Idle: ask it to exit.
     AskToExit,
     /// Sessions use it, which re-register once it is gone: terminate it.
     Terminate(u32),
-    /// Too old to say its pid: find the `dev-broker` process and terminate it.
-    FindAndTerminate,
+    /// Neither it nor the OS names its process. Never guessed by scanning:
+    /// that would hit another instance's broker.
+    Unidentified,
 }
 
 fn broker_restart_plan(stale: &StaleBroker) -> BrokerRestart {
     match (stale.sessions, stale.pid) {
         (Some(0), _) => BrokerRestart::AskToExit,
         (_, Some(pid)) => BrokerRestart::Terminate(pid),
-        (_, None) => BrokerRestart::FindAndTerminate,
+        (_, None) => BrokerRestart::Unidentified,
     }
 }
 
@@ -337,16 +395,10 @@ fn replace_broker(
         && wait_broker_gone();
     if !asked {
         // Refused (a session registered meanwhile), or never idle.
-        let pids = match (plan, stale.pid) {
-            (BrokerRestart::FindAndTerminate, _) | (_, None) => broker_processes(),
-            (_, Some(pid)) => vec![pid],
+        let Some(pid) = stale.pid else {
+            return Err(anyhow!("its process could not be identified"));
         };
-        if pids.is_empty() {
-            return Err(anyhow!("no `lingxia dev-broker` process found"));
-        }
-        for pid in pids {
-            terminate_broker_process(pid);
-        }
+        terminate_broker_process(pid);
         if !wait_broker_gone() {
             return Err(anyhow!("it did not exit"));
         }
@@ -382,27 +434,6 @@ fn refresh_broker_candidates(system: &mut sysinfo::System, which: sysinfo::Proce
     );
 }
 
-/// This user's `lingxia dev-broker` processes, other than this process.
-fn broker_processes() -> Vec<u32> {
-    use sysinfo::{ProcessesToUpdate, System};
-    let mut system = System::new();
-    refresh_broker_candidates(&mut system, ProcessesToUpdate::All);
-    let me = sysinfo::get_current_pid().ok();
-    let my_user = me
-        .and_then(|pid| system.process(pid))
-        .and_then(|process| process.user_id().cloned());
-    system
-        .processes()
-        .iter()
-        .filter(|(pid, process)| {
-            Some(**pid) != me
-                && is_broker_command(process.cmd())
-                && (my_user.is_none() || process.user_id() == my_user.as_ref())
-        })
-        .map(|(pid, _)| pid.as_u32())
-        .collect()
-}
-
 fn is_broker_command(cmd: &[std::ffi::OsString]) -> bool {
     cmd.get(1).is_some_and(|arg| arg == "dev-broker")
         && cmd.first().is_some_and(|exe| {
@@ -415,7 +446,9 @@ fn is_broker_command(cmd: &[std::ffi::OsString]) -> bool {
 fn terminate_broker_process(pid: u32) {
     use sysinfo::{ProcessesToUpdate, Signal, System};
     let pid = sysinfo::Pid::from_u32(pid);
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return;
+    };
     refresh_broker_candidates(&mut system, ProcessesToUpdate::Some(&[pid]));
     // Only a broker: the pid came from the broker itself or a process scan,
     // but guard against its reuse since.
@@ -465,16 +498,33 @@ pub fn session_state(info: &SessionInfo) -> DevSessionState {
     session_state_from_echo(devtools_ws_echo(&info.ws_url, WS_PROBE_TIMEOUT))
 }
 
-fn session_state_from_echo(echo: Option<(bool, Option<serde_json::Value>)>) -> DevSessionState {
-    let Some((true, data)) = echo else {
-        return DevSessionState::Stale;
+/// Whether a connected runtime has put its home on screen; `None` while none is connected.
+pub fn session_presented(info: &SessionInfo) -> Option<bool> {
+    let (true, Some(data)) = devtools_ws_echo(&info.ws_url, WS_PROBE_TIMEOUT)? else {
+        return None;
     };
-    if data
-        .as_ref()
-        .and_then(|value| value.get("runtimeConnected"))
+    (data
+        .get("runtimeConnected")
         .and_then(serde_json::Value::as_bool)
-        == Some(true)
-    {
+        == Some(true))
+    .then(|| data.get("presented").and_then(serde_json::Value::as_bool) == Some(true))
+}
+
+/// Ready once the app connected and its home is on screen, so the first command finds the
+/// window a user would see.
+fn session_state_from_echo(echo: Option<(bool, Option<serde_json::Value>)>) -> DevSessionState {
+    let Some((true, Some(data))) = echo else {
+        return match echo {
+            Some((true, None)) => DevSessionState::Starting,
+            _ => DevSessionState::Stale,
+        };
+    };
+    let flag = |key: &str| data.get(key).and_then(serde_json::Value::as_bool) == Some(true);
+    let connected_ms = data
+        .get("connectedMs")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    if flag("runtimeConnected") && (flag("presented") || connected_ms >= PRESENT_GRACE_MS) {
         DevSessionState::Ready
     } else {
         DevSessionState::Starting
@@ -490,7 +540,8 @@ pub fn find_live_for_target(project_root: &Path, target: &str) -> Result<Vec<Ses
         .collect())
 }
 
-pub fn request_shutdown(info: &SessionInfo) -> Result<()> {
+/// `taken_over_by` names the session replacing it, which the stopped session prints.
+pub fn request_shutdown(info: &SessionInfo, taken_over_by: Option<&str>) -> Result<()> {
     let mut websocket = connect_devtools_ws(&info.ws_url, WS_COMMAND_TIMEOUT)
         .ok_or_else(|| anyhow!("Failed to connect dev websocket: {}", info.ws_url))?;
     send_wire_message(
@@ -509,7 +560,14 @@ pub fn request_shutdown(info: &SessionInfo) -> Result<()> {
         &DevSessionMessage::Request(ControlRequest {
             id: command_id.clone(),
             method: methods::session::SHUTDOWN.to_string(),
-            params: None,
+            params: taken_over_by.map(|by| {
+                serde_json::json!({
+                    "takenOverBy": by,
+                    "takenOverByExecutable": std::env::current_exe()
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_default(),
+                })
+            }),
         }),
     )?;
 
@@ -647,6 +705,11 @@ impl RotatingLog {
     }
 
     pub fn append(&mut self, bytes: &[u8]) -> Result<()> {
+        // Removed under the writer (a cleanup, a user): later entries would land in no file.
+        if self.file.is_some() && !self.path.exists() {
+            self.file = None;
+            self.size = 0;
+        }
         if self.size > 0 && self.size + bytes.len() as u64 > self.limit {
             self.rotate()?;
         }
@@ -689,10 +752,19 @@ fn open_append(path: &Path) -> Result<fs::File> {
         .with_context(|| format!("Failed to open {}", path.display()))
 }
 
-/// Keep the logs of the `keep` sessions written last, and remove every other
-/// session's (its current and rotated files alike). Files that are not a
-/// session's log are left alone.
-pub fn prune_session_logs(logs_dir: &Path, keep: usize) -> Result<()> {
+/// Sessions registered with the broker now; their logs are never pruned, however quiet.
+pub fn live_session_ids() -> HashSet<String> {
+    lingxia_control_protocol::dev_session::broker::list_sessions()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|session| session.session_id)
+        .collect()
+}
+
+/// Keep the logs of the `keep` ended sessions written last, and remove every
+/// other ended session's (its current and rotated files alike). `live`
+/// sessions' logs and files that are not a session's log are left alone.
+pub fn prune_session_logs(logs_dir: &Path, keep: usize, live: &HashSet<String>) -> Result<()> {
     use lingxia_control_protocol::dev_session::log_files::log_session_id;
     if !logs_dir.exists() {
         return Ok(());
@@ -708,7 +780,7 @@ pub fn prune_session_logs(logs_dir: &Path, keep: usize) -> Result<()> {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(session) = log_session_id(&name) else {
+        let Some(session) = log_session_id(&name).filter(|id| !live.contains(*id)) else {
             continue;
         };
         let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
@@ -729,7 +801,13 @@ pub fn prune_session_logs(logs_dir: &Path, keep: usize) -> Result<()> {
     Ok(())
 }
 
-pub fn cleanup_old_logs(logs_dir: &Path, retention_days: u64) -> Result<()> {
+/// Remove files not written for `retention_days`, except `live` sessions' logs.
+pub fn cleanup_old_logs(
+    logs_dir: &Path,
+    retention_days: u64,
+    live: &HashSet<String>,
+) -> Result<()> {
+    use lingxia_control_protocol::dev_session::log_files::log_session_id;
     if retention_days == 0 || !logs_dir.exists() {
         return Ok(());
     }
@@ -744,6 +822,10 @@ pub fn cleanup_old_logs(logs_dir: &Path, retention_days: u64) -> Result<()> {
         let path = entry.path();
         let metadata = entry.metadata()?;
         let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if log_session_id(&name).is_some_and(|id| live.contains(id)) {
+            continue;
+        }
         if modified < cutoff && metadata.is_file() {
             fs::remove_file(&path)
                 .with_context(|| format!("Failed to remove {}", path.display()))?;
@@ -788,7 +870,7 @@ mod tests {
         )
         .unwrap();
 
-        cleanup_old_logs(&logs_dir, 7).unwrap();
+        cleanup_old_logs(&logs_dir, 7, &HashSet::new()).unwrap();
 
         assert!(!old_log.exists());
         assert!(new_log.exists());
@@ -841,6 +923,49 @@ mod tests {
     }
 
     #[test]
+    fn a_live_session_log_survives_pruning_and_the_ended_ones_fill_the_quota() {
+        let temp = tempdir().unwrap();
+        let logs = temp.path().join("logs");
+        fs::create_dir_all(&logs).unwrap();
+        let now = SystemTime::now();
+        // `live` is the oldest and quietest, written long past the retention.
+        for (session, age_mins) in [
+            ("ended0", 0),
+            ("ended1", 1),
+            ("ended2", 2),
+            ("live", 30 * 24 * 60),
+        ] {
+            let file = logs.join(format!("{session}.jsonl"));
+            fs::write(&file, "{}\n").unwrap();
+            filetime::set_file_mtime(
+                &file,
+                filetime::FileTime::from_system_time(now - Duration::from_secs(60 * age_mins)),
+            )
+            .unwrap();
+        }
+        let live = HashSet::from(["live".to_string()]);
+        cleanup_old_logs(&logs, 7, &live).unwrap();
+        prune_session_logs(&logs, 2, &live).unwrap();
+        let mut left: Vec<String> = fs::read_dir(&logs)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["ended0.jsonl", "ended1.jsonl", "live.jsonl"]);
+    }
+
+    #[test]
+    fn a_session_log_removed_under_its_writer_is_written_again() {
+        let temp = tempdir().unwrap();
+        let path = temp.path().join("abc123.jsonl");
+        let mut log = RotatingLog::open(&path, 1024).unwrap();
+        log.append(b"{\"n\":1}\n").unwrap();
+        fs::remove_file(&path).unwrap();
+        log.append(b"{\"n\":2}\n").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"n\":2}\n");
+    }
+
+    #[test]
     fn old_sessions_logs_are_pruned_with_their_rotated_files() {
         let temp = tempdir().unwrap();
         let logs = temp.path().join("logs");
@@ -860,7 +985,7 @@ mod tests {
             }
         }
         fs::write(logs.join("notes.txt"), "keep me").unwrap();
-        prune_session_logs(&logs, 2).unwrap();
+        prune_session_logs(&logs, 2, &HashSet::new()).unwrap();
         let mut left: Vec<String> = fs::read_dir(&logs)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -895,8 +1020,7 @@ mod tests {
         };
         assert!(stale_broker(BrokerProbe::Absent, &current).is_none());
         assert!(stale_broker(running(current.clone(), 3), &current).is_none());
-        // Upgraded in place since it started, with sessions of its own: it
-        // used to be left running (and dropped the new session's --name).
+        // Upgraded in place since it started, with sessions of its own.
         let upgraded = BrokerBuild {
             modified_ms: 1,
             ..current.clone()
@@ -906,25 +1030,49 @@ mod tests {
         assert_eq!(broker_restart_plan(&busy), BrokerRestart::Terminate(77));
         let idle = stale_broker(running(upgraded, 0), &current).unwrap();
         assert_eq!(broker_restart_plan(&idle), BrokerRestart::AskToExit);
-        let legacy = stale_broker(BrokerProbe::Legacy, &current).unwrap();
-        assert_eq!(
-            broker_restart_plan(&legacy),
-            BrokerRestart::FindAndTerminate
-        );
+        let silent = stale_broker(BrokerProbe::Unanswered { pid: Some(88) }, &current).unwrap();
+        assert_eq!(broker_restart_plan(&silent), BrokerRestart::Terminate(88));
+        let unknown = stale_broker(BrokerProbe::Unanswered { pid: None }, &current).unwrap();
+        assert_eq!(broker_restart_plan(&unknown), BrokerRestart::Unidentified);
     }
 
     #[test]
-    fn a_session_registered_without_its_name_is_an_error() {
-        let session = |name: Option<&str>| -> SessionInfo {
-            serde_json::from_value(serde_json::json!({
-                "session_id": "abc123", "project_root": "/p", "target": "runner", "pid": 1,
-                "ws_url": "ws://127.0.0.1:1", "log_file": "", "name": name
-            }))
-            .unwrap()
+    fn a_broker_another_install_runs_is_never_replaced() {
+        use lingxia_control_protocol::dev_session::broker::{BrokerBuild, BrokerInfo, BrokerProbe};
+        let checkout = BrokerBuild {
+            version: "0.28.0".into(),
+            executable: "/src/LingXia/target/debug/lingxia".into(),
+            modified_ms: 2,
         };
-        assert!(check_registered_name(&session(Some("ui")), "ui").is_ok());
-        let err = check_registered_name(&session(None), "ui").unwrap_err();
-        assert!(err.to_string().contains("without its name \"ui\""), "{err}");
+        let running = |build: BrokerBuild| {
+            BrokerProbe::Running(BrokerInfo {
+                build: Some(build),
+                pid: 77,
+                sessions: 1,
+            })
+        };
+        // A release install serving another session, newer or older.
+        for version in ["0.30.0", "0.27.0"] {
+            let release = BrokerBuild {
+                version: version.into(),
+                executable: "/home/me/.local/bin/lingxia".into(),
+                modified_ms: 1,
+            };
+            assert!(stale_broker(running(release), &checkout).is_none());
+        }
+        // This executable, upgraded in place to an older version than the
+        // broker it once started: the broker stays.
+        let newer_here = BrokerBuild {
+            version: "0.29.0".into(),
+            ..checkout.clone()
+        };
+        assert!(stale_broker(running(newer_here), &checkout).is_none());
+        let older_here = BrokerBuild {
+            version: "0.27.0".into(),
+            ..checkout.clone()
+        };
+        let stale = stale_broker(running(older_here), &checkout).unwrap();
+        assert!(stale.why.contains("0.27.0"), "{}", stale.why);
     }
 
     #[test]
@@ -954,13 +1102,24 @@ mod tests {
             ))),
             DevSessionState::Starting
         );
+        let echo = |data: serde_json::Value| session_state_from_echo(Some((true, Some(data))));
         assert_eq!(
-            session_state_from_echo(Some((
-                true,
-                Some(serde_json::json!({
-                    "runtimeConnected": true
-                }))
-            ))),
+            echo(
+                serde_json::json!({ "runtimeConnected": true, "presented": false, "connectedMs": 5_000 })
+            ),
+            DevSessionState::Starting
+        );
+        assert_eq!(
+            echo(
+                serde_json::json!({ "runtimeConnected": true, "presented": true, "connectedMs": 5_000 })
+            ),
+            DevSessionState::Ready
+        );
+        // A home that never renders still lets the start finish after the grace.
+        assert_eq!(
+            echo(
+                serde_json::json!({ "runtimeConnected": true, "presented": false, "connectedMs": PRESENT_GRACE_MS })
+            ),
             DevSessionState::Ready
         );
     }

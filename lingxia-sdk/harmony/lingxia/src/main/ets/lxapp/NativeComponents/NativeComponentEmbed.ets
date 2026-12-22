@@ -10,10 +10,7 @@ import {
   nativeComponentError,
   nativeComponentLog
 } from './NativeComponentTypes';
-import { getComponentCallback, removeComponentCallback } from './NativeCallbackRegistry';
-import { onCallback } from 'liblingxia.so';
 import { NativeComponentNodeController, NodeControllerParams, NodeControllerUpdateParams } from './NativeComponentNodeController';
-import { LxNativeVideoPlayer } from '../APIs/media/player/LxNativeVideoPlayer';
 
 const PROPS_DATA_PREFIX: string = 'data:application/json,';
 
@@ -56,7 +53,6 @@ export class NativeComponentEmbedManager {
   private uiContext: UIContext | null = null;
   private onComponentsChanged?: () => void;
   private eventDispatcher?: (payload: NativeComponentRecord) => void;
-  private pendingUnmountTimers: Map<string, number> = new Map();
   private componentPlaybackIntent: Map<string, boolean> = new Map();
   private componentsPendingAutoResume: Set<string> = new Set();
   private lifecyclePaused: boolean = false;
@@ -130,7 +126,6 @@ export class NativeComponentEmbedManager {
   }
 
   private handleCreate(componentId: string, embed: NativeEmbedDataInfo): void {
-    this.cancelPendingUnmount(componentId);
     // Check if component already exists - avoid duplicate creation
     if (this.nodeControllerMap.has(componentId)) {
       this.handleUpdate(componentId, embed);
@@ -139,7 +134,7 @@ export class NativeComponentEmbedManager {
 
     const nodeController = new NativeComponentNodeController();
 
-    // Parse component type from embed type (e.g., 'native/video' -> 'video.native')
+    // Parse component type from embed type (e.g., 'native/textarea' -> 'textarea.native')
     const embedType = embed.info?.type || 'native/component';
     const componentType = this.parseComponentType(embedType);
 
@@ -151,12 +146,6 @@ export class NativeComponentEmbedManager {
         props.set(key, value);
       });
       this.pendingPropsByComponentId.delete(componentId);
-    }
-    if (componentType === 'video.native') {
-      this.applyVideoRotationFromProps(componentId, props);
-      nativeComponentLog(
-        `embed create(video props): componentId=${componentId} contentRotate=${String(props.get('contentRotate'))} clearContentRotate=${this.shouldClearProp(props, 'contentRotate')}`
-      );
     }
     this.updateComponentAdjustPosition(componentId, props);
 
@@ -184,17 +173,6 @@ export class NativeComponentEmbedManager {
     params.props = props;
 
     nodeController.setRenderOption(params);
-    if (componentType === 'video.native') {
-      nativeComponentLog(
-        `embed create(video): componentId=${componentId} embedId=${params.embedId} surfaceId=${params.surfaceId} renderType=${params.renderType} size=${widthVp}x${heightVp}`
-      );
-    }
-
-    // Set fullscreen callback to trigger UI update
-    nodeController.setFullscreenCallback(() => {
-      this.onComponentsChanged?.();
-    });
-
     nodeController.rebuild();
 
     this.nodeControllerMap.set(componentId, nodeController);
@@ -204,11 +182,8 @@ export class NativeComponentEmbedManager {
   }
 
   private handleUpdate(componentId: string, embed: NativeEmbedDataInfo): void {
-    this.cancelPendingUnmount(componentId);
     const nodeController = this.nodeControllerMap.get(componentId);
     if (!nodeController) return;
-
-    const isVideoComponent = nodeController.getComponentType() === 'video.native';
 
     // Update layout sizes (vp) when embed dimensions change
     const xPx = this.readEmbedInfoNumber(embed, 'x');
@@ -225,16 +200,12 @@ export class NativeComponentEmbedManager {
     updateParams.y = yVp;
     updateParams.width = widthVp;
     updateParams.height = heightVp;
-    // Keep UPDATE props path enabled for all component types (including video).
+    // Keep the UPDATE props path enabled for all component types.
     // This provides a robust fallback when bridge-driven updates are delayed.
     const props = this.parseEmbedProps(embed);
     this.updateComponentAdjustPosition(componentId, props);
     updateParams.props = props;
     nodeController.updateRenderOption(updateParams);
-    if (isVideoComponent) {
-      this.applyVideoRotationFromProps(componentId, props);
-      nativeComponentLog(`embed update(video): componentId=${componentId} size=${widthVp}x${heightVp}`);
-    }
 
     // Notify listeners so NodeContainer layout refreshes
     this.onComponentsChanged?.();
@@ -243,14 +214,6 @@ export class NativeComponentEmbedManager {
   private handleDestroy(componentId: string): void {
     const nodeController = this.nodeControllerMap.get(componentId);
     if (!nodeController) return;
-
-    // NativeEmbedStatus.DESTROY can happen during transient rebuilds (e.g. props/layout updates)
-    // where the same componentId is recreated immediately after. Debounce teardown so we don't
-    // stop a live stream mid-startup and end up in "loading forever".
-    this.scheduleUnmount(componentId);
-    if (nodeController.getComponentType() === 'video.native') {
-      nativeComponentLog(`embed destroy(video): componentId=${componentId}`);
-    }
 
     nodeController.setBuilderNode(null);
     nodeController.rebuild();
@@ -270,44 +233,6 @@ export class NativeComponentEmbedManager {
     }
 
     this.onComponentsChanged?.();
-  }
-
-  private cancelPendingUnmount(componentId: string): void {
-    const timerId = this.pendingUnmountTimers.get(componentId);
-    if (timerId !== undefined) {
-      clearTimeout(timerId);
-      this.pendingUnmountTimers.delete(componentId);
-    }
-  }
-
-  private scheduleUnmount(componentId: string): void {
-    this.cancelPendingUnmount(componentId);
-    const delayMs = LxNativeVideoPlayer.isKeepAlive(componentId) ? 4000 : 1500;
-    const timerId = setTimeout(() => {
-      this.pendingUnmountTimers.delete(componentId);
-      // If the component was recreated quickly, treat this destroy as a surface swap, not an unmount.
-      if (this.nodeControllerMap.has(componentId)) return;
-
-      // During fullscreen enter/exit, ArkWeb can DESTROY the embed and recreate it with the same
-      // componentId after a longer layout pass. Don't tear down the stream in that window.
-      if (LxNativeVideoPlayer.isKeepAlive(componentId)) {
-        this.scheduleUnmount(componentId);
-        return;
-      }
-
-      const callbackId = getComponentCallback(componentId);
-      if (!callbackId) return;
-
-      const payload = new NativeComponentRecord();
-      payload.set('action', 'component.event');
-      payload.set('id', componentId);
-      payload.set('componentId', componentId);
-      payload.set('event', 'unmount');
-      payload.set('detail', new NativeComponentEmptyDetail());
-      onCallback(callbackId, true, payload.toJSONString());
-      removeComponentCallback(componentId);
-    }, delayMs);
-    this.pendingUnmountTimers.set(componentId, timerId);
   }
 
   /**
@@ -374,59 +299,12 @@ export class NativeComponentEmbedManager {
     }
 
     nodeController.updateRenderOption(updateParams);
-
-    if (nodeController.getComponentType() === 'video.native') {
-      this.applyVideoRotationFromProps(componentId, freshProps);
-    }
-
     this.onComponentsChanged?.();
     return true;
   }
 
-  private applyVideoRotationFromProps(componentId: string, freshProps: NativeComponentRecord): void {
-    const rawRotate = freshProps.get('contentRotate');
-    const finalRotate = this.parseRotateDegrees(rawRotate);
-    const shouldClearRotation = this.shouldClearProp(freshProps, 'contentRotate');
-    nativeComponentLog(
-      `updateComponentProps(video): componentId=${componentId} clearContentRotate=${shouldClearRotation} contentRotate=${finalRotate}`
-    );
-    if (shouldClearRotation) {
-      LxNativeVideoPlayer.setRotationStatic(componentId, undefined);
-    } else if (freshProps.has('contentRotate') && finalRotate !== undefined) {
-      LxNativeVideoPlayer.setRotationStatic(componentId, finalRotate);
-    }
-  }
-
-  private parseRotateDegrees(rawRotate: NativeComponentValue | undefined): number | undefined {
-    if (typeof rawRotate === 'number') {
-      return Number.isFinite(rawRotate) ? rawRotate : undefined;
-    }
-    if (typeof rawRotate === 'string') {
-      const parsed = Number.parseInt(rawRotate.trim(), 10);
-      return Number.isNaN(parsed) ? undefined : parsed;
-    }
-    if (rawRotate !== null && rawRotate !== undefined) {
-      const coerced = Number(rawRotate);
-      return Number.isFinite(coerced) ? coerced : undefined;
-    }
-    return undefined;
-  }
-
-  private shouldClearProp(props: NativeComponentRecord, key: string): boolean {
-    const raw = props.get('__clearProps');
-    if (!Array.isArray(raw)) {
-      return false;
-    }
-    for (const item of raw as NativeComponentValue[]) {
-      if (typeof item === 'string' && item === key) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   private parseComponentType(embedType: string): string {
-    // Convert 'native/video' to 'video.native', 'native/component' to 'component.native'
+    // Convert 'native/textarea' to 'textarea.native', 'native/component' to 'component.native'
     if (embedType.startsWith('native/')) {
       const typeName = embedType.substring(7);
       return `${typeName}.native`;
@@ -601,15 +479,7 @@ export class NativeComponentEmbedManager {
       const nodeController = this.nodeControllerMap.get(componentId);
       if (nodeController) {
         const intentPlaying = this.componentPlaybackIntent.get(componentId) === true;
-        // Prefer real runtime state for video components; event intent can be stale
-        // when page lifecycle changes race with bridge event delivery.
-        const snapshot = nodeController.getComponentType() === 'video.native'
-          ? LxNativeVideoPlayer.getPlaybackState(componentId)
-          : undefined;
-        const runtimeShouldResume =
-          snapshot?.isPlaying === true ||
-          (snapshot?.isBuffering === true && snapshot?.isPausedByUser !== true);
-        const shouldAutoResume = this.componentsPendingAutoResume.has(componentId) || intentPlaying || runtimeShouldResume;
+        const shouldAutoResume = this.componentsPendingAutoResume.has(componentId) || intentPlaying;
         if (shouldAutoResume) {
           this.componentsPendingAutoResume.add(componentId);
         } else {
@@ -664,10 +534,6 @@ export class NativeComponentEmbedManager {
     this.focusedComponentId = '';
     this.focusedComponentType = '';
     this.focusedAdjustPosition = true;
-    this.pendingUnmountTimers.forEach((timerId) => {
-      clearTimeout(timerId);
-    });
-    this.pendingUnmountTimers.clear();
     this.componentPlaybackIntent.clear();
     this.componentAdjustPosition.clear();
     this.componentsPendingAutoResume.clear();
@@ -675,20 +541,6 @@ export class NativeComponentEmbedManager {
 
     this.componentIdArr.forEach((componentId) => {
       const nodeController = this.nodeControllerMap.get(componentId);
-      if (nodeController?.getComponentType() === 'video.native') {
-        LxNativeVideoPlayer.destroyStatic(componentId);
-      }
-      const callbackId = getComponentCallback(componentId);
-      if (callbackId) {
-        const payload = new NativeComponentRecord();
-        payload.set('action', 'component.event');
-        payload.set('id', componentId);
-        payload.set('componentId', componentId);
-        payload.set('event', 'unmount');
-        payload.set('detail', new NativeComponentEmptyDetail());
-        onCallback(callbackId, true, payload.toJSONString());
-        removeComponentCallback(componentId);
-      }
       if (nodeController) {
         nodeController.setBuilderNode(null);
         nodeController.rebuild();

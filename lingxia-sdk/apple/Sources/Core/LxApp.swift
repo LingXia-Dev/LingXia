@@ -82,6 +82,7 @@ final class LxAppCore {
 
     /// Current WebView - cached to avoid frequent findWebView calls
     private static var currentWebView: WKWebView?
+    private static var currentPageInstanceId: String?
 
     private init() {}
 
@@ -121,14 +122,19 @@ final class LxAppCore {
         let presentedPageId = pageInstanceId ?? created.page_instance_id.toString()
         appSessions[appId] = sessionId
         let isPanel = (presentation == 1)
+        let isSheet = (presentation == 2)
 
         // Check for custom handler first (e.g., Runner's Capsule mode)
-        if let handler = openLxAppHandler, handler(appId, finalPath) {
+        if !isSheet, let handler = openLxAppHandler, handler(appId, finalPath) {
             return presentedPageId
         }
 
         // Panel presentation bypasses normal tab routing on macOS.
         #if os(macOS)
+        if isSheet {
+            LXLog.error("presentation: 'sheet' is not supported on macOS", category: "LxAppCore")
+            return nil
+        }
         if isPanel,
            macOSLxApp.handlePanelLxAppOpened(
             appId: appId,
@@ -143,6 +149,15 @@ final class LxAppCore {
 
         // Direct platform calls instead of using renderer protocol
         #if os(iOS)
+        if isSheet {
+            return iOSLxApp.openLxAppSheetDirect(
+                appId: appId,
+                path: finalPath,
+                pageInstanceId: presentedPageId,
+                sessionId: sessionId,
+                sheetPayload: panelId
+            ) ? presentedPageId : nil
+        }
         return iOSLxApp.openLxAppDirect(
             appId: appId,
             path: finalPath,
@@ -262,14 +277,14 @@ final class LxAppCore {
         // Get platform-specific directory configuration
         let directoryConfig = LxAppDirectoryFactory.createDirectoryConfig()
 
-        // Get system locale
-        let locale = Locale.current.identifier
-
-        let initResult = lingxiaInit(directoryConfig.dataPath, directoryConfig.cachesPath, locale)
+        LxAppDevBundles.waitPumpingRunLoop()
+        let initResult = lingxiaInit(
+            directoryConfig.dataPath, directoryConfig.cachesPath, Locale.lingxiaPreferredLanguages)
 
         if initResult.ok {
             LxAppHostFormFactor.applyPadFlag()
             LxAppAppearanceRegistry.observeHostLocale()
+            GpuOverlays.start()
             instance = LxAppCore()
             let rawHomeAppId = initResult.home_app_id.toString()
             let homeAppId = rawHomeAppId.isEmpty ? nil : rawHomeAppId
@@ -362,6 +377,7 @@ final class LxAppCore {
     static func setCurrentApp(appId: String, path: String, pageInstanceId: String?) {
         currentAppId = appId
         currentPath = path
+        currentPageInstanceId = pageInstanceId
 
         // Update WebView cache when app/path changes
         if let sessionId = appSessions[appId], sessionId > 0 {
@@ -386,6 +402,7 @@ final class LxAppCore {
     static func setCurrentPath(_ path: String, pageInstanceId: String?) {
         guard let appId = currentAppId else { return }
         currentPath = path
+        currentPageInstanceId = pageInstanceId
 
         // Update WebView cache when path changes
         if let sessionId = appSessions[appId], sessionId > 0 {
@@ -402,6 +419,17 @@ final class LxAppCore {
     /// Get current WebView - cached for efficiency
     static func getCurrentWebView() -> WKWebView? {
         return currentWebView
+    }
+
+    /// The current page's content view: its WebView, or its GPU view for a View page.
+    static func getCurrentPageView() -> PlatformView? {
+        if let webView = currentWebView { return webView }
+        guard let appId = currentAppId, let sessionId = appSessions[appId], sessionId > 0 else {
+            return nil
+        }
+        let token = GpuPages.token(
+            appId: appId, sessionId: sessionId, pageInstanceId: currentPageInstanceId)
+        return token == 0 ? nil : GpuPages.existingView(for: token)
     }
 
     /// Get home LxApp ID

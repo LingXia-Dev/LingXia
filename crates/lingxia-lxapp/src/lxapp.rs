@@ -1,13 +1,14 @@
 use dashmap::DashMap;
 use http::Uri as HttpUri;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::{AppRuntime, ShowLxApp};
-use lingxia_platform::traits::ui::{Appearance, UIUpdate};
+use lingxia_platform::traits::app_runtime::ShowLxApp;
+use lingxia_platform::traits::capabilities::MainActivation;
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::ui::Appearance;
 #[cfg(feature = "js-appservice")]
 use rong::{JSContext, JSResult, Source, error::HostError};
 use serde::Serialize;
-use serde::de::DeserializeOwned;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
@@ -26,9 +27,8 @@ use self::page_chrome::{
     TabBarVisibilityPreference, VisibilityPreference,
 };
 use crate::appservice::{LxAppWorkers, WorkerTermination};
-use crate::error::LxAppError;
-use crate::page::config::{OrientationConfig, PageConfig};
-use crate::page::{PageInstance, PageInstanceId, ViewCallOptions};
+use crate::page::config::{OrientationConfig, PageConfig, resolve_orientation};
+use crate::page::{PageInstance, PageInstanceId};
 use crate::startup::{LxAppStartupOptions, Scene};
 use crate::update::UpdateManager;
 use crate::{debug, error, info, warn};
@@ -39,11 +39,61 @@ pub mod config;
 pub mod data_profile;
 pub mod host_class;
 use config::{LxAppConfig, LxAppLogicEntry, LxAppPageEntry};
+
+/// The scene that owns a browser start page: isolated like a page-owned surface, so
+/// automation reaches it only while it is shown.
+pub(crate) const BROWSER_START_SCENE: &str = "browser-start";
+
+/// A start page made by [`LxApp::create_browser_start_instance`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrowserStartInstance {
+    pub page_instance_id: String,
+    /// The app's icon as a file, when it has one.
+    pub icon_path: Option<PathBuf>,
+    /// The instance's view key, by which a host finds its GPU page.
+    pub webtag: String,
+}
 mod content;
+pub mod device_region;
 mod display_language;
 pub mod host_appearance;
+pub mod host_contrast;
+mod launch;
+#[cfg(feature = "js-appservice")]
+mod logic_lease;
+#[cfg(feature = "js-appservice")]
+pub use logic_lease::LogicLease;
+pub use page_instance_host::ModalPickerGuard;
+#[cfg(not(feature = "js-appservice"))]
+mod logic_lease {
+    #[derive(Default)]
+    pub(crate) struct LeaseBook;
+
+    impl super::LxApp {
+        pub(crate) fn leased(&self) -> bool {
+            false
+        }
+
+        pub(crate) fn launcher_owned(&self) -> bool {
+            false
+        }
+
+        pub(crate) fn after_failed_open(&self) {}
+
+        pub(crate) fn mark_shown(&self) {
+            if let Some(manager) = super::get_lxapps_manager() {
+                manager.cancel_delayed_destroy(&self.appid);
+            }
+            self.presented
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+}
 pub mod localized_text;
+mod messages;
 pub(crate) mod metadata;
+#[cfg(feature = "js-appservice")]
+mod native_plugin;
 pub mod navbar;
 pub mod page_chrome;
 pub(crate) mod page_discard;
@@ -55,17 +105,21 @@ mod restart_tests;
 mod runtime_bootstrap;
 mod runtime_ops;
 pub(crate) mod runtime_registry;
+#[cfg(feature = "webview")]
 mod scheme;
 mod shutdown;
+pub(crate) mod surface_retention;
 pub use shutdown::{
     block_lxapp_admission, drain_lxapps, resume_lxapp_admission, shutdown_lxapps_except,
 };
 pub(crate) mod security;
 mod surface;
-#[cfg(test)]
+// Off Apple: navigation reaches the native host, which Apple's test stubs do not model.
+#[cfg(all(test, not(target_vendor = "apple")))]
 mod system_back_tests;
 pub use security::{LxAppSecurityPrivilege, is_public_network_address};
 pub mod tabbar;
+pub mod theme;
 #[cfg(test)]
 mod update_recovery_tests;
 pub mod uri;
@@ -79,27 +133,38 @@ pub use crate::page::runtime::{
 use crate::page::runtime::{
     PageInstanceLifecycleState, PageInstanceRuntimeRecord, transition_page_instance_lifecycle,
 };
-pub(crate) use display_language::view_display_language_snapshot_script;
+pub(crate) use display_language::view_display_language_snapshot;
 pub use display_language::{
     DisplayLanguageEffectiveSource, DisplayLanguageEffectiveUpdate, DisplayLanguagePreference,
     DisplayLanguageSessionOwner, DisplayLanguageState, DisplayLanguageStateUpdate, LanguageTag,
-    add_display_language_effective_listener, clear_active_display_language_session_override,
-    clear_display_language_session_override, display_language, display_language_state,
-    display_language_state_update, initialize_display_language,
-    install_display_language_session_override, observe_display_language_state,
-    refresh_display_language_system, set_display_language_preference,
-    set_display_language_preference_in, subscribe_display_language_effective,
-    subscribe_display_language_state,
+    add_display_language_effective_listener, begin_display_language_test_run,
+    clear_active_display_language_session_override, clear_display_language_session_override,
+    display_language, display_language_preferences, display_language_state,
+    display_language_state_update, display_right_to_left, end_display_language_test_run,
+    initialize_display_language, install_display_language_session_override,
+    observe_display_language_state, refresh_display_language_system,
+    set_display_language_preference, set_display_language_preference_in,
+    subscribe_display_language_effective, subscribe_display_language_state,
 };
 pub use host_appearance::{
     HostAppearanceState, HostAppearanceUpdate, host_appearance_dark, host_appearance_state,
     host_appearance_update, initialize_host_appearance, observe_host_appearance,
     refresh_host_appearance_system, set_host_appearance_preference,
 };
+pub use host_contrast::{
+    ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
+    set_host_contrast_preference, set_system_high_contrast, system_high_contrast,
+};
 pub use lingxia_platform::traits::ui::{SurfaceKind, SurfacePosition};
 pub use lingxia_surface::Role as SurfaceRole;
 pub use lingxia_update::Channel;
+#[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
+#[cfg(feature = "js-appservice")]
+pub use native_plugin::{
+    NativePagePresentation, NativePluginPage, NativePluginPageRequest, close_home_plugin_page,
+    close_home_plugin_pages, front_home_plugin_page, open_home_plugin_page,
+};
 pub use runtime_bootstrap::dev_session_active as is_dev_session;
 pub use runtime_bootstrap::init;
 pub use runtime_bootstrap::runner_active as is_runner;
@@ -112,26 +177,33 @@ pub use runtime_ops::{
     installed_lxapp_path, is_lxapp_open, is_pull_down_refresh_enabled, list_lxapps,
     mark_lxapp_active, notify_lxapp_host_visibility, notify_lxapp_host_visibility_by_session,
     notify_page_host_visibility, notify_page_host_visibility_by_webtag, notify_page_instance,
-    notify_page_instance_by_id, on_low_memory, open_control_lxapp_page, open_lxapp,
-    open_lxapp_in_region, refresh_auto_appearances, restart_lxapp, show_lxapp_in_region,
-    terminate_lxapp, touch_page_instance_by_id, uninstall_lxapp,
+    notify_page_instance_by_id, on_low_memory, open_control_lxapp_page,
+    open_control_surface_lxapp_page, open_lxapp, open_lxapp_in_region, refresh_auto_appearances,
+    restart_lxapp, show_lxapp_in_region, terminate_lxapp, uninstall_lxapp,
 };
 pub(crate) use runtime_registry::get_lxapps_manager;
+#[cfg(feature = "testing")]
+pub(crate) use runtime_registry::set_lxapps_manager;
 pub use runtime_registry::{
     PageWebView, await_page_webview, await_page_webview_then, find_page_by_instance_id,
-    find_page_by_webtag, get_platform, try_get,
+    find_page_by_webtag, get_platform, theme_for, try_get,
 };
 #[cfg(all(test, feature = "js-appservice"))]
 pub(crate) use surface::SurfaceRecord;
+#[cfg(feature = "webview")]
+pub(crate) use surface::view_surface_context_script_for;
 pub use surface::{
     HostMainSurfaceRegistration, HostSurfaceMenuExecution, LxAppRuntimeSurfaceInfo,
     ManagedNativeSurface, PageSurface, PageSurfaceRequest, PageSurfaceTarget, ShellSurfaceIdentity,
-    UrlCallbackSurface, UrlCallbackWaitError, next_surface_context_revision,
+    browser_main_surface_id, browser_main_tab_id, next_surface_context_revision,
     register_surface_active_main_observer, register_surface_close_observer,
     register_surface_context_observer, register_surface_context_snapshot,
     register_surface_visibility_observer,
 };
-pub(crate) use surface::{SurfaceRecords, view_surface_context_script};
+pub(crate) use surface::{SurfaceRecords, view_surface_context_snapshot};
+#[cfg(feature = "webview")]
+pub use surface::{UrlCallbackSurface, UrlCallbackWaitError};
+pub use surface_retention::release_retained_surfaces;
 use version::Version;
 
 /// Constants for lxapp storage layout
@@ -144,6 +216,8 @@ pub(crate) const USER_CACHE_DIR: &str = "usercache";
 pub(crate) const TEMP_DIR: &str = "temp";
 
 const LXAPPS_DB_FILE: &str = "lxapp-index.redb";
+/// The host HTTP store, under the OS cache dir.
+pub(crate) const HTTP_STORE_DIR: &str = "http";
 type PendingPageServiceRestart = (PageInstance, oneshot::Receiver<Result<(), String>>);
 const DEFAULT_VERSION: &str = "0.0.1";
 
@@ -152,9 +226,11 @@ const PAGE_STACK_MAX: usize = 10;
 
 /// Configured worker/stack count override. Must be set before runtime initialization.
 static NUM_WORKERS: OnceLock<usize> = OnceLock::new();
+/// How long a closed session keeps its Logic warm before it is destroyed.
+const WARM_SESSION_TTL: Duration = Duration::from_secs(1800);
 static LXAPP_SOURCE_OVERRIDES: OnceLock<Mutex<HashMap<String, LxAppBundleSource>>> =
     OnceLock::new();
-#[cfg(feature = "dev-bundles")]
+#[cfg(feature = "dev")]
 static DEV_BUNDLE_PREPARER: OnceLock<fn(&str)> = OnceLock::new();
 type TransientGrantKey = (String, LxAppSessionId, String);
 static TRANSIENT_FILE_GRANTS: OnceLock<DashMap<TransientGrantKey, (PathBuf, TransientPathKind)>> =
@@ -168,9 +244,12 @@ enum TransientPathKind {
     Directory,
 }
 
-fn normalize_transient_path(path: &Path, kind: TransientPathKind) -> Result<PathBuf, LxAppError> {
+fn normalize_transient_path(
+    path: &Path,
+    kind: TransientPathKind,
+) -> Result<PathBuf, lingxia_error::Error> {
     let normalized = std::fs::canonicalize(path).map_err(|e| {
-        LxAppError::ResourceNotFound(format!("transient path {}: {}", path.display(), e))
+        lingxia_error::Error::not_found(format!("transient path {}: {}", path.display(), e))
     })?;
     let metadata = std::fs::metadata(&normalized)?;
     let valid = match kind {
@@ -178,7 +257,7 @@ fn normalize_transient_path(path: &Path, kind: TransientPathKind) -> Result<Path
         TransientPathKind::Directory => metadata.is_dir(),
     };
     if !valid {
-        return Err(LxAppError::InvalidParameter(format!(
+        return Err(lingxia_error::Error::invalid_arg(format!(
             "invalid transient path kind: {}",
             normalized.display()
         )));
@@ -186,16 +265,53 @@ fn normalize_transient_path(path: &Path, kind: TransientPathKind) -> Result<Path
     Ok(normalized)
 }
 
+/// Whether `relative` is a well-formed path under a picked directory.
+fn is_transient_child(relative: &str) -> bool {
+    !Path::new(relative).is_absolute()
+        && !relative
+            .split('/')
+            .any(|segment| matches!(segment, "" | "." | "..") || segment.contains([':', '\\']))
+}
+
+/// Whether `path` is a well-formed `lx://temp/` grant that no longer resolves: `grant` (a token's
+/// kind in this session) knows no such token, or the folder named under a picked directory is
+/// gone. A path malformed for its host is not.
+fn is_ended_transient_grant(path: &str, grant: impl Fn(&str) -> Option<TransientPathKind>) -> bool {
+    let Ok(uri) = HttpUri::from_str(path) else {
+        return false;
+    };
+    if uri.scheme_str() != Some(uri::LX_SCHEME)
+        || uri.host() != Some(uri::HOST_TEMP)
+        || uri.query().is_some()
+    {
+        return false;
+    }
+    let raw = uri.path().trim_matches('/');
+    let (token, relative) = match raw.split_once('/') {
+        Some((token, relative)) => (token, Some(relative)),
+        None => (raw, None),
+    };
+    if token.is_empty() || token.contains('\\') {
+        return false;
+    }
+    match (grant(token), relative) {
+        (None, relative) => relative.is_none_or(|r| is_transient_child(&uri::decode_lx_path(r))),
+        (Some(TransientPathKind::Directory), Some(relative)) => {
+            is_transient_child(&uri::decode_lx_path(relative))
+        }
+        _ => false,
+    }
+}
+
 /// Resolve `<relative>` under a picked directory's canonical `root`. Only the
 /// canonical target is returned, so a symlink or junction inside the directory
 /// cannot lead outside it.
-fn resolve_transient_directory_child(root: &Path, relative: &str) -> Result<PathBuf, LxAppError> {
-    let not_found = || LxAppError::ResourceNotFound(format!("temporary grant path: {relative}"));
-    if Path::new(relative).is_absolute()
-        || relative
-            .split('/')
-            .any(|segment| matches!(segment, "" | "." | "..") || segment.contains([':', '\\']))
-    {
+fn resolve_transient_directory_child(
+    root: &Path,
+    relative: &str,
+) -> Result<PathBuf, lingxia_error::Error> {
+    let not_found = || lingxia_error::Error::not_found(format!("temporary grant path: {relative}"));
+    if !is_transient_child(relative) {
         return Err(not_found());
     }
     let canonical = std::fs::canonicalize(root.join(relative)).map_err(|_| not_found())?;
@@ -205,7 +321,7 @@ fn resolve_transient_directory_child(root: &Path, relative: &str) -> Result<Path
     Ok(canonical)
 }
 
-fn normalize_transient_file_reference(reference: &str) -> Result<String, LxAppError> {
+fn normalize_transient_file_reference(reference: &str) -> Result<String, lingxia_error::Error> {
     let normalized = reference.trim();
     let scheme = normalized
         .split_once(':')
@@ -214,8 +330,8 @@ fn normalize_transient_file_reference(reference: &str) -> Result<String, LxAppEr
         || normalized.chars().any(char::is_control)
         || !matches!(scheme.as_deref(), Some("content" | "datashare" | "file"))
     {
-        return Err(LxAppError::InvalidParameter(
-            "invalid transient file reference".to_string(),
+        return Err(lingxia_error::Error::invalid_arg(
+            "invalid transient file reference",
         ));
     }
     Ok(normalized.to_string())
@@ -280,18 +396,64 @@ pub fn register_synthetic_lxapp(appid: impl Into<String>) {
     register_lxapp_bundle_source(appid, LxAppBundleSource::Synthetic);
 }
 
+#[cfg(any(test, feature = "testing"))]
+static DECLARES_EVERY_EXTENSION: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// For a test session, which has no manifest to declare the extensions it calls. Never
+/// derived from a bundle source: production registers synthetic lxapps too.
+#[cfg(any(test, feature = "testing"))]
+pub(crate) fn declare_every_extension_for_test(appid: &str) {
+    DECLARES_EVERY_EXTENSION
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .get_or_insert_default()
+        .insert(appid.to_string());
+}
+
+#[cfg(any(test, feature = "testing"))]
+fn declares_every_extension_for_test(appid: &str) -> bool {
+    DECLARES_EVERY_EXTENSION
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .as_ref()
+        .is_some_and(|apps| apps.contains(appid))
+}
+
 /// SDK-internal, content-less owner for a desktop host surface graph when the
 /// product does not configure a home lxapp.
 pub const HOST_SURFACE_OWNER_APP_ID: &str = "app.lingxia.host-surface-owner";
 
 pub fn register_dev_bundle_source(appid: impl Into<String>, root: impl Into<PathBuf>) {
-    register_lxapp_bundle_source(appid, LxAppBundleSource::DevPath { root: root.into() });
+    let appid = appid.into();
+    let root = root.into();
+    register_embedded_dev_plugins(&appid, &root);
+    register_lxapp_bundle_source(appid, LxAppBundleSource::DevPath { root });
+}
+
+fn register_embedded_dev_plugins(appid: &str, root: &Path) -> Vec<String> {
+    let mut registered = Vec::new();
+    let plugins_root = root.join(".dev-plugins");
+    let Ok(entries) = std::fs::read_dir(&plugins_root) else {
+        return registered;
+    };
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.join("lxplugin.json").is_file() {
+            continue;
+        }
+        if let Ok(manifest) = crate::plugin::LxPluginManifest::from_dir(&dir) {
+            let plugin_id = manifest.lx_plugin_id.clone();
+            crate::plugin::register_dev_plugin_source(appid, plugin_id.clone(), dir);
+            registered.push(plugin_id);
+        }
+    }
+    registered
 }
 
 /// Called once from the dev host, before the first lxapp is created. `prepare`
 /// may register a dev bundle source for `appid` so the instance is born reading
 /// the synced directory instead of the host asset snapshot.
-#[cfg(feature = "dev-bundles")]
+#[cfg(feature = "dev")]
 pub fn set_dev_bundle_preparer(prepare: fn(&str)) {
     let _ = DEV_BUNDLE_PREPARER.set(prepare);
 }
@@ -299,7 +461,7 @@ pub fn set_dev_bundle_preparer(prepare: fn(&str)) {
 /// Pull the dev-served bundle of an app id with no live instance, so the
 /// install check and the instance born next both read it. A live instance is
 /// retargeted on restart instead.
-#[cfg(feature = "dev-bundles")]
+#[cfg(feature = "dev")]
 pub(crate) fn prepare_dev_bundle_source(appid: &str) {
     if try_get(appid).is_some() {
         return;
@@ -309,7 +471,7 @@ pub(crate) fn prepare_dev_bundle_source(appid: &str) {
     }
 }
 
-#[cfg(not(feature = "dev-bundles"))]
+#[cfg(not(feature = "dev"))]
 #[inline(always)]
 pub(crate) fn prepare_dev_bundle_source(_appid: &str) {}
 
@@ -385,6 +547,12 @@ fn lxapp_bundle_source_for(appid: &str) -> Option<LxAppBundleSource> {
         .and_then(|guard| guard.get(appid).cloned())
 }
 
+/// Whether `appid` is a host-shipped bundle (its assets or its dev-served
+/// package), i.e. may run as a `ControlSurface`.
+pub fn is_host_bundled_lxapp(appid: &str) -> bool {
+    control_surface_bundle_source_allowed(lxapp_bundle_source_for(appid).as_ref())
+}
+
 /// A control surface must come from the host itself: its bundled assets, or
 /// the dev-served bundle of that same package. Installed, downloaded, and
 /// synthetic sources never qualify.
@@ -408,9 +576,8 @@ pub struct LxApps {
     /// Uses VecDeque for efficient push/pop operations
     lxapp_stack: Mutex<VecDeque<String>>,
 
-    /// Reference to the platform-specific app runtime
-    /// Provides file system access, UI callbacks, etc.
-    runtime: Arc<Platform>,
+    /// The host platform: file system access, UI callbacks, etc.
+    pub(crate) platform: Arc<Platform>,
 
     /// Reference to the executor
     /// Handles async task execution for lxapp apps
@@ -428,6 +595,8 @@ pub struct LxApps {
 
 struct PendingDestroy {
     generation: u64,
+    delay: Duration,
+    deadline: Instant,
     cancel: oneshot::Sender<()>,
 }
 
@@ -473,6 +642,15 @@ fn first_evictable_appid(
 }
 
 impl LxApps {
+    #[cfg(feature = "testing")]
+    pub(crate) fn for_test(
+        runtime: Platform,
+        executor: Arc<LxAppWorkers>,
+        capacity: usize,
+    ) -> Self {
+        Self::new(runtime, executor, capacity)
+    }
+
     fn new(runtime: Platform, executor: Arc<LxAppWorkers>, capacity: usize) -> Self {
         info!("LxApps manager initialized with {} workers", capacity);
         let runtime = Arc::new(runtime);
@@ -481,7 +659,7 @@ impl LxApps {
             lxapps: DashMap::new(),
             instances: Mutex::new(HashMap::new()),
             admission: Arc::new(shutdown::Admission::default()),
-            runtime,
+            platform: runtime,
             executor,
             lxapp_stack: Mutex::new(VecDeque::with_capacity(capacity)),
             pending_destroy: Mutex::new(HashMap::new()),
@@ -524,7 +702,7 @@ impl LxApps {
         &self,
         appid: String,
         release_type: Channel,
-    ) -> Result<Arc<LxApp>, LxAppError> {
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
@@ -537,7 +715,7 @@ impl LxApps {
         &self,
         appid: &str,
         channel: Channel,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let channel = resolve_open_channel(appid, Some(channel));
         // A concurrent switch may land on yet another channel; re-check until
         // the live session matches or nothing is pending.
@@ -560,8 +738,8 @@ impl LxApps {
                     return Ok(None);
                 }
                 if app.app_session_class() == AppSessionClass::ControlSurface {
-                    return Err(LxAppError::InvalidParameter(
-                        "host control surfaces cannot select a downloaded draft".into(),
+                    return Err(lingxia_error::Error::invalid_arg(
+                        "host control surfaces cannot select a downloaded draft",
                     ));
                 }
                 let completion = self.retire_locked_with_completion(&app)?;
@@ -586,8 +764,9 @@ impl LxApps {
                 warn!("Switching channel without the previous worker: {}", error).with_appid(appid);
             }
         }
-        Err(LxAppError::ResourceExhausted(
-            "channel switch keeps being pre-empted by other switches".into(),
+        Err(lingxia_error::Error::new(
+            lingxia_error::code::QUOTA,
+            "channel switch keeps being pre-empted by other switches",
         ))
     }
 
@@ -600,7 +779,7 @@ impl LxApps {
     /// surface while the ControlApp keeps one open — so it is inherited.
     fn session_class_for(&self, appid: &str) -> AppSessionClass {
         let live = self.lxapps.get(appid).map(|app| app.app_session_class());
-        Self::session_class_for_identity(appid, lingxia_app_context::home_app_id(), live)
+        Self::session_class_for_identity(appid, lingxia_host_config::home_app_id(), live)
     }
 
     fn session_class_for_identity(
@@ -619,12 +798,12 @@ impl LxApps {
         &self,
         appid: String,
         release_type: Channel,
-    ) -> Result<Arc<LxApp>, LxAppError> {
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
-            if lingxia_app_context::home_app_id() != Some(appid.as_str()) {
-                return Err(LxAppError::InvalidParameter(format!(
+            if lingxia_host_config::home_app_id() != Some(appid.as_str()) {
+                return Err(lingxia_error::Error::invalid_arg(format!(
                     "control app identity mismatch: {appid} is not the native-sealed home app"
                 )));
             }
@@ -643,28 +822,36 @@ impl LxApps {
         })
     }
 
-    /// Host-bundled control surface (Terminal Settings). Only a bundle the host
+    /// Host-bundled control surface (Terminal Settings, the browser). Only a bundle the host
     /// ships itself qualifies, and never the home app id: that session is the
     /// ControlApp and must not be downgraded to a surface.
     pub(crate) fn ensure_lxapp_for_control_surface(
         &self,
         appid: String,
         release_type: Channel,
-    ) -> Result<Arc<LxApp>, LxAppError> {
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
-            if lingxia_app_context::home_app_id() == Some(appid.as_str()) {
-                return Err(LxAppError::InvalidParameter(format!(
+            if lingxia_host_config::home_app_id() == Some(appid.as_str()) {
+                return Err(lingxia_error::Error::invalid_arg(format!(
                     "control surface identity mismatch: {appid} is the home app"
                 )));
             }
             if !control_surface_bundle_source_allowed(lxapp_bundle_source_for(&appid).as_ref()) {
-                return Err(LxAppError::InvalidParameter(format!(
+                return Err(lingxia_error::Error::invalid_arg(format!(
                     "control surface must be a host-bundled lxapp: {appid}"
                 )));
             }
             let release_type = resolve_open_channel(&appid, Some(release_type));
+            // A session retired by restart stays published while its worker is handed back.
+            if self
+                .lxapps
+                .remove_if(&appid, |_, app| app.session.is_retired())
+                .is_some()
+            {
+                self.remove_from_stack(&appid);
+            }
             if let Some(app) = self.lxapps.get(&appid) {
                 if app.app_session_class() == AppSessionClass::ControlSurface
                     && app.release_type() == release_type
@@ -684,7 +871,7 @@ impl LxApps {
         })
     }
 
-    fn ensure_builtin_lxapp(&self, appid: &str) -> Result<Arc<LxApp>, LxAppError> {
+    fn ensure_builtin_lxapp(&self, appid: &str) -> Result<Arc<LxApp>, lingxia_error::Error> {
         let _admission = self.admission.enter(appid)?;
         self.with_session_transition(appid, || {
             if let Some(app) = self.lxapps.get(appid) {
@@ -694,14 +881,14 @@ impl LxApps {
                 lxapp_bundle_source_for(appid),
                 Some(LxAppBundleSource::BuiltinAssets | LxAppBundleSource::Synthetic)
             ) {
-                return Err(LxAppError::ResourceNotFound(format!(
+                return Err(lingxia_error::Error::not_found(format!(
                     "builtin lxapp source not registered: {appid}"
                 )));
             }
 
             let app = Arc::new(LxApp::new(
                 appid.to_string(),
-                self.runtime.clone(),
+                self.platform.clone(),
                 self.executor.clone(),
                 Channel::Release,
             )?);
@@ -712,7 +899,7 @@ impl LxApps {
         })
     }
 
-    fn initialize_home_lxapp(&self, appid: String) -> Result<Arc<LxApp>, LxAppError> {
+    fn initialize_home_lxapp(&self, appid: String) -> Result<Arc<LxApp>, lingxia_error::Error> {
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
@@ -727,7 +914,7 @@ impl LxApps {
             prepare_dev_bundle_source(&appid);
             let app = Arc::new(LxApp::new_as_home(
                 appid.clone(),
-                self.runtime.clone(),
+                self.platform.clone(),
                 self.executor.clone(),
                 crate::default_channel(),
             )?);
@@ -738,27 +925,28 @@ impl LxApps {
         })
     }
 
-    fn ensure_lxapp_with_session_class(
+    pub(crate) fn ensure_lxapp_with_session_class(
         &self,
         appid: String,
         release_type: Channel,
         session_class: AppSessionClass,
-    ) -> Result<Arc<LxApp>, LxAppError> {
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         prepare_dev_bundle_source(&appid);
         let release_type = resolve_open_channel(&appid, Some(release_type));
         if session_class == AppSessionClass::ControlSurface
             && release_type == Channel::Draft
             && !is_dev_bundle_appid(&appid)
         {
-            return Err(LxAppError::InvalidParameter(
-                "host control surfaces cannot select a downloaded draft".into(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "host control surfaces cannot select a downloaded draft",
             ));
         }
         if let Some(pending) = self.channel_switches.get(&appid)
             && !pending.is_complete()
         {
-            return Err(LxAppError::ResourceExhausted(
-                "channel switch is waiting for the previous Logic worker".into(),
+            return Err(lingxia_error::Error::new(
+                lingxia_error::code::QUOTA,
+                "channel switch is waiting for the previous Logic worker",
             ));
         }
         self.channel_switches
@@ -780,16 +968,21 @@ impl LxApps {
             && app.release_type() != release_type
         {
             if app.logic_enabled() {
-                return Err(LxAppError::ResourceExhausted(
-                    "a live Logic channel switch requires ensure_lxapp_ready".into(),
+                return Err(lingxia_error::Error::new(
+                    lingxia_error::code::QUOTA,
+                    "a live Logic channel switch requires ensure_lxapp_ready",
                 ));
             }
             self.retire_locked(&app)?;
         }
 
-        let has_pending_update = metadata::downloaded_get(&appid, release_type)
+        let fingermark = lxapp_fingermark(&appid, release_type);
+        let has_pending_lxapp_update = metadata::downloaded_get(&appid, release_type)
             .map(|opt| opt.is_some())
             .unwrap_or(false);
+        let has_pending_plugin_update =
+            metadata::has_pending_plugin_updates(&fingermark).unwrap_or(false);
+        let has_pending_update = has_pending_lxapp_update || has_pending_plugin_update;
 
         if has_pending_update {
             // A live session that chose Later still has the zip on disk. Applying
@@ -802,18 +995,28 @@ impl LxApps {
                 return Ok(app_arc.clone());
             }
             self.destroy_lxapp(&appid);
-            if let Err(e) =
-                UpdateManager::apply_downloaded_update(self.runtime.clone(), &appid, release_type)
+            if has_pending_lxapp_update
+                && let Err(e) = UpdateManager::apply_downloaded_update(
+                    self.platform.clone(),
+                    &appid,
+                    release_type,
+                )
             {
                 error!(
                     "Failed to apply downloaded update; trying the existing bundle: {}",
                     e
                 )
                 .with_appid(appid.clone());
-                // Installation commits metadata last, so the previous bundle is
-                // still available. Rebuild through the normal constructor: restart
-                // has already retired the old session, and first installs with no
-                // usable bundle must still fail setup.
+                // A first install has nothing to fall back to: its apply error, such as a
+                // refusal, is the answer rather than a missing bundle.
+                if metadata::get(&appid, release_type).ok().flatten().is_none()
+                    && lxapp_bundle_source_for(&appid).is_none()
+                {
+                    return Err(e);
+                }
+                // Installation commits metadata last, so the previous bundle is still
+                // available. Rebuild through the normal constructor: restart has already
+                // retired the old session.
             }
         } else if let Some(app_arc) = self.lxapps.get(&appid) {
             return Ok(app_arc.clone());
@@ -823,26 +1026,26 @@ impl LxApps {
         let new_lxapp = Arc::new(match session_class {
             AppSessionClass::StandardApp => LxApp::new(
                 appid.clone(),
-                self.runtime.clone(),
+                self.platform.clone(),
                 self.executor.clone(),
                 release_type,
             )?,
             AppSessionClass::ControlApp => LxApp::new_as_home(
                 appid.clone(),
-                self.runtime.clone(),
+                self.platform.clone(),
                 self.executor.clone(),
                 release_type,
             )?,
             AppSessionClass::ControlSurface => {
                 if !control_surface_bundle_source_allowed(lxapp_bundle_source_for(&appid).as_ref())
                 {
-                    return Err(LxAppError::InvalidParameter(
-                        "control surface replacement must remain host-bundled".into(),
+                    return Err(lingxia_error::Error::invalid_arg(
+                        "control surface replacement must remain host-bundled",
                     ));
                 }
                 LxApp::new_control_surface(
                     appid.clone(),
-                    self.runtime.clone(),
+                    self.platform.clone(),
                     self.executor.clone(),
                     release_type,
                 )?
@@ -887,7 +1090,7 @@ impl LxApps {
     }
 
     /// Full shutdown must also retire capsule-closed and previously removed instances.
-    pub(crate) fn retire_lxapp(&self, appid: &str) -> Result<Arc<LxApp>, LxAppError> {
+    pub(crate) fn retire_lxapp(&self, appid: &str) -> Result<Arc<LxApp>, lingxia_error::Error> {
         // Resolve under the transition lock so a concurrent recreate cannot swap
         // in a replacement that outlives this termination.
         self.with_session_transition(appid, || {
@@ -895,28 +1098,43 @@ impl LxApps {
                 .lxapps
                 .get(appid)
                 .map(|entry| entry.value().clone())
-                .ok_or_else(|| LxAppError::ResourceNotFound(appid.to_string()))?;
+                .ok_or_else(|| lingxia_error::Error::not_found(appid.to_string()))?;
             self.retire_locked(&app)?;
             Ok(app)
         })
     }
 
-    fn retire_instance(&self, app: &Arc<LxApp>) -> Result<(), LxAppError> {
+    fn retire_instance(&self, app: &Arc<LxApp>) -> Result<(), lingxia_error::Error> {
         self.with_session_transition(&app.appid, || self.retire_locked(app))
     }
 
-    fn retire_locked(&self, app: &Arc<LxApp>) -> Result<(), LxAppError> {
+    fn retire_locked(&self, app: &Arc<LxApp>) -> Result<(), lingxia_error::Error> {
         self.retire_locked_with_completion(app).map(|_| ())
     }
 
     fn retire_locked_with_completion(
         &self,
         app: &Arc<LxApp>,
-    ) -> Result<WorkerTermination, LxAppError> {
+    ) -> Result<WorkerTermination, lingxia_error::Error> {
+        self.retire_locked_with_completion_if(app, false, || true)
+            .map(|completion| completion.expect("retired unconditionally"))
+    }
+
+    /// Retires `app` if `still` holds once its presentation lock is held, else leaves it and
+    /// returns `None`. `never_shown`: nothing of it is on screen, so no hide or close handshake.
+    fn retire_locked_with_completion_if(
+        &self,
+        app: &Arc<LxApp>,
+        never_shown: bool,
+        still: impl FnOnce() -> bool,
+    ) -> Result<Option<WorkerTermination>, lingxia_error::Error> {
         let _open = app
             .presentation_open_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        if !still() {
+            return Ok(None);
+        }
         // Retain before removing from the live map, including on timeout/cancellation.
         self.instances
             .lock()
@@ -931,12 +1149,14 @@ impl LxApps {
             self.remove_from_stack(&app.appid);
             self.cancel_delayed_destroy(&app.appid);
         }
-        let completion = app.shutdown_with_completion(false)?;
-        app.complete_programmatic_close(app.session_id());
+        let completion = app.shutdown_with_completion(never_shown)?;
+        if !never_shown {
+            app.complete_programmatic_close(app.session_id());
+        }
         if is_current {
             self.lxapps.remove(&app.appid);
         }
-        Ok(completion)
+        Ok(Some(completion))
     }
 
     /// Completely destroy an LxApp (shutdown + removal from manager and stack).
@@ -960,7 +1180,7 @@ impl LxApps {
         appid: String,
         release_type: Channel,
         from_session: u64,
-    ) -> Result<Arc<LxApp>, LxAppError> {
+    ) -> Result<Arc<LxApp>, lingxia_error::Error> {
         let admission = self.admission.enter(&appid)?;
         let (session_class, termination) = self.with_session_transition(&appid, || {
             let old_app = self
@@ -969,7 +1189,7 @@ impl LxApps {
                 .map(|entry| entry.value().clone())
                 .filter(|app| app.session_id() == from_session)
                 .ok_or_else(|| {
-                    LxAppError::Runtime("Restart session is no longer current".into())
+                    lingxia_error::Error::internal("Restart session is no longer current")
                 })?;
             let session_class = self.session_class_for(&appid);
             let _open = old_app
@@ -981,7 +1201,7 @@ impl LxApps {
             self.cancel_delayed_destroy(&appid);
             // The restart state machine already ran the close handshake; skip a second hide.
             let termination = old_app.shutdown_with_completion(true);
-            Ok::<_, LxAppError>((session_class, termination))
+            Ok::<_, lingxia_error::Error>((session_class, termination))
         })?;
 
         // UI close and a zero Logic context count can both precede worker release.
@@ -1030,6 +1250,13 @@ impl LxApps {
 
     /// Schedule a delayed destroy for an app; cancel on reopen.
     pub(crate) fn schedule_delayed_destroy(self: &Arc<Self>, appid: String) {
+        self.schedule_delayed_destroy_after(appid, WARM_SESSION_TTL);
+    }
+
+    /// Schedule the destroy `delay` from now, replacing a pending one. A session leased by
+    /// then is kept; its last lease schedules again.
+    pub(crate) fn schedule_delayed_destroy_after(self: &Arc<Self>, appid: String, delay: Duration) {
+        let deadline = Instant::now() + delay;
         let generation = self.next_destroy_generation.fetch_add(1, Ordering::Relaxed);
         let (cancel, rx) = oneshot::channel();
         {
@@ -1040,13 +1267,18 @@ impl LxApps {
             replace_pending_destroy(
                 &mut pending,
                 appid.clone(),
-                PendingDestroy { generation, cancel },
+                PendingDestroy {
+                    generation,
+                    delay,
+                    deadline,
+                    cancel,
+                },
             );
         }
 
         let mgr_weak = Arc::downgrade(self);
         std::mem::drop(crate::executor::spawn(async move {
-            let sleep = time::sleep(Duration::from_secs(1800));
+            let sleep = time::sleep(delay);
             tokio::pin!(rx);
             tokio::pin!(sleep);
             tokio::select! {
@@ -1062,12 +1294,43 @@ impl LxApps {
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
                     claim_pending_destroy(&mut pending, &appid, generation)
                 };
-                if should_destroy {
-                    info!("Delayed destroy triggered after inactivity").with_appid(appid.clone());
-                    mgr.destroy_lxapp(&appid);
+                if !should_destroy {
+                    return;
                 }
+                let app = mgr.lxapps.get(&appid).map(|app| app.value().clone());
+                // A launcher-started session never shown ends only if, under its locks, it still
+                // is one and nothing leases it.
+                #[cfg(feature = "js-appservice")]
+                if let Some(app) = app.as_ref().filter(|app| app.launcher_owned()) {
+                    if mgr.retire_idle_windowless(app).is_none() && app.leased() {
+                        app.destroy_deferred.store(true, Ordering::SeqCst);
+                    }
+                    return;
+                }
+                if let Some(app) = app.as_ref().filter(|app| app.leased()) {
+                    // Its last lease schedules the destroy again.
+                    app.destroy_deferred.store(true, Ordering::SeqCst);
+                    info!("Delayed destroy deferred: Logic is leased").with_appid(appid.clone());
+                    return;
+                }
+                info!("Delayed destroy triggered after inactivity").with_appid(appid.clone());
+                mgr.destroy_lxapp(&appid);
             }
         }));
+    }
+
+    /// Whether a delayed destroy is pending for `appid`, and after how long it was set.
+    pub(crate) fn pending_destroy_delay(&self, appid: &str) -> Option<Duration> {
+        self.pending_destroy_when(appid).map(|(delay, _)| delay)
+    }
+
+    /// `appid`'s pending destroy: the delay it was set with, and when it fires.
+    pub(crate) fn pending_destroy_when(&self, appid: &str) -> Option<(Duration, Instant)> {
+        self.pending_destroy
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(appid)
+            .map(|pending| (pending.delay, pending.deadline))
     }
 
     /// Cancel any pending delayed destroy for the given app.
@@ -1104,6 +1367,36 @@ impl LxApps {
             stack.back().cloned()
         } else {
             None
+        }
+    }
+
+    /// Move an opened lxapp to the top of the navigation stack.
+    pub(crate) fn make_current(&self, appid: &str) -> bool {
+        if !self.lxapps.contains_key(appid) {
+            return false;
+        }
+        self.remove_from_stack(appid);
+        self.push_lxapp_stack(appid.to_string());
+        true
+    }
+
+    /// Remove a closing app from the navigation stack and show the one it leaves current, which
+    /// its open switched away from.
+    pub(crate) fn leave_stack(&self, appid: &str) {
+        let revealed = {
+            let Ok(mut stack) = self.lxapp_stack.lock() else {
+                return;
+            };
+            let was_current = stack.back().is_some_and(|top| top == appid);
+            stack.retain(|id| id != appid);
+            if was_current {
+                stack.back().cloned()
+            } else {
+                None
+            }
+        };
+        if let Some(app) = revealed.and_then(|id| self.lxapps.get(&id).map(|app| app.clone())) {
+            app.show_revealed();
         }
     }
 
@@ -1148,11 +1441,13 @@ pub(crate) struct LxAppState {
     /// Runtime metadata and lifecycle state keyed by page instance id.
     page_instance_runtime: Mutex<HashMap<String, PageInstanceRuntimeRecord>>,
 
-    /// Delayed dispose timers for hidden page instances.
-    page_instance_dispose_timers: Mutex<HashMap<String, oneshot::Sender<()>>>,
+    /// Page instances whose dispose is in progress.
+    disposing_page_instances: Mutex<HashSet<String>>,
     /// Pending in-place resets for pages that left the stack, keyed by page
     /// instance id. Cancelled when the page is navigated to again.
     page_reset_timers: Mutex<HashMap<String, oneshot::Sender<()>>>,
+    /// GPU pages that left the stack, by instance id, with when they left.
+    popped_gpu_pages: Mutex<HashMap<String, Instant>>,
 
     /// PageInstance navigation stack: instance ids, oldest → newest. The
     /// instance id is the page's identity; its path is route metadata read
@@ -1183,11 +1478,14 @@ pub(crate) struct LxAppState {
     /// Dynamic page surfaces created by lx.openSurface.
     pub(crate) surfaces: Mutex<SurfaceRecords>,
 
-    /// App-level orientation override (runtime + persisted)
-    pub(crate) orientation_override: Option<OrientationConfig>,
-
     /// App-declared actions surfaced by the host's secondary action affordance.
     more_actions: LxAppMoreActionState,
+
+    /// Live theme JSON pushed over `apply_dev_theme(Some(appid), ...)`, cleared on manifest reload.
+    pub(crate) dev_theme_pack: Option<String>,
+
+    /// The resolved theme, read once per manifest load.
+    pub(crate) theme_looks: Option<Arc<lingxia_theme::ThemeLooks>>,
 }
 
 impl LxAppState {
@@ -1196,8 +1494,9 @@ impl LxAppState {
             pages_by_id: Mutex::new(HashMap::new()),
             path_pins: Mutex::new(HashMap::new()),
             page_instance_runtime: Mutex::new(HashMap::new()),
-            page_instance_dispose_timers: Mutex::new(HashMap::new()),
+            disposing_page_instances: Mutex::new(HashSet::new()),
             page_reset_timers: Mutex::new(HashMap::new()),
+            popped_gpu_pages: Mutex::new(HashMap::new()),
             page_stack: Mutex::new(VecDeque::with_capacity(PAGE_STACK_MAX)),
             last_active_time: Instant::now(),
             tabbar: None,
@@ -1207,8 +1506,9 @@ impl LxAppState {
             startup_options: LxAppStartupOptions::default(),
             open_region: None,
             surfaces: Mutex::new(SurfaceRecords::new()),
-            orientation_override: None,
             more_actions: LxAppMoreActionState::default(),
+            dev_theme_pack: None,
+            theme_looks: None,
         }
     }
 }
@@ -1236,20 +1536,64 @@ pub enum AppSessionClass {
     /// The one native-sealed home session; the only class admitted to
     /// app-control routes.
     ControlApp,
-    /// A host-bundled control UI (Terminal Settings) that the ControlApp opens.
-    /// Never home, and only its own `ControlSurfaceOnly` routes admit it.
+    /// A host-bundled control UI (Terminal Settings, the browser system pages).
+    /// Never home; admitted to `ControlSurfaceOnly` and `ControlAppOrSurface`.
     ControlSurface,
 }
+
+/// Resolution of an `lx.plugin.open` flow when its pages leave the host stack.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginFlowResolution {
+    /// Ended via `lx.plugin.close(result)` with JSON-serialized `result`.
+    Closed(String),
+    /// Ended via user Back on the entry page, `lx.plugin.close()`, host navigation, or app close.
+    Canceled,
+}
+
+#[cfg(feature = "js-appservice")]
+impl PluginFlowResolution {
+    /// What a flow settles with in JS (`lx.plugin.open`): `{ status: 'ok', value }` or
+    /// `{ status: 'canceled' }`.
+    pub fn to_js(&self, ctx: &JSContext) -> JSResult<rong::JSValue> {
+        use rong::JsonToJSValue;
+        let result = rong::JSObject::new(ctx);
+        match self {
+            Self::Closed(json) => {
+                result.set("status", "ok")?;
+                result.set("value", json.as_str().json_to_js_value(ctx)?)?;
+            }
+            Self::Canceled => {
+                result.set("status", "canceled")?;
+            }
+        }
+        Ok(result.into_js_value())
+    }
+}
+
+pub(crate) enum PluginFlowCarrier {
+    Stack { base_stack_len: usize },
+    Surface { surface_id: String },
+}
+
+pub(crate) struct ActivePluginFlow {
+    pub flow_id: u64,
+    pub plugin_id: String,
+    pub carrier: PluginFlowCarrier,
+    pub opening: bool,
+    pub settle_tx: Option<tokio::sync::oneshot::Sender<PluginFlowResolution>>,
+}
+
+static NEXT_PLUGIN_FLOW_ID: AtomicU64 = AtomicU64::new(1);
 
 pub struct LxApp {
     // Immutable data - initialized once and never changed
     pub appid: String,
-    pub runtime: Arc<Platform>,
+    pub platform: Arc<Platform>,
     pub lxapp_dir: PathBuf,
     pub(crate) bundle_source: LxAppBundleSource,
     /// Set when a guest opened from host assets is retargeted at the synced
     /// dev directory. The surface stays; later reads use this path.
-    #[cfg(feature = "dev-bundles")]
+    #[cfg(feature = "dev")]
     dev_content_root: Mutex<Option<PathBuf>>,
     pub storage_file_path: PathBuf,
     pub user_data_dir: PathBuf,
@@ -1272,6 +1616,14 @@ pub struct LxApp {
     /// Last app-level visibility event was OnShow. OnHide also fires on
     /// capsule close and app switch, not only when the host backgrounds.
     shown: AtomicBool,
+    /// This session's open has sent its `onShow`; a host foreground before it is that same show.
+    pub(crate) open_shown: AtomicBool,
+    /// Host-window input focus, held back while a native modal picker is open.
+    host_focus: page_instance_host::HostFocus,
+    /// When the current foreground's first show went out.
+    foreground_since: Mutex<Option<Instant>>,
+    /// The current foreground began with a closing main revealing this lxapp.
+    pub(crate) foreground_revealed: AtomicBool,
     /// When the app last left the screen; a tab's idle clock starts no earlier.
     hidden_since: Mutex<Option<Instant>>,
     /// Session being torn down for a restart, or 0. Page instances must not be
@@ -1283,9 +1635,38 @@ pub struct LxApp {
     /// Current runtime session of this app (id + status)
     pub(crate) session: LxAppSession,
     pub(crate) logic_contexts: tokio::sync::watch::Sender<usize>,
+    /// The runtime-wide number of this app's live Logic context, or 0 with none.
+    pub(crate) logic_context: AtomicU64,
+    /// Leases on the live Logic context.
+    pub(crate) logic_leases: Mutex<logic_lease::LeaseBook>,
+    /// The host has shown this session at least once.
+    pub(crate) presented: AtomicBool,
+    /// An app-sheet open is under way and the host has not reported it presented yet.
+    sheet_rising: tokio::sync::watch::Sender<bool>,
+    /// Its window closed while a browser start page lived: the session stays open for it, and
+    /// the last one disposed closes it.
+    pub(crate) held_by_start_page: AtomicBool,
+    /// Nonzero while a `LogicLauncher` started this session and the host has not shown it;
+    /// orders such sessions by start.
+    pub(crate) windowless_start: AtomicU64,
+    /// A delayed destroy came due while a lease held the session; the last lease re-arms it.
+    pub(crate) destroy_deferred: AtomicBool,
+    /// Logic launched with no page; the first open delivers its launch options through `onShow`.
+    pub(crate) windowless_launch: AtomicBool,
     /// Whether `App.onLaunch` of the current Logic context has settled
     /// (returned, resolved or rejected). Reset whenever onLaunch is due again.
     pub(crate) launch_settled: tokio::sync::watch::Sender<bool>,
+    /// Bumped as each reLaunch begins: a navigation that sees it move on its way to the
+    /// platform was overtaken. See `PageInstance::navigate_to_internal`.
+    pub(crate) relaunch_epoch: AtomicU64,
+    /// The first page `onLaunch` (or a cold link's `onOpen`) chose; a cold open waits on it.
+    pub(crate) launch_gate: launch::LaunchGate,
+    /// `Date.now()` by which Logic must decide, sent with `onLaunch`; `None` when nothing waits.
+    launch_deadline_ms: Mutex<Option<u64>>,
+    /// What `lx.nav.current` last reported; see `publish_current_page`.
+    pub(crate) nav_current: Mutex<page_instance_host::NavCurrent>,
+    /// The page stack's `lx.nav` operations, run one at a time in order.
+    pub nav_queue: Arc<crate::nav_queue::NavQueue>,
     admission: OnceLock<Arc<shutdown::Admission>>,
 
     // Mutable state - protected by mutex for fine-grained locking
@@ -1312,6 +1693,28 @@ pub struct LxApp {
 
     // Scripts injected into every page owned by this LxApp on page load.
     page_scripts: Mutex<Vec<Arc<str>>>,
+
+    /// `LxAppState<T>` values, dropped where Logic is terminated.
+    pub(crate) lxapp_states: crate::host::LxAppStates,
+    /// Values a test session provides in place of host-wide ones.
+    #[cfg(feature = "testing")]
+    pub(crate) test_values: Mutex<Vec<Arc<dyn std::any::Any + Send + Sync>>>,
+
+    /// Plugins resolved and locked for this session, keyed by `lxPluginId`.
+    pub(crate) locked_plugins:
+        Mutex<std::collections::BTreeMap<String, crate::plugin::LockedPlugin>>,
+
+    /// At most one active `lx.plugin.open` flow on this lxapp's page stack.
+    pub(crate) active_plugin_flow: Mutex<Option<ActivePluginFlow>>,
+
+    /// Native-opened plugin pages, keyed by plugin id; independent of `active_plugin_flow`.
+    #[cfg(feature = "js-appservice")]
+    pub(crate) native_plugin_flows:
+        Mutex<std::collections::HashMap<String, native_plugin::NativePluginFlow>>,
+
+    /// Last reported `lx.nav.current` per plugin id.
+    pub(crate) plugin_nav_currents:
+        Mutex<std::collections::HashMap<String, page_instance_host::NavCurrent>>,
 }
 
 /// Unique id for a single LxApp runtime session within the process.
@@ -1381,7 +1784,6 @@ pub struct LxAppRuntimeInfo {
 pub struct LxAppRuntimeTabBarInfo {
     pub presentation: TabBarPresentation,
     pub visibility: TabBarVisibilityPreference,
-    pub route_visible: bool,
     pub effective_visible: bool,
     pub selected_index: i32,
     pub items: Vec<LxAppRuntimeTabBarItemInfo>,
@@ -1392,14 +1794,20 @@ pub struct LxAppRuntimeNavigationBarInfo {
     pub title: String,
     pub home_button: VisibilityPreference,
     pub home_button_visible: bool,
-    pub runtime_style: LxAppRuntimeNavigationBarStyleInfo,
+    /// Back as the hosts are told it, and the stack depth it follows.
+    pub back: LxAppRuntimeBackInfo,
+    pub home: LxAppRuntimeHomeInfo,
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct LxAppRuntimeNavigationBarStyleInfo {
-    pub background_color: Option<String>,
-    pub foreground_color: Option<String>,
-    pub divider_color: Option<String>,
+pub struct LxAppRuntimeBackInfo {
+    pub shown: bool,
+    pub depth: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LxAppRuntimeHomeInfo {
+    pub shown: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1443,6 +1851,16 @@ pub const LXAPP_MORE_ACTION_LIMIT: usize = 7;
 struct LxAppMoreActionState {
     generation: u64,
     items: Vec<LxAppMoreAction>,
+}
+
+/// A session's temp directory name. Session ids restart at 1 in every process, so the name
+/// also carries this process's tag: a killed run's directory is never taken over by the
+/// next run's session of the same app, its files and staged downloads with it, but swept.
+fn session_temp_dir_name(session_id: u64) -> String {
+    static PROCESS_TAG: OnceLock<String> = OnceLock::new();
+    let tag =
+        PROCESS_TAG.get_or_init(|| uuid::Uuid::new_v4().simple().to_string()[..12].to_string());
+    format!("{tag}-{session_id}")
 }
 
 impl LxAppSession {
@@ -1527,6 +1945,20 @@ impl LxApp {
             .expect("LxApp Arc binding missing")
     }
 
+    /// The value of type `T` a test session provided, if any.
+    #[doc(hidden)]
+    #[cfg(feature = "testing")]
+    pub fn __test_value<T: std::any::Any + Send + Sync>(&self) -> Option<Arc<T>> {
+        let values = self
+            .test_values
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        values
+            .iter()
+            .rev()
+            .find_map(|value| Arc::clone(value).downcast::<T>().ok())
+    }
+
     pub(crate) fn bind_arc(self: &Arc<Self>) {
         let _ = self.self_weak.set(Arc::downgrade(self));
     }
@@ -1569,20 +2001,24 @@ impl LxApp {
 
     pub fn sync_host_ui(&self) {
         let revision = self.next_page_chrome_revision();
-        if let Err(err) = self.runtime.update_navbar_ui(self.appid.clone()) {
-            warn!("Failed to update host NavigationBar UI: {}", err).with_appid(self.appid.clone());
+        // Before an activity mounts there is nothing to update; it reads the state then.
+        match self.platform.update_navbar_ui(self.appid.clone()) {
+            Ok(_) => {}
+            Err(err) => {
+                warn!("Failed to update host NavigationBar UI: {}", err)
+                    .with_appid(self.appid.clone());
+            }
         }
-        if let Err(err) = self.runtime.update_tabbar_ui(self.appid.clone()) {
-            warn!("Failed to update host TabBar UI: {}", err).with_appid(self.appid.clone());
+        match self.platform.update_tabbar_ui(self.appid.clone()) {
+            Ok(_) => {}
+            Err(err) => {
+                warn!("Failed to update host TabBar UI: {}", err).with_appid(self.appid.clone());
+            }
         }
         if let Ok(page) = self.current_page() {
-            let appearance = self.appearance_state().resolved;
             let app = self.clone_arc();
             std::mem::drop(crate::executor::spawn(async move {
-                if let Err(err) = app
-                    .publish_realized_page_chrome(&page, revision, appearance)
-                    .await
-                {
+                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
                     warn!("Failed to publish Page Chrome View snapshot: {}", err)
                         .with_appid(app.appid.clone());
                 }
@@ -1590,11 +2026,17 @@ impl LxApp {
         }
     }
 
-    pub fn grant_transient_file_access(&self, path: &Path) -> Result<uri::LxUri, LxAppError> {
+    pub fn grant_transient_file_access(
+        &self,
+        path: &Path,
+    ) -> Result<uri::LxUri, lingxia_error::Error> {
         self.grant_transient_path_access(path, TransientPathKind::File)
     }
 
-    pub fn grant_transient_file_reference(&self, reference: &str) -> Result<String, LxAppError> {
+    pub fn grant_transient_file_reference(
+        &self,
+        reference: &str,
+    ) -> Result<String, lingxia_error::Error> {
         let normalized = normalize_transient_file_reference(reference)?;
         TRANSIENT_FILE_REFERENCE_GRANTS
             .get_or_init(DashMap::new)
@@ -1614,7 +2056,7 @@ impl LxApp {
             .contains_key(&(self.appid.clone(), self.session_id(), normalized))
     }
 
-    pub fn register_temp_file(&self, path: &Path) -> Result<uri::LxUri, LxAppError> {
+    pub fn register_temp_file(&self, path: &Path) -> Result<uri::LxUri, lingxia_error::Error> {
         self.cleanup_temp_size(Some(path))?;
         let uri = self.grant_transient_file_access(path)?;
         Ok(uri)
@@ -1624,7 +2066,7 @@ impl LxApp {
         &self,
         category: &str,
         ext: Option<&str>,
-    ) -> Result<PathBuf, LxAppError> {
+    ) -> Result<PathBuf, lingxia_error::Error> {
         let category = category
             .chars()
             .map(|ch| match ch {
@@ -1634,7 +2076,7 @@ impl LxApp {
             .collect::<String>();
         let dir = self.temp_dir.join(category);
         std::fs::create_dir_all(&dir).map_err(|e| {
-            LxAppError::IoError(format!("Failed to create temp output directory: {}", e))
+            lingxia_error::Error::io(format!("Failed to create temp output directory: {}", e))
         })?;
         let mut name = Uuid::new_v4().simple().to_string();
         if let Some(ext) = ext
@@ -1648,7 +2090,10 @@ impl LxApp {
         Ok(dir.join(name))
     }
 
-    pub fn grant_transient_directory_access(&self, path: &Path) -> Result<uri::LxUri, LxAppError> {
+    pub fn grant_transient_directory_access(
+        &self,
+        path: &Path,
+    ) -> Result<uri::LxUri, lingxia_error::Error> {
         self.grant_transient_path_access(path, TransientPathKind::Directory)
     }
 
@@ -1656,7 +2101,7 @@ impl LxApp {
         &self,
         path: &Path,
         kind: TransientPathKind,
-    ) -> Result<uri::LxUri, LxAppError> {
+    ) -> Result<uri::LxUri, lingxia_error::Error> {
         let normalized = normalize_transient_path(path, kind)?;
         let token = Uuid::new_v4().simple().to_string();
         TRANSIENT_FILE_GRANTS.get_or_init(DashMap::new).insert(
@@ -1669,7 +2114,15 @@ impl LxApp {
             uri::HOST_TEMP,
             token
         ))
-        .map_err(LxAppError::InvalidParameter)
+        .map_err(lingxia_error::Error::invalid_arg)
+    }
+
+    /// Whether `path` names an `lx://temp/` grant this session no longer holds, or a folder gone
+    /// from a directory it holds; a malformed path is not one.
+    pub fn is_ended_transient_grant(&self, path: &str) -> bool {
+        is_ended_transient_grant(path.trim(), |token| {
+            self.resolve_transient_grant(token).map(|(_, kind)| kind)
+        })
     }
 
     fn resolve_transient_grant(&self, token: &str) -> Option<(PathBuf, TransientPathKind)> {
@@ -1693,7 +2146,7 @@ impl LxApp {
         }
     }
 
-    fn cleanup_temp_size(&self, keep: Option<&Path>) -> Result<(), LxAppError> {
+    fn cleanup_temp_size(&self, keep: Option<&Path>) -> Result<(), lingxia_error::Error> {
         if self.temp_dir.as_os_str().is_empty() {
             return Ok(());
         }
@@ -1702,7 +2155,7 @@ impl LxApp {
         };
         let incoming = lingxia_service::storage::path_size(keep);
         lingxia_service::storage::ensure_temp_quota(&self.temp_dir, keep, incoming)
-            .map_err(|err| LxAppError::ResourceExhausted(err.detail().to_string()))
+            .map_err(|err| err.to_error())
     }
 
     fn status_name(&self) -> &'static str {
@@ -1737,7 +2190,41 @@ impl LxApp {
     }
 
     pub fn app_data_dir(&self) -> PathBuf {
-        self.runtime.app_data_dir()
+        self.platform.app_data_dir()
+    }
+
+    /// The renderer `lxapp.json` declares for every page of this app.
+    pub fn renderer(&self) -> crate::PageRenderer {
+        self.config().renderer
+    }
+
+    /// This lxapp's language while the host shows `display`: the user's preferred languages, then
+    /// `display`, narrowed to the languages lxapp.json lists; `display` itself when it lists none.
+    pub fn content_language(&self, display: &str) -> String {
+        self.content_language_for(&with_host_language(display))
+    }
+
+    fn content_language_for<S: AsRef<str>>(&self, preferred: &[S]) -> String {
+        let config = self.config();
+        narrowed(preferred, &config.languages)
+    }
+
+    /// [`Self::content_language`] for a page: a plugin page narrows to its plugin's `languages`.
+    pub fn page_content_language(&self, page_path: &str, display: &str) -> String {
+        self.page_content_language_for(page_path, &with_host_language(display))
+    }
+
+    pub(crate) fn page_content_language_for<S: AsRef<str>>(
+        &self,
+        page_path: &str,
+        preferred: &[S],
+    ) -> String {
+        if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(page_path)
+            && let Some(locked) = self.locked_plugin(&plugin_id)
+        {
+            return narrowed(preferred, &locked.manifest.languages);
+        }
+        self.content_language_for(preferred)
     }
 
     pub(crate) fn config(&self) -> std::sync::MutexGuard<'_, LxAppConfig> {
@@ -1746,11 +2233,123 @@ impl LxApp {
             .unwrap_or_else(|error| error.into_inner())
     }
 
+    /// lxapp.json `update.prompt`: whether LingXia asks the user to restart into a ready
+    /// update when the lxapp subscribes no `lx.app.update.pending.watch`.
+    pub fn update_prompt_enabled(&self) -> bool {
+        self.config().update_prompt()
+    }
+
+    /// A new isolated instance of the entry page, given `query` as its page query: off the page
+    /// stack, out of path lookups and the page LRU, disposed by whoever created it. None when
+    /// the entry is not a GPU page, which cannot be mounted over a tab.
+    pub fn create_browser_start_instance(
+        &self,
+        query: Option<BTreeMap<String, String>>,
+    ) -> Result<Option<BrowserStartInstance>, lingxia_error::Error> {
+        if self.renderer() != crate::PageRenderer::Gpu {
+            static LOGGED: AtomicBool = AtomicBool::new(false);
+            if !LOGGED.swap(true, Ordering::Relaxed) {
+                warn!(
+                    "{}: the entry page renders with WebView, so a blank tab stays blank",
+                    self.appid
+                );
+            }
+            return Ok(None);
+        }
+        let entry = self.initial_route();
+        if entry.is_empty() {
+            return Ok(None);
+        }
+        // A closed session drops its pages' Logic; the web UI opens here without a page of
+        // its own, as an open would, and a later system page joins it as a reopen does.
+        if !self.is_opened() {
+            // A closed web UI leaves its session cancelled; re-arm it as an open does.
+            {
+                let _open = self
+                    .presentation_open_lock
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if self.session.is_retired() {
+                    return Err(lingxia_error::Error::invalid_state(
+                        "LxApp instance has been terminated",
+                    ));
+                }
+                if self.session.is_cancelled() {
+                    self.session.revive();
+                }
+            }
+            self.ensure_app_service_running()?;
+            let previous = self.status();
+            self.set_status(LxAppSessionStatus::Opening);
+            if let Err(error) = self.ensure_app_launch_dispatched() {
+                self.set_status(previous);
+                return Err(error);
+            }
+            self.set_status(LxAppSessionStatus::Opened);
+        }
+        let created = self.create_page_instance_with_isolation(
+            PageOwner::Scene(SceneId(BROWSER_START_SCENE.to_string())),
+            PageTarget::Path(entry),
+            query.map(PageQueryInput::Params),
+            PresentationKind::Overlay,
+            true,
+        )?;
+        let page_instance_id = created.page_instance_id.to_string();
+        let page = self
+            .get_page_by_instance_id_str(&page_instance_id)
+            .ok_or_else(|| lingxia_error::Error::internal("start page vanished as it was made"))?;
+        // No opener's Logic makes this page's service, as `lx.nav.go` does for a window; the
+        // worker makes it, and the page's setup waits for it.
+        let (ack_tx, ack_rx) = oneshot::channel::<Result<(), String>>();
+        self.executor.create_page_svc_with_ack(
+            self.clone_arc(),
+            page.path().to_string(),
+            Some(page_instance_id.clone()),
+            ack_tx,
+        )?;
+        let ready = page.clone();
+        let instance = created.page_instance_id.clone();
+        std::mem::drop(crate::executor::spawn(async move {
+            let failure = match ack_rx.await {
+                Ok(Ok(())) => return ready.mark_page_svc_ready(),
+                Ok(Err(error)) => error,
+                Err(_) => "dropped before it was made".to_string(),
+            };
+            // Gone at once, so the host falls back now rather than after its wait.
+            warn!("start page service failed, so the start page is disposed: {failure}");
+            let _ = runtime_ops::dispose_page_instance(&instance, crate::CloseReason::Programmatic);
+        }));
+        page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnLoad);
+        Ok(Some(BrowserStartInstance {
+            webtag: page.webtag().key().to_string(),
+            page_instance_id,
+            icon_path: registry::display_icon(&self.appid)
+                .file()
+                .map(PathBuf::from),
+        }))
+    }
+
+    /// Whether the page instance still lives, titled or not.
+    pub fn page_instance_is_live(&self, page_instance_id: &str) -> bool {
+        self.live_page_instances()
+            .iter()
+            .any(|page| page.instance_id_string() == page_instance_id)
+    }
+
+    /// The title a live page instance shows, in the current display language.
+    pub fn page_instance_title(&self, page_instance_id: &str) -> Option<String> {
+        self.live_page_instances()
+            .into_iter()
+            .find(|page| page.instance_id_string() == page_instance_id)
+            .and_then(|page| page.get_navbar_state())
+            .map(|navbar| navbar.title())
+    }
+
     pub fn page_entries(&self) -> Vec<LxAppRuntimePageInfo> {
         self.config()
             .page_entries()
             .into_iter()
-            .map(|LxAppPageEntry { name, path }| LxAppRuntimePageInfo { name, path })
+            .map(|LxAppPageEntry { name, path, .. }| LxAppRuntimePageInfo { name, path })
             .collect()
     }
 
@@ -1760,8 +2359,7 @@ impl LxApp {
         let tab_bar = self.get_tabbar().map(|tabbar| LxAppRuntimeTabBarInfo {
             presentation: tabbar.presentation,
             visibility: tabbar.visibility,
-            route_visible: tabbar.route_visible,
-            effective_visible: tabbar.is_effectively_visible(),
+            effective_visible: self.tabbar_visible_now(),
             selected_index: tabbar.selected_index,
             items: tabbar
                 .items
@@ -1782,19 +2380,12 @@ impl LxApp {
                 title: state.title(),
                 home_button: state.home_button,
                 home_button_visible: state.home_button_visible(),
-                runtime_style: LxAppRuntimeNavigationBarStyleInfo {
-                    background_color: state
-                        .runtime_style
-                        .background_color
-                        .map(|color| color.to_string()),
-                    foreground_color: state
-                        .runtime_style
-                        .foreground_color
-                        .map(|color| color.to_string()),
-                    divider_color: state
-                        .runtime_style
-                        .divider_color
-                        .map(|color| color.to_string()),
+                back: LxAppRuntimeBackInfo {
+                    shown: state.show_back_button,
+                    depth: self.get_page_stack_size(),
+                },
+                home: LxAppRuntimeHomeInfo {
+                    shown: state.home_button_visible(),
                 },
             }
         });
@@ -1875,12 +2466,23 @@ impl LxApp {
         )
     }
 
-    pub async fn eval_logic(&self, script: String) -> Result<serde_json::Value, LxAppError> {
+    pub async fn eval_logic(&self, script: String) -> Result<serde_json::Value, crate::EvalError> {
         let json = self
             .executor
             .eval_app_service(self.clone_arc(), script, false)
             .await?;
-        serde_json::from_str(&json).map_err(LxAppError::from)
+        serde_json::from_str(&json).map_err(|error| crate::EvalError::Thrown(error.into()))
+    }
+
+    /// Run `job` in this lxapp's Logic context, on its thread. A job dropped unrun means
+    /// the Logic is not running. Jobs queue behind the app service's creation, so a caller
+    /// may send one right after [`Self::ensure_app_service_running`].
+    #[cfg(feature = "js-appservice")]
+    pub fn run_in_logic(
+        &self,
+        job: Box<dyn FnOnce(rong::JSContext) + Send>,
+    ) -> Result<(), lingxia_error::Error> {
+        self.executor.run_in_logic(self.clone_arc(), job)
     }
 
     /// Evaluate, and report which `lx.*` members the script reached.
@@ -1890,12 +2492,12 @@ impl LxApp {
     pub async fn eval_logic_capturing_calls(
         &self,
         script: String,
-    ) -> Result<serde_json::Value, LxAppError> {
+    ) -> Result<serde_json::Value, crate::EvalError> {
         let json = self
             .executor
             .eval_app_service(self.clone_arc(), script, true)
             .await?;
-        serde_json::from_str(&json).map_err(LxAppError::from)
+        serde_json::from_str(&json).map_err(|error| crate::EvalError::Thrown(error.into()))
     }
 
     pub(crate) fn set_status(&self, s: LxAppSessionStatus) {
@@ -1927,14 +2529,19 @@ impl LxApp {
     /// A guest opened from host assets captured that snapshot. Registering a
     /// dev source afterwards only affects the next instance; this is what the
     /// current surface reads on reload.
-    #[cfg(feature = "dev-bundles")]
+    #[cfg(feature = "dev")]
     pub fn adopt_dev_bundle(&self, root: impl Into<PathBuf>) {
+        let root = root.into();
+        let plugin_ids = register_embedded_dev_plugins(&self.appid, &root);
         if let Ok(mut slot) = self.dev_content_root.lock() {
-            *slot = Some(root.into());
+            *slot = Some(root);
+        }
+        for plugin_id in plugin_ids {
+            let _ = self.reload_dev_plugin(&plugin_id);
         }
     }
 
-    #[cfg(feature = "dev-bundles")]
+    #[cfg(feature = "dev")]
     fn synced_dev_root(&self) -> Option<PathBuf> {
         self.dev_content_root
             .lock()
@@ -1942,7 +2549,7 @@ impl LxApp {
             .and_then(|root| root.clone())
     }
 
-    #[cfg(not(feature = "dev-bundles"))]
+    #[cfg(not(feature = "dev"))]
     #[inline(always)]
     fn synced_dev_root(&self) -> Option<PathBuf> {
         None
@@ -1974,22 +2581,6 @@ impl LxApp {
         session_id != 0 && self.restart_closing_session.load(Ordering::SeqCst) == session_id
     }
 
-    fn cancel_page_instance_dispose_timer(&self, id: &PageInstanceId) {
-        self.cancel_page_instance_dispose_timer_by_id(id.as_str());
-    }
-
-    fn cancel_page_instance_dispose_timer_by_id(&self, id: &str) {
-        if let Ok(state) = self.state.lock()
-            && let Some(cancel) = state
-                .page_instance_dispose_timers
-                .lock()
-                .unwrap()
-                .remove(id)
-        {
-            let _ = cancel.send(());
-        }
-    }
-
     /// How long to wait past a back/replace transition before tearing down the
     /// page that left. Long enough for the native container's pop animation to
     /// finish, so the outgoing page is never blanked while it is on screen.
@@ -2005,6 +2596,15 @@ impl LxApp {
     /// hooks, native components, media) and queue Logic work for pages nobody
     /// is returning to.
     pub(crate) fn schedule_page_reset(&self, page: &PageInstance) {
+        if self.note_popped_gpu_page(page, Instant::now()) {
+            let appid = self.appid.clone();
+            std::mem::drop(crate::executor::spawn(async move {
+                time::sleep(Self::POPPED_GPU_PAGE_GRACE).await;
+                if let Some(app) = crate::lxapp::try_get(&appid) {
+                    app.dispose_popped_gpu_pages(Instant::now());
+                }
+            }));
+        }
         let instance_id = page.instance_id_string();
         self.cancel_page_reset(&instance_id);
         {
@@ -2054,9 +2654,53 @@ impl LxApp {
             };
             let _transition = page.reset_transition_guard();
             if page.take_reset_pending() {
-                app.teardown_page(&page);
+                app.teardown_page(&page, false);
             }
         }));
+    }
+
+    /// A GPU page off the stack keeps a full-screen surface set; past this its re-entry is built
+    /// cold instead.
+    const POPPED_GPU_PAGE_GRACE: Duration = Duration::from_secs(3);
+
+    /// Starts the grace for a GPU page that left the stack; false for pages that stay warm
+    /// (WebView pages, path-pinned tab pages and services).
+    fn note_popped_gpu_page(&self, page: &PageInstance, now: Instant) -> bool {
+        let id = page.instance_id_string();
+        if page.renderer() != crate::PageRenderer::Gpu
+            || self
+                .pinned_page(&page.path())
+                .is_some_and(|pinned| pinned.instance_id_string() == id)
+        {
+            return false;
+        }
+        let state = self.state.lock().unwrap();
+        state.popped_gpu_pages.lock().unwrap().insert(id, now);
+        true
+    }
+
+    /// Disposes the GPU pages off the stack for the whole grace; a page back on the stack
+    /// leaves the set, and one already removed is not removed again.
+    fn dispose_popped_gpu_pages(&self, now: Instant) {
+        let expired: Vec<String> = {
+            let state = self.state.lock().unwrap();
+            let stack = state.page_stack.lock().unwrap();
+            let pages = state.pages_by_id.lock().unwrap();
+            let mut popped = state.popped_gpu_pages.lock().unwrap();
+            popped.retain(|id, _| pages.contains_key(id) && !stack.contains(id));
+            let expired: Vec<String> = popped
+                .iter()
+                .filter(|(_, left)| {
+                    now.saturating_duration_since(**left) >= Self::POPPED_GPU_PAGE_GRACE
+                })
+                .map(|(id, _)| id.clone())
+                .collect();
+            popped.retain(|id, _| !expired.contains(id));
+            expired
+        };
+        if !expired.is_empty() {
+            self.remove_pages(&expired);
+        }
     }
 
     /// Cancels a pending reset, reporting whether one was outstanding.
@@ -2096,7 +2740,7 @@ impl LxApp {
         let _transition = page.reset_transition_guard();
         if page.take_reset_pending() {
             self.cancel_page_reset(&page.instance_id_string());
-            self.teardown_page(page);
+            self.teardown_page(page, true);
         }
         if page.take_reset_awaiting_entry() {
             Some(self.rebuild_page_on_entry(page))
@@ -2112,7 +2756,11 @@ impl LxApp {
     /// is about to be replaced), parking swaps the document for an inert blank
     /// one, and terminating closes the old service's channels and page event
     /// bus. Nothing is created here — the rebuild belongs to the next entry.
-    fn teardown_page(&self, page: &PageInstance) {
+    ///
+    /// `entry_follows` keeps the old document until the rebuild replaces it: a
+    /// blank load issued just before the rebuild's own would race it, and on
+    /// Android the blank one's late start takes the rebuild's load identity.
+    fn teardown_page(&self, page: &PageInstance, entry_follows: bool) {
         debug!(
             "Tearing down left page (instance {})",
             page.instance_id_string()
@@ -2120,7 +2768,7 @@ impl LxApp {
         .with_appid(self.appid.clone())
         .with_path(page.path());
         page.prepare_for_service_restart();
-        page.park_view();
+        page.park_view(!entry_follows);
         if let Err(err) = self.executor.terminate_page_svc(
             self.clone_arc(),
             page.path().to_string(),
@@ -2175,7 +2823,7 @@ impl LxApp {
                     // loadHTMLString with a logical base URL, and a reload would
                     // fetch that URL's raw source, losing the bridge config and
                     // nonce.
-                    let result = page.load_html().map_err(|err| {
+                    let result = page.reload_view().map_err(|err| {
                         warn!("Failed to reload {} for re-entry: {}", path, err).with_appid(appid);
                         err.to_string()
                     });
@@ -2200,93 +2848,6 @@ impl LxApp {
         }
     }
 
-    fn cancel_all_page_instance_dispose_timers(&self) {
-        if let Ok(state) = self.state.lock() {
-            let mut timers = state.page_instance_dispose_timers.lock().unwrap();
-            for (_id, cancel) in timers.drain() {
-                let _ = cancel.send(());
-            }
-        }
-    }
-
-    fn schedule_page_instance_dispose_timer(
-        &self,
-        id: &PageInstanceId,
-        dispose_ttl: Duration,
-    ) -> Result<(), LxAppError> {
-        // When the TTL fires, the page is being reclaimed by the SDK because
-        // it stayed hidden too long — not because the consumer asked for it.
-        // Always carry `Reclaimed` so JS-side close listeners can distinguish
-        // SDK-initiated cleanup from a user/programmatic close.
-        let reclaim_reason = CloseReason::Reclaimed;
-        if dispose_ttl.is_zero() {
-            return self.dispose_page_instance_internal(id, reclaim_reason, false);
-        }
-
-        self.cancel_page_instance_dispose_timer(id);
-
-        let (tx, rx) = oneshot::channel();
-        if let Ok(state) = self.state.lock() {
-            state
-                .page_instance_dispose_timers
-                .lock()
-                .unwrap()
-                .insert(id.to_string(), tx);
-        }
-
-        let appid = self.appid.clone();
-        let page_instance_id = id.to_string();
-        std::mem::drop(crate::executor::spawn(async move {
-            let sleep = time::sleep(dispose_ttl);
-            tokio::pin!(sleep);
-            tokio::pin!(rx);
-            tokio::select! {
-                _ = &mut sleep => {}
-                _ = &mut rx => return,
-            }
-
-            let Some(app) = crate::lxapp::try_get(&appid) else {
-                return;
-            };
-            let Some(id) = PageInstanceId::parse(page_instance_id.clone()) else {
-                return;
-            };
-            if let Err(err) = app.dispose_page_instance_internal(&id, reclaim_reason, false) {
-                warn!(
-                    "Delayed dispose failed for page instance {}: {}",
-                    page_instance_id, err
-                )
-                .with_appid(appid);
-            }
-        }));
-
-        Ok(())
-    }
-
-    fn refresh_page_instance_dispose_ttl(&self, id: &PageInstanceId) -> Result<(), LxAppError> {
-        let (lifecycle, dispose_ttl) = {
-            let state = self.state.lock().unwrap();
-            let records = state.page_instance_runtime.lock().unwrap();
-            let record = records.get(id.as_str()).ok_or_else(|| {
-                LxAppError::ResourceNotFound(format!("page instance id: {}", id.as_str()))
-            })?;
-            (record.lifecycle, record.dispose_ttl)
-        };
-
-        if lifecycle != PageInstanceLifecycleState::Hidden {
-            self.cancel_page_instance_dispose_timer(id);
-            return Ok(());
-        }
-
-        if let Some(ttl) = dispose_ttl {
-            self.schedule_page_instance_dispose_timer(id, ttl)?;
-        } else {
-            self.cancel_page_instance_dispose_timer(id);
-        }
-
-        Ok(())
-    }
-
     /// Shutdown this LxApp completely. Idempotent.
     ///
     /// Order:
@@ -2296,27 +2857,30 @@ impl LxApp {
     /// 4) Destroy platform WebViews
     /// 5) Clear page stack and surfaces
     /// 6) Send TerminateAppSvc (receiver handles teardown)
-    pub fn shutdown_with_options(&self, skip_hide: bool) -> Result<(), LxAppError> {
+    pub fn shutdown_with_options(&self, skip_hide: bool) -> Result<(), lingxia_error::Error> {
         self.shutdown_with_completion(skip_hide).map(|_| ())
     }
 
-    fn shutdown_with_completion(&self, skip_hide: bool) -> Result<WorkerTermination, LxAppError> {
+    fn shutdown_with_completion(
+        &self,
+        skip_hide: bool,
+    ) -> Result<WorkerTermination, lingxia_error::Error> {
         self.session.cancel();
         // Mark closing to suppress TerminatePage from PageInstance drops
         self.set_status(LxAppSessionStatus::Closing);
         self.cancel_all_page_bridge_work();
         self.clear_transient_files();
-        self.cancel_all_page_instance_dispose_timers();
         self.cancel_all_page_resets();
         self.close_all_surfaces(CloseReason::AppClosed);
-        crate::lifecycle::key_events::clear(&self.appid, self.session.id);
+        if let Some(layer) = crate::feedback::feedback_layer() {
+            layer.forget(&self.appid);
+        }
 
         // Close UI window
         if !skip_hide {
             let _ = self
-                .runtime
-                .hide_lxapp(self.appid.clone(), self.session.id)
-                .map_err(LxAppError::from);
+                .platform
+                .hide_lxapp(self.appid.clone(), self.session.id);
         }
 
         // Collect current pages
@@ -2330,18 +2894,15 @@ impl LxApp {
                 .cloned()
                 .collect::<Vec<_>>()
         };
+        #[cfg(feature = "webview")]
         let page_webviews = pages
             .iter()
-            .map(|page| (page.webtag(), page.webview()))
+            .map(|page| (page.webtag(), page.webview(), page.view_create_in_flight()))
             .collect::<Vec<_>>();
         let page_instance_ids = pages
             .iter()
             .map(|page| page.instance_id_string())
             .collect::<Vec<_>>();
-        crate::view_call::cancel_view_calls_for_page_instances(
-            &page_instance_ids,
-            "PageInstance removed while waiting for view response",
-        );
 
         // Break PageInstance <-> WebView links early and detach WebViews, then drop pages by clearing the map
         for page in pages {
@@ -2355,21 +2916,38 @@ impl LxApp {
             state.page_instance_runtime.lock().unwrap().clear();
             state.page_chrome_layouts.clear();
         }
-        for (webtag, webview) in &page_webviews {
-            if let Some(webview) = webview {
-                destroy_webview_if_matches(webtag, webview);
+        crate::host::page_state::clear_page_states(&page_instance_ids);
+        #[cfg(feature = "webview")]
+        for (webtag, webview, create_in_flight) in &page_webviews {
+            match webview {
+                Some(webview) => {
+                    destroy_webview_if_matches(webtag, webview);
+                }
+                // Ends the pending create, whose setup task would otherwise hold the page and this app.
+                None if *create_in_flight => {
+                    lingxia_webview::runtime::destroy_current_webview(webtag);
+                }
+                None => {}
             }
         }
         let _ = self.clear_page_stack();
+        crate::page::gpu_app_closed(&self.appid, self.session.id);
         // Terminate AppService (receiver handles its own state)
         let termination = self.executor.terminate_app_svc(self.clone_arc());
+        self.lxapp_states.clear();
+        crate::host::release_extension_states(&self.appid, self.session_id());
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
+        self.open_shown.store(false, Ordering::SeqCst);
         self.launch_settled.send_replace(false);
+        self.launch_gate.reset();
+        if self.current_open_region() == Some(LxAppOpenRegion::Sheet) {
+            notify_sheet_closed(&self.appid, "programmatic");
+        }
         self.clear_open_region();
         termination
     }
 
-    pub fn shutdown(&self) -> Result<(), LxAppError> {
+    pub fn shutdown(&self) -> Result<(), lingxia_error::Error> {
         self.shutdown_with_options(false)
     }
 
@@ -2396,10 +2974,10 @@ impl LxApp {
         };
         Self {
             appid,
-            runtime,
+            platform: runtime,
             lxapp_dir: PathBuf::new(),
             bundle_source,
-            #[cfg(feature = "dev-bundles")]
+            #[cfg(feature = "dev")]
             dev_content_root: Mutex::new(None),
             storage_file_path: PathBuf::new(),
             user_data_dir: PathBuf::new(),
@@ -2418,12 +2996,29 @@ impl LxApp {
             app_launch_dispatched: AtomicBool::new(false),
             pending_restart_request: AtomicBool::new(false),
             shown: AtomicBool::new(true),
+            open_shown: AtomicBool::new(false),
+            host_focus: page_instance_host::HostFocus::new(),
+            foreground_since: Mutex::new(None),
+            foreground_revealed: AtomicBool::new(false),
             hidden_since: Mutex::new(None),
             restart_closing_session: AtomicU64::new(0),
             logic_feature_snapshots: Mutex::new(Default::default()),
             session,
             logic_contexts: tokio::sync::watch::channel(0).0,
+            logic_context: AtomicU64::new(0),
+            logic_leases: Mutex::new(Default::default()),
+            presented: AtomicBool::new(false),
+            sheet_rising: tokio::sync::watch::channel(false).0,
+            held_by_start_page: AtomicBool::new(false),
+            windowless_start: AtomicU64::new(0),
+            destroy_deferred: AtomicBool::new(false),
+            windowless_launch: AtomicBool::new(false),
             launch_settled: tokio::sync::watch::channel(false).0,
+            relaunch_epoch: AtomicU64::new(0),
+            launch_gate: Default::default(),
+            launch_deadline_ms: Mutex::new(None),
+            nav_current: Mutex::new(Default::default()),
+            nav_queue: Arc::default(),
             admission: OnceLock::new(),
             state: Mutex::new(LxAppState::new()),
             presentation_open_lock: Mutex::new(()),
@@ -2433,6 +3028,14 @@ impl LxApp {
             resource_grants_claimed: std::sync::atomic::AtomicBool::new(false),
             document_start_scripts: Mutex::new(Vec::new()),
             page_scripts: Mutex::new(Vec::new()),
+            lxapp_states: Default::default(),
+            #[cfg(feature = "testing")]
+            test_values: Mutex::new(Vec::new()),
+            locked_plugins: Mutex::new(std::collections::BTreeMap::new()),
+            active_plugin_flow: Mutex::new(None),
+            #[cfg(feature = "js-appservice")]
+            native_plugin_flows: Mutex::new(std::collections::HashMap::new()),
+            plugin_nav_currents: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -2442,7 +3045,7 @@ impl LxApp {
         runtime: Arc<Platform>,
         executor: Arc<LxAppWorkers>,
         release_type: Channel,
-    ) -> Result<Self, LxAppError> {
+    ) -> Result<Self, lingxia_error::Error> {
         let mut app = Self::_new(
             appid,
             runtime,
@@ -2462,7 +3065,7 @@ impl LxApp {
         runtime: Arc<Platform>,
         executor: Arc<LxAppWorkers>,
         release_type: Channel,
-    ) -> Result<Self, LxAppError> {
+    ) -> Result<Self, lingxia_error::Error> {
         let mut app = Self::_new(
             appid,
             runtime,
@@ -2489,7 +3092,7 @@ impl LxApp {
         runtime: Arc<Platform>,
         executor: Arc<LxAppWorkers>,
         release_type: Channel,
-    ) -> Result<Self, LxAppError> {
+    ) -> Result<Self, lingxia_error::Error> {
         let mut app = Self::_new(
             appid,
             runtime,
@@ -2503,13 +3106,13 @@ impl LxApp {
         Ok(app)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn new_with_session_class_for_test(
         appid: String,
         runtime: Arc<Platform>,
         executor: Arc<LxAppWorkers>,
         class: AppSessionClass,
-    ) -> Result<Self, LxAppError> {
+    ) -> Result<Self, lingxia_error::Error> {
         match class {
             AppSessionClass::StandardApp => Self::new(appid, runtime, executor, Channel::Release),
             AppSessionClass::ControlApp => {
@@ -2523,10 +3126,26 @@ impl LxApp {
 
     /// Approve public network and every privilege class, as home / default would.
     /// Test apps skip `setup`, so their grant would otherwise deny.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn approve_unrestricted_permissions_for_test(&mut self) {
         self.host_permissions =
             permissions::HostPermissions::start(&self.appid, self.release_type.into(), true);
+    }
+
+    /// Start as a guest app, not home; with no registry provider it holds no grant.
+    #[cfg(test)]
+    pub(crate) fn start_guest_permissions_for_test(&mut self) {
+        self.host_permissions =
+            permissions::HostPermissions::start(&self.appid, self.release_type.into(), false);
+    }
+
+    /// Apply `permissions` as the registry's grant for this instance.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn grant_permissions_for_test(
+        &mut self,
+        permissions: crate::provider::LxAppPermissions,
+    ) {
+        self.host_permissions = permissions::HostPermissions::granted(permissions);
     }
 
     /// Leave the grant pending, as a cold registry lookup does, and hand back
@@ -2544,7 +3163,7 @@ impl LxApp {
     }
 
     /// Initialize paths and directories for the lxapp
-    fn initialize_paths(&mut self) -> Result<(), LxAppError> {
+    fn initialize_paths(&mut self) -> Result<(), lingxia_error::Error> {
         // Load metadata if available to determine version and install path
         let meta = metadata::get(&self.appid, self.release_type).ok().flatten();
         self.fingermark = meta
@@ -2554,7 +3173,7 @@ impl LxApp {
         let dir_name = self.fingermark.clone();
         // Set up app directory (default path)
         let base_dir = self
-            .runtime
+            .platform
             .app_data_dir()
             .join(LINGXIA_DIR)
             .join(LXAPPS_DIR);
@@ -2594,7 +3213,7 @@ impl LxApp {
                     self.lxapp_dir = install_path;
                 } else {
                     self.lxapp_dir = self
-                        .runtime
+                        .platform
                         .app_data_dir()
                         .join(LINGXIA_DIR)
                         .join("builtin")
@@ -2611,7 +3230,7 @@ impl LxApp {
         self.storage_file_path = match &profile {
             Some(profile) => profile.storage_file.clone(),
             None => self
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(STORAGE_DIR)
@@ -2620,7 +3239,7 @@ impl LxApp {
 
         // Set up userdata directory
         let userdata_base_dir = self
-            .runtime
+            .platform
             .app_data_dir()
             .join(LINGXIA_DIR)
             .join(USER_DATA_DIR);
@@ -2631,14 +3250,14 @@ impl LxApp {
         };
         if !self.user_data_dir.exists() {
             std::fs::create_dir_all(&self.user_data_dir).map_err(|e| {
-                LxAppError::IoError(format!("Failed to create user data directory: {}", e))
+                lingxia_error::Error::io(format!("Failed to create user data directory: {}", e))
             })?;
         }
 
         // Set up LingXia-managed user cache directory. This is intentionally under app data,
         // not the OS cache directory, because LingXia owns usercache cleanup policy.
         let cache_base_dir = self
-            .runtime
+            .platform
             .app_data_dir()
             .join(LINGXIA_DIR)
             .join(USER_CACHE_DIR);
@@ -2653,14 +3272,14 @@ impl LxApp {
             .clone()]));
         if !self.user_cache_dir.exists() {
             std::fs::create_dir_all(&self.user_cache_dir).map_err(|e| {
-                LxAppError::IoError(format!("Failed to create cache directory: {}", e))
+                lingxia_error::Error::io(format!("Failed to create cache directory: {}", e))
             })?;
         }
 
         let temp_base_dir = match &profile {
             Some(profile) => profile.temp_base.clone(),
             None => self
-                .runtime
+                .platform
                 .app_cache_dir()
                 .join(LINGXIA_DIR)
                 .join(LXAPPS_DIR)
@@ -2668,24 +3287,25 @@ impl LxApp {
                 .join(&dir_name),
         };
         let _ = std::fs::create_dir_all(&temp_base_dir);
+        let session_dir = session_temp_dir_name(self.session_id());
         if let Ok(entries) = std::fs::read_dir(&temp_base_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
                 let stale = path
                     .file_name()
                     .and_then(|name| name.to_str())
-                    .is_some_and(|name| name != self.session_id().to_string());
+                    .is_some_and(|name| name != session_dir);
                 if stale && path.is_dir() && !crate::cache::is_protected_from_cleanup(&path) {
                     let _ = std::fs::remove_dir_all(path);
                 }
             }
         }
-        self.temp_dir = temp_base_dir.join(self.session_id().to_string());
+        self.temp_dir = temp_base_dir.join(&session_dir);
         self.temp_cleanup_protection =
             Some(crate::cache::protect_from_cleanup([self.temp_dir.clone()]));
         if !self.temp_dir.exists() {
             std::fs::create_dir_all(&self.temp_dir).map_err(|e| {
-                LxAppError::IoError(format!("Failed to create temp directory: {}", e))
+                lingxia_error::Error::io(format!("Failed to create temp directory: {}", e))
             })?;
         }
 
@@ -2693,20 +3313,20 @@ impl LxApp {
     }
 
     /// Load and parse lxapp.json configuration
-    pub fn load_config(&mut self) -> Result<(), LxAppError> {
+    pub fn load_config(&mut self) -> Result<(), lingxia_error::Error> {
         self.apply_lxapp_json(true)
     }
 
     /// Re-read `lxapp.json` from the live bundle. Dev reload uses this so
     /// `pages` / `tabBar` edits apply without a new `lingxia dev` session.
-    pub(crate) fn reload_manifest(&self) -> Result<(), LxAppError> {
+    pub(crate) fn reload_manifest(&self) -> Result<(), lingxia_error::Error> {
         if matches!(self.bundle_source, LxAppBundleSource::Synthetic) {
             return Ok(());
         }
         self.apply_lxapp_json(false)
     }
 
-    fn apply_lxapp_json(&self, first_load: bool) -> Result<(), LxAppError> {
+    fn apply_lxapp_json(&self, first_load: bool) -> Result<(), lingxia_error::Error> {
         let bundle_dir = self
             .synced_dev_root()
             .unwrap_or_else(|| self.lxapp_dir.clone());
@@ -2718,14 +3338,16 @@ impl LxApp {
         );
 
         let app_json = self.read_json("lxapp.json")?;
+        // An installed package from a line that wrote fields this runtime refuses: only
+        // republishing it fixes that, so the caller can say so instead of "unavailable".
         let config = LxAppConfig::from_value(app_json)
-            .map_err(|e| LxAppError::InvalidJsonFile(format!("lxapp.json: {}", e)))?;
+            .map_err(|e| crate::error::app_incompatible(format!("lxapp.json: {}", e)))?;
 
         // An absent `appId` is not a claim to be another app, and failing
         // the load would leave an installed package with no way back: the
         // instance never comes up, so the update that replaces it never runs.
         if !config.appId.is_empty() && config.appId != self.appid {
-            return Err(LxAppError::InvalidJsonFile(format!(
+            return Err(lingxia_error::Error::invalid_data(format!(
                 "lxapp.json appId '{}' does not match the host-selected application '{}'",
                 config.appId, self.appid
             )));
@@ -2737,6 +3359,9 @@ impl LxApp {
         if let Err(error) = config.ensure_runtime_satisfies(&self.appid, crate::SDK_RUNTIME_VERSION)
         {
             error!("Loading despite runtime floor: {}", error).with_appid(self.appid.clone());
+        }
+        if let Err(error) = config.ensure_extensions_linked(&self.appid) {
+            error!("Loading despite native extensions: {}", error).with_appid(self.appid.clone());
         }
 
         let mut tabbar = config
@@ -2768,10 +3393,16 @@ impl LxApp {
             .config
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = config;
+        self.forget_catalogues();
+        if let Some(tabbar) = tabbar.as_mut() {
+            tabbar.bind_text(|text| self.bind_text(text));
+        }
 
         {
             let mut state = self.state.lock().unwrap();
             state.tabbar = tabbar;
+            state.dev_theme_pack = None;
+            state.theme_looks = None;
             if first_load {
                 state.appearance = LxAppAppearanceState {
                     preference,
@@ -2783,7 +3414,7 @@ impl LxApp {
                 state.appearance.resolved = resolved;
             }
         }
-        self.runtime
+        self.platform
             .apply_lxapp_appearance(&self.appid, resolved.is_dark())?;
         if first_load {
             self.document_start_scripts.lock().unwrap().push(Arc::from(
@@ -2793,7 +3424,7 @@ impl LxApp {
         Ok(())
     }
 
-    /// Re-read each live page's JSON so `navigationStyle` and the rest of the
+    /// Re-read each live page's config so its navigation bar and the rest of the
     /// native chrome follow a reload.
     fn refresh_live_page_config(&self) {
         for page in self.live_page_instances() {
@@ -2802,7 +3433,7 @@ impl LxApp {
     }
 
     /// Initialize paths and load configuration
-    fn setup(&mut self) -> Result<(), LxAppError> {
+    fn setup(&mut self) -> Result<(), lingxia_error::Error> {
         self.initialize_paths()?;
         if matches!(self.bundle_source, LxAppBundleSource::Synthetic) {
             // No `lxapp.json` to read. The default `LxAppConfig.logic = None` resolves to
@@ -2812,6 +3443,24 @@ impl LxApp {
             self.config().logic = Some(LxAppLogicEntry::Enabled(false));
         } else {
             self.load_config()?;
+            let declared_plugins = self.config().plugins.clone();
+            match crate::plugin::apply_pending_and_lock_plugins(
+                &self.platform,
+                &self.appid,
+                &self.fingermark,
+                &declared_plugins,
+            ) {
+                Ok(locked) => {
+                    *self
+                        .locked_plugins
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = locked;
+                }
+                Err(err) => {
+                    warn!("Failed to initialize locked plugins during setup: {}", err)
+                        .with_appid(self.appid.clone());
+                }
+            }
             self.host_permissions = permissions::HostPermissions::start(
                 &self.appid,
                 self.release_type.into(),
@@ -2874,7 +3523,7 @@ impl LxApp {
                     self.appid.trim_end_matches('/'),
                     entry.trim_start_matches('/')
                 );
-                let mut reader = self.runtime.read_asset(&asset_path).map_err(|err| {
+                let mut reader = self.platform.read_asset(&asset_path).map_err(|err| {
                     HostError::new(
                         rong::error::E_NOT_FOUND,
                         format!("builtin lxapp logic not found: {} ({})", asset_path, err),
@@ -2895,80 +3544,282 @@ impl LxApp {
         }
     }
 
+    /// The orientation with no page in view: the app's default.
     pub fn get_app_orientation(&self) -> OrientationConfig {
-        let state = self.state.lock().unwrap();
-        state.orientation_override.unwrap_or_default()
+        OrientationConfig::default()
     }
 
-    pub fn set_app_orientation(&self, orientation: OrientationConfig) {
-        let orientation = OrientationConfig::normalize(orientation.mode, orientation.rotation);
-        let mut state = self.state.lock().unwrap();
-        state.orientation_override = Some(orientation);
-    }
-
-    /// Get resolved orientation for a page; falls back to app-level config.
+    /// Resolved orientation for a page, in the order [`resolve_orientation`] states.
+    /// Locks are read from the topmost instance of `path`, so a page open twice keeps each instance's own.
     pub fn get_page_orientation(&self, path: &str) -> OrientationConfig {
-        let app_orientation = self.get_app_orientation();
-        let page_override = self
-            .get_page(path)
-            .and_then(|page| page.get_orientation_override())
-            .unwrap_or_default();
-        page_override.apply(app_orientation)
+        let page = self.get_page(path);
+        resolve_orientation(
+            page.as_ref()
+                .and_then(|page| page.presentation_orientation()),
+            page.as_ref().and_then(|page| page.orientation_lock()),
+            page.and_then(|page| page.get_orientation_override())
+                .unwrap_or_default(),
+            OrientationConfig::default(),
+        )
+    }
+
+    pub(crate) fn read_gpu_module(&self, path: &str) -> Result<String, lingxia_error::Error> {
+        if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(path) {
+            if !self.is_plugin_id_declared(&plugin_id) {
+                return Err(lingxia_error::Error::not_found(format!(
+                    "plugin '{plugin_id}' is not declared in lxapp.json"
+                )));
+            }
+            let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
+                lingxia_error::Error::not_found(format!("GPU plugin not loaded: {plugin_id}"))
+            })?;
+            let listed = locked.manifest.renderer == crate::PageRenderer::Gpu
+                && locked
+                    .manifest
+                    .pages
+                    .iter()
+                    .any(|entry| entry.path == rel_path);
+            if !listed {
+                return Err(lingxia_error::Error::not_found(format!(
+                    "GPU module is not in the plugin page catalog: {path}"
+                )));
+            }
+            return String::from_utf8(self.read_bytes(path)?).map_err(|_| {
+                lingxia_error::Error::internal(format!("GPU module is not UTF-8: {path}"))
+            });
+        }
+        // A GPU lxapp's catalog routes are the only modules that render natively.
+        let config = self.config();
+        let listed = config.renderer == crate::PageRenderer::Gpu
+            && config.pages.iter().any(|entry| entry.path == path);
+        drop(config);
+        if !listed {
+            return Err(lingxia_error::Error::not_found(format!(
+                "GPU module is not in the page catalog: {path}"
+            )));
+        }
+        String::from_utf8(self.read_bytes(path)?)
+            .map_err(|_| lingxia_error::Error::internal(format!("GPU module is not UTF-8: {path}")))
+    }
+
+    /// Reads a shared View chunk or per-language catalogue (`_view/<id>.js` or `_view/<id>/<lang>.js`)
+    /// through the same managed/integrity-verified resource source as page modules.
+    pub(crate) fn read_gpu_chunk(&self, path: &str) -> Result<String, lingxia_error::Error> {
+        if !path.starts_with("_view/")
+            || !path.ends_with(".js")
+            || path.contains("..")
+            || path.contains('\\')
+            || path.contains('\0')
+        {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "invalid GPU chunk path: {path}"
+            )));
+        }
+        String::from_utf8(self.read_bytes(path)?)
+            .map_err(|_| lingxia_error::Error::internal(format!("GPU chunk is not UTF-8: {path}")))
+    }
+
+    pub(crate) fn read_plugin_gpu_chunk(
+        &self,
+        plugin_id: &str,
+        path: &str,
+    ) -> Result<String, lingxia_error::Error> {
+        if !path.starts_with("_view/")
+            || !path.ends_with(".js")
+            || path.contains("..")
+            || path.contains('\\')
+            || path.contains('\0')
+        {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "invalid GPU chunk path: {path}"
+            )));
+        }
+        let internal = crate::plugin::build_plugin_page_path(plugin_id, path);
+        String::from_utf8(self.read_bytes(&internal)?).map_err(|_| {
+            lingxia_error::Error::internal(format!("GPU chunk is not UTF-8: {internal}"))
+        })
+    }
+
+    /// The theme this lxapp renders with: its own `theme.json`, else the host's theme. An
+    /// lxapp's own theme was completed from the LingXia default, never from the host's.
+    pub fn theme_pack(&self) -> Option<String> {
+        self.read_theme_pack()
+            .or_else(|| lingxia_host_config::host_theme_pack().map(|pack| pack.to_string()))
+    }
+
+    /// The theme the lxapp bundles (`theme.json`, completed by `lingxia build`), or a live dev push.
+    fn read_theme_pack(&self) -> Option<String> {
+        if let Some(pack) = self.state.lock().unwrap().dev_theme_pack.clone() {
+            return Some(pack);
+        }
+        const LIMIT: usize = 64 * 1024;
+        let bytes = self.read_bytes("theme.json").ok()?;
+        if bytes.len() > LIMIT {
+            warn!("theme.json is over {LIMIT} bytes; the default theme applies")
+                .with_appid(self.appid.clone());
+            return None;
+        }
+        String::from_utf8(bytes).ok()
+    }
+
+    /// The plugin's own bundled `theme.json`, if it declares one.
+    pub(crate) fn read_own_plugin_theme_pack(&self, plugin_id: &str) -> Option<String> {
+        const LIMIT: usize = 64 * 1024;
+        let internal = crate::plugin::build_plugin_page_path(plugin_id, "theme.json");
+        let bytes = self.read_bytes(&internal).ok()?;
+        if bytes.len() <= LIMIT {
+            return String::from_utf8(bytes).ok();
+        }
+        warn!(
+            "{} is over {LIMIT} bytes; falling back to host theme",
+            internal
+        )
+        .with_appid(self.appid.clone());
+        None
+    }
+
+    pub(crate) fn read_plugin_theme_pack(&self, plugin_id: &str) -> Option<String> {
+        self.read_own_plugin_theme_pack(plugin_id)
+            .or_else(|| self.theme_pack())
+    }
+
+    pub(crate) fn read_plugin_gpu_image(
+        &self,
+        plugin_id: &str,
+        source: &str,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        self.read_plugin_gpu_file(plugin_id, source, GpuFile::Image)
+    }
+
+    pub(crate) fn read_plugin_gpu_file(
+        &self,
+        plugin_id: &str,
+        source: &str,
+        kind: GpuFile,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        if source.is_empty()
+            || source.len() > crate::page::view_limits::SOURCE_BYTES
+            || source.contains('\0')
+            || (!source.starts_with("lx://")
+                && (source.starts_with('/')
+                    || source.contains(':')
+                    || uri::has_invalid_segment(source)))
+        {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "{} source must be a package path or managed lx:// URI",
+                kind.name()
+            )));
+        }
+        let path = self.resolve_plugin_accessible_path(plugin_id, source)?;
+        let file =
+            fs::File::open(path).map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+        read_bounded(file.metadata().ok().map(|m| m.len()), file, kind)
+    }
+
+    pub(crate) fn read_gpu_image(&self, source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
+        self.read_gpu_file(source, GpuFile::Image)
+    }
+
+    pub(crate) fn read_gpu_file(
+        &self,
+        source: &str,
+        kind: GpuFile,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        if source.is_empty()
+            || source.len() > crate::page::view_limits::SOURCE_BYTES
+            || source.contains('\0')
+            || (!source.starts_with("lx://")
+                && (source.starts_with('/')
+                    || source.contains(':')
+                    || uri::has_invalid_segment(source)))
+        {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "{} source must be a package path or managed lx:// URI",
+                kind.name()
+            )));
+        }
+        if !source.starts_with("lx://")
+            && matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets)
+        {
+            let asset = self
+                .platform
+                .read_asset(&format!("{}/{}", self.appid, source))
+                .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+            return read_bounded(None, asset, kind);
+        }
+        let path = self.resolve_accessible_path(source)?;
+        let file =
+            fs::File::open(path).map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+        read_bounded(file.metadata().ok().map(|m| m.len()), file, kind)
     }
 
     // Reads binary data from the specified relative path
-    fn read_bytes(&self, relative_path: &str) -> Result<Vec<u8>, LxAppError> {
+    fn read_bytes(&self, relative_path: &str) -> Result<Vec<u8>, lingxia_error::Error> {
         if matches!(self.bundle_source, LxAppBundleSource::Synthetic) {
-            return Err(LxAppError::ResourceNotFound(format!(
+            return Err(lingxia_error::Error::not_found(format!(
                 "{relative_path}: synthetic lxapp host {} has no on-disk content",
                 self.appid
             )));
         }
-        let plugins = self.config().plugins.clone();
-        let file_path = match crate::plugin::resolve_plugin_resource_path_from_internal_path(
-            &self.runtime,
-            &plugins,
-            relative_path,
-        )? {
-            Some(path) => path,
-            None => {
-                if let Some(root) = self.synced_dev_root() {
-                    let file_path = root.join(relative_path);
-                    return fs::read(&file_path).map_err(|e| {
-                        LxAppError::ResourceNotFound(format!(
-                            "{}:{} (resolved: {})",
-                            relative_path,
-                            e,
-                            file_path.display()
-                        ))
-                    });
-                }
-                if matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets) {
-                    let asset_path = format!(
-                        "{}/{}",
-                        self.appid.trim_end_matches('/'),
-                        relative_path.trim_start_matches('/')
-                    );
-                    let mut reader = self.runtime.read_asset(&asset_path).map_err(|e| {
-                        LxAppError::ResourceNotFound(format!(
-                            "{relative_path}:{e} (asset: {asset_path})"
-                        ))
-                    })?;
-                    let mut data = Vec::new();
-                    reader.read_to_end(&mut data).map_err(|e| {
-                        LxAppError::ResourceNotFound(format!(
-                            "{relative_path}:{e} (asset: {asset_path})"
-                        ))
-                    })?;
-                    return Ok(data);
-                }
-                self.lxapp_dir.join(relative_path)
+        if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(relative_path) {
+            if !self.is_plugin_id_declared(&plugin_id) {
+                return Err(lingxia_error::Error::not_found(format!(
+                    "plugin '{plugin_id}' is not declared in lxapp.json"
+                )));
             }
+            let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
+                lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
+            })?;
+            let file_path =
+                crate::plugin::canonical_plugin_resource_path(&locked.dir, &rel_path)
+                    .ok_or_else(|| lingxia_error::Error::not_found(relative_path.to_string()))?;
+            return fs::read(&file_path).map_err(|e| {
+                lingxia_error::Error::not_found(format!(
+                    "{}:{} (resolved: {})",
+                    relative_path,
+                    e,
+                    file_path.display()
+                ))
+            });
+        }
+
+        let file_path = {
+            if let Some(root) = self.synced_dev_root() {
+                let file_path = root.join(relative_path);
+                return fs::read(&file_path).map_err(|e| {
+                    lingxia_error::Error::not_found(format!(
+                        "{}:{} (resolved: {})",
+                        relative_path,
+                        e,
+                        file_path.display()
+                    ))
+                });
+            }
+            if matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets) {
+                let asset_path = format!(
+                    "{}/{}",
+                    self.appid.trim_end_matches('/'),
+                    relative_path.trim_start_matches('/')
+                );
+                let mut reader = self.platform.read_asset(&asset_path).map_err(|e| {
+                    lingxia_error::Error::not_found(format!(
+                        "{relative_path}:{e} (asset: {asset_path})"
+                    ))
+                })?;
+                let mut data = Vec::new();
+                reader.read_to_end(&mut data).map_err(|e| {
+                    lingxia_error::Error::not_found(format!(
+                        "{relative_path}:{e} (asset: {asset_path})"
+                    ))
+                })?;
+                return Ok(data);
+            }
+            self.lxapp_dir.join(relative_path)
         };
 
         // Try to read from the filesystem
         fs::read(&file_path).map_err(|e| {
-            LxAppError::ResourceNotFound(format!(
+            lingxia_error::Error::not_found(format!(
                 "{}:{} (resolved: {})",
                 relative_path,
                 e,
@@ -2981,16 +3832,50 @@ impl LxApp {
     ///
     /// Installed resources use logical mapping and prefix validation. Built-in package
     /// resources are materialized into the app cache for native filesystem consumers.
-    pub fn resolve_accessible_path(&self, path: &str) -> Result<PathBuf, LxAppError> {
+    /// A remote picture a host-drawn media preview shows, through the host HTTP store under
+    /// this app's network policy and partition, as one of its GPU pages' images is.
+    pub async fn load_preview_image(
+        self: &Arc<Self>,
+        url: &str,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        crate::network_access::check_url_policy(self, url).map_err(|error| {
+            lingxia_error::Error::invalid_arg(format!(
+                "image URL is not allowed: {}",
+                error.message()
+            ))
+        })?;
+        let mut request = lingxia_transfer::store::FetchRequest::new(url, self.appid.clone());
+        request.max_bytes = GpuFile::Image.limit();
+        request.timeout = std::time::Duration::from_secs(30);
+        // The guard refuses plain http outside a dev session, as for every request.
+        request.allow_http = true;
+        request.stale_on_error = true;
+        request.guard = Some(crate::network_access::guard(self.clone()));
+        let store = lingxia_transfer::store::shared()
+            .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
+        let mut body = Vec::new();
+        store
+            .fetch_into(request, &mut body)
+            .await
+            .map_err(crate::page::store_error)?;
+        Ok(body)
+    }
+
+    /// The URL a player opens for a local file.
+    pub fn file_url(path: &Path) -> String {
+        crate::page::file_url(path)
+    }
+
+    pub fn resolve_accessible_path(&self, path: &str) -> Result<PathBuf, lingxia_error::Error> {
         let path = path.trim();
         if path.is_empty() {
-            return Err(LxAppError::ResourceNotFound("empty path".to_string()));
+            return Err(lingxia_error::Error::invalid_arg("empty path"));
         }
 
         // 1. Handle lx:// URIs (Internal helper already does logical joining and ".." check)
         if path.starts_with("lx://") {
             let lx_uri = uri::LxUri::from_str(path)
-                .map_err(|e| LxAppError::InvalidParameter(format!("invalid lx uri: {}", e)))?;
+                .map_err(|e| lingxia_error::Error::invalid_arg(format!("invalid lx uri: {}", e)))?;
             return self.resolve_lx_path_uri(&lx_uri);
         }
 
@@ -3002,9 +3887,9 @@ impl LxApp {
         // bug that is not there. Native chrome cannot fetch, so the remedy is
         // always the same and belongs in the message.
         if let Some(scheme) = uri::network_scheme(path) {
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "{scheme} URLs are not supported here: download the file first \
-                 (for example with lx.downloadFile) and pass the returned lx:// path"
+                 (for example with lx.network.download) and pass the returned lx:// path"
             )));
         }
 
@@ -3013,15 +3898,15 @@ impl LxApp {
         if path_ref
             .components()
             .any(|component| matches!(component, std::path::Component::ParentDir))
-            || (!path_ref.is_absolute() && uri::has_invalid_segment(path))
+            || (!path_ref.is_absolute() && !path_ref.has_root() && uri::has_invalid_segment(path))
         {
-            return Err(LxAppError::ResourceNotFound(
-                "directory traversal not allowed".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "directory traversal not allowed",
             ));
         }
 
         // 4. Handle Relative path: search in order user data -> user cache -> package
-        if !path_ref.is_absolute() && !path.contains(':') {
+        if !path_ref.is_absolute() && !path_ref.has_root() && !path.contains(':') {
             let rel = path.trim_start_matches('/');
 
             // In a simple logical resolve, we prioritize user data for relative paths
@@ -3084,26 +3969,30 @@ impl LxApp {
             }
         }
 
-        Err(LxAppError::ResourceNotFound(format!(
+        // A path outside every root is the caller's mistake, not a missing file.
+        Err(lingxia_error::Error::invalid_arg(format!(
             "Access denied: {}",
             path
         )))
     }
 
-    fn materialize_builtin_resource(&self, relative: &str) -> Result<PathBuf, LxAppError> {
+    fn materialize_builtin_resource(
+        &self,
+        relative: &str,
+    ) -> Result<PathBuf, lingxia_error::Error> {
         let data = self.read_bytes(relative)?;
         let destination = self.user_cache_dir.join("native-resources").join(relative);
         let parent = destination.parent().ok_or_else(|| {
-            LxAppError::InvalidParameter(format!(
+            lingxia_error::Error::invalid_arg(format!(
                 "native resource has no parent: {}",
                 destination.display()
             ))
         })?;
         fs::create_dir_all(parent).map_err(|err| {
-            LxAppError::IoError(format!("failed to create {}: {err}", parent.display()))
+            lingxia_error::Error::io(format!("failed to create {}: {err}", parent.display()))
         })?;
         fs::write(&destination, data).map_err(|err| {
-            LxAppError::IoError(format!("failed to write {}: {err}", destination.display()))
+            lingxia_error::Error::io(format!("failed to write {}: {err}", destination.display()))
         })?;
         Ok(destination)
     }
@@ -3115,20 +4004,18 @@ impl LxApp {
         uri::try_convert_path_to_uri(path, self)
     }
 
-    fn resolve_lx_path_uri(&self, lx_uri: &uri::LxUri) -> Result<PathBuf, LxAppError> {
+    fn resolve_lx_path_uri(&self, lx_uri: &uri::LxUri) -> Result<PathBuf, lingxia_error::Error> {
         let uri = HttpUri::from_str(lx_uri.as_str())
-            .map_err(|_| LxAppError::InvalidParameter("invalid lx uri".to_string()))?;
+            .map_err(|_| lingxia_error::Error::invalid_arg("invalid lx uri"))?;
 
         if uri.scheme_str() != Some(uri::LX_SCHEME) {
-            return Err(LxAppError::InvalidParameter(
-                "invalid lx uri scheme".to_string(),
-            ));
+            return Err(lingxia_error::Error::invalid_arg("invalid lx uri scheme"));
         }
 
         match uri.host() {
             Some(uri::HOST_TEMP) => {
                 if uri.query().is_some() {
-                    return Err(LxAppError::ResourceNotFound(lx_uri.as_str().to_string()));
+                    return Err(lingxia_error::Error::not_found(lx_uri.as_str().to_string()));
                 }
                 let raw = uri.path().trim_matches('/');
                 let (token, relative) = match raw.split_once('/') {
@@ -3136,10 +4023,10 @@ impl LxApp {
                     None => (raw, None),
                 };
                 if token.is_empty() || token.contains('\\') {
-                    return Err(LxAppError::ResourceNotFound(lx_uri.as_str().to_string()));
+                    return Err(lingxia_error::Error::not_found(lx_uri.as_str().to_string()));
                 }
                 let (root, kind) = self.resolve_transient_grant(token).ok_or_else(|| {
-                    LxAppError::ResourceNotFound(format!(
+                    lingxia_error::Error::not_found(format!(
                         "temporary file grant not found: {}",
                         lx_uri.as_str()
                     ))
@@ -3151,7 +4038,7 @@ impl LxApp {
                         resolve_transient_directory_child(&root, &uri::decode_lx_path(relative))
                     }
                     (Some(_), TransientPathKind::File) => {
-                        Err(LxAppError::ResourceNotFound(lx_uri.as_str().to_string()))
+                        Err(lingxia_error::Error::not_found(lx_uri.as_str().to_string()))
                     }
                 }
             }
@@ -3168,7 +4055,7 @@ impl LxApp {
                     return Ok(base_dir.clone());
                 }
                 if uri::has_invalid_segment(rel) || rel.contains(':') || rel.contains('\\') {
-                    return Err(LxAppError::ResourceNotFound(lx_uri.as_str().to_string()));
+                    return Err(lingxia_error::Error::not_found(lx_uri.as_str().to_string()));
                 }
 
                 Ok(base_dir.join(rel))
@@ -3178,17 +4065,17 @@ impl LxApp {
                 let raw = decoded_path.trim_start_matches('/');
                 let (appid, rest) = raw
                     .split_once('/')
-                    .ok_or_else(|| LxAppError::ResourceNotFound(lx_uri.as_str().to_string()))?;
+                    .ok_or_else(|| lingxia_error::Error::not_found(lx_uri.as_str().to_string()))?;
                 if appid != self.appid.as_str() {
-                    return Err(LxAppError::ResourceNotFound(lx_uri.as_str().to_string()));
+                    return Err(lingxia_error::Error::not_found(lx_uri.as_str().to_string()));
                 }
 
                 let rel = rest.trim_matches('/');
                 if rel.is_empty() {
-                    return Err(LxAppError::ResourceNotFound(lx_uri.as_str().to_string()));
+                    return Err(lingxia_error::Error::not_found(lx_uri.as_str().to_string()));
                 }
                 if uri::has_invalid_segment(rel) || rel.contains(':') || rel.contains('\\') {
-                    return Err(LxAppError::ResourceNotFound(lx_uri.as_str().to_string()));
+                    return Err(lingxia_error::Error::not_found(lx_uri.as_str().to_string()));
                 }
 
                 if let Some(root) = self.synced_dev_root() {
@@ -3199,7 +4086,7 @@ impl LxApp {
                     Ok(self.lxapp_dir.join(rel))
                 }
             }
-            _ => Err(LxAppError::ResourceNotFound(format!(
+            _ => Err(lingxia_error::Error::not_found(format!(
                 "unsupported lx uri host: {}",
                 lx_uri.as_str()
             ))),
@@ -3207,16 +4094,19 @@ impl LxApp {
     }
 
     /// Reads text content from the specified relative path
-    fn read_text(&self, relative_path: &str) -> Result<String, LxAppError> {
+    fn read_text(&self, relative_path: &str) -> Result<String, lingxia_error::Error> {
         self.read_bytes(relative_path)
             .map(|content| String::from_utf8_lossy(&content).to_string())
     }
 
     /// Reads and parses JSON content from the specified relative path
-    pub(crate) fn read_json(&self, relative_path: &str) -> Result<serde_json::Value, LxAppError> {
+    pub(crate) fn read_json(
+        &self,
+        relative_path: &str,
+    ) -> Result<serde_json::Value, lingxia_error::Error> {
         self.read_text(relative_path).and_then(|content| {
             serde_json::from_str(&content)
-                .map_err(|_| LxAppError::InvalidJsonFile(relative_path.to_string()))
+                .map_err(|_| lingxia_error::Error::invalid_data(relative_path.to_string()))
         })
     }
 
@@ -3224,7 +4114,487 @@ impl LxApp {
         matches!(self.status(), LxAppSessionStatus::Opened)
     }
 
-    pub(crate) fn is_shown(&self) -> bool {
+    pub(crate) fn is_plugin_id_declared(&self, plugin_id: &str) -> bool {
+        self.config()
+            .plugins
+            .values()
+            .any(|decl| decl.lx_plugin_id == plugin_id)
+    }
+
+    pub(crate) fn plugin_declaration_by_alias(&self, alias: &str) -> Option<config::LxPlugin> {
+        self.config().plugins.get(alias).cloned()
+    }
+
+    pub(crate) fn locked_plugin(&self, plugin_id: &str) -> Option<crate::plugin::LockedPlugin> {
+        self.locked_plugins
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(plugin_id)
+            .cloned()
+    }
+
+    pub(crate) fn lock_plugin_if_absent(
+        &self,
+        locked: crate::plugin::LockedPlugin,
+    ) -> crate::plugin::LockedPlugin {
+        let mut map = self
+            .locked_plugins
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        map.entry(locked.plugin_id.clone())
+            .or_insert_with(|| locked.clone())
+            .clone()
+    }
+
+    pub fn reload_dev_plugin(&self, plugin_id: &str) -> Result<(), lingxia_error::Error> {
+        if let Some(dev_dir) = crate::plugin::dev_plugin_source_for(&self.appid, plugin_id) {
+            let manifest = crate::plugin::LxPluginManifest::from_dir(&dev_dir)?;
+            let updated =
+                crate::plugin::LockedPlugin::new(plugin_id.to_string(), dev_dir, manifest);
+            self.locked_plugins
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(plugin_id.to_string(), updated);
+            self.forget_catalogues();
+        }
+        Ok(())
+    }
+
+    pub fn plugin_user_data_dir(&self, plugin_id: &str) -> PathBuf {
+        self.user_data_dir.join("plugins").join(plugin_id)
+    }
+
+    pub fn plugin_user_cache_dir(&self, plugin_id: &str) -> PathBuf {
+        self.user_cache_dir.join("plugins").join(plugin_id)
+    }
+
+    pub fn to_plugin_uri(&self, plugin_id: &str, path: &Path) -> Option<uri::LxUri> {
+        if !self.temp_dir.as_os_str().is_empty() && path.starts_with(&self.temp_dir) {
+            return self.register_temp_file(path).ok();
+        }
+        let cache_dir = self.plugin_user_cache_dir(plugin_id);
+        let data_dir = self.plugin_user_data_dir(plugin_id);
+        let (host, rel) = if let Ok(rel) = path.strip_prefix(&cache_dir) {
+            (uri::HOST_USER_CACHE, rel.to_path_buf())
+        } else if let Ok(rel) = path.strip_prefix(&data_dir) {
+            (uri::HOST_USER_DATA, rel.to_path_buf())
+        } else {
+            let canonical = path.canonicalize().ok()?;
+            if let Ok(base) = cache_dir.canonicalize()
+                && let Ok(rel) = canonical.strip_prefix(&base)
+            {
+                (uri::HOST_USER_CACHE, rel.to_path_buf())
+            } else {
+                let base = data_dir.canonicalize().ok()?;
+                let rel = canonical.strip_prefix(&base).ok()?.to_path_buf();
+                (uri::HOST_USER_DATA, rel)
+            }
+        };
+        let mut segs = Vec::new();
+        for comp in rel.components() {
+            match comp {
+                std::path::Component::Normal(seg) => {
+                    segs.push(urlencoding::encode(&seg.to_string_lossy()).to_string());
+                }
+                _ => return None,
+            }
+        }
+        if segs.is_empty() {
+            return None;
+        }
+        uri::LxUri::from_str(&format!("{}://{}/{}", uri::LX_SCHEME, host, segs.join("/"))).ok()
+    }
+
+    /// Resolve a managed or package-relative path under a plugin's isolated file scope.
+    pub fn resolve_plugin_accessible_path(
+        &self,
+        plugin_id: &str,
+        path: &str,
+    ) -> Result<PathBuf, lingxia_error::Error> {
+        if !self.is_plugin_id_declared(plugin_id) {
+            return Err(lingxia_error::Error::not_found(format!(
+                "Plugin not configured: {plugin_id}"
+            )));
+        }
+        let path = path.trim();
+        if path.is_empty() {
+            return Err(lingxia_error::Error::not_found("empty path"));
+        }
+        let plugin_data = self.plugin_user_data_dir(plugin_id);
+        let plugin_cache = self.plugin_user_cache_dir(plugin_id);
+        let _ = fs::create_dir_all(&plugin_data);
+        let _ = fs::create_dir_all(&plugin_cache);
+
+        if path.starts_with("lx://") {
+            let lx_uri = uri::LxUri::from_str(path)
+                .map_err(|e| lingxia_error::Error::invalid_arg(format!("invalid lx uri: {e}")))?;
+            let parsed = HttpUri::from_str(lx_uri.as_str())
+                .map_err(|_| lingxia_error::Error::invalid_arg("invalid lx uri"))?;
+            return match parsed.host() {
+                Some(uri::HOST_TEMP) => self.resolve_lx_path_uri(&lx_uri),
+                Some(uri::HOST_USER_DATA) | Some(uri::HOST_USER_CACHE) => {
+                    let base = if parsed.host() == Some(uri::HOST_USER_CACHE) {
+                        plugin_cache
+                    } else {
+                        plugin_data
+                    };
+                    let decoded = uri::decode_lx_path(parsed.path());
+                    let rel = decoded.trim_matches('/');
+                    if rel.is_empty() {
+                        return Ok(base);
+                    }
+                    if uri::has_invalid_segment(rel) || rel.contains(':') || rel.contains('\\') {
+                        return Err(lingxia_error::Error::not_found(path));
+                    }
+                    Ok(base.join(rel))
+                }
+                Some(uri::HOST_PLUGIN) => {
+                    let decoded = uri::decode_lx_path(parsed.path());
+                    let raw = decoded.trim_start_matches('/');
+                    let (target_id, rest) = raw
+                        .split_once('/')
+                        .ok_or_else(|| lingxia_error::Error::not_found(path))?;
+                    if target_id != plugin_id {
+                        return Err(lingxia_error::Error::not_found(path));
+                    }
+                    let rel = rest.trim_matches('/');
+                    if rel.is_empty() || uri::has_invalid_segment(rel) {
+                        return Err(lingxia_error::Error::not_found(path));
+                    }
+                    let locked = self.locked_plugin(plugin_id).ok_or_else(|| {
+                        lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
+                    })?;
+                    crate::plugin::canonical_plugin_resource_path(&locked.dir, rel)
+                        .ok_or_else(|| lingxia_error::Error::not_found(path))
+                }
+                _ => Err(lingxia_error::Error::not_found(format!(
+                    "unsupported lx uri host for plugin: {path}"
+                ))),
+            };
+        }
+
+        let path_ref = Path::new(path);
+        if let Some(scheme) = uri::network_scheme(path) {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "{scheme} URLs are not supported here: download the file first \
+                 (for example with lx.network.download) and pass the returned lx:// path"
+            )));
+        }
+        if path_ref
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
+            || (!path_ref.is_absolute() && uri::has_invalid_segment(path))
+        {
+            return Err(lingxia_error::Error::not_found(
+                "directory traversal not allowed",
+            ));
+        }
+
+        let plugin_pkg_dir = self.locked_plugin(plugin_id).map(|l| l.dir);
+        if !path_ref.is_absolute() && !path.contains(':') {
+            let rel = path.trim_start_matches('/');
+            let pkg = plugin_pkg_dir.ok_or_else(|| {
+                lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
+            })?;
+            return Ok(pkg.join(rel));
+        }
+
+        let mut trusted_roots = vec![plugin_data, plugin_cache, self.temp_dir.clone()];
+        if let Some(pkg) = plugin_pkg_dir {
+            trusted_roots.push(pkg);
+        }
+        let resolved_target = std::fs::canonicalize(path_ref).ok();
+        for root in &trusted_roots {
+            if root.as_os_str().is_empty() {
+                continue;
+            }
+            if path_ref.starts_with(root) {
+                if let Some(target) = resolved_target.as_ref()
+                    && let Ok(canonical_root) = std::fs::canonicalize(root)
+                {
+                    if target.starts_with(&canonical_root) {
+                        return Ok(target.to_path_buf());
+                    }
+                    continue;
+                }
+                return Ok(path_ref.to_path_buf());
+            }
+            if let (Some(target), Ok(canonical_root)) =
+                (resolved_target.as_ref(), std::fs::canonicalize(root))
+                && target.starts_with(&canonical_root)
+            {
+                return Ok(target.to_path_buf());
+            }
+        }
+        Err(lingxia_error::Error::not_found(format!(
+            "Access denied: {}",
+            path
+        )))
+    }
+
+    pub fn begin_plugin_flow(
+        &self,
+        plugin_id: &str,
+    ) -> Result<(u64, tokio::sync::oneshot::Receiver<PluginFlowResolution>), lingxia_error::Error>
+    {
+        if !self.is_plugin_id_declared(plugin_id) {
+            return Err(lingxia_error::Error::not_found(format!(
+                "Plugin not configured: {plugin_id}"
+            )));
+        }
+        if !self.is_shown() || self.get_page_stack_size() == 0 {
+            return Err(lingxia_error::Error::invalid_state(
+                "lx.plugin.open requires the host lxapp to be visible on screen",
+            ));
+        }
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if active.is_some() {
+            return Err(lingxia_error::Error::invalid_state(
+                "another plugin flow is already open on this lxapp",
+            ));
+        }
+        let flow_id = NEXT_PLUGIN_FLOW_ID.fetch_add(1, Ordering::Relaxed);
+        let base_stack_len = self.get_page_stack_size();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        *active = Some(ActivePluginFlow {
+            flow_id,
+            plugin_id: plugin_id.to_string(),
+            carrier: PluginFlowCarrier::Stack { base_stack_len },
+            opening: true,
+            settle_tx: Some(tx),
+        });
+        Ok((flow_id, rx))
+    }
+
+    pub fn prepare_plugin_flow_turn(&self, flow_id: u64) -> Result<(), lingxia_error::Error> {
+        let base_stack_len = self.get_page_stack_size();
+        if !self.is_shown() || base_stack_len == 0 {
+            self.abort_opening_plugin_flow(flow_id);
+            return Err(lingxia_error::Error::invalid_state(
+                "lx.plugin.open requires the host lxapp to be visible on screen",
+            ));
+        }
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let Some(flow) = active.as_mut().filter(|f| f.flow_id == flow_id) else {
+            return Err(lingxia_error::Error::invalid_state(
+                "plugin flow was canceled before opening",
+            ));
+        };
+        flow.carrier = PluginFlowCarrier::Stack { base_stack_len };
+        Ok(())
+    }
+
+    pub fn mark_plugin_flow_opened(&self, flow_id: u64) {
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(flow) = active.as_mut()
+            && flow.flow_id == flow_id
+        {
+            flow.opening = false;
+        }
+    }
+
+    pub fn attach_plugin_flow_surface(&self, flow_id: u64, surface_id: String) {
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(flow) = active.as_mut()
+            && flow.flow_id == flow_id
+        {
+            flow.carrier = PluginFlowCarrier::Surface { surface_id };
+            flow.opening = false;
+        }
+    }
+
+    pub fn abort_opening_plugin_flow(&self, flow_id: u64) {
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if active.as_ref().is_some_and(|f| f.flow_id == flow_id) {
+            *active = None;
+        }
+    }
+
+    pub fn plugin_flow_base_index(&self, plugin_id: &str) -> Result<usize, lingxia_error::Error> {
+        let carrier = {
+            let active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            active
+                .as_ref()
+                .filter(|flow| flow.plugin_id == plugin_id && !flow.opening)
+                .map(|flow| match &flow.carrier {
+                    PluginFlowCarrier::Stack { base_stack_len } => Some(*base_stack_len),
+                    PluginFlowCarrier::Surface { .. } => None,
+                })
+        };
+        let Some(base_opt) = carrier else {
+            return Err(lingxia_error::Error::invalid_state(
+                "plugin navigation is only available while this plugin's flow is open",
+            ));
+        };
+        let Some(base) = base_opt else {
+            return Err(lingxia_error::Error::invalid_state(
+                "plugin stack navigation (lx.nav) is only available for push flows; use lx.plugin.close() for float/window flows",
+            ));
+        };
+        if self.get_page_stack_size() <= base {
+            return Err(lingxia_error::Error::invalid_state(
+                "plugin flow has no active pages on the stack",
+            ));
+        };
+        Ok(base)
+    }
+
+    /// End the active flow owned by `plugin_id` (if any), popping its stack pages or closing its surface.
+    pub fn close_plugin_flow(
+        &self,
+        plugin_id: &str,
+        resolution: PluginFlowResolution,
+    ) -> Result<bool, lingxia_error::Error> {
+        let taken = {
+            let mut active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active
+                .as_ref()
+                .is_some_and(|f| f.plugin_id == plugin_id && !f.opening)
+            {
+                active.take()
+            } else {
+                None
+            }
+        };
+        let Some(mut flow) = taken else {
+            #[cfg(feature = "js-appservice")]
+            self.close_native_plugin_flow(plugin_id, resolution);
+            return Ok(false);
+        };
+        if let Some(tx) = flow.settle_tx.take() {
+            let _ = tx.send(resolution);
+        }
+        match flow.carrier {
+            PluginFlowCarrier::Stack { base_stack_len } => {
+                let stack_len = self.get_page_stack_size();
+                if stack_len > base_stack_len
+                    && let Ok(top) = self.current_page()
+                {
+                    let delta = (stack_len - base_stack_len) as u32;
+                    top.navigate_back(delta)?;
+                    return Ok(true);
+                }
+                self.publish_current_page();
+                Ok(false)
+            }
+            PluginFlowCarrier::Surface { surface_id } => {
+                let _ = self.close_surface(&surface_id, "programmatic");
+                Ok(false)
+            }
+        }
+    }
+
+    /// Called before a host `lx.nav.go({ page })` or `lx.nav.back()` move: if a stack-based plugin
+    /// flow is on top of the stack, cancel it (`{ status: 'canceled' }`) and pop all its pages first.
+    pub fn cancel_active_plugin_flow_for_host_nav(&self) -> Result<bool, lingxia_error::Error> {
+        let taken = {
+            let mut active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active
+                .as_ref()
+                .is_some_and(|f| !f.opening && matches!(f.carrier, PluginFlowCarrier::Stack { .. }))
+            {
+                active.take()
+            } else {
+                None
+            }
+        };
+        let Some(mut flow) = taken else {
+            return Ok(false);
+        };
+        if let Some(tx) = flow.settle_tx.take() {
+            let _ = tx.send(PluginFlowResolution::Canceled);
+        }
+        if let PluginFlowCarrier::Stack { base_stack_len } = flow.carrier {
+            let stack_len = self.get_page_stack_size();
+            if stack_len > base_stack_len
+                && let Ok(top) = self.current_page()
+            {
+                let delta = (stack_len - base_stack_len) as u32;
+                top.navigate_back(delta)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn check_plugin_flow_after_stack_shrink(&self, new_stack_len: usize) {
+        let taken = {
+            let mut active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active.as_ref().is_some_and(|flow| {
+                !flow.opening
+                    && matches!(
+                        flow.carrier,
+                        PluginFlowCarrier::Stack { base_stack_len } if new_stack_len <= base_stack_len
+                    )
+            }) {
+                active.take()
+            } else {
+                None
+            }
+        };
+        if let Some(mut flow) = taken
+            && let Some(tx) = flow.settle_tx.take()
+        {
+            let _ = tx.send(PluginFlowResolution::Canceled);
+        }
+    }
+
+    pub(crate) fn check_plugin_flow_after_surface_closed(&self, surface_id: &str) {
+        #[cfg(feature = "js-appservice")]
+        self.settle_native_plugin_flow_by_surface(surface_id);
+        let taken = {
+            let mut active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active.as_ref().is_some_and(|flow| {
+                !flow.opening
+                    && matches!(
+                        &flow.carrier,
+                        PluginFlowCarrier::Surface { surface_id: id } if id == surface_id
+                    )
+            }) {
+                active.take()
+            } else {
+                None
+            }
+        };
+        if let Some(mut flow) = taken
+            && let Some(tx) = flow.settle_tx.take()
+        {
+            let _ = tx.send(PluginFlowResolution::Canceled);
+        }
+    }
+
+    /// Whether the lxapp is in front of the user (between `onShow` and `onHide`).
+    pub fn is_shown(&self) -> bool {
         self.shown.load(Ordering::SeqCst)
     }
 
@@ -3280,6 +4650,15 @@ impl LxApp {
             .is_domain_allowed(domain, crate::is_dev_session())
     }
 
+    /// Whether this app may call extension `id`'s routes: its manifest declares it.
+    pub(crate) fn declares_extension(&self, id: &str) -> bool {
+        #[cfg(any(test, feature = "testing"))]
+        if declares_every_extension_for_test(&self.appid) {
+            return true;
+        }
+        self.config().declares_extension(id)
+    }
+
     /// Whether this instance may use a high-risk capability class.
     ///
     /// Home, and a guest with no provider, allow every class. A registered
@@ -3287,6 +4666,12 @@ impl LxApp {
     /// such as camera, media and location stay on host/platform flows.
     pub fn has_security_privilege(&self, privilege: &LxAppSecurityPrivilege) -> bool {
         self.host_permissions.allows_privilege(privilege.as_str())
+    }
+
+    /// Whether this instance holds `privilege` without default allow: it is home, or its
+    /// registry grant's allowlist names the class (or `*`). No grant holds it.
+    pub fn is_granted_security_privilege(&self, privilege: &LxAppSecurityPrivilege) -> bool {
+        self.host_permissions.grants_privilege(privilege.as_str())
     }
 
     /// Take the right to resolve this session's grants. Only the first caller
@@ -3423,7 +4808,7 @@ impl LxApp {
 
     /// The live page instance a full page webtag names.
     pub fn get_page_by_webtag(&self, webtag: &str) -> Option<PageInstance> {
-        let tag = lingxia_webview::WebTag::from(webtag);
+        let tag = lingxia_surface::WebTag::from(webtag);
         self.get_page_by_instance_id_str(tag.page_instance_id()?)
             .filter(|page| page.webtag() == tag)
     }
@@ -3453,14 +4838,19 @@ impl LxApp {
     }
 
     /// Ensure the JS app service worker is running for this app.
-    pub fn ensure_app_service_running(&self) -> Result<(), LxAppError> {
+    pub fn ensure_app_service_running(&self) -> Result<(), lingxia_error::Error> {
         self.executor.create_app_svc(self.clone_arc())
     }
 
     /// Dispatch `App.onLaunch` once for the current worker-backed app instance.
     /// The worker creation and event messages share one FIFO queue, so callers
     /// may invoke this immediately after `ensure_app_service_running`.
-    pub fn ensure_app_launch_dispatched(&self) -> Result<(), LxAppError> {
+    /// `App.onLaunch` went out for this instance's Logic; a user close keeps it.
+    pub(crate) fn logic_launched(&self) -> bool {
+        self.app_launch_dispatched.load(Ordering::SeqCst)
+    }
+
+    pub fn ensure_app_launch_dispatched(&self) -> Result<(), lingxia_error::Error> {
         if self
             .app_launch_dispatched
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -3468,14 +4858,28 @@ impl LxApp {
         {
             return Ok(());
         }
-        let payload = self
+        let mut payload = self
             .state
             .lock()
             .unwrap_or_else(|err| err.into_inner())
             .startup_options
-            .launch_options_json();
-        if let Err(error) = self.appservice_notify(AppServiceEvent::OnLaunch, Some(payload)) {
+            .launch_options_value();
+        if let (Some(deadline), serde_json::Value::Object(map)) = (
+            self.launch_deadline_ms
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .take(),
+            &mut payload,
+        ) {
+            map.insert("launchDeadline".to_string(), deadline.into());
+        }
+        if let Err(error) =
+            self.appservice_notify(AppServiceEvent::OnLaunch, Some(payload.to_string()))
+        {
             self.app_launch_dispatched.store(false, Ordering::SeqCst);
+            // No onLaunch will settle; pages and a waiting open must not wait on it.
+            self.launch_settled.send_replace(true);
+            self.launch_gate.record(None);
             return Err(error);
         }
         // Cold AppLink is delivered once via onLaunch. Clear so the following
@@ -3487,7 +4891,7 @@ impl LxApp {
     /// Restart the app service without closing the host surface or recreating
     /// the LxApp instance. Dev runners use this for a cold lxapp restart:
     /// logic is recreated, while the existing window/frame stays put.
-    pub fn cold_restart_app_service(&self) -> Result<(), LxAppError> {
+    pub fn cold_restart_app_service(&self) -> Result<(), lingxia_error::Error> {
         // A closed instance has no surface to keep, and a full restart already
         // replaces this instance; booting Logic there runs App hooks for an app
         // nobody is looking at.
@@ -3496,22 +4900,24 @@ impl LxApp {
             status,
             LxAppSessionStatus::Opened | LxAppSessionStatus::Opening
         ) {
-            return Err(LxAppError::Runtime(format!(
+            return Err(lingxia_error::Error::internal(format!(
                 "cannot cold restart lxapp while {status:?}"
             )));
         }
         self.executor.restart_app_svc(self.clone_arc())?;
         // Enqueued before the page reload, so the reloaded page's first
-        // globalData read observes the fresh state.
+        // read of app state observes the fresh state.
         self.relaunch_logic()
     }
 
     /// Run `App` hooks for a fresh Logic context on a retained surface. No
     /// native open callback follows, so replay the show a cold open sends. An
     /// open still in flight sends its own; replaying then would double it.
-    fn relaunch_logic(&self) -> Result<(), LxAppError> {
+    fn relaunch_logic(&self) -> Result<(), lingxia_error::Error> {
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
+        self.open_shown.store(false, Ordering::SeqCst);
         self.launch_settled.send_replace(false);
+        self.launch_gate.reset();
         self.ensure_app_launch_dispatched()?;
         if self.is_opened() && self.is_shown() {
             self.appservice_notify(
@@ -3531,12 +4937,17 @@ impl LxApp {
     /// Reload the current page's WebView in place (without recreating the host
     /// window), so a dev "restart" reloads the page rather than flashing the
     /// screen. Errors when the page stack is empty or its WebView is not ready.
-    pub fn reload_current_page(&self) -> Result<(), LxAppError> {
-        self.current_page()?
+    pub fn reload_current_page(&self) -> Result<(), lingxia_error::Error> {
+        #[cfg(feature = "webview")]
+        let result = self
+            .current_page()?
             .webview()
-            .ok_or_else(|| LxAppError::WebView("page WebView is not ready".to_string()))?
+            .ok_or_else(|| lingxia_error::Error::internal("page WebView is not ready"))?
             .reload()
-            .map_err(LxAppError::from)
+            .map_err(lingxia_error::Error::from);
+        #[cfg(not(feature = "webview"))]
+        let result = Err(crate::webview_unsupported("reloading a WebView page"));
+        result
     }
 
     /// Cold restart: recreate the JS app service, rebuild the live page
@@ -3547,7 +4958,7 @@ impl LxApp {
     /// page services drops the page's bridge messages ("page service not
     /// loaded"). Reloading waits for every new PageSvc acknowledgement so a
     /// fast WebView cannot send its ready handshake before the service exists.
-    pub fn cold_restart(&self) -> Result<(), LxAppError> {
+    pub fn cold_restart(&self) -> Result<(), lingxia_error::Error> {
         let pending = self.begin_cold_restart()?;
         let appid = self.appid.clone();
         std::mem::drop(crate::executor::spawn(async move {
@@ -3560,12 +4971,12 @@ impl LxApp {
 
     /// Awaitable form used by devtools, which must not report success before
     /// the retained page has completed the new document load.
-    pub async fn cold_restart_and_wait(&self) -> Result<(), LxAppError> {
+    pub async fn cold_restart_and_wait(&self) -> Result<(), lingxia_error::Error> {
         let pending = self.begin_cold_restart()?;
         Self::finish_cold_restart(pending).await
     }
 
-    fn begin_cold_restart(&self) -> Result<Vec<PendingPageServiceRestart>, LxAppError> {
+    fn begin_cold_restart(&self) -> Result<Vec<PendingPageServiceRestart>, lingxia_error::Error> {
         self.cold_restart_app_service()?;
         self.reload_manifest()?;
         self.refresh_live_page_config();
@@ -3576,16 +4987,16 @@ impl LxApp {
     fn recreate_retained_page_services(
         &self,
         include_isolated: bool,
-    ) -> Result<Vec<PendingPageServiceRestart>, LxAppError> {
+    ) -> Result<Vec<PendingPageServiceRestart>, lingxia_error::Error> {
         let pages: Vec<PageInstance> = {
             let state = self
                 .state
                 .lock()
-                .map_err(|_| LxAppError::Runtime("lxapp state lock poisoned".to_string()))?;
+                .map_err(|_| lingxia_error::Error::internal("lxapp state lock poisoned"))?;
             let pages_by_id = state
                 .pages_by_id
                 .lock()
-                .map_err(|_| LxAppError::Runtime("page registry lock poisoned".to_string()))?;
+                .map_err(|_| lingxia_error::Error::internal("page registry lock poisoned"))?;
             pages_by_id.values().cloned().collect()
         };
         let mut pending = Vec::with_capacity(pages.len());
@@ -3611,7 +5022,7 @@ impl LxApp {
 
     async fn finish_cold_restart(
         pending: Vec<PendingPageServiceRestart>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let mut pages = Vec::with_capacity(pending.len());
         for (page, ack_rx) in pending {
             let result = ack_rx.await;
@@ -3624,8 +5035,8 @@ impl LxApp {
                 continue;
             }
             result
-                .map_err(|_| LxAppError::Runtime("page service restart cancelled".to_string()))?
-                .map_err(LxAppError::Runtime)?;
+                .map_err(|_| lingxia_error::Error::internal("page service restart cancelled"))?
+                .map_err(lingxia_error::Error::internal)?;
             pages.push(page);
         }
         for page in pages {
@@ -3633,7 +5044,7 @@ impl LxApp {
                 .owning_lxapp()
                 .get_page_by_instance_id_str(&page.instance_id_string())
                 .is_none()
-                || page.webview_controller().is_none()
+                || !page.has_live_view()
                 || page.document_is_departing()
             {
                 continue;
@@ -3641,31 +5052,32 @@ impl LxApp {
             // These pages originate from loadHTMLString + a logical base URL.
             // WebView::reload would request that base URL's raw source and skip
             // generate_page_html, losing the bridge config and nonce.
-            page.load_html()?;
+            page.reload_view()?;
         }
         Ok(())
     }
 
     /// Drain the old worker before the Runner publishes a different capability environment.
-    pub(crate) async fn quiesce_for_device_change(&self) -> Result<(), LxAppError> {
+    pub(crate) async fn quiesce_for_device_change(&self) -> Result<(), lingxia_error::Error> {
         let mut contexts = self.logic_contexts.subscribe();
         self.executor.terminate_app_svc(self.clone_arc())?;
         tokio::time::timeout(Duration::from_secs(10), async {
             while *contexts.borrow_and_update() != 0 {
-                contexts
-                    .changed()
-                    .await
-                    .map_err(|_| LxAppError::Runtime("Logic shutdown observer closed".into()))?;
+                contexts.changed().await.map_err(|_| {
+                    lingxia_error::Error::internal("Logic shutdown observer closed")
+                })?;
             }
-            Ok::<_, LxAppError>(())
+            Ok::<_, lingxia_error::Error>(())
         })
         .await
-        .map_err(|_| LxAppError::Runtime("timed out draining Logic for device change".into()))?
+        .map_err(|_| lingxia_error::Error::internal("timed out draining Logic for device change"))?
     }
 
     /// Recreate every retained PageSvc, including isolated surface pages.
-    pub(crate) async fn resume_after_device_change(&self) -> Result<(), LxAppError> {
-        if self.session.is_cancelled() {
+    pub(crate) async fn resume_after_device_change(&self) -> Result<(), lingxia_error::Error> {
+        // The host can close an app mid-transition (the Runner drops a sheet on a desktop
+        // switch): its drained Logic stays down.
+        if self.session.is_cancelled() || self.status() == LxAppSessionStatus::Closed {
             return Ok(());
         }
         self.ensure_app_service_running()?;
@@ -3680,7 +5092,8 @@ impl LxApp {
             // Also acknowledge worker startup when this app has no page services.
             self.executor
                 .eval_app_service(self.clone_arc(), "return true;".into(), false)
-                .await?;
+                .await
+                .map_err(lingxia_error::Error::from)?;
             Self::finish_cold_restart(pending).await?;
             loop {
                 if self.session.is_cancelled() {
@@ -3692,19 +5105,16 @@ impl LxApp {
                     if self
                         .get_page_by_instance_id_str(&page.instance_id_string())
                         .is_none()
-                        || page.webview_controller().is_none()
+                        || !page.has_live_view()
                         || page.document_is_departing()
                     {
                         continue;
                     }
                     let state = page.automation_state();
                     if let Some(error) = state.webview_error {
-                        return Err(LxAppError::Runtime(error));
+                        return Err(lingxia_error::Error::internal(error));
                     }
-                    // Hidden/preloaded documents cannot dispatch onReady until shown.
-                    ready &= state.webview_ready
-                        && state.bridge_ready
-                        && state.render_state == "finished";
+                    ready &= restored(&state, page.is_visible(), page.renderer());
                 }
                 if ready {
                     return Ok(());
@@ -3713,23 +5123,25 @@ impl LxApp {
             }
         })
         .await
-        .map_err(|_| LxAppError::Runtime("timed out restoring pages after device change".into()))?
+        .map_err(|_| {
+            lingxia_error::Error::internal("timed out restoring pages after device change")
+        })?
     }
 
     /// Clears this lxapp's user cache directory, recreating it empty. Dev
     /// runners and the shell "clean cache" action use this before an in-place
     /// restart.
-    pub fn clear_user_cache(&self) -> Result<(), LxAppError> {
+    pub fn clear_user_cache(&self) -> Result<(), lingxia_error::Error> {
         if self.user_cache_dir.exists() {
             std::fs::remove_dir_all(&self.user_cache_dir).map_err(|err| {
-                LxAppError::IoError(format!(
+                lingxia_error::Error::io(format!(
                     "failed to remove {}: {err}",
                     self.user_cache_dir.display()
                 ))
             })?;
         }
         std::fs::create_dir_all(&self.user_cache_dir).map_err(|err| {
-            LxAppError::IoError(format!(
+            lingxia_error::Error::io(format!(
                 "failed to recreate {}: {err}",
                 self.user_cache_dir.display()
             ))
@@ -3763,14 +5175,6 @@ impl LxApp {
                 .lock()
                 .unwrap()
                 .remove(id.as_str());
-            if let Some(cancel) = state
-                .page_instance_dispose_timers
-                .lock()
-                .unwrap()
-                .remove(id.as_str())
-            {
-                let _ = cancel.send(());
-            }
             removed
         } else {
             false
@@ -3778,15 +5182,20 @@ impl LxApp {
 
         self.close_surfaces_hosting(&page.instance_id(), CloseReason::Programmatic);
         page.cancel_bridge_work();
+        #[cfg(feature = "webview")]
         let webview = page.webview();
         page.detach_webview();
+        #[cfg(feature = "webview")]
         if let Some(webview) = webview {
             destroy_webview_if_matches(&page.webtag(), &webview);
         }
         removed
     }
 
-    pub fn ensure_headless_page_service(&self, path: &str) -> Result<PageInstance, LxAppError> {
+    pub fn ensure_headless_page_service(
+        &self,
+        path: &str,
+    ) -> Result<PageInstance, lingxia_error::Error> {
         if let Some(page) = self.get_page(path) {
             return Ok(page);
         }
@@ -3853,27 +5262,45 @@ impl LxApp {
             )
             .unwrap_or_else(|| path.to_string());
 
-        self.get_page(path)
+        let Some(page) = self
+            .get_page(path)
             .or_else(|| self.get_page(&resolved_path))
-            .and_then(|page| page.get_navbar_state())
-            .unwrap_or_default()
+        else {
+            return NavigationBarState::default();
+        };
+        let mut state = page.get_navbar_state().unwrap_or_default();
+        page.stack_chrome(self, &self.get_page_stack(), &mut state);
+        state
     }
 
-    pub(crate) fn open(&self, options: LxAppStartupOptions) -> Result<(), LxAppError> {
+    pub(crate) fn open(&self, options: LxAppStartupOptions) -> Result<(), lingxia_error::Error> {
+        // A user open outranks Logic a launcher started; freeing a worker waits, so it runs
+        // before the admission permit and the presentation lock, and only for an open the
+        // checks below will not refuse.
+        #[cfg(feature = "js-appservice")]
+        if !self.session.is_retired()
+            && sheet_opener(&options).is_ok()
+            && self
+                .current_open_region()
+                .is_none_or(|current| current == LxAppOpenRegion::from(options.open_mode))
+        {
+            self.make_room_for_logic(options.caller.as_ref().and_then(Weak::upgrade));
+        }
         let _admission = self
             .admission
             .get()
             .map(|gate| gate.enter(&self.appid))
             .transpose()?;
-        let _open_guard = self
+        let open_guard = self
             .presentation_open_lock
             .lock()
             .unwrap_or_else(|err| err.into_inner());
         if self.session.is_retired() {
-            return Err(LxAppError::Runtime(
-                "LxApp instance has been terminated".into(),
+            return Err(lingxia_error::Error::internal(
+                "LxApp instance has been terminated",
             ));
         }
+        sheet_opener(&options)?;
         // A reused session (close then navigateToApp before delayed destroy)
         // still carries the scheme from last show. Re-resolve Auto now so the
         // capsule and overlays paint in the product's current scheme.
@@ -3894,24 +5321,46 @@ impl LxApp {
         if self.session.is_cancelled() {
             self.session.revive();
         }
-        let result = self.open_claimed(options);
+        let asked_by_opener = options.opener.is_some();
+        let result = self.open_claimed(options, began_opening);
         if result.is_err() {
-            if began_opening {
-                let _ = self.cas_status(LxAppSessionStatus::Opening, LxAppSessionStatus::Closed);
+            if began_opening
+                && self.cas_status(LxAppSessionStatus::Opening, LxAppSessionStatus::Closed)
+            {
+                self.after_failed_open();
             }
             if claimed {
                 // A platform can fail after it has attached the controller (for
                 // example while finalizing a Windows page instance). Roll back the
                 // cold presentation before releasing the region claim; otherwise
                 // another role could open while the first View is still visible.
-                let _ = self.runtime.hide_lxapp(self.appid.clone(), self.session.id);
+                let _ = self
+                    .platform
+                    .hide_lxapp(self.appid.clone(), self.session.id);
                 self.release_open_region(requested_region);
+            }
+        }
+        // A cold sheet its opener outlived has launched Logic and a first page that never show;
+        // retire it so the next open starts clean instead of reusing that half-open instance.
+        if began_opening
+            && asked_by_opener
+            && result
+                .as_ref()
+                .is_err_and(|error| error.reason() == Some("appClosed"))
+        {
+            drop(open_guard);
+            if let Some(manager) = get_lxapps_manager() {
+                let _ = manager.retire_instance(&self.clone_arc());
             }
         }
         result
     }
 
-    fn reenter_from_link(&self, options: LxAppStartupOptions) -> Result<(), LxAppError> {
+    fn reenter_from_link(&self, options: LxAppStartupOptions) -> Result<(), lingxia_error::Error> {
+        // A sheet opened again while it shows still goes to the host, which applies
+        // the new call's presentation.
+        let sheet_update =
+            options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet;
         let current_path = self
             .peek_current_page_path()
             .unwrap_or_else(|| self.initial_route());
@@ -3920,19 +5369,25 @@ impl LxApp {
             state.startup_options.query = options.query;
             state.startup_options.scene = options.scene;
             state.startup_options.link_url = options.link_url;
+            if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet {
+                // A sheet opened again takes the presentation this call asked for.
+                state.startup_options.sheet = options.sheet;
+            }
             if state.startup_options.path.is_empty() {
                 state.startup_options.path = current_path.clone();
             }
         }
 
         let (current_appid, _, _) = get_current_lxapp();
-        if reentry_presents(
-            &self.appid,
-            &current_appid,
-            self.desktop_active_main_appid()
-                .as_ref()
-                .map(Option::as_deref),
-        ) {
+        if sheet_update
+            || reentry_presents(
+                &self.appid,
+                &current_appid,
+                self.desktop_active_main_appid()
+                    .as_ref()
+                    .map(Option::as_deref),
+            )
+        {
             let page = self.get_or_create_page(&current_path);
             let title = self.listing_name();
             let stored = self
@@ -3941,15 +5396,14 @@ impl LxApp {
                 .unwrap_or_else(|err| err.into_inner())
                 .startup_options
                 .clone();
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            let contract = self.platform.capabilities().presentation;
             let is_panel = matches!(
                 stored.open_mode,
                 lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
             );
-            // Windows' show_lxapp never reaches on_lxapp_opened, which sends
-            // the outgoing app onHide and this one onShow with the new query.
-            #[cfg(target_os = "windows")]
-            {
+            // A host that only presents never reaches on_lxapp_opened, which
+            // sends the outgoing app onHide and this one onShow with the new query.
+            if contract.runtime_creates_first_page {
                 let query =
                     (!stored.query.is_empty()).then(|| PageQueryInput::Raw(stored.query.clone()));
                 self.create_page_instance(
@@ -3961,26 +5415,24 @@ impl LxApp {
                     } else {
                         PresentationKind::Window
                     },
-                    None,
                 )?;
             }
-            // Activate the main in the graph before the host shows it. Windows
-            // needs the row before the webview covers the previous main; macOS
-            // never activates a main that is already a switcher row itself.
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            if !is_panel {
-                self.set_active_main_in_graph();
+            // Activate the main in the graph before the host shows it: the row
+            // must exist before the webview covers the previous main.
+            if !is_panel && contract.runtime_activates_main != MainActivation::Never {
+                self.switch_main_to_this(stored.open_mode);
             }
-            self.runtime.show_lxapp(ShowLxApp {
+            self.platform.show_lxapp(ShowLxApp {
                 appid: self.appid.clone(),
                 title,
                 webtag: page.webtag().key().to_string(),
                 session_id: self.session.id,
                 open_mode: stored.open_mode,
                 panel_id: stored.panel_id,
+                sheet: stored.sheet,
             })?;
         } else {
-            self.runtime.request_lxapp_main_activation(&self.appid);
+            self.platform.request_lxapp_main_activation(&self.appid);
             self.emit_app_show(true);
         }
         Ok(())
@@ -3988,17 +5440,17 @@ impl LxApp {
 
     /// Hand an lxapp that is already open the page and query it was opened
     /// with again, without presenting it again: App `onShow` fires with
-    /// `reason: 'switch_back'` and the new `path` / `query`, as a link that
+    /// `reason: 'switchBack'` and the new `path` / `query`, as a link that
     /// re-enters it does. The page stack is kept; Logic routes from the
     /// query. For a surface the caller reused and revealed itself — an aside
-    /// that `lx.shell.openApp` or a notification tap brings back — where
+    /// that `lx.control.workspace.open({ app }, { placement })` or a notification tap brings back — where
     /// `open` would present it a second time (or refuse the other region).
     ///
     /// `options.page` names the page asked for; without it, `options.path`,
     /// else the current page. Rejects when the lxapp holds no open region.
-    pub fn deliver_reopen(&self, options: LxAppStartupOptions) -> Result<(), LxAppError> {
+    pub fn deliver_reopen(&self, options: LxAppStartupOptions) -> Result<(), lingxia_error::Error> {
         if self.current_open_region().is_none() {
-            return Err(LxAppError::Runtime(format!(
+            return Err(lingxia_error::Error::internal(format!(
                 "lxapp {} is not open; open it instead",
                 self.appid
             )));
@@ -4009,11 +5461,14 @@ impl LxApp {
     }
 
     /// The startup options a reopen leaves behind (what App `onShow` reads).
-    fn store_reopen_options(&self, options: LxAppStartupOptions) -> Result<(), LxAppError> {
+    fn store_reopen_options(
+        &self,
+        options: LxAppStartupOptions,
+    ) -> Result<(), lingxia_error::Error> {
         let path = match options.page.as_deref().map(str::trim) {
             Some(page) => self
                 .find_page_path_by_name(page)
-                .ok_or_else(|| LxAppError::ResourceNotFound(format!("page name: {page}")))?,
+                .ok_or_else(|| lingxia_error::Error::not_found(format!("page name: {page}")))?,
             None if options.path.is_empty() => self
                 .peek_current_page_path()
                 .unwrap_or_else(|| self.initial_route()),
@@ -4030,6 +5485,55 @@ impl LxApp {
         Ok(())
     }
 
+    /// Adds `page`, the configured name of the shown `path`, to App `onShow` args;
+    /// App.js hands the hook `page` and `params` in place of `path` and `query`.
+    pub(crate) fn name_shown_page(&self, map: &mut serde_json::Map<String, serde_json::Value>) {
+        let Some(path) = map.get("path").and_then(serde_json::Value::as_str) else {
+            return;
+        };
+        let name = self
+            .runtime_info()
+            .page_entries
+            .into_iter()
+            .find(|entry| crate::startup::page_paths_match(&entry.path, path))
+            .map(|entry| entry.name)
+            .filter(|name| !name.is_empty());
+        if let Some(name) = name {
+            map.insert("page".to_string(), serde_json::Value::String(name));
+        }
+    }
+
+    /// App `onShow` (`reason: 'switchBack'`) for the lxapp a closing main leaves in front: the
+    /// open of that main sent it `switchAway`, and its own pages never left the window, so no
+    /// host show follows. It carries the page in front, not the launch's query, so Logic that
+    /// routes from a switchBack's query does not move. A host that re-enters the revealed lxapp
+    /// itself sends one more: whichever comes second joins the first.
+    pub(crate) fn show_revealed(&self) {
+        if self.current_open_region().is_none() {
+            return;
+        }
+        let mut map = serde_json::Map::new();
+        if let Some(path) = self.peek_current_page_path() {
+            map.insert("path".to_string(), serde_json::Value::String(path));
+        }
+        self.name_shown_page(&mut map);
+        map.insert(
+            "source".to_string(),
+            serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)
+                .unwrap_or_else(|_| serde_json::Value::String("lxapp".to_string())),
+        );
+        map.insert(
+            "reason".to_string(),
+            serde_json::to_value(crate::lifecycle::AppServiceEventReason::SwitchBack)
+                .unwrap_or_else(|_| serde_json::Value::String("switchBack".to_string())),
+        );
+        let _ = self.notify_app_service(
+            AppServiceEvent::OnShow,
+            Some(serde_json::Value::Object(map).to_string()),
+            true,
+        );
+    }
+
     fn emit_app_show(&self, already_open: bool) {
         let options = self
             .state
@@ -4039,6 +5543,7 @@ impl LxApp {
             .clone();
         let mut args = options.launch_options_value();
         if let serde_json::Value::Object(map) = &mut args {
+            self.name_shown_page(map);
             map.insert(
                 "source".to_string(),
                 serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)
@@ -4066,10 +5571,14 @@ impl LxApp {
         }
     }
 
-    fn open_claimed(&self, options: LxAppStartupOptions) -> Result<(), LxAppError> {
+    fn open_claimed(
+        &self,
+        options: LxAppStartupOptions,
+        cold: bool,
+    ) -> Result<(), lingxia_error::Error> {
         if self.logic_enabled() && !crate::js_appservice_supported() {
-            return Err(LxAppError::UnsupportedOperation(
-                "this host app was built without JS AppService runtime".to_string(),
+            return Err(lingxia_error::Error::not_supported(
+                "this host app was built without JS AppService runtime",
             ));
         }
 
@@ -4105,6 +5614,35 @@ impl LxApp {
         // View-only lxapps (`logic: false`) skip this path.
         self.executor.create_app_svc(self.clone_arc())?;
 
+        // A cold open shows no page until Logic picks the first one: `onLaunch` may return it,
+        // else a cold link's `onOpen` may. The start page is made meanwhile. Reopening an
+        // instance the user closed keeps its Logic, which already launched: nothing decides.
+        if cold
+            && self.logic_enabled()
+            && crate::js_appservice_supported()
+            && !self.app_launch_dispatched.load(Ordering::SeqCst)
+        {
+            let (deadline_ms, give_up) = launch::launch_deadline();
+            *self
+                .launch_deadline_ms
+                .lock()
+                .unwrap_or_else(|err| err.into_inner()) = Some(deadline_ms);
+            self.launch_gate.reset();
+            let _ = self.get_or_create_page(&startup_options.path);
+            if let Err(error) = self.ensure_app_launch_dispatched() {
+                error!("Failed to trigger onLaunch service: {}", error)
+                    .with_appid(self.appid.clone());
+            }
+            let cold_link = startup_options.scene == Scene::AppLink;
+            if let Some((path, query)) = self.await_launch_destination(give_up, cold_link) {
+                startup_options.path = path;
+                startup_options.query = query;
+                let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+                state.startup_options.path = startup_options.path.clone();
+                state.startup_options.query = startup_options.query.clone();
+            }
+        }
+
         // Create native PageInstance + WebView
         let page = self.get_or_create_page(&startup_options.path);
         page.set_query(startup_options.query.clone());
@@ -4112,16 +5650,15 @@ impl LxApp {
         // Open UI
         let title = self.listing_name();
 
-        // Windows: seed the switcher graph before `show_lxapp` presents the
-        // webview. Present-first left the page on screen while the new row
-        // waited on `set_active_main` + `present_layout`.
-        #[cfg(target_os = "windows")]
+        // Seed the switcher graph before `show_lxapp` presents the webview:
+        // present-first left the page on screen while the new row waited on
+        // `set_active_main` + `present_layout`.
+        let contract = self.platform.capabilities().presentation;
         let is_panel = matches!(
             startup_options.open_mode,
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
         );
-        #[cfg(target_os = "windows")]
-        {
+        if contract.runtime_creates_first_page {
             let surface = if is_panel {
                 PresentationKind::Panel
             } else {
@@ -4134,35 +5671,75 @@ impl LxApp {
                 PageTarget::Path(startup_options.path.clone()),
                 query,
                 surface,
-                None,
             )?;
-            if !is_panel {
-                self.set_active_main_in_graph();
+        }
+
+        // `WhenAlreadyListed`: a main that is already a switcher row (the
+        // shell-opened home) is only brought forward by the graph.
+        let activate = match contract.runtime_activates_main {
+            MainActivation::Never => false,
+            MainActivation::WhenAlreadyListed => self.main_surface_content(&self.appid).is_some(),
+            MainActivation::Always => true,
+        };
+        if !is_panel && activate {
+            self.switch_main_to_this(startup_options.open_mode);
+        }
+
+        if matches!(
+            startup_options.open_mode,
+            lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
+                | lingxia_platform::traits::app_runtime::LxAppOpenMode::Normal
+        ) {
+            // At most one mobile sheet lxapp may be open at a time; opening a new
+            // sheet or a full-screen lxapp dismisses any currently active sheet.
+            let next_is_sheet = startup_options.open_mode
+                == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet;
+            // A sheet opened without a calling lxapp (host control) goes above the one in front.
+            let front = (next_is_sheet && startup_options.opener.is_none())
+                .then(|| runtime_ops::get_current_lxapp().0);
+            let prev = {
+                let mut slot = active_sheet_slot()
+                    .lock()
+                    .unwrap_or_else(|err| err.into_inner());
+                // Checked under the slot lock: an opener's close marks it closed before it
+                // releases the slot, so either this sees it closed or that release sees this sheet.
+                let next = if next_is_sheet {
+                    let opener = match sheet_opener(&startup_options)? {
+                        Some(opener) => opener,
+                        None => front.unwrap_or_default(),
+                    };
+                    Some(ActiveSheet {
+                        appid: self.appid.clone(),
+                        opener,
+                    })
+                } else {
+                    None
+                };
+                std::mem::replace(&mut *slot, next)
+            };
+            if let Some(other) = prev.filter(|sheet| sheet.appid != self.appid) {
+                // Another sheet or a full-screen open takes its place.
+                notify_sheet_closed(&other.appid, "replaced");
+                let _ = runtime_ops::close_lxapp(&other.appid);
             }
         }
 
-        // macOS: a main that is already a switcher row (the shell-opened home)
-        // is only brought forward by the graph; the host leaves rows alone.
-        #[cfg(target_os = "macos")]
-        if !matches!(
-            startup_options.open_mode,
-            lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
-        ) && self.main_surface_content(&self.appid).is_some()
-        {
-            self.set_active_main_in_graph();
-        }
-
-        self.runtime.show_lxapp(ShowLxApp {
+        let shown = self.platform.show_lxapp(ShowLxApp {
             appid: self.appid.clone(),
             title,
             webtag: page.webtag().key().to_string(),
             session_id: self.session.id,
             open_mode: startup_options.open_mode,
             panel_id: startup_options.panel_id.clone(),
-        })?;
+            sheet: startup_options.sheet,
+        });
+        if shown.is_err() {
+            // A sheet that never showed must not stay claimed for its opener's close.
+            let _ = release_active_sheet(&self.appid);
+        }
+        shown?;
 
-        #[cfg(target_os = "windows")]
-        if !is_panel {
+        if contract.runtime_creates_first_page && !is_panel {
             self.sync_host_ui();
         }
         Ok(())
@@ -4170,7 +5747,7 @@ impl LxApp {
 
     /// Claim the app's one live shell region. Returning `true` means this call
     /// created the claim and therefore owns rollback if platform open fails.
-    fn claim_open_region(&self, requested: LxAppOpenRegion) -> Result<bool, LxAppError> {
+    fn claim_open_region(&self, requested: LxAppOpenRegion) -> Result<bool, lingxia_error::Error> {
         let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
         match state.open_region {
             None => {
@@ -4178,12 +5755,13 @@ impl LxApp {
                 Ok(true)
             }
             Some(current) if current == requested => Ok(false),
-            Some(current) => Err(LxAppError::SurfaceConflict(format!(
+            Some(current) => Err(lingxia_error::Error::invalid_state(format!(
                 "lxapp '{}' is already open as {}; close it before opening as {}",
                 self.appid,
                 current.as_str(),
                 requested.as_str()
-            ))),
+            ))
+            .with_reason("appOpenInOtherRole")),
         }
     }
 
@@ -4201,7 +5779,7 @@ impl LxApp {
             .open_region = None;
     }
 
-    fn current_open_region(&self) -> Option<LxAppOpenRegion> {
+    pub(crate) fn current_open_region(&self) -> Option<LxAppOpenRegion> {
         self.state
             .lock()
             .unwrap_or_else(|err| err.into_inner())
@@ -4233,7 +5811,7 @@ impl LxApp {
         &self,
         appid: String,
         options: LxAppStartupOptions,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         if let Some(manager) = get_lxapps_manager() {
             // Cancel any pending destroy for the target app since it is about to be opened.
             manager.cancel_delayed_destroy(&appid);
@@ -4247,24 +5825,67 @@ impl LxApp {
                 return Ok(());
             }
 
+            let mut options = options;
+            if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet {
+                options.opener = self.self_weak.get().cloned();
+            }
+            options.caller = self.self_weak.get().cloned();
             let app = manager.ensure_lxapp(appid.clone(), options.release_type)?;
+            if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
+                && app.platform.reports_sheet_presented()
+            {
+                app.sheet_rising.send_replace(true);
+            }
             app.open(options)?;
         }
         Ok(())
     }
 
     /// Navigates back to the previous LxApp in the history stack.
-    pub fn navigate_back(&self) -> Result<(), LxAppError> {
+    pub fn navigate_back(&self) -> Result<(), lingxia_error::Error> {
         // The on_lxapp_closed delegate will then handle removing it from the navigation stack.
         // The underlying UI framework should detect the app closure and automatically display the new app at the top of the stack.
-        self.runtime
+        self.platform
             .hide_lxapp(self.appid.clone(), self.session.id)?;
         Ok(())
     }
 
+    /// The host reports this session's app sheet laid out and done rising.
+    pub fn on_sheet_presented(&self, session_id: LxAppSessionId) {
+        if session_id == self.session_id() {
+            self.sheet_rising.send_replace(false);
+        }
+    }
+
+    /// Resolves once the host reports the sheet being opened presented, or the session
+    /// ends first. Immediate when no sheet open is under way.
+    pub async fn wait_sheet_presented(&self) {
+        // Generous for a cold start before the rise; past it the host dropped the open.
+        const BOUND: std::time::Duration = std::time::Duration::from_secs(10);
+        let mut rising = self.sheet_rising.subscribe();
+        let wait = self.session.while_alive(rising.wait_for(|rising| !*rising));
+        if tokio::time::timeout(BOUND, wait).await.is_err() {
+            warn!(
+                "[{}] the host never reported its sheet presented",
+                self.appid
+            );
+            self.sheet_rising.send_replace(false);
+        }
+    }
+
+    /// Resolves once `App.onLaunch` has settled for the current launch.
+    pub async fn wait_launch_settled(&self) {
+        let mut settled = self.launch_settled.subscribe();
+        while !*settled.borrow_and_update() {
+            if settled.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
     /// Restarts the current LxApp with cleanup + reopen.
     /// This offloads the sequence to the service executor to avoid blocking JS worker.
-    pub fn restart(&self) -> Result<(), LxAppError> {
+    pub fn restart(&self) -> Result<(), lingxia_error::Error> {
         let _admission = self
             .admission
             .get()
@@ -4301,7 +5922,7 @@ impl LxApp {
         self.restart_closing_session
             .store(from_session, Ordering::SeqCst);
 
-        if let Err(e) = self.runtime.hide_lxapp(self.appid.clone(), from_session) {
+        if let Err(e) = self.platform.hide_lxapp(self.appid.clone(), from_session) {
             error!(
                 "Restart transition: failed to request close for session {}: {}",
                 from_session, e
@@ -4313,11 +5934,12 @@ impl LxApp {
         // (aside/panel vs main) so applyUpdate does not promote a panel guest
         // into the main slot.
         let relaunch_path = self.config().get_initial_route();
-        let (open_mode, panel_id) = {
+        let (open_mode, panel_id, sheet) = {
             let state = self.state.lock().unwrap_or_else(|error| error.into_inner());
             (
                 state.startup_options.open_mode,
                 state.startup_options.panel_id.clone(),
+                state.startup_options.sheet,
             )
         };
         let appid = self.appid.clone();
@@ -4367,7 +5989,8 @@ impl LxApp {
                 let options = LxAppStartupOptions::new(&relaunch_path)
                     .set_release_type(release_type)
                     .set_open_mode(open_mode)
-                    .set_panel_id(panel_id);
+                    .set_panel_id(panel_id)
+                    .set_sheet(sheet);
                 if let Err(e) = new_app.open(options) {
                     error!("Failed to start lxapp after restart: {}", e);
                 }
@@ -4421,17 +6044,34 @@ fn has_uri_scheme(value: &str) -> bool {
 }
 
 /// Service env whose installs and data are in use; each env keeps its own.
-pub(crate) fn service_env_scope() -> lingxia_app_context::AppEnv {
+/// The host's list with `display` as the host language.
+fn with_host_language(display: &str) -> Vec<String> {
+    let mut preferred = display_language_preferences();
+    if !preferred.iter().any(|tag| tag == display) {
+        preferred.push(display.to_string());
+    }
+    preferred
+}
+
+/// `preferred` narrowed to `languages`; the most preferred itself when `languages` is empty.
+fn narrowed<S: AsRef<str>>(preferred: &[S], languages: &[String]) -> String {
+    localized_text::narrow(preferred, languages)
+        .or_else(|| preferred.first().map(AsRef::as_ref))
+        .unwrap_or_default()
+        .to_string()
+}
+
+pub(crate) fn service_env_scope() -> lingxia_host_config::AppEnv {
     #[cfg(test)]
     if let Some(scope) = test_service_env_scope::current() {
         return scope;
     }
-    lingxia_app_context::service_env()
+    lingxia_host_config::service_env()
 }
 
 #[cfg(test)]
 pub(crate) mod test_service_env_scope {
-    use lingxia_app_context::AppEnv;
+    use lingxia_host_config::AppEnv;
     use std::cell::Cell;
 
     thread_local! {
@@ -4468,7 +6108,7 @@ fn fingermark_of(
     lxappid: &str,
     release_type: Channel,
     device_fp: &str,
-    scope: lingxia_app_context::AppEnv,
+    scope: lingxia_host_config::AppEnv,
 ) -> String {
     let combined = format!(
         "{}|{}|{}|{}",
@@ -4482,10 +6122,87 @@ fn fingermark_of(
     format!("{:x}", hasher.finish())
 }
 
+/// An lxapp a test opened, shut down when the test drops it. Its pages hold it,
+/// so one left open keeps its own Logic worker pool alive for the rest of the run.
+#[cfg(test)]
+pub(crate) struct TestApp(pub(crate) Arc<LxApp>);
+
+#[cfg(test)]
+impl std::ops::Deref for TestApp {
+    type Target = Arc<LxApp>;
+    fn deref(&self) -> &Arc<LxApp> {
+        &self.0
+    }
+}
+
+#[cfg(test)]
+impl Drop for TestApp {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown_with_options(true);
+    }
+}
+
+#[cfg(test)]
+mod ended_grant_tests {
+    use super::{TransientPathKind, is_ended_transient_grant};
+
+    fn grants(token: &str) -> Option<TransientPathKind> {
+        match token {
+            "dir" => Some(TransientPathKind::Directory),
+            "file" => Some(TransientPathKind::File),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn only_a_well_formed_temp_grant_that_no_longer_resolves_has_ended() {
+        for ended in [
+            "lx://temp/gone",
+            "lx://temp/gone/photos",
+            "lx://temp/dir/photos",
+            "lx://temp/dir/photos/2026",
+        ] {
+            assert!(is_ended_transient_grant(ended, grants), "{ended}");
+        }
+        for malformed in [
+            "lx://temp/file/child",
+            "lx://temp/dir/../escape",
+            "lx://temp/dir/a:b",
+            "lx://temp/gone/../x",
+            "lx://temp/gone/a:b",
+            "lx://temp/gone?x=1",
+            "lx://temp/",
+            "lx://lxapp/other.app/docs",
+            "lx://userdata/a:b",
+            "lx://userdata/../x",
+            "/tmp/x",
+        ] {
+            assert!(!is_ended_transient_grant(malformed, grants), "{malformed}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod session_temp_tests {
+    use super::session_temp_dir_name;
+
+    #[test]
+    fn a_session_temp_dir_is_this_processs_alone() {
+        let first = session_temp_dir_name(1);
+        assert_eq!(first, session_temp_dir_name(1), "stable within the process");
+        assert_ne!(
+            first, "1",
+            "never the bare id a killed run's session also had"
+        );
+        assert_ne!(first, session_temp_dir_name(2));
+        assert!(first.ends_with("-1"), "{first}");
+    }
+}
+
 #[cfg(test)]
 mod fingermark_tests {
     use super::*;
-    use lingxia_app_context::AppEnv;
+    use lingxia_host_config::AppEnv;
 
     #[test]
     fn each_service_env_gets_its_own_fingermark() {
@@ -4517,6 +6234,7 @@ impl Drop for LxApp {
 pub enum LxAppOpenRegion {
     Main,
     Aside,
+    Sheet,
 }
 
 impl LxAppOpenRegion {
@@ -4525,6 +6243,7 @@ impl LxAppOpenRegion {
         match self {
             Self::Main => "main",
             Self::Aside => "aside",
+            Self::Sheet => "sheet",
         }
     }
 }
@@ -4534,6 +6253,7 @@ impl From<lingxia_platform::traits::app_runtime::LxAppOpenMode> for LxAppOpenReg
         match mode {
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel => Self::Aside,
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Normal => Self::Main,
+            lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet => Self::Sheet,
         }
     }
 }
@@ -4590,6 +6310,64 @@ pub struct ShellPresence {
     pub size_class: lingxia_surface::SizeClass,
 }
 
+/// The single active mobile sheet and the main it was opened above.
+struct ActiveSheet {
+    appid: String,
+    opener: String,
+}
+
+/// Tracked here rather than by iterating `manager.lxapps` under nested lifecycle locks.
+fn active_sheet_slot() -> &'static std::sync::Mutex<Option<ActiveSheet>> {
+    static ACTIVE_SHEET: std::sync::OnceLock<std::sync::Mutex<Option<ActiveSheet>>> =
+        std::sync::OnceLock::new();
+    ACTIVE_SHEET.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// The lxapp the sheet `options` opens goes above, when the open named one. Rejects
+/// `E_INVALID_STATE` (`appClosed`) once that lxapp has closed: the sheet must not show
+/// over whichever lxapp is in front by then.
+fn sheet_opener(options: &LxAppStartupOptions) -> Result<Option<String>, lingxia_error::Error> {
+    let Some(opener) = options.opener.as_ref() else {
+        return Ok(None);
+    };
+    match opener.upgrade() {
+        Some(app)
+            if !app.session.is_retired()
+                && !matches!(
+                    app.status(),
+                    LxAppSessionStatus::Closed | LxAppSessionStatus::Closing
+                ) =>
+        {
+            Ok(Some(app.appid.clone()))
+        }
+        _ => Err(lingxia_error::Error::invalid_state(
+            "the lxapp that opened this sheet closed before it showed",
+        )
+        .with_reason("appClosed")),
+    }
+}
+
+/// Tell the opener's `AppSurface` handle that the sheet showing `appid` closed.
+pub(crate) fn notify_sheet_closed(appid: &str, reason: &str) {
+    surface::notify_surface_close_observer(appid, reason);
+}
+
+/// Forget `appid` as the active sheet; when `appid` is the sheet's opener,
+/// return the sheet so the caller closes it too.
+pub(crate) fn release_active_sheet(appid: &str) -> Option<String> {
+    let mut slot = active_sheet_slot()
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    match slot.as_ref() {
+        Some(sheet) if sheet.appid == appid => {
+            *slot = None;
+            None
+        }
+        Some(sheet) if sheet.opener == appid => slot.take().map(|sheet| sheet.appid),
+        _ => None,
+    }
+}
+
 /// The app's [`ShellPresence`], read from the window's surface graph at the
 /// moment of the call — the single source of truth the shells render — so it
 /// follows every move the user makes. `None` when the app owns no live shell
@@ -4597,13 +6375,21 @@ pub struct ShellPresence {
 pub fn shell_presence(appid: &str) -> Option<ShellPresence> {
     let app = runtime_registry::try_get(appid)?;
     let region = app.current_open_region()?;
-    let plan = app.surface_derived_layout()?;
+    // A sheet floats above the shell's surface graph.
     let surface_id = match region {
         LxAppOpenRegion::Main => appid.to_string(),
         LxAppOpenRegion::Aside => app.open_panel_id().unwrap_or_else(|| appid.to_string()),
+        LxAppOpenRegion::Sheet => return None,
     };
+    let plan = app.surface_derived_layout()?;
     let presentation = match region {
         LxAppOpenRegion::Main if plan.active_main_id.as_deref() == Some(appid) => {
+            ShellPresentation::Main
+        }
+        // A handheld keeps no active main in the graph: the top of the stack shows.
+        LxAppOpenRegion::Main
+            if app.platform.capabilities().desktop.is_none() && get_current_lxapp().0 == appid =>
+        {
             ShellPresentation::Main
         }
         LxAppOpenRegion::Main => ShellPresentation::Background,
@@ -4623,6 +6409,7 @@ pub fn shell_presence(appid: &str) -> Option<ShellPresence> {
                 }
             })
             .unwrap_or(ShellPresentation::Hidden),
+        LxAppOpenRegion::Sheet => return None,
     };
     Some(ShellPresence {
         region,
@@ -4741,12 +6528,11 @@ mod delayed_destroy_tests {
     #[test]
     fn native_close_recall_does_not_duplicate_the_landing_page() {
         use crate::delegate::LxAppDelegate;
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_views();
         let appid = format!("app.lingxia.close-recall.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -4791,12 +6577,11 @@ mod delayed_destroy_tests {
     #[test]
     fn a_reopen_of_a_live_lxapp_hands_its_logic_the_new_query_and_keeps_its_page() {
         use crate::delegate::LxAppDelegate;
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_views();
         let appid = format!("app.lingxia.reopen-query.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -4840,7 +6625,7 @@ mod delayed_destroy_tests {
         unknown.page = Some("nowhere".into());
         assert!(matches!(
             app.deliver_reopen(unknown),
-            Err(LxAppError::ResourceNotFound(_))
+            Err(error) if error.is(lingxia_error::code::NOT_FOUND)
         ));
         let launch = app
             .state
@@ -4857,12 +6642,11 @@ mod delayed_destroy_tests {
     #[test]
     fn a_host_that_cannot_move_a_live_lxapp_refuses_before_changing_anything() {
         use lingxia_platform::traits::app_runtime::{LxAppOpenMode, LxAppRegionMoves};
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_views();
         let appid = format!("app.lingxia.region-move.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -4871,7 +6655,7 @@ mod delayed_destroy_tests {
         for region in [LxAppOpenRegion::Aside, LxAppOpenRegion::Main] {
             assert!(matches!(
                 app.move_to_region_on(LxAppRegionMoves::Unsupported, region, Some("left")),
-                Err(LxAppError::UnsupportedOperation(_))
+                Err(error) if error.is(lingxia_error::code::NOT_SUPPORTED)
             ));
         }
         assert_eq!(app.current_open_region(), Some(LxAppOpenRegion::Main));
@@ -4883,7 +6667,7 @@ mod delayed_destroy_tests {
             let _open = app.presentation_open_lock.lock().unwrap();
             assert!(matches!(
                 app.demote_main_to_aside(""),
-                Err(LxAppError::SurfaceConflict(_))
+                Err(error) if error.is(lingxia_error::code::INVALID_STATE)
             ));
         }
         assert_eq!(app.current_open_region(), Some(LxAppOpenRegion::Main));
@@ -4907,13 +6691,154 @@ mod delayed_destroy_tests {
     }
 
     #[test]
+    fn a_host_close_landing_on_a_quick_reopen_is_ignored_but_a_failed_first_open_releases() {
+        let _host = crate::headless_views();
+        let appid = format!("app.lingxia.close-echo.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        // A first open the host could not present releases it.
+        app.set_status(LxAppSessionStatus::Opening);
+        crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
+        assert_eq!(app.status(), LxAppSessionStatus::Closed);
+
+        // The reopen keeps the session id; the host has not shown it yet.
+        app.app_launch_dispatched.store(true, Ordering::SeqCst);
+        app.set_status(LxAppSessionStatus::Opening);
+        crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
+        assert_eq!(app.status(), LxAppSessionStatus::Opening);
+
+        app.set_status(LxAppSessionStatus::Opened);
+        crate::delegate::LxAppDelegate::on_lxapp_closed(&app, app.session_id());
+        assert_eq!(app.status(), LxAppSessionStatus::Closed);
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn a_webview_entry_page_makes_no_start_page() {
+        let _host = crate::headless_views();
+        let appid = format!("app.lingxia.start-webview.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        *app.config.lock().unwrap() = config::LxAppConfig::from_value(serde_json::json!({
+            "version": "1.0.0",
+            "logic": false,
+            "pages": [{ "name": "start", "path": "pages/start" }]
+        }))
+        .unwrap();
+        assert_eq!(app.create_browser_start_instance(None).unwrap(), None);
+        assert!(!app.has_live_browser_start_instance());
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn a_start_page_after_the_web_ui_closed_runs_in_its_rearmed_session() {
+        let _host = crate::headless_views();
+        let appid = format!("app.lingxia.start-closed.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        *app.config.lock().unwrap() = config::LxAppConfig::from_value(serde_json::json!({
+            "version": "1.0.0",
+            "logic": true,
+            "renderer": "gpu",
+            "pages": [{ "name": "start", "path": "pages/start" }]
+        }))
+        .unwrap();
+        // What closing the web UI's last window does: the session is cancelled, the app stays.
+        app.shutdown_with_options(true).unwrap();
+        app.set_status(LxAppSessionStatus::Closed);
+        assert!(app.session.is_cancelled());
+
+        let made = app.create_browser_start_instance(None);
+        assert!(made.is_ok(), "{:?}", made.err());
+        assert!(
+            !app.session.is_cancelled(),
+            "the start page re-arms the session"
+        );
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn a_live_start_page_holds_its_session_open_past_the_window_close() {
+        use crate::delegate::LxAppDelegate;
+        let _host = crate::headless_views();
+        let appid = format!("app.lingxia.start-hold.{}", Uuid::new_v4());
+        register_synthetic_lxapp(appid.clone());
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let app = manager
+            .ensure_lxapp(appid.clone(), Channel::Release)
+            .unwrap();
+        *app.config.lock().unwrap() = config::LxAppConfig::from_value(serde_json::json!({
+            "version": "1.0.0",
+            "logic": false,
+            "pages": [
+                { "name": "settings", "path": "pages/settings" },
+                { "name": "start", "path": "pages/start" }
+            ]
+        }))
+        .unwrap();
+        app.clone()
+            .on_lxapp_opened("pages/settings".into(), app.session_id());
+        let start = app
+            .create_page_instance_with_isolation(
+                PageOwner::Scene(SceneId(BROWSER_START_SCENE.to_string())),
+                PageTarget::Name("start".to_string()),
+                None,
+                PresentationKind::Overlay,
+                true,
+            )
+            .unwrap();
+
+        app.on_lxapp_closed(app.session_id());
+        assert_eq!(
+            app.status(),
+            LxAppSessionStatus::Opened,
+            "its routes stay granted"
+        );
+        assert_eq!(app.get_page_stack_size(), 0, "the window's pages go");
+
+        // A reopen while held, then a second close: still held, and ending it needs no reopen.
+        app.clone()
+            .on_lxapp_opened("pages/settings".into(), app.session_id());
+        app.on_lxapp_closed(app.session_id());
+        assert_eq!(app.status(), LxAppSessionStatus::Opened);
+
+        app.release_start_page_hold();
+        assert_eq!(
+            app.status(),
+            LxAppSessionStatus::Opened,
+            "the start page lives"
+        );
+        app.dispose_page_instance(&start.page_instance_id, CloseReason::Programmatic)
+            .unwrap();
+        app.release_start_page_hold();
+        assert_eq!(
+            app.status(),
+            LxAppSessionStatus::Closed,
+            "the last start page going ends the close it held off"
+        );
+        manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
     fn capsule_closed_app_is_recallable_but_retired_app_gets_a_new_session() {
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_views();
         let appid = format!("app.lingxia.retirement.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -4960,7 +6885,7 @@ mod delayed_destroy_tests {
         register_synthetic_lxapp(appid.clone());
 
         let runtime = class_test_runtime();
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let manager = LxApps::new((*runtime).clone(), workers, 1);
         let standard = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
@@ -5041,7 +6966,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.stale-restart.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 1);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 1);
         let old = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -5082,7 +7007,7 @@ mod delayed_destroy_tests {
         register_dev_bundle_source(appid.clone(), bundle.path());
 
         let runtime = class_test_runtime();
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let manager = LxApps::new((*runtime).clone(), workers.clone(), 1);
         let surface = Arc::new(
             LxApp::new_with_session_class_for_test(
@@ -5116,7 +7041,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.unsealed-test.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 1);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 1);
 
         // Not the native-sealed home id: never a ControlApp.
         assert!(
@@ -5149,7 +7074,7 @@ mod delayed_destroy_tests {
     #[test]
     fn session_transition_locks_are_reused_while_live_and_removed_when_idle() {
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 1);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 1);
         let appid = format!("app.lingxia.transition-lock-test.{}", Uuid::new_v4());
 
         let first = manager.session_transition_lock(&appid);
@@ -5173,6 +7098,8 @@ mod delayed_destroy_tests {
             &mut pending,
             "app".to_string(),
             PendingDestroy {
+                delay: WARM_SESSION_TTL,
+                deadline: Instant::now(),
                 generation: 1,
                 cancel: first_cancel,
             },
@@ -5186,6 +7113,8 @@ mod delayed_destroy_tests {
             &mut pending,
             "app".to_string(),
             PendingDestroy {
+                delay: WARM_SESSION_TTL,
+                deadline: Instant::now(),
                 generation: 2,
                 cancel: second_cancel,
             },
@@ -5204,6 +7133,8 @@ mod delayed_destroy_tests {
             &mut pending,
             "app".to_string(),
             PendingDestroy {
+                delay: WARM_SESSION_TTL,
+                deadline: Instant::now(),
                 generation: 2,
                 cancel,
             },
@@ -5274,6 +7205,45 @@ mod delayed_destroy_tests {
     }
 }
 
+/// A page is back after a device change once its document and bridge are ready and its frame
+/// finished. Hidden/preloaded documents cannot dispatch onReady until shown, and a hidden GPU
+/// page presents no frame to finish on.
+fn restored(
+    state: &crate::page::PageAutomationState,
+    visible: bool,
+    renderer: crate::PageRenderer,
+) -> bool {
+    let draws = visible || renderer != crate::PageRenderer::Gpu;
+    state.webview_ready && state.bridge_ready && (state.render_state == "finished" || !draws)
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::*;
+
+    #[test]
+    fn a_hidden_gpu_page_is_restored_without_a_frame_and_others_wait_for_one() {
+        let state = |render_state| crate::page::PageAutomationState {
+            webview_attached: true,
+            webview_ready: true,
+            webview_error: None,
+            bridge_ready: true,
+            render_state,
+            lifecycle: "loaded",
+            ready: false,
+            query: serde_json::json!({}),
+        };
+        let (gpu, web) = (crate::PageRenderer::Gpu, crate::PageRenderer::Webview);
+        assert!(restored(&state("unstarted"), false, gpu));
+        assert!(!restored(&state("unstarted"), true, gpu));
+        assert!(!restored(&state("loading"), false, web));
+        assert!(restored(&state("finished"), true, gpu));
+        let mut unbridged = state("finished");
+        unbridged.bridge_ready = false;
+        assert!(!restored(&unbridged, false, gpu));
+    }
+}
+
 #[cfg(test)]
 mod manifest_reload_tests {
     use super::*;
@@ -5299,15 +7269,903 @@ mod manifest_reload_tests {
         )
     }
 
-    fn dev_app(root: &std::path::Path, appid: &str) -> Arc<LxApp> {
+    fn dev_app(root: &std::path::Path, appid: &str) -> TestApp {
         register_dev_bundle_source(appid, root);
         let runtime = test_runtime();
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let app =
             LxApp::new(appid.to_string(), runtime, workers, Channel::Draft).expect("dev lxapp");
         let app = Arc::new(app);
         app.bind_arc();
-        app
+        TestApp(app)
+    }
+
+    #[derive(Default)]
+    struct FactoryEndpoint(
+        std::sync::atomic::AtomicUsize,
+        std::sync::Mutex<Vec<(crate::GpuViewGeneration, String)>>,
+        std::sync::Mutex<Vec<String>>,
+    );
+    impl crate::GpuPageView for FactoryEndpoint {
+        fn deliver(
+            &self,
+            generation: crate::GpuViewGeneration,
+            message: crate::GpuViewMessage,
+        ) -> Result<(), lingxia_error::Error> {
+            self.1
+                .lock()
+                .unwrap()
+                .push((generation, format!("{message:?}")));
+            Ok(())
+        }
+        fn write_state(
+            &self,
+            generation: crate::GpuViewGeneration,
+            write: crate::GpuStateWrite,
+        ) -> Result<(), lingxia_error::Error> {
+            self.1
+                .lock()
+                .unwrap()
+                .push((generation, format!("{write:?}")));
+            Ok(())
+        }
+        fn update_environment(
+            &self,
+            _: crate::PageViewEnvironment,
+        ) -> Result<(), lingxia_error::Error> {
+            Ok(())
+        }
+        fn reload(&self) -> Result<(), lingxia_error::Error> {
+            self.2.lock().unwrap().push("reload".into());
+            Ok(())
+        }
+        fn connect(
+            &self,
+            generation: crate::GpuViewGeneration,
+        ) -> Result<(), lingxia_error::Error> {
+            self.2
+                .lock()
+                .unwrap()
+                .push(format!("connect:{}", generation.get()));
+            Ok(())
+        }
+        fn request_leave(
+            &self,
+            _: crate::LeaveReason,
+            _: bool,
+        ) -> Result<(), lingxia_error::Error> {
+            Ok(())
+        }
+        fn park(&self) -> Result<(), lingxia_error::Error> {
+            Ok(())
+        }
+        fn retain_surface(&self, _: bool) -> Result<(), lingxia_error::Error> {
+            Ok(())
+        }
+        fn dispose(&self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    struct TestGpuFactory {
+        endpoint: Arc<FactoryEndpoint>,
+        retire: bool,
+    }
+    impl crate::GpuPageViewFactory for TestGpuFactory {
+        fn create(&self, page: PageInstance) -> crate::GpuViewCreation {
+            let endpoint = self.endpoint.clone();
+            let retire = self.retire;
+            Box::pin(async move {
+                if retire {
+                    page.owning_lxapp()
+                        .remove_pages(&[page.instance_id_string()]);
+                }
+                Ok(endpoint as Arc<dyn crate::GpuPageView>)
+            })
+        }
+    }
+    fn gpu_factory_fixture() -> (tempfile::TempDir, TestApp, PageInstance) {
+        gpu_factory_fixture_with_logic(false)
+    }
+    fn gpu_factory_fixture_with_logic(logic: bool) -> (tempfile::TempDir, TestApp, PageInstance) {
+        let temp = tempfile::tempdir().unwrap();
+        let appid = format!("app.lingxia.gpu-factory.{}", Uuid::new_v4());
+        write_manifest(
+            temp.path(),
+            &appid,
+            &r#"{
+            "appId":"APPID", "version":"1.0.0", "logic":false, "renderer":"gpu",
+            "pages":[{"name":"home","path":"pages/home/index.js"}]
+        }"#
+            .replace("\"logic\":false", &format!("\"logic\":{logic}")),
+        );
+        let directory = temp.path().join("pages/home");
+        std::fs::create_dir_all(&directory).unwrap();
+        let app = dev_app(temp.path(), &appid);
+        let page = PageInstance::new_headless(appid, "pages/home/index.js".into(), &app);
+        app.state
+            .lock()
+            .unwrap()
+            .pages_by_id
+            .lock()
+            .unwrap()
+            .insert(page.instance_id_string(), page.clone());
+        (temp, app, page)
+    }
+
+    #[test]
+    fn gpu_recovery_reloads_only_the_attached_endpoint_and_rebinds_logic() {
+        let (_temp, _app, page) = gpu_factory_fixture_with_logic(true);
+        let concrete = Arc::new(FactoryEndpoint::default());
+        let endpoint: Arc<dyn crate::GpuPageView> = concrete.clone();
+        let other: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let previous = page.bridge().bind_gpu(&page, &endpoint).unwrap();
+        assert!(page.reload_gpu_view(&other).is_err());
+        assert!(concrete.2.lock().unwrap().is_empty());
+        page.reload_gpu_view(&endpoint).unwrap();
+        let events = concrete.2.lock().unwrap().clone();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0], "reload");
+        assert!(events[1].starts_with("connect:"));
+        assert_ne!(events[1], format!("connect:{}", previous.get()));
+        assert!(
+            page.gpu_view_event(&endpoint, previous, crate::GpuViewEvent::Connected)
+                .unwrap_err()
+                .to_string()
+                .contains("stale GPU connection")
+        );
+        page.detach_webview();
+        assert!(page.reload_gpu_view(&endpoint).is_err());
+        assert_eq!(*concrete.2.lock().unwrap(), events);
+    }
+
+    #[test]
+    fn gpu_bridge_connects_once_per_generation_and_replies_to_denied_calls() {
+        let (_temp, _app, page) = gpu_factory_fixture();
+        let concrete = Arc::new(FactoryEndpoint::default());
+        let endpoint: Arc<dyn crate::GpuPageView> = concrete.clone();
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let generation = page.bridge().bind_gpu(&page, &endpoint).unwrap();
+        page.gpu_view_event(&endpoint, generation, crate::GpuViewEvent::Connected)
+            .unwrap();
+        assert!(concrete.1.lock().unwrap().is_empty());
+        assert!(
+            page.gpu_view_event(&endpoint, generation, crate::GpuViewEvent::Connected)
+                .is_err()
+        );
+        page.gpu_view_event(
+            &endpoint,
+            generation,
+            crate::GpuViewEvent::Call {
+                id: "forbidden".into(),
+                method: "host.anything".into(),
+                params: None,
+                sent_us: 0,
+            },
+        )
+        .unwrap();
+        let denied = concrete.1.lock().unwrap().last().unwrap().1.clone();
+        assert!(
+            denied.starts_with(r#"Reply { id: "forbidden", outcome: Err("#)
+                && denied.contains("E_PERMISSION_DENIED"),
+            "{denied}"
+        );
+        for topic in ["host.terminal", "other.topic"] {
+            page.gpu_view_event(
+                &endpoint,
+                generation,
+                crate::GpuViewEvent::ChannelOpen {
+                    id: "channel-forbidden".into(),
+                    topic: topic.into(),
+                    params: None,
+                },
+            )
+            .unwrap();
+            let denied = concrete.1.lock().unwrap().last().unwrap().1.clone();
+            assert!(
+                denied.starts_with("ChannelAck") && denied.contains("E_PERMISSION_DENIED"),
+                "{denied}"
+            );
+        }
+        page.detach_webview();
+    }
+
+    #[test]
+    fn gpu_bridge_rejects_stale_generation_and_wrong_endpoint() {
+        let (_temp, _app, page) = gpu_factory_fixture();
+        let endpoint: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        let other: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let first = page.bridge().bind_gpu(&page, &endpoint).unwrap();
+        let second = page.bridge().bind_gpu(&page, &endpoint).unwrap();
+        assert_ne!(first, second);
+        let connected = |endpoint: &Arc<dyn crate::GpuPageView>, generation| {
+            page.gpu_view_event(endpoint, generation, crate::GpuViewEvent::Connected)
+        };
+        let error = connected(&endpoint, first).unwrap_err();
+        assert!(error.to_string().contains("stale GPU connection"));
+        let error = connected(&other, second).unwrap_err();
+        assert!(error.to_string().contains("no longer attached"));
+        page.bridge().cancel_gpu_generation(&page, first);
+        connected(&endpoint, second).unwrap();
+        page.detach_webview();
+        assert!(
+            connected(&endpoint, second)
+                .unwrap_err()
+                .to_string()
+                .contains("no longer attached")
+        );
+    }
+
+    #[test]
+    fn gpu_module_source_needs_a_catalog_route_of_a_gpu_lxapp() {
+        let (temp, app, page) = gpu_factory_fixture();
+        assert!(page.gpu_module_source().is_err());
+        let path = temp.path().join("pages/home/index.js");
+        let module = "export function render() {}";
+        std::fs::write(&path, module).unwrap();
+        assert_eq!(page.gpu_module_source().unwrap(), module);
+        std::fs::write(&path, [0xff]).unwrap();
+        assert!(
+            page.gpu_module_source()
+                .unwrap_err()
+                .to_string()
+                .contains("UTF-8")
+        );
+        assert!(app.read_gpu_module("pages/home/index.runner.js").is_err());
+        app.config().renderer = crate::PageRenderer::Webview;
+        assert!(app.read_gpu_module("pages/home/index.js").is_err());
+        app.config().renderer = crate::PageRenderer::Gpu;
+        assert!(app.read_gpu_module("../outside.js").is_err());
+        let web =
+            PageInstance::new_headless(app.appid.clone(), "pages/web/index.html".into(), &app);
+        assert!(web.gpu_module_source().is_err());
+    }
+
+    /// The reply the endpoint took for request `id`, once its handler ran.
+    async fn gpu_reply(endpoint: &FactoryEndpoint, id: &str) -> (crate::GpuViewGeneration, String) {
+        let prefix = format!("Reply {{ id: {id:?}, ");
+        for _ in 0..500 {
+            if let Some(reply) = (endpoint.1.lock().unwrap().iter())
+                .find(|(_, message)| message.starts_with(&prefix))
+                .cloned()
+            {
+                return reply;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no reply to {id}: {:?}", endpoint.1.lock().unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_gpu_page_without_logic_reaches_its_own_page_routes_and_nothing_else() {
+        crate::host::register_builtin_routes();
+        let (_temp, _app, page) = gpu_factory_fixture();
+        let concrete = Arc::new(FactoryEndpoint::default());
+        let endpoint: Arc<dyn crate::GpuPageView> = concrete.clone();
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let call = |id: &str, method: &str, params: serde_json::Value| {
+            page.gpu_view_event_without_logic(
+                &endpoint,
+                crate::GpuViewEvent::Call {
+                    id: id.into(),
+                    method: method.into(),
+                    params: Some(params),
+                    sent_us: 0,
+                },
+            )
+        };
+        // The page's own routes run, as their own page, through the route table.
+        call(
+            "guard",
+            "host.navigation.setLeaveGuard",
+            serde_json::json!({"enabled": true, "back": true}),
+        )
+        .unwrap();
+        let (generation, reply) = gpu_reply(&concrete, "guard").await;
+        assert_eq!(generation, crate::GpuViewGeneration::UNCONNECTED);
+        assert!(reply.contains("outcome: Ok(Null)"), "{reply}");
+        assert!(page.is_leave_guarded() && page.holds_back());
+        call(
+            "title",
+            "host.navigation.setTitle",
+            serde_json::json!({"title": "Pinned"}),
+        )
+        .unwrap();
+        let (_, reply) = gpu_reply(&concrete, "title").await;
+        assert!(reply.contains("outcome: Ok(Null)"), "{reply}");
+        assert_eq!(
+            page.get_navbar_state().unwrap().runtime_title.as_deref(),
+            Some("Pinned")
+        );
+        call(
+            "unguard",
+            "host.navigation.setLeaveGuard",
+            serde_json::json!({"enabled": false}),
+        )
+        .unwrap();
+        gpu_reply(&concrete, "unguard").await;
+        assert!(!page.is_leave_guarded());
+        // Off the GPU allowlist: refused before the route table, as for a page with Logic.
+        call(
+            "back",
+            "host.navigation.navigateBack",
+            serde_json::json!({}),
+        )
+        .unwrap();
+        let (_, reply) = gpu_reply(&concrete, "back").await;
+        assert!(reply.contains("E_PERMISSION_DENIED"), "{reply}");
+        // Logic's own: an action, a link to another lxapp, a channel.
+        call("action", "save", serde_json::json!({})).unwrap();
+        let (_, reply) = gpu_reply(&concrete, "action").await;
+        assert!(reply.contains("E_NOT_SUPPORTED"), "{reply}");
+        call("app", "nav.go", serde_json::json!({"app": "other"})).unwrap();
+        let (_, reply) = gpu_reply(&concrete, "app").await;
+        assert!(
+            reply.contains("E_NOT_SUPPORTED") && reply.contains("logic: false"),
+            "{reply}"
+        );
+        // A link to where the page already is does nothing.
+        call("here", "nav.go", serde_json::json!({"page": "home"})).unwrap();
+        let (_, reply) = gpu_reply(&concrete, "here").await;
+        assert!(reply.contains("outcome: Ok(Null)"), "{reply}");
+        page.gpu_view_event_without_logic(
+            &endpoint,
+            crate::GpuViewEvent::ChannelOpen {
+                id: "channel".into(),
+                topic: "feed".into(),
+                params: None,
+            },
+        )
+        .unwrap();
+        let ack = concrete.1.lock().unwrap().last().unwrap().1.clone();
+        assert!(
+            ack.starts_with("ChannelAck") && ack.contains("E_NOT_SUPPORTED"),
+            "{ack}"
+        );
+        // Another endpoint, or one the page let go, is not admitted.
+        let other: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        assert!(
+            page.gpu_view_event_without_logic(&other, crate::GpuViewEvent::Connected)
+                .is_err()
+        );
+        page.detach_webview();
+        assert!(
+            call(
+                "late",
+                "host.navigation.setTitle",
+                serde_json::json!({"title": "x"})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_gpu_page_with_logic_never_takes_the_unconnected_path() {
+        let (_temp, _app, page) = gpu_factory_fixture_with_logic(true);
+        let concrete = Arc::new(FactoryEndpoint::default());
+        let endpoint: Arc<dyn crate::GpuPageView> = concrete.clone();
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let error = page
+            .gpu_view_event_without_logic(
+                &endpoint,
+                crate::GpuViewEvent::Call {
+                    id: "title".into(),
+                    method: "host.navigation.setTitle".into(),
+                    params: Some(serde_json::json!({"title": "x"})),
+                    sent_us: 0,
+                },
+            )
+            .unwrap_err();
+        assert!(error.to_string().contains("no longer attached"), "{error}");
+        assert!(
+            page.bridge()
+                .bind_gpu_without_logic(&page, &endpoint, false)
+                .is_err()
+        );
+        assert!(concrete.1.lock().unwrap().is_empty());
+        page.detach_webview();
+    }
+
+    #[tokio::test]
+    async fn gpu_image_loader_preserves_local_resources_and_refuses_private_networks() {
+        let (temp, app, page) = gpu_factory_fixture();
+        lingxia_transfer::store::install(
+            lingxia_transfer::store::Store::open(temp.path().join("http-store"), 1 << 20).unwrap(),
+        );
+        std::fs::write(temp.path().join("avatar.png"), b"fixture").unwrap();
+        assert_eq!(
+            page.load_gpu_image_bytes("avatar.png").await.unwrap(),
+            b"fixture"
+        );
+        // Refused before any lookup, by the app's grant or its network guard.
+        for source in [
+            "http://127.0.0.1/image.png",
+            "http://169.254.169.254/image.png",
+            "https://[::1]/image.png",
+        ] {
+            let error = page.load_gpu_image_bytes(source).await.unwrap_err();
+            let message = error.to_string();
+            assert!(
+                message.contains("not allowed") || message.contains("denied"),
+                "{source}: {message}"
+            );
+        }
+        for source in ["https://", "file:///etc/passwd"] {
+            assert!(page.load_gpu_image_bytes(source).await.is_err(), "{source}");
+        }
+        app.session.cancel();
+        assert!(
+            page.load_gpu_image_bytes("https://example.com/image.png")
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("not allowed")
+        );
+    }
+
+    #[tokio::test]
+    async fn gpu_fetch_reads_bodies_to_64_mib_where_images_stop_at_8() {
+        let (temp, _app, page) = gpu_factory_fixture();
+        let mib = 1 << 20;
+        let model: Vec<u8> = (0..9 * mib).map(|i| (i % 251) as u8).collect();
+        std::fs::write(temp.path().join("model.glb"), &model).unwrap();
+        assert_eq!(
+            page.load_gpu_fetch("model.glb", false).await.unwrap().body,
+            model
+        );
+        // HEAD reads no body.
+        assert!(
+            page.load_gpu_fetch("model.glb", true)
+                .await
+                .unwrap()
+                .body
+                .is_empty()
+        );
+        assert!(
+            page.load_gpu_image_bytes("model.glb")
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("image resource exceeds 8 MiB")
+        );
+        let sized = |name: &str, len: u64| {
+            let file = std::fs::File::create(temp.path().join(name)).unwrap();
+            file.set_len(len).unwrap();
+        };
+        sized("scene.bin", 63 * mib as u64);
+        assert_eq!(
+            page.load_gpu_fetch("scene.bin", false)
+                .await
+                .unwrap()
+                .body
+                .len(),
+            63 * mib
+        );
+        sized("huge.bin", 64 * mib as u64 + 1);
+        let error = page.load_gpu_fetch("huge.bin", false).await.unwrap_err();
+        assert_eq!(error.code(), lingxia_error::code::QUOTA);
+        assert!(error.to_string().contains("fetch resource exceeds 64 MiB"));
+        // A remote body passes the same grant as an image's.
+        assert!(
+            page.load_gpu_fetch("http://127.0.0.1/scene.bin", false)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("fetch URL is not allowed")
+        );
+    }
+
+    #[test]
+    fn gpu_images_resolve_only_owned_resources_with_bounded_reads() {
+        let (temp, app, page) = gpu_factory_fixture();
+        std::fs::write(temp.path().join("avatar.png"), b"fixture").unwrap();
+        assert_eq!(page.gpu_image_bytes("avatar.png").unwrap(), b"fixture");
+        assert_eq!(
+            page.gpu_image_bytes(&format!("lx://lxapp/{}/avatar.png", app.appid))
+                .unwrap(),
+            b"fixture"
+        );
+        for source in [
+            "../outside",
+            "/etc/passwd",
+            "C:/secret",
+            "https://example.com/image.png",
+            "lx://lxapp/another/avatar.png",
+            "lx://userdata/%2e%2e/outside",
+            "lx://temp/ungranted",
+        ] {
+            assert!(page.gpu_image_bytes(source).is_err(), "{source}");
+        }
+        assert_eq!(
+            page.gpu_image_bytes("data:image/svg+xml;utf8,%3Csvg%2F%3E")
+                .unwrap(),
+            b"<svg/>"
+        );
+        assert_eq!(
+            page.gpu_image_bytes("DATA:image/png;base64,Zml4 dHVyZQ==")
+                .unwrap(),
+            b"fixture"
+        );
+        for source in [
+            "data:text/html,<svg/>",
+            "data:image/png;base64",
+            "data:image/png;base64,***",
+        ] {
+            assert!(page.gpu_image_bytes(source).is_err(), "{source}");
+        }
+        let oversized = std::fs::File::create(temp.path().join("large.png")).unwrap();
+        oversized.set_len(8 * 1024 * 1024 + 1).unwrap();
+        assert!(
+            page.gpu_image_bytes("large.png")
+                .unwrap_err()
+                .to_string()
+                .contains("8 MiB")
+        );
+    }
+
+    #[tokio::test]
+    async fn gpu_factory_setup_and_cancellation_release_only_owned_endpoints() {
+        let (_temp, _app, page) = gpu_factory_fixture();
+        page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnLoad);
+        page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
+        let endpoint = Arc::new(FactoryEndpoint::default());
+        let factory = TestGpuFactory {
+            endpoint: endpoint.clone(),
+            retire: false,
+        };
+        page.setup_gpu_view(&factory, |page| {
+            std::future::ready(page.reload_view().map_err(|error| error.to_string()))
+        })
+        .await
+        .unwrap();
+        assert!(page.has_live_view());
+        assert!(page.webview().is_none());
+        assert!(!page.webview_ready_now());
+        page.finish_webview_setup(Ok(()));
+        assert!(page.webview_ready_now());
+        let mut loaded = page.subscribe_loaded();
+        let other: Arc<dyn crate::GpuPageView> = Arc::new(FactoryEndpoint::default());
+        assert!(
+            !page.gpu_frame_presented(&other),
+            "another view's frame asks for the current view's"
+        );
+        assert!(!loaded.has_changed().unwrap());
+        let receipt: Arc<dyn crate::GpuPageView> = endpoint.clone();
+        assert!(page.gpu_frame_presented(&receipt));
+        assert!(loaded.has_changed().unwrap());
+        assert!(page.automation_state().ready);
+        loaded.borrow_and_update();
+        assert_eq!(endpoint.0.load(Ordering::SeqCst), 0);
+        page.detach_webview();
+        assert!(!page.webview_ready_now());
+        page.gpu_frame_presented(&receipt);
+        assert!(!loaded.has_changed().unwrap());
+        assert_eq!(endpoint.0.load(Ordering::SeqCst), 1);
+
+        let timeout = tokio::time::timeout(
+            Duration::from_millis(10),
+            page.setup_gpu_view(&factory, |_| std::future::pending::<Result<(), String>>()),
+        )
+        .await;
+        assert!(timeout.is_err());
+        assert!(!page.has_live_view());
+        assert_eq!(endpoint.0.load(Ordering::SeqCst), 2);
+
+        let replacement = Arc::new(FactoryEndpoint::default());
+        let result = page
+            .setup_gpu_view(&factory, |page| {
+                page.detach_webview();
+                page.attach_gpu_view(replacement.clone()).unwrap();
+                std::future::ready(Err("old setup failed".to_string()))
+            })
+            .await;
+        assert!(result.is_err());
+        assert!(page.has_live_view());
+        assert_eq!(endpoint.0.load(Ordering::SeqCst), 3);
+        assert_eq!(replacement.0.load(Ordering::SeqCst), 0);
+        page.detach_webview();
+        assert_eq!(replacement.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn gpu_factory_cannot_attach_after_page_retirement() {
+        let (_temp, app, page) = gpu_factory_fixture();
+        let endpoint = Arc::new(FactoryEndpoint::default());
+        let factory = TestGpuFactory {
+            endpoint: endpoint.clone(),
+            retire: true,
+        };
+        let result = page
+            .setup_gpu_view(&factory, |_| async {
+                panic!("retired page must not run setup")
+            })
+            .await;
+        assert!(result.unwrap_err().contains("departed during creation"));
+        assert!(!page.has_live_view());
+        assert_eq!(endpoint.0.load(Ordering::SeqCst), 1);
+        assert!(app.get_page_by_instance_id(&page.instance_id()).is_none());
+    }
+
+    #[tokio::test]
+    async fn gpu_factory_missing_fails_setup_without_webview() {
+        let (_temp, app, page) = gpu_factory_fixture();
+        page.start_webview(|_| async {
+            panic!("missing GPU factory must not fall back to WebView setup")
+        });
+        let result = tokio::time::timeout(Duration::from_secs(2), page.wait_webview_ready())
+            .await
+            .unwrap();
+        assert!(result.unwrap_err().contains("GPU renderer is unavailable"));
+        assert!(page.webview().is_none());
+        assert!(!page.has_live_view());
+        assert!(app.get_page_by_instance_id(&page.instance_id()).is_none());
+    }
+
+    #[test]
+    fn an_override_reads_from_the_catalogue_shown_for_that_language_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let appid = format!("app.lingxia.message-in.{}", Uuid::new_v4());
+        write_manifest(
+            temp.path(),
+            &appid,
+            r#"{"appId":"APPID","version":"1.0.0","logic":true,"renderer":"gpu",
+            "languages":["en-US","zh-CN"],"pages":[{"name":"home","path":"pages/home/index.js"}]}"#,
+        );
+        std::fs::create_dir_all(temp.path().join("i18n")).unwrap();
+        std::fs::write(
+            temp.path().join("i18n/en-US.json"),
+            r#"{"@jinshu.agent.edit":{"defaultMessage":"Edit {title}"},"cart.title":{"defaultMessage":"Cart"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            temp.path().join("i18n/zh-CN.json"),
+            r#"{"cart.title":{"defaultMessage":"购物车"}}"#,
+        )
+        .unwrap();
+        let app = dev_app(temp.path(), &appid);
+        let args = serde_json::json!({ "title": "Week 3" });
+        assert_eq!(
+            app.message_in("@jinshu.agent.edit", "en-GB", &args)
+                .as_deref(),
+            Some("Edit Week 3")
+        );
+        assert_eq!(
+            app.message_in("@jinshu.agent.edit", "zh-Hans-CN", &args),
+            None,
+            "the source catalogue's override does not reach another language"
+        );
+        assert_eq!(
+            app.message_in("cart.title", "zh-CN", &serde_json::Value::Null)
+                .as_deref(),
+            Some("购物车")
+        );
+        assert_eq!(app.message_in("@jinshu.nope", "en-US", &args), None);
+    }
+
+    #[test]
+    fn gpu_renderer_is_read_from_the_manifest() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let appid = format!("app.lingxia.gpu-config.{}", Uuid::new_v4());
+        write_manifest(
+            root,
+            &appid,
+            r#"{
+            "appId":"APPID", "version":"1.0.0", "logic":false, "renderer":"gpu",
+            "pages":[{"name":"home", "path":"pages/home/index.js"}]
+        }"#,
+        );
+        let page_dir = root.join("pages/home");
+        std::fs::create_dir_all(&page_dir).unwrap();
+        let page_config = page_dir.join("index.json");
+        std::fs::write(
+            &page_config,
+            r#"{"navigationBar":"none","orientation":"auto"}"#,
+        )
+        .unwrap();
+        let app = dev_app(root, &appid);
+        assert_eq!(
+            app.find_page_path("pages/home/index").as_deref(),
+            Some("pages/home/index.js")
+        );
+        let config = PageConfig::from_json(&app, "pages/home/index.js").unwrap();
+        assert_eq!(app.config().renderer, crate::PageRenderer::Gpu);
+        let page = PageInstance::new_headless(appid.clone(), "pages/home/index.js".into(), &app);
+        assert_eq!(page.renderer(), crate::PageRenderer::Gpu);
+        {
+            use crate::bridge::ViewTransport;
+            use crate::page::{GpuPageView, PageViewEnvironment};
+            #[derive(Default)]
+            struct Endpoint(Mutex<Vec<String>>);
+            impl GpuPageView for Endpoint {
+                fn deliver(
+                    &self,
+                    _: crate::GpuViewGeneration,
+                    _: crate::GpuViewMessage,
+                ) -> Result<(), lingxia_error::Error> {
+                    Ok(())
+                }
+                fn write_state(
+                    &self,
+                    _: crate::GpuViewGeneration,
+                    _: crate::GpuStateWrite,
+                ) -> Result<(), lingxia_error::Error> {
+                    Ok(())
+                }
+                fn connect(&self, _: crate::GpuViewGeneration) -> Result<(), lingxia_error::Error> {
+                    Ok(())
+                }
+                fn request_leave(
+                    &self,
+                    _: crate::LeaveReason,
+                    _: bool,
+                ) -> Result<(), lingxia_error::Error> {
+                    Ok(())
+                }
+                fn update_environment(
+                    &self,
+                    update: PageViewEnvironment,
+                ) -> Result<(), lingxia_error::Error> {
+                    self.0.lock().unwrap().push(format!("{update:?}"));
+                    Ok(())
+                }
+                fn reload(&self) -> Result<(), lingxia_error::Error> {
+                    self.0.lock().unwrap().push("reload".into());
+                    Ok(())
+                }
+                fn park(&self) -> Result<(), lingxia_error::Error> {
+                    self.0.lock().unwrap().push("park".into());
+                    Ok(())
+                }
+                fn retain_surface(&self, retained: bool) -> Result<(), lingxia_error::Error> {
+                    self.0.lock().unwrap().push(format!("retain {retained}"));
+                    Ok(())
+                }
+                fn dispose(&self) {
+                    self.0.lock().unwrap().push("dispose".into());
+                }
+            }
+            struct RejectDocument;
+            impl lingxia_webview::DocumentOutboundGate for RejectDocument {
+                fn with_active(&self, _: &mut dyn FnMut()) -> bool {
+                    panic!("GPU must not enter a document gate");
+                }
+            }
+            let endpoint = Arc::new(Endpoint::default());
+            page.attach_gpu_view(endpoint.clone()).unwrap();
+            // The created View already holds its module: the cold open does not reload it.
+            page.reload_view().unwrap();
+            // Attaching hands the View its text-scale limit and the host's contrast; nothing else.
+            let calls = std::mem::take(&mut *endpoint.0.lock().unwrap());
+            assert!(
+                calls.len() == 2
+                    && calls[0].starts_with("TextScaleLimit")
+                    && calls[1].starts_with("Contrast"),
+                "{calls:?}"
+            );
+            assert!(page.has_live_view());
+            assert!(page.webview().is_none());
+            assert!(page.attach_gpu_view(endpoint.clone()).is_err());
+            assert!(page.post_message_to_view("frame".into()).is_err());
+            assert!(
+                page.post_message_to_document(
+                    lingxia_webview::DocumentGeneration::for_test(1),
+                    Arc::new(RejectDocument),
+                    "frame".into()
+                )
+                .is_err()
+            );
+            page.push_surface_context_value(r#"{"aside":true}"#, 7);
+            page.push_view_environment(PageViewEnvironment::DisplayLanguage {
+                language: "zh-CN".into(),
+                content: "zh-CN".into(),
+                revision: 8,
+            });
+            page.park_view(true);
+            assert!(page.document_is_departing());
+            page.reload_view().unwrap();
+            assert!(!page.document_is_departing());
+            page.detach_webview();
+            page.detach_webview();
+            assert!(!page.has_live_view());
+            assert!(page.post_message_to_view("stale".into()).is_err());
+            let events = endpoint.0.lock().unwrap();
+            assert_eq!(events.len(), 5);
+            assert!(events[0].contains("SurfaceContext") && events[0].contains("revision: 7"));
+            assert!(events[1].contains("zh-CN") && events[1].contains("revision: 8"));
+            assert_eq!(&events[2..], ["park", "reload", "dispose"]);
+        }
+        assert_eq!(config.orientation, Some(crate::PageOrientation::Auto));
+        assert_eq!(app.app_session_class(), crate::AppSessionClass::StandardApp);
+    }
+
+    #[test]
+    fn the_tab_bar_shows_over_the_current_page_by_its_route_however_it_was_entered() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let appid = format!("app.lingxia.tabbar-route.{}", Uuid::new_v4());
+        write_manifest(
+            root,
+            &appid,
+            r#"{
+              "appId": "APPID",
+              "appName": "Tab route",
+              "version": "1.0.0",
+              "pages": [
+                {"name": "home", "path": "pages/home/index"},
+                {"name": "api", "path": "pages/api/index"},
+                {"name": "detail", "path": "pages/detail/index"}
+              ],
+              "tabBar": {
+                "items": [
+                  {"page": "home", "label": "Home"},
+                  {"page": "api", "label": "API"}
+                ]
+              }
+            }"#,
+        );
+        let app = dev_app(root, &appid);
+        // Open, relaunch and an app link all end with one page at the head of the stack.
+        let front = |path: &str| {
+            let page = PageInstance::new_headless(app.appid.clone(), path.into(), &app);
+            let state = app.state.lock().unwrap();
+            state
+                .pages_by_id
+                .lock()
+                .unwrap()
+                .insert(page.instance_id_string(), page.clone());
+            let mut stack = state.page_stack.lock().unwrap();
+            stack.clear();
+            stack.push_back(page.instance_id_string());
+        };
+        assert!(!app.tabbar_visible_now(), "no page yet, no bar");
+        front("pages/detail/index");
+        assert!(
+            !app.tabbar_visible_now(),
+            "entered on a page outside the tab bar"
+        );
+        front("pages/home/index");
+        assert!(app.tabbar_visible_now());
+
+        app.with_tabbar_mut(|tabbar| tabbar.set_api_hidden(true));
+        assert!(!app.tabbar_visible_now(), "hidden by the app on a tab page");
+        app.with_tabbar_mut(|tabbar| tabbar.set_api_hidden(false));
+        assert!(app.tabbar_visible_now(), "shown again on a tab page");
+        front("pages/detail/index");
+        assert!(!app.tabbar_visible_now(), "shown, but still off its route");
+    }
+
+    #[cfg(feature = "webview")]
+    #[test]
+    fn shutdown_releases_an_app_whose_page_webview_is_still_being_created() {
+        let temp = tempfile::tempdir().unwrap();
+        let appid = format!("app.lingxia.pending-create.{}", Uuid::new_v4());
+        write_manifest(
+            temp.path(),
+            &appid,
+            r#"{
+              "appId": "APPID", "version": "1.0.0", "logic": false,
+              "pages": [{"name": "home", "path": "pages/home/index"}]
+            }"#,
+        );
+        // No host answers the create, so the page's view setup stays pending.
+        let _host = crate::headless_views();
+        let app = dev_app(temp.path(), &appid);
+        let page = app.get_or_create_page("pages/home/index");
+        assert!(page.view_create_in_flight());
+        drop(page);
+        let released = Arc::downgrade(&app.0);
+        drop(app);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while released.strong_count() > 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            released.strong_count(),
+            0,
+            "the pending create keeps the app"
+        );
     }
 
     #[test]
@@ -5322,7 +8180,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Relaunch",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "api", "path": "pages/api/index"},
@@ -5331,8 +8188,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "api", "text": "API"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "api", "label": "API"}
                 ]
               }
             }"#,
@@ -5394,6 +8251,221 @@ mod manifest_reload_tests {
         assert!(app.pinned_page("pages/service/index").is_some());
     }
 
+    /// A GPU app with a home and an api tab and a pushed `detail` page, home on the stack.
+    fn popped_fixture(renderer: &str) -> (tempfile::TempDir, TestApp, PageInstance) {
+        let temp = tempfile::tempdir().unwrap();
+        let appid = format!("app.lingxia.popped.{}", Uuid::new_v4());
+        write_manifest(
+            temp.path(),
+            &appid,
+            &r#"{
+              "appId": "APPID", "version": "1.0.0", "logic": false, "renderer": "RENDERER",
+              "pages": [
+                {"name": "home", "path": "pages/home/index.js"},
+                {"name": "api", "path": "pages/api/index.js"},
+                {"name": "detail", "path": "pages/detail/index.js"}
+              ],
+              "tabBar": {"items": [{"page": "home", "label": "Home"}, {"page": "api", "label": "API"}]}
+            }"#
+            .replace("RENDERER", renderer),
+        );
+        let app = dev_app(temp.path(), &appid);
+        let page = |path: &str| PageInstance::new_headless(app.appid.clone(), path.into(), &app);
+        let (home, api, detail) = (
+            page("pages/home/index.js"),
+            page("pages/api/index.js"),
+            page("pages/detail/index.js"),
+        );
+        {
+            let state = app.state.lock().unwrap();
+            let mut pages = state.pages_by_id.lock().unwrap();
+            for page in [&home, &api, &detail] {
+                pages.insert(page.instance_id_string(), page.clone());
+            }
+            state
+                .page_stack
+                .lock()
+                .unwrap()
+                .push_back(home.instance_id_string());
+        }
+        app.pin_page_path(&home);
+        app.pin_page_path(&api);
+        (temp, app, detail)
+    }
+
+    #[test]
+    fn unlocking_orientation_hands_a_page_without_its_own_back_to_the_app_default() {
+        let (_temp, app, detail) = popped_fixture("gpu");
+        let path = detail.path();
+        detail.set_orientation_lock(OrientationConfig::from_label("landscape"));
+        assert_eq!(
+            app.get_page_orientation(&path).mode,
+            crate::PageOrientation::Landscape
+        );
+        detail.set_orientation_lock(None);
+        assert_eq!(
+            app.get_page_orientation(&path),
+            OrientationConfig::default(),
+            "the unlock removes the lock; it does not force sensor rotation"
+        );
+    }
+
+    #[test]
+    fn an_orientation_lock_belongs_to_the_page_that_placed_it_and_ends_at_unload() {
+        let (_temp, app, detail) = popped_fixture("gpu");
+        let home = app.get_page("pages/home/index.js").expect("home page");
+        detail.set_orientation_lock(OrientationConfig::from_label("landscape"));
+        assert_eq!(
+            app.get_page_orientation(&home.path()),
+            OrientationConfig::default(),
+            "another page does not inherit the lock"
+        );
+        detail.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload);
+        assert_eq!(detail.orientation_lock(), None, "leaving releases the lock");
+    }
+
+    #[test]
+    fn the_same_page_twice_keeps_each_instances_orientation_lock() {
+        let (_temp, app, _) = popped_fixture("gpu");
+        let path = "pages/detail/index.js";
+        let first = PageInstance::new_headless(app.appid.clone(), path.into(), &app);
+        let second = PageInstance::new_headless(app.appid.clone(), path.into(), &app);
+        {
+            let state = app.state.lock().unwrap();
+            let mut pages = state.pages_by_id.lock().unwrap();
+            let mut stack = state.page_stack.lock().unwrap();
+            for page in [&first, &second] {
+                pages.insert(page.instance_id_string(), page.clone());
+                stack.push_back(page.instance_id_string());
+            }
+        }
+        let mode = |app: &LxApp| app.get_page_orientation(path).mode;
+        first.set_orientation_lock(OrientationConfig::from_label("landscape"));
+        assert_eq!(
+            app.get_page_orientation(path),
+            OrientationConfig::default(),
+            "the instance in front has no lock of its own"
+        );
+        second.set_orientation_lock(OrientationConfig::from_label("portrait"));
+        assert_eq!(mode(&app), crate::PageOrientation::Portrait);
+
+        second.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload);
+        {
+            let state = app.state.lock().unwrap();
+            state.page_stack.lock().unwrap().pop_back();
+            state
+                .pages_by_id
+                .lock()
+                .unwrap()
+                .remove(&second.instance_id_string());
+        }
+        assert_eq!(
+            mode(&app),
+            crate::PageOrientation::Landscape,
+            "back on the first instance, its lock applies again"
+        );
+        first.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload);
+        assert_eq!(first.orientation_lock(), None);
+    }
+
+    fn live(app: &LxApp, page: &PageInstance) -> bool {
+        app.get_page_by_instance_id_str(&page.instance_id_string())
+            .is_some()
+    }
+
+    const GRACE: Duration = LxApp::POPPED_GPU_PAGE_GRACE;
+
+    #[test]
+    fn a_popped_gpu_page_is_disposed_once_its_grace_ends() {
+        let (_temp, app, detail) = popped_fixture("gpu");
+        let endpoint = Arc::new(FactoryEndpoint::default());
+        detail.attach_gpu_view(endpoint.clone()).unwrap();
+        let left = Instant::now();
+        assert!(app.note_popped_gpu_page(&detail, left));
+        app.dispose_popped_gpu_pages(left + GRACE - Duration::from_millis(1));
+        assert!(live(&app, &detail), "disposed inside its grace");
+        app.dispose_popped_gpu_pages(left + GRACE);
+        assert!(!live(&app, &detail));
+        // `detail` stays held, as a platform view holds its page.
+        assert_eq!(
+            endpoint.0.load(Ordering::SeqCst),
+            1,
+            "its view was not disposed"
+        );
+        drop(detail);
+        assert_eq!(endpoint.0.load(Ordering::SeqCst), 1, "disposed twice");
+    }
+
+    #[test]
+    fn a_gpu_page_entered_again_within_its_grace_stays_warm() {
+        let (_temp, app, detail) = popped_fixture("gpu");
+        let left = Instant::now();
+        assert!(app.note_popped_gpu_page(&detail, left));
+        let id = detail.instance_id_string();
+        app.state
+            .lock()
+            .unwrap()
+            .page_stack
+            .lock()
+            .unwrap()
+            .push_back(id.clone());
+        app.dispose_popped_gpu_pages(left + GRACE * 4);
+        assert!(live(&app, &detail), "a page on the stack was disposed");
+
+        // Popped again: its grace starts over.
+        app.state
+            .lock()
+            .unwrap()
+            .page_stack
+            .lock()
+            .unwrap()
+            .retain(|entry| entry != &id);
+        let again = left + GRACE * 5;
+        assert!(app.note_popped_gpu_page(&detail, again));
+        app.dispose_popped_gpu_pages(again + GRACE / 2);
+        assert!(live(&app, &detail));
+        app.dispose_popped_gpu_pages(again + GRACE);
+        assert!(!live(&app, &detail));
+    }
+
+    #[test]
+    fn tab_pages_and_webview_pages_are_never_disposed_for_leaving() {
+        let (_temp, app, _detail) = popped_fixture("gpu");
+        let api = app.pinned_page("pages/api/index.js").unwrap();
+        let left = Instant::now();
+        assert!(!app.note_popped_gpu_page(&api, left));
+        app.dispose_popped_gpu_pages(left + GRACE * 10);
+        assert!(live(&app, &api));
+
+        let (_temp, app, detail) = popped_fixture("webview");
+        assert!(!app.note_popped_gpu_page(&detail, left));
+        app.dispose_popped_gpu_pages(left + GRACE * 10);
+        assert!(live(&app, &detail), "a WebView page lost its warm path");
+    }
+
+    #[test]
+    fn a_relaunch_inside_the_grace_disposes_the_page_once() {
+        let (_temp, app, detail) = popped_fixture("gpu");
+        let endpoint = Arc::new(FactoryEndpoint::default());
+        detail.attach_gpu_view(endpoint.clone()).unwrap();
+        let left = Instant::now();
+        assert!(app.note_popped_gpu_page(&detail, left));
+        app.remove_pages(&[detail.instance_id_string()]);
+        assert_eq!(endpoint.0.load(Ordering::SeqCst), 1);
+        app.dispose_popped_gpu_pages(left + GRACE);
+        drop(detail);
+        assert_eq!(endpoint.0.load(Ordering::SeqCst), 1, "disposed twice");
+        assert!(
+            app.state
+                .lock()
+                .unwrap()
+                .popped_gpu_pages
+                .lock()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
     #[test]
     fn reload_manifest_picks_up_pages_and_tabbar() {
         let temp = tempfile::tempdir().unwrap();
@@ -5406,7 +8478,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"}
@@ -5430,7 +8501,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"},
@@ -5438,8 +8508,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "settings", "text": "Settings"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "settings", "label": "Settings"}
                 ]
               }
             }"#,
@@ -5469,7 +8539,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"},
@@ -5477,8 +8546,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "settings", "text": "Settings2"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "settings", "label": "Settings2"}
                 ]
               }
             }"#,
@@ -5495,7 +8564,89 @@ mod manifest_reload_tests {
     }
 
     #[test]
-    fn reload_applies_page_json_navigation_style() {
+    fn back_and_home_follow_the_stack_through_reloads_restarts_and_appearance() {
+        let _host = crate::headless_views();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let appid = format!("app.lingxia.stack-chrome.{}", Uuid::new_v4());
+        write_manifest(
+            root,
+            &appid,
+            r#"{
+              "appId": "APPID",
+              "appName": "Stack",
+              "version": "1.0.0",
+              "pages": [
+                {"name": "home", "path": "pages/home/index"},
+                {"name": "profile", "path": "pages/profile/index"},
+                {"name": "report", "path": "pages/report/index"}
+              ]
+            }"#,
+        );
+        for page in ["home", "profile", "report"] {
+            let dir = root.join("pages").join(page);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(
+                dir.join("index.json"),
+                r#"{"navigationBar":{"title":"Declared"}}"#,
+            )
+            .unwrap();
+        }
+        let app = dev_app(root, &appid);
+        // Opened alone at a page that is not the initial route: Home, no Back.
+        let profile = app.get_or_create_page("pages/profile/index");
+        app.push_to_page_stack(&profile).unwrap();
+        let alone = app.get_navbar_state("pages/profile/index");
+        assert!(!alone.show_back_button && alone.home_button_visible());
+        // Pushed over it: Back on the report, Home stays on the page beneath.
+        let report = app.get_or_create_page("pages/report/index");
+        app.push_to_page_stack(&report).unwrap();
+        report
+            .get_navbar_state_mut(|navbar| navbar.set_runtime_title(Some("Weekly report".into())));
+        let check = |step: &str| {
+            let top = app.get_navbar_state("pages/report/index");
+            let beneath = app.get_navbar_state("pages/profile/index");
+            assert!(top.show_back_button, "{step}: Back on the pushed page");
+            assert!(!top.home_button_visible(), "{step}: no Home over a page");
+            assert_eq!(top.title(), "Weekly report", "{step}: Logic's title stays");
+            assert!(
+                !beneath.show_back_button && beneath.home_button_visible(),
+                "{step}: the root keeps Home"
+            );
+            let info = app.runtime_info().navigation_bar.expect("bar");
+            assert!(info.back.shown && !info.home.shown, "{step}: {info:?}");
+            assert_eq!(info.back.depth, 2, "{step}");
+        };
+        check("pushed");
+        type Step = fn(&Arc<LxApp>);
+        let steps: [(&str, Step); 3] = [
+            ("config reload", |app| app.refresh_live_page_config()),
+            ("clean-cache restart", |app| {
+                let _ = crate::LxAppDelegate::on_lxapp_event(
+                    app,
+                    crate::LxAppUiEventType::CapsuleClick,
+                    "clean_cache_cold_restart".into(),
+                );
+            }),
+            ("appearance", |app| {
+                let _ = app.adopt_host_appearance();
+            }),
+        ];
+        for order in [[0, 1, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            for index in order {
+                let (name, step) = steps[index];
+                step(&app);
+                check(name);
+            }
+        }
+        // Popping back to the root: Home there, no Back.
+        app.pop_from_page_stack();
+        let root_page = app.get_navbar_state("pages/profile/index");
+        assert!(!root_page.show_back_button && root_page.home_button_visible());
+    }
+
+    #[test]
+    fn reload_applies_the_page_config_navigation_bar() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let appid = format!("app.lingxia.reload-navbar.{}", Uuid::new_v4());
@@ -5506,17 +8657,12 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [{"name": "home", "path": "pages/home/index"}]
             }"#,
         );
         let page_dir = root.join("pages/home");
         std::fs::create_dir_all(&page_dir).unwrap();
-        std::fs::write(
-            page_dir.join("index.json"),
-            r#"{"navigationStyle":"default"}"#,
-        )
-        .unwrap();
+        std::fs::write(page_dir.join("index.json"), r#"{"navigationBar":"native"}"#).unwrap();
         let app = dev_app(root, &appid);
         let page =
             PageInstance::new_headless(app.appid.clone(), "pages/home/index".to_string(), &app);
@@ -5527,11 +8673,7 @@ mod manifest_reload_tests {
                 .show_navbar
         );
 
-        std::fs::write(
-            page_dir.join("index.json"),
-            r#"{"navigationStyle":"custom"}"#,
-        )
-        .unwrap();
+        std::fs::write(page_dir.join("index.json"), r#"{"navigationBar":"none"}"#).unwrap();
         page.apply_reloaded_page_json(&app);
         assert!(
             !page
@@ -5541,4 +8683,392 @@ mod manifest_reload_tests {
                 .show_navbar
         );
     }
+
+    #[test]
+    fn plugin_flow_enforces_single_open_isolates_nav_current_and_cancels_cleanly() {
+        let _host = crate::headless_views();
+        let temp = tempfile::tempdir().unwrap();
+        let host_root = temp.path().join("host");
+        let plugin_root = temp.path().join("plugin-pay");
+        std::fs::create_dir_all(host_root.join("pages/home")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/checkout")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/confirm")).unwrap();
+
+        let appid = format!("app.lingxia.plugin-flow.{}", Uuid::new_v4());
+        write_manifest(
+            &host_root,
+            &appid,
+            r#"{
+              "appId": "APPID",
+              "appName": "Host",
+              "version": "1.0.0",
+              "pages": [{"name": "home", "path": "pages/home/index"}],
+              "plugins": {
+                "pay": {"lxPluginId": "com.example.pay", "version": "^1.0.0"}
+              }
+            }"#,
+        );
+        std::fs::write(
+            plugin_root.join("lxplugin.json"),
+            r#"{
+              "lxPluginId": "com.example.pay",
+              "version": "1.2.0",
+              "maxTextScale": 1.4,
+              "pages": [
+                {"name": "checkout", "path": "pages/checkout/index"},
+                {"name": "confirm", "path": "pages/confirm/index"}
+              ]
+            }"#,
+        )
+        .unwrap();
+        crate::plugin::register_dev_plugin_source(&appid, "com.example.pay", plugin_root.clone());
+
+        let app = dev_app(&host_root, &appid);
+        assert_eq!(
+            app.locked_plugin("com.example.pay")
+                .expect("locked dev plugin")
+                .manifest
+                .max_text_scale(),
+            1.4
+        );
+
+        let home = PageInstance::new_headless(app.appid.clone(), "pages/home/index".into(), &app);
+        {
+            let state = app.state.lock().unwrap();
+            state
+                .pages_by_id
+                .lock()
+                .unwrap()
+                .insert(home.instance_id_string(), home.clone());
+            state
+                .page_stack
+                .lock()
+                .unwrap()
+                .push_back(home.instance_id_string());
+        }
+        app.publish_current_page();
+
+        // Hidden host must refuse plugin.open.
+        app.shown.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(app.begin_plugin_flow("com.example.pay").is_err());
+
+        // Visible host allows opening one flow and rejects concurrent open.
+        app.shown.store(true, std::sync::atomic::Ordering::SeqCst);
+        let (flow_id, rx) = app
+            .begin_plugin_flow("com.example.pay")
+            .expect("begin flow");
+        assert!(app.begin_plugin_flow("com.example.pay").is_err());
+        app.prepare_plugin_flow_turn(flow_id).expect("prepare turn");
+
+        let checkout = PageInstance::new_headless(
+            app.appid.clone(),
+            "lxplugin/com.example.pay/pages/checkout/index?orderId=42".into(),
+            &app,
+        );
+        let confirm = PageInstance::new_headless(
+            app.appid.clone(),
+            "lxplugin/com.example.pay/pages/confirm/index".into(),
+            &app,
+        );
+        {
+            let state = app.state.lock().unwrap();
+            let mut pages = state.pages_by_id.lock().unwrap();
+            pages.insert(checkout.instance_id_string(), checkout.clone());
+            pages.insert(confirm.instance_id_string(), confirm.clone());
+            let mut stack = state.page_stack.lock().unwrap();
+            stack.push_back(checkout.instance_id_string());
+            stack.push_back(confirm.instance_id_string());
+        }
+        app.mark_plugin_flow_opened(flow_id);
+        app.publish_current_page();
+
+        // Host nav.current sees underlying host page while plugin nav.current sees plugin page!
+        assert_eq!(app.nav_current().1["page"], "home");
+        assert_eq!(
+            app.plugin_nav_current("com.example.pay").1["page"],
+            "confirm"
+        );
+        assert_eq!(app.plugin_flow_base_index("com.example.pay").unwrap(), 1);
+
+        // Closing with JSON payload pops all plugin pages and resolves rx with Closed(json).
+        let popped = app
+            .close_plugin_flow(
+                "com.example.pay",
+                PluginFlowResolution::Closed(r#"{"status":"paid","txId":"tx1"}"#.into()),
+            )
+            .expect("close flow");
+        assert!(popped);
+        assert_eq!(app.get_page_stack_size(), 1);
+        assert_eq!(
+            rx.blocking_recv().unwrap(),
+            PluginFlowResolution::Closed(r#"{"status":"paid","txId":"tx1"}"#.into())
+        );
+
+        // Opening another flow and shrinking stack back to host page resolves Canceled.
+        let (flow2, rx2) = app
+            .begin_plugin_flow("com.example.pay")
+            .expect("begin flow 2");
+        app.prepare_plugin_flow_turn(flow2).unwrap();
+        {
+            let state = app.state.lock().unwrap();
+            state
+                .pages_by_id
+                .lock()
+                .unwrap()
+                .insert(checkout.instance_id_string(), checkout.clone());
+            state
+                .page_stack
+                .lock()
+                .unwrap()
+                .push_back(checkout.instance_id_string());
+        }
+        app.mark_plugin_flow_opened(flow2);
+        app.pop_from_page_stack();
+        assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        // Surface-backed flow (float/window): rejects stack nav, ignores host stack nav,
+        // and settles Canceled when its surface closes.
+        let (flow3, rx3) = app
+            .begin_plugin_flow("com.example.pay")
+            .expect("begin surface flow");
+        app.prepare_plugin_flow_turn(flow3).unwrap();
+        app.attach_plugin_flow_surface(flow3, "plugin-flow:com.example.pay:3".into());
+        assert!(app.plugin_flow_base_index("com.example.pay").is_err());
+        assert!(
+            !app.cancel_active_plugin_flow_for_host_nav()
+                .expect("host nav should not cancel surface flow")
+        );
+        app.check_plugin_flow_after_surface_closed("other-surface");
+        assert!(rx3.is_empty());
+        app.check_plugin_flow_after_surface_closed("plugin-flow:com.example.pay:3");
+        assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        crate::plugin::clear_dev_plugin_sources_for_app(&appid);
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn native_plugin_flow_runs_beside_the_host_flow_and_settles_by_close_or_surface() {
+        let _host = crate::headless_views();
+        let temp = tempfile::tempdir().unwrap();
+        let host_root = temp.path().join("host");
+        let plugin_root = temp.path().join("plugin-account");
+        std::fs::create_dir_all(host_root.join("pages/home")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/signin")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/manage")).unwrap();
+
+        let appid = format!("app.lingxia.native-plugin-flow.{}", Uuid::new_v4());
+        write_manifest(
+            &host_root,
+            &appid,
+            r#"{
+              "appId": "APPID",
+              "appName": "Host",
+              "version": "1.0.0",
+              "pages": [{"name": "home", "path": "pages/home/index"}],
+              "plugins": {
+                "account": {"lxPluginId": "com.example.account", "version": "^1.0.0"}
+              }
+            }"#,
+        );
+        std::fs::write(
+            plugin_root.join("lxplugin.json"),
+            r#"{
+              "lxPluginId": "com.example.account",
+              "version": "1.0.0",
+              "pages": [
+                {"name": "signin", "path": "pages/signin/index"},
+                {"name": "manage", "path": "pages/manage/index"}
+              ]
+            }"#,
+        )
+        .unwrap();
+        crate::plugin::register_dev_plugin_source(&appid, "com.example.account", plugin_root);
+        let app = dev_app(&host_root, &appid);
+
+        assert_eq!(
+            app.native_plugin_page_path("com.example.account", None)
+                .unwrap(),
+            "pages/signin/index"
+        );
+        assert_eq!(
+            app.native_plugin_page_path("com.example.account", Some("manage"))
+                .unwrap(),
+            "pages/manage/index"
+        );
+        assert!(
+            app.native_plugin_page_path("com.example.account", Some("missing"))
+                .is_err()
+        );
+
+        // A hidden host still opens a native flow; a second one for the same plugin waits.
+        app.shown.store(false, std::sync::atomic::Ordering::SeqCst);
+        let (flow, rx) = app
+            .begin_native_plugin_flow("com.example.account", true)
+            .expect("begin native flow");
+        assert!(
+            app.begin_native_plugin_flow("com.example.account", false)
+                .is_err()
+        );
+        assert!(app.attach_native_plugin_surface(flow, "native:1", "page-1"));
+
+        // With no `lx.plugin.open` flow of its own, `lx.plugin.close` ends the native one.
+        let popped = app
+            .close_plugin_flow(
+                "com.example.account",
+                PluginFlowResolution::Closed(r#"{"ok":true}"#.into()),
+            )
+            .unwrap();
+        assert!(!popped);
+        assert_eq!(
+            rx.blocking_recv().unwrap(),
+            PluginFlowResolution::Closed(r#"{"ok":true}"#.into())
+        );
+
+        // Its surface closing by any path cancels it; an unrelated surface does not.
+        let (flow2, rx2) = app
+            .begin_native_plugin_flow("com.example.account", false)
+            .expect("begin native flow 2");
+        assert!(!app.attach_native_plugin_surface(flow2, "native:2", "page-2"));
+        app.check_plugin_flow_after_surface_closed("other-surface");
+        assert!(rx2.is_empty());
+        app.check_plugin_flow_after_surface_closed("native:2");
+        assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        // Ending a stale flow id leaves the current flow alone.
+        let (flow3, rx3) = app
+            .begin_native_plugin_flow("com.example.account", false)
+            .expect("begin native flow 3");
+        app.end_native_plugin_flow("com.example.account", flow2, PluginFlowResolution::Canceled);
+        assert!(rx3.is_empty());
+        app.end_native_plugin_flow("com.example.account", flow3, PluginFlowResolution::Canceled);
+        assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        crate::plugin::clear_dev_plugin_sources_for_app(&appid);
+    }
+}
+
+#[cfg(test)]
+mod sheet_opener_tests {
+    use super::*;
+    use lingxia_platform::traits::app_runtime::LxAppOpenMode;
+
+    #[test]
+    fn a_sheet_never_opens_once_the_lxapp_that_asked_for_it_has_closed() {
+        let _host = crate::headless_views();
+        let root = std::env::temp_dir().join(format!("lingxia-sheet-opener-{}", Uuid::new_v4()));
+        let platform = Platform::new(
+            root.join("data").display().to_string(),
+            root.join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .expect("test platform");
+        let manager = LxApps::new(platform, LxAppWorkers::init(1).unwrap(), 2);
+        let ids = [
+            format!("app.lingxia.sheet-opener.{}", Uuid::new_v4()),
+            format!("app.lingxia.sheet.{}", Uuid::new_v4()),
+        ];
+        for id in &ids {
+            register_synthetic_lxapp(id.clone());
+        }
+        let opener = manager
+            .ensure_lxapp(ids[0].clone(), Channel::Release)
+            .unwrap();
+        let sheet = manager
+            .ensure_lxapp(ids[1].clone(), Channel::Release)
+            .unwrap();
+        let asked_by = |opener: Weak<LxApp>| {
+            let mut options = LxAppStartupOptions::default()
+                .set_open_mode(LxAppOpenMode::Sheet)
+                .set_sheet(Some(Default::default()));
+            options.opener = Some(opener);
+            options
+        };
+
+        opener.set_status(LxAppSessionStatus::Opened);
+        assert_eq!(
+            sheet_opener(&asked_by(Arc::downgrade(&opener))).unwrap(),
+            Some(ids[0].clone()),
+            "an open opener holds the sheet, whichever lxapp is in front"
+        );
+
+        let closing = [LxAppSessionStatus::Closing, LxAppSessionStatus::Closed];
+        let gone = closing
+            .into_iter()
+            .map(|status| (Some(status), Arc::downgrade(&opener)))
+            .chain([(None, Weak::new())]);
+        for (status, weak) in gone {
+            if let Some(status) = status {
+                opener.set_status(status);
+            }
+            let error = sheet.open(asked_by(weak)).unwrap_err();
+            assert_eq!(
+                (error.code(), error.reason()),
+                (lingxia_error::code::INVALID_STATE, Some("appClosed")),
+                "{status:?}"
+            );
+            assert_eq!(sheet.current_open_region(), None, "no region claimed");
+            assert_eq!(sheet.status(), LxAppSessionStatus::Closed);
+        }
+        for id in &ids {
+            manager.retire_lxapp(id).unwrap();
+        }
+    }
+}
+
+/// What a GPU page reads from its package, each under its own byte cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GpuFile {
+    Image,
+    /// A body the page's `fetch` reads.
+    Fetch,
+}
+
+impl GpuFile {
+    pub(crate) fn limit(self) -> u64 {
+        match self {
+            Self::Image => crate::page::view_limits::IMAGE_BYTES as u64,
+            Self::Fetch => 64 << 20,
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Image => "image",
+            Self::Fetch => "fetch",
+        }
+    }
+
+    pub(crate) fn too_large(self) -> lingxia_error::Error {
+        lingxia_error::Error::new(
+            lingxia_error::code::QUOTA,
+            format!(
+                "{} resource exceeds {} MiB",
+                self.name(),
+                self.limit() >> 20
+            ),
+        )
+    }
+}
+
+/// Reads `reader` whole under `kind`'s cap; a file whose `len` is known is refused before reading.
+fn read_bounded(
+    len: Option<u64>,
+    reader: impl Read,
+    kind: GpuFile,
+) -> Result<Vec<u8>, lingxia_error::Error> {
+    let limit = kind.limit();
+    if len.is_some_and(|len| len > limit) {
+        return Err(kind.too_large());
+    }
+    // Sized up front, so a large body is never copied while it grows.
+    let mut bytes = Vec::with_capacity(len.unwrap_or(0) as usize);
+    reader
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+    if bytes.len() as u64 > limit {
+        return Err(kind.too_large());
+    }
+    Ok(bytes)
 }

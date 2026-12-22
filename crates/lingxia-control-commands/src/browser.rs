@@ -30,8 +30,6 @@ fn effect(command: &BrowserCommand) -> Effect {
         | BrowserCommand::Snapshot { .. }
         | BrowserCommand::Text { .. }
         | BrowserCommand::Wait { .. }
-        | BrowserCommand::WaitUrl { .. }
-        | BrowserCommand::WaitNavigation { .. }
         | BrowserCommand::Screenshot { .. } => Effect::Reads,
 
         // Loses something that cannot be got back by repeating the command.
@@ -180,11 +178,12 @@ pub enum BrowserCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Wait for a browser condition
+    /// Wait for a browser condition: the page (--loaded, a selector, --js), the URL
+    /// (--url, --url-contains), or a navigation (--navigation)
     Wait {
         #[arg(long, default_value = "current")]
         tab: String,
-        /// Wait until document.readyState is complete
+        /// Wait until document.readyState is complete; with --navigation, the new document's
         #[arg(long)]
         loaded: bool,
         /// Wait until a selector exists
@@ -202,40 +201,18 @@ pub enum BrowserCommand {
         /// Wait until JavaScript evaluates to true
         #[arg(long)]
         js: Option<String>,
-        /// Timeout in milliseconds
-        #[arg(long, default_value_t = 5000)]
-        timeout_ms: u64,
-        /// Print JSON output
-        #[arg(long)]
-        json: bool,
-    },
-    /// Wait for a browser tab URL
-    WaitUrl {
-        #[arg(long, default_value = "current")]
-        tab: String,
-        /// Exact URL to wait for
+        /// Wait until the tab's URL is exactly this
         #[arg(long)]
         url: Option<String>,
-        /// Substring that the current URL must contain
+        /// Wait until the tab's URL contains this
         #[arg(long)]
-        contains: Option<String>,
-        /// Timeout in milliseconds
-        #[arg(long, default_value_t = 5000)]
-        timeout_ms: u64,
-        /// Print JSON output
+        url_contains: Option<String>,
+        /// Wait until the tab navigates away from its current URL (or --from-url)
         #[arg(long)]
-        json: bool,
-    },
-    /// Wait until a browser tab navigates away from its current URL
-    WaitNavigation {
-        #[arg(long, default_value = "current")]
-        tab: String,
-        /// Original URL to compare against
-        #[arg(long)]
+        navigation: bool,
+        /// With --navigation: the URL to navigate away from
+        #[arg(long, requires = "navigation")]
         from_url: Option<String>,
-        /// Also wait until document.readyState is complete after URL changes
-        #[arg(long)]
-        complete: bool,
         /// Timeout in milliseconds
         #[arg(long, default_value_t = 5000)]
         timeout_ms: u64,
@@ -471,10 +448,10 @@ pub enum BrowserCommand {
         #[arg(long, conflicts_with = "full_page")]
         annotate: bool,
         /// Output path. Use `-` to write the PNG bytes to stdout.
-        /// Defaults to `.lingxia/screenshots/<tab>-<ts>.png` under the project root.
+        /// Defaults to `.lingxia/screenshots/<tab>-<ts>.png` in the current working directory.
         #[arg(long, short = 'o')]
         output: Option<String>,
-        /// Print the JSON envelope (tab_id, size_bytes, data_base64) instead of writing a file
+        /// Print the JSON envelope (`image.data`, `tab_id`, `size_bytes`) instead of writing a file
         #[arg(long)]
         json: bool,
     },
@@ -568,7 +545,8 @@ fn print_action(data: Option<Value>, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn print_snapshot_text(snapshot: &Value) {
+/// A snapshot as text: its diff, then its lines (`browser snapshot` and `lxdev page snapshot`).
+pub fn print_snapshot_text(snapshot: &Value) {
     if snapshot.get("navigated").and_then(Value::as_bool) == Some(true) {
         println!(
             "# navigated to {}",
@@ -876,62 +854,26 @@ pub fn execute(context: &BrowserContext, options: BrowserOptions) -> Result<()> 
             hidden,
             editable,
             js,
-            timeout_ms,
-            json,
-        } => {
-            let condition = wait_condition(loaded, exists, visible, hidden, editable, js)?;
-            let data = transport
-                .request(
-                    methods::browser::WAIT,
-                    Some(json!({
-                        "tab_id": tab,
-                        "condition": condition,
-                        "timeout_ms": timeout_ms,
-                    })),
-                )?
-                .unwrap_or(Value::Null);
-            print_wait_result(data, json)?;
-        }
-        BrowserCommand::WaitUrl {
-            tab,
             url,
-            contains,
-            timeout_ms,
-            json,
-        } => {
-            if url.is_some() == contains.is_some() {
-                return Err(anyhow!("pass exactly one of --url or --contains"));
-            }
-            let data = transport
-                .request(
-                    methods::browser::WAIT_URL,
-                    Some(json!({
-                        "tab_id": tab,
-                        "url": url,
-                        "contains": contains,
-                        "timeout_ms": timeout_ms,
-                    })),
-                )?
-                .unwrap_or(Value::Null);
-            print_wait_result(data, json)?;
-        }
-        BrowserCommand::WaitNavigation {
-            tab,
+            url_contains,
+            navigation,
             from_url,
-            complete,
             timeout_ms,
             json,
         } => {
+            let page = PageWait {
+                loaded,
+                exists,
+                visible,
+                hidden,
+                editable,
+                js,
+            };
+            let (method, mut args) = wait_request(page, url, url_contains, navigation, from_url)?;
+            args["tab_id"] = json!(tab);
+            args["timeout_ms"] = json!(timeout_ms);
             let data = transport
-                .request(
-                    methods::browser::WAIT_NAVIGATION,
-                    Some(json!({
-                        "tab_id": tab,
-                        "from_url": from_url,
-                        "complete": complete,
-                        "timeout_ms": timeout_ms,
-                    })),
-                )?
+                .request(method, Some(args))?
                 .unwrap_or(Value::Null);
             print_wait_result(data, json)?;
         }
@@ -1378,11 +1320,7 @@ fn execute_network(context: &BrowserContext, options: NetworkOptions) -> Result<
                 .flatten()
                 .find(|entry| entry.get("request_id").and_then(Value::as_str) == Some(id.as_str()))
                 .ok_or_else(|| anyhow!("no captured request with id {id}"))?;
-            if json {
-                print_json(entry, false)?;
-            } else {
-                print_json(entry, true)?;
-            }
+            print_json(entry, !json)?;
         }
     }
     Ok(())
@@ -1705,6 +1643,73 @@ fn execute_cookies(transport: &dyn Transport, options: CookiesOptions) -> Result
     Ok(())
 }
 
+/// The page conditions of `browser wait`.
+struct PageWait {
+    loaded: bool,
+    exists: Option<String>,
+    visible: Option<String>,
+    hidden: Option<String>,
+    editable: Option<String>,
+    js: Option<String>,
+}
+
+/// `browser wait` waits for exactly one thing: a page condition, a URL, or a navigation
+/// (which `--loaded` extends to the new document's load).
+/// The error a removed wait form gives: the `browser wait` line that replaces it.
+fn wait_request(
+    page: PageWait,
+    url: Option<String>,
+    url_contains: Option<String>,
+    navigation: bool,
+    from_url: Option<String>,
+) -> Result<(&'static str, Value)> {
+    let page_conditions = usize::from(page.loaded)
+        + [
+            &page.exists,
+            &page.visible,
+            &page.hidden,
+            &page.editable,
+            &page.js,
+        ]
+        .iter()
+        .filter(|condition| condition.is_some())
+        .count();
+    let url_conditions = usize::from(url.is_some()) + usize::from(url_contains.is_some());
+    if navigation {
+        if url_conditions > 0 || page_conditions > usize::from(page.loaded) {
+            return Err(anyhow!(
+                "--navigation takes only --from-url and --loaded; wait for a URL or an element in \
+                 another call"
+            ));
+        }
+        return Ok((
+            methods::browser::WAIT_NAVIGATION,
+            json!({ "from_url": from_url, "complete": page.loaded }),
+        ));
+    }
+    if url_conditions > 0 {
+        if url_conditions > 1 || page_conditions > 0 {
+            return Err(anyhow!(
+                "pass exactly one wait condition: --url, --url-contains, --navigation, --loaded, \
+                 --exists, --visible, --hidden, --editable, or --js"
+            ));
+        }
+        return Ok((
+            methods::browser::WAIT_URL,
+            json!({ "url": url, "contains": url_contains }),
+        ));
+    }
+    let condition = wait_condition(
+        page.loaded,
+        page.exists,
+        page.visible,
+        page.hidden,
+        page.editable,
+        page.js,
+    )?;
+    Ok((methods::browser::WAIT, json!({ "condition": condition })))
+}
+
 fn wait_condition(
     loaded: bool,
     exists: Option<String>,
@@ -1721,7 +1726,8 @@ fn wait_condition(
     count += js.is_some() as usize;
     if count != 1 {
         return Err(anyhow!(
-            "pass exactly one wait condition: --loaded, --exists, --visible, --hidden, --editable, or --js"
+            "pass exactly one wait condition: --url, --url-contains, --navigation, --loaded, \
+             --exists, --visible, --hidden, --editable, or --js"
         ));
     }
 
@@ -1863,8 +1869,7 @@ fn normalize_open_url(input: &str) -> String {
     format!("{scheme}://{trimmed}")
 }
 
-/// Runner does not bundle the product browser's `lingxia://newtab` webui.
-/// Keep an explicitly empty automation target aligned with its native + button.
+/// An explicitly empty runner target opens a blank tab, like its native + button.
 fn normalize_open_url_for_target(input: &str, target: &str) -> String {
     if input.trim().is_empty() && target.eq_ignore_ascii_case("runner") {
         return "about:blank".to_string();
@@ -2026,11 +2031,96 @@ fn has_url_scheme(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        BrowserCommand, BrowserOptions, Effect, current_tab_summary, effect, file_url_from_path,
-        local_file_url, network_capture_may_be_supported, normalize_open_url,
-        normalize_open_url_for_target,
+        BrowserCommand, BrowserOptions, Effect, PageWait, current_tab_summary, effect,
+        file_url_from_path, local_file_url, network_capture_may_be_supported, normalize_open_url,
+        normalize_open_url_for_target, wait_request,
     };
+    use lingxia_control_protocol::methods;
     use serde_json::json;
+
+    fn no_page_wait() -> PageWait {
+        PageWait {
+            loaded: false,
+            exists: None,
+            visible: None,
+            hidden: None,
+            editable: None,
+            js: None,
+        }
+    }
+
+    #[test]
+    fn browser_wait_is_one_verb_for_page_url_and_navigation() {
+        let url = || Some("https://a.test/".to_string());
+        let (method, args) = wait_request(no_page_wait(), url(), None, false, None).unwrap();
+        assert_eq!(method, methods::browser::WAIT_URL);
+        assert_eq!(args, json!({ "url": "https://a.test/", "contains": null }));
+
+        let (method, args) =
+            wait_request(no_page_wait(), None, Some("/done".into()), false, None).unwrap();
+        assert_eq!(method, methods::browser::WAIT_URL);
+        assert_eq!(args["contains"], "/done");
+
+        let loaded = PageWait {
+            loaded: true,
+            ..no_page_wait()
+        };
+        let (method, args) = wait_request(loaded, None, None, true, url()).unwrap();
+        assert_eq!(method, methods::browser::WAIT_NAVIGATION);
+        assert_eq!(
+            args,
+            json!({ "from_url": "https://a.test/", "complete": true })
+        );
+
+        let (method, args) = wait_request(
+            PageWait {
+                loaded: true,
+                ..no_page_wait()
+            },
+            None,
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(method, methods::browser::WAIT);
+        assert_eq!(args["condition"]["kind"], "loaded");
+
+        // One thing at a time.
+        assert!(wait_request(no_page_wait(), url(), Some("x".into()), false, None).is_err());
+        assert!(wait_request(no_page_wait(), url(), None, true, None).is_err());
+        let visible = PageWait {
+            visible: Some("#ok".into()),
+            ..no_page_wait()
+        };
+        assert!(wait_request(visible, url(), None, false, None).is_err());
+        assert!(wait_request(no_page_wait(), None, None, false, None).is_err());
+    }
+
+    #[test]
+    fn browser_wait_parses_url_and_navigation_forms() {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Cli {
+            #[command(flatten)]
+            options: BrowserOptions,
+        }
+        let parse = |argv: &[&str]| {
+            Cli::try_parse_from(std::iter::once("browser").chain(argv.iter().copied()))
+        };
+        assert!(parse(&["wait", "--url", "https://a.test/"]).is_ok());
+        assert!(
+            parse(&[
+                "wait",
+                "--navigation",
+                "--from-url",
+                "https://a.test/",
+                "--loaded"
+            ])
+            .is_ok()
+        );
+        assert!(parse(&["wait", "--from-url", "https://a.test/"]).is_err());
+    }
 
     fn effect_of(argv: &[&str]) -> Effect {
         use clap::Parser;

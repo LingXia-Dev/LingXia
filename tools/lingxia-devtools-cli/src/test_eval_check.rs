@@ -429,13 +429,8 @@ fn collect_bindings(
         }
         BindingPattern::ObjectPattern(object) => {
             for property in &object.properties {
-                if property.computed
-                    && !matches!(property.key, oxc_ast::ast::PropertyKey::StringLiteral(_))
-                {
-                    continue;
-                }
                 if let Some(name) = property.key.static_name()
-                    && let Some(child) = origin.member(&name)
+                    && let Some(child) = name.as_str().and_then(|name| origin.member(name))
                 {
                     collect_bindings(&property.value, child, out);
                 }
@@ -543,7 +538,7 @@ mod tests {
     #[test]
     fn arguments_locals_globals_and_types_pass() {
         check(
-            "type Todo = { id: string };\nconst id = 'x';\ntest('x', async (t) => {\n  await t.app.logic.eval(({ getCurrentPages }, wanted: string) => {\n    const pages = getCurrentPages() as unknown as Todo[];\n    const found = pages.filter((page) => page.id === wanted);\n    return JSON.stringify(found) + Math.max(1, 2) + String(setTimeout);\n  }, id);\n  await t.app.view.eval({ timeout: 10 }, ({ document }) => document.title);\n});\n",
+            "type Todo = { id: string };\nconst id = 'x';\ntest('x', async (t) => {\n  await t.app.logic.eval(({ pageStack }, wanted: string) => {\n    const pages = pageStack() as unknown as Todo[];\n    const found = pages.filter((page) => page.id === wanted);\n    return JSON.stringify(found) + Math.max(1, 2) + String(setTimeout);\n  }, id);\n  await t.app.view.eval({ timeout: 10 }, ({ document }) => document.title);\n});\n",
         )
         .unwrap();
     }
@@ -669,8 +664,8 @@ mod helper_tests {
                 "logic",
             ),
             (
-                "import type { TestPage, PageContract } from '@lingxia/test';",
-                "page: TestPage<PageContract<{ n: number }, {}>>",
+                "import type { TestPage, PageDefinition } from '@lingxia/test';",
+                "page: TestPage<PageDefinition<{ n: number }, {}>>",
                 "page.view",
             ),
             (

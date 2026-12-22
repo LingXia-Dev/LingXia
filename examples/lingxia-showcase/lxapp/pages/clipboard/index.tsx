@@ -1,171 +1,93 @@
-import { useState } from 'react';
-import { useLxPage } from '@lingxia/react';
-import '../../tailwind.css';
+import { cx, t, useAction, useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { Section } from '@liulidesign/core/Section';
+import type { View } from './$types';
 
-type PageData = {
-  statusText?: string;
-  typesText?: string;
-  readTextValue?: string;
-  imagePath?: string;
-};
-
-type PageActions = {
-  writeText(params: { text: string }): void;
-  readText(): void;
-  writeTypedText(params: { text: string }): void;
-  writeSampleImage(): void;
-  chooseAndWriteImage(): void;
-  readAll(): void;
-  peekTypes(): void;
-  clearClipboard(): void;
-};
-
-export default function ClipboardPage() {
-  const { data, actions } = useLxPage<PageData, PageActions>();
-  const {
-    writeText,
-    readText,
-    writeTypedText,
-    writeSampleImage,
-    chooseAndWriteImage,
-    readAll,
-    peekTypes,
-    clearClipboard,
-  } = actions;
-  const [draft, setDraft] = useState('Hello from lx.clipboard');
-
+export function render({ data, actions }: View) {
+  const draft = useLocal(t('clipboard.draft'));
+  const writeText = useAction(actions.writeText);
+  const readText = useAction(actions.readText);
+  const writeTypedText = useAction(actions.writeTypedText);
+  const writeSampleImage = useAction(actions.writeSampleImage);
+  const pickAndWriteImage = useAction(actions.pickAndWriteImage);
+  const peekKinds = useAction(actions.peekKinds);
+  const readAll = useAction(actions.readAll);
+  const clearClipboard = useAction(actions.clearClipboard);
+  const calls = { writeText, readText, writeTypedText, writeSampleImage, pickAndWriteImage, peekKinds, readAll, clearClipboard };
+  // The status line reports the call made last, so an older failure does not outlive a later success.
+  const last = useLocal<keyof typeof calls | null>(null);
+  const busy = Object.values(calls).some(call => call.pending);
+  const failure = last.value && calls[last.value].error ? t('clipboard.failed') : '';
+  const press = (name: keyof typeof calls, text?: string) => {
+    last.set(name);
+    if (name === 'writeText' || name === 'writeTypedText') calls[name].run({ text: text ?? '' });
+    else calls[name].run();
+  };
+  const status = failure || (busy ? t('clipboard.working')
+    : data.status === 'readKinds' ? t('clipboard.state.readKinds', { kinds: data.readKinds })
+      : t(`clipboard.state.${data.status}`));
+  const kinds = data.kinds === null ? t('clipboard.state.notPeeked') : data.kinds.join(', ') || t('clipboard.state.empty');
   return (
-    <div className="min-h-screen bg-surface-100 overflow-y-auto">
-      <div className="px-3 py-3 pb-12 space-y-3">
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-base text-gray-900 font-medium">Clipboard</div>
-            <div className="text-xs text-gray-500 mt-1">
-              lx.clipboard reads and writes the system clipboard. Write never toasts.
-            </div>
-          </div>
-          <div className="px-4 py-3 text-sm text-gray-700" data-testid="clipboard-status">
-            {data?.statusText || 'Ready'}
-          </div>
-          <div className="px-4 pb-3 text-xs text-gray-500" data-testid="clipboard-types">
-            types: {data?.typesText || 'Not peeked'}
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-sm text-gray-900 font-medium">Text</div>
-            <div className="text-xs text-gray-500 mt-1">
-              writeText / readText. An empty string is a valid write, not clear().
-            </div>
-          </div>
-          <div className="px-4 py-4 space-y-3">
+    <page title={t('title.clipboard')} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          <text className="text-sm text-muted text-center line-clamp-3">{t('clipboard.lxClipboardReadsAnd')}</text>
+          <Section title={t('clipboard.status')}>
+            <text data-testid="clipboard-status" className={cx('text-sm', { 'text-danger': failure })}>
+              {status}
+            </text>
+            <text data-testid="clipboard-kinds-value" className="text-xs text-muted">{t('clipboard.kindsLine', { kinds })}</text>
+          </Section>
+          <Section title={t('clipboard.text')} description={t('clipboard.writetextReadtextAnEmpty')}>
             <textarea
               data-testid="clipboard-draft"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              rows={3}
-              className="w-full px-3 py-2 border border-line-300 rounded-md text-sm"
+              aria-label={t('clipboard.textToCopy')}
+              bind={draft}
+              placeholder={t('clipboard.textToCopy')}
+              className="h-20 px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm"
             />
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                data-testid="clipboard-write-text"
-                onClick={() => writeText({ text: draft })}
-                className="py-3 rounded-lg bg-blue-500 text-white font-medium"
-              >
-                Write text
-              </button>
-              <button
-                data-testid="clipboard-read-text"
-                onClick={readText}
-                className="py-3 rounded-lg bg-surface-900 text-white font-medium"
-              >
-                Read text
-              </button>
-            </div>
-            <button
+            <view className="grid gap-3 grid-cols-2">
+              <Button variant="primary" data-testid="clipboard-write-text" disabled={busy} onClick={() => press('writeText', draft.value)} label={t('clipboard.writeText')} />
+              <Button data-testid="clipboard-read-text" disabled={busy} onClick={() => press('readText')} label={t('clipboard.readText')} />
+            </view>
+            <Button
               data-testid="clipboard-write-typed"
-              onClick={() => writeTypedText({ text: draft })}
-              className="w-full py-3 rounded-lg bg-surface-200 text-gray-900 font-medium"
-            >
-              Write typed item
-            </button>
-            {data?.readTextValue !== undefined && data.readTextValue !== '' && (
-              <div className="rounded bg-surface-50 px-3 py-2 text-xs text-gray-500 break-all">
+              disabled={busy}
+              onClick={() => press('writeTypedText', draft.value)}
+              label={t('clipboard.writeTypedItem')}
+            />
+            {!!data.readTextValue && (
+              <text data-testid="clipboard-read-value" className="px-3 py-2 rounded-lg bg-surface-sunken text-xs text-muted break-all">
                 {data.readTextValue}
-              </div>
+              </text>
             )}
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-sm text-gray-900 font-medium">Image</div>
-            <div className="text-xs text-gray-500 mt-1">
-              Write a 1×1 sample PNG, or pick one with lx.pickMedia.
-            </div>
-          </div>
-          <div className="px-4 py-4 space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                data-testid="clipboard-write-sample-image"
-                onClick={writeSampleImage}
-                className="py-3 rounded-lg bg-blue-500 text-white font-medium"
-              >
-                Write sample PNG
-              </button>
-              <button
-                onClick={chooseAndWriteImage}
-                className="py-3 rounded-lg bg-surface-900 text-white font-medium"
-              >
-                Choose image
-              </button>
-            </div>
-            {data?.imagePath ? (
-              <div className="space-y-2">
-                <img
+          </Section>
+          <Section title={t('clipboard.image')} description={t('clipboard.writeA11')}>
+            <view className="grid gap-3 grid-cols-2">
+              <Button variant="primary" data-testid="clipboard-write-sample-image" disabled={busy} onClick={() => press('writeSampleImage')} label={t('clipboard.writeSamplePng')} />
+              <Button data-testid="clipboard-choose-image" disabled={busy} onClick={() => press('pickAndWriteImage')} label={t('clipboard.chooseImage')} />
+            </view>
+            {!!data.imagePath && (
+              <view className="items-center gap-2">
+                <image
+                  data-testid="clipboard-image"
                   src={data.imagePath}
-                  alt="Clipboard image"
-                  className="max-h-40 rounded border border-line-200"
+                  alt={t('clipboard.imageAlt')}
+                  className="w-40 h-40 rounded border border-line object-contain"
                 />
-                <div className="text-xs text-gray-500 break-all">{data.imagePath}</div>
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-4 border-b border-line-100">
-            <div className="text-sm text-gray-900 font-medium">Inspect</div>
-            <div className="text-xs text-gray-500 mt-1">
-              Peek types without the payload, read every representation, or clear.
-            </div>
-          </div>
-          <div className="px-4 py-4 grid grid-cols-3 gap-3">
-            <button
-              data-testid="clipboard-types"
-              onClick={peekTypes}
-              className="py-3 rounded-lg bg-surface-200 text-gray-900 font-medium"
-            >
-              Types
-            </button>
-            <button
-              data-testid="clipboard-read"
-              onClick={readAll}
-              className="py-3 rounded-lg bg-blue-500 text-white font-medium"
-            >
-              Read
-            </button>
-            <button
-              data-testid="clipboard-clear"
-              onClick={clearClipboard}
-              className="py-3 rounded-lg bg-surface-900 text-white font-medium"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+                <text className="text-xs text-muted break-all">{data.imagePath}</text>
+              </view>
+            )}
+          </Section>
+          <Section title={t('clipboard.inspect')} description={t('clipboard.peekKindsWithoutThe')}>
+            <view className="grid gap-3 grid-cols-3">
+              <Button data-testid="clipboard-kinds" disabled={busy} onClick={() => press('peekKinds')} label={t('clipboard.kinds')} />
+              <Button variant="primary" data-testid="clipboard-read-all" disabled={busy} onClick={() => press('readAll')} label={t('clipboard.read')} />
+              <Button variant="destructive" data-testid="clipboard-clear" disabled={busy} onClick={() => press('clearClipboard')} label={t('clipboard.clear')} />
+            </view>
+          </Section>
+        </view>
+      </scroll>
+    </page>
   );
 }

@@ -1,0 +1,62 @@
+{
+  "@view.cancel": {
+    "defaultMessage": "취소"
+  },
+  "@view.done": {
+    "defaultMessage": "완료"
+  },
+  "@view.clear": {
+    "defaultMessage": "지우기"
+  },
+  "@view.today": {
+    "defaultMessage": "오늘"
+  },
+  "@view.now": {
+    "defaultMessage": "지금"
+  },
+  "@view.previousMonth": {
+    "defaultMessage": "이전 달"
+  },
+  "@view.nextMonth": {
+    "defaultMessage": "다음 달"
+  },
+  "@view.hour": {
+    "defaultMessage": "시"
+  },
+  "@view.minute": {
+    "defaultMessage": "분"
+  },
+  "@view.second": {
+    "defaultMessage": "초"
+  },
+  "@view.period": {
+    "defaultMessage": "오전/오후"
+  },
+  "@view.options": {
+    "defaultMessage": "옵션"
+  },
+  "@view.error.failed": {
+    "defaultMessage": "작업을 완료하지 못했습니다. 다시 시도하세요."
+  },
+  "@view.error.network": {
+    "defaultMessage": "연결할 수 없습니다. 네트워크를 확인한 후 다시 시도하세요."
+  },
+  "@view.error.timeout": {
+    "defaultMessage": "시간이 너무 오래 걸립니다. 다시 시도하세요."
+  },
+  "@view.error.permission": {
+    "defaultMessage": "권한이 필요합니다. 설정에서 허용할 수 있습니다."
+  },
+  "@view.error.unsupported": {
+    "defaultMessage": "이 기기에서는 사용할 수 없습니다."
+  },
+  "@view.error.notFound": {
+    "defaultMessage": "찾을 수 없습니다."
+  },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "이 앱이 설치되어 있지 않습니다."
+  },
+  "@view.error.limit": {
+    "defaultMessage": "한도에 도달했습니다. 나중에 다시 시도하세요."
+  }
+}

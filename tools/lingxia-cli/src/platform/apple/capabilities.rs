@@ -49,17 +49,51 @@ pub fn controlled_apple_entitlements() -> impl Iterator<Item = &'static str> {
     RESTRICTED_APPLE_ENTITLEMENTS.iter().copied()
 }
 
+/// Hosts the build signs into the associated-domains entitlement, by service.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AssociatedHosts<'a> {
+    pub app_links: &'a [String],
+    pub web_credentials: &'a [String],
+}
+
+impl AssociatedHosts<'_> {
+    /// The entitlement's entries per service the build owns: `applinks:<host>`,
+    /// `webcredentials:<host>`. Entries of these services not listed here are stale.
+    pub fn services(&self) -> [(&'static str, Vec<String>); 2] {
+        let entries = |service: &str, hosts: &[String]| {
+            hosts
+                .iter()
+                .map(|host| host.trim())
+                .filter(|host| !host.is_empty())
+                .map(|host| format!("{service}:{host}"))
+                .collect::<Vec<_>>()
+        };
+        [
+            ("applinks", entries("applinks", self.app_links)),
+            (
+                "webcredentials",
+                entries("webcredentials", self.web_credentials),
+            ),
+        ]
+    }
+
+    /// True for an entry of a service the build owns.
+    pub fn owns(entry: &str) -> bool {
+        entry.starts_with("applinks:") || entry.starts_with("webcredentials:")
+    }
+}
+
 pub fn sync_ios_capability_files(
     ios_dir: &Path,
     granted_entitlements: &[String],
-    app_link_hosts: &[String],
+    hosts: AssociatedHosts,
 ) -> Result<bool> {
     let info_plist_changed = sync_info_plist(&ios_dir.join(IOS_INFO_PLIST_FILE))?;
     let localization_changed = sync_info_plist_localizations(ios_dir)?;
     let entitlements_changed = sync_app_entitlements(
         &ios_dir.join(IOS_APP_ENTITLEMENTS_FILE),
         granted_entitlements,
-        app_link_hosts,
+        hosts,
     )?;
     Ok(info_plist_changed || localization_changed || entitlements_changed)
 }
@@ -67,14 +101,14 @@ pub fn sync_ios_capability_files(
 pub fn sync_macos_capability_files(
     macos_dir: &Path,
     granted_entitlements: &[String],
-    app_link_hosts: &[String],
+    hosts: AssociatedHosts,
 ) -> Result<bool> {
     let info_plist_changed = sync_info_plist(&macos_dir.join(MACOS_INFO_PLIST_FILE))?;
     let localization_changed = sync_info_plist_localizations(macos_dir)?;
     let entitlements_changed = sync_app_entitlements(
         &macos_dir.join(MACOS_APP_ENTITLEMENTS_FILE),
         granted_entitlements,
-        app_link_hosts,
+        hosts,
     )?;
     Ok(info_plist_changed || localization_changed || entitlements_changed)
 }
@@ -203,7 +237,7 @@ fn sync_info_plist_localizations(project_dir: &Path) -> Result<bool> {
 fn sync_app_entitlements(
     entitlements_path: &Path,
     granted_entitlements: &[String],
-    app_link_hosts: &[String],
+    hosts: AssociatedHosts,
 ) -> Result<bool> {
     let mut dict = if entitlements_path.exists() {
         load_plist_dictionary(entitlements_path)?
@@ -237,7 +271,7 @@ fn sync_app_entitlements(
             changed = true;
         }
     }
-    changed |= sync_associated_domains(&mut dict, app_link_hosts)?;
+    changed |= sync_associated_domains(&mut dict, hosts)?;
 
     if changed || !entitlements_path.exists() {
         write_plist_dictionary(entitlements_path, &dict)?;
@@ -307,20 +341,12 @@ fn desired_apple_entitlements(granted_entitlements: &[String]) -> BTreeMap<Strin
     out
 }
 
-fn desired_applink_domains(app_link_hosts: &[String]) -> Vec<String> {
-    app_link_hosts
-        .iter()
-        .map(|host| host.trim())
-        .filter(|host| !host.is_empty())
-        .map(|host| format!("applinks:{host}"))
-        .collect()
-}
-
-fn sync_associated_domains(
-    dict: &mut plist::Dictionary,
-    app_link_hosts: &[String],
-) -> Result<bool> {
-    let desired = desired_applink_domains(app_link_hosts);
+fn sync_associated_domains(dict: &mut plist::Dictionary, hosts: AssociatedHosts) -> Result<bool> {
+    let desired = hosts
+        .services()
+        .into_iter()
+        .flat_map(|(_, entries)| entries)
+        .collect::<Vec<_>>();
     let existing = match dict.remove(ASSOCIATED_DOMAINS_ENTITLEMENT) {
         Some(Value::Array(values)) => values,
         Some(_) => {
@@ -335,7 +361,7 @@ fn sync_associated_domains(
     let keep = existing
         .iter()
         .filter_map(Value::as_string)
-        .filter(|domain| !domain.starts_with("applinks:"))
+        .filter(|domain| !AssociatedHosts::owns(domain))
         .map(|domain| Value::String(domain.to_string()));
     let domains = keep
         .chain(desired.iter().map(|domain| Value::String(domain.clone())))
@@ -366,8 +392,8 @@ fn escape_strings_value(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        ASSOCIATED_DOMAINS_ENTITLEMENT, Value, sync_app_entitlements, sync_associated_domains,
-        sync_info_plist,
+        ASSOCIATED_DOMAINS_ENTITLEMENT, AssociatedHosts, Value, sync_app_entitlements,
+        sync_associated_domains, sync_info_plist,
     };
     use std::fs;
     use tempfile::TempDir;
@@ -379,7 +405,12 @@ mod tests {
         let dir = TempDir::new().unwrap();
 
         let entitlements = dir.path().join("App.entitlements");
-        sync_app_entitlements(&entitlements, &[], &["example.com".to_string()]).unwrap();
+        let app_links = ["example.com".to_string()];
+        let hosts = AssociatedHosts {
+            app_links: &app_links,
+            ..Default::default()
+        };
+        sync_app_entitlements(&entitlements, &[], hosts).unwrap();
 
         let info_plist = dir.path().join("Info.plist");
         sync_info_plist(&info_plist).unwrap();
@@ -405,43 +436,56 @@ mod tests {
     }
 
     #[test]
-    fn associated_domain_sync_replaces_existing_applinks() {
+    fn associated_domain_sync_replaces_stale_applinks_and_webcredentials() {
         let mut dict = plist::Dictionary::new();
         dict.insert(
             ASSOCIATED_DOMAINS_ENTITLEMENT.to_string(),
             Value::Array(vec![
-                Value::String("webcredentials:example.com".to_string()),
+                Value::String("activitycontinuation:example.com".to_string()),
+                Value::String("webcredentials:old.example.com".to_string()),
                 Value::String("applinks:old.example.com".to_string()),
             ]),
         );
 
-        let changed = sync_associated_domains(&mut dict, &["new.example.com".to_string()])
-            .expect("merge associated domains");
+        let app_links = ["new.example.com".to_string()];
+        let web_credentials = ["id.example.com".to_string()];
+        let hosts = AssociatedHosts {
+            app_links: &app_links,
+            web_credentials: &web_credentials,
+        };
+        let changed = sync_associated_domains(&mut dict, hosts).expect("merge associated domains");
 
         assert!(changed);
         assert_eq!(
             associated_domains(&dict),
-            vec!["webcredentials:example.com", "applinks:new.example.com"]
+            vec![
+                "activitycontinuation:example.com",
+                "applinks:new.example.com",
+                "webcredentials:id.example.com"
+            ]
         );
+        assert!(!sync_associated_domains(&mut dict, hosts).unwrap());
     }
 
     #[test]
-    fn associated_domain_sync_removes_applinks_without_hosts() {
+    fn associated_domain_sync_removes_owned_services_without_hosts() {
         let mut dict = plist::Dictionary::new();
         dict.insert(
             ASSOCIATED_DOMAINS_ENTITLEMENT.to_string(),
             Value::Array(vec![
+                Value::String("activitycontinuation:example.com".to_string()),
                 Value::String("webcredentials:example.com".to_string()),
                 Value::String("applinks:old.example.com".to_string()),
             ]),
         );
 
-        let changed = sync_associated_domains(&mut dict, &[]).expect("sync associated domains");
+        let changed = sync_associated_domains(&mut dict, AssociatedHosts::default())
+            .expect("sync associated domains");
 
         assert!(changed);
         assert_eq!(
             associated_domains(&dict),
-            vec!["webcredentials:example.com"]
+            vec!["activitycontinuation:example.com"]
         );
     }
 }

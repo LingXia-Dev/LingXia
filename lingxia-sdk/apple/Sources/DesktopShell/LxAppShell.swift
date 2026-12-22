@@ -142,6 +142,7 @@ final class MacTitlebarActionStrip: NSView {
 /// ```
 @MainActor
 public final class LxAppShell: NSWindowController, NSWindowDelegate {
+    private var hasShown = false
 
     // MARK: - Layout Constants
 
@@ -214,26 +215,31 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var userSidebarMode: LxAppShellPersistence.SidebarMode?
     private enum ShellSizeClass: String {
         case compact
-        case medium
-        case expanded
+        case regular
     }
-    private var surfaceSizeClass: ShellSizeClass = .expanded
+    private var surfaceSizeClass: ShellSizeClass = .regular
+    private var coreRequestsRail = false
     /// True only for a phone-framed Runner host. Desktop window resizing never
     /// opts into the mobile bottom-browser projection.
     private var deviceCompactProjectionEnabled = false
     private var isApplyingSurfaceSizeClass = false
-    private var mediumSidebarExpandedByUser = false
+    private var sidebarExpandedByUser = false
+    private var lastSidebarBudgetRequiresRail = false
     private var panelFramePreservationGeneration: UInt = 0
     /// Our own `setFrame` also moves the window. That must not look like a drag.
     private var suppressFrameRestorationMove = false
     private let sidebarRevealButton = NSButton()
-    private var currentViewController: macOSLxAppViewController?
+    private var currentViewController: macOSLxAppViewController? {
+        didSet { macOSLxApp.syncFocus() }
+    }
     private var viewControllers: [String: macOSLxAppViewController] = [:]
     /// Lxapps presented as an aside, each in its own controller inside its
     /// panel container. Separate from `viewControllers`, which are mains: an
     /// aside never becomes the active main, and its page stack navigates in
     /// place inside the panel.
-    private var asideViewControllers: [String: macOSLxAppViewController] = [:]
+    private var asideViewControllers: [String: macOSLxAppViewController] = [:] {
+        didSet { macOSLxApp.syncFocus() }
+    }
     /// The aside panel each aside lxapp is mounted in.
     private var asidePanelIdByAppId: [String: String] = [:]
     internal var appSessions: [String: UInt64] = [:]
@@ -271,7 +277,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// can read them without re-querying the runtime.
     private var lastSidebarHostActions: [LxAppUIActionItem] = []
     private var lastSidebarHeaderActions: [LxAppUIActionItem] = []
-    /// The home lxapp's `lx.shell.sidebarActions` declaration, as Rust resolved
+    /// The home lxapp's `lx.control.sidebarActions` declaration, as Rust resolved
     /// it. Owned here rather than by the AppUI runtime: the sidebar is the
     /// shell's, and a shell without an AppUI bundle (the Runner's) has one too.
     private var runtimeSidebarActions: [ResolvedRuntimeSidebarAction] = []
@@ -283,9 +289,10 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// again when they are gone.
     private var sidebarBrowserItemCount = 0
     private var sidebarBrowserRootVisible = false
-    private var browserBlankNewTabs = false
     private var browserClosesWindowOnLastTab = false
-    private var declaredBrowserOwnerAppId: String?
+    private var declaredBrowserOwnerAppId: String? {
+        didSet { macOSLxApp.syncFocus() }
+    }
     private var managedMainSurfaceIDs = Set<String>()
     private var managedMainSurfaceByLxappId: [String: String] = [:]
     private var managedMainLxappBySurfaceId: [String: String] = [:]
@@ -300,11 +307,23 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var hostChromeSyncScheduled = false
     private var declaredBrowserSurfaceActivateHandler: ((String) -> Void)?
     private var declaredBrowserSurfaceCloseHandler: ((String) -> Void)?
-    private var browserRestoreActiveMainHandler: (() -> Bool)?
+    private var declaredMainPresenter: ((String) -> Bool)?
     private weak var managedMainView: NSView?
 
     var onManagedWindowCloseRequested: (() -> Void)?
     private(set) var contentPanelView: NSView?
+
+    /// Report `appId`'s page viewport to the core now; false while its view is not on screen.
+    /// For a host that swaps skins: the outgoing skin's last report can land after this
+    /// shell's own.
+    public func reportSurfaceViewport(appId: String) -> Bool {
+        getViewController(for: appId)?.reportSurfaceViewport() ?? false
+    }
+
+    /// The viewport `appId`'s page has in this shell, or nil before it is laid out in a window.
+    func surfaceViewportSize(appId: String) -> CGSize? {
+        getViewController(for: appId)?.surfaceViewportSize()
+    }
 
     func getViewController(for appId: String) -> macOSLxAppViewController? {
         // An lxapp occupies one region; when it is an aside its controller
@@ -455,8 +474,18 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     // MARK: - Show / Hide
 
     public func show() {
-        showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // The launch comes forward unless it was scripted; a later show never pulls a
+        // dev-driven app over the user's front app.
+        let forward = hasShown
+            ? comesForward
+            : ProcessInfo.processInfo.environment["LINGXIA_LAUNCH_INACTIVE"] != "1"
+        if forward {
+            showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else if window?.isVisible != true {
+            window?.orderBack(nil)
+        }
+        hasShown = true
         applyRestoredZoomIfNeeded()
         guard startupBehavior == .automaticHome,
               !didRequestHomeOpen,
@@ -592,6 +621,14 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         scheduleWindowFrameSave()
         syncSidebarHeaderButtonAlignment()
         workspaceManager.relayoutPanels()
+        // The budget is the window's, so crossing it changes no core plan with one main;
+        // re-project here, dropping a reveal made on the other side.
+        let requiresRail = sidebarBudgetRequiresRail
+        if requiresRail != lastSidebarBudgetRequiresRail {
+            lastSidebarBudgetRequiresRail = requiresRail
+            sidebarExpandedByUser = false
+            applyEffectiveSidebarProjection()
+        }
         reportSurfaceWidth()
     }
 
@@ -628,13 +665,23 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         panelFramePreservationGeneration &+= 1
     }
 
+    /// Lxapps this window shows: its main and any asides.
+    var presentedAppIds: Set<String> {
+        var ids = Set(asideViewControllers.keys)
+        if let main = currentViewController?.appId ?? declaredBrowserOwnerAppId {
+            ids.insert(main)
+        }
+        return ids
+    }
+
     /// Report the content width to the Adaptive Surface Layout core so it
     /// resolves the sizeClass (with hysteresis). This is what makes macOS
     /// drive the new shared-core model from real window geometry.
-    private func reportSurfaceWidth() {
+    func reportSurfaceWidth() {
         guard !isApplyingSurfaceSizeClass else { return }
         guard let appId = currentViewController?.appId ?? declaredBrowserOwnerAppId,
-              let windowWidth = window?.contentView?.frame.width, windowWidth > 0 else { return }
+              let windowWidth = window?.contentView?.frame.width, windowWidth > 0,
+              SurfaceViewportPresenter.admits(appId: appId, from: window) else { return }
         // Size class uses the complete client area; the live sidebar width is
         // reported separately so physical aside admission uses real workspace.
         let sidebarWidth = sidebarChromeEnabled
@@ -643,18 +690,20 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         _ = setSurfaceLayoutMetrics(appId, Double(windowWidth), Double(sidebarWidth))
     }
 
-    /// Apply the shared core's hysteresis-resolved shell size class. Compact
-    /// and medium preserve the icon rail so workspace switching never becomes
-    /// unreachable; medium still honors an explicit user reveal until the next
-    /// size-class crossing.
-    func applySurfaceLayoutProjection(_ rawValue: String) {
+    /// Apply the shared core's hysteresis-resolved shell size class (`compact` | `regular`)
+    /// and width-budgeted switcher form (`sidebar` | `rail` | `none`).
+    func applySurfaceLayoutProjection(_ rawValue: String, switcherForm: String? = nil) {
         guard let next = ShellSizeClass(rawValue: rawValue) else { return }
         browserCoordinator.setCompactProjection(
             deviceCompactProjectionEnabled && next == .compact
         )
-        guard next != surfaceSizeClass else { return }
-        mediumSidebarExpandedByUser = false
-        surfaceSizeClass = next
+        let nextCoreRail = switcherForm == "rail"
+        let projectionChanged = next != surfaceSizeClass || nextCoreRail != coreRequestsRail
+        if next != surfaceSizeClass {
+            sidebarExpandedByUser = false
+            surfaceSizeClass = next
+        }
+        coreRequestsRail = nextCoreRail
         isApplyingSurfaceSizeClass = true
         applyEffectiveSidebarProjection()
         isApplyingSurfaceSizeClass = false
@@ -662,7 +711,22 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         // Sidebar width participates in physical aside admission. Re-report
         // once after the adaptive projection changes it; the repeated plan has
         // the same size class and therefore terminates here without recursion.
-        reportSurfaceWidth()
+        if projectionChanged {
+            reportSurfaceWidth()
+        }
+    }
+
+    /// Free horizontal budget (`windowWidth - visibleAsideWidth`) available for
+    /// sidebar + main. Expanding the sidebar requires `>= 820 pt` (`220 + 600`)
+    /// so the main pane stays `regular` (`>= 600 pt`).
+    private var sidebarBudgetRequiresRail: Bool {
+        if coreRequestsRail { return true }
+        guard let windowWidth = window?.contentView?.frame.width, windowWidth > 0 else {
+            return false
+        }
+        let dockedAsideWidth = max(0, cardLeadingPanelInset) + max(0, -(cardTrailingConstraint?.constant ?? 0))
+        let freeWidth = max(0, windowWidth - dockedAsideWidth)
+        return freeWidth < 820
     }
 
     // MARK: - Sidebar Interface Setup
@@ -719,15 +783,15 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             }
             self.endSidebarPeek(animated: true)
         }
-        sidebar.onBookmarkOpen = { [weak self] url in
-            self?.browserCoordinator.openBookmark(url: url)
+        sidebar.onSiteOpen = { [weak self] url in
+            self?.browserCoordinator.openSite(url: url)
             self?.endSidebarPeek(animated: true)
         }
-        sidebar.onManageBookmarks = { [weak self] in
+        sidebar.onOpenBookmarks = { [weak self] in
             self?.browserCoordinator.openBookmarks()
             self?.endSidebarPeek(animated: true)
         }
-        sidebar.reloadBookmarks()
+        sidebar.reloadPins()
         sidebar.onActiveGroupHeaderClicked = { [weak self] in
             self?.restoreMaximizedAsideForMainIntent() ?? false
         }
@@ -1097,7 +1161,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             }
             if tabBarChanged {
                 reconcileSidebarAutoHide()
-                // Applied: resolve awaited `lx.tabBar.update()` callers.
+                // Applied: resolve awaited `lx.app.tabBar.update()` callers.
                 TabBarUpdateWaiters.complete(appId)
             }
         }
@@ -1227,10 +1291,10 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             targetWidth = 0
             iconRail = false
         } else if surfaceSizeClass == .compact
-                    || (surfaceSizeClass == .medium && !mediumSidebarExpandedByUser) {
+                    || (sidebarBudgetRequiresRail && !sidebarExpandedByUser) {
             targetWidth = sidebarView?.compactWidth ?? Layout.sidebarWidth
             iconRail = true
-        } else if userSidebarMode == .rail && surfaceSizeClass != .medium {
+        } else if userSidebarMode == .rail && !sidebarExpandedByUser {
             targetWidth = sidebarView?.compactWidth ?? Layout.sidebarWidth
             iconRail = true
         } else {
@@ -1252,6 +1316,8 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     // MARK: - Sidebar peek
 
     private func beginSidebarPeek() {
+        // A peek still sliding shut is finished now, so asking again opens it rather than being ignored.
+        if sidebarPeek?.isDismissing == true { endSidebarPeek(animated: false) }
         guard sidebarPeek == nil, sidebarChromeEnabled, let sidebar = sidebarView, sidebar.isCompact,
               let window, let contentView = window.contentView,
               let widthConstraint = sidebarPeekWidthConstraint,
@@ -1291,8 +1357,8 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             ?? LxAppLayoutReconciler.lxappAsideChildId() else { return false }
         switch toggleAsideSlotCollapsed(appId, "panel") {
         case 1:
-            if let webView = Self.firstWebView(in: workspaceManager.rootView) {
-                window?.makeFirstResponder(webView)
+            if let target = Self.mainFocusTarget(in: workspaceManager.rootView) {
+                window?.makeFirstResponder(target)
             }
         case 2:
             // The reconciler shows the panel on this pass; focus once it is in.
@@ -1322,9 +1388,26 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             } else {
                 target = self.currentViewController?.view ?? self.workspaceManager.contentContainer
             }
-            guard let target, let webView = Self.firstWebView(in: target) else { return }
-            self.window?.makeFirstResponder(webView)
+            let responder: NSView? = maximized
+                ? target.flatMap { Self.firstWebView(in: $0) }
+                : target.flatMap { Self.mainFocusTarget(in: $0) }
+            guard let responder else { return }
+            self.window?.makeFirstResponder(responder)
         }
+    }
+
+    /// The main's page: its web view, or a GPU page, which draws without one.
+    private static func mainFocusTarget(in view: NSView) -> NSView? {
+        if let webView = firstWebView(in: view) { return webView }
+        return firstGpuPage(in: view)
+    }
+
+    private static func firstGpuPage(in view: NSView) -> NSView? {
+        if view is GpuPageView, !view.isHidden { return view }
+        for subview in view.subviews where !subview.isHidden {
+            if let page = firstGpuPage(in: subview) { return page }
+        }
+        return nil
     }
 
     private static func firstWebView(in view: NSView) -> WKWebView? {
@@ -1358,15 +1441,15 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private func hideSidebar() {
         guard surfaceSizeClass != .compact else { return }
         endSidebarPeek(animated: false)
-        mediumSidebarExpandedByUser = false
+        sidebarExpandedByUser = false
         collapseSidebarToRail(animated: true)
     }
 
     private func showSidebar() {
         guard surfaceSizeClass != .compact else { return }
         userSidebarMode = .expanded
-        if surfaceSizeClass == .medium {
-            mediumSidebarExpandedByUser = true
+        if sidebarBudgetRequiresRail {
+            sidebarExpandedByUser = true
         }
         sidebarView?.setCompactMode(false)
         // Pinning a peek: the sidebar is already drawn expanded, so it holds
@@ -1386,7 +1469,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             applyEffectiveSidebarProjection()
             return
         }
-        mediumSidebarExpandedByUser = false
+        sidebarExpandedByUser = false
         guard sidebarChromeEnabled, let sidebarView else {
             setSidebarVisible(false, animated: animated)
             return
@@ -1419,7 +1502,8 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             // configuration passes (applySidebarMode at startup) must leave a
             // user-chosen rail alone.
             if visible,
-               surfaceSizeClass == .expanded,
+               surfaceSizeClass == .regular,
+               !sidebarBudgetRequiresRail,
                sidebarView?.isCompact == true,
                userSidebarMode != .rail {
                 sidebarView?.setCompactMode(false)
@@ -1438,11 +1522,11 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         // Revealing always returns to the expanded layout. Reset while still
         // hidden (width 0) so the switch is invisible.
         if visible {
-            sidebarView?.setCompactMode(surfaceSizeClass == .medium)
+            sidebarView?.setCompactMode(sidebarBudgetRequiresRail)
         }
 
         let targetWidth: CGFloat = visible
-            ? (surfaceSizeClass == .medium
+            ? (sidebarBudgetRequiresRail
                 ? sidebarView?.compactWidth ?? Layout.sidebarWidth
                 : lastExpandedSidebarWidth)
             : 0
@@ -1472,11 +1556,11 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     func updateSidebarWidth(_ width: CGFloat, animated: Bool) {
         guard let constraint = sidebarWidthConstraint else { return }
 
-        if surfaceSizeClass == .medium,
+        if sidebarBudgetRequiresRail,
            animated,
            width >= SidebarView.Layout.expandedWidth,
            sidebarView?.isCompact == false {
-            mediumSidebarExpandedByUser = true
+            sidebarExpandedByUser = true
         }
 
         // Remember only settled, genuinely-expanded widths — never the icon
@@ -1526,7 +1610,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         syncSidebarHeaderButtonAlignment()
         window?.contentView?.layoutSubtreeIfNeeded()
         workspaceManager.relayoutPanels()
-        if surfaceSizeClass == .expanded && !isApplyingSurfaceSizeClass {
+        if surfaceSizeClass == .regular && !sidebarBudgetRequiresRail && !isApplyingSurfaceSizeClass {
             persistSidebarState()
         }
         reportSurfaceWidth()
@@ -1632,6 +1716,11 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
                     appId,
                     createError
                 )
+                // Unpin the VC made for this open: left in place, the next open of this app
+                // finds it, skips creating a page and keeps a view with nothing to present.
+                if viewControllers[appId] === viewController {
+                    viewControllers.removeValue(forKey: appId)
+                }
                 return
             }
             if viewController.currentPath.isEmpty || viewController.currentPath != resolvedPath {
@@ -1647,18 +1736,23 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         // The VC + page instance are ready; drive the actual main attach through
         // the surface graph: setActiveMain makes this lxapp's Surface active, then
         // commits a present_layout carrying that Surface id. That fires
-        // the layout reconciler synchronously, which calls reconcileActiveMain to
+        // the layout reconciler synchronously, which calls presentActiveMain to
         // attach this VC. We no longer call presentMain(.lxapp:) here — the graph
         // is the single source of truth for the active-main switch. The reconcile
         // is idempotent, so a redundant plan never re-attaches.
         if managedMainSurfaceByLxappId[appId] == nil {
             // This selection is an explicit activation: publish the one-shot
-            // intent so the reconciler may replace a covering browser tab.
+            // intent so the reconciler highlights it.
             // Managed switcher rows are activated by the runtime before it
             // calls back into this attach primitive; re-entering the runtime
             // here would recurse.
             LxAppLayoutReconciler.requestLxappMainActivation(appId: appId, raiseHost: false)
-            _ = setActiveMain(appId)
+            // An unchanged plan is not presented again: an app reopened while it is still the
+            // active main (a restart, a data profile switch) gets no reconcile, and its rebuilt
+            // controller would stay off screen with its page never presenting.
+            if setActiveMain(appId), attachedMainAppId != appId {
+                mountLxAppMainProvider(appId: appId)
+            }
         }
         // The sidebar highlight stays imperative: it is not part of the surface
         // graph, and the selection that originated this switch is the source of
@@ -1677,11 +1771,6 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// The lxapp id currently attached to the primary content area, or `nil`
     /// when another provider owns it. The reconciler resolves the active
     /// Surface's provider identity before comparing it with this value.
-    /// True while a presented browser tab occupies the primary content area.
-    /// The layout reconciler must not replace that cover with the graph's
-    /// active lxapp main on unrelated commits.
-    var browserIsCoveringMain: Bool { browserCoordinator.isActive }
-
     var attachedMainAppId: String? {
         // "Attached" = the current VC's view is actually mounted, not just same app
         // id — after a restart the rebuilt VC shares the id but the old view is gone.
@@ -1695,20 +1784,78 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         return currentViewController.appId
     }
 
-    func reconcileActiveMain(appId: String) {
-        // Idempotent fast path: skip if this lxapp's view is already the mounted main.
-        if attachedMainAppId == appId {
-            return
+    /// The core's surface id for main browser tab `tabId` (`browser_main_surface_id`).
+    static func browserMainSurfaceId(_ tabId: String) -> String {
+        browserMainSurfacePrefix + tabId
+    }
+
+    /// The tab behind main browser surface `surfaceId`; nil for any other surface.
+    static func browserMainTabId(_ surfaceId: String) -> String? {
+        guard surfaceId.hasPrefix(browserMainSurfacePrefix) else { return nil }
+        return String(surfaceId.dropFirst(browserMainSurfacePrefix.count))
+    }
+
+    private static let browserMainSurfacePrefix = "browser-tab:"
+
+    /// Show the graph's active main in the main area; true when it was not shown yet.
+    /// Declared YAML mains other than lxapps are the runtime's to present.
+    @discardableResult
+    func presentActiveMain(surfaceId: String, kind: String, appId: String?) -> Bool {
+        if kind == "lxapp", let appId {
+            guard attachedMainAppId != appId else { return false }
+            mountLxAppMainProvider(appId: appId)
+            return true
         }
-        mountLxAppMainProvider(appId: appId)
+        if let tabId = Self.browserMainTabId(surfaceId) {
+            guard browserCoordinator.activeTabId != tabId else { return false }
+            browserCoordinator.presentInternalBrowserTab(id: tabId)
+            return true
+        }
+        return declaredMainPresenter?(surfaceId) ?? false
+    }
+
+    /// Whether native main `view` is what the main area shows.
+    func isPresentingManagedMainView(_ view: NSView) -> Bool {
+        managedMainView === view && view.superview === workspaceManager.contentContainer
+    }
+
+    /// The graph's main order for the sidebar; the next row update renders it.
+    func setSidebarMainOrder(_ order: [SidebarMainRow]) {
+        sidebarView?.setMainOrder(order)
+    }
+
+    /// The sidebar's browser rows: the graph's main browser tabs, in graph order.
+    func updateBrowserMainRows(_ tabIds: [String], activeTabId: String?) {
+        let rows = tabIds.map { id in
+            let row = browserCoordinator.sidebarRow(id: id)
+            return (id: id, title: row.title, url: row.url, favicon: row.favicon)
+        }
+        sidebarBrowserItemCount = rows.count
+        sidebarView?.updateBrowserItems(rows, activeId: activeTabId)
+        reconcileSidebarAutoHide()
+        browserCoordinator.graphMainsDidChange()
     }
 
     /// Raise this host above other apps. `makeKeyAndOrderFront` only orders
     /// windows of an already-active app. macOS 14+ may still refuse a
     /// background app's self-activation; nothing stronger exists.
     func orderShellFront() {
+        guard comesForward else { return }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Whether this app may put itself over others: it is in front already (the user clicked
+    /// it), or no dev session drives it.
+    private var comesForward: Bool {
+        NSApp.isActive || !DevSession.attached
+    }
+
+    /// Orders the window front only while this app is active: an inactive app's window would
+    /// rise over other apps' background windows (a `--background` dev session over the user's).
+    func orderFrontIfActive() {
+        guard NSApp.isActive else { return }
+        window?.makeKeyAndOrderFront(nil)
     }
 
     /// Select the switcher row for an lxapp opened from JS. Managed rows are
@@ -1988,9 +2135,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         sidebarRevealButton.bezelStyle = .regularSquare
         sidebarRevealButton.imagePosition = .imageOnly
         sidebarRevealButton.imageScaling = .scaleProportionallyDown
-        sidebarRevealButton.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Show sidebar")
+        sidebarRevealButton.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: L10n.string("lx_sidebar_expand"))
         sidebarRevealButton.contentTintColor = LxAppHostTheme.mutedForeground
-        sidebarRevealButton.toolTip = "Show sidebar"
+        sidebarRevealButton.toolTip = L10n.string("lx_sidebar_expand")
         sidebarRevealButton.target = self
         sidebarRevealButton.action = #selector(sidebarRevealButtonClicked)
         sidebarRevealButton.isHidden = true
@@ -2004,16 +2151,19 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     override public func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
         MainActor.assumeIsolated {
-            LxAppMedia.qlController != nil || LxAppFile.qlController != nil
+            LxAppFile.qlController != nil
         }
     }
 
     override public func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            guard let panel else { return }
+            LxAppFile.qlController?.attach(to: panel)
+        }
     }
 
     override public func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
         MainActor.assumeIsolated {
-            LxAppMedia.clearQLController()
             LxAppFile.clearQLController()
         }
     }
@@ -2426,23 +2576,6 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         controlSessionIndicator = nil
     }
 
-    /// Open a browser-local management surface as a main browser
-    /// tab via the unified switcher — same path as the sidebar buttons, so it
-    /// detaches the lxapp cleanly. Only explicit browser-local callers use this;
-    /// generic managed-surface declaration misses never fall through here.
-    func openBuiltinShellSurface(id: String) -> Bool {
-        switch id {
-        case "downloads":
-            browserCoordinator.openDownloads()
-            return true
-        case "bookmarks":
-            browserCoordinator.openBookmarks()
-            return true
-        default:
-            return false
-        }
-    }
-
     /// Present the "ready to update" card with release notes. Clicking Restart
     /// Now applies the staged update; Later dismisses. Reached by clicking the
     /// bottom-left "ready" sidebar callout.
@@ -2660,10 +2793,6 @@ extension LxAppShell {
         reconcileSidebarAutoHide()
     }
 
-    func setBrowserBlankNewTabs(_ enabled: Bool) {
-        browserBlankNewTabs = enabled
-    }
-
     func setBrowserClosesWindowOnLastTab(_ enabled: Bool) {
         browserClosesWindowOnLastTab = enabled
     }
@@ -2671,13 +2800,16 @@ extension LxAppShell {
     func configureDeclaredBrowser(
         ownerAppId: String?,
         onSurfaceActivate: @escaping (String) -> Void,
-        onSurfaceClose: @escaping (String) -> Void,
-        onRestoreActiveMain: @escaping () -> Bool
+        onSurfaceClose: @escaping (String) -> Void
     ) {
         declaredBrowserOwnerAppId = ownerAppId
         declaredBrowserSurfaceActivateHandler = onSurfaceActivate
         declaredBrowserSurfaceCloseHandler = onSurfaceClose
-        browserRestoreActiveMainHandler = onRestoreActiveMain
+    }
+
+    /// Presents a declared main the graph made active; true when the main area changed.
+    func setDeclaredMainPresenter(_ presenter: @escaping (String) -> Bool) {
+        declaredMainPresenter = presenter
     }
 
     @discardableResult
@@ -2700,13 +2832,16 @@ extension LxAppShell {
         browserCoordinator.toggleActiveDevTools()
     }
 
-    /// The bookmarks store changed (star toggle, sidebar action, manager page)
-    /// — re-render the sidebar bookmarks section and resync the address-bar
-    /// star/pin buttons, or a stale filled star would re-add on click.
-    func refreshSidebarBookmarks() {
-        sidebarView?.reloadBookmarks()
+    /// Site pins changed (address-bar pin, sidebar menu, a web UI page): re-render the
+    /// sidebar and resync the address bar, or a stale pin button would pin again on click.
+    func refreshSidebarPins() {
+        sidebarView?.reloadPins()
         reconcileSidebarAutoHide()
         browserCoordinator.refreshPageSaveButtons()
+    }
+
+    func refreshAddressBarActions() {
+        browserCoordinator.refreshAddressBarActions()
     }
 
     func synchronizeBrowserTabsFromCore() {
@@ -2736,7 +2871,6 @@ extension LxAppShell: BrowserCoordinatorHost {
     var hasOpenTabs: Bool { tabManager.hasTabs }
     var keepsBrowserRootWithoutTabs: Bool { sidebarBrowserRootVisible }
     var closesWindowOnLastBrowserTab: Bool { browserClosesWindowOnLastTab }
-    var usesBlankBrowserNewTabs: Bool { browserBlankNewTabs }
 
     func browserOwnerForNewTab() -> (appId: String, sessionId: UInt64)? {
         if let appId = tabManager.activeTab?.appId {
@@ -2778,26 +2912,16 @@ extension LxAppShell: BrowserCoordinatorHost {
         declaredBrowserSurfaceCloseHandler?(surfaceID)
     }
 
-    func browserDidLoseAllTabs() -> Bool {
-        browserRestoreActiveMainHandler?() ?? false
+    func browserTabHasWindowMain(_ tabId: String) -> Bool {
+        LxAppMacAppUIRuntime.listsMain(surfaceId: Self.browserMainSurfaceId(tabId))
     }
 
-    func switchToLxAppTab(_ appId: String) {
-        switchToTab(appId)
+    func browserTabsDidChange() {
+        LxAppMacAppUIRuntime.refreshSurfaceSwitcherProjection()
     }
 
-    func activeAppTabId() -> String? {
-        tabManager.activeTab?.appId
-    }
-
-    func updateSidebarBrowserItems(_ items: [(id: String, title: String, url: String, favicon: NSImage?)], activeId: String?) {
-        sidebarBrowserItemCount = items.count
-        sidebarView?.updateBrowserItems(items, activeId: activeId)
-        reconcileSidebarAutoHide()
-    }
-
-    func clearSidebarHighlights() {
-        sidebarView?.clearAllHighlights()
+    func graphHasFallbackMain() -> Bool {
+        LxAppMacAppUIRuntime.hasInactiveMain()
     }
 
     func forceHideNavigationToolbar(_ hidden: Bool) {
@@ -3009,18 +3133,18 @@ extension LxAppShell {
         return viewController
     }
 
-    /// The band along the content area's trailing edge that takes a dragged
+    /// The band along the content area's inline end that takes a dragged
     /// sidebar group: the live lxapp main moves into the side panel there.
     private func installMainAsideDropZone(in parent: NSView) {
-        let zone = MainAsideDropZoneView(edge: "right")
+        let zone = MainAsideDropZoneView(edge: "end")
         zone.onDrop = { payload, edge in demoteMainLxappToAside(payload.appId, edge) }
         parent.addSubview(zone, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
-            zone.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
             zone.topAnchor.constraint(equalTo: parent.topAnchor),
             zone.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
             zone.widthAnchor.constraint(equalToConstant: 96),
         ])
+        zone.pinToInlineEnd()
     }
 
     /// The core made `appId` an aside while its main controller still exists:
@@ -3286,10 +3410,12 @@ public final class LxAppShell {
 
     public func show() {
         iOSLxApp.initialize(autoOpenHome: false)
-        guard !didOpenHome else { return }
-        didOpenHome = true
-        Task { @MainActor [controller] in
-            _ = try? await controller.openHomeApp()
+        LaunchLink.shellReady { [weak self] in
+            guard let self, !self.didOpenHome else { return }
+            self.didOpenHome = true
+            Task { @MainActor [controller] in
+                _ = try? await controller.openHomeApp()
+            }
         }
     }
     public func hide() {}

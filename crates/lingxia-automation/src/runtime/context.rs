@@ -40,6 +40,8 @@ pub(crate) fn init_automation_context(
     control: &HashMap<String, String>,
 ) -> JSResult<()> {
     rong_modules::init(ctx, AUTOMATION_MODULES)?;
+    // Logic's `Intl` where the engine has none, so a spec formats as the app does.
+    lxapp::install_system_intl(ctx)?;
 
     // A bare `lx` namespace carrying only the automation factory.
     ctx.global().set("lx", JSObject::new(ctx))?;
@@ -56,6 +58,24 @@ pub(crate) fn init_automation_context(
     );
     crate::clock::attach_run_scope(ctx, shared.run_id.clone(), admission(shared), live(shared));
     crate::dialogs::attach_run_scope(ctx, shared.run_id.clone(), admission(shared), live(shared));
+    crate::view_env::attach_run_scope(ctx, shared.run_id.clone(), admission(shared));
+    #[cfg(feature = "system-answer")]
+    {
+        let events = Arc::downgrade(shared);
+        crate::system::attach_run_scope(
+            ctx,
+            crate::system::shown::SystemRunScope::new(
+                shared.run_id.clone(),
+                admission(shared),
+                live(shared),
+                move |event| {
+                    if let Some(run) = events.upgrade() {
+                        run.push_event(event);
+                    }
+                },
+            ),
+        );
+    }
     if let Some(profile) = shared.profile() {
         crate::profile::attach_run_scope(
             ctx,
@@ -275,9 +295,11 @@ fn make_host(
         })?,
     )?;
     // A locked screen hides every page: animation frames stop, so a spec
-    // waiting on a sheet cannot pass. `undefined` where the platform cannot
-    // tell.
-    host.set("screenLocked", JSFunc::new(ctx, screen_locked)?)?;
+    // waiting on a sheet cannot pass. `null` where the platform cannot tell.
+    host.set(
+        "screenLocked",
+        JSFunc::new(ctx, lingxia_platform::screen_session::screen_locked)?,
+    )?;
     crate::network::attach_host_functions(
         ctx,
         &host,
@@ -285,6 +307,8 @@ fn make_host(
         secret_values(args, control),
     )?;
     attach_attempts(ctx, &host, shared)?;
+    #[cfg(feature = "system-answer")]
+    attach_system_dialogs(ctx, &host, shared)?;
     Ok(host)
 }
 
@@ -299,6 +323,11 @@ struct Reclaimed {
     dropped_timers: f64,
     /// Dialog watches the attempt left open.
     dialogs: f64,
+    /// GPU pages whose environment the attempt pinned.
+    environments: f64,
+    /// Problems with system dialog answers that `systemAnswersEnd` had not collected.
+    #[js_name = "systemAnswers"]
+    system_answers: f64,
 }
 
 fn attempt_error(message: impl Into<String>) -> RongJSError {
@@ -329,6 +358,18 @@ async fn reclaim(
         Err(err) => failed.push(err),
     }
     reclaimed.dialogs = crate::dialogs::reclaim_attempt(run_id, attempt) as f64;
+    reclaimed.environments = crate::view_env::reclaim_attempt(run_id, attempt).await as f64;
+    #[cfg(feature = "system-answer")]
+    {
+        // A no-op once `systemAnswersEnd` ran; this covers a body that never got there.
+        let end = crate::system::shown::finalize(run_id, attempt).await;
+        reclaimed.system_answers =
+            (end.unused.len() + end.incomplete.len() + end.mismatched.len() + end.errors.len())
+                as f64;
+        if !end.cleanup.is_empty() {
+            failed.push(end.cleanup.join("; "));
+        }
+    }
     if failed.is_empty() {
         Ok(reclaimed)
     } else {
@@ -383,15 +424,70 @@ fn attach_attempts(ctx: &JSContext, host: &JSObject, shared: &Arc<RunShared>) ->
     Ok(())
 }
 
-fn screen_locked() -> Option<bool> {
-    #[cfg(target_os = "macos")]
-    {
-        lingxia_webview::platform::apple::screen_locked()
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        None
-    }
+/// What `systemAnswersEnd(attempt)` found.
+#[cfg(feature = "system-answer")]
+#[derive(Debug, Default, Clone, PartialEq, IntoJSObject)]
+struct AnswersEnd {
+    unused: Vec<String>,
+    incomplete: Vec<String>,
+    mismatched: Vec<String>,
+    errors: Vec<String>,
+    /// Removing what the attempt made failed: the run stops.
+    cleanup: Vec<String>,
+    dismissed: bool,
+}
+
+/// `systemDialogs("doctor" | "ensure")` resolves to the operator's doctor as
+/// JSON text, both off the run's deadline; `ensure` holds the operator for the
+/// run. `systemAnswersEnd(attempt)` ends an attempt's system dialog
+/// answers, after `endAttempt`.
+#[cfg(feature = "system-answer")]
+fn attach_system_dialogs(
+    ctx: &JSContext,
+    host: &JSObject,
+    shared: &Arc<RunShared>,
+) -> JSResult<()> {
+    let run = Arc::downgrade(shared);
+    host.set(
+        "systemDialogs",
+        JSFunc::new(ctx, move |ctx: JSContext, verb: String| {
+            let run = run.clone();
+            let scope = ctx
+                .get_state::<crate::system::SystemScope>()
+                .map(|scope| scope.0.clone());
+            async move {
+                let scope =
+                    scope.ok_or_else(|| attempt_error("this run has no system dialog scope"))?;
+                let pause = matches!(verb.as_str(), "doctor" | "ensure")
+                    .then(|| run.upgrade().map(|run| run.pause_deadline()))
+                    .flatten();
+                let doctor = crate::system::shown::prepare(&scope, &verb).await;
+                drop(pause);
+                let doctor = doctor?;
+                serde_json::to_string(&doctor)
+                    .map_err(|err| crate::error::internal(err.to_string()))
+            }
+        })?,
+    )?;
+    let run = Arc::downgrade(shared);
+    host.set(
+        "systemAnswersEnd",
+        JSFunc::new(ctx, move |attempt: f64| {
+            let run_id = live_run(&run).map(|run| run.run_id.clone());
+            async move {
+                let end = crate::system::shown::finalize(&run_id?, attempt as u64).await;
+                Ok::<_, RongJSError>(AnswersEnd {
+                    unused: end.unused,
+                    incomplete: end.incomplete,
+                    mismatched: end.mismatched,
+                    errors: end.errors,
+                    cleanup: end.cleanup,
+                    dismissed: end.dismissed,
+                })
+            }
+        })?,
+    )?;
+    Ok(())
 }
 
 /// The run a host function belongs to, while it is still kept.

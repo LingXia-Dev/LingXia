@@ -81,11 +81,11 @@ final class LxAppMacTrayController: NSObject {
         statusItems[activatorID]?.button
     }
 
-    // Runtime updates (lx.tray.*). They target the single tray's status item.
+    // Runtime updates (lx.control.tray.*). They target the single tray's status item.
     private var trayTitle: String?
     private var trayBadge: String?
     private var jsMenu: NSMenu?
-    /// When true (a JS `lx.tray.onClick` handler is registered), a left-click is
+    /// When true (a JS `lx.control.tray.onClick` handler is registered), a left-click is
     /// delivered to JS instead of running the tray's configured surface action.
     var clickIntercepted = false
     /// Exclusive menu-bar agents get Quit when JS did not register a menu.
@@ -106,7 +106,7 @@ final class LxAppMacTrayController: NSObject {
         refreshTrayText()
     }
 
-    /// lx.tray.show()/hide() — toggle the status item's visibility.
+    /// lx.control.tray.show()/hide() — toggle the status item's visibility.
     func setVisible(_ visible: Bool) {
         for item in statusItems.values {
             item.isVisible = visible
@@ -120,7 +120,7 @@ final class LxAppMacTrayController: NSObject {
         let checked: Bool?
     }
 
-    /// lx.tray.setMenu — rebuild the right-click dropdown from a JSON spec. Item
+    /// lx.control.tray.setMenu — rebuild the right-click dropdown from a JSON spec. Item
     /// clicks are reported back to JS by index via the app event bus.
     func setMenu(_ json: String) {
         guard let data = json.data(using: .utf8),
@@ -201,7 +201,7 @@ final class LxAppMacTrayController: NSObject {
 
     /// Reports whether a status item actually took the value. A product whose
     /// tray never materialised has nothing to badge, and saying otherwise is
-    /// what `lx.host.setBadge`'s return value exists to stop.
+    /// what `lx.control.badge.set`'s return value exists to stop.
     @discardableResult
     func setBadge(_ text: String?) -> Bool {
         trayBadge = (text?.isEmpty ?? true) ? nil : text
@@ -213,21 +213,24 @@ final class LxAppMacTrayController: NSObject {
         refreshTrayText()
     }
 
-    func setIcon(_ iconPath: String) {
-        guard let id = defaultActivatorID, let button = statusItems[id]?.button else { return }
-        guard let url = LxAppAppUIBundleLoader.resolveRelativeResource(iconPath, baseURL: uiConfigURL),
-              let image = NSImage(contentsOf: url) else { return }
+    /// `filePath` is absolute: the runtime resolved it against the calling lxapp.
+    @discardableResult
+    func setIcon(_ filePath: String) -> Bool {
+        guard let id = defaultActivatorID, let button = statusItems[id]?.button else { return false }
+        let url = URL(fileURLWithPath: filePath)
+        guard let image = NSImage(contentsOf: url) else { return false }
         image.size = NSSize(width: 18, height: 18)
         image.isTemplate = isTemplateMenuBarIcon(url)
         button.image = image
         refreshTrayText()
+        return true
     }
 
     /// macOS status items have no native count badge, so the title and badge are
     /// composited as text beside the icon (idiomatic, like the menu-bar clock).
     /// Reports whether the text is actually on screen. A status item exists
     /// from the moment the tray is declared but stays hidden until
-    /// `lx.tray.show()`, so "the item took the value" and "the user can see
+    /// `lx.control.tray.show()`, so "the item took the value" and "the user can see
     /// it" are different answers and only the second one is worth returning.
     @discardableResult
     private func refreshTrayText() -> Bool {
@@ -286,7 +289,7 @@ final class LxAppMacTrayController: NSObject {
             statusItem.menu = nil
             return
         }
-        // Left-click: when JS intercepts (lx.tray.onClick registered) deliver only
+        // Left-click: when JS intercepts (lx.control.tray.onClick registered) deliver only
         // to JS; otherwise run the configured surface action.
         if clickIntercepted {
             _ = onAppEvent(AppEvent.trayClick, activatorSurface[actionID] ?? "")

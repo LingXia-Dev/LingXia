@@ -2,6 +2,7 @@
 name = "lingxia-messaging"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Messaging infrastructure for LingXia framework"
 license = "MIT"
 repository.workspace = true
@@ -10,3 +11,11 @@ categories = ["api-bindings"]
 
 [dependencies]
 tokio = { workspace = true }
+
+[target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]
+log = { workspace = true }
+napi-ohos = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

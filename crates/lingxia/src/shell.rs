@@ -1,5 +1,5 @@
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_shell::{
     ResolvedShellSidebarAction, ShellError, ShellHost, ShellPin, ShellPinTarget, ShellResult,
     ShellSidebarAction, SidebarActionIntent,
@@ -14,7 +14,7 @@ pub(crate) fn initialize(platform: Arc<Platform>) -> ShellResult<()> {
     let root = platform.app_data_dir();
     lingxia_shell::initialize(root, Arc::new(HostShell { platform }))?;
     let manager = lingxia_shell::manager()?;
-    if let Some(home_appid) = lingxia_app_context::home_app_id() {
+    if let Some(home_appid) = lingxia_host_config::home_app_id() {
         let target = ShellPinTarget::Lxapp {
             key: home_appid.to_string(),
         };
@@ -24,6 +24,17 @@ pub(crate) fn initialize(platform: Arc<Platform>) -> ShellResult<()> {
     }
     let _ = lingxia_shell::apply_current_pins();
     Ok(())
+}
+
+/// The shell state is the record; a host with no sidebar to draw it on keeps
+/// that record and draws nothing.
+fn drawn(result: Result<(), lingxia_error::Error>) -> ShellResult<()> {
+    match result {
+        Err(error) if !error.is(lingxia_error::code::NOT_SUPPORTED) => {
+            Err(ShellError::Host(error.to_string()))
+        }
+        _ => Ok(()),
+    }
 }
 
 impl ShellHost for HostShell {
@@ -50,20 +61,22 @@ impl ShellHost for HostShell {
     }
 
     fn apply_sidebar_actions(&self, items: &[ResolvedShellSidebarAction]) -> ShellResult<()> {
-        self.platform
-            .set_shell_sidebar_actions(items)
-            .map_err(|error| ShellError::Host(error.to_string()))
+        let Some(desktop) = self.platform.desktop() else {
+            return Ok(());
+        };
+        drawn(desktop.set_shell_sidebar_actions(items))
     }
 
     fn apply_pins(&self, items: &[lingxia_shell::ShellPin]) -> ShellResult<()> {
-        let visible = visible_shell_pins(items, lingxia_app_context::home_app_id());
-        self.platform
-            .set_shell_pins(&visible)
-            .map_err(|error| ShellError::Host(error.to_string()))
+        let visible = visible_shell_pins(items, lingxia_host_config::home_app_id());
+        let Some(desktop) = self.platform.desktop() else {
+            return Ok(());
+        };
+        drawn(desktop.set_shell_pins(&visible))
     }
 
     fn activate(&self, intent: SidebarActionIntent) -> ShellResult<()> {
-        let owner = lingxia_app_context::home_app_id().ok_or(ShellError::NotInitialized)?;
+        let owner = lingxia_host_config::home_app_id().ok_or(ShellError::NotInitialized)?;
         let event = format!(
             "lx.shell.sidebarActions:{}:{}",
             intent.generation, intent.id
@@ -103,7 +116,7 @@ pub(crate) fn visible_shell_pins(items: &[ShellPin], home_appid: Option<&str>) -
 }
 
 fn shell_owner() -> Option<Arc<lxapp::LxApp>> {
-    lingxia_app_context::home_app_id().and_then(lxapp::try_get)
+    lingxia_host_config::home_app_id().and_then(lxapp::try_get)
 }
 
 #[cfg(test)]
@@ -170,8 +183,10 @@ mod tests {
             ShellPin(ShellPinTarget::Lxapp {
                 key: "chat".to_string(),
             }),
-            ShellPin(ShellPinTarget::Bookmark {
-                key: "bookmark".to_string(),
+            ShellPin(ShellPinTarget::Site {
+                id: "site".to_string(),
+                url: "https://example.com".to_string(),
+                title: "Example".to_string(),
             }),
         ];
 

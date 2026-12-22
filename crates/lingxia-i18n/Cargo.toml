@@ -1,0 +1,21 @@
+[package]
+name = "lingxia-i18n"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "LingXia message catalogues: ICU MessageFormat messages in FormatJS JSON, and their checks"
+license = "MIT"
+repository.workspace = true
+
+[features]
+# Embed the Chinese and Japanese word dictionary for `Intl.Segmenter` (2 MB; `data/intl.toml`).
+cjdict = []
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+sha2 = "0.11"
+# The blob checked against the `Intl` that reads it: rong's, on QuickJS.
+rong = { workspace = true, features = ["quickjs", "intl"] }

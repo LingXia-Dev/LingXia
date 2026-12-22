@@ -28,7 +28,7 @@ object LxApp {
      * the patch and the first presenter reads it, so this must stay separable
      * from the generic failure code (mirrors PRESENTER_UNAVAILABLE_CODE in rust).
      */
-    private const val PRESENTER_UNAVAILABLE = "1001"
+    internal const val PRESENTER_UNAVAILABLE = "1001"
 
     /** App id of the home LxApp, populated by the native layer during [Lingxia.initializeRuntime]. */
     @JvmStatic
@@ -50,6 +50,7 @@ object LxApp {
         currentActivity = activity
         UpdateManager.init(activity)
         if (activity == null) return
+        GpuOverlays.restack()
         if (activityWaiters.isNotEmpty()) {
             val prompts = activityWaiters.toList()
             activityWaiters.clear()
@@ -61,8 +62,9 @@ object LxApp {
         val waiting = activityStart.activityReady()
         if (waiting.isEmpty()) return
         // Finish the initial page attachment before replaying queued navigation.
+        // The runtime already took each held open; the activity only presents it.
         Handler(Looper.getMainLooper()).post {
-            for (open in waiting) openInCurrentActivity(open)
+            for (open in waiting) present(open)
         }
     }
 
@@ -126,24 +128,36 @@ object LxApp {
         return true
     }
 
+    /** Forget an app whose session ended; its next session applies afresh. */
+    @JvmStatic
+    fun clearAppearance(appId: String) {
+        appearanceByApp.remove(appId)
+    }
+
     private fun restyle(activity: LxAppActivity, appId: String, dark: Boolean) {
         activity.runOnUiThread {
             if (!activity.canPresentLxApp) return@runOnUiThread
-            activity.delegate.localNightMode = if (dark) {
-                AppCompatDelegate.MODE_NIGHT_YES
-            } else {
-                AppCompatDelegate.MODE_NIGHT_NO
-            }
-            // uiMode is a declared configChange, so nothing re-dispatches the
-            // updated configuration to attached views; WebViews re-evaluate
-            // prefers-color-scheme only when it reaches them.
-            activity.window.decorView.dispatchConfigurationChanged(
-                activity.resources.configuration
-            )
-            activity.applyCanvasBackground()
-            LxAppActivity.updateNavBarUI(appId)
-            LxAppActivity.updateTabBarUI(appId)
+            val mode = if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+            if (activity.delegate.localNightMode == mode) applyScheme(activity, appId, dark)
+            else SchemeFade.begin(activity) { applyScheme(activity, appId, dark) }
         }
+    }
+
+    private fun applyScheme(activity: LxAppActivity, appId: String, dark: Boolean) {
+        activity.delegate.localNightMode = if (dark) {
+            AppCompatDelegate.MODE_NIGHT_YES
+        } else {
+            AppCompatDelegate.MODE_NIGHT_NO
+        }
+        // uiMode is a declared configChange, so nothing re-dispatches the
+        // updated configuration to attached views; WebViews re-evaluate
+        // prefers-color-scheme only when it reaches them.
+        activity.window.decorView.dispatchConfigurationChanged(
+            activity.resources.configuration
+        )
+        activity.applyCanvasBackground()
+        LxAppActivity.updateNavBarUI(appId)
+        LxAppActivity.updateTabBarUI(appId)
     }
 
     /** Open [appId] at a route; blank means its initial route. */
@@ -162,9 +176,46 @@ object LxApp {
      * instance the open is for; the activity presents the app's current page.
      */
     @JvmStatic
-    fun show(appId: String, webtag: String, sessionId: Long) {
+    fun show(appId: String, webtag: String, sessionId: Long, openMode: Int, panelId: String) {
+        if (openMode == OPEN_MODE_PANEL) {
+            val openAside = Runnable {
+                val activity = getCurrentActivity()
+                if (activity == null || sessionId <= 0L ||
+                    NativeApi.onLxAppPageOpened(appId, webtag, sessionId).isBlank()) {
+                    openInCurrentActivity(LxAppActivityStartGate.Open(appId, "", sessionId, webtag))
+                    return@Runnable
+                }
+                activity.openAside(appId, sessionId)
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) openAside.run()
+            else Handler(Looper.getMainLooper()).post(openAside)
+            return
+        }
+        if (openMode == OPEN_MODE_SHEET) {
+            val openSheet = Runnable {
+                if (sessionId <= 0L) return@Runnable
+                val activity = getCurrentActivity()
+                if (activity == null) {
+                    // No screen to present on: release the sheet the core already claimed.
+                    LxLog.w(TAG, "openSheet: no current activity", appId = appId)
+                    NativeApi.onLxAppClosed(appId, sessionId)
+                    return@Runnable
+                }
+                if (NativeApi.onLxAppPageOpened(appId, webtag, sessionId).isBlank()) return@Runnable
+                activity.openSheet(appId, sessionId, panelId)
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) openSheet.run()
+            else Handler(Looper.getMainLooper()).post(openSheet)
+            return
+        }
         openInCurrentActivity(LxAppActivityStartGate.Open(appId, "", sessionId, webtag))
     }
+
+    /** `LxAppOpenMode::Panel`: the side panel. */
+    private const val OPEN_MODE_PANEL = 1
+
+    /** `LxAppOpenMode::Sheet`: mobile 70% bottom sheet. */
+    private const val OPEN_MODE_SHEET = 2
 
     @JvmStatic
     internal fun openHome() {
@@ -180,7 +231,10 @@ object LxApp {
             LxLog.e(TAG, "Missing valid session for home app: $homeId")
             return
         }
-        openInCurrentActivity(LxAppActivityStartGate.Open(homeId, "", sessionId))
+        // A live runtime keeps its page and tab state when the activity was destroyed;
+        // reopening at home's first page would show it under the old tab highlight.
+        val path = current?.takeIf { it.appId == homeId }?.path.orEmpty()
+        openInCurrentActivity(LxAppActivityStartGate.Open(homeId, path, sessionId))
     }
 
     @JvmStatic
@@ -190,18 +244,24 @@ object LxApp {
             return
         }
         Log.d(TAG, "Closing LxApp with appId: $appId")
-        val activity = getCurrentActivity()?.takeIf { it.getAppId() == appId }
-        if (activity != null) {
-            activity.runOnUiThread { activity.closeLxApp(sessionId) }
-        } else {
-            Log.w(TAG, "No matching activity for appId: $appId")
+        // Resolved on the main thread, behind any open still queued there: a sheet whose
+        // open has not run yet would otherwise miss this close and show after it.
+        val close = Runnable {
+            val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
+            if (activity != null) {
+                activity.closeLxApp(appId, sessionId)
+            } else {
+                Log.w(TAG, "No matching activity for appId: $appId")
+            }
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) close.run()
+        else Handler(Looper.getMainLooper()).post(close)
     }
 
     @JvmStatic
     fun close(appId: String) {
-        val activity = getCurrentActivity()?.takeIf { it.getAppId() == appId }
-        val sessionId = activity?.getSessionId() ?: NativeApi.getLxAppSessionId(appId)
+        val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
+        val sessionId = activity?.paneOf(appId)?.currentSessionId ?: NativeApi.getLxAppSessionId(appId)
         if (sessionId <= 0L) {
             LxLog.e(TAG, "Missing valid session for close appId=$appId")
             return
@@ -220,9 +280,14 @@ object LxApp {
     fun navigate(appId: String, webtag: String, animationTypeInt: Int): Boolean {
         val animationType = AnimationType.fromInt(animationTypeInt)
         Log.d(TAG, "navigate called for appId: $appId, page: $webtag, type: $animationType")
-        val activity = getCurrentActivity()?.takeIf { it.getAppId() == appId }
+        val activity = getCurrentActivity()
         return if (activity != null) {
-            activity.runOnUiThread { activity.navigate(webtag, animationType) }
+            // The pane is looked up on the UI thread: a close of the app in front, queued just
+            // before, is what puts this app back in the main pane.
+            activity.runOnUiThread {
+                activity.paneOf(appId)?.navigate(webtag, animationType)
+                    ?: Log.w(TAG, "No pane shows appId: $appId")
+            }
             true
         } else {
             Log.w(TAG, "No matching activity for appId: $appId")
@@ -271,25 +336,26 @@ object LxApp {
 
     @JvmStatic
     fun updateTabBarUI(appId: String): Boolean {
-        val activity = getCurrentActivity()?.takeIf { it.getAppId() == appId }
+        val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
         return if (activity != null) {
             LxAppActivity.updateTabBarUI(appId)
         } else {
-            Log.w(TAG, "No matching activity for appId: $appId in updateTabBarUI")
+            // Normal before the activity mounts; it reads the state then.
+            Log.d(TAG, "No matching activity for appId: $appId in updateTabBarUI")
             false
         }
     }
 
     /**
      * Async TabBar update for callers that await the real result
-     * (lx.tabBar.update). Runs on the UI thread and reports
+     * (lx.app.tabBar.update). Runs on the UI thread and reports
      * completion through NativeApi.onCallback — never blocks the caller.
      */
     @JvmStatic
     fun updateTabBarUIAsync(callbackId: Long, appId: String) {
-        val activity = getCurrentActivity()?.takeIf { it.getAppId() == appId }
+        val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
         if (activity == null) {
-            Log.w(TAG, "No matching activity for appId: $appId in updateTabBarUIAsync")
+            Log.d(TAG, "No matching activity for appId: $appId in updateTabBarUIAsync")
             NativeApi.onCallback(callbackId, false, PRESENTER_UNAVAILABLE)
             return
         }
@@ -305,24 +371,24 @@ object LxApp {
 
     @JvmStatic
     fun updateNavBarUI(appId: String): Boolean {
-        val activity = getCurrentActivity()?.takeIf { it.getAppId() == appId }
+        val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
         return if (activity != null) {
             activity.runOnUiThread { LxAppActivity.updateNavBarUI(appId) }
             true
         } else {
-            Log.w(TAG, "No matching activity for appId: $appId in updateNavBarUI")
+            Log.d(TAG, "No matching activity for appId: $appId in updateNavBarUI")
             false
         }
     }
 
     @JvmStatic
     fun updateOrientationUI(appId: String): Boolean {
-        val activity = getCurrentActivity()?.takeIf { it.getAppId() == appId }
+        val activity = getCurrentActivity()?.takeIf { it.paneOf(appId) != null }
         return if (activity != null) {
             activity.runOnUiThread { LxAppActivity.updateOrientationUI(appId) }
             true
         } else {
-            Log.w(TAG, "No matching activity for appId: $appId in updateOrientationUI")
+            Log.d(TAG, "No matching activity for appId: $appId in updateOrientationUI")
             false
         }
     }
@@ -369,32 +435,7 @@ object LxApp {
                     Log.w(TAG, "onLxAppOpened rejected open request (stale session?) appId=$appId sessionId=$sessionId")
                     return@Runnable
                 }
-                val activity = getCurrentActivity()
-                if (activity != null) {
-                    activity.openLxApp(appId, sessionId)
-                } else {
-                    val ctx = Lingxia.applicationContext()
-                    if (ctx == null) {
-                        LxLog.e(TAG, "Lingxia not initialized; cannot start LxAppActivity")
-                        return@Runnable
-                    }
-                    val open = LxAppActivityStartGate.Open(appId, resolvedPath, sessionId, webtag)
-                    when (activityStart.request(open)) {
-                        LxAppActivityStartGate.Decision.START -> Unit
-                        LxAppActivityStartGate.Decision.COVERED -> return@Runnable
-                        LxAppActivityStartGate.Decision.QUEUED -> {
-                            Log.d(TAG, "LxAppActivity is starting; holding open of appId=$appId")
-                            return@Runnable
-                        }
-                    }
-                    val intent = Intent(ctx, LxAppActivity::class.java).apply {
-                        putExtra(LxAppActivity.EXTRA_APP_ID, appId)
-                        putExtra(LxAppActivity.EXTRA_PATH, resolvedPath)
-                        putExtra(LxAppActivity.EXTRA_SESSION_ID, sessionId)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    ctx.startActivity(intent)
-                }
+                present(LxAppActivityStartGate.Open(appId, resolvedPath, sessionId, webtag))
             } catch (e: Exception) {
                 LxLog.e(TAG, "Failed to open LxApp: ${e.message}")
             }
@@ -405,6 +446,35 @@ object LxApp {
             getCurrentActivity()?.runOnUiThread(openTask)
                 ?: Handler(Looper.getMainLooper()).post(openTask)
         }
+    }
+
+    /** Shows an open the runtime has taken: in the current activity, else in one started for it. */
+    private fun present(open: LxAppActivityStartGate.Open) {
+        val activity = getCurrentActivity()
+        if (activity != null) {
+            activity.openLxApp(open.appId, open.sessionId)
+            return
+        }
+        val ctx = Lingxia.applicationContext()
+        if (ctx == null) {
+            LxLog.e(TAG, "Lingxia not initialized; cannot start LxAppActivity")
+            return
+        }
+        when (activityStart.request(open)) {
+            LxAppActivityStartGate.Decision.START -> Unit
+            LxAppActivityStartGate.Decision.COVERED -> return
+            LxAppActivityStartGate.Decision.QUEUED -> {
+                Log.d(TAG, "LxAppActivity is starting; holding open of appId=${open.appId}")
+                return
+            }
+        }
+        val intent = Intent(ctx, LxAppActivity::class.java).apply {
+            putExtra(LxAppActivity.EXTRA_APP_ID, open.appId)
+            putExtra(LxAppActivity.EXTRA_PATH, open.path)
+            putExtra(LxAppActivity.EXTRA_SESSION_ID, open.sessionId)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ctx.startActivity(intent)
     }
 }
 

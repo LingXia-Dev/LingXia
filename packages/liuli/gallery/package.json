@@ -1,0 +1,20 @@
+{
+  "name": "@liulidesign/gallery",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liuli's gallery lxapp: one page per component, rendering its examples. Hosts Liuli's device specs.",
+  "type": "module",
+  "scripts": {
+    "build:lxapp": "lingxia build",
+    "build:release": "lingxia build --release",
+    "pretypecheck": "npm run build --workspace @lingxia/test",
+    "typecheck": "lingxia check && tsc --noEmit -p zz-tests/tsconfig.json"
+  },
+  "dependencies": {
+    "@lingxia/logic": "*",
+    "@lingxia/view": "*",
+    "@liulidesign/charts": "*",
+    "@liulidesign/core": "*",
+    "@liulidesign/jinshu": "*"
+  }
+}

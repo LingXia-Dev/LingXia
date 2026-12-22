@@ -1,6 +1,6 @@
 import { bytesToBase64, utf8ToBase64 } from "./format.js";
 import { PACKAGE_NAME, VERSION } from "./version.js";
-import type { AttemptReclaim, AutomationHost } from "./host-types.js";
+import type { AttemptReclaim, AutomationHost, SystemAnswersEnd, SystemDialogsDoctor } from "./host-types.js";
 
 export interface ResolvedHost {
   /** User `--arg`/`--secret-arg` values: what the spec reads with `t.arg()`. */
@@ -27,6 +27,10 @@ export interface ResolvedHost {
   endAttempt?(token: number): Promise<AttemptReclaim>;
   /** Refuse spec code's driver calls for the rest of the run; `undefined` on a host without it. */
   revoke?(reason: string): Promise<AttemptReclaim>;
+  /** The dialog operator; `undefined` on a host that cannot show system dialog answers. */
+  systemDialogs?(verb: "doctor" | "ensure"): Promise<SystemDialogsDoctor>;
+  /** End an attempt's system dialog answers; `undefined` with `systemDialogs`. */
+  systemAnswersEnd?(attempt: number): Promise<SystemAnswersEnd>;
 }
 
 function asArgs(value: unknown): Record<string, string> {
@@ -78,6 +82,12 @@ export function resolveHost(): ResolvedHost {
     ...(typeof raw?.revoke === "function"
       ? { revoke: async (reason: string) => await raw.revoke!(reason) }
       : {}),
+    ...(typeof raw?.systemDialogs === "function" && typeof raw.systemAnswersEnd === "function"
+      ? {
+        systemDialogs: async (verb: "doctor" | "ensure") => JSON.parse(await raw.systemDialogs!(verb)) as SystemDialogsDoctor,
+        systemAnswersEnd: async (attempt: number) => await raw.systemAnswersEnd!(attempt),
+      }
+      : {}),
     screenLocked() {
       try {
         return raw?.screenLocked?.() === true;
@@ -88,11 +98,14 @@ export function resolveHost(): ResolvedHost {
   };
 }
 
+// Patch releases ship independently; only major.minor must agree.
+const releaseLine = (version: string) => version.split(".").slice(0, 2).join(".");
+
 export function warnVersionSkew(): void {
   const cli = globalThis.__LINGXIA_CLI_VERSION__;
-  if (!cli || cli === VERSION) return;
+  if (!cli || releaseLine(cli) === releaseLine(VERSION)) return;
   console.warn(
-    `${PACKAGE_NAME}@${VERSION} does not match lxdev ${cli}; use matching package and CLI versions.`,
+    `${PACKAGE_NAME}@${VERSION} does not match lxdev ${cli}; use a package and CLI of the same major.minor.`,
   );
 }
 
@@ -170,12 +183,16 @@ export function remapPosition(
   const map = bundleMap();
   if (!map || !file.startsWith("lxdev-test://")) return { file, line, column };
   try {
-    const table = buildTable(map);
-    const mapped = lookup(table, map, line - 1, column - 1);
+    const mapped = lookup(map, line - 1, column - 1);
     return mapped ?? { file, line, column };
   } catch {
     return { file, line, column };
   }
+}
+
+/** The source files the bundle carries, or undefined without a bundle map. */
+export function bundledSources(): string[] | undefined {
+  return bundleMap()?.sources;
 }
 
 /** Whether lxdev installed a bundle map, so every frame should map to a file. */
@@ -193,6 +210,7 @@ interface SourceMapJson {
   sources?: string[];
   mappings?: string;
   sourcesContent?: Array<string | null>;
+  x_lx?: { stride: number; offset: number; blocks: [number, number, number, number][] };
 }
 
 const VLQ_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -225,16 +243,32 @@ interface MapEntry {
   srcCol: number;
 }
 
-const tableCache = new WeakMap<SourceMapJson, MapEntry[][]>();
+const tableCache = new WeakMap<SourceMapJson, Map<number, MapEntry[][]>>();
 
-function buildTable(map: SourceMapJson): MapEntry[][] {
-  const cached = tableCache.get(map);
-  if (cached) return cached;
+function entriesAt(map: SourceMapJson, line: number): MapEntry[] | undefined {
+  // Older CLIs ship a single unindexed map. A wrapper adds one semicolon
+  // per extra line before the bundle, shifting both line and byte offsets.
+  const index = map.x_lx;
+  const pad = index?.offset ?? 0;
+  const relative = line - pad;
+  if (relative < 0) return undefined;
+  const block = index ? Math.floor(relative / index.stride) : 0;
+  const row = index ? relative % index.stride : relative;
+  let cache = tableCache.get(map);
+  if (!cache) tableCache.set(map, cache = new Map());
+  const cached = cache.get(block);
+  if (cached) return cached[row];
+
+  const seed = index?.blocks[block];
+  if (index && !seed) return undefined;
+  const start = (seed?.[0] ?? 0) + pad;
+  const next = index?.blocks[block + 1];
+  const encoded = (map.mappings ?? "").slice(start, next ? next[0] + pad - 1 : undefined);
   const table: MapEntry[][] = [];
-  let source = 0;
-  let srcLine = 0;
-  let srcCol = 0;
-  for (const line of (map.mappings ?? "").split(";")) {
+  let source = seed?.[1] ?? 0;
+  let srcLine = seed?.[2] ?? 0;
+  let srcCol = seed?.[3] ?? 0;
+  for (const line of encoded.split(";")) {
     const entries: MapEntry[] = [];
     let col = 0;
     if (line.length > 0) {
@@ -252,17 +286,16 @@ function buildTable(map: SourceMapJson): MapEntry[][] {
     }
     table.push(entries);
   }
-  tableCache.set(map, table);
-  return table;
+  cache.set(block, table);
+  return table[row];
 }
 
 function lookup(
-  table: MapEntry[][],
   map: SourceMapJson,
   line: number,
   column: number,
 ): { file: string; line: number; column: number } | undefined {
-  const entries = table[line];
+  const entries = entriesAt(map, line);
   if (!entries || entries.length === 0) return undefined;
   let chosen = entries[0]!;
   for (const entry of entries) {
@@ -278,11 +311,10 @@ function lookup(
 
 function remapWithMap(stack: string, map: SourceMapJson): string {
   if (!map.mappings || !map.sources) return stack;
-  const table = buildTable(map);
   return stack.replace(
     /(lxdev-test:\/\/[^:\s]+):(\d+):(\d+)/g,
     (match, _file: string, lineText: string, colText: string) => {
-      const mapped = lookup(table, map, Number(lineText) - 1, Number(colText) - 1);
+      const mapped = lookup(map, Number(lineText) - 1, Number(colText) - 1);
       return mapped ? `${mapped.file}:${mapped.line}:${mapped.column}` : match;
     },
   );

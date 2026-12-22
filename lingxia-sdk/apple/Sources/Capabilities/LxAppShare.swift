@@ -146,16 +146,6 @@ enum LxAppShare {
             return false
         }
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        if let popover = controller.popoverPresentationController {
-            popover.sourceView = presenter.view
-            popover.sourceRect = CGRect(
-                x: presenter.view.bounds.midX,
-                y: presenter.view.bounds.midY,
-                width: 1,
-                height: 1
-            )
-            popover.permittedArrowDirections = []
-        }
         controller.completionWithItemsHandler = { _, completed, _, error in
             if error != nil {
                 let _ = onCallback(callbackId, false, "1000")
@@ -164,7 +154,21 @@ enum LxAppShare {
             let json = completed ? "{\"completed\":true}" : "{\"completed\":false}"
             let _ = onCallback(callbackId, true, json)
         }
-        presenter.present(controller, animated: true)
+        SystemPickerGate.present(controller, from: presenter, configure: { target in
+            guard let popover = controller.popoverPresentationController else { return }
+            popover.sourceView = target.view
+            popover.sourceRect = CGRect(
+                x: target.view.bounds.midX,
+                y: target.view.bounds.midY,
+                width: 1,
+                height: 1
+            )
+            popover.permittedArrowDirections = []
+        }, abandoned: {
+            let _ = onCallback(callbackId, true, "{\"completed\":false}")
+        }) { busy in
+            let _ = onCallback(callbackId, false, busy ? SystemPickerGate.pickerOpenCode : "1000")
+        }
         return true
     }
     #endif

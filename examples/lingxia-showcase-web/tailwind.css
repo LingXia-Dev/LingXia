@@ -1,0 +1,68 @@
+@import 'tailwindcss' source(none);
+/* The View's colour roles (`bg-surface`, `text-muted`, `border-line`) over the host's theme. */
+@import '@lingxia/webview/tailwind.css';
+/* The theme's type, radius, spacing and motion steps; `lingxia build` writes it from theme.json. */
+@import './.lingxia/theme/tokens.css';
+
+@source './pages';
+@source './shared';
+@source './lxapp.ts';
+
+/* Roles follow the appearance by themselves; `dark:` is for the odd fixed colour. The runtime
+   stamps the resolved appearance on <html>, which can lead the platform media query. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
+
+  --animate-blink: blink 0.9s step-end infinite;
+  --animate-chart-in: chart-in 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+
+  @keyframes blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+  }
+  @keyframes chart-in {
+    from { opacity: 0; transform: scale(0.96) translateY(8px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+}
+
+@layer base {
+  /* Borders default to the hairline role, not currentColor. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-line);
+  }
+
+  html,
+  body {
+    width: 100%;
+    min-height: 100%;
+    background-color: var(--lx-canvas);
+  }
+  body {
+    -webkit-font-smoothing: antialiased;
+    color: var(--lx-text);
+    overflow-x: hidden;
+  }
+  #app {
+    min-height: 100%;
+  }
+  button:disabled {
+    opacity: 0.5;
+  }
+
+  /* Text selection / copy policy is provided by the LingXia runtime per
+     platform: selectable on desktop, native-app no-select on touch.
+     Override with .no-select (desktop) or .selectable (touch). */
+}

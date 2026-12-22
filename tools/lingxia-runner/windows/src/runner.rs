@@ -1,28 +1,34 @@
 use crate::device::{
     ABOUT_COMMAND, APPEARANCE_COMMAND, CAPSULE_CLOSE_COMMAND, CLEAN_CACHE_COMMAND,
-    DEVICE_COMMAND_BASE, MORE_ACTION_COMMAND_BASE, OPEN_DEVTOOLS_COMMAND, RESTART_LXAPP_COMMAND,
-    ROTATE_COMMAND, browser_frame_spec, frame_spec, initial_device_index, is_phone, is_tablet,
-    presets,
+    MORE_ACTION_COMMAND_BASE, OPEN_DEVTOOLS_COMMAND, RESTART_LXAPP_COMMAND, ROTATE_COMMAND,
+    browser_frame_spec, device_index_for_command, frame_spec, gpu_simulation, initial_device_index,
+    is_compact_screen, is_handheld, is_tablet, posture_index_for_command, presets,
 };
 use lingxia_windows_sdk::WindowsShellTabBarPosition;
 use lxapp::{LxAppDelegate, LxAppUiEventType};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// The device + orientation the simulator currently shows. The toolbar's
 /// rotate button toggles `LANDSCAPE` for the active `CURRENT_DEVICE`; picking a
 /// device from the selector resets to portrait.
 static CURRENT_DEVICE: AtomicUsize = AtomicUsize::new(0);
+static CURRENT_POSTURE: AtomicUsize = AtomicUsize::new(0);
 static LANDSCAPE: AtomicBool = AtomicBool::new(false);
 /// Simulated appearance as `lingxia::dev::Appearance` discriminant
 /// (0 system / 1 light / 2 dark), applied through the WebView2 profile's
 /// preferred color scheme, `lx.appearance` Auto, and `runner.get`.
 static APPEARANCE: AtomicUsize = AtomicUsize::new(0);
+/// The simulated system text size (`f64` bits) and increased-contrast setting, which GPU pages
+/// read; WebView pages take Windows' own.
+static TEXT_SCALE: AtomicU64 = AtomicU64::new(0x3FF0_0000_0000_0000);
+static HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
 /// The enclosing host's home lxapp, when `lingxia dev` launched it: like the
 /// real host, it gets no capsule. Only from the launch argument, never an
 /// inherited environment variable.
 static HOST_HOME_APP_ID: OnceLock<String> = OnceLock::new();
+static HOME_APP_ID: OnceLock<String> = OnceLock::new();
 static BROWSER_HOST: OnceLock<lingxia_windows_sdk::WindowsHost> = OnceLock::new();
 static MORE_ACTION_TOKENS: OnceLock<Mutex<HashMap<u32, (String, String)>>> = OnceLock::new();
 
@@ -113,18 +119,23 @@ pub(crate) fn run() -> lingxia_windows_sdk::Result<()> {
     lingxia::register_host_addon(Box::new(RunnerDevtoolAddon));
 
     let default_device = initial_device_index();
+    let default_posture = presets()[default_device].default_posture_index();
     // Same orientation rule as the toolbar selector: tablets land in
-    // landscape, phones/desktops in portrait.
+    // landscape, phones/foldables/desktops in portrait.
     let initial_landscape = is_tablet(default_device);
     CURRENT_DEVICE.store(default_device, Ordering::Release);
+    CURRENT_POSTURE.store(default_posture, Ordering::Release);
     LANDSCAPE.store(initial_landscape, Ordering::Release);
+    lingxia_windows_sdk::window_host::set_native_pages_span_screen(is_handheld(default_device));
+    simulate_gpu_pages();
     let web_url = std::env::var(ENV_WEB_URL).ok();
     let initial_frame = if web_url.is_some() {
-        browser_frame_spec(default_device, initial_landscape)
+        browser_frame_spec(default_device, default_posture, initial_landscape)
     } else {
         // The launched lxapp: the host's home one when that id was passed.
         frame_spec(
             default_device,
+            default_posture,
             initial_landscape,
             HOST_HOME_APP_ID.get().is_none(),
         )
@@ -138,6 +149,8 @@ pub(crate) fn run() -> lingxia_windows_sdk::Result<()> {
     apply_simulated_host_class(default_device);
     lingxia_windows_sdk::set_windows_default_shell_tabbar_position(tabbar_position_for_device(
         default_device,
+        default_posture,
+        initial_landscape,
     ));
     lingxia_windows_sdk::set_initial_app_window_device_frame(initial_frame.clone());
     let mut app = lingxia_windows_sdk::WindowsApp::from_env()
@@ -149,8 +162,8 @@ pub(crate) fn run() -> lingxia_windows_sdk::Result<()> {
     if let Some(url) = &web_url {
         app = app.with_browser(url);
     }
-    let host = lingxia_windows_sdk::start_default_host(app)?;
     lingxia::dev::register_device_controller(Box::new(RunnerDeviceController));
+    let host = lingxia_windows_sdk::start_default_host(app)?;
     if web_url.is_some() {
         let _ = BROWSER_HOST.set(host.clone());
         install_browser_runner_commands(host);
@@ -160,6 +173,7 @@ pub(crate) fn run() -> lingxia_windows_sdk::Result<()> {
             .lxapp_id()
             .ok_or(lingxia_windows_sdk::WindowsHostError::MissingLxApp)?
             .to_string();
+        let _ = HOME_APP_ID.set(lxapp_id.clone());
         install_runner_commands(lxapp_id.clone());
         maintain_device_frame(lxapp_id);
     }
@@ -290,27 +304,43 @@ impl lingxia::dev::DeviceController for RunnerDeviceController {
                 id: preset.id().to_string(),
                 name: preset.name.clone(),
                 group: preset.group().to_string(),
-                width: preset.width.max(0) as u32,
-                height: preset.height.max(0) as u32,
+                width: f64::from(preset.width),
+                height: f64::from(preset.height),
+                pixel_ratio: preset.pixel_ratio,
                 current: index == current,
+                postures: preset
+                    .postures
+                    .iter()
+                    .map(|p| lingxia::dev::DevicePostureEntry {
+                        id: p.id.clone(),
+                        label: p.label.clone(),
+                        width: f64::from(p.width),
+                        height: f64::from(p.height),
+                    })
+                    .collect(),
             })
             .collect())
     }
 
     fn get(&self) -> Result<lingxia::dev::DeviceState, String> {
         let index = CURRENT_DEVICE.load(Ordering::Acquire);
+        let posture_index = CURRENT_POSTURE.load(Ordering::Acquire);
         let landscape = LANDSCAPE.load(Ordering::Acquire);
-        Ok(device_state(index, landscape))
+        Ok(device_state(index, posture_index, landscape))
     }
 
     fn set(
         &self,
-        id: Option<&str>,
-        landscape: Option<bool>,
-        appearance: Option<lingxia::dev::Appearance>,
+        change: &lingxia::dev::DeviceChange,
     ) -> Result<lingxia::dev::DeviceState, String> {
-        // Validate the preset before any side effect so a typo cannot leave a
-        // half-applied environment.
+        let (id, posture, landscape, appearance) = (
+            change.id.as_deref(),
+            change.posture.as_deref(),
+            change.landscape,
+            change.appearance,
+        );
+        // Validate the preset and posture before any side effect so a typo
+        // cannot leave a half-applied environment.
         let index = match id {
             Some(id) => presets()
                 .iter()
@@ -318,9 +348,19 @@ impl lingxia::dev::DeviceController for RunnerDeviceController {
                 .ok_or_else(|| format!("unknown device id: {id}"))?,
             None => CURRENT_DEVICE.load(Ordering::Acquire),
         };
+        let posture_index = match posture {
+            Some(posture_id) => presets()[index].posture_index(posture_id).ok_or_else(|| {
+                format!(
+                    "device '{}' has no posture '{posture_id}'",
+                    presets()[index].id()
+                )
+            })?,
+            None if id.is_some() => presets()[index].default_posture_index(),
+            None => CURRENT_POSTURE.load(Ordering::Acquire),
+        };
         // Default orientation matches the toolbar selector: tablets landscape,
-        // phones/desktops portrait — but only when switching devices; a bare
-        // appearance change keeps the current rotation.
+        // phones/foldables/desktops portrait — but only when switching devices;
+        // a bare appearance or posture change keeps the current rotation.
         let landscape_value = match landscape {
             Some(landscape) => landscape,
             None if id.is_some() => is_tablet(index),
@@ -330,32 +370,55 @@ impl lingxia::dev::DeviceController for RunnerDeviceController {
             set_appearance(appearance)?;
         }
         // A bare appearance change must not rebuild frames or re-run browser
-        // emulation; only a device or orientation request touches the frame.
-        if id.is_some() || landscape.is_some() {
-            apply_device(index, landscape_value)?;
+        // emulation; only a device, posture, or orientation request touches the frame.
+        if id.is_some() || posture.is_some() || landscape.is_some() {
+            apply_device(index, posture_index, landscape_value)?;
         }
-        Ok(device_state(index, landscape_value))
+        // GPU pages only: WebView pages take their text size and contrast from Windows.
+        if let Some(scale) = change.text_scale {
+            TEXT_SCALE.store(scale.to_bits(), Ordering::Release);
+        }
+        if let Some(contrast) = change.contrast {
+            HIGH_CONTRAST.store(contrast == lingxia::dev::Contrast::High, Ordering::Release);
+        }
+        simulate_gpu_pages();
+        Ok(device_state(index, posture_index, landscape_value))
     }
 }
 
-/// Builds the reported device state for `index`/`landscape`, swapping the
-/// screen edges in landscape so the size matches what the frame shows.
-fn device_state(index: usize, landscape: bool) -> lingxia::dev::DeviceState {
+/// Builds the reported device state for `index`/`posture_index`/`landscape`,
+/// swapping the screen edges in landscape so the size matches what the frame shows.
+fn device_state(index: usize, posture_index: usize, landscape: bool) -> lingxia::dev::DeviceState {
     let preset = &presets()[index];
-    let (width, height) = if landscape {
-        (preset.height, preset.width)
-    } else {
-        (preset.width, preset.height)
-    };
+    let (width, height) = preset.effective_dimensions(posture_index, landscape);
     lingxia::dev::DeviceState {
         id: preset.id().to_string(),
         name: preset.name.clone(),
         group: preset.group().to_string(),
-        width: width.max(0) as u32,
-        height: height.max(0) as u32,
+        width: f64::from(width),
+        height: f64::from(height),
+        pixel_ratio: preset.pixel_ratio,
         landscape,
         appearance: simulated_appearance(),
+        text_scale: f64::from_bits(TEXT_SCALE.load(Ordering::Acquire)),
+        contrast: if HIGH_CONTRAST.load(Ordering::Acquire) {
+            lingxia::dev::Contrast::High
+        } else {
+            lingxia::dev::Contrast::Standard
+        },
+        posture: preset.active_posture(posture_index).map(|p| p.id.clone()),
     }
+}
+
+/// GPU pages measure the current device as it is, whatever size its frame is shown at.
+fn simulate_gpu_pages() {
+    lingxia::windows::set_gpu_simulation(gpu_simulation(
+        CURRENT_DEVICE.load(Ordering::Acquire),
+        CURRENT_POSTURE.load(Ordering::Acquire),
+        LANDSCAPE.load(Ordering::Acquire),
+        f64::from_bits(TEXT_SCALE.load(Ordering::Acquire)) as f32,
+        HIGH_CONTRAST.load(Ordering::Acquire),
+    ));
 }
 
 /// Whether `appid`'s frame draws the capsule: every lxapp but the host's
@@ -364,13 +427,13 @@ fn capsule_shown(appid: &str) -> bool {
     HOST_HOME_APP_ID.get().is_none_or(|home| home != appid)
 }
 
-/// The configured simulated appearance (the `runner.set` pin, `System` when
+/// The configured simulated appearance (the `runner.set` pin, `Auto` when
 /// following the OS).
 fn simulated_appearance() -> lingxia::dev::Appearance {
     match APPEARANCE.load(Ordering::Acquire) {
         1 => lingxia::dev::Appearance::Light,
         2 => lingxia::dev::Appearance::Dark,
-        _ => lingxia::dev::Appearance::System,
+        _ => lingxia::dev::Appearance::Auto,
     }
 }
 
@@ -391,7 +454,7 @@ pub(crate) fn effective_appearance_dark() -> bool {
 /// point keeps the glyph honest.
 fn set_appearance(appearance: lingxia::dev::Appearance) -> Result<(), String> {
     let scheme = match appearance {
-        lingxia::dev::Appearance::System => lingxia_windows_sdk::WindowsPreferredColorScheme::Auto,
+        lingxia::dev::Appearance::Auto => lingxia_windows_sdk::WindowsPreferredColorScheme::Auto,
         lingxia::dev::Appearance::Light => lingxia_windows_sdk::WindowsPreferredColorScheme::Light,
         lingxia::dev::Appearance::Dark => lingxia_windows_sdk::WindowsPreferredColorScheme::Dark,
     };
@@ -400,7 +463,7 @@ fn set_appearance(appearance: lingxia::dev::Appearance) -> Result<(), String> {
     // what was configured rather than the pre-failure value.
     APPEARANCE.store(
         match appearance {
-            lingxia::dev::Appearance::System => 0,
+            lingxia::dev::Appearance::Auto => 0,
             lingxia::dev::Appearance::Light => 1,
             lingxia::dev::Appearance::Dark => 2,
         },
@@ -409,7 +472,7 @@ fn set_appearance(appearance: lingxia::dev::Appearance) -> Result<(), String> {
     // macOS pins `NSApp.appearance` so Auto restamps `data-theme`. WebView2
     // `prefers-color-scheme` alone cannot: showcase CSS keys off `data-theme`.
     lingxia_windows_sdk::set_windows_simulated_host_appearance(match appearance {
-        lingxia::dev::Appearance::System => None,
+        lingxia::dev::Appearance::Auto => None,
         lingxia::dev::Appearance::Light => Some(false),
         lingxia::dev::Appearance::Dark => Some(true),
     });
@@ -423,29 +486,33 @@ fn set_appearance(appearance: lingxia::dev::Appearance) -> Result<(), String> {
 /// to a toolbar repaint, never a bezel rebuild.
 fn refresh_device_frame_toolbar() {
     let index = CURRENT_DEVICE.load(Ordering::Acquire);
+    let posture_index = CURRENT_POSTURE.load(Ordering::Acquire);
     let landscape = LANDSCAPE.load(Ordering::Acquire);
     if let Some(host) = BROWSER_HOST.get() {
         if let Err(err) = host.set_primary_device_frame(
-            browser_frame_spec(index, landscape),
-            tabbar_position_for_device(index),
+            browser_frame_spec(index, posture_index, landscape),
+            tabbar_position_for_device(index, posture_index, landscape),
         ) {
             eprintln!("lingxia-runner: failed to refresh frame toolbar: {err}");
         }
         return;
     }
-    for app in lxapp::list_lxapps() {
-        if app.status == "opened"
-            && let Err(err) = apply_device_to_app(&app.appid, index, landscape)
-        {
-            eprintln!(
-                "lingxia-runner: failed to refresh frame toolbar for {}: {err}",
-                app.appid
-            );
-        }
+    if let Some(appid) = active_lxapp_id()
+        && let Err(err) = apply_device_to_app(&appid, index, posture_index, landscape)
+    {
+        eprintln!("lingxia-runner: failed to refresh frame toolbar for {appid}: {err}");
     }
 }
 
-fn apply_device(index: usize, landscape: bool) -> Result<(), String> {
+/// Naming no device keeps the current one and its posture: a folded device rotates folded.
+fn rotate() {
+    lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
+        landscape: Some(!LANDSCAPE.load(Ordering::Acquire)),
+        ..Default::default()
+    });
+}
+
+fn apply_device(index: usize, posture_index: usize, landscape: bool) -> Result<(), String> {
     // Device switching, rotation, and DevTools live on the simulator frame's
     // toolbar (built in `frame_spec`), so the runner attaches no native menu
     // bar — the phone screen stays chrome-free like the macOS runner.
@@ -457,55 +524,55 @@ fn apply_device(index: usize, landscape: bool) -> Result<(), String> {
     let previous_index = CURRENT_DEVICE.load(Ordering::Acquire);
     let profile_changed =
         presets()[previous_index].browser_profile() != presets()[index].browser_profile();
-    let tabbar_position = tabbar_position_for_device(index);
+    let tabbar_position = tabbar_position_for_device(index, posture_index, landscape);
     apply_simulated_host_class(index);
+    lingxia_windows_sdk::window_host::set_native_pages_span_screen(is_handheld(index));
     lingxia_windows_sdk::set_windows_default_shell_tabbar_position(tabbar_position);
 
     if let Some(host) = BROWSER_HOST.get() {
-        host.set_primary_device_frame(browser_frame_spec(index, landscape), tabbar_position)
-            .map_err(|error| error.to_string())?;
+        host.set_primary_device_frame(
+            browser_frame_spec(index, posture_index, landscape),
+            tabbar_position,
+        )
+        .map_err(|error| error.to_string())?;
         CURRENT_DEVICE.store(index, Ordering::Release);
+        CURRENT_POSTURE.store(posture_index, Ordering::Release);
         LANDSCAPE.store(landscape, Ordering::Release);
         return Ok(());
     }
 
-    let mut applied = false;
-    let mut last_err = None;
     for app in lxapp::list_lxapps() {
         if app.status == "closed" {
             continue;
         }
         lingxia_windows_sdk::set_windows_shell_tabbar_position(&app.appid, tabbar_position);
-        match apply_device_to_app(&app.appid, index, landscape) {
-            Ok(()) => applied = true,
-            Err(err) => {
-                eprintln!(
-                    "lingxia-runner: failed to apply device to {}: {err}",
-                    app.appid
-                );
-                last_err = Some(err);
-            }
-        }
     }
-    if !applied {
-        return Err(
-            last_err.unwrap_or_else(|| "no opened lxapp is ready for device frame".to_string())
-        );
-    }
+    let target =
+        active_lxapp_id().ok_or_else(|| "no opened lxapp is ready for device frame".to_string())?;
+    apply_device_to_app(&target, index, posture_index, landscape).map_err(|err| {
+        eprintln!("lingxia-runner: failed to apply device to {target}: {err}");
+        err
+    })?;
     lingxia_windows_sdk::set_windows_browser_emulation_profile(
         presets()[index].browser_profile(),
         profile_changed,
     )?;
     CURRENT_DEVICE.store(index, Ordering::Release);
+    CURRENT_POSTURE.store(posture_index, Ordering::Release);
     LANDSCAPE.store(landscape, Ordering::Release);
     Ok(())
 }
 
-fn apply_device_to_app(appid: &str, index: usize, landscape: bool) -> Result<(), String> {
+fn apply_device_to_app(
+    appid: &str,
+    index: usize,
+    posture_index: usize,
+    landscape: bool,
+) -> Result<(), String> {
     lingxia_windows_sdk::set_app_window_device_frame_and_tabbar_position(
         appid,
-        frame_spec(index, landscape, capsule_shown(appid)),
-        tabbar_position_for_device(index),
+        frame_spec(index, posture_index, landscape, capsule_shown(appid)),
+        tabbar_position_for_device(index, posture_index, landscape),
     )
 }
 
@@ -514,13 +581,13 @@ fn apply_device_to_app(appid: &str, index: usize, landscape: bool) -> Result<(),
 /// `desktop` to everything that asks — the tab bar's `showOn` list included.
 /// The macOS runner does the same through its own SPI.
 ///
-/// Tablets count as mobile, as they do there: an iPad build targets iOS, so a
-/// real one reports mobile. A tablet's wide, desktop-like layout follows from
-/// its width, which the frame spec decides separately. `set_pad` is the other
-/// half: it widens the compact tab strip to the declaration cap without
+/// Tablets and foldables count as mobile, as they do there: an iPad build targets
+/// iOS, so a real one reports mobile. A tablet's or unfolded fold's wide layout
+/// follows from its width, which the frame spec decides separately. `set_pad` is
+/// the other half: it widens the compact tab strip to the declaration cap without
 /// changing `showOn`.
 fn apply_simulated_host_class(index: usize) {
-    let mobile = is_phone(index) || is_tablet(index);
+    let mobile = is_handheld(index) || is_tablet(index);
     lxapp::host_class::set_host_class(if mobile {
         lxapp::host_class::HostClass::Mobile
     } else {
@@ -529,8 +596,12 @@ fn apply_simulated_host_class(index: usize) {
     lxapp::host_class::set_pad(is_tablet(index));
 }
 
-fn tabbar_position_for_device(index: usize) -> WindowsShellTabBarPosition {
-    if is_phone(index) {
+fn tabbar_position_for_device(
+    index: usize,
+    posture_index: usize,
+    landscape: bool,
+) -> WindowsShellTabBarPosition {
+    if is_handheld(index) && is_compact_screen(index, posture_index, landscape) {
         WindowsShellTabBarPosition::Bottom
     } else {
         WindowsShellTabBarPosition::Left
@@ -563,12 +634,7 @@ fn install_runner_commands(home_app_id: String) {
             }
 
             if command == ROTATE_COMMAND {
-                let index = CURRENT_DEVICE.load(Ordering::Acquire);
-                let landscape = !LANDSCAPE.load(Ordering::Acquire);
-                lingxia::dev::request_device_set(
-                    presets()[index].id().to_string(),
-                    Some(landscape),
-                );
+                rotate();
                 return;
             }
 
@@ -579,7 +645,7 @@ fn install_runner_commands(home_app_id: String) {
 
             if command == ABOUT_COMMAND {
                 let target = current_or_home_app_id(&home_app_id);
-                if is_phone(CURRENT_DEVICE.load(Ordering::Acquire))
+                if is_handheld(CURRENT_DEVICE.load(Ordering::Acquire))
                     && let Err(err) = show_lxapp_info_sheet(&target)
                 {
                     eprintln!("lingxia-runner: failed to show lxapp info: {err}");
@@ -622,18 +688,37 @@ fn install_runner_commands(home_app_id: String) {
                 return;
             }
 
-            let Some(index) = command
-                .checked_sub(DEVICE_COMMAND_BASE)
-                .map(|index| index as usize)
-                .filter(|index| *index < presets().len())
-            else {
+            if let Some(posture_index) = posture_index_for_command(command) {
+                let current_index = CURRENT_DEVICE.load(Ordering::Acquire);
+                if let Some(posture) = presets()
+                    .get(current_index)
+                    .and_then(|preset| preset.postures.get(posture_index))
+                {
+                    lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
+                        posture: Some(posture.id.clone()),
+                        landscape: Some(false),
+                        ..Default::default()
+                    });
+                }
+                return;
+            }
+
+            let Some(index) = device_index_for_command(command) else {
                 return;
             };
-            // Tablets default to landscape, phones/desktops to portrait.
-            lingxia::dev::request_device_set(
-                presets()[index].id().to_string(),
-                Some(is_tablet(index)),
-            );
+            let preset = &presets()[index];
+            let posture_index = if index == CURRENT_DEVICE.load(Ordering::Acquire) {
+                CURRENT_POSTURE.load(Ordering::Acquire)
+            } else {
+                preset.default_posture_index()
+            };
+            // Tablets default to landscape, phones/foldables/desktops to portrait.
+            lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
+                id: Some(preset.id().to_string()),
+                posture: preset.active_posture(posture_index).map(|p| p.id.clone()),
+                landscape: Some(is_tablet(index)),
+                ..Default::default()
+            });
         },
     ));
 }
@@ -648,31 +733,58 @@ fn install_browser_runner_commands(host: lingxia_windows_sdk::WindowsHost) {
                 return;
             }
             if command == ROTATE_COMMAND {
-                let index = CURRENT_DEVICE.load(Ordering::Acquire);
-                let landscape = !LANDSCAPE.load(Ordering::Acquire);
-                lingxia::dev::request_device_set(
-                    presets()[index].id().to_string(),
-                    Some(landscape),
-                );
+                rotate();
                 return;
             }
             if command == APPEARANCE_COMMAND {
                 flip_appearance();
                 return;
             }
-            let Some(index) = command
-                .checked_sub(DEVICE_COMMAND_BASE)
-                .map(|index| index as usize)
-                .filter(|index| *index < presets().len())
-            else {
+            if let Some(posture_index) = posture_index_for_command(command) {
+                let current_index = CURRENT_DEVICE.load(Ordering::Acquire);
+                if let Some(posture) = presets()
+                    .get(current_index)
+                    .and_then(|preset| preset.postures.get(posture_index))
+                {
+                    lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
+                        posture: Some(posture.id.clone()),
+                        landscape: Some(false),
+                        ..Default::default()
+                    });
+                }
+                return;
+            }
+            let Some(index) = device_index_for_command(command) else {
                 return;
             };
-            lingxia::dev::request_device_set(
-                presets()[index].id().to_string(),
-                Some(is_tablet(index)),
-            );
+            let preset = &presets()[index];
+            let posture_index = if index == CURRENT_DEVICE.load(Ordering::Acquire) {
+                CURRENT_POSTURE.load(Ordering::Acquire)
+            } else {
+                preset.default_posture_index()
+            };
+            lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
+                id: Some(preset.id().to_string()),
+                posture: preset.active_posture(posture_index).map(|p| p.id.clone()),
+                landscape: Some(is_tablet(index)),
+                ..Default::default()
+            });
         },
     ));
+}
+
+fn active_lxapp_id() -> Option<String> {
+    let (appid, _, _) = lxapp::get_current_lxapp();
+    if !appid.is_empty() {
+        return Some(appid);
+    }
+    if let Some(home) = HOME_APP_ID.get() {
+        return Some(home.clone());
+    }
+    lxapp::list_lxapps()
+        .into_iter()
+        .find(|app| app.status != "closed")
+        .map(|app| app.appid)
 }
 
 fn current_or_home_app_id(home_app_id: &str) -> String {
@@ -762,7 +874,7 @@ fn release_badge(release_type: &str) -> Option<lingxia_windows_sdk::WindowsDevic
 }
 
 /// Cold lxapp restart: recreate the JS app service (re-running `onLaunch`,
-/// so globalData/network state is rebuilt) and reload the page WebView in the
+/// so app module state is rebuilt) and reload the page WebView in the
 /// existing window. The device-frame window and its overlays stay put — no
 /// teardown or flash, unlike the full-lifecycle restart which recreates the
 /// host window and makes the whole app vanish and reappear.
@@ -781,12 +893,19 @@ fn maintain_device_frame(home_app_id: String) {
     std::thread::spawn(move || {
         let mut consecutive_failures = 0u32;
         loop {
+            let active = current_or_home_app_id(&home_app_id);
+            let want_capsule = capsule_shown(&active);
             let has_frame =
-                lingxia_windows_sdk::app_window_has_device_frame(&home_app_id).unwrap_or(false);
-            let restored = has_frame || {
+                lingxia_windows_sdk::app_window_has_device_frame(&active).unwrap_or(false);
+            let has_capsule =
+                lingxia_windows_sdk::app_window_has_capsule(&active).unwrap_or(!want_capsule);
+            let restored = if has_frame && has_capsule == want_capsule {
+                true
+            } else {
                 let index = CURRENT_DEVICE.load(Ordering::Acquire);
+                let posture_index = CURRENT_POSTURE.load(Ordering::Acquire);
                 let landscape = LANDSCAPE.load(Ordering::Acquire);
-                apply_device_to_app(&home_app_id, index, landscape).is_ok()
+                apply_device_to_app(&active, index, posture_index, landscape).is_ok()
             };
             if restored {
                 consecutive_failures = 0;
@@ -794,7 +913,7 @@ fn maintain_device_frame(home_app_id: String) {
                 consecutive_failures = consecutive_failures.saturating_add(1);
                 if consecutive_failures == 80 {
                     eprintln!(
-                        "lingxia-runner: home page webview never became ready for the device frame"
+                        "lingxia-runner: active lxapp webview never became ready for the device frame"
                     );
                 }
             }

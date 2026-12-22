@@ -2,10 +2,11 @@
 
 | Maven artifact | Minimum API | Includes |
 | --- | --- | --- |
-| `lingxia-core` | 21 | Runtime, WebView bridge, Media3 playback, media preview/picking and processing; no camera or barcode engine |
+| `lingxia-core` | 21 | Runtime, Media3 playback, media preview/picking and processing; no WebView pages, camera or barcode engine |
+| `lingxia-webview` | 21 | WebView pages and the View `<webview>` element, with AndroidX WebKit; depends on core |
 | `lingxia-camera` | 23 | Photo/video capture with CameraX; depends on core |
 | `lingxia-scanner` | 23 | Camera and album barcode scanning with CameraX and ML Kit; depends on core, not the capture module |
-| `lingxia` | 24 | Complete SDK: core, camera and scanner with current AppCompat/Material/WebKit dependencies |
+| `lingxia` | 24 | Complete SDK: core, WebView, camera and scanner with current AppCompat/Material/WebKit dependencies |
 
 Use core for playback hosts such as Muke. Playback is retained in core in this
 split; it is not yet a separately removable AAR. Core selects API 21-compatible
@@ -19,6 +20,8 @@ capabilities the host needs, with the same SDK version:
 
 ```kotlin
 implementation("io.github.lingxia-dev:lingxia-core:$lingxiaSdkVersion")
+// WebView pages or `<webview>`; `lingxia build` adds it with capabilities.webview.
+implementation("io.github.lingxia-dev:lingxia-webview:$lingxiaSdkVersion")
 // Optional; set the host minSdk to at least 23 when adding these.
 implementation("io.github.lingxia-dev:lingxia-camera:$lingxiaSdkVersion")
 implementation("io.github.lingxia-dev:lingxia-scanner:$lingxiaSdkVersion")
@@ -48,14 +51,14 @@ Build every Maven publication together (a facade AAR alone is insufficient):
 ./gradlew publishAllPublicationsToLocalExampleRepository -Pversion=<version>
 ```
 
-`cargo xtask sdk --platform android --out <dir>` packages all four publications in
+`cargo xtask sdk --platform android --out <dir>` packages all five publications in
 the existing Maven SDK zip. Generate icons and translations first when building
 a clean checkout directly; see `.github/actions/bootstrap-android-sdk`.
 
 Verification:
 
 ```sh
-./gradlew :compatibility:assembleCoreDebug :compatibility:assembleFullDebug :lingxia-core:testDebugUnitTest
+./gradlew :compatibility:assembleCoreDebug :compatibility:assembleFullDebug :lingxia-core:testDebugUnitTest :lingxia-webview:testDebugUnitTest
 ./gradlew :compatibility:connectedCoreDebugAndroidTest :compatibility:connectedFullDebugAndroidTest
 # Also exercise service discovery after R8 shrinking:
 ./gradlew :compatibility:connectedCoreDebugAndroidTest :compatibility:connectedFullDebugAndroidTest -Pcompatibility.minify=true

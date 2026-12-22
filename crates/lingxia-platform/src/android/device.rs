@@ -1,10 +1,10 @@
 //! Android platform device implementation
 
 use super::with_env;
-use crate::error::PlatformError;
-use crate::traits::device::{Device, DeviceHardware};
+use crate::traits::device::{NativeDevice, NativeHardware};
+use crate::traits::host::HandheldDevice;
 use crate::traits::secure_store::SecureStore;
-use crate::{DeviceInfo, ScreenInfo};
+use crate::{DeviceInfo, HapticKind, ScreenInfo};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use jni::objects::{JClass, JObject, JString, JValue};
 use jni::signature::MethodSignature;
@@ -14,6 +14,7 @@ use std::fs;
 use std::process::Command;
 
 use super::Platform;
+use lingxia_error::Error;
 
 fn host_context<'a>(env: &mut Env<'a>) -> Result<JObject<'a>, Box<dyn std::error::Error>> {
     super::application_context(env)
@@ -39,7 +40,7 @@ pub fn get_system_property(key: &str) -> Option<String> {
 }
 
 // Platform Device trait implementation - direct implementation without delegation
-impl Device for Platform {
+impl NativeDevice for Platform {
     fn device_info(&self) -> DeviceInfo {
         // Use pure Rust implementation with system properties
         let brand = get_system_property("ro.product.brand")
@@ -123,39 +124,6 @@ impl Device for Platform {
             scale: 1.0,
         })
     }
-
-    fn vibrate(&self, long: bool) -> Result<(), PlatformError> {
-        let device_class: &jni::objects::JClass =
-            super::get_cached_class(super::CachedClass::LxAppDevice)
-                .map_err(|e| PlatformError::Platform(e.to_string()))?;
-        with_env(|env| -> Result<(), PlatformError> {
-            env.call_static_method(
-                device_class,
-                jni_str!("vibrate"),
-                jni_sig!("(Z)V"),
-                &[long.into()],
-            )?;
-            Ok(())
-        })
-        .map_err(|e| PlatformError::Platform(format!("Failed to vibrate via JNI: {}", e)))
-    }
-
-    fn make_phone_call(&self, phone_number: &str) -> Result<(), PlatformError> {
-        let device_class: &jni::objects::JClass =
-            super::get_cached_class(super::CachedClass::LxAppDevice)
-                .map_err(|e| PlatformError::Platform(e.to_string()))?;
-        with_env(|env| -> Result<(), PlatformError> {
-            let phone_number_jstring = env.new_string(phone_number)?;
-            env.call_static_method(
-                device_class,
-                jni_str!("makePhoneCall"),
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&phone_number_jstring)],
-            )?;
-            Ok(())
-        })
-        .map_err(|e| PlatformError::Platform(format!("Failed to make phone call: {}", e)))
-    }
 }
 
 /// Helper to get Android ID via JNI (Settings.Secure.ANDROID_ID).
@@ -211,10 +179,10 @@ pub fn get_android_id() -> Option<String> {
 /// Read text from shared external storage via Android SDK bridge.
 ///
 /// The SDK resolves `storage_key` to `/sdcard/.lingxia/<appid>/<storage_key>`.
-pub fn read_external_storage_text(storage_key: &str) -> Result<Option<String>, PlatformError> {
+pub fn read_external_storage_text(storage_key: &str) -> Result<Option<String>, Error> {
     let device_class: &jni::objects::JClass =
         super::get_cached_class(super::CachedClass::LxAppDevice)
-            .map_err(|e| PlatformError::Platform(e.to_string()))?;
+            .map_err(|e| Error::internal(e.to_string()))?;
 
     with_env(
         |env| -> Result<Option<String>, Box<dyn std::error::Error>> {
@@ -236,16 +204,16 @@ pub fn read_external_storage_text(storage_key: &str) -> Result<Option<String>, P
             Ok(Some(text))
         },
     )
-    .map_err(|e| PlatformError::Platform(format!("Failed to read external storage text: {}", e)))
+    .map_err(|e| Error::internal(format!("Failed to read external storage text: {}", e)))
 }
 
 /// Write text to shared external storage via Android SDK bridge.
 ///
 /// Returns `Ok(true)` on success, `Ok(false)` on denied/unavailable, and `Err` for JNI failure.
-pub fn write_external_storage_text(storage_key: &str, value: &str) -> Result<bool, PlatformError> {
+pub fn write_external_storage_text(storage_key: &str, value: &str) -> Result<bool, Error> {
     let device_class: &jni::objects::JClass =
         super::get_cached_class(super::CachedClass::LxAppDevice)
-            .map_err(|e| PlatformError::Platform(e.to_string()))?;
+            .map_err(|e| Error::internal(e.to_string()))?;
 
     with_env(|env| -> Result<bool, Box<dyn std::error::Error>> {
         let storage_key_jstring = env.new_string(storage_key)?;
@@ -262,28 +230,26 @@ pub fn write_external_storage_text(storage_key: &str, value: &str) -> Result<boo
 
         Ok(result.z()?)
     })
-    .map_err(|e| PlatformError::Platform(format!("Failed to write external storage text: {}", e)))
+    .map_err(|e| Error::internal(format!("Failed to write external storage text: {}", e)))
 }
 
-impl DeviceHardware for Platform {
-    fn get_memory_info(&self) -> Result<u64, PlatformError> {
+impl NativeHardware for Platform {
+    fn get_memory_info(&self) -> Result<u64, Error> {
         // Read /proc/meminfo
         if let Ok(contents) = fs::read_to_string("/proc/meminfo") {
             for line in contents.lines() {
                 if line.starts_with("MemTotal:") {
                     // Example: MemTotal:        3942548 kB
                     let parts: Vec<&str> = line.split_whitespace().collect();
-                    if parts.len() >= 2 {
-                        if let Ok(kb) = parts[1].parse::<u64>() {
-                            return Ok(kb * 1024);
-                        }
+                    if parts.len() >= 2
+                        && let Ok(kb) = parts[1].parse::<u64>()
+                    {
+                        return Ok(kb * 1024);
                     }
                 }
             }
         }
-        Err(PlatformError::Platform(
-            "Failed to read /proc/meminfo".to_string(),
-        ))
+        Err(Error::internal("Failed to read /proc/meminfo".to_string()))
     }
 
     fn get_cpu_count(&self) -> usize {
@@ -298,15 +264,12 @@ impl DeviceHardware for Platform {
                     if parts.len() == 2 {
                         if let (Ok(start), Ok(end)) =
                             (parts[0].parse::<usize>(), parts[1].parse::<usize>())
+                            && end >= start
                         {
-                            if end >= start {
-                                return end - start + 1;
-                            }
+                            return end - start + 1;
                         }
-                    } else if parts.len() == 1 {
-                        if parts[0].parse::<usize>().is_ok() {
-                            return 1;
-                        }
+                    } else if parts.len() == 1 && parts[0].parse::<usize>().is_ok() {
+                        return 1;
                     }
                     0
                 })
@@ -339,7 +302,7 @@ impl DeviceHardware for Platform {
         1
     }
 
-    fn get_storage_total_bytes(&self) -> Result<u64, PlatformError> {
+    fn get_storage_total_bytes(&self) -> Result<u64, Error> {
         // Use JNI to get StatFs for data directory
         match with_env(|env| -> Result<u64, Box<dyn std::error::Error>> {
             let env_class = env.find_class(jni_str!("android/os/Environment"))?;
@@ -377,7 +340,7 @@ impl DeviceHardware for Platform {
             Ok(total_bytes as u64)
         }) {
             Ok(bytes) => Ok(bytes),
-            Err(e) => Err(PlatformError::Platform(format!(
+            Err(e) => Err(Error::internal(format!(
                 "Failed to get storage info: {}",
                 e
             ))),
@@ -385,10 +348,10 @@ impl DeviceHardware for Platform {
     }
 }
 
-fn get_lxapp_device_class() -> Result<&'static JClass<'static>, PlatformError> {
+fn get_lxapp_device_class() -> Result<&'static JClass<'static>, Error> {
     super::get_cached_class(super::CachedClass::LxAppDevice)
         .map(|class| class.as_ref())
-        .map_err(|e| PlatformError::Platform(e.to_string()))
+        .map_err(|e| Error::internal(e.to_string()))
 }
 
 fn call_lxapp_device_string_method<'sig, 'sig_args, N, S>(
@@ -396,7 +359,7 @@ fn call_lxapp_device_string_method<'sig, 'sig_args, N, S>(
     signature: S,
     error_context: &str,
     storage_key: &str,
-) -> Result<Option<String>, PlatformError>
+) -> Result<Option<String>, Error>
 where
     N: AsRef<JNIStr>,
     S: AsRef<MethodSignature<'sig, 'sig_args>>,
@@ -423,7 +386,7 @@ where
             Ok(Some(text))
         },
     )
-    .map_err(|e| PlatformError::Platform(format!("Failed to {}: {}", error_context, e)))
+    .map_err(|e| Error::internal(format!("Failed to {}: {}", error_context, e)))
 }
 
 fn call_lxapp_device_void_method<'sig, 'sig_args, N, S>(
@@ -432,7 +395,7 @@ fn call_lxapp_device_void_method<'sig, 'sig_args, N, S>(
     error_context: &str,
     storage_key: &str,
     value_base64: Option<&str>,
-) -> Result<(), PlatformError>
+) -> Result<(), Error>
 where
     N: AsRef<JNIStr>,
     S: AsRef<MethodSignature<'sig, 'sig_args>>,
@@ -453,10 +416,10 @@ where
         env.call_static_method(device_class, method_name, signature, &args)?;
         Ok(())
     })
-    .map_err(|e| PlatformError::Platform(format!("Failed to {}: {}", error_context, e)))
+    .map_err(|e| Error::internal(format!("Failed to {}: {}", error_context, e)))
 }
 
-fn read_secure_store_base64(storage_key: &str) -> Result<Option<String>, PlatformError> {
+fn read_secure_store_base64(storage_key: &str) -> Result<Option<String>, Error> {
     call_lxapp_device_string_method(
         jni_str!("readSecureStoreValueBase64"),
         jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
@@ -465,7 +428,7 @@ fn read_secure_store_base64(storage_key: &str) -> Result<Option<String>, Platfor
     )
 }
 
-fn write_secure_store_base64(storage_key: &str, value_base64: &str) -> Result<(), PlatformError> {
+fn write_secure_store_base64(storage_key: &str, value_base64: &str) -> Result<(), Error> {
     call_lxapp_device_void_method(
         jni_str!("writeSecureStoreValueBase64"),
         jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
@@ -475,7 +438,7 @@ fn write_secure_store_base64(storage_key: &str, value_base64: &str) -> Result<()
     )
 }
 
-fn delete_secure_store_value(storage_key: &str) -> Result<(), PlatformError> {
+fn delete_secure_store_value(storage_key: &str) -> Result<(), Error> {
     call_lxapp_device_void_method(
         jni_str!("deleteSecureStoreValue"),
         jni_sig!("(Ljava/lang/String;)V"),
@@ -486,24 +449,24 @@ fn delete_secure_store_value(storage_key: &str) -> Result<(), PlatformError> {
 }
 
 impl SecureStore for Platform {
-    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, PlatformError> {
+    fn secure_read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let Some(encoded) = read_secure_store_base64(key)? else {
             return Ok(None);
         };
 
         STANDARD.decode(encoded).map(Some).map_err(|e| {
-            PlatformError::Platform(format!(
+            Error::internal(format!(
                 "Failed to decode Android secure store value for key {}: {}",
                 key, e
             ))
         })
     }
 
-    fn write(&self, key: &str, value: &[u8]) -> Result<(), PlatformError> {
+    fn secure_write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
         write_secure_store_base64(key, &STANDARD.encode(value))
     }
 
-    fn delete(&self, key: &str) -> Result<(), PlatformError> {
+    fn secure_delete(&self, key: &str) -> Result<(), Error> {
         delete_secure_store_value(key)
     }
 }
@@ -543,5 +506,46 @@ pub fn has_telephony_feature() -> bool {
             log::warn!("[device] Failed to check telephony feature: {}", e);
             false
         }
+    }
+}
+
+impl HandheldDevice for Platform {
+    fn haptics(&self, kind: HapticKind) -> Result<(), Error> {
+        let kind = match kind {
+            HapticKind::Selection => "selection",
+            HapticKind::Short => "short",
+            HapticKind::Long => "long",
+        };
+        let device_class: &jni::objects::JClass =
+            super::get_cached_class(super::CachedClass::LxAppDevice)
+                .map_err(|e| Error::internal(e.to_string()))?;
+        with_env(|env| -> Result<(), Error> {
+            let kind_jstring = env.new_string(kind)?;
+            env.call_static_method(
+                device_class,
+                jni_str!("haptics"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&kind_jstring)],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| Error::internal(format!("Failed to play haptics via JNI: {}", e)))
+    }
+
+    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
+        let device_class: &jni::objects::JClass =
+            super::get_cached_class(super::CachedClass::LxAppDevice)
+                .map_err(|e| Error::internal(e.to_string()))?;
+        with_env(|env| -> Result<(), Error> {
+            let phone_number_jstring = env.new_string(phone_number)?;
+            env.call_static_method(
+                device_class,
+                jni_str!("makePhoneCall"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&phone_number_jstring)],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| Error::internal(format!("Failed to make phone call: {}", e)))
     }
 }

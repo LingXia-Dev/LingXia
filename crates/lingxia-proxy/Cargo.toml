@@ -2,6 +2,7 @@
 name = "lingxia-proxy"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Local HTTP CONNECT proxy with PAC routing and optional MITM capture"
 license = "MIT"
 readme = "README.md"

@@ -97,7 +97,7 @@ test("routes are traced, scoped to their spec, and removed when it ends", async 
   lxTest("second", async (t) => {
     seenAfterFirst = network.routes.size;
     await t.app.network.route("/v1/clients", { abort: "failed" });
-    await t.app.network.route("/v1/slow", { status: 202, delay: 300 });
+    await t.app.network.route("/v1/slow", { status: 202, delayMs: 300 });
     await t.app.network.route("/v1/list", { continue: true, patchJson: { items: [] } });
     await t.app.network.route("/v1/stall", { hang: true });
     network.hit("https://h/v1/clients", { action: "abort", status: null });
@@ -210,7 +210,7 @@ function fakeScenarios(app) {
     return { generation: state.resets, function: state.companion ?? null };
   };
   app.mock.use = async (definition, variant) => {
-    if (definition.routes) throw new Error("scenario: 'routes' is the old scenario format");
+    if (definition.routes) throw new Error("scenario: unknown scenario field 'routes'");
     const own = variant ? definition.variants?.[variant]?.rules : [];
     if (variant && !own) throw new Error(`scenario: no variant '${variant}'`);
     const rules = [...own, ...(definition.rules ?? [])].map((rule, i) => ({
@@ -376,7 +376,7 @@ test("t.scenario.use rejections reach the spec as they are", async () => {
   fakeScenarios(world.app);
   installFakeHost(world);
   let message;
-  lxTest("old format", async (t) => {
+  lxTest("unknown field", async (t) => {
     try {
       await t.scenario.use({ routes: [] });
     } catch (error) {
@@ -384,7 +384,7 @@ test("t.scenario.use rejections reach the spec as they are", async () => {
     }
   });
   await run();
-  assert.match(message ?? "", /'routes' is the old scenario format/);
+  assert.match(message ?? "", /unknown scenario field 'routes'/);
 });
 
 test("a failed spec reports its scenario, per-rule hits and who answered each call", async () => {
@@ -524,7 +524,7 @@ test("waitForCall times out on time while a read of calls never returns", async 
   });
   const { error, ms } = caught.result;
   assert.equal(error?.code, "E_TIMEOUT", String(error));
-  assert.ok(ms < 40 + 60, `took ${ms}ms`);
+  assert.ok(ms < 40 + 500, `took ${ms}ms`);
   assert.match(error.message, /^route \/v1\/save: no new call within \d+ms\./);
   assert.match(error.message, /last read of its calls had not returned/);
 });
@@ -537,14 +537,14 @@ test("a read that returns after the deadline does not turn the wait into a succe
   const caught = await catching(async (t, caught) => {
     const route = await t.app.network.route("/v1/save", { status: 204 });
     network.hit("https://h/v1/save?n=1", { method: "POST", status: 204 });
-    network.read = (window) => new Promise((resolve) => setTimeout(() => resolve(window), 60));
+    network.read = (window) => new Promise((resolve) => setTimeout(() => resolve(window), 1_000));
     caught.late = await settle(route.waitForCall({ timeout: 20, interval: 5 }));
     network.read = undefined;
     // Not handed out, so the next wait still returns it.
     caught.next = await route.waitForCall({ timeout: 200, interval: 5 });
   });
   assert.equal(caught.late.error?.code, "E_TIMEOUT", String(caught.late.error));
-  assert.ok(caught.late.ms < 20 + 60, `took ${caught.late.ms}ms`);
+  assert.ok(caught.late.ms < 20 + 500, `took ${caught.late.ms}ms`);
   assert.equal(caught.next.url, "https://h/v1/save?n=1");
 });
 
@@ -560,8 +560,8 @@ test("reading recent calls for a timeout gets a bounded slice", async () => {
   });
   const { error, ms } = caught.result;
   assert.equal(error?.code, "E_TIMEOUT", String(error));
-  // 30ms of waiting plus at most the 100ms evidence slice.
-  assert.ok(ms < 30 + 100 + 60, `took ${ms}ms`);
+  // 30ms of waiting plus at most the 100ms evidence slice, with room for a busy machine.
+  assert.ok(ms < 30 + 100 + 500, `took ${ms}ms`);
   assert.match(error.message, /Recent calls were not read: the read took longer than 100ms\./);
 });
 

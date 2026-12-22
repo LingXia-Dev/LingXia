@@ -1,0 +1,14 @@
+{
+  "appId": "app.lingxia.terminal-settings",
+  "appName": "Terminal Settings",
+  "version": "1.0.2",
+  "minRuntime": "0.32.0",
+  "languages": [
+    "en-US",
+    "zh-CN"
+  ],
+  "logic": true,
+  "update": {
+    "prompt": false
+  }
+}

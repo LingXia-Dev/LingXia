@@ -2,6 +2,7 @@
 name = "lingxia-shell"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Platform-neutral host shell state and policy for LingXia"
 license = "MIT"
 repository.workspace = true

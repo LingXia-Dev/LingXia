@@ -57,11 +57,11 @@ impl GuardError {
 
 /// Whether a command that loses work may run.
 pub fn confirm_destructive(allow_destructive: bool) -> Result<(), GuardError> {
-    if allow_destructive || env_flag("LXDEV_DESKTOP_ALLOW_DESTRUCTIVE") {
+    if allow_destructive || env_flag("LXDEV_ALLOW_DESTRUCTIVE") {
         return Ok(());
     }
     Err(GuardError::permission(
-        "destructive command needs --allow-destructive (or LXDEV_DESKTOP_ALLOW_DESTRUCTIVE=1)",
+        "destructive command needs --allow-destructive (or LXDEV_ALLOW_DESTRUCTIVE=1)",
     ))
 }
 

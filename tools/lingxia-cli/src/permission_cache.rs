@@ -116,7 +116,7 @@ fn cache_key(platform: PermissionPlatform, app_id: &str) -> String {
 }
 
 fn cache_path() -> Result<PathBuf> {
-    Ok(crate::state_root::lingxia_dir()?
+    Ok(crate::state_root::lingxia_state_dir()?
         .join("permissions")
         .join("cache.json"))
 }

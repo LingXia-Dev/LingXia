@@ -1,0 +1,19 @@
+{
+  "currentType": "appBaseInfo",
+  "desktop": false,
+  "appBaseInfo": null,
+  "displayLanguage": "",
+  "systemSetting": null,
+  "autostartSupported": false,
+  "autostartEnabled": null,
+  "cacheControlOnly": true,
+  "cacheBytes": null,
+  "cacheCleared": null,
+  "notificationSupported": false,
+  "notificationPermission": "",
+  "notificationLastId": "",
+  "bannerSupported": false,
+  "bannerLast": "",
+  "bannerBusy": false,
+  "bannerActiveId": ""
+}

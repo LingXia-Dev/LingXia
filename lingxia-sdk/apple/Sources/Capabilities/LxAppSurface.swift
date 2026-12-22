@@ -106,10 +106,20 @@ enum LxAppSurface {
         /// shape): an aside/window drilled in over the device screen, mirroring
         /// the real iOS phone. The reconciler dismisses it when the core drops it.
         let isFullScreen: Bool
-        /// Set when the docked aside hosts a browser (a `{ url, as: 'aside' }`
+        /// Set when the docked aside hosts a browser (a `{ url } with placement: 'aside'`
         /// surface). Owns the browser tab + chrome; close() tears it down so the
         /// underlying Rust browser tab is destroyed with the aside.
         let dockedBrowser: DockedBrowser?
+        /// A child of the Runner phone's side panel, which shows and hides it.
+        let inAside: Bool
+        let ephemeralWebData: Bool
+        let urlCallback: Bool
+        /// A float's sizing request, kept so it can be laid out again over a new host frame.
+        let floatLayout: FloatLayout?
+        /// The host view a float is laid out against, and the observers that follow it.
+        weak var floatAnchor: NSView?
+        weak var floatAnchorWindow: NSWindow?
+        var floatAnchorObservers: [NSObjectProtocol] = []
 
         init(
             id: String,
@@ -126,7 +136,11 @@ enum LxAppSurface {
             isFloat: Bool = false,
             isFullScreen: Bool = false,
             dockedBrowser: DockedBrowser? = nil,
-            browserTabId: String? = nil
+            browserTabId: String? = nil,
+            inAside: Bool = false,
+            ephemeralWebData: Bool = false,
+            urlCallback: Bool = false,
+            floatLayout: FloatLayout? = nil
         ) {
             self.id = id
             self.appId = appId
@@ -143,7 +157,21 @@ enum LxAppSurface {
             self.isFloat = isFloat
             self.isFullScreen = isFullScreen
             self.dockedBrowser = dockedBrowser
+            self.inAside = inAside
+            self.ephemeralWebData = ephemeralWebData
+            self.urlCallback = urlCallback
+            self.floatLayout = floatLayout
         }
+    }
+
+    private struct FloatLayout {
+        let role: Int32
+        let width: Double
+        let height: Double
+        let widthRatio: Double
+        let heightRatio: Double
+        let position: Int32
+        weak var card: NSView?
     }
 
     private struct SurfaceContext {
@@ -379,10 +407,26 @@ enum LxAppSurface {
             return true
         }
 
+        // Runner iPhone shape: a URL aside joins the side panel over the device screen, as
+        // on a real iPhone.
+        if LxAppActiveHost.activeShell == nil,
+           role == roleAside,
+           case .url(let urlString) = content,
+           let screen = phoneDeviceScreenView() {
+            return presentInPhoneAside(
+                id: id,
+                appId: appId,
+                sessionId: sessionId,
+                urlString: urlString,
+                screen: screen,
+                ephemeralWebData: ephemeralWebData,
+                urlCallback: urlCallback
+            )
+        }
+
         // Runner iPhone shape (controller host, no shell): a phone has no
         // side-by-side room, so a page aside/window drills in full-screen over the
-        // device screen, mirroring a real iOS phone. URL asides degrade to the
-        // in-app browser upstream, so only pages reach here; desktop is untouched.
+        // device screen, mirroring a real iOS phone.
         if LxAppActiveHost.activeShell == nil,
            case .page(let pageInstanceId, let path) = content,
            kind == kindWindow || (kind == kindPopup && role == roleAside),
@@ -424,32 +468,34 @@ enum LxAppSurface {
             )
         }
 
-        let contentContext = surfaceContext(kind: kind, appId: appId)
-        // A bottom sheet only gains reach, not size: it is still measured
-        // against the page's own frame, then its lower edge drops onto the
-        // device screen so the card and its backdrop cover the tab bar.
-        let bottomBleed = bottomFloatContext(kind: kind, role: role, position: position)
-        let context = bottomBleed ?? contentContext
         if kind != kindWindow && kind != kindPopup {
             LXLog.error("unsupported surface kind=\(kind) id=\(id) app=\(appId)", category: "Surface", appId: appId)
             return false
         }
-
-        var surfaceFrame = windowFrame(
-            kind: kind,
-            width: width,
-            height: height,
-            widthRatio: widthRatio,
-            heightRatio: heightRatio,
-            position: position,
-            containerFrame: contentContext.frame
-        )
-        if let bottomBleed, bottomBleed.frame.minY < surfaceFrame.minY {
-            surfaceFrame = NSRect(
-                x: surfaceFrame.minX,
-                y: bottomBleed.frame.minY,
-                width: surfaceFrame.width,
-                height: surfaceFrame.maxY - bottomBleed.frame.minY
+        var floatLayout: FloatLayout? = kind == kindPopup
+            ? FloatLayout(
+                role: role,
+                width: width,
+                height: height,
+                widthRatio: widthRatio,
+                heightRatio: heightRatio,
+                position: position
+            )
+            : nil
+        let context: SurfaceContext
+        let surfaceFrame: NSRect
+        if let floatLayout {
+            (context, surfaceFrame) = floatFrames(floatLayout, appId: appId)
+        } else {
+            context = surfaceContext(kind: kind, appId: appId)
+            surfaceFrame = windowFrame(
+                kind: kind,
+                width: width,
+                height: height,
+                widthRatio: widthRatio,
+                heightRatio: heightRatio,
+                position: position,
+                containerFrame: context.frame
             )
         }
         let windowFrame = kind == kindPopup ? context.frame : surfaceFrame
@@ -479,6 +525,7 @@ enum LxAppSurface {
             configureContentChrome(card, kind: kind)
             windowContent.addSubview(card)
             contentHost = card
+            floatLayout?.card = card
             // Match the controller host's rounded screen (the Runner's phone
             // simulator) so the popup's bottom lands inside the device shape.
             let hostRadius = hostScreenCornerRadius()
@@ -611,8 +658,12 @@ enum LxAppSurface {
             parentWindow: context.parentWindow,
             delegate: delegate,
             isFloat: isFloat,
-            browserTabId: browserTabId
+            browserTabId: browserTabId,
+            floatLayout: floatLayout
         )
+        if floatLayout != nil, let entry = entries[id] {
+            follow(entry, anchor: context.anchorView)
+        }
 
         if let tabId = browserTabId {
             attachManagedBrowserTab(id: id, tabId: tabId, to: contentHost, attempt: 0)
@@ -731,6 +782,185 @@ enum LxAppSurface {
         return true
     }
 
+    private static func presentInPhoneAside(
+        id: String,
+        appId: String,
+        sessionId: UInt64,
+        urlString: String,
+        screen: NSView,
+        ephemeralWebData: Bool,
+        urlCallback: Bool
+    ) -> Bool {
+        guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
+            LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+            return false
+        }
+        let container = NSView()
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        let delegate = WindowDelegate(id: id, appId: appId)
+        if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString, ephemeralWebData, urlCallback) {
+            let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !tabId.isEmpty else { return false }
+            entries[id] = Entry(
+                id: id,
+                appId: appId,
+                pageInstanceId: "",
+                hostView: nil,
+                webView: nil,
+                navigationDelegate: nil,
+                window: nil,
+                parentWindow: nil,
+                delegate: delegate,
+                browserTabId: tabId,
+                inAside: true,
+                ephemeralWebData: ephemeralWebData,
+                urlCallback: urlCallback
+            )
+            attachManagedBrowserTab(id: id, tabId: tabId, to: container, attempt: 0)
+        } else {
+            let webView = WKWebView(
+                frame: container.bounds,
+                configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
+            let navigation = WebNavigationDelegate(initialURL: url, allowsCrossOrigin: true, urlCallback: urlCallback)
+            webView.navigationDelegate = navigation
+            if urlCallback { webView.uiDelegate = navigation }
+            prepareRunnerWebSurface(webView)
+            webView.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(webView)
+            pinToEdges(webView, in: container)
+            loadWebSurfaceURL(url, in: webView)
+            entries[id] = Entry(
+                id: id,
+                appId: appId,
+                pageInstanceId: "",
+                hostView: nil,
+                webView: webView,
+                navigationDelegate: navigation,
+                window: nil,
+                parentWindow: nil,
+                delegate: delegate,
+                inAside: true
+            )
+        }
+        adoptInPhoneAside(id: id, appId: appId, container: container, url: url, screen: screen)
+        return true
+    }
+
+    private static func phoneAsideContainer() -> NSView {
+        let container = NSView()
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        return container
+    }
+
+    private static func adoptInPhoneAside(id: String, appId: String, container: NSView, url: URL?, screen: NSView) {
+        let host = url?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
+        LxAppPhoneAsideRegion.shared.adopt(
+            id: id,
+            appId: appId,
+            view: container,
+            on: screen,
+            isURL: true,
+            title: {
+                if let title = entries[id]?.webView?.title, !title.isEmpty, !title.hasPrefix("http") {
+                    return title
+                }
+                return host ?? id
+            },
+            close: { reason in _ = close(id: id, appId: appId, reason: reason) }
+        )
+    }
+
+    /// Where the Runner shows its lxapp: the desktop shell, or the phone frame.
+    enum AsideHost {
+        case shell
+        case phone
+    }
+
+    /// Moves every live URL aside into `host` as it is: the same browser tab and webview, so
+    /// the page keeps its scroll, input and history, and nothing is closed or presented again.
+    /// The core's graph does not change; its plans place the children in their new host.
+    /// Into the shell: call once it is active and before the lxapp opens there, so the open's
+    /// plan finds the panel registered. Into the phone: the region shows its last plan on adopt.
+    static func moveAsides(to host: AsideHost, shell: LxAppShell) {
+        switch host {
+        case .phone: moveAsidesToPhone(from: shell, attempt: 0)
+        case .shell: moveAsidesToShell(shell)
+        }
+    }
+
+    private static func moveAsidesToPhone(from shell: LxAppShell, attempt: Int) {
+        guard let browser = shell.browserCoordinator.activeDockedBrowser,
+              !browser.tabSurfaceIds.isEmpty else { return }
+        // The phone's screen is found through its page, which attaches after the frame opens.
+        guard let screen = phoneDeviceScreenView(), screen.window != nil else {
+            guard attempt < 40 else {
+                LXLog.error("phone screen never came up; asides stay in the shell", category: "Surface")
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak shell] in
+                guard let shell, LxAppActiveHost.activeShell == nil else { return }
+                moveAsidesToPhone(from: shell, attempt: attempt + 1)
+            }
+            return
+        }
+        let anchor = entries.values.first { $0.dockedBrowser === browser && $0.dockedContainer != nil }
+        for id in browser.tabSurfaceIds {
+            guard let entry = entries[id], let tab = browser.handOverTab(surfaceId: id) else { continue }
+            let container = phoneAsideContainer()
+            entries[id] = Entry(
+                id: id,
+                appId: entry.appId,
+                pageInstanceId: "",
+                hostView: nil,
+                webView: nil,
+                navigationDelegate: nil,
+                window: nil,
+                parentWindow: nil,
+                delegate: entry.delegate,
+                browserTabId: tab.browserTabId,
+                inAside: true,
+                ephemeralWebData: tab.ephemeralWebData,
+                urlCallback: tab.urlCallback
+            )
+            attachManagedBrowserTab(id: id, tabId: tab.browserTabId, to: container, attempt: 0)
+            adoptInPhoneAside(id: id, appId: entry.appId, container: container, url: URL(string: tab.url), screen: screen)
+        }
+        guard browser.tabSurfaceIds.isEmpty else { return }
+        browser.tearDown()
+        shell.browserCoordinator.clearDockedBrowser()
+        if let anchor {
+            shell.hidePanel(id: anchor.id)
+            anchor.dockedContainer?.removeFromSuperview()
+        }
+    }
+
+    private static func moveAsidesToShell(_ shell: LxAppShell) {
+        let order = LxAppPhoneAsideRegion.shared.slot?.children ?? []
+        let moving = entries.values
+            .filter { $0.inAside && $0.browserTabId != nil }
+            .sorted { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
+        for entry in moving {
+            guard let tabId = entry.browserTabId else { continue }
+            let url = entry.webView?.url?.absoluteString ?? ""
+            LxAppPhoneAsideRegion.shared.release(id: entry.id)
+            entry.webView?.removeFromSuperview()
+            _ = dockBrowserAside(
+                id: entry.id,
+                appId: entry.appId,
+                url: url,
+                adoptedBrowserTabId: tabId,
+                ephemeralWebData: entry.ephemeralWebData,
+                urlCallback: entry.urlCallback,
+                panelPosition: .right,
+                defaultSize: 360,
+                closeButton: false,
+                shell: shell
+            )
+        }
+    }
+
     /// A drill-in back chevron pinned top-left, the phone affordance to dismiss a
     /// full-screen surface and return to the page beneath it.
     private static func addBackAffordance(to content: NSView, id: String, appId: String) {
@@ -793,119 +1023,6 @@ enum LxAppSurface {
         browserTabId: String,
         shell: LxAppShell
     ) -> Bool {
-        let container = NSView()
-        container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor.clear.cgColor
-
-        let pageInstanceId: String
-        let hostView: LxAppHostView?
-        let webView: WKWebView?
-        let navigationDelegate: WKNavigationDelegate?
-        let dockedBrowser: DockedBrowser?
-
-        switch content {
-        case .page(let instanceId, let path):
-            pageInstanceId = instanceId
-            let controller = LxAppActiveHost.activeController ?? LxAppController()
-            let lxHostView = LxAppHostView(controller: controller)
-            lxHostView.translatesAutoresizingMaskIntoConstraints = false
-            lxHostView.wantsLayer = true
-            lxHostView.layer?.backgroundColor = NSColor.clear.cgColor
-            container.addSubview(lxHostView)
-            pinToEdges(lxHostView, in: container)
-
-            let session = LxAppSession(
-                id: LxAppSessionID(rawValue: sessionId),
-                appId: appId,
-                path: path,
-                presentation: .normal,
-                userInfo: [
-                    "pageInstanceId": .string(pageInstanceId),
-                    "dynamicSurfaceId": .string(id),
-                ]
-            )
-            hostView = lxHostView
-            webView = nil
-            navigationDelegate = nil
-            dockedBrowser = nil
-            Task { @MainActor in
-                do {
-                    try await lxHostView.mount(session, notifyVisibleOnMount: true)
-                } catch {
-                    LXLog.error(
-                        "aside mount failed id=\(id) app=\(appId) path=\(path) error=\(String(describing: error))",
-                        category: "Surface", appId: appId, path: path
-                    )
-                    _ = close(id: id, appId: appId, reason: "failed")
-                }
-            }
-
-        case .url(let urlString):
-            guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-                LXLog.error("invalid web aside url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
-                return false
-            }
-            // Every web-aside node is a tab in the single per-window browser
-            // panel. The FIRST node anchors the panel (docks its container +
-            // registers the shell slot); later nodes just add a tab (ordinary
-            // surfaces dedupe by URL) — no second dock. onCloseTab(sid) closes that one tab/node;
-            // onCloseAside closes the anchor, which cascades to every tab.
-            let onCloseTab: (String) -> Void = { sid in
-                _ = LxAppSurface.close(id: sid, appId: appId, reason: "user")
-            }
-            let onCloseAside: () -> Void = {
-                // Close every tab node, non-anchor first; the last close tears
-                // the panel down.
-                let ids = LxAppActiveHost.activeShell?.browserCoordinator
-                    .activeDockedBrowser?.tabSurfaceIds ?? [id]
-                for sid in ids.reversed() {
-                    _ = LxAppSurface.close(id: sid, appId: appId, reason: "user")
-                }
-            }
-            guard let opened = shell.browserCoordinator.openDockedAsideTab(
-                surfaceId: id,
-                url: url.absoluteString,
-                adoptedBrowserTabId: browserTabId.isEmpty ? nil : browserTabId,
-                ephemeralWebData: ephemeralWebData,
-                urlCallback: urlCallback,
-                onCloseTab: onCloseTab,
-                onCloseAside: onCloseAside
-            ) else {
-                LXLog.error("failed to open docked aside tab id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
-                return false
-            }
-            guard opened.isNew else {
-                // Added as a tab to the existing panel — this node owns no dock
-                // of its own. Track a lightweight entry so close() removes just
-                // this tab (dockedContainer/position nil ⇒ no panel to hide).
-                entries[id] = Entry(
-                    id: id,
-                    appId: appId,
-                    pageInstanceId: "",
-                    hostView: nil,
-                    webView: nil,
-                    navigationDelegate: nil,
-                    window: nil,
-                    parentWindow: nil,
-                    delegate: WindowDelegate(id: id, appId: appId),
-                    dockedBrowser: opened.browser
-                )
-                return true
-            }
-            pageInstanceId = ""
-            hostView = nil
-            webView = nil
-            navigationDelegate = nil
-            dockedBrowser = opened.browser
-            container.addSubview(opened.browser.containerView)
-            opened.browser.containerView.translatesAutoresizingMaskIntoConstraints = false
-            pinToEdges(opened.browser.containerView, in: container)
-        }
-
-        if closeButton {
-            addCloseButton(to: container, id: id, appId: appId)
-        }
-
         let defaultSize = dockDefaultSize(
             position: panelPosition,
             width: width,
@@ -913,23 +1030,174 @@ enum LxAppSurface {
             widthRatio: widthRatio,
             heightRatio: heightRatio
         )
+        let pageInstanceId: String
+        let path: String
+        switch content {
+        case .page(let instanceId, let pagePath):
+            pageInstanceId = instanceId
+            path = pagePath
+        case .url(let urlString):
+            guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
+                LXLog.error("invalid web aside url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+                return false
+            }
+            return dockBrowserAside(
+                id: id,
+                appId: appId,
+                url: url.absoluteString,
+                adoptedBrowserTabId: browserTabId.isEmpty ? nil : browserTabId,
+                ephemeralWebData: ephemeralWebData,
+                urlCallback: urlCallback,
+                panelPosition: panelPosition,
+                defaultSize: defaultSize,
+                closeButton: closeButton,
+                shell: shell
+            )
+        }
+
+        let container = NSView()
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.clear.cgColor
+        let controller = LxAppActiveHost.activeController ?? LxAppController()
+        let lxHostView = LxAppHostView(controller: controller)
+        lxHostView.translatesAutoresizingMaskIntoConstraints = false
+        lxHostView.wantsLayer = true
+        lxHostView.layer?.backgroundColor = NSColor.clear.cgColor
+        container.addSubview(lxHostView)
+        pinToEdges(lxHostView, in: container)
+
+        let session = LxAppSession(
+            id: LxAppSessionID(rawValue: sessionId),
+            appId: appId,
+            path: path,
+            presentation: .normal,
+            userInfo: [
+                "pageInstanceId": .string(pageInstanceId),
+                "dynamicSurfaceId": .string(id),
+            ]
+        )
+        Task { @MainActor in
+            do {
+                try await lxHostView.mount(session, notifyVisibleOnMount: true)
+            } catch {
+                LXLog.error(
+                    "aside mount failed id=\(id) app=\(appId) path=\(path) error=\(String(describing: error))",
+                    category: "Surface", appId: appId, path: path
+                )
+                _ = close(id: id, appId: appId, reason: "failed")
+            }
+        }
+
+        if closeButton {
+            addCloseButton(to: container, id: id, appId: appId)
+        }
         entries[id] = Entry(
             id: id,
             appId: appId,
             pageInstanceId: pageInstanceId,
-            hostView: hostView,
-            webView: webView,
-            navigationDelegate: navigationDelegate,
+            hostView: lxHostView,
+            webView: nil,
+            navigationDelegate: nil,
+            window: nil,
+            parentWindow: nil,
+            delegate: WindowDelegate(id: id, appId: appId),
+            dockedPosition: panelPosition,
+            dockedContainer: container
+        )
+        // Only CREATE + REGISTER the aside content here (hidden). The Rust graph
+        // commit that follows `present_surface` pushes the layout plan; the
+        // reconciler is the sole authority for the aside's edge + visibility.
+        shell.registerPanelWithNativeContent(
+            id: id,
+            position: panelPosition,
+            contentView: container,
+            defaultSize: defaultSize
+        )
+        return true
+    }
+
+    /// Every web-aside node is a tab in the single per-window browser panel. The FIRST node
+    /// anchors the panel (docks its container + registers the shell slot); later nodes just add
+    /// a tab (ordinary surfaces dedupe by URL), no second dock. `adoptedBrowserTabId` is a live
+    /// tab moved in as it is.
+    private static func dockBrowserAside(
+        id: String,
+        appId: String,
+        url: String,
+        adoptedBrowserTabId: String?,
+        ephemeralWebData: Bool,
+        urlCallback: Bool,
+        panelPosition: PanelPosition,
+        defaultSize: CGFloat,
+        closeButton: Bool,
+        shell: LxAppShell
+    ) -> Bool {
+        // onCloseTab(sid) closes that one tab/node; onCloseAside closes the anchor, which
+        // cascades to every tab.
+        let onCloseTab: (String) -> Void = { sid in
+            _ = LxAppSurface.close(id: sid, appId: appId, reason: "user")
+        }
+        let onCloseAside: () -> Void = {
+            // Close every tab node, non-anchor first; the last close tears the panel down.
+            let ids = LxAppActiveHost.activeShell?.browserCoordinator
+                .activeDockedBrowser?.tabSurfaceIds ?? [id]
+            for sid in ids.reversed() {
+                _ = LxAppSurface.close(id: sid, appId: appId, reason: "user")
+            }
+        }
+        guard let opened = shell.browserCoordinator.openDockedAsideTab(
+            surfaceId: id,
+            url: url,
+            adoptedBrowserTabId: adoptedBrowserTabId,
+            ephemeralWebData: ephemeralWebData,
+            urlCallback: urlCallback,
+            onCloseTab: onCloseTab,
+            onCloseAside: onCloseAside
+        ) else {
+            LXLog.error("failed to open docked aside tab id=\(id) url=\(url)", category: "Surface", appId: appId, path: url)
+            return false
+        }
+        guard opened.isNew else {
+            // Added as a tab to the existing panel: this node owns no dock of its own, so
+            // close() removes just this tab.
+            entries[id] = Entry(
+                id: id,
+                appId: appId,
+                pageInstanceId: "",
+                hostView: nil,
+                webView: nil,
+                navigationDelegate: nil,
+                window: nil,
+                parentWindow: nil,
+                delegate: WindowDelegate(id: id, appId: appId),
+                dockedBrowser: opened.browser
+            )
+            return true
+        }
+        let container = NSView()
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.clear.cgColor
+        container.addSubview(opened.browser.containerView)
+        opened.browser.containerView.translatesAutoresizingMaskIntoConstraints = false
+        pinToEdges(opened.browser.containerView, in: container)
+        if closeButton {
+            addCloseButton(to: container, id: id, appId: appId)
+        }
+        entries[id] = Entry(
+            id: id,
+            appId: appId,
+            pageInstanceId: "",
+            hostView: nil,
+            webView: nil,
+            navigationDelegate: nil,
             window: nil,
             parentWindow: nil,
             delegate: WindowDelegate(id: id, appId: appId),
             dockedPosition: panelPosition,
             dockedContainer: container,
-            dockedBrowser: dockedBrowser
+            dockedBrowser: opened.browser
         )
-        // Only CREATE + REGISTER the aside content here (hidden). The Rust graph
-        // commit that follows `present_surface` pushes the layout plan; the
-        // reconciler is the sole authority for the aside's edge + visibility.
+        // Create + register only (hidden); the layout plan places and shows it.
         shell.registerPanelWithNativeContent(
             id: id,
             position: panelPosition,
@@ -1034,14 +1302,16 @@ enum LxAppSurface {
     /// browser presents the same tab and webview.
     static func promoteBrowserAsideTab(surfaceId: String) -> Bool {
         guard let entry = entries[surfaceId],
-              let browser = entry.dockedBrowser,
+              entry.dockedBrowser != nil,
               let shell = LxAppActiveHost.activeShell,
-              let tabId = browser.releaseTab(surfaceId: surfaceId) else { return false }
+              let tabId = entry.dockedBrowser?.releaseTab(surfaceId: surfaceId) else { return false }
+        // The aside and the main share the tab's surface id: the aside leaves the
+        // graph before the promotion lists the main, or its close would take the main.
+        _ = close(id: surfaceId, appId: entry.appId, reason: "user")
         guard promoteDockedBrowserTab(tabId) else {
-            browser.unreleaseTab(surfaceId: surfaceId)
+            _ = browserTabClose(tabId)
             return false
         }
-        _ = close(id: surfaceId, appId: entry.appId, reason: "user")
         shell.browserCoordinator.presentInternalBrowserTab(id: tabId)
         return true
     }
@@ -1068,6 +1338,10 @@ enum LxAppSurface {
         }
 
         entry.hostView?.unmount(reason: closeReason(reason))
+        entry.floatAnchorObservers.forEach(NotificationCenter.default.removeObserver)
+        if entry.inAside {
+            LxAppPhoneAsideRegion.shared.release(id: id)
+        }
         if let tabId = entry.browserTabId {
             entry.webView?.removeFromSuperview()
             _ = browserTabClose(tabId)
@@ -1148,6 +1422,8 @@ enum LxAppSurface {
             LXLog.error("show: surface not found id=\(id) app=\(appId)", category: "Surface", appId: appId)
             return false
         }
+        // A side panel child shows with its slot.
+        if entry.inAside { return true }
         if entry.dockedPosition != nil {
             LxAppActiveHost.activeShell?.showPanel(id: id)
             if let webView = entry.hostView?.webView {
@@ -1186,6 +1462,7 @@ enum LxAppSurface {
             LXLog.error("hide: surface not found id=\(id) app=\(appId)", category: "Surface", appId: appId)
             return false
         }
+        if entry.inAside { return true }
         if entry.dockedPosition != nil {
             LxAppActiveHost.activeShell?.hidePanel(id: id)
             if let webView = entry.hostView?.webView {
@@ -1223,6 +1500,7 @@ enum LxAppSurface {
     /// the host's normal-level chip. A child surface stays at the host's
     /// level, and the chip is ordered after this window.
     private static func orderSurface(_ window: NSWindow, parent: NSWindow?) {
+        defer { GpuOverlays.presents(window, touched: true) }
         if let parent {
             if let panel = window as? NSPanel {
                 panel.isFloatingPanel = false
@@ -1234,6 +1512,11 @@ enum LxAppSurface {
         }
         window.makeKeyAndOrderFront(nil)
         DevServiceMarkWindow.noteChildWindow(of: parent ?? window)
+    }
+
+    /// The lxapp a window or float surface shows, for the feedback layer's placement.
+    static func appId(of window: NSWindow) -> String? {
+        entries.values.first { $0.window === window }?.appId
     }
 
     /// Float popups currently shown. A float is created + registered hidden by
@@ -1256,8 +1539,94 @@ enum LxAppSurface {
             return false
         }
         if window.isVisible { return true }
+        // The host it was laid out over may have closed since (a device switch moves the
+        // lxapp to another window); adding it to that window would reopen it.
+        if entry.parentWindow?.isVisible != true {
+            relayout(entry)
+        }
         orderSurface(window, parent: entry.parentWindow)
         return true
+    }
+
+    /// Lay every float out again over its lxapp's current host frame, in the host window
+    /// that now shows that lxapp. The host calls this after a device, posture or
+    /// orientation change, which resizes the host window or moves the lxapp to another.
+    static func relayoutFloats() {
+        for entry in entries.values where entry.floatLayout != nil {
+            relayout(entry)
+        }
+    }
+
+    /// A float follows the host view it is laid out against: its own resizes, and its window's
+    /// moves and resizes, which a device switch animates without touching the view's frame.
+    private static func follow(_ entry: Entry, anchor: NSView?) {
+        guard anchor !== entry.floatAnchor || anchor?.window !== entry.floatAnchorWindow else { return }
+        entry.floatAnchorObservers.forEach(NotificationCenter.default.removeObserver)
+        entry.floatAnchorObservers = []
+        entry.floatAnchor = anchor
+        entry.floatAnchorWindow = anchor?.window
+        guard let anchor else { return }
+        anchor.postsFrameChangedNotifications = true
+        let id = entry.id
+        let center = NotificationCenter.default
+        let observe = { (name: Notification.Name, object: AnyObject?) in
+            center.addObserver(forName: name, object: object, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    if let entry = entries[id] { relayout(entry) }
+                }
+            }
+        }
+        entry.floatAnchorObservers = [observe(NSView.frameDidChangeNotification, anchor)]
+        if let window = anchor.window {
+            entry.floatAnchorObservers += [
+                observe(NSWindow.didResizeNotification, window),
+                observe(NSWindow.didMoveNotification, window),
+            ]
+        }
+    }
+
+    private static func relayout(_ entry: Entry) {
+        guard let layout = entry.floatLayout, let window = entry.window else { return }
+        let (context, surfaceFrame) = floatFrames(layout, appId: entry.appId)
+        window.setFrame(context.frame, display: window.isVisible)
+        layout.card?.frame = surfaceFrame.offsetBy(dx: -context.frame.minX, dy: -context.frame.minY)
+        let radius = hostScreenCornerRadius()
+        window.contentView?.layer?.cornerRadius = radius
+        window.contentView?.layer?.masksToBounds = radius > 0
+        follow(entry, anchor: context.anchorView)
+        guard let parent = context.parentWindow, parent !== entry.parentWindow else { return }
+        let visible = window.isVisible
+        window.parent?.removeChildWindow(window)
+        entry.parentWindow = parent
+        if visible {
+            orderSurface(window, parent: parent)
+        }
+    }
+
+    /// The region a float is laid out against, and its card within it. A bottom sheet only
+    /// gains reach, not size: it is measured against the page's own frame, then its lower
+    /// edge drops onto the device screen so the card and its backdrop cover the tab bar.
+    private static func floatFrames(_ layout: FloatLayout, appId: String) -> (SurfaceContext, NSRect) {
+        let contentContext = surfaceContext(kind: kindPopup, appId: appId)
+        let bottomBleed = bottomFloatContext(kind: kindPopup, role: layout.role, position: layout.position)
+        var surfaceFrame = windowFrame(
+            kind: kindPopup,
+            width: layout.width,
+            height: layout.height,
+            widthRatio: layout.widthRatio,
+            heightRatio: layout.heightRatio,
+            position: layout.position,
+            containerFrame: contentContext.frame
+        )
+        if let bottomBleed, bottomBleed.frame.minY < surfaceFrame.minY {
+            surfaceFrame = NSRect(
+                x: surfaceFrame.minX,
+                y: bottomBleed.frame.minY,
+                width: surfaceFrame.width,
+                height: surfaceFrame.maxY - bottomBleed.frame.minY
+            )
+        }
+        return (bottomBleed ?? contentContext, surfaceFrame)
     }
 
     /// Dismiss a float popup the core no longer lists in `plan.floats`. This is
@@ -1378,14 +1747,19 @@ enum LxAppSurface {
     /// phone full-screen surface covers the ENTIRE device frame (under the status /
     /// nav bars), not just the inset render view. Falls back to the render view.
     private static func phoneDeviceScreenContext() -> SurfaceContext? {
+        contextFrame(for: phoneDeviceScreenView() ?? hostAnchorView)
+    }
+
+    /// The Runner phone's rounded screen, the nearest masked ancestor of the lxapp's view.
+    private static func phoneDeviceScreenView() -> NSView? {
         var view: NSView? = hostAnchorView
         while let current = view {
             if let layer = current.layer, layer.masksToBounds, layer.cornerRadius > 0 {
-                return contextFrame(for: current)
+                return current
             }
             view = current.superview
         }
-        return contextFrame(for: hostAnchorView)
+        return nil
     }
 
     /// How far a bottom sheet may reach in the phone Runner: down to the device
@@ -1449,7 +1823,8 @@ enum LxAppSurface {
 
     private static func contextFrame(for view: NSView?) -> SurfaceContext? {
         guard let view, let window = view.window else { return nil }
-        view.layoutSubtreeIfNeeded()
+        // From the root: the view's own frame may be pending after the window resized.
+        (window.contentView ?? view).layoutSubtreeIfNeeded()
         let rectInWindow = view.convert(view.bounds, to: nil)
         var frame = window.convertToScreen(rectInWindow)
         if let screenFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame {
@@ -1589,7 +1964,9 @@ enum LxAppSurface {
         var webView: WKWebView?
         let navigationDelegate: WKNavigationDelegate?
         let browserTabId: String?
-        let window: UIWindow
+        /// Nil for a side panel child, which the region shows and hides.
+        let window: UIWindow?
+        let inAside: Bool
 
         init(
             id: String,
@@ -1601,7 +1978,8 @@ enum LxAppSurface {
             webView: WKWebView?,
             navigationDelegate: WKNavigationDelegate?,
             browserTabId: String? = nil,
-            window: UIWindow
+            window: UIWindow?,
+            inAside: Bool = false
         ) {
             self.id = id
             self.appId = appId
@@ -1613,6 +1991,7 @@ enum LxAppSurface {
             self.navigationDelegate = navigationDelegate
             self.browserTabId = browserTabId
             self.window = window
+            self.inAside = inAside
         }
     }
 
@@ -1882,8 +2261,22 @@ enum LxAppSurface {
         }
 
         if entries[id] != nil {
-            entries[id]?.window.makeKeyAndVisible()
+            entries[id]?.window?.makeKeyAndVisible()
             return true
+        }
+
+        // A URL aside becomes a child of the side panel, which docks or covers the main by
+        // the window's size.
+        if role == roleAside, case .url(let urlString) = content, let region = LxAppAsideRegion.current {
+            return presentInAside(
+                region: region,
+                id: id,
+                appId: appId,
+                sessionId: sessionId,
+                urlString: urlString,
+                ephemeralWebData: ephemeralWebData,
+                urlCallback: urlCallback
+            )
         }
 
         // An aside (or an aside the core promoted to a main) covers the whole
@@ -1966,49 +2359,20 @@ enum LxAppSurface {
             }
 
         case .url(let urlString):
-            guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-                LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
-                return false
-            }
             pageInstanceId = ""
             hostView = nil
-            if let opened = openStandaloneBrowserTab(
-                appId,
-                sessionId,
-                url.absoluteString,
-                ephemeralWebData,
-                urlCallback
-            ) {
-                let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !tabId.isEmpty else { return false }
-                browserTabId = tabId
-                webView = nil
-                navigationDelegate = nil
-            } else {
-                browserTabId = nil
-                let wkWebView = WKWebView(
-                    frame: controller.contentView.bounds,
-                    configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
-                let delegate = WebNavigationDelegate(
-                    initialURL: url,
-                    allowsCrossOrigin: true,
-                    urlCallback: urlCallback)
-                wkWebView.navigationDelegate = delegate
-                if urlCallback { wkWebView.uiDelegate = delegate }
-                wkWebView.translatesAutoresizingMaskIntoConstraints = false
-                wkWebView.scrollView.contentInsetAdjustmentBehavior = .never
-                wkWebView.isOpaque = false
-                wkWebView.backgroundColor = .clear
-                wkWebView.scrollView.backgroundColor = .clear
-                if #available(iOS 15.0, *) {
-                    wkWebView.underPageBackgroundColor = .clear
-                }
-                controller.contentView.addSubview(wkWebView)
-                pinToEdges(wkWebView, in: controller.contentView)
-                loadWebSurfaceURL(url, in: wkWebView)
-                webView = wkWebView
-                navigationDelegate = delegate
-            }
+            guard let opened = makeURLContent(
+                id: id,
+                appId: appId,
+                sessionId: sessionId,
+                urlString: urlString,
+                ephemeralWebData: ephemeralWebData,
+                urlCallback: urlCallback,
+                in: controller.contentView
+            ) else { return false }
+            browserTabId = opened.browserTabId
+            webView = opened.webView
+            navigationDelegate = opened.delegate
         }
 
         entries[id] = Entry(
@@ -2030,6 +2394,109 @@ enum LxAppSurface {
         return true
     }
 
+    /// A URL surface's content in [container]: a managed browser tab when the host has one
+    /// (attached once its webview exists), else a plain webview.
+    private static func makeURLContent(
+        id: String,
+        appId: String,
+        sessionId: UInt64,
+        urlString: String,
+        ephemeralWebData: Bool,
+        urlCallback: Bool,
+        in container: UIView
+    ) -> (browserTabId: String?, webView: WKWebView?, delegate: WKNavigationDelegate?)? {
+        guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
+            LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+            return nil
+        }
+        if let opened = openStandaloneBrowserTab(
+            appId,
+            sessionId,
+            url.absoluteString,
+            ephemeralWebData,
+            urlCallback
+        ) {
+            let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !tabId.isEmpty else { return nil }
+            return (tabId, nil, nil)
+        }
+        let wkWebView = WKWebView(
+            frame: container.bounds,
+            configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
+        let delegate = WebNavigationDelegate(
+            initialURL: url,
+            allowsCrossOrigin: true,
+            urlCallback: urlCallback)
+        wkWebView.navigationDelegate = delegate
+        if urlCallback { wkWebView.uiDelegate = delegate }
+        wkWebView.translatesAutoresizingMaskIntoConstraints = false
+        wkWebView.scrollView.contentInsetAdjustmentBehavior = .never
+        wkWebView.isOpaque = false
+        wkWebView.backgroundColor = .clear
+        wkWebView.scrollView.backgroundColor = .clear
+        if #available(iOS 15.0, *) {
+            wkWebView.underPageBackgroundColor = .clear
+        }
+        container.addSubview(wkWebView)
+        pinToEdges(wkWebView, in: container)
+        loadWebSurfaceURL(url, in: wkWebView)
+        return (nil, wkWebView, delegate)
+    }
+
+    private static func presentInAside(
+        region: LxAppAsideRegion,
+        id: String,
+        appId: String,
+        sessionId: UInt64,
+        urlString: String,
+        ephemeralWebData: Bool,
+        urlCallback: Bool
+    ) -> Bool {
+        let container = UIView()
+        container.backgroundColor = .systemBackground
+        guard let opened = makeURLContent(
+            id: id,
+            appId: appId,
+            sessionId: sessionId,
+            urlString: urlString,
+            ephemeralWebData: ephemeralWebData,
+            urlCallback: urlCallback,
+            in: container
+        ) else { return false }
+        entries[id] = Entry(
+            id: id,
+            appId: appId,
+            pageInstanceId: "",
+            isFullScreenSurface: false,
+            isFloat: false,
+            hostView: nil,
+            webView: opened.webView,
+            navigationDelegate: opened.delegate,
+            browserTabId: opened.browserTabId,
+            window: nil,
+            inAside: true
+        )
+        if let tabId = opened.browserTabId {
+            attachManagedBrowserTab(id: id, tabId: tabId, to: container, attempt: 0)
+        }
+        let host = URL(string: urlString)?.host.map {
+            $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0
+        }
+        region.adopt(
+            id: id,
+            view: container,
+            isURL: true,
+            title: {
+                if let title = entries[id]?.webView?.title, !title.isEmpty, !title.hasPrefix("http") {
+                    return title
+                }
+                return host ?? id
+            },
+            close: { reason in _ = close(id: id, appId: appId, reason: reason) }
+        )
+        return true
+    }
+
     /// Surfaces presented full-screen (asides, and asides the core promoted to a
     /// main) that are currently on-screen. The layout reconciler reads this to
     /// dismiss any full-screen surface the core dropped from the plan — mirroring
@@ -2037,7 +2504,7 @@ enum LxAppSurface {
     static func presentedFullScreenIds() -> Set<String> {
         Set(
             entries.values
-                .filter { $0.isFullScreenSurface && !$0.isFloat && !$0.window.isHidden }
+                .filter { $0.isFullScreenSurface && !$0.isFloat && $0.window?.isHidden == false }
                 .map { $0.id }
         )
     }
@@ -2093,8 +2560,12 @@ enum LxAppSurface {
             entry.webView?.stopLoading()
             entry.webView?.navigationDelegate = nil
         }
-        entry.window.rootViewController = nil
-        entry.window.isHidden = true
+        if entry.inAside {
+            entry.webView?.removeFromSuperview()
+            LxAppAsideRegion.current?.release(id: id)
+        }
+        entry.window?.rootViewController = nil
+        entry.window?.isHidden = true
         _ = onSurfaceClosed(appId, id, closeReason(reason))
         return true
     }
@@ -2108,9 +2579,11 @@ enum LxAppSurface {
         // on no-op show/hide so this is currently unreachable from JS callers,
         // but guard here so future SDK-internal callers don't double-fire the
         // page lifecycle.
-        if !entry.window.isHidden { return true }
-        entry.window.isHidden = false
-        entry.window.makeKeyAndVisible()
+        // A side panel child shows with its slot.
+        guard let window = entry.window else { return true }
+        if !window.isHidden { return true }
+        window.isHidden = false
+        window.makeKeyAndVisible()
         // Wake any native overlay components on this page (video player,
         // media swiper, ...) — their views were hidden and playback paused
         // when hide() ran; this routes the active lifecycle so they re-show
@@ -2131,13 +2604,14 @@ enum LxAppSurface {
             LXLog.error("hide: surface not found id=\(id) app=\(appId)", category: "Surface", appId: appId)
             return false
         }
-        if entry.window.isHidden { return true }
+        guard let window = entry.window else { return true }
+        if window.isHidden { return true }
         // isHidden=true keeps the rootViewController/page mount alive so a
         // subsequent show() restores the same state instead of remounting.
         // We still fire onHide so JS can pause timers / save state, and route
         // an inactive page lifecycle to NativeBridge so video / swiper / etc.
         // overlay components pause and hide their views.
-        entry.window.isHidden = true
+        window.isHidden = true
         if let webView = entry.hostView?.webView {
             NativeBridge.notifyPageInactive(for: webView)
         }

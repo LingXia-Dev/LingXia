@@ -597,7 +597,9 @@ fn wait_for_launched_pid(
 }
 
 fn find_launched_pid(exe_path: &Path, excluded_pids: &HashSet<u32>) -> Option<u32> {
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return None;
+    };
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
@@ -618,7 +620,9 @@ fn find_launched_pid(exe_path: &Path, excluded_pids: &HashSet<u32>) -> Option<u3
 }
 
 fn process_ids_for_exe(exe_path: &Path) -> HashSet<u32> {
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return HashSet::new();
+    };
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,

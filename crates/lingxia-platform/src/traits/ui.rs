@@ -1,44 +1,7 @@
 use std::future::Future;
 
+use lingxia_error::Error;
 use lingxia_surface::LayoutPresentationPlan;
-
-use crate::error::PlatformError;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToastIcon {
-    Success,
-    Error,
-    Loading,
-    None,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToastPosition {
-    Top,
-    Center,
-    Bottom,
-}
-
-#[derive(Debug, Clone)]
-pub struct ToastOptions {
-    pub title: String,
-    pub icon: ToastIcon,
-    pub image: Option<String>,
-    pub duration: f64,
-    pub mask: bool,
-    pub position: ToastPosition,
-}
-
-#[derive(Debug, Clone)]
-pub struct ModalOptions {
-    pub title: String,
-    pub content: String,
-    pub show_cancel: bool,
-    pub cancel_text: String,
-    pub cancel_color: Option<String>,
-    pub confirm_text: String,
-    pub confirm_color: Option<String>,
-}
 
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,8 +169,8 @@ pub struct SurfaceRequest {
 }
 
 /// Callback adapter used by platform SDK handlers that cannot return a Rust
-/// future directly. `SurfacePresenter` exposes only `ManagedSurfaceFuture`.
-pub type ManagedSurfaceCompletion = Box<dyn FnOnce(Result<(), PlatformError>) + Send + 'static>;
+/// future directly. `NativeSurfaces` exposes only `ManagedSurfaceFuture`.
+pub type ManagedSurfaceCompletion = Box<dyn FnOnce(Result<(), Error>) + Send + 'static>;
 
 pub type ManagedSurfaceFuture = crate::traits::PlatformFuture;
 
@@ -235,162 +198,109 @@ pub struct ManagedSurfaceProviderDestroyRequest {
     pub role: Option<SurfaceRole>,
 }
 
-pub trait SurfacePresenter: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeSurfaces: Send + Sync + 'static {
     /// The shared core resolves a `LayoutPresentationPlan` for one window/graph
     /// and the platform skin binds it. The per-surface methods below present a
     /// single surface at a time.
-    fn present_layout(
-        &self,
-        _window_id: &str,
-        _plan: &LayoutPresentationPlan,
-    ) -> Result<(), PlatformError> {
-        Err(PlatformError::NotSupported(
-            "present_layout is not supported on this platform".to_string(),
-        ))
-    }
+    fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error>;
 
-    fn present_surface(&self, _request: SurfaceRequest) -> Result<(), PlatformError> {
-        Err(PlatformError::NotSupported(
-            "surface is not supported on this platform".to_string(),
-        ))
-    }
+    fn present_surface(&self, request: SurfaceRequest) -> Result<(), Error>;
 
-    fn close_surface(&self, _app_id: &str, _id: &str, _reason: &str) -> Result<(), PlatformError> {
-        Err(PlatformError::NotSupported(
-            "surface close is not supported on this platform".to_string(),
-        ))
-    }
+    fn close_surface(&self, app_id: &str, id: &str, reason: &str) -> Result<(), Error>;
 
-    fn show_surface(&self, _app_id: &str, _id: &str) -> Result<(), PlatformError> {
-        Err(PlatformError::NotSupported(
-            "surface show is not supported on this platform".to_string(),
-        ))
-    }
+    fn show_surface(&self, app_id: &str, id: &str) -> Result<(), Error>;
 
-    fn hide_surface(&self, _app_id: &str, _id: &str) -> Result<(), PlatformError> {
-        Err(PlatformError::NotSupported(
-            "surface hide is not supported on this platform".to_string(),
-        ))
-    }
+    fn hide_surface(&self, app_id: &str, id: &str) -> Result<(), Error>;
 
     /// Ensure the platform provider exists for a core-owned Surface. Identity,
     /// role, visibility, focus, and menu policy remain in the shared graph;
     /// `present_layout` projects that state after this future succeeds.
     fn ensure_managed_surface_provider(
         &self,
-        _request: ManagedSurfaceProviderRequest,
-    ) -> ManagedSurfaceFuture {
-        Box::pin(async {
-            Err(PlatformError::NotSupported(
-                "managed surface providers are not supported on this platform".to_string(),
-            ))
-        })
-    }
+        request: ManagedSurfaceProviderRequest,
+    ) -> ManagedSurfaceFuture;
 
     /// Destroy provider state after the core removes a non-root Surface.
     fn destroy_managed_surface_provider(
         &self,
-        _request: ManagedSurfaceProviderDestroyRequest,
-    ) -> ManagedSurfaceFuture {
-        Box::pin(async {
-            Err(PlatformError::NotSupported(
-                "managed surface providers are not supported on this platform".to_string(),
-            ))
-        })
-    }
+        request: ManagedSurfaceProviderDestroyRequest,
+    ) -> ManagedSurfaceFuture;
 }
 
 /// The scheme an lxapp and the host draw in.
 pub trait Appearance: Send + Sync + 'static {
     /// Effective host/Runner scheme used when an lxapp preference is `auto`.
-    fn host_appearance_dark(&self) -> bool {
-        false
-    }
+    fn host_appearance_dark(&self) -> bool;
 
     /// Apply an lxapp-scoped scheme to native Page Chrome and every matching
     /// WebView. Shared shell and unrelated browser/lxapp WebViews are excluded.
-    fn apply_lxapp_appearance(&self, _appid: &str, _dark: bool) -> Result<(), PlatformError> {
-        Ok(())
-    }
+    fn apply_lxapp_appearance(&self, appid: &str, dark: bool) -> Result<(), Error>;
 
     /// Clear platform state retained for a closed lxapp session.
-    fn clear_lxapp_appearance(&self, _appid: &str) {}
+    fn clear_lxapp_appearance(&self, appid: &str);
 
     /// Persist the appearance the app draws in, so what the platform itself
     /// draws from its night mode — the activity theme, the canvas behind a
-    /// page — matches. `None` follows the system again. No-op where the
-    /// platform has no such lever (iOS).
-    fn set_host_color_mode(&self, _dark: Option<bool>) {}
+    /// page — matches. `None` follows the system again.
+    fn set_host_color_mode(&self, dark: Option<bool>);
+}
+
+/// What the launch face does once the home page has drawn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchHandoff {
+    /// Lift the face straight into the app.
+    Reveal,
+    /// Hand the same layer over to the host's campaign: new art plus a
+    /// countdown the user can skip. The platform owns the countdown and lifts
+    /// the layer when it ends.
+    Campaign {
+        image: std::path::PathBuf,
+        duration: std::time::Duration,
+    },
 }
 
 /// The launch face the OS frame carries until the home page can draw itself.
-pub trait LaunchFace: Send + Sync + 'static {
-    /// The home lxapp's entry page finished its first render (fired at most
-    /// once per process). Hosts dismiss the startup splash overlay on it.
-    fn notify_home_first_ready(&self) {}
-
-    /// Hand the launch face over to the host's campaign screen instead of
-    /// dismissing it: the same layer, new art, plus a countdown the user can
-    /// skip. The platform owns the countdown and lifts the layer when it ends
-    /// — the runtime has already said everything it knows.
-    fn show_splash_campaign(&self, _image_path: String, _duration_ms: u32) {}
+#[doc(hidden)]
+pub trait NativeLaunchFace: Send + Sync + 'static {
+    /// The home lxapp's entry page finished its first render. Fired at most
+    /// once per process; one call, so a platform cannot handle the reveal and
+    /// forget the campaign or the reverse.
+    fn lift_launch_face(&self, handoff: LaunchHandoff);
 }
 
-pub trait UIUpdate: Send + Sync + 'static {
-    fn update_navbar_ui(&self, appid: String) -> Result<(), PlatformError>;
-    fn update_tabbar_ui(&self, appid: String) -> Result<(), PlatformError>;
+#[doc(hidden)]
+pub trait NativeChrome: Send + Sync + 'static {
+    fn update_navbar_ui(&self, appid: String) -> Result<(), Error>;
+    fn update_tabbar_ui(&self, appid: String) -> Result<(), Error>;
 
     fn update_tabbar_ui_async(
         &self,
         appid: String,
-    ) -> impl Future<Output = Result<(), PlatformError>> + Send {
-        async move { self.update_tabbar_ui(appid) }
-    }
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 
-    fn update_orientation_ui(&self, _appid: String) -> Result<(), PlatformError> {
-        Err(PlatformError::NotSupported(
-            "update_orientation_ui not implemented for this platform".to_string(),
-        ))
-    }
+    fn update_orientation_ui(&self, appid: String) -> Result<(), Error>;
 
     /// Measure the visible capsule after native Page Chrome has laid out.
     /// The JSON payload is an internal transport; app code only sees the
     /// revisioned View snapshot assembled by `lingxia-lxapp`.
     fn measure_page_chrome_capsule(
         &self,
-        _appid: String,
-    ) -> impl Future<Output = Result<Option<String>, PlatformError>> + Send {
-        async { Ok(None) }
-    }
+        appid: String,
+    ) -> impl Future<Output = Result<Option<String>, Error>> + Send;
 
-    /// Acknowledge one Page Chrome revision after native layout and visuals
-    /// have been applied. Platforms with an asynchronous UI thread override
-    /// this; the default preserves the existing synchronous update path.
+    /// Measure the bottom inset occupied by an immersive host tab bar (in logical dp/pt/vp).
+    /// Returns `Ok(None)` when the host does not report a measured value (caller falls back).
+    fn measure_page_chrome_tabbar_inset(
+        &self,
+        appid: String,
+    ) -> impl Future<Output = Result<Option<f64>, Error>> + Send;
+
+    /// Apply one Page Chrome revision (navbar and tab bar) and resolve once
+    /// native layout and visuals have been applied.
     fn apply_page_chrome_revision(
         &self,
         appid: String,
-        _revision: u64,
-    ) -> impl Future<Output = Result<(), PlatformError>> + Send {
-        async move {
-            self.update_navbar_ui(appid.clone())?;
-            self.update_tabbar_ui_async(appid).await
-        }
-    }
-}
-
-pub trait UserFeedback: Send + Sync + 'static {
-    fn show_toast(&self, options: ToastOptions) -> Result<(), PlatformError>;
-    fn hide_toast(&self) -> Result<(), PlatformError>;
-
-    fn show_modal(
-        &self,
-        options: ModalOptions,
-    ) -> impl Future<Output = Result<String, PlatformError>> + Send;
-
-    fn show_action_sheet(
-        &self,
-        options: Vec<String>,
-        cancel_text: String,
-        item_color: String,
-    ) -> impl Future<Output = Result<String, PlatformError>> + Send;
+        revision: u64,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 }

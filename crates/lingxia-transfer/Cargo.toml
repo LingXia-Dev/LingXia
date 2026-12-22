@@ -2,6 +2,7 @@
 name = "lingxia-transfer"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Shared file transfer domain/runtime for LingXia"
 license = "MIT"
 readme = "README.md"
@@ -14,10 +15,9 @@ http-proxy = ["dep:reqwest", "dep:futures-util"]
 network-observer = ["rong_rt/network-observer"]
 
 [dependencies]
+lingxia-error = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"], optional = true }
 futures-util = { version = "0.3", optional = true }
-lingxia-settings = { workspace = true }
-lingxia-webview = { workspace = true }
 tokio = { workspace = true }
 http = { workspace = true }
 dashmap = { workspace = true }
@@ -26,11 +26,18 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 log = { workspace = true }
 ring = "0.17.14"
+httpdate = "1"
 bytes = { workspace = true }
 http-body-util = { workspace = true, features = ["channel"] }
 redb = { workspace = true }
 rong_rt = { workspace = true, default-features = false }
 rong = { workspace = true, default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util"] }
@@ -40,6 +47,3 @@ rong_rt = { workspace = true, default-features = false, features = ["tls-ring"] 
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios", all(target_os = "linux", target_env = "ohos"))))'.dependencies]
 rong_rt = { workspace = true, default-features = false, features = ["tls-aws-lc"] }
-
-[target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = ["Win32_System_Com", "Win32_UI_Shell"] }

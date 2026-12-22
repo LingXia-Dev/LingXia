@@ -98,15 +98,13 @@ swap_new:
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}" "QuietUninstallString" '$\"$INSTDIR\Uninstall.exe$\" /S'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}" "NoRepair" 1
-  ; An earlier install may have used another language's name or the legacy id suffix.
+  ; An earlier install may have used another language's name.
   ReadRegStr $3 HKCU "Software\LingXia\Installations\${APP_ID}" "ShortcutName"
   ${If} $3 != ""
   ${AndIf} $3 != $ShortcutName
     Delete "$SMPROGRAMS\$3.lnk"
     Delete "$DESKTOP\$3.lnk"
   ${EndIf}
-  Delete "$SMPROGRAMS\${LEGACY_SHORTCUT}.lnk"
-  Delete "$DESKTOP\${LEGACY_SHORTCUT}.lnk"
   WriteRegStr HKCU "Software\LingXia\Installations\${APP_ID}" "ShortcutName" "$ShortcutName"
   SetOutPath "$INSTDIR\app"
   CreateShortcut "$SMPROGRAMS\$ShortcutName.lnk" "$INSTDIR\app\${EXE}"
@@ -160,8 +158,6 @@ un_remove:
   ${EndIf}
   Delete "$SMPROGRAMS\${SHORTCUT}.lnk"
   Delete "$DESKTOP\${SHORTCUT}.lnk"
-  Delete "$SMPROGRAMS\${LEGACY_SHORTCUT}.lnk"
-  Delete "$DESKTOP\${LEGACY_SHORTCUT}.lnk"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
   DeleteRegKey HKCU "Software\LingXia\Installations\${APP_ID}"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"

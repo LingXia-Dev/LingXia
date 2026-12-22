@@ -130,10 +130,62 @@ impl ShellManager {
         Ok((mutation, state.clone()))
     }
 
+    pub fn pin_site(
+        &self,
+        url: &str,
+        title: Option<&str>,
+    ) -> ShellResult<(crate::ShellPin, PinMutation, ShellSnapshot)> {
+        let mut state = self.lock();
+        let mut next = state.clone();
+        let (pin, mutation) = next.pins.pin_site(url, title)?;
+        if mutation == PinMutation::Changed {
+            self.store.save_pins(&next.pins)?;
+            *state = next;
+        }
+        Ok((pin, mutation, state.clone()))
+    }
+
+    pub fn update_site_title(
+        &self,
+        id: &str,
+        title: &str,
+    ) -> ShellResult<(crate::ShellPin, PinMutation, ShellSnapshot)> {
+        let mut state = self.lock();
+        let mut next = state.clone();
+        let (pin, mutation) = next.pins.update_site_title(id, title)?;
+        if mutation == PinMutation::Changed {
+            self.store.save_pins(&next.pins)?;
+            *state = next;
+        }
+        Ok((pin, mutation, state.clone()))
+    }
+
     pub fn unpin(&self, target: &ShellPinTarget) -> ShellResult<(PinMutation, ShellSnapshot)> {
         let mut state = self.lock();
         let mut next = state.clone();
         let mutation = next.pins.unpin(target);
+        if mutation == PinMutation::Changed {
+            self.store.save_pins(&next.pins)?;
+            *state = next;
+        }
+        Ok((mutation, state.clone()))
+    }
+
+    pub fn unpin_site_id(&self, id: &str) -> ShellResult<(PinMutation, ShellSnapshot)> {
+        let mut state = self.lock();
+        let mut next = state.clone();
+        let mutation = next.pins.unpin_site_id(id);
+        if mutation == PinMutation::Changed {
+            self.store.save_pins(&next.pins)?;
+            *state = next;
+        }
+        Ok((mutation, state.clone()))
+    }
+
+    pub fn unpin_site_url(&self, url: &str) -> ShellResult<(PinMutation, ShellSnapshot)> {
+        let mut state = self.lock();
+        let mut next = state.clone();
+        let mutation = next.pins.unpin_site_url(url);
         if mutation == PinMutation::Changed {
             self.store.save_pins(&next.pins)?;
             *state = next;

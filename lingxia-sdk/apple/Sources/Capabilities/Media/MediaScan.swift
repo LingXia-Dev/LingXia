@@ -39,7 +39,11 @@ extension LxAppMedia {
                 callbackId: callback_id
             )
             controller.modalPresentationStyle = .fullScreen
-            presenter.present(controller, animated: true)
+            SystemPickerGate.present(controller, from: presenter, abandoned: { [weak controller] in
+                controller?.reportCancelled()
+            }) { busy in
+                let _ = onCallback(callback_id, false, busy ? SystemPickerGate.pickerOpenCode : "1000")
+            }
         }
         return true
 #else
@@ -291,14 +295,26 @@ final class ScanCodeViewController: UIViewController {
         var types = Set<AVMetadataObject.ObjectType>()
         scanTypes.forEach { code in
             switch code {
-            case 1:
-                types.insert(.qr)
-            case 2:
-                types.formUnion(oneDimensionalTypes())
+            case 1: types.insert(.aztec)
+            case 2: types.insert(.code128)
             case 3:
-                types.insert(.dataMatrix)
-            case 4:
-                types.insert(.pdf417)
+                types.insert(.code39)
+                types.insert(.code39Mod43)
+            case 4: types.insert(.code93)
+            case 5:
+                if #available(iOS 15.4, *) {
+                    types.insert(.codabar)
+                }
+            case 6: types.insert(.dataMatrix)
+            case 7: types.insert(.ean13)
+            case 8: types.insert(.ean8)
+            case 9:
+                types.insert(.itf14)
+                types.insert(.interleaved2of5)
+            case 10: types.insert(.pdf417)
+            case 11: types.insert(.qr)
+            case 12: types.insert(.ean13)
+            case 13: types.insert(.upce)
             default:
                 break
             }
@@ -339,28 +355,31 @@ final class ScanCodeViewController: UIViewController {
 
         scanTypes.forEach { code in
             switch code {
-            case 1:
-                insert(.qr)
-            case 2:
-                insert(.code128)
+            case 1: insert(.aztec)
+            case 2: insert(.code128)
+            case 3:
                 insert(.code39)
                 insert(.code39Checksum)
                 insert(.code39FullASCII)
                 insert(.code39FullASCIIChecksum)
+            case 4:
                 insert(.code93)
                 insert(.code93i)
-                insert(.ean8)
-                insert(.ean13)
-                insert(.upce)
+            case 5:
+                if #available(iOS 15.0, *) {
+                    insert(.codabar)
+                }
+            case 6: insert(.dataMatrix)
+            case 7: insert(.ean13)
+            case 8: insert(.ean8)
+            case 9:
                 insert(.i2of5)
                 insert(.i2of5Checksum)
                 insert(.itf14)
-                insert(.pdf417)
-                insert(.aztec)
-            case 3:
-                insert(.dataMatrix)
-            case 4:
-                insert(.pdf417)
+            case 10: insert(.pdf417)
+            case 11: insert(.qr)
+            case 12: insert(.ean13)
+            case 13: insert(.upce)
             default:
                 break
             }
@@ -447,7 +466,7 @@ final class ScanCodeViewController: UIViewController {
         dismiss(animated: true)
     }
 
-    private func reportCancelled() {
+    func reportCancelled() {
         guard !hasReported else { return }
         hasReported = true
         stopScanLineAnimation()
@@ -542,58 +561,65 @@ extension ScanCodeViewController: @preconcurrency AVCaptureMetadataOutputObjects
         let resultValue = value
         DispatchQueue.main.async { [weak self] in
             guard let self = self, !self.hasReported else { return }
-            let typeString = self.mapMetadataTypeToString(rawType)
+            let typeString = self.mapMetadataTypeToString(rawType, value: resultValue)
             self.reportSuccess(result: resultValue, type: typeString)
         }
     }
 
-    private func mapMetadataTypeToString(_ type: AVMetadataObject.ObjectType) -> String {
+    private func isUpcAInEan13(_ value: String) -> Bool {
+        value.count == 13 && value.first == "0" && value.allSatisfy(\.isNumber)
+    }
+
+    private func mapMetadataTypeToString(_ type: AVMetadataObject.ObjectType, value: String) -> String {
         switch type {
-        case .qr: return "QR_CODE"
-        case .dataMatrix: return "DATA_MATRIX"
-        case .pdf417: return "PDF_417"
-        case .aztec: return "AZTEC"
-        case .code128: return "CODE_128"
-        case .code39: return "CODE_39"
-        case .code39Mod43: return "CODE_39_MOD_43"
-        case .code93: return "CODE_93"
-        case .ean8: return "EAN_8"
-        case .ean13: return "EAN_13"
-        case .itf14: return "ITF"
-        case .upce: return "UPC_E"
-        case .interleaved2of5: return "INTERLEAVED_2_OF_5"
-        default: return "UNKNOWN"
+        case .qr: return "qr_code"
+        case .dataMatrix: return "data_matrix"
+        case .pdf417: return "pdf417"
+        case .aztec: return "aztec"
+        case .code128: return "code_128"
+        case .code39, .code39Mod43: return "code_39"
+        case .code93: return "code_93"
+        case .ean8: return "ean_8"
+        case .ean13: return isUpcAInEan13(value) ? "upc_a" : "ean_13"
+        case .itf14, .interleaved2of5: return "itf"
+        case .upce: return "upc_e"
+        default:
+            if #available(iOS 15.4, *), type == .codabar {
+                return "codabar"
+            }
+            return "unknown"
         }
     }
 
-    private func mapSymbologyToString(_ symbology: VNBarcodeSymbology) -> String {
+    private func mapSymbologyToString(_ symbology: VNBarcodeSymbology, value: String) -> String {
         switch symbology {
         case .qr:
-            return "QR_CODE"
+            return "qr_code"
         case .dataMatrix:
-            return "DATA_MATRIX"
+            return "data_matrix"
         case .pdf417:
-            return "PDF_417"
+            return "pdf417"
         case .aztec:
-            return "AZTEC"
+            return "aztec"
         case .code128:
-            return "CODE_128"
+            return "code_128"
         case .code39, .code39Checksum, .code39FullASCII, .code39FullASCIIChecksum:
-            return "CODE_39"
+            return "code_39"
         case .code93, .code93i:
-            return "CODE_93"
+            return "code_93"
         case .ean8:
-            return "EAN_8"
+            return "ean_8"
         case .ean13:
-            return "EAN_13"
+            return isUpcAInEan13(value) ? "upc_a" : "ean_13"
         case .upce:
-            return "UPC_E"
-        case .i2of5, .i2of5Checksum:
-            return "INTERLEAVED_2_OF_5"
-        case .itf14:
-            return "ITF"
+            return "upc_e"
+        case .i2of5, .i2of5Checksum, .itf14:
+            return "itf"
         default:
-            return "UNKNOWN"
+            if #available(iOS 15.0, *), symbology == .codabar {
+                return "codabar"
+            }
+            return "unknown"
         }
     }
 }
@@ -630,7 +656,7 @@ private extension ScanCodeViewController {
                 }
                 return
             }
-            let symbology = self.mapSymbologyToString(match.symbology)
+            let symbology = self.mapSymbologyToString(match.symbology, value: value)
             DispatchQueue.main.async {
                 self.reportSuccess(result: value, type: symbology)
             }

@@ -1,17 +1,8 @@
-use crate::i18n::{
-    js_error_from_business_code, js_error_from_platform_error, js_internal_error,
-    js_invalid_parameter_error,
-};
-use lingxia_platform::error::PlatformError;
-use lingxia_platform::traits::location::{Location, LocationRequestConfig};
+use crate::i18n::{js_error, js_invalid_parameter_error};
+use lingxia_platform::traits::location::{Location, LocationRequest, Position};
 use lxapp::LxApp;
 use rong::function::Optional;
-use rong::{FromJSObject, IntoJSObject, JSContext, JSResult, RongJSError};
-use serde_json::Value;
-
-fn handle_location_error(code: u32) -> RongJSError {
-    js_error_from_business_code(code)
-}
+use rong::{FromJSObject, IntoJSObject, JSContext, JSObject, JSResult};
 
 /// Coordinate conversion: WGS84 to GCJ02 (Mars coordinate system)
 /// Reference: https://github.com/wandergis/coordtransform
@@ -78,70 +69,66 @@ fn transform_lng(lng: f64, lat: f64) -> f64 {
 #[derive(FromJSObject)]
 #[ts_skip]
 struct JSLocationOptions {
-    #[js_name = "coordinateSystem"]
+    #[js_name = "coordinates"]
     coordinate_type: Option<String>,
-    altitude: Option<bool>,
-    #[js_name = "isHighAccuracy"]
-    is_high_accuracy: Option<bool>,
-    #[js_name = "timeoutMs"]
-    high_accuracy_expire_time: Option<u32>,
+    accuracy: Option<String>,
+    signal: Option<JSObject>,
 }
 
-/// Location information
+/// Where the device is, from one location fix.
 #[derive(Debug, Clone, IntoJSObject)]
 pub struct LocationInfo {
-    /// Latitude, range -90~90, negative for south
+    /// Latitude in degrees, -90 to 90; negative is south.
     latitude: f64,
-    /// Longitude, range -180~180, negative for west
+    /// Longitude in degrees, -180 to 180; negative is west.
     longitude: f64,
-    /// Speed in m/s
+    /// Speed in meters per second, when the fix has one.
     speed: Option<f64>,
-    /// Position accuracy in meters (smaller = more accurate)
+    /// How far off the position may be, in meters; smaller is more precise.
     accuracy: Option<f64>,
-    /// Altitude in meters
+    /// Altitude in meters, when the fix has one.
     altitude: Option<f64>,
-    /// Vertical accuracy in meters
+    /// How far off the altitude may be, in meters.
     #[js_name = "verticalAccuracy"]
     vertical_accuracy: Option<f64>,
-    /// Horizontal accuracy in meters
-    #[js_name = "horizontalAccuracy"]
-    horizontal_accuracy: Option<f64>,
 }
 
-fn parse_location_payload(data: &str) -> Result<LocationInfo, RongJSError> {
-    let parsed: Value = serde_json::from_str(data)
-        .map_err(|e| js_internal_error(format!("getLocation invalid payload: {}", e)))?;
-
-    let latitude = parsed
-        .get("latitude")
-        .and_then(Value::as_f64)
-        .ok_or_else(|| js_internal_error("getLocation payload missing numeric `latitude`"))?;
-    let longitude = parsed
-        .get("longitude")
-        .and_then(Value::as_f64)
-        .ok_or_else(|| js_internal_error("getLocation payload missing numeric `longitude`"))?;
-    let speed = parsed.get("speed").and_then(Value::as_f64);
-    let accuracy = parsed.get("accuracy").and_then(Value::as_f64);
-    let altitude = parsed.get("altitude").and_then(Value::as_f64);
-    let vertical_accuracy = parsed.get("vertical_accuracy").and_then(Value::as_f64);
-    let horizontal_accuracy = parsed.get("horizontal_accuracy").and_then(Value::as_f64);
-
-    Ok(LocationInfo {
-        latitude,
-        longitude,
-        speed,
-        accuracy,
-        altitude,
-        vertical_accuracy,
-        horizontal_accuracy,
-    })
+impl From<Position> for LocationInfo {
+    fn from(position: Position) -> Self {
+        Self {
+            latitude: position.latitude,
+            longitude: position.longitude,
+            speed: position.speed,
+            // A host that reports only the horizontal figure reports it as the accuracy.
+            accuracy: position.accuracy.or(position.horizontal_accuracy),
+            altitude: position.altitude,
+            vertical_accuracy: position.vertical_accuracy,
+        }
+    }
 }
 
-/// Get location function
+/// The device's position, in WGS-84 unless `coordinates` says otherwise.
+/// Rejects when permission is denied or location is off; abort `signal` to stop waiting.
+///
+/// @permission location, asked the first time.
+///
+/// @example
+/// ```ts
+/// const { latitude, longitude } = await lx.device.location();
+/// showOnMap(latitude, longitude);
+/// ```
+///
+/// @throws {E_ABORT} `signal` was aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+/// @throws {E_INVALID_ARG} An unknown `coordinates` value.
+/// @throws {E_PERMISSION_DENIED} The person refused location access.
+/// @throws {E_INVALID_STATE} Location services are off.
 async fn get_location(
     ctx: JSContext,
     options: Optional<JSLocationOptions>,
 ) -> JSResult<LocationInfo> {
+    let mut options = options;
+    let signal = options.0.as_mut().and_then(|opts| opts.signal.take());
     let lxapp = LxApp::from_ctx(&ctx)?;
     let requested_type = options
         .as_ref()
@@ -149,25 +136,36 @@ async fn get_location(
         .unwrap_or("wgs84");
     if requested_type != "wgs84" && requested_type != "gcj02" {
         return Err(js_invalid_parameter_error(format!(
-            "getLocation invalid coordinateSystem: {}",
+            "device.location invalid coordinates: {}",
             requested_type
         )));
     }
 
-    // Create location request config from options
-    let config = if let Some(opts) = options.as_ref() {
-        LocationRequestConfig {
-            is_high_accuracy: opts.is_high_accuracy.unwrap_or(false),
-            high_accuracy_expire_time: opts.high_accuracy_expire_time,
-            include_altitude: opts.altitude.unwrap_or(false),
-        }
-    } else {
-        LocationRequestConfig::default()
+    let accuracy = options
+        .as_ref()
+        .and_then(|opts| opts.accuracy.as_deref())
+        .unwrap_or("balanced");
+    if accuracy != "balanced" && accuracy != "high" {
+        return Err(js_invalid_parameter_error(format!(
+            "device.location accuracy must be 'balanced' or 'high': {accuracy}"
+        )));
+    }
+    let config = LocationRequest {
+        is_high_accuracy: accuracy == "high",
+        high_accuracy_expire_time: None,
+        include_altitude: true,
     };
 
-    match lxapp.runtime.request_location(config).await {
+    let request = async {
+        lxapp
+            .platform
+            .current_location(config)
+            .await
+            .map_err(js_error)
+    };
+    match crate::task_object::abortable(&ctx, signal, request).await {
         Ok(data) => {
-            let mut location = parse_location_payload(&data)?;
+            let mut location = LocationInfo::from(data);
 
             // If GCJ02 coordinate system is requested, perform coordinate conversion
             if requested_type == "gcj02" {
@@ -178,8 +176,7 @@ async fn get_location(
 
             Ok(location)
         }
-        Err(PlatformError::BusinessError(code)) => Err(handle_location_error(code)),
-        Err(e) => Err(js_error_from_platform_error(&e)),
+        Err(error) => Err(error),
     }
 }
 
@@ -189,9 +186,9 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        fn getLocation(
-            ts_params = "options?: GetLocationOptions",
+        namespace DeviceApi = crate::namespace::device(ctx)?;
+        fn location(
+            ts_params = "options?: LocationOptions",
             ts_return = "Promise<LocationInfo>"
         ) = get_location;
     }

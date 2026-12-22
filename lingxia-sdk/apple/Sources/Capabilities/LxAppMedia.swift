@@ -4,14 +4,14 @@ import CLingXiaRustAPI
 
 #if os(iOS)
 import UIKit
-import AVFoundation
+@preconcurrency import AVFoundation
 import AudioToolbox
 import ImageIO
 import UniformTypeIdentifiers
 import MobileCoreServices
 #elseif os(macOS)
 import AppKit
-import AVFoundation
+@preconcurrency import AVFoundation
 #endif
 
 @MainActor
@@ -111,15 +111,15 @@ extension LxAppMedia {
         guard sourceURL.isFileURL else {
             return compressImageFailure("Only local file URLs are supported for compression")
         }
-        if compressImageInternal(
+        if let reason = compressImageInternal(
             sourceURL: sourceURL,
             quality: normalizedQuality,
             compressedWidth: width,
             compressedHeight: height,
             outputURL: destinationURL
-        ) == nil {
+        ) {
             try? FileManager.default.removeItem(at: destinationURL)
-            return compressImageFailure("Failed to compress image")
+            return compressImageFailure(reason)
         }
 
         return SwiftCompressImageResult(
@@ -143,7 +143,7 @@ extension LxAppMedia {
 
         let asset = AVURLAsset(url: sourceURL)
         guard let videoTrack = asset.tracks(withMediaType: .video).first else {
-            return videoInfoFailure("No video track found")
+            return videoInfoFailure("Not a video: no video track", invalidData: true)
         }
 
         let transformedSize = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
@@ -174,6 +174,7 @@ extension LxAppMedia {
         return SwiftVideoInfoResult(
             success: true,
             error: RustString(""),
+            invalid_data: false,
             width: UInt32(clamping: width),
             height: UInt32(clamping: height),
             duration_ms: durationMs,
@@ -511,40 +512,26 @@ extension LxAppMedia {
         return compatible.first ?? AVAssetExportPresetPassthrough
     }
 
-    /// Internal compress an image with optional quality, width, and height parameters
-    /// - Parameters:
-    ///   - sourceURL: URL to the source image file
-    ///   - quality: JPEG compression quality (0-100), default 80
-    ///   - compressedWidth: Optional target width
-    ///   - compressedHeight: Optional target height
-    /// - Returns: URL to the compressed image file, or nil if compression fails
+    /// Compresses `sourceURL` into `outputURL` as JPEG (quality 0-100), resized to the given
+    /// width and/or height. Returns why it failed, for the caller to report, or nil.
     nonisolated private static func compressImageInternal(
         sourceURL: URL,
-        quality: Int = 80,
-        compressedWidth: Int? = nil,
-        compressedHeight: Int? = nil,
-        outputURL: URL? = nil
-    ) -> URL? {
+        quality: Int,
+        compressedWidth: Int?,
+        compressedHeight: Int?,
+        outputURL: URL
+    ) -> String? {
         guard let image = UIImage(contentsOfFile: sourceURL.path) else {
-            // Log the filename only, not the full path: os_log's `%@` used to
-            // redact it as <private>, but interpolation into the pipeline would
-            // otherwise store/upload the private path verbatim.
-            LXLog.error("Failed to load image from \(sourceURL.lastPathComponent)", category: "Media")
-            return nil
+            // The filename only: the full path is private.
+            return "Failed to load image from \(sourceURL.lastPathComponent)"
         }
-
-        let destination = outputURL ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
-        guard writeCompressedImage(
+        return writeCompressedImage(
             image: image,
-            destinationURL: destination,
+            destinationURL: outputURL,
             quality: quality,
             targetWidth: compressedWidth,
             targetHeight: compressedHeight
-        ) else {
-            return nil
-        }
-
-        return destination
+        )
     }
 
     nonisolated private static func resizeImage(_ image: UIImage, targetWidth: CGFloat, targetHeight: CGFloat) -> UIImage {
@@ -579,7 +566,6 @@ extension LxAppMedia {
         let compressionQuality = CGFloat(clampedQuality) / 100.0
 
         guard let jpegData = processedImage.jpegData(compressionQuality: compressionQuality) else {
-            LXLog.error("Failed to compress image to JPEG", category: "Media")
             return nil
         }
 
@@ -592,22 +578,21 @@ extension LxAppMedia {
         quality: Int,
         targetWidth: Int?,
         targetHeight: Int?
-    ) -> Bool {
+    ) -> String? {
         guard let jpegData = makeCompressedImageData(
             image: image,
             quality: quality,
             targetWidth: targetWidth,
             targetHeight: targetHeight
         ) else {
-            return false
+            return "Failed to compress image to JPEG"
         }
 
         do {
             try jpegData.write(to: destinationURL, options: .atomic)
-            return true
+            return nil
         } catch {
-            LXLog.error("Failed to write compressed image: \(error.localizedDescription)", category: "Media")
-            return false
+            return "Failed to write compressed image: \(error.localizedDescription)"
         }
     }
 
@@ -619,7 +604,7 @@ extension LxAppMedia {
 
     nonisolated private static func imageInfoFromFile(url: URL) -> SwiftImageInfoResult {
         guard let info = readImageProperties(url: url) else {
-            return imageInfoFailure("Failed to inspect image at \(url.path)")
+            return imageInfoFailure("Not an image this device can decode: \(url.path)", invalidData: true)
         }
         return imageInfoSuccess(info)
     }
@@ -756,10 +741,11 @@ extension LxAppMedia {
         return URL(fileURLWithPath: path)
     }
 
-    nonisolated private static func imageInfoFailure(_ message: String) -> SwiftImageInfoResult {
+    nonisolated private static func imageInfoFailure(_ message: String, invalidData: Bool = false) -> SwiftImageInfoResult {
         return SwiftImageInfoResult(
             success: false,
             error: RustString(message),
+            invalid_data: invalidData,
             width: 0,
             height: 0,
             mime_type: RustString("")
@@ -770,6 +756,7 @@ extension LxAppMedia {
         return SwiftImageInfoResult(
             success: true,
             error: RustString(""),
+            invalid_data: false,
             width: UInt32(clamping: info.width),
             height: UInt32(clamping: info.height),
             mime_type: RustString(info.mimeType)
@@ -784,10 +771,11 @@ extension LxAppMedia {
         )
     }
 
-    nonisolated private static func videoInfoFailure(_ message: String) -> SwiftVideoInfoResult {
+    nonisolated private static func videoInfoFailure(_ message: String, invalidData: Bool = false) -> SwiftVideoInfoResult {
         return SwiftVideoInfoResult(
             success: false,
             error: RustString(message),
+            invalid_data: invalidData,
             width: 0,
             height: 0,
             duration_ms: 0,
@@ -869,6 +857,7 @@ extension LxAppMedia {
         return SwiftImageInfoResult(
             success: false,
             error: RustString("Not implemented on macOS - use Rust implementation"),
+            invalid_data: false,
             width: 0,
             height: 0,
             mime_type: RustString("")
@@ -903,7 +892,7 @@ extension LxAppMedia {
 
         let asset = AVURLAsset(url: sourceURL)
         guard let videoTrack = asset.tracks(withMediaType: .video).first else {
-            return videoInfoFailureMac("No video track found")
+            return videoInfoFailureMac("Not a video: no video track", invalidData: true)
         }
 
         let transformedSize = videoTrack.naturalSize.applying(videoTrack.preferredTransform)
@@ -934,6 +923,7 @@ extension LxAppMedia {
         return SwiftVideoInfoResult(
             success: true,
             error: RustString(""),
+            invalid_data: false,
             width: UInt32(clamping: width),
             height: UInt32(clamping: height),
             duration_ms: durationMs,
@@ -1391,10 +1381,11 @@ extension LxAppMedia {
         return context.makeImage()
     }
 
-    nonisolated private static func videoInfoFailureMac(_ message: String) -> SwiftVideoInfoResult {
+    nonisolated private static func videoInfoFailureMac(_ message: String, invalidData: Bool = false) -> SwiftVideoInfoResult {
         return SwiftVideoInfoResult(
             success: false,
             error: RustString(message),
+            invalid_data: invalidData,
             width: 0,
             height: 0,
             duration_ms: 0,

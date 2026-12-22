@@ -1,5 +1,22 @@
 # Workflows
 
+## Run Windows Showcase only
+
+Push the branch, then choose **CI → Run workflow → automation-windows** on that branch or run
+
+```sh
+gh workflow run ci.yml --ref "$(git branch --show-current)" -f focus=automation-windows
+```
+
+CI builds one Windows dev host with its embedded apps. Each shard downloads
+that run's executable and assets, then starts a fresh session. A retry reuses
+the same files. The two shards split tests by a stable hash of the test ID.
+Workflow lint and the CI gate still run. Use `automation-full` to include macOS and the automation
+type checks. Pull requests keep the automatic checks.
+
+To select test titles or IDs by regular expression in one Windows job, add
+`-f windows_grep="a first page whose View fails to load"` to the command.
+
 ## CI quality and caching
 
 Require only `CI Success` in branch protection. It aggregates the scoped jobs,
@@ -9,11 +26,10 @@ test remains advisory because of its existing environment-sensitive tests.
 Workspace Clippy covers all targets on both desktop platforms. Filtered Windows
 Rust tests use `scripts/ci/cargo-test-required.sh` so zero executed tests fail.
 
-CI Rust dependency caches are written on `main` only; PRs restore them without
-uploading multi-GB branch copies. Jobs that split one build across a matrix
-(the Windows suites, the Windows showcase run) share a single
-`shared-key` cache that exactly one matrix entry saves, keeping the repository
-under its 10 GB cache budget. Dev-profile builds carry `line-tables-only`
+Pull requests restore Rust caches from `main`. A manual `automation-windows`
+run also saves the Windows CLI binaries and the host's Rust dependency cache
+on its branch. The test shards share the current run's host artifact and
+never save Rust caches. Dev-profile builds carry `line-tables-only`
 debuginfo workflow-wide to keep those archives and link times small. CLI binary caches remain fingerprinted by
 source inputs, runner OS/architecture and toolchain. Resolve the CLI before SDK
 resource generation, and pass its path to the bootstrap action. A cache miss

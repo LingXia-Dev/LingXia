@@ -1,6 +1,8 @@
+#[path = "harmony/gpu_page.rs"]
+mod gpu_page;
 use lingxia_messaging::invoke_callback;
 use lingxia_platform::harmony::camera;
-use lingxia_platform::traits::video_player::VideoPlayerCommand;
+#[cfg(feature = "webview")]
 use lingxia_webview::platform::harmony as webview_harmony;
 use lxapp::{
     CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventType, OrientationConfig,
@@ -83,6 +85,8 @@ pub struct NavigationBarState {
     pub capsule_foreground_color: u32,
     pub capsule_divider_color: u32,
     pub capsule_interaction_color: u32,
+    /// The page's appearance: its pin, else the lxapp's.
+    pub appearance_dark: bool,
 }
 
 /// NAPI-compatible current LxApp information
@@ -102,23 +106,24 @@ pub fn lingxia_init(
     #[napi(ts_arg_type = "resourceManager.ResourceManager | null")] resource_manager: Option<
         Object,
     >,
-    locale: String,
+    languages: String,
     host_appearance_dark: bool,
 ) -> Option<String> {
     crate::logging::init();
 
     log::info!(
-        "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}, locale: {}",
+        "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}, languages: {}",
         data_dir,
         cache_dir,
-        locale
+        languages
     );
 
     // Initialize TSFN
-    if let Err(e) = webview_harmony::tsfn::init(callback_function) {
+    if let Err(e) = lingxia_messaging::arkts::init(callback_function) {
         log::error!("Failed to initialize TSFN: {}", e);
         return None;
     }
+    gpu_page::install(&env, &data_dir);
 
     // Only create App if we have ResourceManager
     if resource_manager.is_none() {
@@ -127,14 +132,15 @@ pub fn lingxia_init(
     }
 
     lingxia_platform::harmony::set_harmony_host_appearance_dark(host_appearance_dark);
+    lingxia_platform::traits::screenshot::set_surface_frames(lingxia_view_harmony::frame);
 
     // Create Platform instance
-    let platform = match lingxia_platform::Platform::new(
+    let platform = match lingxia_platform::os::Platform::new(
         data_dir.to_string(),
         cache_dir.to_string(),
         env,
         resource_manager,
-        locale,
+        languages,
     ) {
         Ok(platform) => platform,
         Err(e) => {
@@ -152,6 +158,17 @@ pub fn lingxia_init(
     }
 }
 
+/// The system runs low on memory: hidden GPU pages give up their surfaces, and pages what
+/// their CPU frames reuse.
+#[napi]
+pub fn on_memory_pressure() {
+    lxapp::release_retained_surfaces();
+    gpu_page::release_overlays();
+    lingxia_view_harmony::release_transient();
+    lingxia_view_harmony::lingxia_view::ViewWorker::release_spares();
+    lingxia_view_harmony::lingxia_view::memory_pressure();
+}
+
 #[napi]
 pub fn on_host_appearance_changed(dark: bool) {
     lingxia_platform::harmony::set_harmony_host_appearance_dark(dark);
@@ -164,25 +181,37 @@ pub fn on_host_appearance_changed(dark: bool) {
 /// `watch_foreground` callback for it has returned.
 #[napi]
 pub fn on_host_foreground_changed(foreground: bool, grace_token: u32) {
+    if !foreground {
+        gpu_page::release_overlays();
+    }
     if grace_token == 0 {
         crate::app::set_foreground(foreground);
         return;
     }
     crate::app::set_foreground_with_grace(foreground, move || {
         let token = grace_token.to_string();
-        if let Err(error) =
-            lingxia_webview::platform::harmony::tsfn::call_arkts("endBackgroundGrace", &[&token])
-        {
+        if let Err(error) = lingxia_messaging::arkts::call_arkts("endBackgroundGrace", &[&token]) {
             log::warn!("failed to end background grace {token}: {error:?}");
         }
     });
 }
 
 #[napi]
-pub fn on_host_locale_changed(locale: String) {
-    if let Err(error) = lxapp::refresh_display_language_system(&locale) {
-        log::warn!("Ignoring invalid HarmonyOS host locale '{locale}': {error}");
+pub fn on_host_locale_changed(languages: String) {
+    let list = lingxia_platform::traits::app_runtime::split_languages(&languages);
+    if let Err(error) = lxapp::refresh_display_language_system(&list) {
+        log::warn!("Ignoring invalid HarmonyOS host languages '{languages}': {error}");
     }
+}
+
+#[napi]
+pub fn on_host_region_changed(time_zone: String, hour_cycle: String, first_weekday: u32) {
+    lxapp::update_device_region(
+        Some(&time_zone),
+        Some(&hour_cycle),
+        lxapp::weekday_from_sunday_first(first_weekday as i32),
+    );
+    gpu_page::broadcast_time_changed();
 }
 
 /// Widen the compact tab strip to the declaration cap. Tablets stay mobile
@@ -206,24 +235,11 @@ pub fn splash_mark_launch_face(dark: bool) {
     crate::splash::mark_launch_face(dark)
 }
 
-/// The host-declared page floor for one appearance, as `#RRGGBB`.
-///
-/// Empty means the host declared none and the platform should keep its own
-/// system background. Native chrome paints with this wherever it borders the
-/// page — the strip a pull-to-refresh opens above it, the container a
-/// navigation transition slides views across — because a WebView cannot be
-/// asked for its document colour in time to paint the frame already on
-/// screen.
+/// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when
+/// there is no host theme or the role is unknown.
 #[napi]
-pub fn page_background_color(dark: bool) -> String {
-    lingxia_app_context::page_background_color(dark).unwrap_or_default()
-}
-
-/// The pull-to-refresh spinner colour for one appearance, as `#RRGGBB`:
-/// `accentColor`, else `mutedForegroundColor`. Empty keeps the platform's own.
-#[napi]
-pub fn refresh_indicator_color(dark: bool) -> String {
-    lingxia_app_context::refresh_indicator_color(dark).unwrap_or_default()
+pub fn theme_role(appid: String, role: String, dark: bool) -> String {
+    lxapp::theme::theme_role_hex(&appid, &role, dark).unwrap_or_default()
 }
 
 #[napi]
@@ -254,6 +270,7 @@ pub fn host_log_enabled(level: i32) -> bool {
 /// Push ArkTS-sampled WebView state (URL/title/back-forward) into the Rust
 /// webview delegate; the ArkWeb C surface cannot query these itself. Empty
 /// strings mean "no sample".
+#[cfg(feature = "webview")]
 #[napi]
 pub fn notify_web_view_state(
     web_tag: String,
@@ -274,6 +291,7 @@ pub fn notify_web_view_state(
 }
 
 /// Register custom schemes (must be called before WebEngine initialization)
+#[cfg(feature = "webview")]
 #[napi]
 pub fn register_custom_schemes() -> bool {
     if let Err(e) = webview_harmony::register_custom_schemes() {
@@ -343,11 +361,13 @@ pub fn handle_browser_navigation_policy(request_json: String) -> Option<String> 
 /// Offer a navigation URL from a native (non-managed) Web component to the
 /// URL-callback registry. `true` means a channel consumed it and the native
 /// side must cancel the navigation.
+#[cfg(feature = "webview")]
 #[napi]
 pub fn url_callback_dispatch(url: String) -> bool {
     lingxia_webview::url_callback::dispatch(&url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn webview_load_error_document(url: String) -> String {
     crate::webview_error::load_error_document(&url)
@@ -361,17 +381,16 @@ pub fn open_browser_tab(appid: String, session_id: i64, url: String) -> Option<S
     crate::browser::open_for_app(&appid, session_id as u64, &url, None).ok()
 }
 
+/// Browser chrome shows its system-page entries only when the host bundles them.
 #[napi]
-pub fn open_trusted_browser_tab_with_id(
-    appid: String,
-    session_id: i64,
-    url: String,
-    tab_id: String,
-) -> Option<String> {
-    if session_id <= 0 {
-        return None;
-    }
-    crate::browser::open_trusted_for_app(&appid, session_id as u64, &url, Some(&tab_id)).ok()
+pub fn browser_system_pages_enabled() -> bool {
+    lingxia_host_config::browser_system_pages_enabled()
+}
+
+/// Native browser chrome only: the authority remains sealed in Rust.
+#[napi]
+pub fn open_browser_system_page(page: String, query_json: String) -> bool {
+    crate::browser::open_system_page_json(&page, &query_json)
 }
 
 #[napi]
@@ -385,24 +404,19 @@ pub fn open_standalone_browser_tab(
     if session_id <= 0 {
         return None;
     }
-    let data_mode = if ephemeral_web_data {
-        lingxia_webview::WebViewDataMode::Ephemeral
-    } else {
-        lingxia_webview::WebViewDataMode::ProfileDefault
-    };
     crate::browser::open_standalone_for_app(
         &appid,
         session_id as u64,
         &url,
         None,
-        data_mode,
+        ephemeral_web_data,
         url_callback,
     )
     .ok()
 }
 
 /// Open an aside tab in the shared in-app browser: self chrome minus the
-/// address bar (compact `{ url, as: 'aside' }`).
+/// address bar (compact `{ url } with placement: 'aside'`).
 #[napi]
 pub fn open_aside_browser_tab(appid: String, session_id: i64, url: String) -> Option<String> {
     if session_id <= 0 {
@@ -417,6 +431,40 @@ pub fn browser_tab_is_aside(tab_id: String) -> bool {
     crate::browser::tab_is_aside(&tab_id)
 }
 
+/// Runs a side panel command on `appid`'s window graph: `focus` a child, `collapse` /
+/// `restore` / `maximize` / `unmaximize` a slot, or `unregister` a host aside.
+#[napi]
+pub fn aside_command(appid: String, command: String, arg: String) -> bool {
+    let Some(app) = lxapp::try_get(&appid) else {
+        return false;
+    };
+    match command.as_str() {
+        "focus" => app.focus_shell_surface(&arg),
+        "collapse" => app.set_shell_slot_collapsed(&arg, true),
+        "restore" => app.set_shell_slot_collapsed(&arg, false),
+        "maximize" => app.set_shell_slot_maximized(&arg, true),
+        "unmaximize" => app.set_shell_slot_maximized(&arg, false),
+        "unregister" => {
+            app.unregister_host_aside(&arg);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Shows `lingxia.yaml` panel `surface_id` (lxapp content) in the window graph and opens
+/// its lxapp as that panel. False when it is not such a panel.
+#[napi]
+pub fn open_declared_panel(surface_id: String, edge: String) -> bool {
+    crate::app::declared_panel::open(&surface_id, &edge)
+}
+
+/// Ends the lxapp a declared panel showed.
+#[napi]
+pub fn close_declared_panel(appid: String) -> bool {
+    crate::app::declared_panel::close(&appid)
+}
+
 #[napi]
 pub fn browser_tab_close(tab_id: String) -> bool {
     crate::browser::close(&tab_id).is_ok()
@@ -427,6 +475,72 @@ pub fn browser_tab_close(tab_id: String) -> bool {
 #[napi]
 pub fn browser_tab_navigate(tab_id: String, url: String) -> bool {
     crate::browser::navigate(&tab_id, &url).is_ok()
+}
+
+/// The user's New Tab: like `openBrowserTab` at `about:blank`, and the start page over it is
+/// owed focus.
+#[napi]
+pub fn open_user_new_browser_tab(appid: String, session_id: i64) -> Option<String> {
+    let owner =
+        (!appid.is_empty() && session_id > 0).then_some((appid.as_str(), session_id as u64));
+    crate::browser::open_user_new_tab(owner)
+        .inspect_err(|e| log::error!("[Harmony] openUserNewBrowserTab failed: {e}"))
+        .ok()
+}
+
+/// Whether the tab is at its start, where the start page shows over it.
+#[napi]
+pub fn browser_tab_at_start(tab_id: String) -> bool {
+    crate::browser::tab_at_start(&tab_id)
+}
+
+/// One-shot: true once after the user's New Tab, when the start page should take focus.
+#[napi]
+pub fn browser_take_start_focus(tab_id: String) -> bool {
+    crate::browser::take_start_focus(&tab_id)
+}
+
+/// The address field took focus: a later start-page focus claim is refused.
+#[napi]
+pub fn browser_address_bar_focused() {
+    crate::browser::address_bar_focused();
+}
+
+/// A new start page as JSON `{appId, sessionId, pageInstanceId, iconPath, webTag}`; None when none is
+/// declared or it could not be made.
+#[napi]
+pub fn create_browser_start_page() -> Option<String> {
+    let page = crate::browser::create_start_page()
+        .inspect_err(|e| log::error!("[Harmony] createBrowserStartPage failed: {e}"))
+        .ok()??;
+    Some(
+        serde_json::json!({
+            "appId": page.appid,
+            "sessionId": page.session_id,
+            "pageInstanceId": page.page_instance_id,
+            "iconPath": page.icon_path,
+            "webTag": page.webtag,
+        })
+        .to_string(),
+    )
+}
+
+/// The address bar's submit as JSON `{action, url?}`; empty when the host resolves it itself.
+#[napi]
+pub fn browser_submit_address(raw: String, current_url: String, tab_id: String) -> String {
+    crate::browser::submit_address(&raw, &current_url, &tab_id).unwrap_or_default()
+}
+
+/// Whether the start page instance still lives; untitled is still alive.
+#[napi]
+pub fn browser_start_page_alive(appid: String, page_instance_id: String) -> bool {
+    crate::browser::start_page_alive(&appid, &page_instance_id)
+}
+
+/// The start page's title in the current language; empty once the instance is gone.
+#[napi]
+pub fn browser_start_page_title(appid: String, page_instance_id: String) -> String {
+    crate::browser::start_page_title(&appid, &page_instance_id).unwrap_or_default()
 }
 
 /// Sync the Rust-side active tab when switching to an already-live tab.
@@ -477,6 +591,14 @@ pub fn surface_derived_layout(appid: String) -> String {
         .unwrap_or_else(|| "null".to_string())
 }
 
+/// Whether the tab bar shows over the page at `path`, whichever page is current.
+#[napi]
+fn tab_bar_visible_on(appid: String, path: String) -> bool {
+    lxapp::try_get(&appid)
+        .and_then(|lxapp| lxapp.get_tabbar())
+        .is_some_and(|tabbar| tabbar.is_visible_on(&path))
+}
+
 /// Get complete TabBar state with items array
 #[napi]
 fn get_tab_bar(appid: String) -> Option<TabBarState> {
@@ -509,7 +631,7 @@ fn get_tab_bar(appid: String) -> Option<TabBarState> {
                     .unwrap_or(0),
                 position: TabBarPosition::Bottom,
                 dimension: 72,
-                is_visible: tabbar.is_effectively_visible(),
+                is_visible: lxapp.tabbar_visible_now(),
                 items,
                 selected_index: tabbar.selected_index,
                 overflow_start_index: tabbar.compact_overflow_slot_index(),
@@ -524,7 +646,7 @@ pub fn get_navigation_bar_state(appid: String, path: String) -> Option<Navigatio
     lxapp::try_get(&appid).map(|lxapp| {
         let rust_state = lxapp.get_navbar_state(&path);
         let style = lxapp.resolved_navigation_bar_style(&path);
-        let capsule = lxapp.resolved_capsule_style();
+        let capsule = lxapp.resolved_capsule_style(&path);
         let text_style = style.foreground_text_style();
 
         NavigationBarState {
@@ -540,6 +662,7 @@ pub fn get_navigation_bar_state(appid: String, path: String) -> Option<Navigatio
             capsule_foreground_color: capsule.foreground_color.argb(),
             capsule_divider_color: capsule.divider_color.argb(),
             capsule_interaction_color: capsule.interaction_color.argb(),
+            appearance_dark: lxapp.page_appearance(&path).is_dark(),
         }
     })
 }
@@ -597,13 +720,9 @@ pub fn get_page_instance_id(appid: String, path: String, session_id: i64) -> Str
     let resolved_path = lxapp_instance
         .find_page_path(normalized_path)
         .unwrap_or_else(|| normalized_path.to_string());
-    let page_instance_id = lxapp_instance
+    lxapp_instance
         .page_instance_id_for_path(&resolved_path)
-        .unwrap_or_default();
-    if !page_instance_id.is_empty() {
-        let _ = lxapp::touch_page_instance_by_id(&page_instance_id);
-    }
-    page_instance_id
+        .unwrap_or_default()
 }
 
 /// Full webtag of the live page instance a path currently resolves to.
@@ -662,7 +781,7 @@ pub fn dispose_page_instance(page_instance_id: String, reason: String) -> bool {
 #[napi]
 pub fn on_surface_closed(appid: String, id: String, reason: String) -> bool {
     if let Some(lxapp) = lxapp::try_get(&appid) {
-        let _ = lxapp.forget_surface(&id);
+        let _ = lxapp.forget_surface_with_reason(&id, &reason);
     }
     #[cfg(feature = "standard")]
     {
@@ -704,6 +823,16 @@ pub fn on_lxapp_closed(appid: String, session_id: i64) -> bool {
         return true;
     }
     false
+}
+
+/// The app sheet of `session_id` is laid out and done rising: its `opened` settles.
+#[napi]
+pub fn on_lxapp_sheet_presented(appid: String, session_id: i64) {
+    if session_id > 0
+        && let Some(lxapp) = lxapp::try_get(&appid)
+    {
+        lxapp.on_sheet_presented(session_id as u64);
+    }
 }
 
 /// Notify device orientation changes from host platform.
@@ -810,11 +939,10 @@ pub fn on_pushlink_received(url: String, trigger: i32) -> i32 {
     lingxia_service::applink::deliver(&url)
 }
 
-/// Touch-through dev mark text. Empty when the mark stays hidden.
-/// `compact` is the phone tab: a session port replaces `DEV`.
+/// Dev mark state: 0=hidden, 1=DEV, 2=PAIR, 3=disconnected, 4=connected.
 #[napi]
-pub fn dev_mark(compact: bool) -> String {
-    lingxia_app_context::dev_mark(compact).unwrap_or_default()
+pub fn dev_mark() -> i32 {
+    lingxia_host_config::dev_mark() as i32
 }
 
 /// Get current active LxApp ID and path from Rust stack
@@ -849,6 +977,24 @@ fn sync_lxapp_host_ui(appid: String) -> bool {
     true
 }
 
+/// A native extension module's answer to `nativeExtensionCall`; false when nothing waits.
+#[napi]
+fn native_extension_resolve(call_id: String, json: String) -> bool {
+    call_id
+        .parse()
+        .is_ok_and(|call_id| lingxia_platform::extension_channel::resolve(call_id, json))
+}
+
+/// A native extension module's refusal of `nativeExtensionCall`, with a code its Rust side
+/// matches on.
+#[napi]
+fn native_extension_reject(call_id: String, code: String, message: String) -> bool {
+    let failure = lingxia_platform::extension_channel::PlatformFailure::new(code, message);
+    call_id
+        .parse()
+        .is_ok_and(|call_id| lingxia_platform::extension_channel::reject(call_id, failure))
+}
+
 /// Callback from platform (called from ArkTS)
 ///
 /// # Parameters
@@ -880,6 +1026,7 @@ fn on_callback(id: String, success: bool, data: String) -> bool {
     }
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 fn on_web_file_chooser_requested(
     request_id: String,
@@ -972,6 +1119,7 @@ pub fn camera_take_photo() -> bool {
     camera::camera_take_photo().is_ok()
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_controller_created(webtag: String, native_view_token: String) -> bool {
     match webview_harmony::webview_controller_created(&webtag, &native_view_token) {
@@ -987,12 +1135,14 @@ pub fn on_webview_controller_created(webtag: String, native_view_token: String) 
     }
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_controller_destroyed(webtag: String, native_view_token: String) -> bool {
     webview_harmony::webview_controller_destroyed(&webtag, &native_view_token);
     true
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_page_begin(
     webtag: String,
@@ -1006,6 +1156,7 @@ pub fn on_webview_page_begin(
     webview_harmony::on_page_begin(&webtag, &native_view_token, page_epoch, &url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_document_commit(
     webtag: String,
@@ -1019,6 +1170,7 @@ pub fn on_webview_document_commit(
     webview_harmony::on_document_commit(&webtag, &native_view_token, page_epoch, &url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_page_end(
     webtag: String,
@@ -1032,6 +1184,7 @@ pub fn on_webview_page_end(
     webview_harmony::on_page_end(&webtag, &native_view_token, page_epoch, &url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_render_exited(webtag: String, native_view_token: String) -> bool {
     webview_harmony::on_render_exited(&webtag, &native_view_token)
@@ -1040,6 +1193,7 @@ pub fn on_webview_render_exited(webtag: String, native_view_token: String) -> bo
 /// ArkTS → Rust callback for `captureScreenshot`.
 /// `request_id_str` is passed as a string (not number) so JS numeric precision
 /// cannot truncate it.
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_screenshot_result(request_id_str: String, png_base64: String, error: String) -> bool {
     let Ok(request_id) = request_id_str.parse::<u64>() else {
@@ -1069,6 +1223,7 @@ pub fn on_screenshot_result(request_id_str: String, png_base64: String, error: S
     }
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_navigation_policy(
     webtag: String,
@@ -1086,6 +1241,33 @@ pub fn on_navigation_policy(
     )
 }
 
+#[cfg(feature = "webview")]
+#[napi]
+pub fn on_new_window_policy(webtag: String, native_view_token: String, url: String) -> i32 {
+    webview_harmony::check_new_window_policy(&webtag, &native_view_token, &url)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn on_web_fullscreen_changed(
+    webtag: String,
+    native_view_token: String,
+    fullscreen: bool,
+) -> bool {
+    webview_harmony::on_web_fullscreen_changed(&webtag, &native_view_token, fullscreen)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn check_web_permission_policy(
+    webtag: String,
+    native_view_token: String,
+    origin: String,
+) -> bool {
+    webview_harmony::check_web_permission_policy(&webtag, &native_view_token, &origin)
+}
+
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_download_start(
     webtag: String,
@@ -1107,6 +1289,7 @@ pub fn on_download_start(
     )
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_load_error(
     webtag: String,
@@ -1135,17 +1318,29 @@ pub fn is_pull_down_refresh_enabled(appid: String, path: String) -> bool {
     lxapp::is_pull_down_refresh_enabled(&appid, &path)
 }
 
+/// The shell's pull-to-refresh indicator for automation; an empty `phase` means the page has none.
+#[napi]
+pub fn report_pull_refresh_indicator(appid: String, webtag: String, phase: String, offset: f64) {
+    let indicator = (!phase.is_empty())
+        .then_some(lingxia_platform::traits::gesture::PullRefreshIndicator { phase, offset });
+    lingxia_platform::harmony::set_refresh_indicator(&appid, &webtag, indicator);
+}
+
+/// The host's own overlay elements for automation (`[{key,label,role,bounds}]`, window vp).
+#[napi]
+pub fn report_host_overlays(elements: String) {
+    lingxia_platform::harmony::set_host_overlays(&elements);
+}
+
 // ============================================================================
-// Video Player NAPI exports
+// Media preview video player (OH_AVPlayer) NAPI exports
 // ============================================================================
 
-/// Create a native video player instance
-/// Returns the player pointer as a BigInt for use with XComponent
+/// Creates the preview player for `component_id`; returns its pointer, 0 on failure.
 #[napi]
-pub fn video_player_create(component_id: String, callback_id: i64) -> i64 {
-    match lingxia_platform::harmony::video_player::create_player(&component_id, callback_id as u64)
-    {
-        Ok(ptr) => ptr as i64,
+pub fn video_player_create(component_id: String) -> i64 {
+    match lingxia_platform::harmony::video_player::create_player(&component_id) {
+        Ok(ptr) => ptr,
         Err(e) => {
             log::error!("[Harmony.VideoPlayer] Failed to create player: {}", e);
             0
@@ -1156,14 +1351,14 @@ pub fn video_player_create(component_id: String, callback_id: i64) -> i64 {
 /// Set media source for the video player (URL or file path)
 #[napi]
 pub fn video_player_set_url(component_id: String, url: String) -> bool {
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(mut p) = player.lock() {
-            match p.set_source(&url) {
-                Ok(_) => return true,
-                Err(e) => {
-                    log::error!("[Harmony.VideoPlayer] set_source failed: {:?}", e);
-                    return false;
-                }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(mut p) = player.lock()
+    {
+        match p.set_source(&url) {
+            Ok(_) => return true,
+            Err(e) => {
+                log::error!("[Harmony.VideoPlayer] set_source failed: {:?}", e);
+                return false;
             }
         }
     }
@@ -1173,19 +1368,11 @@ pub fn video_player_set_url(component_id: String, url: String) -> bool {
 /// Set video surface from surface ID
 #[napi]
 pub fn video_player_set_surface(component_id: String, surface_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_set_surface: component_id={}, surface_id={}",
-        component_id,
-        surface_id
-    );
     match lingxia_platform::harmony::video_player::set_video_surface_from_id(
         &component_id,
         &surface_id,
     ) {
-        Ok(_) => {
-            log::info!("[Harmony.VideoPlayer] video_player_set_surface: success");
-            true
-        }
+        Ok(_) => true,
         Err(e) => {
             log::error!(
                 "[Harmony.VideoPlayer] video_player_set_surface failed: {:?}",
@@ -1196,83 +1383,13 @@ pub fn video_player_set_surface(component_id: String, surface_id: String) -> boo
     }
 }
 
-/// Store video surface ID without creating or updating AVPlayer (streaming mode)
-#[napi]
-pub fn video_player_store_surface(component_id: String, surface_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_store_surface: component_id={}, surface_id={}",
-        component_id,
-        surface_id
-    );
-    lingxia_platform::harmony::video_player::store_surface_id_only(&component_id, &surface_id);
-    true
-}
-
-/// Clear stored video surface ID (streaming or player teardown)
-#[napi]
-pub fn video_player_clear_surface(component_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_clear_surface: component_id={}",
-        component_id
-    );
-    lingxia_platform::harmony::video_player::clear_surface_id(&component_id);
-    true
-}
-
-/// Rebind surface and resume playback (used for fullscreen swaps)
-#[napi]
-pub fn video_player_rebind_surface(
-    component_id: String,
-    surface_id: String,
-    position_ms: i32,
-    should_play: bool,
-) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_rebind_surface: component_id={}, surface_id={}, pos={}, play={}",
-        component_id,
-        surface_id,
-        position_ms,
-        should_play
-    );
-    match lingxia_platform::harmony::video_player::rebind_surface_from_id(
-        &component_id,
-        &surface_id,
-        position_ms,
-        should_play,
-    ) {
-        Ok(_) => true,
-        Err(e) => {
-            log::error!(
-                "[Harmony.VideoPlayer] video_player_rebind_surface failed: {:?}",
-                e
-            );
-            false
-        }
-    }
-}
-
-#[napi]
-pub fn video_player_rebind_stream_surface(component_id: String, surface_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_rebind_stream_surface: component_id={}, surface_id={}",
-        component_id,
-        surface_id
-    );
-    lingxia_platform::harmony::video_player::rebind_stream_surface(&component_id, &surface_id)
-        .is_ok()
-}
-
 /// Prepare the video player
 #[napi]
 pub fn video_player_prepare(component_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_prepare: component_id={}",
-        component_id
-    );
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(mut p) = player.lock() {
-            return p.prepare().is_ok();
-        }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(mut p) = player.lock()
+    {
+        return p.prepare().is_ok();
     }
     false
 }
@@ -1280,91 +1397,42 @@ pub fn video_player_prepare(component_id: String) -> bool {
 /// Start playback
 #[napi]
 pub fn video_player_play(component_id: String) -> bool {
-    lingxia_platform::harmony::video_player::dispatch_command(
-        &component_id,
-        VideoPlayerCommand::Play,
-    )
-    .is_ok()
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(mut p) = player.lock()
+    {
+        return p.play().is_ok();
+    }
+    false
 }
 
 /// Pause playback
 #[napi]
 pub fn video_player_pause(component_id: String) -> bool {
-    lingxia_platform::harmony::video_player::dispatch_command(
-        &component_id,
-        VideoPlayerCommand::Pause,
-    )
-    .is_ok()
-}
-
-/// Stop playback
-#[napi]
-pub fn video_player_stop(component_id: String) -> bool {
-    lingxia_platform::harmony::video_player::dispatch_command(
-        &component_id,
-        VideoPlayerCommand::Stop,
-    )
-    .is_ok()
+    lingxia_platform::harmony::video_player::pause_player(&component_id).is_ok()
 }
 
 /// Seek to position in milliseconds
 #[napi]
 pub fn video_player_seek(component_id: String, position_ms: f64) -> bool {
-    // Sanity check: Prevent massive values (e.g. i64::MAX or timestamps) that cause logic layer overflow.
-    // Limit seek to ~100 years (valid playback range). 3e12 ms.
-    const MAX_SEEK_MS: f64 = 3_000_000_000_000.0;
-
-    // Prevent NaN, Infinite, negative, or massive values
-    if !position_ms.is_finite() || position_ms < 0.0 || position_ms > MAX_SEEK_MS {
+    if !position_ms.is_finite() || position_ms < 0.0 {
         log::error!(
-            "[Harmony.VideoPlayer] video_player_seek: invalid/out-of-range position_ms={} for component_id={}",
+            "[Harmony.VideoPlayer] video_player_seek: invalid position_ms={} for component_id={}",
             position_ms,
             component_id
         );
         return false;
     }
-
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_seek: component_id={}, position_ms={}",
-        component_id,
-        position_ms
-    );
-
-    if lingxia_platform::harmony::video_player::has_stream_decoder(&component_id) {
-        let position_s = position_ms / 1000.0;
-
-        // Call lxapp layer to perform actual stream seek (via registered callback)
-        let seek_result = lingxia_media::playback::seek_stream_session(&component_id, position_s);
-        if !seek_result {
-            log::warn!(
-                "[Harmony.VideoPlayer] video_player_seek: stream seek failed, no callback registered for component_id={}",
-                component_id
-            );
-        }
-
-        // Also dispatch to platform layer for UI sync (emits seeked event)
-        let _ = lingxia_platform::harmony::video_player::dispatch_command(
-            &component_id,
-            VideoPlayerCommand::Seek {
-                position: position_s,
-            },
-        );
-
-        return seek_result;
-    }
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(mut p) = player.lock() {
-            // Use PreviousSync for better compatibility - seeks to nearest keyframe before target
-            // Closest mode might have issues on some devices/video formats
-            // Clamp to i32 range for AVPlayer
-            let pos_i32 = position_ms.clamp(i32::MIN as f64, i32::MAX as f64) as i32;
-            return p
-                .seek(
-                    pos_i32,
-                    lingxia_platform::harmony::video_player::AVPlayerSeekMode::PreviousSync,
-                )
-                .is_ok();
-        }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(mut p) = player.lock()
+    {
+        // PreviousSync lands on the keyframe before the target; Closest misbehaves on some devices.
+        let pos_i32 = position_ms.min(i32::MAX as f64) as i32;
+        return p
+            .seek(
+                pos_i32,
+                lingxia_platform::harmony::video_player::AVPlayerSeekMode::PreviousSync,
+            )
+            .is_ok();
     }
     false
 }
@@ -1372,22 +1440,10 @@ pub fn video_player_seek(component_id: String, position_ms: f64) -> bool {
 /// Set volume (0.0 to 1.0)
 #[napi]
 pub fn video_player_set_volume(component_id: String, volume: f64) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_set_volume: component_id={}, volume={}",
-        component_id,
-        volume
-    );
-    if lingxia_platform::harmony::video_player::has_stream_decoder(&component_id) {
-        return lingxia_platform::harmony::video_player::set_stream_volume(
-            &component_id,
-            volume as f32,
-        )
-        .is_ok();
-    }
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(mut p) = player.lock() {
-            return p.set_volume(volume as f32).is_ok();
-        }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(mut p) = player.lock()
+    {
+        return p.set_volume(volume as f32).is_ok();
     }
     false
 }
@@ -1395,52 +1451,33 @@ pub fn video_player_set_volume(component_id: String, volume: f64) -> bool {
 /// Set looping
 #[napi]
 pub fn video_player_set_loop(component_id: String, looping: bool) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_set_loop: component_id={}, looping={}",
-        component_id,
-        looping
-    );
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(mut p) = player.lock() {
-            return p.set_looping(looping).is_ok();
-        }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(mut p) = player.lock()
+    {
+        return p.set_looping(looping).is_ok();
     }
     false
-}
-
-/// Set playback speed
-#[napi]
-pub fn video_player_set_speed(component_id: String, rate: f64) -> bool {
-    lingxia_platform::harmony::video_player::set_speed_from_rate(&component_id, rate).is_ok()
 }
 
 /// Get current playback position in milliseconds
 #[napi]
 pub fn video_player_get_current_time(component_id: String) -> i32 {
-    // Try native AVPlayer first (for URL/file playback)
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(mut p) = player.lock() {
-            if let Ok(position) = p.get_current_time() {
-                // Return AVPlayer position if valid (>= 0), including 0 which is a valid time
-                return position;
-            }
-        }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(mut p) = player.lock()
+        && let Ok(position) = p.get_current_time()
+    {
+        return position;
     }
-    // Fallback to stream decoder position (for stream mode)
-    lingxia_platform::harmony::video_player::get_stream_decoder_position_ms(&component_id)
-        .unwrap_or(0)
+    0
 }
 
 /// Get duration in milliseconds
 #[napi]
 pub fn video_player_get_duration(component_id: String) -> i32 {
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(p) = player.lock() {
-            let duration = p.get_duration().unwrap_or(0);
-            if duration > 0 {
-                return duration;
-            }
-        }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(p) = player.lock()
+    {
+        return p.get_duration().unwrap_or(0).max(0);
     }
     0
 }
@@ -1448,10 +1485,10 @@ pub fn video_player_get_duration(component_id: String) -> i32 {
 /// Get video width in pixels
 #[napi]
 pub fn video_player_get_video_width(component_id: String) -> i32 {
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(p) = player.lock() {
-            return p.get_video_size().map(|(w, _)| w).unwrap_or(0);
-        }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(p) = player.lock()
+    {
+        return p.get_video_size().map(|(w, _)| w).unwrap_or(0);
     }
     0
 }
@@ -1459,10 +1496,10 @@ pub fn video_player_get_video_width(component_id: String) -> i32 {
 /// Get video height in pixels
 #[napi]
 pub fn video_player_get_video_height(component_id: String) -> i32 {
-    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id) {
-        if let Ok(p) = player.lock() {
-            return p.get_video_size().map(|(_, h)| h).unwrap_or(0);
-        }
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(p) = player.lock()
+    {
+        return p.get_video_size().map(|(_, h)| h).unwrap_or(0);
     }
     0
 }
@@ -1470,14 +1507,6 @@ pub fn video_player_get_video_height(component_id: String) -> i32 {
 /// Destroy the video player
 #[napi]
 pub fn video_player_destroy(component_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_destroy: component_id={}",
-        component_id
-    );
-    let _ = lingxia_platform::harmony::video_player::dispatch_command(
-        &component_id,
-        VideoPlayerCommand::Stop,
-    );
     lingxia_platform::harmony::video_player::destroy_player(&component_id).is_ok()
 }
 

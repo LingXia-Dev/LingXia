@@ -1,0 +1,5 @@
+{
+  "summary": "A searchable list and the chosen record beside it (over it on a phone), with an action that changes the record in Logic",
+  "packages": ["@liulidesign/core"],
+  "parts": ["ListDetail", "SearchField", "ItemList", "Item", "Avatar", "Badge", "MetadataList", "Button", "EmptyState"]
+}

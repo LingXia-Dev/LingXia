@@ -8,13 +8,14 @@ static LXAPPS_MANAGER: OnceLock<Arc<LxApps>> = OnceLock::new();
 static RUNTIME: OnceLock<Arc<Platform>> = OnceLock::new();
 
 pub(crate) fn set_runtime(runtime: Arc<Platform>) {
+    crate::host::set_host_data_dir(runtime.app_data_dir());
     let _ = RUNTIME.set(runtime);
 }
 
-pub(crate) fn set_lxapps_manager(manager: Arc<LxApps>) -> Result<(), LxAppError> {
+pub(crate) fn set_lxapps_manager(manager: Arc<LxApps>) -> Result<(), lingxia_error::Error> {
     LXAPPS_MANAGER.set(manager).map_err(|_| {
-        LxAppError::Runtime(
-            "LxApps manager singleton had been initialized by another instance".to_string(),
+        lingxia_error::Error::internal(
+            "LxApps manager singleton had been initialized by another instance",
         )
     })
 }
@@ -30,7 +31,7 @@ pub fn get_platform() -> Option<Arc<Platform>> {
     RUNTIME
         .get()
         .cloned()
-        .or_else(|| LXAPPS_MANAGER.get().map(|manager| manager.runtime.clone()))
+        .or_else(|| LXAPPS_MANAGER.get().map(|manager| manager.platform.clone()))
 }
 
 /// Re-serve every open page after the simulated host class changed.
@@ -69,13 +70,13 @@ pub(crate) fn reload_pages_for_host_class_change() {
             // stack is parked awaiting re-entry and a headless or LRU-detached
             // one has no WebView at all; serving either would un-park it and
             // run its code off-screen against a service that is gone.
-            if page.webview().is_none() || page.document_is_departing() {
+            if !page.has_live_view() || page.document_is_departing() {
                 continue;
             }
             // The old document's in-flight view calls and channels belong to a
             // page that is about to be replaced.
             page.cancel_bridge_work();
-            if let Err(error) = page.load_html() {
+            if let Err(error) = page.reload_view() {
                 warn!("failed to re-serve page after a host class change: {error}")
                     .with_appid(app.appid.clone());
             }
@@ -88,6 +89,14 @@ pub fn try_get(appid: &str) -> Option<Arc<LxApp>> {
     LXAPPS_MANAGER
         .get()
         .and_then(|manager| manager.lxapps.get(appid).map(|lxapp| lxapp.clone()))
+}
+
+/// The theme pack JSON an lxapp renders with: its own theme, else the host's.
+pub fn theme_for(appid: &str) -> Option<String> {
+    match try_get(appid) {
+        Some(app) => app.theme_pack(),
+        None => lingxia_host_config::host_theme_pack().map(|pack| pack.to_string()),
+    }
 }
 
 pub fn find_page_by_instance_id(id: &str) -> Option<PageInstance> {

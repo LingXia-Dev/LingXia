@@ -1,10 +1,10 @@
 //! `page.pointer` / `page.key` — app-window input at page coordinates, the JS
-//! mapping of `lxdev lxapp page pointer|key`. Both dispatch the same platform
+//! mapping of `lxdev host pointer|key`. Both dispatch the same platform
 //! requests as the devtool handlers (`app.mouse` / `app.keyboard` RPCs), so
 //! coordinates, buttons, and the modifier vocabulary can never drift.
 
 use crate::resolve::json_to_js;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use crate::resolve::resolve_lxapp_by_id;
 use crate::{auto_err, require_host_context};
 use lingxia_platform::traits::{keyboard, mouse};
@@ -19,8 +19,47 @@ fn illegal_ctor() -> rong::RongJSError {
 fn point(at: &[f64], flag: &str) -> JSResult<(f64, f64)> {
     match at {
         [x, y] if x.is_finite() && y.is_finite() => Ok((*x, *y)),
-        [_, _] => Err(auto_err(format!("{flag}: coordinates must be finite"))),
-        _ => Err(auto_err(format!("{flag}: expected [x, y]"))),
+        [_, _] => Err(crate::error::invalid_arg(format!(
+            "{flag}: coordinates must be finite"
+        ))),
+        _ => Err(crate::error::invalid_arg(format!(
+            "{flag}: expected [x, y]"
+        ))),
+    }
+}
+
+async fn resolve_window_id(
+    platform: &lingxia_platform::Platform,
+    window: Option<String>,
+    default_to_main: bool,
+) -> JSResult<Option<String>> {
+    use lingxia_platform::traits::prelude::*;
+    match window.as_deref() {
+        None if default_to_main => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(main) = windows.into_iter().find(|w| w.main)
+            {
+                return Ok(Some(main.id));
+            }
+            Ok(None)
+        }
+        Some("main") => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(main) = windows.into_iter().find(|w| w.main)
+            {
+                return Ok(Some(main.id));
+            }
+            Ok(None)
+        }
+        Some("focused") => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(focused) = windows.into_iter().find(|w| w.focused)
+            {
+                return Ok(Some(focused.id));
+            }
+            Ok(None)
+        }
+        _ => Ok(window),
     }
 }
 
@@ -30,17 +69,19 @@ async fn app_mouse(
     action: mouse::AppMouseAction,
 ) -> JSResult<JSValue> {
     require_host_context(ctx)?;
-    use lingxia_platform::traits::mouse::AppMouse;
-    let platform = lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
+    use lingxia_platform::traits::prelude::*;
+    let platform = lxapp::get_platform()
+        .ok_or_else(|| crate::error::invalid_state("platform is not initialized"))?;
+    let window_id = resolve_window_id(&platform, window, true).await?;
     let result = platform
-        .perform_app_mouse(mouse::AppMouseRequest {
-            window_id: window,
-            action,
-        })
+        .require_desktop("app mouse input")
+        .map_err(|err| auto_err(err.to_string()))?
+        .perform_app_mouse(mouse::AppMouseRequest { window_id, action })
         .await
         .map_err(|err| auto_err(err.to_string()))?;
-    let json = serde_json::to_value(&result).map_err(|err| auto_err(err.to_string()))?;
-    json_to_js(ctx, &json)
+    let json =
+        serde_json::to_value(&result).map_err(|err| crate::error::internal(err.to_string()))?;
+    json_to_js(ctx, &crate::resolve::camel_keys(json))
 }
 
 async fn app_keyboard(
@@ -49,17 +90,21 @@ async fn app_keyboard(
     action: keyboard::AppKeyboardAction,
 ) -> JSResult<JSValue> {
     require_host_context(ctx)?;
-    use lingxia_platform::traits::keyboard::AppKeyboard;
-    let platform = lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
+    use lingxia_platform::traits::prelude::*;
+    let platform = lxapp::get_platform()
+        .ok_or_else(|| crate::error::invalid_state("platform is not initialized"))?;
     let result = platform
+        .require_desktop("app keyboard input")
+        .map_err(|err| auto_err(err.to_string()))?
         .perform_app_keyboard(keyboard::AppKeyboardRequest {
             window_id: window,
             action,
         })
         .await
         .map_err(|err| auto_err(err.to_string()))?;
-    let json = serde_json::to_value(&result).map_err(|err| auto_err(err.to_string()))?;
-    json_to_js(ctx, &json)
+    let json =
+        serde_json::to_value(&result).map_err(|err| crate::error::internal(err.to_string()))?;
+    json_to_js(ctx, &crate::resolve::camel_keys(json))
 }
 
 fn mouse_button(raw: &Option<String>) -> JSResult<mouse::AppMouseButton> {
@@ -67,7 +112,7 @@ fn mouse_button(raw: &Option<String>) -> JSResult<mouse::AppMouseButton> {
         None | Some("") | Some("left") => Ok(mouse::AppMouseButton::Left),
         Some("right") => Ok(mouse::AppMouseButton::Right),
         Some("middle") => Ok(mouse::AppMouseButton::Middle),
-        Some(other) => Err(auto_err(format!(
+        Some(other) => Err(crate::error::invalid_arg(format!(
             "unknown button '{other}' (expected left | right | middle)"
         ))),
     }
@@ -83,7 +128,7 @@ fn keyboard_modifiers(raw: &Option<Vec<String>>) -> JSResult<Vec<keyboard::AppKe
             "shift" => Ok(keyboard::AppKeyboardModifier::Shift),
             "alt" => Ok(keyboard::AppKeyboardModifier::Option),
             "meta" => Ok(keyboard::AppKeyboardModifier::Command),
-            other => Err(auto_err(format!(
+            other => Err(crate::error::invalid_arg(format!(
                 "unknown modifier '{other}' (expected ctrl | shift | alt | meta)"
             ))),
         })
@@ -102,7 +147,8 @@ impl JSPagePointer {
         Self { appid }
     }
 
-    fn page_point(
+    /// A page point as a point of the window that hosts the page.
+    async fn page_point(
         &self,
         at: &[f64],
         flag: &str,
@@ -115,12 +161,16 @@ impl JSPagePointer {
             let app = resolve_lxapp_by_id(self.appid.as_ref())?;
             let (page, _) = lxapp::automation::resolve_page(&app, None).map_err(auto_err)?;
             let content = lingxia_windows_contract::find_webview_content_window(&page.webtag())
-                .ok_or_else(|| auto_err("current page is not attached to a Windows host window"))?;
-            let actual_window = content.window.to_string();
+                .ok_or_else(|| {
+                    crate::error::invalid_state(
+                        "current page is not attached to a Windows host window",
+                    )
+                })?;
+            let actual_window = format!("0x{:X}", content.window as usize);
             if let Some(requested) = window.as_deref()
                 && !windows_window_id_matches(requested, content.window)
             {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "window {requested} does not host the current page (expected {actual_window})"
                 )));
             }
@@ -131,7 +181,29 @@ impl JSPagePointer {
             ))
         }
 
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            use lingxia_platform::traits::prelude::*;
+            let app = resolve_lxapp_by_id(self.appid.as_ref())?;
+            let target = lxapp::automation::gesture_target(&app, None).map_err(auto_err)?;
+            let frame = lxapp::get_platform()
+                .ok_or_else(|| crate::error::invalid_state("platform is not initialized"))?
+                .gesture_window_frame(target)
+                .await
+                .map_err(|err| auto_err(err.to_string()))?;
+            if let Some(requested) = window.as_deref()
+                && requested.trim() != frame.window_id
+            {
+                return Err(crate::error::invalid_arg(format!(
+                    "window {requested} does not host the current page (expected {})",
+                    frame.window_id
+                )));
+            }
+            let (x, y) = frame.window_point(x, y);
+            Ok((x, y, Some(frame.window_id)))
+        }
+
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             let _ = &self.appid;
             Ok((x, y, window))
@@ -142,13 +214,9 @@ impl JSPagePointer {
 #[cfg(target_os = "windows")]
 fn windows_window_id_matches(raw: &str, expected: isize) -> bool {
     let raw = raw.trim();
-    raw.parse::<usize>()
-        .ok()
-        .or_else(|| {
-            raw.strip_prefix("0x")
-                .or_else(|| raw.strip_prefix("0X"))
-                .and_then(|hex| usize::from_str_radix(hex, 16).ok())
-        })
+    raw.strip_prefix("0x")
+        .or_else(|| raw.strip_prefix("0X"))
+        .and_then(|hex| usize::from_str_radix(hex, 16).ok())
         .is_some_and(|value| value == expected as usize)
 }
 
@@ -170,6 +238,7 @@ struct PointerButtonAt {
 struct PointerClick {
     at: Vec<f64>,
     button: Option<String>,
+    #[js_name = "clickCount"]
     count: Option<u8>,
     window: Option<String>,
 }
@@ -199,31 +268,33 @@ impl JSPagePointer {
 
     #[js_method(rename = "move")]
     async fn pointer_move(&self, ctx: JSContext, o: PointerAt) -> JSResult<JSValue> {
-        let (x, y, window) = self.page_point(&o.at, "at", o.window)?;
+        let (x, y, window) = self.page_point(&o.at, "at", o.window).await?;
         app_mouse(&ctx, window, mouse::AppMouseAction::Move { x, y }).await
     }
 
     #[js_method]
     async fn down(&self, ctx: JSContext, o: PointerButtonAt) -> JSResult<JSValue> {
-        let (x, y, window) = self.page_point(&o.at, "at", o.window)?;
+        let (x, y, window) = self.page_point(&o.at, "at", o.window).await?;
         let button = mouse_button(&o.button)?;
         app_mouse(&ctx, window, mouse::AppMouseAction::Down { x, y, button }).await
     }
 
     #[js_method]
     async fn up(&self, ctx: JSContext, o: PointerButtonAt) -> JSResult<JSValue> {
-        let (x, y, window) = self.page_point(&o.at, "at", o.window)?;
+        let (x, y, window) = self.page_point(&o.at, "at", o.window).await?;
         let button = mouse_button(&o.button)?;
         app_mouse(&ctx, window, mouse::AppMouseAction::Up { x, y, button }).await
     }
 
     #[js_method]
     async fn click(&self, ctx: JSContext, o: PointerClick) -> JSResult<JSValue> {
-        let (x, y, window) = self.page_point(&o.at, "at", o.window)?;
+        let (x, y, window) = self.page_point(&o.at, "at", o.window).await?;
         let button = mouse_button(&o.button)?;
         let click_count = o.count.unwrap_or(1);
         if click_count == 0 {
-            return Err(auto_err("count must be greater than zero"));
+            return Err(crate::error::invalid_arg(
+                "clickCount must be greater than zero",
+            ));
         }
         app_mouse(
             &ctx,
@@ -240,8 +311,8 @@ impl JSPagePointer {
 
     #[js_method]
     async fn drag(&self, ctx: JSContext, o: PointerDrag) -> JSResult<JSValue> {
-        let (from_x, from_y, window) = self.page_point(&o.from, "from", o.window)?;
-        let (to_x, to_y, _) = self.page_point(&o.to, "to", window.clone())?;
+        let (from_x, from_y, window) = self.page_point(&o.from, "from", o.window).await?;
+        let (to_x, to_y, _) = self.page_point(&o.to, "to", window.clone()).await?;
         let button = mouse_button(&o.button)?;
         app_mouse(
             &ctx,
@@ -259,7 +330,7 @@ impl JSPagePointer {
 
     #[js_method]
     async fn scroll(&self, ctx: JSContext, o: PointerScroll) -> JSResult<JSValue> {
-        let (x, y, window) = self.page_point(&o.at, "at", o.window)?;
+        let (x, y, window) = self.page_point(&o.at, "at", o.window).await?;
         app_mouse(
             &ctx,
             window,
@@ -277,11 +348,20 @@ impl JSPagePointer {
 // ===================== page.key.* =====================
 
 #[js_class(clone)]
-pub(crate) struct JSPageKey {}
+pub(crate) struct JSPageKey {
+    lxapp: std::sync::Weak<lxapp::LxApp>,
+}
 
 impl JSPageKey {
-    pub(crate) fn new() -> Self {
-        Self {}
+    pub(crate) fn new(lxapp: std::sync::Weak<lxapp::LxApp>) -> Self {
+        Self { lxapp }
+    }
+
+    /// This lxapp when its current page renders on the GPU.
+    fn gpu_app(&self) -> Option<Arc<lxapp::LxApp>> {
+        self.lxapp
+            .upgrade()
+            .filter(|app| lxapp::automation::page_is_gpu(app, None))
     }
 }
 
@@ -290,8 +370,8 @@ mod tests {
     use super::windows_window_id_matches;
 
     #[test]
-    fn windows_window_ids_accept_decimal_and_hex_handles() {
-        assert!(windows_window_id_matches("12322762", 12_322_762));
+    fn windows_window_ids_are_the_desktop_backends_hex_handles() {
+        assert!(!windows_window_id_matches("12322762", 12_322_762));
         assert!(windows_window_id_matches("0xBC07CA", 12_322_762));
         assert!(!windows_window_id_matches("0xBC07CB", 12_322_762));
     }
@@ -300,6 +380,7 @@ mod tests {
 #[derive(FromJSObject)]
 struct KeyType {
     text: String,
+    raw: Option<bool>,
     window: Option<String>,
 }
 
@@ -319,25 +400,82 @@ impl JSPageKey {
 
     #[js_method(rename = "type")]
     async fn key_type(&self, ctx: JSContext, o: KeyType) -> JSResult<JSValue> {
+        if self.gpu_app().is_some() {
+            require_host_context(&ctx)?;
+            return Err(auto_err(
+                "E_NOT_SUPPORTED: a GPU page takes text through locator type or fill",
+            ));
+        }
         app_keyboard(
             &ctx,
             o.window,
-            keyboard::AppKeyboardAction::Type { text: o.text },
+            keyboard::AppKeyboardAction::Type {
+                text: o.text,
+                raw: o.raw.unwrap_or(false),
+            },
         )
         .await
     }
 
     #[js_method]
-    async fn press(&self, ctx: JSContext, o: KeyPress) -> JSResult<JSValue> {
+    async fn press(&self, ctx: JSContext, o: JSValue) -> JSResult<JSValue> {
+        // A bare key name is the options object with only `key`.
+        let o = if o.is_string() {
+            KeyPress {
+                key: o.to_rust::<String>()?,
+                modifiers: None,
+                window: None,
+            }
+        } else {
+            o.to_rust::<KeyPress>()?
+        };
         let modifiers = keyboard_modifiers(&o.modifiers)?;
-        app_keyboard(
-            &ctx,
-            o.window,
-            keyboard::AppKeyboardAction::Press {
-                key: o.key,
-                modifiers,
-            },
-        )
-        .await
+        let action = keyboard::AppKeyboardAction::Press {
+            key: o.key.clone(),
+            modifiers: modifiers.clone(),
+        };
+        if let Some(app) = self.lxapp.upgrade() {
+            let target_overlay = o.window.as_deref() == Some("overlay")
+                || (matches!(o.window.as_deref(), None | Some("focused"))
+                    && lxapp::automation::feedback_state(&app)
+                        .get("focused")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false));
+            if target_overlay {
+                require_host_context(&ctx)?;
+                lxapp::automation::feedback_keyboard(&app, &action)
+                    .await
+                    .map_err(auto_err)?;
+                return json_to_js(
+                    &ctx,
+                    &serde_json::json!({ "windowId": "overlay", "action": "press" }),
+                );
+            }
+        }
+        if matches!(o.window.as_deref(), None | Some("focused") | Some("main"))
+            && let Some(app) = self.gpu_app()
+        {
+            require_host_context(&ctx)?;
+            let key = lxapp::automation::gpu_key_name(&o.key, &modifiers).map_err(auto_err)?;
+            lxapp::automation::page_press(&app, None, &key, None, None)
+                .await
+                .map_err(auto_err)?;
+            use lingxia_platform::traits::prelude::*;
+            let platform = lxapp::get_platform()
+                .ok_or_else(|| crate::error::invalid_state("platform is not initialized"))?;
+            let resolved = resolve_window_id(&platform, o.window, false).await?;
+            let window = platform
+                .resolve_app_window(resolved.as_deref())
+                .await
+                .map_err(|err| auto_err(err.to_string()))?;
+            return json_to_js(
+                &ctx,
+                &serde_json::json!({ "windowId": window.id, "action": "press" }),
+            );
+        }
+        let platform = lxapp::get_platform()
+            .ok_or_else(|| crate::error::invalid_state("platform is not initialized"))?;
+        let resolved = resolve_window_id(&platform, o.window, false).await?;
+        app_keyboard(&ctx, resolved, action).await
     }
 }

@@ -15,18 +15,18 @@ capabilities:
 - `appUse` — screenshot, window list, mouse and keyboard on this product's
   windows; the executable becomes its own command line.
 - `computerUse` — any window, synthetic input, the accessibility tree. macOS
-  asks the user for Accessibility and Screen Recording for this product.
+  asks the user for Accessibility and Screen Recording for this product once it
+  reaches another app's window or a web view's content; its own windows need neither.
 - `browserUse` never reaches external browsers; those need `computerUse`.
 - Declaring ships the ability; the endpoint stays closed until the user turns
   it on. A refused namespace is final. Do not route around it.
 
 ## Enable and disable
 
-From `HostAddon::start_services`, call `local_control::install(enabled)` with
-the product preference. Use `set_enabled(bool)` for live changes and
+Return the user's saved choice from `HostAddon::local_control_at_launch` (default
+`false`: closed); LingXia opens the endpoint at launch only when it says `true`.
+Use `lingxia_control_runtime::local_control::set_enabled(bool)` for live changes and
 `is_enabled()` for the live state. LingXia exposes no agent-callable toggle.
-
-Pass `--allow-destructive` only when the user asked for the destructive effect.
 
 ## Agent sessions
 
@@ -44,7 +44,9 @@ launcher. The product owns its agent skill and locator: a prod build may write
 `current_exe()` to `~/.<product>/path`; dev builds must not replace it (use
 `lingxia::app::{env, AppEnv}`).
 
-Register a command and its request namespace before services start:
+Register the command in `install_product_cli` (runs before arguments are
+parsed) and its request namespace in `install_host_apis`. Write them without a
+`#[cfg]`: a build without `appUse`, `computerUse` or `browserUse` never calls them.
 
 ```rust
 impl lingxia::HostAddon for AppHostAddon {
@@ -56,12 +58,20 @@ impl lingxia::HostAddon for AppHostAddon {
         lingxia_control_runtime::register_control_namespace("cloud", handle_cloud_control);
     }
 }
+
+fn cloud_cli(transport: &dyn lingxia::product_cli::Transport, args: &[std::ffi::OsString]) -> i32 {
+    0 // exit code
+}
 ```
 
-The handler receives `product_cli::Transport` and the arguments after its
-command name. `start_services` is too late for registration.
+`cloud_cli` gets the arguments after its command name. `handle_cloud_control` is a
+`fn(&str, Option<serde_json::Value>) -> Option<Result<Option<Value>, String>>`
+getting each `cloud.*` request; `None` means not its method. `start_services` is too
+late for registration; framework names (`app`, `browser`, `desktop`, …) panic.
 
-## Agent rules
+## When driving a shipped product
+
+Rules for an agent using a product's command line, not building one:
 
 - Read `<product> --help` and leaf `--help`; prefer `--json`.
 - Exit codes: 2 usage, 3 not found, 4 ambiguous, 5 timeout, 6 permission or
@@ -69,4 +79,5 @@ command name. `start_services` is too late for registration.
   failure.
 - Before `computerUse` on macOS, run `<product> computer permissions --json`.
   If a grant is missing, ask the user and stop retrying.
+- Pass `--allow-destructive` only when the user asked for the destructive effect.
 - Never hide or dismiss activity indicators or control disclosure.

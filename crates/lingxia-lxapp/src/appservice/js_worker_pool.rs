@@ -1,11 +1,11 @@
 use crate::appservice::event_bus::AppBusEvent;
 use crate::appservice::js_runtime::{
     PageSvcSource, ServiceMessage, WorkerAssignment, WorkerService, create_app_svc,
-    lxapp_service_handler, restart_app_svc, shutdown_app_context, terminate_app_svc,
+    lxapp_service_handler, restart_app_svc, shutdown_js_context, terminate_app_svc,
 };
 use crate::lifecycle::AppServiceEvent;
 use crate::lifecycle::PageLifecycleEvent;
-use crate::{LxAppError, debug, error, info};
+use crate::{debug, error, info};
 use std::time::Duration;
 
 use rong::{JSContext, Rong, RongJS, TaskHandle, TaskMessage, Worker};
@@ -44,7 +44,32 @@ fn tolerates_missing_worker(message: &ServiceMessage) -> bool {
             | ServiceMessage::CallPageSvcEvent { .. }
             | ServiceMessage::TerminateAppSvc { .. }
             | ServiceMessage::TerminatePage { .. }
+            | ServiceMessage::CallInLogic { .. }
     )
+}
+
+/// The message's lxapp closed or is closing: whatever it carried (a late page
+/// creation, a page's bridge call) arrived after its worker was released.
+fn app_torn_down(message: &ServiceMessage) -> bool {
+    let lxapp = match message {
+        ServiceMessage::CreateAppSvc { lxapp, .. }
+        | ServiceMessage::TerminateAppSvc { lxapp, .. }
+        | ServiceMessage::TerminatePage { lxapp, .. }
+        | ServiceMessage::CallAppSvcEvent { lxapp, .. }
+        | ServiceMessage::CallPageSvc { lxapp, .. }
+        | ServiceMessage::CreatePage { lxapp, .. }
+        | ServiceMessage::CallPageSvcEvent { lxapp, .. }
+        | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
+        | ServiceMessage::Eval { lxapp, .. } => lxapp,
+        ServiceMessage::RunInLogic { lxapp, .. } | ServiceMessage::CallInLogic { lxapp, .. } => {
+            lxapp
+        }
+    };
+    lxapp.session.is_cancelled()
+        || matches!(
+            lxapp.status(),
+            crate::lxapp::LxAppSessionStatus::Closed | crate::lxapp::LxAppSessionStatus::Closing
+        )
 }
 
 impl LxAppWorkers {
@@ -65,50 +90,55 @@ impl LxAppWorkers {
         )
     }
 
-    /// Initialize the LxApp executor system
-    /// This is the main entry point for the entire LxApp system
+    /// Start the Logic executor thread and its `num_workers` JS workers.
     ///
-    /// # Arguments
-    /// * `num_workers` - Number of JS workers to create
-    ///
-    /// # Returns
-    /// * `Arc<LxAppWorkers>` - The worker runtime instance
-    pub fn init(num_workers: usize) -> Arc<Self> {
-        // Create message channel for worker communication
+    /// Fails when the executor cannot start (its runtime or no JS worker
+    /// could be created, e.g. the process is out of file descriptors).
+    pub fn init(num_workers: usize) -> Result<Arc<Self>, lingxia_error::Error> {
         let (sender, receiver) = mpsc::channel::<ServiceMessage>();
         let receiver = Arc::new(Mutex::new(receiver));
-
-        // Initialize worker assignment tracking
-        // Instance mapping only (no appid mapping)
         let instance_assignments = Arc::new(Mutex::new(HashMap::new()));
         let free_workers = Arc::new(Mutex::new(VecDeque::with_capacity(num_workers)));
-        let barrier = Arc::new(std::sync::Barrier::new(2));
-        let executor_barrier = barrier.clone();
+        let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<(), String>>(1);
 
-        // Clone references for the executor thread
-        let receiver_clone = receiver.clone();
-        let instance_assignments_clone = instance_assignments.clone();
-        let free_workers_clone = free_workers.clone();
+        let executor_instance_assignments = instance_assignments.clone();
+        let executor_free_workers = free_workers.clone();
+        std::thread::Builder::new()
+            .name("lxapp-executor".to_string())
+            .spawn(move || {
+                Self::run_executor(
+                    num_workers,
+                    receiver,
+                    executor_instance_assignments,
+                    executor_free_workers,
+                    ready_tx,
+                );
+            })
+            .map_err(|err| {
+                lingxia_error::Error::internal(format!("Logic executor thread: {err}"))
+            })?;
 
-        std::thread::spawn(move || {
-            Self::run_executor(
-                num_workers,
-                receiver_clone,
-                instance_assignments_clone,
-                free_workers_clone,
-                executor_barrier,
-            );
-        });
+        // A dropped sender means the executor thread died before reporting.
+        match ready_rx.recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(reason)) => {
+                return Err(lingxia_error::Error::internal(format!(
+                    "Logic executor failed to start: {reason}"
+                )));
+            }
+            Err(_) => {
+                return Err(lingxia_error::Error::internal(
+                    "Logic executor exited before it was ready",
+                ));
+            }
+        }
 
-        // Wait for executor to be ready
-        barrier.wait();
-
-        Arc::new(Self {
+        Ok(Arc::new(Self {
             sender,
             instance_assignments,
             free_workers,
             terminate_ack_timeout: Duration::from_secs(3),
-        })
+        }))
     }
 
     /// Main executor loop - runs in dedicated thread
@@ -117,25 +147,25 @@ impl LxAppWorkers {
         receiver: Arc<Mutex<mpsc::Receiver<ServiceMessage>>>,
         instance_assignments: Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
         free_workers: Arc<Mutex<VecDeque<usize>>>,
-        barrier: Arc<std::sync::Barrier>,
+        ready: mpsc::SyncSender<Result<(), String>>,
     ) {
-        // Create tokio runtime
-        let rt = tokio::runtime::Builder::new_current_thread()
+        let rt = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .expect("Failed to create executor runtime");
-
-        // Run the main executor logic
-        rt.block_on(async {
-            Self::run_async_executor(
-                num_workers,
-                receiver,
-                instance_assignments,
-                free_workers,
-                barrier,
-            )
-            .await;
-        });
+        {
+            Ok(rt) => rt,
+            Err(err) => {
+                let _ = ready.send(Err(format!("executor runtime: {err}")));
+                return;
+            }
+        };
+        rt.block_on(Self::run_async_executor(
+            num_workers,
+            receiver,
+            instance_assignments,
+            free_workers,
+            ready,
+        ));
     }
 
     /// Async executor main logic
@@ -144,33 +174,40 @@ impl LxAppWorkers {
         receiver: Arc<Mutex<mpsc::Receiver<ServiceMessage>>>,
         instance_assignments: Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
         free_workers: Arc<Mutex<VecDeque<usize>>>,
-        barrier: Arc<std::sync::Barrier>,
+        ready: mpsc::SyncSender<Result<(), String>>,
     ) {
         info!("Starting LxApp async executor with {} workers", num_workers);
 
         // Initialize the shared Rong worker pool. LxApp keeps its own dedicated
         // app->worker assignment layer on top, so we explicitly choose `shared`
         // here instead of relying on Rong placement semantics.
-        let rong = Rong::<RongJS>::builder()
+        let rong = match Rong::<RongJS>::builder()
             .shared()
             .workers(num_workers)
             .build()
-            .expect("Failed to build shared Rong worker pool");
+        {
+            Ok(rong) => rong,
+            Err(err) => {
+                let _ = ready.send(Err(format!("JS worker pool: {err}")));
+                return;
+            }
+        };
         let workers = rong.workers();
 
         // Start one long-lived service loop per Rong worker.
         let worker_tasks = Self::setup_js_workers(&workers).await;
+        if worker_tasks.is_empty() {
+            let _ = ready.send(Err("no JS worker started".to_string()));
+            let _ = rong.shutdown();
+            return;
+        }
 
-        // Initialize free workers with worker IDs that successfully started.
         {
-            let mut free_workers_guard = free_workers.lock().unwrap();
             let mut ids: Vec<usize> = worker_tasks.keys().copied().collect();
             ids.sort_unstable();
-            *free_workers_guard = VecDeque::from(ids);
-
-            // Signal that executor is ready
-            barrier.wait();
+            *free_workers.lock().unwrap() = VecDeque::from(ids);
         }
+        let _ = ready.send(Ok(()));
 
         // Start message dispatch loop
         Self::run_message_dispatch_loop(receiver, instance_assignments, worker_tasks).await;
@@ -204,7 +241,7 @@ impl LxAppWorkers {
                     }
 
                     if let Some(ctx) = current_ctx.take() {
-                        shutdown_app_context(&ctx).await;
+                        shutdown_js_context(&ctx).await;
                     }
                     Ok(())
                 })
@@ -257,6 +294,8 @@ impl LxAppWorkers {
             ServiceMessage::CallPageSvcEvent { lxapp, .. } => lxapp.appid.clone(),
             ServiceMessage::DispatchAppBusEvent { lxapp, .. } => lxapp.appid.clone(),
             ServiceMessage::Eval { lxapp, .. } => lxapp.appid.clone(),
+            ServiceMessage::RunInLogic { lxapp, .. } => lxapp.appid.clone(),
+            ServiceMessage::CallInLogic { lxapp, .. } => lxapp.appid.clone(),
         };
 
         // Resolve target worker strictly from instance mapping (object identity)
@@ -270,6 +309,10 @@ impl LxAppWorkers {
             | ServiceMessage::CallPageSvcEvent { lxapp, .. }
             | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
             | ServiceMessage::Eval { lxapp, .. } => Some(lxapp.as_ref() as *const _ as usize),
+            ServiceMessage::RunInLogic { lxapp, .. }
+            | ServiceMessage::CallInLogic { lxapp, .. } => {
+                Some(lxapp.as_ref() as *const _ as usize)
+            }
         };
 
         // Logic-disabled lxapps (e.g. the built-in browser) never start a worker,
@@ -285,6 +328,8 @@ impl LxAppWorkers {
             | ServiceMessage::CallPageSvcEvent { lxapp, .. }
             | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
             | ServiceMessage::Eval { lxapp, .. } => lxapp.logic_enabled(),
+            ServiceMessage::RunInLogic { lxapp, .. }
+            | ServiceMessage::CallInLogic { lxapp, .. } => lxapp.logic_enabled(),
         };
 
         let target_worker_id = match &message {
@@ -321,14 +366,14 @@ impl LxAppWorkers {
             // No instance mapping: the message is dropped either way, to avoid
             // misrouting it to another instance's worker. Whether that is an
             // anomaly depends on the message.
-            if tolerates_missing_worker(&message) {
+            if tolerates_missing_worker(&message) || app_torn_down(&message) {
                 // Closing an lxapp unmaps its worker while a fan-out or a
                 // teardown message can still be in flight — a bus event
                 // reaching an app that just went away is the normal end of its
                 // life, not a fault, and logging it as one made the Windows
                 // "no error logs" gate fail at random.
                 debug!(
-                    "Dropping a fan-out or teardown message for a torn-down LxApp instance (appid: {})",
+                    "Dropping a message for a torn-down LxApp instance (appid: {})",
                     appid
                 );
             } else {
@@ -342,15 +387,18 @@ impl LxAppWorkers {
     }
 
     /// Create a new lxapp service (worker reads session id from LxApp state).
-    pub fn create_app_svc(&self, lxapp: Arc<crate::lxapp::LxApp>) -> Result<(), LxAppError> {
+    pub fn create_app_svc(
+        &self,
+        lxapp: Arc<crate::lxapp::LxApp>,
+    ) -> Result<(), lingxia_error::Error> {
         if !lxapp.logic_enabled() {
             info!("Logic disabled in lxapp.json; skipping worker startup")
                 .with_appid(lxapp.appid.clone());
             return Ok(());
         }
         if !crate::js_appservice_supported() {
-            return Err(LxAppError::UnsupportedOperation(
-                "host was built without JS AppService runtime".to_string(),
+            return Err(lingxia_error::Error::not_supported(
+                "host was built without JS AppService runtime",
             ));
         }
         create_app_svc(
@@ -361,11 +409,21 @@ impl LxAppWorkers {
         )
     }
 
+    /// Whether `lxapp` can start Logic now: it needs none, already has a worker, or one is free.
+    pub(crate) fn has_worker_for(&self, lxapp: &crate::lxapp::LxApp) -> bool {
+        if !lxapp.logic_enabled() || !crate::js_appservice_supported() {
+            return true;
+        }
+        let key = lxapp as *const _ as usize;
+        self.instance_assignments.lock().unwrap().contains_key(&key)
+            || !self.free_workers.lock().unwrap().is_empty()
+    }
+
     /// Terminate a lxapp service for a specific instance.
     pub fn terminate_app_svc(
         &self,
         lxapp: Arc<crate::lxapp::LxApp>,
-    ) -> Result<super::WorkerTermination, LxAppError> {
+    ) -> Result<super::WorkerTermination, lingxia_error::Error> {
         lxapp.cancel_all_page_bridge_work();
         terminate_app_svc(
             lxapp,
@@ -376,13 +434,16 @@ impl LxAppWorkers {
         )
     }
 
-    pub fn restart_app_svc(&self, lxapp: Arc<crate::lxapp::LxApp>) -> Result<(), LxAppError> {
+    pub fn restart_app_svc(
+        &self,
+        lxapp: Arc<crate::lxapp::LxApp>,
+    ) -> Result<(), lingxia_error::Error> {
         if !lxapp.logic_enabled() {
             return Ok(());
         }
         if !crate::js_appservice_supported() {
-            return Err(LxAppError::UnsupportedOperation(
-                "host was built without JS AppService runtime".to_string(),
+            return Err(lingxia_error::Error::not_supported(
+                "host was built without JS AppService runtime",
             ));
         }
         lxapp.cancel_all_page_bridge_work();
@@ -396,14 +457,14 @@ impl LxAppWorkers {
         path: String,
         page_instance_id: Option<String>,
         ack_tx: Sender<Result<(), String>>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         if !lxapp.logic_enabled() {
             let _ = ack_tx.send(Ok(()));
             return Ok(());
         }
         if !crate::js_appservice_supported() {
-            return Err(LxAppError::UnsupportedOperation(
-                "host was built without JS AppService runtime".to_string(),
+            return Err(lingxia_error::Error::not_supported(
+                "host was built without JS AppService runtime",
             ));
         }
         self.sender.send(ServiceMessage::CreatePage {
@@ -421,7 +482,7 @@ impl LxAppWorkers {
         lxapp: Arc<crate::lxapp::LxApp>,
         path: String,
         page_instance_id: Option<String>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.sender.send(ServiceMessage::TerminatePage {
             lxapp,
             path,
@@ -436,7 +497,7 @@ impl LxAppWorkers {
         lxapp: Arc<crate::lxapp::LxApp>,
         event: AppServiceEvent,
         args: Option<String>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.sender
             .send(ServiceMessage::CallAppSvcEvent { lxapp, event, args })?;
         Ok(())
@@ -450,7 +511,7 @@ impl LxAppWorkers {
         page_instance_id: Option<String>,
         name: String,
         args: Option<String>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.sender.send(ServiceMessage::CallPageSvc {
             lxapp,
             path,
@@ -468,7 +529,7 @@ impl LxAppWorkers {
         page_instance_id: Option<String>,
         event: PageLifecycleEvent,
         args: Option<String>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.sender.send(ServiceMessage::CallPageSvcEvent {
             lxapp,
             path,
@@ -484,7 +545,7 @@ impl LxAppWorkers {
         &self,
         lxapp: Arc<crate::lxapp::LxApp>,
         event: AppBusEvent,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.sender
             .send(ServiceMessage::DispatchAppBusEvent { lxapp, event })?;
         Ok(())
@@ -495,16 +556,45 @@ impl LxAppWorkers {
         lxapp: Arc<crate::lxapp::LxApp>,
         script: String,
         capture_calls: bool,
-    ) -> Result<String, LxAppError> {
+    ) -> Result<String, crate::EvalError> {
+        let unavailable =
+            |error: String| crate::EvalError::Unavailable(lingxia_error::Error::internal(error));
         let (tx, rx) = oneshot::channel();
-        self.sender.send(ServiceMessage::Eval {
-            capture_calls,
+        self.sender
+            .send(ServiceMessage::Eval {
+                capture_calls,
+                lxapp,
+                script,
+                tx,
+            })
+            .map_err(|error| unavailable(error.to_string()))?;
+        rx.await.map_err(|error| unavailable(error.to_string()))?
+    }
+
+    pub(crate) fn run_in_logic(
+        &self,
+        lxapp: Arc<crate::lxapp::LxApp>,
+        job: super::js_runtime::LogicJob,
+    ) -> Result<(), lingxia_error::Error> {
+        self.sender
+            .send(ServiceMessage::RunInLogic { lxapp, job })?;
+        Ok(())
+    }
+
+    /// Queue `task` for Logic context `context` of `lxapp`. With no worker for the instance,
+    /// or another context there by then, the task is dropped unrun.
+    pub(crate) fn call_in_logic(
+        &self,
+        lxapp: Arc<crate::lxapp::LxApp>,
+        context: u64,
+        task: super::js_runtime::logic_call::LogicTask,
+    ) -> Result<(), lingxia_error::Error> {
+        self.sender.send(ServiceMessage::CallInLogic {
             lxapp,
-            script,
-            tx,
+            context,
+            task,
         })?;
-        rx.await
-            .map_err(|err| LxAppError::ChannelError(err.to_string()))?
+        Ok(())
     }
 }
 
@@ -515,12 +605,14 @@ impl crate::bridge::AppServiceBackend for LxAppWorkers {
         path: String,
         page_instance_id: Option<String>,
         message: crate::bridge::AppServiceCommand,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.sender.send(ServiceMessage::CallPageSvc {
             lxapp,
             path,
             page_instance_id,
-            source: PageSvcSource::Bridge { message },
+            source: PageSvcSource::Bridge {
+                message: Box::new(message),
+            },
         })?;
         Ok(())
     }

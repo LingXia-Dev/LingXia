@@ -1,11 +1,8 @@
-use crate::i18n::{
-    js_error_from_business_code_with_detail, js_error_from_lxapp_error,
-    js_error_from_platform_error, js_invalid_parameter_error,
-};
-use lingxia_platform::traits::share::{
-    ShareRequest, ShareResult as PlatformShareResult, ShareService,
-};
-use lxapp::{LxApp, LxAppError};
+use crate::dialog_scope_kinds as kinds;
+use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
+use lingxia_platform::dialog_scope::presented;
+use lingxia_platform::traits::share::{Share, ShareOutcome, ShareRequest};
+use lxapp::LxApp;
 use rong::{IntoJSObject, JSArray, JSContext, JSObject, JSResult, JSValue};
 use serde_json::Value;
 
@@ -17,7 +14,7 @@ struct JSShareOptions {
 }
 
 struct JSSharePage {
-    query: Option<JSObject>,
+    params: Option<JSObject>,
 }
 
 #[derive(IntoJSObject)]
@@ -30,6 +27,14 @@ struct JSShareResult {
 ///
 /// Share text, files, or a page link — files cannot be combined with a page
 /// target or with text; share those separately.
+///
+/// @example
+/// ```ts
+/// const { outcome } = await lx.share({ title: 'LingXia', text: 'Try this app' });
+/// ```
+///
+/// @throws {E_INVALID_ARG} Nothing to share, a field of the wrong type, or a file the lxapp may not read.
+/// @throws {E_INVALID_STATE} The share sheet could not be shown now, such as with no window in front, or a system picker is open (`reason` `'pickerOpen'`).
 async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let options = parse_share_options(options)?;
@@ -57,16 +62,23 @@ async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
         ));
     }
 
-    let result = lxapp
-        .runtime
-        .share(ShareRequest {
-            title,
-            text,
-            url,
-            files,
-        })
-        .await
-        .map_err(|e| js_error_from_platform_error(&e))?;
+    let _sheet = lxapp.begin_modal_picker().map_err(crate::i18n::js_error)?;
+    let result = presented(
+        &lxapp.appid,
+        kinds::SHARE,
+        serde_json::Value::default,
+        kinds::settled,
+        || {
+            lxapp.platform.share(ShareRequest {
+                title,
+                text,
+                url,
+                files,
+            })
+        },
+    )
+    .await
+    .map_err(|error| crate::i18n::js_refused_error(lingxia_error::code::INVALID_STATE, error))?;
 
     Ok(result.into())
 }
@@ -77,11 +89,6 @@ fn parse_share_options(value: JSValue) -> JSResult<JSShareOptions> {
             "share options must be an object",
         ));
     };
-    if get_present_property(&obj, "query").is_some() {
-        return Err(js_invalid_parameter_error(
-            "share page query must be nested under page.query",
-        ));
-    }
     Ok(JSShareOptions {
         title: read_optional_string(&obj, "title")?,
         text: read_optional_string(&obj, "text")?,
@@ -99,17 +106,16 @@ fn non_empty(value: Option<String>) -> Option<String> {
 
 fn build_page_share_url(lxapp: &LxApp, page: JSSharePage) -> JSResult<String> {
     let current_page = lxapp.peek_current_page_path().ok_or_else(|| {
-        js_error_from_lxapp_error(&LxAppError::Runtime("No current page found".to_string()))
+        js_error(lingxia_error::Error::internal(
+            "No current page found".to_string(),
+        ))
     })?;
-    let page_url = append_query(current_page, page.query.as_ref())
-        .map_err(|e| js_error_from_lxapp_error(&e))?;
-    lxapp
-        .ensure_page_exists(&page_url)
-        .map_err(|e| js_error_from_lxapp_error(&e))?;
+    let page_url = append_query(current_page, page.params.as_ref()).map_err(js_error)?;
+    lxapp.ensure_page_exists(&page_url).map_err(js_error)?;
 
     let host = first_app_link_host()?;
     let (path, raw_query) = lxapp::startup::split_path_query(&page_url);
-    validate_share_page_query(raw_query.as_deref())?;
+    validate_share_page_params(raw_query.as_deref())?;
     let mut pairs = vec![
         format!("appId={}", urlencoding::encode(&lxapp.appid)),
         format!("path={}", urlencoding::encode(path.trim_start_matches('/'))),
@@ -153,7 +159,7 @@ fn read_optional_page_target(obj: &JSObject) -> JSResult<Option<JSSharePage>> {
         let enabled = value
             .to_rust::<bool>()
             .map_err(|_| js_invalid_parameter_error("share page must be true or an object"))?;
-        return Ok(enabled.then_some(JSSharePage { query: None }));
+        return Ok(enabled.then_some(JSSharePage { params: None }));
     }
 
     let Some(page_obj) = value.into_object() else {
@@ -165,21 +171,21 @@ fn read_optional_page_target(obj: &JSObject) -> JSResult<Option<JSSharePage>> {
         || get_present_property(&page_obj, "name").is_some()
     {
         return Err(js_invalid_parameter_error(
-            "share page only supports the current page; use page.query for query parameters",
+            "share page only supports the current page; give its params as page.params",
         ));
     }
-    let query = read_optional_query(&page_obj)?;
-    Ok(Some(JSSharePage { query }))
+    let params = read_optional_params(&page_obj)?;
+    Ok(Some(JSSharePage { params }))
 }
 
-fn read_optional_query(obj: &JSObject) -> JSResult<Option<JSObject>> {
-    let Some(value) = get_present_property(obj, "query") else {
+fn read_optional_params(obj: &JSObject) -> JSResult<Option<JSObject>> {
+    let Some(value) = get_present_property(obj, "params") else {
         return Ok(None);
     };
     value
         .into_object()
         .map(Some)
-        .ok_or_else(|| js_invalid_parameter_error("share page.query must be an object"))
+        .ok_or_else(|| js_invalid_parameter_error("share page.params must be an object"))
 }
 
 fn read_optional_files(obj: &JSObject) -> JSResult<Vec<String>> {
@@ -208,16 +214,16 @@ fn read_optional_files(obj: &JSObject) -> JSResult<Vec<String>> {
         .collect()
 }
 
-fn append_query(path: String, query: Option<&JSObject>) -> Result<String, LxAppError> {
+fn append_query(path: String, query: Option<&JSObject>) -> Result<String, lingxia_error::Error> {
     let Some(query) = query else {
         return Ok(path);
     };
-    let query_json = query.to_json_string().map_err(LxAppError::from)?;
+    let query_json = query.to_json_string().map_err(lxapp::rong_error)?;
     let query: Value = serde_json::from_str(&query_json)?;
-    lxapp::append_page_query(path, &query).map_err(LxAppError::InvalidParameter)
+    lxapp::append_page_query(path, &query).map_err(lingxia_error::Error::invalid_arg)
 }
 
-fn validate_share_page_query(raw_query: Option<&str>) -> JSResult<()> {
+fn validate_share_page_params(raw_query: Option<&str>) -> JSResult<()> {
     let Some(raw_query) = raw_query else {
         return Ok(());
     };
@@ -225,10 +231,10 @@ fn validate_share_page_query(raw_query: Option<&str>) -> JSResult<()> {
         let raw_key = pair.split_once('=').map(|(key, _)| key).unwrap_or(pair);
         let key = urlencoding::decode(raw_key)
             .map(|value| value.to_string())
-            .map_err(|_| js_invalid_parameter_error("share page query has invalid encoding"))?;
+            .map_err(|_| js_invalid_parameter_error("share page params have invalid encoding"))?;
         if matches!(key.as_str(), "appId" | "appid" | "path" | "channel") {
             return Err(js_invalid_parameter_error(format!(
-                "share page query key is reserved: {key}"
+                "share page param name is reserved: {key}"
             )));
         }
     }
@@ -243,8 +249,8 @@ fn app_link_channel(lxapp: &LxApp) -> Option<&'static str> {
 }
 
 fn first_app_link_host() -> JSResult<String> {
-    let _ = lingxia_app_context::app_config().ok_or_else(share_page_unsupported_error)?;
-    lingxia_app_context::service_app_link_hosts()
+    let _ = lingxia_host_config::app_config().ok_or_else(share_page_unsupported_error)?;
+    lingxia_host_config::service_app_link_hosts()
         .into_iter()
         .find(|host| !host.is_empty())
         .ok_or_else(share_page_unsupported_error)
@@ -270,17 +276,15 @@ fn resolve_share_files(lxapp: &LxApp, files: Vec<String>) -> JSResult<Vec<String
             }
             if is_platform_file_reference(path) {
                 return Err(js_invalid_parameter_error(
-                    "share file path must be returned by lx.pickFile/lx.pickMedia",
+                    "share file path must be returned by lx.pick",
                 ));
             }
             if !path.starts_with("lx://") {
                 return Err(js_invalid_parameter_error(
-                    "share file path must be returned by lx.pickFile/lx.pickMedia",
+                    "share file path must be returned by lx.pick",
                 ));
             }
-            let resolved = lxapp
-                .resolve_accessible_path(path)
-                .map_err(|e| js_error_from_lxapp_error(&e))?;
+            let resolved = lxapp.resolve_accessible_path(path).map_err(js_error)?;
             let metadata = std::fs::metadata(&resolved)
                 .map_err(|e| js_invalid_parameter_error(e.to_string()))?;
             if !metadata.is_file() {
@@ -306,16 +310,13 @@ pub(crate) fn is_platform_file_reference(path: &str) -> bool {
     )
 }
 
-impl From<PlatformShareResult> for JSShareResult {
-    fn from(value: PlatformShareResult) -> Self {
-        // The platform layer is already three-state; say so at the boundary
-        // instead of collapsing "we cannot tell" into a missing flag that
-        // every call site reads as "not shared".
+impl From<ShareOutcome> for JSShareResult {
+    fn from(value: ShareOutcome) -> Self {
         Self {
-            outcome: match value.completed {
-                Some(true) => "completed",
-                Some(false) => "dismissed",
-                None => "unknown",
+            outcome: match value {
+                ShareOutcome::Completed => "completed",
+                ShareOutcome::Dismissed => "user",
+                ShareOutcome::Unknown => "unknown",
             }
             .to_string(),
         }

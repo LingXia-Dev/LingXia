@@ -226,7 +226,11 @@ struct SdkLogger;
 
 impl Log for SdkLogger {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        metadata.level() <= Level::Trace
+        // Dependencies (renderer, HTTP, TLS, websocket) log every step at info and debug; a bundle
+        // sync or a pipeline rebuild then floods the dev log stream. Only LingXia's own detail passes.
+        const OWN: [&str; 4] = ["lingxia", "lxapp", "rong", "macos"];
+        let target = metadata.target();
+        metadata.level() <= Level::Warn || OWN.iter().any(|own| target.starts_with(own))
     }
 
     fn log(&self, record: &Record<'_>) {
@@ -281,6 +285,12 @@ fn format_log_message(message: &LogMessage) -> String {
     {
         prefix.push(':');
         prefix.push_str(appid);
+    }
+    if let Some(plugin) = message.plugin.as_deref()
+        && !plugin.is_empty()
+    {
+        prefix.push_str(":plugin=");
+        prefix.push_str(plugin);
     }
     if let Some(path) = message.path.as_deref()
         && !path.is_empty()
@@ -404,4 +414,19 @@ fn map_sdk_level_to_log_level(level: LxLogLevel) -> Level {
 fn platform_logger() -> &'static PlatformLogger {
     static PLATFORM_LOGGER: OnceLock<PlatformLogger> = OnceLock::new();
     PLATFORM_LOGGER.get_or_init(PlatformLogger::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dependency_detail_stays_out_of_the_dev_log() {
+        let at = |target: &str, level: Level| {
+            SdkLogger.enabled(&Metadata::builder().target(target).level(level).build())
+        };
+        assert!(at("lingxia_view", Level::Debug) && at("lxapp::page", Level::Info));
+        assert!(!at("hyper::proto::h1", Level::Debug) && !at("wgpu_core::device", Level::Info));
+        assert!(at("rustls::conn", Level::Warn), "their warnings still pass");
+    }
 }

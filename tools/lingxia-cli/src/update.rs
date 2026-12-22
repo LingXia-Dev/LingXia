@@ -23,8 +23,9 @@ struct InstallMetadata {
 struct UpdateCheckCache {
     checked_at_unix_secs: u64,
     release_repo: String,
-    latest_version: Option<String>,
-    latest_tag: Option<String>,
+    /// Every CLI release this CLI may move to, oldest first; empty when the check failed.
+    #[serde(default)]
+    releases: Vec<github::CliReleaseTag>,
 }
 
 #[derive(Debug)]
@@ -34,6 +35,8 @@ pub(crate) struct UpdateStatus {
     pub(crate) latest_tag: String,
     pub(crate) release_repo: String,
     pub(crate) update_available: bool,
+    /// The newest release on a newer line than this CLI's, when this check fetched the list.
+    pub(crate) newer_line: Option<Version>,
 }
 
 /// Best-effort: if GitHub has a newer CLI than this binary, return
@@ -50,6 +53,18 @@ pub fn newer_released_cli() -> Option<(String, String)> {
 /// Returns whether this binary was replaced on disk, which also means the new
 /// binary has already reconciled the skill.
 pub fn maybe_auto_update() -> bool {
+    // A CLI a project's .lingxia-version selected stays the version it pins.
+    if std::env::var_os(crate::toolchain::PINNED_ENV).is_some() {
+        return false;
+    }
+    // A CI job runs the CLI it installed.
+    if std::env::var_os("CI").is_some() {
+        return false;
+    }
+    // A source build copied over an install.sh install must not be replaced by the release.
+    if !crate::runner_cache::CliBuild::current().release {
+        return false;
+    }
     notify_deferred_update_failure();
 
     let Ok(raw_exe_path) = current_exe_path() else {
@@ -68,12 +83,21 @@ pub fn maybe_auto_update() -> bool {
         return false;
     }
 
-    let Ok(status) = load_update_status(false) else {
+    // Patches never gate, so they install on their own. A newer line changes what this CLI
+    // builds, so it waits for `lingxia upgrade`; projects keep the line their .lingxia-version
+    // names either way.
+    let Ok(status) = load_patch_status() else {
         return false;
     };
+    if let Some(line) = &status.newer_line {
+        eprintln!(
+            "LingXia CLI {line} is out; `lingxia upgrade` installs it (this is {}).",
+            status.current_version
+        );
+    }
 
     if status.update_available {
-        println!(
+        eprintln!(
             "Updating LingXia CLI {} -> {}...",
             status.current_version, status.latest_version
         );
@@ -82,7 +106,6 @@ pub fn maybe_auto_update() -> bool {
             // the one that should be installed -- and only it can write it.
             #[cfg(not(target_os = "windows"))]
             Ok(SelfReplace::Complete) => {
-                sync_skill_through(&exe_path, false);
                 return true;
             }
             #[cfg(target_os = "windows")]
@@ -103,10 +126,19 @@ pub fn maybe_auto_update() -> bool {
 /// does not. `create` is for a run that is itself a request for the skill --
 /// `lingxia new`, `lingxia upgrade` -- and writes one where none exists.
 pub fn sync_installed_skill(create: bool) {
+    report_skill_sync(crate::commands::skill::sync_home_skill(create));
+}
+
+fn report_skill_sync(result: anyhow::Result<crate::commands::skill::Sync>) {
     use crate::commands::skill::Sync;
 
-    match crate::commands::skill::sync_home_skill(create) {
-        Ok(Sync::Skipped | Sync::Current) => {}
+    match result {
+        Ok(Sync::Skipped | Sync::Current | Sync::Newer { .. }) => {}
+        Ok(Sync::Kept { why }) => eprintln!(
+            "Kept the installed LingXia agent skill ({}); `lingxia skill install --force` replaces it with {}.",
+            why.describe(),
+            env!("CARGO_PKG_VERSION")
+        ),
         Ok(Sync::Created) => eprintln!(
             "Installed the LingXia agent skill ({}).",
             env!("CARGO_PKG_VERSION")
@@ -121,28 +153,6 @@ pub fn sync_installed_skill(create: bool) {
             env!("CARGO_PKG_VERSION")
         ),
         Err(err) => eprintln!("warning: could not sync the installed skill: {err}"),
-    }
-}
-
-/// Hand the skill to the binary that was just installed.
-///
-/// Self-update replaces the executable but cannot write the new skill in the
-/// same run -- this process is still executing the old code, and the skill it
-/// carries describes the release being replaced.
-///
-/// Windows stages the replacement until this process exits, so there is no new
-/// binary to run yet; the skill follows on that binary's next command.
-#[cfg(not(target_os = "windows"))]
-pub(crate) fn sync_skill_through(exe: &Path, create: bool) {
-    let mut command = std::process::Command::new(exe);
-    command.arg("__sync-skill");
-    if create {
-        command.arg("--create");
-    }
-    match command.status() {
-        Ok(status) if status.success() => {}
-        Ok(status) => eprintln!("warning: the new CLI could not write its skill ({status})"),
-        Err(err) => eprintln!("warning: could not run the new CLI to write its skill: {err}"),
     }
 }
 
@@ -473,83 +483,105 @@ fn ps_single_quote_str(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
+/// This CLI against the newest release of any line: what `lingxia upgrade` moves to.
 pub(crate) fn load_update_status(force_refresh: bool) -> Result<UpdateStatus> {
+    let (releases, _) = cli_releases(force_refresh)?;
+    status_against(releases.last(), None)
+}
+
+/// This CLI against the newest patch of its own line: what the automatic update installs.
+fn load_patch_status() -> Result<UpdateStatus> {
+    let (releases, fetched) = cli_releases(false)?;
+    let current = current_version()?;
+    let line = (current.major, current.minor);
+    let patch = latest_on_line(&releases, line);
+    // Said once a day: only when this run fetched the list.
+    let newer_line = releases
+        .last()
+        .and_then(|latest| Version::parse(&latest.version).ok())
+        .filter(|latest| fetched && (latest.major, latest.minor) > line);
+    status_against(patch, newer_line)
+}
+
+/// The newest release on `line` among `releases` (oldest first).
+pub(crate) fn latest_on_line(
+    releases: &[github::CliReleaseTag],
+    line: (u64, u64),
+) -> Option<&github::CliReleaseTag> {
+    releases
+        .iter()
+        .rev()
+        .find(|release| Version::parse(&release.version).is_ok_and(|v| (v.major, v.minor) == line))
+}
+
+fn current_version() -> Result<Version> {
+    Version::parse(env!("CARGO_PKG_VERSION")).context("Failed to parse current CLI version")
+}
+
+fn status_against(
+    target: Option<&github::CliReleaseTag>,
+    newer_line: Option<Version>,
+) -> Result<UpdateStatus> {
     let release_repo = release_repo_for_current_install();
-    let current_version =
-        Version::parse(env!("CARGO_PKG_VERSION")).context("Failed to parse current CLI version")?;
-
-    let fresh_cache = if force_refresh {
-        None
-    } else {
-        load_update_cache_if_fresh()?
+    let current_version = current_version()?;
+    let Some(target) = target else {
+        return Ok(UpdateStatus {
+            current_version: current_version.clone(),
+            latest_version: current_version,
+            latest_tag: String::new(),
+            release_repo,
+            update_available: false,
+            newer_line,
+        });
     };
-
-    let release = match fresh_cache {
-        Some(cache) => match (cache.latest_version, cache.latest_tag) {
-            (Some(latest_version), Some(latest_tag)) => github::CliReleaseTag {
-                tag: latest_tag,
-                version: latest_version,
-            },
-            _ => {
-                return Ok(UpdateStatus {
-                    current_version: current_version.clone(),
-                    latest_version: current_version,
-                    latest_tag: String::new(),
-                    release_repo,
-                    update_available: false,
-                });
-            }
-        },
-        None => match github::latest_cli_release_from_repo(&release_repo) {
-            Ok(release) => {
-                persist_update_cache(&release_repo, Some(&release.version), Some(&release.tag));
-                release
-            }
-            Err(err) => {
-                persist_update_cache(&release_repo, None, None);
-                return Err(err);
-            }
-        },
-    };
-
     let latest_version =
-        Version::parse(&release.version).context("Failed to parse latest CLI version")?;
-    let update_available = latest_version > current_version;
+        Version::parse(&target.version).context("Failed to parse latest CLI version")?;
     Ok(UpdateStatus {
+        update_available: latest_version > current_version,
         current_version,
         latest_version,
-        latest_tag: release.tag,
+        latest_tag: target.tag.clone(),
         release_repo,
-        update_available,
+        newer_line,
     })
 }
 
-fn load_update_cache_if_fresh() -> Result<Option<UpdateCheckCache>> {
-    let Some(path) = update_cache_path() else {
-        return Ok(None);
-    };
-    if !path.exists() {
-        return Ok(None);
+/// The CLI releases, from a cache younger than a day unless `force_refresh`; and whether this
+/// call fetched them.
+pub(crate) fn cli_releases(force_refresh: bool) -> Result<(Vec<github::CliReleaseTag>, bool)> {
+    let release_repo = release_repo_for_current_install();
+    if !force_refresh && let Some(cache) = load_update_cache_if_fresh() {
+        return Ok((cache.releases, false));
     }
-    let text = fs::read_to_string(&path)
-        .with_context(|| format!("Failed to read update cache: {}", path.display()))?;
-    let cache: UpdateCheckCache =
-        serde_json::from_str(&text).context("Failed to parse update cache")?;
-    if cache.release_repo != release_repo_for_current_install() {
-        return Ok(None);
+    match github::cli_releases_from_repo(&release_repo) {
+        Ok(releases) => {
+            persist_update_cache(&release_repo, &releases);
+            Ok((releases, true))
+        }
+        Err(err) => {
+            // A failed check waits a day like a successful one, so offline runs stay quiet; it
+            // keeps the releases already known, and `toolchain` asks again for a line it lacks.
+            let known = load_update_cache(&release_repo).map(|cache| cache.releases);
+            persist_update_cache(&release_repo, &known.unwrap_or_default());
+            Err(err)
+        }
     }
-    let age = current_unix_secs().saturating_sub(cache.checked_at_unix_secs);
-    if age > UPDATE_CHECK_INTERVAL_SECS {
-        return Ok(None);
-    }
-    Ok(Some(cache))
 }
 
-fn persist_update_cache(
-    release_repo: &str,
-    latest_version: Option<&str>,
-    latest_tag: Option<&str>,
-) {
+/// A cache of another repo, another shape or older than a day is no cache.
+fn load_update_cache_if_fresh() -> Option<UpdateCheckCache> {
+    let cache = load_update_cache(&release_repo_for_current_install())?;
+    let age = current_unix_secs().saturating_sub(cache.checked_at_unix_secs);
+    (age <= UPDATE_CHECK_INTERVAL_SECS).then_some(cache)
+}
+
+fn load_update_cache(release_repo: &str) -> Option<UpdateCheckCache> {
+    let text = fs::read_to_string(update_cache_path()?).ok()?;
+    let cache: UpdateCheckCache = serde_json::from_str(&text).ok()?;
+    (cache.release_repo == release_repo).then_some(cache)
+}
+
+fn persist_update_cache(release_repo: &str, releases: &[github::CliReleaseTag]) {
     let Some(path) = update_cache_path() else {
         return;
     };
@@ -561,8 +593,7 @@ fn persist_update_cache(
     let cache = UpdateCheckCache {
         checked_at_unix_secs: current_unix_secs(),
         release_repo: release_repo.to_string(),
-        latest_version: latest_version.map(str::to_string),
-        latest_tag: latest_tag.map(str::to_string),
+        releases: releases.to_vec(),
     };
     if let Ok(payload) = serde_json::to_vec_pretty(&cache) {
         let _ = fs::write(path, payload);
@@ -686,7 +717,7 @@ fn current_platform_asset_name() -> Result<String> {
     Ok(format!("lingxia-{}", platform_suffix()?))
 }
 
-fn binary_file_name(name: &str) -> String {
+pub(crate) fn binary_file_name(name: &str) -> String {
     if cfg!(target_os = "windows") {
         format!("{name}.exe")
     } else {
@@ -697,7 +728,7 @@ fn binary_file_name(name: &str) -> String {
 /// The `<os>-<arch>` suffix shared by every release binary asset
 /// (`lingxia-<suffix>`, `lxdev-<suffix>`). Errors on platforms where
 /// auto-update isn't supported yet.
-fn platform_suffix() -> Result<String> {
+pub(crate) fn platform_suffix() -> Result<String> {
     let os = match env::consts::OS {
         "macos" => "darwin",
         "linux" => "linux",
@@ -747,8 +778,7 @@ mod tests {
         let cache = UpdateCheckCache {
             checked_at_unix_secs: current_unix_secs() - UPDATE_CHECK_INTERVAL_SECS - 1,
             release_repo: "LingXia-Dev/LingXia".to_string(),
-            latest_version: Some("9.9.9".to_string()),
-            latest_tag: Some("lingxia-cli-v9.9.9".to_string()),
+            releases: Vec::new(),
         };
         let age = current_unix_secs().saturating_sub(cache.checked_at_unix_secs);
         assert!(age > UPDATE_CHECK_INTERVAL_SECS);

@@ -20,7 +20,7 @@ the previously installed version.
 Runner is a standalone Swift Package (no `lingxia.yaml`). Its SwiftPM build
 plugin prepares the native resources: it builds the Rust static library from
 `macos/native` (crate `lingxia-runner-lib`) and copies
-`packages/lingxia-bridge/dist/bridge-runtime.es2020.js` to
+`packages/lingxia-webview/dist/bridge-runtime.es2020.js` to
 `Sources/Resources/bridge-runtime.js` — the build fails if that dist file is
 missing, and the copied file must never be edited by hand.
 

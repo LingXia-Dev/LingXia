@@ -2,24 +2,37 @@
 
 `lingxia dev` may start one **companion** per session: the `companion`
 lifecycle of the template the session root's `.lingxia/template.json` names
-(see `tools/lingxia-cli/src/commands/dev/companion.rs`), a process that serves
+(managed by `lingxia-cli`), a process that serves
 the app's Worker Functions during development. LingXia knows nothing about
 Workers — it never parses Function Definitions, a Worker project's files, or
 its mock configuration. It reaches the companion only through the messages
-below. This note is the contract a companion implements; it has two optional
-parts, each behind a capability:
+below, so a Worker platform can change without a LingXia release. This note is
+the contract a companion implements; it has two optional parts, each behind a
+capability:
 
 - `scenario.function`: scenario `function` rules (`scenario.*`).
 - `mock`: the Function half of the mock selection (`mock.*`, and the
   `session.prepare` `mock` param).
 
+Invariants:
+
+- Nothing of a part is sent without its capability, and nothing is claimed
+  partially: a request LingXia cannot carry out in full is refused.
+- Rule and selection semantics are exactly those of LingXia's HTTP half, so
+  one scenario file or mock command means the same thing for both halves.
+- A test owner always sits above `dev`, so a dev scenario never steers a test.
+  A run sees the `dev` mock selection like the session does, unless its owner
+  has entries of its own (`lxdev test --mock`).
+- A failed change leaves the previous rules answering, or keeps Logic network
+  admission closed when the outcome is unknown; it never leaves a half-applied
+  scenario serving calls.
+
 ## Capabilities
 
 A companion lists what it implements in its `hello` `capabilities`, or in
 its `session.prepare` result's `capabilities` (the two are merged):
-`scenario.function` (`dev_session::capabilities::SCENARIO_FUNCTION`) and
-`mock` (`dev_session::capabilities::MOCK`). Nothing of a part is sent
-without its capability:
+`scenario.function` and `mock`. Nothing of a part is sent without its
+capability:
 
 - Without `scenario.function`, every scenario with a `function` rule is
   refused as a whole — by `lxdev mock use` and by `t.scenario.use()` —
@@ -37,7 +50,7 @@ without its capability:
 After `session.prepare` the dev server writes `request` frames to the
 companion's stdin and reads `response` frames (same `id`) from its stdout,
 interleaved with its `event_batch` frames. Frames are the dev-session wire
-(`DevSessionMessage`), one JSON object per line. The companion keeps a
+messages, one JSON object per line. The companion keeps a
 request loop running after `session.prepare`; stdin EOF is the shutdown
 signal. The server waits up to 15 s for an answer (a `mock.set` may take
 seconds); a late answer is dropped.
@@ -50,7 +63,7 @@ forwards the `scenario.*` and `mock.*` methods below (anything else is
 - `lxdev mock …` and `lxdev network status` send them over their client
   websocket.
 - A host test run (`t.scenario.use()`) sends them up the runtime's dev bridge
-  (`lingxia-control-runtime/src/bridge_upstream.rs`); the dev server answers
+  (`lingxia-control-runtime`); the dev server answers
   on the same connection. A host without a dev bridge refuses `function`
   rules and Function targets.
 - `session.companion.capabilities` is answered by the server itself:
@@ -61,10 +74,9 @@ companion error is passed through unchanged (code, message, data).
 
 ## `session.prepare`
 
-The first request, after a companion `hello` with `version` 3
-(`dev_session::DEV_COMPANION_PROTOCOL_VERSION`; runtimes and clients keep
-speaking `DEV_SESSION_PROTOCOL_VERSION`). A companion with any other version
-is stopped at its hello. Params (`DevSessionPrepareParams`):
+The first request, after a companion `hello` with `version` 3 (the companion
+protocol version; runtimes and clients keep speaking the dev-session protocol
+version). A companion with any other version is stopped at its hello. Params:
 
 ```json
 { "env": "prod", "mock": "all" }
@@ -82,13 +94,13 @@ all` needs `--env dev`, since mocked Functions live in the local companion.
 for the session, exactly as the companion's own command-line switch would.
 Absent means the companion's own default.
 
-The result is `DevSessionPrepareResult`: `active`, and when active, the
+The result carries `active`, and when active, the
 `runtime_env` LingXia sets for the runtime it starts and restores when the
 session ends. `active: false` sets nothing and stops the companion.
 
 ## Scenario methods (`scenario.function`)
 
-Types are in `lingxia_control_protocol::scenario::companion`.
+Types are in `lingxia-control-protocol`.
 
 ### `scenario.use`
 
@@ -101,7 +113,7 @@ Types are in `lingxia_control_protocol::scenario::companion`.
 
 Install `rules` for `owner`, replacing everything that owner had. `rules` are
 the file's `function` rules verbatim, in precedence order (a variant's rules
-first); their shape is already checked (`scenario::check_rule`). The
+first); LingXia has already checked their shape. The
 companion validates them against its Function Definitions — unknown Function,
 `result` not matching the declared type, undeclared `error.code`, an invalid
 `match` regex — and either installs all or none: on an error the owner's
@@ -160,13 +172,13 @@ Exactly as for `http` rules:
 - `match.args` is a deep subset: listed object keys must be present and
   match, arrays match element by element with equal length, a
   `"/regex/flags"` string (flags among `imsu`) matches a scalar's text, other
-  values by equality. `scenario::Matcher` (feature `scenario-match`)
-  implements exactly this and may be reused.
+  values by equality. The scenario matcher in `lingxia-control-protocol`
+  (feature `scenario-match`) implements exactly this and may be reused.
 - Answers: `result` (the Function's return value), `error: { code, … }` (a
   declared business error, delivered as the Function would), `fault:
   "notRun"` (the call fails before the Function runs) or `"unknown"` (the
   call's outcome is lost to the client after it ran), each with an optional
-  `delay` (ms, ≤ 30000).
+  `delayMs` (≤ 30000).
 - `sequence` answers in call order per rule, the last repeating; `times: n`
   retires a rule after n answers.
 - Strings may hold `{{now}}`, `{{now±N<unit>}}` (ISO-8601 UTC) and
@@ -190,15 +202,15 @@ Exactly as for `http` rules:
 
 ## Mock methods (`mock`)
 
-Types are in `lingxia_control_protocol::mock::companion`. The companion
+Types are in `lingxia-control-protocol`. The companion
 keeps its mock handlers and its configured selection in the Worker project,
 in whatever form it likes, and keeps them complete (one mock per Function);
 LingXia only switches between them.
 
 ### Selection semantics
 
-The same as LingXia's HTTP half (`lingxia_control_protocol::mock::Selection`
-implements it and may be reused):
+The same as LingXia's HTTP half (the mock selection type in
+`lingxia-control-protocol` implements it and may be reused):
 
 - An *entry* is a whole (`all` or `none` for every Function) or targets
   (`all` or `none` for the named Functions).
@@ -207,8 +219,8 @@ implements it and may be reused):
   `test:<run id>`.
 - `mock.set` without `targets` replaces the owner's entries with one whole
   entry; with `targets` it appends a targets entry.
-- For one call: take the highest owner that has entries (`dev` is skipped
-  while a `test:` owner exists); walk its entries newest first; the first
+- For one call: take the highest owner that has entries; walk its entries
+  newest first; the first
   targets entry naming the Function, or the first whole entry, decides. When
   none of that owner's entries decides, fall to the next owner down; below
   every owner, the configured selection decides.
@@ -242,8 +254,8 @@ answers now, and Functions the project defines.
   "reset": "fresh" }
 ```
 
-`owners` lists the owners that have entries (`active` is false for `dev`
-while a test owner exists); `handlers` (optional) says per Function which
+`owners` lists the owners that have entries (`active` is false for an owner a
+higher one's whole entry hides); `handlers` (optional) says per Function which
 handler answers now and how many calls it answered; `reset` says whether
 `mock.reset` can start handler memory over (`fresh`) or not (`shared`).
 `lxdev mock` prints `functions: 7/12 mocked (orders.submit 3×) — live (lxdev mock all)`:
@@ -262,7 +274,7 @@ companion that cannot do it cheaply answers `false` with a reason; LingXia
 prints it once per run and goes on.
 
 A `mock.reset` or `mock.set` for a `test:<run id>` owner creates that
-owner: from then until it is dropped, `dev` stands aside.
+owner; while it has no entries, `dev` and the owners below decide as usual.
 
 ### Mock owners
 
@@ -270,8 +282,9 @@ owner: from then until it is dropped, `dev` stands aside.
   (`mock.set { owner: "dev", mode: "default" }`) on `lxdev mock reset` and
   when the runtime connection drops, like a dev scenario.
 - `test:<run id>`: the host creates it (`mock.reset`) before any test code
-  runs and drops it (`mock.set { owner, mode: "default" }`) at run end; the
-  run's own selection sets it in between. The dev server repeats the drop
+  runs, sets it whole (`mock.set { owner, mode }`) right after when the run was
+  started with `lxdev test --mock`, and drops it (`mock.set { owner, mode:
+  "default" }`) at run end. The dev server repeats the drop
   when it sees the run reach a terminal state.
 - Handler memory is not preserved across a run: after a run the dev
   handlers may start fresh.
@@ -287,29 +300,33 @@ owner: from then until it is dropped, `dev` stands aside.
 
 ## Coordinated scenario changes
 
-The CLI validates locally, pauses new Logic network calls with a host-issued
-scenario generation, updates the companion, then commits HTTP rules with that
-generation. Clear invalidates the generation. `invalid_rules`,
-`companion_unsupported` and `companion_not_sent`
-(`scenario::companion::left_previous_rules`) leave the companion's previous
-rules answering: the change fails, the previous scenario stays whole and
-admission reopens (`session.network.scenario.resume` with the generation; in
-test runs without revoking the context). Any other failure — an in-flight
-disconnect (`connection_lost`), a timeout, a generic `unavailable` — may follow
-an applied request and keeps admission closed. `lxdev mock clear` asks the
-companion first, then always clears the host, reopening admission; a companion
-that did not confirm makes the clear partial (`partial_clear`, nonzero exit,
-per-phase results). CLI mutations are serialized per session across local CLI
-processes. Host-run scenario changes, and attempt reclamation, serialize per
-run on its scenario lock and revoke the context on an unknown outcome;
-reclamation reopens only the admission it closed itself. Clearing the rules of
-a scenario that is being removed still needs an acknowledgement:
-`companion_not_sent` there is a failure. An absent companion is
-`companion_unsupported`, for which clearing is a no-op.
-There is one product scenario per run, not one Function owner
-per app; replacing its HTTP target replaces the previous app's rules too.
-This covers new Logic fetch/SSE calls; it cannot undo requests already sent or
-coordinate unrelated clients talking directly to the companion.
+A scenario has an HTTP half (in the host) and a Function half (in the
+companion), and they must switch together. A change runs in four steps:
+
+1. The CLI validates the file locally.
+2. It pauses new Logic network calls with a host-issued scenario generation.
+3. It updates the companion.
+4. It commits the HTTP rules with that generation. A clear invalidates the
+   generation.
+
+| Companion outcome | Meaning | Effect |
+| --- | --- | --- |
+| `invalid_rules`, `companion_unsupported`, `companion_not_sent` | The previous rules still answer | The change fails, the previous scenario stays whole, admission reopens (`session.network.scenario.resume` with the generation; in test runs without revoking the context). |
+| Anything else (`connection_lost`, a timeout, `unavailable`) | The request may have applied | Admission stays closed; a host run revokes the context. |
+
+- `lxdev mock clear` asks the companion first, then always clears the host,
+  reopening admission. A companion that did not confirm makes the clear
+  partial (`partial_clear`, nonzero exit, per-phase results).
+- Clearing the rules of a scenario that is being removed still needs an
+  acknowledgement: `companion_not_sent` there is a failure. An absent
+  companion is `companion_unsupported`, for which clearing is a no-op.
+- CLI mutations are serialized per session across local CLI processes.
+  Host-run scenario changes and attempt reclamation serialize per run on its
+  scenario lock; reclamation reopens only the admission it closed itself.
+- There is one product scenario per run, not one Function owner per app;
+  replacing its HTTP target replaces the previous app's rules too.
+- This covers new Logic fetch/SSE calls. It cannot undo requests already sent
+  or coordinate unrelated clients talking directly to the companion.
 
 `lxdev mock reset` requires every participating phase to succeed. A refused
 handler reset returns a nonzero exit code and per-phase results; absence of the

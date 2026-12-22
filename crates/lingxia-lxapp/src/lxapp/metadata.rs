@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use super::version::Version;
-use crate::LxAppError;
 
 const INSTALLED_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("installed");
 const DOWNLOADED_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("downloaded");
+const PLUGINS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("plugins");
 const REGISTRY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("registry");
 const APP_DISPLAY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("app_display");
 
@@ -56,7 +56,7 @@ impl LxAppRecord {
     }
 }
 
-pub(crate) fn init(db_path: PathBuf) -> Result<(), LxAppError> {
+pub(crate) fn init(db_path: PathBuf) -> Result<(), lingxia_error::Error> {
     if DATABASE.get().is_some() {
         return Ok(());
     }
@@ -81,6 +81,9 @@ pub(crate) fn init(db_path: PathBuf) -> Result<(), LxAppError> {
         let _downloaded = write_txn
             .open_table(DOWNLOADED_TABLE)
             .map_err(|e| metadata_error("open downloaded table", e))?;
+        let _plugins = write_txn
+            .open_table(PLUGINS_TABLE)
+            .map_err(|e| metadata_error("open plugins table", e))?;
         let _registry = write_txn
             .open_table(REGISTRY_TABLE)
             .map_err(|e| metadata_error("open registry table", e))?;
@@ -96,7 +99,10 @@ pub(crate) fn init(db_path: PathBuf) -> Result<(), LxAppError> {
     Ok(())
 }
 
-pub(crate) fn get(lxappid: &str, release_type: Channel) -> Result<Option<LxAppRecord>, LxAppError> {
+pub(crate) fn get(
+    lxappid: &str,
+    release_type: Channel,
+) -> Result<Option<LxAppRecord>, lingxia_error::Error> {
     let key = key_for(lxappid, release_type);
     let db = database()?;
     let txn = db
@@ -116,7 +122,7 @@ pub(crate) fn get(lxappid: &str, release_type: Channel) -> Result<Option<LxAppRe
     }
 }
 
-pub(crate) fn upsert(record: &LxAppRecord) -> Result<(), LxAppError> {
+pub(crate) fn upsert(record: &LxAppRecord) -> Result<(), lingxia_error::Error> {
     let key = key_for(&record.lxappid, record.release_type);
     let db = database()?;
     let txn = db
@@ -138,12 +144,12 @@ pub(crate) fn upsert(record: &LxAppRecord) -> Result<(), LxAppError> {
 
 /// Drop every channel's record of `lxappid` under the running service env;
 /// another env's records still back that env's installs and data.
-pub(crate) fn remove_all(lxappid: &str) -> Result<(), LxAppError> {
+pub(crate) fn remove_all(lxappid: &str) -> Result<(), lingxia_error::Error> {
     remove(lxappid, Channel::Release)?;
     remove(lxappid, Channel::Draft)
 }
 
-pub(crate) fn remove(lxappid: &str, release_type: Channel) -> Result<(), LxAppError> {
+pub(crate) fn remove(lxappid: &str, release_type: Channel) -> Result<(), lingxia_error::Error> {
     let key = key_for(lxappid, release_type);
     let db = database()?;
     let txn = db
@@ -178,15 +184,15 @@ fn registry_key(appid: &str) -> String {
     format!("{appid}::{}", super::service_env_scope().as_str())
 }
 
-pub(crate) fn database() -> Result<Arc<Database>, LxAppError> {
+pub(crate) fn database() -> Result<Arc<Database>, lingxia_error::Error> {
     DATABASE
         .get()
         .cloned()
-        .ok_or_else(|| LxAppError::Runtime("metadata database not initialized".to_string()))
+        .ok_or_else(|| lingxia_error::Error::internal("metadata database not initialized"))
 }
 
-pub(crate) fn metadata_error(action: &str, err: impl fmt::Display) -> LxAppError {
-    LxAppError::Runtime(format!("metadata database {} failed: {}", action, err))
+pub(crate) fn metadata_error(action: &str, err: impl fmt::Display) -> lingxia_error::Error {
+    lingxia_error::Error::internal(format!("metadata database {} failed: {}", action, err))
 }
 
 // Update last open time for an installed app
@@ -194,7 +200,7 @@ pub(crate) fn touch_last_open(
     lxappid: &str,
     release_type: Channel,
     ts: i64,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     if let Some(mut record) = get(lxappid, release_type)? {
         record.last_open_at = ts;
         upsert(&record)?;
@@ -217,7 +223,7 @@ pub(crate) struct PendingUpdateRecord {
 pub(crate) fn downloaded_get(
     lxappid: &str,
     release_type: Channel,
-) -> Result<Option<PendingUpdateRecord>, LxAppError> {
+) -> Result<Option<PendingUpdateRecord>, lingxia_error::Error> {
     let key = key_for(lxappid, release_type);
     let db = database()?;
     let txn = db
@@ -237,7 +243,10 @@ pub(crate) fn downloaded_get(
     }
 }
 
-pub(crate) fn downloaded_remove(lxappid: &str, release_type: Channel) -> Result<(), LxAppError> {
+pub(crate) fn downloaded_remove(
+    lxappid: &str,
+    release_type: Channel,
+) -> Result<(), lingxia_error::Error> {
     // Fetch record for archive path
     let record = downloaded_get(lxappid, release_type)?;
 
@@ -280,9 +289,9 @@ pub(crate) fn downloaded_upsert(
     version: &str,
     zip_path: &std::path::Path,
     checksum_sha256: Option<&str>,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     let parsed_version = Version::parse(version).map_err(|_| {
-        LxAppError::InvalidParameter(format!("Invalid semantic version: {}", version))
+        lingxia_error::Error::invalid_arg(format!("Invalid semantic version: {}", version))
     })?;
     let record = PendingUpdateRecord {
         lxappid: lxappid.to_string(),
@@ -361,7 +370,7 @@ pub(crate) struct StoredPermissions {
     pub privileges: Option<Vec<String>>,
 }
 
-pub(crate) fn registry_get(appid: &str) -> Result<Option<RegistryRecord>, LxAppError> {
+pub(crate) fn registry_get(appid: &str) -> Result<Option<RegistryRecord>, lingxia_error::Error> {
     let db = database()?;
     let txn = db
         .begin_read()
@@ -378,7 +387,7 @@ pub(crate) fn registry_get(appid: &str) -> Result<Option<RegistryRecord>, LxAppE
     Ok(Some(serde_json::from_slice(value.value())?))
 }
 
-pub(crate) fn registry_upsert(record: &RegistryRecord) -> Result<(), LxAppError> {
+pub(crate) fn registry_upsert(record: &RegistryRecord) -> Result<(), lingxia_error::Error> {
     let key = registry_key(&record.appid);
     let key = key.as_str();
     let db = database()?;
@@ -401,7 +410,7 @@ pub(crate) fn registry_upsert(record: &RegistryRecord) -> Result<(), LxAppError>
 
 /// Drop this app's record under the running service env, returning the icon
 /// file it referenced so the caller can delete artwork it was the last user of.
-pub(crate) fn registry_remove(appid: &str) -> Result<Option<String>, LxAppError> {
+pub(crate) fn registry_remove(appid: &str) -> Result<Option<String>, lingxia_error::Error> {
     let key = registry_key(appid);
     let db = database()?;
     let txn = db
@@ -424,7 +433,7 @@ pub(crate) fn registry_remove(appid: &str) -> Result<Option<String>, LxAppError>
 
 /// Every icon file still referenced by some app's records — the survivor set
 /// when deciding which artwork an uninstall may delete.
-pub(crate) fn registry_referenced_icon_files() -> Result<BTreeSet<String>, LxAppError> {
+pub(crate) fn registry_referenced_icon_files() -> Result<BTreeSet<String>, lingxia_error::Error> {
     let db = database()?;
     let txn = db
         .begin_read()
@@ -462,7 +471,9 @@ pub(crate) fn app_display_key(appid: &str) -> String {
     registry_key(appid)
 }
 
-pub(crate) fn app_display_get(appid: &str) -> Result<Option<AppDisplayRecord>, LxAppError> {
+pub(crate) fn app_display_get(
+    appid: &str,
+) -> Result<Option<AppDisplayRecord>, lingxia_error::Error> {
     let db = database()?;
     let txn = db
         .begin_read()
@@ -479,7 +490,10 @@ pub(crate) fn app_display_get(appid: &str) -> Result<Option<AppDisplayRecord>, L
     Ok(Some(serde_json::from_slice(value.value())?))
 }
 
-pub(crate) fn app_display_put(appid: &str, record: &AppDisplayRecord) -> Result<(), LxAppError> {
+pub(crate) fn app_display_put(
+    appid: &str,
+    record: &AppDisplayRecord,
+) -> Result<(), lingxia_error::Error> {
     let key = app_display_key(appid);
     let db = database()?;
     let txn = db
@@ -505,7 +519,9 @@ pub(crate) fn app_display_put(appid: &str, record: &AppDisplayRecord) -> Result<
     Ok(())
 }
 
-pub(crate) fn app_display_remove(appid: &str) -> Result<Option<AppDisplayRecord>, LxAppError> {
+pub(crate) fn app_display_remove(
+    appid: &str,
+) -> Result<Option<AppDisplayRecord>, lingxia_error::Error> {
     let key = app_display_key(appid);
     let db = database()?;
     let txn = db
@@ -526,7 +542,8 @@ pub(crate) fn app_display_remove(appid: &str) -> Result<Option<AppDisplayRecord>
 }
 
 /// Every display icon some app's record still names, across service envs.
-pub(crate) fn app_display_referenced_icon_files() -> Result<BTreeSet<String>, LxAppError> {
+pub(crate) fn app_display_referenced_icon_files() -> Result<BTreeSet<String>, lingxia_error::Error>
+{
     let db = database()?;
     let txn = db
         .begin_read()
@@ -549,11 +566,157 @@ pub(crate) fn app_display_referenced_icon_files() -> Result<BTreeSet<String>, Lx
     Ok(files)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct InstalledPluginRecord {
+    pub version: SemanticVersion,
+    pub channel: Channel,
+    pub install_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checksum_sha256: Option<String>,
+    pub updated_at: i64,
+}
+
+impl InstalledPluginRecord {
+    pub fn version_string(&self) -> String {
+        self.version.to_version_string()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct PendingPluginRecord {
+    pub version: SemanticVersion,
+    pub channel: Channel,
+    pub zip_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checksum_sha256: Option<String>,
+}
+
+impl PendingPluginRecord {
+    pub fn version_string(&self) -> String {
+        self.version.to_version_string()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct PluginStateRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<InstalledPluginRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<PendingPluginRecord>,
+}
+
+pub(crate) fn plugins_get(
+    fingermark: &str,
+) -> Result<BTreeMap<String, PluginStateRecord>, lingxia_error::Error> {
+    let db = database()?;
+    let txn = db
+        .begin_read()
+        .map_err(|e| metadata_error("begin read transaction", e))?;
+    let table = txn
+        .open_table(PLUGINS_TABLE)
+        .map_err(|e| metadata_error("open plugins table", e))?;
+    let Some(value) = table
+        .get(fingermark)
+        .map_err(|e| metadata_error("read plugins record", e))?
+    else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(serde_json::from_slice(value.value())?)
+}
+
+pub(crate) fn plugins_put(
+    fingermark: &str,
+    records: &BTreeMap<String, PluginStateRecord>,
+) -> Result<(), lingxia_error::Error> {
+    let db = database()?;
+    let txn = db
+        .begin_write()
+        .map_err(|e| metadata_error("begin write transaction", e))?;
+    {
+        let mut table = txn
+            .open_table(PLUGINS_TABLE)
+            .map_err(|e| metadata_error("open plugins table", e))?;
+        let cleaned: BTreeMap<String, PluginStateRecord> = records
+            .iter()
+            .filter(|(_, state)| state.installed.is_some() || state.pending.is_some())
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        if cleaned.is_empty() {
+            table
+                .remove(fingermark)
+                .map_err(|e| metadata_error("delete plugins record", e))?;
+        } else {
+            let serialized = serde_json::to_vec(&cleaned)?;
+            table
+                .insert(fingermark, serialized.as_slice())
+                .map_err(|e| metadata_error("write plugins record", e))?;
+        }
+    }
+    txn.commit()
+        .map_err(|e| metadata_error("commit plugins write", e))?;
+    Ok(())
+}
+
+pub(crate) fn plugin_state_get(
+    fingermark: &str,
+    plugin_id: &str,
+) -> Result<Option<PluginStateRecord>, lingxia_error::Error> {
+    Ok(plugins_get(fingermark)?.remove(plugin_id))
+}
+
+pub(crate) fn plugin_installed_upsert(
+    fingermark: &str,
+    plugin_id: &str,
+    installed: InstalledPluginRecord,
+) -> Result<Option<String>, lingxia_error::Error> {
+    let mut records = plugins_get(fingermark)?;
+    let entry = records.entry(plugin_id.to_string()).or_default();
+    let previous = entry
+        .installed
+        .replace(installed)
+        .map(|prev| prev.install_path);
+    plugins_put(fingermark, &records)?;
+    Ok(previous)
+}
+
+pub(crate) fn plugin_pending_upsert(
+    fingermark: &str,
+    plugin_id: &str,
+    pending: PendingPluginRecord,
+) -> Result<Option<String>, lingxia_error::Error> {
+    let mut records = plugins_get(fingermark)?;
+    let entry = records.entry(plugin_id.to_string()).or_default();
+    let previous = entry.pending.replace(pending).map(|prev| prev.zip_path);
+    plugins_put(fingermark, &records)?;
+    Ok(previous)
+}
+
+pub(crate) fn has_pending_plugin_updates(fingermark: &str) -> Result<bool, lingxia_error::Error> {
+    Ok(plugins_get(fingermark)?
+        .values()
+        .any(|state| state.pending.is_some()))
+}
+
+pub(crate) fn plugins_remove_all_for_fingermark(
+    fingermark: &str,
+) -> Result<(), lingxia_error::Error> {
+    let records = plugins_get(fingermark)?;
+    for state in records.values() {
+        if let Some(pending) = &state.pending {
+            let archive = PathBuf::from(&pending.zip_path);
+            if archive.exists() {
+                let _ = fs::remove_file(&archive);
+            }
+        }
+    }
+    plugins_put(fingermark, &BTreeMap::new())
+}
+
 /// Every install directory some record still points at. The survivor set for
 /// sweeping orphaned installs: an extraction that outlived its record — a
 /// crash between unpack and upsert, or an old version whose best-effort removal
 /// failed — is referenced by nothing and is pure garbage.
-pub(crate) fn installed_paths() -> Result<BTreeSet<String>, LxAppError> {
+pub(crate) fn installed_paths() -> Result<BTreeSet<String>, lingxia_error::Error> {
     let db = database()?;
     let txn = db
         .begin_read()
@@ -572,11 +735,28 @@ pub(crate) fn installed_paths() -> Result<BTreeSet<String>, LxAppError> {
             paths.insert(record.install_path);
         }
     }
+    let plugins_table = txn
+        .open_table(PLUGINS_TABLE)
+        .map_err(|e| metadata_error("open plugins table", e))?;
+    for entry in plugins_table
+        .iter()
+        .map_err(|e| metadata_error("iterate plugin records", e))?
+    {
+        let (_, value) = entry.map_err(|e| metadata_error("read plugin record", e))?;
+        let map: BTreeMap<String, PluginStateRecord> = serde_json::from_slice(value.value())?;
+        for state in map.values() {
+            if let Some(installed) = &state.installed
+                && !installed.install_path.trim().is_empty()
+            {
+                paths.insert(installed.install_path.clone());
+            }
+        }
+    }
     Ok(paths)
 }
 
 /// Every staged update archive a pending record still points at.
-pub(crate) fn downloaded_archives() -> Result<BTreeSet<String>, LxAppError> {
+pub(crate) fn downloaded_archives() -> Result<BTreeSet<String>, lingxia_error::Error> {
     let db = database()?;
     let txn = db
         .begin_read()
@@ -593,6 +773,23 @@ pub(crate) fn downloaded_archives() -> Result<BTreeSet<String>, LxAppError> {
         let record: PendingUpdateRecord = serde_json::from_slice(value.value())?;
         if !record.zip_path.trim().is_empty() {
             paths.insert(record.zip_path);
+        }
+    }
+    let plugins_table = txn
+        .open_table(PLUGINS_TABLE)
+        .map_err(|e| metadata_error("open plugins table", e))?;
+    for entry in plugins_table
+        .iter()
+        .map_err(|e| metadata_error("iterate plugin records", e))?
+    {
+        let (_, value) = entry.map_err(|e| metadata_error("read plugin record", e))?;
+        let map: BTreeMap<String, PluginStateRecord> = serde_json::from_slice(value.value())?;
+        for state in map.values() {
+            if let Some(pending) = &state.pending
+                && !pending.zip_path.trim().is_empty()
+            {
+                paths.insert(pending.zip_path.clone());
+            }
         }
     }
     Ok(paths)
@@ -612,7 +809,7 @@ pub(crate) fn init_for_tests() {
 mod tests {
     use super::*;
     use crate::lxapp::test_service_env_scope::with;
-    use lingxia_app_context::AppEnv;
+    use lingxia_host_config::AppEnv;
 
     fn record(appid: &str, install_path: &str) -> LxAppRecord {
         LxAppRecord::new(

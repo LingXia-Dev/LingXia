@@ -34,7 +34,9 @@ enum LingXiaTerminalFontCatalog {
 
     /// Installed families, monospace first and alphabetical within each group.
     static func installed(includeProportional: Bool = false) -> [Entry] {
-        let families = NSFontManager.shared.availableFontFamilies
+        // CoreText's list, not NSFontManager's: this runs off the main thread too.
+        let families = ((CTFontManagerCopyAvailableFontFamilyNames() as? [String]) ?? [])
+            .filter { !$0.hasPrefix(".") }
         var entries: [Entry] = []
         entries.reserveCapacity(families.count)
         for family in families {

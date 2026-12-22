@@ -1,0 +1,7 @@
+{
+  "appId": "gpu-renderer-fixture",
+  "appName": "GPU Renderer Fixtures",
+  "version": "1.0.0",
+  "entry": "lab",
+  "logic": false
+}

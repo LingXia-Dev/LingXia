@@ -1,41 +1,46 @@
 # Lxapp pages
 
-How to write lxapp pages: layout, the Logic/View split, events, `App({})`, and
-page chrome.
+How to write lxapp pages: layout, Logic, `defineApp`, navigation and page chrome. The View is
+a GPU View by default ([authoring](./gpu/authoring.md)); React or HTML in a WebView is the
+second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
 
-## Scaffold
+**Which one when** (GPU View names; React pages: [WebView pages](./webview/guide.md)):
 
-```bash
-lingxia new my-lxapp -t lxapp -y
-```
+| Need | Use |
+| --- | --- |
+| State Logic reads or keeps | `data`; change it with `page.update(d => …)`, or `page.set({ key })` for whole keys |
+| State only one piece of UI shows (a draft, an open menu) | `useLocal` in the View |
+| State several pages show (session, cart) | `defineStore`, changed with its `set`/`update`; a page shows it with `follow: { key: store.pick(…) }` |
+| A wait or repeat only the UI shows (a "Copied" flash, a debounce) | `useTimer` / `useEvery` in the View |
+| A wait or poll Logic keeps the result of | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic (each returns `{ cancel() }`) |
+| Call Logic from a handler | the action itself (`onClick={actions.refresh}`); add `useAction` to show its `status`/`error` |
+| Load when the component first renders, again when params change | `useRead(actions.x, { params })` |
+| Progress or streamed output | an `async *` action, with `useAction` (or `useRead` to start it from render) |
+| A long-lived two-way line | a channel action, with `useChannel` |
+| Go to another page | `<link to={{ page, params }}>` in the View; `lx.nav.go` in Logic when it decides |
 
-## Layout
+## Project files
 
-```text
-my-lxapp/
-├── lxapp.json
-├── lxapp.config.ts
-├── package.json
-├── pages/
-│   └── home/
-│       ├── index.tsx   # View  — runs in WebView (React; HTML projects use index.html)
-│       ├── index.ts    # Logic — runs in native JS runtime
-│       └── index.json  # Page config (navigation bar, style)
-├── public/
-└── shared/
-```
+`lingxia new` writes the layout ([Step 0](../SKILL.md#0c-scaffold-and-read-the-result)). Every directory
+under `pages/` with an `index.tsx` (`index.html` for an HTML page) is a page, named by the directory; nothing
+registers it. It holds `index.ts` (Logic); the View exports the page config. A directory without
+one only groups pages (`pages/spec/flex/` is page `flex`), so names must be unique across groups. `lxapp.ts` holds [`defineApp`](#defineapp). Modules go in `logic/` (Logic only),
+`components/` (View only) or `shared/` (types and pure functions both sides import); `lingxia check` reports an
+import across them, since the imported code would ship in the wrong bundle.
+`lingxia ui scaffold <pattern> <page>` adds a whole GPU page with its tests and catalogue keys ([`lingxia ui`](../cli/lingxia.md#lingxia-api-and-lingxia-ui)).
 
-- `lxapp.json` — `appId`, `appName`, `version`, `minRuntime`, `pages`. `appName`
+- `lxapp.json` — `appId`, `appName`, `version`, `minRuntime`, and optional
+  `languages` ([Product settings](./core.md#product-settings)) and `entry`. The first page is `entry`,
+  else the first tab, else `home`; with several pages and none of these, the build asks for `entry`. `appName`
   is only a fallback; the app registry's name wins. It declares no network
   hosts or privileges: those are [host grants](../native/permissions.md),
-  unrestricted by default.
+  unrestricted by default. The scaffold's `$schema` line gives editors completion; keep it.
 - `minRuntime` — the lowest host SDK line (major.minor; patch is ignored)
   that may open the package; `lingxia new` writes it and `lingxia upgrade`
   raises it. The CLI builds only for lines from its supported floor up to
-  its own, and names the CLI to use otherwise. An older host refuses the
-  package; detect that with `hostUpgradeRequired(error)` from
-  `@lingxia/types/error` and ask the user to update the host app.
-- `lxapp.config.ts` — build config (view tooling, aliases, `staticDirs`).
+  its own, and names the CLI to use otherwise. A host below that line refuses the
+  package with `reason: 'hostUpgradeRequired'`; ask the user to update the host app.
+- `lxapp.config.ts` — optional build config (view tooling, aliases, `staticDirs`); omit it when empty.
 
 ### Static assets
 
@@ -52,52 +57,66 @@ export default {
 
 ### Build
 
-- `lingxia build` builds into `dist/`; `lingxia build --release --package`
+- `lingxia build` builds into `dist/`; `lingxia package` builds a release and
   produces the publish archive.
-- A View reaching for `lx.*`, or calling an action `Page({})` never defined,
-  fails the build. Other findings are warnings: the artifact is written, the
-  code is still wrong.
+- Type errors and View authoring problems (a View reaching for `lx.*`, calling
+  an action its page never defined) fail the build. Performance, control and
+  style findings are warnings: the artifact is written, the code is still wrong.
 
-## Logic — `Page({})`
+## Logic — `definePage`
 
-`Page` is a runtime global; do not import it.
+A page's Logic file default-exports `definePage(...)`; it and `lx` come from `@lingxia/logic`.
 
 ```ts
-// pages/home/index.ts
-Page({
-  data: {
-    count: 0,
-    message: "Hello",
-  },
+// pages/order/index.ts
+import { definePage, lx, type } from '@lingxia/logic';
 
-  onLoad: function (options) {
-    // Called when page is created. `options` contains URL query params.
-    console.log("query:", options);
-  },
-
-  onShow: function () {
-    // Called every time the page becomes visible.
-  },
-
-  // Action functions — callable from View
-  increment: function () {
-    this.setData({ count: this.data.count + 1 });
-  },
-
-  updateMessage: function (params) {
-    // params is whatever the View passes
-    this.setData({ message: params?.text || "" });
-  },
+export default definePage({
+  params: type<{ id: string }>(),                // what onLoad receives
+  result: type<{ status: 'open' | 'done' }>(),   // what close(value) returns to the opener
+  data: { order: null as Order | null, saving: false },
+  setup: page => ({                              // once per instance; hooks and actions
+    async onLoad({ id }) {
+      const res = await fetch(`/orders/${id}`, { signal: page.signal });
+      const order = (await res.json()) as Order;
+      page.update(d => { d.order = order; });
+    },
+    actions: {                                   // everything the View may call
+      async markDone() {
+        page.update(d => { d.saving = true; });
+        await fetch(`/orders/${page.params.id}/done`, { method: 'POST', signal: page.signal });
+        await page.close({ status: 'done' });
+      },
+    },
+  }),
 });
 ```
 
-| API | Description |
+- `params`, `result`, `messages`, `data`, [`follow`](#defineapp), and `setup` or `actions` are all optional; `definePage({ data })` is a static page.
+- Navigation checks `params` against the declaration; a page that declares none is opened without any. A page opened from outside (an App Link, a notification) declares `type<PageParams>()` or all-optional strings and parses them in `onLoad`.
+- `messages: type<{ in: A; out: B }>()` types the line to the opener: the
+  opener's handle sends `A` and receives `B`, `page.opener` the reverse.
+  Messages sent before the other side's first `onMessage` wait for it.
+- `setup(page)` is the form for lifecycle hooks and per-instance state: it runs once per instance, before `onLoad`, and is synchronous. Per-instance state lives in its closure, never in module scope.
+- `actions: page => ({ … })` is the short form for a page with only actions; it also runs once per instance. Giving it beside `setup` is a type error and throws.
+- It returns lifecycle hooks under their names and `actions`, nothing else: a function beside `actions` or a hook a case away (`onUnLoad`) is a type error and throws.
+- Actions take zero or one JSON argument and are Promises to the View. An `async *` action is a stream ([bridge](./bridge.md)).
+
+| `page.` | Description |
 | --- | --- |
-| `this.data` | Current state, read-only. Change it with `setData()` / `setPath()`. |
-| `this.setData(patch)` | Merge top-level keys into `data` and replicate to View. Nested writes: `setPath` (checked), `setDataPath` (unchecked). |
-| `await this.flush()` | Resolves once every `setData` so far reached the View; rejects if the page unloads first or a write was discarded. |
-| `this.signal` | `AbortSignal` aborted as the page unloads, before `onUnload`. Pass it to work the page starts: `fetch(url, { signal: this.signal })`. |
-| `this.yourMethod()` | Any other member is a page method. A name differing from a hook only in case (`onload`) is rejected. |
+| `data` | Current state, deep-readonly. |
+| `update(d => { d.count += 1; })` | Edit data through a draft. `page.data` changes at once; the View gets the changes once per turn. The recipe is synchronous and returns nothing: `await` first, then update. Throws inside another `update`; ignored after unload. |
+| `set({ saving: false })` | Replace whole keys; same timing and rules as `update`. |
+| `await flush()` | Resolves once every update so far reached the View; rejects if the page unloads first or a write was discarded. |
+| `params`, `name` | This instance's params, its page name. |
+| `visible` | `Live<boolean>` of `onShow`/`onHide`; already `true` in `setup` for a page that opens showing. |
+| `focused` | `Live<boolean>`: visible and its window holds input focus. Re-check an open file's `stat()` when it turns `true`. |
+| `signal` | `AbortSignal` aborted as the page unloads, before `onUnload`. Pass it to work the page starts: `fetch(url, { signal: page.signal })`. |
+| `setResult(value)` / `close(value?)` | Return a JSON result to the opener. `close` also leaves: a pushed page goes back (top page only), a surface page closes its surface; it throws for a root or tab page. The opener reads it from the handle's `result` (`lx.nav.open({ page })`): `{ status: 'ok', value }`, or `{ status: 'canceled', reason }` when the page left without one. It settles when the page is closed: a `setResult` in `onUnload` is ignored. |
+| `opener`, `surface` | The page that opened this one, or this page's surface; absent otherwise. |
+| `after`, `every` | Page timers: [Subscriptions](#subscriptions). |
+| `navigationBar`, `orientation`, `refresh()` | [Navigation bar](#navigation-bar) and its [updates](#runtime-updates); `refresh()` runs [`onRefresh`](#lifecycle). |
+| `env`, `video(id)` | Size class for Logic ([Adaptive UI](./adaptive-ui.md#logic-and-webview-pages)); a GPU page's video by its `<video id>` ([GPU View](./gpu/authoring.md#images-vectors-and-video)). |
 
 ### Lifecycle
 
@@ -105,281 +124,135 @@ Order across `App` and `Page`, and what each navigation fires: [Lifecycle](./lif
 
 | Hook | When it fires |
 | --- | --- |
-| `onLoad(options)` | Entering the page, with its query. |
-| `onShow()` | Becoming visible, on entry and every return. |
+| `onLoad(params)` | Entering the page, with its params: each value keeps the JSON type it was passed with (`{ count: 3 }` arrives as `3`); validate what arrives from outside (an app link): it is usually strings. Non-string values are limited to 8 KB. |
+| `onShow({ params? })` | Becoming visible, on entry and every return. `params` only on the show a `go` with `params` caused: an open, a tab switch, a `reuse`. |
 | `onReady()` | The document finished rendering, after the first `onShow`. |
 | `onHide()` | Covered by another page, the lxapp went to the background, or the desktop aside it is docked in was collapsed. |
-| `onUnload()` | Left the stack (`navigateBack`, `redirectTo`, a `switchTab` that drops it). |
+| `onUnload()` | Left the stack (`lx.nav.back`, a replace, a tab switch that drops it, `lx.nav.reset`). |
+| `onRefresh()` | Pull to refresh or `refresh()`; needs `pullToRefresh: true` in the View's `config` ([details](./lifecycle.md#two-layers)). |
 
 - **Leaving unloads.** Entering again starts a fresh instance: `data` is back
   to its defaults and the View is a new document. Keep what must survive in
-  `lx.getStorage()` or `App({})`.
-- **Hidden keeps state.** A covered or backgrounded page keeps `data`. A
-  desktop host may discard a hidden lxapp's inactive tab WebView: `data` stays,
-  and the next show brings `onShow` and a new `onReady`.
-- `redirectTo` onto the current page keeps the instance and calls `onLoad`
-  again.
-- Every `navigateTo` is its own instance, so `detail?id=1 → detail?id=2`
-  stacks. Tab pages are singletons. Rejections carry `error.data.reason`:
-  `"duplicate_route"` or `"stack_full"` (ten pages).
-- `await lx.navigateBack()` pops one; `lx.navigateBack({ delta: 2 })` pops more.
+  `lx.storage` or a shared module / `defineStore`.
+- **Hidden keeps state.** A covered or backgrounded page keeps `data`.
+- Replacing the current page with its own route keeps the instance and calls
+  `onLoad` again.
+- Every push is its own instance, so `detail {id: 1} → detail {id: 2}`
+  stacks. Tab pages are singletons. Refusals carry `error.reason`:
+  `'tabAlreadyOpen'` (a tab already on the stack) or `'stackFull'` (ten pages).
+- `await lx.nav.back()` pops one; `lx.nav.back(2)` pops more, stopping at the root.
 
 ### What resets
 
-Module scope (outside `Page({})`) is evaluated once per app session and is
-shared by every live instance of the route:
-
-```ts
-let hits = 0;          // module scope: shared by every instance, never resets
-
-Page({
-  data: { count: 0 },  // instance scope: fresh on every entry
-  onLoad() {
-    hits += 1;         // counts entries across ALL instances
-  },
-});
-```
+Module scope is evaluated once per app session and shared by every live
+instance of the page; `setup`'s closure belongs to one instance:
 
 | State | Container | Lifetime |
 | --- | --- | --- |
-| One entry (form input, timers, request handles) | `data` / `this.xxx` | The page instance |
-| Every instance of the route (constants, caches) | Module scope | Until the lxapp restarts |
-| Must survive restarts | `lx.getStorage()` | Persistent |
+| One entry (form input, timers, request handles) | `data`, or a `let` in `setup` | The page instance |
+| Every instance of the page (constants, caches) | Module scope | Until the lxapp restarts |
+| What several pages show (session, cart) | `defineStore`, read with `follow` | Until the lxapp restarts, or persisted |
+| Must survive restarts | `lx.storage` (JSON values; key types in `LxStorageSchema`, below; an unencrypted plain file; credentials and sign-in belong to the host app, on the native side) | Persistent |
+
+Type `lx.storage` keys in a file that imports `@lingxia/logic` (in a bare `.d.ts` the block replaces the package):
+`import type {} from '@lingxia/logic'; declare module '@lingxia/logic' { interface LxStorageSchema { lastTab: string } }`.
 
 Never keep per-entry state in module scope.
 
-### Private helpers
+### Types for the View
 
-A method starting with `_` stays private; every other method is a public
-action the View can call (`onCheckout` too). Name the `data` shape by
-annotating `data`, not with a type argument on `Page`, so `this` keeps your
-methods:
+| View | Page data and actions | Text | Why |
+| --- | --- | --- | --- |
+| GPU (`index.tsx` exporting `render`) | `import type { View } from './$types'` ([authoring](./gpu/authoring.md)) | `t(key)` from `@lingxia/view` | The build writes `$types` from the page's Logic, so the View never names the Logic module; `render` reruns on every update and language switch, so `t` is a plain call. |
+| React WebView | `useView<typeof page>()` | `const t = useText()` from `@lingxia/webview/react` | Hooks re-render the component on an update or a language switch. |
+| HTML WebView | `getView<typeof page>()`, redraw in `subscribeView` | `t(key)` from `@lingxia/webview/bridge`, redraw in `subscribeLanguage` | No framework re-renders, so the page subscribes and draws again itself. |
 
-```ts
-Page({
-  data: { total: 0 } as PageData,
+React, HTML and tests (`t.app.page<typeof page>()`) take the page type with `import type page from './index.ts'` (`'../index.ts'` from a folder inside the page); a View may type-import only its own page's Logic.
 
-  _calculateTotal(items) {
-    return items.reduce((sum, item) => sum + item.price, 0);
-  },
+## Subscriptions
 
-  checkout(params) {
-    this.setData({ total: this._calculateTotal(params?.items ?? []) });
-  },
-});
-```
-
-## View
-
-A View is a React component or an HTML module entry. It renders `data`
-and calls `actions`; it never mutates `data`.
-
-The page mounts once its first state (the `Page({ data })` defaults) has
-arrived, so `data` is whole from the first render. Type `PageData` and
-`PageActions` fields as **required**; use `?:` only for a field filled later.
-Never write `actions.foo?.()`. If Logic fails to deliver state, the page shows
-a panel naming itself.
-
-| Hook | Returns | Changes |
-|---|---|---|
-| `useLxPage<PageData, PageActions>()` | `{ data, actions }` — this page's Logic state and public methods | on every `setData` |
-| `useLxHost()` | [host facts](#host-facts) | only when a field changes |
-| `useLxLeaveGuard(dirty, onRequest)` | nothing — [guards leaving](#leaving-a-page-with-unsaved-changes) while `dirty` | — |
-
-Any component may call either. Geometry is CSS, not a hook:
-[page chrome CSS](#page-chrome-css).
-
-`data` is typed `DeepReadonly<PageData>`. In a dev session a write throws.
-Keep what the user edits as View state and submit it with an action; Logic's
-`setData` brings the result back:
-
-```tsx
-const { data, actions } = useLxPage<PageData, PageActions>();
-const [draft, setDraft] = useState(data.message);
-<input value={draft} onChange={(e) => setDraft(e.target.value)} />
-<button onClick={() => actions.updateMessage({ text: draft })}>Save</button>
-```
-
-### React
-
-```tsx
-// pages/home/index.tsx
-import { useLxHost, useLxPage } from '@lingxia/react';
-
-type PageData = {
-  count: number;
-  message: string;
-};
-
-type PageActions = {
-  increment: () => void;
-  updateMessage: (params: { text: string }) => void;
-};
-
-export default function HomePage() {
-  const { data, actions } = useLxPage<PageData, PageActions>();
-  const { formFactor } = useLxHost();
-
-  return (
-    <div data-form-factor={formFactor}>
-      <p>Count: {data.count}</p>
-      <p>{data.message}</p>
-      <button onClick={() => actions.increment()}>+1</button>
-      <button onClick={() => actions.updateMessage({ text: 'World' })}>
-        Update
-      </button>
-    </div>
-  );
-}
-```
-
-### HTML
+Pass `{ signal: page.signal }` to every `watch` and `on<Event>` a page makes;
+it ends with the page. A route can be open more than once, so a subscription
+without it leaks once per instance.
 
 ```ts
-// pages/home/entry.ts — index.html loads it with <script type="module">
-import { getPage, pageReady, subscribePage } from '@lingxia/html';
-
-const render = () => draw(getPage<PageData, PageActions>().data);
-document.getElementById('inc-btn')?.addEventListener('click', () => getPage<PageData, PageActions>().actions.increment());
-
-// Plain HTML has no mount to gate: wait for the first state, then follow it.
-void pageReady().then(() => {
-  render();
-  subscribePage(render);
-});
-```
-
-`pageReady()` shows a startup fault after 10 seconds and still mounts when
-state arrives. Pass `{ timeoutMs }` only when the caller handles rejection.
-Read `useLxPage()` during component setup/render; pass its actions into helpers.
-
-### Host facts
-
-```ts
-const { sizeClass, canDock, displayLanguage, formFactor, os, runner } = useLxHost();
-```
-
-`getHost()` / `subscribeHost(cb)` in `@lingxia/html`;
-`window.LingXiaBridge.host.get()` / `.subscribe(cb)` in a page that bundles
-nothing. It never changes while a window is dragged.
-
-- `sizeClass` (`compact` | `regular`) and `canDock` — how much room:
-  [Adaptive UI](./adaptive-ui.md).
-- `formFactor` (`mobile` | `desktop`) — which machine. Branch on it for what a
-  phone must not show. A narrow desktop window is `desktop`; a tablet or
-  unfolded fold is `mobile`.
-- `os` — `'iOS' | 'macOS' | 'Android' | 'Windows' | 'Harmony' | 'unknown'`, for
-  OS-specific features only. `runner` is `true` in the dev Runner.
-- `displayLanguage` — the product language; the runtime also sets
-  `<html lang>` and `<html dir>`. See [Product settings](./lx-api.md#product-settings).
-
-`formFactor`, `os`, and `runner` are fixed for a page's life. A Runner phone
-frame reports `mobile` while `os` names the desktop; switching form factor
-re-serves the page. Logic reads the OS with `lx.device.getDeviceInfo()`.
-
-## Events
-
-Use framework syntax (`onX` in React). A handler can be an
-`actions.*` function or a local View function; either receives what the
-component reports, and an `actions.*` handler forwards it to Logic as its
-payload. Native component callbacks and their payload shapes:
-[Components](./components.md#callback-shapes).
-
-### `lx.on*` subscriptions
-
-Every `lx.on*` call returns its unsubscribe function, the only way to cancel
-it. Keep it on the page instance (never in `data`) and call it in `onUnload`:
-
-```ts
-Page({
+export default definePage({
   data: { online: true },
-
-  onLoad() {
-    this._offNetwork = lx.onNetworkChange((info) => {
-      this.setData({ online: info.isConnected });
-    });
-  },
-
-  onUnload() {
-    this._offNetwork?.();
-    this._offNetwork = null;
-  },
+  setup: page => ({
+    onLoad() {
+      lx.network.status.watch(info => page.update(d => { d.online = info.connected; }), { signal: page.signal });
+    },
+  }),
 });
 ```
 
-The same applies to `onWifiConnected`, `onDeviceOrientationChange`,
-`onKeyDown`, `onKeyUp`, `lx.surface.watchContext`, `onUpdateReady`,
-`onUpdateFailed`, and a surface handle's `onMessage` / `onShow` / `onHide` /
-`onClose`. A route can be open more than once, so a leak multiplies per
-instance. Work started with `this.signal` needs no teardown; ignore its
-`AbortError`.
+Work started with `page.signal` needs no teardown; ignore its `AbortError`.
 
-## Action shapes
+Timers: `page.after(ms, fn)` and `page.every(ms, fn)` end with the page and return `{ cancel() }`. `every` waits
+`ms` after each run ends and pauses while the page is hidden (`{ whenHidden: 'run' }` keeps it going);
+plain `setTimeout` is for module work that outlives a page.
 
-| Logic method shape | Use from View | Typical use |
-| --- | --- | --- |
-| function / async function | `actions.foo(...)` | buttons, navigation, one-shot work |
-| async generator | `useLxStream(actions.foo, ...)` | progress, streaming output |
-| channel handler | `useLxChannel(actions.foo, ...)` | long-lived two-way sessions |
+## `defineApp`
 
-The runtime routes by shape. Details: [Bridge](./bridge.md).
-
-## `App({})`
-
-The optional lxapp-wide singleton, in one root file (conventionally `app.ts`),
-created once at boot and shared by every page:
+The optional lxapp-wide singleton, in `lxapp.ts` at the lxapp root,
+default-exporting `defineApp(...)` from `@lingxia/logic`, created once at boot
+and shared by every page:
 
 ```ts
-// app.ts
-interface AppGlobals {
-  userId: string;
-  theme: 'light' | 'dark';
-}
+// logic/session.ts — app state is a store the App and pages import
+import { defineStore } from '@lingxia/logic';
+export const session = defineStore(
+  { userId: '', theme: 'light' as 'light' | 'dark' },
+  { persist: { key: 'session' } },  // or { load, save } for your own keys and migration
+);
+```
 
-App({
-  globalData: <AppGlobals>{
-    userId: '',
-    theme: 'light',
-  },
+```ts
+// lxapp.ts
+import { defineApp } from '@lingxia/logic';
+import { session } from './logic/session';
 
-  async onLaunch(options) {
-    // Once per worker. AppLaunchOptions: path?, query?, scene?, url?, referrerInfo?
-    // Cold AppLink: scene 8003 + the original `url` here. referrerInfo when
-    // opened by another lxapp.
-    const stored = await lx.getStorage().get<string>('userId');
-    if (stored) this.globalData.userId = stored;
+export default defineApp({
+  async onLaunch() {
+    // Once per Logic start. May return the first page; a cold App Link goes to `onOpen`.
+    const loaded = await session.ready;  // { ok: true } or { ok: false, error }; never rejects
+    if (!loaded.ok) console.warn('session not restored', loaded.error);
   },
-
-  onShow(args) {
-    // Foreground. source: host|lxapp. reason: foreground|background|screenshot|open|close|switch_back|switch_away.
-    // Warm AppLink: scene 8003 + url + query. Cold onShow is visibility only (8003 already went to onLaunch).
-  },
-
-  onHide(args) {
-    // The lxapp is being backgrounded. Same AppLifecycleEventArgs shape.
-  },
-
-  onUserCaptureScreen() {
-    // The user took a screenshot while this lxapp was active.
-  },
+  onShow({ source, reason }) {},  // also onHide, onScreenshot, onOpen, onError
 });
 ```
 
 ```ts
 // pages/profile/index.ts
-Page({
-  data: { userId: '' },
-  onLoad() {
-    const app = getApp<AppInstance & { globalData: AppGlobals }>();
-    if (app) this.setData({ userId: app.globalData.userId });
+import { session } from '../../logic/session';
+
+export default definePage({
+  follow: { userId: session.pick(s => s.userId) },  // data.userId, read-only, current until unload
+  actions: {
+    signOut() { session.update(d => { d.userId = ''; }); },  // every following page updates
   },
 });
 ```
 
-- `globalData` is not reactive; push changes to a page with `setData`.
-- Cold start: `App.onLaunch` → `App.onShow` → `Page.onLoad` → `Page.onShow`.
-  Foregrounding: `App.onShow` → top page's `onShow`.
-- `getCurrentPages()` returns the stack, top last.
+- `defineStore(initial, { name?, persist? })` holds one JSON value for every page and is itself a `Live`:
+  `set` replaces it, `update` changes an object or array in place, `pick(fn)` gives a read-only `Live`;
+  `derive([a, b], fn)` (its own export) combines several.
+- `follow: { key: live }` puts a store, pick, derive or host `Live` in `data` from the first frame;
+  write it through its source, never `page.update`.
+- `persist` loads at definition and saves each change, one save at a time with the newest value;
+  a change made before the load wins, `saved` reports the last save and `reload()` reads storage again.
+  `loaded` is the last load, `null` while one runs: follow
+  `derive([store.loaded], l => l === null)` for a loading state instead of awaiting `ready` in `onLoad`.
+- `onError(failure)` in `defineApp({})` sees each failure nothing handled (View handlers, page hooks and timers,
+  App hooks, store callbacks, module code), one call at a time; it only observes. `failure.source.kind` is
+  `viewHandler`, `hook`, `app`, or `callback` (`source.api` names it): every listener and `onSelect` may be
+  async, and its throw or rejection lands here, so it needs no `.catch`. A promise nothing awaited or caught reaches it (`kind: 'app'`,
+  `hook: null`) only on an engine that tracks rejections: not on iOS or macOS.
+- `defineApp` takes the hooks only: any other key throws, and hooks run with `this` undefined.
+  There is no `getApp()`. Plain module state is not reactive; share what pages show through a store.
+- Hook order across `App` and pages: [Lifecycle](./lifecycle.md).
+- There is no `getCurrentPages()`; a page reaches itself through `page`, and
+  another page through the handle `lx.nav.open` returned.
 
 ## Tab bar and page chrome
 
@@ -391,225 +264,177 @@ host `surfaces`.
 
 ```json
 {
-  "appId": "my-app",
-  "version": "0.1.0",
-  "pages": [
-    { "name": "home",    "path": "pages/home/index" },
-    { "name": "profile", "path": "pages/profile/index" }
-  ],
   "tabBar": {
     "presentation": "standard",
-    "style": {
-      "foregroundColor": "#999999",
-      "selectedForegroundColor": "#1677ff",
-      "backgroundColor": "#ffffff"
-    },
     "items": [
-      {
-        "text":     "Home",
-        "page":     "home",
-        "iconPath": "public/home.png"
-      },
-      {
-        "text":     "Profile",
-        "page":     "profile",
-        "iconPath": "public/profile.png"
-      }
+      { "label": "Home",    "page": "home",    "icon": "public/home.png" },
+      { "label": "Profile", "page": "profile", "icon": "public/profile.png" }
     ]
   }
 }
 ```
 
-- 2 to 10 `items`; each `page` is a `pages[].name`. The first is selected.
-- `presentation`: `"standard"` (View ends above the bar) or `"immersive"` (View
-  extends behind it; omit `backgroundColor` and `dividerColor`).
-- Style keys are optional. Mobile uses them as declared (no OS dark mode by
-  itself); desktop draws the sidebar from the host `theme` and ignores
-  `backgroundColor`. `lx.tabBar.update()` cannot change style.
-- A phone shows the first four items plus **More**; order items by use.
-  Desktop lists all in the sidebar.
-- `"showOn": ["mobile"]` or `["desktop"]` limits an item to one form factor.
-  Indices stay as declared, and each host needs at least two items.
-- `text` is a string, or one per language — see
-  [localized labels and titles](#localized-labels-and-titles).
+- 2 to 10 `items`; each `page` is a page's directory name. The first is selected.
+- `presentation` (default `"standard"`):
+  - `"standard"`: the page ends above the bar; the bar is solid. For forms and dense lists.
+  - `"immersive"`: the page runs on under the bar, which turns see-through; the framework sets how
+    much, so labels stay legible. For imagery and long feeds. A GPU `<page>` still pads its content clear of the bar (the last row stays
+    reachable); `bleed="bottom"` takes a child (a map, a cover) under it.
+- Bars take the roles of the theme the page renders with (`surface`, `text-muted`, `accent`,
+  `line`; [theme](./gpu/styling-motion.md#theme)); there are no colour keys. The desktop sidebar
+  is product chrome and takes the host's theme.
+- With more than five items a phone shows the first four plus **More**; order
+  items by use. A tablet shows all; desktop lists all in the sidebar.
+- `"showOn": ["mobile"]` or `["desktop"]` limits an item to mobile or desktop hosts.
+  Each host needs at least two items.
+- `label` is a string, or a catalogue key `{ "message": "tab.home" }` ([i18n](./i18n.md)).
 
 ### Icons
 
-One icon per item. SVG is a template glyph tinted by the style colours; raster
+One icon per item. SVG is a template glyph tinted by the bar's roles; raster
 PNG/JPEG/WebP keeps its colours and is centre-cropped to a square. In
-`lxapp.json` `iconPath` is project-relative (usually `public/`). At runtime it
+`lxapp.json` `icon` is project-relative (usually `public/`). At runtime it
 may also be an `lx://temp`, `lx://usercache`, or `lx://userdata` path; network
 URLs, `file:` URLs, `..`, and absolute paths are rejected. Download remote art
 first, and re-download `lx://temp` art after each Logic launch:
 
 ```ts
-const { uri } = await lx.downloadFile({ url: brand.logoUrl }).result;
-await lx.tabBar.update({
-  items: [{ index: 0, text: brand.shortName, iconPath: uri }],
+const { path } = await lx.network.download(brand.logoUrl).result;
+await lx.app.tabBar.update({
+  items: { home: { label: brand.shortName, icon: path } },
 });
 ```
 
-`iconPath: null` restores the declared icon.
+Items are keyed by tab page name; `icon: null` restores the declared icon, `badge: true` is a dot.
 
-### Switching tabs
+### Navigating
 
-`navigateTo` and `redirectTo` reject tab pages; use `lx.switchTab`. Navigation
-always takes a page name ([lx-api](./lx-api.md#find-a-method-or-type)).
+Rule: `lx.nav.go` is always awaited (returns a `Promise` settling once you've
+arrived); `lx.nav.open` always returns a handle synchronously (when you want
+the page's `.result`, messages, or a float/window placement).
+
+`lx.nav.go` takes a target naming one destination: `{ page, params? }`,
+`{ tab, params? }`, `{ app, page?, params? }`, `{ url }` or `{ declared }` (a surface
+`lingxia.yaml` marks `guests: true`). Names come from `lxapp.json`; `params` is checked
+against what the page declares. A name from outside (an App Link) narrows with
+`lx.nav.isPage(name)`, not a cast. Only `{ page }` takes options; a placement is `lx.nav.open`'s.
 
 ```ts
-lx.switchTab({ page: 'profile' }); // page name from lxapp.json
+await lx.nav.go({ page: 'order', params: { id } }); // plain navigation (Promise)
+
+const order = lx.nav.open({ page: 'order', params: { id } }); // handle, synchronously
+await order.opened;                          // on screen; rejects if it could not open
+const r = await order.result;                // { status: 'ok', value } | { status: 'canceled', reason }
+
+await lx.nav.go({ page: 'login' }, { replace: true }); // inherits this page's opener and result
+await lx.nav.go({ page: 'cart' }, { reuse: true }); // back to the open cart, or open one
+await lx.nav.go({ tab: 'profile' });
+await lx.nav.reset({ page: 'home' });        // new stack; discarded pages' results settle canceled; Back on its root leaves the app
+await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' });
+const sheet = lx.nav.open({ app: 'shop' }, { placement: 'sheet' }); // bottom sheet handle
+const tab = lx.nav.open({ url }, { placement: 'aside' }); // browser tab handle
+await lx.nav.leaveApp();                     // back to the lxapp that opened this one
 ```
+
+A sheet rises over this app (`size: { height }` `'40%'`–`'90%'`, default `'70%'`; `expandable`,
+`dismissible`); the opener keeps running underneath and gets no `onHide`. One sheet at a time:
+`(await sheet.closed).reason` is `user`, `api` (`close()`), `replaced` (another lxapp opened)
+or `opener`. A sheet has no `show`/`hide`/`focus` (`E_NOT_SUPPORTED`). Phones and the Runner only: on
+desktop the app opens as usual and `sheet.placement` is `'main'`.
+
+`reuse` goes to the topmost open instance, closing the pages above it as `back(n)` would; already
+on top, only `params` show it again. With none open it is a plain `go` (a replace with
+`replace: true`); with one open, `replace` is ignored. It returns no handle.
+`lx.nav.current` is a `Live` of the main stack's top page, `{ page, params } | null`.
+
+A page has one current `page.params`: a reuse or tab switch with `params` replaces it and hands it
+to that `onShow`; one without keeps it. A tab page cannot replace another page.
+Moves run one at a time in the order issued; past 8 waiting, another throws `E_INVALID_STATE`. `{ url }` opens the in-app browser and
+does not join the stack; `await lx.openExternal(url)` hands a URL to the system and rejects
+`E_NOT_FOUND` (`reason: 'noAppForUrl'`) when no app on the device opens it.
+
+`lx.nav.open({ page: 'detail', params }, { placement: 'float' })` returns a `PageSurface`
+handle, with `show`/`hide`, `visible` (a `Live<boolean>`), `alive` and `closed` (a promise of
+`{ reason }`); the floated page reaches its opener
+through `page.opener` and its surface through `surface`.
+A single `placement` is required: `'window'` where the host has no windows fails `E_NOT_SUPPORTED`,
+so pass `['window', 'float']` to fall back and read `handle.placement`. Surface options (`key`,
+`size`, `position`, …) need a `placement`; without one, `open` refuses them rather than pushing.
+A handle is not a promise: await `.opened`. Its methods can be called at once;
+`close()` before `opened` settles stops the open (`opened` rejects `E_ABORT`,
+`result` is `canceled`).
+
+A page with unsaved changes holds the user's Back and Home with `useConfirmLeave`
+([WebView](./webview/guide.md#leaving-a-page-with-unsaved-changes)); moves the
+page makes itself (`lx.nav.go`, `back`, `reset`) are not guarded.
 
 ### Navigation bar
 
-Each page's `index.json`:
-
-```json
-{
-  "navigationStyle": "default",
-  "navigationBar": {
-    "title": "Profile",
-    "style": {
-      "backgroundColor": "#ffffff",
-      "foregroundColor": "#111111"
-    }
-  }
-}
-```
-
-All keys are optional. `navigationStyle: "custom"` draws no native bar; on
-mobile the capsule stays over the page's header.
-
-### Localized labels and titles
-
-`tabBar.items[].text` and `navigationBar.title` take a string, or an object
-with a required `default` plus BCP-47 language tags. The host resolves it
-against the effective display language and repaints when the language
-changes — no Logic needed. Other manifest strings are not localizable.
-
-```json
-{ "page": "profiles", "text": { "default": "Profiles", "zh-CN": "节点" } }
-```
-
-```json
-{ "navigationBar": { "title": { "default": "Profiles", "zh-CN": "节点" } } }
-```
-
-Resolution: the exact tag; else an entry of the same language, matching
-script first, then region (a Chinese region implies its script, so
-`zh-Hant-TW` reads a `zh-TW` entry and never a `zh-CN` one); else `default`.
-Key order does not matter. A runtime value from `lx.tabBar.update` / `lx.navigationBar.update`
-wins until reset with `null`, so do not also translate the declared text
-through those calls. The map form needs a runtime that has it: raise
-`minRuntime` when you adopt it.
-
-The language is the host's display language. A host app that keeps its own
-language setting must forward it with
-`lingxia::app::set_display_language_preference` (or
-`lx.host.control.displayLanguage.setPreference` from Logic); otherwise the
-page content follows the app's setting and the declared chrome text does not.
-
-### Leaving a page with unsaved changes
-
-A pushed page can hold itself while it has unsaved changes. When the user
-then tries to leave — navigation bar back or home, Android/Harmony system
-back, the edge swipe — the page stays and your handler is asked. Return
-`true` to let the user go (the host then does what they asked), `false` to
-stay. Works without Logic.
+A GPU page writes its own title in the View, `<page title={t('order.title')}>`; Logic changes it
+through page data ([Adaptive UI](./adaptive-ui.md#title-bleed-and-folds)). The View's `config` export holds the rest,
+which the host applies before Logic runs, and the title of a WebView page:
 
 ```tsx
-import { useLxLeaveGuard } from '@lingxia/react';
+import type { PageConfig } from '@lingxia/view';  // a WebView page: from '@lingxia/webview'
 
-useLxLeaveGuard(dirty, () => confirmDiscard()); // boolean | Promise<boolean>
+export const config = {
+  navigationBar: 'native',            // 'none': the page draws its own header
+  homeButton: 'hidden',               // 'hidden': no Home on the bar from the first frame
+  title: { message: 'profile.title' }, // or literal text
+  orientation: 'portrait',
+  pullToRefresh: true,                // setup must return onRefresh
+} satisfies PageConfig;
 ```
 
-Without a framework, hold while dirty and release when clean:
+An HTML page sets the same fields as `<meta name="lingxia:navigation-bar" content="none">`
+(`lingxia:title`, `lingxia:title-message`, `lingxia:orientation`, `lingxia:appearance`,
+`lingxia:max-text-scale`, `lingxia:pull-to-refresh`).
+The build reads `config` as a literal: write each value out, no variables or spreads. A View `config` edit
+applies to the open page in `lingxia dev`.
+On a GPU page the config title shows only until `<page title>` sets one, and again if it is removed.
+All fields are optional; `appearance` (`light`, `dark`) pins the page, `maxTextScale` lowers the lxapp's.
+`navigationBar: 'none'` draws no native bar; on mobile the capsule stays over the page's header.
+`orientation` (`portrait`, `landscape`, `auto`) applies unless the page
+calls `page.orientation.lock()`; the lock ends with `unlock()` or when that page
+unloads. Unset (or `auto`), the page follows the host app's orientation: leave it
+unset unless the page only works one way. Adapt layout to the viewport with `useEnv().viewport` in GPU Views or CSS `@media (orientation: landscape)` in WebViews.
 
-```ts
-import { holdLeaveGuard } from '@lingxia/bridge'; // or @lingxia/html,
-                                                  // window.LingXiaBridge.leaveGuard.hold
-const release = holdLeaveGuard(({ reason }) => confirmDiscard()); // reason: 'back' | 'home'
-release();
-```
+### Text in several languages
 
-- Several guards on one page are independent: the page is held while any is
-  live, and all must return `true` to leave.
-- While a request is being answered, further back/home presses are ignored.
-- Not guarded: programmatic navigation (`lx.navigateBack`, `redirectTo`,
-  `reLaunch`, `<lx-navigator>`), tab switches, closing the lxapp from the
-  capsule, and the root page (nothing to pop).
-- The guard belongs to the current document: a reload, or leaving the stack,
-  clears it.
+Declare `languages` in `lxapp.json` (the first is the source) and one catalogue per language in
+`i18n/<tag>.json`. The View words text with `t(key, args)` from `@lingxia/view`, Logic with
+`lx.app.t`; `data` holds keys, never translated text. Tab labels and WebView titles name a key
+(`{ "message": "tab.home" }`). The build fails on a missing translation or argument.
+Catalogues, overrides, formatting and language choice: [i18n](./i18n.md).
 
 ### Runtime updates
 
-`lx.tabBar.update()` changes a declared tab bar (it rejects without one);
-`lx.navigationBar.update()` patches the current page's bar. Each call is one
+`lx.app.tabBar.update()` changes a declared tab bar (it rejects without one);
+`page.navigationBar.update()` patches that page's bar, even while another
+page is on top (on a GPU page, not its title: that is `<page title>`). Each call is one
 transaction: `null` resets a field, omitted fields stay, an invalid patch
 applies nothing.
 
 ```ts
-await lx.tabBar.update({ items: [{ index: 1, text: 'Inbox', badge: '3' }] });
-await lx.tabBar.update({ items: [{ index: 1, text: null, badge: null }] });
-await lx.tabBar.update({ visibility: 'hidden' });   // or 'auto'
-await lx.navigationBar.update({ title: 'Account' });
-await lx.navigationBar.update({ style: null, homeButton: 'auto' });
+await lx.app.tabBar.update({ items: { profile: { label: 'Me', badge: '3' } } });
+await lx.app.tabBar.update({ items: { profile: { label: null, badge: null } } });
+await lx.app.tabBar.update({ visibility: 'hidden' });   // or 'auto'
+await page.navigationBar.update({ title: 'Account' });
+await page.navigationBar.update({ title: null, homeButton: 'auto' });
 ```
 
 ### Appearance
 
-Light/dark is a [product setting](./lx-api.md#product-settings). An lxapp whose
+Light/dark is a [product setting](./core.md#product-settings). An lxapp whose
 UI works in only one scheme declares it in `lxapp.json`:
 
 ```json
 { "appearance": "dark" }
 ```
 
-The runtime sets `color-scheme` and `data-theme="light|dark"` on `<html>`. Key
-theme CSS off `[data-theme]`, with a `prefers-color-scheme` fallback for first
-paint.
-
-### Page chrome CSS
-
-A `standard` tab bar shortens the View. For an `immersive` one, and for the
-capsule, use the CSS variables; never hard-code platform heights:
-
-```css
-.page-scroll {
-  padding-bottom: var(--lx-page-chrome-bottom-inset);
-}
-
-.floating-action {
-  bottom: calc(16px + var(--lx-page-chrome-bottom-inset));
-}
-
-/* Apply this only to controls in the capsule's top band, not the whole page. */
-.page-header {
-  padding-inline-end: var(--lx-page-chrome-capsule-inline-end-inset);
-}
-```
-
-```css
-.page-header {
-  padding-top: calc(var(--lx-page-chrome-capsule-bottom) + 12px);
-}
-```
-
-- `--lx-page-chrome-capsule-{top,right,bottom,left,width,height}` are `0px`
-  without a capsule. `--lx-page-chrome-top-inset` covers a
-  [full-chrome window](./adaptive-ui.md#edge-to-edge-windows).
-- In Runner, `env(safe-area-inset-*)` alone does not describe simulated chrome;
-  use these variables.
-- For JavaScript placement, `window.lxPageChrome.layout` holds the snapshot and
-  `lxpagechromechange` reports changes. Logic has no capsule API.
-
 ## Pitfalls
 
-- More than one view framework in a project; match the existing pages.
-- Mutating `data` in the View, or keeping business state in `useState`/`ref`.
-- Touching the DOM from Logic; Logic has no DOM.
-- Expecting `_`-prefixed helpers or hooks to be actions.
-- Expecting `App({}).globalData` changes to re-render.
-- `navigateTo` / `redirectTo` on a tab page.
-- Dropping the function an `lx.on*` call returns.
-- Missing `@lingxia/types`: see [Install typing](./lx-api.md#install-typing).
+- Mutating `data` in the View; it calls an action and Logic updates.
+- Pushing a tab page instead of `lx.nav.go({ tab })`.
+- Playing audio from the View instead of Logic: see [Audio](./core.md#audio).
+- Missing `@lingxia/logic`: see [Install typing](./core.md#install-typing).

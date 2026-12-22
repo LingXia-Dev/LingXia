@@ -4,7 +4,8 @@
 #
 # Content (exactly one): lxapp (appId) | url | native (terminal|browser)
 # role: main | aside | float
-# edge: aside dock edge (default right; terminal defaults to bottom)
+# edge: start | end | top | bottom (start/end follow the display language;
+#   default end; terminal defaults to bottom)
 # size / launch / page / query / tray as needed. At most one launch main.
 surfaces:
   - {{MAIN_SURFACE_CONTENT}}
@@ -17,12 +18,12 @@ surfaces:
 
   # - lxapp: assistant
   #   role: aside
-  #   edge: right
+  #   edge: end
   #   size: { width: 320 }
 
   # - url: https://example.com
   #   role: aside
-  #   edge: right
+  #   edge: end
 
   # - native: terminal
   #   role: aside

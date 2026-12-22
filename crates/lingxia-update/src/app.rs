@@ -191,7 +191,7 @@ fn emit_app_update_event(event: AppUpdateEvent) {
 pub async fn check_app_update<H: AppUpdateHost>(
     host: &H,
 ) -> Result<Option<UpdatePackageInfo>, UpdateError> {
-    let target_id = lingxia_app_context::app_config()
+    let target_id = lingxia_host_config::app_config()
         .and_then(|config| config.lingxia_id.clone())
         .filter(|id| !id.is_empty())
         .unwrap_or_default();
@@ -315,7 +315,7 @@ mod tests {
     use super::*;
     use crate::signing::{SignRequest, archive_sha256_hex, public_key_base64url, sign_package};
     use crate::{UpdateAuthentication, UpdatePackageInfo};
-    use lingxia_app_context::{AppConfig, AppEnv};
+    use lingxia_host_config::{AppConfig, AppEnv};
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -391,6 +391,8 @@ mod tests {
         let config = AppConfig {
             product_name: "Host Verify".to_string(),
             product_names: Default::default(),
+            languages: Vec::new(),
+            sdk_text: Default::default(),
             product_version: "1.0.0".to_string(),
             lingxia_id: Some(TARGET_ID.to_string()),
             lingxia_server: None,
@@ -398,24 +400,25 @@ mod tests {
             env: AppEnv::Prod,
             home_app_id: String::new(),
             home_app_version: String::new(),
-            cache_max_size_mb: 1024,
-            storage: None,
             splash: None,
             dev_ws_url: None,
             dev_bundle_base_url: None,
+            dev_pairing: None,
             app_links: None,
             theme: None,
             settings_destination: None,
             browser: Default::default(),
             capabilities: None,
             panels: None,
+            guest_surfaces: Vec::new(),
             update_trusted_public_keys: vec![public_key_base64url(&SEED)],
             update_channel: None,
             update_channels: Default::default(),
             update_check_interval_secs: None,
             store_listing_ids: Default::default(),
+            guest_network: Default::default(),
         };
-        lingxia_app_context::set_app_config(config).expect("install host verify config");
+        lingxia_host_config::set_app_config(config).expect("install host verify config");
     }
 
     fn signed_package(version: &str, auth: Option<UpdateAuthentication>) -> UpdatePackageInfo {

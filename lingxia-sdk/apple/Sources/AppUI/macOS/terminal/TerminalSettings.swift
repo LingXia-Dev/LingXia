@@ -22,21 +22,28 @@ struct LingXiaTerminalSettings: Decodable {
     /// Publish the installed families so settings and product-control commands
     /// report what is really available. Enumerating them is platform work the
     /// shared configuration layer cannot do.
-    static func registerInstalledFonts() {
+    nonisolated static func registerInstalledFonts() {
         terminalRegisterFonts(LingXiaTerminalFontCatalog.installedJSON())
     }
 
     /// Load from the engine, which merges product defaults with the user's
     /// `terminal.json` and applies the theme on the way through.
     static func load() -> LingXiaTerminalSettings {
-        registerInstalledFonts()
         let dark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let settings = decode(terminalLoadConfig(dark).toString())
+        let settings = decode(prepare(dark: dark))
         // The load applied the theme, so the chrome derived from it is now
         // current — read it here rather than leaving the first paint on the
         // built-in fallback.
         LingXiaTerminalChrome.reload()
         return settings
+    }
+
+    /// Publish the configuration for the given appearance; any thread. Every installed font is
+    /// measured, which takes seconds on a Mac with many fonts.
+    @discardableResult
+    nonisolated static func prepare(dark: Bool) -> String {
+        registerInstalledFonts()
+        return terminalLoadConfig(dark).toString()
     }
 
     /// Read the already-published configuration after a generation change.

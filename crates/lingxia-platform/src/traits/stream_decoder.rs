@@ -1,5 +1,4 @@
-use crate::error::PlatformError;
-
+use lingxia_error::Error;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VideoCodec {
     H264,
@@ -42,16 +41,16 @@ pub struct AudioStreamConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoFrame {
     pub data: Vec<u8>,
-    pub dts_ms: u32,
-    pub pts_ms: u32,
+    pub dts_ms: u64,
+    pub pts_ms: u64,
     pub keyframe: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioFrame {
     pub data: Vec<u8>,
-    pub dts_ms: u32,
-    pub pts_ms: u32,
+    pub dts_ms: u64,
+    pub pts_ms: u64,
 }
 
 pub trait VideoStreamDecoderHandle: Send + Sync {
@@ -63,23 +62,27 @@ pub trait VideoStreamDecoderHandle: Send + Sync {
         false
     }
 
-    fn reset_stream(&self, _hard: bool) -> Result<(), PlatformError> {
+    fn reset_stream(&self, hard: bool) -> Result<(), Error>;
+
+    fn configure_video(&self, config: VideoStreamConfig) -> Result<(), Error>;
+    fn configure_audio(&self, config: AudioStreamConfig) -> Result<(), Error>;
+    fn push_video(&self, frame: VideoFrame) -> Result<(), Error>;
+    fn push_audio(&self, frame: AudioFrame) -> Result<(), Error>;
+    fn stop(&self) -> Result<(), Error>;
+    /// Drops audio queued for playback, so a pause is silent at once.
+    fn flush(&self) -> Result<(), Error> {
         Ok(())
     }
-
-    fn configure_video(&self, config: VideoStreamConfig) -> Result<(), PlatformError>;
-    fn configure_audio(&self, config: AudioStreamConfig) -> Result<(), PlatformError>;
-    fn push_video(&self, frame: VideoFrame) -> Result<(), PlatformError>;
-    fn push_audio(&self, frame: AudioFrame) -> Result<(), PlatformError>;
-    fn stop(&self) -> Result<(), PlatformError>;
-    fn flush(&self) -> Result<(), PlatformError> {
+    /// The provider pushed its last packet: show the frames the decoder still holds.
+    fn end_of_stream(&self) -> Result<(), Error> {
         Ok(())
     }
 }
 
-pub trait VideoStreamDecoderManager: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeStreamDecoders: Send + Sync + 'static {
     fn create_stream_decoder(
         &self,
         component_id: &str,
-    ) -> Result<Box<dyn VideoStreamDecoderHandle>, PlatformError>;
+    ) -> Result<Box<dyn VideoStreamDecoderHandle>, Error>;
 }

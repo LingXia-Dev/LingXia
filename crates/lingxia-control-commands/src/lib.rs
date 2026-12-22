@@ -21,6 +21,8 @@ pub mod entry;
 mod extra;
 pub mod guard;
 pub mod output;
+#[cfg(feature = "dev")]
+pub mod system;
 pub mod transport;
 
 /// Parse and run a command line on a thread with room for it.

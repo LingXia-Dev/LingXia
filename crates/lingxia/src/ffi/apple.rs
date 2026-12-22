@@ -7,6 +7,9 @@ use lxapp::{
 #[cfg(all(target_os = "macos", feature = "browser-runtime"))]
 use std::sync::Arc;
 
+#[path = "apple/gpu_page.rs"]
+mod gpu_page;
+
 #[swift_bridge::bridge]
 mod bridge {
     // LxApp basic information for Swift
@@ -30,7 +33,7 @@ mod bridge {
         pub show_back_button: bool,
         pub show_home_button: bool,
         /// Desktop hosts put a refresh button in the bar of a page that
-        /// declared `enablePullDownRefresh`; mobile pulls instead.
+        /// sets `pullToRefresh` in its config; mobile pulls instead.
         pub show_refresh_button: bool,
         pub capsule_background_color: u32,
         pub capsule_foreground_color: u32,
@@ -51,7 +54,7 @@ mod bridge {
         pub dimension: i32,
         pub items_count: i32,
         pub is_visible: bool,
-        /// Hidden by an explicit `lx.tabBar.update()` visibility patch (not navigation-derived) —
+        /// Hidden by an explicit `lx.app.tabBar.update()` visibility patch (not navigation-derived) —
         /// what desktop skins map to group collapse.
         pub is_api_hidden: bool,
         pub selected_index: i32,
@@ -59,13 +62,6 @@ mod bridge {
         /// every item has a slot of its own. Desktop skins list all items and
         /// ignore this.
         pub overflow_start_index: i32,
-        /// Which style fields the app DECLARED (bit0 color, bit1
-        /// selectedColor, bit2 backgroundColor, bit3 borderStyle). Desktop
-        /// always clears bit2 — `backgroundColor` is mobile-only. The color
-        /// fields above always carry effective values (mobile defaults);
-        /// desktop skins use this mask to keep undeclared styles on the
-        /// yaml theme instead of inheriting light mobile defaults.
-        pub styled_mask: u32,
     }
 
     // TabBar item for Swift
@@ -107,10 +103,10 @@ mod bridge {
         UpdateRestartClick,
         /// "Click to install" callout clicked: re-open the host-app update flow
         UpdateInstallClick,
-        /// Tray icon left-clicked (delivered to `lx.tray.onClick`)
+        /// Tray icon left-clicked (delivered to `lx.control.tray.onClick`)
         TrayClick,
         /// Tray menu item clicked; `data` is the item index (delivered to the
-        /// item's `onClick` registered by `lx.tray.setMenu`)
+        /// item's `onSelect` registered by `lx.control.tray.menu.replace`)
         TrayMenuClick,
         /// Stop pressed on the "an AI assistant is in control" indicator
         ControlSessionStopClick,
@@ -134,6 +130,15 @@ mod bridge {
     }
 
     #[swift_bridge(swift_repr = "struct")]
+    pub struct BrowserStartPageResult {
+        pub ok: bool,
+        pub appid: String,
+        pub session_id: u64,
+        pub page_instance_id: String,
+        pub icon_path: String,
+    }
+
+    #[swift_bridge(swift_repr = "struct")]
     pub struct CreatePageInstanceResult {
         pub ok: bool,
         pub page_instance_id: String,
@@ -148,6 +153,8 @@ mod bridge {
         pub page_instance_id: String,
         pub path: String,
         pub webview_ptr: usize,
+        /// A GPU page's token for `GpuPages`, or 0.
+        pub gpu_token: i64,
     }
 
     #[swift_bridge(swift_repr = "struct")]
@@ -196,6 +203,30 @@ mod bridge {
     }
 
     #[swift_bridge(swift_repr = "struct")]
+    pub struct TerminalGpuSpriteInfo {
+        /// 0 = miss, 1 = hit (UV & metrics valid), 2 = cached empty glyph.
+        pub status: u8,
+        pub colored: bool,
+        pub u0: f32,
+        pub v0: f32,
+        pub u1: f32,
+        pub v1: f32,
+        pub left: f32,
+        pub top: f32,
+        pub width: f32,
+        pub height: f32,
+    }
+
+    #[swift_bridge(swift_repr = "struct")]
+    pub struct TerminalGpuCaptureView {
+        pub ok: bool,
+        pub ptr: usize,
+        pub len: usize,
+        pub width: u32,
+        pub height: u32,
+    }
+
+    #[swift_bridge(swift_repr = "struct")]
     pub struct LingxiaInitResult {
         pub ok: bool,
         pub home_app_id: String,
@@ -204,7 +235,12 @@ mod bridge {
 
     extern "Rust" {
         #[swift_bridge(swift_name = "lingxiaInit")]
-        fn lingxia_init(data_dir: &str, cache_dir: &str, locale: &str) -> LingxiaInitResult;
+        fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> LingxiaInitResult;
+
+        // Dev sessions: pull the home lxapp's dev bundle before `lingxiaInit`, on a
+        // background thread; init adopts the outcome. A no-op outside a dev session.
+        #[swift_bridge(swift_name = "lingxiaPrepareDevBundles")]
+        fn lingxia_prepare_dev_bundles(data_dir: &str, cache_dir: &str, languages: &str);
 
         #[swift_bridge(swift_name = "launchHomeControlLogic")]
         fn launch_home_control_logic() -> bool;
@@ -225,16 +261,16 @@ mod bridge {
         fn get_display_language() -> String;
 
         #[swift_bridge(swift_name = "onHostLocaleChanged")]
-        fn on_host_locale_changed(locale: &str);
+        fn on_host_locale_changed(languages: &str);
+
+        #[swift_bridge(swift_name = "onHostRegionChanged")]
+        fn on_host_region_changed(time_zone: &str, hour_cycle: &str, first_weekday: u8);
 
         #[swift_bridge(swift_name = "splashMarkLaunchFace")]
         fn splash_mark_launch_face(dark: bool);
 
-        #[swift_bridge(swift_name = "pageBackgroundColor")]
-        fn page_background_color(dark: bool) -> String;
-
-        #[swift_bridge(swift_name = "refreshIndicatorColor")]
-        fn refresh_indicator_color(dark: bool) -> String;
+        #[swift_bridge(swift_name = "themeRole")]
+        fn theme_role(appid: &str, role: &str, dark: bool) -> String;
 
         #[swift_bridge(swift_name = "forwardHostLog")]
         fn forward_host_log(
@@ -539,6 +575,34 @@ mod bridge {
         #[swift_bridge(swift_name = "openUnownedBrowserTab")]
         fn open_unowned_browser_tab(url: &str) -> Option<String>;
 
+        // The user's New Tab action. An empty `appid` opens an ownerless tab.
+        #[swift_bridge(swift_name = "openUserNewBrowserTab")]
+        fn open_user_new_browser_tab(appid: &str, session_id: u64) -> Option<String>;
+
+        // The tab is on its start: the start page shows over it.
+        #[swift_bridge(swift_name = "browserTabAtStart")]
+        fn browser_tab_at_start(tab_id: &str) -> bool;
+
+        // Whether the start page over the tab takes focus now; the request is consumed.
+        #[swift_bridge(swift_name = "browserTakeStartFocus")]
+        fn browser_take_start_focus(tab_id: &str) -> bool;
+
+        // The address field took focus; a start page's later claim is refused.
+        #[swift_bridge(swift_name = "browserAddressBarFocused")]
+        fn browser_address_bar_focused();
+
+        // A new start page for a browser main; `ok` is false without a GPU entry page.
+        #[swift_bridge(swift_name = "createBrowserStartPage")]
+        fn create_browser_start_page() -> BrowserStartPageResult;
+
+        // The start page's title in the current language; empty when it is gone.
+        #[swift_bridge(swift_name = "browserStartPageTitle")]
+        fn browser_start_page_title(appid: &str, page_instance_id: &str) -> String;
+
+        // Whether the start page instance still lives; untitled is still alive.
+        #[swift_bridge(swift_name = "browserStartPageAlive")]
+        fn browser_start_page_alive(appid: &str, page_instance_id: &str) -> bool;
+
         #[swift_bridge(swift_name = "configureAppleUserAgentOverride")]
         fn configure_apple_user_agent_override(
             use_default: bool,
@@ -588,14 +652,19 @@ mod bridge {
             tab_id: &str,
         ) -> Option<String>;
 
-        // Native browser chrome only: the authority remains sealed in Rust.
-        #[swift_bridge(swift_name = "openTrustedBrowserTabWithId")]
-        fn open_trusted_browser_tab_with_id(
+        // A tab a declared browser main holds; it never becomes a main of its own. An empty
+        // `tab_key` opens a fresh tab.
+        #[swift_bridge(swift_name = "openDeclaredBrowserMainTab")]
+        fn open_declared_browser_main_tab(
             appid: &str,
             session_id: u64,
             url: &str,
-            tab_id: &str,
+            tab_key: &str,
         ) -> Option<String>;
+
+        // Native browser chrome only: the authority remains sealed in Rust.
+        #[swift_bridge(swift_name = "openBrowserSystemPage")]
+        fn open_browser_system_page(page: &str, query_json: &str) -> bool;
 
         #[swift_bridge(swift_name = "browserTabClose")]
         fn browser_tab_close(tab_id: &str) -> bool;
@@ -630,55 +699,46 @@ mod bridge {
         #[swift_bridge(swift_name = "updateBrowserTabInfo")]
         fn update_browser_tab_info(tab_id: &str, current_url: &str, title: &str) -> bool;
 
-        // Whether `url` is in the browser bookmarks store (chrome star state).
-        #[swift_bridge(swift_name = "browserBookmarkStatus")]
-        fn browser_bookmark_status(url: &str) -> bool;
-
-        #[swift_bridge(swift_name = "browserBookmarksEnabled")]
-        fn browser_bookmarks_enabled() -> bool;
+        #[swift_bridge(swift_name = "browserSystemPagesEnabled")]
+        fn browser_system_pages_enabled() -> bool;
 
         #[swift_bridge(swift_name = "browserReopenClosedTab")]
         fn browser_reopen_closed_tab() -> String;
 
-        // Bookmark state bitmask for `url`: bit 0 = bookmarked, bit 1 = pinned.
-        #[swift_bridge(swift_name = "browserBookmarkState")]
-        fn browser_bookmark_state(url: &str) -> u32;
+        // Canonical site-match key (Rust owns the normalization rules).
+        #[swift_bridge(swift_name = "browserSiteNormalizeUrl")]
+        fn browser_site_normalize_url(raw: &str) -> String;
 
-        // Canonical bookmark-match key (Rust owns the normalization rules).
-        #[swift_bridge(swift_name = "browserBookmarkNormalizeUrl")]
-        fn browser_bookmark_normalize_url(raw: &str) -> String;
+        // Whether `url` is pinned as a site in the sidebar.
+        #[swift_bridge(swift_name = "browserSiteIsPinned")]
+        fn browser_site_is_pinned(url: &str) -> bool;
 
-        // Toggle `url` in the bookmarks store; returns the new bookmarked state.
-        #[swift_bridge(swift_name = "browserBookmarkToggle")]
-        fn browser_bookmark_toggle(url: &str, title: &str) -> bool;
+        // Pin `url` to the sidebar grid; returns 1 on success, -1 when full, 0 on error.
+        #[swift_bridge(swift_name = "browserSitePin")]
+        fn browser_site_pin(url: &str, title: &str) -> i32;
 
-        // Remove `url` from bookmarks (sidebar row action).
-        #[swift_bridge(swift_name = "browserBookmarkRemoveByUrl")]
-        fn browser_bookmark_remove_by_url(url: &str) -> bool;
+        // Unpin `url` from the sidebar grid.
+        #[swift_bridge(swift_name = "browserSiteUnpinUrl")]
+        fn browser_site_unpin_url(url: &str) -> bool;
 
-        // Full bookmarks snapshot ({groups, entries}) as JSON for the sidebar.
-        #[swift_bridge(swift_name = "browserBookmarksSnapshotJson")]
-        fn browser_bookmarks_snapshot_json() -> String;
+        // The address-bar actions of a tab showing `url`, as a JSON array of
+        // `{id, icon, label, selected, key}`; `icon` is an absolute SVG path.
+        #[swift_bridge(swift_name = "browserAddressBarActions")]
+        fn browser_address_bar_actions(tab_id: &str, url: &str) -> String;
+
+        // The user pressed an address-bar action; false when the tab no longer shows it.
+        #[swift_bridge(swift_name = "browserPressAddressBarAction")]
+        fn browser_press_address_bar_action(tab_id: &str, id: &str, url: &str) -> bool;
 
         // Absolute path to Rust's cross-platform favicon cache. Empty while a
         // missing entry is being fetched.
-        #[swift_bridge(swift_name = "browserBookmarkFaviconPath")]
-        fn browser_bookmark_favicon_path(url: &str) -> String;
+        #[swift_bridge(swift_name = "browserSiteFaviconPath")]
+        fn browser_site_favicon_path(url: &str) -> String;
 
         // Store favicon bytes the webview resolved (declared icon link) into
         // the shared cache so pins/tabs/docked browser all show it.
         #[swift_bridge(swift_name = "browserFaviconStore")]
         fn browser_favicon_store(url: &str, bytes: &[u8]) -> bool;
-
-        // One sidebar management command as JSON ({"op": "rename" | "move" |
-        // "createGroupAndMove" | "renameGroup" | "deleteGroup" | "setPinned",
-        // ...}).
-        #[swift_bridge(swift_name = "browserBookmarksCommand")]
-        fn browser_bookmarks_command(json: &str) -> bool;
-
-        // Pin `url` to the sidebar grid, bookmarking it first when needed.
-        #[swift_bridge(swift_name = "browserBookmarkPin")]
-        fn browser_bookmark_pin(url: &str, title: &str) -> bool;
 
         #[swift_bridge(swift_name = "startBrowserTabDownload")]
         fn start_browser_tab_download(
@@ -692,6 +752,9 @@ mod bridge {
 
         #[swift_bridge(swift_name = "onApplinkReceived")]
         fn on_applink_received(applink_path: &str) -> i32;
+
+        #[swift_bridge(swift_name = "appLinksConfigured")]
+        fn app_links_configured() -> bool;
 
         #[swift_bridge(swift_name = "onNotificationActivated")]
         fn on_notification_activated(activation_token: &str) -> i32;
@@ -717,6 +780,13 @@ mod bridge {
         #[swift_bridge(swift_name = "onCallback")]
         fn on_callback(id: u64, success: bool, data: &str) -> bool;
 
+        // A native extension module's answer to `NativeExtensions.call`.
+        #[swift_bridge(swift_name = "nativeExtensionResolve")]
+        fn native_extension_resolve(call_id: u64, json: &str) -> bool;
+
+        #[swift_bridge(swift_name = "nativeExtensionReject")]
+        fn native_extension_reject(call_id: u64, code: &str, message: &str) -> bool;
+
         #[swift_bridge(swift_name = "isPullDownRefreshEnabled")]
         fn is_pull_down_refresh_enabled(appid: &str, path: &str) -> bool;
 
@@ -734,6 +804,9 @@ mod bridge {
 
         #[swift_bridge(swift_name = "onAppHide")]
         fn on_app_hide(lxappid: &str);
+
+        #[swift_bridge(swift_name = "onAppFocusChange")]
+        fn on_app_focus_change(lxappid: &str, focused: bool);
 
         #[swift_bridge(swift_name = "onHostForegroundChanged")]
         fn on_host_foreground_changed(foreground: bool, grace_token: u64);
@@ -858,6 +931,94 @@ mod bridge {
 
         #[swift_bridge(swift_name = "terminalSessionClose")]
         fn terminal_session_close(id: u64);
+
+        #[swift_bridge(swift_name = "terminalGpuCreateHeadless")]
+        fn terminal_gpu_create_headless() -> u64;
+
+        #[swift_bridge(swift_name = "terminalGpuCreateMetal")]
+        fn terminal_gpu_create_metal(layer_ptr: usize, width: u32, height: u32) -> u64;
+
+        #[swift_bridge(swift_name = "terminalGpuDestroy")]
+        fn terminal_gpu_destroy(handle: u64);
+
+        #[swift_bridge(swift_name = "terminalGpuResize")]
+        fn terminal_gpu_resize(handle: u64, width: u32, height: u32) -> bool;
+
+        #[swift_bridge(swift_name = "terminalGpuPrepareFrame")]
+        fn terminal_gpu_prepare_frame(handle: u64) -> bool;
+
+        #[swift_bridge(swift_name = "terminalGpuResetAtlas")]
+        fn terminal_gpu_reset_atlas(handle: u64);
+
+        #[swift_bridge(swift_name = "terminalGpuSolidUV")]
+        fn terminal_gpu_solid_uv(handle: u64) -> TerminalGpuSpriteInfo;
+
+        #[swift_bridge(swift_name = "terminalGpuLookupGlyph")]
+        fn terminal_gpu_lookup_glyph(
+            handle: u64,
+            font_hash: u64,
+            glyph: u16,
+        ) -> TerminalGpuSpriteInfo;
+
+        #[swift_bridge(swift_name = "terminalGpuInsertGlyph")]
+        fn terminal_gpu_insert_glyph(
+            handle: u64,
+            font_hash: u64,
+            glyph: u16,
+            width: u32,
+            height: u32,
+            left: i32,
+            top: i32,
+            colored: bool,
+            pixels: &[u8],
+        ) -> TerminalGpuSpriteInfo;
+
+        #[swift_bridge(swift_name = "terminalGpuSpriteHandles")]
+        fn terminal_gpu_sprite_handles(scalar: u32) -> bool;
+
+        #[swift_bridge(swift_name = "terminalGpuSprite")]
+        fn terminal_gpu_sprite(
+            handle: u64,
+            scalar: u32,
+            columns: u8,
+            cell_width: f32,
+            line_height: f32,
+            baseline: f32,
+        ) -> TerminalGpuSpriteInfo;
+
+        #[swift_bridge(swift_name = "terminalGpuUploadTexture")]
+        fn terminal_gpu_upload_texture(
+            handle: u64,
+            width: u32,
+            height: u32,
+            pixels: &[u8],
+            srgb: bool,
+        ) -> u64;
+
+        #[swift_bridge(swift_name = "terminalGpuRemoveTexture")]
+        fn terminal_gpu_remove_texture(handle: u64, texture_id: u64);
+
+        #[swift_bridge(swift_name = "terminalGpuPresent")]
+        fn terminal_gpu_present(
+            handle: u64,
+            clear_rgb: u32,
+            quads_ptr: usize,
+            quads_len: usize,
+            batches_ptr: usize,
+            batches_len: usize,
+        ) -> bool;
+
+        #[swift_bridge(swift_name = "terminalGpuCaptureBGRA")]
+        fn terminal_gpu_capture_bgra(
+            handle: u64,
+            width: u32,
+            height: u32,
+            clear_rgb: u32,
+            quads_ptr: usize,
+            quads_len: usize,
+            batches_ptr: usize,
+            batches_len: usize,
+        ) -> TerminalGpuCaptureView;
     }
 
     extern "Swift" {
@@ -867,9 +1028,13 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.prepareInternalBrowserTabForInput")]
         fn prepare_internal_browser_tab_for_input(tab_id: &str) -> bool;
 
-        // Bookmarks store changed (any writer) — chrome refreshes its sidebar.
-        #[swift_bridge(swift_name = "LxApp.browserBookmarksChanged")]
-        fn browser_bookmarks_changed();
+        // Site pins or cached site favicons changed — chrome refreshes its sidebar.
+        #[swift_bridge(swift_name = "LxApp.browserSitePinsChanged")]
+        fn browser_site_pins_changed();
+
+        // The browser lxapp changed a tab's address-bar actions.
+        #[swift_bridge(swift_name = "LxApp.browserAddressBarActionsChanged")]
+        fn browser_address_bar_actions_changed();
 
         // Browser core changed outside the shell (for example lxdev closed a
         // tab). Reconcile native chrome with the authoritative tab registry.
@@ -886,10 +1051,9 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.lxappRegistryChanged")]
         fn lxapp_registry_changed();
 
-        // Pin / App Link refused to open because the registry said maintain or
-        // suspended. Host chrome shows the notice; there is no JS catch here.
-        #[swift_bridge(swift_name = "LxApp.showLxappUnavailable")]
-        fn show_lxapp_unavailable(status: &str);
+        // A dev session replaced the host's theme — product chrome re-reads its colours.
+        #[swift_bridge(swift_name = "LxApp.hostThemeChanged")]
+        fn host_theme_changed();
 
         // The page an `awaitPageWebView` call waits for has its WebView
         // (`ready`), or never will (failed, or no longer there).
@@ -920,13 +1084,18 @@ impl lingxia_browser::BrowserNativeInputHost for AppleBrowserNativeInputHost {
 #[cfg(all(target_os = "macos", feature = "browser-shell"))]
 fn install_browser_native_input_host() {
     let _ = lingxia_browser::register_native_input_host(Arc::new(AppleBrowserNativeInputHost));
-    // Sidebar bookmarks live-refresh: any bookmarks mutation (star, sidebar
-    // action, webui manager page) notifies the Swift shell.
-    lingxia_browser_shell::set_bookmarks_change_listener(Box::new(|| {
-        self::bridge::browser_bookmarks_changed();
+    // Sidebar site pins & favicon live-refresh: any mutation notifies the Swift shell.
+    lingxia_shell::add_pins_change_listener(Arc::new(|| {
+        self::bridge::browser_site_pins_changed();
+    }));
+    lingxia_browser_shell::set_site_favicon_change_listener(Box::new(|| {
+        self::bridge::browser_site_pins_changed();
     }));
     lingxia_browser::set_tabs_changed_handler(Arc::new(|| {
         self::bridge::browser_tabs_changed();
+    }));
+    lingxia_browser_shell::set_address_actions_change_listener(Box::new(|| {
+        self::bridge::browser_address_bar_actions_changed();
     }));
 }
 
@@ -962,20 +1131,74 @@ fn product_run_cli_if_invoked(data_dir: &str) -> i32 {
     -1
 }
 
+/// Pull the home lxapp's dev bundle ahead of [`lingxia_init`], off the main thread.
+pub fn lingxia_prepare_dev_bundles(data_dir: &str, cache_dir: &str, languages: &str) {
+    #[cfg(feature = "devtool")]
+    {
+        crate::logging::init();
+        match lingxia_platform::os::Platform::new(
+            data_dir.to_string(),
+            cache_dir.to_string(),
+            languages.to_string(),
+        ) {
+            Ok(platform) => crate::devtool::prepare_dev_bundles(platform),
+            Err(e) => log::warn!("Dev bundle pull skipped: {e}"),
+        }
+    }
+    #[cfg(not(feature = "devtool"))]
+    let _ = (data_dir, cache_dir, languages);
+}
+
+/// An lxapp the user opened is under maintenance or suspended: an alert on the feedback layer
+/// over the shell says so, since the open did nothing else.
+#[cfg(feature = "standard")]
+fn show_lxapp_unavailable(status: lxapp::LxAppStatus) {
+    use lingxia_logic::I18nKey;
+    use lxapp::feedback::FeedbackDialog;
+    let key = match status {
+        lxapp::LxAppStatus::Maintain => I18nKey::LxappUnavailableMaintain,
+        lxapp::LxAppStatus::Suspended => I18nKey::LxappUnavailableSuspended,
+        _ => return,
+    };
+    let Some(layer) = lxapp::feedback::feedback_layer() else {
+        return;
+    };
+    let language = lxapp::display_language();
+    let alert = FeedbackDialog::Alert {
+        title: I18nKey::LxappUnavailableTitle.get(&language).to_string(),
+        message: key.get(&language).to_string(),
+        confirm: None,
+        destructive: false,
+    };
+    if let Err(error) = layer.dialog("", &language, alert) {
+        log::warn!("lxapp unavailable notice not shown: {error}");
+    }
+}
+
+#[cfg(not(feature = "standard"))]
+fn show_lxapp_unavailable(status: lxapp::LxAppStatus) {
+    log::warn!("lxapp unavailable: {}", status.as_str());
+}
+
 /// Initialize the Lingxia SDK for iOS/macOS
-pub fn lingxia_init(data_dir: &str, cache_dir: &str, locale: &str) -> bridge::LingxiaInitResult {
+/// `languages` is `Locale.preferredLanguages`, `,`-joined.
+pub fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> bridge::LingxiaInitResult {
     crate::logging::init();
     install_browser_native_input_host();
     install_browser_present_handler();
+    gpu_page::install();
+    #[cfg(feature = "standard")]
+    gpu_page::install_overlays();
     lxapp::add_display_language_effective_listener(Box::new(|_| {
         self::bridge::display_language_changed();
     }));
     lxapp::set_lxapp_registry_change_listener(Box::new(|_appids| {
         self::bridge::lxapp_registry_changed();
     }));
-    lxapp::set_lxapp_open_blocked_listener(Box::new(|status| {
-        self::bridge::show_lxapp_unavailable(status.as_str());
+    lxapp::theme::set_host_theme_change_listener(Box::new(|| {
+        self::bridge::host_theme_changed();
     }));
+    lxapp::set_lxapp_open_blocked_listener(Box::new(show_lxapp_unavailable));
 
     log::info!(
         "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}",
@@ -983,10 +1206,10 @@ pub fn lingxia_init(data_dir: &str, cache_dir: &str, locale: &str) -> bridge::Li
         cache_dir
     );
 
-    let platform = match lingxia_platform::Platform::new(
+    let platform = match lingxia_platform::os::Platform::new(
         data_dir.to_string(),
         cache_dir.to_string(),
-        locale.to_string(),
+        languages.to_string(),
     ) {
         Ok(platform) => platform,
         Err(e) => {
@@ -1018,11 +1241,23 @@ pub fn get_display_language() -> String {
     crate::app::display_language().to_string()
 }
 
-/// Refresh the system input after Foundation reports a locale change.
-pub fn on_host_locale_changed(locale: &str) {
-    if let Err(error) = lxapp::refresh_display_language_system(locale) {
-        log::warn!("Ignoring invalid Apple host locale '{locale}': {error}");
+/// Refresh the system input after Foundation reports a locale change; `languages` is
+/// `Locale.preferredLanguages`, `,`-joined.
+pub fn on_host_locale_changed(languages: &str) {
+    let list = lingxia_platform::traits::app_runtime::split_languages(languages);
+    if let Err(error) = lxapp::refresh_display_language_system(&list) {
+        log::warn!("Ignoring invalid Apple host languages '{languages}': {error}");
     }
+}
+
+/// Refresh process-wide host region settings (`timeZone`, `hourCycle`, `firstWeekday`).
+pub fn on_host_region_changed(time_zone: &str, hour_cycle: &str, first_weekday: u8) {
+    lxapp::update_device_region(
+        Some(time_zone),
+        Some(hour_cycle),
+        lxapp::weekday_from_sunday_first(i32::from(first_weekday)),
+    );
+    gpu_page::broadcast_time_changed();
 }
 
 /// Resolve the bootstrap-sealed Settings destination against current runtime
@@ -1030,7 +1265,6 @@ pub fn on_host_locale_changed(locale: &str) {
 pub(crate) fn resolve_settings_destination_for_host() -> bool {
     present_settings_destination_resolution(
         crate::settings_destination::resolve_settings_destination(),
-        self::bridge::present_internal_browser_tab,
     )
 }
 
@@ -1040,19 +1274,11 @@ pub(crate) fn static_settings_destination_json() -> String {
         .expect("static Settings descriptor is JSON data")
 }
 
+/// Every resolved destination is already open; only a failure needs reporting.
 fn present_settings_destination_resolution(
     result: Result<crate::SettingsDestinationResolution, crate::SettingsDestinationResolveError>,
-    present_browser_tab: impl FnOnce(&str) -> bool,
 ) -> bool {
     match result {
-        Ok(crate::SettingsDestinationResolution::BrowserControlPage { tab_id, .. }) => {
-            if present_browser_tab(&tab_id) {
-                true
-            } else {
-                log::error!("failed to present resolved static Settings browser tab: {tab_id}");
-                false
-            }
-        }
         Ok(_) => true,
         Err(error) => {
             log::error!("failed to resolve static Settings destination: {error}");
@@ -1067,22 +1293,10 @@ pub fn splash_mark_launch_face(dark: bool) {
     crate::splash::mark_launch_face(dark)
 }
 
-/// The host-declared page floor for one appearance, as `#RRGGBB`.
-///
-/// Empty means the host declared none and the platform should keep its own
-/// system background. Native chrome paints with this wherever it borders the
-/// page — the strip a pull-to-refresh opens above it, the container a
-/// navigation transition slides views across — because a WebView cannot be
-/// asked for its document colour in time to paint the frame already on
-/// screen.
-pub fn page_background_color(dark: bool) -> String {
-    lingxia_app_context::page_background_color(dark).unwrap_or_default()
-}
-
-/// The pull-to-refresh spinner colour for one appearance, as `#RRGGBB`:
-/// `accentColor`, else `mutedForegroundColor`. Empty keeps the platform's own.
-pub fn refresh_indicator_color(dark: bool) -> String {
-    lingxia_app_context::refresh_indicator_color(dark).unwrap_or_default()
+/// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when
+/// there is no host theme (the shell keeps native colours) or the role is unknown.
+pub fn theme_role(appid: &str, role: &str, dark: bool) -> String {
+    lxapp::theme::theme_role_hex(appid, role, dark).unwrap_or_default()
 }
 
 pub fn forward_host_log(
@@ -1216,6 +1430,8 @@ pub fn on_device_orientation_changed(appid: &str, session_id: u64, value: &str) 
 
 pub fn on_host_appearance_changed() {
     lxapp::refresh_auto_appearances();
+    #[cfg(feature = "terminal-runtime")]
+    crate::terminal::refresh_appearance_for_app(lxapp::host_appearance_dark());
 }
 
 /// Handle lxapp-scoped UI events from Swift. `appid` must be a real lxapp id.
@@ -1262,21 +1478,21 @@ pub fn on_app_event(event_type: self::bridge::AppUiEventType, data: &str) -> boo
             true
         }
         self::bridge::AppUiEventType::TrayClick => {
-            // `data` is the tray-owning lxapp id. Deliver `lx.tray.onClick` only to
+            // `data` is the tray-owning lxapp id. Deliver `lx.control.tray.onClick` only to
             // that app, not every loaded lxapp.
             if !data.is_empty() {
-                lxapp::publish_app_event(data, "lx.tray.click", None);
+                lxapp::publish_app_event(data, "lx.host.tray.click", None);
             }
             true
         }
         self::bridge::AppUiEventType::TrayMenuClick => {
             // `data` is "<appid>:<index>" — deliver to the owning app's handler that
-            // `lx.tray.setMenu` registered for that index (split on the last ':' so
+            // `lx.control.tray.menu.replace` registered for that index (split on the last ':' so
             // an appid containing ':' is tolerated).
             if let Some((appid, index)) = data.rsplit_once(':')
                 && !appid.is_empty()
             {
-                let event = format!("lx.tray.menu:{index}");
+                let event = format!("lx.host.tray.menu:{index}");
                 lxapp::publish_app_event(appid, &event, None);
             }
             true
@@ -1308,12 +1524,82 @@ pub fn open_unowned_browser_tab(url: &str) -> Option<String> {
     })
 }
 
+pub fn open_user_new_browser_tab(appid: &str, session_id: u64) -> Option<String> {
+    ffi_catch_unwind!("open_user_new_browser_tab", None, || {
+        let owner = (!appid.is_empty()).then_some((appid, session_id));
+        match crate::browser::open_user_new_tab(owner) {
+            Ok(tab_id) => Some(tab_id),
+            Err(error) => {
+                log::error!("open_user_new_browser_tab failed: {error}");
+                None
+            }
+        }
+    })
+}
+
+pub fn browser_tab_at_start(tab_id: &str) -> bool {
+    ffi_catch_unwind!("browser_tab_at_start", false, || {
+        crate::browser::tab_at_start(tab_id)
+    })
+}
+
+pub fn browser_take_start_focus(tab_id: &str) -> bool {
+    ffi_catch_unwind!("browser_take_start_focus", false, || {
+        crate::browser::take_start_focus(tab_id)
+    })
+}
+
+pub fn create_browser_start_page() -> self::bridge::BrowserStartPageResult {
+    let none = || self::bridge::BrowserStartPageResult {
+        ok: false,
+        appid: String::new(),
+        session_id: 0,
+        page_instance_id: String::new(),
+        icon_path: String::new(),
+    };
+    ffi_catch_unwind!("create_browser_start_page", none(), || {
+        match crate::browser::create_start_page() {
+            Ok(Some(page)) => self::bridge::BrowserStartPageResult {
+                ok: true,
+                appid: page.appid,
+                session_id: page.session_id,
+                page_instance_id: page.page_instance_id,
+                icon_path: page.icon_path,
+            },
+            Ok(None) => none(),
+            Err(error) => {
+                log::error!("create_browser_start_page failed: {error}");
+                none()
+            }
+        }
+    })
+}
+
+pub fn browser_start_page_title(appid: &str, page_instance_id: &str) -> String {
+    ffi_catch_unwind!("browser_start_page_title", String::new(), || {
+        crate::browser::start_page_title(appid, page_instance_id).unwrap_or_default()
+    })
+}
+
+pub fn browser_start_page_alive(appid: &str, page_instance_id: &str) -> bool {
+    ffi_catch_unwind!("browser_start_page_alive", false, || {
+        crate::browser::start_page_alive(appid, page_instance_id)
+    })
+}
+
+pub fn browser_address_bar_focused() {
+    ffi_catch_unwind!("browser_address_bar_focused", (), || {
+        crate::browser::address_bar_focused()
+    })
+}
+
 pub fn configure_apple_user_agent_override(
     use_default: bool,
     user_agent: &str,
     reload_existing: bool,
 ) -> bool {
-    ffi_catch_unwind!("configure_apple_user_agent_override", false, || {
+    #[cfg(feature = "webview")]
+    let configured = ffi_catch_unwind!("configure_apple_user_agent_override", false, || {
         let user_agent = if use_default {
             lingxia_webview::UserAgentOverride::Default
         } else {
@@ -1326,19 +1612,39 @@ pub fn configure_apple_user_agent_override(
         )
         .map_err(|err| log::error!("configure Apple user agent failed: {err}"))
         .is_ok()
-    })
+    });
+    #[cfg(not(feature = "webview"))]
+    let configured = {
+        let _ = (use_default, user_agent, reload_existing);
+        false
+    };
+    configured
 }
 /// Offer a navigation URL from a native (non-managed) WebView to the
 /// URL-callback registry. `true` means a channel consumed it and the native
 /// side must cancel the navigation.
 pub fn url_callback_dispatch(url: &str) -> bool {
-    ffi_catch_unwind!("url_callback_dispatch", false, || {
+    #[cfg(feature = "webview")]
+    let consumed = ffi_catch_unwind!("url_callback_dispatch", false, || {
         lingxia_webview::url_callback::dispatch(url)
-    })
+    });
+    #[cfg(not(feature = "webview"))]
+    let consumed = {
+        let _ = url;
+        false
+    };
+    consumed
 }
 
 pub fn webview_load_error_document(url: &str) -> String {
-    crate::webview_error::load_error_document(url)
+    #[cfg(feature = "webview")]
+    let document = crate::webview_error::load_error_document(url);
+    #[cfg(not(feature = "webview"))]
+    let document = {
+        let _ = url;
+        String::new()
+    };
+    document
 }
 
 pub fn open_standalone_browser_tab(
@@ -1349,17 +1655,12 @@ pub fn open_standalone_browser_tab(
     url_callback: bool,
 ) -> Option<String> {
     ffi_catch_unwind!("open_standalone_browser_tab", None, || {
-        let data_mode = if ephemeral_web_data {
-            lingxia_webview::WebViewDataMode::Ephemeral
-        } else {
-            lingxia_webview::WebViewDataMode::ProfileDefault
-        };
         match crate::browser::open_standalone_for_app(
             appid,
             session_id,
             url,
             None,
-            data_mode,
+            ephemeral_web_data,
             url_callback,
         ) {
             Ok(tab_id) => Some(tab_id),
@@ -1448,20 +1749,27 @@ pub fn open_browser_tab_with_id(
     })
 }
 
-pub fn open_trusted_browser_tab_with_id(
+pub fn open_declared_browser_main_tab(
     appid: &str,
     session_id: u64,
     url: &str,
-    tab_id: &str,
+    tab_key: &str,
 ) -> Option<String> {
-    ffi_catch_unwind!("open_trusted_browser_tab_with_id", None, || {
-        match crate::browser::open_trusted_for_app(appid, session_id, url, Some(tab_id)) {
+    ffi_catch_unwind!("open_declared_browser_main_tab", None, || {
+        let tab_key = Some(tab_key.trim()).filter(|key| !key.is_empty());
+        match crate::browser::open_declared_main(appid, session_id, url, tab_key) {
             Ok(tab_id) => Some(tab_id),
-            Err(error) => {
-                log::error!("open_trusted_browser_tab_with_id failed: {error}");
+            Err(e) => {
+                log::error!("open_declared_browser_main_tab failed: {}", e);
                 None
             }
         }
+    })
+}
+
+pub fn open_browser_system_page(page: &str, query_json: &str) -> bool {
+    ffi_catch_unwind!("open_browser_system_page", false, || {
+        crate::browser::open_system_page_json(page, query_json)
     })
 }
 
@@ -1505,63 +1813,60 @@ pub fn get_builtin_browser_app_id() -> String {
     crate::browser::APP_ID.to_string()
 }
 
-pub fn browser_bookmark_status(url: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmark_status", false, || {
-        crate::browser::bookmark_status(url)
+pub fn browser_site_normalize_url(raw: &str) -> String {
+    ffi_catch_unwind!("browser_site_normalize_url", String::new(), || {
+        lingxia_shell::normalize_site_url(raw)
     })
 }
 
-pub fn browser_bookmark_state(url: &str) -> u32 {
-    ffi_catch_unwind!("browser_bookmark_state", 0, || {
-        crate::browser::bookmark_state(url)
+pub fn browser_site_is_pinned(url: &str) -> bool {
+    ffi_catch_unwind!("browser_site_is_pinned", false, || {
+        lingxia_shell::is_site_url_pinned(url).unwrap_or(false)
     })
 }
 
-pub fn browser_bookmark_normalize_url(raw: &str) -> String {
-    ffi_catch_unwind!("browser_bookmark_normalize_url", String::new(), || {
-        crate::browser::normalize_bookmark_url(raw)
+pub fn browser_site_pin(url: &str, title: &str) -> i32 {
+    ffi_catch_unwind!("browser_site_pin", 0, || {
+        let title = title.trim();
+        let title = if title.is_empty() { None } else { Some(title) };
+        match lingxia_shell::pin_site(url, title) {
+            Ok(_) => 1,
+            Err(lingxia_shell::ShellError::LimitReached { .. }) => -1,
+            Err(error) => {
+                log::warn!("failed to pin site: {error}");
+                0
+            }
+        }
     })
 }
 
-pub fn browser_bookmark_toggle(url: &str, title: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmark_toggle", false, || {
-        crate::browser::bookmark_toggle(url, title)
+pub fn browser_site_unpin_url(url: &str) -> bool {
+    ffi_catch_unwind!("browser_site_unpin_url", false, || {
+        lingxia_shell::unpin_site_url(url).is_ok()
     })
 }
 
-pub fn browser_bookmark_remove_by_url(url: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmark_remove_by_url", false, || {
-        crate::browser::bookmark_remove_by_url(url)
+pub fn browser_address_bar_actions(tab_id: &str, url: &str) -> String {
+    ffi_catch_unwind!("browser_address_bar_actions", "[]".to_string(), || {
+        crate::browser::address_bar_actions_json(tab_id, url)
     })
 }
 
-pub fn browser_bookmarks_snapshot_json() -> String {
-    ffi_catch_unwind!("browser_bookmarks_snapshot_json", String::new(), || {
-        crate::browser::bookmarks_snapshot_json()
+pub fn browser_press_address_bar_action(tab_id: &str, id: &str, url: &str) -> bool {
+    ffi_catch_unwind!("browser_press_address_bar_action", false, || {
+        crate::browser::press_address_bar_action(tab_id, id, url)
     })
 }
 
-pub fn browser_bookmark_favicon_path(url: &str) -> String {
-    ffi_catch_unwind!("browser_bookmark_favicon_path", String::new(), || {
-        crate::browser::bookmark_favicon_path(url)
+pub fn browser_site_favicon_path(url: &str) -> String {
+    ffi_catch_unwind!("browser_site_favicon_path", String::new(), || {
+        crate::browser::site_favicon_path(url)
     })
 }
 
 pub fn browser_favicon_store(url: &str, bytes: &[u8]) -> bool {
     ffi_catch_unwind!("browser_favicon_store", false, || {
         crate::browser::store_favicon(url, bytes)
-    })
-}
-
-pub fn browser_bookmarks_command(json: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmarks_command", false, || {
-        crate::browser::bookmarks_command_json(json)
-    })
-}
-
-pub fn browser_bookmark_pin(url: &str, title: &str) -> bool {
-    ffi_catch_unwind!("browser_bookmark_pin", false, || {
-        crate::browser::bookmark_pin(url, title)
     })
 }
 
@@ -1836,7 +2141,7 @@ pub fn shell_pins() -> String {
     ffi_catch_unwind!("shell_pins", String::new(), || {
         lingxia_shell::pins()
             .ok()
-            .map(|pins| crate::shell::visible_shell_pins(&pins, lingxia_app_context::home_app_id()))
+            .map(|pins| crate::shell::visible_shell_pins(&pins, lingxia_host_config::home_app_id()))
             .and_then(|pins| serde_json::to_string(&pins).ok())
             .unwrap_or_default()
     })
@@ -1885,9 +2190,15 @@ pub fn shell_is_pinned(kind: &str, key: &str) -> bool {
         if shell_pin_is_home_lxapp(kind, key) {
             return false;
         }
-        shell_pin_target(kind, key)
-            .and_then(|target| lingxia_shell::is_pinned(&target).ok())
-            .unwrap_or(false)
+        match kind {
+            "lxapp" => shell_pin_target(kind, key)
+                .and_then(|target| lingxia_shell::is_pinned(&target).ok())
+                .unwrap_or(false),
+            "site" => lingxia_shell::site_pin_for_id(key)
+                .map(|found| found.is_some())
+                .unwrap_or(false),
+            _ => false,
+        }
     })
 }
 
@@ -1895,6 +2206,18 @@ pub fn shell_set_pinned(kind: &str, key: &str, pinned: bool) -> i32 {
     ffi_catch_unwind!("shell_set_pinned", 0, || {
         if pinned && shell_pin_is_home_lxapp(kind, key) {
             return 0;
+        }
+        if kind == "site" {
+            if pinned {
+                return 0;
+            }
+            return match lingxia_shell::unpin_site_id(key) {
+                Ok(_) => 1,
+                Err(error) => {
+                    log::warn!("failed to unpin site Pin: {error}");
+                    0
+                }
+            };
         }
         let Some(target) = shell_pin_target(kind, key) else {
             return 0;
@@ -1911,7 +2234,7 @@ pub fn shell_set_pinned(kind: &str, key: &str, pinned: bool) -> i32 {
 }
 
 fn shell_pin_is_home_lxapp(kind: &str, key: &str) -> bool {
-    kind == "lxapp" && lingxia_app_context::home_app_id().is_some_and(|home| home == key.trim())
+    kind == "lxapp" && lingxia_host_config::home_app_id().is_some_and(|home| home == key.trim())
 }
 
 fn shell_pin_target(kind: &str, key: &str) -> Option<lingxia_shell::ShellPinTarget> {
@@ -1921,9 +2244,6 @@ fn shell_pin_target(kind: &str, key: &str) -> Option<lingxia_shell::ShellPinTarg
     }
     match kind {
         "lxapp" => Some(lingxia_shell::ShellPinTarget::Lxapp {
-            key: key.to_string(),
-        }),
-        "bookmark" => Some(lingxia_shell::ShellPinTarget::Bookmark {
             key: key.to_string(),
         }),
         _ => None,
@@ -2129,12 +2449,23 @@ pub fn find_webview_by_page_instance_id(page_instance_id: &str) -> usize {
     if page_instance_id.is_empty() {
         return 0;
     }
-    let _ = lxapp::touch_page_instance_by_id(page_instance_id);
 
     lxapp::find_page_by_instance_id(page_instance_id)
-        .and_then(|page| page.webview())
+        .map(|page| swift_webview_ptr(&page))
+        .unwrap_or(0)
+}
+
+/// The page's `WKWebView`, or 0 for a GPU page or one without a WebView yet.
+#[cfg(feature = "webview")]
+fn swift_webview_ptr(page: &lxapp::PageInstance) -> usize {
+    page.webview()
         .map(|webview| webview.get_swift_webview_ptr())
         .unwrap_or(0)
+}
+
+#[cfg(not(feature = "webview"))]
+fn swift_webview_ptr(_page: &lxapp::PageInstance) -> usize {
+    0
 }
 
 pub fn await_page_webview(
@@ -2171,17 +2502,15 @@ fn page_binding_of(page: Option<lxapp::PageInstance>) -> self::bridge::PageBindi
             page_instance_id: String::new(),
             path: String::new(),
             webview_ptr: 0,
+            gpu_token: 0,
         };
     };
     let page_instance_id = page.instance_id_string();
-    let _ = lxapp::touch_page_instance_by_id(&page_instance_id);
     self::bridge::PageBindingResult {
         page_instance_id,
         path: page.path(),
-        webview_ptr: page
-            .webview()
-            .map(|webview| webview.get_swift_webview_ptr())
-            .unwrap_or(0),
+        webview_ptr: swift_webview_ptr(&page),
+        gpu_token: gpu_page::token_of(&page),
     }
 }
 
@@ -2217,6 +2546,7 @@ pub fn browser_tab_binding(tab_id: &str) -> self::bridge::PageBindingResult {
         return page_binding_of(None);
     };
     let mut binding = page_binding_of(app.get_page(&path));
+    #[cfg(feature = "webview")]
     if binding.webview_ptr == 0 {
         let webtag = lingxia_webview::WebTag::new(appid, &path, Some(app.session_id()));
         if let Some(webview) = lingxia_webview::runtime::find_webview(&webtag) {
@@ -2255,7 +2585,7 @@ pub fn resolve_lxapp_page_target(
     };
     let page = (!page.trim().is_empty()).then_some(page);
     match LxAppStartupOptions::for_page(page, query.as_ref())
-        .map_err(lxapp::LxAppError::InvalidParameter)
+        .map_err(lingxia_error::Error::invalid_arg)
         .and_then(|options| options.resolved_url(&app))
     {
         Ok(path) => self::bridge::ResolvePageTargetResult {
@@ -2266,7 +2596,7 @@ pub fn resolve_lxapp_page_target(
         Err(error) => self::bridge::ResolvePageTargetResult {
             ok: false,
             path: String::new(),
-            error: error.to_string(),
+            error: error.message().to_string(),
         },
     }
 }
@@ -2407,7 +2737,7 @@ pub fn dispose_page_instance(page_instance_id: &str, reason: &str) -> bool {
 
 pub fn on_surface_closed(appid: &str, id: &str, reason: &str) -> bool {
     if let Some(lxapp) = lxapp::try_get(appid) {
-        let _ = lxapp.forget_surface(id);
+        let _ = lxapp.forget_surface_with_reason(id, reason);
     }
     #[cfg(feature = "standard")]
     {
@@ -2475,7 +2805,7 @@ pub fn get_navigation_bar_state(appid: &str, path: &str) -> self::bridge::Naviga
     if let Some(lxapp) = lxapp::try_get(appid) {
         let nav_state = lxapp.get_navbar_state(path);
         let style = lxapp.resolved_navigation_bar_style(path);
-        let capsule = lxapp.resolved_capsule_style();
+        let capsule = lxapp.resolved_capsule_style(path);
         let text_style = style.foreground_text_style();
 
         self::bridge::NavigationBarState {
@@ -2573,15 +2903,11 @@ pub fn get_tab_bar(appid: &str) -> Option<self::bridge::TabBar> {
             // iOS adds the home-indicator inset below this band.
             dimension: if cfg!(target_os = "ios") { 50 } else { 64 },
             items_count: tabbar.visible_items().count() as i32,
-            is_visible: tabbar.is_effectively_visible(),
+            is_visible: lxapp.tabbar_visible_now(),
             is_api_hidden: tabbar.visibility
                 == lxapp::page_chrome::TabBarVisibilityPreference::Hidden,
             selected_index: tabbar.selected_index,
             overflow_start_index: tabbar.compact_overflow_slot_index(),
-            // Desktop sidebar is host chrome: a light-pinned lxapp must not
-            // paint `#FFFFFF` onto a dark sidebar. Mobile ignores this mask
-            // and keeps lxapp-resolved colors.
-            styled_mask: lxapp.tabbar_declared_color_mask(),
         })
     })
 }
@@ -2609,6 +2935,11 @@ pub fn get_tab_bar_item(appid: &str, slot: i32) -> Option<self::bridge::TabBarIt
 /// Handle AppLink URL by processing the path (Universal Link)
 pub fn on_applink_received(url: &str) -> i32 {
     lingxia_service::applink::deliver(url)
+}
+
+/// Whether the product accepts App Links at all.
+pub fn app_links_configured() -> bool {
+    lingxia_service::applink::configured()
 }
 
 /// A local notification was tapped. The token is opaque to the SDK; the host
@@ -2658,6 +2989,15 @@ pub fn on_pushlink_received(url: &str, trigger: self::bridge::PushTrigger) -> i3
 /// Handle push notification device token
 pub fn on_push_token_received(token: &str) -> i32 {
     crate::push::bind_push_token_for_ffi(token.to_string())
+}
+
+fn native_extension_resolve(call_id: u64, json: &str) -> bool {
+    lingxia_platform::extension_channel::resolve(call_id, json.to_string())
+}
+
+fn native_extension_reject(call_id: u64, code: &str, message: &str) -> bool {
+    let failure = lingxia_platform::extension_channel::PlatformFailure::new(code, message);
+    lingxia_platform::extension_channel::reject(call_id, failure)
 }
 
 /// Callback from platform (called from Swift/Objective-C)
@@ -2710,6 +3050,13 @@ pub fn on_app_hide(lxappid: &str) {
         }
         .to_json_string();
         let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
+    }
+}
+
+/// Notify that the macOS host window presenting this app gained or lost input focus.
+pub fn on_app_focus_change(lxappid: &str, focused: bool) {
+    if let Some(lxapp) = lxapp::try_get(lxappid) {
+        lxapp.set_host_window_focused(focused);
     }
 }
 
@@ -3168,8 +3515,325 @@ pub fn terminal_session_close(id: u64) {
     }
 }
 
-pub fn browser_bookmarks_enabled() -> bool {
-    lingxia_app_context::browser_bookmarks_enabled()
+#[cfg(feature = "terminal-runtime")]
+fn to_swift_sprite(
+    info: lingxia_terminal::gpu::host::FfiSpriteInfo,
+) -> bridge::TerminalGpuSpriteInfo {
+    bridge::TerminalGpuSpriteInfo {
+        status: info.status,
+        colored: info.colored,
+        u0: info.u0,
+        v0: info.v0,
+        u1: info.u1,
+        v1: info.v1,
+        left: info.left,
+        top: info.top,
+        width: info.width,
+        height: info.height,
+    }
+}
+
+#[cfg(not(feature = "terminal-runtime"))]
+fn empty_swift_sprite() -> bridge::TerminalGpuSpriteInfo {
+    bridge::TerminalGpuSpriteInfo {
+        status: 0,
+        colored: false,
+        u0: 0.0,
+        v0: 0.0,
+        u1: 0.0,
+        v1: 0.0,
+        left: 0.0,
+        top: 0.0,
+        width: 0.0,
+        height: 0.0,
+    }
+}
+
+pub fn terminal_gpu_create_headless() -> u64 {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::create_headless()
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        0
+    }
+}
+
+pub fn terminal_gpu_create_metal(layer_ptr: usize, width: u32, height: u32) -> u64 {
+    #[cfg(all(feature = "terminal-runtime", target_vendor = "apple"))]
+    {
+        unsafe { lingxia_terminal::gpu::host::create_metal(layer_ptr, width, height) }
+    }
+    #[cfg(not(all(feature = "terminal-runtime", target_vendor = "apple")))]
+    {
+        let _ = (layer_ptr, width, height);
+        0
+    }
+}
+
+pub fn terminal_gpu_destroy(handle: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::destroy(handle);
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = handle;
+    }
+}
+
+pub fn terminal_gpu_resize(handle: u64, width: u32, height: u32) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::resize(handle, width, height)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, width, height);
+        false
+    }
+}
+
+pub fn terminal_gpu_prepare_frame(handle: u64) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::prepare_frame(handle)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = handle;
+        false
+    }
+}
+
+pub fn terminal_gpu_reset_atlas(handle: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::reset_atlas(handle);
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = handle;
+    }
+}
+
+pub fn terminal_gpu_solid_uv(handle: u64) -> bridge::TerminalGpuSpriteInfo {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        to_swift_sprite(lingxia_terminal::gpu::host::solid_uv(handle))
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = handle;
+        empty_swift_sprite()
+    }
+}
+
+pub fn terminal_gpu_lookup_glyph(
+    handle: u64,
+    font_hash: u64,
+    glyph: u16,
+) -> bridge::TerminalGpuSpriteInfo {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        to_swift_sprite(lingxia_terminal::gpu::host::lookup_glyph(
+            handle, font_hash, glyph,
+        ))
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, font_hash, glyph);
+        empty_swift_sprite()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn terminal_gpu_insert_glyph(
+    handle: u64,
+    font_hash: u64,
+    glyph: u16,
+    width: u32,
+    height: u32,
+    left: i32,
+    top: i32,
+    colored: bool,
+    pixels: &[u8],
+) -> bridge::TerminalGpuSpriteInfo {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        to_swift_sprite(lingxia_terminal::gpu::host::insert_glyph(
+            handle, font_hash, glyph, width, height, left, top, colored, pixels,
+        ))
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (
+            handle, font_hash, glyph, width, height, left, top, colored, pixels,
+        );
+        empty_swift_sprite()
+    }
+}
+
+pub fn terminal_gpu_sprite_handles(scalar: u32) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::sprite_handles(scalar)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = scalar;
+        false
+    }
+}
+
+pub fn terminal_gpu_sprite(
+    handle: u64,
+    scalar: u32,
+    columns: u8,
+    cell_width: f32,
+    line_height: f32,
+    baseline: f32,
+) -> bridge::TerminalGpuSpriteInfo {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        to_swift_sprite(lingxia_terminal::gpu::host::get_or_draw_sprite(
+            handle,
+            scalar,
+            columns,
+            cell_width,
+            line_height,
+            baseline,
+        ))
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, scalar, columns, cell_width, line_height, baseline);
+        empty_swift_sprite()
+    }
+}
+
+pub fn terminal_gpu_upload_texture(
+    handle: u64,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+    srgb: bool,
+) -> u64 {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::upload_texture(handle, width, height, pixels, srgb)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, width, height, pixels, srgb);
+        0
+    }
+}
+
+pub fn terminal_gpu_remove_texture(handle: u64, texture_id: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::remove_texture(handle, texture_id);
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, texture_id);
+    }
+}
+
+pub fn terminal_gpu_present(
+    handle: u64,
+    clear_rgb: u32,
+    quads_ptr: usize,
+    quads_len: usize,
+    batches_ptr: usize,
+    batches_len: usize,
+) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        unsafe {
+            lingxia_terminal::gpu::host::present(
+                handle,
+                clear_rgb,
+                quads_ptr,
+                quads_len,
+                batches_ptr,
+                batches_len,
+            )
+        }
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (
+            handle,
+            clear_rgb,
+            quads_ptr,
+            quads_len,
+            batches_ptr,
+            batches_len,
+        );
+        false
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn terminal_gpu_capture_bgra(
+    handle: u64,
+    width: u32,
+    height: u32,
+    clear_rgb: u32,
+    quads_ptr: usize,
+    quads_len: usize,
+    batches_ptr: usize,
+    batches_len: usize,
+) -> bridge::TerminalGpuCaptureView {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let view = unsafe {
+            lingxia_terminal::gpu::host::capture_bgra(
+                handle,
+                width,
+                height,
+                clear_rgb,
+                quads_ptr,
+                quads_len,
+                batches_ptr,
+                batches_len,
+            )
+        };
+        bridge::TerminalGpuCaptureView {
+            ok: view.ok,
+            ptr: view.ptr,
+            len: view.len,
+            width: view.width,
+            height: view.height,
+        }
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (
+            handle,
+            width,
+            height,
+            clear_rgb,
+            quads_ptr,
+            quads_len,
+            batches_ptr,
+            batches_len,
+        );
+        bridge::TerminalGpuCaptureView {
+            ok: false,
+            ptr: 0,
+            len: 0,
+            width: 0,
+            height: 0,
+        }
+    }
+}
+
+pub fn browser_system_pages_enabled() -> bool {
+    lingxia_host_config::browser_system_pages_enabled()
 }
 
 pub fn browser_reopen_closed_tab() -> String {
@@ -3193,51 +3857,22 @@ mod tests {
                 session_id: 1,
             },
             crate::SettingsDestinationResolution::BrowserControlPage {
-                tab_id: "settings".to_string(),
-                browser_session_id: 2,
+                app_id: "app.lingxia.browser".to_string(),
+                session_id: 2,
             },
             crate::SettingsDestinationResolution::NativeAction {
                 action_id: "preferences".to_string(),
             },
         ];
         for resolution in resolutions {
-            let expected_browser_tab = match &resolution {
-                crate::SettingsDestinationResolution::BrowserControlPage { tab_id, .. } => {
-                    Some(tab_id.clone())
-                }
-                _ => None,
-            };
-            let presented_browser_tab = std::cell::RefCell::new(None);
-            assert!(present_settings_destination_resolution(
-                Ok(resolution),
-                |tab_id| {
-                    *presented_browser_tab.borrow_mut() = Some(tab_id.to_string());
-                    true
-                },
-            ));
-            assert_eq!(*presented_browser_tab.borrow(), expected_browser_tab);
+            assert!(present_settings_destination_resolution(Ok(resolution)));
         }
     }
 
     #[test]
     fn static_settings_click_reports_missing_destination_as_failure() {
-        assert!(!present_settings_destination_resolution(
-            Err(crate::SettingsDestinationResolveError::NotConfigured),
-            |_| panic!("an unresolved destination must not present a browser tab"),
-        ));
-    }
-
-    #[test]
-    fn static_settings_click_reports_browser_presentation_failure() {
-        assert!(!present_settings_destination_resolution(
-            Ok(crate::SettingsDestinationResolution::BrowserControlPage {
-                tab_id: "settings".to_string(),
-                browser_session_id: 2,
-            }),
-            |tab_id| {
-                assert_eq!(tab_id, "settings");
-                false
-            },
-        ));
+        assert!(!present_settings_destination_resolution(Err(
+            crate::SettingsDestinationResolveError::NotConfigured
+        )));
     }
 }

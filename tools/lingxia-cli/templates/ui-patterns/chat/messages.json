@@ -1,0 +1,11 @@
+{
+  "__KEY__.title": { "defaultMessage": "{name}", "description": "Title of the conversation page. name = the other person." },
+  "__KEY__.online": { "defaultMessage": "Online", "description": "The other person's status." },
+  "__KEY__.messages": { "defaultMessage": "Messages with {name}", "description": "Accessible name of the message list. name = the other person." },
+  "__KEY__.empty": { "defaultMessage": "No messages yet", "description": "Shown before the first message." },
+  "__KEY__.emptyHelp": { "defaultMessage": "Say hello to {name}.", "description": "Help under No messages yet. name = the other person." },
+  "__KEY__.typing": { "defaultMessage": "{name} is typing", "description": "Read while the other person writes a reply. name = the other person." },
+  "__KEY__.composer": { "defaultMessage": "Message to {name}", "description": "Accessible name of the message field. name = the other person." },
+  "__KEY__.placeholder": { "defaultMessage": "Message", "description": "Placeholder of the empty message field." },
+  "__KEY__.send": { "defaultMessage": "Send", "description": "Button that sends the message." }
+}

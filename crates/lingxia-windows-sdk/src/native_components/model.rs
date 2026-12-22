@@ -11,9 +11,7 @@ pub(super) struct DocRect {
 }
 
 /// Component props this host applies. Each field is `Some` only when the
-/// view supplied it; updates merge field-wise into the stored state. Text
-/// and video components read disjoint subsets of one props bag — the parse
-/// is shared and unknown fields are simply never consulted.
+/// view supplied it; updates merge field-wise into the stored state.
 #[derive(Clone, Default)]
 pub(super) struct ComponentProps {
     pub(super) value: Option<String>,
@@ -28,17 +26,6 @@ pub(super) struct ComponentProps {
     /// container window. Geometry-only updates carry it at the payload top
     /// level; the message handlers lift it into the props.
     pub(super) corner_radius: Option<f64>,
-    // — video —
-    pub(super) src: Option<String>,
-    pub(super) autoplay: Option<bool>,
-    pub(super) looping: Option<bool>,
-    pub(super) muted: Option<bool>,
-    pub(super) volume: Option<f64>,
-    pub(super) controls: Option<bool>,
-    pub(super) progress_bar: Option<bool>,
-    /// (label, url) quality presets for the controls-bar quality menu.
-    pub(super) qualities: Option<Vec<(String, Option<String>)>>,
-    pub(super) playback_rates: Option<Vec<f64>>,
 }
 
 impl ComponentProps {
@@ -59,15 +46,6 @@ impl ComponentProps {
         take!(maxlength);
         take!(focus);
         take!(corner_radius);
-        take!(src);
-        take!(autoplay);
-        take!(looping);
-        take!(muted);
-        take!(volume);
-        take!(controls);
-        take!(progress_bar);
-        take!(qualities);
-        take!(playback_rates);
     }
 }
 
@@ -132,34 +110,6 @@ pub(super) fn parse_props(raw: Option<&Value>) -> ComponentProps {
         .map(|n| n as u32);
     props.focus = raw.get("focus").and_then(value_as_bool);
     props.corner_radius = corner_radius_value(raw.get("cornerRadius"));
-    props.src = raw.get("src").and_then(Value::as_str).map(str::to_string);
-    props.autoplay = raw.get("autoplay").and_then(value_as_bool);
-    props.looping = raw.get("loop").and_then(value_as_bool);
-    props.muted = raw.get("muted").and_then(value_as_bool);
-    props.volume = raw
-        .get("volume")
-        .and_then(|value| {
-            value
-                .as_f64()
-                .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
-        })
-        .filter(|volume| volume.is_finite());
-    props.controls = raw.get("controls").and_then(value_as_bool);
-    props.progress_bar = raw.get("progressBar").and_then(value_as_bool);
-    props.qualities = raw.get("qualities").and_then(Value::as_array).map(|items| {
-        items
-            .iter()
-            .filter_map(|item| {
-                let label = item.get("label").and_then(Value::as_str)?.to_string();
-                let url = item.get("url").and_then(Value::as_str).map(str::to_string);
-                Some((label, url))
-            })
-            .collect()
-    });
-    props.playback_rates = raw
-        .get("playbackRates")
-        .and_then(Value::as_array)
-        .map(|rates| rates.iter().filter_map(Value::as_f64).collect());
     props
 }
 

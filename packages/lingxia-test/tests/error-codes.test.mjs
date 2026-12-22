@@ -90,8 +90,8 @@ test("t.reject and test.fail pin a driver failure by code", async () => {
 test("an lx.* error thrown in logic.eval is matched by its own code", async () => {
   const world = createWorld();
   world.app.eval = async () => {
-    throw coded("E_EVAL_SCRIPT", "E_INVALID_STATE: Error: Wi-Fi is off", {
-      cause: { code: "E_INVALID_STATE", message: "Error: Wi-Fi is off", data: { bizCode: 12009 } },
+    throw coded("E_EVAL_SCRIPT", "Wi-Fi is off", {
+      cause: { code: "E_INVALID_STATE", message: "Wi-Fi is off", reason: "wifiDisabled" },
     });
   };
   installFakeHost(world);
@@ -168,4 +168,22 @@ test("an action the spec expected to reject is not blamed for a later failure", 
   assert.equal(report.cases[0].error.message, "unrelated");
   assert.equal(report.cases[0].error.failedAction, undefined);
   assert.equal(failedAt(report.cases[0].error), undefined);
+});
+
+test("an act a GPU page dropped is resolved and sent again within the locator's budget", async () => {
+  const world = createWorld();
+  const element = world.add({ testId: "plan" });
+  const click = world.app.page.click;
+  let calls = 0;
+  world.app.page.click = async (options) => {
+    if (++calls === 1) throw coded("E_ACT_DROPPED", 'E_ACT_DROPPED: [data-testid="plan"] the control is gone');
+    return click(options);
+  };
+  installFakeHost(world);
+  lxTest("dropped once", (t) => t.app.view.testId("plan").click({ timeout: 500 }));
+  const report = await globalThis.__LINGXIA_TEST__.run();
+  assert.equal(report.passed, 1);
+  assert.equal(calls, 2);
+  assert.equal(element.clicked, 1);
+  assert.equal(report.cases[0].act_dropped, 1);
 });

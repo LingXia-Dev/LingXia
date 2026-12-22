@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { createWorld, installFakeHost } from "./helpers/fake-host.mjs";
+import { createWorld, installFakeHost, startWaits } from "./helpers/fake-host.mjs";
 import { test as lxTest } from "../dist/index.js";
 import { reset, run } from "../dist/runner.js";
 
@@ -24,7 +24,7 @@ function fakeProfile(world, options = {}) {
     },
     async restore(id, restoreOptions) {
       profile.calls.push(restoreOptions === undefined ? ["restore", id] : ["restore", id, restoreOptions]);
-      if (options.failRestore) throw Object.assign(new Error("reopen failed"), { code: "E_AUTOMATION" });
+      if (options.failRestore) throw Object.assign(new Error("reopen failed"), { code: "E_INTERNAL" });
       // Keys the globs match keep their current state (exact names here).
       const keep = restoreOptions?.keep ?? [];
       const current = profile.data;
@@ -68,7 +68,7 @@ test("restoreProfile rolls a spec's writes back before the next spec", async () 
   assert.equal(profile.checkpoints.size, 0);
   // The checkpoint is taken before the implied relaunch.
   assert.equal(profile.calls[0][1], 0);
-  assert.deepEqual(world.navCalls.filter(([name]) => name === "relaunch"), [["relaunch", { page: "home", waitUntil: "ready" }]],
+  assert.deepEqual(startWaits(world.navCalls.filter(([name]) => name === "reset"), 30_000), [["reset", { page: "home", waitUntil: "ready", timeoutMs: "left" }]],
     "restoreProfile relaunches on the home page");
   const traced = report.cases[0].steps.map((step) => step.name);
   assert.ok(traced.includes("profile.checkpoint") && traced.includes("profile.restore"));
@@ -79,13 +79,13 @@ test("restoreProfile relaunches on the spec's start page, after the checkpoint",
   const profile = fakeProfile(world);
   installFakeHost(world);
   let landed;
-  lxTest("on detail", { restoreProfile: true, start: { page: "detail", query: { id: "d1" } } }, async (t) => {
+  lxTest("on detail", { restoreProfile: true, start: { page: "detail", params: { id: "d1" } } }, async (t) => {
     landed = (await t.app.nav.current()).name;
   });
   const report = await run();
   assert.equal(report.failed, 0, JSON.stringify(report.cases));
   assert.equal(landed, "detail");
-  assert.deepEqual(world.navCalls, [["relaunch", { page: "detail", query: { id: "d1" }, waitUntil: "ready" }]]);
+  assert.deepEqual(startWaits(world.navCalls, 30_000), [["reset", { page: "detail", params: { id: "d1" }, waitUntil: "ready", timeoutMs: "left" }]]);
   assert.equal(profile.calls[0][0], "checkpoint");
   assert.equal(profile.calls[0][1], 0, "the checkpoint is taken before the relaunch");
 });
@@ -208,7 +208,7 @@ test("a saved t.app, and any part of it, follows the app a profile switch reopen
           if (typeof member === "function") {
             return (...callArgs) => {
               if (selected !== instance && prop !== "checkpoint" && prop !== "restore") {
-                return Promise.reject(Object.assign(new Error(`instance ${selected} is closed`), { code: "E_AUTOMATION" }));
+                return Promise.reject(Object.assign(new Error(`instance ${selected} is closed`), { code: "E_INTERNAL" }));
               }
               return member.apply(target, callArgs);
             };
@@ -244,6 +244,52 @@ test("a saved t.app, and any part of it, follows the app a profile switch reopen
   assert.equal(seen.instance, 3);
 });
 
+test("a fixture app follows the instance lxapps.restart replaced", async () => {
+  const world = createWorld();
+  // Each selection is a driver of the instance running then; restart starts a
+  // new one and the old drivers stop reaching it.
+  let instance = 1;
+  // Callable, as a Rong host object is.
+  const lxapps = Object.assign(function lxapps() {}, { async restart() { instance += 1; } });
+  installFakeHost(world, { lxapps });
+  const automation = globalThis.lx.automation;
+  globalThis.lx.automation = () => {
+    const root = automation();
+    // Shaped like a Rong driver: `nav` is a getter on the prototype that
+    // returns a callable namespace. Each driver reaches only its instance.
+    const lxapp = (...args) => {
+      const selected = instance;
+      const base = root.lxapp(...args);
+      const alive = () => {
+        if (selected !== instance) throw Object.assign(new Error(`instance ${selected} is closed`), { code: "E_INTERNAL" });
+      };
+      const proto = {
+        get nav() {
+          alive();
+          return Object.assign(function nav() {}, { current: async () => { alive(); return base.nav.current(); } });
+        },
+      };
+      return new Proxy(Object.create(proto), {
+        get: (target, prop, receiver) => prop in proto ? Reflect.get(target, prop, receiver) : Reflect.get(base, prop, base),
+      });
+    };
+    // A getter returning a callable namespace, as the host's tiers are.
+    return Object.defineProperty({ lxapp }, "lxapps", { get: () => lxapps, enumerable: true });
+  };
+
+  lxTest("follows", { app: "demo-app" }, async (t) => {
+    const before = t.app;
+    await before.nav.current();
+    await t.automation.lxapps.restart({ app: "demo-app" });
+    await t.automation.lxapp("demo-app").nav.current();
+    await before.nav.current();
+  });
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.equal(instance, 2);
+});
+
 test("restoreProfile keep carries chosen keys over the rollback", async () => {
   const world = createWorld();
   const profile = fakeProfile(world);
@@ -271,4 +317,33 @@ test("restoreProfile rejects a malformed keep at registration", () => {
   assert.throws(() => lxTest("bad", { restoreProfile: { keep: "auth.*" } }, async () => {}), TypeError);
   assert.throws(() => lxTest("bad", { restoreProfile: { keep: [""] } }, async () => {}), TypeError);
   assert.throws(() => lxTest("bad", { restoreProfile: {} }, async () => {}), TypeError);
+});
+
+test("a relaunched app's own reads land before the spec body, and one still running is named, not failed", async () => {
+  const world = createWorld();
+  fakeProfile(world);
+  const idleCalls = [];
+  let bodyAfterIdle = false;
+  world.app.network = {
+    async idle(options) {
+      idleCalls.push([options, world.navCalls.length]);
+      return { idle: false, waitedMs: 3000, pending: [{ method: "GET", url: "https://api.test/home", ageMs: 3100 }] };
+    },
+  };
+  const host = installFakeHost(world);
+
+  lxTest("relaunches", { restoreProfile: true }, async () => {
+    bodyAfterIdle = idleCalls.length === 1;
+  });
+  lxTest("does not", async () => {});
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.ok(bodyAfterIdle, "the body runs after the wait");
+  assert.equal(idleCalls.length, 1, "a spec that does not relaunch does not wait");
+  assert.deepEqual(idleCalls[0][0], { timeoutMs: 10_000 });
+  assert.ok(world.navCalls.slice(0, idleCalls[0][1]).some(([name]) => name === "reset"), "after the relaunch");
+  const named = host.events.filter((event) => event.type === "diagnostic" && event.phase === "network");
+  assert.equal(named.length, 1);
+  assert.match(named[0].message, /GET https:\/\/api\.test\/home \(3100 ms\)/);
 });

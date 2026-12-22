@@ -9,9 +9,6 @@ import WebKit
 /// selection and window sizing policy here.
 @MainActor
 final class RunnerSurfaceShellHost {
-    private static let surfaceMetricsRetryDelay: TimeInterval = 0.05
-    private static let surfaceMetricsRetryLimit = 20
-
     let shell: LxAppShell
 
     private(set) var appId: String
@@ -23,9 +20,15 @@ final class RunnerSurfaceShellHost {
     private lazy var toolbar: SimulatorToolbar = {
         let bar = SimulatorToolbar()
         bar.onDeviceSelected = { device in RunnerApp.shared.setDeviceSize(device) }
+        bar.onPostureSelected = { posture in RunnerApp.shared.setDevicePosture(posture) }
         bar.onRotateClicked = { RunnerApp.shared.toggleDeviceOrientation() }
         return bar
     }()
+    private static let topAccessoryGap: CGFloat = 12
+    private static var topAccessoryHeight: CGFloat {
+        SimulatorToolbar.Layout.height + topAccessoryGap
+    }
+    private var hingeOverlay: RunnerHingeOverlayView?
 
     nonisolated(unsafe) private var closeObserver: NSObjectProtocol?
     private var isHiddenForHostSwitch = false
@@ -36,20 +39,20 @@ final class RunnerSurfaceShellHost {
         appId: String,
         path: String,
         sessionId: UInt64,
-        device: MobileDeviceSize
+        device: MobileDeviceSize,
+        movesAsides: Bool = false
     ) {
         self.shell = RunnerSupport.SurfaceShell.make(controller: controller)
         self.appId = appId
         self.currentPath = path
         self.device = device
         self.headless = false
-        RunnerSupport.SurfaceShell.setBrowserBlankNewTabs(shell, enabled: false)
         RunnerSupport.SurfaceShell.setBrowserPageActionsVisible(shell, visible: false)
         observeClose()
         installDeviceSelector()
         configureWindow(for: device, center: true)
         if let window = shell.window { RunnerWindowPlacement.restore(window) }
-        open(appId: appId, path: path, sessionId: sessionId)
+        open(appId: appId, path: path, sessionId: sessionId, movesAsides: movesAsides)
     }
 
     init(
@@ -63,7 +66,6 @@ final class RunnerSurfaceShellHost {
         self.currentPath = webTarget.url.absoluteString
         self.device = device
         self.headless = headless
-        RunnerSupport.SurfaceShell.setBrowserBlankNewTabs(shell, enabled: true)
         RunnerSupport.SurfaceShell.setBrowserClosesWindowOnLastTab(shell, enabled: true)
         RunnerSupport.SurfaceShell.setBrowserPageActionsVisible(shell, visible: false)
         observeClose()
@@ -84,21 +86,27 @@ final class RunnerSurfaceShellHost {
         isHiddenForHostSwitch = false
         RunnerSupport.SurfaceShell.activate(shell)
         if !headless {
-            shell.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            RunnerFront.show(shell.window)
         }
+        presentSurface()
     }
 
-    func open(appId: String, path: String, sessionId: UInt64) {
-        RunnerSupport.SurfaceShell.setBrowserBlankNewTabs(shell, enabled: false)
+    /// `movesAsides` brings the phone's side panel children over, before the open's layout.
+    func open(appId: String, path: String, sessionId: UInt64, movesAsides: Bool = false) {
         RunnerSupport.SurfaceShell.setBrowserClosesWindowOnLastTab(shell, enabled: false)
         self.appId = appId
         self.currentPath = path
         RunnerSupport.Runtime.setSessionId(sessionId, for: appId)
         RunnerSupport.Runtime.setCurrentApp(appId: appId, path: path)
         activate()
+        if movesAsides {
+            RunnerSupport.SurfaceShell.moveAsides(shell, intoPhone: false)
+        }
+        // The core still holds the last host's viewport (the phone's, after an unfold): the
+        // open's plan must be laid out for this window, not corrected by a second one.
+        RunnerSupport.SurfaceShell.reportWidth(shell)
         RunnerSupport.SurfaceShell.open(shell, appId: appId, path: path, sessionId: sessionId)
-        reportSurfaceMetricsWhenReady()
+        updateHingeOverlay(for: device)
         DevToolsLogger.shared.log("Opened \(appId) in SDK shell -> \(path)", level: .nav)
     }
 
@@ -114,11 +122,10 @@ final class RunnerSurfaceShellHost {
     }
 
     func presentBrowserTab(id tabId: String) {
-        RunnerSupport.SurfaceShell.setBrowserBlankNewTabs(shell, enabled: true)
         RunnerSupport.SurfaceShell.presentBrowserTab(shell, tabId: tabId)
+        updateHingeOverlay(for: device)
         if !headless {
-            shell.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            RunnerFront.show(shell.window)
         }
     }
 
@@ -126,44 +133,33 @@ final class RunnerSurfaceShellHost {
         device = newDevice
         toolbar.setCurrentDevice(newDevice)
         configureWindow(for: newDevice, center: false)
-        reportSurfaceMetricsWhenReady()
+        presentSurface()
+        updateHingeOverlay(for: newDevice)
         DevToolsLogger.shared.log("Device -> \(newDevice.displayName) (\(newDevice.sizeDescription))", level: .debug)
     }
 
-    /// A phone-to-shell switch reuses the existing page webview. Its previous
-    /// phone controller can publish one final compact viewport while closing,
-    /// so report the shell's attached webview after the host transition settles.
-    private func reportSurfaceMetricsWhenReady(attempt: Int = 0) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isHiddenForHostSwitch else { return }
-            guard RunnerSupport.Runtime.currentAppId() == self.appId,
-                  let webView = RunnerSupport.WebView.page(appId: self.appId),
-                  webView.window != nil
-            else {
-                self.retrySurfaceMetricsReport(after: attempt)
-                return
+    /// The shell presents the lxapp from now on: only its viewport reaches the core, measured
+    /// once the switch settles (a phone frame closing can still lay out meanwhile).
+    private func presentSurface() {
+        guard let window = shell.window else { return }
+        let appId = self.appId
+        LingxiaRunnerSPI.SurfaceViewport.present(appId: appId, by: window) { [weak self] in
+            guard let self, RunnerSupport.Runtime.currentAppId() == appId else { return nil }
+            // A GPU page has no webview to measure: its view controller does.
+            guard let webView = RunnerSupport.WebView.page(appId: appId) else {
+                return LingxiaRunnerSPI.SurfaceShell.viewportSize(self.shell, appId: appId)
             }
-
+            guard webView.window != nil else { return nil }
             webView.layoutSubtreeIfNeeded()
-            let size = webView.bounds.size
-            guard size.width > 0, size.height > 0 else {
-                self.retrySurfaceMetricsReport(after: attempt)
-                return
-            }
-            _ = setSurfaceViewport(self.appId, Double(size.width), Double(size.height))
-        }
-    }
-
-    private func retrySurfaceMetricsReport(after attempt: Int) {
-        guard attempt < Self.surfaceMetricsRetryLimit else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.surfaceMetricsRetryDelay) { [weak self] in
-            self?.reportSurfaceMetricsWhenReady(attempt: attempt + 1)
+            return webView.bounds.size
         }
     }
 
     func hideForHostSwitch() {
         refreshCurrentPathFromRuntime()
         isHiddenForHostSwitch = true
+        // Folding back to the phone frame opens it where this window stood, not where the last phone did.
+        if let window = shell.window { RunnerWindowPlacement.remember(window) }
         shell.window?.orderOut(nil)
     }
 
@@ -205,7 +201,6 @@ final class RunnerSurfaceShellHost {
     private func installDeviceSelector() {
         // Float the toolbar above the content with a gap (like the iPhone simulator),
         // so the rounded toolbar never sits flush against the content.
-        let gap: CGFloat = 12
         let host = NSView()
         host.translatesAutoresizingMaskIntoConstraints = false
         host.wantsLayer = true
@@ -219,8 +214,34 @@ final class RunnerSurfaceShellHost {
             toolbar.heightAnchor.constraint(equalToConstant: SimulatorToolbar.Layout.height),
         ])
         RunnerSupport.SurfaceShell.setTopAccessory(
-            shell, view: host, height: SimulatorToolbar.Layout.height + gap)
+            shell, view: host, height: Self.topAccessoryHeight)
+        LingxiaRunnerSPI.GpuPage.setScreenTopInset(Self.topAccessoryHeight)
         toolbar.setCurrentDevice(device)
+        updateHingeOverlay(for: device)
+    }
+
+    private func updateHingeOverlay(for device: MobileDeviceSize) {
+        guard let contentView = shell.window?.contentView else { return }
+        let overlay: RunnerHingeOverlayView
+        if let existing = hingeOverlay {
+            overlay = existing
+        } else {
+            let created = RunnerHingeOverlayView()
+            created.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(created, positioned: .above, relativeTo: nil)
+            NSLayoutConstraint.activate([
+                created.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Self.topAccessoryHeight),
+                created.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+                created.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+                created.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            ])
+            hingeOverlay = created
+            overlay = created
+        }
+        overlay.setHinge(device.activeHinge)
+        if contentView.subviews.last !== overlay {
+            contentView.addSubview(overlay, positioned: .above, relativeTo: nil)
+        }
     }
 
     private func configureWindow(for device: MobileDeviceSize, center: Bool) {
@@ -236,12 +257,14 @@ final class RunnerSurfaceShellHost {
         RunnerSupport.SurfaceShell.setTrafficLightsVisible(shell, visible: false)
         RunnerSupport.SurfaceShell.setDeviceCompactProjectionEnabled(
             shell,
-            enabled: !device.isResizableDesktop
+            enabled: !device.isResizableDesktop && !device.hasRegularShortSide
         )
         window.maxSize = NSSize(
             width: CGFloat.greatestFiniteMagnitude,
             height: CGFloat.greatestFiniteMagnitude
         )
+        // The device's size, not the Mac screen's: a page measures the same on any screen.
+        RunnerSupport.SurfaceShell.setKeepsSizeOffScreen(shell, keeps: true)
 
         if device.isResizableDesktop {
             window.styleMask.insert(.resizable)

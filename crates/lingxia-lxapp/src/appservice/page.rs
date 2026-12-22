@@ -1,22 +1,24 @@
 use crate::PageLifecycleEvent;
 use crate::bridge::{
-    BRIDGE_CANCELED, BRIDGE_INTERNAL_ERROR, BRIDGE_MALFORMED_MESSAGE, BRIDGE_METHOD_NOT_FOUND,
-    BRIDGE_TOPIC_NOT_FOUND, OutboundContext, PageBridge, RpcError, SessionWorkId, ViewTransport,
+    BRIDGE_MALFORMED_MESSAGE, BRIDGE_METHOD_NOT_FOUND, BRIDGE_STREAM_CLOSED,
+    BRIDGE_TOPIC_NOT_FOUND, OutboundContext, PageBridge, Payload, RpcError, SessionWorkId,
+    ViewTransport,
 };
 use crate::error;
-use crate::error::LxAppError;
 use crate::lxapp::LxApp;
 use crate::page::PageInstance;
+use crate::warn;
+use lingxia_error::code;
+#[cfg(feature = "webview")]
 use lingxia_webview::{DocumentGeneration, DocumentOutboundGate};
 use rong::{
     Class, JSContext, JSFunc, JSObject, JSResult, JSSymbol, JSValue, JsonToJSValue, RongJSError,
     Source, error::HostError, function::Optional, js_class, js_method,
 };
 use rong_event::EventEmitter;
-use serde::Deserialize;
 use serde_json::value::RawValue;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::future::Future;
 use std::rc::Rc;
 use tokio::sync::{Mutex, oneshot, watch};
@@ -46,15 +48,9 @@ fn next_lifecycle_event(
     queue.pop_front()
 }
 
-type CreatedStreamHandle = (
-    JSObject,
-    oneshot::Receiver<Result<String, RpcError>>,
-    Rc<RefCell<Option<JSFunc>>>,
-);
-
 /// A page service's own JS object, shared by every clone of the service.
 ///
-/// On JavaScriptCore a JS value held by native code is a GC root, and the
+/// On some engines a JS value held by native code is a GC root, and the
 /// service's JS object holds itself here. Until [`PageSvc::release_js`]
 /// empties it, the page — and, through its object, the whole Logic context —
 /// can never be collected.
@@ -87,12 +83,10 @@ impl PageObject {
 
 #[js_class(clone)]
 pub struct PageSvc {
-    functions: HashMap<String, JSFunc>,
-    /// Methods declared as `stream_handlers` in page meta — they receive an
-    /// explicit `StreamHandle` JS object as their second argument and are
-    /// expected to call `stream.end(result)` (or `stream.error(code, msg)`)
-    /// instead of returning an async iterator.
-    stream_handlers: HashSet<String>,
+    /// Lifecycle hooks by name; runtime calls only, never reachable from the View.
+    hooks: HashMap<String, JSFunc>,
+    /// The page's `actions`: the whole View-callable surface, called with `this` undefined.
+    actions: HashMap<String, JSFunc>,
     this: PageObject,
 
     pub(crate) page: PageInstance,
@@ -139,10 +133,17 @@ const STATE_DEFERRED: &str = "deferred";
 /// Terminated, departing, superseded, cancelled, or refused by the view.
 const STATE_DROPPED: &str = "dropped";
 
+/// A `setData` batch as its View takes it.
+enum PatchOps {
+    Typed(Vec<crate::GpuPatchOp>),
+    Frame(Box<RawValue>),
+}
+
 struct StateCallback {
     callback: JSFunc,
     work_id: Option<SessionWorkId>,
     outbound: Option<OutboundContext>,
+    sent_us: u64,
 }
 
 #[derive(Clone)]
@@ -196,8 +197,7 @@ struct ChannelState {
     token: u64,
     cancel_tx: watch::Sender<bool>,
     tail: Option<oneshot::Receiver<()>>,
-    /// Shared with the `ch.on()` JS closure so that listeners registered at
-    /// *any* point during the channel's lifetime take effect immediately.
+    /// The channel object's own dispatchers, which it installs as it is made.
     listeners: Rc<RefCell<ChannelListeners>>,
     outbound_seq: u64,
     /// Captured at channel creation. A channel must never consult a later
@@ -205,12 +205,10 @@ struct ChannelState {
     outbound: Option<OutboundContext>,
 }
 
+#[derive(Default)]
 struct ChannelListeners {
     on_data: Option<JSFunc>,
-    on_data_token: u64,
     on_close: Option<JSFunc>,
-    on_close_token: u64,
-    next_token: u64,
 }
 
 struct ChannelTurn {
@@ -247,63 +245,216 @@ impl Drop for ChannelTurn {
     }
 }
 
-#[derive(Debug, Deserialize, Default)]
-struct PageBindingMeta {
-    #[serde(default)]
-    handlers: Vec<String>,
-    /// Methods that receive an explicit `StreamHandle` JS object as their
-    /// second argument instead of using the `async function*` generator pattern.
-    #[serde(default)]
-    stream_handlers: Vec<String>,
+/// A page channel over the raw one `create_channel_context` builds: every `onData` handler hears
+/// each payload, `closed` settles once, and `send` after the close throws synchronously.
+const PAGE_CHANNEL_JS: &str = r#"((raw) => {
+  const LxError = globalThis[Symbol.for('lingxia.LxError')];
+  // Built as the host builds its errors: the fields are set after, so no code check runs.
+  const lxError = (failure) => {
+    const error = new LxError(String(failure.message ?? failure.code));
+    error.code = failure.code;
+    if (failure.code === 'E_ABORT') error.name = 'AbortError';
+    else if (failure.code === 'E_TIMEOUT') error.name = 'TimeoutError';
+    if (failure.reason !== undefined) error.reason = failure.reason;
+    if (failure.data !== undefined) error.data = failure.data;
+    return Object.freeze(error);
+  };
+  const handlers = new Set(), offs = new Set();
+  let ended = false, settle;
+  const closed = new Promise((resolve) => { settle = resolve; });
+  const finish = (failure) => {
+    if (ended) return;
+    ended = true;
+    for (const off of [...offs]) off();
+    settle(Object.freeze(failure == null ? {} : { error: lxError(failure) }));
+  };
+  // Every handler hears each payload; the next payload waits for what they return.
+  raw.listen((payload) => Promise.all([...handlers].map((handler) => {
+    try { return handler(payload); } catch (error) { return Promise.reject(error); }
+  })), (event) => finish(event?.error));
+  return Object.freeze({
+    id: raw.id,
+    closed,
+    send(payload) {
+      if (ended) throw lxError({ code: 'BRIDGE_STREAM_CLOSED', message: `Channel '${raw.id}' is closed` });
+      // A close the View sent that this side has not heard yet: `closed` reports it.
+      raw.send(payload).catch((error) => { if (error?.code !== 'BRIDGE_STREAM_CLOSED') throw error; });
+    },
+    close(error) {
+      if (ended) return;
+      let wire;
+      if (error != null) {
+        // Under `lingxia dev` the class refuses a code outside the grammar, as `new LxError` does.
+        try { new LxError('', { code: error.code }); } catch (refusal) {
+          if (refusal?.data) refusal.data = { ...refusal.data, argument: 1 };
+          throw refusal;
+        }
+        const code = typeof error.code === 'string' ? error.code : 'E_INTERNAL';
+        // Read field by field: an `Error`'s own `message` is not enumerable.
+        wire = { code, message: String(error.message ?? code) };
+        if (error.reason !== undefined) wire.reason = error.reason;
+        if (error.data !== undefined) wire.data = error.data;
+      }
+      finish(wire);
+      void raw.close(wire);
+    },
+    onData(handler, options) {
+      if (typeof handler !== 'function') {
+        const refusal = new LxError('onData takes a function');
+        refusal.code = 'E_INVALID_ARG';
+        refusal.data = { argument: 1, expected: 'function', got: typeof handler };
+        throw refusal;
+      }
+      if (ended) return () => {};
+      let off;
+      off = raw.subscribe(() => {
+        handlers.add(handler);
+        return () => { handlers.delete(handler); offs.delete(off); };
+      }, options);
+      offs.add(off);
+      return off;
+    },
+  });
+})"#;
+
+/// The `{ error? }` a channel's close listener receives; `error` is set when it ended in failure.
+fn close_info(ctx: &JSContext, error: Option<&RpcError>) -> JSObject {
+    let info = JSObject::new(ctx);
+    if let Some(error) = error.and_then(|error| error_object(ctx, error).ok()) {
+        let _ = info.set("error", error);
+    }
+    info
 }
 
-fn rpc_error_from_lxapp_error(err: &LxAppError) -> RpcError {
-    if let LxAppError::RongJSHost {
-        code,
-        message,
-        data,
-    } = err
-    {
-        return RpcError {
-            code: code.clone(),
-            message: Some(message.clone()),
-            data: data.clone(),
-        };
+fn error_object(ctx: &JSContext, error: &RpcError) -> JSResult<JSObject> {
+    let object = JSObject::new(ctx);
+    object.set("code", error.code.clone())?;
+    let message = error.message.clone().unwrap_or_else(|| error.code.clone());
+    object.set("message", message)?;
+    if let Some(reason) = &error.reason {
+        object.set("reason", reason.to_string())?;
     }
-    RpcError::new(BRIDGE_INTERNAL_ERROR, Some(err.to_string()))
+    if let Some(data) = &error.data {
+        object.set("data", crate::appservice::js_tree::to_js(ctx, data)?)?;
+    }
+    Ok(object)
+}
+
+/// The error a Logic `ch.close(error?)` passes; `undefined` or `null` closes cleanly.
+fn close_error(value: JSValue) -> Option<RpcError> {
+    let value = crate::appservice::js_tree::from_js(value).ok()?;
+    let object = value.as_object()?;
+    let text = |key: &str| object.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    let code = text("code").unwrap_or_else(|| code::INTERNAL.to_string());
+    Some(RpcError {
+        message: Some(text("message").unwrap_or_else(|| code.clone())),
+        code,
+        reason: text("reason").map(Into::into),
+        data: object.get("data").cloned().map(Box::new),
+    })
 }
 
 fn rpc_error_from_rong(err: RongJSError) -> RpcError {
-    let lxapp_error: LxAppError = err.into();
-    rpc_error_from_lxapp_error(&lxapp_error)
+    RpcError::from(&crate::rong_error(err))
+}
+
+/// What a page handler threw or rejected with: a coded throw keeps its code, message, reason and data.
+fn rpc_error_thrown(ctx: &JSContext, err: RongJSError) -> RpcError {
+    RpcError::from(&super::thrown_error(ctx, err))
 }
 
 async fn await_js_call_or_cancel<T>(
+    ctx: &JSContext,
     cancel_rx: &mut oneshot::Receiver<()>,
     call: impl std::future::Future<Output = JSResult<T>>,
 ) -> Result<T, RpcError> {
     tokio::select! {
         biased;
-        _ = cancel_rx => Err(RpcError::new(BRIDGE_CANCELED, None)),
-        result = call => result.map_err(rpc_error_from_rong),
+        _ = cancel_rx => Err(RpcError::new(code::ABORT, None)),
+        result = call => result.map_err(|err| rpc_error_thrown(ctx, err)),
     }
 }
 
 async fn await_channel_call_or_cancel<T>(
+    ctx: &JSContext,
     cancel_rx: &mut watch::Receiver<bool>,
     call: impl std::future::Future<Output = JSResult<T>>,
 ) -> Result<T, RpcError> {
     if *cancel_rx.borrow() {
-        return Err(RpcError::new(BRIDGE_CANCELED, None));
+        return Err(RpcError::new(code::ABORT, None));
     }
     tokio::select! {
         biased;
         changed = cancel_rx.changed() => {
             let _ = changed;
-            Err(RpcError::new(BRIDGE_CANCELED, None))
+            Err(RpcError::new(code::ABORT, None))
         }
-        result = call => result.map_err(rpc_error_from_rong),
+        result = call => result.map_err(|err| rpc_error_thrown(ctx, err)),
     }
+}
+
+/// An action's second argument, `{ signal }`, and the controller that aborts it when the View
+/// cancels the call, so Logic stops the work instead of finishing into a call nobody awaits.
+struct ActionCall {
+    controller: JSObject,
+    abort: JSFunc,
+    context: JSObject,
+}
+
+impl ActionCall {
+    fn abort(&self) {
+        let _ = self.abort.call::<_, ()>(Some(self.controller.clone()), ());
+    }
+}
+
+fn action_call(ctx: &JSContext) -> JSResult<ActionCall> {
+    let controller: JSObject = ctx.eval(Source::from_bytes("new AbortController()"))?;
+    let abort: JSFunc = controller.get("abort")?;
+    let signal: JSValue = controller.get("signal")?;
+    let context = JSObject::new(ctx);
+    context.set("signal", signal)?;
+    Ok(ActionCall {
+        controller,
+        abort,
+        context,
+    })
+}
+
+/// The JS argument for a View's params; absent or `null` passes none.
+fn payload_arg(ctx: &JSContext, payload: Option<Payload>) -> Option<JSValue> {
+    payload
+        .filter(|payload| !payload.is_null())
+        .and_then(|payload| payload_value(ctx, payload).ok())
+}
+
+fn payload_value(ctx: &JSContext, payload: Payload) -> JSResult<JSValue> {
+    match payload {
+        Payload::Json(json) => json.json_to_js_value(ctx),
+        Payload::Tree(value) => crate::appservice::js_tree::to_js(ctx, &value),
+    }
+}
+
+/// A Logic value bound for the View: a tree for a GPU View, JSON text for a document.
+fn js_payload(v: JSValue, gpu: bool) -> Result<Payload, RpcError> {
+    if gpu {
+        crate::appservice::js_tree::from_js(v)
+            .map(Payload::Tree)
+            .map_err(rpc_error_from_rong)
+    } else {
+        js_value_to_json_str(v).map(Payload::Json)
+    }
+}
+
+fn page_data(data: JSObject, gpu: bool) -> JSResult<Payload> {
+    if gpu {
+        crate::appservice::js_tree::from_js(data.into_js_value()).map(Payload::Tree)
+    } else {
+        data.to_json_string().map(Payload::Json)
+    }
+}
+
+fn is_gpu(outbound: Option<&OutboundContext>) -> bool {
+    outbound.is_some_and(OutboundContext::is_gpu)
 }
 
 fn js_value_to_json_str(v: JSValue) -> Result<String, RpcError> {
@@ -322,9 +473,8 @@ fn js_value_to_json_str(v: JSValue) -> Result<String, RpcError> {
             .into_value()
             .try_into()
             .map_err(|e: RongJSError| rpc_error_from_rong(e))?;
-        let num = serde_json::Number::from_f64(n).ok_or_else(|| {
-            RpcError::new(BRIDGE_INTERNAL_ERROR, Some("Invalid number".to_string()))
-        })?;
+        let num = serde_json::Number::from_f64(n)
+            .ok_or_else(|| RpcError::new(code::INTERNAL, Some("Invalid number".to_string())))?;
         return Ok(num.to_string());
     }
     if v.is_string() {
@@ -333,16 +483,16 @@ fn js_value_to_json_str(v: JSValue) -> Result<String, RpcError> {
             .try_into()
             .map_err(|e: RongJSError| rpc_error_from_rong(e))?;
         return serde_json::to_string(&s)
-            .map_err(|e| RpcError::new(BRIDGE_INTERNAL_ERROR, Some(e.to_string())));
+            .map_err(|e| RpcError::new(code::INTERNAL, Some(e.to_string())));
     }
     if let Some(obj) = v.into_object() {
         return obj
             .to_json_string()
-            .map_err(|e| RpcError::new(BRIDGE_INTERNAL_ERROR, Some(e.to_string())));
+            .map_err(|e| RpcError::new(code::INTERNAL, Some(e.to_string())));
     }
 
     Err(RpcError::new(
-        BRIDGE_INTERNAL_ERROR,
+        code::INTERNAL,
         Some("Unsupported JS return type".to_string()),
     ))
 }
@@ -385,31 +535,39 @@ fn get_optional_property(obj: &JSObject, field: &str, ctx: &JSContext) -> JSValu
 fn read_async_iterator_step(
     step_obj: &JSObject,
     ctx: &JSContext,
-) -> Result<(bool, String), RpcError> {
+    gpu: bool,
+) -> Result<(bool, Payload), RpcError> {
     let done = step_obj
         .get::<_, bool>("done")
         .map_err(rpc_error_from_rong)?;
-    let value_json = js_value_to_json_str(get_optional_property(step_obj, "value", ctx))?;
-    Ok((done, value_json))
+    let value = js_payload(get_optional_property(step_obj, "value", ctx), gpu)?;
+    Ok((done, value))
 }
 
 impl ViewTransport for PageSvc {
-    fn post_message_to_view(&self, message_json: String) -> Result<(), LxAppError> {
+    #[cfg(not(feature = "webview"))]
+    fn post_message_to_view(&self, _message_json: String) -> Result<(), lingxia_error::Error> {
+        Err(crate::webview_unsupported("a WebView page message"))
+    }
+
+    #[cfg(feature = "webview")]
+    fn post_message_to_view(&self, message_json: String) -> Result<(), lingxia_error::Error> {
         if let Some(controller) = self.page.webview_controller() {
             controller
                 .post_message(&message_json)
-                .map_err(LxAppError::from)
+                .map_err(lingxia_error::Error::from)
         } else {
-            Err(LxAppError::WebView("WebView not ready".to_string()))
+            Err(lingxia_error::Error::internal("WebView not ready"))
         }
     }
 
+    #[cfg(feature = "webview")]
     fn post_message_to_document(
         &self,
         expected_generation: DocumentGeneration,
         gate: std::sync::Arc<dyn DocumentOutboundGate>,
         message_json: String,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         self.page
             .post_message_to_document(expected_generation, gate, message_json)
     }
@@ -419,17 +577,29 @@ impl PageSvc {
     pub(crate) async fn get_state_snapshot(
         &self,
         _scope: Option<&str>,
-    ) -> Result<String, LxAppError> {
+        gpu: bool,
+    ) -> Result<Payload, lingxia_error::Error> {
+        let (rev, data) = self.state_snapshot_parts(gpu).await?;
+        Ok(match data {
+            Payload::Json(data) => Payload::Json(format!(r#"{{"rev":{rev},"state":{data}}}"#)),
+            Payload::Tree(state) => Payload::Tree(serde_json::json!({"rev": rev, "state": state})),
+        })
+    }
+
+    /// The current revision and the live page data: walked for a GPU View, JSON for a WebView.
+    pub(crate) async fn state_snapshot_parts(
+        &self,
+        gpu: bool,
+    ) -> Result<(u64, Payload), lingxia_error::Error> {
         let data_obj = self
             .this
             .require()
             .and_then(|this| this.get::<_, JSObject>("data"))
-            .map_err(|e| LxAppError::Bridge(e.to_string()))?;
-        let data_json = data_obj
-            .to_json_string()
-            .map_err(|e| LxAppError::Bridge(e.to_string()))?;
+            .map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
+        let data =
+            page_data(data_obj, gpu).map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
         let rev = self.state.lock().await.state_rev;
-        Ok(format!(r#"{{"rev":{},"state":{}}}"#, rev, data_json))
+        Ok((rev, data))
     }
 
     pub(crate) async fn handle_req(
@@ -438,116 +608,64 @@ impl PageSvc {
         outbound: Option<OutboundContext>,
         req_id: &str,
         method: &str,
-        params_json: Option<&str>,
+        params: Option<Payload>,
         mut cancel_rx: tokio::sync::oneshot::Receiver<()>,
-    ) -> Result<String, RpcError> {
+    ) -> Result<Payload, RpcError> {
+        let gpu = is_gpu(outbound.as_ref());
         let ctx = self
             .get_ctx()
-            .ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
-
-        let build_call_arg = |json: Option<&str>| -> Option<JSValue> {
-            let json = json?;
-            if json == "null" {
-                return None;
-            }
-            json.json_to_js_value(&ctx).ok()
-        };
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
 
         if let Some(name) = method.strip_prefix("surface.") {
             return self
-                .open_surface_for_view(name, params_json, &mut cancel_rx)
+                .open_surface_for_view(name, payload_arg(&ctx, params), &mut cancel_rx)
+                .await;
+        }
+        if method == "nav.go" {
+            return self
+                .navigate_for_view(payload_arg(&ctx, params), &mut cancel_rx)
+                .await;
+        }
+        if method == "clipboard.writeText" {
+            return self
+                .copy_for_view(payload_arg(&ctx, params), &mut cancel_rx)
                 .await;
         }
 
         let Some(js_func) = self.get_js_func(method) else {
             return Err(RpcError::new(
                 BRIDGE_METHOD_NOT_FOUND,
-                Some(format!("Method not found: {}", method)),
+                Some(format!(
+                    "`{method}` is not an action of {}: the build did not see it",
+                    // Named as `lxapp.json` and `lx.nav.go` name it, not by its built file.
+                    std::path::Path::new(&self.page.path())
+                        .with_extension("")
+                        .to_string_lossy()
+                )),
             ));
         };
 
-        let call_arg = build_call_arg(params_json);
+        let call_arg = payload_arg(&ctx, params).unwrap_or_else(|| JSValue::undefined(&ctx));
+        let call = action_call(&ctx).map_err(|e| rpc_error_thrown(&ctx, e))?;
 
-        // Explicit stream handle path — function declared in `stream_handlers`.
-        // The handler receives `(params, streamHandle)` and is expected to call
-        // `streamHandle.end(result)` or `streamHandle.error(code, msg)`.
-        if self.stream_handlers.contains(method) {
-            let (stream_handle, mut end_rx, cancel_handler) =
-                self.create_stream_handle(req_id, work_id, outbound.clone())?;
-            let notify_cancel = || notify_stream_cancel(&cancel_handler);
-            let call = async {
-                match call_arg {
-                    Some(val) => {
-                        js_func
-                            .call_async::<_, JSValue>(
-                                Some(self.this.require()?),
-                                (val, stream_handle),
-                            )
-                            .await
-                    }
-                    None => {
-                        js_func
-                            .call_async::<_, JSValue>(
-                                Some(self.this.require()?),
-                                (JSObject::new(&ctx), stream_handle),
-                            )
-                            .await
-                    }
-                }
-            };
-            if let Err(error) = await_js_call_or_cancel(&mut cancel_rx, call).await {
-                if error.code == BRIDGE_CANCELED {
-                    notify_cancel();
-                }
-                return Err(error);
-            }
-            return tokio::select! {
-                biased;
-                _ = &mut cancel_rx => {
-                    notify_cancel();
-                    Err(RpcError::new(BRIDGE_CANCELED, None))
-                },
-                result = &mut end_rx => match result {
-                    Ok(r) => r,
-                    Err(_) => Err(RpcError::new(
-                        BRIDGE_INTERNAL_ERROR,
-                        Some("Stream handle dropped without end/error".to_string()),
-                    )),
-                }
-            };
-        }
-
-        // Generator / unary path.
-        let fut = async {
-            match call_arg {
-                Some(val) => {
-                    js_func
-                        .call_async::<_, JSValue>(Some(self.this.require()?), (val,))
-                        .await
-                }
-                None => {
-                    js_func
-                        .call_async::<_, JSValue>(Some(self.this.require()?), ())
-                        .await
-                }
-            }
-        };
+        let fut = js_func.call_async::<_, JSValue>(None, (call_arg, call.context.clone()));
 
         let value = tokio::select! {
             biased;
             _ = &mut cancel_rx => {
-                return Err(RpcError::new(BRIDGE_CANCELED, None));
+                call.abort();
+                return Err(RpcError::new(code::ABORT, None));
             }
             res = fut => {
                 match res {
                     Ok(v) => v,
-                    Err(e) => return Err(rpc_error_from_rong(e)),
+                    Err(e) => return Err(rpc_error_thrown(&ctx, e)),
                 }
             }
         };
 
         if let Some(iterator) = maybe_get_async_iterator(&ctx, &value)? {
-            return self
+            let streamed = self
                 .consume_async_iterator(
                     req_id,
                     iterator,
@@ -556,19 +674,29 @@ impl PageSvc {
                     outbound.as_ref(),
                 )
                 .await;
+            if streamed.as_ref().is_err_and(|e| e.code == code::ABORT) {
+                call.abort();
+            }
+            return streamed;
         }
 
-        js_value_to_json_str(value)
+        js_payload(value, gpu)
     }
 
     /// `surface.openPage` / `surface.openUrl` let a View reach the same
-    /// placements as Logic's `lx.surface`. The handle stays in Logic unused.
+    /// placements as Logic's `lx.nav.go`. The handle stays in Logic unused.
     async fn open_surface_for_view(
         &self,
         name: &str,
-        params_json: Option<&str>,
+        params: Option<JSValue>,
         cancel_rx: &mut oneshot::Receiver<()>,
-    ) -> Result<String, RpcError> {
+    ) -> Result<Payload, RpcError> {
+        if self.page.plugin_id().is_some() && name == "openPage" {
+            return Err(RpcError::new(
+                BRIDGE_METHOD_NOT_FOUND,
+                Some("surface.openPage is not available inside a plugin".to_string()),
+            ));
+        }
         let target_key = match name {
             "openPage" => "page",
             "openUrl" => "url",
@@ -581,30 +709,97 @@ impl PageSvc {
         };
         let ctx = self
             .get_ctx()
-            .ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
-        let params = params_json
-            .and_then(|json| json.json_to_js_value(&ctx).ok())
-            .and_then(JSValue::into_object)
-            .ok_or_else(|| {
-                RpcError::new(
-                    BRIDGE_MALFORMED_MESSAGE,
-                    Some(format!("surface.{name} requires a params object")),
-                )
-            })?;
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
+        let params = params.and_then(JSValue::into_object).ok_or_else(|| {
+            RpcError::new(
+                BRIDGE_MALFORMED_MESSAGE,
+                Some(format!("surface.{name} requires a params object")),
+            )
+        })?;
         let call = async {
-            let target = params.get::<_, String>(target_key)?;
+            let target = JSObject::new(&ctx);
+            target.set(target_key, params.get::<_, String>(target_key)?)?;
             let options = params
                 .get::<_, JSValue>("options")
                 .unwrap_or_else(|_| JSValue::undefined(&ctx));
-            let open = ctx
+            // The wire carries a page's params among its options; `open` takes them in the target.
+            if let Some(options) = options.clone().into_object()
+                && let Ok(page_params) = options.get::<_, JSValue>("params")
+                && !page_params.is_undefined()
+            {
+                target.set("params", page_params)?;
+                options.delete("params")?;
+            }
+            let go = ctx
                 .global()
                 .get::<_, JSObject>("lx")?
-                .get::<_, JSObject>("surface")?
-                .get::<_, JSFunc>(name)?;
-            open.call_async::<_, JSValue>(None, (target, options)).await
+                .get::<_, JSObject>("nav")?
+                .get::<_, JSFunc>("go")?;
+            let opened = go.call_async::<_, JSValue>(None, (target, options)).await?;
+            // `openPage` returns its handle at once; the View waits for the page.
+            match opened.into_object() {
+                Some(handle) if name == "openPage" => {
+                    let wait: rong::Promise = handle.get("opened")?;
+                    wait.into_future::<JSValue>().await
+                }
+                Some(handle) => Ok(handle.into_js_value()),
+                None => Ok(JSValue::undefined(&ctx)),
+            }
         };
-        await_js_call_or_cancel(cancel_rx, call).await?;
-        Ok("null".to_owned())
+        await_js_call_or_cancel(&ctx, cancel_rx, call).await?;
+        Ok(Payload::Tree(serde_json::Value::Null))
+    }
+
+    /// A View `<link to>`: Logic navigates, so the GPU host allowlist stays
+    /// at the leave controls. Settles once the target is on screen.
+    async fn navigate_for_view(
+        &self,
+        target: Option<JSValue>,
+        cancel_rx: &mut oneshot::Receiver<()>,
+    ) -> Result<Payload, RpcError> {
+        let ctx = self
+            .get_ctx()
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
+        let target = target.filter(|value| value.is_object()).ok_or_else(|| {
+            RpcError::new(
+                BRIDGE_MALFORMED_MESSAGE,
+                Some("nav.go requires a target object".to_string()),
+            )
+        })?;
+        let here = self.this.get();
+        let call = async {
+            let navigate = ctx.global().get::<_, JSFunc>("__lxNavForView")?;
+            navigate
+                .call_async::<_, JSValue>(None, (target, here))
+                .await
+        };
+        await_js_call_or_cancel(&ctx, cancel_rx, call).await?;
+        Ok(Payload::Tree(serde_json::Value::Null))
+    }
+
+    /// A View `copy(text)`: Logic writes the clipboard, as `lx.clipboard.writeText` does.
+    async fn copy_for_view(
+        &self,
+        params: Option<JSValue>,
+        cancel_rx: &mut oneshot::Receiver<()>,
+    ) -> Result<Payload, RpcError> {
+        let ctx = self
+            .get_ctx()
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
+        // `lx.clipboard.writeText` checks the text itself.
+        let params = params.filter(|value| value.is_object()).ok_or_else(|| {
+            RpcError::new(
+                BRIDGE_MALFORMED_MESSAGE,
+                Some("clipboard.writeText requires { text }".to_string()),
+            )
+        })?;
+        let here = self.this.get();
+        let call = async {
+            let copy = ctx.global().get::<_, JSFunc>("__lxCopyForView")?;
+            copy.call_async::<_, JSValue>(None, (params, here)).await
+        };
+        await_js_call_or_cancel(&ctx, cancel_rx, call).await?;
+        Ok(Payload::Tree(serde_json::Value::Null))
     }
 
     pub(crate) async fn handle_notify(
@@ -649,8 +844,8 @@ impl PageSvc {
                 }
                 result = async {
                     match call_arg {
-                        Some(val) => js_func.call_async::<_, ()>(Some(this_obj), (val,)).await,
-                        None => js_func.call_async::<_, ()>(Some(this_obj), ()).await,
+                        Some(val) => js_func.call_async::<_, ()>(None, (val,)).await,
+                        None => js_func.call_async::<_, ()>(None, ()).await,
                     }
                 } => result,
             };
@@ -669,9 +864,9 @@ impl PageSvc {
         outbound: Option<OutboundContext>,
         id: &str,
         topic: &str,
-        params_json: Option<&str>,
+        params: Option<Payload>,
     ) -> Result<oneshot::Receiver<Result<(), RpcError>>, RpcError> {
-        let work_id = work_id.ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
+        let work_id = work_id.ok_or_else(|| RpcError::new(code::ABORT, None))?;
         let Some(js_func) = self.get_js_func(topic) else {
             return Err(RpcError::new(
                 BRIDGE_TOPIC_NOT_FOUND,
@@ -681,21 +876,10 @@ impl PageSvc {
 
         let ctx = self
             .get_ctx()
-            .ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
-        let call_arg = params_json.and_then(|json| {
-            if json == "null" {
-                return None;
-            }
-            json.json_to_js_value(&ctx).ok()
-        });
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
+        let call_arg = payload_arg(&ctx, params);
 
-        let listeners = Rc::new(RefCell::new(ChannelListeners {
-            on_data: None,
-            on_data_token: 0,
-            on_close: None,
-            on_close_token: 0,
-            next_token: 0,
-        }));
+        let listeners = Rc::new(RefCell::new(ChannelListeners::default()));
         let key = ChannelKey {
             work_id,
             id: id.to_string(),
@@ -705,7 +889,7 @@ impl PageSvc {
             let token = state.next_channel_token;
             state.next_channel_token = token.checked_add(1).ok_or_else(|| {
                 RpcError::new(
-                    BRIDGE_INTERNAL_ERROR,
+                    code::INTERNAL,
                     Some("channel token space exhausted".to_string()),
                 )
             })?;
@@ -720,7 +904,7 @@ impl PageSvc {
             // longer observe; if it follows, the same lock makes it remove and
             // signal this exact channel.
             if state.active_session_work != Some(work_id) {
-                return Err(RpcError::new(BRIDGE_CANCELED, None));
+                return Err(RpcError::new(code::ABORT, None));
             }
             let (cancel_tx, cancel_rx) = watch::channel(false);
             let (done_tx, done_rx) = oneshot::channel();
@@ -751,34 +935,33 @@ impl PageSvc {
         let page_svc = self.clone();
         let key_for_task = key.clone();
         let outbound_for_task = outbound.clone();
-        let this = self
-            .this
-            .get()
-            .ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
+        if self.this.get().is_none() {
+            return Err(RpcError::new(code::ABORT, None));
+        }
         super::context_lifecycle::spawn(&ctx, move |ctx| async move {
             let result =
                 with_document_callback_work(Some(key_for_task.work_id), outbound_for_task, async {
                     if !turn.wait().await {
-                        Err(RpcError::new(BRIDGE_CANCELED, None))
+                        Err(RpcError::new(code::ABORT, None))
                     } else {
                         let call = async {
                             match call_arg {
                                 Some(val) => {
                                     js_func
-                                        .call_async::<_, JSValue>(Some(this), (val, channel_ctx))
+                                        .call_async::<_, JSValue>(None, (val, channel_ctx))
                                         .await
                                 }
                                 None => {
                                     js_func
                                         .call_async::<_, JSValue>(
-                                            Some(this),
+                                            None,
                                             (JSObject::new(&ctx), channel_ctx),
                                         )
                                         .await
                                 }
                             }
                         };
-                        await_channel_call_or_cancel(&mut turn.cancel_rx, call).await
+                        await_channel_call_or_cancel(&ctx, &mut turn.cancel_rx, call).await
                     }
                 })
                 .await;
@@ -796,7 +979,7 @@ impl PageSvc {
         &self,
         work_id: Option<SessionWorkId>,
         id: &str,
-        payload_json: &str,
+        payload: Payload,
     ) -> Result<(), RpcError> {
         let Some(work_id) = work_id else {
             return Ok(());
@@ -810,17 +993,15 @@ impl PageSvc {
         };
         let ctx = self
             .get_ctx()
-            .ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
-        let payload = payload_json
-            .json_to_js_value(&ctx)
-            .map_err(rpc_error_from_rong)?;
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
+        let payload = payload_value(&ctx, payload).map_err(rpc_error_from_rong)?;
         let page_svc = self.clone();
         let key_for_task = key.clone();
         let appid = self.page.appid();
         let path = self.page.path().to_string();
         let callback_work_id = turn.work_id;
         let callback_outbound = turn.outbound.clone();
-        super::context_lifecycle::spawn(&ctx, move |_ctx| async move {
+        super::context_lifecycle::spawn(&ctx, move |ctx| async move {
             with_document_callback_work(Some(callback_work_id), callback_outbound, async move {
                 if !turn.wait().await {
                     return;
@@ -832,11 +1013,12 @@ impl PageSvc {
                     return;
                 };
                 if let Err(err) = await_channel_call_or_cancel(
+                    &ctx,
                     &mut turn.cancel_rx,
                     on_data.call_async::<_, ()>(None, (payload,)),
                 )
                 .await
-                    && err.code != BRIDGE_CANCELED
+                    && err.code != code::ABORT
                 {
                     error!(
                         "channel '{}' data handler failed: {}",
@@ -855,8 +1037,7 @@ impl PageSvc {
         &self,
         work_id: Option<SessionWorkId>,
         id: &str,
-        code: Option<&str>,
-        reason: Option<&str>,
+        error: Option<RpcError>,
     ) {
         let Some(work_id) = work_id else {
             return;
@@ -870,8 +1051,6 @@ impl PageSvc {
         };
         let page_svc = self.clone();
         let key_for_task = key.clone();
-        let code = code.unwrap_or_default().to_string();
-        let reason = reason.unwrap_or_default().to_string();
         let Some(ctx) = self.get_ctx() else {
             return;
         };
@@ -884,10 +1063,9 @@ impl PageSvc {
                         .take_channel_on_close_if_token(&key_for_task, turn.token)
                         .await
                 {
-                    let info = JSObject::new(&ctx);
-                    let _ = info.set("code", code);
-                    let _ = info.set("reason", reason);
+                    let info = close_info(&ctx, error.as_ref());
                     let _ = await_channel_call_or_cancel(
+                        &ctx,
                         &mut turn.cancel_rx,
                         on_close.call_async::<_, ()>(None, (info,)),
                     )
@@ -949,7 +1127,7 @@ impl PageSvc {
     /// Retire local channel callbacks during PageSvc teardown. Connection
     /// teardown owns protocol close frames; this must never consult or post to
     /// a successor document.
-    pub(crate) async fn close_channels(&self, code: &str, reason: &str) {
+    pub(crate) async fn close_channels(&self, error: RpcError) {
         let channels = {
             let mut state = self.state.lock().await;
             std::mem::take(&mut state.channels)
@@ -961,19 +1139,14 @@ impl PageSvc {
                 callbacks.push((key.work_id, channel.outbound, callback));
             }
         }
-        let code = code.to_string();
-        let reason = reason.to_string();
         let Some(ctx) = self.get_ctx() else {
             return;
         };
         for (work_id, outbound, callback) in callbacks {
-            let code = code.clone();
-            let reason = reason.clone();
+            let error = error.clone();
             super::context_lifecycle::spawn(&ctx, move |ctx| {
                 with_document_callback_work(Some(work_id), outbound, async move {
-                    let info = JSObject::new(&ctx);
-                    let _ = info.set("code", code);
-                    let _ = info.set("reason", reason);
+                    let info = close_info(&ctx, Some(&error));
                     let _ = callback.call_async::<_, ()>(None, (info,)).await;
                 })
             });
@@ -1016,6 +1189,7 @@ impl PageSvc {
                         callback: callback.callback.clone(),
                         work_id: callback.work_id,
                         outbound: callback.outbound.clone(),
+                        sent_us: 0,
                     });
                     false
                 } else {
@@ -1104,15 +1278,37 @@ impl PageSvc {
             });
         drop(state);
         if let Some(cb) = callback {
+            crate::bridge::probe::record(
+                crate::bridge::probe::Probe::WriteAck,
+                cb.outbound.as_ref().is_some_and(OutboundContext::is_gpu),
+                cb.sent_us,
+            );
             let _ = with_document_callback_work(cb.work_id, cb.outbound, async move {
                 cb.callback.call_async::<_, ()>(None, (STATE_ACKED,)).await
             })
             .await;
+            // The ack resolves `flush()`. An engine may run promise reactions only when asked, and
+            // the worker otherwise asks every 50 ms, so a Logic loop awaiting each write would
+            // resume that late. Run them from a task of their own, as the worker's periodic
+            // drain does: inside this message's handler, a reaction that waits on the worker's
+            // message pump would never be answered.
+            if let Some(ctx) = self.get_ctx() {
+                super::context_lifecycle::spawn(&ctx, move |ctx| async move {
+                    let _ = ctx.runtime().run_pending_jobs();
+                });
+            }
         }
     }
 
     fn get_js_func(&self, service_name: &str) -> Option<JSFunc> {
-        self.functions.get(service_name).cloned()
+        self.actions.get(service_name).cloned()
+    }
+}
+
+#[cfg(test)]
+impl PageSvc {
+    pub(crate) fn js_object(&self) -> Option<JSObject> {
+        self.this.get()
     }
 }
 
@@ -1123,7 +1319,6 @@ impl PageSvc {
         ctx: JSContext,
         config: JSObject,
         path: String,
-        meta_json: Optional<String>,
         page_instance_id: Optional<String>,
     ) -> JSResult<JSObject> {
         let lxapp = LxApp::from_ctx(&ctx)?;
@@ -1151,8 +1346,8 @@ impl PageSvc {
 
         // Cache capabilities
         let mut page_svc = PageSvc {
-            functions: HashMap::new(),
-            stream_handlers: HashSet::new(),
+            hooks: HashMap::new(),
+            actions: HashMap::new(),
             this: PageObject::new(config.clone()),
             page,
             event_emitter: EventEmitter::default(),
@@ -1172,10 +1367,12 @@ impl PageSvc {
             terminated: Rc::new(Cell::new(false)),
         };
 
-        page_svc.register_functions(&config, meta_json.0.as_deref())?;
+        page_svc.register_functions(&config)?;
 
         let class = Class::lookup::<PageSvc>(&ctx).unwrap();
         let instance = class.instance(page_svc);
+        #[cfg(feature = "dev")]
+        expose_actions(&ctx, &instance, &config)?;
 
         let binding = instance.clone();
         let page_svc = binding.borrow_mut::<PageSvc>().unwrap();
@@ -1202,8 +1399,20 @@ impl PageSvc {
         Ok(instance)
     }
 
+    /// `this.close()` for a page on the stack (a surface page closes its
+    /// surface instead). Synchronous: a misuse throws at the call.
+    #[js_method(rename = "_leave")]
+    fn leave(&self) -> JSResult<()> {
+        let id = self.page.instance_id_string();
+        self.page
+            .owning_lxapp()
+            .leave_page_instance(&id)
+            .map_err(|err| HostError::new(rong::error::E_INVALID_STATE, err.to_string()).into())
+    }
+
     #[js_method(rename = "_setData")]
-    async fn set_data(&self, ops_json: String, callback: Optional<JSFunc>) -> JSResult<()> {
+    async fn set_data(&self, ops: JSValue, callback: Optional<JSFunc>) -> JSResult<()> {
+        let sent_us = crate::bridge::probe::now_us();
         let callback = callback.0;
         // This is the creation boundary for a JS-originated state write. It
         // must happen before awaiting the state mutex, since a replacement
@@ -1251,12 +1460,28 @@ impl PageSvc {
         let new_rev = base_rev + 1;
         state.state_rev = new_rev;
 
-        let ops = RawValue::from_string(ops_json).map_err(|e| {
+        let internal = |e: serde_json::Error| {
             RongJSError::from(HostError::new(rong::error::E_INTERNAL, e.to_string()))
-        })?;
-        serde_json::from_str::<Vec<crate::bridge::JsonPatchOp>>(ops.get()).map_err(|e| {
-            RongJSError::from(HostError::new(rong::error::E_INTERNAL, e.to_string()))
-        })?;
+        };
+        // A GPU View takes the ops as values walked from the engine; a WebView takes the frame.
+        let ops = if ops.is_string() {
+            let ops: String = ops.into_value().try_into()?;
+            let ops = RawValue::from_string(ops).map_err(internal)?;
+            serde_json::from_str::<Vec<crate::bridge::JsonPatchOp>>(ops.get()).map_err(internal)?;
+            PatchOps::Frame(ops)
+        } else {
+            let tree = crate::appservice::js_tree::from_js(ops)?;
+            PatchOps::Typed(serde_json::from_value(tree).map_err(internal)?)
+        };
+        if matches!(ops, PatchOps::Frame(_))
+            == outbound.as_ref().is_some_and(OutboundContext::is_gpu)
+        {
+            return Err(HostError::new(
+                rong::error::E_INTERNAL,
+                "setData ops do not match the page's View",
+            )
+            .into());
+        }
 
         let ack = if let Some(cb) = callback {
             state.state_callback.insert(
@@ -1265,6 +1490,7 @@ impl PageSvc {
                     callback: cb,
                     work_id,
                     outbound: outbound.clone(),
+                    sent_us,
                 },
             );
             Some(true)
@@ -1279,16 +1505,25 @@ impl PageSvc {
             if self.terminated.get() || !self.page.accepts_view_state_patches() {
                 None
             } else {
-                Some(bridge.send_state_patch_for_context(
-                    self,
-                    work_id,
-                    outbound.as_ref(),
-                    None,
-                    base_rev,
-                    new_rev,
-                    ops,
-                    ack,
-                ))
+                Some(match ops {
+                    PatchOps::Typed(ops) => bridge.send_gpu_state_patch(
+                        work_id,
+                        outbound.as_ref(),
+                        new_rev,
+                        ops,
+                        ack.is_some(),
+                    ),
+                    PatchOps::Frame(ops) => bridge.send_state_patch_for_context(
+                        self,
+                        work_id,
+                        outbound.as_ref(),
+                        None,
+                        base_rev,
+                        new_rev,
+                        ops,
+                        ack,
+                    ),
+                })
             }
         };
 
@@ -1314,85 +1549,27 @@ impl PageSvc {
     pub fn get_event_emitter(&self) -> EventEmitter {
         self.event_emitter.clone()
     }
-
-    #[js_method(gc_mark)]
-    pub fn gc_mark_with<F>(&self, mut mark_fn: F)
-    where
-        F: FnMut(&JSValue),
-    {
-        for func in self.functions.values() {
-            mark_fn(func.as_js_value());
-        }
-        // `this` is one shared native root, also owned by the service registry
-        // and lifecycle tasks. Marking it as an edge owned by this JS object
-        // makes QuickJS subtract its only reference as a self-cycle and free
-        // a page the registry still holds. Keep it external until release_js
-        // explicitly clears the shared root.
-
-        if let Ok(state) = self.state.try_lock() {
-            for func in state.callback.values() {
-                mark_fn(func.as_js_value());
-            }
-            for func in state.state_callback.values() {
-                mark_fn(func.callback.as_js_value());
-            }
-            for channel in state.channels.values() {
-                let ls = channel.listeners.borrow();
-                if let Some(f) = &ls.on_data {
-                    mark_fn(f.as_js_value());
-                }
-                if let Some(f) = &ls.on_close {
-                    mark_fn(f.as_js_value());
-                }
-            }
-        }
-    }
-}
-
-fn notify_stream_cancel(handler: &Rc<RefCell<Option<JSFunc>>>) {
-    if let Some(callback) = handler.borrow_mut().take() {
-        let _ = callback.call::<_, ()>(None, ());
-    }
 }
 
 impl PageSvc {
-    fn register_functions(&mut self, obj: &JSObject, meta_json: Option<&str>) -> JSResult<()> {
-        let meta: PageBindingMeta = meta_json
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(|e| HostError::new(rong::error::E_INTERNAL, e.to_string()))?
-            .unwrap_or_default();
-
-        for function_name in meta.handlers {
-            if function_name.starts_with('_') {
-                continue;
-            }
-            if let Ok(func) = obj.get::<_, JSFunc>(function_name.as_str()) {
-                self.functions.insert(function_name, func);
+    /// Hooks come from the config's lifecycle names; actions only from its
+    /// `actions` object, so no action name collides with the runtime's.
+    fn register_functions(&mut self, obj: &JSObject) -> JSResult<()> {
+        for event in PageLifecycleEvent::ALL {
+            if let Ok(func) = obj.get::<_, JSFunc>(event.as_str()) {
+                self.hooks.insert(event.as_str().to_string(), func);
             }
         }
 
-        for function_name in meta.stream_handlers {
-            if function_name.starts_with('_') {
-                continue;
-            }
-            if let Ok(func) = obj.get::<_, JSFunc>(function_name.as_str()) {
-                self.functions.insert(function_name.clone(), func);
-                self.stream_handlers.insert(function_name);
-            }
-        }
-
-        // Metadata is intentionally conservative; fall back to runtime
-        // reflection so spreads and aliased handlers still register.
-        for key_value in obj.keys()? {
+        let Ok(actions) = obj.get::<_, JSObject>("actions") else {
+            return Ok(());
+        };
+        for key_value in actions.keys()? {
             let Ok(function_name) = key_value.to_rust::<String>() else {
                 continue;
             };
-            if function_name.starts_with('_') {
-                continue;
-            }
-            if let Ok(func) = obj.get::<_, JSFunc>(function_name.as_str()) {
-                self.functions.insert(function_name, func);
+            if let Ok(func) = actions.get::<_, JSFunc>(function_name.as_str()) {
+                self.actions.entry(function_name).or_insert(func);
             }
         }
         Ok(())
@@ -1405,10 +1582,11 @@ impl PageSvc {
         cancel_rx: &mut tokio::sync::oneshot::Receiver<()>,
         work_id: Option<SessionWorkId>,
         outbound: Option<&OutboundContext>,
-    ) -> Result<String, RpcError> {
+    ) -> Result<Payload, RpcError> {
+        let gpu = is_gpu(outbound);
         let ctx = self
             .get_ctx()
-            .ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
         let next_fn = iterator
             .get::<_, JSFunc>("next")
             .map_err(rpc_error_from_rong)?;
@@ -1429,162 +1607,28 @@ impl PageSvc {
                             .await;
                         });
                     }
-                    return Err(RpcError::new(BRIDGE_CANCELED, None));
+                    return Err(RpcError::new(code::ABORT, None));
                 }
                 step = next_fn.call_async::<_, JSObject>(Some(iterator.clone()), ()) => {
-                    step.map_err(rpc_error_from_rong)?
+                    step.map_err(|e| rpc_error_thrown(&ctx, e))?
                 }
             };
 
-            let (done, value_json) = read_async_iterator_step(&step_obj, &ctx)?;
+            let (done, value) = read_async_iterator_step(&step_obj, &ctx, gpu)?;
 
             if done {
-                return Ok(value_json);
+                return Ok(value);
             }
 
             if !self.session_work_is_active(work_id).await {
-                return Err(RpcError::new(BRIDGE_CANCELED, None));
+                return Err(RpcError::new(code::ABORT, None));
             }
 
             self.bridge()
-                .send_event_for_context(
-                    self,
-                    work_id,
-                    outbound,
-                    stream_id.to_string(),
-                    seq,
-                    value_json,
-                )
-                .map_err(|e| RpcError::new(BRIDGE_INTERNAL_ERROR, Some(e.to_string())))?;
+                .send_event_for_context(self, work_id, outbound, stream_id.to_string(), seq, value)
+                .map_err(|e| RpcError::new(code::INTERNAL, Some(e.to_string())))?;
             seq += 1;
         }
-    }
-
-    /// Create an explicit stream handle JS object for Logic-layer functions
-    /// that prefer an imperative push API over the generator pattern.
-    ///
-    /// The returned object exposes `send(data)`, `end(result)`, `error(code, msg)`,
-    /// and `onCancel(handler)`.
-    /// The caller awaits `end_rx` to receive the final result (or error) once
-    /// the JS function has finished pushing events.
-    fn create_stream_handle(
-        &self,
-        req_id: &str,
-        work_id: Option<SessionWorkId>,
-        outbound: Option<OutboundContext>,
-    ) -> Result<CreatedStreamHandle, RpcError> {
-        let ctx = self
-            .get_ctx()
-            .ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
-        let handle = JSObject::new(&ctx);
-
-        handle
-            .set("id", req_id.to_string())
-            .map_err(rpc_error_from_rong)?;
-
-        // Shared seq counter for outbound events.
-        let seq = Rc::new(Cell::new(0u64));
-
-        // Shared oneshot sender — whichever of end / error fires first wins.
-        let (end_tx, end_rx) = oneshot::channel::<Result<String, RpcError>>();
-        let end_tx_cell = Rc::new(RefCell::new(Some(end_tx)));
-
-        // stream.send(data) — emits a stream event to the View.
-        let page_send = self.clone();
-        let id_send = req_id.to_string();
-        let seq_send = seq.clone();
-        let outbound_send = outbound.clone();
-        let work_id_send = work_id;
-        let send_fn = JSFunc::new(&ctx, move |payload: JSValue| {
-            let page = page_send.clone();
-            let id = id_send.clone();
-            let s = seq_send.get();
-            seq_send.set(s + 1);
-            let outbound = outbound_send.clone();
-            async move {
-                if !page.session_work_is_active(work_id_send).await {
-                    return Ok(());
-                }
-                let payload_json = js_value_to_json_str(payload).map_err(|e: RpcError| {
-                    RongJSError::from(HostError::new(
-                        rong::error::E_INTERNAL,
-                        e.message.unwrap_or(e.code),
-                    ))
-                })?;
-                page.bridge()
-                    .send_event_for_context(
-                        &page,
-                        work_id_send,
-                        outbound.as_ref(),
-                        id,
-                        s,
-                        payload_json,
-                    )
-                    .map_err(|e| {
-                        RongJSError::from(HostError::new(rong::error::E_INTERNAL, e.to_string()))
-                    })?;
-                Ok(())
-            }
-        })
-        .map_err(rpc_error_from_rong)?;
-        handle.set("send", send_fn).map_err(rpc_error_from_rong)?;
-
-        // stream.end(result) — finalises the stream with a return value.
-        let tx_end = end_tx_cell.clone();
-        let end_fn = JSFunc::new(&ctx, move |result: JSValue| {
-            let tx = tx_end.clone();
-            async move {
-                let result_json = js_value_to_json_str(result).map_err(|e: RpcError| {
-                    RongJSError::from(HostError::new(
-                        rong::error::E_INTERNAL,
-                        e.message.unwrap_or(e.code),
-                    ))
-                })?;
-                if let Some(sender) = tx.borrow_mut().take() {
-                    let _ = sender.send(Ok(result_json));
-                }
-                Ok(())
-            }
-        })
-        .map_err(rpc_error_from_rong)?;
-        handle.set("end", end_fn).map_err(rpc_error_from_rong)?;
-
-        // stream.error(code, message) — finalises the stream with an error.
-        let tx_err = end_tx_cell.clone();
-        let error_fn = JSFunc::new(&ctx, move |code: String, message: Optional<String>| {
-            let tx = tx_err.clone();
-            async move {
-                if let Some(sender) = tx.borrow_mut().take() {
-                    let _ = sender.send(Err(RpcError::new(code, message.0)));
-                }
-                Ok(())
-            }
-        })
-        .map_err(rpc_error_from_rong)?;
-        handle.set("error", error_fn).map_err(rpc_error_from_rong)?;
-
-        let cancel_handler = Rc::new(RefCell::new(None::<JSFunc>));
-        let cancel_store = cancel_handler.clone();
-        let ctx_on_cancel = ctx.clone();
-        let handle_for_handler = handle.clone();
-        let on_cancel_fn = JSFunc::new(&ctx, move |handler: JSFunc| {
-            *cancel_store.borrow_mut() = Some(handler.clone());
-            let _ = handle_for_handler.set("_cancelHandler", handler);
-            let cancel_store = cancel_store.clone();
-            let handle_for_handler = handle_for_handler.clone();
-            let ctx_unsub = ctx_on_cancel.clone();
-            JSFunc::new(&ctx_on_cancel, move || {
-                *cancel_store.borrow_mut() = None;
-                let _ = handle_for_handler.set("_cancelHandler", JSValue::undefined(&ctx_unsub));
-                Ok(())
-            })
-        })
-        .map_err(rpc_error_from_rong)?;
-        handle
-            .set("onCancel", on_cancel_fn)
-            .map_err(rpc_error_from_rong)?;
-
-        Ok((handle, end_rx, cancel_handler))
     }
 
     fn create_channel_context(
@@ -1596,7 +1640,7 @@ impl PageSvc {
     ) -> Result<JSObject, RpcError> {
         let ctx = self
             .get_ctx()
-            .ok_or_else(|| RpcError::new(BRIDGE_CANCELED, None))?;
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
         let channel_ctx = JSObject::new(&ctx);
         channel_ctx
             .set("id", key.id.clone())
@@ -1617,7 +1661,7 @@ impl PageSvc {
                 {
                     return Ok(());
                 }
-                let payload_json = js_value_to_json_str(payload).map_err(|e| {
+                let payload = js_payload(payload, is_gpu(outbound.as_ref())).map_err(|e| {
                     RongJSError::from(HostError::new(
                         rong::error::E_INTERNAL,
                         e.message.unwrap_or(e.code),
@@ -1627,13 +1671,13 @@ impl PageSvc {
                     let mut state = page_svc.state.lock().await;
                     let channel = state.channels.get_mut(&channel_key).ok_or_else(|| {
                         RongJSError::from(HostError::new(
-                            rong::error::E_INTERNAL,
+                            BRIDGE_STREAM_CLOSED,
                             format!("Channel closed: {}", channel_key.id),
                         ))
                     })?;
                     if channel.token != token {
                         return Err(RongJSError::from(HostError::new(
-                            rong::error::E_INTERNAL,
+                            BRIDGE_STREAM_CLOSED,
                             format!("Channel closed: {}", channel_key.id),
                         )));
                     }
@@ -1649,7 +1693,7 @@ impl PageSvc {
                         outbound.as_ref(),
                         channel_key.id.clone(),
                         seq,
-                        payload_json,
+                        payload,
                     )
                     .map_err(|e| {
                         RongJSError::from(HostError::new(rong::error::E_INTERNAL, e.to_string()))
@@ -1662,116 +1706,94 @@ impl PageSvc {
             .set("send", send_fn)
             .map_err(rpc_error_from_rong)?;
 
-        // ch.close(code?, reason?)
+        // ch.close(error?)
         let channel_key = key;
         let page_svc_close = self.clone();
         let outbound_close = outbound;
-        let close_fn = JSFunc::new(
-            &ctx,
-            move |code: Optional<String>, reason: Optional<String>| {
-                let page_svc = page_svc_close.clone();
-                let channel_key = channel_key.clone();
-                let outbound = outbound_close.clone();
-                async move {
-                    if !page_svc
-                        .session_work_is_active(Some(channel_key.work_id))
-                        .await
-                    {
-                        return Ok(());
-                    }
-                    let on_close = {
-                        let mut state = page_svc.state.lock().await;
-                        state
-                            .channels
-                            .get(&channel_key)
-                            .is_some_and(|channel| channel.token == token)
-                            .then(|| state.channels.remove(&channel_key))
-                            .flatten()
-                            .and_then(|channel| channel.listeners.borrow_mut().on_close.take())
-                    };
-                    if let Some(on_close) = on_close
-                        && let Some(ctx) = page_svc.get_ctx()
-                    {
-                        let callback_code = code.0.clone();
-                        let callback_reason = reason.0.clone();
-                        let _ = with_document_callback_work(
-                            Some(channel_key.work_id),
-                            outbound.clone(),
-                            async move {
-                                let info = JSObject::new(&ctx);
-                                let _ = info.set("code", callback_code.unwrap_or_default());
-                                let _ = info.set("reason", callback_reason.unwrap_or_default());
-                                on_close.call_async::<_, ()>(None, (info,)).await
-                            },
-                        )
-                        .await;
-                    }
-                    page_svc
-                        .bridge()
-                        .send_ch_close_for_context(
-                            &page_svc,
-                            Some(channel_key.work_id),
-                            outbound.as_ref(),
-                            channel_key.id,
-                            code.0,
-                            reason.0,
-                        )
-                        .map_err(|e| {
-                            RongJSError::from(HostError::new(
-                                rong::error::E_INTERNAL,
-                                e.to_string(),
-                            ))
-                        })?;
-                    Ok(())
+        let close_fn = JSFunc::new(&ctx, move |error: Optional<JSValue>| {
+            let error = error.0.and_then(close_error);
+            let page_svc = page_svc_close.clone();
+            let channel_key = channel_key.clone();
+            let outbound = outbound_close.clone();
+            async move {
+                if !page_svc
+                    .session_work_is_active(Some(channel_key.work_id))
+                    .await
+                {
+                    return Ok(());
                 }
-            },
-        )
+                let on_close = {
+                    let mut state = page_svc.state.lock().await;
+                    state
+                        .channels
+                        .get(&channel_key)
+                        .is_some_and(|channel| channel.token == token)
+                        .then(|| state.channels.remove(&channel_key))
+                        .flatten()
+                        .and_then(|channel| channel.listeners.borrow_mut().on_close.take())
+                };
+                if let Some(on_close) = on_close
+                    && let Some(ctx) = page_svc.get_ctx()
+                {
+                    let callback_error = error.clone();
+                    let _ = with_document_callback_work(
+                        Some(channel_key.work_id),
+                        outbound.clone(),
+                        async move {
+                            let info = close_info(&ctx, callback_error.as_ref());
+                            on_close.call_async::<_, ()>(None, (info,)).await
+                        },
+                    )
+                    .await;
+                }
+                page_svc
+                    .bridge()
+                    .send_ch_close_for_context(
+                        &page_svc,
+                        Some(channel_key.work_id),
+                        outbound.as_ref(),
+                        channel_key.id,
+                        error,
+                    )
+                    .map_err(|e| {
+                        RongJSError::from(HostError::new(rong::error::E_INTERNAL, e.to_string()))
+                    })?;
+                Ok(())
+            }
+        })
         .map_err(rpc_error_from_rong)?;
         channel_ctx
             .set("close", close_fn)
             .map_err(rpc_error_from_rong)?;
 
-        // ch.on(event, handler) — returns unsubscribe.
-        let ctx_on = ctx.clone();
-        let on_fn = JSFunc::new(&ctx, move |event: String, handler: JSFunc| {
-            let token = {
-                let mut ls = listeners.borrow_mut();
-                ls.next_token += 1;
-                let token = ls.next_token;
-                match event.as_str() {
-                    "data" => {
-                        ls.on_data = Some(handler);
-                        ls.on_data_token = token;
-                    }
-                    "close" => {
-                        ls.on_close = Some(handler);
-                        ls.on_close_token = token;
-                    }
-                    _ => {}
-                }
-                token
-            };
-            let listeners = listeners.clone();
-            JSFunc::new(&ctx_on, move || {
-                let mut ls = listeners.borrow_mut();
-                match event.as_str() {
-                    "data" if ls.on_data_token == token => {
-                        ls.on_data = None;
-                        ls.on_data_token = 0;
-                    }
-                    "close" if ls.on_close_token == token => {
-                        ls.on_close = None;
-                        ls.on_close_token = 0;
-                    }
-                    _ => {}
-                }
-                Ok(())
-            })
+        // The channel object installs its data and close dispatchers once, as it is made.
+        let listen = JSFunc::new(&ctx, move |on_data: JSFunc, on_close: JSFunc| {
+            let mut ls = listeners.borrow_mut();
+            ls.on_data = Some(on_data);
+            ls.on_close = Some(on_close);
         })
         .map_err(rpc_error_from_rong)?;
-        channel_ctx.set("on", on_fn).map_err(rpc_error_from_rong)?;
+        channel_ctx
+            .set("listen", listen)
+            .map_err(rpc_error_from_rong)?;
+        // `subscribe(add, options?)`: `add()` subscribes and returns its unsubscribe, which
+        // `options.signal` aborting also runs.
+        let subscribe = JSFunc::new(
+            &ctx,
+            move |ctx: JSContext, add: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+                crate::lx::subscribe(&ctx, options.0, || add.call::<_, JSFunc>(None, ()))
+            },
+        )
+        .map_err(rpc_error_from_rong)?;
+        channel_ctx
+            .set("subscribe", subscribe)
+            .map_err(rpc_error_from_rong)?;
 
-        Ok(channel_ctx)
+        let wrap: JSFunc = ctx
+            .eval(Source::from_bytes(PAGE_CHANNEL_JS))
+            .map_err(rpc_error_from_rong)?;
+        wrap.call::<_, JSObject>(None, (channel_ctx,))
+            .map_err(rpc_error_from_rong)
     }
 
     pub(crate) async fn call_or_event_from_native(
@@ -1780,23 +1802,42 @@ impl PageSvc {
         func_name: &str,
         args: Option<&str>,
     ) -> JSResult<()> {
-        if let Some(func) = self.functions.get(func_name) {
+        let (func, this) = match self.hooks.get(func_name) {
+            Some(hook) => (Some(hook), Some(self.this.require()?)),
+            None => (self.actions.get(func_name), None),
+        };
+        if let Some(func) = func {
             let args_obj = args.and_then(|json| rong::JSObject::from_json_string(ctx, json).ok());
             return match args_obj {
-                Some(obj) => {
-                    func.call_async::<_, ()>(Some(self.this.require()?), (obj,))
-                        .await
-                }
-                None => {
-                    func.call_async::<_, ()>(Some(self.this.require()?), ())
-                        .await
-                }
+                Some(obj) => func.call_async::<_, ()>(this, (obj,)).await,
+                None => func.call_async::<_, ()>(this, ()).await,
             };
         }
         Err(RongJSError::from(HostError::new(
             rong::error::E_INTERNAL,
             format!("No service: {}", func_name),
         )))
+    }
+
+    /// Hand a failed View handler to the page, which reports it to `App.onError`.
+    pub(crate) fn report_view_failure(&self, failure: &crate::GpuHandlerFailure) {
+        let Some(this) = self.this.get() else {
+            return;
+        };
+        let Ok(report) = this.get::<_, JSFunc>("_reportViewFailure") else {
+            return;
+        };
+        let record = serde_json::json!({
+            "prop": failure.prop,
+            "testId": failure.test_id,
+            "action": failure.action,
+            "name": failure.name,
+            "message": failure.message,
+        });
+        let ctx = this.context();
+        if let Ok(record) = record.to_string().json_to_js_value(&ctx) {
+            let _ = report.call::<_, ()>(Some(this), (record,));
+        }
     }
 
     /// Retire the service: queued lifecycle events other than `onUnload` are
@@ -1849,7 +1890,8 @@ impl PageSvc {
         };
         // The JS object carries its own copy of the service.
         if let Ok(mut own) = object.borrow_mut::<PageSvc>() {
-            own.functions.clear();
+            own.hooks.clear();
+            own.actions.clear();
             own.event_emitter = EventEmitter::default();
         };
     }
@@ -1869,6 +1911,11 @@ impl PageSvc {
         if self.terminated.get() {
             return;
         }
+        // The result belongs to the navigation that closed the page: it settles here, before the
+        // page revealed under it is shown, never after this page's teardown.
+        if settles_at_close(event) {
+            self.settle_result(ctx);
+        }
         self.lifecycle_queue.borrow_mut().push_back((event, args));
         if self.lifecycle_pump_running.get() {
             return;
@@ -1885,16 +1932,30 @@ impl PageSvc {
                     page_svc.lifecycle_pump_running.set(false);
                     if page_svc.terminated.get() {
                         // The owed `onUnload` has run: nothing uses the
-                        // retired service's JS values any more.
+                        // retired service's JS values any more. Settling is
+                        // a no-op once its close settled the result.
+                        page_svc.settle_result(&ctx);
                         page_svc.release_js();
                     }
                     break;
                 };
-                if let Err(e) = page_svc.call_page_event(&ctx, event, args.as_deref()).await {
-                    let error = super::eval_error_from_rong(&ctx, e);
+                if event == PageLifecycleEvent::OnLoad && !page_svc.wait_launch_settled(&ctx).await
+                {
+                    continue;
+                }
+                let outcome = page_svc.call_page_event(&ctx, event, args.as_deref()).await;
+                if let Err(e) = outcome {
+                    let error = super::thrown_error(&ctx, e);
                     let page = page_svc.get_page();
-                    if page.document_is_departing() {
-                        crate::debug!("PageInstance event '{}' cancelled after unload", event)
+                    if page.document_is_departing() || super::runtime_ctx::session_ended(&ctx) {
+                        crate::debug!(
+                            "PageInstance event '{}' cancelled: its page or app closed",
+                            event
+                        )
+                        .with_appid(page.appid())
+                        .with_path(page.path());
+                    } else if error.is(lingxia_error::code::PERMISSION_DENIED) {
+                        crate::warn!("PageInstance event '{}' was refused: {}", event, error)
                             .with_appid(page.appid())
                             .with_path(page.path());
                     } else {
@@ -1905,6 +1966,51 @@ impl PageSvc {
                 }
             }
         });
+    }
+
+    /// Settle the opener's `result` once the page has unloaded. Without a
+    /// result set it is canceled, for the reason the instance was disposed;
+    /// a page that left the stack by Back left by the user.
+    pub(crate) fn settle_result(&self, ctx: &JSContext) {
+        use crate::page::runtime::CloseReason;
+        let reason = match self.page.take_leave_reason() {
+            Some(CloseReason::Programmatic) => "api",
+            Some(CloseReason::OwnerClosed) => "opener",
+            Some(CloseReason::Reclaimed) => "reclaimed",
+            Some(CloseReason::AppClosed) => "appClosed",
+            Some(_) => "user",
+            None if LxApp::from_ctx(ctx).is_ok_and(|app| !app.is_opened()) => "appClosed",
+            None => "user",
+        };
+        self.settle_result_with(reason);
+    }
+
+    fn settle_result_with(&self, reason: &str) {
+        let Some(this) = self.this.get() else {
+            return;
+        };
+        if let Ok(settle) = this.get::<_, JSFunc>("_settleResult") {
+            let _ = settle.call::<_, ()>(Some(this), (reason.to_string(),));
+        }
+    }
+
+    /// `onLoad` runs after `App.onLaunch` has settled, so pages can rely on
+    /// what it set up. The first frame is not held. False if the page was torn
+    /// down meanwhile.
+    async fn wait_launch_settled(&self, ctx: &JSContext) -> bool {
+        let Ok(app) = LxApp::from_ctx(ctx) else {
+            return true;
+        };
+        let mut settled = app.launch_settled.subscribe();
+        while !*settled.borrow_and_update() {
+            if self.terminated.get() {
+                return false;
+            }
+            // `terminated` has no wake-up of its own.
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(100), settled.changed())
+                .await;
+        }
+        !self.terminated.get()
     }
 
     pub(crate) async fn call_page_event(
@@ -1919,7 +2025,7 @@ impl PageSvc {
         if event == PageLifecycleEvent::OnUnload {
             self.abort_lifetime();
         }
-        if let Some(js_func) = self.functions.get(event.as_str()) {
+        if let Some(js_func) = self.hooks.get(event.as_str()) {
             let args_obj = args.and_then(|json| rong::JSObject::from_json_string(ctx, json).ok());
             // The caller owns a task-local JSContext for the full async call;
             // avoid Rong's runtime-wide invoke queue across LxApp restarts.
@@ -1952,6 +2058,13 @@ impl PageSvc {
         // A language change made while this document loaded was pushed
         // before its bridge existed; hand it the current one.
         self.page.push_display_language();
+        self.page.push_dev_problems();
+        self.page.push_device_region();
+        if self.page.holds_first_state() {
+            warn!("holdFirstState: the test run holds this page's first state")
+                .with_appid(self.page.appid());
+            return Ok(());
+        }
         let mut state = self.state.lock().await;
 
         if std::mem::take(&mut state.initial_snapshot_pending) {
@@ -1959,10 +2072,10 @@ impl PageSvc {
             // before the bridge was ready, and the construction-time snapshot
             // would silently miss those writes.
             let this = self.this.require()?;
-            let page_data = this
+            let page_data_obj = this
                 .get::<_, JSObject>("data")
                 .unwrap_or_else(|_| JSObject::new(&this.context()));
-            let data_json = page_data.to_json_string()?;
+            let data = page_data(page_data_obj, is_gpu(outbound.as_ref()))?;
 
             let new_rev = state.state_rev + 1;
             state.state_rev = new_rev;
@@ -1975,7 +2088,7 @@ impl PageSvc {
                     outbound.as_ref(),
                     None,
                     new_rev,
-                    data_json,
+                    data,
                 )
                 .map_err(|e| {
                     RongJSError::from(HostError::new(rong::error::E_INTERNAL, e.to_string()))
@@ -2012,9 +2125,31 @@ impl PageSvc {
         Ok(())
     }
 
+    /// A fresh promise for this page's result, settled once after it unloads.
+    /// A result promise handed out earlier settles as canceled by the opener.
+    pub fn bind_result(&self) -> JSResult<JSObject> {
+        let this = self.this.require()?;
+        let bind: JSFunc = this.get("_bindResult")?;
+        bind.call::<_, JSObject>(Some(this), ())
+    }
+
     pub fn clear_opener(&self) -> JSResult<()> {
         self.this.require()?.delete("opener")?;
         Ok(())
+    }
+
+    /// Move this page's opener and the result it is owed to `to`.
+    pub fn hand_over_opener(&self, to: &PageSvc) -> JSResult<()> {
+        let this = self.this.require()?;
+        let hand_over: JSFunc = this.get("_handOver")?;
+        hand_over.call::<_, ()>(Some(this), (to.this.require()?,))
+    }
+
+    /// Leave this page as if it closed itself.
+    pub fn leave_page(&self) -> Result<(), lingxia_error::Error> {
+        self.page
+            .owning_lxapp()
+            .leave_page_instance(&self.page.instance_id_string())
     }
 }
 
@@ -2028,6 +2163,22 @@ impl PageSvc {
         let lxapp = LxApp::from_ctx(ctx)?;
         let definition_path =
             crate::resolve_page_path(&lxapp, path).unwrap_or_else(|| path.to_string());
+        let instance = page_instance_id.and_then(|id| lxapp.get_page_by_instance_id_str(id));
+        let gpu = instance.as_ref().map_or_else(
+            || lxapp.config().renderer == crate::PageRenderer::Gpu,
+            |page| page.renderer() == crate::PageRenderer::Gpu,
+        );
+        // What `setup` reads before onLoad (`page.name`, `page.params`, `page.visible`), whether
+        // the host is a dev build, and the View config's `pullToRefresh` its hooks must match.
+        let identity = serde_json::json!({
+            "name": lxapp.page_or_plugin_name_by_path(path),
+            "pluginId": crate::plugin::parse_plugin_page_path(path).map(|(id, _)| id),
+            "params": instance.as_ref().map(|page| page.automation_state().query),
+            "visible": instance.as_ref().is_none_or(|page| page.opens_visible()),
+            "dev": cfg!(feature = "dev"),
+            "pullToRefresh": instance.as_ref().map(|page| page.is_pull_down_refresh_enabled()),
+        })
+        .to_string();
 
         let create_page = ctx
             .global()
@@ -2043,6 +2194,8 @@ impl PageSvc {
                     path.to_string(),
                     definition_path,
                     page_instance_id.unwrap_or_default().to_string(),
+                    gpu,
+                    identity,
                 ),
             )
             .map_err(|e: RongJSError| e.into_host_in(ctx))
@@ -2067,6 +2220,14 @@ impl LxApp {
         url: &str,
     ) -> JSResult<PageSvc> {
         let page = self.create_page_for_entry(url);
+        self.ensure_page_svc_in_ctx(ctx, page).await
+    }
+
+    /// The service of the page on top of the stack.
+    pub async fn current_page_svc_in_ctx(&self, ctx: &JSContext) -> JSResult<PageSvc> {
+        let page = self.current_page().map_err(|e| {
+            RongJSError::from(HostError::new(rong::error::E_INVALID_STATE, e.to_string()))
+        })?;
         self.ensure_page_svc_in_ctx(ctx, page).await
     }
 
@@ -2122,7 +2283,7 @@ impl LxApp {
     /// Create the isolated page's Logic service on the current JS worker
     /// *before* awaiting WebView setup. Setup itself waits for this so it
     /// never posts CreatePage onto the same worker (that wait deadlocks
-    /// `lx.surface.openPage` on Windows).
+    /// `lx.nav.go({ page }, { placement })` on Windows).
     pub async fn prepare_isolated_page_svc(
         &self,
         ctx: &JSContext,
@@ -2182,6 +2343,7 @@ impl LxApp {
     }
 }
 
+#[cfg(feature = "dev")]
 fn get_current_pages(ctx: JSContext) -> JSResult<Vec<JSObject>> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     // Stack entries are instance ids, and every PageSvc registers under its
@@ -2201,14 +2363,32 @@ fn get_current_pages(ctx: JSContext) -> JSResult<Vec<JSObject>> {
     Ok(pages)
 }
 
+/// For `lxdev test`: a spec calls an action the way the View does, by name.
+#[cfg(feature = "dev")]
+fn expose_actions(ctx: &JSContext, svc: &JSObject, config: &JSObject) -> JSResult<()> {
+    const EXPOSE: &str = "(svc, actions) => { Object.defineProperty(svc, 'actions', \
+        { value: Object.freeze({ ...actions }), enumerable: false }); }";
+    let expose = ctx.eval::<JSFunc>(Source::from_bytes(EXPOSE))?;
+    let actions: rong::JSValue = config.get("actions")?;
+    expose.call::<_, ()>(None, (svc.clone(), actions))
+}
+
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     ctx.register_class::<PageSvc>()?;
 
     let page_js = Source::from_bytes(include_str!("scripts/Page.js"));
     ctx.eval::<()>(page_js)?;
 
+    #[cfg(feature = "dev")]
+    expose_pages(ctx)?;
+    Ok(())
+}
+
+// For `lxdev test` only; app code reaches a page through its closure.
+#[cfg(feature = "dev")]
+fn expose_pages(ctx: &JSContext) -> JSResult<()> {
     let get_current_pages = rong::JSFunc::new(ctx, get_current_pages)?;
-    ctx.global().set("getCurrentPages", get_current_pages)?;
+    ctx.global().set("__lxPageStack", get_current_pages)?;
     ctx.global().set(
         "__lxGetPage",
         rong::JSFunc::new(ctx, |ctx: JSContext, id: String| -> JSResult<JSObject> {
@@ -2249,9 +2429,22 @@ pub(crate) fn capture_real_timers(ctx: &JSContext) -> JSResult<()> {
     ))
 }
 
+/// A page's result settles when its `onUnload` is dispatched, not after it runs.
+fn settles_at_close(event: PageLifecycleEvent) -> bool {
+    event == PageLifecycleEvent::OnUnload
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Page.js` as the Logic worker runs it: after the runtime's `LxError`, with `page_svc`
+    /// standing in for the Rust `PageSvc` class.
+    fn load_page_js(ctx: &JSContext, page_svc: &str) -> JSResult<()> {
+        crate::appservice::lx_error_classes(ctx, true)?;
+        ctx.eval::<()>(Source::from_bytes(page_svc))?;
+        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))
+    }
 
     /// `this.signal` is the page's lifetime: live until the runtime retires
     /// the page, aborted then, and not something a page config can replace.
@@ -2271,10 +2464,10 @@ mod tests {
         rong_modules::init(&ctx, ["timer", "event", "exception", "abort", "console"])
             .expect("Logic modules");
         // A stand-in for the Rust `PageSvc` class: `Page.js` only constructs it.
-        ctx.eval::<()>(Source::from_bytes(
+        load_page_js(
+            &ctx,
             "globalThis.PageSvc = class { constructor() {} _setData() {} };",
-        ))?;
-        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))?;
+        )?;
         capture_real_timers(&ctx)?;
         let result: String = ctx.eval_async(Source::from_bytes(
             r#"
@@ -2291,16 +2484,16 @@ mod tests {
               page.flush().then(() => { flushSettled = "resolved"; }, () => { flushSettled = "rejected"; });
               page._cancelPendingSetData();
               page._abortLifetime();
-              let reserved = false;
+              let refused = false;
               try {
                 __registerPage("pages/bad", { signal: null });
                 __LX_CREATE_PAGE__("pages/bad", null, "p2");
               } catch (error) {
-                reserved = /reserved by the runtime/.test(String(error));
+                refused = /not a lifecycle hook/.test(String(error));
               }
               await Promise.resolve();
               await Promise.resolve();
-              return [before, page.signal.aborted, heard, reserved, flushSettled].join(",");
+              return [before, page.signal.aborted, heard, refused, flushSettled].join(",");
             } catch (error) { return `threw: ${error}`; } })()
             "#,
         ))
@@ -2310,6 +2503,197 @@ mod tests {
         assert!(
             result.starts_with("true,true,") && result.ends_with(",true,rejected"),
             "{result}"
+        );
+        Ok(())
+    }
+
+    /// Every `onData` handler hears each payload, `closed` settles once with what either side
+    /// closed with, `close(error)` keeps an `Error`'s message, and `send` after the close throws.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_page_channel_fans_out_settles_closed_once_and_refuses_a_late_send() -> JSResult<()> {
+        tokio::task::LocalSet::new()
+            .run_until(page_channel_contract())
+            .await
+    }
+
+    async fn page_channel_contract() -> JSResult<()> {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        crate::appservice::lx_error_classes(&ctx, true)?;
+        let wrap: JSFunc = ctx.eval(Source::from_bytes(PAGE_CHANNEL_JS))?;
+        ctx.global().set("wrap", wrap)?;
+        let result: String = ctx
+            .eval_async(Source::from_bytes(
+                r#"
+            (async () => { try {
+              const sent = [], wires = [];
+              let deliver, hangUp;
+              const raw = (id) => ({
+                id,
+                listen(onData, onClose) { deliver = onData; hangUp = onClose; },
+                subscribe(add) { return add(); },
+                send(payload) { sent.push(payload); return Promise.resolve(); },
+                close(wire) { wires.push(wire); return Promise.resolve(); },
+              });
+              const ch = wrap(raw('a'));
+              const heard = [];
+              ch.onData((v) => heard.push(`one:${v}`));
+              const off = ch.onData((v) => heard.push(`two:${v}`));
+              await deliver('x');
+              off();
+              await deliver('y');
+              ch.send('out');
+              const LxError = globalThis[Symbol.for('lingxia.LxError')];
+              const failure = new LxError('sold out');
+              failure.code = 'OUT_OF_STOCK';
+              ch.close(failure);
+              ch.close();
+              let late = '';
+              try { ch.send('late'); } catch (e) { late = e.code; }
+              const own = await ch.closed;
+
+              const peer = wrap(raw('b'));
+              hangUp({ error: { code: 'E_ABORT', message: 'gone' } });
+              const { error } = await peer.closed;
+              return JSON.stringify({
+                heard, sent, wires, late,
+                own: [own.error.code, own.error.message, Object.isFrozen(own)],
+                peer: [error.code, error.name, error instanceof LxError],
+              });
+            } catch (error) { return `threw: ${error}`; } })()
+            "#,
+            ))
+            .await?;
+        assert_eq!(
+            result,
+            r#"{"heard":["one:x","two:x","one:y"],"sent":["out"],"wires":[{"code":"OUT_OF_STOCK","message":"sold out"}],"late":"BRIDGE_STREAM_CLOSED","own":["OUT_OF_STOCK","sold out",true],"peer":["E_ABORT","AbortError",true]}"#
+        );
+        Ok(())
+    }
+
+    /// A close settles the opener's result at once; `setResult` from `onUnload` (after the close)
+    /// no longer changes it and, in a dev build, warns naming the page.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_result_settles_at_close_and_ignores_a_later_set_result() -> JSResult<()> {
+        assert!(settles_at_close(PageLifecycleEvent::OnUnload));
+        assert!(!settles_at_close(PageLifecycleEvent::OnHide));
+        tokio::task::LocalSet::new()
+            .run_until(result_settles_at_close())
+            .await
+    }
+
+    async fn result_settles_at_close() -> JSResult<()> {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        rong_modules::init(&ctx, ["timer", "event", "exception", "abort", "console"])
+            .expect("Logic modules");
+        load_page_js(
+            &ctx,
+            "globalThis.PageSvc = class { constructor() {} _setData() {} };",
+        )?;
+        capture_real_timers(&ctx)?;
+        let result: String = ctx
+            .eval_async(Source::from_bytes(
+                r#"
+            (async () => { try {
+              const warnings = [];
+              console.warn = (message) => warnings.push(String(message));
+              __registerDefinedPage("pages/pick", {
+                [Symbol.for("lingxia.page")]: true,
+                setup(page) { globalThis.thePage = page; return {}; },
+              });
+              const identity = JSON.stringify({ name: "pick", dev: true });
+              const svc = __LX_CREATE_PAGE__("pages/pick", null, "p1", false, identity);
+              const owed = svc._bindResult();
+              thePage.setResult({ id: 1 });
+              // The navigation closing the page settles it; onUnload runs after.
+              svc._settleResult("user");
+              thePage.setResult({ id: 2 });
+              const first = await owed;
+              // Pushed again, the instance owes a new result.
+              const again = svc._bindResult();
+              svc._settleResult("user");
+              const second = await again;
+              return JSON.stringify({ first, second, warnings });
+            } catch (error) { return `threw: ${error}`; } })()
+            "#,
+            ))
+            .await?;
+        let seen: serde_json::Value = serde_json::from_str(&result)
+            .map_err(|_| rong::HostError::new(rong::error::E_INTERNAL, result.clone()))?;
+        assert_eq!(
+            seen["first"],
+            serde_json::json!({ "status": "ok", "value": { "id": 1 } })
+        );
+        assert_eq!(
+            seen["second"],
+            serde_json::json!({ "status": "canceled", "reason": "user" })
+        );
+        let warnings = seen["warnings"].as_array().unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0]
+                .as_str()
+                .unwrap()
+                .starts_with("pick: setResult after the page closed")
+        );
+        Ok(())
+    }
+
+    /// `page.native` is the bundled client's factory bound to the page: a call made from the
+    /// page reaches the native bridge with that page's id and resolves with the route's answer.
+    #[tokio::test(flavor = "current_thread")]
+    async fn page_native_calls_reach_the_bridge_for_the_page() -> JSResult<()> {
+        tokio::task::LocalSet::new()
+            .run_until(page_native_contract())
+            .await
+    }
+
+    async fn page_native_contract() -> JSResult<()> {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        rong_modules::init(&ctx, ["timer", "event", "exception", "abort", "console"])
+            .expect("Logic modules");
+        load_page_js(
+            &ctx,
+            "globalThis.PageSvc = class { constructor() {} _setData() {} };",
+        )?;
+        capture_real_timers(&ctx)?;
+        let result: String = ctx
+            .eval_async(Source::from_bytes(
+                r#"
+            (async () => { try {
+              __registerDefinedPage("pages/greet", {
+                [Symbol.for("lingxia.page")]: true,
+                setup(page) { globalThis.thePage = page; return {}; },
+              });
+              __LX_CREATE_PAGE__("pages/greet", null, "p1", false, "{}");
+              let missing = "";
+              try { thePage.native; } catch (error) { missing = String(error.message); }
+              // What the generated client installs: a client per page that dispatches to the bridge.
+              globalThis.__lingxiaNative = {
+                invoke: async (route, input, pageId) => `${route}:${input.name}:${pageId}`,
+              };
+              globalThis.__lingxiaCreatePageNative = (pageId) => ({
+                greet: { hello: (input) => __lingxiaNative.invoke("greet.hello", input, pageId) },
+              });
+              __LX_CREATE_PAGE__("pages/greet", null, "p2", false, "{}");
+              const answer = await thePage.native.greet.hello({ name: "ada" });
+              return JSON.stringify({ missing, answer, same: thePage.native === thePage.native });
+            } catch (error) { return `threw: ${error}`; } })()
+            "#,
+            ))
+            .await?;
+        let seen: serde_json::Value = serde_json::from_str(&result)
+            .map_err(|_| rong::HostError::new(rong::error::E_INTERNAL, result.clone()))?;
+        assert_eq!(seen["answer"], "greet.hello:ada:p2");
+        assert_eq!(seen["same"], true);
+        assert_eq!(
+            seen["missing"],
+            "page.native: this lxapp has no native client; no Rust crate serves it"
         );
         Ok(())
     }
@@ -2324,10 +2708,10 @@ mod tests {
         use rong::{JSEngine, RongJS};
         let runtime = RongJS::runtime();
         let ctx = runtime.context();
-        ctx.eval::<()>(Source::from_bytes(
+        load_page_js(
+            &ctx,
             "globalThis.PageSvc = class { constructor() {} _setData(ops, done) { globalThis.__delivered = ops; done(); } };",
-        ))?;
-        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))?;
+        )?;
         // Everything a page needs but the timer module: its timers are stubs.
         rong_modules::init(&ctx, ["event", "exception", "abort", "console"])
             .expect("Logic modules");
@@ -2362,6 +2746,78 @@ mod tests {
             "#,
         ))?;
         assert!(result.contains("answer"), "{result}");
+        Ok(())
+    }
+
+    /// A GPU page's writes of one Logic task leave together when it ends; a WebView page's
+    /// wait up to 16 ms after the first unsent write and leave as one batch.
+    #[test]
+    fn set_data_batches_per_task_on_gpu_pages_and_per_window_on_webview_pages() -> JSResult<()> {
+        use rong::{JSEngine, RongJS};
+        let sent = |gpu: bool| -> JSResult<i32> {
+            let runtime = RongJS::runtime();
+            let ctx = runtime.context();
+            load_page_js(
+                &ctx,
+                "globalThis.__sent = 0; globalThis.PageSvc = class { constructor() {} _setData(ops, done) { __sent++; done(); } };",
+            )?;
+            rong_modules::init(&ctx, ["event", "exception", "abort", "console"])
+                .expect("Logic modules");
+            // A clock the test advances: timers fire once their due time passes.
+            ctx.eval::<()>(Source::from_bytes(
+                r#"
+                globalThis.__now = 0; globalThis.__timers = new Map(); globalThis.__next = 0;
+                globalThis.setTimeout = (fn, delay) => { __timers.set(++__next, { fn, due: __now + delay }); return __next; };
+                globalThis.clearTimeout = (id) => { __timers.delete(id); };
+                globalThis.__advance = (ms) => {
+                  __now += ms;
+                  for (const [id, timer] of [...__timers]) if (timer.due <= __now) { __timers.delete(id); timer.fn(); }
+                };
+                "#,
+            ))?;
+            capture_real_timers(&ctx)?;
+            ctx.eval(Source::from_bytes(format!(
+                r#"
+                (() => {{
+                  __registerPage("pages/home", {{ data: {{}} }});
+                  const page = __LX_CREATE_PAGE__("pages/home", null, "p1", {gpu});
+                  // Three writes per task, a task every 10 ms for 160 ms.
+                  for (let tick = 0; tick < 16; tick++) {{
+                    page.setData({{ tick }}); page.setData({{ other: tick }}); page.setData({{ tick: tick + 1 }});
+                    __advance(10);
+                  }}
+                  return __sent;
+                }})()
+                "#
+            )))
+        };
+        assert_eq!(sent(true)?, 16, "GPU: one batch per task in 160 ms");
+        // The window fires at the first 10 ms step past 16 ms: every 20 ms, eight times.
+        assert_eq!(sent(false)?, 8, "WebView: one batch per window in 160 ms");
+        Ok(())
+    }
+
+    /// `route` is the configured path whatever file the renderer built.
+    #[test]
+    fn route_drops_the_view_file_extension() -> JSResult<()> {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        rong_modules::init(&ctx, ["event", "exception", "abort", "console"])
+            .expect("Logic modules");
+        load_page_js(
+            &ctx,
+            "globalThis.PageSvc = class { constructor() {} _setData() {} };",
+        )?;
+        let routes: String = ctx.eval(Source::from_bytes(
+            r#"
+            ["pages/ui/index.tsx", "pages/ui/index.js", "pages/ui/index"].map((path, i) => {
+              __registerPage(path, { data: {} });
+              return __LX_CREATE_PAGE__(path, null, `p${i}`).route;
+            }).join(",")
+            "#,
+        ))?;
+        assert_eq!(routes, "pages/ui/index,pages/ui/index,pages/ui/index");
         Ok(())
     }
 
@@ -2408,13 +2864,87 @@ mod tests {
 
     #[tokio::test]
     async fn pending_js_call_is_interrupted_by_request_cancellation() {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
         let (cancel_tx, mut cancel_rx) = oneshot::channel();
         cancel_tx.send(()).unwrap();
 
         let result =
-            await_js_call_or_cancel(&mut cancel_rx, std::future::pending::<JSResult<()>>()).await;
+            await_js_call_or_cancel(&ctx, &mut cancel_rx, std::future::pending::<JSResult<()>>())
+                .await;
 
-        assert_eq!(result.unwrap_err().code, BRIDGE_CANCELED);
+        assert_eq!(result.unwrap_err().code, code::ABORT);
+    }
+
+    /// An action's `LxError` reaches the View with its code, message, reason and data, whether
+    /// the handler throws, rejects, or fails inside a stream; any other throw is `E_INTERNAL`,
+    /// a plain error with a `code` field included.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_coded_throw_keeps_its_fields_on_the_way_to_the_view() -> JSResult<()> {
+        tokio::task::LocalSet::new()
+            .run_until(coded_throw_contract())
+            .await
+    }
+
+    async fn coded_throw_contract() -> JSResult<()> {
+        use rong::{JSEngine, RongJS};
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        ctx.eval::<()>(Source::from_bytes(
+            r#"
+            const LxError = class LxError extends Error {};
+            globalThis[Symbol.for("lingxia.LxError")] = LxError;
+            const missing = () => Object.assign(new LxError("no order 404"),
+              { code: "E_NOT_FOUND", reason: "orderGone", data: { id: 404 } });
+            globalThis.spoofs = async () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); };
+            globalThis.throws = () => { throw missing(); };
+            globalThis.rejects = async () => { throw missing(); };
+            globalThis.streams = async function* () { yield 1; throw missing(); };
+            globalThis.crashes = async () => { throw new TypeError("boom"); };
+            "#,
+        ))?;
+        let call = |name: &str| ctx.global().get::<_, JSFunc>(name).unwrap();
+        let expect_missing = |error: RpcError| {
+            assert_eq!(error.code, "E_NOT_FOUND");
+            assert_eq!(error.message.as_deref(), Some("no order 404"));
+            assert_eq!(error.reason.as_deref(), Some("orderGone"));
+            assert_eq!(
+                error.data.as_deref(),
+                Some(&serde_json::json!({ "id": 404 }))
+            );
+        };
+        for name in ["throws", "rejects"] {
+            let (_tx, mut cancel_rx) = oneshot::channel();
+            let result = await_js_call_or_cancel(
+                &ctx,
+                &mut cancel_rx,
+                call(name).call_async::<_, JSValue>(None, ()),
+            )
+            .await;
+            expect_missing(result.unwrap_err());
+        }
+        let iterator: JSObject = call("streams").call(None, ())?;
+        let next = iterator.get::<_, JSFunc>("next")?;
+        let first: JSObject = next.call_async(Some(iterator.clone()), ()).await?;
+        assert!(!first.get::<_, bool>("done")?);
+        let failed = next
+            .call_async::<_, JSObject>(Some(iterator.clone()), ())
+            .await
+            .unwrap_err();
+        expect_missing(rpc_error_thrown(&ctx, failed));
+        for name in ["crashes", "spoofs"] {
+            let (_tx, mut cancel_rx) = oneshot::channel();
+            let crashed = await_js_call_or_cancel(
+                &ctx,
+                &mut cancel_rx,
+                call(name).call_async::<_, JSValue>(None, ()),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(crashed.code, code::INTERNAL, "{name}");
+        }
+        Ok(())
     }
 
     #[tokio::test]

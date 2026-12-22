@@ -59,10 +59,10 @@ use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSResponder, NSV
 #[cfg(all(feature = "webview-input", target_os = "macos"))]
 use objc2_core_graphics::CGEvent;
 
+use crate::profile_rules::ProfileRules;
 use crate::webview::{
-    EffectiveWebViewCreateOptions, ProxyActivation, ProxyApplyReport, ProxyConfig, SecurityProfile,
-    WebTag, WebViewCreateSender, WebViewCreateStage, WebViewDataMode,
-    configured_proxy_for_new_webviews,
+    EffectiveWebViewCreateOptions, ProxyActivation, ProxyApplyReport, ProxyConfig, WebTag,
+    WebViewCreateSender, WebViewCreateStage, WebViewDataMode, configured_proxy_for_new_webviews,
 };
 
 const EVAL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -460,51 +460,6 @@ pub(super) fn begin_development_activity() {
     } else {
         DispatchQueue::main().exec_async(begin);
     }
-}
-
-/// An `NSProcessInfo` activity that keeps the display (and the system) from
-/// idle sleep until it drops.
-#[cfg(target_os = "macos")]
-pub(super) struct DisplayAwakeActivity(Retained<AnyObject>);
-
-// The token is only passed back to `-[NSProcessInfo endActivity:]`, which is
-// thread-safe.
-#[cfg(target_os = "macos")]
-unsafe impl Send for DisplayAwakeActivity {}
-#[cfg(target_os = "macos")]
-unsafe impl Sync for DisplayAwakeActivity {}
-
-#[cfg(target_os = "macos")]
-impl Drop for DisplayAwakeActivity {
-    fn drop(&mut self) {
-        unsafe {
-            let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
-            if !info.is_null() {
-                let _: () = msg_send![info, endActivity: &*self.0];
-            }
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-pub(super) fn begin_display_awake_activity(reason: &str) -> Option<DisplayAwakeActivity> {
-    // NSActivityIdleDisplaySleepDisabled | NSActivityUserInitiated
-    const NS_ACTIVITY_IDLE_DISPLAY_SLEEP_DISABLED: u64 = 1 << 40;
-    const NS_ACTIVITY_USER_INITIATED: u64 = 0x00FF_FFFF;
-    objc2::rc::autoreleasepool(|_| unsafe {
-        let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
-        if info.is_null() {
-            return None;
-        }
-        let reason = NSString::from_str(reason);
-        let activity: *mut AnyObject = msg_send![
-            info,
-            beginActivityWithOptions: NS_ACTIVITY_IDLE_DISPLAY_SLEEP_DISABLED
-                | NS_ACTIVITY_USER_INITIATED,
-            reason: &*reason
-        ];
-        Retained::retain(activity).map(DisplayAwakeActivity)
-    })
 }
 
 /// The `accept` list of the file input that is about to open the macOS open
@@ -1228,13 +1183,24 @@ define_class!(
         #[unsafe(method(webView:didFinishNavigation:))]
         fn did_finish_navigation(&self, webview: *mut AnyObject, navigation: *mut AnyObject) {
             let webtag = &self.ivars().webtag;
+            let native_view_id = self.ivars().native_view_id;
+            let title: *mut AnyObject = unsafe { msg_send![webview, title] };
+            if let Some(title) = LingXiaNavigationDelegate::nsstring_ptr_to_string(title)
+                .filter(|title| !title.is_empty())
+            {
+                normalizer::submit(
+                    webtag,
+                    native_view_id,
+                    NativeSignal::TitleChanged { title: Some(title) },
+                );
+            }
             // Final URL captured inside the callback; nil navigation maps to
             // the active attempt via a keyless finish.
             let final_url =
                 source_page_url_from_webview(webview).unwrap_or_else(|| "about:blank".to_string());
             normalizer::submit(
                 webtag,
-                self.ivars().native_view_id,
+                native_view_id,
                 NativeSignal::NavigationFinished {
                     key: unsafe { navigation.as_ref() }.map(apple_navigation_object_key),
                     result: NativeNavigationResult::Succeeded { final_url },
@@ -1367,18 +1333,31 @@ define_class!(
             if should_perform_download
                 && let Some(managed_webview) =
                     current_native_callback_webview(webtag, self.ivars().native_view_id)
-                && managed_webview.effective_options().profile == SecurityProfile::BrowserRelaxed
             {
-                self.ivars()
-                    .pending_browser_download_url
-                    .replace(Some(url.clone()));
-                log::info!(
-                    "Apple decidePolicy mark browser download webtag={} url={}",
-                    webtag,
-                    url
-                );
-                allow_navigation();
-                return;
+                let rules = managed_webview.effective_options().rules();
+                if rules.downloads {
+                    self.ivars()
+                        .pending_browser_download_url
+                        .replace(Some(url.clone()));
+                    log::info!(
+                        "Apple decidePolicy mark browser download webtag={} url={}",
+                        webtag,
+                        url
+                    );
+                    allow_navigation();
+                    return;
+                }
+                if rules.reports_blocked_downloads {
+                    // Cancelled before the request is made.
+                    log::info!(
+                        "Apple decidePolicy blocked download webtag={} url={}",
+                        webtag,
+                        url
+                    );
+                    managed_webview.report_blocked_download(&url);
+                    cancel_navigation();
+                    return;
+                }
             }
 
             // Check closure-based navigation handler first
@@ -1478,8 +1457,8 @@ define_class!(
                 return;
             };
 
-            // Strict/lxapp pages never trigger in-webview download handling.
-            if managed_webview.effective_options().profile != SecurityProfile::BrowserRelaxed {
+            let rules = managed_webview.effective_options().rules();
+            if !rules.intercepts_downloads() {
                 allow_navigation();
                 return;
             }
@@ -1512,7 +1491,14 @@ define_class!(
                 return;
             }
 
-            if managed_webview.effective_options().has_download_handler {
+            if !rules.downloads {
+                log::info!(
+                    "Apple blocked download webtag={} url={}",
+                    webtag,
+                    request.url
+                );
+                managed_webview.report_blocked_download(&request.url);
+            } else if managed_webview.effective_options().has_download_handler {
                 managed_webview.handle_download(request.clone());
                 log::info!(
                     "Apple download request dispatched webtag={} url={}",
@@ -1527,7 +1513,7 @@ define_class!(
                 );
             }
 
-            // Browser default policy: always cancel in-webview navigation for downloads.
+            // A download never proceeds as an in-webview navigation.
             cancel_navigation();
         }
     }
@@ -1750,7 +1736,11 @@ define_class!(
                                         );
                                         match policy {
                                             NewWindowPolicy::LoadInSelf => {
-                                                if url.len() >= "http://".len()
+                                                if wv
+                                                    .effective_options()
+                                                    .rules()
+                                                    .new_window_https_upgrade
+                                                    && url.len() >= "http://".len()
                                                     && url[..7].eq_ignore_ascii_case("http://")
                                                 {
                                                     let upgraded = format!("https://{}", &url[7..]);
@@ -1765,7 +1755,7 @@ define_class!(
                                                             requestWithURL: upgraded_url_obj
                                                         ];
                                                         if !upgraded_request.is_null() {
-                                                            let _: () = msg_send![webview, loadRequest: upgraded_request];
+                                                            let _: *mut AnyObject = msg_send![webview, loadRequest: upgraded_request];
                                                             log::info!(
                                                                 "Apple new-window upgraded http->https webtag={} from={} to={}",
                                                                 webtag,
@@ -1773,7 +1763,7 @@ define_class!(
                                                                 upgraded
                                                             );
                                                         } else {
-                                                            let _: () = msg_send![webview, loadRequest: request];
+                                                            let _: *mut AnyObject = msg_send![webview, loadRequest: request];
                                                             log::warn!(
                                                                 "Apple new-window failed to build upgraded request, fallback original webtag={} url={}",
                                                                 webtag,
@@ -1781,7 +1771,7 @@ define_class!(
                                                             );
                                                         }
                                                     } else {
-                                                        let _: () = msg_send![webview, loadRequest: request];
+                                                        let _: *mut AnyObject = msg_send![webview, loadRequest: request];
                                                         log::warn!(
                                                             "Apple new-window failed to build upgraded URL, fallback original webtag={} url={}",
                                                             webtag,
@@ -1789,7 +1779,7 @@ define_class!(
                                                         );
                                                     }
                                                 } else {
-                                                    let _: () =
+                                                    let _: *mut AnyObject =
                                                         msg_send![webview, loadRequest: request];
                                                     log::info!(
                                                         "Apple new-window loaded in self webtag={} url={}",
@@ -1817,7 +1807,8 @@ define_class!(
                                             .to_ascii_lowercase();
                                         let is_web = scheme == "http" || scheme == "https";
                                         if is_browser_tab && is_web {
-                                            let _: () = msg_send![webview, loadRequest: request];
+                                            let _: *mut AnyObject =
+                                                msg_send![webview, loadRequest: request];
                                             log::info!(
                                                 "Apple new-window loaded in self (no handler) webtag={} url={}",
                                                 webtag,
@@ -2095,6 +2086,63 @@ define_class!(
                 );
                 complete_open_panel_request(completion_ptr, std::ptr::null_mut());
                 return;
+            }
+        }
+
+        #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
+        fn request_media_capture_permission(
+            &self,
+            _webview: *mut AnyObject,
+            origin: *mut AnyObject,
+            frame: *mut AnyObject,
+            _capture_type: objc2::ffi::NSInteger,
+            decision_handler: *mut AnyObject,
+        ) {
+            // WKPermissionDecision: 0 = Prompt, 1 = Grant, 2 = Deny
+            let decide = |decision: objc2::ffi::NSInteger| {
+                let handler: &Block<dyn Fn(objc2::ffi::NSInteger)> =
+                    unsafe { &*(decision_handler as *const Block<dyn Fn(objc2::ffi::NSInteger)>) };
+                handler.call((decision,));
+            };
+            let Some(webview) = self.current_webview() else {
+                decide(2);
+                return;
+            };
+            if !webview.effective_options().rules().embed_mailbox {
+                // Keep default WebKit prompt behavior for browser/strict profiles.
+                decide(0);
+                return;
+            }
+            if origin.is_null() || frame.is_null() {
+                decide(2);
+                return;
+            }
+            let (is_main_frame, origin_str) = unsafe {
+                let frame_ref = &*(frame as *const objc2_web_kit::WKFrameInfo);
+                let origin_ref = &*(origin as *const objc2_web_kit::WKSecurityOrigin);
+                let sec = format!(
+                    "{}://{}:{}",
+                    origin_ref.protocol(),
+                    origin_ref.host(),
+                    origin_ref.port()
+                );
+                let url = frame_ref
+                    .request()
+                    .URL()
+                    .and_then(|url| url.absoluteString())
+                    .map(|url| url.to_string());
+                let resolved = crate::embed_mailbox::canonical_origin(&sec)
+                    .or_else(|| {
+                        url.as_deref()
+                            .and_then(crate::embed_mailbox::canonical_origin)
+                    })
+                    .unwrap_or_default();
+                (frame_ref.isMainFrame(), resolved)
+            };
+            if webview.check_permission_origin(&origin_str, Some(is_main_frame)) {
+                decide(1);
+            } else {
+                decide(2);
             }
         }
     }
@@ -2411,9 +2459,10 @@ impl WebViewInner {
 
             // Access preferences to set security settings
             let prefs = config.preferences();
-            let allow_new_windows = effective_options.profile == SecurityProfile::BrowserRelaxed;
-            let uses_ephemeral_data = effective_options.profile == SecurityProfile::StrictDefault
-                || effective_options.data_mode == WebViewDataMode::Ephemeral;
+            let rules = effective_options.rules();
+            let allow_new_windows = rules.new_windows_without_handler;
+            let uses_ephemeral_data =
+                !rules.persistent_data || effective_options.data_mode == WebViewDataMode::Ephemeral;
             let allow_js_windows = allow_new_windows || effective_options.has_new_window_handler;
             prefs.setJavaScriptCanOpenWindowsAutomatically(allow_js_windows);
 
@@ -2447,7 +2496,7 @@ impl WebViewInner {
             config.setUpgradeKnownHostsToHTTPS(false);
 
             #[cfg(target_os = "ios")]
-            if effective_options.profile == SecurityProfile::BrowserRelaxed && is_iphone_idiom() {
+            if rules.browser_user_agent && is_iphone_idiom() {
                 // The bare WKWebView UA identifies an embedded app. Websites
                 // may redirect it to an external browser instead of serving
                 // their web UI. Use the native engine's browser tokens, while
@@ -2462,12 +2511,9 @@ impl WebViewInner {
                 config.setApplicationNameForUserAgent(Some(&name));
             }
 
-            // Profile policy on Apple data store:
-            // - StrictDefault: non-persistent (ephemeral DOM storage, cleared on destroy)
-            // - BrowserRelaxed: default (persistent localStorage / database)
             if uses_ephemeral_data {
                 let non_persistent_store = WKWebsiteDataStore::nonPersistentDataStore(mtm);
-                if effective_options.profile == SecurityProfile::BrowserRelaxed {
+                if rules.proxy {
                     let proxy = configured_proxy_for_new_webviews();
                     if let Some(proxy) = &proxy {
                         apply_proxy_to_data_store(&non_persistent_store, Some(proxy))?;
@@ -2486,11 +2532,17 @@ impl WebViewInner {
                 apply_proxy_to_default_store(&default_store, Some(&proxy), false)?;
             }
 
-            // Register the framework-owned Apple bridge scheme plus app custom schemes.
+            // The framework-owned Apple bridge scheme, where the profile has a
+            // bridge, plus the creator's schemes.
             let webtag = WebTag::new(appid, path, session_id);
-            let mut schemes_to_register = vec![APPLE_INTERNAL_SCHEME.to_string()];
+            let mut schemes_to_register = Vec::new();
+            if rules.bridge_transport {
+                schemes_to_register.push(APPLE_INTERNAL_SCHEME.to_string());
+            }
             if effective_options.registered_schemes.is_empty() {
-                schemes_to_register.push("lx".to_string());
+                if rules.default_lx_scheme {
+                    schemes_to_register.push("lx".to_string());
+                }
             } else {
                 // Only register non-standard schemes with WKURLSchemeHandler
                 // (http/https are handled via navigation delegate, not scheme handler).
@@ -2616,18 +2668,13 @@ impl WebViewInner {
             // Immediately hide the webview. It will be made visible by Swift once it's sized and positioned.
             let _: () = msg_send![webview, setHidden: true];
 
-            let is_strict = effective_options.profile != SecurityProfile::BrowserRelaxed;
-
             // Create navigation delegate
             let navigation_delegate = LingXiaNavigationDelegate::new(
                 appid.to_string(),
                 path.to_string(),
                 session_id,
                 native_view_id,
-                // Profile policy on Apple:
-                // - StrictDefault: intercept https:// top-level navigation
-                // - BrowserRelaxed: do not intercept
-                is_strict,
+                rules.https_scheme_interception,
                 mtm,
             );
 
@@ -2636,13 +2683,13 @@ impl WebViewInner {
                 ProtocolObject::from_ref(&*navigation_delegate);
             let _: () = msg_send![webview, setNavigationDelegate: Some(proto_navigation_delegate)];
 
-            // Set UI delegate in strict mode to suppress JS dialogs, and in browser/new-window
-            // mode to handle target="_blank", window.open(), and JS dialogs.
+            // The UI delegate answers suppressed JS dialogs, and routes
+            // target="_blank" / window.open() when new windows are possible.
             let needs_ui_delegate =
-                is_strict || allow_new_windows || effective_options.has_new_window_handler;
+                !rules.js_dialogs || allow_new_windows || effective_options.has_new_window_handler;
             let ui_delegate = if needs_ui_delegate {
                 let delegate =
-                    LingXiaUIDelegate::new(webtag.clone(), native_view_id, !is_strict, mtm);
+                    LingXiaUIDelegate::new(webtag.clone(), native_view_id, rules.js_dialogs, mtm);
                 let proto_ui_delegate: &ProtocolObject<dyn WKUIDelegate> =
                     ProtocolObject::from_ref(&*delegate);
                 let _: () = msg_send![webview, setUIDelegate: Some(proto_ui_delegate)];
@@ -2652,14 +2699,8 @@ impl WebViewInner {
             };
 
             // Set up message handler for bridge communication
-            let inject_platform_baseline = is_strict;
-            let message_handler = Self::setup_message_handler(
-                webview,
-                appid,
-                path,
-                session_id,
-                inject_platform_baseline,
-            )?;
+            let message_handler =
+                Self::setup_message_handler(webview, appid, path, session_id, rules)?;
 
             // Observe URL/title/back-forward state so the Rust delegate is the
             // single source of truth for observable WebView state.
@@ -2689,7 +2730,7 @@ impl WebViewInner {
         appid: &str,
         path: &str,
         session_id: Option<u64>,
-        inject_platform_baseline: bool,
+        rules: ProfileRules,
     ) -> Result<Retained<LingXiaMessageHandler>, WebViewError> {
         unsafe {
             // Get the configuration from the WebView
@@ -2698,7 +2739,7 @@ impl WebViewInner {
             let user_script_class = objc2::class!(WKUserScript);
             let injection_time: objc2::ffi::NSInteger = 0; // WKUserScriptInjectionTimeAtDocumentStart
 
-            if inject_platform_baseline {
+            if rules.native_console {
                 // The outer scope keeps the shared formatter off `window`.
                 let console_script = concat!(
                     "(function () {\n",
@@ -2798,7 +2839,7 @@ impl WebViewInner {
             }
 
             #[cfg(all(feature = "webview-input", target_os = "macos"))]
-            if !inject_platform_baseline {
+            if rules.page_console_recorder {
                 let recorder = NSString::from_str(crate::page_console::PAGE_CONSOLE_RECORDER);
                 let recorder_script: *mut AnyObject = msg_send![user_script_class, alloc];
                 let recorder_script: *mut AnyObject = msg_send![recorder_script,
@@ -2828,7 +2869,7 @@ impl WebViewInner {
             // arbitrary external pages and must not be restyled. The runtime owns the
             // selection/copy policy per platform (desktop = selectable, touch = native-app
             // no-select) so apps don't bake a build-time assumption into their CSS.
-            if inject_platform_baseline {
+            if rules.platform_baseline {
                 #[cfg(target_os = "macos")]
                 let (lx_class, lx_platform, baseline_css) = (
                     "lx-desktop",
@@ -2881,8 +2922,23 @@ impl WebViewInner {
             // Register message handlers with userContentController (like Swift version)
             let lingxia_name = NSString::from_str("LingXia");
             let lifecycle_name = NSString::from_str("LingXiaLifecycle");
-            let _: () = msg_send![user_content_controller, addScriptMessageHandler: &*message_handler, name: &*lingxia_name];
-            if inject_platform_baseline {
+            // The bridge's only way in: without it no page script reaches it.
+            if rules.bridge_transport {
+                let _: () = msg_send![user_content_controller, addScriptMessageHandler: &*message_handler, name: &*lingxia_name];
+            }
+            if rules.embed_mailbox {
+                let embed_name = NSString::from_str(crate::embed_mailbox::APPLE_EMBED_HANDLER);
+                let _: () = msg_send![user_content_controller, addScriptMessageHandler: &*message_handler, name: &*embed_name];
+                let embed_js = NSString::from_str(crate::embed_mailbox::APPLE_BOOTSTRAP_SCRIPT);
+                let embed_script: *mut AnyObject = msg_send![user_script_class, alloc];
+                let embed_script: *mut AnyObject = msg_send![embed_script,
+                    initWithSource: &*embed_js,
+                    injectionTime: injection_time,
+                    forMainFrameOnly: true];
+                let _: () = msg_send![user_content_controller, addUserScript: embed_script];
+                let _ = Retained::from_raw(embed_script);
+            }
+            if rules.native_console {
                 let console_name = NSString::from_str("LingXiaConsole");
                 let _: () = msg_send![user_content_controller, addScriptMessageHandler: &*message_handler, name: &*console_name];
             }
@@ -2930,29 +2986,6 @@ impl WebViewInner {
                     request.base_url
                 )))
             }
-        }
-    }
-
-    /// Start a direct native HTML load and retain WebKit's exact navigation
-    /// object identity for the normalizer. Unlike `load_data`, this cannot be
-    /// fire-and-forget: the returned `WKNavigation*` is the only evidence that
-    /// binds a later commit to this host-initiated load.
-    fn load_trusted_data_on_main_thread(
-        &self,
-        request: LoadDataRequest<'_>,
-    ) -> Result<NativeKey, WebViewError> {
-        unsafe {
-            let data_nsstring = NSString::from_str(request.data);
-            let base_url_nsstring = NSString::from_str(request.base_url);
-            let Some(base_url) = NSURL::URLWithString(&base_url_nsstring) else {
-                return Err(WebViewError::WebView(format!(
-                    "Invalid base URL: {}",
-                    request.base_url
-                )));
-            };
-            let navigation: *mut WKNavigation =
-                msg_send![self.webview, loadHTMLString: &*data_nsstring, baseURL: &*base_url];
-            apple_navigation_key(navigation)
         }
     }
 
@@ -4593,33 +4626,6 @@ impl WebViewInner {
     }
 }
 
-impl WebViewInner {
-    /// Execute `loadHTMLString:baseURL:` on WebKit's UI thread and return the
-    /// exact `WKNavigation*` from that same invocation. The synchronous hop is
-    /// intentional: issuing a trusted intent without this key must fail closed.
-    pub(crate) fn load_trusted_data(
-        &self,
-        request: LoadDataRequest<'_>,
-    ) -> Result<NativeKey, WebViewError> {
-        if MainThreadMarker::new().is_some() {
-            return self.load_trusted_data_on_main_thread(request);
-        }
-
-        let webview_retained_addr = self.retain_webview_for_dispatch();
-        let data = request.data.to_string();
-        let base_url = request.base_url.to_string();
-        let (tx, rx) = sync_channel(1);
-        DispatchQueue::main().exec_async(move || unsafe {
-            let (_webview_retained, webview) = dispatched_webview(webview_retained_addr);
-            let result = load_trusted_html_with_navigation(webview, &data, &base_url);
-            let _ = tx.send(result);
-        });
-        rx.recv().map_err(|_| {
-            WebViewError::WebView("Apple trusted data load did not return a navigation key".into())
-        })?
-    }
-}
-
 // Associated storage dies with WKNavigation, so allocator address reuse cannot
 // alias the normalizer's active or recently completed navigation evidence.
 static APPLE_NAVIGATION_KEY_ASSOCIATION: u8 = 0;
@@ -4650,33 +4656,6 @@ fn apple_navigation_object_key(navigation: &AnyObject) -> NativeKey {
         );
         key
     }
-}
-
-// SAFETY: a non-null pointer must refer to a live WKNavigation.
-unsafe fn apple_navigation_key(navigation: *mut WKNavigation) -> Result<NativeKey, WebViewError> {
-    let navigation = unsafe { navigation.as_ref() }.ok_or_else(|| {
-        WebViewError::WebView(
-            "WKWebView did not return a navigation for trusted data load".to_string(),
-        )
-    })?;
-    Ok(apple_navigation_object_key(navigation))
-}
-
-unsafe fn load_trusted_html_with_navigation(
-    webview: *mut AnyObject,
-    data: &str,
-    base_url: &str,
-) -> Result<NativeKey, WebViewError> {
-    let data = NSString::from_str(data);
-    let base_url_string = NSString::from_str(base_url);
-    let Some(base_url) = NSURL::URLWithString(&base_url_string) else {
-        return Err(WebViewError::WebView(format!(
-            "Invalid base URL: {base_url}"
-        )));
-    };
-    let navigation: *mut WKNavigation =
-        unsafe { msg_send![webview, loadHTMLString: &*data, baseURL: &*base_url] };
-    unsafe { apple_navigation_key(navigation) }
 }
 
 impl Drop for WebViewInner {
@@ -4883,6 +4862,15 @@ define_class!(
             message: *mut AnyObject,
         ) {
             unsafe {
+                // Get message name to determine handler type before applying byte caps.
+                let name: *mut AnyObject = msg_send![message, name];
+                let handler_name = if !name.is_null() {
+                    let ns_string = &*(name as *const NSString);
+                    ns_string.to_string()
+                } else {
+                    "unknown".to_string()
+                };
+
                 // Get message body
                 let body: *mut AnyObject = msg_send![message, body];
 
@@ -4891,7 +4879,13 @@ define_class!(
                         msg_send![body, isKindOfClass: objc2::class!(NSString)];
                     if is_string.as_bool() {
                         let ns_string = &*(body as *const NSString);
-                        if !crate::webview::web_message_bytes_within_limit(ns_string.len()) {
+                        let within_limit =
+                            if handler_name == crate::embed_mailbox::APPLE_EMBED_HANDLER {
+                                ns_string.len() <= crate::embed_mailbox::MAX_EMBED_WIRE_BYTES
+                            } else {
+                                crate::webview::web_message_bytes_within_limit(ns_string.len())
+                            };
+                        if !within_limit {
                             self.reject_oversized_message();
                             return;
                         }
@@ -4908,20 +4902,28 @@ define_class!(
                     return;
                 };
 
-                // Get message name to determine handler type
-                let name: *mut AnyObject = msg_send![message, name];
-                let handler_name = if !name.is_null() {
-                    let ns_string = &*(name as *const NSString);
-                    ns_string.to_string()
-                } else {
-                    "unknown".to_string()
-                };
-
                 // Route to appropriate handler based on name (like Swift version)
                 match handler_name.as_str() {
                     "LingXia" => {
                         let (frame, source) = apple_message_frame_and_source(message);
                         self.handle_bridge_message(message_string, frame, source);
+                    }
+                    crate::embed_mailbox::APPLE_EMBED_HANDLER => {
+                        let (frame, source) = apple_message_frame_and_source(message);
+                        if frame == WebMessageFrame::TopLevel
+                            && let Some(webview) = self.current_webview()
+                        {
+                            let raw_origin = source
+                                .reported_origin()
+                                .and_then(crate::embed_mailbox::canonical_origin)
+                                .or_else(|| {
+                                    source
+                                        .reported_url()
+                                        .and_then(crate::embed_mailbox::canonical_origin)
+                                })
+                                .unwrap_or_default();
+                            webview.dispatch_embed_wire(&message_string, &raw_origin);
+                        }
                     }
                     "LingXiaConsole" => {
                         self.handle_console_message(message_string);
@@ -5050,15 +5052,7 @@ impl LingXiaMessageHandler {
         let Some(webview) = find_webview_for_native(&webtag, native_webview) else {
             return;
         };
-        let native_view_id = webview.native_view_id();
-        if !invalidate_restored_document(&webtag, native_view_id) {
-            return;
-        }
-        let url = source_page_url_from_webview(native_webview)
-            .unwrap_or_else(|| "about:blank".to_string());
-        if let Some(delegate) = webview.get_delegate() {
-            delegate.on_document_restored(native_view_id, &url);
-        }
+        invalidate_restored_document(&webtag, webview.native_view_id());
     }
 }
 
@@ -5129,11 +5123,6 @@ mod tests {
     }
 
     #[test]
-    fn trusted_html_requires_a_non_null_navigation_key() {
-        assert!(unsafe { apple_navigation_key(std::ptr::null_mut()) }.is_err());
-    }
-
-    #[test]
     fn navigation_keys_follow_object_lifetimes_not_addresses() {
         let mut keys = std::collections::HashSet::new();
         for _ in 0..1024 {
@@ -5169,7 +5158,7 @@ mod tests {
             native_view_id,
             NativeSignal::NavigationStarted {
                 key: Some(71),
-                url: "lingxia://settings".into(),
+                url: "lx://app/pages/home/index.html".into(),
             },
         );
         normalizer::submit(
@@ -5210,7 +5199,7 @@ mod tests {
             native_view_id,
             NativeSignal::NavigationStarted {
                 key: Some(72),
-                url: "lingxia://settings".into(),
+                url: "lx://app/pages/home/index.html".into(),
             },
         );
         normalizer::submit(

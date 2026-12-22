@@ -9,6 +9,7 @@
     allow(dead_code)
 )]
 
+pub use lingxia_surface::WebTag;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
@@ -53,9 +54,8 @@ use crate::traits::{
 };
 use crate::{
     ClearSiteDataOptions, ClearSiteDataResult, IncomingWebMessage, LoadDataRequest,
-    NetworkCaptureSnapshot, TrustedLoadIntent, WebResourceResponse, WebViewController,
-    WebViewCookie, WebViewCookieSetRequest, WebViewDelegate, WebViewError, WebViewInputError,
-    WebViewScriptError,
+    NetworkCaptureSnapshot, WebResourceResponse, WebViewController, WebViewCookie,
+    WebViewCookieSetRequest, WebViewDelegate, WebViewError, WebViewInputError, WebViewScriptError,
 };
 use async_trait::async_trait;
 
@@ -72,7 +72,7 @@ fn next_native_webview_id() -> NativeWebViewId {
     // cannot accidentally match a real native instance. Exhaustion is safer
     // than wrapping and allowing a retired native callback to match again.
     let raw = NEXT_NATIVE_WEBVIEW_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current.checked_add(1)
         })
         .expect("native WebView identity space exhausted");
@@ -392,6 +392,43 @@ fn unsupported_webview_error(action: &str) -> WebViewError {
     target_os = "android",
     target_os = "ios",
     target_os = "macos",
+    all(target_os = "linux", target_env = "ohos")
+)))]
+#[cfg(feature = "test-support")]
+thread_local! { static HEADLESS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+/// For a Rust test: a WebView created on this thread stays requested, as one does on Apple
+/// where the main queue never runs in a test, instead of failing (elsewhere) or starting a
+/// real WebView2 (Windows). Until the guard drops.
+#[cfg(not(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    all(target_os = "linux", target_env = "ohos")
+)))]
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub fn headless_creation() -> impl Drop {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            HEADLESS.set(false);
+        }
+    }
+    HEADLESS.set(true);
+    Reset
+}
+
+/// Whether [`headless_creation`] holds this thread's creates.
+#[cfg(all(feature = "test-support", target_os = "windows"))]
+pub(crate) fn creation_is_headless() -> bool {
+    HEADLESS.get()
+}
+
+#[cfg(not(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
     target_os = "windows",
     all(target_os = "linux", target_env = "ohos")
 )))]
@@ -404,6 +441,10 @@ impl WebViewInner {
         sender: WebViewCreateSender,
     ) {
         let _webtag = WebTag::new(appid, path, session_id);
+        #[cfg(feature = "test-support")]
+        if HEADLESS.get() {
+            return;
+        }
         sender.fail(
             WebViewCreateStage::Requested,
             unsupported_webview_error("webview creation"),
@@ -528,13 +569,16 @@ where
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SecurityProfile {
-    StrictDefault,
-    BrowserRelaxed,
+    /// An lxapp page served from its bundle.
+    AppPage,
+    /// A browser tab showing arbitrary sites.
+    BrowserTab,
+    /// A third-party document shown inside an lxapp page.
+    Embedded,
 }
 
-/// Native console hooks are safe only for fixed-origin lxapp pages. A
-/// BrowserRelaxed WebView can contain arbitrary external content, so its
-/// BrowserControl document must use the V3-bound main message transport.
+/// Native console hooks are safe only for fixed-origin lxapp pages. Other
+/// profiles can show arbitrary external content, so their console is withheld.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PlatformConsoleBackend {
     #[cfg(any(target_os = "ios", target_os = "macos", test))]
@@ -550,16 +594,17 @@ pub(crate) enum PlatformConsoleBackend {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PlatformConsoleDelivery {
     DirectDelegate,
-    RequiredV3Envelope,
+    Withheld,
 }
 
 pub(crate) const fn platform_console_delivery(
     profile: SecurityProfile,
     _backend: PlatformConsoleBackend,
 ) -> PlatformConsoleDelivery {
-    match profile {
-        SecurityProfile::StrictDefault => PlatformConsoleDelivery::DirectDelegate,
-        SecurityProfile::BrowserRelaxed => PlatformConsoleDelivery::RequiredV3Envelope,
+    if profile.rules().native_console {
+        PlatformConsoleDelivery::DirectDelegate
+    } else {
+        PlatformConsoleDelivery::Withheld
     }
 }
 
@@ -583,6 +628,9 @@ pub(crate) type FileChooserFuture =
     Pin<Box<dyn Future<Output = FileChooserResponse> + Send + 'static>>;
 pub(crate) type FileChooserHandler =
     Box<dyn Fn(FileChooserRequest) -> FileChooserFuture + Send + Sync>;
+pub(crate) type EmbedMessageHandler = Box<dyn Fn(crate::EmbedWebMessage) + Send + Sync>;
+pub(crate) type FullscreenHandler = Box<dyn Fn(bool) + Send + Sync>;
+pub(crate) type PermissionOriginHandler = Box<dyn Fn(&str, Option<bool>) -> bool + Send + Sync>;
 
 /// Internal WebView creation options.
 pub(crate) struct WebViewCreateOptions {
@@ -593,6 +641,9 @@ pub(crate) struct WebViewCreateOptions {
     pub(crate) new_window_handler: Option<NewWindowHandler>,
     pub(crate) download_handler: Option<DownloadHandler>,
     pub(crate) file_chooser_handler: Option<FileChooserHandler>,
+    pub(crate) embed_message_handler: Option<EmbedMessageHandler>,
+    pub(crate) fullscreen_handler: Option<FullscreenHandler>,
+    pub(crate) permission_origin_handler: Option<PermissionOriginHandler>,
     pub(crate) delegate: Option<Arc<dyn WebViewDelegate>>,
     /// The webview belongs to a surface, not the app's page container; the
     /// platform shell must not adopt it into stack-page presentation.
@@ -764,36 +815,63 @@ pub(crate) struct EffectiveWebViewCreateOptions {
 
 impl Default for WebViewCreateOptions {
     fn default() -> Self {
-        Self::strict()
+        Self::app_page()
     }
 }
 
 impl WebViewCreateOptions {
-    fn strict() -> Self {
+    fn app_page() -> Self {
         Self {
-            profile: SecurityProfile::StrictDefault,
+            profile: SecurityProfile::AppPage,
             data_mode: WebViewDataMode::ProfileDefault,
             scheme_handlers: HashMap::new(),
             navigation_handler: None,
             new_window_handler: None,
             download_handler: None,
             file_chooser_handler: None,
+            embed_message_handler: None,
+            fullscreen_handler: None,
+            permission_origin_handler: None,
             delegate: None,
             surface_owned: false,
         }
     }
 
-    fn browser() -> Self {
+    fn browser_tab() -> Self {
         Self {
-            profile: SecurityProfile::BrowserRelaxed,
+            profile: SecurityProfile::BrowserTab,
             data_mode: WebViewDataMode::ProfileDefault,
             scheme_handlers: HashMap::new(),
             navigation_handler: None,
             new_window_handler: None,
             download_handler: None,
             file_chooser_handler: None,
+            embed_message_handler: None,
+            fullscreen_handler: None,
+            permission_origin_handler: None,
             delegate: None,
             surface_owned: false,
+        }
+    }
+
+    fn embedded() -> Self {
+        Self {
+            profile: SecurityProfile::Embedded,
+            // Android and Harmony key website-data lifetime on the data mode.
+            data_mode: WebViewDataMode::Ephemeral,
+            scheme_handlers: HashMap::new(),
+            navigation_handler: None,
+            // A new window never opens beside the page: it loads in place,
+            // where the navigation handler judges it like any other load.
+            new_window_handler: Some(Box::new(|_| NewWindowPolicy::LoadInSelf)),
+            download_handler: None,
+            file_chooser_handler: None,
+            embed_message_handler: None,
+            fullscreen_handler: None,
+            permission_origin_handler: None,
+            delegate: None,
+            // It lives inside a page and is never a stack page of its own.
+            surface_owned: true,
         }
     }
 
@@ -857,8 +935,8 @@ impl WebViewCreateOptions {
     /// The handler runs synchronously on the platform callback thread. Keep it fast and
     /// spawn background work onto your runtime inside the closure.
     ///
-    /// This callback is only valid for browser profile.
-    /// Public API: `WebViewBuilder::browser(webtag).on_download(...).create()`.
+    /// This callback is only valid for browser_tab profile.
+    /// Public API: `WebViewBuilder::browser_tab(webtag).on_download(...).create()`.
     /// In this mode, download requests are routed to the callback path instead of in-WebView
     /// download UI.
     fn on_download<F>(mut self, handler: F) -> Self
@@ -875,6 +953,30 @@ impl WebViewCreateOptions {
         Fut: Future<Output = FileChooserResponse> + Send + 'static,
     {
         self.file_chooser_handler = Some(Box::new(move |request| Box::pin(handler(request))));
+        self
+    }
+
+    fn on_embed_message<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(crate::EmbedWebMessage) + Send + Sync + 'static,
+    {
+        self.embed_message_handler = Some(Box::new(handler));
+        self
+    }
+
+    fn on_fullscreen<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(bool) + Send + Sync + 'static,
+    {
+        self.fullscreen_handler = Some(Box::new(handler));
+        self
+    }
+
+    fn on_permission_origin<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&str, Option<bool>) -> bool + Send + Sync + 'static,
+    {
+        self.permission_origin_handler = Some(Box::new(handler));
         self
     }
 
@@ -896,9 +998,15 @@ impl WebViewCreateOptions {
     pub(crate) fn normalize(
         self,
     ) -> Result<(EffectiveWebViewCreateOptions, PendingCallbacks), WebViewError> {
-        if self.profile != SecurityProfile::BrowserRelaxed && self.download_handler.is_some() {
+        let rules = self.profile.rules();
+        if !rules.intercepts_downloads() && self.download_handler.is_some() {
             return Err(WebViewError::InvalidCreateOptions(
-                "download callback is only supported in browser profile; use WebViewBuilder::browser(webtag).on_download(...).create()".to_string(),
+                "download callback is only supported in browser_tab profile; use WebViewBuilder::browser_tab(webtag).on_download(...).create()".to_string(),
+            ));
+        }
+        if rules.requires_navigation_handler && self.navigation_handler.is_none() {
+            return Err(WebViewError::InvalidCreateOptions(
+                "an embedded document needs a navigation handler; use WebViewBuilder::embedded(webtag).on_navigation(...).create()".to_string(),
             ));
         }
         if self.scheme_handlers.contains_key(APPLE_INTERNAL_SCHEME) {
@@ -926,6 +1034,9 @@ impl WebViewCreateOptions {
             new_window_handler: self.new_window_handler,
             download_handler: self.download_handler,
             file_chooser_handler: self.file_chooser_handler,
+            embed_message_handler: self.embed_message_handler,
+            fullscreen_handler: self.fullscreen_handler,
+            permission_origin_handler: self.permission_origin_handler,
             delegate: self.delegate,
         };
         Ok((effective, pending))
@@ -935,45 +1046,67 @@ impl WebViewCreateOptions {
 /// Entry point for mode-specific WebView creation.
 ///
 /// Typical usage:
-/// - Strict lxapp page:
-///   `WebViewBuilder::strict(tag).on_scheme(...).on_navigation(...).create()`
-/// - Browser page:
-///   `WebViewBuilder::browser(tag).on_new_window(...).on_download(...).create()`
+/// - LxApp page:
+///   `WebViewBuilder::app_page(tag).on_scheme(...).on_navigation(...).create()`
+/// - Browser tab:
+///   `WebViewBuilder::browser_tab(tag).on_new_window(...).on_download(...).create()`
+/// - Third-party document inside an lxapp page:
+///   `WebViewBuilder::embedded(tag).on_navigation(...).create()`
 pub struct WebViewBuilder;
 
 #[must_use = "call .create() to start WebView creation"]
-pub struct StrictWebViewBuilder {
+pub struct AppPageWebViewBuilder {
     webtag: WebTag,
     options: WebViewCreateOptions,
 }
 
 #[must_use = "call .create() to start WebView creation"]
-pub struct BrowserWebViewBuilder {
+pub struct BrowserTabWebViewBuilder {
+    webtag: WebTag,
+    options: WebViewCreateOptions,
+}
+
+/// Builder for a third-party document shown inside an lxapp page.
+///
+/// The page it loads is not trusted: it gets no lxapp bridge, no
+/// native-component bridge, no console capture, no JS dialogs, no downloads
+/// and no default `lx` scheme. Its data is discarded with the view.
+#[must_use = "call .create() to start WebView creation"]
+pub struct EmbeddedWebViewBuilder {
     webtag: WebTag,
     options: WebViewCreateOptions,
 }
 
 impl WebViewBuilder {
-    /// Start a strict-profile WebView builder.
+    /// Start an lxapp-page WebView builder.
     #[must_use = "call .create() to start WebView creation"]
-    pub fn strict(webtag: WebTag) -> StrictWebViewBuilder {
-        StrictWebViewBuilder {
+    pub fn app_page(webtag: WebTag) -> AppPageWebViewBuilder {
+        AppPageWebViewBuilder {
             webtag,
-            options: WebViewCreateOptions::strict(),
+            options: WebViewCreateOptions::app_page(),
         }
     }
 
-    /// Start a browser-profile WebView builder.
+    /// Start a browser-tab WebView builder.
     #[must_use = "call .create() to start WebView creation"]
-    pub fn browser(webtag: WebTag) -> BrowserWebViewBuilder {
-        BrowserWebViewBuilder {
+    pub fn browser_tab(webtag: WebTag) -> BrowserTabWebViewBuilder {
+        BrowserTabWebViewBuilder {
             webtag,
-            options: WebViewCreateOptions::browser(),
+            options: WebViewCreateOptions::browser_tab(),
+        }
+    }
+
+    /// Start a builder for a third-party document inside an lxapp page.
+    #[must_use = "call .create() to start WebView creation"]
+    pub fn embedded(webtag: WebTag) -> EmbeddedWebViewBuilder {
+        EmbeddedWebViewBuilder {
+            webtag,
+            options: WebViewCreateOptions::embedded(),
         }
     }
 }
 
-impl StrictWebViewBuilder {
+impl AppPageWebViewBuilder {
     /// Bind a `WebViewDelegate` during creation.
     ///
     /// This is the only supported way to configure delegate callbacks.
@@ -1051,7 +1184,7 @@ impl StrictWebViewBuilder {
     }
 }
 
-impl BrowserWebViewBuilder {
+impl BrowserTabWebViewBuilder {
     /// Bind a `WebViewDelegate` during creation.
     ///
     /// This is the only supported way to configure delegate callbacks.
@@ -1134,6 +1267,105 @@ impl BrowserWebViewBuilder {
     }
 }
 
+impl EmbeddedWebViewBuilder {
+    /// Bind a `WebViewDelegate` during creation.
+    pub fn delegate(mut self, delegate: Arc<dyn WebViewDelegate>) -> Self {
+        self.options = self.options.delegate(delegate);
+        self
+    }
+
+    /// Serve a custom scheme to the document. Nothing is served by default,
+    /// `lx` included: the handler decides which files this document may read.
+    pub fn on_scheme<F, Fut>(mut self, scheme: &str, handler: F) -> Self
+    where
+        F: Fn(http::Request<Vec<u8>>) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = SchemeOutcome> + Send + 'static,
+    {
+        self.options = self.options.on_scheme(scheme, handler);
+        self
+    }
+
+    /// Decide every navigation. Required: creation fails without it.
+    pub fn on_navigation<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&NavigationRequest) -> NavigationPolicy + Send + Sync + 'static,
+    {
+        self.options = self.options.on_navigation(handler);
+        self
+    }
+
+    /// Decide what `target="_blank"` and `window.open()` do. Without a
+    /// handler the URL loads in place, through the navigation handler.
+    pub fn on_new_window<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&str) -> NewWindowPolicy + Send + Sync + 'static,
+    {
+        self.options = self.options.on_new_window(handler);
+        self
+    }
+
+    /// Learn the URL of a response that would have downloaded. It is
+    /// cancelled whether or not a handler is registered.
+    ///
+    /// The callback runs on the platform callback thread; keep it fast.
+    pub fn on_download_blocked<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&str) + Send + Sync + 'static,
+    {
+        self.options = self
+            .options
+            .on_download(move |request| handler(&request.url));
+        self
+    }
+
+    pub fn on_file_chooser<F, Fut>(mut self, handler: F) -> Self
+    where
+        F: Fn(FileChooserRequest) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = FileChooserResponse> + Send + 'static,
+    {
+        self.options = self.options.on_file_chooser(handler);
+        self
+    }
+
+    /// Receive validated messages sent via `window.lingxia.postMessage(data, options?)`.
+    pub fn on_embed_message<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(crate::EmbedWebMessage) + Send + Sync + 'static,
+    {
+        self.options = self.options.on_embed_message(handler);
+        self
+    }
+
+    /// Observe web-initiated fullscreen transitions (`requestFullscreen` / `exitFullscreen`).
+    pub fn on_fullscreen<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(bool) + Send + Sync + 'static,
+    {
+        self.options = self.options.on_fullscreen(handler);
+        self
+    }
+
+    /// Decide whether a web permission request (`origin`, `is_main_frame`) may
+    /// proceed to the lxapp's OS permission prompt.
+    pub fn on_permission_origin<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&str, Option<bool>) -> bool + Send + Sync + 'static,
+    {
+        self.options = self.options.on_permission_origin(handler);
+        self
+    }
+
+    /// Create the WebView session.
+    ///
+    /// Re-creating with the same `webtag` follows strict rules:
+    /// - Different options => creation fails.
+    /// - Same options but new callback registrations => creation fails.
+    /// - Same options and no callbacks => existing instance is reused.
+    pub fn create(self) -> WebViewSession {
+        create_webview_session(self.webtag, self.options)
+    }
+}
+
 /// Pending callbacks extracted from internal option normalization.
 /// Stored between session creation and `register_webview` installation.
 pub(crate) struct PendingCallbacks {
@@ -1142,6 +1374,9 @@ pub(crate) struct PendingCallbacks {
     pub(crate) new_window_handler: Option<NewWindowHandler>,
     pub(crate) download_handler: Option<DownloadHandler>,
     pub(crate) file_chooser_handler: Option<FileChooserHandler>,
+    pub(crate) embed_message_handler: Option<EmbedMessageHandler>,
+    pub(crate) fullscreen_handler: Option<FullscreenHandler>,
+    pub(crate) permission_origin_handler: Option<PermissionOriginHandler>,
     pub(crate) delegate: Option<Arc<dyn WebViewDelegate>>,
 }
 
@@ -1152,6 +1387,9 @@ impl PendingCallbacks {
             || self.new_window_handler.is_some()
             || self.download_handler.is_some()
             || self.file_chooser_handler.is_some()
+            || self.embed_message_handler.is_some()
+            || self.fullscreen_handler.is_some()
+            || self.permission_origin_handler.is_some()
             || self.delegate.is_some()
     }
 }
@@ -1169,111 +1407,10 @@ pub struct WebView {
     new_window_handler: RwLock<Option<NewWindowHandler>>,
     download_handler: RwLock<Option<DownloadHandler>>,
     file_chooser_handler: RwLock<Option<FileChooserHandler>>,
+    embed_message_handler: RwLock<Option<EmbedMessageHandler>>,
+    fullscreen_handler: RwLock<Option<FullscreenHandler>>,
+    permission_origin_handler: RwLock<Option<PermissionOriginHandler>>,
     message_ingress: Arc<WebMessageIngress>,
-}
-
-/// A one-shot reservation for a trusted native HTML load.
-///
-/// It is issued for one exact [`WebView`] and can neither be cloned nor moved
-/// to another view. Consumers register [`Self::intent`] with their own
-/// document state before calling [`Self::load`]. Dropping it, or a failed
-/// load, revokes the intent before it can become an admission.
-pub struct TrustedDataLoadReservation<'a> {
-    webview: &'a WebView,
-    webtag: WebTag,
-    native_view_id: NativeWebViewId,
-    intent: Option<TrustedLoadIntent>,
-}
-
-enum TrustedDataLoadEvidence {
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
-    NativeKey(crate::events::normalizer::NativeKey),
-    #[cfg(any(
-        target_os = "android",
-        target_os = "windows",
-        all(target_os = "linux", target_env = "ohos")
-    ))]
-    PlatformAttested,
-}
-
-impl TrustedDataLoadReservation<'_> {
-    /// The opaque token to register before initiating the native load.
-    pub fn intent(&self) -> TrustedLoadIntent {
-        self.intent
-            .expect("trusted data load reservation must retain its intent until consumed")
-    }
-
-    /// Keep the issued token live without calling `load`. Used when the HTML is
-    /// delivered through a scheme handler for the same navigation.
-    pub fn disarm(mut self) -> TrustedLoadIntent {
-        self.intent
-            .take()
-            .expect("trusted data load reservation must retain its intent until consumed")
-    }
-
-    /// Consume this reservation and start its one native HTML load.
-    pub fn load(mut self, request: LoadDataRequest<'_>) -> Result<TrustedLoadIntent, WebViewError> {
-        let intent = self
-            .intent
-            .take()
-            .expect("trusted data load reservation must be consumed once");
-        let evidence = match self.webview.load_trusted_data_on_platform(intent, request) {
-            Ok(evidence) => evidence,
-            Err(error) => {
-                crate::events::normalizer::revoke_trusted_load(
-                    &self.webtag,
-                    self.native_view_id,
-                    intent,
-                );
-                return Err(error);
-            }
-        };
-
-        let attested = match evidence {
-            #[cfg(any(target_os = "ios", target_os = "macos"))]
-            TrustedDataLoadEvidence::NativeKey(key) => {
-                crate::events::normalizer::attest_trusted_load(
-                    &self.webtag,
-                    self.native_view_id,
-                    intent,
-                    key,
-                )
-            }
-            #[cfg(any(
-                target_os = "android",
-                target_os = "windows",
-                all(target_os = "linux", target_env = "ohos")
-            ))]
-            TrustedDataLoadEvidence::PlatformAttested => true,
-        };
-        if attested {
-            Ok(intent)
-        } else {
-            // A destroy/recreate or concurrent later direct load won between
-            // issuing and binding. The native load may still render, but it is
-            // intentionally ineligible for trusted admission.
-            crate::events::normalizer::revoke_trusted_load(
-                &self.webtag,
-                self.native_view_id,
-                intent,
-            );
-            Err(WebViewError::WebView(
-                "trusted data load lost its WebView lifecycle binding".to_string(),
-            ))
-        }
-    }
-}
-
-impl Drop for TrustedDataLoadReservation<'_> {
-    fn drop(&mut self) {
-        if let Some(intent) = self.intent.take() {
-            crate::events::normalizer::revoke_trusted_load(
-                &self.webtag,
-                self.native_view_id,
-                intent,
-            );
-        }
-    }
 }
 
 #[cfg_attr(
@@ -1343,6 +1480,9 @@ impl WebView {
             new_window_handler: RwLock::new(None),
             download_handler: RwLock::new(None),
             file_chooser_handler: RwLock::new(None),
+            embed_message_handler: RwLock::new(None),
+            fullscreen_handler: RwLock::new(None),
+            permission_origin_handler: RwLock::new(None),
             message_ingress: Arc::new(WebMessageIngress::default()),
         }
     }
@@ -1380,91 +1520,6 @@ impl WebView {
                 self.webtag()
             );
         }
-    }
-
-    /// Reserve a trusted native HTML load before starting the native operation.
-    ///
-    /// Register [`TrustedDataLoadReservation::intent`] with document state
-    /// before calling `load`; a native callback is permitted to arrive before
-    /// `load` returns. The reservation's Drop implementation revokes an
-    /// unused token. HTML and base URLs are resource-location inputs, never
-    /// authority.
-    pub fn prepare_trusted_data_load(
-        &self,
-    ) -> Result<TrustedDataLoadReservation<'_>, WebViewError> {
-        let webtag = self.webtag();
-        let native_view_id = self.native_view_id;
-        let intent = crate::events::normalizer::issue_trusted_load(&webtag, native_view_id)
-            .ok_or_else(|| {
-                WebViewError::WebView(
-                    "trusted data load requires a live matching WebView lifecycle".to_string(),
-                )
-            })?;
-        Ok(TrustedDataLoadReservation {
-            webview: self,
-            webtag,
-            native_view_id,
-            intent: Some(intent),
-        })
-    }
-
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
-    fn load_trusted_data_on_platform(
-        &self,
-        _intent: TrustedLoadIntent,
-        request: LoadDataRequest<'_>,
-    ) -> Result<TrustedDataLoadEvidence, WebViewError> {
-        self.inner
-            .load_trusted_data(request)
-            .map(TrustedDataLoadEvidence::NativeKey)
-    }
-
-    #[cfg(target_os = "android")]
-    fn load_trusted_data_on_platform(
-        &self,
-        intent: TrustedLoadIntent,
-        request: LoadDataRequest<'_>,
-    ) -> Result<TrustedDataLoadEvidence, WebViewError> {
-        self.inner.load_trusted_data(intent, request)?;
-        Ok(TrustedDataLoadEvidence::PlatformAttested)
-    }
-
-    #[cfg(target_os = "windows")]
-    fn load_trusted_data_on_platform(
-        &self,
-        intent: TrustedLoadIntent,
-        request: LoadDataRequest<'_>,
-    ) -> Result<TrustedDataLoadEvidence, WebViewError> {
-        self.inner.load_trusted_data(intent, request)?;
-        Ok(TrustedDataLoadEvidence::PlatformAttested)
-    }
-
-    #[cfg(all(target_os = "linux", target_env = "ohos"))]
-    fn load_trusted_data_on_platform(
-        &self,
-        intent: TrustedLoadIntent,
-        request: LoadDataRequest<'_>,
-    ) -> Result<TrustedDataLoadEvidence, WebViewError> {
-        self.inner
-            .load_trusted_data(intent, request)
-            .map(|()| TrustedDataLoadEvidence::PlatformAttested)
-    }
-
-    #[cfg(not(any(
-        target_os = "ios",
-        target_os = "macos",
-        target_os = "windows",
-        target_os = "android",
-        all(target_os = "linux", target_env = "ohos")
-    )))]
-    fn load_trusted_data_on_platform(
-        &self,
-        _intent: TrustedLoadIntent,
-        _request: LoadDataRequest<'_>,
-    ) -> Result<TrustedDataLoadEvidence, WebViewError> {
-        Err(WebViewError::Unsupported(
-            "trusted direct HTML loads require a platform navigation key".to_string(),
-        ))
     }
 
     #[cfg_attr(
@@ -1622,6 +1677,15 @@ impl WebView {
         if let Ok(mut guard) = self.delegate.write() {
             *guard = None;
         }
+        if let Ok(mut guard) = self.embed_message_handler.write() {
+            *guard = None;
+        }
+        if let Ok(mut guard) = self.fullscreen_handler.write() {
+            *guard = None;
+        }
+        if let Ok(mut guard) = self.permission_origin_handler.write() {
+            *guard = None;
+        }
     }
 
     /// Install all pending callbacks into this WebView (called once during creation).
@@ -1651,6 +1715,21 @@ impl WebView {
         }
         if let Some(handler) = callbacks.file_chooser_handler
             && let Ok(mut guard) = self.file_chooser_handler.write()
+        {
+            *guard = Some(handler);
+        }
+        if let Some(handler) = callbacks.embed_message_handler
+            && let Ok(mut guard) = self.embed_message_handler.write()
+        {
+            *guard = Some(handler);
+        }
+        if let Some(handler) = callbacks.fullscreen_handler
+            && let Ok(mut guard) = self.fullscreen_handler.write()
+        {
+            *guard = Some(handler);
+        }
+        if let Some(handler) = callbacks.permission_origin_handler
+            && let Ok(mut guard) = self.permission_origin_handler.write()
         {
             *guard = Some(handler);
         }
@@ -1757,6 +1836,22 @@ impl WebView {
         }
     }
 
+    /// Tell the creator a response that would have downloaded was cancelled.
+    /// Only the URL leaves: nothing the creator could fetch it with.
+    #[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
+    pub(crate) fn report_blocked_download(&self, url: &str) {
+        self.handle_download(DownloadRequest {
+            url: url.to_string(),
+            user_agent: None,
+            content_disposition: None,
+            mime_type: None,
+            content_length: None,
+            suggested_filename: None,
+            source_page_url: None,
+            cookie: None,
+        });
+    }
+
     // Consulted only by the Windows download-event path.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub(crate) fn has_download_handler(&self) -> bool {
@@ -1787,6 +1882,68 @@ impl WebView {
         };
         let handler = guard.as_ref()?;
         Some(handler(request))
+    }
+
+    /// Deliver a validated wire payload from the embedded-document mailbox.
+    pub(crate) fn dispatch_embed_wire(&self, raw_wire: &str, raw_origin: &str) {
+        if !self.effective_options.rules().embed_mailbox {
+            return;
+        }
+        match crate::embed_mailbox::parse_wire_frame(raw_wire) {
+            Some(crate::embed_mailbox::EmbedWireFrame::Message { json, queued }) => {
+                let Some(origin) = crate::embed_mailbox::canonical_origin(raw_origin) else {
+                    return;
+                };
+                if let Ok(guard) = self.embed_message_handler.read()
+                    && let Some(handler) = guard.as_ref()
+                {
+                    handler(crate::EmbedWebMessage {
+                        json,
+                        queued,
+                        origin,
+                    });
+                }
+            }
+            Some(crate::embed_mailbox::EmbedWireFrame::Fullscreen(fullscreen)) => {
+                self.handle_fullscreen_change(fullscreen);
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn handle_fullscreen_change(&self, fullscreen: bool) {
+        if let Ok(guard) = self.fullscreen_handler.read()
+            && let Some(handler) = guard.as_ref()
+        {
+            handler(fullscreen);
+        }
+    }
+
+    /// Whether a web permission request for `origin` may proceed to the OS prompt.
+    pub fn check_permission_origin(&self, origin: &str, is_main_frame: Option<bool>) -> bool {
+        if let Ok(guard) = self.permission_origin_handler.read()
+            && let Some(handler) = guard.as_ref()
+        {
+            return handler(origin, is_main_frame);
+        }
+        false
+    }
+
+    /// Exit any active DOM / platform element fullscreen inside the document.
+    pub fn exit_fullscreen(&self) -> Result<(), WebViewError> {
+        #[cfg(target_os = "android")]
+        self.inner.exit_web_fullscreen();
+        #[cfg(all(target_os = "linux", target_env = "ohos"))]
+        self.inner.exit_web_fullscreen();
+        self.inner.exec_js(
+            "try { \
+               if (document.fullscreenElement && typeof document.exitFullscreen === 'function') { \
+                 document.exitFullscreen().catch(function(){}); \
+               } else if (document.webkitFullscreenElement && typeof document.webkitExitFullscreen === 'function') { \
+                 document.webkitExitFullscreen(); \
+               } \
+             } catch (_) {}",
+        )
     }
 
     /// Get platform-specific pointer for interop (Apple platforms only)
@@ -3074,115 +3231,6 @@ fn remove_session_signals_owning(
     owns.then(|| guard.remove(webtag.key())).flatten()
 }
 
-/// WebView identifier combining appid, path, and optional session id.
-/// Example: `appid:path#123`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct WebTag(String);
-
-impl std::fmt::Display for WebTag {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl WebTag {
-    pub fn new(appid: &str, path: &str, session_id: Option<u64>) -> Self {
-        let mut tag = format!("{}:{}", appid, path);
-        if let Some(session) = session_id {
-            tag.push('#');
-            tag.push_str(&session.to_string());
-        }
-        Self(tag)
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    /// Storage key for this tag.
-    /// This preserves the optional `#session` suffix so instances are isolated
-    /// per runtime session.
-    pub fn key(&self) -> &str {
-        &self.0
-    }
-
-    /// Extract appid from the webtag
-    pub fn extract_appid(&self) -> String {
-        self.0.split(':').next().unwrap_or("").to_string()
-    }
-
-    /// Extract appid and path from WebTag
-    /// This will always succeed since WebTag is constructed with a valid format
-    pub fn extract_parts(&self) -> (String, String) {
-        if let Some((appid, path_with_session)) = self.0.split_once(':') {
-            let path = path_with_session
-                .split('#')
-                .next()
-                .unwrap_or(path_with_session);
-            (appid.to_string(), path.to_string())
-        } else {
-            log::error!("Invalid webtag format: {}", self.0);
-            ("".to_string(), self.0.clone())
-        }
-    }
-
-    /// The page-instance segment of a page tag (`appid:route#instance#session`);
-    /// `None` for a tag that names no page instance.
-    pub fn page_instance_id(&self) -> Option<&str> {
-        let (_, route_with_suffix) = self.0.split_once(':')?;
-        let mut segments = route_with_suffix.rsplitn(3, '#');
-        let _session = segments.next()?;
-        let instance = segments.next()?;
-        segments.next()?;
-        (!instance.is_empty()).then_some(instance)
-    }
-
-    /// Extract session id (if present) from the webtag
-    pub fn session_id(&self) -> Option<u64> {
-        self.0
-            .split('#')
-            .next_back()
-            .and_then(|raw| raw.parse::<u64>().ok())
-    }
-
-    /// Grouping key combining appid and session id (`appid#session`), with the
-    /// session defaulting to `0` when the tag carries no `#session` suffix.
-    /// Tags without an `appid:` prefix are returned unchanged.
-    #[cfg_attr(
-        any(not(target_os = "windows"), target_os = "windows"),
-        allow(dead_code)
-    )]
-    pub(crate) fn group_key(&self) -> String {
-        let Some((appid, path_with_session)) = self.0.split_once(':') else {
-            return self.0.clone();
-        };
-        let session = path_with_session
-            .rsplit_once('#')
-            .and_then(|(_, suffix)| suffix.parse::<u64>().ok())
-            .map(|session| session.to_string())
-            .unwrap_or_else(|| "0".to_string());
-        format!("{appid}#{session}")
-    }
-
-    fn key_path(&self) -> String {
-        let Some((_, path_with_suffix)) = self.0.split_once(':') else {
-            return self.0.clone();
-        };
-        if self.session_id().is_some()
-            && let Some((path, _)) = path_with_suffix.rsplit_once('#')
-        {
-            return path.to_string();
-        }
-        path_with_suffix.to_string()
-    }
-}
-
-impl From<&str> for WebTag {
-    fn from(webtag_str: &str) -> Self {
-        Self(webtag_str.to_string())
-    }
-}
-
 fn request_create_webview(
     webtag: &WebTag,
     sender: WebViewCreateSender,
@@ -3408,9 +3456,7 @@ pub(crate) fn first_browser_webview() -> Option<Arc<WebView>> {
         .and_then(|webviews| {
             webviews
                 .values()
-                .find(|webview| {
-                    webview.effective_options.profile == SecurityProfile::BrowserRelaxed
-                })
+                .find(|webview| webview.effective_options.rules().persistent_data)
                 .cloned()
         })
 }
@@ -3544,9 +3590,9 @@ mod tests {
         web_message_utf16_units_within_limit,
     };
     use crate::{
-        ContextualSchemeRequest, DocumentBinding, IncomingWebMessage, NativeWebViewId,
-        SchemeOutcome, SchemeRequestFrame, WebMessageContext, WebMessageFrame, WebMessageSource,
-        WebMessageTransport,
+        ContextualSchemeRequest, DocumentBinding, DownloadRequest, IncomingWebMessage,
+        NativeWebViewId, NavigationPolicy, NewWindowPolicy, SchemeOutcome, SchemeRequestFrame,
+        WebMessageContext, WebMessageFrame, WebMessageSource, WebMessageTransport, WebViewError,
     };
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex, mpsc};
@@ -3566,21 +3612,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn page_instance_id_is_the_segment_between_route_and_session() {
-        let page = WebTag::from("app:pages/home/index#pi_7#3");
-        assert_eq!(page.page_instance_id(), Some("pi_7"));
-        assert_eq!(page.session_id(), Some(3));
-        assert_eq!(
-            WebTag::new("app", "pages/home/index", Some(3)).page_instance_id(),
-            None
-        );
-        assert_eq!(
-            WebTag::new("app", "pages/home/index", None).page_instance_id(),
-            None
-        );
-    }
-
     fn message(body: &str, native_view: crate::NativeWebViewId) -> IncomingWebMessage {
         IncomingWebMessage::new(
             body.to_string(),
@@ -3596,12 +3627,37 @@ mod tests {
 
     fn assert_browser_console_is_bound(backend: PlatformConsoleBackend) {
         assert_eq!(
-            platform_console_delivery(SecurityProfile::BrowserRelaxed, backend),
-            PlatformConsoleDelivery::RequiredV3Envelope
+            platform_console_delivery(SecurityProfile::BrowserTab, backend),
+            PlatformConsoleDelivery::Withheld
         );
         assert_eq!(
-            platform_console_delivery(SecurityProfile::StrictDefault, backend),
+            platform_console_delivery(SecurityProfile::AppPage, backend),
             PlatformConsoleDelivery::DirectDelegate
+        );
+    }
+
+    #[test]
+    fn profile_and_data_mode_token_names_are_stable() {
+        let name = |value: serde_json::Value| value.as_str().map(str::to_owned);
+        assert_eq!(
+            name(serde_json::to_value(SecurityProfile::AppPage).unwrap()).as_deref(),
+            Some("app_page")
+        );
+        assert_eq!(
+            name(serde_json::to_value(SecurityProfile::BrowserTab).unwrap()).as_deref(),
+            Some("browser_tab")
+        );
+        assert_eq!(
+            name(serde_json::to_value(SecurityProfile::Embedded).unwrap()).as_deref(),
+            Some("embedded")
+        );
+        assert_eq!(
+            name(serde_json::to_value(super::WebViewDataMode::ProfileDefault).unwrap()).as_deref(),
+            Some("profile_default")
+        );
+        assert_eq!(
+            name(serde_json::to_value(super::WebViewDataMode::Ephemeral).unwrap()).as_deref(),
+            Some("ephemeral")
         );
     }
 
@@ -3700,8 +3756,64 @@ mod tests {
     }
 
     #[test]
+    fn embedded_document_needs_a_navigation_handler() {
+        let error = WebViewCreateOptions::embedded().normalize().err();
+        assert!(matches!(error, Some(WebViewError::InvalidCreateOptions(_))));
+    }
+
+    #[test]
+    fn embedded_defaults_are_the_restricted_ones() {
+        let (options, callbacks) = WebViewCreateOptions::embedded()
+            .on_navigation(|_| NavigationPolicy::Cancel)
+            .normalize()
+            .unwrap();
+        assert_eq!(options.profile, SecurityProfile::Embedded);
+        assert_eq!(options.data_mode, super::WebViewDataMode::Ephemeral);
+        assert!(options.surface_owned);
+        assert!(options.registered_schemes.is_empty());
+        assert!(!options.has_download_handler);
+        // A new window loads in place unless the creator says otherwise.
+        let new_window = callbacks.new_window_handler.unwrap();
+        assert_eq!(
+            new_window("https://example.com/"),
+            NewWindowPolicy::LoadInSelf
+        );
+    }
+
+    #[test]
+    fn embedded_document_reports_a_blocked_download_by_url_only() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let builder = super::WebViewBuilder::embedded(WebTag::new("app", "pages/a", None))
+            .on_navigation(|_| NavigationPolicy::Allow)
+            .on_download_blocked(move |url| sink.lock().unwrap().push(url.to_string()));
+        let (options, callbacks) = builder.options.normalize().unwrap();
+        assert!(options.has_download_handler);
+        (callbacks.download_handler.unwrap())(DownloadRequest {
+            url: "https://example.com/report.pdf".to_string(),
+            user_agent: Some("agent".to_string()),
+            content_disposition: Some("attachment".to_string()),
+            mime_type: None,
+            content_length: None,
+            suggested_filename: None,
+            source_page_url: None,
+            cookie: Some("session=secret".to_string()),
+        });
+        assert_eq!(*seen.lock().unwrap(), ["https://example.com/report.pdf"]);
+    }
+
+    #[test]
+    fn app_page_profile_still_rejects_a_download_handler() {
+        let error = WebViewCreateOptions::app_page()
+            .on_download(|_| {})
+            .normalize()
+            .err();
+        assert!(matches!(error, Some(WebViewError::InvalidCreateOptions(_))));
+    }
+
+    #[test]
     fn legacy_scheme_handler_runs_from_contextual_ingress() {
-        let options = WebViewCreateOptions::strict().on_scheme("lx", |request| async move {
+        let options = WebViewCreateOptions::app_page().on_scheme("lx", |request| async move {
             assert_eq!(request.uri(), "lx://app/index.html");
             SchemeOutcome::PassThrough
         });
@@ -4133,7 +4245,7 @@ mod tests {
         let signals = WebViewSessionSignals::new();
         let session = signals.subscribe(webtag.clone());
         replace_session_signals(&webtag, signals.clone());
-        let (options, _) = WebViewCreateOptions::strict().normalize().unwrap();
+        let (options, _) = WebViewCreateOptions::app_page().normalize().unwrap();
         let request_id = crate::android_create::register(
             WebViewCreateSender::new(webtag.clone(), signals.clone()),
             options,

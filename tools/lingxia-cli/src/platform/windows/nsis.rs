@@ -111,9 +111,6 @@ fn render(
     safe_component(exe)?;
     let shortcut = shortcut_name(&app.product_name);
     safe_component(&shortcut)?;
-    // Installers before per-locale names suffixed the app id; upgrades remove it.
-    let legacy_shortcut = format!("{shortcut} ({app_id})");
-    safe_component(&legacy_shortcut)?;
     let version = semver::Version::parse(&app.product_version)?;
     for component in [version.major, version.minor, version.patch] {
         if component > u64::from(u16::MAX) {
@@ -133,7 +130,6 @@ fn render(
         ("EXE", exe.into()),
         ("ARCH", architecture.into()),
         ("SHORTCUT", shortcut),
-        ("LEGACY_SHORTCUT", legacy_shortcut),
         ("PORTABLE_DATA", portable_data.to_string()),
         ("PAYLOAD", payload.to_string_lossy().into_owned()),
         ("OUTPUT", output.to_string_lossy().into_owned()),

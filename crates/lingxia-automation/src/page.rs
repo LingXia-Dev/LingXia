@@ -1,11 +1,11 @@
 //! `PageDriver` — element-level automation of one selected lxapp's pages.
 //! All page/DOM semantics come from the shared `lxapp::automation` lower half,
-//! so results match the devtool (`lxdev lxapp page …`) exactly.
+//! so results match the devtool (`lxdev page …`) exactly.
 
 use crate::auto_err;
 use crate::error::{
-    E_AUTOMATION_TIMEOUT, E_EVAL_TIMEOUT, E_PAGE_NOT_ACTIVE, E_PAGE_NOT_READY, code_for,
-    eval_code_for, page_action_code, page_error, page_error_with,
+    E_PAGE_NOT_ACTIVE, E_PAGE_NOT_READY, E_TIMEOUT, code_for, eval_code_for, page_action_code,
+    page_error, page_error_with,
 };
 use crate::resolve::{js_object_to_json, json_to_js, upgrade_authorized};
 use base64::{Engine as _, engine::general_purpose};
@@ -33,8 +33,9 @@ const PAGE_ACTIONS_NOT_READY: &str = "PAGE_ACTIONS_NOT_READY";
 fn is_transient_page_error(error: &str) -> bool {
     error.starts_with("page is not active:")
         || error == "page WebView is not ready"
-        // The query path surfaces LxAppError's Display form ("WebView error:
-        // No current page"), not the bare lowercase string navigate() emits.
+        || error.starts_with("E_PAGE_NOT_READY:")
+        // The query path surfaces the error's Display form, not the bare
+        // lowercase string navigate() emits.
         || error.to_ascii_lowercase().contains("no current page")
         || error.to_ascii_lowercase().contains("0x8007139f")
 }
@@ -74,8 +75,15 @@ struct JSEvalOptions {
 }
 
 #[derive(FromJSObject)]
+struct JSQueryScope {
+    css: String,
+    index: usize,
+}
+
+#[derive(FromJSObject)]
 struct JSQueryOptions {
     css: String,
+    within: Option<JSQueryScope>,
     index: Option<usize>,
     all: Option<bool>,
     #[js_name = "maxText"]
@@ -86,12 +94,40 @@ struct JSQueryOptions {
 }
 
 #[derive(FromJSObject)]
+struct JSSemanticOptions {
+    css: String,
+    index: Option<usize>,
+    page: Option<String>,
+    name: String,
+}
+
+#[derive(FromJSObject)]
 struct JSClickOptions {
     css: String,
     index: Option<usize>,
     page: Option<String>,
     /// Skip the in-viewport and hit-test checks (attached + enabled only).
     force: Option<bool>,
+}
+
+#[derive(FromJSObject, Default)]
+struct JSInputSeqOptions {
+    page: Option<String>,
+}
+
+#[derive(FromJSObject)]
+struct JSSettleOptions {
+    page: Option<String>,
+    after: u64,
+}
+
+#[derive(FromJSObject)]
+struct JSHitOptions {
+    css: String,
+    index: Option<usize>,
+    page: Option<String>,
+    x: f64,
+    y: f64,
 }
 
 #[derive(FromJSObject)]
@@ -116,6 +152,15 @@ struct JSPressOptions {
 struct JSScrollToOptions {
     css: String,
     page: Option<String>,
+    index: Option<usize>,
+}
+
+#[derive(FromJSObject)]
+struct JSSelectOptionOptions {
+    css: String,
+    value: String,
+    page: Option<String>,
+    index: Option<usize>,
 }
 
 #[derive(FromJSObject, Default)]
@@ -205,6 +250,44 @@ fn action_script(
     )
 }
 
+/// A GPU page action's `CODE: message` failure, coded like the WebView path's.
+fn gpu_action_error(app: &Arc<LxApp>, page: Option<&str>, name: &str, error: &str) -> RongJSError {
+    let (code, message) = split_action_error(error);
+    match code {
+        "E_TIMEOUT" => page_error(app, page, E_TIMEOUT, message.to_owned()),
+        "E_PAGE_NOT_READY" => page_error(
+            app,
+            page,
+            E_PAGE_NOT_READY,
+            format!("page action '{name}' could not start: {message}"),
+        ),
+        _ => {
+            let mut extra = serde_json::Map::new();
+            extra.insert("action".into(), name.into());
+            extra.insert(
+                "cause".into(),
+                serde_json::json!({ "code": code, "message": message, "data": null }),
+            );
+            page_error_with(app, page, page_action_code(code), message.to_owned(), extra)
+        }
+    }
+}
+
+/// `("CODE", "message")` from `CODE: message`; no code when the prefix is not one.
+fn split_action_error(error: &str) -> (&str, &str) {
+    match error.split_once(": ") {
+        Some((code, message))
+            if !code.is_empty()
+                && code
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') =>
+        {
+            (code, message)
+        }
+        _ => ("", error),
+    }
+}
+
 fn next_action_token() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -214,6 +297,294 @@ fn next_action_token() -> String {
 #[derive(FromJSObject, Default)]
 struct JSScreenshotOptions {
     page: Option<String>,
+    #[js_name = "allowNotReady"]
+    allow_not_ready: Option<bool>,
+}
+
+#[derive(FromJSObject, Default)]
+struct JSFrameOptions {
+    page: Option<String>,
+    #[js_name = "windowMs"]
+    window_ms: Option<u64>,
+}
+
+#[derive(FromJSObject, Default)]
+struct JSEnvironmentOptions {
+    page: Option<String>,
+    // Every host parses the pin; only a host built for automation runs applies it.
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    appearance: Option<String>,
+    /// Refused: the pin is named `appearance`.
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    theme: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    still: Option<bool>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[js_name = "textScale"]
+    text_scale: Option<f64>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    contrast: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    now: Option<f64>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    clear: Option<bool>,
+    read: Option<bool>,
+}
+
+#[derive(FromJSObject)]
+struct JSPinStateOptions {
+    page: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    css: String,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    index: Option<f64>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    hover: bool,
+}
+
+#[cfg(feature = "runtime")]
+async fn pin_state(
+    ctx: &JSContext,
+    app: &Arc<LxApp>,
+    options: &JSPinStateOptions,
+) -> Result<serde_json::Value, String> {
+    let (instance, page) = auto::page_gpu(app, options.page.as_deref())
+        .map_err(|_| "E_NOT_SUPPORTED: pinState holds a GPU page's pointer state".to_owned())?;
+    let index = options.index.map(|index| index.max(0.0) as usize);
+    crate::view_env::pin_hover_in_run(ctx, &instance, page, &options.css, index, options.hover)
+        .await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn pin_state(
+    _: &JSContext,
+    _: &Arc<LxApp>,
+    _: &JSPinStateOptions,
+) -> Result<serde_json::Value, String> {
+    Err(
+        "E_NOT_SUPPORTED: a page's hover is pinned only inside a host automation run \
+         (lxdev test); this host is built without it"
+            .into(),
+    )
+}
+
+#[derive(FromJSObject)]
+struct JSAdvanceFramesOptions {
+    page: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[js_name = "frames"]
+    count: Option<f64>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[js_name = "deltaMs"]
+    delta_ms: Option<f64>,
+}
+
+#[cfg(feature = "runtime")]
+async fn advance_frames(
+    ctx: &JSContext,
+    app: &std::sync::Arc<lxapp::LxApp>,
+    options: &JSAdvanceFramesOptions,
+) -> Result<(), String> {
+    let (_, page) = auto::page_gpu(app, options.page.as_deref())
+        .map_err(|_| "E_NOT_SUPPORTED: advanceFrames steps a GPU page's canvases".to_owned())?;
+    let count = options
+        .count
+        .filter(|n| n.fract() == 0.0 && (1.0..=600.0).contains(n))
+        .ok_or("E_INVALID_ARG: advanceFrames takes frames of 1 to 600")?;
+    let delta = options
+        .delta_ms
+        .filter(|ms| ms.is_finite() && (0.0..=1000.0).contains(ms))
+        .ok_or("E_INVALID_ARG: advanceFrames takes deltaMs of 0 to 1000")?;
+    crate::view_env::in_run(ctx, "canvas frames are stepped")?;
+    page.advance_frames(count as u32, delta).await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn advance_frames(
+    _: &JSContext,
+    _: &std::sync::Arc<lxapp::LxApp>,
+    _: &JSAdvanceFramesOptions,
+) -> Result<(), String> {
+    Err(
+        "E_NOT_SUPPORTED: canvas frames are stepped only inside a host automation run \
+         (lxdev test); this host is built without it"
+            .into(),
+    )
+}
+
+#[derive(FromJSObject)]
+struct JSAdvanceTimeOptions {
+    page: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    ms: Option<f64>,
+}
+
+#[cfg(feature = "runtime")]
+async fn advance_time(
+    ctx: &JSContext,
+    app: &std::sync::Arc<lxapp::LxApp>,
+    options: &JSAdvanceTimeOptions,
+) -> Result<(), String> {
+    let (_, page) = auto::page_gpu(app, options.page.as_deref())
+        .map_err(|_| "E_NOT_SUPPORTED: advanceTime steps a GPU page's timers".to_owned())?;
+    let ms = options
+        .ms
+        .filter(|ms| ms.is_finite() && (0.0..=600_000.0).contains(ms))
+        .ok_or("E_INVALID_ARG: advanceTime takes ms of 0 to 600000")?;
+    crate::view_env::in_run(ctx, "page time is stepped")?;
+    page.advance_time(ms).await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn advance_time(
+    _: &JSContext,
+    _: &std::sync::Arc<lxapp::LxApp>,
+    _: &JSAdvanceTimeOptions,
+) -> Result<(), String> {
+    Err(
+        "E_NOT_SUPPORTED: page time is stepped only inside a host automation run \
+         (lxdev test); this host is built without it"
+            .into(),
+    )
+}
+
+#[derive(FromJSObject)]
+struct JSAdvanceMotionOptions {
+    page: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    ms: Option<f64>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    clear: Option<bool>,
+}
+
+#[cfg(feature = "runtime")]
+async fn advance_motion(
+    ctx: &JSContext,
+    app: &std::sync::Arc<lxapp::LxApp>,
+    options: &JSAdvanceMotionOptions,
+) -> Result<serde_json::Value, String> {
+    let (instance, page) = auto::page_gpu(app, options.page.as_deref()).map_err(|_| {
+        "E_NOT_SUPPORTED: advanceMotion controls a GPU page's motion clock".to_owned()
+    })?;
+    let ms = if options.clear == Some(true) {
+        None
+    } else {
+        Some(
+            options
+                .ms
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .ok_or_else(|| {
+                    "E_INVALID_ARG: advanceMotion takes non-negative finite `ms` or `clear: true`"
+                        .to_owned()
+                })?,
+        )
+    };
+    crate::view_env::advance_motion_in_run(ctx, &instance, page, ms).await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn advance_motion(
+    _: &JSContext,
+    _: &std::sync::Arc<lxapp::LxApp>,
+    _: &JSAdvanceMotionOptions,
+) -> Result<serde_json::Value, String> {
+    Err(
+        "E_NOT_SUPPORTED: a page's motion clock is controlled only inside a host automation run \
+         (lxdev test); this host is built without it"
+            .into(),
+    )
+}
+
+#[derive(FromJSObject)]
+struct JSHudOptions {
+    page: Option<String>,
+    on: bool,
+}
+
+#[derive(FromJSObject)]
+struct JSLoseDeviceOptions {
+    page: Option<String>,
+    css: Option<String>,
+    index: Option<f64>,
+}
+
+#[derive(FromJSObject)]
+struct JSRefuseWebGpuOptions {
+    /// `'adapter'`, `'device'`, or absent to lift the refusal.
+    refuse: Option<String>,
+}
+
+#[cfg(feature = "runtime")]
+fn refuse_webgpu_in_run(
+    ctx: &JSContext,
+    refusal: Option<crate::gpu::WebGpuRefusal>,
+) -> Result<serde_json::Value, String> {
+    crate::view_env::refuse_webgpu_in_run(ctx, refusal)
+}
+
+#[cfg(not(feature = "runtime"))]
+fn refuse_webgpu_in_run(
+    _: &JSContext,
+    _: Option<crate::gpu::WebGpuRefusal>,
+) -> Result<serde_json::Value, String> {
+    Err(
+        "E_NOT_SUPPORTED: WebGPU is refused only inside a host automation run (lxdev test); \
+         this host is built without it"
+            .into(),
+    )
+}
+
+#[cfg(feature = "runtime")]
+async fn set_environment(
+    ctx: &JSContext,
+    app: &Arc<LxApp>,
+    options: &JSEnvironmentOptions,
+) -> Result<serde_json::Value, String> {
+    if options.theme.is_some() {
+        return Err(
+            "E_INVALID_ARG: environment takes `appearance` ('light' | 'dark'), not `theme`".into(),
+        );
+    }
+    let pin = if options.clear == Some(true) {
+        None
+    } else {
+        Some(crate::view_env::parse_pin(
+            options.appearance.as_deref(),
+            options.still,
+            options.text_scale,
+            options.contrast.as_deref(),
+            options.now,
+        )?)
+    };
+    let (instance, page) = auto::page_gpu(app, options.page.as_deref())?;
+    crate::view_env::set_in_run(ctx, &instance, page, pin).await
+}
+
+#[cfg(feature = "runtime")]
+async fn read_environment(
+    page: Arc<dyn lxapp::automation::gpu::GpuPageAutomation>,
+) -> Result<serde_json::Value, String> {
+    crate::view_env::read(page).await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn read_environment(
+    page: Arc<dyn lxapp::automation::gpu::GpuPageAutomation>,
+) -> Result<serde_json::Value, String> {
+    page.environment_facts().await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn set_environment(
+    _: &JSContext,
+    _: &Arc<LxApp>,
+    _: &JSEnvironmentOptions,
+) -> Result<serde_json::Value, String> {
+    Err(
+        "E_NOT_SUPPORTED: a page's environment is pinned only inside a host automation run \
+         (lxdev test); this host is built without it"
+            .into(),
+    )
 }
 
 /// The fields `waitFor` reads off the shared query payload.
@@ -228,8 +599,8 @@ struct WaitProbe {
     editable: bool,
 }
 
-/// Raw `waitFor` states, evaluated on the first match (the `lxdev lxapp page
-/// wait` contract). `visible` means rendered, wherever the match is scrolled.
+/// Raw `waitFor` states, evaluated on the first match (the `lxdev page wait`
+/// contract). `visible` means rendered, wherever the match is scrolled.
 /// `hidden` needs an existing, non-rendered match, so "no match"
 /// satisfies only `detached`. `@lingxia/test` locators layer stricter,
 /// uniqueness-aware states on top and treat "no match" as hidden.
@@ -274,7 +645,7 @@ impl JSPageDriver {
             page_error(
                 &app,
                 options.page.as_deref(),
-                E_EVAL_TIMEOUT,
+                E_TIMEOUT,
                 "page eval timed out",
             )
         })?
@@ -288,17 +659,24 @@ impl JSPageDriver {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let all = options.all.unwrap_or(false);
         if all && options.index.is_some() {
-            return Err(auto_err("pass either all or index, not both"));
+            return Err(crate::error::invalid_arg(
+                "pass either all or index, not both",
+            ));
         }
         let max_text = if options.full.unwrap_or(false) {
             None
         } else {
             Some(options.max_text.unwrap_or(DEFAULT_MAX_TEXT))
         };
-        let value = auto::page_query(
+        let within = options.within.map(|scope| auto::gpu::QueryScope {
+            css: scope.css,
+            index: scope.index,
+        });
+        let value = auto::page_query_within(
             &app,
             options.page.as_deref(),
             &options.css,
+            within.as_ref(),
             options.index,
             all,
             max_text,
@@ -317,6 +695,81 @@ impl JSPageDriver {
             &options.css,
             options.index,
             options.force.unwrap_or(false),
+        )
+        .await
+        .map_err(fail(&app, options.page.as_deref()))
+    }
+
+    /// What a press at page point `x`, `y` reaches on a GPU page: `{node, inside}`, where
+    /// `inside` says the node is the match or within it.
+    #[js_method]
+    async fn hit(&self, ctx: JSContext, options: JSHitOptions) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let value = auto::page_hit(
+            &app,
+            options.page.as_deref(),
+            &options.css,
+            options.index,
+            [options.x, options.y],
+        )
+        .await
+        .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// How many pointer inputs a GPU page has accepted; a real press reads it before it taps.
+    #[js_method(rename = "inputSeq")]
+    async fn input_seq(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSInputSeqOptions>,
+    ) -> JSResult<f64> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let options = options.0.unwrap_or_default();
+        let seq = auto::page_input_seq(&app, options.page.as_deref())
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(seq as f64)
+    }
+
+    /// Resolves once the GPU page took a pointer input past `after` and committed what it
+    /// did, as a semantic act settles.
+    #[js_method]
+    async fn settle(&self, ctx: JSContext, options: JSSettleOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        auto::page_settle(&app, options.page.as_deref(), options.after)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))
+    }
+
+    /// Double-click: select the word at the match's center (text and editors).
+    #[js_method]
+    async fn dblclick(&self, ctx: JSContext, options: JSClickOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        auto::page_dblclick(&app, options.page.as_deref(), &options.css, options.index)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))
+    }
+
+    /// Take keyboard focus from the match when it holds it.
+    #[js_method]
+    async fn blur(&self, ctx: JSContext, options: JSClickOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        auto::page_blur(&app, options.page.as_deref(), &options.css, options.index)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))
+    }
+
+    /// A semantic action by name on the match, as assistive tech performs it.
+    #[js_method(rename = "semanticAction")]
+    async fn semantic_action(&self, ctx: JSContext, options: JSSemanticOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        auto::page_semantic_action(
+            &app,
+            options.page.as_deref(),
+            &options.css,
+            options.index,
+            &options.name,
         )
         .await
         .map_err(fail(&app, options.page.as_deref()))
@@ -365,10 +818,25 @@ impl JSPageDriver {
         .map_err(fail(&app, options.page.as_deref()))
     }
 
+    /// Choose a `<select>` option by value, else by label.
+    #[js_method(rename = "selectOption")]
+    async fn select_option(&self, ctx: JSContext, options: JSSelectOptionOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        auto::page_select_option(
+            &app,
+            options.page.as_deref(),
+            &options.css,
+            options.index,
+            &options.value,
+        )
+        .await
+        .map_err(fail(&app, options.page.as_deref()))
+    }
+
     #[js_method(rename = "scrollTo")]
     async fn scroll_to(&self, ctx: JSContext, options: JSScrollToOptions) -> JSResult<()> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
-        auto::page_scroll_to(&app, options.page.as_deref(), &options.css)
+        auto::page_scroll_to_index(&app, options.page.as_deref(), &options.css, options.index)
             .await
             .map_err(fail(&app, options.page.as_deref()))
     }
@@ -387,20 +855,25 @@ impl JSPageDriver {
         .map_err(fail(&app, options.page.as_deref()))
     }
 
-    /// App-window pointer input at page coordinates (`lxdev lxapp page pointer`).
+    /// App-window pointer input at page coordinates (`lxdev host pointer`).
     #[js_method(getter, enumerable)]
     fn pointer(&self, ctx: JSContext) -> JSResult<JSObject> {
         Ok(Class::lookup::<crate::input::JSPagePointer>(&ctx)?
             .instance(crate::input::JSPagePointer::new(self.appid.clone())))
     }
 
-    /// App-window keyboard input (`lxdev lxapp page key`).
+    /// Real pointer gestures on this lxapp's pages or the host window.
+    #[js_method(getter, enumerable)]
+    fn gesture(&self, ctx: JSContext) -> JSResult<JSObject> {
+        Ok(Class::lookup::<crate::gesture::JSPageGesture>(&ctx)?
+            .instance(crate::gesture::JSPageGesture::new(self.lxapp.clone())))
+    }
+
+    /// App-window keyboard input (`lxdev host key`); a GPU page takes presses in-process.
     #[js_method(getter, enumerable)]
     fn key(&self, ctx: JSContext) -> JSResult<JSObject> {
-        Ok(
-            Class::lookup::<crate::input::JSPageKey>(&ctx)?
-                .instance(crate::input::JSPageKey::new()),
-        )
+        Ok(Class::lookup::<crate::input::JSPageKey>(&ctx)?
+            .instance(crate::input::JSPageKey::new(self.lxapp.clone())))
     }
 
     #[js_method(rename = "waitFor")]
@@ -411,7 +884,9 @@ impl JSPageDriver {
             state,
             "attached" | "detached" | "visible" | "hidden" | "enabled" | "editable"
         ) {
-            return Err(auto_err(format!("waitFor: unknown state '{state}'")));
+            return Err(crate::error::invalid_arg(format!(
+                "waitFor: unknown state '{state}'"
+            )));
         }
         // Reject a page name that isn't in the config up front, so a typo'd
         // `page` can't satisfy `detached` below.
@@ -443,7 +918,7 @@ impl JSPageDriver {
             .await
             {
                 Ok(value) => serde_json::from_value::<WaitProbe>(value)
-                    .map_err(|err| auto_err(format!("waitFor decode: {err}")))?,
+                    .map_err(|err| crate::error::internal(format!("waitFor decode: {err}")))?,
                 Err(err) if is_transient_page_error(&err) => {
                     if state == "detached" {
                         return Ok(());
@@ -479,13 +954,20 @@ impl JSPageDriver {
     async fn action(&self, ctx: JSContext, options: JSObject) -> JSResult<JSValue> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let options: ActionOptions = serde_json::from_value(js_object_to_json(&options)?)
-            .map_err(|err| auto_err(format!("action: invalid options: {err}")))?;
+            .map_err(|err| crate::error::invalid_arg(format!("action: invalid options: {err}")))?;
         let page = options.page.as_deref();
         let name = options.name.as_str();
         if name.trim().is_empty() {
-            return Err(auto_err("action: name must be a non-empty string"));
+            return Err(crate::error::invalid_arg(
+                "action: name must be a non-empty string",
+            ));
         }
         let timeout = Duration::from_millis(options.timeout_ms.unwrap_or(EVAL_DEFAULT_MS));
+        match auto::page_gpu_action(&app, page, name, options.payload.clone(), timeout).await {
+            Ok(None) => {}
+            Ok(Some(value)) => return json_to_js(&ctx, &value),
+            Err(error) => return Err(gpu_action_error(&app, page, name, &error)),
+        }
         let started = Instant::now();
         let remaining = || timeout.saturating_sub(started.elapsed());
         let poll_ms = || (remaining().as_millis() as u64).clamp(1, ACTION_POLL_MS);
@@ -550,7 +1032,7 @@ impl JSPageDriver {
                         return Err(page_error(
                             &app,
                             page,
-                            E_AUTOMATION_TIMEOUT,
+                            E_TIMEOUT,
                             format!(
                                 "page action '{name}' did not settle within {}ms",
                                 timeout.as_millis()
@@ -598,12 +1080,163 @@ impl JSPageDriver {
                     ));
                 }
                 _ => {
-                    return Err(auto_err(format!(
+                    return Err(crate::error::internal(format!(
                         "page action '{name}': unexpected page answer {answer}"
                     )));
                 }
             }
         }
+    }
+
+    /// The page's accessibility tree (role, name, test id, state, bounds) in reading order.
+    #[js_method]
+    async fn tree(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSScreenshotOptions>,
+    ) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let options = options.0.unwrap_or_default();
+        let value = auto::page_tree(&app, options.page.as_deref())
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// A GPU page's presentation counters (`ui.frame` and `ui.reveal`) and frame pacing over
+    /// the last `windowMs`.
+    #[js_method(rename = "uiFrame")]
+    async fn ui_frame(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSFrameOptions>,
+    ) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let options = options.0.unwrap_or_default();
+        let value = auto::page_frame(&app, options.page.as_deref(), options.window_ms)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &crate::js_payload::ui_frame(value))
+    }
+
+    /// Draw the renderer's frame-statistics HUD over a GPU page, or stop.
+    #[js_method]
+    async fn hud(&self, ctx: JSContext, options: JSHudOptions) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let value = auto::page_hud(&app, options.page.as_deref(), options.on)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// Lose a GPU page's WebGPU devices, or only the one the `css` canvas draws with:
+    /// `{ devices, canvases }`.
+    #[js_method(rename = "loseDevice")]
+    async fn lose_device(&self, ctx: JSContext, options: JSLoseDeviceOptions) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let index = options.index.map(|index| index.max(0.0) as usize);
+        let canvas = options.css.as_deref().map(|css| (css, index));
+        let value = auto::page_lose_device(&app, options.page.as_deref(), canvas)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// Refuse WebGPU to every page for this test run: `'adapter'` makes `requestAdapter()`
+    /// resolve null, `'device'` makes `requestDevice()` reject; absent lifts it. The attempt's
+    /// end lifts it too.
+    #[js_method(rename = "refuseWebGPU")]
+    async fn refuse_webgpu(
+        &self,
+        ctx: JSContext,
+        options: JSRefuseWebGpuOptions,
+    ) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let refusal = match options.refuse.as_deref() {
+            None => Ok(None),
+            Some("adapter") => Ok(Some(crate::gpu::WebGpuRefusal::Adapter)),
+            Some("device") => Ok(Some(crate::gpu::WebGpuRefusal::Device)),
+            Some(other) => Err(format!(
+                "E_INVALID_ARG: refuseWebGPU takes 'adapter' or 'device', not '{other}'"
+            )),
+        };
+        let value = refusal
+            .and_then(|refusal| refuse_webgpu_in_run(&ctx, refusal))
+            .map_err(fail(&app, None))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// Pin a GPU page's appearance and still its motion for this test run, or
+    /// clear it (`{ clear: true }`); the attempt's end clears it too.
+    /// `{ read: true }` answers the pin with the page's text scale and language.
+    #[js_method]
+    async fn environment(
+        &self,
+        ctx: JSContext,
+        options: JSEnvironmentOptions,
+    ) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let page_name = options.page.as_deref();
+        let value = if options.read == Some(true) {
+            // Reading changes nothing, so it needs no run.
+            match auto::page_gpu(&app, page_name) {
+                Ok((_, page)) => read_environment(page).await,
+                Err(error) => Err(error),
+            }
+        } else {
+            set_environment(&ctx, &app, &options).await
+        }
+        .map_err(fail(&app, page_name))?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// Hold an element of a GPU page hovered for this test run, or lift it
+    /// (`hover: false`); the attempt's end lifts it too.
+    #[js_method(rename = "pinState")]
+    async fn pin_state(&self, ctx: JSContext, options: JSPinStateOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        pin_state(&ctx, &app, &options)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(())
+    }
+
+    /// On a still GPU page, run `frames` canvas frames `deltaMs` apart.
+    #[js_method(rename = "advanceFrames")]
+    async fn advance_frames(
+        &self,
+        ctx: JSContext,
+        options: JSAdvanceFramesOptions,
+    ) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        advance_frames(&ctx, &app, &options)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(())
+    }
+
+    /// On a still GPU page, move its timers, clock and `closeAfterMs` countdowns by `ms`.
+    #[js_method(rename = "advanceTime")]
+    async fn advance_time(&self, ctx: JSContext, options: JSAdvanceTimeOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        advance_time(&ctx, &app, &options)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(())
+    }
+
+    /// Freeze and advance a GPU page's animation clock by `ms` milliseconds, or clear (`clear: true`).
+    #[js_method(rename = "advanceMotion")]
+    async fn advance_motion(
+        &self,
+        ctx: JSContext,
+        options: JSAdvanceMotionOptions,
+    ) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        advance_motion(&ctx, &app, &options)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(())
     }
 
     #[js_method]
@@ -614,9 +1247,265 @@ impl JSPageDriver {
     ) -> JSResult<JSScreenshot> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         let options = options.0.unwrap_or_default();
-        let bytes = auto::page_screenshot(&app, options.page.as_deref())
+        let allow = options.allow_not_ready.unwrap_or(false);
+        let bytes = auto::page_screenshot(&app, options.page.as_deref(), allow)
             .await
             .map_err(fail(&app, options.page.as_deref()))?;
+        let (width, height) = png_dimensions(&bytes).unwrap_or((0, 0));
+        Ok(JSScreenshot {
+            format: "png".to_string(),
+            base64: general_purpose::STANDARD.encode(&bytes),
+            width,
+            height,
+        })
+    }
+}
+
+/// The window feedback layer over one lxapp's window (its toast and dialogs), driven as a GPU
+/// page is. It is no page: an option naming one is refused.
+/// With no layer open a query matches nothing (absence asserts pass); other calls reject
+/// `E_PAGE_NOT_READY`.
+#[js_class(clone)]
+pub(crate) struct JSFeedbackDriver {
+    lxapp: Weak<LxApp>,
+}
+
+impl JSFeedbackDriver {
+    pub(crate) fn new(lxapp: Weak<LxApp>) -> Self {
+        Self { lxapp }
+    }
+
+    fn app(&self, ctx: &JSContext, page: &Option<String>) -> JSResult<Arc<LxApp>> {
+        if page.is_some() {
+            return Err(crate::error::invalid_arg(
+                "the feedback layer is not a page: drop the page option",
+            ));
+        }
+        upgrade_authorized(ctx, &self.lxapp)
+    }
+
+    /// The open layer, or `E_PAGE_NOT_READY` while none is.
+    fn layer(
+        &self,
+        ctx: &JSContext,
+        page: &Option<String>,
+    ) -> JSResult<Arc<dyn lxapp::automation::gpu::GpuPageAutomation>> {
+        auto::feedback(&self.app(ctx, page)?).map_err(auto_err)
+    }
+}
+
+fn act_on(
+    layer: Arc<dyn lxapp::automation::gpu::GpuPageAutomation>,
+    css: &str,
+    index: Option<usize>,
+    action: auto::gpu::GpuAction,
+) -> impl std::future::Future<Output = JSResult<()>> {
+    let reply = layer.act(css, index, action);
+    async move { reply.await.map_err(auto_err) }
+}
+
+#[js_class(rename = "FeedbackDriver")]
+impl JSFeedbackDriver {
+    #[js_method(constructor)]
+    fn _ctor() -> JSResult<()> {
+        Err(HostError::new(rong::error::E_ILLEGAL_CONSTRUCTOR, "Use lx.automation()").into())
+    }
+
+    /// What a press at layer point `x`, `y` reaches: `{node, inside}`.
+    #[js_method]
+    async fn hit(&self, ctx: JSContext, options: JSHitOptions) -> JSResult<JSValue> {
+        let app = self.app(&ctx, &options.page)?;
+        let value = auto::feedback_hit(&app, &options.css, options.index, [options.x, options.y])
+            .await
+            .map_err(auto_err)?;
+        json_to_js(&ctx, &value)
+    }
+
+    /// How many pointer inputs the layer has accepted.
+    #[js_method(rename = "inputSeq")]
+    async fn input_seq(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSInputSeqOptions>,
+    ) -> JSResult<f64> {
+        let options = options.0.unwrap_or_default();
+        let app = self.app(&ctx, &options.page)?;
+        Ok(auto::feedback_input_seq(&app).await.map_err(auto_err)? as f64)
+    }
+
+    /// Resolves once the layer took a pointer input past `after` and committed what it did.
+    #[js_method]
+    async fn settle(&self, ctx: JSContext, options: JSSettleOptions) -> JSResult<()> {
+        let app = self.app(&ctx, &options.page)?;
+        auto::feedback_settle(&app, options.after)
+            .await
+            .map_err(auto_err)
+    }
+
+    /// Model state of the feedback overlay (`toast`, `dialog`, `blocksInput`, `focused`).
+    #[js_method]
+    async fn state(&self, ctx: JSContext) -> JSResult<JSValue> {
+        let app = self.app(&ctx, &None)?;
+        let value = auto::feedback_state(&app);
+        json_to_js(&ctx, &value)
+    }
+
+    #[js_method]
+    async fn query(&self, ctx: JSContext, options: JSQueryOptions) -> JSResult<JSValue> {
+        let app = self.app(&ctx, &options.page)?;
+        let all = options.all.unwrap_or(false);
+        if all && options.index.is_some() {
+            return Err(crate::error::invalid_arg(
+                "pass either all or index, not both",
+            ));
+        }
+        let max_text = if options.full.unwrap_or(false) {
+            None
+        } else {
+            Some(options.max_text.unwrap_or(DEFAULT_MAX_TEXT))
+        };
+        let within = options.within.map(|scope| auto::gpu::QueryScope {
+            css: scope.css,
+            index: scope.index,
+        });
+        let value = auto::feedback_query_within(
+            &app,
+            &options.css,
+            within.as_ref(),
+            options.index,
+            all,
+            max_text,
+        )
+        .await
+        .map_err(auto_err)?;
+        json_to_js(&ctx, &crate::js_payload::page_query(value))
+    }
+
+    #[js_method]
+    async fn click(&self, ctx: JSContext, options: JSClickOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        let force = options.force.unwrap_or(false);
+        act_on(
+            layer,
+            &options.css,
+            options.index,
+            auto::gpu::GpuAction::Click { force },
+        )
+        .await
+    }
+
+    #[js_method]
+    async fn dblclick(&self, ctx: JSContext, options: JSClickOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        act_on(
+            layer,
+            &options.css,
+            options.index,
+            auto::gpu::GpuAction::DoubleClick,
+        )
+        .await
+    }
+
+    #[js_method]
+    async fn blur(&self, ctx: JSContext, options: JSClickOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        act_on(
+            layer,
+            &options.css,
+            options.index,
+            auto::gpu::GpuAction::Blur,
+        )
+        .await
+    }
+
+    #[js_method(rename = "semanticAction")]
+    async fn semantic_action(&self, ctx: JSContext, options: JSSemanticOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        let action = auto::gpu::GpuAction::Action { name: options.name };
+        act_on(layer, &options.css, options.index, action).await
+    }
+
+    #[js_method(rename = "type")]
+    async fn type_text(&self, ctx: JSContext, options: JSTypeOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        let action = auto::gpu::GpuAction::Type { text: options.text };
+        act_on(layer, &options.css, options.index, action).await
+    }
+
+    #[js_method]
+    async fn fill(&self, ctx: JSContext, options: JSTypeOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        let action = auto::gpu::GpuAction::Fill {
+            text: options.text,
+            force: options.force.unwrap_or(false),
+        };
+        act_on(layer, &options.css, options.index, action).await
+    }
+
+    #[js_method]
+    async fn press(&self, ctx: JSContext, options: JSPressOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        let action = auto::gpu::GpuAction::Press { key: options.key };
+        act_on(
+            layer,
+            options.css.as_deref().unwrap_or(""),
+            options.index,
+            action,
+        )
+        .await
+    }
+
+    #[js_method(rename = "selectOption")]
+    async fn select_option(&self, ctx: JSContext, options: JSSelectOptionOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        let action = auto::gpu::GpuAction::SelectOption {
+            value: options.value,
+        };
+        act_on(layer, &options.css, options.index, action).await
+    }
+
+    #[js_method(rename = "scrollTo")]
+    async fn scroll_to(&self, ctx: JSContext, options: JSScrollToOptions) -> JSResult<()> {
+        let layer = self.layer(&ctx, &options.page)?;
+        auto::gpu_reveal(layer.as_ref(), &options.css, options.index)
+            .await
+            .map_err(auto_err)
+    }
+
+    #[js_method]
+    async fn tree(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSScreenshotOptions>,
+    ) -> JSResult<JSValue> {
+        let options = options.0.unwrap_or_default();
+        let layer = self.layer(&ctx, &options.page)?;
+        let value = layer.tree().await.map_err(auto_err)?;
+        json_to_js(&ctx, &value)
+    }
+
+    #[js_method(rename = "uiFrame")]
+    async fn ui_frame(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSFrameOptions>,
+    ) -> JSResult<JSValue> {
+        let options = options.0.unwrap_or_default();
+        let layer = self.layer(&ctx, &options.page)?;
+        let value = layer.metrics(options.window_ms).await.map_err(auto_err)?;
+        json_to_js(&ctx, &crate::js_payload::ui_frame(value))
+    }
+
+    #[js_method]
+    async fn screenshot(
+        &self,
+        ctx: JSContext,
+        options: Optional<JSScreenshotOptions>,
+    ) -> JSResult<JSScreenshot> {
+        let options = options.0.unwrap_or_default();
+        let layer = self.layer(&ctx, &options.page)?;
+        let allow = options.allow_not_ready.unwrap_or(false);
+        let bytes = layer.screenshot(allow).await.map_err(auto_err)?;
         let (width, height) = png_dimensions(&bytes).unwrap_or((0, 0));
         Ok(JSScreenshot {
             format: "png".to_string(),
@@ -689,7 +1578,7 @@ mod tests {
 
 #[cfg(all(test, feature = "runtime"))]
 mod action_script_tests {
-    use super::action_script;
+    use super::{action_script, split_action_error};
     use rong::{JSResult, Rong, RongJS, Source};
     use serde_json::{Value, json};
 
@@ -765,6 +1654,20 @@ mod action_script_tests {
             json!({ "state": "lost" }),
             "a read outcome is released"
         );
+    }
+
+    #[test]
+    fn gpu_action_errors_split_their_code() {
+        assert_eq!(
+            split_action_error("E_QUOTA: over quota"),
+            ("E_QUOTA", "over quota")
+        );
+        assert_eq!(
+            split_action_error("VIEW_ACTION: unknown action 'x': try y"),
+            ("VIEW_ACTION", "unknown action 'x': try y")
+        );
+        assert_eq!(split_action_error("boom: it broke"), ("", "boom: it broke"));
+        assert_eq!(split_action_error("no code"), ("", "no code"));
     }
 
     #[test]

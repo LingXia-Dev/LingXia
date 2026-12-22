@@ -1,9 +1,9 @@
 use super::{
     network_security, normalize_relative_path,
-    storage::{self, StorageQuotaError},
+    storage::{self, Quota, StorageQuotaError, StorageShort},
 };
 use crate::i18n::{
-    js_error_from_business_code_with_detail, js_error_from_lxapp_error, js_internal_error,
+    js_error, js_error_from_business_code_with_detail, js_internal_error,
     js_invalid_parameter_error,
 };
 use futures::channel::{mpsc, oneshot};
@@ -20,13 +20,12 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone)]
 struct ParsedDownloadOptions {
     url: String,
     headers: Vec<(String, String)>,
-    timeout_ms: Option<u64>,
     file_path: Option<String>,
     destination: DownloadDestination,
     signal: Option<JSObject>,
@@ -35,11 +34,10 @@ struct ParsedDownloadOptions {
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
 struct JSDownloadResult {
-    uri: String,
+    path: String,
     storage: String,
-    #[js_name = "mimeType"]
+    #[js_name = "type"]
     mime_type: Option<String>,
-    #[js_name = "sizeBytes"]
     size: u64,
 }
 
@@ -97,6 +95,7 @@ enum RequestedStop {
 #[derive(Clone)]
 struct DownloadTaskConfig {
     lxapp: Arc<LxApp>,
+    plugin_id: Option<String>,
     authority: DownloadTaskAuthority,
     task_id: String,
     app_data_dir: PathBuf,
@@ -208,7 +207,12 @@ enum CompletedTransferResolution {
 #[derive(Debug, Clone)]
 enum DownloadFailureReason {
     Quota(StorageQuotaError),
-    Network { code: u32, message: String },
+    StorageFull(StorageShort),
+    Network {
+        code: u32,
+        message: String,
+        status: Option<u16>,
+    },
     Internal(String),
 }
 
@@ -217,10 +221,26 @@ impl DownloadFailureReason {
         Self::Internal(message.into())
     }
 
+    /// A failed write: a full disk is `StorageFull`, with what the user must free
+    /// when making room told it.
+    fn write(error: std::io::Error, context: &str) -> Self {
+        if lingxia_service::storage::is_storage_full(&error) {
+            Self::StorageFull(StorageShort::of(&error).unwrap_or_else(StorageShort::unknown))
+        } else {
+            Self::internal(format!("{context}: {error}"))
+        }
+    }
+
     fn to_js_error(&self) -> rong::RongJSError {
         match self {
             Self::Quota(error) => storage::quota_error_to_js(*error),
-            Self::Network { code, message } => {
+            Self::StorageFull(short) => storage::storage_full_to_js(*short),
+            Self::Network {
+                code: 5003,
+                message,
+                status,
+            } => crate::i18n::server_error_status(*status, message),
+            Self::Network { code, message, .. } => {
                 js_error_from_business_code_with_detail(*code, message)
             }
             Self::Internal(message) => js_internal_error(format!("download failed: {message}")),
@@ -228,7 +248,106 @@ impl DownloadFailureReason {
     }
 }
 
-fn download_failure_to_reason(error: DownloadFailure) -> DownloadFailureReason {
+/// The limit that bounds a download, so one that outgrows it reports that limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DownloadBound {
+    Quota(StorageQuotaError),
+    Disk,
+}
+
+/// The most a download may write, its part file included, and the limit that sets
+/// it: the destination's quota room and the volume's room once caches are given up.
+/// Finalisation checks quotas again; this only stops a transfer that cannot fit.
+fn download_bound(config: &DownloadTaskConfig) -> Option<(u64, DownloadBound)> {
+    let mut bounds = Vec::with_capacity(3);
+    let part = storage::path_size(&user_cache::part_path_for(&config.staging_path));
+    match config.output_path.as_ref().map(|(_, kind)| *kind) {
+        // Other temp-bound staging holds its share; other temp files can be evicted.
+        None => {
+            let room = storage::TEMP_MAX_BYTES.saturating_sub(
+                lingxia_service::storage::temp_staging_bytes(&config.temp_dir).saturating_sub(part),
+            );
+            let used_bytes =
+                lingxia_service::storage::temp_used_bytes(&config.temp_dir).saturating_sub(part);
+            bounds.push((
+                room,
+                DownloadBound::Quota(StorageQuotaError::exceeded(
+                    Quota::Temp,
+                    Some(used_bytes),
+                    None,
+                )),
+            ));
+        }
+        // Other userdata-bound staging is room userdata already promised.
+        Some(DownloadPathKind::UserData) => {
+            let promised = lingxia_service::storage::userdata_staging_bytes(&config.temp_dir)
+                .saturating_sub(part);
+            let room = storage::userdata_room(&config.user_data_dir).saturating_sub(promised);
+            let used_bytes = lingxia_service::storage::USERDATA_MAX_BYTES.saturating_sub(room);
+            bounds.push((
+                room,
+                DownloadBound::Quota(StorageQuotaError::exceeded(
+                    Quota::UserData,
+                    Some(used_bytes),
+                    None,
+                )),
+            ));
+            bounds.push((
+                storage::app_storage_room(&config.user_data_dir).saturating_sub(promised),
+                DownloadBound::Quota(StorageQuotaError::exceeded(Quota::Host, None, None)),
+            ));
+        }
+        Some(DownloadPathKind::Downloads | DownloadPathKind::Temp) => {}
+    }
+    // The disk binds only where its free space is tighter than every quota; only
+    // then are the caches on it measured.
+    let tightest_quota = bounds.iter().map(|(bytes, _)| *bytes).min();
+    let disk_binds = |path: &Path, held: u64| {
+        lingxia_service::storage::disk_space(path).is_some_and(|space| {
+            tightest_quota.is_none_or(|quota| space.writable.saturating_add(held) < quota)
+        })
+    };
+    if disk_binds(&config.staging_path, part)
+        && let Some(room) = storage::disk_room(&config.staging_path)
+    {
+        bounds.push((room.saturating_add(part), DownloadBound::Disk));
+    }
+    // A destination on another volume takes a full copy at the end.
+    if let Some((output, _)) = config.output_path.as_ref()
+        && !storage::same_volume(&config.staging_path, output)
+        && disk_binds(output, 0)
+        && let Some(room) = storage::disk_room(output)
+    {
+        bounds.push((room, DownloadBound::Disk));
+    }
+    bounds.into_iter().min_by_key(|(bytes, _)| *bytes)
+}
+
+/// `short` is what the user must still free after a failed attempt to make room.
+fn download_failure_to_reason(
+    error: DownloadFailure,
+    bound: Option<(u64, DownloadBound)>,
+    short: Option<StorageShort>,
+) -> DownloadFailureReason {
+    if error.kind == DownloadFailureKind::StorageFull {
+        return DownloadFailureReason::StorageFull(short.unwrap_or_else(StorageShort::unknown));
+    }
+    if error.kind == DownloadFailureKind::TooLarge {
+        match bound {
+            Some((_, DownloadBound::Quota(quota))) => {
+                return DownloadFailureReason::Quota(match error.total_bytes {
+                    Some(total) => quota.requesting(total),
+                    None => quota,
+                });
+            }
+            Some((room, DownloadBound::Disk)) => {
+                return DownloadFailureReason::StorageFull(StorageShort {
+                    bytes_to_free: error.total_bytes.map(|total| total.saturating_sub(room)),
+                });
+            }
+            None => {}
+        }
+    }
     let code = match error.kind {
         DownloadFailureKind::Timeout => Some(5002),
         DownloadFailureKind::NetworkUnavailable => Some(5001),
@@ -238,12 +357,15 @@ fn download_failure_to_reason(error: DownloadFailure) -> DownloadFailureReason {
         DownloadFailureKind::Canceled
         | DownloadFailureKind::InvalidRequest
         | DownloadFailureKind::Conflict
+        | DownloadFailureKind::TooLarge
+        | DownloadFailureKind::StorageFull
         | DownloadFailureKind::Internal => None,
     };
 
     if let Some(code) = code {
         DownloadFailureReason::Network {
             code,
+            status: error.http_status(),
             message: error.error,
         }
     } else {
@@ -313,14 +435,24 @@ fn download_task_id(
     )
 }
 
+/// Downloads stage apart by where they land (`None`: temp), so temp- and
+/// userdata-bound staging can be counted toward those limits.
 fn private_download_staging_path(
     temp_dir: &Path,
+    bound_for: Option<DownloadPathKind>,
     authority: &DownloadTaskAuthority,
     task_id: &str,
 ) -> PathBuf {
-    temp_dir
-        .join(".download-staging")
-        .join(stable_hash((&authority.app_id, authority.session_id)))
+    let root = match bound_for {
+        None => lingxia_service::storage::temp_download_staging_dir(temp_dir),
+        Some(DownloadPathKind::UserData) => {
+            lingxia_service::storage::userdata_download_staging_dir(temp_dir)
+        }
+        Some(DownloadPathKind::Downloads | DownloadPathKind::Temp) => {
+            temp_dir.join(".download-staging")
+        }
+    };
+    root.join(stable_hash((&authority.app_id, authority.session_id)))
         .join(task_id)
 }
 
@@ -341,7 +473,7 @@ fn reserve_output_path(
     if !guard.insert(key.clone()) {
         return Err(js_error_from_business_code_with_detail(
             1002,
-            "downloadFile filePath is already in use",
+            "network.download to is already in use",
         ));
     }
     Ok(Some(key))
@@ -381,26 +513,29 @@ fn progress_value(
     None
 }
 
-fn path_to_result_string(lxapp: &LxApp, path: &Path) -> String {
-    lxapp
-        .to_uri(path)
-        .map(|value| value.into_string())
+fn path_to_result_string(lxapp: &LxApp, plugin_id: Option<&str>, path: &Path) -> String {
+    let uri = match plugin_id {
+        Some(pid) => lxapp.to_plugin_uri(pid, path),
+        None => lxapp.to_uri(path),
+    };
+    uri.map(|value| value.into_string())
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
 fn to_js_download_result(
     ctx: &JSContext,
+    plugin_id: Option<&str>,
     result: &DownloadCompletion,
 ) -> JSResult<JSDownloadResult> {
     let lxapp = LxApp::from_ctx(ctx)?;
-    let path = path_to_result_string(&lxapp, &result.path);
+    let path = path_to_result_string(&lxapp, plugin_id, &result.path);
     let storage = match result.path_kind {
         DownloadPathKind::Temp => "temp",
         DownloadPathKind::UserData => "userdata",
         DownloadPathKind::Downloads => "downloads",
     };
     Ok(JSDownloadResult {
-        uri: path,
+        path,
         storage: storage.to_string(),
         mime_type: result.mime_type.clone(),
         size: result.size,
@@ -429,57 +564,25 @@ fn get_present_property(obj: &JSObject, field: &str) -> Option<JSValue> {
         .filter(|value| !value.is_undefined() && !value.is_null())
 }
 
-fn read_required_string_field(obj: &JSObject, field: &str, api_name: &str) -> JSResult<String> {
-    let value = get_present_property(obj, field).ok_or_else(|| {
-        js_error_from_business_code_with_detail(1002, format!("{api_name} requires {field}"))
-    })?;
-    if !value.is_string() {
-        return Err(js_invalid_parameter_error(format!(
-            "{api_name} {field} must be a string"
-        )));
-    }
-    value
-        .to_rust::<String>()
-        .map_err(|_| js_invalid_parameter_error(format!("{api_name} {field} must be a string")))
-}
-
 fn read_optional_string_field(
     obj: &JSObject,
     field: &str,
-    api_name: &str,
+    _api_name: &str,
 ) -> JSResult<Option<String>> {
-    let Some(value) = get_present_property(obj, field) else {
-        return Ok(None);
-    };
-    if !value.is_string() {
-        return Err(js_invalid_parameter_error(format!(
-            "{api_name} {field} must be a string"
-        )));
-    }
-    value
-        .to_rust::<String>()
-        .map(Some)
-        .map_err(|_| js_invalid_parameter_error(format!("{api_name} {field} must be a string")))
+    get_present_property(obj, field)
+        .map(|value| options_string(value, &[field]))
+        .transpose()
 }
 
-fn read_optional_timeout_field(obj: &JSObject) -> JSResult<Option<u64>> {
-    let Some(value) = get_present_property(obj, "timeoutMs") else {
-        return Ok(None);
-    };
-    if !value.is_number() {
-        return Err(js_invalid_parameter_error(
-            "downloadFile timeoutMs must be a positive number",
-        ));
-    }
-    let timeout = value.to_rust::<f64>().map_err(|_| {
-        js_invalid_parameter_error("downloadFile timeoutMs must be a positive number")
-    })?;
-    if !timeout.is_finite() || timeout <= 0.0 {
-        return Err(js_invalid_parameter_error(
-            "downloadFile timeoutMs must be a positive number",
-        ));
-    }
-    Ok(Some(timeout.round() as u64))
+/// A string inside the options object, the second argument of `download` and `upload`, refused
+/// with its argument and path like any other `lx` argument.
+pub(super) fn options_string(value: JSValue, path: &[&str]) -> JSResult<String> {
+    value.to_rust::<String>().map_err(|error| {
+        path.iter()
+            .rev()
+            .fold(error, |error, field| error.at_field(field))
+            .at_argument(2)
+    })
 }
 
 fn read_optional_signal(obj: &JSObject) -> JSResult<Option<JSObject>> {
@@ -489,32 +592,30 @@ fn read_optional_signal(obj: &JSObject) -> JSResult<Option<JSObject>> {
     value
         .into_object()
         .map(Some)
-        .ok_or_else(|| js_invalid_parameter_error("downloadFile signal must be an AbortSignal"))
+        .ok_or_else(|| js_invalid_parameter_error("network.download signal must be an AbortSignal"))
 }
 
-fn read_optional_destination(obj: &JSObject) -> JSResult<DownloadDestination> {
-    let Some(value) = get_present_property(obj, "destination") else {
-        return Ok(DownloadDestination::App);
-    };
-    if !value.is_string() {
-        return Err(js_invalid_parameter_error(
-            "downloadFile destination must be 'app' or 'downloads'",
-        ));
+/// The positional subject of `download` / `upload`: a URL string.
+pub(crate) fn read_url_argument(url: &JSValue, api_name: &str) -> JSResult<String> {
+    if let Some(text) = crate::url::text_of(url) {
+        // Checked before the domain policy, which would read a relative URL as a host.
+        let trimmed = text.trim();
+        if !crate::url::is_http_url(trimmed) || crate::url::split_url_scheme_host(trimmed).is_none()
+        {
+            return Err(js_invalid_parameter_error(format!(
+                "{api_name} url must be an absolute http or https URL"
+            )));
+        }
+        return Ok(text);
     }
-    let destination = value.to_rust::<String>().map_err(|_| {
-        js_invalid_parameter_error("downloadFile destination must be 'app' or 'downloads'")
-    })?;
-    parse_download_destination(&destination)
-}
-
-fn parse_download_destination(destination: &str) -> JSResult<DownloadDestination> {
-    match destination.trim() {
-        "app" => Ok(DownloadDestination::App),
-        "downloads" => Ok(DownloadDestination::Downloads),
-        _ => Err(js_invalid_parameter_error(
-            "downloadFile destination must be 'app' or 'downloads'",
-        )),
+    if url.is_object() {
+        return Err(js_invalid_parameter_error(format!(
+            "{api_name} takes the URL first: {api_name}(url, options)"
+        )));
     }
+    Err(js_invalid_parameter_error(format!(
+        "{api_name} url must be a string or a URL"
+    )))
 }
 
 fn read_header_entries(obj: &JSObject, field: &str) -> JSResult<Vec<(String, String)>> {
@@ -523,7 +624,7 @@ fn read_header_entries(obj: &JSObject, field: &str) -> JSResult<Vec<(String, Str
     };
     let Some(header_obj) = value.into_object() else {
         return Err(js_invalid_parameter_error(format!(
-            "downloadFile {field} must be an object"
+            "network.download {field} must be an object"
         )));
     };
     let mut headers = Vec::new();
@@ -532,46 +633,52 @@ fn read_header_entries(obj: &JSObject, field: &str) -> JSResult<Vec<(String, Str
         if value.is_undefined() || value.is_null() {
             continue;
         }
-        if !value.is_string() {
-            return Err(js_invalid_parameter_error(format!(
-                "downloadFile {field}.{key} must be a string"
-            )));
-        }
-        let parsed = value.to_rust::<String>().map_err(|_| {
-            js_invalid_parameter_error(format!("downloadFile {field}.{key} must be a string"))
-        })?;
+        let parsed = options_string(value, &[field, &key])?;
         headers.push((key, parsed));
     }
     Ok(headers)
 }
 
-fn parse_download_options(options: JSValue) -> JSResult<ParsedDownloadOptions> {
-    let Some(obj) = options.into_object() else {
+fn parse_download_options(
+    ctx: &JSContext,
+    url: JSValue,
+    options: Option<JSValue>,
+) -> JSResult<ParsedDownloadOptions> {
+    let url = read_url_argument(&url, "network.download")?;
+    let obj = match options.filter(|value| !value.is_undefined()) {
+        None => JSObject::new(ctx),
+        Some(value) => value.into_object().ok_or_else(|| {
+            js_invalid_parameter_error("network.download options must be an object")
+        })?,
+    };
+    let to = read_optional_string_field(&obj, "to", "network.download")?;
+    if to.as_deref().is_some_and(|to| to.trim().is_empty()) {
         return Err(js_invalid_parameter_error(
-            "downloadFile expects an options object",
+            "network.download to must be a path or 'downloads'",
         ));
-    };
-    let destination = read_optional_destination(&obj)?;
-    let field = if destination == DownloadDestination::Downloads {
-        "suggestedName"
-    } else {
-        "filePath"
-    };
-    let forbidden = if destination == DownloadDestination::Downloads {
-        "filePath"
-    } else {
-        "suggestedName"
-    };
-    if get_present_property(&obj, forbidden).is_some() {
-        return Err(js_invalid_parameter_error(format!(
-            "downloadFile use {field} for this destination"
-        )));
     }
+    let destination = if to.as_deref() == Some("downloads") {
+        DownloadDestination::Downloads
+    } else {
+        DownloadDestination::App
+    };
+    let file_path = match destination {
+        DownloadDestination::Downloads => {
+            read_optional_string_field(&obj, "suggestedName", "network.download")?
+        }
+        DownloadDestination::App => {
+            if get_present_property(&obj, "suggestedName").is_some() {
+                return Err(js_invalid_parameter_error(
+                    "network.download suggestedName needs to: 'downloads'",
+                ));
+            }
+            to
+        }
+    };
     Ok(ParsedDownloadOptions {
-        url: read_required_string_field(&obj, "url", "downloadFile")?,
+        url,
         headers: read_header_entries(&obj, "headers")?,
-        timeout_ms: read_optional_timeout_field(&obj)?,
-        file_path: read_optional_string_field(&obj, field, "downloadFile")?,
+        file_path,
         destination,
         signal: read_optional_signal(&obj)?,
     })
@@ -579,10 +686,19 @@ fn parse_download_options(options: JSValue) -> JSResult<ParsedDownloadOptions> {
 
 fn resolve_output_path(
     lxapp: &LxApp,
+    plugin_id: Option<&str>,
     file_path: Option<&str>,
 ) -> JSResult<Option<(PathBuf, DownloadPathKind)>> {
     let Some(file_path) = file_path.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
+    };
+    let scoped_user_data = match plugin_id {
+        Some(pid) => lxapp.plugin_user_data_dir(pid),
+        None => lxapp.user_data_dir.clone(),
+    };
+    let scoped_user_cache = match plugin_id {
+        Some(pid) => lxapp.plugin_user_cache_dir(pid),
+        None => lxapp.user_cache_dir.clone(),
     };
 
     if file_path.starts_with("lx://") {
@@ -590,41 +706,42 @@ fn resolve_output_path(
         // reached through the read-only grant must not become a destination.
         if crate::fs::is_directory_grant_child(file_path) {
             return Err(js_invalid_parameter_error(
-                "downloadFile filePath must use lx://userdata or be omitted",
+                "network.download to must use lx://userdata or be omitted",
             ));
         }
-        let resolved = lxapp
-            .resolve_accessible_path(file_path)
-            .map_err(|err| js_error_from_lxapp_error(&err))?;
-        if resolved.starts_with(&lxapp.user_cache_dir) {
+        let resolved = match plugin_id {
+            Some(pid) => lxapp.resolve_plugin_accessible_path(pid, file_path),
+            None => lxapp.resolve_accessible_path(file_path),
+        }
+        .map_err(js_error)?;
+        if resolved.starts_with(&scoped_user_cache) {
             return Err(js_invalid_parameter_error(
-                "downloadFile filePath must use lx://userdata or be omitted",
+                "network.download to must use lx://userdata or be omitted",
             ));
         }
-        if !resolved.starts_with(&lxapp.user_data_dir) {
+        if !resolved.starts_with(&scoped_user_data) {
             return Err(js_invalid_parameter_error(
-                "downloadFile filePath must use lx://userdata or be omitted",
+                "network.download to must use lx://userdata or be omitted",
             ));
         }
-        if resolved == lxapp.user_data_dir {
+        if resolved == scoped_user_data {
             return Err(js_invalid_parameter_error(
-                "downloadFile filePath must reference a file under lx://userdata",
+                "network.download to must reference a file under lx://userdata",
             ));
         }
         return Ok(Some((resolved, DownloadPathKind::UserData)));
     }
 
-    let relative = normalize_relative_path(file_path, "downloadFile", "filePath")?;
+    let relative = normalize_relative_path(file_path, "network.download", "to")?;
 
     Ok(Some((
-        lxapp.user_data_dir.join(relative),
+        scoped_user_data.join(relative),
         DownloadPathKind::UserData,
     )))
 }
 
 fn ensure_downloads_privilege(lxapp: &LxApp) -> JSResult<()> {
-    let privilege =
-        LxAppSecurityPrivilege::new("downloads").map_err(|err| js_error_from_lxapp_error(&err))?;
+    let privilege = LxAppSecurityPrivilege::new("downloads").map_err(js_error)?;
     if downloads_access_allowed(
         lxapp.has_security_privilege(&privilege),
         lxapp.has_resource_grant(lxapp::host::AppResourceGrant::Downloads),
@@ -633,7 +750,7 @@ fn ensure_downloads_privilege(lxapp: &LxApp) -> JSResult<()> {
     } else {
         Err(js_error_from_business_code_with_detail(
             3005,
-            "downloadFile destination 'downloads' requires a host privilege grant and a native Downloads grant",
+            "network.download destination 'downloads' requires a host privilege grant and a native Downloads grant",
         ))
     }
 }
@@ -659,7 +776,7 @@ fn ensure_download_task_grant(config: &DownloadTaskConfig) -> JSResult<()> {
         if !owner_is_current {
             return Err(js_error_from_business_code_with_detail(
                 3005,
-                "downloadFile destination 'downloads' belongs to a stale lxapp session",
+                "network.download destination 'downloads' belongs to a stale lxapp session",
             ));
         }
         ensure_downloads_privilege(&config.lxapp)
@@ -845,35 +962,39 @@ fn finalize_download_result(
         let download_temp_dir = temp_dir.join("download");
         std::fs::create_dir_all(&download_temp_dir).map_err(|e| {
             cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::internal(format!("create temp dir failed: {e}"))
+            DownloadFailureReason::write(e, "create temp dir failed")
         })?;
-        let ext = download_extension(source_url, result.mime_type.as_deref()).ok_or_else(|| {
-            cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::Network {
-                code: 5003,
-                message: "download response requires Content-Type or a URL file extension"
-                    .to_string(),
-            }
-        })?;
+        // A body that names no type is still the bytes asked for: keep it as opaque data.
+        let (ext, mime_type) = match download_extension(source_url, result.mime_type.as_deref()) {
+            Some(ext) => (ext, result.mime_type),
+            None => (
+                "bin".to_string(),
+                result
+                    .mime_type
+                    .or_else(|| Some("application/octet-stream".to_string())),
+            ),
+        };
         let mut filename = unique_temp_download_name(source_url, &result.temp_path, result.size);
         filename.push('.');
         filename.push_str(&ext);
         let temp_path = download_temp_dir.join(filename);
-        storage::ensure_temp_quota(temp_dir, &temp_path, result.size).map_err(|err| {
-            cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::Quota(err)
-        })?;
-        storage::with_disk_pressure_recovery(user_cache_dir, result.size, &[], || {
+        storage::ensure_temp_quota_from_staging(temp_dir, &temp_path, &result.temp_path).map_err(
+            |err| {
+                cleanup_staging_file(&result.temp_path);
+                DownloadFailureReason::Quota(err)
+            },
+        )?;
+        storage::with_disk_pressure_recovery(&temp_path, result.size, &[], || {
             storage::move_file_atomic(&result.temp_path, &temp_path)
         })
         .map_err(|e| {
             cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::internal(format!("move download to temp failed: {e}"))
+            DownloadFailureReason::write(e, "move download to temp failed")
         })?;
         return Ok(DownloadCompletion {
             path: temp_path,
             path_kind: DownloadPathKind::Temp,
-            mime_type: result.mime_type,
+            mime_type,
             size: result.size,
         });
     };
@@ -910,16 +1031,17 @@ fn finalize_download_result(
     if let Some(parent) = output_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| {
             cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::internal(format!("create output dir failed: {e}"))
+            DownloadFailureReason::write(e, "create output dir failed")
         })?;
     }
     if result.temp_path != *output_path {
-        storage::with_disk_pressure_recovery(user_cache_dir, result.size, &[], || {
+        // Across volumes the move is a full copy.
+        storage::with_disk_pressure_recovery(output_path, result.size, &[], || {
             storage::move_file_atomic(&result.temp_path, output_path)
         })
         .map_err(|e| {
             cleanup_staging_file(&result.temp_path);
-            DownloadFailureReason::internal(format!("move download to filePath failed: {e}"))
+            DownloadFailureReason::write(e, "move download to filePath failed")
         })?;
     }
 
@@ -989,6 +1111,48 @@ fn download_extension(url: &str, mime_type: Option<&str>) -> Option<String> {
     Some(ext.to_string())
 }
 
+/// Forwards a transfer's progress to the task's iterator. Once the headers declare
+/// the size, it makes room for the rest before the body is read, so the download
+/// never fills the volume to its last byte; the bound already refused one that
+/// cannot fit.
+fn progress_forwarder(
+    mut tx: mpsc::Sender<DownloadIteratorMessage>,
+    staging_path: PathBuf,
+) -> impl FnMut(TransferDownloadEvent) {
+    move |event| match event {
+        TransferDownloadEvent::Started {
+            resumed_bytes,
+            total_bytes,
+            ..
+        } => {
+            if let Some(total) = total_bytes {
+                // A shortfall here surfaces as `storageFull` from the write itself.
+                let _ = lingxia_service::storage::make_room(
+                    &staging_path,
+                    total.saturating_sub(resumed_bytes),
+                    lingxia_service::storage::Room::BeforeWrite,
+                    &[],
+                );
+            }
+            let _ = tx.try_send(DownloadIteratorMessage::Progress {
+                downloaded_bytes: resumed_bytes,
+                total_bytes,
+            });
+        }
+        TransferDownloadEvent::Progress {
+            downloaded_bytes,
+            total_bytes,
+            ..
+        } => {
+            let _ = tx.try_send(DownloadIteratorMessage::Progress {
+                downloaded_bytes,
+                total_bytes,
+            });
+        }
+        _ => {}
+    }
+}
+
 fn spawn_download_worker(state: Arc<Mutex<DownloadIteratorState>>) {
     std::mem::drop(rong::RongExecutor::global().spawn(async move {
         let (mut progress_tx, config) = {
@@ -1023,43 +1187,64 @@ fn spawn_download_worker(state: Arc<Mutex<DownloadIteratorState>>) {
             config.owner.clone(),
             downloads_target.is_some(),
         );
-        let mut event_tx = progress_tx.clone();
-        let on_event = move |event| match event {
-            TransferDownloadEvent::Started {
-                resumed_bytes,
-                total_bytes,
-                ..
-            } => {
-                let _ = event_tx.try_send(DownloadIteratorMessage::Progress {
-                    downloaded_bytes: resumed_bytes,
-                    total_bytes,
-                });
+        // A full device mid-body keeps the part: make room and resume once.
+        let mut made_room = false;
+        let (download_result, bound, short) = loop {
+            let bound = download_bound(&config);
+            let behavior = DownloadBehavior {
+                max_bytes: bound.map(|(bytes, _)| bytes),
+                ..config.behavior
+            };
+            let result = network_security::scope_lxapp_network_access(
+                config.lxapp.clone(),
+                user_cache::download_to_path_with_behavior(
+                    Some(persistence.clone()),
+                    download_target.clone(),
+                    config.request.clone(),
+                    config.user_agent.clone(),
+                    behavior,
+                    progress_forwarder(progress_tx.clone(), config.staging_path.clone()),
+                ),
+            )
+            .await;
+            let failure = match result {
+                Err(failure) if failure.kind == DownloadFailureKind::StorageFull && !made_room => {
+                    failure
+                }
+                result => break (result, bound, None),
+            };
+            made_room = true;
+            // A pause or cancel that landed while the write failed wins over a retry.
+            {
+                let guard = state.lock().await;
+                if guard.stop_requested.is_some() || guard.status.is_terminal() {
+                    break (Err(failure), bound, None);
+                }
             }
-            TransferDownloadEvent::Progress {
-                downloaded_bytes,
-                total_bytes,
-                ..
-            } => {
-                let _ = event_tx.try_send(DownloadIteratorMessage::Progress {
-                    downloaded_bytes,
-                    total_bytes,
-                });
+            let target = &config.staging_path;
+            match failure.total_bytes {
+                // Room for the rest, or nothing.
+                Some(total) => {
+                    let needed = total.saturating_sub(failure.downloaded_bytes);
+                    if let Err(short) = lingxia_service::storage::make_room(
+                        target,
+                        needed,
+                        lingxia_service::storage::Room::AfterFull,
+                        &[],
+                    ) {
+                        break (Err(failure), bound, Some(short));
+                    }
+                }
+                // No declared size: free what the caches can, up to the reserve, and
+                // try again if that freed anything.
+                None => {
+                    let freed = lingxia_service::storage::reclaim(target, None, &[]);
+                    if freed == 0 {
+                        break (Err(failure), bound, None);
+                    }
+                }
             }
-            _ => {}
         };
-
-        let download_result = network_security::scope_lxapp_network_access(
-            config.lxapp.clone(),
-            user_cache::download_to_path_with_behavior(
-                Some(persistence),
-                download_target,
-                config.request.clone(),
-                config.user_agent.clone(),
-                config.behavior,
-                on_event,
-            ),
-        )
-        .await;
 
         match download_result {
             Ok(transfer_success) => {
@@ -1162,7 +1347,7 @@ fn spawn_download_worker(state: Arc<Mutex<DownloadIteratorState>>) {
                 }
             }
             Err(transfer_error) => {
-                let error = download_failure_to_reason(transfer_error);
+                let error = download_failure_to_reason(transfer_error, bound, short);
                 let (message, completion, pause_event) = {
                     let mut guard = state.lock().await;
                     match guard.stop_requested {
@@ -1210,25 +1395,51 @@ fn spawn_download_worker(state: Arc<Mutex<DownloadIteratorState>>) {
     }));
 }
 
-fn download_file(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
+fn download_file(
+    ctx: JSContext,
+    url: JSValue,
+    options: rong::function::Optional<JSValue>,
+) -> JSResult<JSObject> {
+    download_file_scoped(ctx, None, url, options)
+}
+
+pub(super) fn plugin_download_func(
+    ctx: &JSContext,
+    scope: &::lxapp::lx::LxPluginScope,
+) -> JSResult<JSFunc> {
+    let plugin_id = scope.plugin_id().to_string();
+    JSFunc::new(
+        ctx,
+        move |ctx: JSContext, url: JSValue, options: rong::function::Optional<JSValue>| {
+            download_file_scoped(ctx, Some(plugin_id.clone()), url, options)
+        },
+    )?
+    .name("download")
+}
+
+fn download_file_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    url: JSValue,
+    options: rong::function::Optional<JSValue>,
+) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let options = parse_download_options(options)?;
+    let options = parse_download_options(&ctx, url, options.0)?;
     crate::task_object::validate_abort_signal(options.signal.as_ref())?;
     let url = options.url.trim().to_string();
     if url.is_empty() {
         return Err(js_error_from_business_code_with_detail(
             1002,
-            "downloadFile requires url",
+            "network.download requires url",
         ));
     }
 
-    let mut behavior = DownloadBehavior::default();
-    if let Some(timeout_ms) = options.timeout_ms {
-        behavior.request_timeout = Duration::from_millis(timeout_ms);
-    }
+    let behavior = DownloadBehavior::default();
 
     let output_path = match options.destination {
-        DownloadDestination::App => resolve_output_path(&lxapp, options.file_path.as_deref())?,
+        DownloadDestination::App => {
+            resolve_output_path(&lxapp, plugin_id.as_deref(), options.file_path.as_deref())?
+        }
         DownloadDestination::Downloads => Some(resolve_downloads_output_path(
             &lxapp,
             options.file_path.as_deref(),
@@ -1242,8 +1453,12 @@ fn download_file(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
             StorageQuotaError::DestinationExists,
         ));
     }
+    let scoped_user_data = match plugin_id.as_deref() {
+        Some(pid) => lxapp.plugin_user_data_dir(pid),
+        None => lxapp.user_data_dir.clone(),
+    };
     if let Some((path, DownloadPathKind::UserData)) = output_path.as_ref() {
-        ensure_no_symlink_ancestors(&lxapp.user_data_dir, path)
+        ensure_no_symlink_ancestors(&scoped_user_data, path)
             .map_err(|reason| reason.to_js_error())?;
     }
     let reservation_key = reserve_output_path(output_path.as_ref())?;
@@ -1253,25 +1468,33 @@ fn download_file(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     };
     let authority = DownloadTaskAuthority::for_lxapp(&lxapp);
     let task_id = download_task_id(&request, output_path.as_ref(), &authority);
-    let staging_path = private_download_staging_path(&lxapp.temp_dir, &authority, &task_id);
+    let staging_path = private_download_staging_path(
+        &lxapp.temp_dir,
+        output_path.as_ref().map(|(_, kind)| *kind),
+        &authority,
+        &task_id,
+    );
     let staging_dir = staging_path
         .parent()
         .expect("private download staging path has a parent");
     std::fs::create_dir_all(staging_dir).map_err(|err| {
         release_output_reservation(reservation_key.clone());
-        js_internal_error(format!("download staging dir failed: {err}"))
+        storage::write_error_to_js(err, "download staging dir failed")
     })?;
     let (tx, rx) = mpsc::channel::<DownloadIteratorMessage>(64);
     let (completion_tx, completion_rx) = oneshot::channel::<DownloadCompletionOutcome>();
     let promise_ctx = ctx.clone();
+    let promise_plugin_id = plugin_id.clone();
     let final_promise = match Promise::from_future(&ctx, None, async move {
         match completion_rx.await {
             Ok(DownloadCompletionOutcome::Success(result)) => {
-                to_js_download_result(&promise_ctx, &result)
+                to_js_download_result(&promise_ctx, promise_plugin_id.as_deref(), &result)
             }
             Ok(DownloadCompletionOutcome::Failed(error)) => Err(error.to_js_error()),
-            Ok(DownloadCompletionOutcome::Canceled) => Err(js_abort_error("downloadFile canceled")),
-            Err(_) => Err(js_abort_error("downloadFile canceled")),
+            Ok(DownloadCompletionOutcome::Canceled) => {
+                Err(js_abort_error("network.download canceled"))
+            }
+            Err(_) => Err(js_abort_error("network.download canceled")),
         }
     }) {
         Ok(promise) => promise,
@@ -1286,6 +1509,7 @@ fn download_file(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         tx.clone(),
         DownloadTaskConfig {
             lxapp: lxapp.clone(),
+            plugin_id,
             authority,
             task_id: task_id.clone(),
             app_data_dir: lxapp.app_data_dir(),
@@ -1362,16 +1586,30 @@ fn download_file(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     })?;
     iterator.set("cancel", cancel_fn)?;
 
+    let aborted = match options.signal.as_ref() {
+        Some(signal) => signal.get::<_, bool>("aborted")?,
+        None => false,
+    };
+    if aborted {
+        // Settled before any request starts; a fast network failure must not
+        // win the race against an asynchronous cancel.
+        let guard = state
+            .try_lock()
+            .expect("a download's state is unshared until its worker starts");
+        settle_canceled_without_worker(guard);
+    }
+    // An aborted signal still requests the cancel, a no-op on the settled state.
     let task = crate::task_object::create_task(
         &ctx,
         iterator,
         final_promise,
         &["pause", "resume", "cancel"],
+        crate::task_object::byte_events("downloadedBytes"),
+        options.signal,
     )?;
-    crate::task_object::bind_abort_signal(&ctx, options.signal, &task)?;
-
-    spawn_download_worker(state.clone());
-
+    if !aborted {
+        spawn_download_worker(state.clone());
+    }
     Ok(task)
 }
 
@@ -1465,7 +1703,8 @@ async fn handle_download_message(
         DownloadIteratorMessage::Success(result) => {
             state_guard.status = DownloadTaskStatus::Succeeded;
             state_guard.terminal_seen = true;
-            let js_result = to_js_download_result(ctx, &result)?;
+            let js_result =
+                to_js_download_result(ctx, state_guard.config.plugin_id.as_deref(), &result)?;
             Ok(JSDownloadIteratorStep {
                 done: false,
                 value: Some(JSDownloadEvent {
@@ -1532,6 +1771,30 @@ async fn download_resume_task(state: &Arc<Mutex<DownloadIteratorState>>) -> JSRe
     Ok(())
 }
 
+/// Cancels a download no worker is running for (paused, or never started), settling
+/// its iterator and result as `Canceled`.
+fn settle_canceled_without_worker(mut guard: futures::lock::MutexGuard<'_, DownloadIteratorState>) {
+    let completion = guard.completion.take();
+    let staging_path = guard.config.staging_path.clone();
+    let output_path = guard.config.output_path.clone();
+    guard.stop_requested = None;
+    guard.status = DownloadTaskStatus::Canceled;
+    guard.terminal_seen = false;
+    cleanup_canceled_download_files(output_path.as_ref(), &staging_path);
+    release_output_reservation(guard.config.reservation_key.take());
+    if guard
+        .sender
+        .try_send(DownloadIteratorMessage::Canceled)
+        .is_err()
+    {
+        guard.pending_message = Some(DownloadIteratorMessage::Canceled);
+    }
+    drop(guard);
+    if let Some(completion) = completion {
+        let _ = completion.send(DownloadCompletionOutcome::Canceled);
+    }
+}
+
 async fn download_cancel_task(state: &Arc<Mutex<DownloadIteratorState>>) -> JSResult<()> {
     let (app_data_dir, task_id) = {
         let mut guard = state.lock().await;
@@ -1539,25 +1802,7 @@ async fn download_cancel_task(state: &Arc<Mutex<DownloadIteratorState>>) -> JSRe
             return Ok(());
         }
         if guard.status == DownloadTaskStatus::Paused {
-            let completion = guard.completion.take();
-            let staging_path = guard.config.staging_path.clone();
-            let output_path = guard.config.output_path.clone();
-            guard.stop_requested = None;
-            guard.status = DownloadTaskStatus::Canceled;
-            guard.terminal_seen = false;
-            cleanup_canceled_download_files(output_path.as_ref(), &staging_path);
-            release_output_reservation(guard.config.reservation_key.take());
-            if guard
-                .sender
-                .try_send(DownloadIteratorMessage::Canceled)
-                .is_err()
-            {
-                guard.pending_message = Some(DownloadIteratorMessage::Canceled);
-            }
-            drop(guard);
-            if let Some(completion) = completion {
-                let _ = completion.send(DownloadCompletionOutcome::Canceled);
-            }
+            settle_canceled_without_worker(guard);
             return Ok(());
         }
         guard.stop_requested = Some(RequestedStop::Cancel);
@@ -1607,9 +1852,9 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        // Precise correlated overloads remain in the curated Lx augmentation.
-        fn downloadFile(ts_params = "options: never", ts_return = "never") = download_file;
+        namespace NetworkApi = crate::namespace::network(ctx)?;
+        // Precise correlated overloads remain in the curated NetworkApi augmentation.
+        fn download(ts_params = "url: never", ts_return = "never") = download_file;
     }
 }
 
@@ -1664,17 +1909,26 @@ mod tests {
     }
 
     #[test]
-    fn download_destination_rejects_empty_string() {
-        assert!(matches!(
-            parse_download_destination("app"),
-            Ok(DownloadDestination::App)
-        ));
-        assert!(matches!(
-            parse_download_destination("downloads"),
-            Ok(DownloadDestination::Downloads)
-        ));
-        assert!(parse_download_destination("").is_err());
-        assert!(parse_download_destination("   ").is_err());
+    fn download_to_picks_the_destination() {
+        let runtime = <rong::RongJS as rong::JSEngine>::runtime();
+        let ctx = runtime.context();
+        let url = || JSValue::from_rust(&ctx, "https://example.com/a.zip");
+        let with = |key: &str, value: &str| {
+            let obj = JSObject::new(&ctx);
+            obj.set(key, value).unwrap();
+            Some(JSValue::from_raw(&ctx, obj.into_value()))
+        };
+
+        let temp = parse_download_options(&ctx, url(), None).unwrap();
+        assert!(temp.destination == DownloadDestination::App && temp.file_path.is_none());
+        let kept = parse_download_options(&ctx, url(), with("to", "lx://userdata/a.zip")).unwrap();
+        assert_eq!(kept.file_path.as_deref(), Some("lx://userdata/a.zip"));
+        let downloads = parse_download_options(&ctx, url(), with("to", "downloads")).unwrap();
+        assert!(downloads.destination == DownloadDestination::Downloads);
+        assert!(parse_download_options(&ctx, url(), with("to", " ")).is_err());
+        assert!(parse_download_options(&ctx, url(), with("suggestedName", "a.zip")).is_err());
+        let legacy = with("url", "https://example.com/a.zip").unwrap();
+        assert!(parse_download_options(&ctx, legacy, None).is_err());
     }
 
     #[test]
@@ -1767,6 +2021,41 @@ mod tests {
     }
 
     #[test]
+    fn an_untyped_download_without_an_extension_lands_as_opaque_data() {
+        let root = test_temp_dir("untyped-download");
+        let staging = root.join("staging/task-1");
+        std::fs::create_dir_all(staging.parent().unwrap()).expect("create staging dir");
+        std::fs::write(&staging, b"bytes").expect("write staging");
+
+        let completion = finalize_download_result(
+            &root,
+            &root,
+            &root,
+            "https://example.com/bytes?n=5",
+            None,
+            user_cache::UserCacheDownloadResult {
+                temp_path: staging.clone(),
+                file_name: "bytes".to_string(),
+                mime_type: None,
+                size: 5,
+            },
+        )
+        .expect("an untyped body is kept");
+
+        assert_eq!(completion.path_kind, DownloadPathKind::Temp);
+        assert_eq!(
+            completion.path.extension().and_then(|ext| ext.to_str()),
+            Some("bin")
+        );
+        assert_eq!(
+            completion.mime_type.as_deref(),
+            Some("application/octet-stream")
+        );
+        assert_eq!(std::fs::read(&completion.path).expect("read"), b"bytes");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn successful_download_atomically_publishes_private_staging() {
         let root = test_temp_dir("successful-publish");
         let staging = root.join("staging/task-1");
@@ -1809,14 +2098,44 @@ mod tests {
             app_id: "app.test".to_string(),
             session_id: 8,
         };
-        let first_path = private_download_staging_path(&root, &first, "task-1");
-        assert_ne!(
-            first_path,
-            private_download_staging_path(&root, &first, "task-2")
+        let first_path = private_download_staging_path(
+            &root,
+            Some(DownloadPathKind::Downloads),
+            &first,
+            "task-1",
         );
         assert_ne!(
             first_path,
-            private_download_staging_path(&root, &takeover, "task-1")
+            private_download_staging_path(
+                &root,
+                Some(DownloadPathKind::Downloads),
+                &first,
+                "task-2"
+            )
+        );
+        assert_ne!(
+            first_path,
+            private_download_staging_path(
+                &root,
+                Some(DownloadPathKind::Downloads),
+                &takeover,
+                "task-1"
+            )
+        );
+        assert!(
+            private_download_staging_path(&root, None, &first, "task-1")
+                .starts_with(lingxia_service::storage::temp_download_staging_dir(&root))
+        );
+        assert!(
+            private_download_staging_path(
+                &root,
+                Some(DownloadPathKind::UserData),
+                &first,
+                "task-1"
+            )
+            .starts_with(lingxia_service::storage::userdata_download_staging_dir(
+                &root
+            ))
         );
         assert!(first_path.starts_with(root.join(".download-staging")));
     }
@@ -1830,5 +2149,63 @@ mod tests {
         assert!(download_owner_matches_current(&owner, "app.test", 7));
         assert!(!download_owner_matches_current(&owner, "app.test", 8));
         assert!(!download_owner_matches_current(&owner, "other.app", 7));
+    }
+
+    #[test]
+    fn an_oversized_download_reports_the_limit_that_bounded_it() {
+        let too_large = || DownloadFailure {
+            kind: DownloadFailureKind::TooLarge,
+            url: "https://example.com/big.bin".into(),
+            error: "download exceeds byte limit".into(),
+            downloaded_bytes: 0,
+            total_bytes: Some(5 << 30),
+        };
+        assert!(matches!(
+            download_failure_to_reason(
+                too_large(),
+                Some((
+                    1 << 30,
+                    DownloadBound::Quota(StorageQuotaError::exceeded(
+                        Quota::UserData,
+                        Some(3 << 30),
+                        None
+                    ))
+                )),
+                None,
+            ),
+            // The size the server declared is what the download asked for.
+            DownloadFailureReason::Quota(StorageQuotaError::Exceeded {
+                quota: Quota::UserData,
+                used_bytes: Some(used),
+                requested_bytes: Some(requested),
+            }) if used == 3 << 30 && requested == 5 << 30
+        ));
+        // A disk bound: the user frees what the file needs beyond the room there was.
+        assert!(matches!(
+            download_failure_to_reason(too_large(), Some((1 << 30, DownloadBound::Disk)), None),
+            DownloadFailureReason::StorageFull(StorageShort {
+                bytes_to_free: Some(bytes)
+            }) if bytes == 4 << 30
+        ));
+        assert!(matches!(
+            download_failure_to_reason(too_large(), None, None),
+            DownloadFailureReason::Internal(_)
+        ));
+        let full = DownloadFailure {
+            kind: DownloadFailureKind::StorageFull,
+            ..too_large()
+        };
+        assert!(matches!(
+            download_failure_to_reason(
+                full,
+                None,
+                Some(StorageShort {
+                    bytes_to_free: Some(42)
+                })
+            ),
+            DownloadFailureReason::StorageFull(StorageShort {
+                bytes_to_free: Some(42)
+            })
+        ));
     }
 }

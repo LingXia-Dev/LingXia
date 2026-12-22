@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(realpath "$SCRIPT_DIR/../..")"
 WORKSPACE_CARGO_TOML="$ROOT_DIR/Cargo.toml"
 CLI_CARGO_TOML="$ROOT_DIR/tools/lingxia-cli/Cargo.toml"
+LXDEV_CARGO_TOML="$ROOT_DIR/tools/lingxia-devtools-cli/Cargo.toml"
 # Showcase native host crate. Its `lingxia`/`lingxia-control-runtime` deps pin a version
 # that the local path crates must satisfy, so a missed bump here breaks every
 # example build (the patch is dropped and cargo falls back to the registry).
@@ -21,9 +22,13 @@ Arguments:
   <version>       Semver to apply (for example: 0.5.0)
 
 Options:
-  --component     Version scope: `all` or `cli`. `cli` moves only the CLI patch
-                  line (and the Runner that tracks it) for a standalone hotfix;
-                  the workspace, crates, SDK and npm packages stay put.
+  --component     Version scope: `all`, `cli` or `preview`. `cli` moves only the
+                  CLI patch line (and the Runner that tracks it) for a standalone
+                  hotfix; the workspace, crates, SDK and npm packages stay put.
+                  `preview` takes `<workspace version>-<id>.<n>` (0.31.0-preview.1)
+                  and moves the CLI/Runner, the bridge it embeds and
+                  every @lingxia/* npm package; crates, SDK and minRuntime stay
+                  on the workspace version, which a preview does not publish.
                   With `all`: every Rust crate, SDK,
                   CLI/Runner, and npm package moves to one workspace version.
   --dry-run       Print the files that would change without modifying them.
@@ -38,7 +43,6 @@ With --component all (default), this updates:
   - example native host Cargo.lock LingXia package versions
   - example and built-in lxapp.json minRuntime (raised to the new major.minor line)
   - package versions under packages/*
-  - @lingxia/browser-shell-webui (crates/lingxia-browser-shell/webui)
   - internal @lingxia/* package dependency versions in published package.json files
 EOF
 }
@@ -81,15 +85,26 @@ if [[ -z "$VERSION" ]]; then
   exit 2
 fi
 
-if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Invalid version: $VERSION (expected x.y.z)" >&2
-  exit 2
-fi
-
 case "$COMPONENT" in
-  all | cli) ;;
+  all | cli)
+    if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      echo "Invalid version: $VERSION (expected x.y.z)" >&2
+      exit 2
+    fi
+    ;;
+  preview)
+    if ! [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*$ ]]; then
+      echo "Invalid preview version: $VERSION (expected x.y.z-<id>.<n>)" >&2
+      exit 2
+    fi
+    workspace_version="$(awk '/^\[workspace.package\]/{f=1;next} f&&/^version/{gsub(/[" ]/,"",$0);sub(/version=/,"");print;exit}' "$WORKSPACE_CARGO_TOML")"
+    if [[ "${BASH_REMATCH[1]}" != "$workspace_version" ]]; then
+      echo "A preview names the workspace version it precedes: expected $workspace_version-<id>.<n>, got $VERSION" >&2
+      exit 2
+    fi
+    ;;
   *)
-    echo "Unknown component: $COMPONENT (expected all or cli)." >&2
+    echo "Unknown component: $COMPONENT (expected all, cli or preview)." >&2
     exit 2
     ;;
 esac
@@ -152,6 +167,34 @@ PY
 
 # The CLI keeps an explicit package version but releases in lockstep with the
 # workspace and its embedded component metadata.
+# lxdev ships beside the CLI in its release, and `@lingxia/test` warns when the two differ.
+update_lxdev_cargo() {
+  python3 - "$LXDEV_CARGO_TOML" "$VERSION" "$DRY_RUN" "$COMPONENT" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+version = sys.argv[2]
+dry_run = sys.argv[3] == "1"
+# A full release puts lxdev back on the workspace line it shares.
+value = "version.workspace = true" if sys.argv[4] == "all" else f'version = "{version}"'
+text = path.read_text()
+package_re = re.compile(
+    r'(^\[package\]\n(?:(?!^\[).*\n)*?)^version(?:\.workspace)?\s*=\s*(?:true|"[^"]+")',
+    re.MULTILINE,
+)
+text, count = package_re.subn(rf"\g<1>{value}", text, count=1)
+if count != 1:
+    raise SystemExit(f"failed to update [package] version in {path}")
+if dry_run:
+    print(f"would update {path}")
+    print(f"  lxdev package version -> {value}")
+else:
+    path.write_text(text)
+PY
+}
+
 update_cli_cargo() {
   local cli_version="$VERSION"
   python3 - "$CLI_CARGO_TOML" "$VERSION" "$DRY_RUN" "$COMPONENT" "$cli_version" <<'PY'
@@ -175,13 +218,13 @@ if package_count != 1:
     raise SystemExit(f"failed to update [package] version in {path}")
 
 metadata_count = 0
-if component == "all":
-    for key in [
-        "bridge-version",
-        "polyfills-version",
-        "rust-crate-version",
-        "sdk-version",
-    ]:
+embedded_keys = {
+    "all": ["bridge-version", "rust-crate-version", "sdk-version"],
+    # The crates and SDK a preview builds against are the workspace's own.
+    "preview": ["bridge-version"],
+}.get(component, [])
+if embedded_keys:
+    for key in embedded_keys:
         pattern = rf'(^\s*{re.escape(key)}\s*=\s*")[^"]+(")'
         text, changed = re.subn(pattern, rf'\g<1>{version}\2', text, count=1, flags=re.MULTILINE)
         if changed != 1:
@@ -191,13 +234,13 @@ if component == "all":
 if dry_run:
     print(f"would update {path}")
     print(f"  lingxia-cli package version -> {cli_version}")
-    if component == "all":
+    if embedded_keys:
         print(f"  embedded component versions -> {version} ({metadata_count} keys)")
 else:
     path.write_text(text)
     print(f"updated {path}")
     print(f"  lingxia-cli package version -> {cli_version}")
-    if component == "all":
+    if embedded_keys:
         print(f"  embedded component versions -> {version} ({metadata_count} keys)")
 PY
 }
@@ -221,7 +264,7 @@ function rewriteLingxiaRange(spec, version) {
   if (typeof spec !== "string") return spec;
   if (spec.startsWith("file:")) return spec;
 
-  const match = spec.match(/^(\^|~|>=|<=|>|<|=)?\s*\d+\.\d+\.\d+$/);
+  const match = spec.match(/^(\^|~|>=|<=|>|<|=)?\s*\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
   if (match) {
     const prefix = match[1] ?? "";
     // Internal npm deps track the patch being published: a later patch on the
@@ -294,8 +337,14 @@ text = path.read_text()
 # versioned dependency and a two-entry list silently left it behind, which
 # then failed to resolve against the freshly bumped crates.
 # Path dependencies carry no `version`, so they are skipped by construction.
-pattern = r'(^(?:lingxia[\w-]*|lxapp)\s*=\s*\{[^}\n]*version\s*=\s*")[^"]+(")'
-text, count = re.subn(pattern, rf"\g<1>{version}\2", text, flags=re.MULTILINE)
+# Both the table form and the bare string (`lingxia-native-codegen = "0.31.0"`).
+count = 0
+for pattern in (
+    r'(^(?:lingxia[\w-]*|lxapp)\s*=\s*\{[^}\n]*version\s*=\s*")[^"]+(")',
+    r'(^(?:lingxia[\w-]*|lxapp)\s*=\s*")[^"]+(")',
+):
+    text, n = re.subn(pattern, rf"\g<1>{version}\2", text, flags=re.MULTILINE)
+    count += n
 
 if dry_run:
     print(f"would update {path}")
@@ -331,9 +380,14 @@ def key(version):
 manifests = (
     sorted(root.glob("examples/*/lxapp.json"))
     + sorted(root.glob("examples/*/lxapp/lxapp.json"))
-    # Built-in lxapps ship inside the SDK of the same line.
-    + [root / "crates/lingxia-browser-shell/webui/lxapp.json", root / "packages/lingxia-terminal-settings/lxapp.json"]
+    + sorted(root.glob("examples/*/browser/lxapp.json"))
+    # The terminal settings lxapp the showcase bundles.
+    + [root / "examples/lingxia-showcase/terminal-settings/lxapp.json"]
+    + [root / "packages/liuli/gallery/lxapp.json"]
+    + [root / "lingxia-sdk/fixtures/hello-view/lxapp.json"]
 )
+# jinshu-showcase is versioned by its owner.
+manifests = [m for m in manifests if "jinshu-showcase" not in m.parts]
 pattern = re.compile(r'("minRuntime"\s*:\s*")([^"]+)(")')
 for manifest in manifests:
     text = manifest.read_text()
@@ -383,7 +437,6 @@ version = sys.argv[2]
 dry_run = sys.argv[3] == "1"
 
 sources = sorted(root.glob("packages/*/package.json"))
-sources.append(root / "crates/lingxia-browser-shell/webui/package.json")
 names = set()
 dirs = set()
 for source in sources:
@@ -403,6 +456,7 @@ def is_local(key, entry):
 locks = [root / "packages/package-lock.json"]
 locks += sorted(root.glob("examples/*/package-lock.json"))
 locks += sorted(root.glob("examples/*/*/package-lock.json"))
+locks = [lock for lock in locks if "jinshu-showcase" not in lock.parts]
 
 for lock in locks:
     if not lock.is_file():
@@ -502,11 +556,22 @@ PY
 # still name the base release it was built against.
 if [[ "$COMPONENT" == "cli" ]]; then
   update_cli_cargo
+  update_lxdev_cargo
   update_runner_version "$VERSION"
+  update_root_lock
+elif [[ "$COMPONENT" == "preview" ]]; then
+  update_cli_cargo
+  update_lxdev_cargo
+  update_runner_version "$VERSION"
+  while IFS= read -r package_json; do
+    update_package_json "$package_json"
+  done < <(find "$ROOT_DIR/packages" -mindepth 2 -maxdepth 2 -name package.json | sort)
+  update_linked_package_locks
   update_root_lock
 else
   update_workspace_cargo
   update_cli_cargo
+  update_lxdev_cargo
   update_runner_version "$VERSION"
   update_example_host_cargo
   update_example_host_lock
@@ -515,8 +580,6 @@ else
   while IFS= read -r package_json; do
     update_package_json "$package_json"
   done < <(find "$ROOT_DIR/packages" -mindepth 2 -maxdepth 2 -name package.json | sort)
-  # Lives next to the crate, not under packages/, so the glob above misses it.
-  update_package_json "$ROOT_DIR/crates/lingxia-browser-shell/webui/package.json"
   update_linked_package_locks
   update_root_lock
 fi

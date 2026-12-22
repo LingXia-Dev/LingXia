@@ -54,18 +54,19 @@ pub fn execute(check: bool, version: Option<String>, yes: bool, cli_only: bool) 
         crate::commands::project_upgrade::find_project_root()
     };
     let cli = run_cli_step(check, version.as_deref(), project_root.is_some(), cli_only)?;
-
-    // CLI-only is the CI path: it leaves the home directory's skill alone.
-    if !cli_only && should_sync_skill(&cli, check) {
-        crate::update::sync_installed_skill(true);
+    if !check {
+        for removed in crate::toolchain::prune_idle() {
+            println!("Removed lingxia {removed}: no project ran it for 30 days.");
+        }
     }
-    // A replaced binary carries a skill this process cannot produce, so the new
-    // executable writes it before anything else runs.
-    #[cfg(not(target_os = "windows"))]
-    if let CliStep::Replaced { exe } = &cli
-        && !cli_only
-    {
-        crate::update::sync_skill_through(exe, true);
+
+    // Never silently rewrite ~/.agents/skills/lingxia on upgrade; direct users
+    // to the explicit `lingxia skill install` command instead.
+    if !cli_only && (should_sync_skill(&cli, check) || cli_was_replaced(&cli)) {
+        println!(
+            "{} Run `lingxia skill install` to install or update the LingXia agent skill.",
+            "ℹ".cyan()
+        );
     }
 
     if let Some(root) = project_root.as_deref() {
@@ -130,6 +131,15 @@ fn rerun_command(version: Option<&str>, yes: bool) -> String {
 /// skill, and `--check` promises to install nothing.
 fn should_sync_skill(cli: &CliStep, check: bool) -> bool {
     !check && matches!(cli, CliStep::UpToDate)
+}
+
+/// A new binary is in place (Unix) or staged to replace this one (Windows).
+fn cli_was_replaced(cli: &CliStep) -> bool {
+    #[cfg(not(target_os = "windows"))]
+    let replaced = matches!(cli, CliStep::Replaced { .. });
+    #[cfg(target_os = "windows")]
+    let replaced = matches!(cli, CliStep::Staged);
+    replaced
 }
 
 fn blocks_project_upgrade(cli: &CliStep) -> bool {
@@ -221,7 +231,7 @@ fn run_cli_step(
 
 #[cfg(not(target_os = "windows"))]
 fn reexec_upgraded_cli(exe: &Path) -> Result<i32> {
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let args = crate::cli::args_os();
     println!();
     println!("Re-running the new CLI to upgrade this project…");
     let status = std::process::Command::new(exe)
@@ -274,6 +284,7 @@ fn pinned_status(target: &str) -> Result<UpdateStatus> {
             latest_tag: String::new(),
             release_repo: update::release_repo_for_current_install(),
             update_available: false,
+            newer_line: None,
         });
     }
     Ok(UpdateStatus {
@@ -282,6 +293,7 @@ fn pinned_status(target: &str) -> Result<UpdateStatus> {
         latest_tag: format!("lingxia-cli-v{requested}"),
         release_repo: update::release_repo_for_current_install(),
         update_available: true,
+        newer_line: None,
     })
 }
 

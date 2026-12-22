@@ -7,7 +7,7 @@ import type {
   ClockTime,
   ClockUninstallResult,
   HostRunAutomation,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 import type { TestClock } from "./types.js";
 
 /** The fixture surface the clock wrapper needs. */
@@ -17,12 +17,12 @@ export interface ClockHost {
 }
 
 /** The host's record, as a plain object of exactly these keys. */
-function clockState({ now, pending }: ClockState): ClockState {
-  return { now, pending };
+function clockState({ now, pendingCount }: ClockState): ClockState {
+  return { now, pendingCount };
 }
 
-function clockAdvance({ now, pending, fired }: ClockAdvance): ClockAdvance {
-  return { now, pending, fired };
+function clockAdvance({ now, pendingCount, fired }: ClockAdvance): ClockAdvance {
+  return { now, pendingCount, fired };
 }
 
 function droppedNote(dropped: number, when: string): string {

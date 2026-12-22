@@ -1,17 +1,14 @@
-export interface ChartData {
-  kind: 'bar' | 'line' | 'pie';
-  title: string;
-  series: { label: string; value: number }[];
-}
+import type { ChartData } from "../../shared/stream-types";
+import { definePage } from '@lingxia/logic';
 
-export interface Message {
+interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   chart?: ChartData;
 }
 
-export type ChatChunk =
+type ChatChunk =
   | { type: 'token'; token: string }
   | { type: 'artifact'; chart: ChartData };
 
@@ -23,19 +20,16 @@ interface MockScenario {
 const SCENARIOS: MockScenario[] = [
   {
     text:
-      'LingXia bridge uses a bidirectional v2 protocol between the native host ' +
-      'and the WebView. Each async generator yield becomes an event frame \u2014 ' +
-      'no full-state diff, just a delta token. ' +
-      'The View calls cancel() to trigger generator .return(), ' +
-      'which fires the finally block for cleanup.',
+      'A Logic action written as an async generator is a stream. Each yield ' +
+      'reaches the View\u2019s onData as it happens \u2014 a chunk, not a copy of the page data. ' +
+      'The View calls cancel() to return the generator, ' +
+      'which runs its finally block for cleanup.',
   },
   {
     text:
-      'LingXia streams wrap async generators in the page logic layer. ' +
-      'LxStream emits "data" events for each yielded chunk, ' +
-      '"end" when the generator returns, ' +
-      'and "error" if an exception propagates. ' +
-      'Sequence numbers guarantee ordering even under load.',
+      'useAction runs a streaming action and hands each chunk to onData, in the order it was yielded. ' +
+      'pending stays true until the generator returns; ' +
+      'a thrown error ends the stream and becomes the action\u2019s error.',
   },
   {
     text: "Here's the revenue breakdown for H1 2024:",
@@ -53,14 +47,14 @@ const SCENARIOS: MockScenario[] = [
     },
   },
   {
-    text: 'Performance benchmark across bridge transport modes:',
+    text: 'Orders by sales channel this quarter:',
     chart: {
       kind: 'bar',
-      title: 'Throughput (msg/s)',
+      title: 'Orders',
       series: [
-        { label: 'MessagePort', value: 4800 },
-        { label: 'WebKit',      value: 3200 },
-        { label: 'JSInterface', value: 2900 },
+        { label: 'App',    value: 4800 },
+        { label: 'Web',    value: 3200 },
+        { label: 'Stores', value: 2900 },
       ],
     },
   },
@@ -79,10 +73,10 @@ const SCENARIOS: MockScenario[] = [
     },
   },
   {
-    text: 'Bridge latency over the past 6 months (p95, ms):',
+    text: 'Support response time over the past 6 months (p95, hours):',
     chart: {
       kind: 'line',
-      title: 'p95 Latency (ms)',
+      title: 'p95 Response time (h)',
       series: [
         { label: 'Nov', value: 18 },
         { label: 'Dec', value: 22 },
@@ -121,8 +115,9 @@ const SCENARIOS: MockScenario[] = [
   },
 ];
 
-async function* mockChatStream(): AsyncGenerator<ChatChunk, void> {
-  const scenario = SCENARIOS[Math.floor(Math.random() * SCENARIOS.length)];
+async function* mockChatStream(kind?: string): AsyncGenerator<ChatChunk, void> {
+  const choices = ['bar', 'line', 'pie'].includes(kind || '') ? SCENARIOS.filter(item => item.chart?.kind === kind) : SCENARIOS;
+  const scenario = choices[Math.floor(Math.random() * choices.length)];
 
   await new Promise<void>((r) => setTimeout(r, 350 + Math.random() * 450));
 
@@ -137,51 +132,58 @@ async function* mockChatStream(): AsyncGenerator<ChatChunk, void> {
   }
 }
 
-Page({
+export default definePage({
   data: {
     messages: [] as Message[],
     isStreaming: false,
   },
+  setup(page) {
+    const actions = {
+      async *onSend(params: { text: string; chartKind?: string }): AsyncGenerator<ChatChunk, void> {
+        const text = params.text.trim();
+        const userMsg: Message = {
+          id: `u${Date.now()}`,
+          role: 'user',
+          content: text,
+        };
+        page.update(d => {
+          d.messages.push(userMsg);
+          d.isStreaming = true;
+        });
 
-  async *onSend(params: { text: string }): AsyncGenerator<ChatChunk, void> {
-    const text = (params?.text ?? '').trim();
-    if (!text || this.data.isStreaming) return;
+        let accumulated = '';
+        let chartData: ChartData | undefined;
 
-    const userMsg: Message = {
-      id: `u${Date.now()}`,
-      role: 'user',
-      content: text,
+        try {
+          for await (const chunk of mockChatStream(params.chartKind)) {
+            if (chunk.type === 'token') accumulated += chunk.token;
+            if (chunk.type === 'artifact') chartData = chunk.chart;
+            yield chunk;
+          }
+        } finally {
+          const assistantMsg: Message = {
+            id: `a${Date.now()}`,
+            role: 'assistant',
+            content: accumulated || '(no response)',
+            chart: chartData,
+          };
+          page.update(d => {
+            d.messages.push(assistantMsg);
+            d.isStreaming = false;
+          });
+        }
+      },
+      // Asked the moment the View mounts: answered only once the bridge is up and the View holds
+      // Logic's first snapshot, which it echoes.
+      onConversation(): { messages: number } {
+        return { messages: page.data.messages.length };
+      },
+      onClear() {
+        page.set({ messages: [] });
+      },
     };
-    this.setData({
-      messages: [...this.data.messages, userMsg],
-      isStreaming: true,
-    });
-
-    let accumulated = '';
-    let chartData: ChartData | undefined;
-
-    try {
-      for await (const chunk of mockChatStream()) {
-        if (chunk.type === 'token') accumulated += chunk.token;
-        if (chunk.type === 'artifact') chartData = chunk.chart;
-        yield chunk;
-      }
-    } finally {
-      const assistantMsg: Message = {
-        id: `a${Date.now()}`,
-        role: 'assistant',
-        content: accumulated || '(no response)',
-        chart: chartData,
-      };
-      this.setData({
-        messages: [...this.data.messages, assistantMsg],
-        isStreaming: false,
-      });
-    }
-  },
-
-  onClear() {
-    if (this.data.isStreaming) return;
-    this.setData({ messages: [] });
+    return {
+      actions,
+    };
   },
 });

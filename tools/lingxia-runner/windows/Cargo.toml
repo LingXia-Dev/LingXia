@@ -1,8 +1,9 @@
 [package]
 name = "lingxia-runner-windows"
 # Tools version. Keep in sync with tools/lingxia-cli and macos/runner-lib.
-version = "0.30.1"
+version = "0.32.1"
 edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 [[bin]]
@@ -29,7 +30,7 @@ features = ["dev"]
 lingxia = { workspace = true, features = ["standard", "devtool", "webview-input", "desktop-automation"] }
 # The runner links the browser engine (below), so the devtool bridge carries
 # its browser commands too — otherwise `lxdev browser ...` errors on Windows.
-lingxia-control-runtime = { workspace = true, features = ["browser", "test-runtime"] }
+lingxia-control-runtime = { workspace = true, features = ["browser", "dev-bridge", "test-runtime"] }
 lingxia-windows-sdk = { workspace = true, features = ["standard", "browser-runtime", "webview-input", "device-frame"] }
 lxapp = { workspace = true, default-features = false }
 serde = { workspace = true, features = ["derive"] }

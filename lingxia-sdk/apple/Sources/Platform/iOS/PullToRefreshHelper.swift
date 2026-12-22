@@ -206,8 +206,9 @@ class PullToRefreshHelper: NSObject {
     }
 
     private func spinnerColor() -> UIColor? {
-        let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.appId)
-        return WebViewManager.declaredRefreshIndicatorColor(dark: dark)
+        let appId = webView?.appId
+        let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
+        return WebViewManager.declaredRefreshIndicatorColor(appId: appId, dark: dark)
     }
 
     /// The inset still owed back to the scroll view; zero after this, so it is paid once.
@@ -242,7 +243,8 @@ class PullToRefreshHelper: NSObject {
     }
 }
 
-private class RefreshIndicatorView: UIView {
+/// Also the spinner of a GPU page's pull (`GpuPullToRefresh`).
+class RefreshIndicatorView: UIView {
     private let spinner = UIActivityIndicatorView(style: .medium)
     // Where the spinner sits in the strip the pull opens, below [topInset].
     private let spinnerCenterY: CGFloat = 40.0

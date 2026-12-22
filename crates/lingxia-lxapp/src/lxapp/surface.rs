@@ -1,19 +1,17 @@
 use super::*;
 use crate::LxAppDelegate;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::LxAppRegionMoves;
+use lingxia_platform::traits::app_runtime::{LxAppRegionMoves, Region};
 use lingxia_platform::traits::ui::{
     ManagedSurfaceProvider, ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest,
-    SurfaceContent, SurfaceContentKind, SurfaceKind, SurfacePosition, SurfacePresenter,
+    SurfaceContent, SurfaceContentKind, SurfaceKind, SurfacePosition,
     SurfaceRequest as PlatformSurfaceRequest, SurfaceRole as PlatformSurfaceRole, WindowChrome,
 };
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
-const SURFACE_DISPOSE_TTL_MS: u64 = 30_000;
 static SURFACE_CLOSE_OBSERVER: OnceLock<fn(&str, &str) -> bool> = OnceLock::new();
 type SurfaceActiveMainObserver = fn(Option<&str>, Option<&str>) -> bool;
 static SURFACE_ACTIVE_MAIN_OBSERVER: OnceLock<SurfaceActiveMainObserver> = OnceLock::new();
@@ -22,7 +20,7 @@ static SURFACE_VISIBILITY_OBSERVER: OnceLock<SurfaceVisibilityObserver> = OnceLo
 /// Observer fired when one lxapp presentation's actual viewport changes.
 /// Receives that lxapp's app id.
 static SURFACE_CONTEXT_OBSERVER: OnceLock<fn(&str)> = OnceLock::new();
-/// The adaptive context Logic's `lx.surface.watchContext` delivers, as JSON,
+/// The adaptive context Views and Logic `page.env` read, as JSON,
 /// for one lxapp. Views are sent the same value, so both sides agree.
 static SURFACE_CONTEXT_SNAPSHOT: OnceLock<fn(&str) -> Option<String>> = OnceLock::new();
 static SURFACE_VIEWPORTS: OnceLock<std::sync::Mutex<HashMap<String, SurfaceViewportContext>>> =
@@ -33,7 +31,7 @@ struct SurfaceViewportContext {
     session_id: u64,
     width: f64,
     height: f64,
-    size_class: lingxia_surface::ContentSizeClass,
+    size_class: lingxia_surface::SizeClass,
 }
 
 /// The surface graph is per-WINDOW, not per-lxapp. The graph and its single
@@ -45,7 +43,7 @@ pub(crate) struct WindowSurfaceController {
     manager: std::sync::Mutex<lingxia_surface::SurfaceManager>,
     native_declarations: std::sync::Mutex<HashMap<String, NativeSurfaceDeclaration>>,
     managed_surface_serializers: ManagedSurfaceSerializers,
-    runtime: std::sync::Arc<Platform>,
+    platform: std::sync::Arc<Platform>,
     next_native_surface_id: AtomicU64,
     last_published_active_main: std::sync::Mutex<Option<String>>,
     active_main_publication_blocked: std::sync::Mutex<bool>,
@@ -53,12 +51,17 @@ pub(crate) struct WindowSurfaceController {
     /// Collapsing hides that lxapp's page without any WebView detaching, so
     /// the core owes it `onHide` now and `onShow` when the slot comes back.
     collapsed_lxapp_child: std::sync::Mutex<Option<String>>,
+    /// The last plan presented to the platform skin `(sequence, plan_with_zero_seq)`,
+    /// so unchanged commits skip redundant `present_layout` calls without out-of-order clobber.
+    last_presented_plan: std::sync::Mutex<Option<(u64, lingxia_surface::LayoutPresentationPlan)>>,
 }
 
 #[derive(Clone)]
 struct NativeSurfaceDeclaration {
     surface: lingxia_surface::Surface,
     presentation: lingxia_surface::SurfacePresentation,
+    /// The aside edge as declared (`start`, `end`, …), resolved each time it docks.
+    declared_edge: Option<String>,
 }
 
 type ManagedSurfaceLock = futures::lock::Mutex<()>;
@@ -138,6 +141,19 @@ fn collapsed_lxapp_transition(
     }
 }
 
+/// The lxapp the main `id` shows; `None` for a browser or native main.
+fn lxapp_shown_by_main(window: &lingxia_surface::SurfaceManager, id: &str) -> Option<String> {
+    let surface = window
+        .graph()
+        .get(id)
+        .filter(|surface| surface.role == lingxia_surface::Role::Main)?;
+    match &surface.content {
+        lingxia_surface::SurfaceContent::Lxapp { app_id, .. }
+        | lingxia_surface::SurfaceContent::Page { app_id, .. } => Some(app_id.clone()),
+        _ => None,
+    }
+}
+
 fn previous_main_for_visibility<'a>(
     plan: &lingxia_surface::LayoutPresentationPlan,
     previous: Option<&'a str>,
@@ -187,24 +203,29 @@ pub(crate) fn window_controller(
                 manager: std::sync::Mutex::new(lingxia_surface::SurfaceManager::new(700.0)),
                 native_declarations: std::sync::Mutex::new(HashMap::new()),
                 managed_surface_serializers: ManagedSurfaceSerializers::default(),
-                runtime: runtime.clone(),
+                platform: runtime.clone(),
                 next_native_surface_id: AtomicU64::new(1),
                 last_published_active_main: std::sync::Mutex::new(None),
                 active_main_publication_blocked: std::sync::Mutex::new(false),
                 collapsed_lxapp_child: std::sync::Mutex::new(None),
+                last_presented_plan: std::sync::Mutex::new(None),
             })
         })
         .clone()
 }
 
 impl WindowSurfaceController {
+    pub(crate) fn size_class(&self) -> lingxia_surface::SizeClass {
+        self.manager.lock().unwrap().size_class()
+    }
+
     async fn open_managed_native_surface(
         &self,
         declaration_id: &str,
         instance_key: Option<&str>,
         requested_role: Option<SurfaceRole>,
         requested_edge: Option<&str>,
-    ) -> Result<ManagedNativeSurface, LxAppError> {
+    ) -> Result<ManagedNativeSurface, lingxia_error::Error> {
         let declaration_id = declaration_id.trim();
         let instance_key = instance_key.map(str::trim).filter(|key| !key.is_empty());
         // Provider creation is asynchronous. Serialize the full
@@ -222,7 +243,7 @@ impl WindowSurfaceController {
             .get(declaration_id)
             .cloned()
             .ok_or_else(|| {
-                LxAppError::ResourceNotFound(format!(
+                lingxia_error::Error::not_found(format!(
                     "unknown declared native surface: {declaration_id}"
                 ))
             })?;
@@ -232,7 +253,7 @@ impl WindowSurfaceController {
             .native_identity()
             .map(|(capability, _)| capability.to_string())
             .ok_or_else(|| {
-                LxAppError::InvalidParameter(format!(
+                lingxia_error::Error::invalid_arg(format!(
                     "surface '{declaration_id}' does not use a native provider"
                 ))
             })?;
@@ -252,9 +273,10 @@ impl WindowSurfaceController {
                     if manager.graph().is_root_main(&surface.id)
                         && role != lingxia_surface::Role::Main
                     {
-                        return Err(LxAppError::SurfaceRoleLocked(
-                            "the stable root main surface cannot change role".to_string(),
-                        ));
+                        return Err(lingxia_error::Error::invalid_state(
+                            "the stable root main surface cannot change role",
+                        )
+                        .with_reason("rootSurfaceLocked"));
                     }
                     surface.role = role;
                     if surface.role != lingxia_surface::Role::Aside {
@@ -282,21 +304,21 @@ impl WindowSurfaceController {
             }
         };
         if requested_edge.is_some() && surface.role != lingxia_surface::Role::Aside {
-            return Err(LxAppError::InvalidParameter(
-                "edge is only valid for an aside surface".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "edge is only valid for an aside surface",
             ));
         }
         let platform_role = match surface.role {
             lingxia_surface::Role::Main => PlatformSurfaceRole::Main,
             lingxia_surface::Role::Aside => PlatformSurfaceRole::Aside,
             lingxia_surface::Role::Float => {
-                return Err(LxAppError::UnsupportedOperation(
-                    "native float surfaces do not support instances".to_string(),
+                return Err(lingxia_error::Error::not_supported(
+                    "native float surfaces do not support instances",
                 ));
             }
         };
         let edge = surface.placement.edge.map(surface_edge_name);
-        self.runtime
+        self.platform
             .ensure_managed_surface_provider(ManagedSurfaceProviderRequest {
                 surface_id: surface.id.clone(),
                 provider: ManagedSurfaceProvider::Native {
@@ -335,10 +357,37 @@ impl WindowSurfaceController {
     /// lock is scoped to the `derive` call and dropped before `present_layout`,
     /// so the lock is never held across the outbound call.
     fn commit(&self) -> bool {
-        let plan = self.manager.lock().unwrap().commit_plan();
-        match self.runtime.present_layout(&self.window_id, &plan) {
-            Ok(()) | Err(lingxia_platform::PlatformError::NotSupported(_)) => {}
-            Err(_) => return false,
+        let (plan, needs_present) = {
+            let mut manager = self.manager.lock().unwrap();
+            let preview = manager.presentation_plan();
+            let unchanged = self
+                .last_presented_plan
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|(_, last)| *last == preview);
+            if unchanged {
+                (preview, false)
+            } else {
+                (manager.commit_plan(), true)
+            }
+        };
+        if needs_present {
+            match self.platform.present_layout(&self.window_id, &plan) {
+                Ok(()) => {}
+                Err(err) if err.is(lingxia_error::code::NOT_SUPPORTED) => {}
+                Err(_) => return false,
+            }
+            let seq = plan.sequence;
+            let mut presented = plan.clone();
+            presented.sequence = 0;
+            let mut last = self.last_presented_plan.lock().unwrap();
+            if last
+                .as_ref()
+                .is_none_or(|(last_seq, _)| plan.supersedes(*last_seq))
+            {
+                *last = Some((seq, presented));
+            }
         }
         self.publish_collapsed_lxapp_visibility(&plan);
         if *self.active_main_publication_blocked.lock().unwrap() {
@@ -352,6 +401,22 @@ impl WindowSurfaceController {
             }
             std::mem::replace(&mut *published, current.clone())
         };
+        // On a desktop the active main is what the user sees: whatever moved
+        // it (a reopen, a close's successor, the switcher), its lxapp is current.
+        if self
+            .platform
+            .capabilities()
+            .presentation
+            .host_drives_switcher
+            && let Some(lxapps) = get_lxapps_manager()
+        {
+            let shown = current
+                .as_deref()
+                .and_then(|id| lxapp_shown_by_main(&self.manager.lock().unwrap(), id));
+            if let Some(app_id) = shown {
+                lxapps.make_current(&app_id);
+            }
+        }
         if let Some(observer) = SURFACE_ACTIVE_MAIN_OBSERVER.get() {
             // A role migration can remove the previous active id from `mains`
             // while keeping that same surface mounted as an aside. Do not let
@@ -546,19 +611,19 @@ impl WindowSurfaceController {
         self.manager.lock().unwrap().graph().is_root_main(id)
     }
 
-    fn show_surface(&self, app_id: &str, id: &str) -> Result<(), LxAppError> {
+    fn show_surface(&self, app_id: &str, id: &str) -> Result<(), lingxia_error::Error> {
         {
             let manager = self.manager.lock().unwrap();
             if manager.graph().get(id).is_none() {
-                return Err(LxAppError::InvalidParameter(format!(
+                return Err(lingxia_error::Error::invalid_arg(format!(
                     "unknown surface: {id}"
                 )));
             }
         }
-        self.runtime.show_surface(app_id, id)?;
+        self.platform.show_surface(app_id, id)?;
         if !self.manager.lock().unwrap().show(id) {
-            let _ = self.runtime.hide_surface(app_id, id);
-            return Err(LxAppError::InvalidParameter(format!(
+            let _ = self.platform.hide_surface(app_id, id);
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
             )));
         }
@@ -566,21 +631,21 @@ impl WindowSurfaceController {
         Ok(())
     }
 
-    fn hide_surface(&self, app_id: &str, id: &str) -> Result<(), LxAppError> {
+    fn hide_surface(&self, app_id: &str, id: &str) -> Result<(), lingxia_error::Error> {
         {
             let manager = self.manager.lock().unwrap();
             if manager.graph().role_of(id) == Some(lingxia_surface::Role::Main) {
-                return Err(LxAppError::UnsupportedOperation(
-                    "a main surface cannot be hidden".to_string(),
+                return Err(lingxia_error::Error::not_supported(
+                    "a main surface cannot be hidden",
                 ));
             }
             if manager.graph().get(id).is_none() {
-                return Err(LxAppError::InvalidParameter(format!(
+                return Err(lingxia_error::Error::invalid_arg(format!(
                     "unknown surface: {id}"
                 )));
             }
         }
-        self.runtime.hide_surface(app_id, id)?;
+        self.platform.hide_surface(app_id, id)?;
         if self.manager.lock().unwrap().hide(id) {
             self.commit();
         }
@@ -593,7 +658,7 @@ impl WindowSurfaceController {
         visible: bool,
         role: Option<SurfaceRole>,
         edge: Option<&str>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         // Provider creation is asynchronous. Serialize it with close for this
         // concrete surface id so close cannot destroy the provider between the
         // ensure and the graph mutation and leave a mounted dead reference.
@@ -614,20 +679,21 @@ impl WindowSurfaceController {
             )
         };
         if is_root_main && role.is_some_and(|role| role != lingxia_surface::Role::Main) {
-            return Err(LxAppError::SurfaceRoleLocked(
-                "the stable root main surface cannot change role".to_string(),
-            ));
+            return Err(lingxia_error::Error::invalid_state(
+                "the stable root main surface cannot change role",
+            )
+            .with_reason("rootSurfaceLocked"));
         }
         let effective_role = role.or(current_role);
         if parsed_edge.is_some()
             && effective_role.is_some_and(|role| role != lingxia_surface::Role::Aside)
         {
-            return Err(LxAppError::InvalidParameter(
-                "edge is only valid for an aside surface".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "edge is only valid for an aside surface",
             ));
         }
         if visible {
-            self.runtime
+            self.platform
                 .ensure_managed_surface_provider(ManagedSurfaceProviderRequest {
                     surface_id: id.to_string(),
                     provider,
@@ -674,7 +740,7 @@ impl WindowSurfaceController {
         &self,
         id: &str,
         role: Option<SurfaceRole>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let lifecycle_lock = self.managed_surface_serializers.lock_for(id, None);
         let _lifecycle_guard = lifecycle_lock.lock().await;
         let (provider, current_role) = {
@@ -694,18 +760,19 @@ impl WindowSurfaceController {
                 self.commit();
             }
             lingxia_surface::CloseOutcome::RejectedRoot { .. } => {
-                return Err(LxAppError::SurfaceRoleLocked(
-                    "the stable root main surface cannot be closed".to_string(),
-                ));
+                return Err(lingxia_error::Error::invalid_state(
+                    "the stable root main surface cannot be closed",
+                )
+                .with_reason("rootSurfaceLocked"));
             }
             lingxia_surface::CloseOutcome::NotFound => {
-                return Err(LxAppError::InvalidParameter(format!(
+                return Err(lingxia_error::Error::invalid_arg(format!(
                     "unknown surface: {id}"
                 )));
             }
         }
         let destroy_result = self
-            .runtime
+            .platform
             .destroy_managed_surface_provider(ManagedSurfaceProviderDestroyRequest {
                 surface_id: id.to_string(),
                 provider,
@@ -840,6 +907,7 @@ impl WindowSurfaceController {
             NativeSurfaceDeclaration {
                 presentation: lingxia_surface::SurfacePresentation::for_content(&surface.content),
                 surface,
+                declared_edge: Some(edge.to_string()),
             },
         );
     }
@@ -944,11 +1012,11 @@ impl WindowSurfaceController {
     fn replace_host_mains(
         &self,
         registrations: Vec<HostMainSurfaceRegistration>,
-    ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, LxAppError> {
+    ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, lingxia_error::Error> {
         let mains = registrations
             .into_iter()
             .map(HostMainSurfaceRegistration::into_surface)
-            .collect::<Result<Vec<_>, LxAppError>>()?;
+            .collect::<Result<Vec<_>, lingxia_error::Error>>()?;
         {
             let mut declarations = self.native_declarations.lock().unwrap();
             for (surface, presentation) in &mains {
@@ -958,6 +1026,7 @@ impl WindowSurfaceController {
                         NativeSurfaceDeclaration {
                             surface: surface.clone(),
                             presentation: presentation.clone(),
+                            declared_edge: None,
                         },
                     );
                 }
@@ -968,7 +1037,7 @@ impl WindowSurfaceController {
             .lock()
             .unwrap()
             .replace_mains(mains)
-            .map_err(|error| LxAppError::InvalidParameter(error.to_string()))?;
+            .map_err(|error| lingxia_error::Error::invalid_arg(error.to_string()))?;
         self.commit();
         Ok(snapshot)
     }
@@ -976,7 +1045,7 @@ impl WindowSurfaceController {
     fn open_host_main(
         &self,
         registration: HostMainSurfaceRegistration,
-    ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, LxAppError> {
+    ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, lingxia_error::Error> {
         let (surface, presentation) = registration.into_surface()?;
         if let Some((_, None)) = surface.content.native_identity() {
             self.native_declarations.lock().unwrap().insert(
@@ -984,6 +1053,7 @@ impl WindowSurfaceController {
                 NativeSurfaceDeclaration {
                     surface: surface.clone(),
                     presentation: presentation.clone(),
+                    declared_edge: None,
                 },
             );
         }
@@ -992,9 +1062,29 @@ impl WindowSurfaceController {
             .lock()
             .unwrap()
             .open_main(surface, presentation)
-            .map_err(|error| LxAppError::InvalidParameter(error.to_string()))?;
+            .map_err(|error| lingxia_error::Error::invalid_arg(error.to_string()))?;
         self.commit();
         Ok(snapshot)
+    }
+
+    /// Add a main without selecting it. Never the first main: the root is the host's
+    /// declaration, and a root cannot close. `false` when there is no root yet.
+    fn add_main(
+        &self,
+        surface: lingxia_surface::Surface,
+        presentation: lingxia_surface::SurfacePresentation,
+    ) -> Result<bool, lingxia_error::Error> {
+        {
+            let mut manager = self.manager.lock().unwrap();
+            if manager.graph().mains().is_empty() {
+                return Ok(false);
+            }
+            manager
+                .add_main(surface, presentation)
+                .map_err(|error| lingxia_error::Error::invalid_arg(error.to_string()))?;
+        }
+        self.commit();
+        Ok(true)
     }
 
     fn set_active_main_surface(&self, surface_id: &str) -> bool {
@@ -1026,7 +1116,10 @@ impl WindowSurfaceController {
         parts: lingxia_shell::SurfaceMenuParts,
         rows: &[lingxia_shell::MainRow],
     ) -> Option<lingxia_shell::SurfaceMenuSnapshot> {
-        let snapshot = self.manager.lock().unwrap().switcher_snapshot();
+        let (snapshot, size_class) = {
+            let manager = self.manager.lock().unwrap();
+            (manager.switcher_snapshot(), manager.size_class())
+        };
         let index = snapshot
             .items
             .iter()
@@ -1037,6 +1130,7 @@ impl WindowSurfaceController {
                 revision: snapshot.revision,
                 surface_id: item.surface_id.clone(),
                 closable: item.closable,
+                movable_to_aside: size_class == lingxia_surface::SizeClass::Regular,
                 renameable: item.renameable,
                 title_overridden: item.title_overridden,
                 has_other_closable: snapshot
@@ -1304,6 +1398,11 @@ fn instantiate_native_declaration(
 ) {
     let mut surface = declaration.surface;
     let mut presentation = declaration.presentation;
+    if surface.role == lingxia_surface::Role::Aside
+        && let Some(edge) = declaration.declared_edge.as_deref()
+    {
+        surface.placement.edge = Some(edge_from_name(edge));
+    }
     if let Some(instance_key) = instance_key {
         surface.id = format!(
             "native:{capability}:{}",
@@ -1339,14 +1438,27 @@ fn instantiate_native_declaration(
     (surface, presentation)
 }
 
-/// A dock edge from its API spelling; anything else is the trailing edge.
+/// A dock edge from its name; `start` and the default `end` follow the display
+/// language's direction.
 fn edge_from_name(edge: &str) -> lingxia_surface::Edge {
     use lingxia_surface::Edge;
     match edge {
-        "left" | "leading" => Edge::Left,
+        "left" => Edge::Left,
+        "right" => Edge::Right,
+        "start" if display_right_to_left() => Edge::Right,
+        "start" => Edge::Left,
         "top" => Edge::Top,
         "bottom" => Edge::Bottom,
-        _ => Edge::Right,
+        _ => inline_end_edge(),
+    }
+}
+
+/// Where an aside docks by default: after the main in the display language's direction.
+fn inline_end_edge() -> lingxia_surface::Edge {
+    if display_right_to_left() {
+        lingxia_surface::Edge::Left
+    } else {
+        lingxia_surface::Edge::Right
     }
 }
 
@@ -1383,7 +1495,7 @@ pub fn register_surface_visibility_observer(observer: fn(&str, bool) -> bool) {
     let _ = SURFACE_VISIBILITY_OBSERVER.set(observer);
 }
 
-fn notify_surface_close_observer(id: &str, reason: &str) {
+pub(super) fn notify_surface_close_observer(id: &str, reason: &str) {
     if let Some(observer) = SURFACE_CLOSE_OBSERVER.get() {
         let _ = observer(id, reason);
     }
@@ -1410,11 +1522,17 @@ pub fn next_surface_context_revision() -> u64 {
 }
 
 /// The script that hands a page's View this lxapp's adaptive context, read by
-/// `useLxHost()`. `None` before the Logic runtime can describe it.
-pub(crate) fn view_surface_context_script(appid: &str) -> Option<String> {
+/// `useEnv()`. `None` before the Logic runtime can describe it.
+#[cfg(test)]
+fn view_surface_context_script(appid: &str) -> Option<String> {
+    let (payload, revision) = view_surface_context_snapshot(appid)?;
+    Some(view_surface_context_script_for(&payload, revision))
+}
+
+pub(crate) fn view_surface_context_snapshot(appid: &str) -> Option<(String, u64)> {
     let revision = next_surface_context_revision();
     let payload = SURFACE_CONTEXT_SNAPSHOT.get()?(appid)?;
-    Some(view_surface_context_script_for(&payload, revision))
+    Some((payload, revision))
 }
 
 /// The same script for context JSON already built under `revision`.
@@ -1565,6 +1683,27 @@ pub struct ShellSurfaceIdentity {
     pub key: Option<String>,
 }
 
+/// The graph id of main browser tab `tab_id`'s surface.
+pub fn browser_main_surface_id(tab_id: &str) -> String {
+    format!("{BROWSER_MAIN_SURFACE_PREFIX}{tab_id}")
+}
+
+/// The tab behind main browser surface `surface_id`; `None` for any other surface.
+pub fn browser_main_tab_id(surface_id: &str) -> Option<&str> {
+    surface_id.strip_prefix(BROWSER_MAIN_SURFACE_PREFIX)
+}
+
+const BROWSER_MAIN_SURFACE_PREFIX: &str = "browser-tab:";
+
+/// The main browser tab `tab_id`, as a window main.
+fn browser_main_surface(tab_id: &str, initial_url: &str) -> lingxia_surface::Surface {
+    lingxia_surface::Surface::browser(
+        browser_main_surface_id(tab_id),
+        lingxia_surface::Role::Main,
+        initial_url,
+    )
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostMainSurfaceRegistration {
@@ -1610,6 +1749,10 @@ fn execute_surface_menu_intent(
     let mut removed_surface_ids = Vec::new();
     let accepted = match intent.action {
         lingxia_shell::SurfaceMenuAction::Switcher { action } => match action {
+            lingxia_shell::SurfaceMenuBuiltinAction::MoveToAside => {
+                item.closable
+                    && manager.demote_main_to_aside(&intent.surface_id, Some(inline_end_edge()))
+            }
             lingxia_shell::SurfaceMenuBuiltinAction::Rename => intent
                 .value
                 .as_deref()
@@ -1666,12 +1809,12 @@ impl HostMainSurfaceRegistration {
             lingxia_surface::Surface,
             lingxia_surface::SurfacePresentation,
         ),
-        LxAppError,
+        lingxia_error::Error,
     > {
         let id = self.id.trim().to_string();
         if id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "host main surface id must not be empty".into(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "host main surface id must not be empty",
             ));
         }
         Ok((
@@ -1704,6 +1847,7 @@ pub struct LxAppRuntimeSurfaceInfo {
     pub ephemeral_web_data: bool,
 }
 
+#[cfg(feature = "webview")]
 /// A presented URL surface paired with a URL-callback interception channel:
 /// the web content loads in the surface, and the navigation to the callback
 /// URL is cancelled and delivered here instead. Dropping the handle closes the
@@ -1715,12 +1859,14 @@ pub enum UrlCallbackWaitError {
     Cancelled,
 }
 
+#[cfg(feature = "webview")]
 pub struct UrlCallbackSurface {
     appid: String,
     surface: PageSurface,
     channel: lingxia_webview::url_callback::UrlCallbackChannel,
 }
 
+#[cfg(feature = "webview")]
 impl UrlCallbackSurface {
     /// The presented surface.
     pub fn surface(&self) -> &PageSurface {
@@ -1740,7 +1886,7 @@ impl UrlCallbackSurface {
         loop {
             tokio::select! {
                 url = self.channel.recv() => return Ok(url),
-                _ = tokio::time::sleep(Duration::from_millis(50)) => {
+                _ = tokio::time::sleep(std::time::Duration::from_millis(50)) => {
                     let open = crate::lxapp::try_get(&self.appid)
                         .is_some_and(|app| app.has_surface(&self.surface.id));
                     if !open {
@@ -1760,6 +1906,7 @@ impl UrlCallbackSurface {
     pub fn close(self) {}
 }
 
+#[cfg(feature = "webview")]
 impl Drop for UrlCallbackSurface {
     fn drop(&mut self) {
         // A vanished lxapp already took its surfaces with it.
@@ -1789,7 +1936,10 @@ pub(crate) struct SurfaceRecord {
 }
 
 impl LxApp {
-    pub fn open_surface(&self, request: PageSurfaceRequest) -> Result<PageSurface, LxAppError> {
+    pub fn open_surface(
+        &self,
+        request: PageSurfaceRequest,
+    ) -> Result<PageSurface, lingxia_error::Error> {
         self.open_surface_with_chrome(request, WindowChrome::default())
     }
 
@@ -1801,8 +1951,8 @@ impl LxApp {
         &self,
         request: PageSurfaceRequest,
         chrome: WindowChrome,
-    ) -> Result<PageSurface, LxAppError> {
-        self.open_surface_with_web_data(request, chrome, false, false, None)
+    ) -> Result<PageSurface, lingxia_error::Error> {
+        self.open_surface_with_web_data(request, chrome, false, false, None, false)
     }
 
     /// Show a live main-area browser tab in the side panel, at the panel's
@@ -1813,11 +1963,11 @@ impl LxApp {
         &self,
         tab_id: &str,
         url: &str,
-    ) -> Result<PageSurface, LxAppError> {
+    ) -> Result<PageSurface, lingxia_error::Error> {
         let tab_id = tab_id.trim();
         if tab_id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "browser tab id must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "browser tab id must not be empty",
             ));
         }
         let edge = self.side_panel_dock_edge();
@@ -1838,7 +1988,17 @@ impl LxApp {
             false,
             false,
             Some(tab_id.to_string()),
+            false,
         )
+    }
+
+    /// Opens a page surface owned by this lxapp rather than its current page, with an
+    /// isolated page instance. Native-initiated pages use it.
+    pub(crate) fn open_lxapp_owned_page_surface(
+        &self,
+        request: PageSurfaceRequest,
+    ) -> Result<PageSurface, lingxia_error::Error> {
+        self.open_surface_with_web_data(request, WindowChrome::default(), false, false, None, true)
     }
 
     fn open_surface_with_web_data(
@@ -1848,17 +2008,18 @@ impl LxApp {
         ephemeral_web_data: bool,
         url_callback: bool,
         browser_tab_id: Option<String>,
-    ) -> Result<PageSurface, LxAppError> {
+        lxapp_owned: bool,
+    ) -> Result<PageSurface, lingxia_error::Error> {
         if !self.is_opened() {
-            return Err(LxAppError::UnsupportedOperation(
-                "lxapp is closed; surface suppressed".to_string(),
+            return Err(lingxia_error::Error::not_supported(
+                "lxapp is closed; surface suppressed",
             ));
         }
 
         let id = request.id.trim().to_string();
         if id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "surface id must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "surface id must not be empty",
             ));
         }
 
@@ -1880,7 +2041,12 @@ impl LxApp {
             return self.open_window_surface(id, request, interaction, chrome);
         }
 
-        let owner_page_instance_id = self.current_page().ok().map(|page| page.instance_id());
+        // An lxapp-owned surface outlives whichever page is on top when it opens.
+        let owner_page_instance_id = if lxapp_owned {
+            None
+        } else {
+            self.current_page().ok().map(|page| page.instance_id())
+        };
         let owner = owner_page_instance_id
             .clone()
             .map(PageOwner::Page)
@@ -1891,19 +2057,13 @@ impl LxApp {
         };
         let (path, page_instance_id, content, page_path) = match request.target {
             PageSurfaceTarget::Page(target) => {
-                let dispose_ttl = match request.kind {
-                    // A standalone window surface is a persistent window that
-                    // lives until explicitly closed; only hideable overlays are
-                    // reclaimed by the dispose timer after a long hide.
-                    SurfaceKind::Window => None,
-                    SurfaceKind::Overlay => Some(Duration::from_millis(SURFACE_DISPOSE_TTL_MS)),
-                };
-                let created = self.create_page_instance(
+                let isolated = lxapp_owned || matches!(owner, PageOwner::Page(_));
+                let created = self.create_page_instance_with_isolation(
                     owner,
                     target,
                     request.query,
                     presentation_kind,
-                    dispose_ttl,
+                    isolated,
                 )?;
                 (
                     created.resolved_path.clone(),
@@ -1912,7 +2072,10 @@ impl LxApp {
                     Some(created.resolved_path),
                 )
             }
+            #[cfg(feature = "webview")]
             PageSurfaceTarget::Url(url) => (url, String::new(), SurfaceContentKind::Url, None),
+            #[cfg(not(feature = "webview"))]
+            PageSurfaceTarget::Url(_) => return Err(crate::webview_unsupported("a URL surface")),
         };
 
         let content_page_instance_id = if page_instance_id.is_empty() {
@@ -1921,7 +2084,7 @@ impl LxApp {
             Some(page_instance_id.clone())
         };
         let owner_pid = owner_page_instance_id.map(|id| id.to_string());
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         // Default to the requested kind/position; the core may arbitrate a
         // different role (e.g. an aside downgraded to a main on a compact
         // window), in which case the native presentation must follow the
@@ -1996,26 +2159,24 @@ impl LxApp {
         let present_result = self
             .platform_surface_content(content, &path, &page_instance_id)
             .and_then(|content| {
-                self.runtime
-                    .present_surface(PlatformSurfaceRequest {
-                        id: id.clone(),
-                        app_id: self.appid.clone(),
-                        owner_session_id: self.session_id(),
-                        content,
-                        kind: present_kind,
-                        width: finite_or_nan(request.width),
-                        height: finite_or_nan(request.height),
-                        width_ratio: finite_or_nan(request.width_ratio),
-                        height_ratio: finite_or_nan(request.height_ratio),
-                        position: present_position,
-                        role: present_role.into(),
-                        interaction,
-                        chrome,
-                        ephemeral_web_data,
-                        url_callback,
-                        browser_tab_id,
-                    })
-                    .map_err(LxAppError::from)
+                self.platform.present_surface(PlatformSurfaceRequest {
+                    id: id.clone(),
+                    app_id: self.appid.clone(),
+                    owner_session_id: self.session_id(),
+                    content,
+                    kind: present_kind,
+                    width: finite_or_nan(request.width),
+                    height: finite_or_nan(request.height),
+                    width_ratio: finite_or_nan(request.width_ratio),
+                    height_ratio: finite_or_nan(request.height_ratio),
+                    position: present_position,
+                    role: present_role.into(),
+                    interaction,
+                    chrome,
+                    ephemeral_web_data,
+                    url_callback,
+                    browser_tab_id,
+                })
             });
         if let Err(err) = present_result {
             self.forget_surface(&id);
@@ -2074,7 +2235,7 @@ impl LxApp {
         kind: SurfaceContentKind,
         target: &str,
         page_instance_id: &str,
-    ) -> Result<SurfaceContent, LxAppError> {
+    ) -> Result<SurfaceContent, lingxia_error::Error> {
         match kind {
             SurfaceContentKind::Url => Ok(SurfaceContent::Url {
                 url: target.to_string(),
@@ -2085,7 +2246,7 @@ impl LxApp {
                     webtag: page.webtag().key().to_string(),
                 })
                 .ok_or_else(|| {
-                    LxAppError::ResourceNotFound(format!(
+                    lingxia_error::Error::not_found(format!(
                         "surface page instance is gone: {page_instance_id}"
                     ))
                 }),
@@ -2098,7 +2259,7 @@ impl LxApp {
         request: PageSurfaceRequest,
         interaction: lingxia_surface::SurfaceInteraction,
         chrome: WindowChrome,
-    ) -> Result<PageSurface, LxAppError> {
+    ) -> Result<PageSurface, lingxia_error::Error> {
         let owner_page_instance_id = self.current_page().ok().map(|page| page.instance_id());
         let owner = owner_page_instance_id
             .clone()
@@ -2106,14 +2267,11 @@ impl LxApp {
             .unwrap_or_else(|| PageOwner::Scene(SceneId("system".to_string())));
         let (path, page_instance_id, content, page_path) = match request.target {
             PageSurfaceTarget::Page(target) => {
-                // A standalone window is persistent (lives until explicitly
-                // closed): no dispose TTL, like the window branch in open_surface.
                 let created = self.create_page_instance(
                     owner,
                     target,
                     request.query,
                     PresentationKind::Window,
-                    None,
                 )?;
                 (
                     created.resolved_path.clone(),
@@ -2123,8 +2281,8 @@ impl LxApp {
                 )
             }
             PageSurfaceTarget::Url(_) => {
-                return Err(LxAppError::InvalidParameter(
-                    "a window hosts this lxapp's own page, not external web".to_string(),
+                return Err(lingxia_error::Error::invalid_arg(
+                    "a window hosts this lxapp's own page, not external web",
                 ));
             }
         };
@@ -2160,13 +2318,9 @@ impl LxApp {
             && let Some(page) = self.get_page_by_instance_id_str(&page_instance_id)
         {
             let revision = self.next_page_chrome_revision();
-            let appearance = self.appearance_state().resolved;
             let app = self.clone_arc();
             std::mem::drop(crate::executor::spawn(async move {
-                if let Err(err) = app
-                    .publish_realized_page_chrome(&page, revision, appearance)
-                    .await
-                {
+                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
                     warn!("Failed to publish window Page Chrome snapshot: {}", err)
                         .with_appid(app.appid.clone());
                 }
@@ -2178,27 +2332,25 @@ impl LxApp {
         let present_result = self
             .platform_surface_content(content, &path, &page_instance_id)
             .and_then(|content| {
-                self.runtime
-                    .present_surface(PlatformSurfaceRequest {
-                        id: id.clone(),
-                        app_id: self.appid.clone(),
-                        owner_session_id: self.session_id(),
-                        content,
-                        kind: SurfaceKind::Window,
-                        width: finite_or_nan(request.width),
-                        height: finite_or_nan(request.height),
-                        width_ratio: finite_or_nan(request.width_ratio),
-                        height_ratio: finite_or_nan(request.height_ratio),
-                        position: SurfacePosition::Center,
-                        role: PlatformSurfaceRole::Main,
-                        interaction,
-                        chrome,
-                        // Window surfaces host this lxapp's own pages, never external web.
-                        ephemeral_web_data: false,
-                        url_callback: false,
-                        browser_tab_id: None,
-                    })
-                    .map_err(LxAppError::from)
+                self.platform.present_surface(PlatformSurfaceRequest {
+                    id: id.clone(),
+                    app_id: self.appid.clone(),
+                    owner_session_id: self.session_id(),
+                    content,
+                    kind: SurfaceKind::Window,
+                    width: finite_or_nan(request.width),
+                    height: finite_or_nan(request.height),
+                    width_ratio: finite_or_nan(request.width_ratio),
+                    height_ratio: finite_or_nan(request.height_ratio),
+                    position: SurfacePosition::Center,
+                    role: PlatformSurfaceRole::Main,
+                    interaction,
+                    chrome,
+                    // Window surfaces host this lxapp's own pages, never external web.
+                    ephemeral_web_data: false,
+                    url_callback: false,
+                    browser_tab_id: None,
+                })
             });
         if let Err(err) = present_result {
             // Remove only our bookkeeping; there is no graph node to close.
@@ -2223,15 +2375,15 @@ impl LxApp {
         })
     }
 
-    pub fn close_surface(&self, id: &str, reason: &str) -> Result<(), LxAppError> {
+    pub fn close_surface(&self, id: &str, reason: &str) -> Result<(), lingxia_error::Error> {
         let id = id.trim();
         if id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "surface id must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "surface id must not be empty",
             ));
         }
 
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         let is_known = self
             .state
             .lock()
@@ -2243,14 +2395,15 @@ impl LxApp {
             return Ok(());
         }
         if controller.is_root_main(id) {
-            return Err(LxAppError::SurfaceRoleLocked(format!(
+            return Err(lingxia_error::Error::invalid_state(format!(
                 "root main surface '{id}' cannot be closed"
-            )));
+            ))
+            .with_reason("rootSurfaceLocked"));
         }
 
         let platform_owner_appid = surface_owner_appid(id).unwrap_or_else(|| self.appid.clone());
         match self
-            .runtime
+            .platform
             .close_surface(&platform_owner_appid, id, reason)
         {
             Ok(()) => {
@@ -2259,14 +2412,15 @@ impl LxApp {
                     removed.push(id.to_string());
                 }
                 for removed_id in removed {
-                    remove_surface_record_from_owner(&removed_id);
+                    remove_surface_record_from_owner(&removed_id, reason);
                 }
                 Ok(())
             }
-            Err(err) => Err(err.into()),
+            Err(err) => Err(err),
         }
     }
 
+    #[cfg(feature = "webview")]
     /// Present a URL surface and intercept the navigation to `callback_url`
     /// (see [`lingxia_webview::url_callback`] for the matching rules): await
     /// [`UrlCallbackSurface::wait`] to handle callback or dismissal.
@@ -2279,30 +2433,36 @@ impl LxApp {
         &self,
         callback_url: impl Into<String>,
         request: PageSurfaceRequest,
-    ) -> Result<UrlCallbackSurface, LxAppError> {
+    ) -> Result<UrlCallbackSurface, lingxia_error::Error> {
         let PageSurfaceTarget::Url(target_url) = &request.target else {
-            return Err(LxAppError::InvalidParameter(
-                "a URL callback surface requires PageSurfaceTarget::Url".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "a URL callback surface requires PageSurfaceTarget::Url",
             ));
         };
         validate_url_callback_target(target_url, is_dev_session())?;
         let surface_id = request.id.trim();
         if !surface_id.is_empty()
             && (self.has_surface(surface_id)
-                || window_controller(PRIMARY_WINDOW, &self.runtime).contains(surface_id))
+                || window_controller(PRIMARY_WINDOW, &self.platform).contains(surface_id))
         {
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "a URL callback surface requires a unique surface id: {surface_id}"
             )));
         }
         let channel = lingxia_webview::url_callback::open_channel(callback_url)
-            .map_err(|err| LxAppError::InvalidParameter(err.to_string()))?;
+            .map_err(|err| lingxia_error::Error::invalid_arg(err.to_string()))?;
         // Handoff flows persist through their callback payload (tokens), never
         // through WebView cookies, so every handoff surface gets an ephemeral
         // web session: logout is real, and a new login can pick a different
         // account instead of silently reusing a prior SSO cookie.
-        let surface =
-            self.open_surface_with_web_data(request, WindowChrome::default(), true, true, None)?;
+        let surface = self.open_surface_with_web_data(
+            request,
+            WindowChrome::default(),
+            true,
+            true,
+            None,
+            false,
+        )?;
         Ok(UrlCallbackSurface {
             appid: self.appid.clone(),
             surface,
@@ -2344,45 +2504,41 @@ impl LxApp {
         surfaces
     }
 
-    pub fn show_surface(&self, id: &str) -> Result<(), LxAppError> {
+    pub fn show_surface(&self, id: &str) -> Result<(), lingxia_error::Error> {
         let id = id.trim();
         if id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "surface id must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "surface id must not be empty",
             ));
         }
         let platform_owner_appid = surface_owner_appid(id).unwrap_or_else(|| self.appid.clone());
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         if controller.contains(id) {
             controller.show_surface(&platform_owner_appid, id)
         } else if self.has_surface(id) {
-            self.runtime
-                .show_surface(&platform_owner_appid, id)
-                .map_err(Into::into)
+            self.platform.show_surface(&platform_owner_appid, id)
         } else {
-            Err(LxAppError::InvalidParameter(format!(
+            Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
             )))
         }
     }
 
-    pub fn hide_surface(&self, id: &str) -> Result<(), LxAppError> {
+    pub fn hide_surface(&self, id: &str) -> Result<(), lingxia_error::Error> {
         let id = id.trim();
         if id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "surface id must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "surface id must not be empty",
             ));
         }
         let platform_owner_appid = surface_owner_appid(id).unwrap_or_else(|| self.appid.clone());
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         if controller.contains(id) {
             controller.hide_surface(&platform_owner_appid, id)
         } else if self.has_surface(id) {
-            self.runtime
-                .hide_surface(&platform_owner_appid, id)
-                .map_err(Into::into)
+            self.platform.hide_surface(&platform_owner_appid, id)
         } else {
-            Err(LxAppError::InvalidParameter(format!(
+            Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
             )))
         }
@@ -2398,14 +2554,14 @@ impl LxApp {
         visible: bool,
         role: Option<SurfaceRole>,
         edge: Option<&str>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let id = id.trim();
         if id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "shell surface id must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "shell surface id must not be empty",
             ));
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime)
+        window_controller(PRIMARY_WINDOW, &self.platform)
             .set_managed_surface_visible(id, visible, role, edge)
             .await
     }
@@ -2416,14 +2572,14 @@ impl LxApp {
         &self,
         surface_id: &str,
         role: Option<SurfaceRole>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let surface_id = surface_id.trim();
         if surface_id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "surface id must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "surface id must not be empty",
             ));
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime)
+        window_controller(PRIMARY_WINDOW, &self.platform)
             .close_managed_surface(surface_id, role)
             .await
     }
@@ -2437,20 +2593,20 @@ impl LxApp {
         instance_key: Option<&str>,
         role: Option<SurfaceRole>,
         edge: Option<&str>,
-    ) -> Result<ManagedNativeSurface, LxAppError> {
+    ) -> Result<ManagedNativeSurface, lingxia_error::Error> {
         let declaration_id = declaration_id.trim();
         if declaration_id.is_empty() {
-            return Err(LxAppError::InvalidParameter(
-                "surface declaration id must not be empty".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "surface declaration id must not be empty",
             ));
         }
         let instance_key = instance_key.map(str::trim);
         if instance_key.is_some_and(|key| key.is_empty() || key.len() > 128) {
-            return Err(LxAppError::InvalidParameter(
-                "instance key must contain 1 to 128 UTF-8 bytes".to_string(),
+            return Err(lingxia_error::Error::invalid_arg(
+                "instance key must contain 1 to 128 UTF-8 bytes",
             ));
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime)
+        window_controller(PRIMARY_WINDOW, &self.platform)
             .open_managed_native_surface(declaration_id, instance_key, role, edge)
             .await
     }
@@ -2464,7 +2620,7 @@ impl LxApp {
         if surface_id.is_empty() {
             return;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).register_host_aside(
+        window_controller(PRIMARY_WINDOW, &self.platform).register_host_aside(
             surface_id,
             lingxia_surface::SurfaceContent::Lxapp {
                 app_id: surface_id.to_string(),
@@ -2483,11 +2639,29 @@ impl LxApp {
         if surface_id.is_empty() || content_id.is_empty() {
             return;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).register_host_aside(
+        window_controller(PRIMARY_WINDOW, &self.platform).register_host_aside(
             surface_id,
             lingxia_surface::SurfaceContent::Native {
                 capability: content_id.to_string(),
                 instance_key: None,
+            },
+            edge,
+            self.root_main_node(),
+        );
+    }
+
+    /// Mirror a declared lxapp panel whose surface id is not the lxapp's id.
+    pub fn register_host_lxapp_aside(&self, surface_id: &str, app_id: &str, edge: &str) {
+        let surface_id = surface_id.trim();
+        let app_id = app_id.trim();
+        if surface_id.is_empty() || app_id.is_empty() {
+            return;
+        }
+        window_controller(PRIMARY_WINDOW, &self.platform).register_host_aside(
+            surface_id,
+            lingxia_surface::SurfaceContent::Lxapp {
+                app_id: app_id.to_string(),
+                path: None,
             },
             edge,
             self.root_main_node(),
@@ -2505,7 +2679,7 @@ impl LxApp {
         if surface_id.is_empty() || capability.is_empty() {
             return;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime)
+        window_controller(PRIMARY_WINDOW, &self.platform)
             .register_native_aside_declaration(surface_id, capability, edge);
     }
 
@@ -2527,18 +2701,45 @@ impl LxApp {
     /// top to send the outgoing app `onHide`, then moves the stack itself.
     pub(crate) fn set_active_main_in_graph(&self) {
         let title = self.listing_name();
-        window_controller(PRIMARY_WINDOW, &self.runtime).set_active_main(
+        window_controller(PRIMARY_WINDOW, &self.platform).set_active_main(
             &self.appid,
             &title,
             self.root_main_node(),
         );
     }
 
+    /// Show this lxapp's main in place of the one in front, for an open the
+    /// graph switches before any page instance: the switch makes this lxapp
+    /// current, so the outgoing one gets the `onHide` `on_lxapp_opened` would
+    /// have sent it.
+    pub(crate) fn switch_main_to_this(
+        &self,
+        open_mode: lingxia_platform::traits::app_runtime::LxAppOpenMode,
+    ) {
+        let previous_appid = get_current_lxapp().0;
+        if open_mode != lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
+            && !previous_appid.is_empty()
+            && previous_appid != self.appid
+            && let Some(previous) = try_get(&previous_appid)
+        {
+            let args = crate::lifecycle::AppServiceEventArgs {
+                source: crate::lifecycle::AppServiceEventSource::Lxapp,
+                reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
+            }
+            .to_json_string();
+            let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
+            if let Some(manager) = get_lxapps_manager() {
+                manager.make_current(&self.appid);
+            }
+        }
+        self.set_active_main_in_graph();
+    }
+
     /// Explicitly bring this main provider to the front. Unlike the startup
     /// publication above, this one-shot intent may replace a browser that is
     /// physically covering an already-active lxapp graph node.
     pub fn activate_main(&self) {
-        self.runtime.request_lxapp_main_activation(&self.appid);
+        self.platform.request_lxapp_main_activation(&self.appid);
         self.set_active_main_in_graph();
     }
 
@@ -2547,17 +2748,17 @@ impl LxApp {
     pub fn is_declared_shell_surface(&self, id: &str) -> bool {
         let id = id.trim();
         !id.is_empty()
-            && (window_controller(PRIMARY_WINDOW, &self.runtime)
+            && (window_controller(PRIMARY_WINDOW, &self.platform)
                 .native_declaration_capability(id)
                 .is_some()
-                || lingxia_app_context::app_config()
+                || lingxia_host_config::app_config()
                     .and_then(|config| config.panels.as_ref())
                     .is_some_and(|panels| panels.items.iter().any(|item| item.id == id)))
     }
 
     /// The live surface of a declaration's keyed instance.
     pub fn declared_instance_surface_id(&self, declaration_id: &str, key: &str) -> Option<String> {
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         let capability = controller.native_declaration_capability(declaration_id.trim())?;
         controller.native_instance_surface_id(&capability, key.trim())
     }
@@ -2565,7 +2766,7 @@ impl LxApp {
     /// Who a live surface is, for test automation: the lxapp it shows, the
     /// declaration it came from, and that declaration's instance key.
     pub fn shell_surface_identity(&self, surface_id: &str) -> Option<ShellSurfaceIdentity> {
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         let content = controller.surface_content(surface_id)?;
         let mut identity = ShellSurfaceIdentity::default();
         match content {
@@ -2591,9 +2792,9 @@ impl LxApp {
     /// Whether this app is live as a surface of its own, rather than only
     /// inside another surface's app navigation.
     pub fn owns_shell_surface(&self) -> bool {
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         match self.current_open_region() {
-            None => false,
+            None | Some(LxAppOpenRegion::Sheet) => false,
             Some(LxAppOpenRegion::Aside) => true,
             Some(LxAppOpenRegion::Main) => {
                 controller.managed_surface_role(&self.appid) == Some(SurfaceRole::Main)
@@ -2608,8 +2809,8 @@ impl LxApp {
         &self,
         region: LxAppOpenRegion,
         edge: Option<&str>,
-    ) -> Result<(), LxAppError> {
-        self.move_to_region_on(self.runtime.lxapp_region_moves(), region, edge)
+    ) -> Result<(), lingxia_error::Error> {
+        self.move_to_region_on(self.platform.lxapp_region_moves(), region, edge)
     }
 
     pub(super) fn move_to_region_on(
@@ -2617,10 +2818,10 @@ impl LxApp {
         moves: LxAppRegionMoves,
         region: LxAppOpenRegion,
         edge: Option<&str>,
-    ) -> Result<(), LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         if moves == LxAppRegionMoves::Unsupported {
-            return Err(LxAppError::UnsupportedOperation(
-                "this host cannot move a live lxapp between main and aside".to_string(),
+            return Err(lingxia_error::Error::not_supported(
+                "this host cannot move a live lxapp between main and aside",
             ));
         }
         // The shell's own move re-enters the drag entry points, which take
@@ -2631,31 +2832,33 @@ impl LxApp {
                 .unwrap_or_else(|err| err.into_inner())
         });
         let current = self.current_open_region().ok_or_else(|| {
-            LxAppError::ResourceNotFound(format!("lxapp is not open: {}", self.appid))
+            lingxia_error::Error::not_found(format!("lxapp is not open: {}", self.appid))
         })?;
         if current == region {
             return Ok(());
         }
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         match region {
             LxAppOpenRegion::Aside => {
                 if controller.is_root_main(&self.appid) {
-                    return Err(LxAppError::SurfaceRoleLocked(
-                        "the stable root main surface cannot change role".to_string(),
-                    ));
+                    return Err(lingxia_error::Error::invalid_state(
+                        "the stable root main surface cannot change role",
+                    )
+                    .with_reason("rootSurfaceLocked"));
                 }
                 if controller.managed_surface_role(&self.appid) != Some(SurfaceRole::Main) {
                     // A shell with mains that does not list this app shows it
                     // inside another surface's app navigation.
                     return Err(
                         if controller.switcher_snapshot().root_surface_id.is_some() {
-                            LxAppError::SurfaceConflict(format!(
+                            lingxia_error::Error::invalid_state(format!(
                                 "lxapp '{}' is open only inside another surface's app navigation",
                                 self.appid
                             ))
+                            .with_reason("appOpenInOtherRole")
                         } else {
-                            LxAppError::UnsupportedOperation(
-                                "this host cannot move a live lxapp out of main".to_string(),
+                            lingxia_error::Error::not_supported(
+                                "this host cannot move a live lxapp out of main",
                             )
                         },
                     );
@@ -2664,64 +2867,66 @@ impl LxApp {
             LxAppOpenRegion::Main => {
                 let panel = self.open_panel_id().unwrap_or_else(|| self.appid.clone());
                 if controller.managed_surface_role(&panel) != Some(SurfaceRole::Aside) {
-                    return Err(LxAppError::UnsupportedOperation(
-                        "this host cannot move a live aside into main".to_string(),
+                    return Err(lingxia_error::Error::not_supported(
+                        "this host cannot move a live aside into main",
                     ));
                 }
+            }
+            LxAppOpenRegion::Sheet => {
+                return Err(lingxia_error::Error::not_supported(
+                    "this host cannot move a live lxapp into a sheet",
+                ));
             }
         }
         let edge = edge.unwrap_or("").trim();
         match moves {
             LxAppRegionMoves::Shell => {
-                if self.runtime.move_lxapp_region(
-                    &self.appid,
-                    region == LxAppOpenRegion::Main,
-                    edge,
-                ) {
-                    Ok(())
+                let to = if region == LxAppOpenRegion::Main {
+                    Region::Main
                 } else {
-                    Err(LxAppError::Runtime(format!(
-                        "the shell could not move lxapp '{}' to {}",
-                        self.appid,
-                        region.as_str()
-                    )))
-                }
+                    Region::Aside {
+                        edge: (!edge.is_empty()).then(|| edge.to_string()),
+                    }
+                };
+                self.platform.move_app_region(&self.appid, to)
             }
             _ => match region {
                 LxAppOpenRegion::Main => self.promote_aside_to_main_guarded(),
                 LxAppOpenRegion::Aside => self.demote_main_to_aside_guarded(edge),
+                LxAppOpenRegion::Sheet => unreachable!("sheet move rejected above"),
             },
         }
     }
 
     /// The open guard for a move a UI thread started. It never waits: an open
     /// holding the guard may itself be waiting on that UI thread.
-    fn try_presentation_guard(&self) -> Result<std::sync::MutexGuard<'_, ()>, LxAppError> {
+    fn try_presentation_guard(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, ()>, lingxia_error::Error> {
         match self.presentation_open_lock.try_lock() {
             Ok(guard) => Ok(guard),
             Err(std::sync::TryLockError::Poisoned(poisoned)) => Ok(poisoned.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => Err(LxAppError::SurfaceConflict(format!(
-                "lxapp '{}' is being opened or moved",
-                self.appid
-            ))),
+            Err(std::sync::TryLockError::WouldBlock) => Err(lingxia_error::Error::invalid_state(
+                format!("lxapp '{}' is being opened or moved", self.appid),
+            )),
         }
     }
 
     /// Move this lxapp's live aside presentation into the main region without
     /// restarting it: Logic, the page stack and every WebView stay as they
     /// are, and the platform re-hosts the current page in the main area.
-    pub fn promote_aside_to_main(&self) -> Result<(), LxAppError> {
+    pub fn promote_aside_to_main(&self) -> Result<(), lingxia_error::Error> {
         let _guard = self.try_presentation_guard()?;
         self.promote_aside_to_main_guarded()
     }
 
-    fn promote_aside_to_main_guarded(&self) -> Result<(), LxAppError> {
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+    fn promote_aside_to_main_guarded(&self) -> Result<(), lingxia_error::Error> {
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         let surface_id = self
             .open_panel_id()
             .filter(|id| controller.managed_surface_role(id) == Some(SurfaceRole::Aside))
             .ok_or_else(|| {
-                LxAppError::InvalidParameter(format!(
+                lingxia_error::Error::invalid_arg(format!(
                     "lxapp '{}' is not open as an aside",
                     self.appid
                 ))
@@ -2744,7 +2949,7 @@ impl LxApp {
             manager.push_lxapp_stack(self.appid.clone());
         }
 
-        self.runtime.request_lxapp_main_activation(&self.appid);
+        self.platform.request_lxapp_main_activation(&self.appid);
         if !controller.promote_aside_to_main(
             &surface_id,
             &self.listing_name(),
@@ -2758,7 +2963,7 @@ impl LxApp {
                 LxAppOpenRegion::Aside,
                 previous_startup,
             );
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "surface '{surface_id}' is no longer an aside"
             )));
         }
@@ -2782,25 +2987,26 @@ impl LxApp {
     /// stack and every WebView stay as they are, and the platform re-hosts
     /// the current page in the panel. An empty `edge` keeps the panel where
     /// it is. The root main never moves.
-    pub fn demote_main_to_aside(&self, edge: &str) -> Result<(), LxAppError> {
+    pub fn demote_main_to_aside(&self, edge: &str) -> Result<(), lingxia_error::Error> {
         let _guard = self.try_presentation_guard()?;
         self.demote_main_to_aside_guarded(edge)
     }
 
-    fn demote_main_to_aside_guarded(&self, edge: &str) -> Result<(), LxAppError> {
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+    fn demote_main_to_aside_guarded(&self, edge: &str) -> Result<(), lingxia_error::Error> {
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         if self.current_open_region() != Some(LxAppOpenRegion::Main)
             || controller.managed_surface_role(&self.appid) != Some(SurfaceRole::Main)
         {
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "lxapp '{}' is not open as a main",
                 self.appid
             )));
         }
         if controller.is_root_main(&self.appid) {
-            return Err(LxAppError::SurfaceRoleLocked(
-                "the stable root main surface cannot change role".to_string(),
-            ));
+            return Err(lingxia_error::Error::invalid_state(
+                "the stable root main surface cannot change role",
+            )
+            .with_reason("rootSurfaceLocked"));
         }
         let previous_startup = {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
@@ -2819,7 +3025,7 @@ impl LxApp {
                 LxAppOpenRegion::Main,
                 previous_startup,
             );
-            return Err(LxAppError::InvalidParameter(format!(
+            return Err(lingxia_error::Error::invalid_arg(format!(
                 "surface '{}' is no longer a main",
                 self.appid
             )));
@@ -2834,7 +3040,7 @@ impl LxApp {
             }
         }
         if let Some(successor) = successor {
-            self.runtime.request_lxapp_main_activation(&successor);
+            self.platform.request_lxapp_main_activation(&successor);
         }
         Ok(())
     }
@@ -2861,15 +3067,39 @@ impl LxApp {
     pub fn replace_host_mains(
         &self,
         registrations: Vec<HostMainSurfaceRegistration>,
-    ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, LxAppError> {
-        window_controller(PRIMARY_WINDOW, &self.runtime).replace_host_mains(registrations)
+    ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, lingxia_error::Error> {
+        window_controller(PRIMARY_WINDOW, &self.platform).replace_host_mains(registrations)
     }
 
     pub fn open_host_main(
         &self,
         registration: HostMainSurfaceRegistration,
-    ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, LxAppError> {
-        window_controller(PRIMARY_WINDOW, &self.runtime).open_host_main(registration)
+    ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, lingxia_error::Error> {
+        window_controller(PRIMARY_WINDOW, &self.platform).open_host_main(registration)
+    }
+
+    /// Give main browser tab `tab_id` its main in the window's graph, unselected: the
+    /// graph belongs to the window, so the lxapp that opened the tab is only metadata.
+    /// `false` when the window has no main yet (a browser-only host): a tab never becomes the
+    /// root.
+    pub fn add_browser_main(
+        &self,
+        tab_id: &str,
+        initial_url: &str,
+    ) -> Result<bool, lingxia_error::Error> {
+        let surface = browser_main_surface(tab_id, initial_url);
+        let presentation = lingxia_surface::SurfacePresentation::for_content(&surface.content);
+        window_controller(PRIMARY_WINDOW, &self.platform).add_main(surface, presentation)
+    }
+
+    /// Remove main browser tab `tab_id`'s main; the graph selects the next main when it
+    /// was the active one.
+    pub fn remove_browser_main(&self, tab_id: &str) {
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        let id = browser_main_surface_id(tab_id);
+        if controller.contains(&id) {
+            controller.close(&id, "closed");
+        }
     }
 
     pub fn set_active_main_surface(&self, surface_id: &str) -> bool {
@@ -2877,7 +3107,7 @@ impl LxApp {
         if surface_id.is_empty() {
             return false;
         }
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         if !controller.set_active_main_surface(surface_id) {
             return false;
         }
@@ -2895,10 +3125,15 @@ impl LxApp {
     /// drives the graph (mobile) or no main is active, `Some(None)` for a
     /// browser or native main.
     pub(crate) fn desktop_active_main_appid(&self) -> Option<Option<String>> {
-        if !cfg!(any(target_os = "windows", target_os = "macos")) {
+        if !self
+            .platform
+            .capabilities()
+            .presentation
+            .host_drives_switcher
+        {
             return None;
         }
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         let active = controller.switcher_snapshot().active_surface_id?;
         Some(match controller.main_surface_content(&active) {
             Some(
@@ -2910,7 +3145,7 @@ impl LxApp {
     }
 
     pub fn surface_switcher_snapshot(&self) -> lingxia_surface::SurfaceSwitcherSnapshot {
-        window_controller(PRIMARY_WINDOW, &self.runtime).switcher_snapshot()
+        window_controller(PRIMARY_WINDOW, &self.platform).switcher_snapshot()
     }
 
     pub fn main_surface_content(
@@ -2920,7 +3155,7 @@ impl LxApp {
         let surface_id = surface_id.trim();
         (!surface_id.is_empty())
             .then(|| {
-                window_controller(PRIMARY_WINDOW, &self.runtime).main_surface_content(surface_id)
+                window_controller(PRIMARY_WINDOW, &self.platform).main_surface_content(surface_id)
             })
             .flatten()
     }
@@ -2980,7 +3215,7 @@ impl LxApp {
                 .unwrap_or_default(),
             _ => lingxia_shell::SurfaceMenuParts::default(),
         };
-        window_controller(PRIMARY_WINDOW, &self.runtime).surface_menu(surface_id, parts, rows)
+        window_controller(PRIMARY_WINDOW, &self.platform).surface_menu(surface_id, parts, rows)
     }
 
     pub fn perform_shell_surface_menu_intent(
@@ -2990,7 +3225,7 @@ impl LxApp {
         if let Some(execution) = self.dispatch_provider_surface_menu_intent(&intent) {
             return execution;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).perform_surface_menu_intent(intent)
+        window_controller(PRIMARY_WINDOW, &self.platform).perform_surface_menu_intent(intent)
     }
 
     /// Lxapp MoreActions and restart/cache live on the provider, not the
@@ -3010,6 +3245,39 @@ impl LxApp {
                 removed_surface_ids: Vec::new(),
                 snapshot: self.surface_switcher_snapshot(),
             });
+        }
+        if matches!(
+            &intent.action,
+            lingxia_shell::SurfaceMenuAction::Switcher {
+                action: lingxia_shell::SurfaceMenuBuiltinAction::MoveToAside
+            }
+        ) {
+            let snapshot = self.surface_switcher_snapshot();
+            let closable = snapshot
+                .items
+                .iter()
+                .find(|item| item.surface_id == intent.surface_id)
+                .is_some_and(|item| item.closable);
+            let target_app = (snapshot.revision == intent.revision && closable)
+                .then(|| self.main_surface_content(&intent.surface_id))
+                .flatten()
+                .and_then(|content| match content {
+                    lingxia_surface::SurfaceContent::Lxapp { app_id, .. } => {
+                        crate::try_get(&app_id)
+                    }
+                    _ => None,
+                });
+            if let Some(app) = target_app {
+                let accepted = app.demote_main_to_aside("").is_ok();
+                return Some(HostSurfaceMenuExecution {
+                    accepted,
+                    removed_surface_ids: Vec::new(),
+                    snapshot: self.surface_switcher_snapshot(),
+                });
+            }
+            if snapshot.revision != intent.revision || !closable {
+                return Some(HostSurfaceMenuExecution::rejected(snapshot));
+            }
         }
         if let lingxia_shell::SurfaceMenuAction::Lxapp { action } = &intent.action {
             let action = *action;
@@ -3172,13 +3440,13 @@ impl LxApp {
         if let Some(execution) = self.dispatch_provider_surface_menu_intent(&intent) {
             return execution;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime)
+        window_controller(PRIMARY_WINDOW, &self.platform)
             .perform_surface_menu_intent_deferred(intent)
     }
 
     #[doc(hidden)]
     pub fn commit_shell_surface_layout(&self) -> bool {
-        window_controller(PRIMARY_WINDOW, &self.runtime).commit()
+        window_controller(PRIMARY_WINDOW, &self.platform).commit()
     }
 
     pub fn close_main_surface(
@@ -3190,7 +3458,7 @@ impl LxApp {
         if surface_id.is_empty() {
             return lingxia_surface::CloseOutcome::NotFound;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).close(surface_id, reason)
+        window_controller(PRIMARY_WINDOW, &self.platform).close(surface_id, reason)
     }
 
     /// Remove a main from the graph while the platform presents its successor.
@@ -3205,7 +3473,7 @@ impl LxApp {
         if surface_id.is_empty() {
             return lingxia_surface::CloseOutcome::NotFound;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).close_deferred(surface_id, reason)
+        window_controller(PRIMARY_WINDOW, &self.platform).close_deferred(surface_id, reason)
     }
 
     pub fn close_other_main_surfaces(&self, keeping: &str) -> Vec<String> {
@@ -3213,7 +3481,7 @@ impl LxApp {
         if keeping.is_empty() {
             return Vec::new();
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).close_other_mains(keeping)
+        window_controller(PRIMARY_WINDOW, &self.platform).close_other_mains(keeping)
     }
 
     pub fn close_main_surfaces_after(&self, surface_id: &str) -> Vec<String> {
@@ -3221,7 +3489,7 @@ impl LxApp {
         if surface_id.is_empty() {
             return Vec::new();
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).close_mains_after(surface_id)
+        window_controller(PRIMARY_WINDOW, &self.platform).close_mains_after(surface_id)
     }
 
     pub fn update_shell_surface_automatic_title(
@@ -3231,14 +3499,14 @@ impl LxApp {
     ) -> bool {
         let surface_id = surface_id.trim();
         !surface_id.is_empty()
-            && window_controller(PRIMARY_WINDOW, &self.runtime)
+            && window_controller(PRIMARY_WINDOW, &self.platform)
                 .update_surface_automatic_title(surface_id, title)
     }
 
     pub fn rename_shell_surface(&self, surface_id: &str, title: Option<&str>) -> bool {
         let surface_id = surface_id.trim();
         !surface_id.is_empty()
-            && window_controller(PRIMARY_WINDOW, &self.runtime).rename_surface(surface_id, title)
+            && window_controller(PRIMARY_WINDOW, &self.platform).rename_surface(surface_id, title)
     }
 
     /// Remove a host-declared aside from the surface graph.
@@ -3247,26 +3515,26 @@ impl LxApp {
         if surface_id.is_empty() {
             return;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).unregister_host_aside(surface_id);
+        window_controller(PRIMARY_WINDOW, &self.platform).unregister_host_aside(surface_id);
     }
 
     /// Mirror a platform-shell visibility change into the shared graph.
     pub fn mark_shell_surface_hidden(&self, surface_id: &str) -> bool {
         let surface_id = surface_id.trim();
         !surface_id.is_empty()
-            && window_controller(PRIMARY_WINDOW, &self.runtime)
+            && window_controller(PRIMARY_WINDOW, &self.platform)
                 .mark_surface_hidden_from_shell(surface_id)
     }
 
     pub fn shell_surface_presentation(&self, surface_id: &str) -> Option<&'static str> {
-        window_controller(PRIMARY_WINDOW, &self.runtime).surface_presentation(surface_id)
+        window_controller(PRIMARY_WINDOW, &self.platform).surface_presentation(surface_id)
     }
 
     pub fn shell_surface_role(&self, surface_id: &str) -> Option<SurfaceRole> {
         let surface_id = surface_id.trim();
         (!surface_id.is_empty())
             .then(|| {
-                window_controller(PRIMARY_WINDOW, &self.runtime).managed_surface_role(surface_id)
+                window_controller(PRIMARY_WINDOW, &self.platform).managed_surface_role(surface_id)
             })
             .flatten()
     }
@@ -3274,7 +3542,7 @@ impl LxApp {
     /// Height of the drag strip a `chrome: 'full'` window keeps above `page`.
     /// The runtime owns that strip, so the page can lay out beneath it without
     /// being able to remove it.
-    pub(crate) fn full_chrome_drag_strip_inset(&self, page: &PageInstance) -> f64 {
+    pub fn full_chrome_drag_strip_inset(&self, page: &PageInstance) -> f64 {
         let instance_id = page.instance_id_string();
         let Ok(state) = self.state.lock() else {
             return 0.0;
@@ -3297,7 +3565,8 @@ impl LxApp {
         let surface_id = surface_id.trim();
         (!surface_id.is_empty())
             .then(|| {
-                window_controller(PRIMARY_WINDOW, &self.runtime).managed_surface_visible(surface_id)
+                window_controller(PRIMARY_WINDOW, &self.platform)
+                    .managed_surface_visible(surface_id)
             })
             .flatten()
     }
@@ -3310,7 +3579,7 @@ impl LxApp {
         if surface_id.is_empty() {
             return false;
         }
-        window_controller(PRIMARY_WINDOW, &self.runtime).focus_surface(surface_id)
+        window_controller(PRIMARY_WINDOW, &self.platform).focus_surface(surface_id)
     }
 
     /// Collapse or restore a whole aside slot from the shell — the region's
@@ -3320,7 +3589,7 @@ impl LxApp {
         let Some(kind) = shell_slot_kind(kind) else {
             return false;
         };
-        window_controller(PRIMARY_WINDOW, &self.runtime).set_slot_collapsed(kind, collapsed)
+        window_controller(PRIMARY_WINDOW, &self.platform).set_slot_collapsed(kind, collapsed)
     }
 
     /// Maximize an aside slot over the main area, or restore it (spec §4.6).
@@ -3330,7 +3599,7 @@ impl LxApp {
         let Some(kind) = shell_slot_kind(kind) else {
             return false;
         };
-        window_controller(PRIMARY_WINDOW, &self.runtime).set_slot_maximized(kind, maximized)
+        window_controller(PRIMARY_WINDOW, &self.platform).set_slot_maximized(kind, maximized)
     }
 
     /// Take whichever aside slot is maximized back to its dock, before a user
@@ -3338,33 +3607,39 @@ impl LxApp {
     /// sidebar tab item of the main that is already showing). Selecting a
     /// main restores on its own. Returns whether a slot was maximized.
     pub fn restore_shell_maximized_slot(&self) -> bool {
-        window_controller(PRIMARY_WINDOW, &self.runtime).restore_maximized_slot()
+        window_controller(PRIMARY_WINDOW, &self.platform).restore_maximized_slot()
     }
 
     /// The keyboard toggle for an aside slot: collapse it when it shows,
     /// restore it when collapsed. `None` when the slot holds nothing.
     pub fn toggle_shell_slot_collapsed(&self, kind: &str) -> Option<bool> {
         let kind = shell_slot_kind(kind)?;
-        window_controller(PRIMARY_WINDOW, &self.runtime).toggle_slot_collapsed(kind)
+        window_controller(PRIMARY_WINDOW, &self.platform).toggle_slot_collapsed(kind)
     }
 
     pub fn shell_slot_maximized(&self, kind: &str) -> bool {
         shell_slot_kind(kind).is_some_and(|kind| {
-            window_controller(PRIMARY_WINDOW, &self.runtime).slot_maximized(kind)
+            window_controller(PRIMARY_WINDOW, &self.platform).slot_maximized(kind)
         })
     }
 
     pub fn shell_slot_collapsed(&self, kind: &str) -> bool {
         shell_slot_kind(kind).is_some_and(|kind| {
-            window_controller(PRIMARY_WINDOW, &self.runtime).slot_collapsed(kind)
+            window_controller(PRIMARY_WINDOW, &self.platform).slot_collapsed(kind)
         })
     }
 
     /// A runtime-driven shutdown leaves the platform no close gesture to report,
     /// so drop this app's switcher rows and asides before it goes away.
     pub(crate) fn close_window_surfaces_for_shutdown(&self) -> Vec<String> {
-        window_controller(PRIMARY_WINDOW, &self.runtime)
-            .close_surfaces_presenting(&self.appid, close_reason_str(CloseReason::AppClosed))
+        self.close_window_surfaces(CloseReason::AppClosed)
+    }
+
+    /// Drop this app's switcher rows and asides, as a user's close does, so a
+    /// later open presents a fresh surface instead of re-activating a dead one.
+    pub(crate) fn close_window_surfaces(&self, reason: CloseReason) -> Vec<String> {
+        window_controller(PRIMARY_WINDOW, &self.platform)
+            .close_surfaces_presenting(&self.appid, close_reason_str(reason))
     }
 
     pub fn forget_surface(&self, id: &str) -> bool {
@@ -3378,7 +3653,7 @@ impl LxApp {
         if id.is_empty() {
             return false;
         }
-        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         if controller.is_root_main(id) {
             return false;
         }
@@ -3386,14 +3661,20 @@ impl LxApp {
             .state
             .lock()
             .ok()
-            .and_then(|state| state.surfaces.lock().unwrap().remove(id))
-            .is_some();
+            .and_then(|state| state.surfaces.lock().unwrap().remove(id));
+        if let Some(record) = &removed {
+            dispose_surface_content(record, reason);
+        }
+        let removed = removed.is_some();
         // Keep the Adaptive Surface Layout core in sync with removals; the
         // controller re-derives and reconciles aside docking.
         let closed = matches!(
             controller.close(id, reason),
             lingxia_surface::CloseOutcome::Closed { .. }
         );
+        if removed || closed {
+            self.check_plugin_flow_after_surface_closed(id);
+        }
         removed || closed
     }
 
@@ -3408,13 +3689,13 @@ impl LxApp {
         // into mainFallback), so on resize the native layout must be reconciled
         // — not just the core state. The controller commits internally only when
         // the sizeClass flips.
-        window_controller(PRIMARY_WINDOW, &self.runtime).set_width(width, self.root_main_node())
+        window_controller(PRIMARY_WINDOW, &self.platform).set_width(width, self.root_main_node())
     }
 
     /// Atomically report window and sidebar widths so admission never
     /// publishes a plan calculated with one stale metric.
     pub fn set_surface_layout_metrics(&self, width: f64, sidebar_width: f64) -> bool {
-        window_controller(PRIMARY_WINDOW, &self.runtime).set_layout_metrics(
+        window_controller(PRIMARY_WINDOW, &self.platform).set_layout_metrics(
             width,
             Some(sidebar_width),
             self.root_main_node(),
@@ -3425,12 +3706,12 @@ impl LxApp {
     /// admission. Desktop shells update it on resize/collapse; other hosts
     /// leave the zero default.
     pub fn set_surface_sidebar_width(&self, width: f64) -> bool {
-        window_controller(PRIMARY_WINDOW, &self.runtime).set_sidebar_width(width)
+        window_controller(PRIMARY_WINDOW, &self.platform).set_sidebar_width(width)
     }
 
     /// Report this lxapp presentation's actual viewport. Unlike shell width,
     /// this is measured after sidebar/navbar/aside layout and therefore drives
-    /// the content-facing `lx.surface.watchContext` size class (`compact` |
+    /// the content-facing size class (`page.env`, View `env`) (`compact` |
     /// `regular`).
     pub fn set_surface_viewport(&self, width: f64, height: f64) -> bool {
         if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
@@ -3441,7 +3722,7 @@ impl LxApp {
             let previous = viewports
                 .get(&self.appid)
                 .filter(|context| context.session_id == self.session_id());
-            let size_class = lingxia_surface::ContentSizeClass::resolve(
+            let size_class = lingxia_surface::SizeClass::resolve(
                 previous.map(|context| context.size_class),
                 width,
                 lingxia_surface::DEFAULT_HYSTERESIS,
@@ -3468,7 +3749,7 @@ impl LxApp {
         changed
     }
 
-    pub fn surface_viewport(&self) -> Option<(f64, f64, lingxia_surface::ContentSizeClass)> {
+    pub fn surface_viewport(&self) -> Option<(f64, f64, lingxia_surface::SizeClass)> {
         SURFACE_VIEWPORTS
             .get()
             .and_then(|viewports| viewports.lock().ok())
@@ -3497,9 +3778,9 @@ impl LxApp {
     }
 
     /// Snapshot the core's `LayoutPresentationPlan` for this app's window — the
-    /// stable, renderable contract `lx.surface.derivedLayout()` returns (the
+    /// stable, renderable contract the derived layout returns (the
     /// same plan the skin reconciler binds via `present_layout`).
-    /// The edge the side panel docks at now (`right` while it is empty), so
+    /// The edge the side panel docks at now (the inline end while it is empty), so
     /// an aside opened into it joins it there.
     pub fn side_panel_edge(&self) -> &'static str {
         match self.side_panel_dock_edge() {
@@ -3511,7 +3792,7 @@ impl LxApp {
     }
 
     fn side_panel_dock_edge(&self) -> lingxia_surface::Edge {
-        use lingxia_surface::{Edge, SlotKind};
+        use lingxia_surface::SlotKind;
         self.surface_derived_layout()
             .and_then(|plan| {
                 plan.aside_slots
@@ -3519,7 +3800,7 @@ impl LxApp {
                     .find(|slot| slot.kind == SlotKind::Panel && !slot.children.is_empty())
                     .and_then(|slot| slot.edge)
             })
-            .unwrap_or(Edge::Right)
+            .unwrap_or_else(inline_end_edge)
     }
 
     /// A window too small to dock a side panel: a URL aside opens in the
@@ -3530,12 +3811,12 @@ impl LxApp {
             self.surface_derived_layout()
                 .as_ref()
                 .map(|layout| layout.size_class),
-            Some(SizeClass::Medium) | Some(SizeClass::Expanded)
+            Some(SizeClass::Regular)
         )
     }
 
     pub fn surface_derived_layout(&self) -> Option<lingxia_surface::LayoutPresentationPlan> {
-        Some(window_controller(PRIMARY_WINDOW, &self.runtime).presentation_plan())
+        Some(window_controller(PRIMARY_WINDOW, &self.platform).presentation_plan())
     }
 
     /// Build an Adaptive Surface Layout node from the request's authoritative
@@ -3633,6 +3914,38 @@ impl LxApp {
             record.content_page_instance_id.as_deref() == Some(content_page_instance_id.as_str())
         });
         self.close_surfaces(ids, reason);
+    }
+
+    /// Unload every page held by a hidden surface. Each owner's handle closes
+    /// with `reclaimed`.
+    pub(crate) fn reclaim_hidden_surface_pages(&self) {
+        let ids: Vec<String> = {
+            let Ok(state) = self.state.lock() else {
+                return;
+            };
+            let runtime = state.page_instance_runtime.lock().unwrap();
+            state
+                .surfaces
+                .lock()
+                .unwrap()
+                .values()
+                .filter_map(|record| record.content_page_instance_id.clone())
+                .filter(|id| {
+                    runtime.get(id).is_some_and(|record| {
+                        record.lifecycle == crate::page::runtime::PageInstanceLifecycleState::Hidden
+                    })
+                })
+                .collect()
+        };
+        for id in ids {
+            if self.page_instance_is_retained(&id) {
+                continue;
+            }
+            if let Err(err) = dispose_page_instance_by_id(&id, CloseReason::Reclaimed) {
+                warn!("Failed to reclaim hidden surface page {}: {}", id, err)
+                    .with_appid(self.appid.clone());
+            }
+        }
     }
 
     pub(crate) fn close_all_surfaces(&self, reason: CloseReason) {
@@ -3753,35 +4066,32 @@ fn lxapp_surface_menu_header(
     header
 }
 
-fn validate_url_callback_target(target: &str, dev_mode: bool) -> Result<(), LxAppError> {
+fn validate_url_callback_target(target: &str, dev_mode: bool) -> Result<(), lingxia_error::Error> {
     let raw_scheme = target
         .split_once(':')
         .map(|(scheme, _)| scheme.to_ascii_lowercase());
     if raw_scheme.as_deref() == Some("file") {
-        return Err(LxAppError::InvalidParameter(
-            "a URL callback surface cannot load file URLs".to_string(),
+        return Err(lingxia_error::Error::invalid_arg(
+            "a URL callback surface cannot load file URLs",
         ));
     }
     let uri = target.parse::<http::Uri>().map_err(|_| {
-        LxAppError::InvalidParameter(
-            "a URL callback surface requires an absolute HTTPS URL".to_string(),
-        )
+        lingxia_error::Error::invalid_arg("a URL callback surface requires an absolute HTTPS URL")
     })?;
     if uri.authority().is_none() {
-        return Err(LxAppError::InvalidParameter(
-            "a URL callback surface requires an absolute HTTPS URL".to_string(),
+        return Err(lingxia_error::Error::invalid_arg(
+            "a URL callback surface requires an absolute HTTPS URL",
         ));
     }
     let scheme = uri.scheme_str().map(str::to_ascii_lowercase);
     match scheme.as_deref() {
         Some("https") => Ok(()),
         Some("http") if dev_mode || uri.host().is_some_and(is_url_callback_loopback_host) => Ok(()),
-        Some("http") => Err(LxAppError::InvalidParameter(
-            "a URL callback surface requires HTTPS or a loopback HTTP URL outside dev mode"
-                .to_string(),
+        Some("http") => Err(lingxia_error::Error::invalid_arg(
+            "a URL callback surface requires HTTPS or a loopback HTTP URL outside dev mode",
         )),
-        _ => Err(LxAppError::InvalidParameter(
-            "a URL callback surface requires an absolute HTTPS URL".to_string(),
+        _ => Err(lingxia_error::Error::invalid_arg(
+            "a URL callback surface requires an absolute HTTPS URL",
         )),
     }
 }
@@ -3802,20 +4112,20 @@ fn validate_surface_interaction(
     kind: SurfaceKind,
     url_callback: bool,
     interaction: lingxia_surface::SurfaceInteraction,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     if kind == SurfaceKind::Window
         && interaction.dismiss == lingxia_surface::FloatDismiss::TapOutside
     {
-        return Err(LxAppError::InvalidParameter(
-            "tapOutside dismissal requires an overlay surface".to_string(),
+        return Err(lingxia_error::Error::invalid_arg(
+            "tapOutside dismissal requires an overlay surface",
         ));
     }
     if url_callback
         && interaction.dismiss == lingxia_surface::FloatDismiss::Manual
         && !interaction.close_button
     {
-        return Err(LxAppError::InvalidParameter(
-            "a manual URL callback surface requires closeButton".to_string(),
+        return Err(lingxia_error::Error::invalid_arg(
+            "a manual URL callback surface requires closeButton",
         ));
     }
     Ok(())
@@ -3865,13 +4175,13 @@ fn surface_edge_name(edge: lingxia_surface::Edge) -> &'static str {
     }
 }
 
-fn parse_surface_edge(edge: &str) -> Result<lingxia_surface::Edge, LxAppError> {
+fn parse_surface_edge(edge: &str) -> Result<lingxia_surface::Edge, lingxia_error::Error> {
     match edge.trim() {
-        "left" | "leading" => Ok(lingxia_surface::Edge::Left),
-        "right" | "trailing" => Ok(lingxia_surface::Edge::Right),
+        "left" => Ok(lingxia_surface::Edge::Left),
+        "right" => Ok(lingxia_surface::Edge::Right),
         "top" => Ok(lingxia_surface::Edge::Top),
         "bottom" => Ok(lingxia_surface::Edge::Bottom),
-        other => Err(LxAppError::InvalidParameter(format!(
+        other => Err(lingxia_error::Error::invalid_arg(format!(
             "unknown surface edge: {other}"
         ))),
     }
@@ -3897,19 +4207,44 @@ fn surface_owner_appid(id: &str) -> Option<String> {
         .map(|info| info.appid)
 }
 
-fn remove_surface_record_from_owner(id: &str) -> bool {
+fn remove_surface_record_from_owner(id: &str, reason: &str) -> bool {
     let Some(appid) = surface_owner_appid(id) else {
         return false;
     };
-    crate::lxapp::try_get(&appid)
-        .and_then(|owner| {
-            owner
-                .state
-                .lock()
-                .ok()
-                .and_then(|state| state.surfaces.lock().ok()?.remove(id))
-        })
-        .is_some()
+    let owner = crate::lxapp::try_get(&appid);
+    let removed = owner.as_ref().and_then(|owner| {
+        owner
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.surfaces.lock().ok()?.remove(id))
+    });
+    if let Some(record) = &removed {
+        dispose_surface_content(record, reason);
+    }
+    if let Some(owner) = owner {
+        owner.check_plugin_flow_after_surface_closed(id);
+    }
+    removed.is_some()
+}
+
+/// A closed surface unloads its page at once; only `hide` keeps it. A page
+/// that is also on its app's stack or pinned there outlives the surface.
+fn dispose_surface_content(record: &SurfaceRecord, reason: &str) {
+    let Some(page_instance_id) = record.content_page_instance_id.as_deref() else {
+        return;
+    };
+    let Some(page) = crate::lxapp::runtime_registry::find_page_by_instance_id(page_instance_id)
+    else {
+        return;
+    };
+    let Some(app) = crate::lxapp::try_get(&page.appid()) else {
+        return;
+    };
+    if app.page_instance_is_retained(page_instance_id) {
+        return;
+    }
+    let _ = dispose_page_instance_by_id(page_instance_id, CloseReason::from_reason_str(reason));
 }
 
 fn finite_or_nan(value: Option<f64>) -> f64 {
@@ -3970,6 +4305,144 @@ fn close_reason_str(reason: CloseReason) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_a_browser_tab_opened_over_an_lxapp_main_selects_that_lxapp_again() {
+        use lingxia_surface::{Role, Surface, SurfaceManager, SurfacePresentation};
+        let mut manager = SurfaceManager::new(700.0);
+        let home = Surface::lxapp("home", Role::Main, "home");
+        let control = Surface::lxapp("control", Role::Main, "control");
+        for main in [home, control] {
+            let presentation = SurfacePresentation::for_content(&main.content);
+            manager.open_main(main, presentation).unwrap();
+        }
+        assert_eq!(manager.graph().active_main_id.as_deref(), Some("control"));
+
+        let tab = browser_main_surface("t1", "https://example.com/");
+        let presentation = SurfacePresentation::for_content(&tab.content);
+        let before = manager.switcher_snapshot().revision;
+        manager.add_main(tab, presentation).unwrap();
+        assert!(
+            manager.switcher_snapshot().revision > before,
+            "the switcher lists the tab"
+        );
+        assert_eq!(
+            manager.graph().active_main_id.as_deref(),
+            Some("control"),
+            "opening never selects"
+        );
+
+        let id = browser_main_surface_id("t1");
+        let before = manager.switcher_snapshot().revision;
+        assert!(manager.set_active_main(&id));
+        assert!(
+            manager.switcher_snapshot().revision > before,
+            "showing the tab is a real change"
+        );
+
+        let before = manager.switcher_snapshot().revision;
+        assert!(matches!(
+            manager.close(&id),
+            lingxia_surface::CloseOutcome::Closed { .. }
+        ));
+        assert_eq!(manager.graph().active_main_id.as_deref(), Some("control"));
+        assert!(
+            manager.switcher_snapshot().revision > before,
+            "the uncovered lxapp is a new layout, so it is mounted again"
+        );
+    }
+
+    #[test]
+    fn the_lxapp_a_desktop_window_shows_is_the_current_lxapp() {
+        use lingxia_surface::{Role, Surface, SurfaceManager, SurfacePresentation};
+        let root = tempfile::tempdir().unwrap();
+        let platform = Platform::new(
+            root.path().join("data").display().to_string(),
+            root.path().join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .unwrap();
+        let (workers, _messages) =
+            crate::appservice::LxAppWorkers::manual_for_test(std::time::Duration::from_secs(3));
+        let lxapps = LxApps::new(platform, workers, 3);
+        let run = uuid::Uuid::new_v4();
+        let [home, web, gallery] = ["home", "web", "gallery"].map(|name| {
+            let appid = format!("app.lingxia.shown.{name}.{run}");
+            register_synthetic_lxapp(&appid);
+            lxapps
+                .ensure_lxapp(appid.clone(), Channel::Release)
+                .unwrap();
+            appid
+        });
+        let mut window = SurfaceManager::new(1200.0);
+        for appid in [&home, &web, &gallery] {
+            let main = Surface::lxapp(appid.as_str(), Role::Main, appid.as_str());
+            let presentation = SurfacePresentation::for_content(&main.content);
+            window.open_main(main, presentation).unwrap();
+            lxapps.make_current(appid);
+        }
+        let follow = |window: &SurfaceManager| {
+            let active = window.graph().active_main_id.clone().unwrap();
+            let shown = lxapp_shown_by_main(window, &active).unwrap();
+            assert!(lxapps.make_current(&shown));
+            shown
+        };
+
+        // Reopening the root presents it without opening it again: the
+        // window switches, and only the window says so.
+        window.set_active_main(&home);
+        assert_eq!(follow(&window), home);
+        assert_eq!(lxapps.peek_lxapp_stack().as_deref(), Some(home.as_str()));
+
+        // Closing the active main shows its neighbour in switcher order, not
+        // the lxapp used before it.
+        window.set_active_main(&gallery);
+        follow(&window);
+        assert!(matches!(
+            window.close(&gallery),
+            lingxia_surface::CloseOutcome::Closed { .. }
+        ));
+        lxapps.remove_from_stack(&gallery);
+        assert_eq!(lxapps.peek_lxapp_stack().as_deref(), Some(home.as_str()));
+        assert_eq!(follow(&window), web);
+        assert_eq!(lxapps.peek_lxapp_stack().as_deref(), Some(web.as_str()));
+
+        let tab = browser_main_surface("t1", "https://example.com/");
+        let presentation = SurfacePresentation::for_content(&tab.content);
+        window.add_main(tab, presentation).unwrap();
+        assert_eq!(
+            lxapp_shown_by_main(&window, &browser_main_surface_id("t1")),
+            None,
+            "a browser main leaves the current lxapp as it is"
+        );
+    }
+
+    #[test]
+    fn a_browser_tab_main_is_listed_once_and_leaves_with_its_tab() {
+        use lingxia_surface::{Role, Surface, SurfaceManager, SurfacePresentation};
+        let mut manager = SurfaceManager::new(700.0);
+        let home = Surface::lxapp("home", Role::Main, "home");
+        let presentation = SurfacePresentation::for_content(&home.content);
+        manager.open_main(home, presentation).unwrap();
+        for _ in 0..2 {
+            let tab = browser_main_surface("t1", "https://example.com/");
+            let presentation = SurfacePresentation::for_content(&tab.content);
+            manager.add_main(tab, presentation).unwrap();
+        }
+        let id = browser_main_surface_id("t1");
+        let listed = |manager: &SurfaceManager| {
+            manager
+                .switcher_snapshot()
+                .items
+                .iter()
+                .filter(|item| item.surface_id == id)
+                .count()
+        };
+        assert_eq!(listed(&manager), 1);
+        manager.close(&id);
+        assert_eq!(listed(&manager), 0);
+        assert_eq!(manager.graph().active_main_id.as_deref(), Some("home"));
+    }
 
     fn lxapp_slot(active: &str, collapsed: bool) -> lingxia_surface::PlanAsideSlot {
         lingxia_surface::PlanAsideSlot {
@@ -4281,6 +4754,7 @@ mod tests {
         let declaration = NativeSurfaceDeclaration {
             presentation: lingxia_surface::SurfacePresentation::for_content(&surface.content),
             surface,
+            declared_edge: Some("bottom".to_string()),
         };
 
         let (default_surface, _) =
@@ -4343,8 +4817,8 @@ mod tests {
         assert!(validate_url_callback_target("https://auth.example.com/authorize", false).is_ok());
         assert!(matches!(
             validate_url_callback_target("http://192.168.1.20:18080/authorize", false),
-            Err(LxAppError::InvalidParameter(message))
-                if message == "a URL callback surface requires HTTPS or a loopback HTTP URL outside dev mode"
+            Err(error) if error.is(lingxia_error::code::INVALID_ARG)
+                && error.message() == "a URL callback surface requires HTTPS or a loopback HTTP URL outside dev mode"
         ));
     }
 
@@ -4386,8 +4860,8 @@ mod tests {
         for dev_mode in [false, true] {
             assert!(matches!(
                 validate_url_callback_target("file:///tmp/authorize.html", dev_mode),
-                Err(LxAppError::InvalidParameter(message))
-                    if message == "a URL callback surface cannot load file URLs"
+                Err(error) if error.is(lingxia_error::code::INVALID_ARG)
+                    && error.message() == "a URL callback surface cannot load file URLs"
             ));
         }
     }
@@ -4474,6 +4948,59 @@ mod tests {
             action: lingxia_shell::SurfaceMenuAction::Switcher { action },
             value: None,
         }
+    }
+
+    #[test]
+    fn a_programmatic_close_forgets_the_apps_window_surface() {
+        let _host = crate::headless_views();
+        let root = tempfile::tempdir().unwrap();
+        let platform = Arc::new(
+            Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let appid = format!("app.lingxia.close-forgets.{}", uuid::Uuid::new_v4());
+        register_synthetic_lxapp(&appid);
+        let app = Arc::new(
+            LxApp::new_with_session_class_for_test(
+                appid.clone(),
+                platform.clone(),
+                crate::appservice::LxAppWorkers::init(1).unwrap(),
+                AppSessionClass::StandardApp,
+            )
+            .unwrap(),
+        );
+        let controller = window_controller(PRIMARY_WINDOW, &platform);
+        {
+            let mut manager = controller.manager.lock().unwrap();
+            let home = format!("{appid}.home");
+            manager.open(lingxia_surface::Surface::lxapp(
+                home.as_str(),
+                lingxia_surface::Role::Main,
+                home.as_str(),
+            ));
+            manager.open(lingxia_surface::Surface::lxapp(
+                appid.as_str(),
+                lingxia_surface::Role::Main,
+                appid.as_str(),
+            ));
+        }
+
+        let removed = app.close_window_surfaces(CloseReason::Programmatic);
+
+        assert_eq!(removed, [appid.as_str()]);
+        assert!(
+            controller
+                .manager
+                .lock()
+                .unwrap()
+                .graph()
+                .get(&appid)
+                .is_none()
+        );
     }
 
     #[test]

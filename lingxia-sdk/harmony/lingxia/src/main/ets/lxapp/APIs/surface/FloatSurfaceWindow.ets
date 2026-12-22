@@ -25,6 +25,9 @@ import type { SurfaceLayoutConfig } from './SurfaceModel';
 import { isExternalWindowUrl, isFileUrl, isHttpUrl } from './SurfaceUrlPolicy';
 import { SurfaceCloseButton } from './SurfaceChrome';
 import { DevServiceMarkWindow } from '../../DevServiceMarkWindow';
+import { GpuPage } from '../../../view/GpuPage';
+import { GpuPageModel, GpuPages } from '../../../view/GpuPages';
+import { LxAppContainer } from '../../LxAppContainer';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.FloatSurfaceWindow';
@@ -75,7 +78,8 @@ export class FloatSurfaceWindowManager {
 
   public static appearanceDarkForWebTag(webTag: string): boolean {
     const appId = extractWebTag(webTag)?.appId ?? '';
-    return FloatSurfaceWindowManager.appearanceByApp.get(appId) ?? false;
+    // No change pushed yet for this app: it draws in the scheme of the lxapp on screen.
+    return FloatSurfaceWindowManager.appearanceByApp.get(appId) ?? LxAppContainer.appearanceDarkNow();
   }
 
   public static addAppearanceHandler(handler: FloatSurfaceAppearanceHandler): void {
@@ -205,6 +209,11 @@ struct LingXiaFloatSurfacePage {
   @State private pageWebTag: string = '';
   @State private layout: SurfaceLayoutConfig | null = null;
   @State private appearanceDark: boolean = false;
+  /** A GPU page shown in this float: its XComponent lives here, not in the main window. */
+  @State private gpuPage: GpuPageModel | undefined = undefined;
+  private gpuCreated = (page: GpuPageModel): void => {
+    if (page.webTag === this.layout?.webTag) this.showGpuPage(page);
+  };
   private pageController: webview.WebviewController = new webview.WebviewController();
   private urlController: webview.WebviewController = new webview.WebviewController();
   private webViewUiCallback = (action: string, info: WebViewInfo): void => {
@@ -214,8 +223,9 @@ struct LingXiaFloatSurfacePage {
     }
   };
   private appearanceHandler = (appId: string, dark: boolean): void => {
-    const webTagAppId = extractWebTag(this.pageWebTag)?.appId ?? '';
-    if (webTagAppId === appId) this.appearanceDark = dark;
+    // A GPU page has no web view tag; its layout's tag names the app.
+    const webTag = this.pageWebTag.length > 0 ? this.pageWebTag : (this.layout?.webTag ?? '');
+    if ((extractWebTag(webTag)?.appId ?? '') === appId) this.appearanceDark = dark;
   };
 
   aboutToAppear() {
@@ -228,9 +238,15 @@ struct LingXiaFloatSurfacePage {
     FloatSurfaceWindowManager.addAppearanceHandler(this.appearanceHandler);
     this.tryAttachPage();
     this.tryAttachUrl();
+    if (this.layout?.content === FLOAT_CONTENT_PAGE) {
+      const page = GpuPages.byWebTag(this.layout.webTag);
+      if (page !== undefined) this.showGpuPage(page);
+      GpuPages.onCreated(this.gpuCreated);
+    }
   }
 
   aboutToDisappear() {
+    GpuPages.off(this.gpuCreated);
     removeWebViewUiCallback(this.webViewUiCallback);
     FloatSurfaceWindowManager.removeAppearanceHandler(this.appearanceHandler);
   }
@@ -276,6 +292,13 @@ struct LingXiaFloatSurfacePage {
         return;
       }
     }
+  }
+
+  /** Nothing is on screen under a float: its page shows from its first frame. */
+  private showGpuPage(page: GpuPageModel): void {
+    this.appearanceDark = FloatSurfaceWindowManager.appearanceDarkForWebTag(page.webTag);
+    this.gpuPage = page;
+    GpuPages.reveal(page, () => {});
   }
 
   private isFullscreen(): boolean {
@@ -356,6 +379,13 @@ struct LingXiaFloatSurfacePage {
               })
               .width('100%')
               .height('100%')
+          } else if (this.gpuPage !== undefined) {
+            GpuPage({
+              page: this.gpuPage,
+              pageVisible: true,
+              floor: this.appearanceDark ? Color.Black : Color.White,
+              appearanceDark: this.appearanceDark
+            })
           } else if (this.pageWebTag.length > 0) {
             LingXiaWebView({
               webTag: this.pageWebTag,

@@ -15,7 +15,8 @@ val packageMpvJni = providers
     .map { it.equals("true", ignoreCase = true) }
     .orElse(false)
     .get()
-val requestedMinSdk = (project.findProperty("MIN_SDK") as String?)?.toIntOrNull() ?: 29
+val requestedMinSdk = (project.findProperty("lingxia.minSdk") as String?)?.toIntOrNull() ?: 29
+val webview = providers.gradleProperty("lingxia.webview").orNull != "false"
 val lingxiaApplicationIdSuffix = providers
     .gradleProperty("lingxia.applicationIdSuffix")
     .orElse("")
@@ -118,6 +119,13 @@ android {
     namespace = "com.lingxia.example.lxapp"
     compileSdk = 35
 
+    // The default filter drops `_`-prefixed directories and dotfiles; lxapp bundles
+    // (e.g. `_view/` View chunks) must ship verbatim. Only VCS/OS clutter is skipped.
+    androidResources {
+        ignoreAssetsPatterns.clear()
+        ignoreAssetsPatterns += listOf("!.svn", "!.git", "!.ds_store", "!*.scc", "!CVS", "!thumbs.db", "!picasa.ini", "!*~")
+    }
+
     defaultConfig {
         applicationId = lingxiaApplicationId
         if (lingxiaApplicationIdSuffix.isNotEmpty()) {
@@ -146,6 +154,12 @@ android {
         if (packageMpvJni) {
             jniLibs.srcDir(mpvJniDir)
         }
+    }
+
+    if (providers.gradleProperty("lingxia.gpuDeviceTests").orNull == "true") {
+        testBuildType = "release"
+        sourceSets.getByName("androidTest").java.srcDir("../../../../lingxia-sdk/android/tests/gpu/instrumentation")
+        sourceSets.getByName("androidTest").assets.srcDir("../../../../target/gpu-device-fixtures")
     }
 
     signingConfigs {
@@ -221,10 +235,24 @@ if (packageMpvJni) {
 }
 
 dependencies {
-    implementation(project(":lingxia"))
+    androidTestImplementation(libs.androidxTestRunner)
+    androidTestImplementation(libs.androidxTestExtJunit)
+    // Camera and scanner need API 24; an older floor takes the core SDK without them.
+    when {
+        requestedMinSdk < 24 -> {
+            implementation(project(":lingxia-core"))
+            if (webview) implementation(project(":lingxia-webview"))
+        }
+        webview -> implementation(project(":lingxia"))
+        else -> {
+            implementation(project(":lingxia-core"))
+            implementation(project(":lingxia-camera"))
+            implementation(project(":lingxia-scanner"))
+        }
+    }
 
     // App's own dependencies
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.material)
+    // The API 21 line; the full SDK raises it on newer floors.
+    implementation(libs.androidx.appcompat.compat)
 }

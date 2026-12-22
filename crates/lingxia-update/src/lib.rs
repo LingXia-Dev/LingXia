@@ -16,7 +16,7 @@ pub use app::{
     ensure_app_update_candidate_version, send_app_update_event, send_app_update_failed,
     subscribe_app_update_events,
 };
-pub use error::UpdateError;
+pub use error::{APP_INCOMPATIBLE_REASON, UpdateError};
 pub use lxapp::{
     LxAppUpdateHost, ensure_first_install as ensure_lxapp_first_install,
     ensure_target_version_ready as ensure_lxapp_target_version_ready, lxapp_update_scope_key,
@@ -149,6 +149,84 @@ pub enum VersionError {
     InvalidFormat,
     #[error("invalid version component, expected unsigned integer")]
     InvalidComponent,
+    #[error(
+        "invalid plugin version requirement, expected 'major.minor.patch' or '^major.minor.patch'"
+    )]
+    InvalidPluginRequirement,
+}
+
+/// A plugin version requirement declared in `lxapp.json`: either an exact
+/// `major.minor.patch` lock or a caret range `^major.minor.patch`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginVersionReq {
+    Exact(Version),
+    Caret(Version),
+}
+
+impl PluginVersionReq {
+    pub fn parse(spec: &str) -> Result<Self, VersionError> {
+        let trimmed = spec.trim();
+        if trimmed.is_empty() {
+            return Err(VersionError::InvalidPluginRequirement);
+        }
+        if let Some(rest) = trimmed.strip_prefix('^') {
+            if rest.is_empty() || rest.starts_with('+') || rest.contains(char::is_whitespace) {
+                return Err(VersionError::InvalidPluginRequirement);
+            }
+            let base = Version::parse(rest).map_err(|_| VersionError::InvalidPluginRequirement)?;
+            return Ok(Self::Caret(base));
+        }
+        if trimmed.starts_with('+') || trimmed.contains(char::is_whitespace) {
+            return Err(VersionError::InvalidPluginRequirement);
+        }
+        let exact = Version::parse(trimmed).map_err(|_| VersionError::InvalidPluginRequirement)?;
+        Ok(Self::Exact(exact))
+    }
+
+    pub fn matches(&self, candidate: &Version) -> bool {
+        match self {
+            Self::Exact(exact) => candidate == exact,
+            Self::Caret(base) => {
+                if candidate < base {
+                    return false;
+                }
+                if base.major > 0 {
+                    candidate.major == base.major
+                } else if base.minor > 0 {
+                    candidate.major == 0 && candidate.minor == base.minor
+                } else {
+                    candidate == base
+                }
+            }
+        }
+    }
+
+    pub fn exact_version(&self) -> Option<String> {
+        match self {
+            Self::Exact(version) => Some(version.to_string()),
+            Self::Caret(_) => None,
+        }
+    }
+
+    pub fn allows_auto_update(&self) -> bool {
+        matches!(self, Self::Caret(_))
+    }
+
+    pub fn as_spec_string(&self) -> String {
+        match self {
+            Self::Exact(version) => version.to_string(),
+            Self::Caret(version) => format!("^{version}"),
+        }
+    }
+}
+
+impl fmt::Display for PluginVersionReq {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Exact(version) => write!(f, "{version}"),
+            Self::Caret(version) => write!(f, "^{version}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -385,6 +463,33 @@ pub fn ensure_runtime_satisfies(
     Ok(())
 }
 
+/// Oldest major.minor line whose lxapp packages this runtime still reads. Raise it in the change
+/// that stops reading what that line's CLI emits: the runtime keeps no shims for older packages.
+pub const OLDEST_READABLE_PACKAGE_LINE: (u32, u32) = (0, 32);
+
+/// Refuses an lxapp package whose `minRuntime` is below [`OLDEST_READABLE_PACKAGE_LINE`], before
+/// its manifest is read field by field. One that names no valid `minRuntime` is left to that.
+pub fn ensure_package_line_readable(
+    min_runtime: Option<&str>,
+    target_name: &str,
+    version: &str,
+) -> Result<(), UpdateError> {
+    let Some(required) = min_runtime
+        .map(str::trim)
+        .and_then(|value| Version::parse(value).ok())
+    else {
+        return Ok(());
+    };
+    let (major, minor) = OLDEST_READABLE_PACKAGE_LINE;
+    if (required.major, required.minor) < (major, minor) {
+        return Err(UpdateError::incompatible(format!(
+            "{target_name}@{version} is built for runtime {}.{}; this runtime reads packages from {major}.{minor} on, so it must be republished",
+            required.major, required.minor
+        )));
+    }
+    Ok(())
+}
+
 fn normalize_checksum(value: &str) -> Option<&str> {
     let value = value.trim();
     if value.is_empty() { None } else { Some(value) }
@@ -537,5 +642,61 @@ mod tests {
     fn plugin_target_carries_the_requested_channel() {
         let target = UpdateTarget::plugin("plug", "1.0.0", Channel::Draft);
         assert_eq!(target.scope_key(), "plugin:plug@1.0.0@draft");
+    }
+
+    #[test]
+    fn plugin_version_req_accepts_only_exact_and_caret_semver() {
+        use super::PluginVersionReq;
+
+        let exact = PluginVersionReq::parse("1.2.0").unwrap();
+        assert!(!exact.allows_auto_update());
+        assert_eq!(exact.exact_version().as_deref(), Some("1.2.0"));
+        assert!(exact.matches(&Version::parse("1.2.0").unwrap()));
+        assert!(!exact.matches(&Version::parse("1.2.1").unwrap()));
+
+        let caret = PluginVersionReq::parse("^1.2.0").unwrap();
+        assert!(caret.allows_auto_update());
+        assert_eq!(caret.exact_version(), None);
+        assert!(!caret.matches(&Version::parse("1.1.9").unwrap()));
+        assert!(caret.matches(&Version::parse("1.2.0").unwrap()));
+        assert!(caret.matches(&Version::parse("1.9.4").unwrap()));
+        assert!(!caret.matches(&Version::parse("2.0.0").unwrap()));
+
+        let zero_minor = PluginVersionReq::parse("^0.2.1").unwrap();
+        assert!(!zero_minor.matches(&Version::parse("0.2.0").unwrap()));
+        assert!(zero_minor.matches(&Version::parse("0.2.5").unwrap()));
+        assert!(!zero_minor.matches(&Version::parse("0.3.0").unwrap()));
+
+        for rejected in [
+            "",
+            "~1.2.0",
+            ">=1.2.0",
+            "1.2",
+            "^1.2",
+            "*",
+            "1.x",
+            "^1.2.0 <2.0.0",
+        ] {
+            assert!(
+                PluginVersionReq::parse(rejected).is_err(),
+                "expected {rejected:?} to fail"
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_below_the_readable_line_is_incompatible() {
+        let (major, minor) = super::OLDEST_READABLE_PACKAGE_LINE;
+        let current = format!("{major}.{minor}.0");
+        let older = format!("{major}.{}.9", minor - 1);
+        let error = super::ensure_package_line_readable(Some(&older), "muke", "2.0.0").unwrap_err();
+        assert!(
+            matches!(error, super::UpdateError::Incompatible(_)),
+            "{error:?}"
+        );
+        let error: lingxia_error::Error = error.into();
+        assert_eq!(error.reason(), Some(super::APP_INCOMPATIBLE_REASON));
+        assert!(super::ensure_package_line_readable(Some(&current), "muke", "2.0.0").is_ok());
+        assert!(super::ensure_package_line_readable(None, "muke", "2.0.0").is_ok());
     }
 }

@@ -20,7 +20,7 @@ pub(super) fn execute_macos(ctx: DevContext) -> Result<()> {
 
     let run_result = (|| -> Result<()> {
         let platforms_to_build = vec![PlatformType::MacOs];
-        prepare_dev_host_assets(&ctx, &platforms_to_build, &[], Some(&ws_url))?;
+        prepare_dev_host_assets(&ctx, &server, &platforms_to_build, Some(&ws_url))?;
 
         // Step 1: Build
         println!("{}", "Step 1/2: Building...".bold());
@@ -35,7 +35,6 @@ pub(super) fn execute_macos(ctx: DevContext) -> Result<()> {
             android_aab: false,
             macos_arch: None,
             native_features: dev_native_features(&ctx.config, "macos", &ctx.extra_native_features),
-            native_default_features: ctx.config.native_default_features_enabled(),
             resolved_env: ctx.resolved_env.clone(),
             skip_native_build: false,
             native_only: false,
@@ -52,7 +51,11 @@ pub(super) fn execute_macos(ctx: DevContext) -> Result<()> {
         // Step 2: Run (run the built executable directly)
         println!("{}", "Step 2/2: Running...".bold());
         terminate_existing_macos_app_processes(&exe)?;
-        let mut child = Command::new(&exe)
+        let mut command = Command::new(&exe);
+        if env::var_os(BACKGROUND_CHILD_ENV).is_some() {
+            command.env(LAUNCH_INACTIVE_ENV, "1");
+        }
+        let mut child = command
             .env(RUNNER_DEV_WS_URL_ENV, &ws_url)
             .stdin(Stdio::null())
             .stdout(Stdio::inherit())
@@ -82,7 +85,7 @@ pub(super) fn execute_macos(ctx: DevContext) -> Result<()> {
 
 fn terminate_existing_macos_app_processes(executable_path: &Path) -> Result<()> {
     let executable_path = canonical_path_or_self(executable_path);
-    let mut system = System::new_all();
+    let mut system = System::new_all()?;
     system.refresh_processes(ProcessesToUpdate::All, true);
     let mut terminated = false;
 

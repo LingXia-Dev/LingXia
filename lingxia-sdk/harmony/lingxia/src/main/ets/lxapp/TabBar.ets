@@ -1,4 +1,5 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { HostOverlays } from './HostOverlays';
 import { LxLog } from '../app/LxLog';
 import { TabBarPosition, type TabBarItem, type TabBarState } from 'liblingxia.so';
 import { localizedString } from '../app/DisplayLanguageResources';
@@ -120,14 +121,51 @@ export struct TabBar {
   // Bottom system-gesture inset (vp): the home-indicator zone swallows taps,
   // so the strip grows and the items sit above it.
   @Prop bottomInset: number = 0;
+  // A GPU page's open dialog lies over the bar: automation no longer reaches it, and its items
+  // take no touches, which belong to the page.
+  @Prop @Watch('coveredChanged') covered: boolean = false;
+  /** A GPU page's palette (ARGB) over the config's: bar (opaque bars only), items, accent, line; 0 keeps the config. */
+  @Prop themeBar: number = 0;
+  @Prop themeMuted: number = 0;
+  @Prop themeAccent: number = 0;
+  @Prop themeLine: number = 0;
   // Whether the overflow panel is open above the "more" slot.
-  @State private moreVisible: boolean = false;
+  @State @Watch('moreChanged') private moreVisible: boolean = false;
 
   // Callback functions
   onTabSelected?: (appId: string, index: number, item: TabBarItem) => void;
 
   aboutToAppear() {
     hilog.info(DOMAIN, TAG, `TabBar created: ${this.tabbar.items.length} items, vertical: ${this.isVertical()}, transparent: ${this.isTransparent()}, refreshKey: ${this.refreshKey}`);
+    this.coveredChanged();
+  }
+
+  aboutToDisappear() {
+    HostOverlays.drop(this.chromeSource());
+  }
+
+  /** The items as automation reads them: tab chrome a window tap presses. */
+  private chromeSource(): string {
+    return `tabbar-${this.appId}-${this.refreshKey}`;
+  }
+
+  private pickItem(item: TabBarItem): void {
+    if (this.onTabSelected) {
+      this.onTabSelected(this.appId, item.index, item);
+    }
+  }
+
+  /** Opening the panel moves the selection to "more": automation reads it again. */
+  moreChanged(): void {
+    HostOverlays.refresh();
+  }
+
+  coveredChanged(): void {
+    if (this.covered) {
+      HostOverlays.hide(this.chromeSource());
+    } else {
+      HostOverlays.show(this.chromeSource());
+    }
   }
 
   build() {
@@ -296,6 +334,9 @@ export struct TabBar {
       top: 0,
       bottom: 0
     })
+    .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource(), `item-${index}`, (): string => item.text,
+      'tab', area, (): void => this.pickItem(item), 'tabBar', (): boolean => this.isDirectItemSelected(item)))
+    .hitTestBehavior(this.covered ? HitTestMode.None : HitTestMode.Default)
     .onClick(() => {
       hilog.info(DOMAIN, TAG, `Tab clicked: ${index}, current: ${this.tabbar.selectedIndex}, appId: ${this.appId}, path: ${item.pagePath}`);
 
@@ -477,9 +518,13 @@ export struct TabBar {
       top: 0,
       bottom: 0
     })
+    .hitTestBehavior(this.covered ? HitTestMode.None : HitTestMode.Default)
     .onClick(() => {
       this.moreVisible = !this.moreVisible;
     })
+    .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource(), 'more', (): string => this.getMoreLabel(),
+      'tab', area, (): void => { this.moreVisible = !this.moreVisible; }, 'tabBar', (): boolean => this.isMoreSelected()))
+    .onDisAppear(() => HostOverlays.forget(this.chromeSource(), 'more'))
     .bindSheet(this.moreVisible, this.buildOverflowSheet(), {
       height: this.getOverflowSheetHeight(),
       width: '100%',
@@ -515,6 +560,7 @@ export struct TabBar {
         Blank()
           .layoutWeight(1)
           .height('100%')
+          .hitTestBehavior(this.covered ? HitTestMode.None : HitTestMode.Default)
           .onClick(() => {
             this.pickTab(index);
           })
@@ -522,6 +568,7 @@ export struct TabBar {
       Blank()
         .layoutWeight(1)
         .height('100%')
+        .hitTestBehavior(this.covered ? HitTestMode.None : HitTestMode.Default)
         .onClick(() => {
           this.moreVisible = false;
         })
@@ -650,6 +697,7 @@ export struct TabBar {
       top: 0,
       bottom: 0
     })
+    .hitTestBehavior(this.covered ? HitTestMode.None : HitTestMode.Default)
     .onClick(() => {
       this.pickTab(index);
     })
@@ -689,7 +737,7 @@ export struct TabBar {
 
   /** Overflow surface colour; keeps the floating block legible. */
   private getOverflowPanelColor(): ResourceColor {
-    const background: number = this.tabbar.backgroundColor ?? 0;
+    const background: number = this.backgroundArgb();
     return (background >>> 24) === 0 ? this.pageCanvasColor : this.toResourceColor(background);
   }
 
@@ -720,8 +768,8 @@ export struct TabBar {
   // Tint rendered pixels, preserving stroke-only SVG geometry and alpha.
   private iconColorFilter(selected: boolean): ColorFilter {
     const color: number = selected
-      ? (this.tabbar.selectedColor ?? 0xFF1677FF)
-      : (this.tabbar.color ?? 0xFF666666);
+      ? this.selectedArgb()
+      : this.normalArgb();
     const red: number = ((color >>> 16) & 0xFF) / 255;
     const green: number = ((color >>> 8) & 0xFF) / 255;
     const blue: number = (color & 0xFF) / 255;
@@ -734,21 +782,35 @@ export struct TabBar {
     ]);
   }
 
+  private normalArgb(): number {
+    return this.themeMuted || (this.tabbar.color ?? 0xFF666666);
+  }
+
+  private selectedArgb(): number {
+    return this.themeAccent || (this.tabbar.selectedColor ?? 0xFF1677FF);
+  }
+
+  /** An opaque bar takes the palette's; a translucent one keeps its plate. */
+  private backgroundArgb(): number {
+    const bgColor: number = this.tabbar.backgroundColor ?? 0x00000000;
+    return this.themeBar !== 0 && ((bgColor >>> 24) & 0xFF) === 0xFF ? this.themeBar : bgColor;
+  }
+
   /** Get normal text/icon color. */
   private getNormalColor(): ResourceColor {
-    return this.toResourceColor(this.tabbar.color ?? 0xFF666666);
+    return this.toResourceColor(this.normalArgb());
   }
 
   /**
    * Get selected text/icon color
    */
   private getSelectedColor(): ResourceColor {
-    return this.toResourceColor(this.tabbar.selectedColor ?? 0xFF1677FF);
+    return this.toResourceColor(this.selectedArgb());
   }
 
   /** Selected tint at the same indicator opacity as the other hosts. */
   private getSelectedPlateColor(): ResourceColor {
-    const color: number = this.tabbar.selectedColor ?? 0xFF1677FF;
+    const color: number = this.selectedArgb();
     const red: number = (color >>> 16) & 0xFF;
     const green: number = (color >>> 8) & 0xFF;
     const blue: number = color & 0xFF;
@@ -756,10 +818,23 @@ export struct TabBar {
   }
 
   /**
-   * Get background color - supports transparent for better integration
+   * Get background color - immersive (transparent) bars receive the translucent
+   * plate (alpha 217) required by the shell spec so scrolled content stays legible.
    */
   private getBackgroundColor(): ResourceColor {
-    const bgColor: number = this.tabbar.backgroundColor ?? 0x00000000;
+    const bgColor: number = this.backgroundArgb();
+    if (((bgColor >>> 24) & 0xFF) === 0) {
+      const rgb: number = bgColor & 0x00FFFFFF;
+      if (rgb !== 0) {
+        return this.toResourceColor((0xD9 << 24) | rgb);
+      }
+      const labelColor: number = this.themeMuted || (this.tabbar.color ?? 0xFF000000);
+      const r: number = (labelColor >>> 16) & 0xFF;
+      const g: number = (labelColor >>> 8) & 0xFF;
+      const b: number = labelColor & 0xFF;
+      const isDark: boolean = (r * 299 + g * 587 + b * 114) / 1000 > 128;
+      return this.toResourceColor(isDark ? 0xD91C1C1E : 0xD9FFFFFF);
+    }
     return this.toResourceColor(bgColor);
   }
 
@@ -767,7 +842,7 @@ export struct TabBar {
    * Get border color
    */
   private getBorderColor(): ResourceColor {
-    return this.toResourceColor(this.tabbar.borderStyle ?? 0xFFF0F0F0);
+    return this.toResourceColor(this.themeLine || (this.tabbar.borderStyle ?? 0xFFF0F0F0));
   }
 
   /**

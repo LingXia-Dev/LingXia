@@ -761,7 +761,9 @@ fn decode_image(command: &Command, bytes: Vec<u8>) -> Result<StoredImage, &'stat
                 bytes
             } else {
                 bytes
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 0xff])
                     .collect()
             };

@@ -371,7 +371,7 @@ mod tests {
         ] {
             assert!(safe_component(name).is_err(), "{name}");
         }
-        assert!(safe_component("浮生-1.2.3").is_ok());
+        assert!(safe_component("助手-1.2.3").is_ok());
     }
     #[test]
     fn zip_distribution_separates_update_metadata_and_preserves_payload() {

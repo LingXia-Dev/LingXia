@@ -1,0 +1,16 @@
+// Every page, a text it renders, and its baked document title.
+export const PAGE_EXPECTATIONS = [
+  { page: 'home', title: 'WebView Demos', text: 'What a WebView page can show' },
+  { page: 'chat', title: 'AI Chat', text: 'AI Chat' },
+  { page: 'feedback', title: 'Feedback', text: 'Help us improve' },
+  { page: 'about', title: 'About', text: 'LingXia Showcase (WebView)' },
+  { page: 'video', title: 'Video', text: 'HTML Video' },
+  { page: 'canvas', title: 'Canvas', text: 'A draw function shared with a GPU page' },
+  { page: 'pull-to-refresh', title: 'Pull Down Refresh', text: 'Refresh Status' },
+  { page: 'channel', title: 'Channel', text: 'Recent Ticks' },
+  { page: 'bridge-repro', title: 'Bridge Repro', text: 'Restart the lxapp to repeat.' },
+  { page: 'spec-embedded', title: 'Embedded Document', text: 'Host page of the embedded-document specs.' },
+  { page: 'actions', title: 'Actions', text: 'Page actions' },
+] as const;
+
+export const PAGES = PAGE_EXPECTATIONS.map(({ page }) => page);

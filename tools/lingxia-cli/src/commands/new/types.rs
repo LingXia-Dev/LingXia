@@ -17,6 +17,11 @@ pub(super) fn default_lxapp_app_id(project_name: &str) -> String {
     format!("lingxia.lxapp.{}", project_name.to_lowercase())
 }
 
+/// Default lxplugin `lxPluginId`: `lingxia.plugin.<name>`.
+pub(super) fn default_lxplugin_id(project_name: &str) -> String {
+    format!("lingxia.plugin.{}", project_name.to_lowercase())
+}
+
 /// `appId` for an lxapp embedded in a host app: `lingxia.lxapp.<host>.<lxapp>`.
 ///
 /// The host segment keeps ids from colliding across projects on a shared
@@ -40,15 +45,15 @@ mod app_id_tests {
     #[test]
     fn an_embedded_lxapp_is_named_after_the_host_and_itself() {
         assert_eq!(
-            embedded_lxapp_app_id("fusheng", "home"),
-            "lingxia.lxapp.fusheng.home"
+            embedded_lxapp_app_id("myapp", "home"),
+            "lingxia.lxapp.myapp.home"
         );
     }
 
     #[test]
     fn two_lxapps_in_one_host_get_distinct_ids() {
-        let home = embedded_lxapp_app_id("fusheng", "home");
-        let settings = embedded_lxapp_app_id("fusheng", "settings");
+        let home = embedded_lxapp_app_id("myapp", "home");
+        let settings = embedded_lxapp_app_id("myapp", "settings");
         assert_ne!(
             home, settings,
             "a host embedding two lxapps must not give them one id"
@@ -58,7 +63,7 @@ mod app_id_tests {
     #[test]
     fn the_same_lxapp_name_in_two_hosts_stays_distinct() {
         assert_ne!(
-            embedded_lxapp_app_id("fusheng", "home"),
+            embedded_lxapp_app_id("myapp", "home"),
             embedded_lxapp_app_id("showcase", "home")
         );
     }
@@ -66,14 +71,14 @@ mod app_id_tests {
     #[test]
     fn an_lxapp_carrying_the_project_name_does_not_repeat_it() {
         assert_eq!(
-            embedded_lxapp_app_id("fusheng", "fusheng"),
-            "lingxia.lxapp.fusheng"
+            embedded_lxapp_app_id("myapp", "myapp"),
+            "lingxia.lxapp.myapp"
         );
     }
 
     #[test]
     fn a_standalone_lxapp_is_still_named_after_its_project() {
-        assert_eq!(default_lxapp_app_id("Fusheng"), "lingxia.lxapp.fusheng");
+        assert_eq!(default_lxapp_app_id("MyApp"), "lingxia.lxapp.myapp");
     }
 }
 
@@ -85,6 +90,8 @@ pub(super) struct ProjectConfig {
     pub(super) platforms: Vec<Platform>,
     pub(super) package_id: String,
     pub(super) app_link_hosts: Vec<String>,
+    /// `--languages`; empty writes the default.
+    pub(super) languages: Vec<String>,
     pub(super) target_dir: PathBuf,
 }
 
@@ -92,6 +99,7 @@ pub(super) struct ProjectConfig {
 pub(super) enum ProjectType {
     NativeApp,
     LxApp,
+    LxPlugin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,13 +160,15 @@ impl ProjectType {
         match self {
             ProjectType::NativeApp => "native-app",
             ProjectType::LxApp => "lxapp",
+            ProjectType::LxPlugin => "lxplugin",
         }
     }
 
     pub(super) fn from_str(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
-            "native-app" | "native" => Some(ProjectType::NativeApp),
-            "lxapp" | "miniapp" => Some(ProjectType::LxApp),
+            "native-app" => Some(ProjectType::NativeApp),
+            "lxapp" => Some(ProjectType::LxApp),
+            "lxplugin" => Some(ProjectType::LxPlugin),
             _ => None,
         }
     }
@@ -185,25 +195,27 @@ impl Platform {
     }
 
     pub(super) fn from_str(s: &str) -> Option<Self> {
-        match s.to_lowercase().as_str() {
-            "android" => Some(Platform::Android),
-            "ios" => Some(Platform::Ios),
-            "macos" => Some(Platform::Macos),
-            "harmony" | "harmonyos" => Some(Platform::Harmony),
-            "windows" | "win" => Some(Platform::Windows),
-            _ => None,
-        }
+        use crate::platform::detector::PlatformType;
+        Some(match s.parse::<PlatformType>().ok()? {
+            PlatformType::Android => Platform::Android,
+            PlatformType::Ios => Platform::Ios,
+            PlatformType::MacOs => Platform::Macos,
+            PlatformType::Harmony => Platform::Harmony,
+            PlatformType::Windows => Platform::Windows,
+        })
     }
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct LxAppInfo {
     /// The namespaced logical id (e.g. `lingxia.lxapp.demo`). Becomes the host's
-    /// `homeAppId`, the bundle `appId`, and the surface `id`.
+    /// `controlAppId`, the bundle `appId`, and the surface `id`.
     pub(super) app_id: String,
     /// The lxapp's on-disk directory name (e.g. `lxapp`). Becomes the bundle
     /// `path`. Kept separate so the id can be namespaced without dotting a dir.
     pub(super) dir_name: String,
+    /// Its pages are WebView pages, so the host needs `capabilities.webview`.
+    pub(super) webview: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -3,7 +3,7 @@
 //! artifacts, and report one terminal summary.
 
 use crate::client::CommandError;
-use crate::client::{CommandTimeout, execute_command, execute_command_until, max_poll_wait};
+use crate::client::{CommandTimeout, execute_command, execute_command_until};
 use crate::project::SessionInfo;
 use crate::test_bundle::{MappedPosition, Purpose, TestBundle, bundle_test_files};
 use crate::test_secrets::{ArgSources, RunSecrets, SECRET_ARGS_KEY};
@@ -17,7 +17,7 @@ use owo_colors::OwoColorize;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -33,6 +33,11 @@ const MAX_ARTIFACT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_ARTIFACT_BASE64_BYTES: usize = MAX_ARTIFACT_BYTES.div_ceil(3) * 4;
 
 pub use lingxia_control_protocol::dev_session::select::NO_SESSION_HINT;
+
+/// What `lxdev test` says when no session answers: the one command that starts one and tests.
+pub const TEST_NO_SESSION_HINT: &str = "No running app session for this project. Start one and \
+                                        run the specs: `lingxia dev --background && lxdev test \
+                                        <paths>`.";
 
 pub(crate) const TEST_LONG_ABOUT: &str = "\
 Run the project's tests/*.test.ts in the app started with `lingxia dev`.
@@ -106,13 +111,18 @@ pub struct TestOptions {
     #[arg(value_name = "PATH[:LINE]", value_parser = crate::test_select::parse_test_path, help_heading = "Selection")]
     pub paths: Vec<crate::test_select::TestPath>,
 
+    /// Evaluate this module before any test file, whatever the selection
+    /// (repeatable): setup that shared tests read at import. Default: lxdev.json `test.setup`
+    #[arg(long = "setup", value_name = "MODULE", help_heading = "Selection")]
+    pub setup: Vec<PathBuf>,
+
     /// Run only tests whose title or id matches this regex
     #[arg(long, value_name = "PATTERN", help_heading = "Selection")]
     pub grep: Option<String>,
 
-    /// Select one exact stable test id
-    #[arg(long, help_heading = "Selection")]
-    id: Option<String>,
+    /// Select an exact stable test id (repeatable: runs each one)
+    #[arg(long = "id", value_name = "ID", value_parser = crate::test_select::parse_test_id, help_heading = "Selection")]
+    id: Vec<String>,
 
     /// Run only tests whose tags match (repeatable: every --tag must hold).
     /// `a,b` is a or b; `!a` is without a. An untagged test fails `--tag a`
@@ -174,6 +184,18 @@ pub struct TestOptions {
     #[arg(long, help_heading = "Execution")]
     pass_with_no_tests: bool,
 
+    /// The app's display language for the run: a tag such as zh-CN, or
+    /// `auto`. The user's own preference is never changed, even by a run cut
+    /// off mid-way; a spec can still switch for itself
+    #[arg(long = "language", value_name = "TAG", default_value = DEFAULT_LOCALE, help_heading = "Execution")]
+    locale: String,
+
+    /// Mocks for this run: `all` or `none` over the session's selection.
+    /// Without it the run sees the session's current one, `lxdev mock`
+    /// changes included
+    #[arg(long, value_name = "all|none", value_parser = ["all", "none"], help_heading = "Execution")]
+    mock: Option<String>,
+
     /// Cancel an automation run left by a dead client, then start this one.
     /// `lxdev test cancel` releases the run and does not start another
     #[arg(long, help_heading = "Execution")]
@@ -218,7 +240,7 @@ pub struct TestOptions {
     covers_manifest: Option<PathBuf>,
 
     /// Results root: each run is DIR/<run-id>/, and DIR/latest points at the
-    /// last one. Default: lxdev.json's `test.outputDir`, else test-results
+    /// last one. Default: lxdev.json's `test.outputRoot`, else test-results
     /// beside lxdev.json, else ./test-results
     #[arg(long, value_name = "DIR", help_heading = "Output")]
     pub output_root: Option<PathBuf>,
@@ -246,6 +268,9 @@ pub struct TestOptions {
     /// can replay. Credentials and secret values are redacted
     #[arg(long, value_name = "DIR", help_heading = "Output")]
     record_network: Option<PathBuf>,
+
+    #[command(flatten)]
+    visual: crate::test_visual::VisualArgs,
 }
 
 /// `lxdev test <subcommand>`.
@@ -273,13 +298,18 @@ pub struct ListOptions {
     #[arg(value_name = "PATH[:LINE]", value_parser = crate::test_select::parse_test_path)]
     pub paths: Vec<crate::test_select::TestPath>,
 
+    /// Evaluate this module before any test file, whatever the selection
+    /// (repeatable): setup that shared tests read at import. Default: lxdev.json `test.setup`
+    #[arg(long = "setup", value_name = "MODULE")]
+    pub setup: Vec<PathBuf>,
+
     /// List only tests whose title or id matches this regex
     #[arg(long, value_name = "PATTERN")]
     pub grep: Option<String>,
 
-    /// Select one exact stable test id
-    #[arg(long)]
-    pub id: Option<String>,
+    /// Select an exact stable test id (repeatable: lists each one)
+    #[arg(long = "id", value_name = "ID")]
+    pub id: Vec<String>,
 
     /// List only tests whose tags match (repeatable: every --tag must hold).
     /// `a,b` is a or b; `!a` is without a
@@ -421,6 +451,16 @@ pub enum ReportFormat {
 pub const LATEST: &str = "latest";
 
 impl TestOptions {
+    /// The bundle's entries: the `--setup` modules, then the selected files. A setup module
+    /// evaluates before any test file's imports, so a spec selected alone sees the same setup.
+    pub fn bundle_entries(
+        &self,
+        selection: &crate::test_select::Selection,
+    ) -> Result<Vec<PathBuf>> {
+        let cwd = std::env::current_dir()?;
+        setup_first(&self.setup, &selection.files, &cwd)
+    }
+
     /// The output format (`text` unless `--format` says otherwise).
     pub fn output(&self) -> OutputFormat {
         self.format.unwrap_or(OutputFormat::Text)
@@ -557,7 +597,7 @@ where
 pub fn execute(info: &SessionInfo, options: TestOptions, selection: Selection) -> Result<()> {
     execute_inner(info, options, selection).map_err(|err| {
         if looks_unreachable(&err) {
-            anyhow!(NO_SESSION_HINT)
+            anyhow!(TEST_NO_SESSION_HINT)
         } else {
             err
         }
@@ -585,6 +625,7 @@ impl ListOptions {
         TestOptions {
             command: None,
             paths: self.paths,
+            setup: self.setup,
             grep: self.grep,
             id: self.id,
             tags: self.tags,
@@ -598,6 +639,8 @@ impl ListOptions {
             timeout_secs: None,
             forbid_only: self.forbid_only,
             pass_with_no_tests: false,
+            locale: DEFAULT_LOCALE.to_string(),
+            mock: None,
             cancel_active: self.cancel_active,
             args: self.args,
             secret_args: self.secret_args,
@@ -612,6 +655,7 @@ impl ListOptions {
             pretty: self.pretty,
             verbose: false,
             record_network: None,
+            visual: Default::default(),
         }
     }
 }
@@ -640,6 +684,9 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
     if let Some(dir) = &options.record_network {
         ensure_writable_dir(dir)?;
     }
+    if options.visual.visual.is_some() {
+        options.visual.baseline_root()?;
+    }
     let last_failed = options
         .last_failed
         .as_deref()
@@ -650,19 +697,26 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
     // Held until the run ends: a save during the run neither rebuilds the
     // app's output nor reloads the app under a spec.
     let watch_pause = WatchPause::acquire(&info.ws_url)?;
-    let bundle = bundle_test_files(&selection.files, &selection.identity, Purpose::Run)?;
+    let bundling = std::time::Instant::now();
+    let bundle = bundle_test_files(
+        &options.bundle_entries(&selection)?,
+        &selection.identity,
+        Purpose::Run,
+    )?;
     if !machine {
         eprintln!(
-            "{} bundled {} ({})",
+            "{} bundled {} ({}) in {:.2}s",
             "test".cyan(),
             selection.shown.join(" "),
-            human_bytes(bundle.code.len())
+            human_bytes(bundle.code.len()),
+            bundling.elapsed().as_secs_f64()
         );
     }
 
     let secrets = RunSecrets::with_sources(&options.args, &options.secret_args, sources);
     let args = secrets.spec_args();
     let mut control = run_control(&options, &info.target, &secrets)?;
+    subject_control(&mut control, info, &selection.root);
     selection_controls(&mut control, &selection, last_failed.as_deref())?;
     let inputs = crate::test_contract::RunInputs::load(
         options.covers_manifest.as_deref(),
@@ -724,9 +778,11 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
                 "test".cyan()
             );
         }
-        // The selection the specs see: the config and `lingxia dev --mock`
-        // (live `lxdev mock` changes stand aside during the run).
-        if let Some(line) = run_mock_line(&info.ws_url) {
+        let mock = match &options.mock {
+            Some(mode) => Some(format!("mock: {mode} (lxdev test --mock)")),
+            None => run_mock_line(&info.ws_url),
+        };
+        if let Some(line) = mock {
             eprintln!("{} {line}", "test".cyan());
         }
     }
@@ -786,6 +842,25 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
                 .push(format!("--record-network: {error:#}")),
         }
     }
+    let visual = options.visual.visual.and_then(|mode| {
+        let run = crate::test_visual::Run {
+            output_dir: &output_dir,
+            target: &info.target,
+            args: &options.visual,
+            run_id: &run_id,
+        };
+        let sidecars = crate::test_visual::sidecars(&outcome.artifacts);
+        match crate::test_visual::process(&run, &sidecars) {
+            Ok(summary) => {
+                outcome.run_errors.extend(summary.failures());
+                Some((mode, summary))
+            }
+            Err(error) => {
+                outcome.run_errors.push(format!("--visual: {error:#}"));
+                None
+            }
+        }
+    });
     if let Some(isolation) = &isolation
         && let Err(error) = isolation.finish(
             retained_profile,
@@ -826,6 +901,17 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
             );
         }
     }
+    if let Some((mode, summary)) = &visual {
+        if let Err(error) = crate::test_visual::write_report(&output_dir, summary, *mode) {
+            eprintln!(
+                "{} the visual report could not be written: {error:#}",
+                "error".red()
+            );
+        }
+        if !machine {
+            crate::test_visual::print(summary, *mode, &output_dir);
+        }
+    }
     let rerun = Rerun::new(info, &selection, &options, &secrets);
     let reruns = record_rerun(
         &output_dir.join("report.json"),
@@ -848,7 +934,9 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
     );
     if !machine && needs_recovery(&outcome, interrupted) {
         eprintln!(
-            "{} the app under test may not be running; restart it with `lxdev lxapp restart`",
+            "{} the app under test may be in the background (screen locked?) or not running; \
+             unlock the device or bring it to the foreground, else restart it with \
+             `lxdev app restart`",
             "Recover:".yellow()
         );
     }
@@ -1000,13 +1088,18 @@ fn list(info: &SessionInfo, options: &TestOptions, selection: &Selection) -> Res
     // Listing loads every module, so it holds the watcher like a run: a save
     // meanwhile must not reload the app under the modules' top-level code.
     let watch_pause = WatchPause::acquire(&info.ws_url)?;
-    let bundle = bundle_test_files(&selection.files, &selection.identity, Purpose::List)?;
+    let bundle = bundle_test_files(
+        &options.bundle_entries(selection)?,
+        &selection.identity,
+        Purpose::List,
+    )?;
     let secrets = RunSecrets::with_sources(
         &options.args,
         &options.secret_args,
         ArgSources::gather(std::env::vars(), options.secrets_file.as_deref())?,
     );
     let mut control = run_control(options, &info.target, &secrets)?;
+    subject_control(&mut control, info, &selection.root);
     selection_controls(&mut control, selection, last_failed.as_deref())?;
     let start_args = TestStartArgs {
         source: bundle.code.clone(),
@@ -1149,11 +1242,28 @@ pub fn list_offline(options: &TestOptions, selection: &Selection, asked: bool) -
         .transpose()?
         .map(|report| failed_ids(&report))
         .transpose()?;
+    let ids = match (ids, options.id.len() > 1) {
+        (Some(failed), true) => Some(
+            failed
+                .into_iter()
+                .filter(|id| options.id.contains(id))
+                .collect(),
+        ),
+        (None, true) => Some(options.id.clone()),
+        (ids, false) => ids,
+    };
     // Specs register from every module the entries import, not only the entries.
-    let bundle = bundle_test_files(&selection.files, &selection.identity, Purpose::List)?;
+    let bundle = bundle_test_files(
+        &options.bundle_entries(selection)?,
+        &selection.identity,
+        Purpose::List,
+    )?;
     let filters = crate::test_offline::Filters::new(
         options.grep.as_deref(),
-        options.id.as_deref(),
+        match options.id.as_slice() {
+            [id] => Some(id.as_str()),
+            _ => None,
+        },
         ids,
         &options.tags,
         options.shard.as_deref(),
@@ -1255,13 +1365,6 @@ pub(crate) fn check_versions(info: &SessionInfo, entry: &Path) -> Result<()> {
         ));
     }
     if errors.is_empty() {
-        return Ok(());
-    }
-    if compat::skip_requested() {
-        // stderr: `--json` output stays clean.
-        for error in &errors {
-            eprintln!("{} {error} ({}=1)", "warning:".yellow(), compat::SKIP_ENV);
-        }
         return Ok(());
     }
     Err(anyhow!("{}", errors.join("\n")))
@@ -1508,6 +1611,21 @@ fn read_latest(root: &Path) -> Option<PathBuf> {
     path.is_dir().then_some(path)
 }
 
+/// Specs find controls by their English names unless they pick a language.
+const DEFAULT_LOCALE: &str = "en-US";
+
+/// `control.app`: the lxapp whose tests these are, when the session runs it attached (`lingxia
+/// dev listen`) or as its content. The run tests it, not whichever lxapp is in front.
+fn subject_control(control: &mut HashMap<String, String>, info: &SessionInfo, root: &Path) {
+    let app_id = lingxia_control_protocol::dev_session::select::lxapp_dir(info, root)
+        .and_then(|dir| std::fs::read_to_string(dir.join("lxapp.json")).ok())
+        .and_then(|manifest| serde_json::from_str::<serde_json::Value>(&manifest).ok())
+        .and_then(|manifest| manifest["appId"].as_str().map(str::to_string));
+    if let Some(app_id) = app_id {
+        control.insert("app".to_string(), app_id);
+    }
+}
+
 /// lxdev's run controls, sent apart from the test's args so a user `--arg`
 /// can never steer the run.
 fn run_control(
@@ -1518,6 +1636,10 @@ fn run_control(
     let mut control = HashMap::new();
     control.insert("platform".to_string(), target.to_string());
     control.insert("retries".to_string(), options.retries.to_string());
+    control.insert("locale".to_string(), options.locale.clone());
+    if let Some(mock) = &options.mock {
+        control.insert("mock".to_string(), mock.clone());
+    }
     match options.timeout_secs {
         Some(secs) => {
             control.insert("budgetMs".to_string(), (secs * 1000).to_string());
@@ -1546,6 +1668,9 @@ fn run_control(
     if let Some(keys) = secrets.secret_keys_json() {
         control.insert(SECRET_ARGS_KEY.to_string(), keys);
     }
+    if let Some(mode) = options.visual.control() {
+        control.insert("visual".to_string(), mode.to_string());
+    }
     if let Some(grep) = &options.grep {
         control.insert("grep".to_string(), grep.clone());
     }
@@ -1558,8 +1683,14 @@ fn run_control(
     if options.pass_with_no_tests {
         control.insert("passWithNoTests".to_string(), "1".to_string());
     }
-    if let Some(id) = &options.id {
-        control.insert("id".to_string(), id.clone());
+    match options.id.as_slice() {
+        [] => {}
+        [id] => {
+            control.insert("id".to_string(), id.clone());
+        }
+        ids => {
+            control.insert("ids".to_string(), serde_json::to_string(ids)?);
+        }
     }
     if options.forbid_only {
         control.insert("forbidOnly".to_string(), "1".to_string());
@@ -1581,10 +1712,13 @@ fn selection_controls(
         control.insert("locations".to_string(), serde_json::to_string(locations)?);
     }
     if let Some(report) = last_failed {
-        control.insert(
-            "ids".to_string(),
-            serde_json::to_string(&failed_ids(report)?)?,
-        );
+        let mut ids = failed_ids(report)?;
+        // Repeated `--id` narrows the rerun to those of them that failed.
+        if let Some(wanted) = control.get("ids") {
+            let wanted: Vec<String> = serde_json::from_str(wanted)?;
+            ids.retain(|id| wanted.contains(id));
+        }
+        control.insert("ids".to_string(), serde_json::to_string(&ids)?);
     }
     Ok(())
 }
@@ -1711,7 +1845,7 @@ fn start_run(
     }
 }
 
-/// `mock: all (lingxia dev --mock)` for the run header, per app with
+/// The session's selection the specs see, for the run header, per app with
 /// several; `None` when the host has no mocks loaded (or no test runtime).
 fn run_mock_line(ws_url: &str) -> Option<String> {
     let status = crate::network::call(ws_url, methods::session::network::MOCK_STATUS, None).ok()?;
@@ -1723,7 +1857,11 @@ fn run_mock_text(status: &serde_json::Value) -> Option<String> {
     let parts: Vec<String> = apps
         .iter()
         .map(|app| {
-            let selection = app["runSelection"].as_str().unwrap_or("none (default)");
+            let selection = app["selection"].as_str().unwrap_or("none — default");
+            // The way back is `lxdev mock`'s business, not the run's.
+            let selection = selection
+                .strip_suffix("; lxdev mock reset to return")
+                .unwrap_or(selection);
             if apps.len() > 1 {
                 format!("{}: {selection}", app["appid"].as_str().unwrap_or("?"))
             } else {
@@ -2039,6 +2177,54 @@ fn poll_deadline_stop(
     None
 }
 
+/// The longest the runtime may spend preparing for the next case (its upstream call bound).
+const PREPARATION_BOUND: Duration = Duration::from_secs(900);
+
+/// The run's client-side deadlines. Between the runtime's `preparing` and `prepared` no case
+/// runs and its deadline is paused, so the watchdog holds to the preparation bound and the
+/// run's poll bound moves by the time it took.
+struct RunClock {
+    poll_deadline: Instant,
+    preparing: Option<Instant>,
+}
+
+impl RunClock {
+    fn new(poll_deadline: Instant) -> Self {
+        Self {
+            poll_deadline,
+            preparing: None,
+        }
+    }
+
+    fn note(&mut self, phase: &str, now: Instant) {
+        match phase {
+            "preparing" => {
+                self.preparing.get_or_insert(now);
+            }
+            "prepared" => {
+                if let Some(since) = self.preparing.take() {
+                    self.poll_deadline += now.saturating_duration_since(since);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn poll_deadline(&self, now: Instant) -> Instant {
+        match self.preparing {
+            Some(since) => self.poll_deadline + now.saturating_duration_since(since),
+            None => self.poll_deadline,
+        }
+    }
+
+    fn watchdog_at(&self, last_event_at: Instant, case_budget: Duration) -> Instant {
+        match self.preparing {
+            Some(since) => since + PREPARATION_BOUND + WATCHDOG_GRACE,
+            None => last_event_at + case_budget + WATCHDOG_GRACE,
+        }
+    }
+}
+
 fn soonest_poll_deadline(
     cancel_deadline: Option<Instant>,
     poll_deadline: Instant,
@@ -2048,13 +2234,15 @@ fn soonest_poll_deadline(
     cancel_deadline.map_or(until, |deadline| until.min(deadline))
 }
 
-/// One status read waits until the next deadline, capped so it returns before
-/// the dev server abandons the forward and a second connection piles up
-/// behind that lock.
+/// The host answers a poll at once, so one still unanswered after this was
+/// lost on the way and is asked again: a poll only re-reads after its seq.
+const POLL_ANSWER_WAIT: Duration = Duration::from_secs(10);
+
+/// One status read waits until the next deadline, at most [`POLL_ANSWER_WAIT`].
 fn poll_wait(now: Instant, until: Instant) -> Duration {
     until
         .saturating_duration_since(now)
-        .min(max_poll_wait())
+        .min(POLL_ANSWER_WAIT)
         .max(Duration::from_millis(1))
 }
 
@@ -2076,8 +2264,52 @@ fn execute_poll(
     serde_json::from_value(response).context("invalid session.test.poll response")
 }
 
+/// What the polls since the run's last event saw: told when the hang watchdog
+/// fires, so a stalled feed shows whether it was lost on the way or never made.
+#[derive(Default)]
+struct QuietPolls {
+    answered: u32,
+    timed_out: u32,
+    failed: u32,
+    next_seq: Option<u64>,
+}
+
+impl QuietPolls {
+    fn describe(&self, ws_url: &str, after_seq: u64) -> String {
+        let next = self
+            .next_seq
+            .map_or_else(|| "none".to_string(), |seq| seq.to_string());
+        let app = execute_command_until(
+            ws_url,
+            methods::session::test::ACTIVE,
+            Some(json!({})),
+            Some(Duration::from_secs(3)),
+            &|| false,
+        )
+        .ok()
+        .flatten()
+        .and_then(|value| serde_json::from_value::<TestActiveResponse>(value).ok())
+        .map_or_else(
+            || "the app did not say when it last answered a poll".to_string(),
+            |active| match active.run.and_then(|run| run.since_last_poll_ms) {
+                Some(ms) => format!("the app last answered a poll {ms} ms ago"),
+                None => "the app holds no polled run".to_string(),
+            },
+        );
+        format!(
+            "since the last event (seq {after_seq}), {} polls came back empty (last next_seq {next}), \
+             {} timed out, {} failed; {app}",
+            self.answered, self.timed_out, self.failed
+        )
+    }
+}
+
+/// How a run the hang watchdog stopped is reported: no event came, which is not the budget.
+const HANG_WATCHDOG_STOP: &str = "No test event before the lxdev hang watchdog fired";
+
 fn finish_poll_deadline(
     stop: PollDeadlineStop,
+    quiet: Option<String>,
     run: &ActiveRun,
     elapsed: Duration,
     console: Vec<(String, String)>,
@@ -2087,17 +2319,17 @@ fn finish_poll_deadline(
     let (state, message, reason) = match stop {
         PollDeadlineStop::Cancelled => (
             TestRunState::Cancelled,
-            "Cancellation deadline exceeded",
+            "Cancellation deadline exceeded".to_string(),
             None,
         ),
         PollDeadlineStop::RunDeadline => (
             TestRunState::TimedOut,
-            "Run deadline exceeded",
+            "Run deadline exceeded".to_string(),
             Some("run_deadline"),
         ),
         PollDeadlineStop::Watchdog => (
             TestRunState::TimedOut,
-            "No test event before the lxdev hang watchdog fired",
+            format!("{HANG_WATCHDOG_STOP}: {}", quiet.unwrap_or_default()),
             Some("hang_watchdog"),
         ),
     };
@@ -2106,14 +2338,7 @@ fn finish_poll_deadline(
     if let Some(reason) = reason {
         run.cancel(reason);
     }
-    interrupted_outcome(
-        state,
-        message.to_string(),
-        elapsed,
-        console,
-        artifacts,
-        streamed,
-    )
+    interrupted_outcome(state, message, elapsed, console, artifacts, streamed)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2143,13 +2368,15 @@ fn poll_until_terminal(
     let mut stop_reasons: Vec<String> = Vec::new();
     let mut cancel_deadline: Option<std::time::Instant> = None;
     let mut last_event_at = std::time::Instant::now();
+    let mut quiet_polls = QuietPolls::default();
     let mut case_budget = run_timeout;
     // The dev server answers a poll this way while the run's runtime is away
     // but may reconnect; the run is not lost yet.
     let mut runtime_away: Option<Instant> = None;
     // The runtime enforces the deadline; this client-side bound only guards
     // against a vanished session.
-    let poll_deadline = std::time::Instant::now() + run_timeout + Duration::from_secs(30);
+    let mut clock =
+        RunClock::new(std::time::Instant::now() + run_timeout + Duration::from_secs(30));
 
     loop {
         if interrupts.load(Ordering::SeqCst) > 0 && !cancel_sent {
@@ -2161,11 +2388,15 @@ fn poll_until_terminal(
             run.cancel("client_interrupt");
         }
 
-        let watchdog_at = last_event_at + case_budget + WATCHDOG_GRACE;
+        let watchdog_at = clock.watchdog_at(last_event_at, case_budget);
         let now = Instant::now();
-        if let Some(stop) = poll_deadline_stop(now, cancel_deadline, poll_deadline, watchdog_at) {
+        if let Some(stop) =
+            poll_deadline_stop(now, cancel_deadline, clock.poll_deadline(now), watchdog_at)
+        {
             return Ok(finish_poll_deadline(
                 stop,
+                matches!(stop, PollDeadlineStop::Watchdog)
+                    .then(|| quiet_polls.describe(&info.ws_url, after_seq)),
                 run,
                 run_started.elapsed(),
                 console,
@@ -2182,13 +2413,15 @@ fn poll_until_terminal(
             },
             poll_wait(
                 now,
-                soonest_poll_deadline(cancel_deadline, poll_deadline, watchdog_at),
+                soonest_poll_deadline(cancel_deadline, clock.poll_deadline(now), watchdog_at),
             ),
             &|| interrupts.load(Ordering::SeqCst) > 0 && !cancel_sent,
         );
         let poll = match polled {
             Ok(poll) => {
                 poll_failures = 0;
+                quiet_polls.answered += 1;
+                quiet_polls.next_seq = Some(poll.next_seq);
                 if let Some(since) = runtime_away.take() {
                     let message = format!(
                         "runtime reconnected after {:.1}s; the run continues",
@@ -2243,25 +2476,41 @@ fn poll_until_terminal(
                 std::thread::sleep(POLL_INTERVAL);
                 continue;
             }
+            // The server already waited out its grace for a frozen app.
+            Err(err) if is_app_in_background(&err) => {
+                run.cancel("app_in_background");
+                return Ok(interrupted_outcome(
+                    TestRunState::InternalError,
+                    format!("{err}"),
+                    run_started.elapsed(),
+                    console,
+                    artifacts,
+                    streamed,
+                ));
+            }
             Err(err) => {
-                /* A poll that times out has not told us the session is gone:
-                 * the runtime answers it between spec steps, so a spec doing
-                 * real network work keeps it quiet for as long as that work
-                 * takes. Only a transport error counts toward giving up. A
-                 * quiet poll that has reached a deadline stops as that
-                 * deadline — timeout or cancellation — and cancels the run,
-                 * so the next `lxdev test` is not stranded on the lock. */
+                /* An unanswered poll has not told us the session is gone, so
+                 * it is asked again; only the watchdog's missing events and
+                 * transport errors give up. A quiet poll that has reached a
+                 * deadline stops as that deadline — timeout or cancellation —
+                 * and cancels the run, so the next `lxdev test` is not
+                 * stranded on the lock. */
                 let quiet = err.downcast_ref::<CommandTimeout>().is_some();
-                if !quiet {
+                if quiet {
+                    quiet_polls.timed_out += 1;
+                } else {
                     poll_failures += 1;
+                    quiet_polls.failed += 1;
                 }
                 let now = Instant::now();
-                let watchdog_at = last_event_at + case_budget + WATCHDOG_GRACE;
+                let watchdog_at = clock.watchdog_at(last_event_at, case_budget);
                 if let Some(stop) =
-                    poll_deadline_stop(now, cancel_deadline, poll_deadline, watchdog_at)
+                    poll_deadline_stop(now, cancel_deadline, clock.poll_deadline(now), watchdog_at)
                 {
                     return Ok(finish_poll_deadline(
                         stop,
+                        matches!(stop, PollDeadlineStop::Watchdog)
+                            .then(|| quiet_polls.describe(&info.ws_url, after_seq)),
                         run,
                         run_started.elapsed(),
                         console,
@@ -2270,7 +2519,31 @@ fn poll_until_terminal(
                     ));
                 }
                 if quiet || poll_failures < 3 {
-                    if !quiet {
+                    if quiet {
+                        let message = format!(
+                            "a status poll after seq {after_seq} got no answer in {}s; asking again",
+                            POLL_ANSWER_WAIT.as_secs()
+                        );
+                        if let Err(err) = journal_client_event(
+                            &mut journal,
+                            jsonl,
+                            run_id,
+                            "poll_unanswered",
+                            &message,
+                        ) {
+                            return Ok(interrupted_outcome(
+                                TestRunState::InternalError,
+                                format!("Cannot write the event journal: {err:#}"),
+                                run_started.elapsed(),
+                                console,
+                                artifacts,
+                                streamed,
+                            ));
+                        }
+                        if !machine {
+                            eprintln!("warning (runtime): {message}");
+                        }
+                    } else {
                         if !machine && verbose {
                             eprintln!("Retrying test status request: {err:#}");
                         }
@@ -2320,6 +2593,7 @@ fn poll_until_terminal(
             }
             after_seq = after_seq.max(event.seq);
             last_event_at = std::time::Instant::now();
+            quiet_polls = QuietPolls::default();
             match &event.payload {
                 TestEventPayload::RunStarted {
                     total: count,
@@ -2340,6 +2614,10 @@ fn poll_until_terminal(
                         });
                     }
                     if !machine {
+                        eprintln!(
+                            "Test plan received after {:.2}s of polling",
+                            run_started.elapsed().as_secs_f64()
+                        );
                         eprintln!("Running {count} tests");
                     }
                 }
@@ -2348,10 +2626,15 @@ fn poll_until_terminal(
                     message,
                     level,
                 } => {
+                    clock.note(phase, Instant::now());
                     if phase == "recovery_failed" {
                         app_not_live = true;
                     }
-                    if phase == "run_stopped" || phase == "recovery_failed" {
+                    // A page failure or logged error outside any test belongs to no case, so it
+                    // fails the run.
+                    let page_failure = matches!(phase.as_str(), "page_health" | "error_log")
+                        && level.as_deref() != Some("warn");
+                    if phase == "run_stopped" || phase == "recovery_failed" || page_failure {
                         stop_reasons.push(message.clone());
                     }
                     if !machine {
@@ -2482,18 +2765,21 @@ fn poll_until_terminal(
                                 *duration_ms as f64 / 1000.0
                             );
                         } else {
-                            let reason = record
-                                .as_ref()
-                                .and_then(|r| r["reason"].as_str())
-                                .filter(|_| *status == TestCaseStatus::Skipped);
-                            print_case_finished(
-                                name,
-                                full_name,
-                                *status,
-                                *duration_ms,
-                                None,
-                                reason,
+                            let reason =
+                                record
+                                    .as_ref()
+                                    .and_then(|r| r["reason"].as_str())
+                                    .filter(|_| {
+                                        matches!(
+                                            *status,
+                                            TestCaseStatus::Skipped | TestCaseStatus::Xfail
+                                        )
+                                    });
+                            let tagged = format!(
+                                "{full_name}{}",
+                                renderer_tag(record.as_ref().unwrap_or(&serde_json::Value::Null))
                             );
+                            print_case_finished(name, &tagged, *status, *duration_ms, None, reason);
                         }
                     }
                 }
@@ -2560,12 +2846,17 @@ fn poll_until_terminal(
                 run_errors: std::mem::take(&mut stop_reasons),
             });
         }
-        let watchdog_at = last_event_at + case_budget + WATCHDOG_GRACE;
-        if let Some(stop) =
-            poll_deadline_stop(Instant::now(), cancel_deadline, poll_deadline, watchdog_at)
-        {
+        let watchdog_at = clock.watchdog_at(last_event_at, case_budget);
+        if let Some(stop) = poll_deadline_stop(
+            Instant::now(),
+            cancel_deadline,
+            clock.poll_deadline(Instant::now()),
+            watchdog_at,
+        ) {
             return Ok(finish_poll_deadline(
                 stop,
+                matches!(stop, PollDeadlineStop::Watchdog)
+                    .then(|| quiet_polls.describe(&info.ws_url, after_seq)),
                 run,
                 run_started.elapsed(),
                 console,
@@ -2578,6 +2869,11 @@ fn poll_until_terminal(
 }
 
 /// The dev server's "runtime away, may reconnect" answer to a poll.
+fn is_app_in_background(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<CommandError>()
+        .is_some_and(|error| error.code == "app_in_background")
+}
+
 fn is_runtime_reconnecting(err: &anyhow::Error) -> bool {
     err.downcast_ref::<CommandError>()
         .is_some_and(|error| error.code == "runtime_reconnecting")
@@ -2727,6 +3023,14 @@ fn report(
             framework_report.total,
             framework_report.duration_ms as f64 / 1000.0
         );
+        if let Some(line) = renderer_summary(framework_report.cases.iter().map(|c| {
+            (
+                c.status == TestCaseStatus::Skipped,
+                c.detail.get("renderers"),
+            )
+        })) {
+            eprintln!("{line}");
+        }
         let flaky = framework_report
             .cases
             .iter()
@@ -2954,9 +3258,35 @@ fn rerun_flags(options: &TestOptions, secrets: &RunSecrets) -> String {
             shell_quote(&spec.to_string_lossy())
         ));
     }
+    for module in &options.setup {
+        flags.push_str(&format!(
+            " --setup {}",
+            shell_quote(&module.to_string_lossy())
+        ));
+    }
     flags.push_str(&secrets.rerun_flags(shell_quote));
     flags.push_str(&options.state.rerun_flags(shell_quote));
     flags
+}
+
+/// `setup` (relative to `cwd`) ahead of `files`, each module once.
+fn setup_first(setup: &[PathBuf], files: &[PathBuf], cwd: &Path) -> Result<Vec<PathBuf>> {
+    let mut entries = Vec::with_capacity(setup.len() + files.len());
+    for module in setup {
+        let path = cwd.join(module);
+        let path = path.canonicalize().map_err(|err| {
+            crate::test_select::usage(format!("--setup {}: {err}", module.display()))
+        })?;
+        if !entries.contains(&path) {
+            entries.push(path);
+        }
+    }
+    for file in files {
+        if !entries.contains(file) {
+            entries.push(file.clone());
+        }
+    }
+    Ok(entries)
 }
 
 pub(crate) fn rerun_with_id(base: &str, id: &str) -> String {
@@ -3027,6 +3357,14 @@ fn budget_exhaustion(outcome: &Outcome) -> Option<String> {
         ));
     }
     if outcome.state != TestRunState::TimedOut || outcome.streamed.is_empty() {
+        return None;
+    }
+    let watchdog = outcome
+        .result
+        .as_ref()
+        .and_then(|result| result.error.as_ref())
+        .is_some_and(|error| error.message.starts_with(HANG_WATCHDOG_STOP));
+    if watchdog {
         return None;
     }
     let finished = outcome
@@ -3234,6 +3572,53 @@ fn print_error_causes(causes: &[TestRunError], bundle: &TestBundle, depth: usize
     }
 }
 
+/// ` [gpu]` / ` [webview]`: the page renderers a case's locators read.
+fn renderer_tag(record: &serde_json::Value) -> String {
+    match record["renderers"].as_array() {
+        Some(renderers) if !renderers.is_empty() => {
+            let names: Vec<&str> = renderers
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .collect();
+            format!(" [{}]", names.join("+"))
+        }
+        _ => String::new(),
+    }
+}
+
+/// `renderers: gpu 18 · webview 2 · no page 3` over the cases that ran, or
+/// `None` when no case read a page.
+fn renderer_summary<'a>(
+    cases: impl Iterator<Item = (bool, Option<&'a serde_json::Value>)>,
+) -> Option<String> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut none = 0;
+    for (skipped, renderers) in cases {
+        if skipped {
+            continue;
+        }
+        match renderers.and_then(serde_json::Value::as_array) {
+            Some(renderers) if !renderers.is_empty() => {
+                for name in renderers.iter().filter_map(serde_json::Value::as_str) {
+                    *counts.entry(name.to_string()).or_default() += 1;
+                }
+            }
+            _ => none += 1,
+        }
+    }
+    if counts.is_empty() {
+        return None;
+    }
+    let mut parts: Vec<String> = counts
+        .iter()
+        .map(|(name, n)| format!("{name} {n}"))
+        .collect();
+    if none > 0 {
+        parts.push(format!("no page {none}"));
+    }
+    Some(format!("renderers: {}", parts.join(" · ")))
+}
+
 fn print_case_finished(
     name: &str,
     full_name: &str,
@@ -3253,7 +3638,11 @@ fn print_case_finished(
             eprintln!(
                 "{} {display_name} ({seconds:.2}s)",
                 format!("✓ {}", status.as_str()).green()
-            )
+            );
+            // What a `t.fail(reason)` measured, e.g. a debug build's frame times.
+            if let Some(reason) = reason.filter(|_| status == TestCaseStatus::Xfail) {
+                eprintln!("  {}", reason.dimmed());
+            }
         }
         TestCaseStatus::Skipped => match reason {
             Some(reason) => eprintln!(
@@ -3506,7 +3895,41 @@ mod tests {
     }
 
     #[test]
-    fn a_poll_waits_until_the_next_deadline_on_one_socket() {
+    fn preparation_holds_the_watchdog_to_its_bound_and_moves_the_run_deadline() {
+        let start = Instant::now();
+        let mut clock = RunClock::new(start + Duration::from_secs(60));
+        let case_budget = Duration::from_secs(30);
+        clock.note("preparing", start);
+        let later = start + Duration::from_secs(200);
+        assert!(
+            clock.watchdog_at(start, case_budget) > later,
+            "no case runs: the case budget does not apply"
+        );
+        assert_eq!(clock.poll_deadline(later), start + Duration::from_secs(260));
+        assert!(
+            clock.watchdog_at(start, case_budget)
+                < start + PREPARATION_BOUND + Duration::from_secs(10),
+            "a preparation that never ends still stops"
+        );
+        clock.note("prepared", later);
+        assert_eq!(
+            clock.poll_deadline(later + Duration::from_secs(5)),
+            start + Duration::from_secs(260)
+        );
+        assert_eq!(
+            clock.watchdog_at(later, case_budget),
+            later + case_budget + WATCHDOG_GRACE
+        );
+        clock.note("prepared", later + Duration::from_secs(9));
+        assert_eq!(
+            clock.poll_deadline(later),
+            start + Duration::from_secs(260),
+            "an unpaired end moves nothing"
+        );
+    }
+
+    #[test]
+    fn a_poll_waits_for_its_answer_or_the_next_deadline() {
         let now = Instant::now();
         let soon = now + Duration::from_secs(20);
         let later = now + Duration::from_secs(600);
@@ -3514,8 +3937,9 @@ mod tests {
             soonest_poll_deadline(None, later, soon).saturating_duration_since(now),
             Duration::from_secs(20)
         );
-        assert_eq!(poll_wait(now, later), max_poll_wait());
-        assert!(poll_wait(now, soon) < max_poll_wait());
+        assert_eq!(poll_wait(now, later), POLL_ANSWER_WAIT);
+        let close = now + Duration::from_secs(3);
+        assert_eq!(poll_wait(now, close), Duration::from_secs(3));
     }
 
     #[test]
@@ -3557,6 +3981,13 @@ mod tests {
             NO_SESSION_HINT,
             "No running app session for this project. Start one with `lingxia dev` (or \
              `lingxia dev --background` in scripts)."
+        );
+        assert!(
+            TEST_NO_SESSION_HINT
+                .lines()
+                .next()
+                .unwrap()
+                .contains("`lingxia dev --background && lxdev test <paths>`")
         );
         assert!(looks_unreachable(&anyhow::Error::new(
             lingxia_control_protocol::dev_session::select::SelectError::NoSessions
@@ -4325,6 +4756,79 @@ mod recovery_tests {
         assert_eq!(event["schema_version"], 1);
         assert_eq!(event["kind"], "case_started");
     }
+
+    #[test]
+    fn a_poll_that_gets_no_answer_is_asked_again_and_the_run_goes_on() {
+        use lingxia_control_protocol::{ControlResponse, dev_session::DevSessionMessage};
+        fn next_request(
+            socket: &mut tungstenite::WebSocket<std::net::TcpStream>,
+        ) -> lingxia_control_protocol::ControlRequest {
+            loop {
+                let message = socket.read().unwrap();
+                if let Ok(DevSessionMessage::Request(request)) =
+                    serde_json::from_str(message.to_text().unwrap())
+                {
+                    return request;
+                }
+            }
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            // The first poll is taken and never answered; the socket stays open.
+            let (stream, _) = listener.accept().unwrap();
+            let mut silent = tungstenite::accept(stream).unwrap();
+            assert_eq!(next_request(&mut silent).params.unwrap()["after_seq"], 0);
+            let (stream, _) = listener.accept().unwrap();
+            let mut socket = tungstenite::accept(stream).unwrap();
+            let request = next_request(&mut socket);
+            assert_eq!(request.params.as_ref().unwrap()["after_seq"], 0);
+            let response = DevSessionMessage::Response(ControlResponse::success(
+                request.id,
+                Some(json!({
+                    "run_id":"r", "state":"passed", "next_seq":2,
+                    "events":[{"seq":1,"kind":"case_started","name":"a","full_name":"a","timeout_ms":100}],
+                    "result":{"duration_ms":300}
+                })),
+            ));
+            socket
+                .send(tungstenite::Message::Text(
+                    serde_json::to_string(&response).unwrap().into(),
+                ))
+                .unwrap();
+            drop(silent);
+        });
+        let session: SessionInfo = serde_json::from_value(json!({"session_id":"test","project_root":".","target":"windows", "pid":1,"ws_url":format!("ws://{address}"),"log_file":""})).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let run = ActiveRun::new(&session.ws_url, "r");
+        let started = Instant::now();
+        let outcome = poll_until_terminal(
+            &session,
+            &run,
+            dir.path(),
+            true,
+            false,
+            false,
+            &AtomicUsize::new(0),
+            Duration::from_secs(120),
+            &RunSecrets::new(&[], &[]),
+        )
+        .unwrap();
+        server.join().unwrap();
+        assert_eq!(outcome.state, TestRunState::Passed);
+        assert!(
+            started.elapsed() < POLL_ANSWER_WAIT + Duration::from_secs(5),
+            "re-asked after {:?}, not at the watchdog",
+            started.elapsed()
+        );
+        let journal = std::fs::read_to_string(dir.path().join("events.jsonl")).unwrap();
+        let lines: Vec<serde_json::Value> = journal
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines[0]["type"], "poll_unanswered");
+        assert_eq!(lines[1]["kind"], "case_started");
+    }
 }
 
 #[cfg(test)]
@@ -4337,6 +4841,30 @@ mod lifecycle_tests {
     struct Harness {
         #[command(flatten)]
         options: TestOptions,
+    }
+
+    #[test]
+    fn setup_modules_come_before_the_selected_files_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for name in ["setup.ts", "a.test.ts", "shared.test.ts"] {
+            std::fs::write(root.join(name), "").unwrap();
+        }
+        let files = vec![
+            root.join("a.test.ts"),
+            root.join("setup.ts"),
+            root.join("shared.test.ts"),
+        ];
+        let entries = setup_first(&[PathBuf::from("setup.ts")], &files, &root).unwrap();
+        assert_eq!(
+            entries,
+            vec![
+                root.join("setup.ts"),
+                root.join("a.test.ts"),
+                root.join("shared.test.ts")
+            ]
+        );
+        assert!(setup_first(&[PathBuf::from("missing.ts")], &files, &root).is_err());
     }
 
     fn options(args: &[&str]) -> TestOptions {
@@ -4783,7 +5311,7 @@ mod lifecycle_tests {
         );
         assert_eq!(seen[0].1["lease"], lease.as_str());
         assert!(seen[0].1.get("run_id").is_none());
-        assert!(seen[0].1["ttl_ms"].as_u64().unwrap() > max_poll_wait().as_millis() as u64);
+        assert!(seen[0].1["ttl_ms"].as_u64().unwrap() > POLL_ANSWER_WAIT.as_millis() as u64);
         assert_eq!(seen[1].1["run_id"], "run-9");
         assert_eq!(seen[2].1["lease"], lease.as_str());
     }
@@ -4976,6 +5504,38 @@ mod lifecycle_tests {
     }
 
     #[test]
+    fn a_run_from_an_attached_lxapp_tests_that_lxapp() {
+        let dir = tempfile::tempdir().unwrap();
+        let hop = dir.path().join("hop");
+        std::fs::create_dir_all(hop.join("tests/pages")).unwrap();
+        std::fs::write(hop.join("lxapp.json"), r#"{"appId":"hop-game"}"#).unwrap();
+        let mut info: SessionInfo = serde_json::from_value(json!({
+            "session_id": "a1b2c3",
+            "project_root": dir.path().join("host"),
+            "content": { "kind": "host", "path": dir.path().join("host") },
+            "target": "android",
+            "pid": 1,
+            "ws_url": "ws://127.0.0.1:1",
+            "log_file": "",
+        }))
+        .unwrap();
+        info.attached = vec![
+            lingxia_control_protocol::dev_session::broker::AttachedLxApp {
+                app_id: "hop-game".into(),
+                path: hop.display().to_string(),
+            },
+        ];
+        let mut control = HashMap::new();
+        subject_control(&mut control, &info, &hop.join("tests/pages"));
+        assert_eq!(control.get("app").map(String::as_str), Some("hop-game"));
+
+        // The host project's own tests keep testing what is in front.
+        let mut control = HashMap::new();
+        subject_control(&mut control, &info, &dir.path().join("host"));
+        assert!(!control.contains_key("app"));
+    }
+
+    #[test]
     fn controls_travel_apart_from_user_args() {
         let parsed = options(&[
             "tests/",
@@ -5022,6 +5582,32 @@ mod lifecycle_tests {
     }
 
     #[test]
+    fn a_run_shows_the_app_in_english_unless_it_names_a_locale() {
+        let secrets = RunSecrets::new(&[], &[]);
+        let plain = run_control(&options(&["tests/"]), "macos", &secrets).unwrap();
+        assert_eq!(plain["locale"], "en-US");
+        let chosen = run_control(
+            &options(&["tests/", "--language", "zh-CN"]),
+            "macos",
+            &secrets,
+        )
+        .unwrap();
+        assert_eq!(chosen["locale"], "zh-CN");
+    }
+
+    #[test]
+    fn a_run_selects_its_own_mocks_only_when_asked() {
+        let secrets = RunSecrets::new(&[], &[]);
+        let plain = run_control(&options(&["tests/"]), "macos", &secrets).unwrap();
+        assert!(
+            !plain.contains_key("mock"),
+            "the session's selection applies"
+        );
+        let none = run_control(&options(&["tests/", "--mock", "none"]), "macos", &secrets).unwrap();
+        assert_eq!(none["mock"], "none");
+    }
+
+    #[test]
     fn shuffle_and_repeat_each_travel_as_controls() {
         let secrets = RunSecrets::new(&[], &[]);
         let seeded = options(&["tests/", "--shuffle=42", "--repeat-each", "3"]);
@@ -5038,6 +5624,46 @@ mod lifecycle_tests {
         assert!(!plain.contains_key("shuffle"));
         assert!(Harness::try_parse_from(["test", "tests/", "--shuffle=x"]).is_err());
         assert!(Harness::try_parse_from(["test", "tests/", "--repeat-each", "0"]).is_err());
+    }
+
+    #[test]
+    fn a_repeated_id_runs_each_one() {
+        let secrets = RunSecrets::new(&[], &[]);
+        let one = run_control(&options(&["tests/", "--id", "A-1"]), "macos", &secrets).unwrap();
+        assert_eq!(
+            (one.get("id"), one.get("ids")),
+            (Some(&"A-1".to_string()), None)
+        );
+        let mut many = run_control(
+            &options(&["tests/", "--id", "A-1", "--id", "B-2"]),
+            "macos",
+            &secrets,
+        )
+        .unwrap();
+        assert_eq!(many.get("id"), None);
+        assert_eq!(many["ids"], r#"["A-1","B-2"]"#);
+        // With --last-failed, only the named ids that failed rerun.
+        let dir = tempfile::tempdir().unwrap();
+        let report = dir.path().join("report.json");
+        std::fs::write(
+            &report,
+            serde_json::json!({"cases": [
+                {"id": "A-1", "status": "failed"},
+                {"id": "C-3", "status": "failed"},
+                {"id": "B-2", "status": "passed"}
+            ]})
+            .to_string(),
+        )
+        .unwrap();
+        let selection = Selection {
+            files: vec![],
+            identity: PathBuf::from("tests"),
+            root: PathBuf::from("."),
+            locations: None,
+            shown: vec![],
+        };
+        selection_controls(&mut many, &selection, Some(&report)).unwrap();
+        assert_eq!(many["ids"], r#"["A-1"]"#);
     }
 
     #[test]
@@ -5090,6 +5716,22 @@ mod lifecycle_tests {
         };
         let line = budget_exhaustion(&cut).unwrap();
         assert!(line.contains("exhausted after 2/4 tests"), "{line}");
+        let watchdog = Outcome {
+            streamed: vec![case(Some(TestCaseStatus::Passed)), case(None)],
+            ..interrupted_outcome(
+                TestRunState::TimedOut,
+                format!("{HANG_WATCHDOG_STOP}: the app last answered a poll 62251 ms ago"),
+                Duration::from_secs(1435),
+                vec![],
+                vec![],
+                vec![],
+            )
+        };
+        assert_eq!(
+            budget_exhaustion(&watchdog),
+            None,
+            "a run no event came from is not out of budget"
+        );
         let passed = Outcome {
             state: TestRunState::Passed,
             ..cut
@@ -5365,19 +6007,49 @@ mod legacy_report_tests {
 
     #[test]
     fn the_run_header_names_the_mock_selection_specs_see() {
-        let one = json!({ "apps": [{ "appid": "a", "runSelection": "all (lingxia dev --mock)" }] });
+        let one = json!({ "apps": [{ "appid": "a", "selection": "none — live (lxdev mock none) over lingxia dev --mock all; lxdev mock reset to return" }] });
         assert_eq!(
             super::run_mock_text(&one).as_deref(),
-            Some("mock: all (lingxia dev --mock)")
+            Some("mock: none — live (lxdev mock none) over lingxia dev --mock all")
         );
         let two = json!({ "apps": [
-            { "appid": "a", "runSelection": "none (mocks/config.json)" },
-            { "appid": "b", "runSelection": "none (default)" }
+            { "appid": "a", "selection": "all — from mocks/config.json" },
+            { "appid": "b", "selection": "none — default (no mocks/config.json)" }
         ] });
         assert_eq!(
             super::run_mock_text(&two).as_deref(),
-            Some("mock: a: none (mocks/config.json) · b: none (default)")
+            Some(
+                "mock: a: all — from mocks/config.json · b: none — default (no mocks/config.json)"
+            )
         );
         assert_eq!(super::run_mock_text(&json!({ "apps": [] })), None);
+    }
+}
+
+#[cfg(test)]
+mod renderer_tests {
+    use super::{renderer_summary, renderer_tag};
+    use serde_json::json;
+
+    #[test]
+    fn cases_name_the_renderers_they_read() {
+        assert_eq!(renderer_tag(&json!({ "renderers": ["gpu"] })), " [gpu]");
+        assert_eq!(renderer_tag(&json!({})), "");
+        let gpu = json!(["gpu"]);
+        let both = json!(["gpu", "webview"]);
+        let summary = renderer_summary(
+            [
+                (false, Some(&gpu)),
+                (false, Some(&both)),
+                (false, None),
+                (true, Some(&gpu)),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(
+            summary.as_deref(),
+            Some("renderers: gpu 2 · webview 1 · no page 1")
+        );
+        assert_eq!(renderer_summary([(false, None)].into_iter()), None);
     }
 }

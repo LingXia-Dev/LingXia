@@ -6,81 +6,48 @@ macOS/Windows terminal/browser with native control. UI is a flat, adaptive
 
 ## Create
 
-```bash
-lingxia new my-app -t native-app -p macos,windows --package-id com.example.myapp -y
-lingxia new my-terminal -t native-app --main terminal --control native -y
-lingxia new my-browser -t native-app -p windows --main browser --control native -y
-```
+`lingxia new -t native-app` ([forms](../cli/lingxia.md#lingxia-new)). The default uses one lxapp
+for the main UI and host control. `--main terminal|browser` defaults to native control: no
+`lxapp/`, `controlAppId`, or `resources`; the matching capability is enabled and
+`appService: false`.
 
-The first form uses one lxapp for the main UI and host control.
-`--main terminal|browser` defaults to native control: no `lxapp/`, `homeAppId`,
-or `resources`; the matching capability is enabled and `appService: false`.
-Use `--control lxapp` for host control logic in a hidden embedded lxapp.
+The scaffold is the layout. `lingxia.yaml` is the source of truth: `lingxia build`
+generates `app.json` and `ui.json` from it, so never edit those. The root `Cargo.toml` owns the
+workspace (`native/` and `windows/` are members; Windows dependencies use `workspace = true`).
+`native/Cargo.toml` declares only the app's own features: `lingxia build` writes the
+`features` lists of `lingxia` and `lingxia-control-runtime` from `lingxia.yaml`, and passes
+development and per-platform ones at build time. Never `#[cfg]` on LingXia's features.
 
-The scaffold defines the layout:
-
-- `lingxia.yaml` — the source of truth for metadata and UI. `lingxia build`
-  generates `app.json` and `ui.json` from it; never edit those.
-- `native/` — the Rust host library (`app.rustLibDir`).
-- Root `Cargo.toml` owns the workspace, shared dependencies, profiles, patches,
-  and lockfile. `native/` and `windows/` are members; Windows dependencies use
-  `workspace = true`.
-- one directory per platform: `macos/`, `windows/`, `android/`, `ios/`, `harmony/`.
-- optionally an embedded control lxapp (scaffold default `lxapp/`).
-
-Network hosts and privileges are [host grants](../native/permissions.md), not
-yaml settings.
+Network hosts and privileges are [host grants](../native/permissions.md); the one yaml
+form is a bundled guest's `resources.bundles[].permissions.network` host list.
 
 ## Startup entry
 
-| Platform | Entry |
-|---|---|
-| Apple | `Lingxia.quickStart()` ([Apple SDK](./apple-sdk.md)) |
-| Android | `Lingxia.quickStart(activity)` ([Android SDK](./android-sdk.md)) |
-| Harmony | `Lingxia.quickStart(context, windowStage)` |
-
-`quickStart` starts the runtime and opens the launch surface.
-
-## Minimal macOS example
-
-```yaml
-app:
-  projectName: myapp
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 1.0.0
-  platforms:
-    - macos
-  homeAppId: my-home
-
-macos:
-  deploymentTarget: "12.0"
-  targetName: MyApp
-
-surfaces:
-  - lxapp: my-home       # main screen: your lxapp, by appId
-    role: main
-    launch: true
-```
+`Lingxia.quickStart()` (Apple, [Apple SDK](./apple-sdk.md)), `quickStart(activity)` (Android,
+[Android SDK](./android-sdk.md)) or `quickStart(context, windowStage)` (Harmony) starts the runtime
+and opens the launch surface. On Harmony, add `onBackPress(): boolean { return handleSystemBack(); }` to your entry page so the system Back pops lxapp pages; without it Back sends the app to the background.
 
 ## Sections
+
+The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for completion and typo checks; `lingxia build`, `dev` and `gen types` write it from the installed CLI.
 
 | Section | Required | Purpose |
 |---|---:|---|
 | [`app`](#app) | Yes | Host identity written into `app.json` |
 | [`macos` / `windows`](#macos-and-windows) | Per platform | Desktop bundle, packaging, store identity |
-| `android` / `ios` / `harmony` | Per platform | Mobile platform settings |
+| `android` / `ios` / `harmony` | Per platform | Mobile platform settings (`ios.teamId`, SDK levels; the scaffold writes them). `android.gpu`: `false` or a list of ABIs (`[arm64-v8a]`) builds the rest CPU-only — much smaller library, slower heavy animation |
 | [`surfaces`](#surfaces) | For product hosts | Adaptive UI (generates `ui.json`) |
 | [`features`](#features) | Recommended | Native Rust compile-time switches |
 | [`capabilities`](#capabilities) | Recommended | Predeclared platform/runtime integrations |
-| [`theme`](#theme) | Optional | Semantic colors for host-owned native UI |
+| [`theme`](#theme) | Optional | The product's theme (`themes/<id>.json`) and default appearance |
 | [`settingsDestination`](#settingsdestination) | Optional | Target of the host Settings entry |
 | [`resources`](#resources) | Conditional | Bundled lxapp sources |
 | [`splash`](#splash) | Optional | Launch screen |
 | [`assets`](#assets) | Optional | Raw host files |
 | [`browser`](#browser) | Optional | In-app browser preferences and webui |
+| [`terminal`](#terminal) | Conditional | The terminal's settings lxapp |
 | `appLinks` | Optional | [App link hosts](./applinks.md#applinkshosts) |
-| [`storage`](#storage) | Recommended | Temp/cache/data size limits |
+| `webCredentials` | Optional | [Password hosts](./applinks.md#webcredentialshosts) |
 | [`update`](#update) | Optional | In-app update keys and channel |
 
 ## `app`
@@ -93,18 +60,27 @@ surfaces:
   `productNames`.
 - `productNames` — optional locale → name map (`zh-CN: 我的应用`). The launcher
   follows the system language; window title, tray, and
-  `lx.getAppBaseInfo().productName` follow `lx.host.displayLanguage`.
+  `lx.host.info.productName` follow the product's display language.
+- `languages` — what the product speaks, first = fallback (default `[en-US, zh-CN]`;
+  `lingxia new --languages`). The host's language is one of them, and the build declares
+  them to the OS's per-app language picker.
+- `i18n/<tag>.yaml` at the project root (optional) — the product's own words for
+  LingXia's strings, keyed as LingXia names them (`file_chooser: { filter_label:
+  "Showing {filter}" }`), or a language LingXia lacks. An unknown key or a changed
+  argument stops the build; a missing key reads in English.
 - `productVersion` — semver, stamped into every OS package. Do not edit
   version fields in platform projects.
 - `platforms` — `macos`, `windows`, `ios`, `android`, `harmony`.
 - `lingxiaServer`, `lingxiaId` — see [Environment](#environment).
-- `homeAppVersion` is not configured; the CLI derives it from the bundle.
+- `controlAppId` — the Control app: the product's own lxapp; it opens at launch
+  when the main surface is an lxapp, and it alone may call `lx.control`. Its
+  version is not configured; the CLI derives it from the bundle.
 
-With a control lxapp, `app.homeAppId` = a
+`app.controlAppId` = a
 `resources.bundles[].appId` = that bundle's `lxapp.json.appId`. A launch `main`
 lxapp uses the same id; the build rejects mismatches.
 
-`homeAppId` may be omitted only by a macOS/Windows native-main host with
+`controlAppId` may be omitted only by a macOS/Windows native-main host with
 `features.appService: false`.
 
 ## `settingsDestination`
@@ -113,84 +89,55 @@ Desktop Settings target; omitted means no Settings entry. Pick one `kind`:
 
 - `controlAppPage` — `appId` and `page` of the control lxapp.
 - `browserControlPage` — `route` of the browser control UI.
-- `nativeAction` — an `actionId` the host registered.
+- `nativeAction` — an `actionId` the host declares in `HostAddon::configure_static_settings_targets`
+  (`catalog.register_native_action(source, id)`) and handles in `install_native_settings_actions`
+  (`registrar.register(id, || …)`); an undeclared id fails startup.
 
-```yaml
-settingsDestination:
-  kind: controlAppPage
-  appId: com.example.control
-  page: settings
-  query: { tab: general }   # first two kinds only; scalar or null values
-```
+`query` (first two kinds only) takes scalar or null values.
 
 ## `theme`
 
-Host-owned native UI colors and initial appearance; all keys are optional.
+The product's theme is `themes/<id>.json` beside `lingxia.yaml`: the same format as an lxapp's
+`theme.json` ([theme pack](../lxapp/gpu/styling-motion.md#theme)), light and dark in one file. Every
+lxapp without a `theme.json` of its own renders with it; an lxapp's own theme is completed from the
+LingXia default, never from the host's.
 
-```yaml
-theme:
-  defaultAppearance: dark   # auto (default) | light | dark
-  light:
-    pageBackgroundColor: "#E9EAEE"
-    windowBackgroundColor: "#F4F5F7"
-    surfaceBackgroundColor: "#FFFFFF"
-    foregroundColor: "#111827"
-    mutedForegroundColor: "#667085"
-    accentColor: "#2865FF"
-    separatorColor: "#E5E7EB"
-    selectionBackgroundColor: "#EEF3FF"
-  dark:
-    pageBackgroundColor: "#1B1D21"
-    windowBackgroundColor: "#17191C"
-    surfaceBackgroundColor: "#23262B"
-    foregroundColor: "#F3F4F6"
-    mutedForegroundColor: "#9CA3AF"
-    accentColor: "#5B8CFF"
-    separatorColor: "#343840"
-    selectionBackgroundColor: "#303641"
-```
-
-- Opaque `#RRGGBB` only. A missing role keeps the platform default for that
-  scheme; light and dark never fall back to each other.
-- Set `pageBackgroundColor` to your page's CSS floor in both schemes; native
-  chrome paints it where it borders the page.
-- The native refresh indicator uses `accentColor` (else `mutedForegroundColor`).
+- `theme: <id>` names it; it may be left out when `themes/` holds one file. The map form is
+  `theme: { id: ocean, defaultAppearance: dark }`.
+- `"extends": "<id>"` starts from another theme in `themes/`. `"$schema"` (written by `lingxia theme
+  new`) points at `@lingxia/view/schemas/theme.schema.json` for completion.
+- `lingxia build` checks every file in `themes/` and fails on any contrast miss.
+- `theme.light` / `theme.dark` are errors: colours come only from theme files.
+- Native chrome takes roles: around a page (navigation bar, tab bar, pull-to-refresh, transition
+  floor) the roles of that page's theme; product chrome (desktop shell, capsule) the host theme's.
+  Without a host theme the desktop shell keeps native colours and pages use the LingXia default.
 - `defaultAppearance` applies until the user picks a scheme
-  ([product settings](../lxapp/lx-api.md#product-settings)); an lxapp's own
+  ([product settings](../lxapp/core.md#product-settings)); an lxapp's own
   `appearance` overrides both. The embedded browser's chrome and built-in
   pages follow the product scheme too.
-- Lxapp pages do not inherit these colors; they follow `prefers-color-scheme`.
 
 ## `update`
 
-```yaml
-update:
-  trustedPublicKeys: [ ... ]   # 1–2 keys (two = rotation); direct prod updates only
-  channel: direct              # default for platforms not listed
-  checkInterval: 6h            # optional; re-check while running (m, h or d; min 15m)
-  platforms:
-    ios: store
-    harmony: store
-    android: direct
-    macos: direct
-    windows: direct
-```
+`trustedPublicKeys` (1–2 keys, two for rotation; direct prod updates only), `channel` (the default
+for platforms not listed), `platforms.<p>: direct|store`, and `checkInterval` (`m`, `h` or `d`;
+at least 15m).
 
 - `direct` downloads the LingXia feed and self-installs. `store` never
-  self-installs: `lx.host.checkUpdate()` reports the version, the built-in
-  prompt (at most once per 3 days per version) or `apply()` opens the store
-  listing, and `lx.supports('app.selfUpdate')` is false.
+  self-installs: `lx.control.update.check()` reports the version, the built-in
+  prompt (at most once per 3 days per version) or the result's `apply()` opens
+  the store listing, and `lx.supports('control.update')` is false.
 - Store updates need no keys and reuse the existing `ios.store` / `macos.store`
   / `harmony.store` / `windows.store` identity. Publish the feed entry only
   after the listing is live.
 - Defaults: iOS and Harmony `store`; Android, macOS, Windows `direct`. The value
   is baked into the build; a store-installed process is always `store`.
-- Without `checkInterval`, the host app and the home lxapp are checked once per
-  process. With it, both are checked again after each interval, also after a
-  failed check. Use it for always-on devices such as signage; a phone app does
-  not need it. A downloaded home lxapp update still applies only on
-  `updateManager.applyUpdate()` or the next cold start, and `onUpdateReady`
-  fires again on each interval until it does, so don't show a dialog per event.
+- Without `checkInterval` the host app and the Control app are checked once per
+  process; with it (for always-on devices), after each interval too. A
+  downloaded Control app update still applies only on `lx.app.update.apply()` or
+  the next cold start; until then `lx.app.update.pending` holds it, and a re-check
+  of the same download does not change it. Without a `pending.watch` subscriber,
+  LingXia asks once per version whether to restart; lxapp.json
+  `"update": { "prompt": false }` turns that off.
 - Minting keys and publishing: [Distribution](../cli/distribution.md#update-signing-keys).
 
 ## Environment
@@ -211,20 +158,13 @@ running lxapp already has. An explicit `channel: 'draft'` works
 on any host. Lxapp installs and data are kept per channel and per service
 env.
 
-```yaml
-app:
-  lingxiaServer: https://api.myapp.com
-# lingxiaServer:
-#   dev: http://192.168.1.10:8080
-#   prod: https://api.myapp.com
-```
-
-`lingxiaServer` is optional, and a map may omit an env: that build has no
-service server. A prod build can switch
+`app.lingxiaServer` is optional: one URL, or a map per env, which may omit an
+env (that build has no service server). A prod build can switch
 service servers at runtime; package id, icon, and signed App Link entitlements
-stay with the build env. Read the build env with `lx.host.env` (JS) or
+stay with the build env. Read the build env with `lx.host.info.buildEnv` (JS) or
 `lingxia::app::env()` (Rust), and the running service env with
-`lx.host.getServiceEnv()` (JS) or `lingxia::app::service_env()` (Rust).
+`native.serviceEnv.get()` (`@lingxia/native`, Control app or a control surface) or
+`lingxia::app::service_env()` (Rust).
 
 ## `features`
 
@@ -232,7 +172,11 @@ stay with the build env. Read the build env with `lx.host.env` (JS) or
   native control; any control lxapp must also set `"logic": false` or startup
   rejects it. JS-Logic lxapps need it `true`.
 - `devtools` (default `false`) — devtools hooks; `lingxia dev` enables it
-  transiently.
+  transiently. A `lingxia build --release` refuses it.
+- `fastView` (default `false`) — release builds compile the GPU View's per-frame
+  crates for speed: smoother pages for about 1.6 MB more library. Debug builds
+  always optimise the View's hot crates. Don't hand-write `[profile.*.package.*]`
+  lists; a crate the host manifest does tune keeps its setting.
 
 Browser, terminal, and proxy runtime features come from `capabilities`.
 
@@ -241,24 +185,32 @@ Browser, terminal, and proxy runtime features come from `capabilities`.
 Build-time integrations (all default off). APIs such as camera request
 permission when called and need no entry here.
 
-- `notifications` — [`lx.host.notification`](../lxapp/lx-api.md#local-notifications)
+- `notifications` — `lx.host.notification`
   and, on iOS/Harmony, push tokens. Declaring never prompts.
+- `webview` — WebView pages and the GPU View `<webview>`; off, the app carries no WebView
+  code and a build whose lxapps use either fails. Required by `browser`.
 - `browser` — the in-app browser; see [`browser`](#browser).
-- `terminal` — the built-in terminal (desktop); required by `native: terminal`.
+- `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
+  [`terminal`](#terminal).
 - `proxy` — the in-app browser's HTTP proxy (desktop); requires `browser`.
-- `autostart` — `lx.host.autostart` (macOS/Windows, Control app). Declaring
+- `autostart` — `lx.control.autostart` (macOS/Windows, Control app). Declaring
   never registers the app.
 - `appUse`, `computerUse`, `browserUse` — agent control; see
   [Driving a shipped product](./agent-control.md).
-- `mediaCapture` — realtime visual / system-audio / microphone capture;
-  declare only the tracks you need.
+- `mediaCapture` — realtime capture tracks, each `true` or omitted:
+  `{ visual, systemAudio, microphone }`; declare only the tracks you need.
 
 ## `browser`
 
 Requires `capabilities.browser: true`. `bookmarks` (default `true`) shows
-bookmark chrome. Optional `webui` replaces the browser UI with one source:
-project-relative `path:` (CLI-built) or npm `package:` with prebuilt
-`lxapp.json` + `dist/` (optional `version:`).
+bookmark chrome. `webui` is the browser's system pages (History, Bookmarks,
+Downloads, its Settings), an `app.lingxia.browser` lxapp the host supplies as a
+project-relative `path:` (CLI-built) or an npm `package:` you publish with prebuilt
+`lxapp.json` + `dist/` (optional `version:`). LingXia ships none; without it the
+chrome hides those entries, and `settingsDestination: browserControlPage` is a
+config error.
+Its entry page, a GPU page, shows over a blank tab. Address-bar words open it
+unpresented with the query `{ search, tabId }`: it opens the results with `tabs.open`.
 `platforms` limits the browser runtime to the listed targets; omit it or use an
 empty list for all targets. A mobile-only browser uses `[ios, android, harmony]`.
 
@@ -266,34 +218,38 @@ empty list for all targets. A mobile-only browser uses `[ios, android, harmony]`
 browser:
   platforms: [ios, android, harmony]
   webui:
-    path: vendor/browser-shell-webui
+    path: browser
 ```
 
-`homeAppId` is the product control app, never the browser UI.
+`controlAppId` is the Control app, never the browser UI.
+
+## `terminal`
+
+Optional, with `capabilities.terminal: true`. `settings` is the terminal's settings
+lxapp, appId `app.lingxia.terminal-settings`. Its runtime alone mounts
+`lx.control.terminal.{settings,colorSchemes,fonts,conpty}`, typed by
+`ControlSurfaceTerminalApi` from `@lingxia/logic/internal/terminal-settings`
+(cast `lx.control.terminal` to it). The host supplies it as a `path:` or a `package:` (optional
+`version:`), as `browser.webui`; LingXia ships none, and without it the terminal
+has no settings screen.
+
+```yaml
+terminal:
+  settings:
+    path: terminal-settings
+```
 
 ## `resources`
 
-```yaml
-resources:
-  bundles:
-    - type: lxapp
-      appId: home
-      path: home
-    - type: lxapp
-      appId: settings
-      path: ../settings
-```
+`resources.bundles` lists `{ type: lxapp, appId, path }` entries.
 
 - `appId` must equal the bundle's `lxapp.json.appId` and be unique.
 - Use `path:` or `package:` (optional `version:`), never both. With neither,
   `type` and `appId` declare an id supplied by the update provider.
-- Bundles do not decide what opens; `homeAppId` and `surfaces` do.
-
-## `storage`
-
-MiB caps: `tempMaxSizeMB`, `cacheMaxSizeMB` (per-lxapp usercache; `0` disables
-enforcement), `dataMaxSizeMB`, `appStorageMaxSizeMB`. Eviction behaviour:
-[Cleanup and quotas](../lxapp/files.md#cleanup-and-quotas).
+- Bundles do not decide what opens; `controlAppId` and `surfaces` do.
+- `{ type: lxplugin, lxPluginId, path | package }` ships a plugin: it installs
+  offline, and an installed or downloaded version older than it never runs.
+  Newer versions still arrive through updates.
 
 ## `splash`
 
@@ -301,11 +257,11 @@ A generated launch screen, held until the home page renders, then faded out.
 
 - `image` — PNG, full-screen aspect-fill; also the OS launch frame where the
   platform allows.
-- `background` — `#RRGGBB`, **required on Android** (and Harmony): the OS
-  splash shows only this colour, so use the art's ground colour.
 - `mark` — PNG centred by the OS frame when there is no `image`.
 - `minDuration` — ms from process start (default 600).
-- One face for every appearance; there is no dark variant.
+- The ground is the dominant colour of the `image`'s border, in both
+  appearances. Without an `image`, it is the host theme's `canvas`, light
+  and dark. Give the art a flat edge.
 
 A campaign screen after launch: [Launch screen](../native/splash.md).
 
@@ -322,32 +278,25 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   `lingxia publish` refuses one missing a declared slice; installed Macs whose
   CPU a later update drops keep their current version. Optional
   `dmg.background`: a 660×400 PNG (`@2x` sibling for Retina) replacing the
-  built-in drag arrow behind the `--dmg` window.
+  built-in drag arrow behind the `--dmg` window. Optional `scriptInterrupt:
+  true` stops a runaway View script at once through JavaScriptCore private
+  SPI; leave it off for the Mac App Store.
 - `windows` — optional `executableName`, `publisher` (MSIX Identity Publisher,
   a distinguished name; required for MSIX except `--self-signed`),
-  `publisherDisplayName` (the publisher's name, default the `O=`/`CN=` of
-  `publisher`), optional `appId`, optional `store:` (Partner Center id).
+  `publisherDisplayName` (default the `O=`/`CN=` of `publisher`; it also feeds
+  the uninstall entry's Publisher and the executable's CompanyName, never the
+  product name), optional `appId`, optional `store:` (Partner Center id).
   `extraFiles: [path, ...]` copies files beside the executable.
   Installed builds keep data under `%LOCALAPPDATA%\<appId>`, keyed by the app
   id (never `productName`, so renaming keeps data); `portableData: true` keeps
-  it under `<launcher-dir>/data/<appId>`.
+  it under `<launcher-dir>/data/<appId>`. `jsEngine: jscore` runs Logic and
+  View on JavaScriptCore in place of the default `quickjs`.
 
 `executableName` selects a build target, never a display name. Omit it for a
 single executable; Windows also respects Cargo `default-run`. Ambiguous builds
 require an explicit selection. Product launcher names follow the system language.
 
-The publisher's name feeds MSIX `PublisherDisplayName`, the uninstall entry's
-Publisher and the executable's CompanyName. It is never derived from the
-product name: without `publisher` / `publisherDisplayName` the latter two stay
-empty and an MSIX build fails.
-
-For Microsoft Store, copy Partner Center's Product identity:
-Package/Identity/Name → `windows.store.identityName` (the MSIX Identity Name
-only; NSIS, update feeds and the taskbar identity keep `windows.appId`),
-Package/Identity/Publisher → `windows.publisher` (a distinguished name, also
-matching the signing certificate when signed), and
-Package/Properties/PublisherDisplayName → `windows.publisherDisplayName`.
-`windows.store.appId` is the Store ID. Auth/upload: [Distribution](../cli/distribution.md#microsoft-store).
+Microsoft Store identity mapping: [Distribution](../cli/distribution.md#microsoft-store).
 
 ## Surfaces
 
@@ -362,21 +311,22 @@ Each entry starts with exactly one content key, which is also its identity:
 | Field | Type | Description |
 |---|---|---|
 | `lxapp` | string | An lxapp by appId. Roles `main` \| `aside` \| `float`. |
-| `url` | string | A managed-browser page (needs `capabilities.browser`). `main` on macOS/Windows; `aside` on Windows. |
+| `url` | string | A managed-browser page (needs `capabilities.browser`). `main` on macOS/Windows; `aside` except on macOS, which opens a browser aside at runtime. |
 | `native` | string | `terminal` (main or aside) or `browser` (main), macOS/Windows. |
 | `role` | `main` \| `aside` \| `float` | Required. `float` = tray popover (needs `tray:`). |
 | `launch` | bool | Open on start; at most one `main`. Omit for a tray-launched app. |
 | `page` | string | Page name from `lxapp.json`, never a path. Omitted → initial page. |
 | `query` | object | Page parameters: string, number, boolean, or null. |
-| `edge` | `left`\|`right`\|`top`\|`bottom` | Aside side; default `right`, terminal `bottom` (`top`/`bottom` only). |
+| `edge` | `start`\|`end`\|`top`\|`bottom` | Aside side; `start`/`end` follow the display language (`end` is the right in a left-to-right one). Default `end`, terminal `bottom` (`top`/`bottom` only). |
 | `size` | object | Aside size hint, e.g. `{ width: 320 }`. |
 | `tray` | object | `{ icon?, label?, action?, exclusive?, size? }`; `action` is `toggle` or `activate`. |
-| `platforms` | string[] | Availability filter. Empty = all. |
+| `platforms` | string[] | Availability filter, a subset of `app.platforms`. Omitted = all; never empty. |
+| `guests` | bool | Any lxapp may show it with `lx.nav.go({ declared: id })`; default only the Control app. Not on `float`. |
 
 ### Rules
 
 - Exactly one declared `main` (or one `role: float` tray popover and no main).
-  On other targets than macOS/Windows it must be the home lxapp.
+  On other targets than macOS/Windows it must be the Control app.
 - At most one `main` sets `launch: true`; `launch` is invalid elsewhere.
 - `edge` and `size` only on `aside`; `page` and `query` only with `lxapp`.
 - `url` and `native: browser` need `capabilities.browser`; `native: terminal`
@@ -401,65 +351,26 @@ surfaces:
       icon: icons/tray.svg
       label: My App
       action: activate
-  - lxapp: assistant     # right-docked companion lxapp
+  - lxapp: assistant     # companion lxapp docked at the inline end
     role: aside
-    edge: right
+    edge: end
     size: { width: 320 }
   - native: terminal     # built-in terminal (needs capabilities.terminal)
     role: aside
     edge: bottom
+    guests: true         # any lxapp may lx.nav.go({ declared: 'terminal' })
     platforms: [macos, windows]
 ```
 
-### Sidebar actions
+### Sidebar actions and app name
 
-Declare sidebar entries on every control lxapp Logic launch. `App.onLaunch`
-runs once even with a URL/native main, without a hidden WebView. Icons follow
-tab-bar [`iconPath`](../lxapp/guide.md#icons); download remote art first.
-
-```ts
-const { uri } = await lx.downloadFile({ url: activeBrand.logoUrl }).result;
-await lx.shell.sidebarActions.replace([
-  {
-    id: 'agent',
-    placement: 'footer',
-    icon: 'public/sidebar-agent.png',
-    label: 'Agent',             // tooltip/a11y only — never drawn
-    onActivate: () => void openAgent(),
-  },
-  {
-    id: 'brand',
-    placement: 'footer',
-    icon: uri,
-    label: 'Brand',
-    value: activeBrand.shortName, // drawn beside the icon; footer only
-    onActivate: () => void openBrandPanel(),
-  },
-]);
-```
-
-Footer actions without `value` are icon buttons sharing rows, so give each a
-distinct icon. `value` is for a fact that changes with the scene (current
-brand, store, account); it joins the icons before it when they fit, truncated
-when it must. At most two footer actions carry one, and a header `value` is a
-type error.
-Header actions are icon-only, max two.
-
-`replace`, `update` and `remove` return promises that reject on a bad
-declaration; `replace([])` clears. `update(id, patch)` sets every key the patch
-carries: `update('brand', { value: brand?.shortName })` clears the value when
-there is no brand. Pins are the user's; there is no API to write them. Open a
-declared aside with `lx.surface.openDeclared(id)`. A live lxapp has one handle,
-its `AppSurface`: `openApp`, `getApp` and `openDeclared` / `getDeclared` of its
-declaration return the same object.
-
-### App name and icon
-
-`await lx.shell.setAppDisplay({ name, icon })` sets what the sidebar, switcher
-and pins show for the Control app, above the registry and `lxapp.json`; it is
-kept per service env and dropped on uninstall. `icon` is a bundled or `lx://`
-PNG, JPEG, WebP or SVG ≤ 1 MiB (rasters ≤ 4096 px; SVG content is not
-validated); `null`, `undefined` or `''` restores a key. Identical values are a no-op, so set it on every launch.
+The Control app declares desktop sidebar entries with
+`lx.control.sidebarActions.replace([...])` on every Logic launch (`lingxia api lx.control.sidebarActions`);
+icons follow tab-bar [`icon`](../lxapp/guide.md#icons) rules, and pins are the user's.
+`lx.control.appDisplay.update({ name, icon })` sets the name and icon the sidebar, switcher and pins
+show; call it on every launch. A live lxapp has one handle, its `AppSurface`:
+`lx.control.workspace.open({ app }, { placement })`, `lx.control.workspace.get({ app })` and
+`lx.control.workspace.openDeclared(id)` return the same object.
 
 ### Tray apps
 
@@ -470,26 +381,14 @@ A `tray:` entry adds a menu-bar (macOS) or system-tray (Windows) item:
 - **Tray popover** — `role: float` with `tray:`; `tray.size` sets the popover
   (default 360×420). No `main`.
 
-```yaml
-surfaces:
-  - lxapp: my-panel
-    role: float            # tray-anchored popover
-    page: tray             # configured page name
-    query: { source: tray }
-    tray:
-      icon: icons/tray.svg
-      exclusive: true       # no dock / taskbar icon
-      size: { width: 320, height: 480 }
-```
-
-The runtime tray content (`lx.tray.*`) and badge (`lx.host.setBadge`) are
-Control-app APIs: [Badges](../lxapp/lx-api.md#badges).
+The runtime tray content (`lx.control.tray.*`) and badge (`lx.control.badge.*`) are
+Control-app APIs ([Control app](./control-app.md)).
 
 ### Terminal and browser mains
 
 A terminal main is the default workspace; open or reuse a named one with
-`lx.shell.openDeclared('terminal', { key: 'project-a', as: 'main' })`. Equal
-keys reuse one workspace; `lx.shell.getDeclared('terminal', 'project-a')`
+`lx.control.terminal.open({ key: 'project-a', placement: 'main' })`. Equal
+keys reuse one workspace; `lx.control.workspace.get({ declared: 'terminal', key: 'project-a' })`
 returns its live handle. `native: browser`
 opens an empty tab in the managed browser; use a `url:` main for a fixed target.
 
@@ -503,4 +402,4 @@ resources; use source files, not generated lxapp runtime assets.
 
 - Adding Settings or Downloads as surfaces — they are built-in browser pages.
 - Expecting hidden surfaces to destroy WebViews — hiding keeps state.
-- An older `lingxia` on `PATH` after a config schema change.
+- A `lingxia` on `PATH` that does not match the project's LingXia version.

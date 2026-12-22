@@ -83,8 +83,18 @@ public enum Lingxia {
     public static func initializeRuntime() throws -> LxAppRuntimeInfo {
         CrashBacktrace.install()
         installNotificationDelegate()
+        #if os(iOS)
+        DevPairingManager.shared.bootstrapBeforePrefetch()
+        #endif
+        if LxAppRuntime.shared.info == nil { LxAppDevBundles.waitPumpingRunLoop() }
         do {
             let info = try LxAppRuntime.shared.initialize()
+            #if os(macOS)
+            macOSLxApp.installLifecycleObservers()
+            #endif
+            #if os(iOS)
+            DevPairingManager.shared.startBrowsing()
+            #endif
             DevServiceMarkWindow.attachIfNeeded()
             return info
         } catch LxAppRuntimeError.alreadyInitialized {
@@ -143,6 +153,8 @@ public enum Lingxia {
         if code >= 0 {
             exit(code)
         }
+        // Becoming the app: start a dev session's bundle pull while AppKit launches.
+        LxAppDevBundles.start()
     }
 
     #if os(macOS)
@@ -166,7 +178,6 @@ public enum Lingxia {
 
         let bundleConfig = try LxAppAppUIBundleLoader.loadFromMainBundle()
         _ = try initializeRuntime()
-        LxAppHostTheme.install(bundleConfig.app.theme)
 
         let controller = LxAppController()
         let shellConfiguration = LxAppShellConfiguration(
@@ -206,45 +217,38 @@ public enum Lingxia {
     @MainActor
     public static func quickStart() throws {
         LingXiaSplashOverlay.attachIfNeeded()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.032) {
-            do {
-                _ = try quickStart(configuration: LxAppShellConfiguration())
-            } catch {
-                NSLog("Lingxia.quickStart failed: \(error)")
+        let coverShown = DispatchTime.now() + 0.032
+        // A dev session's bundle pull runs off the main thread under the cover.
+        LxAppDevBundles.whenFinished {
+            DispatchQueue.main.asyncAfter(deadline: max(coverShown, .now())) {
+                do {
+                    _ = try startShell()
+                } catch {
+                    NSLog("Lingxia.quickStart failed: \(error)")
+                }
             }
         }
     }
-    #endif
 
-    /// Legacy shell override path. Product UI should be configured in `lingxia.yaml`
-    /// and started with `quickStart()`.
-    @available(*, deprecated, message: "Configure product UI in lingxia.yaml and use Lingxia.quickStart(). Use initializeRuntime() + LxAppController + LxAppHostView for advanced embedding.")
     @MainActor
-    @discardableResult
-    public static func quickStart(
-        configuration: LxAppShellConfiguration
-    ) throws -> LxAppShell {
+    private static func startShell() throws -> LxAppShell {
         if let currentShell = LxAppActiveHost.activeShell {
             currentShell.show()
             return currentShell
         }
 
         let info = try initializeRuntime()
-        #if os(iOS)
         DevServiceMarkWindow.attachIfNeeded()
-        #endif
         let controller = LxAppController()
         let config = resolvedShellConfiguration(
-            from: configuration,
+            from: LxAppShellConfiguration(),
             capabilities: info.capabilities,
             homeAppId: info.lxAppId
         )
 
         let shell = LxAppShell(controller: controller, configuration: config)
         shell.show()
-        #if os(macOS)
-        DevServiceMarkWindow.attachIfNeeded()
-        #endif
         return shell
     }
+    #endif
 }

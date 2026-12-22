@@ -42,7 +42,7 @@ impl NavigationId {
 
 fn next_navigation_id(sequence: &AtomicU64) -> u64 {
     sequence
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current.checked_add(1)
         })
         .expect("navigation identity space exhausted")

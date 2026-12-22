@@ -15,7 +15,9 @@ unsafe extern "C-unwind" {
     fn CFGetTypeID(cf: *const c_void) -> usize;
     fn CFStringGetTypeID() -> usize;
     fn CFNumberGetTypeID() -> usize;
+    #[cfg(feature = "window")]
     fn CFBooleanGetTypeID() -> usize;
+    #[cfg(feature = "window")]
     fn CFBooleanGetValue(boolean: *const c_void) -> bool;
 }
 
@@ -74,6 +76,7 @@ pub(super) unsafe fn dict_f64(dict: *const c_void, key: &CFString) -> Option<f64
 }
 
 /// Read a dictionary value as a `bool`, guarding the runtime type.
+#[cfg(feature = "window")]
 pub(super) unsafe fn dict_bool(dict: *const c_void, key: &CFString) -> Option<bool> {
     unsafe {
         let v = dict_get(dict, key);

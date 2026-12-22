@@ -1,6 +1,6 @@
 //! Host-managed browser sessions whose network access requires a local proxy.
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_webview::{ProxyApplyStatus, ProxyConfig, runtime};
 
 /// Configure a loopback HTTP CONNECT proxy before presenting browser content.
@@ -32,11 +32,11 @@ use lingxia_webview::{ProxyApplyStatus, ProxyConfig, runtime};
 ///   WebViews and downloads.
 pub fn require_local_proxy(port: u16) -> crate::Result<()> {
     let config = ProxyConfig::new("127.0.0.1", port)
-        .map_err(|e| crate::Error::invalid_request(e.to_string()))?;
+        .map_err(|e| crate::Error::invalid_arg(e.to_string()))?;
     let (report, sequence) = runtime::apply_proxy_to_current_runtime_sequenced(Some(config))
-        .map_err(|e| crate::Error::invalid_request(e.to_string()))?;
+        .map_err(|e| crate::Error::invalid_arg(e.to_string()))?;
     if report.status != ProxyApplyStatus::Applied {
-        return Err(crate::Error::invalid_request("browser proxy unsupported"));
+        return Err(crate::Error::invalid_arg("browser proxy unsupported"));
     }
     route_downloads(sequence, Some(format!("http://127.0.0.1:{port}")));
     Ok(())
@@ -61,14 +61,12 @@ pub fn require_local_proxy(port: u16) -> crate::Result<()> {
 /// [`use_system_network`]) and where the proxy is unsupported.
 pub fn reapply_local_proxy() -> crate::Result<()> {
     let report = runtime::reapply_proxy_to_current_runtime()
-        .map_err(|e| crate::Error::invalid_request(e.to_string()))?;
+        .map_err(|e| crate::Error::invalid_arg(e.to_string()))?;
     match report.status {
         ProxyApplyStatus::Applied => Ok(()),
-        ProxyApplyStatus::Cleared => Err(crate::Error::invalid_request(
-            "no browser proxy is required",
-        )),
+        ProxyApplyStatus::Cleared => Err(crate::Error::invalid_arg("no browser proxy is required")),
         ProxyApplyStatus::Unsupported => {
-            Err(crate::Error::invalid_request("browser proxy unsupported"))
+            Err(crate::Error::invalid_arg("browser proxy unsupported"))
         }
     }
 }
@@ -99,21 +97,14 @@ fn raise_floor(latest: &mut u64, finished: u64) {
     *latest = (*latest).max(finished);
 }
 
-/// Open an external URL, or the trusted new-tab page for empty input.
+/// Open an external URL, or a blank tab for empty input.
 pub fn open(url: &str, tab_id: Option<&str>) -> crate::Result<String> {
-    let result = if url.is_empty() {
-        lingxia_browser::open_trusted(
-            crate::browser::native_control_authority()
-                .map_err(|e| crate::Error::invalid_request(e.to_string()))?,
-            "lingxia://newtab",
-            tab_id,
-        )
-    } else {
-        lingxia_browser::open(url, tab_id)
-    };
-    match result {
-        Err(lxapp::LxAppError::ResourceNotFound(_)) if tab_id.is_some() => open(url, None),
-        result => result.map_err(|e| crate::Error::invalid_request(e.to_string())),
+    let target = if url.is_empty() { "about:blank" } else { url };
+    match lingxia_browser::open(target, tab_id) {
+        Err(error) if error.is(lingxia_error::code::NOT_FOUND) && tab_id.is_some() => {
+            open(url, None)
+        }
+        result => result.map_err(|e| crate::Error::invalid_arg(e.message())),
     }
 }
 
@@ -122,10 +113,8 @@ pub fn open(url: &str, tab_id: Option<&str>) -> crate::Result<String> {
 /// Reopening a tab after the user leaves the browser must present it again.
 pub async fn open_and_present(url: &str, tab_id: Option<&str>) -> crate::Result<String> {
     let tab = open(url, tab_id)?;
-    crate::runtime::platform()?
-        .activate_browser_tab(tab.clone())
-        .await
-        .map_err(crate::Error::from)?;
+    use lingxia_platform::traits::links::Links;
+    crate::runtime::platform()?.activate_tab(&tab).await?;
     Ok(tab)
 }
 
@@ -141,9 +130,9 @@ pub fn block_downloads() {
 /// On Apple this interrupts in-flight loads when a proxy was installed.
 pub fn use_system_network() -> crate::Result<()> {
     let (report, sequence) = runtime::apply_proxy_to_current_runtime_sequenced(None)
-        .map_err(|e| crate::Error::invalid_request(e.to_string()))?;
+        .map_err(|e| crate::Error::invalid_arg(e.to_string()))?;
     if report.status != ProxyApplyStatus::Cleared {
-        return Err(crate::Error::invalid_request("browser proxy unsupported"));
+        return Err(crate::Error::invalid_arg("browser proxy unsupported"));
     }
     route_downloads(sequence, None);
     Ok(())
@@ -207,12 +196,12 @@ pub async fn download_action(id: &str, action: DownloadAction) -> crate::Result<
     let record = lingxia_transfer::record(&root, id)
         .map_err(|e| crate::Error::internal(e.to_string()))?
         .filter(|d| d.owner.kind == lingxia_transfer::user_cache::DownloadOwnerKind::Browser)
-        .ok_or_else(|| crate::Error::invalid_request("download not found"))?;
+        .ok_or_else(|| crate::Error::invalid_arg("download not found"))?;
     if matches!(action, DownloadAction::Share) {
         if record.status != lingxia_transfer::DownloadStatus::Completed {
-            return Err(crate::Error::invalid_request("download is not complete"));
+            return Err(crate::Error::invalid_arg("download is not complete"));
         }
-        use lingxia_platform::traits::share::{ShareRequest, ShareService};
+        use lingxia_platform::traits::share::{Share, ShareRequest};
         runtime
             .share(ShareRequest {
                 title: Some(record.file_name),
@@ -220,8 +209,7 @@ pub async fn download_action(id: &str, action: DownloadAction) -> crate::Result<
                 url: None,
                 files: vec![record.target_path],
             })
-            .await
-            .map_err(crate::Error::from)?;
+            .await?;
         return Ok(());
     }
     let result = match action {
@@ -232,7 +220,7 @@ pub async fn download_action(id: &str, action: DownloadAction) -> crate::Result<
         DownloadAction::Remove => lingxia_transfer::remove(&root, id),
         DownloadAction::Share => unreachable!(),
     };
-    result.map_err(|e| crate::Error::invalid_request(e.to_string()))
+    result.map_err(|e| crate::Error::invalid_arg(e.to_string()))
 }
 
 #[cfg(test)]

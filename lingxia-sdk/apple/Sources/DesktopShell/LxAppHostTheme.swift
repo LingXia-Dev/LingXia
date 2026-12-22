@@ -9,16 +9,12 @@ enum LxAppHostThemeRole {
     case accent
     case separator
     case selectionBackground
+    case selectedTabBackground
 }
 
+/// Product chrome colours: the host theme's roles, or AppKit's own colours when the product
+/// ships no theme.
 enum LxAppHostTheme {
-    // Installed once during runtime startup, before any shell views exist.
-    private nonisolated(unsafe) static var config: LxAppGeneratedThemeConfig?
-
-    static func install(_ config: LxAppGeneratedThemeConfig?) {
-        self.config = config
-    }
-
     static var windowBackground: NSColor {
         adaptive(.windowBackground)
     }
@@ -43,22 +39,62 @@ enum LxAppHostTheme {
         adaptive(.separator)
     }
 
+    /// The neutral selected fill (an active lxapp, a browser tab).
     static var selectionBackground: NSColor {
         adaptive(.selectionBackground)
     }
 
-    private static func adaptive(_ role: LxAppHostThemeRole) -> NSColor {
-        let config = config
-        return NSColor(name: nil) { appearance in
-            resolve(role, config: config, appearance: appearance) ?? platformDefault(role)
+    /// The selected tab row: the one accented level, so the lxapp's header stays neutral.
+    static var selectedTabBackground: NSColor {
+        adaptive(.selectedTabBackground)
+    }
+
+    /// Chrome resolves these colours into layers when it is built or its appearance changes,
+    /// so a replaced host theme (a dev session's saved `themes/*.json`) asks every view in
+    /// every window to do that again.
+    @MainActor
+    static func reapplyEverywhere() {
+        for window in NSApp.windows {
+            guard let root = window.contentView?.superview ?? window.contentView else { continue }
+            reapply(root)
         }
+    }
+
+    /// Only the SDK's own views: AppKit and WebKit views resolve dynamic colours at draw time.
+    @MainActor
+    private static func reapply(_ view: NSView) {
+        if Bundle(for: type(of: view)) == Bundle(for: LxAppHostThemeLayerView.self) {
+            view.viewDidChangeEffectiveAppearance()
+        }
+        view.needsDisplay = true
+        for subview in view.subviews {
+            reapply(subview)
+        }
+    }
+
+    private static func adaptive(_ role: LxAppHostThemeRole) -> NSColor {
+        NSColor(name: nil) { appearance in resolved(role, for: appearance) }
     }
 
     static func resolved(
         _ role: LxAppHostThemeRole,
         for appearance: NSAppearance
     ) -> NSColor {
-        resolve(role, config: config, appearance: appearance) ?? platformDefault(role)
+        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return parseColor(themeRole("", roleName(role), dark).toString()) ?? platformDefault(role)
+    }
+
+    private static func roleName(_ role: LxAppHostThemeRole) -> String {
+        switch role {
+        case .windowBackground: "canvas"
+        case .surfaceBackground: "surface"
+        case .foreground: "text"
+        case .mutedForeground: "text-muted"
+        case .accent: "accent"
+        case .separator: "line"
+        case .selectionBackground: "surface-raised"
+        case .selectedTabBackground: "accent-soft"
+        }
     }
 
     private static func platformDefault(_ role: LxAppHostThemeRole) -> NSColor {
@@ -69,28 +105,8 @@ enum LxAppHostTheme {
         case .mutedForeground: .secondaryLabelColor
         case .accent: .controlAccentColor
         case .separator: .separatorColor
-        case .selectionBackground: .unemphasizedSelectedContentBackgroundColor
+        case .selectionBackground, .selectedTabBackground: .unemphasizedSelectedContentBackgroundColor
         }
-    }
-
-    private static func resolve(
-        _ role: LxAppHostThemeRole,
-        config: LxAppGeneratedThemeConfig?,
-        appearance: NSAppearance
-    ) -> NSColor? {
-        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        guard let style = dark ? config?.dark : config?.light else { return nil }
-
-        let value = switch role {
-        case .windowBackground: style.windowBackgroundColor
-        case .surfaceBackground: style.surfaceBackgroundColor
-        case .foreground: style.foregroundColor
-        case .mutedForeground: style.mutedForegroundColor
-        case .accent: style.accentColor
-        case .separator: style.separatorColor
-        case .selectionBackground: style.selectionBackgroundColor
-        }
-        return value.flatMap(parseColor)
     }
 
     private static func parseColor(_ value: String) -> NSColor? {

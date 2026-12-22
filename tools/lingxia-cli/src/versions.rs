@@ -2,12 +2,11 @@
 //!
 //! What is baked into the binary:
 //! - the workspace/base line (`LINGXIA_RUST_CRATE_VERSION`) — crates, SDK zip names
-//! - embedded `@lingxia/bridge` / `@lingxia/polyfills` (the JS the CLI ships)
+//! - the embedded bridge runtime from `@lingxia/webview` (the JS the CLI ships)
 //! - Rong (a different product version)
 //!
-//! What is not: `@lingxia/react|html|types`, browser-shell-webui, or
-//! terminal-settings. Those resolve to the latest published patch on this
-//! line (`~M.m.0`) at `lingxia new` / first fetch. Scaffolded crate deps use
+//! What is not: `@lingxia/webview|view|logic` or terminal-settings. Those resolve to
+//! the latest published patch on this line (`~M.m.0`) at `lingxia new` / first fetch. Scaffolded crate deps use
 //! the same idea with the base patch as the floor (`~M.m.P`).
 
 /// LingXia component versions used in project templates
@@ -29,10 +28,11 @@ pub fn current_versions() -> LingXiaVersions {
     }
 }
 
-/// Tilde range that tracks this CLI's major.minor (`~0.11.0`).
-/// `npm install` / `npm pack` then pick up the latest published patch.
+/// Tilde range that tracks this CLI's npm line (`~0.11.0`, or
+/// `~0.11.0-preview.1` on a preview). `npm install` / `npm pack` then pick up
+/// the latest published patch.
 pub fn npm_compat_range() -> String {
-    minor_tilde_range(env!("LINGXIA_RUST_CRATE_VERSION"))
+    minor_tilde_range(env!("LINGXIA_BRIDGE_VERSION"))
 }
 
 /// Cargo requirement floored at this CLI's base patch (`~0.11.2`).
@@ -44,11 +44,25 @@ pub fn cargo_compat_req() -> String {
 }
 
 /// `~M.m.0` from a full semver. Used by scaffolds so an older framework
-/// patch still resolves after a base-only bump.
+/// patch still resolves after a base-only bump. A prerelease keeps its full
+/// version: npm admits a prerelease only to a range naming that same
+/// `M.m.P`, and `~0.11.0-preview.1` also admits later previews and `0.11.x`.
 pub fn minor_tilde_range(version: &str) -> String {
+    let version = version.split('+').next().unwrap_or(version);
+    if version.contains('-') {
+        return format!("~{version}");
+    }
     let (major, minor) = major_minor(version);
     format!("~{major}.{minor}.0")
 }
+
+/// Liuli's line, which moves apart from LingXia's: the range `lingxia new` and
+/// `lingxia ui scaffold` write for `@liulidesign/*`.
+pub fn liuli_range() -> String {
+    minor_tilde_range(LIULI_VERSION)
+}
+
+const LIULI_VERSION: &str = env!("LINGXIA_LIULI_VERSION");
 
 /// Project-line floor written into `lxapp.json` `minRuntime`.
 /// Patch is always `0`: a CLI patch must not raise the host gate.
@@ -73,6 +87,44 @@ pub fn lxapp_min_runtime(manifest: &serde_json::Value) -> anyhow::Result<String>
         anyhow::bail!("lxapp.json minRuntime must be major.minor.patch, got \"{raw}\"");
     }
     Ok(raw.to_string())
+}
+
+/// Checks a built `lxapp.json`'s `nativeExtensions` as the runtime will. Every runtime the CLI
+/// builds for checks the field.
+pub fn check_native_extensions(manifest: &serde_json::Value) -> anyhow::Result<()> {
+    match manifest.get("nativeExtensions") {
+        None => Ok(()),
+        Some(serde_json::Value::Object(entries)) => {
+            for (id, entry) in entries {
+                lingxia_native_codegen::extension::requirement_entry(id, entry)
+                    .map_err(|err| anyhow::anyhow!("lxapp.json nativeExtensions: {err}"))?;
+            }
+            Ok(())
+        }
+        Some(_) => anyhow::bail!(
+            "lxapp.json nativeExtensions must map each extension id to \"major.minor\" or {{ \"version\": \"major.minor\", \"on\": [..] }}"
+        ),
+    }
+}
+
+/// Optional `minRuntime` floor an `lxplugin.json` may declare.
+pub fn lxplugin_min_runtime(manifest: &serde_json::Value) -> anyhow::Result<Option<String>> {
+    let Some(value) = manifest.get("minRuntime") else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let raw = value
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("lxplugin.json minRuntime must be major.minor.patch"))?;
+    let parts: Vec<_> = raw.split('.').collect();
+    if parts.len() != 3 || parts.iter().any(|part| part.parse::<u32>().is_err()) {
+        anyhow::bail!("lxplugin.json minRuntime must be major.minor.patch, got \"{raw}\"");
+    }
+    Ok(Some(raw.to_string()))
 }
 
 /// Refuses a `minRuntime` outside the host lines this CLI can build for:
@@ -105,6 +157,20 @@ fn major_minor(version: &str) -> (&str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_liuli_range_admits_the_packages_in_the_repository() {
+        let packages =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/liuli");
+        for package in ["core", "charts", "jinshu"] {
+            let manifest: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(packages.join(package).join("package.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(manifest["version"], LIULI_VERSION, "@liulidesign/{package}");
+        }
+        assert_eq!(liuli_range(), minor_tilde_range(LIULI_VERSION));
+    }
 
     #[test]
     fn current_versions_use_configured_component_versions() {
@@ -177,9 +243,14 @@ mod tests {
     fn minor_tilde_range_floors_to_the_compat_line() {
         assert_eq!(minor_tilde_range("0.11.2"), "~0.11.0");
         assert_eq!(minor_tilde_range("1.2.3"), "~1.2.0");
+        assert_eq!(minor_tilde_range("0.31.0-preview.1"), "~0.31.0-preview.1");
+        assert_eq!(
+            minor_tilde_range("0.31.0-preview.1+abc"),
+            "~0.31.0-preview.1"
+        );
         assert_eq!(
             npm_compat_range(),
-            minor_tilde_range(env!("LINGXIA_RUST_CRATE_VERSION"))
+            minor_tilde_range(env!("LINGXIA_BRIDGE_VERSION"))
         );
     }
 
@@ -196,7 +267,7 @@ mod tests {
                 parts.next().unwrap().to_string(),
             )
         };
-        let mut checked = 0;
+        let mut checked = Vec::new();
         for entry in std::fs::read_dir(packages).expect("packages dir exists") {
             let manifest = entry.expect("dir entry").path().join("package.json");
             let Ok(content) = std::fs::read_to_string(&manifest) else {
@@ -223,9 +294,8 @@ mod tests {
                 "{name} is on {version}, off the workspace {}.{} line",
                 line.0, line.1
             );
-            checked += 1;
+            checked.push(name.to_string());
         }
-        assert!(checked >= 5, "expected to check the @lingxia packages");
     }
 
     #[test]

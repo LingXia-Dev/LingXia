@@ -1,0 +1,38 @@
+{
+  "name": "lingxia-showcase-web",
+  "version": "1.0.0",
+  "description": "WebView pages on LingXia: native components, the bridge, streams, and a chat",
+  "type": "module",
+  "scripts": {
+    "prepare": "lingxia-prepare",
+    "build": "lingxia build",
+    "typecheck": "lingxia check",
+    "test": "lxdev test"
+  },
+  "keywords": [
+    "lingxia",
+    "llm",
+    "chat",
+    "streaming"
+  ],
+  "author": "LingXia Team",
+  "license": "MIT",
+  "dependencies": {
+    "@lingxia/logic": "file:../../packages/lingxia-logic",
+    "@lingxia/webview": "file:../../packages/lingxia-webview",
+    "@tailwindcss/postcss": "^4.3.3",
+    "echarts": "^6.1.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "tailwindcss": "^4.3.3"
+  },
+  "devDependencies": {
+    "@lingxia/test": "file:../../packages/lingxia-test",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^6.0.5",
+    "autoprefixer": "^10.5.4",
+    "postcss": "^8.5.26",
+    "typescript": "^5.9.3"
+  }
+}

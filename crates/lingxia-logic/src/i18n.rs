@@ -1,49 +1,7 @@
 use crate::I18nKey;
-use lingxia_platform::error::{PRESENTER_UNAVAILABLE_CODE, PlatformError};
-use lxapp::LxAppError;
 use rong::{HostError, RongJSError, error::ErrorData};
 use serde_json::Value;
 use std::collections::BTreeMap;
-
-/// Normalize locale string to use hyphens instead of underscores
-///
-/// Converts platform-specific locale formats:
-/// - iOS: "zh_CN" -> "zh-CN"
-/// - Android: "zh-rCN" -> "zh-CN"
-/// - Standard: "zh-CN" -> "zh-CN"
-#[inline]
-fn normalize_locale(locale: &str) -> String {
-    let normalized = locale.replace('_', "-").replace("-r", "-");
-    let primary = normalized
-        .split('-')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    match primary.as_str() {
-        "en" => "en-US".to_string(),
-        "zh" => "zh-CN".to_string(),
-        // The product accepts any BCP-47 tag; the framework's own strings ship
-        // in two languages and fall back. That is a catalog gap, reported once
-        // per language — `t()` runs on every framework string, and a line per
-        // call would bury the log it belongs in.
-        _ => {
-            report_missing_catalog(&primary);
-            "en-US".to_string()
-        }
-    }
-}
-
-fn report_missing_catalog(language: &str) {
-    static REPORTED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
-        std::sync::OnceLock::new();
-    let mut reported = REPORTED
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    if reported.insert(language.to_string()) {
-        log::info!("No built-in `lx.*` strings for `{language}`; using en-US.");
-    }
-}
 
 /// Get localized string for a given key
 ///
@@ -63,63 +21,53 @@ fn report_missing_catalog(language: &str) {
 /// ```
 #[inline]
 pub fn t(key: I18nKey) -> String {
-    let locale = lxapp::display_language();
-    let normalized = normalize_locale(&locale);
-    key.get(&normalized).to_string()
+    // The host has narrowed it to a product language; one the SDK lacks reads in English.
+    t_in(key, &lxapp::display_language())
 }
 
-pub fn err_code_message(code: u32) -> String {
-    if let Some(key) = crate::i18n_generated::err_code_key(code) {
-        return t(key);
+/// [`t`] in `language`: the host project's override first, then LingXia's words.
+pub fn t_in(key: I18nKey, language: &str) -> String {
+    if let Some(text) = lingxia_host_config::app_config()
+        .and_then(|config| config.sdk_text.get(language))
+        .and_then(|words| words.get(key.name()))
+    {
+        return text.clone();
     }
-
-    log::error!("Unknown business error code {}.", code);
-    format!("Unknown business error code: {}", code)
+    key.get(language).to_string()
 }
 
-fn host_error_kind_for_code(code: u32) -> &'static str {
-    if code == 1002 {
-        return rong::error::E_INVALID_ARG;
+/// A numeric code's English text, the message when the caller gave none.
+pub fn business_message(code: u32) -> String {
+    match crate::i18n_generated::err_code_key(code) {
+        Some(key) => key.get("en").to_string(),
+        None => format!("error {code}"),
     }
-    if code == 1003 {
-        return rong::error::E_NOT_FOUND;
-    }
-    if code == 12010 {
-        return rong::error::E_NOT_FOUND;
-    }
-    if (2000..3000).contains(&code) {
-        return rong::error::E_ABORT;
-    }
-    if (3000..4000).contains(&code) {
-        return rong::error::E_PERMISSION_DENIED;
-    }
-    if (6000..7000).contains(&code) || code == 12005 {
-        return rong::error::E_NOT_SUPPORTED;
-    }
-    if (4000..5000).contains(&code) || code == 12000 || code == 12009 {
-        return rong::error::E_INVALID_STATE;
-    }
-    if code == 5002 || code == 12003 {
-        return rong::error::E_TIMEOUT;
-    }
-    if (5000..6000).contains(&code) || (12001..12009).contains(&code) {
-        return rong::error::E_NETWORK;
-    }
-    rong::error::E_INTERNAL
 }
 
-fn host_error_with_business_meta(
-    host_code: &'static str,
-    message: String,
-    biz_code: u32,
-    detail: Option<&str>,
-) -> HostError {
-    if let Some(detail) = detail.map(str::trim).filter(|value| !value.is_empty()) {
-        return HostError::new(host_code, message)
-            .with_data(rong::err_data!({ bizCode: (biz_code), detail: (detail) }));
+/// An error as Logic receives it: its code, English message, reason and data.
+pub fn host_error(error: &lingxia_error::Error) -> HostError {
+    // A dismissal settles as a canceled result before this; one here came from a call with no
+    // prompt to dismiss, a host bug.
+    if error.reason() == Some(lingxia_error::USER_DISMISSED) {
+        log::error!("a dismissal reached JS as a failure: {}", error.message());
+        return HostError::new(lingxia_error::code::INTERNAL, error.message().to_string());
     }
-
-    HostError::new(host_code, message).with_data(rong::err_data!({ bizCode: (biz_code) }))
+    let mut host = HostError::new(error.static_code(), error.message().to_string());
+    if let Some(reason) = error.reason() {
+        match lingxia_error::reason_code(reason) {
+            None => log::error!("reason '{reason}' is not in LxErrorReason"),
+            Some(code) if code != error.code() => log::error!(
+                "reason '{reason}' is registered with {code}, raised with {}",
+                error.code()
+            ),
+            Some(_) => {}
+        }
+        host = host.with_reason(reason.to_string());
+    }
+    match error.data() {
+        Some(data) => host.with_data(error_data_from_json(data)),
+        None => host,
+    }
 }
 
 fn error_data_from_json(value: &Value) -> ErrorData {
@@ -147,21 +95,21 @@ fn error_data_from_json(value: &Value) -> ErrorData {
 }
 
 pub fn host_error_from_business_code(code: u32) -> HostError {
-    host_error_with_business_meta(
-        host_error_kind_for_code(code),
-        err_code_message(code),
+    host_error(&lingxia_error::Error::business(
         code,
-        None,
-    )
+        business_message(code),
+    ))
 }
 
+/// `detail` is the message; an empty one reads as the code's own text.
 pub fn host_error_from_business_code_with_detail(code: u32, detail: impl AsRef<str>) -> HostError {
-    host_error_with_business_meta(
-        host_error_kind_for_code(code),
-        err_code_message(code),
-        code,
-        Some(detail.as_ref()),
-    )
+    let detail = detail.as_ref().trim();
+    let message = if detail.is_empty() {
+        business_message(code)
+    } else {
+        detail.to_string()
+    };
+    host_error(&lingxia_error::Error::business(code, message))
 }
 
 pub fn js_error_from_business_code(code: u32) -> RongJSError {
@@ -188,158 +136,340 @@ pub fn js_service_unavailable_error(detail: impl AsRef<str>) -> RongJSError {
     js_error_from_business_code_with_detail(4000, detail)
 }
 
+/// A call the app's or page's state refuses, with the reason that says which state.
+pub fn js_state_error(reason: &'static str, detail: impl AsRef<str>) -> RongJSError {
+    host_error_from_business_code_with_detail(4000, detail)
+        .with_reason(reason)
+        .into()
+}
+
+/// The server answered a transfer with an error status, carried in `data.status`.
+pub fn server_error_status(status: Option<u16>, detail: impl AsRef<str>) -> RongJSError {
+    let error = host_error_from_business_code_with_detail(5003, detail);
+    match status {
+        Some(status) => error.with_data(rong::err_data!({ status: (status) })),
+        None => error,
+    }
+    .into()
+}
+
 pub fn js_timeout_error(detail: impl AsRef<str>) -> RongJSError {
     js_error_from_business_code_with_detail(5002, detail)
 }
 
-fn business_code_from_lxapp_error(error: &LxAppError) -> u32 {
-    fn code_from_value(value: &Value) -> Option<u32> {
-        if let Some(code) = value.as_u64() {
-            return u32::try_from(code).ok();
-        }
-        if let Some(text) = value.as_str()
-            && let Ok(parsed) = text.parse::<u32>()
-        {
-            return Some(parsed);
-        }
-        None
-    }
-
-    fn biz_code_from_data(data: &Option<Value>) -> Option<u32> {
-        let obj = data.as_ref()?.as_object()?;
-        obj.get("bizCode")
-            .and_then(code_from_value)
-            .or_else(|| obj.get("code").and_then(code_from_value))
-    }
-
-    match error {
-        LxAppError::InvalidParameter(_) => 1002,
-        LxAppError::ResourceExhausted(_) => 1002,
-        LxAppError::ResourceNotFound(_) | LxAppError::PluginNotConfigured(_) => 1003,
-        LxAppError::UnsupportedOperation(_) | LxAppError::SurfaceRoleLocked(_) => 6000,
-        LxAppError::IoError(_) => 1001,
-        LxAppError::RongJSHost { code, data, .. } => code
-            .parse::<u32>()
-            .ok()
-            .or_else(|| biz_code_from_data(data))
-            .unwrap_or(1005),
-        LxAppError::WebView(_)
-        | LxAppError::InvalidJsonFile(_)
-        | LxAppError::Runtime(_)
-        | LxAppError::SurfaceConflict(_)
-        | LxAppError::ChannelError(_)
-        | LxAppError::Bridge(_)
-        | LxAppError::RongJS(_)
-        | LxAppError::PluginDownloadFailed(_) => 1005,
-    }
+pub fn host_error_of(error: impl Into<lingxia_error::Error>) -> HostError {
+    host_error(&error.into())
 }
 
-fn detail_suffix(error: &LxAppError) -> Option<&str> {
-    match error {
-        LxAppError::ResourceNotFound(detail)
-        | LxAppError::InvalidJsonFile(detail)
-        | LxAppError::InvalidParameter(detail)
-        | LxAppError::UnsupportedOperation(detail)
-        | LxAppError::IoError(detail)
-        | LxAppError::Runtime(detail)
-        | LxAppError::SurfaceConflict(detail)
-        | LxAppError::SurfaceRoleLocked(detail)
-        | LxAppError::ChannelError(detail)
-        | LxAppError::ResourceExhausted(detail)
-        | LxAppError::Bridge(detail)
-        | LxAppError::RongJS(detail)
-        | LxAppError::PluginNotConfigured(detail)
-        | LxAppError::PluginDownloadFailed(detail)
-        | LxAppError::WebView(detail) => Some(detail.as_str()),
-        LxAppError::RongJSHost { message, .. } => Some(message.as_str()),
+pub fn js_error(error: impl Into<lingxia_error::Error>) -> RongJSError {
+    host_error_of(error).into()
+}
+
+/// A host or OS call that failed without a code of its own fails with `code`: a refusal from
+/// outside the framework is something the caller can act on, not a framework bug.
+pub fn js_refused_error(code: &'static str, error: impl Into<lingxia_error::Error>) -> RongJSError {
+    let error = error.into();
+    if error.is(lingxia_error::code::INTERNAL) {
+        return js_error(lingxia_error::Error::new(code, error.message().to_string()));
     }
-}
-
-pub fn host_error_from_lxapp_error(error: &LxAppError) -> HostError {
-    let code = business_code_from_lxapp_error(error);
-
-    log::warn!("Mapped LxAppError to business code {}: {}", code, error);
-    if let LxAppError::RongJSHost {
-        data: Some(data), ..
-    } = error
-    {
-        return HostError::new(host_error_kind_for_code(code), err_code_message(code))
-            .with_data(error_data_from_json(data));
-    }
-    host_error_with_business_meta(
-        host_error_kind_for_code(code),
-        err_code_message(code),
-        code,
-        detail_suffix(error),
-    )
-}
-
-pub fn js_error_from_lxapp_error(error: &LxAppError) -> RongJSError {
-    host_error_from_lxapp_error(error).into()
-}
-
-fn business_code_from_platform_error(error: &PlatformError) -> u32 {
-    match error {
-        PlatformError::NotSupported(_) => 6000,
-        PlatformError::InvalidParameter(_) => 1002,
-        PlatformError::AssetNotFound(_) => 1003,
-        PlatformError::Platform(_) => 1005,
-        PlatformError::BusinessError(code) => *code,
-        PlatformError::CallbackDropped => 1006,
-        PlatformError::PresenterUnavailable => PRESENTER_UNAVAILABLE_CODE,
-    }
-}
-
-fn detail_from_platform_error(error: &PlatformError) -> &str {
-    match error {
-        PlatformError::Platform(detail)
-        | PlatformError::NotSupported(detail)
-        | PlatformError::AssetNotFound(detail)
-        | PlatformError::InvalidParameter(detail) => detail,
-        PlatformError::BusinessError(_) => "business error",
-        PlatformError::CallbackDropped => "callback dropped",
-        PlatformError::PresenterUnavailable => "page chrome presenter not mounted",
-    }
-}
-
-pub fn host_error_from_platform_error(error: &PlatformError) -> HostError {
-    let code = business_code_from_platform_error(error);
-    host_error_from_business_code_with_detail(code, detail_from_platform_error(error))
-}
-
-pub fn js_error_from_platform_error(error: &PlatformError) -> RongJSError {
-    host_error_from_platform_error(error).into()
+    js_error(error)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The table, the generated `LxErrorReason`, `LxReasonByCode` and the catalogue's codes
+    /// are one list.
+    #[test]
+    fn the_reason_table_matches_the_union_and_the_error_codes() {
+        // A checkout with `core.autocrlf` gives the source CRLF line endings.
+        let types = include_str!("public_types.rs").replace("\r\n", "\n");
+        let union = lingxia_error::REASONS
+            .iter()
+            .map(|(reason, _)| format!("'{reason}'"))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let declared = format!("type LxErrorReason = r###\"{union}\"###;");
+        assert!(
+            types.contains(&declared),
+            "LxErrorReason in public_types.rs must read: {declared}"
+        );
+        let listed: String = lingxia_error::REASONS
+            .iter()
+            .map(|(reason, code)| format!("        /// - `{reason}` with `{code}`\n"))
+            .collect();
+        assert!(
+            types.contains(&listed),
+            "LxErrorReason's doc must list each reason with its code:\n{listed}"
+        );
+        let by_code: String = lingxia_error::code::ALL
+            .iter()
+            .map(|code| {
+                let reasons: Vec<String> = lingxia_error::REASONS
+                    .iter()
+                    .filter(|(_, of)| of == code)
+                    .map(|(reason, _)| format!("'{reason}'"))
+                    .collect();
+                let reasons = if reasons.is_empty() {
+                    "never".to_string()
+                } else {
+                    reasons.join(" | ")
+                };
+                format!(
+                    "    /** The reasons an error with this code may carry. */\n    {code}: {reasons};\n"
+                )
+            })
+            .collect();
+        let declared = format!("type LxReasonByCode = r###\"{{\n{by_code}}}\"###;");
+        assert!(
+            types.contains(&declared),
+            "LxReasonByCode in public_types.rs must read: {declared}"
+        );
+        let catalogue = include_str!("../../../i18n/error/en-US.yaml");
+        let codes: Vec<u32> = catalogue
+            .lines()
+            .filter_map(|line| line.trim().split_once(':')?.0.parse().ok())
+            .collect();
+        let table: Vec<u32> = lingxia_error::BUSINESS_CODES
+            .iter()
+            .map(|(code, _, _)| *code)
+            .collect();
+        assert_eq!(
+            table, codes,
+            "every i18n error code needs a BUSINESS_CODES row"
+        );
+    }
+
+    /// Source files under `dir` with one of `exts`, test modules cut off.
+    fn sources(dir: &std::path::Path, exts: &[&str]) -> Vec<(std::path::PathBuf, String)> {
+        let mut found = Vec::new();
+        let mut dirs = vec![dir.to_path_buf()];
+        while let Some(dir) = dirs.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for path in entries.map(|entry| entry.unwrap().path()) {
+                let name = path.file_name().unwrap().to_string_lossy();
+                if path.is_dir() {
+                    if !matches!(
+                        &*name,
+                        "tests" | "target" | "build" | "node_modules" | ".build"
+                    ) {
+                        dirs.push(path);
+                    }
+                } else if exts.iter().any(|ext| name.ends_with(ext)) {
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    let code = text
+                        .split("#[cfg(test)]\nmod tests")
+                        .next()
+                        .unwrap()
+                        .to_string();
+                    found.push((path, code));
+                }
+            }
+        }
+        found
+    }
+
+    fn quoted_after(text: &str, marker: &str) -> Vec<String> {
+        text.match_indices(marker)
+            .filter_map(|(at, _)| {
+                let rest = text[at + marker.len()..].trim_start();
+                let rest = rest.strip_prefix('"')?;
+                Some(rest[..rest.find('"')?].to_string())
+            })
+            .collect()
+    }
+
+    /// The reasons raised by name: here, the ones `lxapp` puts in its error data, the
+    /// package refusal `update` names, and the automation driver's.
+    fn raised_by_name() -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut raised = Vec::new();
+        for (path, code) in sources(&root.join("src"), &[".rs"]) {
+            if path.ends_with("i18n.rs") {
+                continue;
+            }
+            raised.extend(quoted_after(&code, ".with_reason("));
+            raised.extend(quoted_after(&code, "js_state_error("));
+        }
+        // File handles fail in the platform crate, which Logic only forwards.
+        for (_, code) in sources(&root.join("../lingxia-platform/src"), &[".rs"]) {
+            raised.extend(quoted_after(&code, ".with_reason("));
+        }
+        let surface = std::fs::read_to_string(root.join("src/surface.rs")).unwrap();
+        let body = &surface[surface.find("const fn reason(self)").unwrap()..];
+        raised.extend(quoted_after(
+            &body[..body.find("\n    }").unwrap()],
+            "Some(",
+        ));
+        // The View runtime's: a player's failure table, and a stream or channel read too slowly.
+        let view = root.join("../../packages/lingxia-view/src/runtime");
+        let video = std::fs::read_to_string(view.join("video.js")).unwrap();
+        for line in video
+            .lines()
+            .filter(|line| line.trim_start().starts_with("VIDEO_"))
+        {
+            raised.extend(line.split('\'').nth(3).map(str::to_string));
+        }
+        for file in ["stream.js", "channel.js"] {
+            let text = std::fs::read_to_string(view.join(file)).unwrap();
+            for (at, marker) in text.match_indices("undefined, '") {
+                let rest = &text[at + marker.len()..];
+                raised.push(rest[..rest.find('\'').unwrap()].to_string());
+            }
+        }
+        // An `<image>`'s and a `<webview>`'s failures, each from its `fn reason`.
+        let scene = root.join("../lingxia-view/src/scene");
+        for file in ["image.rs", "webview.rs"] {
+            let text = std::fs::read_to_string(scene.join(file)).unwrap();
+            let body = &text[text.find("fn reason(self)").unwrap()..];
+            raised.extend(quoted_after(
+                &body[..body.find("\n    }").unwrap()],
+                "Some(",
+            ));
+        }
+        let lxapp = root.join("../lingxia-lxapp/src/lxapp");
+        let navigation = std::fs::read_to_string(lxapp.join("page_instance_host.rs")).unwrap();
+        raised.extend(quoted_after(&navigation, "navigation_entry_error("));
+        let registry = std::fs::read_to_string(lxapp.join("registry.rs")).unwrap();
+        let body = &registry[registry.find("fn unavailable_reason").unwrap()..];
+        raised.extend(quoted_after(&body[..body.find("\n}").unwrap()], "=>"));
+        let storage =
+            std::fs::read_to_string(root.join("../lingxia-service/src/storage.rs")).unwrap();
+        raised.extend(quoted_after(&storage, ".with_reason("));
+        let automation =
+            std::fs::read_to_string(root.join("../lingxia-automation/src/error.rs")).unwrap();
+        for name in [
+            "ELEMENT_NOT_FOUND",
+            "AUTOMATION_WAIT_TIMED_OUT",
+            "EVAL_TIMED_OUT",
+            "WEBVIEW_NOT_READY",
+            "AMBIGUOUS_TARGET",
+            "STALE_TARGET",
+            "DESKTOP_UNAVAILABLE",
+            "PAGE_NOT_FOUND",
+            "HOST_RUN_REQUIRED",
+        ] {
+            raised.extend(quoted_after(&automation, &format!("{name}: &str =")));
+        }
+        let update = std::fs::read_to_string(root.join("../lingxia-update/src/error.rs")).unwrap();
+        raised.extend(quoted_after(&update, "APP_INCOMPATIBLE_REASON: &str ="));
+        raised.extend(quoted_after(&update, "APP_NOT_INSTALLED_REASON: &str ="));
+        raised.extend(quoted_after(&update, ".with_reason("));
+        raised
+    }
+
+    /// A reason raised by name, here or in `lxapp`, is one the table lists.
+    #[test]
+    fn every_raised_reason_is_in_the_table() {
+        let raised = raised_by_name();
+        assert!(raised.len() >= 10, "found the raised reasons: {raised:?}");
+        for reason in raised {
+            assert!(
+                lingxia_error::reason_code(&reason).is_some(),
+                "'{reason}' is raised but not in the table"
+            );
+        }
+    }
+
+    /// Every reason has a producer. A reason without a number is raised by name; a business code is
+    /// written somewhere in the Rust crates or a host SDK (Kotlin, Java, Swift, ArkTS) outside
+    /// this table. That is a mention, not proof of a raise: hosts pass codes through callbacks
+    /// in too many shapes to parse.
+    #[test]
+    fn every_reason_has_a_producer() {
+        let raised = raised_by_name();
+        let numbered = |reason: &str| {
+            lingxia_error::BUSINESS_CODES
+                .iter()
+                .any(|(_, _, of)| *of == Some(reason))
+        };
+        for (reason, _) in lingxia_error::REASONS
+            .iter()
+            .filter(|(reason, _)| !numbered(reason))
+        {
+            assert!(
+                raised.iter().any(|name| name == reason),
+                "'{reason}' is in the table but nothing raises it"
+            );
+        }
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut texts: Vec<String> = Vec::new();
+        for (path, code) in sources(&repo.join("crates"), &[".rs"]) {
+            let name = path.file_name().unwrap().to_string_lossy();
+            let parent = path.parent().unwrap();
+            if !(name == "i18n.rs" && parent.ends_with("lingxia-logic/src"))
+                && !(name == "lib.rs" && parent.ends_with("lingxia-error/src"))
+                && name != "i18n_generated.rs"
+            {
+                texts.push(code);
+            }
+        }
+        let sdk = sources(
+            &repo.join("lingxia-sdk"),
+            &[".kt", ".java", ".swift", ".ets"],
+        );
+        assert!(sdk.len() > 20, "the host SDKs were not found");
+        texts.extend(sdk.into_iter().map(|(_, code)| code));
+        let mentioned = |code: u32| {
+            let digits = code.to_string();
+            texts.iter().any(|text| {
+                text.match_indices(&digits).any(|(at, _)| {
+                    let before = text[..at].chars().next_back();
+                    let after = text[at + digits.len()..].chars().next();
+                    !before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '.')
+                        && !after.is_some_and(|c| c.is_ascii_alphanumeric() || c == '.')
+                })
+            })
+        };
+        for (code, _, reason) in lingxia_error::BUSINESS_CODES {
+            if let Some(reason) = reason {
+                assert!(
+                    mentioned(*code),
+                    "'{reason}' ({code}) is in the table but nothing raises it"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_dismissal_never_reaches_js_as_a_reason() {
+        let error = host_error_from_business_code(2000);
+        assert_eq!(error.code, "E_INTERNAL");
+        assert_eq!(error.reason(), None);
+    }
+
+    #[test]
+    fn a_business_code_becomes_reason_and_an_english_message() {
+        let error = host_error_from_business_code_with_detail(3002, "  denied in settings ");
+        assert_eq!(error.code, "E_PERMISSION_DENIED");
+        assert_eq!(error.reason(), Some("locationPermissionDenied"));
+        assert_eq!(error.message, "denied in settings");
+        assert_eq!(error.detail(), None);
+        assert!(error.data.is_none());
+        assert_eq!(host_error_from_business_code(1002).reason(), None);
+    }
+
     #[test]
     fn lxapp_host_errors_keep_structured_navigation_metadata() {
-        let error = LxAppError::RongJSHost {
-            code: "E_INVALID_ARG".to_string(),
-            message: "duplicate route".to_string(),
-            data: Some(serde_json::json!({
-                "bizCode": 1002,
-                "detail": "duplicate route",
-                "reason": "duplicate_route",
-                "operation": "navigateTo",
-                "target": "pages/home",
-            })),
-        };
+        let error = lingxia_error::Error::invalid_state("duplicate route")
+            .with_reason("tabAlreadyOpen")
+            .with_data(serde_json::json!({ "operation": "navigateTo", "target": "pages/home" }));
 
-        let host = host_error_from_lxapp_error(&error);
-        let ErrorData::Object(data) = host.data.unwrap() else {
+        let host = host_error_of(error);
+        let Some(ErrorData::Object(data)) = host.data.clone() else {
             panic!("expected structured error metadata");
         };
-        assert_eq!(
-            data.get("reason").and_then(ErrorData::as_str),
-            Some("duplicate_route")
-        );
+        assert!(!data.contains_key("reason"));
         assert_eq!(
             data.get("operation").and_then(ErrorData::as_str),
             Some("navigateTo")
         );
+        assert!(!data.contains_key("detail"));
+        assert_eq!(host.message, "duplicate route");
+        assert_eq!(host.detail(), None);
+        assert_eq!(host.reason(), Some("tabAlreadyOpen"));
     }
 }

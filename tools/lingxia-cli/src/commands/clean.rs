@@ -3,76 +3,117 @@ use crate::host_assets;
 use crate::lxapp::Project;
 use crate::platform::detector::PlatformType;
 use crate::platform::{self, resolve_cargo_target_dir};
+use crate::project_context::ProjectContext;
 use anyhow::{Context, Result, anyhow};
 use colored::Colorize;
+use serde::Serialize;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub fn execute() -> Result<()> {
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CleanOptions {
+    pub deps: bool,
+    pub global_cache: bool,
+    pub json: bool,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CleanReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_root: Option<PathBuf>,
+    pub cache_cleaned: bool,
+    pub removed: Vec<PathBuf>,
+    pub skipped: Vec<PathBuf>,
+}
+
+pub fn execute(options: CleanOptions) -> Result<()> {
     let current_dir = env::current_dir()?;
-    match discover_clean_context(&current_dir)? {
-        CleanContext::Host { root } => clean_host_project(&root),
-        CleanContext::LxApp { root } => clean_lxapp_project(&root),
-        CleanContext::StandaloneAppleSwiftPackage { root } => clean_standalone_swift_package(&root),
+    let mut report = CleanReport::default();
+
+    match ProjectContext::discover(&current_dir)? {
+        Some(ctx) => {
+            match ctx {
+                ProjectContext::Host { root, .. } => {
+                    report.project_kind = Some("host");
+                    report.project_root = Some(root.clone());
+                    clean_host_project(&root, options.deps, options.json, &mut report)?;
+                }
+                ProjectContext::LxApp { root } => {
+                    report.project_kind = Some("lxapp");
+                    report.project_root = Some(root.clone());
+                    clean_lxapp_project(&root, options.deps, options.json, &mut report)?;
+                }
+                ProjectContext::StandaloneAppleSwiftPackage { root, .. } => {
+                    report.project_kind = Some("swift-package");
+                    report.project_root = Some(root.clone());
+                    clean_standalone_swift_package(&root, options.json, &mut report)?;
+                }
+            }
+            if options.global_cache {
+                let state_dir = crate::state_root::lingxia_state_dir()?;
+                clean_global_cache_with_report(&state_dir, options.json, &mut report)?;
+            }
+        }
+        None if options.global_cache => {
+            let state_dir = crate::state_root::lingxia_state_dir()?;
+            clean_global_cache_with_report(&state_dir, options.json, &mut report)?;
+        }
+        None => {
+            return Err(anyhow!(
+                "No cleanable LingXia project found in {}.\n\
+                 Run from a host project with {}, an lxapp/lxplugin project, a host platform subdirectory, or a standalone Apple Swift Package (or pass `--cache` to clean ~/.lingxia/cache).",
+                current_dir.display(),
+                HOST_CONFIG_FILE
+            ));
+        }
     }
+
+    if options.json {
+        println!("{}", serde_json::to_string(&report)?);
+    }
+
+    Ok(())
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum CleanContext {
-    Host { root: PathBuf },
-    LxApp { root: PathBuf },
-    StandaloneAppleSwiftPackage { root: PathBuf },
+#[cfg(test)]
+pub(crate) fn clean_global_cache_under(state_dir: &Path) -> Result<()> {
+    let mut report = CleanReport::default();
+    clean_global_cache_with_report(state_dir, false, &mut report)
 }
 
-fn discover_clean_context(current_dir: &Path) -> Result<CleanContext> {
-    let has_host_config = current_dir.join(HOST_CONFIG_FILE).exists();
-    let has_lxapp_manifest = current_dir.join("lxapp.json").exists();
-    let has_lxplugin_manifest = current_dir.join("lxplugin.json").exists();
-
-    if (has_lxapp_manifest || has_lxplugin_manifest) && !has_host_config {
-        return Ok(CleanContext::LxApp {
-            root: current_dir.to_path_buf(),
-        });
+fn clean_global_cache_with_report(
+    state_dir: &Path,
+    quiet: bool,
+    report: &mut CleanReport,
+) -> Result<()> {
+    let cache_dir = state_dir.join("cache");
+    if !quiet {
+        println!("{}", "Cleaning shared LingXia CLI cache...".cyan());
+        println!("  {} {}", "Cache".dimmed(), cache_dir.display());
     }
-
-    if has_host_config {
-        return Ok(CleanContext::Host {
-            root: current_dir.to_path_buf(),
-        });
+    let before = report.removed.len();
+    remove_path(&cache_dir, quiet, &mut report.removed)?;
+    report.cache_cleaned = true;
+    if !quiet {
+        print_done(report.removed.len() - before);
     }
-
-    if let Some(ctx) =
-        platform::spm::find_apple_swift_package_context(current_dir, HOST_CONFIG_FILE)?
-    {
-        return Ok(CleanContext::Host {
-            root: ctx.host_project_root,
-        });
-    }
-
-    if let Some(host_root) =
-        platform::detector::find_host_project_root(current_dir, HOST_CONFIG_FILE)
-    {
-        return Ok(CleanContext::Host { root: host_root });
-    }
-
-    if platform::spm::detect_local_apple_swift_package_platform(current_dir)?.is_some() {
-        return Ok(CleanContext::StandaloneAppleSwiftPackage {
-            root: current_dir.to_path_buf(),
-        });
-    }
-
-    Err(anyhow!(
-        "No cleanable LingXia project found in {}.\n\
-         Run from a host project with {}, an lxapp/lxplugin project, a host platform subdirectory, or a standalone Apple Swift Package.",
-        current_dir.display(),
-        HOST_CONFIG_FILE
-    ))
+    Ok(())
 }
 
-fn clean_host_project(project_root: &Path) -> Result<()> {
-    println!("{}", "Cleaning LingXia host project...".cyan());
-    println!("  {} {}", "Project".dimmed(), project_root.display());
+fn clean_host_project(
+    project_root: &Path,
+    remove_deps: bool,
+    quiet: bool,
+    report: &mut CleanReport,
+) -> Result<()> {
+    if !quiet {
+        println!("{}", "Cleaning LingXia host project...".cyan());
+        println!("  {} {}", "Project".dimmed(), project_root.display());
+    }
 
     let config = LingXiaConfig::load(project_root).with_context(|| {
         format!(
@@ -80,64 +121,103 @@ fn clean_host_project(project_root: &Path) -> Result<()> {
             project_root.join(HOST_CONFIG_FILE).display()
         )
     })?;
-    let mut removed = Vec::new();
+    let before = report.removed.len();
 
     for path in host_assets::clean_configured_host_assets(project_root)? {
-        print_removed(&path);
-        removed.push(path);
+        if !quiet {
+            print_removed(&path);
+        }
+        report.removed.push(path);
     }
 
-    remove_path(&project_root.join("dist"), &mut removed)?;
-    clean_lingxia_state(project_root, &mut removed)?;
-    clean_cargo_target(project_root, &mut removed)?;
+    remove_path(&project_root.join("dist"), quiet, &mut report.removed)?;
+    clean_lingxia_state(project_root, quiet, &mut report.removed)?;
+    clean_cargo_target(project_root, quiet, report)?;
 
-    clean_resource_bundles(project_root, &config, &mut removed)?;
-    clean_host_platform_dirs(project_root, &config, &mut removed)?;
+    clean_resource_bundles(project_root, &config, remove_deps, quiet, report)?;
+    clean_host_platform_dirs(project_root, &config, quiet, &mut report.removed)?;
 
-    print_done(removed.len());
+    if !quiet {
+        print_done(report.removed.len() - before);
+    }
     Ok(())
 }
 
-fn clean_lxapp_project(project_root: &Path) -> Result<()> {
-    println!("{}", "Cleaning LingXia lxapp project...".cyan());
-    println!("  {} {}", "Project".dimmed(), project_root.display());
+fn clean_lxapp_project(
+    project_root: &Path,
+    remove_deps: bool,
+    quiet: bool,
+    report: &mut CleanReport,
+) -> Result<()> {
+    if !quiet {
+        println!("{}", "Cleaning LingXia lxapp project...".cyan());
+        println!("  {} {}", "Project".dimmed(), project_root.display());
+    }
 
-    let mut removed = Vec::new();
+    let before = report.removed.len();
     if let Ok(project) = Project::discover(project_root) {
-        remove_path(&project.output_dir, &mut removed)?;
+        remove_path(&project.output_dir, quiet, &mut report.removed)?;
     } else {
         if project_root.join("lxapp.json").exists() {
-            remove_path(&project_root.join("dist"), &mut removed)?;
+            remove_path(&project_root.join("dist"), quiet, &mut report.removed)?;
         }
         if project_root.join("lxplugin.json").exists() {
-            remove_path(&project_root.join("dist-plugin"), &mut removed)?;
+            remove_path(
+                &project_root.join("dist-plugin"),
+                quiet,
+                &mut report.removed,
+            )?;
         }
     }
 
-    remove_path(&project_root.join("node_modules"), &mut removed)?;
-    clean_lingxia_state(project_root, &mut removed)?;
-    clean_legacy_lxapp_view_dirs(project_root, &mut removed)?;
+    let node_modules = project_root.join("node_modules");
+    if remove_deps {
+        remove_path(&node_modules, quiet, &mut report.removed)?;
+    } else if node_modules.exists() {
+        if !quiet {
+            println!(
+                "  {} {} (pass `--deps` to remove)",
+                "skipped".dimmed(),
+                node_modules.display()
+            );
+        }
+        report.skipped.push(node_modules);
+    }
 
-    print_done(removed.len());
+    clean_lingxia_state(project_root, quiet, &mut report.removed)?;
+
+    if !quiet {
+        print_done(report.removed.len() - before);
+    }
     Ok(())
 }
 
-fn clean_standalone_swift_package(project_root: &Path) -> Result<()> {
-    println!("{}", "Cleaning standalone Apple Swift Package...".cyan());
-    println!("  {} {}", "Project".dimmed(), project_root.display());
+fn clean_standalone_swift_package(
+    project_root: &Path,
+    quiet: bool,
+    report: &mut CleanReport,
+) -> Result<()> {
+    if !quiet {
+        println!("{}", "Cleaning standalone Apple Swift Package...".cyan());
+        println!("  {} {}", "Project".dimmed(), project_root.display());
+    }
 
-    let mut removed = Vec::new();
-    remove_path(&project_root.join(".build"), &mut removed)?;
-    clean_lingxia_state(project_root, &mut removed)?;
+    let before = report.removed.len();
+    remove_path(&project_root.join(".build"), quiet, &mut report.removed)?;
+    clean_lingxia_state(project_root, quiet, &mut report.removed)?;
 
-    print_done(removed.len());
+    if !quiet {
+        print_done(report.removed.len() - before);
+    }
     Ok(())
 }
 
 fn clean_resource_bundles(
     project_root: &Path,
     config: &LingXiaConfig,
-    removed: &mut Vec<PathBuf>,
+    remove_deps: bool,
+    quiet: bool,
+    report: &mut CleanReport,
 ) -> Result<()> {
     let Some(resources) = config.resources.as_ref() else {
         return Ok(());
@@ -149,7 +229,16 @@ fn clean_resource_bundles(
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            remove_path(&project_root.join(path).join("dist"), removed)?;
+            let bundle_dir = project_root.join(path);
+            remove_path(&bundle_dir.join("dist"), quiet, &mut report.removed)?;
+            // Its caches: native routes, View compiles, i18n bundles.
+            clean_lingxia_state(&bundle_dir, quiet, &mut report.removed)?;
+            let node_modules = bundle_dir.join("node_modules");
+            if remove_deps {
+                remove_path(&node_modules, quiet, &mut report.removed)?;
+            } else if node_modules.exists() {
+                report.skipped.push(node_modules);
+            }
         }
     }
     Ok(())
@@ -158,33 +247,37 @@ fn clean_resource_bundles(
 fn clean_host_platform_dirs(
     project_root: &Path,
     config: &LingXiaConfig,
+    quiet: bool,
     removed: &mut Vec<PathBuf>,
 ) -> Result<()> {
     for platform in configured_platforms(config) {
         match platform {
-            PlatformType::Android => clean_android(project_root, removed)?,
-            PlatformType::Ios => clean_ios(project_root, config, removed)?,
-            PlatformType::MacOs => clean_macos(project_root, config, removed)?,
-            PlatformType::Harmony => clean_harmony(project_root, config, removed)?,
-            PlatformType::Windows => clean_windows(project_root, removed)?,
+            PlatformType::Android => clean_android(project_root, quiet, removed)?,
+            PlatformType::Ios => clean_ios(project_root, config, quiet, removed)?,
+            PlatformType::MacOs => clean_macos(project_root, config, quiet, removed)?,
+            PlatformType::Harmony => clean_harmony(project_root, config, quiet, removed)?,
+            PlatformType::Windows => clean_windows(project_root, quiet, removed)?,
         }
     }
     Ok(())
 }
 
-fn clean_cargo_target(project_root: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
+fn clean_cargo_target(project_root: &Path, quiet: bool, report: &mut CleanReport) -> Result<()> {
     let target_dir = resolve_cargo_target_dir(project_root);
     if !target_dir.exists() {
         return Ok(());
     }
     if path_is_under_or_equal(project_root, &target_dir) {
-        remove_path(&target_dir, removed)?;
+        remove_path(&target_dir, quiet, &mut report.removed)?;
     } else {
-        println!(
-            "  {} shared Cargo target outside project root: {}",
-            "skipped".dimmed(),
-            target_dir.display()
-        );
+        if !quiet {
+            println!(
+                "  {} shared Cargo target outside project root: {}",
+                "skipped".dimmed(),
+                target_dir.display()
+            );
+        }
+        report.skipped.push(target_dir);
     }
     Ok(())
 }
@@ -202,13 +295,14 @@ fn configured_platforms(config: &LingXiaConfig) -> Vec<PlatformType> {
         .unwrap_or_default()
 }
 
-fn clean_android(project_root: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
+fn clean_android(project_root: &Path, quiet: bool, removed: &mut Vec<PathBuf>) -> Result<()> {
     let android_dir = platform::detector::resolve_android_dir(project_root);
-    remove_path(&android_dir.join("build"), removed)?;
-    remove_path(&android_dir.join("app/build"), removed)?;
-    remove_path(&android_dir.join("app/src/main/jniLibs"), removed)?;
+    remove_path(&android_dir.join("build"), quiet, removed)?;
+    remove_path(&android_dir.join("app/build"), quiet, removed)?;
+    remove_path(&android_dir.join("app/src/main/jniLibs"), quiet, removed)?;
     remove_path(
         &platform::resolve_lingxia_target_dir(project_root).join("android"),
+        quiet,
         removed,
     )?;
     Ok(())
@@ -217,14 +311,16 @@ fn clean_android(project_root: &Path, removed: &mut Vec<PathBuf>) -> Result<()> 
 fn clean_ios(
     project_root: &Path,
     config: &LingXiaConfig,
+    quiet: bool,
     removed: &mut Vec<PathBuf>,
 ) -> Result<()> {
     if let Ok(ios_dir) = platform::ios::resolve_ios_dir(project_root, config.ios.as_ref()) {
-        remove_path(&ios_dir.join(".build"), removed)?;
-        remove_path(&ios_dir.join(".lingxia"), removed)?;
+        remove_path(&ios_dir.join(".build"), quiet, removed)?;
+        remove_path(&ios_dir.join(".lingxia"), quiet, removed)?;
     }
     remove_path(
         &platform::resolve_lingxia_target_dir(project_root).join("ios"),
+        quiet,
         removed,
     )?;
     Ok(())
@@ -233,14 +329,16 @@ fn clean_ios(
 fn clean_macos(
     project_root: &Path,
     config: &LingXiaConfig,
+    quiet: bool,
     removed: &mut Vec<PathBuf>,
 ) -> Result<()> {
     if let Ok(macos_dir) = platform::macos::resolve_macos_dir(project_root, config.macos.as_ref()) {
-        remove_path(&macos_dir.join(".build"), removed)?;
-        remove_path(&macos_dir.join(".lingxia"), removed)?;
+        remove_path(&macos_dir.join(".build"), quiet, removed)?;
+        remove_path(&macos_dir.join(".lingxia"), quiet, removed)?;
     }
     remove_path(
         &platform::resolve_lingxia_target_dir(project_root).join("macos"),
+        quiet,
         removed,
     )?;
     Ok(())
@@ -249,56 +347,39 @@ fn clean_macos(
 fn clean_harmony(
     project_root: &Path,
     config: &LingXiaConfig,
+    quiet: bool,
     removed: &mut Vec<PathBuf>,
 ) -> Result<()> {
     if let Ok(harmony_dir) =
         platform::harmony::resolve_harmony_dir(project_root, config.harmony.as_ref())
     {
-        remove_path(&harmony_dir.join("build"), removed)?;
-        remove_path(&harmony_dir.join("entry/build"), removed)?;
+        remove_path(&harmony_dir.join("build"), quiet, removed)?;
+        remove_path(&harmony_dir.join("entry/build"), quiet, removed)?;
         let native_lib = harmony_dir.join("entry/libs/arm64-v8a/liblingxia.so");
-        remove_path(&native_lib, removed)?;
+        remove_path(&native_lib, quiet, removed)?;
         remove_empty_parent_dirs_until(&harmony_dir, native_lib.parent());
-        remove_path(&harmony_dir.join(".lingxia"), removed)?;
+        remove_path(&harmony_dir.join(".lingxia"), quiet, removed)?;
     }
     remove_path(
         &platform::resolve_lingxia_target_dir(project_root).join("harmony"),
+        quiet,
         removed,
     )?;
     Ok(())
 }
 
-fn clean_windows(project_root: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
-    if let Ok(windows_dir) = platform::windows::resolve_windows_dir(project_root) {
+fn clean_windows(project_root: &Path, quiet: bool, removed: &mut Vec<PathBuf>) -> Result<()> {
+    if platform::windows::resolve_windows_dir(project_root).is_ok() {
         remove_path(
             &platform::windows::resolve_windows_build_dir(project_root)?,
+            quiet,
             removed,
         )?;
-        // Legacy generated Windows output.
-        remove_path(&windows_dir.join(".lingxia"), removed)?;
-        // Legacy layout (assets/dist at the windows/ root) — clean if present.
-        remove_path(&windows_dir.join("assets"), removed)?;
-        remove_path(&windows_dir.join("dist"), removed)?;
     }
     Ok(())
 }
 
-fn clean_legacy_lxapp_view_dirs(project_root: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in fs::read_dir(project_root)? {
-        let entry = entry?;
-        if !entry.file_type()?.is_dir() {
-            continue;
-        }
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with(".lingxia-view-") {
-            remove_path(&entry.path(), removed)?;
-        }
-    }
-    Ok(())
-}
-
-fn remove_path(path: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
+fn remove_path(path: &Path, quiet: bool, removed: &mut Vec<PathBuf>) -> Result<()> {
     if !path.exists() {
         return Ok(());
     }
@@ -307,7 +388,9 @@ fn remove_path(path: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
     } else {
         fs::remove_file(path).with_context(|| format!("Failed to remove {}", path.display()))?;
     }
-    print_removed(path);
+    if !quiet {
+        print_removed(path);
+    }
     removed.push(path.to_path_buf());
     Ok(())
 }
@@ -356,10 +439,10 @@ fn print_done(removed_count: usize) {
     }
 }
 
-fn clean_lingxia_state(project_root: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
+fn clean_lingxia_state(project_root: &Path, quiet: bool, removed: &mut Vec<PathBuf>) -> Result<()> {
     let directory = project_root.join(".lingxia");
     if !directory.is_dir() {
-        return remove_path(&directory, removed);
+        return remove_path(&directory, quiet, removed);
     }
     for entry in fs::read_dir(&directory)? {
         let entry = entry?;
@@ -368,11 +451,11 @@ fn clean_lingxia_state(project_root: &Path, removed: &mut Vec<PathBuf>) -> Resul
         if name != crate::commands::template_provider::PROJECT_LOCK_FILE
             && name != crate::pin::overrides::LOCAL_FILE
         {
-            remove_path(&entry.path(), removed)?;
+            remove_path(&entry.path(), quiet, removed)?;
         }
     }
     if fs::read_dir(&directory)?.next().is_none() {
-        remove_path(&directory, removed)?;
+        remove_path(&directory, quiet, removed)?;
     }
     Ok(())
 }
@@ -390,63 +473,55 @@ mod tests {
     }
 
     #[test]
-    fn detects_lxapp_before_host_ancestor() {
+    fn a_host_clean_clears_each_bundles_caches_and_lists_its_kept_deps() {
         let temp = TempDir::new().unwrap();
         write(
             &temp.path().join("lingxia.yaml"),
-            "app:\n  projectName: host\n  productName: Host\n  productVersion: 1.0.0\n  platforms: [macos]\n",
+            concat!(
+                "app:\n  projectName: host\n  productName: Host\n  productVersion: 1.0.0\n",
+                "  packageId: com.example.host\n  platforms: [android]\n  controlAppId: home\nandroid: {}\n",
+                "resources:\n  bundles:\n    - type: lxapp\n      appId: home\n      path: apps/home\n",
+            ),
         );
-        let lxapp = temp.path().join("apps/home");
-        write(
-            &lxapp.join("lxapp.json"),
-            r#"{"version":"1.0.0","pages":[]}"#,
-        );
+        let bundle = temp.path().join("apps/home");
+        write(&bundle.join("dist/index.js"), "");
+        write(&bundle.join(".lingxia/native-client-cache.json"), "{}");
+        write(&bundle.join("node_modules/pkg/index.js"), "");
+        let config = LingXiaConfig::load(temp.path()).unwrap();
 
-        assert_eq!(
-            discover_clean_context(&lxapp).unwrap(),
-            CleanContext::LxApp { root: lxapp }
-        );
+        let mut report = CleanReport::default();
+        clean_resource_bundles(temp.path(), &config, false, true, &mut report).unwrap();
+
+        assert!(!bundle.join("dist").exists());
+        assert!(!bundle.join(".lingxia").exists());
+        assert!(bundle.join("node_modules/pkg/index.js").is_file());
+        assert_eq!(report.skipped, vec![bundle.join("node_modules")]);
     }
 
     #[test]
-    fn detects_host_from_swift_package_subdir() {
+    fn clean_global_cache_preserves_credentials_and_cli_config() {
         let temp = TempDir::new().unwrap();
+        write(&temp.path().join("cache/view-engine/a.rong"), "bytecode");
+        write(&temp.path().join("cache/webkit/x64/JavaScript.h"), "hdr");
         write(
-            &temp.path().join("lingxia.yaml"),
-            "app:\n  projectName: host\n  productName: Host\n  productVersion: 1.0.0\n  platforms: [macos]\n",
+            &temp.path().join("credentials/apple/team/asc.json"),
+            "secret",
         );
-        let macos = temp.path().join("macos");
-        write(
-            &macos.join("Package.swift"),
-            "// swift-tools-version: 6.0\n.platforms([.macOS(.v14)])",
-        );
+        write(&temp.path().join("cli/config.toml"), "[publish]\n");
 
-        assert_eq!(
-            discover_clean_context(&macos).unwrap(),
-            CleanContext::Host {
-                root: temp.path().to_path_buf()
-            }
+        clean_global_cache_under(temp.path()).unwrap();
+
+        assert!(!temp.path().join("cache").exists());
+        assert!(
+            temp.path()
+                .join("credentials/apple/team/asc.json")
+                .is_file()
         );
+        assert!(temp.path().join("cli/config.toml").is_file());
     }
 
     #[test]
-    fn detects_standalone_swift_package() {
-        let temp = TempDir::new().unwrap();
-        write(
-            &temp.path().join("Package.swift"),
-            "// swift-tools-version: 6.0\n.platforms([.macOS(.v14)])",
-        );
-
-        assert_eq!(
-            discover_clean_context(temp.path()).unwrap(),
-            CleanContext::StandaloneAppleSwiftPackage {
-                root: temp.path().to_path_buf()
-            }
-        );
-    }
-
-    #[test]
-    fn clean_lxapp_removes_local_build_outputs() {
+    fn clean_lxapp_preserves_node_modules_by_default_and_removes_with_deps() {
         let temp = TempDir::new().unwrap();
         write(
             &temp.path().join("lxapp.json"),
@@ -456,14 +531,27 @@ mod tests {
         write(&temp.path().join("dist/file.js"), "");
         write(&temp.path().join("node_modules/pkg/index.js"), "");
         write(&temp.path().join(".lingxia/view-build/html/file"), "");
-        write(&temp.path().join(".lingxia-view-old/file"), "");
 
-        clean_lxapp_project(temp.path()).unwrap();
+        let mut default_report = CleanReport {
+            project_kind: Some("lxapp"),
+            project_root: Some(temp.path().to_path_buf()),
+            ..Default::default()
+        };
+        clean_lxapp_project(temp.path(), false, true, &mut default_report).unwrap();
 
         assert!(!temp.path().join("dist").exists());
-        assert!(!temp.path().join("node_modules").exists());
         assert!(!temp.path().join(".lingxia").exists());
-        assert!(!temp.path().join(".lingxia-view-old").exists());
+        assert!(temp.path().join("node_modules/pkg/index.js").is_file());
+        assert_eq!(
+            default_report.skipped,
+            vec![temp.path().join("node_modules")]
+        );
+
+        // Now pass `remove_deps = true` (--deps) and verify node_modules is removed too.
+        let mut deps_report = CleanReport::default();
+        clean_lxapp_project(temp.path(), true, true, &mut deps_report).unwrap();
+        assert!(!temp.path().join("node_modules").exists());
+        assert_eq!(deps_report.removed, vec![temp.path().join("node_modules")]);
     }
 
     #[test]
@@ -479,7 +567,7 @@ mod tests {
         write(&temp.path().join(".lingxia/cache/deep/file"), "cache");
         write(&temp.path().join(".lingxia/lingxia-src/target/x"), "build");
         let mut removed = Vec::new();
-        clean_lingxia_state(temp.path(), &mut removed).unwrap();
+        clean_lingxia_state(temp.path(), false, &mut removed).unwrap();
         assert_eq!(fs::read_to_string(&lock).unwrap(), "persistent");
         assert_eq!(fs::read_to_string(&local).unwrap(), "/src/LingXia");
         assert!(!temp.path().join(".lingxia/cache").exists());
@@ -500,10 +588,11 @@ mod tests {
             "app:\n  projectName: host\n  productName: Host\n  productVersion: 1.0.0\n  platforms: []\n",
         );
 
-        let mut removed = Vec::new();
-        clean_cargo_target(&project, &mut removed).unwrap();
+        let mut report = CleanReport::default();
+        clean_cargo_target(&project, true, &mut report).unwrap();
 
         assert!(temp.path().join("target/debug/.keep").exists());
-        assert!(removed.is_empty());
+        assert!(report.removed.is_empty());
+        assert_eq!(report.skipped.len(), 1);
     }
 }

@@ -1,681 +1,289 @@
-import { showcaseApp } from "../../shared/lib/app";
-import { errorMessage } from "../../shared/lib/errors";
-import type {
-  ModalResult,
-  ActionSheetResult,
-  PageSurface,
-  ShowToastOptions,
-  SurfaceEdge,
-  SurfaceErrorCode,
-  NavigationBarPatch,
-  SurfaceFloatPosition,
-  TabBarItemPatch,
-} from "@lingxia/types";
+import {
+  definePage,
+  type,
+  lx,
+  type ActionSheetResult,
+  type NavigationBarPatch,
+  type SurfaceSizeValue,
+  type PageSurface,
+  type SurfaceEdge,
+  type SurfaceFloatPosition,
+  type TabBarItemPatch,
+  type TabName,
+  type ToastHandle,
+  type ToastOptions,
+} from '@lingxia/logic';
 
-type DemoSurfaceVerb = "float" | "window" | "lxapp" | "aside";
+type Demo = 'navigation' | 'toast' | 'actionsheet' | 'modal' | 'navbar' | 'tabbar' | 'appearance';
+type ToastStyle = NonNullable<ToastOptions['tone']> | 'loading';
+type ToastPosition = NonNullable<ToastOptions['position']>;
+type Preference = 'auto' | 'light' | 'dark';
 
 /** What the View sends when it asks for a demo surface. */
-interface DemoSurfaceConfig {
-  verb?: string;
-  width?: number;
-  height?: number;
-  url?: string;
-  appId?: string;
-  page?: string;
-  edge?: SurfaceEdge;
-  position?: SurfaceFloatPosition;
-  /** Window decoration. Ignored unless `verb` is `window`. */
-  chrome?: "system" | "full";
+export interface DemoSurfaceConfig {
+  verb: 'float' | 'window' | 'lxapp' | 'aside';
+  edge: SurfaceEdge;
+  position: SurfaceFloatPosition;
+  /** Window decoration; only a window reads it. */
+  chrome: 'system' | 'full';
+  width?: SurfaceSizeValue;
+  height?: SurfaceSizeValue;
 }
 
-const app = showcaseApp();
+/** The status line under the surface demo, worded by the View. */
+type SurfaceStatus =
+  | { kind: 'idle' | 'notSupported' }
+  | { kind: 'opened'; surface: string; placement: string }
+  | { kind: 'shown' | 'hidden' }
+  | { kind: 'closed'; reason: string }
+  | { kind: 'message'; text: string; closed?: string };
 
-// The type is erased at compile time. `SURFACE_ERROR_CODES` is a runtime export
-// of the same package, and importing that would leave an external module in the
-// concatenated Logic bundle — so the list is restated here.
-const SURFACE_ERROR_CODES: readonly SurfaceErrorCode[] = [
-  "unsupported_placement",
-  "denied",
-  "not_declared",
-  "invalid_arg",
-  "already_open_other_role",
-  "role_locked",
-  "closed",
-  "capability_missing",
-  "failed",
-];
-
-const DEMO_PAGE_SURFACE_KEY = "surface-demo-page";
-
-const NAV_TITLE_MAP: Record<string, string> = {
-  navigation: "Navigation Demo",
-  toast: "Toast Demo",
-  actionsheet: "Action Sheet Demo",
-  modal: "Modal Demo",
-  navbar: "Navigation Bar Demo",
-  tabbar: "Tab Bar Demo",
-  appearance: "Appearance Demo",
-  surface: "Surface Demo",
-};
-
-function surfaceErrorObject(error: unknown): Record<string, unknown> | null {
-  return typeof error === "object" && error !== null
-    ? (error as Record<string, unknown>)
-    : null;
-}
-
-function surfaceErrorCode(error: unknown): SurfaceErrorCode | null {
-  const root = surfaceErrorObject(error);
-  const data = surfaceErrorObject(root?.data);
-  const code = data?.code;
-  return typeof code === "string" && SURFACE_ERROR_CODES.includes(code as SurfaceErrorCode)
-    ? (code as SurfaceErrorCode)
-    : null;
-}
-
-function surfaceErrorMessage(error: unknown): string {
-  const object = surfaceErrorObject(error);
-  return typeof object?.message === "string"
-    ? object.message
-    : String(error || "unknown error");
-}
-
-const LAST_INSTANCE_TAG_KEY = "lifecycle:lastInstanceTag";
+const DEMOS: readonly string[] = ['navigation', 'toast', 'actionsheet', 'modal', 'navbar', 'tabbar', 'appearance'];
+const DEMO_PAGE_SURFACE_KEY = 'surface-demo-page';
+const ASIDE_URLS = ['https://www.deepseek.com/', 'https://cn.bing.com/', 'https://opensource.adobe.com/'];
+const TOAST_STYLES = { default: 'ui.toast.default', success: 'ui.toast.success', danger: 'ui.toast.danger', loading: 'ui.toast.loading' } as const satisfies Record<ToastStyle, string>;
+const TOAST_POSITIONS = { top: 'ui.toast.top', center: 'ui.toast.center', bottom: 'ui.toast.bottom' } as const satisfies Record<ToastPosition, string>;
+const NAV_TITLES = {
+  navigation: 'ui.navTitle.navigation',
+  toast: 'ui.navTitle.toast',
+  actionsheet: 'ui.navTitle.actionsheet',
+  modal: 'ui.navTitle.modal',
+  navbar: 'ui.navTitle.navbar',
+  tabbar: 'ui.navTitle.tabbar',
+  appearance: 'ui.navTitle.appearance',
+} as const satisfies Record<Demo, string>;
+/** A title typed into the navbar demo, or a demo's title as a key the View words. */
+type NavTitle = string | { message: (typeof NAV_TITLES)[Demo] };
+type ToastWord = (typeof TOAST_STYLES)[ToastStyle] | (typeof TOAST_POSITIONS)[ToastPosition];
+const LAST_INSTANCE_TAG_KEY = 'lifecycle:lastInstanceTag';
 const MAX_EVENTS = 8;
 
-// Module scope: evaluated once per app session, shared by every live
-// instance of this route, and never reset by leaving the page. The value in
-// `data` below is only a display mirror of this variable.
+// Module scope: evaluated once per app session and shared by every live instance of this route.
 let moduleCounter = 0;
 
-function newInstanceTag() {
-  return Math.random().toString(16).slice(2, 6).toUpperCase();
-}
-
-Page({
+export default definePage({
+  params: type<{ type?: string }>(),
   data: {
-    currentType: "navigation",
-    pageStack: [] as { index: number; name: string; current: boolean }[],
-    instanceTag: "",
-    previousInstanceTag: "",
+    currentType: 'navigation' as Demo,
+    navTitle: null as NavTitle | null,
+    instanceTag: '',
+    previousInstanceTag: '',
     logicCounter: 0,
     moduleCounter: 0,
     events: [] as string[],
-    modalResult: null as ModalResult | null,
+    modalResult: null as { status: 'ok' | 'canceled' } | null,
     actionSheetResult: null as ActionSheetResult | null,
-    toastIcon: "success" as NonNullable<ShowToastOptions["icon"]>,
-    toastIconLabel: "Success",
-    toastIconOptions: [
-      { label: "Success", value: "success" },
-      { label: "Error", value: "error" },
-      { label: "Loading", value: "loading" },
-      { label: "None", value: "none" },
-    ] as { label: string; value: NonNullable<ShowToastOptions["icon"]> }[],
-    toastPosition: "center" as NonNullable<ShowToastOptions["position"]>,
-    toastPositionLabel: "Center",
-    toastPositionOptions: [
-      { label: "Top", value: "top" },
-      { label: "Center", value: "center" },
-      { label: "Bottom", value: "bottom" },
-    ] as { label: string; value: NonNullable<ShowToastOptions["position"]> }[],
-    surfaceDemo: {
-      message: "",
-      // True when a surface is currently open (visible or hidden). The hide/show
-      // buttons are only meaningful while a surface exists; closing tears it
-      // down and resets this flag.
-      active: false,
-      visible: false,
-    },
-    chromeError: "",
-    appearance: { preference: "auto", resolved: "light" },
+    toastStyle: 'success' as ToastStyle,
+    toastPosition: 'center' as ToastPosition,
+    surfaceDemo: { status: { kind: 'idle' } as SurfaceStatus, active: false, visible: false },
+    appearance: { preference: 'auto' as Preference, resolved: 'light' },
   },
+  setup(page) {
+    // The toast the hide button dismisses, and which aside tab opens next.
+    let lastToast: ToastHandle | undefined;
+    let asideTab = 0;
+    // Observers of the current demo surface; a new surface replaces them.
+    let surfaceWatch: AbortController | undefined;
 
-  _asideTabIndex: 0,
-
-  onLoad: function (options = {}) {
-    console.log("UI page onLoad options:", options);
-
-    // Pass querystring parameters to page via setData
-    const { type = "navigation" } = (options || {}) as { type?: string };
-    if (type !== this.data.currentType) {
-      this.setData({ currentType: type });
+    // The log lives in `data`, so it only shows this instance's events.
+    function record(event: string) {
+      const stamp = new Date().toLocaleTimeString();
+      page.update(d => { d.events = [...d.events, `${stamp}  ${event}`].slice(-MAX_EVENTS); });
     }
-
-    const title = NAV_TITLE_MAP[type] || "User Interface";
-    this.updateNavigationBarTitle({ title });
-
-    // Update page stack immediately
-    this._updatePageStack();
-    this._syncAppearance();
-
-    // Instance identity: a fresh tag per entry proves that leaving ends the
-    // instance. The previous tag is mirrored through app-scoped storage,
-    // which survives the reset.
-    const tag = newInstanceTag();
-    this.setData({ instanceTag: tag, moduleCounter });
-    this._record("onLoad");
-    const storage = lx.getStorage();
-    storage
-      .get(LAST_INSTANCE_TAG_KEY)
-      .then((previous) => {
-        this.setData({ previousInstanceTag: (previous as string) || "—" });
-        return storage.set(LAST_INSTANCE_TAG_KEY, tag);
-      })
-      .catch((err) => console.warn("[UI] instance tag storage failed", err));
-  },
-
-  onReady: function () {
-    this._record("onReady");
-  },
-
-  onShow: function () {
-    console.log("UI page onShow");
-    // Update page stack every time page shows
-    this._updatePageStack();
-    this._syncAppearance();
-    this._record("onShow");
-  },
-
-  onHide: function () {
-    console.log("UI page onHide");
-    this._record("onHide");
-  },
-
-  onUnload: function () {
-    this._record("onUnload");
-  },
-
-  bumpLogicCounter: function () {
-    this.setData({ logicCounter: this.data.logicCounter + 1 });
-  },
-
-  bumpModuleCounter: function () {
-    moduleCounter += 1;
-    this.setData({ moduleCounter });
-  },
-
-  // The log lives in `data`, so it only ever shows the current instance's
-  // events — hide/show repeat within one instance, unload ends it.
-  _record: function (event: string) {
-    const stamp = new Date().toLocaleTimeString();
-    this.setData({
-      events: [...this.data.events, `${stamp}  ${event}`].slice(-MAX_EVENTS),
-    });
-  },
-
-  // Appearance is part of Page Chrome: the product picks light/dark and the
-  // runtime projects the resolved scheme into every page as `color-scheme` plus
-  // `data-theme` on <html>. Both halves are read from the runtime rather than
-  // mirrored in page state.
-  _syncAppearance: function () {
-    try {
-      this.setData({
-        appearance: {
-          preference: lx.host.control?.appearance.getPreference() ?? "auto",
-          resolved: lx.host.appearance.get(),
-        },
-      });
-    } catch (error) {
-      this.setData({ chromeError: `Appearance unavailable: ${surfaceErrorMessage(error)}` });
+    function syncAppearance() {
+      page.set({ appearance: { preference: lx.control.preferences.appearance.get() ?? 'auto', resolved: lx.app.appearance.get() } });
     }
-  },
-
-  setAppearance: async function (options: { preference?: "auto" | "light" | "dark" } = {}) {
-    const preference = options.preference || "auto";
-    const applied = await this._runChromeUpdate("Appearance update", () =>
-      lx.host.control!.appearance.setPreference(preference),
-    );
-    this._syncAppearance();
-    return applied;
-  },
-
-  // Update current page stack
-  _updatePageStack: function () {
-    try {
-      const pages = getCurrentPages();
-      const top = pages.length - 1;
-      const pageStack = pages.map((page, index) => ({
-        index,
-        name: ((page.route || "unknown").split("pages/")[1] || page.route || "unknown")
-          .replace(/\/index\.\w+$/, ""),
-        current: index === top,
-      }));
-
-      this.setData({
-        pageStack: pageStack,
-      });
-    } catch (error) {
-      console.error("Failed to get current pages:", error);
+    function setSurface(patch: Partial<typeof page.data.surfaceDemo>) {
+      page.update(d => { d.surfaceDemo = { ...d.surfaceDemo, ...patch }; });
     }
-  },
-
-  // Push THIS page again: every entry is its own instance, so the stack
-  // drills as deep as the 10-entry cap allows.
-  demoNavigateTo: async function () {
-    try {
-      await lx.navigateTo({ page: "ui", query: { type: "navigation" } });
-    } catch (err) {
-      lx.showToast({ title: "Page stack is full (10)", icon: "error", durationMs: 1800 });
-      console.warn("[UI] navigateTo rejected", err);
-    }
-  },
-
-  demoNavigateBack: async function () {
-    await lx.navigateBack({
-      delta: 1,
-    });
-  },
-
-  demoSwitchTab: async function () {
-    await lx.switchTab({
-      page: "home",
-    });
-  },
-
-  demoRedirectTo: async function () {
-    await lx.redirectTo({
-      page: "ui",
-      query: { type: "navigation" },
-    });
-  },
-
-  // Show toast with custom parameters
-  showToastWithParams: function (params: Partial<ShowToastOptions>) {
-    const icon = params.icon || this.data.toastIcon || "success";
-    const position = params.position || this.data.toastPosition || "center";
-    lx.showToast({
-      title: params.title || "Hello Toast!",
-      icon,
-      durationMs: params.durationMs || 2000,
-      position,
-      mask: params.mask || false,
-    });
-  },
-
-  // Choose toast icon via action sheet
-  chooseToastIcon: async function () {
-    const result = await lx.showActionSheet({
-      items: this.data.toastIconOptions.map((option, index) => ({ id: String(index), label: option.label })),
-      itemColor: "#007AFF",
-    });
-    if (result.status === 'canceled') {
-      return;
-    }
-    const selected = this.data.toastIconOptions[Number(result.id)];
-    this.setData({ toastIcon: selected.value, toastIconLabel: selected.label });
-  },
-
-  // Choose toast position via action sheet
-  chooseToastPosition: async function () {
-    const result = await lx.showActionSheet({
-      items: this.data.toastPositionOptions.map((option, index) => ({ id: String(index), label: option.label })),
-      itemColor: "#007AFF",
-    });
-    if (result.status === 'canceled') {
-      return;
-    }
-    const selected = this.data.toastPositionOptions[Number(result.id)];
-    this.setData({ toastPosition: selected.value, toastPositionLabel: selected.label });
-  },
-
-  hideToast: function () {
-    lx.hideToast();
-  },
-
-  // Demo action sheet with mixed language options
-  showDemoActionSheet: async function () {
-    this.setData({ actionSheetResult: null });
-    const items = ["View Details", "查看日志", "Send Email", "删除"];
-    const result = await lx.showActionSheet({
-      items: items.map((label, index) => ({ id: String(index), label })),
-      itemColor: "#007AFF",
-    });
-    this.setData({ actionSheetResult: result });
-    if (result.status === 'canceled') {
-      lx.showToast({ title: "Dismissed", icon: "none" });
-      return;
-    }
-    lx.showToast({ title: `Selected: ${items[Number(result.id)]}`, icon: "success" });
-  },
-
-  openSurfaceDemo: async function (config?: DemoSurfaceConfig) {
-    this.setPath(["surfaceDemo", "message"], "");
-
-    const cfg = config || {};
-    // The content source picks the function; `as` is a small closed set within
-    // it. float/window target this app's own page, an aside carries external
-    // content, and another lxapp is shell composition.
-    const verb = cfg.verb === "float" || cfg.verb === "window" || cfg.verb === "lxapp"
-      ? cfg.verb
-      : "aside";
-
-    // Ask before offering: a window is a property of the host build, so this
-    // answer is stable and does not need the error path to discover it.
-    if (verb === "window" && !lx.supports('surface.window')) {
-      this.setData({
-        surfaceDemo: {
-          ...this.data.surfaceDemo,
-          message: "not supported",
+    function observe(surface: PageSurface) {
+      surfaceWatch?.abort();
+      surfaceWatch = new AbortController();
+      const { signal } = surfaceWatch;
+      surface.onMessage(payload => {
+        const message = payload && typeof payload === 'object' ? (payload as { message?: unknown }).message || payload : payload;
+        setSurface({ status: { kind: 'message', text: typeof message === 'string' ? message : JSON.stringify(message) } });
+      }, { signal });
+      // Opener-side and page-side toggles both arrive here, so the controls follow a surface that hides itself.
+      let first = true;
+      surface.visible.watch(visible => {
+        // The current value comes first; only a change is news.
+        if (first) return void (first = false);
+        setSurface({ visible, status: { kind: visible ? 'shown' : 'hidden' } });
+      }, { signal });
+      void surface.closed.then(event => {
+        if (signal.aborted) return;
+        const status = page.data.surfaceDemo.status;
+        setSurface({
           active: false,
           visible: false,
+          status: status.kind === 'message' ? { ...status, closed: event.reason } : { kind: 'closed', reason: event.reason },
+        });
+      });
+    }
+    // A key is an identity, not a slot: reopening under a live key would orphan the old surface.
+    async function releaseDemoSurface() {
+      const existing = lx.nav.surface(DEMO_PAGE_SURFACE_KEY);
+      if (!existing || !('close' in existing)) return;
+      // A surface that is already closing is gone either way; open the new one regardless.
+      await existing.close().catch(() => {});
+    }
+    const demo = {
+      async open(cfg: DemoSurfaceConfig) {
+        const size = { width: cfg.width, height: cfg.height };
+        if (cfg.verb === 'lxapp') {
+          const app = lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: cfg.edge });
+          await app.opened;
+          return app;
+        }
+        // Each click opens the next url as another tab of the one browser aside.
+        if (cfg.verb === 'aside') {
+          const tab = lx.nav.open({ url: ASIDE_URLS[asideTab++ % ASIDE_URLS.length] }, { placement: 'aside', edge: cfg.edge, size });
+          await tab.opened;
+          return tab;
+        }
+        await releaseDemoSurface();
+        if (cfg.verb === 'window') {
+          const chrome = cfg.chrome === 'full' && lx.supports('nav.window.fullChrome') ? 'full' : 'system';
+          const window = lx.nav.open({ page: 'surface' }, { placement: 'window', chrome, key: DEMO_PAGE_SURFACE_KEY, size });
+          await window.opened;
+          return window;
+        }
+        const float = lx.nav.open({ page: 'surface' }, { placement: 'float', position: cfg.position, key: DEMO_PAGE_SURFACE_KEY, size });
+        await float.opened;
+        return float;
+      },
+    };
+    async function pick<T extends string>(labels: Record<T, ToastWord>) {
+      const items = Object.entries<ToastWord>(labels).map(([id, label]) => ({ id, label: lx.app.t(label) }));
+      const result = await lx.ui.actionSheet({ items });
+      return result.status === 'canceled' ? null : (result.id as T);
+    }
+
+    lx.app.appearance.watch(syncAppearance, { signal: page.signal });
+    page.signal.addEventListener('abort', () => surfaceWatch?.abort());
+
+    return {
+      async onLoad({ type }) {
+        const demo = typeof type === 'string' && DEMOS.includes(type) ? (type as Demo) : 'navigation';
+        // A fresh tag per entry shows that leaving ends the instance; storage keeps the previous one.
+        const tag = Math.random().toString(16).slice(2, 6).toUpperCase();
+        page.set({ currentType: demo, navTitle: { message: NAV_TITLES[demo] }, instanceTag: tag, moduleCounter });
+        syncAppearance();
+        record('onLoad');
+        const previous = await lx.storage.get(LAST_INSTANCE_TAG_KEY);
+        page.set({ previousInstanceTag: typeof previous === 'string' ? previous : '—' });
+        await lx.storage.set(LAST_INSTANCE_TAG_KEY, tag);
+      },
+      onReady() { record('onReady'); },
+      onShow() {
+        syncAppearance();
+        record('onShow');
+      },
+      onHide() { record('onHide'); },
+      onUnload() { record('onUnload'); },
+      actions: {
+        bumpLogicCounter() {
+          page.update(d => { d.logicCounter += 1; });
         },
-      });
-      lx.showToast({ title: "not supported", icon: "none" });
-      return;
-    }
-
-    const size: { width?: number; height?: number } = {};
-    if (cfg.width) size.width = cfg.width;
-    if (cfg.height) size.height = cfg.height;
-
-    try {
-      const surface = await this._openDemoSurface(verb, cfg, size);
-      // Aside tabs accumulate (multi-tab); only a single float/window drives
-      // the hide/show/close controls below.
-      const single = verb === "float" || verb === "window";
-      this.setData({
-        surfaceDemo: {
-          ...this.data.surfaceDemo,
-          message: `Opened ${surface.kind} as ${surface.realized}`,
-          active: single,
-          visible: single,
+        bumpModuleCounter() {
+          moduleCounter += 1;
+          page.set({ moduleCounter });
         },
-      });
-      if (surface.kind === "page") {
-        this._observeDemoPageSurface(surface);
-      }
-    } catch (error) {
-      // Every rejection carries a code from the exported union; read it with
-      // the helper rather than reaching into the error's shape.
-      const message = surfaceErrorMessage(error);
-      console.error("lx.surface open failed:", error);
-      this.setData({
-        surfaceDemo: {
-          ...this.data.surfaceDemo,
-          message: `Failed (${surfaceErrorCode(error) ?? "unknown"}): ${message}`,
-          active: false,
-          visible: false,
+        async setAppearance(preference: Preference) {
+          await lx.control.preferences.appearance.set(preference);
+          syncAppearance();
         },
-      });
-      lx.showToast({ title: `open failed: ${message}`, icon: "none" });
-    }
-  },
-
-  // A key is an identity, not a slot: every open mints a fresh surface, so
-  // reusing a key without closing first leaves the old one on screen with
-  // nothing pointing at it.
-  _releaseDemoSurfaceKey: async function (key: string) {
-    const existing = lx.surface.getByKey(key);
-    if (!existing || !("close" in existing)) return;
-    try {
-      await existing.close();
-    } catch (error) {
-      console.warn("surface.close before reopen failed:", error);
-    }
-  },
-
-  _openDemoSurface: async function (
-    verb: DemoSurfaceVerb,
-    cfg: DemoSurfaceConfig,
-    size: { width?: number; height?: number },
-  ) {
-    if (verb === "lxapp") {
-      // Compose another lxapp into the aside slot — home-lxapp privilege, so
-      // it lives on lx.shell rather than lx.surface. A live app is reused.
-      return lx.shell.openApp("lingxia-chat", {
-        as: "aside",
-        edge: cfg.edge ?? "right",
-      });
-    }
-    if (verb === "aside") {
-      // Multi-tab demo: each click opens the next url as a tab in the one
-      // browser aside (deduped by url). An aside is external content only.
-      const demoUrls = [
-        "https://www.deepseek.com/",
-        "https://cn.bing.com/",
-        "https://opensource.adobe.com/",
-      ];
-      const idx = (this._asideTabIndex || 0) % demoUrls.length;
-      this._asideTabIndex = (this._asideTabIndex || 0) + 1;
-      return lx.surface.openUrl(cfg.url ?? demoUrls[idx], {
-        as: "aside",
-        edge: cfg.edge ?? "right",
-        size,
-      });
-    }
-    await this._releaseDemoSurfaceKey(DEMO_PAGE_SURFACE_KEY);
-    if (verb === "window") {
-      // `full` runs the page to the window edge and keeps system min/max/close
-      // plus a runtime drag strip. `system` is the standard title bar. The
-      // demo lets the caller pick; default to full when the host offers it.
-      const wantsFull = cfg.chrome !== "system"
-        && lx.supports('surface.window.fullChrome');
-      const chrome = wantsFull ? ("full" as const) : ("system" as const);
-      return lx.surface.openPage("surface", {
-        as: "window",
-        chrome,
-        key: DEMO_PAGE_SURFACE_KEY,
-        size,
-      });
-    }
-    return lx.surface.openPage("surface", {
-      as: "float",
-      position: cfg.position ?? "center",
-      key: DEMO_PAGE_SURFACE_KEY,
-      size,
-    });
-  },
-
-  _observeDemoPageSurface: function (surface: PageSurface) {
-    surface.onMessage((payload) => {
-      // Messages from the surface page no longer auto-close it — that would
-      // defeat the show/hide demo.
-      const message =
-        payload && typeof payload === "object"
-          ? (payload as { message?: unknown }).message || JSON.stringify(payload)
-          : payload;
-      const text = typeof message === "string" ? message : JSON.stringify(message);
-      this.setPath(["surfaceDemo", "message"], `Message: ${text}`);
-    });
-    // Both opener-side and page-side toggles flow through these events, so the
-    // parent UI stays in sync even when the surface hides itself.
-    surface.onShow((event) => {
-      this.setData({
-        surfaceDemo: {
-          ...this.data.surfaceDemo,
-          visible: true,
-          message: `Shown (source=${event.source})`,
+        // Push this page again: each entry is its own instance, up to the stack cap.
+        goToNavigationDemo() {
+          return lx.nav.go({ page: 'ui', params: { type: 'navigation' } });
         },
-      });
-    });
-    surface.onHide((event) => {
-      this.setData({
-        surfaceDemo: {
-          ...this.data.surfaceDemo,
-          visible: false,
-          message: `Hidden (source=${event.source})`,
+        toast({ message, durationMs, modal }: { message: string; durationMs: number; modal: boolean }) {
+          const style = page.data.toastStyle;
+          lastToast = lx.ui.toast(message || 'Hello Toast!', {
+            ...(style === 'loading' ? { loading: true } : { tone: style }),
+            durationMs,
+            position: page.data.toastPosition,
+            modal,
+          });
         },
-      });
-    });
-    surface.onClose((event) => {
-      const currentMessage = this.data.surfaceDemo?.message || "";
-      const closeMessage = `Closed: ${event.reason}`;
-      this.setData({
-        surfaceDemo: {
-          ...this.data.surfaceDemo,
-          message: currentMessage.startsWith("Message:")
-            ? `${currentMessage} (${closeMessage})`
-            : closeMessage,
-          active: false,
-          visible: false,
+        dismissToast() {
+          lastToast?.dismiss();
         },
-      });
-    });
-  },
-
-  showActiveSurface: async function () {
-    // `lx.surface.getByKey(key)` finds the live surface, so no handle is cached.
-    const surface = lx.surface.getByKey(DEMO_PAGE_SURFACE_KEY);
-    // The demo only ever opens its own page as a surface.
-    if (surface?.kind !== "page") {
-      return;
-    }
-    try {
-      await surface.show();
-      this.setData({
-        surfaceDemo: {
-          ...this.data.surfaceDemo,
-          message: `Shown ${DEMO_PAGE_SURFACE_KEY}`,
-          visible: true,
+        async selectToastStyle() {
+          const style = await pick(TOAST_STYLES);
+          if (style) page.set({ toastStyle: style });
         },
-      });
-    } catch (error) {
-      console.warn("surface.show failed:", error);
-      this.setPath(["surfaceDemo", "message"], `Show failed: ${errorMessage(error, "unknown error")}`);
-    }
-  },
-
-  hideActiveSurface: async function () {
-    const surface = lx.surface.getByKey(DEMO_PAGE_SURFACE_KEY);
-    if (surface?.kind !== "page") {
-      return;
-    }
-    try {
-      await surface.hide();
-      this.setData({
-        surfaceDemo: {
-          ...this.data.surfaceDemo,
-          message: `Hidden ${DEMO_PAGE_SURFACE_KEY}`,
-          visible: false,
+        async selectToastPosition() {
+          const position = await pick(TOAST_POSITIONS);
+          if (position) page.set({ toastPosition: position });
         },
-      });
-    } catch (error) {
-      console.warn("surface.hide failed:", error);
-      this.setPath(["surfaceDemo", "message"], `Hide failed: ${errorMessage(error, "unknown error")}`);
-    }
-  },
-
-  closeActiveSurface: async function () {
-    const surface = lx.surface.getByKey(DEMO_PAGE_SURFACE_KEY);
-    if (!surface || !("close" in surface)) {
-      return;
-    }
-    try {
-      await surface.close();
-    } catch (error) {
-      console.warn("surface.close failed:", error);
-    }
-  },
-
-  // Show modal with custom parameters
-  showModalWithParams: async function (params: { title?: string; content?: string; showCancel?: boolean; cancelText?: string; confirmText?: string }) {
-    const result = await lx.showModal({
-      title: params.title ?? "Alert",
-      content: params.content || "This is a modal dialog",
-      showCancel: params.showCancel ?? true,
-      cancelText: params.cancelText || "Cancel",
-      confirmText: params.confirmText || "OK",
-    });
-    this.setData({ modalResult: result });
-    return result;
-  },
-
-  // Clear modal result
-  clearModalResult: function () {
-    this.setData({
-      modalResult: null,
-    });
-  },
-
-  // NavigationBar API functions
-  _runChromeUpdate: async function (label: string, update: () => Promise<boolean | void>) {
-    try {
-      const result = await update();
-      this.setData({ chromeError: "" });
-      return result;
-    } catch (error) {
-      const message = surfaceErrorMessage(error);
-      this.setData({ chromeError: `${label}: ${message}` });
-      console.error(`${label} failed:`, error);
-      return undefined;
-    }
-  },
-
-  updateNavigationBarTitle: function (options: { title: string }) {
-    return this._runChromeUpdate("Navigation bar update", () =>
-      lx.navigationBar.update({ title: options.title }),
-    );
-  },
-
-  updateNavigationBarColors: function (options: {
-    backgroundColor?: string;
-    frontColor?: string;
-    dividerColor?: string;
-  }) {
-    return this._runChromeUpdate("Navigation bar update", () =>
-      lx.navigationBar.update({
-        style: {
-          backgroundColor: options.backgroundColor,
-          foregroundColor: options.frontColor,
-          dividerColor: options.dividerColor,
+        // Mixed-language options show that the native sheet lays out both scripts.
+        async actionSheet() {
+          page.set({ actionSheetResult: null });
+          const items = ['View Details', '查看日志', 'Send Email', '删除'];
+          const result = await lx.ui.actionSheet({ items: items.map((label, index) => ({ id: String(index), label })) });
+          page.set({ actionSheetResult: result });
+          if (result.status === 'canceled') lx.ui.toast(lx.app.t('ui.dismissed'));
+          else lx.ui.toast(`Selected: ${items[Number(result.id)]}`, { tone: 'success' });
         },
-      }),
-    );
-  },
-
-  updateNavigationBarHomeButton: function (options: { homeButton: NavigationBarPatch["homeButton"] }) {
-    return this._runChromeUpdate("Navigation bar update", () =>
-      lx.navigationBar.update({ homeButton: options.homeButton }),
-    );
-  },
-
-  resetNavigationBar: function () {
-    return this._runChromeUpdate("Navigation bar update", () =>
-      lx.navigationBar.update({ title: null, style: null, homeButton: "auto" }),
-    );
-  },
-
-  // TabBar API functions
-  enableTabBarRedDot: function (options: { index: number }) {
-    return this._runChromeUpdate("Tab bar update", () =>
-      lx.tabBar.update({ items: [{ index: options.index, redDot: true }] }),
-    );
-  },
-
-  disableTabBarRedDot: function (options: { index: number }) {
-    return this._runChromeUpdate("Tab bar update", () =>
-      lx.tabBar.update({ items: [{ index: options.index, redDot: false }] }),
-    );
-  },
-
-  updateTabBarBadge: function (options: { index: number; text: string }) {
-    return this._runChromeUpdate("Tab bar update", () =>
-      lx.tabBar.update({ items: [{ index: options.index, badge: options.text }] }),
-    );
-  },
-
-  clearTabBarBadge: function (options: { index: number }) {
-    return this._runChromeUpdate("Tab bar update", () =>
-      lx.tabBar.update({ items: [{ index: options.index, badge: null }] }),
-    );
-  },
-
-  revealTabBar: function () {
-    return this._runChromeUpdate("Tab bar update", () =>
-      lx.tabBar.update({ visibility: "visible" }),
-    );
-  },
-
-  concealTabBar: function () {
-    return this._runChromeUpdate("Tab bar update", () =>
-      lx.tabBar.update({ visibility: "hidden" }),
-    );
-  },
-
-  updateTabBarItem: function (options: TabBarItemPatch) {
-    console.log("updateTabBarItem called with:", options);
-    return this._runChromeUpdate("Tab bar update", () =>
-      lx.tabBar.update({ items: [options] }),
-    );
+        async dialog({ title, message: asked, hasCancel, cancelText, confirmText }: { title: string; message: string; hasCancel: boolean; cancelText: string; confirmText: string }) {
+          const message = asked || lx.app.t('ui.modalContent');
+          const confirm = confirmText || lx.app.t('common.ok');
+          const confirmed = hasCancel
+            ? await lx.ui.confirm(title, { message, confirmText: confirm, cancelText: cancelText || lx.app.t('common.cancel') })
+            : (await lx.ui.alert(title, { message, confirmText: confirm }), true);
+          page.set({ modalResult: { status: confirmed ? 'ok' : 'canceled' } });
+        },
+        clearDialogResult() {
+          page.set({ modalResult: null });
+        },
+        async openSurfaceDemo(cfg: DemoSurfaceConfig) {
+          // A window is a property of the host build, so ask before trying.
+          if (cfg.verb === 'window' && !lx.supports('nav.window')) {
+            setSurface({ status: { kind: 'notSupported' }, active: false, visible: false });
+            lx.ui.toast(lx.app.t('ui.notSupported'));
+            return;
+          }
+          setSurface({ status: { kind: 'idle' } });
+          const surface = await demo.open(cfg);
+          // Aside tabs accumulate; only a single float or window drives the show/hide/close controls.
+          const single = cfg.verb === 'float' || cfg.verb === 'window';
+          setSurface({ status: { kind: 'opened', surface: surface.kind, placement: surface.placement }, active: single, visible: single });
+          if (surface.kind === 'page') observe(surface);
+        },
+        // The demo only opens its own page under its key, so a live surface there is that page.
+        async showActiveSurface() {
+          const surface = lx.nav.surface(DEMO_PAGE_SURFACE_KEY);
+          if (surface?.kind === 'page') await surface.show();
+        },
+        async hideActiveSurface() {
+          const surface = lx.nav.surface(DEMO_PAGE_SURFACE_KEY);
+          if (surface?.kind === 'page') await surface.hide();
+        },
+        async closeActiveSurface() {
+          const surface = lx.nav.surface(DEMO_PAGE_SURFACE_KEY);
+          if (surface?.kind === 'page') await surface.close();
+        },
+        // A GPU page's title is its View's `<page title>`, so it travels as page data.
+        setPageTitle(title: string) {
+          page.set({ navTitle: title });
+        },
+        setHomeButton(homeButton: NavigationBarPatch['homeButton']) {
+          return page.navigationBar.update({ homeButton });
+        },
+        resetNavigationBar() {
+          page.set({ navTitle: null });
+          return page.navigationBar.update({ homeButton: 'auto' });
+        },
+        async setTabBarVisible(visible: boolean) {
+          await lx.app.tabBar.update({ visibility: visible ? 'visible' : 'hidden' });
+          lx.ui.toast(lx.app.t(visible ? 'ui.shown' : 'ui.hidden'), { tone: 'success', durationMs: 800 });
+        },
+        updateTabBarItem({ tab, patch }: { tab: TabName; patch: TabBarItemPatch }) {
+          return lx.app.tabBar.update({ items: { [tab]: patch } });
+        },
+      },
+    };
   },
 });

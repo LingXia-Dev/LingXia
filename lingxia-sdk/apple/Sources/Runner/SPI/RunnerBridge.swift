@@ -181,15 +181,19 @@ enum RunnerBridge {
         rawInput: String,
         currentURL: String?,
         tabId: String
-    ) -> (url: String, displayText: String)? {
-        guard let result = lingxia.handleBrowserAddressSubmission(
+    ) -> LingxiaRunnerSPI.WebView.AddressSubmission? {
+        switch lingxia.handleBrowserAddressSubmission(
             rawInput: rawInput,
             currentURL: currentURL,
             tabId: tabId
-        ) else {
+        ) {
+        case let .navigate(url, displayText):
+            return .navigate(url: url, displayText: displayText)
+        case .search:
+            return .search
+        case nil:
             return nil
         }
-        return (url: result.url, displayText: result.displayText)
     }
 
     static func tabBar(appId: String) -> TabBar? {
@@ -310,10 +314,6 @@ enum RunnerBridge {
         shell.setBrowserRootVisible(visible)
     }
 
-    static func setSurfaceShellBrowserBlankNewTabs(_ shell: LxAppShell, enabled: Bool) {
-        shell.setBrowserBlankNewTabs(enabled)
-    }
-
     static func setSurfaceShellBrowserClosesWindowOnLastTab(
         _ shell: LxAppShell,
         enabled: Bool
@@ -349,7 +349,7 @@ enum RunnerBridge {
     static func presentBrowserTabInSurfaceShell(_ shell: LxAppShell, tabId: String) {
         shell.presentInternalBrowserTab(id: tabId)
         shell.reconcileSidebarAutoHide()
-        shell.window?.makeKeyAndOrderFront(nil)
+        shell.orderFrontIfActive()
     }
 }
 #endif

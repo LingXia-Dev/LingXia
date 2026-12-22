@@ -1,0 +1,21 @@
+[package]
+name = "lingxia-host-config"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Shared app/product context for LingXia crates"
+license = "MIT"
+readme = "README.md"
+repository.workspace = true
+
+[features]
+# JSON schema derives for the manifest types `lxapp.json` and `lingxia.yaml` share.
+schema = ["dep:schemars"]
+
+[dependencies]
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+semver = "1.0"
+language-tags = { workspace = true }

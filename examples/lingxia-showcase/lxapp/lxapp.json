@@ -1,175 +1,59 @@
 {
   "appId": "lingxia-showcase",
   "appName": "LingXia Showcase",
-  "version": "1.6.15",
-  "minRuntime": "0.30.0",
-  "pages": [
-    {
-      "name": "home",
-      "path": "pages/home/index"
-    },
-    {
-      "name": "surface",
-      "path": "pages/surface/index"
-    },
-    {
-      "name": "feedback",
-      "path": "pages/feedback/index"
-    },
-    {
-      "name": "api",
-      "path": "pages/API/index"
-    },
-    {
-      "name": "cloud",
-      "path": "pages/cloud/index"
-    },
-    {
-      "name": "video",
-      "path": "pages/video/index"
-    },
-    {
-      "name": "media",
-      "path": "pages/media/index"
-    },
-    {
-      "name": "ui",
-      "path": "pages/ui/index"
-    },
-    {
-      "name": "device",
-      "path": "pages/device/index"
-    },
-    {
-      "name": "wifi",
-      "path": "pages/wifi/index"
-    },
-    {
-      "name": "system",
-      "path": "pages/system/index"
-    },
-    {
-      "name": "location",
-      "path": "pages/location/index"
-    },
-    {
-      "name": "file",
-      "path": "pages/file/index"
-    },
-    {
-      "name": "share",
-      "path": "pages/share/index"
-    },
-    {
-      "name": "clipboard",
-      "path": "pages/clipboard/index"
-    },
-    {
-      "name": "components",
-      "path": "pages/components/index"
-    },
-    {
-      "name": "pullToRefresh",
-      "path": "pages/pulltorefresh/index"
-    },
-    {
-      "name": "todo",
-      "path": "pages/todo/index"
-    },
-    {
-      "name": "picker",
-      "path": "pages/picker/index"
-    },
-    {
-      "name": "navigator",
-      "path": "pages/navigator/index"
-    },
-    {
-      "name": "stream",
-      "path": "pages/stream/index"
-    },
-    {
-      "name": "channel",
-      "path": "pages/channel/index"
-    },
-    {
-      "name": "swiper",
-      "path": "pages/swiper/index"
-    },
-    {
-      "name": "bridge-repro",
-      "path": "pages/bridge-repro/index"
-    },
-    {
-      "name": "leaveGuard",
-      "path": "pages/leaveguard/index"
-    }
+  "version": "1.7.25",
+  "minRuntime": "0.32.0",
+  "nativeExtensions": {
+    "com.example.echo": "1.3"
+  },
+  "languages": [
+    "en-US",
+    "zh-CN"
   ],
   "tabBar": {
     "presentation": "immersive",
-    "style": {
-      "foregroundColor": "#999999",
-      "selectedForegroundColor": "#1677ff"
-    },
     "items": [
       {
-        "text": {
-          "default": "Home",
-          "zh-CN": "首页"
+        "label": {
+          "message": "tab.home"
         },
         "page": "home",
-        "iconPath": "public/home.png"
+        "icon": "public/tab-home.svg"
       },
       {
-        "text": {
-          "default": "API",
-          "zh-CN": "接口"
+        "label": {
+          "message": "tab.api"
         },
         "page": "api",
-        "iconPath": "public/api.png"
+        "icon": "public/tab-api.svg"
       },
       {
-        "text": {
-          "default": "Components",
-          "zh-CN": "组件"
+        "label": {
+          "message": "tab.view"
         },
-        "page": "components",
-        "iconPath": "public/component.png"
+        "page": "view",
+        "icon": "public/tab-lab.svg"
       },
       {
-        "text": {
-          "default": "ToDo",
-          "zh-CN": "待办"
+        "label": {
+          "message": "tab.perfLab"
+        },
+        "page": "perf-lab",
+        "icon": "public/tab-perf.svg"
+      },
+      {
+        "label": {
+          "message": "tab.todo"
         },
         "page": "todo",
-        "iconPath": "public/todo.png"
+        "icon": "public/tab-todo.svg"
       },
       {
-        "text": {
-          "default": "Media",
-          "zh-CN": "媒体"
+        "label": {
+          "message": "tab.desktop"
         },
-        "page": "media",
-        "iconPath": "public/component.png"
-      },
-      {
-        "text": {
-          "default": "Device",
-          "zh-CN": "设备"
-        },
-        "page": "device",
-        "iconPath": "public/api.png",
-        "showOn": [
-          "mobile"
-        ]
-      },
-      {
-        "text": {
-          "default": "Surface",
-          "zh-CN": "窗口"
-        },
-        "page": "surface",
-        "iconPath": "public/home.png",
+        "page": "desktop",
+        "icon": "public/tab-desktop.svg",
         "showOn": [
           "desktop"
         ]

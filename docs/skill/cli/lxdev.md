@@ -4,8 +4,8 @@
 it connects, runs one command, prints the result, and exits (except
 `logs -f`). It never starts or stops a session.
 
-`lxdev <family> <cmd> --help` is the source of truth for flags and defaults,
-and the only reliable command list for the project you are in.
+`lxdev --help` and `lxdev <family> <cmd> --help` are the source of truth for
+commands, flags and defaults. This file holds only what they do not say.
 
 ## Session selection
 
@@ -14,164 +14,147 @@ Start a session for automation with `lingxia dev --background` and end it with
 closing the Runner or quitting a desktop host ends it, while hiding a host to
 the tray or closing a mobile app does not.
 
-`lxdev` works from any directory. Without a selector it uses the live session
-whose project contains the current directory; inside a project it never falls
-back to another project's session. Outside any project it uses the only live
-session; otherwise it refuses to guess and prints the candidates. `lxdev session` lists
-them (`#`, id, name, target, state, versions, project; `--json` for scripts).
-Pick one with `--session` (before the subcommand) or `LXDEV_SESSION`:
+`lxdev` works from any directory. Inside a project it never falls back to
+another project's session; with several candidates it refuses to guess and
+prints them for `--session` (or `LXDEV_SESSION`). Only sessions of the same user
+on the same machine are reachable. `lxdev status` lists sessions and always
+exits 0 (`--json`: `{ "sessions": [...] }`); `lxdev status --check [SESSION]`
+probes the session, host and lxapp runtime and exits nonzero unless all are
+ready. The host version ends with its View contract (`view 6/3f2a…`): GPU pages
+run only on the identical contract.
 
-```bash
-lingxia dev --background --name demo   # name a session when you start it
-lxdev --session demo ...         # its name
-lxdev --session ios ...          # target name, when unique
-lxdev --session macos@my-app ... # target in a project (dir name or path)
-lxdev --session 2 ...            # the # column of `lxdev session`
-lxdev --session a1b2 ...         # session-id prefix
-```
+## `lxdev app` and `lxdev page`
 
-Only sessions of the same user on the same machine are reachable.
+`lxdev app` is lxapp lifecycle, Logic eval and navigation by page name;
+`lxdev page` inspects and drives a page, GPU View or WebView. Both default to
+the current lxapp (`--app`), and `lxdev page` to the current page (`--page`
+takes a name or an `instance_id` from `page list`). A native-opened plugin page
+(cover, sheet, drawer) is in front of every page, so without `--page` it is the target.
 
-## `lxdev lxapp`
+- Destructive actions (`app uninstall`) need `--allow-destructive` or
+  `LXDEV_ALLOW_DESTRUCTIVE=1`.
+- `page snapshot` prints the page as `browser snapshot` does, a ref per node to act on;
+  `--role`/`--name` narrow it, `--since-last` prints what changed. Every page action
+  (`click`, `fill`, `type`, `press`, `scroll-to`, `select-option`, `hover`, `check`,
+  `uncheck`, `drag`) takes `--ref eN` instead of a selector; `fill --ref e3 TEXT`.
+- A ref names a node of that page instance only: after a reload or navigation it answers
+  `E_STALE_REF`, take a new snapshot. On a GPU page a selector matches test ids, roles,
+  labels and `data-*` props.
+- `page drag` presses with real pointer input and moves onto `--to-ref`/`--to-css` or
+  `--by dx,dy`; `page hover` holds until the next hover.
+- A GPU page has no DOM: `page eval` is for WebView pages, Logic state is
+  `app eval`. `page frame` and `page hud` are GPU only.
+- `page frame`'s `webgpu` is `null` until the page requests a device, then its live
+  devices, `allocatedBytes`, `lostTotal` and each canvas's frames in the window.
+- On a Runner a GPU page's `page screenshot` is the simulated device's pixels,
+  viewport × the preset's pixel ratio, on any Mac screen.
 
-The lxapps and pages in the session. Commands target the current lxapp
-(`--app` for another) and the current page (`--page` takes a page name or an
-`instance_id` from `page current|list|info`).
+## `lxdev simulate`
 
-- `list` / `current` / `info` / `pages` — what is running, and configured pages
-- `open` / `close` / `restart` / `uninstall` — lifecycle (`restart` relaunches
-  without rebuilding)
-- `nav to|redirect|switch-tab|relaunch|back` — navigate by page name
-- `eval` — JS in the Logic runtime; `page eval` — JS in the page WebView
-  ([JS contexts](#js-contexts))
-- `page current|list|info` — page instances, including surface pages and
-  unopened routes
-- `page wait [SELECTOR]` — for `ready`, or for the selector to be attached,
-  detached, visible, hidden, enabled, or editable
-- `page query|click|scroll-to SELECTOR`, `page type|fill SELECTOR TEXT`,
-  `page press KEY [SELECTOR]`, `page scroll|back`
-- `page screenshot` — PNG of one page's WebView
+The simulated device and display language, Runner sessions only.
 
-## `lxdev runner`
-
-The simulated device and display language (Runner sessions only).
-
-- `presets` — the device presets
-- `get` — current preset, orientation, appearance, effective language
-- `set` — partial update of preset, orientation, `--appearance
-  system|light|dark`, and `--language TAG|auto`. The capsule follows the host:
-  none on its home lxapp, always on every other.
-
-`--language` shadows `lx.host.displayLanguage` until the session ends and is
-not saved.
-
-Switching between desktop and handheld presets restarts Logic, so app state
-resets.
+- `--language` shadows the product's display language until the session ends
+  and is not saved.
+- Switching between desktop and handheld presets restarts Logic, so app state
+  resets.
+- The capsule follows the host: none on its Control app, always on every other.
+- Folding devices are on the macOS and Windows Runners.
 
 ## `lxdev host`
 
-The selected session's native host window, when the target is not a page.
+The session's native host windows, chrome, feedback overlay (toasts and
+dialogs) and real OS gestures.
 
-- `doctor` — screenshot/input support and coordinate units
-- `windows` — host windows; the id feeds `--window`
-- `focus` — bring the host window to the front and make it key; the app
-  raises its own window, so no Accessibility grant is needed
-- `screenshot` — the full host surface, native controls included
-- `mouse move|down|up|click|drag|scroll`, `key type|press`
-- `applink <url>` — inject an inbound link ([App links](../app/applinks.md#testing))
-
-Screenshot JSON returns `window_id`, content size, and pixel scale. Mouse
-coordinates are content pixels on Windows and content points on macOS; divide
-Retina screenshot positions by the scale.
+- `host focus` brings the window to the front; the app raises its own window,
+  so no Accessibility grant is needed.
+- Screenshot JSON returns `window_id`, content size and pixel scale. Pointer
+  coordinates are content pixels on Windows and content points on macOS;
+  divide Retina screenshot positions by the scale.
+- `host applink <url>`: [App links](../app/applinks.md#testing).
+- `host system answer <KIND> [--file PATH | --cancel | --deny | --text T]` books the
+  app's next dialog of that kind: it answers without showing and starts nothing on the
+  phone. Pickers take `--file`; `pick.saveFile` takes one, the path the app then
+  writes (an existing file is replaced). Refused while a test run holds the operator.
+- `host system snapshot | click --ref eN | fill --ref eN TEXT | dismiss` drive the
+  app's OS dialog on screen: Android phones on USB, API 29+ (verified on 31), and
+  HarmonyOS phones on USB (file pickers; `fill` is unsupported, since its input goes
+  through the clipboard). A ref is never reused; one from an older snapshot is
+  `stale`. A permission prompt or share sheet only dismisses; with TalkBack on, taps
+  are refused. A locked phone is `unavailable`.
+- On an iPhone on USB they answer the app's camera and microphone prompts: `snapshot`,
+  then `click` the button's ref. Other prompts are answered on the phone. The first use
+  builds the operator with the app's signing team; `host doctor` names a setting to change.
+- On Android these verbs hold the phone's one UiAutomation client until 60 s after the last
+  one: `uiautomator dump` fails meanwhile. `host doctor` row `system` shows it.
 
 ## `lxdev browser`
 
-The host app's browser tabs, including URL surfaces:
-
-- `open` / `tabs` / `current` / `activate` / `close` / `reload` / `back` / `forward`
-- `snapshot` — roles, names, states, and a ref (`e12`) per element; `--since-last` prints only changes
-- `click` / `hover` / `drag` / `type` / `fill` / `press` / `scroll-to` / `select-option` / `check` / `uncheck` / `set-input-files` — take `--ref` or `--css`
-- `text` (main content as Markdown), `console`, `screenshot [--full-page | --ref | --annotate]`
-- `eval` / `query`, `wait` / `wait-url` / `wait-navigation`, `scroll`, `ua`, `cookies`
+The host app's browser tabs, including URL surfaces.
 
 ```bash
-lxdev browser snapshot
+lxdev browser snapshot                          # roles, names, states, a ref (e12) per element
 lxdev browser fill --ref e3 --text ada@example.com
-lxdev browser click --ref e9 --snapshot diff   # prints what the click changed
+lxdev browser click --ref e9 --snapshot diff    # prints what the click changed
 ```
 
 Actions wait until the element is visible, enabled, stable and uncovered
 (`--timeout-ms`). Failures carry a `code`: `not_found`, `stale_ref`,
 `not_visible`, `disabled`, `covered` (names the cover's ref), `not_editable`,
 `timeout`. A ref dies with its document: snapshot again after navigating.
+`browser wait` takes one condition: `--loaded`, a selector, `--js`, `--url`,
+`--url-contains`, or `--navigation` (with `--loaded`, until the new document
+loads).
 On macOS, `hover` fires the events but cannot apply `:hover` styles.
 
 ## `lxdev mock` and `lxdev network`
 
-Who answers the running app's calls — `mocks/` handlers, the real backend,
-or a scenario state on top — and what each call got (development hosts and
-the Runner):
+`lxdev mock` sets who answers the running app's calls for the whole session:
+[Mocks → Commands](../lxapp/mock.md#commands).
 
 ```bash
-lxdev mock                        # the selection, its source, hits, errors
-lxdev mock all | none [TARGET…]   # live, until lxdev mock reset
-lxdev mock use checkout:empty-cart
 lxdev network status              # who answered each call; what reached the network
 lxdev network capture start       # then: capture stop r.json | r.har
 ```
-
-Mock selection, clear, and reset affect the whole session. `use --app` chooses
-which lxapp's HTTP calls the one session scenario answers; another `use`
-replaces it. A partial reset fails and reports the unfinished phases.
 
 `capture stop` writes HAR to a `.har` path and the request JSON to any other.
 Read the JSON: bodies are parsed and secrets redacted. Page WebViews do not
 reach the network (`connect-src 'none'`).
 
-Everything else: [Mocks](../lxapp/mock.md).
-
 ## `lxdev test`
 
-Runs the project's `tests/*.test.ts` in the session (`lingxia dev` starts it).
-`lxdev test list` lists tests, `presets` and `args` show `lxdev.json`, `cancel`
-releases a run left behind, `report` reprints one. Writing tests, presets,
-profiles, secrets, and exit codes: [Testing](../lxapp/testing.md).
+Runs the project's tests in the session: [Testing](../lxapp/testing.md).
 
 ## `lxdev logs`
 
-The session's log stream. Use `lxdev logs --help` for filtering and output
-options. An app filter matches the recorded app id, not the current live app.
-Following ends with this session; it never attaches to a later session.
+An `--app` filter matches the recorded app id, not the current live app.
+Following ends with this session; it never attaches to a later one.
 
 ## `lxdev desktop`
 
-Local desktop inspection and input, independent of a dev session: windows,
-screenshots, accessibility, pixels, clipboard, pointer, keyboard. Destructive
+Local desktop inspection and input, independent of a dev session. Destructive
 actions need `--allow-destructive`. On Windows, input goes to the foreground
-window (a `--window` target is activated first).
-
-Prefer `browser` or `lxapp page` for web content, `host` for the session's
-native host, and `desktop` for other OS chrome.
+window (a `--window` target is activated first). Prefer `browser` or `page`
+for web content, `host` for the session's native host, and `desktop` for other
+OS chrome.
 
 ## JS contexts
 
 | Command | Runs in | Sees |
 |---|---|---|
-| `lxapp eval` | Logic runtime | app state, `lx.*` — no DOM |
-| `lxapp page eval` | page WebView | rendered DOM, `window` — no app state |
+| `app eval` | Logic runtime | app state, `lx.*` — no DOM |
+| `page eval` | page WebView | rendered DOM, `window` — no app state |
 | `browser eval` | a browser tab | that tab's DOM |
 
 A script is an expression or a function body using `return` / `await`; return
-a serializable value. Navigate with `lxapp nav`, and trigger user behaviour
-with `lxapp page click`.
+a serializable value. Navigate with `app nav`, and trigger user behaviour with
+`page click`. `app eval` names the lxapp it ran in on stderr and warns when
+several are live; pass `--app` then.
 
 ## Output
 
-Use each command's `--help` to choose its machine-readable output. Eval and
-query return JSON; eval emits nothing for `null`. Structured failures retain
-the host error in `error.domain`; inspect it when CLI classification alone
-is insufficient. A nonzero exit can mean partial completion: read the result
-before retrying a mutation.
+Eval and query return JSON; eval emits nothing for `null`. Structured failures
+keep the host error in `error.domain`. A nonzero exit can mean partial
+completion: read the result before retrying a mutation.
 
 ## Symptoms
 
@@ -179,7 +162,7 @@ before retrying a mutation.
 |---|---|
 | `No running app session for this project` | Start one with `lingxia dev` in the project. |
 | `Several dev sessions could be meant` | Add `--session <name\|target\|target@dir\|#>` from the printed table. |
-| `minRuntime` / `host SDK` / `dev protocol` outside what this lxdev speaks | Run the printed fix; if the check is wrong, `LINGXIA_SKIP_COMPAT=1`. See [compatibility](./lingxia.md#lingxia-dev). |
+| `minRuntime` / `host SDK` / `dev protocol` outside what this lxdev speaks | Run the printed fix. See [compatibility](./lingxia.md#lingxia-dev). |
 | `eval` returns nothing / wrong scope | Wrong JS context — see [JS contexts](#js-contexts). |
 | Commands connect but hang | `lingxia dev stop` from the project, then `lingxia dev` again. |
 | `lxdev desktop window focus` asks for Accessibility again after `lxdev` was rebuilt | For the session's own window use `lxdev host focus`, which needs no grant. |

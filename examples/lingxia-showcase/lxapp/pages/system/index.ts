@@ -1,404 +1,139 @@
-import type { AppBaseInfo, NavigationTarget, SystemSettingInfo } from "@lingxia/types";
+import {
+  definePage,
+  type,
+  lx,
+  type CacheClearResult,
+  type HostInfo,
+  type HostTarget,
+  type SystemSettingInfo,
+} from '@lingxia/logic';
 
-Page({
+type Section = 'appBaseInfo' | 'systemSetting' | 'autostart' | 'notification' | 'banner' | 'cache';
+type NotificationTarget = 'activate' | 'native' | 'page';
+const SECTIONS: readonly string[] = ['appBaseInfo', 'systemSetting', 'autostart', 'notification', 'banner', 'cache'];
+const BANNERS = ['showcase-banner-toast', 'showcase-banner-prompt'];
+
+/** `route` is a host-registered native location, not a page. */
+const TARGETS: Record<NotificationTarget, HostTarget> = {
+  native: { route: 'showcase.native.note', params: { text: 'from a notification' } },
+  page: { page: 'system', params: { type: 'notification' } },
+  activate: { activate: true },
+};
+
+export default definePage({
+  params: type<{ type?: string }>(),
   data: {
-    currentType: 'appBaseInfo',
-    appBaseInfo: null as AppBaseInfo | null,
+    currentType: 'appBaseInfo' as Section,
+    desktop: lx.host.info.formFactor === 'desktop',
+    appBaseInfo: null as HostInfo | null,
     displayLanguage: '',
     systemSetting: null as SystemSettingInfo | null,
     autostartSupported: false,
     autostartEnabled: null as boolean | null,
-    autostartError: '',
+    // The product cache is the whole product's, so only the Control app reaches it.
+    cacheControlOnly: lx.app.info.role !== 'control',
     cacheBytes: null as number | null,
-    cacheFreedBytes: null as number | null,
-    cacheBusy: false,
-    cacheError: '',
-    cacheNotice: '',
+    cacheCleared: null as Omit<CacheClearResult, 'failures'> & { failures: string[] } | null,
     notificationSupported: false,
     notificationPermission: '',
     notificationLastId: '',
-    notificationTarget: 'activate',
-    notificationError: '',
     bannerSupported: false,
     bannerLast: '',
-    bannerError: '',
     bannerBusy: false,
-    bannerBackground: 'system',
     bannerActiveId: '',
   },
-
-  onLoad: async function (options = {}) {
-    console.log('System page onLoad options:', options);
-    const { type = 'appBaseInfo' } = (options || {}) as { type?: string };
-    if (type !== this.data.currentType) {
-      this.setData({ currentType: type });
-    }
-    if (type === 'autostart') {
-      await this.refreshAutostart();
-    }
-    if (type === 'cache') {
-      await this.refreshCacheSize();
-    }
-    if (type === 'notification') {
-      await this.refreshNotification();
-    }
-    if (type === 'banner') {
-      this.refreshBanner();
-    }
-  },
-
-  onShow: function () {
-    console.log('System page onShow');
-    // The user can flip the login item in System Settings / Task Manager
-    // while this page is hidden — re-read the OS state on every show.
-    if (this.data.currentType === 'autostart') {
-      this.refreshAutostart();
-    }
-    if (this.data.currentType === 'cache') {
-      this.refreshCacheSize();
-    }
-    if (this.data.currentType === 'notification') {
-      this.refreshNotification();
-    }
-    if (this.data.currentType === 'banner') {
-      this.refreshBanner();
-    }
-  },
-
-  onHide: function () {
-    console.log('System page onHide');
-  },
-
-  getBaseInfo: async function () {
-    try {
-      const info = lx.host.getBaseInfo();
-      console.log('App base info:', info);
-      this.setData({
-        appBaseInfo: info,
-        // Identity is fixed for the process; the language is not, so it comes
-        // from its own namespace rather than the identity snapshot.
-        displayLanguage: lx.host.displayLanguage.get()
-      });
-    } catch (error) {
-      console.error('Failed to get app base info:', error);
-      this.setData({
-        appBaseInfo: null,
-        displayLanguage: ''
-      });
-    }
-  },
-
-  // lx.host.autostart is absent off macOS/Windows or without the capability,
-  // so presence of the member is the support check.
-  refreshAutostart: async function () {
-    const autostart = lx.host.autostart;
-    if (!autostart) {
-      this.setData({ autostartSupported: false, autostartEnabled: null });
-      return;
-    }
-    try {
-      const enabled = await autostart.isEnabled();
-      console.log('Autostart enabled:', enabled);
-      this.setData({ autostartSupported: true, autostartEnabled: enabled, autostartError: '' });
-    } catch (error) {
-      console.error('Failed to read autostart state:', error);
-      // Drop the stale value: rendering the old state after a failed re-read
-      // would make the next toggle invert against reality.
-      this.setData({ autostartSupported: true, autostartEnabled: null, autostartError: String(error) });
-    }
-  },
-
-  // `lx.host.cache` is the whole product's cache, not this lxapp's, which is why
-  // it is injected only into the Control app. The showcase *is* the Control
-  // app, so the member is present here; a guest does not have it.
-  refreshCacheSize: async function () {
-    const cache = lx.host.cache;
-    if (!cache) {
-      this.setData({ cacheBytes: null, cacheError: 'Cache APIs are Control-app only' });
-      return;
-    }
-    try {
-      const bytes = await cache.size();
-      console.log('Product cache size (bytes):', bytes);
-      this.setData({ cacheBytes: bytes, cacheError: '' });
-    } catch (error) {
-      console.error('Failed to read cache size:', error);
-      this.setData({ cacheBytes: null, cacheError: String(error) });
-    }
-  },
-
-  clearCache: async function () {
-    if (this.data.cacheBusy) {
-      return;
-    }
-    this.setData({ cacheBusy: true, cacheError: '', cacheNotice: '' });
-    const cache = lx.host.cache;
-    if (!cache) {
-      this.setData({ cacheBusy: false, cacheError: 'Cache APIs are Control-app only' });
-      return;
-    }
-    try {
-      const result = await cache.clear();
-      const webview = result.webview === 'cleared'
-        ? 'WebView cache cleared.'
-        : result.webview === 'unsupported'
-          ? 'WebView cache clearing is unavailable on this platform.'
-          : 'WebView cache clearing failed.';
-      this.setData({
-        cacheFreedBytes: result.freedBytes,
-        cacheNotice: result.skippedActivePaths > 0
-          ? `Running apps retained their private caches. ${webview}`
-          : webview,
-        cacheError: result.failures.join('\n'),
-      });
-      const bytes = await cache.size();
-      this.setData({ cacheBytes: bytes, cacheBusy: false });
-    } catch (error) {
-      console.error('Failed to clear cache:', error);
-      this.setData({ cacheBusy: false, cacheError: String(error) });
-    }
-  },
-
-  // Presence of the member is the support check — same latch as
-  // `lx.supports('app.notification')`.
-  refreshNotification: async function () {
-    const notification = lx.host.notification;
-    if (!notification) {
-      this.setData({
-        notificationSupported: false,
-        notificationPermission: '',
-        notificationError: '',
-      });
-      return;
-    }
-    try {
+  setup(page) {
+    const actions = {
+      readHostInfo() {
+        page.set({ appBaseInfo: lx.host.info, displayLanguage: lx.app.language.get() });
+      },
+      readSystemSettings() {
+        page.set({ systemSetting: lx.device.systemSettings() });
+      },
+      // lx.control.autostart is always present; off macOS/Windows or without the capability its calls fail.
+      async refreshAutostart() {
+        const supported = lx.supports('control.autostart');
+        // Drop the old value first: after a failed re-read, a toggle would invert against a stale state.
+        page.set({ autostartSupported: supported, autostartEnabled: null });
+        if (supported) page.set({ autostartEnabled: await lx.control.autostart.isEnabled() });
+      },
+      async toggleAutostart() {
+        const next = !page.data.autostartEnabled;
+        await (next ? lx.control.autostart.enable() : lx.control.autostart.disable());
+        page.set({ autostartEnabled: await lx.control.autostart.isEnabled() });
+      },
+      async refreshCacheSize() {
+        if (page.data.cacheControlOnly) return;
+        page.set({ cacheBytes: await lx.control.cache.size() });
+      },
+      async clearCache() {
+        const result = await lx.control.cache.clear();
+        page.set({ cacheCleared: { ...result, failures: [...result.failures] }, cacheBytes: await lx.control.cache.size() });
+      },
       // Reading must not prompt; `show` asks when it needs to.
-      const permission = await notification.getPermission();
-      this.setData({
-        notificationSupported: true,
-        notificationPermission: permission,
-        notificationError: '',
-      });
-    } catch (error) {
-      console.error('Failed to read notification permission:', error);
-      this.setData({
-        notificationSupported: true,
-        notificationPermission: '',
-        notificationError: String(error),
-      });
-    }
+      async refreshNotification() {
+        const supported = lx.supports('host.notification');
+        page.set({ notificationSupported: supported, notificationPermission: '' });
+        if (supported) page.set({ notificationPermission: await lx.device.permission.get('notifications') });
+      },
+      async showNotification(target: NotificationTarget) {
+        const message = target === 'native' ? 'system.notifyNative' : target === 'page' ? 'system.notifyPage' : 'system.notifyActivate';
+        // Scheduled, so it reaches the OS even while this page is frontmost.
+        const { id } = await lx.host.notification.show({
+          id: 'showcase-local',
+          title: lx.app.t('system.showcaseTitle'),
+          message: lx.app.t(message),
+          target: TARGETS[target],
+          schedule: { delayMs: 5000 },
+        });
+        page.set({ notificationLastId: id });
+      },
+      async cancelNotification() {
+        if (page.data.notificationLastId) await lx.host.notification.cancel(page.data.notificationLastId);
+        else await lx.host.notification.cancelAll();
+        page.set({ notificationLastId: '' });
+      },
+      refreshBanner() {
+        page.set({ bannerSupported: lx.supports('host.banner') });
+      },
+      async showBanner({ kind, background }: { kind: 'toast' | 'prompt'; background: string }) {
+        const id = kind === 'toast' ? BANNERS[0] : BANNERS[1];
+        page.set({ bannerBusy: true, bannerLast: '', bannerActiveId: id });
+        try {
+          const result = await lx.host.banner.show(kind === 'toast'
+            ? { id, title: lx.app.t('system.showcaseTitle'), message: lx.app.t('system.bannerToastBody'), durationMs: 5000, background }
+            : {
+                id,
+                title: lx.app.t('system.bannerPromptTitle'),
+                message: lx.app.t('system.bannerPromptBody'),
+                actions: [{ id: 'deny', label: lx.app.t('system.deny') }, { id: 'allow', label: lx.app.t('system.allow'), tone: 'primary' }],
+                durationMs: 60_000,
+                background,
+              });
+          page.set({ bannerLast: result.status === 'canceled' ? result.reason : `action:${result.action}` });
+        } finally {
+          page.set({ bannerBusy: false });
+        }
+      },
+      async dismissBanner() {
+        for (const id of new Set([page.data.bannerActiveId, ...BANNERS].filter(Boolean))) await lx.host.banner.dismiss(id);
+      },
+    };
+    // The person can change these OS states while the page is hidden: read them on every show.
+    const refresh: Partial<Record<Section, () => unknown>> = {
+      autostart: actions.refreshAutostart,
+      cache: actions.refreshCacheSize,
+      notification: actions.refreshNotification,
+      banner: actions.refreshBanner,
+    };
+    return {
+      onLoad({ type }) {
+        if (typeof type === 'string' && SECTIONS.includes(type)) page.set({ currentType: type as Section });
+      },
+      async onShow() {
+        await refresh[page.data.currentType]?.();
+      },
+      actions,
+    };
   },
-
-  setNotificationTarget: function (target: string) {
-    this.setData({ notificationTarget: target });
-  },
-
-  showNotification: async function () {
-    const notification = lx.host.notification;
-    if (!notification) {
-      this.setData({ notificationError: 'Notifications are absent on this host' });
-      return;
-    }
-    try {
-      // An immediate show is suppressed while this page is frontmost.
-      const { id } = await notification.show({
-        id: 'showcase-local',
-        title: 'LingXia showcase',
-        body: notificationBody(this.data.notificationTarget),
-        target: notificationTargetFor(this.data.notificationTarget),
-        schedule: { delayMs: 5000 },
-      });
-      this.setData({ notificationLastId: id, notificationError: '' });
-    } catch (error) {
-      console.error('Failed to show notification:', error);
-      this.setData({ notificationError: String(error) });
-    }
-  },
-
-  cancelNotification: async function () {
-    const notification = lx.host.notification;
-    if (!notification) {
-      return;
-    }
-    try {
-      if (this.data.notificationLastId) {
-        await notification.cancel(this.data.notificationLastId);
-      } else {
-        await notification.cancelAll();
-      }
-      this.setData({ notificationLastId: '', notificationError: '' });
-    } catch (error) {
-      console.error('Failed to cancel notification:', error);
-      this.setData({ notificationError: String(error) });
-    }
-  },
-
-  refreshBanner: function () {
-    const banner = lx.host.banner;
-    const supported = !!(banner && typeof banner.show === 'function');
-    this.setData({
-      bannerSupported: supported,
-      bannerError: banner ? '' : 'Desktop banner is Control-app / desktop only',
-    });
-  },
-
-  setBannerBackground: function (background: string) {
-    this.setData({ bannerBackground: background });
-  },
-
-  showBannerToast: async function () {
-    const banner = lx.host.banner;
-    if (!banner) {
-      this.setData({ bannerError: 'Desktop banner is absent on this host' });
-      return;
-    }
-    if (this.data.bannerBusy) {
-      return;
-    }
-    this.setData({
-      bannerBusy: true,
-      bannerError: '',
-      bannerLast: '',
-      bannerActiveId: 'showcase-banner-toast',
-    });
-    try {
-      const result = await banner.show({
-        id: 'showcase-banner-toast',
-        title: 'LingXia showcase',
-        body: 'Desktop card — auto-dismisses',
-        timeoutMs: 5000,
-        background: this.data.bannerBackground,
-      });
-      this.setData({
-        bannerBusy: false,
-        bannerLast: (result.status === 'canceled')
-          ? `${result.reason}`
-          : `action:${result.action}`,
-      });
-    } catch (error) {
-      console.error('Failed to show banner toast:', error);
-      this.setData({ bannerBusy: false, bannerError: String(error) });
-    }
-  },
-
-  showBannerPrompt: async function () {
-    const banner = lx.host.banner;
-    if (!banner) {
-      this.setData({ bannerError: 'Desktop banner is absent on this host' });
-      return;
-    }
-    if (this.data.bannerBusy) {
-      return;
-    }
-    this.setData({
-      bannerBusy: true,
-      bannerError: '',
-      bannerLast: '',
-      bannerActiveId: 'showcase-banner-prompt',
-    });
-    try {
-      const result = await banner.show({
-        id: 'showcase-banner-prompt',
-        title: 'Allow this action?',
-        body: 'Agent wants to call sendEmail',
-        actions: [
-          { id: 'deny', label: 'Deny' },
-          { id: 'allow', label: 'Allow', style: 'primary' },
-        ],
-        timeoutMs: 60_000,
-        background: this.data.bannerBackground,
-      });
-      this.setData({
-        bannerBusy: false,
-        bannerLast: (result.status === 'canceled')
-          ? `${result.reason}`
-          : `action:${result.action}`,
-      });
-    } catch (error) {
-      console.error('Failed to show banner prompt:', error);
-      this.setData({ bannerBusy: false, bannerError: String(error) });
-    }
-  },
-
-  dismissBanner: async function () {
-    const banner = lx.host.banner;
-    if (!banner) {
-      return;
-    }
-    try {
-      const ids = [
-        this.data.bannerActiveId,
-        'showcase-banner-toast',
-        'showcase-banner-prompt',
-      ].filter((id, index, all) => id && all.indexOf(id) === index);
-      for (const id of ids) {
-        await banner.dismiss(id);
-      }
-    } catch (error) {
-      console.error('Failed to dismiss banner:', error);
-      this.setData({ bannerError: String(error) });
-    }
-  },
-
-  toggleAutostart: async function () {
-    const autostart = lx.host.autostart;
-    if (!autostart) {
-      return;
-    }
-    if (this.data.autostartEnabled === null) {
-      await this.refreshAutostart();
-      if (this.data.autostartEnabled === null) {
-        return;
-      }
-    }
-    const next = !this.data.autostartEnabled;
-    try {
-      await autostart.setEnabled(next);
-      const enabled = await autostart.isEnabled();
-      console.log('Autostart set to', next, '- OS reports', enabled);
-      this.setData({ autostartEnabled: enabled, autostartError: '' });
-    } catch (error) {
-      console.error('Failed to toggle autostart:', error);
-      this.setData({ autostartError: String(error) });
-    }
-  },
-
-  getSystemSetting: function () {
-    try {
-      const info = lx.getSystemSetting();
-      console.log('System setting:', info);
-      this.setData({
-        systemSetting: info
-      });
-    } catch (error) {
-      console.error('Failed to get system setting:', error);
-      this.setData({
-        systemSetting: null
-      });
-    }
-  }
 });
-
-/**
- * `page` is navigateTo. `route` is a host-registered native location.
- * Neither needs a product URL.
- */
-function notificationTargetFor(choice: string): NavigationTarget {
-  if (choice === 'native') {
-    return { kind: 'route' as const, name: 'showcase.native.note', params: { text: 'from a notification' } };
-  }
-  if (choice === 'page') {
-    return { kind: 'page' as const, page: 'system', query: { type: 'notification' } };
-  }
-  return { kind: 'activate' as const };
-}
-
-function notificationBody(choice: string): string {
-  if (choice === 'native') {
-    return 'Tap opens a native route — no lxapp, no URL';
-  }
-  if (choice === 'page') {
-    return 'Tap opens this page the way navigateTo does';
-  }
-  return 'Tap brings the showcase forward';
-}

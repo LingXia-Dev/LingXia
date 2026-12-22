@@ -11,8 +11,8 @@
 //! The version directory is the cache key. A Runner of this CLI's version runs
 //! when it speaks a dev protocol this CLI still speaks — a release asset of
 //! that version included. The protocol is the one its [`BUILD_STAMP`] records,
-//! or, for a stamp without one, the constant committed at its commit or
-//! release tag.
+//! or, for a release asset a checkout CLI unpacked, the constant committed at
+//! its release tag.
 
 use crate::github;
 use crate::sdk_cache::{sha256_hex, shasum_for};
@@ -35,7 +35,17 @@ const RUNNER_WINDOWS_BIN_NAME: &str = "lingxia-runner";
 
 /// Root of the runner cache: `<state root>/runner`.
 fn runner_root() -> Result<PathBuf> {
-    Ok(crate::state_root::lingxia_dir()?.join("runner"))
+    // A test must never install into, or prune, the user's own Runners.
+    #[cfg(test)]
+    if crate::state_root::lingxia_state_home_override()
+        .or_else(crate::state_root::lingxia_home_override)
+        .is_none()
+    {
+        bail!(
+            "LINGXIA_HOME/LINGXIA_STATE_HOME is unset: a test may not use the user's ~/.lingxia/runner"
+        );
+    }
+    Ok(crate::state_root::lingxia_state_dir()?.join("runner"))
 }
 
 /// GitHub release tag carrying the runner (same release as the CLI binary).
@@ -106,13 +116,23 @@ pub struct RunnerBuild {
     /// The published release asset of `version`.
     #[serde(default)]
     pub release: bool,
-    /// Dev-session protocol this Runner speaks. Absent on installs from before
-    /// the field existed; a same-version install without it still runs.
+    /// Dev-session protocol this Runner speaks. Absent on a release asset a
+    /// checkout CLI unpacked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<u32>,
+    /// Cargo profile a local build used (`release` or `debug`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
 }
 
 impl RunnerBuild {
+    /// The profile the Runner was built with; release assets are release.
+    pub fn profile(&self) -> Option<&str> {
+        self.profile
+            .as_deref()
+            .or(self.release.then_some("release"))
+    }
+
     fn describe(&self) -> String {
         match (&self.commit, self.release) {
             (Some(commit), _) => format!("{} built from {}", self.version, short(commit)),
@@ -148,9 +168,43 @@ fn short(commit: &str) -> &str {
     &commit[..commit.len().min(9)]
 }
 
+/// Which install of this CLI's Runner is in place: its stamp and when it was written, which
+/// every install rewrites, so a reinstall from the same commit still differs. `None` when none
+/// is installed.
+pub fn installed_identity() -> Option<String> {
+    identity_of(&runner_root().ok()?.join(CliBuild::current().version))
+}
+
+fn identity_of(dir: &Path) -> Option<String> {
+    let stamp = dir.join(BUILD_STAMP);
+    let text = fs::read_to_string(&stamp).ok()?;
+    let written = fs::metadata(&stamp)
+        .and_then(|meta| meta.modified())
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    let build: RunnerBuild = serde_json::from_str(&text).ok()?;
+    Some(format!(
+        "{} {} @{written}",
+        build.describe(),
+        build.profile().unwrap_or("unknown")
+    ))
+}
+
+/// The stamp of the Runner installed in `dir`.
+pub fn installed_build(dir: &Path) -> Option<RunnerBuild> {
+    read_stamp(dir)
+}
+
 fn read_stamp(dir: &Path) -> Option<RunnerBuild> {
     let text = fs::read_to_string(dir.join(BUILD_STAMP)).ok()?;
     serde_json::from_str(&text).ok()
+}
+
+/// Whether `dir` holds a release download: only those are replaced or pruned.
+fn downloaded(dir: &Path) -> bool {
+    read_stamp(dir).is_some_and(|stamp| stamp.release)
 }
 
 fn write_stamp(dir: &Path, build: &RunnerBuild) -> Result<()> {
@@ -199,20 +253,14 @@ fn checkout_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The dev protocol a Runner speaks. A stamp without one (an older install,
-/// or a checkout's download of the release asset) is looked up at the
-/// Runner's commit, or its version's release tag, in this CLI's checkout.
-/// `None` when nothing says; the Runner's `hello` still decides at runtime.
+/// The dev protocol a Runner speaks. A checkout's download of the release
+/// asset records none; it is looked up at the version's release tag in this
+/// CLI's checkout. `None` when nothing says; the Runner's `hello` still decides.
 fn runner_protocol(cli: &CliBuild, runner: &RunnerBuild) -> Option<u32> {
-    if runner.protocol.is_some() || cli.release {
+    if runner.protocol.is_some() || cli.release || !runner.release {
         return runner.protocol;
     }
-    let rev = match &runner.commit {
-        Some(commit) => commit.clone(),
-        None if runner.release => format!("lingxia-cli-v{}", runner.version),
-        None => return None,
-    };
-    protocol_at(&checkout_dir(), &rev)
+    protocol_at(&checkout_dir(), &format!("lingxia-cli-v{}", runner.version))
 }
 
 /// `DEV_SESSION_PROTOCOL_VERSION` as committed at `rev`. Reads the object, not
@@ -304,28 +352,34 @@ enum Verdict {
     Replace,
     /// A checkout CLI needs a Runner built from the checkout.
     Rebuild(String),
+    /// A release CLI cannot drive a Runner built elsewhere, and does not delete it.
+    NotOurs(String),
 }
 
 fn verdict(cli: &CliBuild, stamp: Option<&RunnerBuild>) -> Verdict {
+    // Every install writes a stamp; a Runner without one is of unknown build and protocol.
     let Some(build) = stamp else {
-        return Verdict::Run;
+        return if cli.release {
+            Verdict::NotOurs(format!("it records no build ({BUILD_STAMP} is missing)"))
+        } else {
+            Verdict::Rebuild(format!(
+                "the installed Runner records no build ({BUILD_STAMP} is missing): rebuild it \
+                 from this checkout with {}",
+                local_install_command()
+            ))
+        };
     };
     let protocol = runner_protocol(cli, build);
     let fits = build.version == cli.version && protocol.is_none_or(compat::speaks_dev_protocol);
     match (fits, cli.release) {
         (true, _) => Verdict::Run,
-        (false, true) => Verdict::Replace,
+        (false, true) if build.release => Verdict::Replace,
+        (false, true) => Verdict::NotOurs(format!(
+            "it is {}, which this CLI ({}) cannot drive, and a local build is never replaced",
+            build.describe(),
+            cli.version
+        )),
         (false, false) => Verdict::Rebuild(mismatch_message(cli, build, protocol)),
-    }
-}
-
-/// `LINGXIA_SKIP_COMPAT=1` runs the Runner anyway; its `hello` still decides.
-fn refuse_or_warn(message: String, path: PathBuf) -> Result<PathBuf> {
-    if compat::skip_requested() {
-        crate::compat::warn_skipped(&[message]);
-        Ok(path)
-    } else {
-        Err(anyhow!("{message}"))
     }
 }
 
@@ -350,16 +404,25 @@ pub fn ensure_matching_runner() -> Result<PathBuf> {
                 );
                 ensure_runner(&cli.version, true)?
             }
-            Verdict::Rebuild(message) => refuse_or_warn(message, runner_path(&dir))?,
+            Verdict::Rebuild(message) => bail!("{message}"),
+            Verdict::NotOurs(why) => bail!(
+                "The Runner at {} was not downloaded by this CLI: {why}. Remove that directory \
+                 to fetch the release Runner, or rebuild it with {}",
+                dir.display(),
+                local_install_command()
+            ),
         }
     } else {
         let path = ensure_runner(&cli.version, false)?;
         match verdict(&cli, read_stamp(&dir).as_ref()) {
-            Verdict::Rebuild(message) => refuse_or_warn(message, path)?,
+            Verdict::Rebuild(message) => bail!("{message}"),
             _ => path,
         }
     };
     let stamp = read_stamp(&dir);
+    if cli.release && !downloaded(&dir) {
+        eprintln!("Using the locally built Runner at {}", dir.display());
+    }
     if let Some(note) = foreign_build_note(&cli, stamp.as_ref())
         && claim_note(&dir, &note_key(&cli, stamp.as_ref()))
     {
@@ -388,6 +451,10 @@ pub fn installed_report() -> (String, std::result::Result<(), String>) {
         Verdict::Run => (label, Ok(())),
         Verdict::Replace => (format!("{label} (`lingxia dev` replaces it)"), Ok(())),
         Verdict::Rebuild(message) => (label, Err(message)),
+        Verdict::NotOurs(why) => (
+            label,
+            Err(format!("{why}: remove {} or rebuild it", dir.display())),
+        ),
     }
 }
 
@@ -404,6 +471,13 @@ pub fn ensure_runner(version: &str, force: bool) -> Result<PathBuf> {
     // atomic mv), so the app only ever appears fully-formed — its existence
     // alone means this version is installed. No separate ready-marker needed.
     if !force && path.exists() {
+        return Ok(path);
+    }
+    if path.exists() && !downloaded(&dir) {
+        eprintln!(
+            "Kept the locally built Runner at {}; the release Runner {version} was not installed over it",
+            dir.display()
+        );
         return Ok(path);
     }
 
@@ -473,6 +547,7 @@ pub fn ensure_runner(version: &str, force: bool) -> Result<PathBuf> {
             // the field empty and reads the release tag instead.
             protocol: release_cli
                 .then_some(lingxia_control_protocol::dev_session::DEV_SESSION_PROTOCOL_VERSION),
+            profile: Some("release".to_string()),
         },
     )?;
 
@@ -480,25 +555,61 @@ pub fn ensure_runner(version: &str, force: bool) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// Best-effort removal of other `~/.lingxia/runner/<version>/` dirs so the cache
-/// keeps just the current runner.
-fn prune_other_versions(keep: &str) {
+/// Removes release downloads older than the newest two that no process runs from.
+fn prune_other_versions(installed: &str) {
     let Ok(root) = runner_root() else {
         return;
     };
-    let Ok(entries) = fs::read_dir(&root) else {
+    let Ok(mut system) = sysinfo::System::new() else {
         return;
     };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name == keep || name.starts_with('.') {
-            continue;
-        }
-        if entry.path().is_dir() {
-            let _ = fs::remove_dir_all(entry.path());
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always),
+    );
+    let running: Vec<PathBuf> = system
+        .processes()
+        .values()
+        .filter_map(|process| process.exe().map(Path::to_path_buf))
+        .collect();
+    for dir in prunable(&root, installed, &running) {
+        if fs::remove_dir_all(&dir).is_ok() {
+            eprintln!("Removed the older release Runner {}", dir.display());
         }
     }
+}
+
+/// Only what [`ensure_runner`] put there is considered: a plain-version directory whose stamp
+/// says it is that version's release download. A local build, a suffixed name or a missing or
+/// unreadable stamp is never touched.
+fn prunable(root: &Path, installed: &str, running: &[PathBuf]) -> Vec<PathBuf> {
+    let Ok(installed) = semver::Version::parse(installed) else {
+        return Vec::new();
+    };
+    let mut older: Vec<(semver::Version, PathBuf)> = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let version = semver::Version::parse(&name).ok()?;
+            if !version.pre.is_empty() || !version.build.is_empty() || version >= installed {
+                return None;
+            }
+            let path = entry.path();
+            let stamp = read_stamp(&path)?;
+            (stamp.release && stamp.version == name).then_some((version, path))
+        })
+        .collect();
+    older.sort_by(|a, b| b.0.cmp(&a.0));
+    older
+        .into_iter()
+        // The newest older release stays, so alternating CLIs do not download on every switch.
+        .skip(1)
+        .map(|(_, path)| path)
+        .filter(|path| !running.iter().any(|exe| exe.starts_with(path)))
+        .collect()
 }
 
 /// Extract a zip preserving paths, Unix modes, and symlinks (a notarized `.app`
@@ -590,6 +701,7 @@ mod tests {
             commit: Some(commit.into()),
             release: false,
             protocol: None,
+            profile: None,
         }
     }
 
@@ -599,7 +711,29 @@ mod tests {
             commit: None,
             release: true,
             protocol: None,
+            profile: None,
         }
+    }
+
+    #[test]
+    fn a_reinstall_from_the_same_commit_is_another_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(identity_of(dir.path()), None, "nothing installed");
+        let at = |secs| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        let install = |secs| {
+            write_stamp(dir.path(), &local("abc123")).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(dir.path().join(BUILD_STAMP))
+                .unwrap()
+                .set_modified(at(secs))
+                .unwrap();
+            identity_of(dir.path()).unwrap()
+        };
+        let first = install(1_000);
+        assert!(first.starts_with("0.19.0 built from abc123"), "{first}");
+        assert_eq!(install(1_000), first, "the same install reads the same");
+        assert_ne!(install(2_000), first);
     }
 
     fn speaking(mut build: RunnerBuild, protocol: u32) -> RunnerBuild {
@@ -618,7 +752,11 @@ mod tests {
         ] {
             assert!(matches!(verdict(&dev, Some(&runner)), Verdict::Run));
         }
-        assert!(matches!(verdict(&dev, None), Verdict::Run));
+        let Verdict::Rebuild(message) = verdict(&dev, None) else {
+            panic!("a Runner without a stamp must be rebuilt");
+        };
+        assert!(message.contains(BUILD_STAMP), "{message}");
+        assert!(message.contains("install-local-runner"), "{message}");
         let Verdict::Rebuild(message) = verdict(&dev, Some(&speaking(release(), 1))) else {
             panic!("an old protocol must be rebuilt");
         };
@@ -645,13 +783,42 @@ mod tests {
         // No checkout to look an unrecorded protocol up in: the hello decides.
         assert!(matches!(verdict(&shipped, Some(&release())), Verdict::Run));
         assert!(matches!(
-            verdict(&shipped, Some(&speaking(local("1234567"), 1))),
+            verdict(&shipped, Some(&speaking(release(), 1))),
             Verdict::Replace
         ));
     }
 
     #[test]
-    fn an_unrecorded_protocol_is_read_from_the_runner_commit() {
+    fn a_release_build_never_replaces_a_local_build() {
+        let shipped = cli(Some("abcdef0123456789"), true);
+        assert!(matches!(
+            verdict(&shipped, Some(&speaking(local("1234567"), CURRENT))),
+            Verdict::Run
+        ));
+        let Verdict::NotOurs(why) = verdict(&shipped, Some(&speaking(local("1234567"), 1))) else {
+            panic!("a local build it cannot drive is refused, not replaced");
+        };
+        assert!(why.contains("never replaced"), "{why}");
+        let Verdict::NotOurs(why) = verdict(&shipped, None) else {
+            panic!("a Runner without a stamp is refused");
+        };
+        assert!(why.contains(BUILD_STAMP), "{why}");
+    }
+
+    #[test]
+    fn only_a_release_stamp_marks_a_download() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!downloaded(dir.path()));
+        write_stamp(dir.path(), &local("abcdef0")).unwrap();
+        assert!(!downloaded(dir.path()));
+        fs::write(dir.path().join(BUILD_STAMP), "not json").unwrap();
+        assert!(!downloaded(dir.path()));
+        write_stamp(dir.path(), &release()).unwrap();
+        assert!(downloaded(dir.path()));
+    }
+
+    #[test]
+    fn an_unrecorded_protocol_is_read_from_the_committed_constant() {
         assert_eq!(
             parse_protocol_constant("    pub const DEV_SESSION_PROTOCOL_VERSION: u32 = 3;\n"),
             Some(3)
@@ -685,6 +852,56 @@ mod tests {
         let other = note_key(&cli(Some("1234567890"), false), Some(&release()));
         assert!(claim_note(dir.path(), &other));
         assert_ne!(key, note_key(&dev, Some(&local("1234567"))));
+    }
+
+    fn runner_dir(root: &Path, name: &str, stamp: Option<RunnerBuild>) -> PathBuf {
+        let dir = root.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        if let Some(stamp) = stamp {
+            write_stamp(&dir, &stamp).unwrap();
+        }
+        dir
+    }
+
+    fn release_of(version: &str) -> RunnerBuild {
+        RunnerBuild {
+            version: version.into(),
+            ..release()
+        }
+    }
+
+    #[test]
+    fn an_install_removes_only_older_release_downloads_beyond_the_newest_two() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        runner_dir(root, "0.30.1", Some(release_of("0.30.1")));
+        runner_dir(root, "0.30.0", Some(release_of("0.30.0")));
+        let oldest = runner_dir(root, "0.28.0", Some(release_of("0.28.0")));
+        let local_build = RunnerBuild {
+            version: "0.29.0".into(),
+            ..local("abcdef0")
+        };
+        runner_dir(root, "0.29.0", Some(local_build));
+        runner_dir(root, "0.27.0", None);
+        fs::write(root.join("0.26.0"), "").unwrap();
+        runner_dir(root, "0.25.0", Some(release_of("0.24.0")));
+        runner_dir(root, "0.31.0-gpu-main", Some(release_of("0.31.0-gpu-main")));
+        runner_dir(root, "0.22.0-native", Some(local("abcdef0")));
+        runner_dir(root, ".prev-runner-0.10.1", Some(release_of("0.10.1")));
+        assert_eq!(prunable(root, "0.30.1", &[]), vec![oldest]);
+    }
+
+    #[test]
+    fn a_release_in_use_and_a_newer_one_survive() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        runner_dir(root, "0.30.0", Some(release_of("0.30.0")));
+        let in_use = runner_dir(root, "0.28.0", Some(release_of("0.28.0")));
+        let unused = runner_dir(root, "0.27.0", Some(release_of("0.27.0")));
+        runner_dir(root, "0.31.0", Some(release_of("0.31.0")));
+        let exe = in_use.join("LingXia Runner.app/Contents/MacOS/LingXiaRunner");
+        assert_eq!(prunable(root, "0.30.1", &[exe]), vec![unused]);
+        assert!(prunable(root, "not-a-version", &[]).is_empty());
     }
 
     #[test]

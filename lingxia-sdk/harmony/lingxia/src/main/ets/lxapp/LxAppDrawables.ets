@@ -3,6 +3,8 @@
  */
 
 import { noteCapsuleFrame } from './capsuleGeometry';
+import { HostOverlays } from './HostOverlays';
+import { localizedString } from '../app/DisplayLanguageResources';
 
 // Capsule button constants
 const CAPSULE_BUTTON_TOTAL_WIDTH = 84.5;
@@ -26,6 +28,12 @@ const CAPSULE_BUTTON_BORDER_RADIUS = 16;
 const CAPSULE_BUTTON_BORDER_WIDTH = 0.5;
 const CAPSULE_BUTTON_Z_INDEX = 9999;
 const CAPSULE_TRAILING_MARGIN = 12;
+let capsuleSerial: number = 0;
+/** The standalone capsule's shift from the right edge; a translate, so window offsets leave it out. */
+const STANDALONE_SHIFT_X = -(CAPSULE_BUTTON_TOTAL_WIDTH + CAPSULE_TRAILING_MARGIN);
+/** The standalone capsule and its button row, for the container's bar copy. */
+export const CAPSULE_ID = 'lx-capsule';
+export const CAPSULE_ROW_ID = 'lx-capsule-row';
 // Keep in sync with NavigationBar.NAVIGATION_BAR_CONTENT_HEIGHT.
 const NAV_BAR_CONTENT_HEIGHT = 44;
 
@@ -182,6 +190,60 @@ export struct CapsuleButton {
   @Prop capsuleInteractionColor: number = 0xFFE5E5EA
   @State morePressed: boolean = false
   @State closePressed: boolean = false
+  /** A modal top layer is open: the page draws this capsule, dimmed, in its bar copy; this one
+   *  stays in place, invisible, to take taps. */
+  @Prop underTopLayer: boolean = false
+  /** Its container is out of sight: automation reads none of its buttons. */
+  @Prop @Watch('chromeChanged') hidden: boolean = false
+  /** The buttons as automation reads them: `capsule` chrome a window tap presses. */
+  private chromeSource: string = ''
+
+  aboutToAppear(): void {
+    this.chromeSource = `capsule-${++capsuleSerial}`;
+    this.chromeChanged();
+  }
+
+  aboutToDisappear(): void {
+    HostOverlays.drop(this.chromeSource);
+  }
+
+  chromeChanged(): void {
+    if (this.hidden) {
+      HostOverlays.hide(this.chromeSource);
+    } else {
+      HostOverlays.show(this.chromeSource);
+    }
+  }
+
+  /** What to add to a window or global x of this capsule's parts: both leave out the
+   *  standalone capsule's translate. Pages and automation read the capsule through it alike. */
+  private shiftX(): number {
+    return this.standalone ? STANDALONE_SHIFT_X : 0;
+  }
+
+  /** Button `id`'s rect in window vp now: an ancestor moving (a sheet rising) sends no area. */
+  private measure(id: string): number[] | null {
+    try {
+      const ui = this.getUIContext();
+      const rect = ui.getComponentUtils().getRectangleById(`${this.chromeSource}-${id}`);
+      return [ui.px2vp(rect.windowOffset.x) + this.shiftX(), ui.px2vp(rect.windowOffset.y),
+        ui.px2vp(rect.size.width), ui.px2vp(rect.size.height)];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  private pressMore(): void {
+    if (this.onMorePressed) {
+      this.onMorePressed()
+    }
+  }
+
+  private pressClose(): void {
+    if (this.onClosePressed) {
+      this.onClosePressed()
+    }
+  }
 
   build() {
     if (this.standalone) {
@@ -194,10 +256,15 @@ export struct CapsuleButton {
   @Builder
   buildStandaloneCapsule(): void {
     Stack() {
-      this.buildCapsuleRow()
+      Row() {
+        this.buildCapsuleRow()
+      }
+      .id(CAPSULE_ROW_ID)
     }
+    .id(CAPSULE_ID)
+    .opacity(this.underTopLayer ? 0 : 1)
     .position({ x: '100%', y: calculateCapsuleTop(this.statusBarHeight) })
-    .translate({ x: -(CAPSULE_BUTTON_TOTAL_WIDTH + CAPSULE_TRAILING_MARGIN), y: 0 })
+    .translate({ x: STANDALONE_SHIFT_X, y: 0 })
     .width(CAPSULE_BUTTON_TOTAL_WIDTH)
     .height(CAPSULE_BUTTON_HEIGHT)
     .zIndex(CAPSULE_BUTTON_Z_INDEX)
@@ -210,6 +277,7 @@ export struct CapsuleButton {
 
       this.buildCapsuleRow(calculateCapsuleTop(this.statusBarHeight), CAPSULE_TRAILING_MARGIN)
     }
+    .opacity(this.underTopLayer ? 0 : 1)
     .width('100%')
     .height(CAPSULE_BUTTON_HEIGHT) // Just the button height, not including margin
     .backgroundColor(COLOR_TRANSPARENT)
@@ -230,11 +298,11 @@ export struct CapsuleButton {
       .onTouch((event: TouchEvent) => {
         this.morePressed = event.type === TouchType.Down
       })
-      .onClick(() => {
-        if (this.onMorePressed) {
-          this.onMorePressed()
-        }
-      })
+      .onClick(() => this.pressMore())
+      .id(`${this.chromeSource}-more`)
+      .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource, 'more',
+        (): string => localizedString(getContext(this).resourceManager, 'lx_capsule_more'), 'button', area,
+        (): void => this.pressMore(), 'capsule', () => false, (): number[] | null => this.measure('more')))
 
       Column()
         .width(CAPSULE_BUTTON_DIVIDER_WIDTH)
@@ -251,11 +319,11 @@ export struct CapsuleButton {
       .onTouch((event: TouchEvent) => {
         this.closePressed = event.type === TouchType.Down
       })
-      .onClick(() => {
-        if (this.onClosePressed) {
-          this.onClosePressed()
-        }
-      })
+      .onClick(() => this.pressClose())
+      .id(`${this.chromeSource}-close`)
+      .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource, 'close',
+        (): string => localizedString(getContext(this).resourceManager, 'lx_common_close'), 'button', area,
+        (): void => this.pressClose(), 'capsule', () => false, (): number[] | null => this.measure('close')))
     }
     .padding({
       left: CAPSULE_BUTTON_EDGE_PADDING,
@@ -273,7 +341,7 @@ export struct CapsuleButton {
     })
     .onAreaChange((_, area) => {
       noteCapsuleFrame(
-        Number((area.globalPosition?.x as number) ?? 0),
+        Number((area.globalPosition?.x as number) ?? 0) + this.shiftX(),
         Number((area.globalPosition?.y as number) ?? 0),
         Number(area.width),
         Number(area.height)

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum HostClass {
     Mobile,
@@ -16,7 +17,7 @@ pub enum HostClass {
 }
 
 impl HostClass {
-    /// The wire value shared by the bridge config, `lx.host.getBaseInfo()` and
+    /// The wire value shared by the bridge config, `lx.host.info` and
     /// the tab-bar `showOn` list, so the three can never disagree.
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -79,6 +80,13 @@ pub fn set_host_class(class: HostClass) {
     if changed {
         super::runtime_registry::reload_pages_for_host_class_change();
     }
+}
+
+/// Whether another lxapp can rise as a bottom sheet here: phones only. A tablet or an
+/// unfolded fold, real or simulated, opens the app as usual, as the desktop does.
+/// The Windows runner has no sheet presentation, so its phone frames open the app as usual.
+pub fn presents_sheets() -> bool {
+    !cfg!(target_os = "windows") && host_class() == HostClass::Mobile && !is_pad()
 }
 
 /// Whether this host is a tablet / pad.

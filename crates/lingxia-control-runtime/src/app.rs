@@ -29,7 +29,7 @@ fn handle_app_command_impl(handler: &str, args: Option<Value>) -> Result<Option<
                 None => AppScreenshotArgs::default(),
             };
             let window_id = parsed.window_id;
-            let (window, bytes) = run_async(crate::devtool::take_app_screenshot_with_info(
+            let (window, bytes) = run_async(crate::app_window::take_app_screenshot_with_info(
                 window_id.as_deref(),
             ))?;
             let (pixel_width, pixel_height) = png_dimensions(&bytes).unwrap_or_default();
@@ -52,7 +52,7 @@ fn handle_app_command_impl(handler: &str, args: Option<Value>) -> Result<Option<
             )))
         }
         methods::app::WINDOWS => {
-            let windows = run_async(crate::devtool::list_app_windows())?;
+            let windows = run_async(crate::app_window::list_app_windows())?;
             serde_json::to_value(windows)
                 .map(Some)
                 .map_err(|err| err.to_string())
@@ -63,10 +63,19 @@ fn handle_app_command_impl(handler: &str, args: Option<Value>) -> Result<Option<
                     .map_err(|e| format!("invalid args for {}: {}", handler, e))?,
                 None => return Err(format!("missing args for {}", handler)),
             };
-            let result = run_async(crate::devtool::perform_app_mouse(request))?;
+            let result = run_async(crate::app_window::perform_app_mouse(request))?;
             serde_json::to_value(result)
                 .map(Some)
                 .map_err(|err| err.to_string())
+        }
+        #[cfg(feature = "devtool")]
+        methods::app::GESTURE => {
+            let request: crate::devtool::AppGestureArgs = match args {
+                Some(value) => serde_json::from_value(value)
+                    .map_err(|e| format!("invalid args for {}: {}", handler, e))?,
+                None => return Err(format!("missing args for {}", handler)),
+            };
+            run_async(crate::devtool::perform_app_gesture(request)).map(Some)
         }
         methods::app::KEYBOARD => {
             let request: lingxia_platform::traits::keyboard::AppKeyboardRequest = match args {
@@ -74,7 +83,7 @@ fn handle_app_command_impl(handler: &str, args: Option<Value>) -> Result<Option<
                     .map_err(|e| format!("invalid args for {}: {}", handler, e))?,
                 None => return Err(format!("missing args for {}", handler)),
             };
-            let result = run_async(crate::devtool::perform_app_keyboard(request))?;
+            let result = run_async(crate::app_window::perform_app_keyboard(request))?;
             serde_json::to_value(result)
                 .map(Some)
                 .map_err(|err| err.to_string())
@@ -85,13 +94,22 @@ fn handle_app_command_impl(handler: &str, args: Option<Value>) -> Result<Option<
                     .map_err(|e| format!("invalid args for {}: {}", handler, e))?,
                 None => AppScreenshotArgs::default(),
             };
-            let window = run_async(crate::devtool::focus_app_window(
+            let window = run_async(crate::app_window::focus_app_window(
                 parsed.window_id.as_deref(),
             ))?;
             serde_json::to_value(window)
                 .map(Some)
                 .map_err(|err| err.to_string())
         }
+        #[cfg(feature = "devtool")]
+        methods::app::FEEDBACK_STATE => {
+            let appid = args
+                .as_ref()
+                .and_then(|v| v.get("appid"))
+                .and_then(Value::as_str);
+            Ok(Some(crate::devtool::feedback_state(appid)?))
+        }
+        #[cfg(feature = "devtool")]
         methods::app::APPLINK => {
             let parsed: ApplinkArgs = match args {
                 Some(value) => serde_json::from_value(value)
@@ -112,6 +130,7 @@ fn handle_app_command_impl(handler: &str, args: Option<Value>) -> Result<Option<
     }
 }
 
+#[cfg(feature = "devtool")]
 #[derive(Deserialize)]
 struct ApplinkArgs {
     url: String,
@@ -163,7 +182,7 @@ fn build_app_doctor() -> Value {
 pub(crate) fn declared_capabilities() -> Vec<&'static str> {
     let mut declared = Vec::new();
     if let Some(capabilities) =
-        lingxia_app_context::app_config().and_then(|c| c.capabilities.as_ref())
+        lingxia_host_config::app_config().and_then(|c| c.capabilities.as_ref())
     {
         if capabilities.app_use_effective() {
             declared.push("appUse");

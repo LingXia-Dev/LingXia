@@ -19,6 +19,7 @@ pub(crate) fn set_session_language(preference: lxapp::DisplayLanguagePreference)
 }
 
 /// Drop this dev session's display-language override, if any.
+#[cfg(feature = "dev-bridge")]
 pub(crate) fn clear_session_language() {
     let owner = SESSION_LANGUAGE
         .lock()
@@ -44,9 +45,17 @@ struct RunnerSetArgs {
     #[serde(default)]
     id: Option<String>,
     #[serde(default)]
+    preset: Option<String>,
+    #[serde(default)]
+    posture: Option<String>,
+    #[serde(default)]
     landscape: Option<bool>,
     #[serde(default)]
     appearance: Option<String>,
+    #[serde(default, rename = "textScale")]
+    text_scale: Option<f64>,
+    #[serde(default)]
+    contrast: Option<String>,
     #[serde(default)]
     language: Option<String>,
 }
@@ -72,46 +81,39 @@ fn handle_runner_command_impl(handler: &str, args: Option<Value>) -> Result<Opti
             .map(|state| Some(with_language(state)))
             .map_err(|err| err.to_string()),
         methods::runner::SET => {
-            let parsed: RunnerSetArgs = match args {
-                Some(value) => serde_json::from_value(value)
-                    .map_err(|e| format!("invalid args for {}: {}", handler, e))?,
-                None => RunnerSetArgs {
-                    id: None,
-                    landscape: None,
-                    appearance: None,
-                    language: None,
-                },
+            let parsed: RunnerSetArgs =
+                serde_json::from_value(args.unwrap_or_else(|| serde_json::json!({})))
+                    .map_err(|e| format!("invalid args for {}: {}", handler, e))?;
+            let (id, posture, landscape) = lingxia::dev::adaptive_device_target(
+                parsed.id,
+                parsed.preset.as_deref(),
+                parsed.posture,
+                None,
+                parsed.landscape,
+            )?;
+            let change = lingxia::dev::DeviceChange {
+                id,
+                landscape,
+                appearance: parsed.appearance.as_deref().map(str::parse).transpose()?,
+                text_scale: parsed.text_scale,
+                contrast: parsed.contrast.as_deref().map(str::parse).transpose()?,
+                posture,
             };
-            if parsed.id.is_none()
-                && parsed.landscape.is_none()
-                && parsed.appearance.is_none()
-                && parsed.language.is_none()
-            {
-                return Err(
-                    "runner.set requires at least one of id, landscape, appearance, language"
-                        .into(),
-                );
-            }
-            let appearance = parsed
-                .appearance
-                .as_deref()
-                .map(str::parse::<lingxia::dev::Appearance>)
-                .transpose()?;
             let language = parsed
                 .language
                 .as_deref()
                 .map(str::parse::<lxapp::DisplayLanguagePreference>)
                 .transpose()?;
-            let device_changes =
-                parsed.id.is_some() || parsed.landscape.is_some() || appearance.is_some();
-            let state = if device_changes {
-                crate::util::run_async(lingxia::dev::device_set(
-                    parsed.id.as_deref(),
-                    parsed.landscape,
-                    appearance,
-                ))?
-            } else {
+            if change.is_empty() && language.is_none() {
+                return Err(
+                    "runner.set requires at least one of id, preset, posture, landscape, appearance, textScale, contrast, language"
+                        .into(),
+                );
+            }
+            let state = if change.is_empty() {
                 lingxia::dev::device_get()?
+            } else {
+                crate::util::run_async(lingxia::dev::device_set(change))?
             };
             if let Some(language) = language {
                 set_session_language(language);

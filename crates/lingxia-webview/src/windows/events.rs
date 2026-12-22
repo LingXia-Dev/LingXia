@@ -84,11 +84,9 @@ pub(crate) fn register_event_handlers(
     native_view_id: NativeWebViewId,
     registered_schemes: &[String],
     memory_pages: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    document_authority: Arc<document::WindowsDocumentAuthority>,
 ) -> StdResult<()> {
     let started_tag = webtag.clone();
     let started_native_view_id = native_view_id;
-    let started_document_authority = Arc::clone(&document_authority);
     unsafe {
         let mut token = 0;
         webview
@@ -105,34 +103,18 @@ pub(crate) fn register_event_handlers(
                     let mut navigation_id = 0u64;
                     args.NavigationId(&mut navigation_id)?;
 
-                    let trusted_start =
-                        started_document_authority.navigation_start(&uri, navigation_id);
-                    let host_issued_trusted = matches!(
-                        trusted_start,
-                        document::TrustedNavigationStart::Attest { .. }
-                            | document::TrustedNavigationStart::Coalesced(_)
-                    );
-
                     let cancelled =
                         current_native_callback_webview(&started_tag, started_native_view_id)
                             .is_some_and(|webview| {
                                 matches!(
-                                    webview.handle_navigation(
-                                        &crate::NavigationRequest::new(uri.clone(), false, true)
-                                            .with_host_issued_trusted(host_issued_trusted),
-                                    ),
+                                    webview.handle_navigation(&crate::NavigationRequest::new(
+                                        uri.clone(),
+                                        false,
+                                        true
+                                    )),
                                     NavigationPolicy::Cancel
                                 )
                             });
-                    if let Some(intent) =
-                        started_document_authority.resolve_policy(trusted_start, !cancelled)
-                    {
-                        normalizer::revoke_trusted_load(
-                            &started_tag,
-                            started_native_view_id,
-                            intent,
-                        );
-                    }
                     if cancelled {
                         // Policy rejected before loading: the follow-up
                         // completion for this key is expected and consumed.
@@ -147,48 +129,16 @@ pub(crate) fn register_event_handlers(
                         return Ok(());
                     }
 
-                    match trusted_start {
-                        document::TrustedNavigationStart::Attest {
-                            intent,
-                            navigation_key,
-                        } => {
-                            if !normalizer::start_trusted_navigation(
-                                &started_tag,
-                                started_native_view_id,
-                                intent,
-                                navigation_key,
-                                uri.clone(),
-                            ) {
-                                started_document_authority.revoke_if_matches(intent);
-                                normalizer::revoke_trusted_load(
-                                    &started_tag,
-                                    started_native_view_id,
-                                    intent,
-                                );
-                            }
-                        }
-                        document::TrustedNavigationStart::Revoke(_)
-                        | document::TrustedNavigationStart::Competing(_)
-                        | document::TrustedNavigationStart::Coalesced(_)
-                        | document::TrustedNavigationStart::Untrusted => {}
-                    }
-
                     // Redirect restarts reuse the native id; the tracker
                     // coalesces them into one attempt.
-                    if !matches!(
-                        trusted_start,
-                        document::TrustedNavigationStart::Attest { .. }
-                            | document::TrustedNavigationStart::Coalesced(_)
-                    ) {
-                        normalizer::submit(
-                            &started_tag,
-                            started_native_view_id,
-                            NativeSignal::NavigationStarted {
-                                key: Some(navigation_id),
-                                url: uri,
-                            },
-                        );
-                    }
+                    normalizer::submit(
+                        &started_tag,
+                        started_native_view_id,
+                        NativeSignal::NavigationStarted {
+                            key: Some(navigation_id),
+                            url: uri,
+                        },
+                    );
                     Ok(())
                 })),
                 &mut token,
@@ -233,7 +183,6 @@ pub(crate) fn register_event_handlers(
 
     let committed_tag = webtag.clone();
     let committed_native_view_id = native_view_id;
-    let committed_document_authority = Arc::clone(&document_authority);
     unsafe {
         let mut token = 0;
         webview
@@ -244,7 +193,6 @@ pub(crate) fn register_event_handlers(
                     };
                     let mut navigation_id = 0u64;
                     args.NavigationId(&mut navigation_id)?;
-                    committed_document_authority.navigation_finished(navigation_id);
                     // Commit evidence: the displayed document was replaced.
                     normalizer::submit(
                         &committed_tag,
@@ -262,7 +210,6 @@ pub(crate) fn register_event_handlers(
 
     let finished_tag = webtag.clone();
     let finished_native_view_id = native_view_id;
-    let finished_document_authority = Arc::clone(&document_authority);
     unsafe {
         let mut token = 0;
         webview
@@ -273,12 +220,23 @@ pub(crate) fn register_event_handlers(
                     };
                     let mut navigation_id = 0u64;
                     args.NavigationId(&mut navigation_id)?;
-                    finished_document_authority.navigation_finished(navigation_id);
                     let mut succeeded = BOOL::default();
                     args.IsSuccess(&mut succeeded)?;
                     let result = if succeeded.as_bool() {
-                        // Final URL captured inside the callback: WebView2 COM
-                        // objects are thread-affine and cannot be queried later.
+                        // Final URL and initial title captured inside the callback: WebView2 COM
+                        // objects are thread-affine and fast custom-scheme loads can finish with
+                        // their <title> already parsed before or without a separate title event.
+                        let mut title = PWSTR::null();
+                        if sender.DocumentTitle(&mut title).is_ok() {
+                            let title = CoTaskMemPWSTR::from(title).to_string();
+                            if !title.is_empty() {
+                                normalizer::submit(
+                                    &finished_tag,
+                                    finished_native_view_id,
+                                    NativeSignal::TitleChanged { title: Some(title) },
+                                );
+                            }
+                        }
                         let mut source = PWSTR::null();
                         sender.Source(&mut source)?;
                         let final_url = CoTaskMemPWSTR::from(source).to_string();
@@ -343,18 +301,17 @@ pub(crate) fn register_event_handlers(
                     // without the callbacks needed to prove fresh authority.
                     // IsNewDocument=false is intentionally location-only so
                     // pushState, replaceState, and fragment changes survive.
-                    if document::source_change_requires_reproof(
+                    if document::source_change_restores_document(
                         is_new_document.as_bool(),
                         matches!(
                             webview.current_document_binding(),
                             crate::DocumentBinding::Bound(_)
                         ),
-                    ) && normalizer::invalidate_restored_document(
-                        &source_tag,
-                        source_native_view_id,
-                    ) && let Some(delegate) = webview.get_delegate()
-                    {
-                        delegate.on_document_restored(source_native_view_id, &source);
+                    ) {
+                        normalizer::invalidate_restored_document(
+                            &source_tag,
+                            source_native_view_id,
+                        );
                     }
                     normalizer::submit(
                         &source_tag,
@@ -531,6 +488,14 @@ pub(crate) fn register_event_handlers(
                         return Ok(());
                     };
                     if !webview.has_download_handler() {
+                        // A blocked download is cancelled even with nobody to tell.
+                        if webview
+                            .effective_options()
+                            .rules()
+                            .reports_blocked_downloads
+                        {
+                            args.SetCancel(true)?;
+                        }
                         return Ok(());
                     }
 
@@ -640,6 +605,10 @@ pub(crate) fn register_event_handlers(
                     let mut source = PWSTR::null();
                     args.Source(&mut source)?;
                     let source = CoTaskMemPWSTR::from(source).to_string();
+                    if webview.effective_options().rules().embed_mailbox {
+                        webview.dispatch_embed_wire(&payload, &source);
+                        return Ok(());
+                    }
 
                     // The CoreWebView2 event is emitted only by the main
                     // document. Snapshot the normalizer's committed
@@ -660,7 +629,6 @@ pub(crate) fn register_event_handlers(
     }
 
     let failed_tag = webtag.clone();
-    let failed_document_authority = Arc::clone(&document_authority);
     unsafe {
         let mut token = 0;
         webview
@@ -673,9 +641,6 @@ pub(crate) fn register_event_handlers(
                     // or subframe exit does not terminate the main document.
                     if !process_failure_terminates_document(kind) {
                         return Ok(());
-                    }
-                    if let Some(intent) = failed_document_authority.revoke_pending() {
-                        normalizer::revoke_trusted_load(&failed_tag, native_view_id, intent);
                     }
                     normalizer::submit(
                         &failed_tag,

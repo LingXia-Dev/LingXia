@@ -109,13 +109,6 @@ pub(crate) struct LxAppDevPageWaitResult {
     pub element: Option<serde_json::Value>,
 }
 
-/// Returns information about the current page for the selected app.
-pub(crate) fn lxapp_dev_page_current(appid: Option<&str>) -> Result<LxAppDevPageInfo, String> {
-    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
-    let (page, name) = auto::resolve_page(&app, None)?;
-    Ok(dev_page_info(&app, &page, name.as_deref()))
-}
-
 /// Lists known pages for the selected app and marks current/stack state.
 pub(crate) fn lxapp_dev_page_list(appid: Option<&str>) -> Result<Vec<LxAppDevPageInfo>, String> {
     let app = resolve_dev_lxapp(appid.unwrap_or("current"))?;
@@ -234,8 +227,17 @@ pub(crate) async fn lxapp_dev_page_wait(
             });
         }
 
-        if let (Some(script), Some(webview)) = (query_script.as_deref(), page.webview()) {
-            match webview.evaluate_javascript(script).await {
+        let evaluated = match (selector, query_script.as_deref()) {
+            // A GPU page has no WebView to run the query script in; it answers queries itself.
+            (Some(selector), _) if auto::page_is_gpu(&app, Some(&instance_id)) => Some(
+                auto::page_query(&app, Some(&instance_id), selector, index, false, Some(4096))
+                    .await,
+            ),
+            (_, Some(script)) => auto::eval_in_page_webview(&page, script).await,
+            _ => None,
+        };
+        if let Some(evaluated) = evaluated {
+            match evaluated {
                 Ok(element) => {
                     last_error = None;
                     if state.matches(&element) {
@@ -249,7 +251,6 @@ pub(crate) async fn lxapp_dev_page_wait(
                     last_element = Some(element);
                 }
                 Err(error) => {
-                    let error = error.to_string();
                     if error.to_ascii_lowercase().contains("invalid selector") {
                         return Err(error);
                     }
@@ -294,7 +295,7 @@ pub(crate) async fn lxapp_dev_restart(
     // Pull this app id before deciding it is live. A closed guest keeps the
     // files for its next open; a live one is retargeted before cold restart.
     sync_dev_bundle(&appid)?;
-    let home_id = lingxia_app_context::app_config()
+    let home_id = lingxia_host_config::app_config()
         .map(|config| config.home_app_id.trim().to_string())
         .unwrap_or_default();
     // A closed instance stays in the manager; it is not open either.
@@ -346,11 +347,14 @@ pub(crate) async fn lxapp_dev_restart(
                 // onReady belongs to the next show.
                 if reload_finished && (state.ready || page.loaded_while_hidden()) {
                     if let Some(device) = &simulated_device {
-                        device_set(
-                            Some(&device.id),
-                            Some(device.landscape),
-                            Some(device.appearance),
-                        )
+                        device_set(lingxia::dev::DeviceChange {
+                            id: Some(device.id.clone()),
+                            landscape: Some(device.landscape),
+                            appearance: Some(device.appearance),
+                            text_scale: Some(device.text_scale),
+                            contrast: Some(device.contrast),
+                            posture: device.posture.clone(),
+                        })
                         .await
                         .map_err(|error| {
                             format!("failed to restore simulated device after restart: {error}")
@@ -423,80 +427,210 @@ pub(crate) async fn lxapp_dev_page_eval(
     auto::page_eval(&app, page_name, js).await
 }
 
-/// Captures a host window and returns the concrete window selected alongside
-/// the PNG, so screenshot coordinates can be fed back into app input safely.
-pub(crate) async fn take_app_screenshot_with_info(
-    window_id: Option<&str>,
-) -> Result<(lingxia_platform::traits::screenshot::WindowInfo, Vec<u8>), String> {
-    use lingxia_platform::traits::screenshot::AppScreenshot;
-    let platform =
-        lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    let window = platform
-        .resolve_app_window(window_id)
-        .await
-        .map_err(|err| err.to_string())?;
-    let bytes = platform
-        .take_app_screenshot(Some(&window.id))
-        .await
-        .map_err(|err| err.to_string())?;
-    Ok((window, bytes))
+/// Read the window feedback layer's state (`toast`, `dialog`, `blocksInput`, `focused`).
+pub(crate) fn feedback_state(appid: Option<&str>) -> Result<serde_json::Value, String> {
+    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    Ok(auto::feedback_state(&app))
 }
 
-/// Bring a host app window in front of other apps' windows, activating the
-/// app and making the window key. The app raises its own window, so this
-/// needs no Accessibility permission. macOS only for now.
-pub(crate) async fn focus_app_window(
-    window_id: Option<&str>,
-) -> Result<lingxia_platform::traits::screenshot::WindowInfo, String> {
-    use lingxia_platform::traits::screenshot::AppScreenshot;
-    let platform =
-        lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    platform
-        .bring_app_window_to_front(window_id, true)
-        .await
-        .map_err(|err| err.to_string())
+#[derive(serde::Deserialize)]
+pub(crate) struct AppGestureArgs {
+    #[serde(default)]
+    op: Option<String>,
+    #[serde(default)]
+    appid: Option<String>,
+    #[serde(default)]
+    page: Option<String>,
+    /// A window id, or `true` for the default window; absent targets the page.
+    #[serde(default)]
+    window: Option<serde_json::Value>,
+    #[serde(default)]
+    shape: Option<lingxia_platform::traits::gesture::GestureShape>,
+    #[serde(default)]
+    end: lingxia_platform::traits::gesture::GestureEnd,
+    #[serde(default)]
+    input: Option<lingxia_platform::traits::gesture::GestureInput>,
+    #[serde(default)]
+    finger: Option<u64>,
+    #[serde(default)]
+    edge: Option<lingxia_platform::traits::gesture::FlingDirection>,
+    /// `chrome`: limit to one area (`tabBar`, `navigationBar`, `sidebar`, …).
+    #[serde(default)]
+    scope: Option<String>,
+    /// `tap`: CSS selector of a page node to tap via real OS input.
+    #[serde(default)]
+    selector: Option<String>,
+    /// `tap`: 0-based match index when `selector` matches multiple nodes.
+    #[serde(default)]
+    index: Option<usize>,
+    /// `tap`: scroll the matched node into view and wait for frame settle before tapping.
+    #[serde(default)]
+    scroll: bool,
+    /// `tap`: explicit `[x, y]` point in page CSS pixels (or window points with `window`).
+    #[serde(default)]
+    at: Option<[f64; 2]>,
 }
 
-/// Enumerate the host app's top-level windows. Mobile platforms return a
-/// single entry; desktop platforms return one entry per open window.
-pub(crate) async fn list_app_windows()
--> Result<Vec<lingxia_platform::traits::screenshot::WindowInfo>, String> {
-    use lingxia_platform::traits::screenshot::AppScreenshot;
+/// Real pointer gestures, the devtool half of `page.gesture`.
+pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_json::Value, String> {
+    use lingxia_platform::traits::gesture::{
+        AppGestureRequest, FlingDirection, GestureEnd, GestureShape, GestureTarget,
+    };
+    use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    platform
-        .list_app_windows()
-        .await
-        .map_err(|err| err.to_string())
-}
-
-/// Dispatch mouse input to the host app's window.
-///
-/// Coordinates use platform window-content units: client pixels on Windows
-/// and points on macOS, with origin at the top-left corner.
-pub(crate) async fn perform_app_mouse(
-    request: lingxia_platform::traits::mouse::AppMouseRequest,
-) -> Result<lingxia_platform::traits::mouse::AppMouseResult, String> {
-    use lingxia_platform::traits::mouse::AppMouse;
-    let platform =
-        lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    platform
-        .perform_app_mouse(request)
-        .await
-        .map_err(|err| err.to_string())
-}
-
-/// Dispatch keyboard input to the host app's focused window control.
-pub(crate) async fn perform_app_keyboard(
-    request: lingxia_platform::traits::keyboard::AppKeyboardRequest,
-) -> Result<lingxia_platform::traits::keyboard::AppKeyboardResult, String> {
-    use lingxia_platform::traits::keyboard::AppKeyboard;
-    let platform =
-        lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    platform
-        .perform_app_keyboard(request)
-        .await
-        .map_err(|err| err.to_string())
+    let page_target = || {
+        let app = resolve_dev_lxapp(args.appid.as_deref().unwrap_or("current"))?;
+        auto::gesture_target(&app, args.page.as_deref())
+    };
+    match args.op.as_deref().unwrap_or("perform") {
+        "perform" => {
+            let target = match &args.window {
+                Some(serde_json::Value::String(id)) => GestureTarget::Window {
+                    window_id: Some(id.clone()),
+                },
+                Some(serde_json::Value::Bool(true)) => GestureTarget::Window { window_id: None },
+                _ => page_target()?,
+            };
+            let shape = args.shape.ok_or("shape is required")?;
+            let result = platform
+                .perform_app_gesture(AppGestureRequest {
+                    target,
+                    input: args.input,
+                    finger: args.finger,
+                    shape,
+                    end: args.end,
+                })
+                .await
+                .map_err(|err| err.to_string())?;
+            serde_json::to_value(result).map_err(|err| err.to_string())
+        }
+        "tap" => {
+            let (target, at) = if let Some(selector) = args.selector.as_deref() {
+                let app = resolve_dev_lxapp(args.appid.as_deref().unwrap_or("current"))?;
+                if args.scroll {
+                    auto::page_scroll_to(&app, args.page.as_deref(), selector).await?;
+                    // Let scroll layout/animation settle before reading presented bounds.
+                    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                }
+                let node = auto::page_query(
+                    &app,
+                    args.page.as_deref(),
+                    selector,
+                    args.index,
+                    false,
+                    Some(256),
+                )
+                .await?;
+                if !node
+                    .get("exists")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
+                    return Err(format!(
+                        "E_NOT_FOUND: no element matches selector {selector:?}"
+                    ));
+                }
+                let rect = node
+                    .get("rect")
+                    .or_else(|| node.get("bounds"))
+                    .ok_or_else(|| format!("element {selector:?} has no layout bounds"))?;
+                let w = rect.get("width").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let h = rect.get("height").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                if w <= 0.0 || h <= 0.0 {
+                    return Err(format!(
+                        "element {selector:?} has zero size ({w}x{h}); cannot tap"
+                    ));
+                }
+                let cx = rect
+                    .get("centerX")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or_else(|| {
+                        let left = rect
+                            .get("left")
+                            .or_else(|| rect.get("x"))
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(0.0);
+                        left + w * 0.5
+                    });
+                let cy = rect
+                    .get("centerY")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or_else(|| {
+                        let top = rect
+                            .get("top")
+                            .or_else(|| rect.get("y"))
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(0.0);
+                        top + h * 0.5
+                    });
+                let target = auto::gesture_target(&app, args.page.as_deref())?;
+                (target, [cx, cy])
+            } else {
+                let at = args.at.ok_or("tap requires either selector or --at x,y")?;
+                let target = match &args.window {
+                    Some(serde_json::Value::String(id)) => GestureTarget::Window {
+                        window_id: Some(id.clone()),
+                    },
+                    Some(serde_json::Value::Bool(true)) => {
+                        GestureTarget::Window { window_id: None }
+                    }
+                    _ => page_target()?,
+                };
+                (target, at)
+            };
+            let result = platform
+                .perform_app_gesture(AppGestureRequest {
+                    target,
+                    input: args.input,
+                    finger: args.finger,
+                    shape: GestureShape::Hold {
+                        at,
+                        duration_ms: 0.0,
+                    },
+                    end: GestureEnd::Up,
+                })
+                .await
+                .map_err(|err| err.to_string())?;
+            let mut value = serde_json::to_value(result).map_err(|err| err.to_string())?;
+            if let Some(obj) = value.as_object_mut() {
+                obj.insert("point".to_string(), serde_json::json!(at));
+            }
+            Ok(value)
+        }
+        "indicator" => {
+            let GestureTarget::Page { app_id, webtag, .. } = page_target()? else {
+                return Err("indicator needs a page".into());
+            };
+            let state = platform
+                .pull_refresh_indicator(&app_id, &webtag)
+                .await
+                .map_err(|err| err.to_string())?;
+            serde_json::to_value(state).map_err(|err| err.to_string())
+        }
+        "chrome" => {
+            let scope = args.scope.clone();
+            let elements = platform
+                .chrome_elements(scope)
+                .await
+                .map_err(|err| err.to_string())?;
+            serde_json::to_value(elements).map_err(|err| err.to_string())
+        }
+        "edge_back" => {
+            let window = match args.window {
+                Some(serde_json::Value::String(id)) => Some(id),
+                _ => None,
+            };
+            let result = platform
+                .perform_edge_back(window, args.edge.unwrap_or(FlingDirection::Left))
+                .await
+                .map_err(|err| err.to_string())?;
+            serde_json::to_value(result).map_err(|err| err.to_string())
+        }
+        other => Err(format!(
+            "unknown gesture op '{other}' (perform | tap | indicator | chrome | edge_back)"
+        )),
+    }
 }
 
 /// Captures a page screenshot and reports metadata for the exact page instance
@@ -508,13 +642,38 @@ pub(crate) async fn lxapp_dev_page_screenshot_with_info(
     let app = resolve_dev_lxapp(appid.unwrap_or("current"))?;
     let (page, name) = resolve_dev_page(&app, page_name)?;
     let info = dev_page_info(&app, &page, name.as_deref());
-    let bytes = page
-        .webview()
-        .ok_or_else(|| "page WebView is not ready".to_string())?
-        .take_screenshot()
-        .await
-        .map_err(|err| err.to_string())?;
+    // The shared lower half answers GPU pages too.
+    let bytes = auto::page_screenshot(&app, Some(&info.instance_id), true).await?;
     Ok((info, bytes))
+}
+
+/// A GPU page's presentation counters (`ui.frame`, `ui.reveal`).
+pub(crate) async fn lxapp_dev_page_frame(
+    appid: Option<&str>,
+    page_name: Option<&str>,
+    window_ms: Option<u64>,
+) -> Result<serde_json::Value, String> {
+    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    auto::page_frame(&app, page_name, window_ms).await
+}
+
+/// Draw the frame-statistics HUD over a GPU page, or stop.
+pub(crate) async fn lxapp_dev_page_hud(
+    appid: Option<&str>,
+    page_name: Option<&str>,
+    on: bool,
+) -> Result<serde_json::Value, String> {
+    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    auto::page_hud(&app, page_name, on).await
+}
+
+/// End a GPU page's WebGPU canvas contexts as a lost device would.
+pub(crate) async fn lxapp_dev_page_lose_device(
+    appid: Option<&str>,
+    page_name: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    auto::page_lose_device(&app, page_name, None).await
 }
 
 /// Queries DOM nodes in the target page and returns a JSON description payload.
@@ -563,6 +722,18 @@ pub(crate) async fn lxapp_dev_page_fill(
 ) -> Result<(), String> {
     let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
     auto::page_fill(&app, page_name, selector, index, text).await
+}
+
+/// Chooses an option of the matching `<select>` by value, else by label.
+pub(crate) async fn lxapp_dev_page_select_option(
+    appid: Option<&str>,
+    page_name: Option<&str>,
+    selector: &str,
+    index: Option<usize>,
+    value: &str,
+) -> Result<(), String> {
+    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    auto::page_select_option(&app, page_name, selector, index, value).await
 }
 
 /// Sends a key press to the target page WebView.
@@ -640,9 +811,25 @@ pub(crate) async fn lxapp_dev_nav_back(
     appid: Option<&str>,
     delta: u32,
 ) -> Result<LxAppDevPageInfo, String> {
-    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
-    let (page, name) = auto::navigate_back(&app, delta, false).await?;
+    let app = resolve_nav_lxapp(appid)?;
+    let (app, page, name) = auto::navigate_back(&app, delta, false).await?;
     wait_dev_page_runtime_ready(&app, &page, name.as_deref()).await
+}
+
+/// The lxapp a nav command acts on. One named explicitly is brought in front
+/// first when another lxapp covers it, as the user reopening it would.
+fn resolve_nav_lxapp(appid: Option<&str>) -> Result<std::sync::Arc<lxapp::LxApp>, String> {
+    let explicit = appid.filter(|id| {
+        let id = id.trim();
+        !id.is_empty() && !id.eq_ignore_ascii_case("current")
+    });
+    let app = auto::resolve_lxapp(explicit.unwrap_or("current"))?;
+    if explicit.is_some()
+        && let Some(front) = auto::bring_forward(&app)?
+    {
+        log::info!("brought {} forward over {front}", app.appid);
+    }
+    Ok(app)
 }
 
 async fn lxapp_dev_nav_with_kind(
@@ -651,7 +838,7 @@ async fn lxapp_dev_nav_with_kind(
     query: Option<serde_json::Value>,
     kind: lxapp::NavigationType,
 ) -> Result<LxAppDevPageInfo, String> {
-    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    let app = resolve_nav_lxapp(appid)?;
     let (page, name) = auto::navigate(&app, page_name, query.as_ref(), kind, false).await?;
     wait_dev_page_runtime_ready(&app, &page, name.as_deref()).await
 }

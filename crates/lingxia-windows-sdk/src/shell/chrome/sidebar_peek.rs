@@ -138,7 +138,21 @@ impl SidebarPeekLayout {
             navigation_bar: None,
             tab_bar: Some(body),
             phone_bar: None,
+            touch_tab_strip: None,
+            touch_tab_bar: None,
         }
+    }
+
+    /// The peek's tab rows, in owner client coordinates.
+    pub(crate) fn rows(&self) -> Vec<ChromeItem> {
+        let (dx, dy) = (self.frame.left, self.frame.top);
+        sidebar_rows(self.local_body(), &self.layout)
+            .into_iter()
+            .map(|item| ChromeItem {
+                rect: offset_rect(item.rect, dx, dy),
+                ..item
+            })
+            .collect()
     }
 
     /// The rail's expand control, exactly where the rail draws it.
@@ -443,6 +457,7 @@ pub(crate) enum SidebarShortcut {
 pub(crate) fn sidebar_shortcut(layout: &WindowsWindowLayout) -> Option<SidebarShortcut> {
     let tabbar = shell_layout(layout)?.tab_bar.as_ref()?;
     if !tabbar.visible
+        || tabbar.tab_rail
         || !matches!(
             tabbar.position,
             WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
@@ -496,6 +511,7 @@ mod tests {
                 visible: true,
                 position,
                 dimension: 220,
+                item_offset: 0,
                 app_name: "App".to_string(),
                 app_icon_path: String::new(),
                 group_id: "app".to_string(),
@@ -524,6 +540,8 @@ mod tests {
                 collapsed: false,
                 icon_rail: true,
                 rail_expand_disabled: false,
+                tab_rail: false,
+                floating: false,
                 items_api_hidden: false,
                 items_collapsed: false,
                 footer_action_height: 0,

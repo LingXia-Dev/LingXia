@@ -1,0 +1,5 @@
+{
+  "summary": "Grouped rows of preferences that save as they change, an account row and a confirmed sign-out",
+  "packages": ["@liulidesign/core"],
+  "parts": ["Section", "ItemList", "Item", "Avatar", "RadioGroup", "Switch", "Select", "Button", "AlertDialog"]
+}

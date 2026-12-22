@@ -19,6 +19,14 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
     private var displayScale: CGFloat
     
     private var webViewContainer: NSView!
+    /// The GPU page on screen, spanning the phone screen under the bars; nil for a WebView page.
+    private var activeGpuView: NSView?
+    /// A dialog of the GPU page is open: the window controller hides the bars it draws.
+    var onTopLayer: ((Bool) -> Void)?
+    /// Set in a bottom sheet: the grabber strip's height in device points. The page then
+    /// lays out in the sheet, below the strip, rather than in the whole phone screen.
+    var sheetTopInset: CGFloat?
+    private var topLayerOpen = false
     internal var tabBarView: NSView?
     internal var tabBarConfig: RunnerTabBarConfig?
     internal var selectedTabIndex: Int = 0
@@ -27,6 +35,11 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
     private var currentTopMargin: CGFloat = 0
     private var tabBarConstraints: [NSLayoutConstraint] = []
     private var tabBarTopConstraint: NSLayoutConstraint?
+    private var tabBarBottomConstraint: NSLayoutConstraint?
+    /// The system bar along the bottom edge of an Android or HarmonyOS phone: a plain strip
+    /// with the gesture handle, over the page.
+    private var systemBar: SystemBarView?
+    private var systemBarHeight: NSLayoutConstraint?
     private var webViewEdgeConstraints: [NSLayoutConstraint] = []
     
     nonisolated(unsafe) private var closeAppObserver: NSObjectProtocol?
@@ -50,6 +63,11 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         tabBarObserver.map(NotificationCenter.default.removeObserver)
     }
     
+    /// The page on screen here: its GPU view or its WebView.
+    var pageView: NSView? {
+        activeGpuView ?? RunnerSupport.WebView.page(appId: appId, pageInstanceId: currentPageInstanceId)
+    }
+
     // MARK: - Layout
 
     private var webViewTopConstraint: NSLayoutConstraint?
@@ -60,6 +78,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         tabBarTopConstraint?.constant = newMargin
         view.needsLayout = true
         view.layoutSubtreeIfNeeded()
+        simulateGpuPhone()
     }
     
     // MARK: - View Lifecycle
@@ -78,22 +97,92 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
 
         setupLayout()
         setupNotificationObservers()
+        // The phone's side panel starts below the status bar, whatever renders the page.
+        LingxiaRunnerSPI.PhoneAside.setStatusInset {
+            SimulatorWindowController.Layout.systemStatusBarHeight
+        }
         loadWebViewContent()
     }
 
     public override func viewDidLayout() {
         super.viewDidLayout()
+        placeSystemBar()
         reportSurfaceMetrics()
+        simulateGpuPhone()
+    }
+
+    /// The oriented device, as the page is told it.
+    private var simulatedDevice: MobileDeviceSize {
+        let app = RunnerApp.shared
+        return app.selectedDeviceSize
+            .withPosture(app.activePosture)
+            .oriented(app.deviceOrientation)
+    }
+
+    /// Window points between the screen's bottom edge and the host's tab bar.
+    private func tabBarLift() -> CGFloat {
+        simulatedDevice.tabBarLift * displayScale
+    }
+
+    /// Draws the bottom system bar of a device whose host does not cover it with its own, and
+    /// keeps the tab bar above it; no-op once in place.
+    private func placeSystemBar() {
+        let device = simulatedDevice
+        let lift = tabBarLift()
+        if let bottom = tabBarBottomConstraint, bottom.constant != -lift {
+            bottom.constant = -lift
+        }
+        let height = device.drawsSystemBar ? device.safeArea.bottom * displayScale : 0
+        guard height > 0 else {
+            systemBar?.isHidden = true
+            return
+        }
+        if systemBar == nil {
+            let bar = SystemBarView()
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(bar, positioned: .above, relativeTo: nil)
+            let constraint = bar.heightAnchor.constraint(equalToConstant: height)
+            NSLayoutConstraint.activate([
+                bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                bar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                constraint,
+            ])
+            systemBar = bar
+            systemBarHeight = constraint
+        }
+        systemBar?.isHidden = false
+        if systemBarHeight?.constant != height { systemBarHeight?.constant = height }
+        if let bar = systemBar, view.subviews.last !== bar {
+            view.addSubview(bar, positioned: .above, relativeTo: nil)
+        }
+    }
+
+    /// The page's viewport in the device's points: the frame is drawn at `displayScale`.
+    private func surfaceViewport() -> CGSize? {
+        let size = LingxiaRunnerSPI.SurfaceViewport.devicePoints(
+            webViewContainer.bounds.size, displayScale: displayScale)
+        return size.width > 0 && size.height > 0 ? size : nil
     }
 
     /// Keep the adaptive surface context aligned with the selected device frame.
     private func reportSurfaceMetrics() {
-        guard !appId.isEmpty else { return }
-        let width = webViewContainer.bounds.width
-        let height = webViewContainer.bounds.height
-        guard width > 0, height > 0 else { return }
-        _ = setSurfaceWidth(appId, Double(width))
-        _ = setSurfaceViewport(appId, Double(width), Double(height))
+        guard !appId.isEmpty, let size = surfaceViewport(),
+              LingxiaRunnerSPI.SurfaceViewport.admits(appId: appId, from: view.window) else { return }
+        _ = setSurfaceWidth(appId, Double(size.width))
+        _ = setSurfaceViewport(appId, Double(size.width), Double(size.height))
+    }
+
+    /// The phone presents the lxapp from now on: only its viewport reaches the core, measured
+    /// once the switch settles (the desktop shell it replaces can still lay out meanwhile).
+    func presentSurface(in window: NSWindow?) {
+        guard !appId.isEmpty, let window else { return }
+        let appId = self.appId
+        LingxiaRunnerSPI.SurfaceViewport.present(appId: appId, by: window) { [weak self] in
+            guard let self, self.appId == appId, let size = self.surfaceViewport() else { return nil }
+            _ = setSurfaceWidth(appId, Double(size.width))
+            return size
+        }
     }
 
     // MARK: - UI Setup
@@ -114,7 +203,11 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
     }
     
     private func setupTabBarConstraints(tabBar: NSView, config: RunnerTabBarConfig) {
-        let dimension = CGFloat(config.dimension) * displayScale
+        // The device's host bar, as the page is told it, drawn at the skin's fit.
+        let device = simulatedDevice
+        let dimension = device.chrome == nil
+            ? CGFloat(config.dimension) * displayScale
+            : (device.tabBarHeight + device.tabBarGrowth) * displayScale
         NSLayoutConstraint.deactivate(tabBarConstraints)
         tabBarConstraints = createTabBarConstraints(tabBar: tabBar, position: config.position, dimension: dimension)
         NSLayoutConstraint.activate(tabBarConstraints)
@@ -129,13 +222,16 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         switch position {
         case 0: // bottom
             tabBarTopConstraint = nil
+            let bottom = tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -tabBarLift())
+            tabBarBottomConstraint = bottom
             return [
                 tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
                 tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                bottom,
                 tabBar.heightAnchor.constraint(equalToConstant: dimension)
             ]
         case 1: // left
+            tabBarBottomConstraint = nil
             let top = tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: currentTopMargin)
             tabBarTopConstraint = top
             return [
@@ -145,6 +241,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
                 tabBar.widthAnchor.constraint(equalToConstant: dimension)
             ]
         case 2: // right
+            tabBarBottomConstraint = nil
             let top = tabBar.topAnchor.constraint(equalTo: view.topAnchor, constant: currentTopMargin)
             tabBarTopConstraint = top
             return [
@@ -239,22 +336,21 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
             RunnerSupport.TabBar.refresh(tabBar)
         }
 
-        // Only phone shapes reach this host — pad and desktop run the surface
-        // shell, which lists every item in its sidebar. Stating it anyway keeps
-        // the strip honest if a roomier shape is ever routed here.
+        // The bottom bar goes only where the short side reaches 600: a phone on its side keeps it.
         RunnerSupport.TabBar.setCompact(
             tabBarView,
-            compact: RunnerApp.shared.selectedDeviceSize.shape == .phone
+            compact: !simulatedDevice.hasRegularShortSide
         )
         RunnerSupport.TabBar.setDisplayScale(tabBarView, scale: displayScale)
 
         if let tabBar = tabBarView {
-            view.addSubview(tabBar, positioned: .above, relativeTo: webViewContainer)
+            view.addSubview(tabBar, positioned: .above, relativeTo: nil)
             updateWebViewEdgeConstraints(tabBar: tabBar, config: tabBarConfig)
         }
 
         view.needsLayout = true
         view.layoutSubtreeIfNeeded()
+        simulateGpuPhone()
     }
 
     func setDisplayScale(_ value: CGFloat) {
@@ -273,7 +369,78 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         if let webView = RunnerSupport.WebView.page(
             appId: appId, pageInstanceId: currentPageInstanceId) {
             showWebViewToUser(webView, pageInstanceId: currentPageInstanceId)
+        } else {
+            showGpuPageWhenReady(pageInstanceId: currentPageInstanceId)
         }
+    }
+
+    /// The first page can mount before its shell exists: show it once the runtime reports it.
+    private func showGpuPageWhenReady(pageInstanceId: String?) {
+        if showGpuPage(pageInstanceId: pageInstanceId) { return }
+        let path = currentPath
+        LingxiaRunnerSPI.GpuPage.whenReady(appId: appId, pageInstanceId: pageInstanceId) { [weak self] ready in
+            guard let self, ready, self.currentPath == path,
+                  self.currentPageInstanceId == pageInstanceId,
+                  RunnerSupport.WebView.page(appId: self.appId, pageInstanceId: pageInstanceId) == nil
+            else { return }
+            _ = self.showGpuPage(pageInstanceId: pageInstanceId)
+        }
+    }
+
+    /// Show the page's GPU view when it renders natively; false for a WebView page. It spans the
+    /// phone screen, as on a phone: the bars drawn over it are chrome insets the page pads by,
+    /// and an open dialog's top layer covers them.
+    private func showGpuPage(pageInstanceId: String?) -> Bool {
+        guard let page = LingxiaRunnerSPI.GpuPage.view(appId: appId, pageInstanceId: pageInstanceId)
+        else { return false }
+        if activeGpuView === page, page.superview === view { return true }
+        RunnerSupport.WebView.removeCurrentFromSuperview()
+        setTopLayer(false)
+        // The page on screen stays until this one has its content (attach retires it).
+        LingxiaRunnerSPI.GpuPage.attach(page, to: view)
+        LingxiaRunnerSPI.GpuPage.onTopLayer(page) { [weak self] modal in self?.setTopLayer(modal) }
+        activeGpuView = page
+        if let tabBar = tabBarView {
+            view.addSubview(tabBar, positioned: .above, relativeTo: nil)
+        }
+        simulateGpuPhone()
+        LingxiaRunnerSPI.GpuPage.shown(appId: appId, path: currentPath)
+        return true
+    }
+
+    /// The emulated phone's viewport, safe area and host bars, from the preset in the device's
+    /// points: what that device's host gives a page, whatever screen or fit the skin is drawn at.
+    private func simulateGpuPhone() {
+        guard let page = activeGpuView, view.bounds.width > 0 else { return }
+        let device = simulatedDevice
+        let safe = device.safeArea
+        let top = sheetTopInset ?? safe.top
+        let viewport = sheetTopInset == nil
+            ? device.size
+            : LingxiaRunnerSPI.SurfaceViewport.devicePoints(view.bounds.size, displayScale: displayScale)
+        // The host's navigation bar sits below the safe-area top.
+        let chromeTop = currentTopMargin > 0 ? top + device.navigationBarHeight : 0
+        var chromeBottom: CGFloat = 0
+        // A dialog hides the bar but the page keeps its padding, as an iOS page raised over its bars does.
+        if tabBarView != nil, let config = tabBarConfig,
+           config.is_visible, config.position == 0 {
+            chromeBottom = device.tabBarReach
+        }
+        LingxiaRunnerSPI.GpuPage.simulate(
+            page,
+            viewport: viewport,
+            safeArea: NSEdgeInsets(top: top, left: safe.left, bottom: safe.bottom, right: safe.right),
+            chromeTop: chromeTop,
+            chromeBottom: chromeBottom
+        )
+    }
+
+    /// While a dialog is open the bars sit under it and take no clicks, as on a phone.
+    private func setTopLayer(_ modal: Bool) {
+        guard modal != topLayerOpen else { return }
+        topLayerOpen = modal
+        tabBarView?.isHidden = modal
+        onTopLayer?(modal)
     }
     
     /// Unified method to show a WebView to the user
@@ -305,9 +472,14 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         webViewContainer.layer?.masksToBounds = true
         pageTransition.install(animation, on: webViewContainer)
         RunnerSupport.WebView.removeCurrentFromSuperview()
+        LingxiaRunnerSPI.GpuPage.detachAll(in: view)
+        activeGpuView = nil
+        setTopLayer(false)
         RunnerSupport.WebView.attachLxApp(webView, to: webViewContainer)
+        // Scale WebView pages with the phone skin so CSS pixels match the device's viewport.
+        webView.pageZoom = displayScale
         if let tabBar = tabBarView {
-            view.addSubview(tabBar, positioned: .above, relativeTo: webViewContainer)
+            view.addSubview(tabBar, positioned: .above, relativeTo: nil)
         }
     }
 
@@ -339,7 +511,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
                 guard let self = self else { return }
                 if let changed, changed != self.appId { return }
                 self.updateTabBar()
-                // Applied: resolve any awaited lx.tabBar.update().
+                // Applied: resolve any awaited lx.app.tabBar.update().
                 LingxiaRunnerSPI.Tabs.updateApplied(appId: self.appId)
             }
         }
@@ -364,9 +536,11 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         updateNavigationBar(appId: appId, path: path)
         updateTabBar()
         
-        // Show WebView
+        // Show the page: its WebView, or its GPU view when it renders natively.
         if let webView = RunnerSupport.WebView.page(appId: appId, pageInstanceId: pageInstanceId) {
             showWebViewToUser(webView, pageInstanceId: pageInstanceId, animation: animationType)
+        } else {
+            showGpuPageWhenReady(pageInstanceId: pageInstanceId)
         }
 
         // Update app state
@@ -395,5 +569,45 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
             object: nil,
             userInfo: ["appId": appId, "path": path]
         )
+    }
+}
+
+/// A phone's bottom system bar: the gesture handle on a plain strip, nothing branded.
+final class SystemBarView: NSView {
+    private let handle = NSView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        handle.wantsLayer = true
+        handle.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(handle)
+        NSLayoutConstraint.activate([
+            handle.centerXAnchor.constraint(equalTo: centerXAnchor),
+            handle.centerYAnchor.constraint(equalTo: centerYAnchor),
+            handle.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.3),
+            handle.heightAnchor.constraint(equalToConstant: 4),
+        ])
+        updateColors()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    // The bar takes no input: the page and its scrolls run under it, as on the phone.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        handle.layer?.cornerRadius = handle.bounds.height / 2
+    }
+
+    private func updateColors() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        handle.layer?.backgroundColor = (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.6).cgColor
     }
 }

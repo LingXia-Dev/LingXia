@@ -22,7 +22,8 @@ declare module 'liblingxia.so' {
   export interface CurrentLxApp {
     appid: string;
     path: string;
-    session_id: number;
+    /** napi-ohos exports `#[napi(object)]` fields in camelCase. */
+    sessionId: number;
   }
 
   export type BrowserNavigationPolicyDecision = 'in_webview' | 'open_external' | 'deny';
@@ -107,12 +108,23 @@ declare module 'liblingxia.so' {
     showNavbar: boolean;
     showBackButton: boolean;
     showHomeButton: boolean;
+    appearanceDark: boolean;
   }
 
   /**
    * Check if pull-down refresh is enabled for a specific page
    */
   export function isPullDownRefreshEnabled(appid: string, path: string): boolean;
+
+  /**
+   * Report the presented page's pull-to-refresh indicator for automation; an empty phase means none
+   */
+  export function reportPullRefreshIndicator(appid: string, webtag: string, phase: string, offset: number): void;
+
+  /**
+   * Report the host's toast, modal and action-sheet elements (`[{key,label,role,bounds}]`, window vp) for automation
+   */
+  export function reportHostOverlays(elements: string): void;
 
   /**
    * Register custom schemes (must be called before WebEngine initialization)
@@ -126,7 +138,7 @@ declare module 'liblingxia.so' {
    * @param dataDir - Data directory path
    * @param cacheDir - Cache directory path
    * @param resourceManager - HarmonyOS resource manager (optional)
-   * @param locale - System locale (e.g., "zh-CN", "en-US")
+   * @param languages - The user's preferred languages, `,`-joined, most preferred first
    * @returns Home LxApp ID or null if failed
    */
   export function lingxiaInit(
@@ -134,16 +146,22 @@ declare module 'liblingxia.so' {
     dataDir: string,
     cacheDir: string,
     resourceManager: resourceManager.ResourceManager | null,
-    locale: string,
+    languages: string,
     hostAppearanceDark: boolean
   ): string | null;
 
   export function onHostAppearanceChanged(dark: boolean): void;
 
+  /** The system runs low on memory; hidden GPU pages give up their surfaces. */
+  export function onMemoryPressure(): void;
+
   /** `graceToken` names a suspend delay to end via `endBackgroundGrace`; 0 for none. */
   export function onHostForegroundChanged(foreground: boolean, graceToken: number): void;
 
-  export function onHostLocaleChanged(locale: string): void;
+  /** `languages`: the user's preferred languages, `,`-joined, most preferred first. */
+  export function onHostLocaleChanged(languages: string): void;
+
+  export function onHostRegionChanged(timeZone: string, hourCycle: string, firstWeekday: number): void;
 
   /**
    * Effective display language after resolving a Runner session override,
@@ -158,16 +176,10 @@ declare module 'liblingxia.so' {
   export function splashMarkLaunchFace(dark: boolean): void;
 
   /**
-   * The host-declared page floor for one appearance, as `#RRGGBB`, or an empty
-   * string when the host declared none.
+   * A theme role as `#rrggbb`: `appId`'s theme, or the host's for an empty `appId`.
+   * Empty when there is no host theme or the role is unknown.
    */
-  export function pageBackgroundColor(dark: boolean): string;
-
-  /**
-   * The pull-to-refresh spinner colour for one appearance, as `#RRGGBB`
-   * (`accentColor`, else `mutedForegroundColor`), or empty when neither is declared.
-   */
-  export function refreshIndicatorColor(dark: boolean): string;
+  export function themeRole(appId: string, role: string, dark: boolean): string;
 
   /**
    * Get LxApp information for a specific app
@@ -230,7 +242,10 @@ declare module 'liblingxia.so' {
    * Open or navigate a managed internal browser tab and return tabId.
    */
   export function openBrowserTab(appid: string, sessionId: number, url: string): string | null;
-  export function openTrustedBrowserTabWithId(appid: string, sessionId: number, url: string, tabId: string): string | null;
+  /** Whether the host bundles the browser's system pages; chrome hides their entries otherwise. */
+  export function browserSystemPagesEnabled(): boolean;
+  /** Browser chrome only: open a browser system page with a JSON object query, or '' for none. */
+  export function openBrowserSystemPage(page: string, queryJson: string): boolean;
   export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string, ephemeralWebData: boolean, urlCallback: boolean): string | null;
 
   /**
@@ -242,6 +257,45 @@ declare module 'liblingxia.so' {
    * Whether the tab belongs to the API-managed aside browser group.
    */
   export function browserTabIsAside(tabId: string): boolean;
+
+  /** The user's New Tab: the start page over it is owed focus. Null on failure. */
+  export function openUserNewBrowserTab(appid: string, sessionId: number): string | null;
+
+  /** Whether the tab is at its start, where the start page shows over it. */
+  export function browserTabAtStart(tabId: string): boolean;
+
+  /** True once after the user's New Tab: the start page takes focus. */
+  export function browserTakeStartFocus(tabId: string): boolean;
+
+  /** The address field took focus; a later start-page focus claim is refused. */
+  export function browserAddressBarFocused(): void;
+
+  /** A new start page as JSON `{appId, sessionId, pageInstanceId, iconPath, webTag}`, or null. */
+  export function createBrowserStartPage(): string | null;
+
+  /** The start page's title; empty once the instance is gone. */
+  export function browserStartPageTitle(appid: string, pageInstanceId: string): string;
+
+  /** Whether the start page instance still lives; untitled is still alive. */
+  export function browserStartPageAlive(appid: string, pageInstanceId: string): boolean;
+
+  /** The address bar's submit as JSON `{action, url?}`; empty when the host resolves it itself. */
+  export function browserSubmitAddress(raw: string, currentUrl: string, tabId: string): string;
+
+  /**
+   * Run a side panel command on the lxapp's window graph: `focus` (arg: child id),
+   * `collapse` / `restore` / `maximize` / `unmaximize` (arg: slot kind), `unregister`.
+   */
+  export function asideCommand(appid: string, command: string, arg: string): boolean;
+
+  /**
+   * Show `lingxia.yaml` panel `surfaceId` (lxapp content) in the window graph and open its
+   * lxapp as that panel. False when it is not such a panel.
+   */
+  export function openDeclaredPanel(surfaceId: string, edge: string): boolean;
+
+  /** End the lxapp a declared panel showed. */
+  export function closeDeclaredPanel(appid: string): boolean;
 
   /**
    * Close a managed internal browser tab.
@@ -291,6 +345,8 @@ declare module 'liblingxia.so' {
    * @returns TabBar state or null if not found
    */
   export function getTabBar(appid: string): TabBarState | null;
+  /** Whether the tab bar shows over the page at `path`, whichever page is current. */
+  export function tabBarVisibleOn(appid: string, path: string): boolean;
 
   /**
    * Get navigation bar state for a specific LxApp page
@@ -316,6 +372,9 @@ declare module 'liblingxia.so' {
    * @returns true when close event matches current session and is accepted
    */
   export function onLxappClosed(appid: string, session_id: number): boolean;
+
+  /** The app sheet of `session_id` is laid out and done rising. */
+  export function onLxappSheetPresented(appid: string, session_id: number): void;
 
   /**
    * Notify that a page is being shown (WebView becomes visible)
@@ -355,10 +414,9 @@ declare module 'liblingxia.so' {
   export function getCurrentLxapp(): CurrentLxApp;
 
   /**
-   * Touch-through dev mark text, empty when hidden. `compact` is the phone
-   * tab: a session port replaces `DEV`.
+   * Dev mark state: 0=hidden, 1=DEV, 2=PAIR, 3=disconnected, 4=connected.
    */
-  export function devMark(compact: boolean): string;
+  export function devMark(): number;
 
   /**
    * Get runtime session id for a specific LxApp.
@@ -403,6 +461,10 @@ declare module 'liblingxia.so' {
    * @returns true if callback was handled successfully, false otherwise
    */
   export function onCallback(id: string, success: boolean, data: string): boolean;
+  /** A native extension module's answer to `nativeExtensionCall`; false when nothing waits. */
+  export function nativeExtensionResolve(callId: string, json: string): boolean;
+  /** A native extension module's refusal of `nativeExtensionCall`. */
+  export function nativeExtensionReject(callId: string, code: string, message: string): boolean;
   export function onWebFileChooserRequested(
     requestId: string,
     webtag: string,
@@ -428,29 +490,6 @@ declare module 'liblingxia.so' {
    * @returns 0 on success
    */
   export function onPushlinkReceived(url: string, trigger: number): number;
-
-  /**
-   * Store video surface ID without creating/updating AVPlayer (streaming mode)
-   * @param componentId - Video component ID
-   * @param surfaceId - XComponent surface ID
-   * @returns true if stored successfully
-   */
-  export function videoPlayerStoreSurface(componentId: string, surfaceId: string): boolean;
-
-  /**
-   * Clear stored video surface ID
-   * @param componentId - Video component ID
-   * @returns true if cleared
-   */
-  export function videoPlayerClearSurface(componentId: string): boolean;
-
-  /**
-   * Rebind stream decoder surface (streaming mode)
-   * @param componentId - Video component ID
-   * @param surfaceId - XComponent surface ID
-   * @returns true if rebound successfully
-   */
-  export function videoPlayerRebindStreamSurface(componentId: string, surfaceId: string): boolean;
 
   /**
    * Initialize camera with surface ID and facing preference
@@ -557,6 +596,24 @@ declare module 'liblingxia.so' {
     isMainFrame: boolean
   ): boolean;
 
+  export function onNewWindowPolicy(
+    webtag: string,
+    nativeViewToken: string,
+    url: string
+  ): number;
+
+  export function onWebFullscreenChanged(
+    webtag: string,
+    nativeViewToken: string,
+    fullscreen: boolean
+  ): boolean;
+
+  export function checkWebPermissionPolicy(
+    webtag: string,
+    nativeViewToken: string,
+    origin: string
+  ): boolean;
+
   /**
    * Forward Web download-start event to native layer.
    */
@@ -605,4 +662,60 @@ declare module 'liblingxia.so' {
 
   /** Returns true when the current runtime config should enable WebView debugging. */
   export function shouldEnableWebViewDebugging(): boolean;
+
+  // GPU pages. Tokens name one page from creation to disposal.
+  /** Mount the page's XComponent node into its `ContentSlot` content; false when the page is gone. */
+  export function gpuPageMount(token: number, content: Object): boolean;
+  /** The page's facts (`GpuFacts` JSON) and its top-left on screen, device pixels. */
+  export function gpuPageMeasured(token: number, facts: string, originX: number, originY: number): void;
+  export function gpuPageSetVisible(token: number, visible: boolean): void;
+  /** A host bar's premultiplied RGBA rows under the open top layer, surface pixels; edge 0 top, 1 bottom. Returns its generation, or 0. */
+  export function gpuPageChromeSnapshot(token: number, edge: number, rows: ArrayBuffer, width: number, height: number, x: number, y: number, w: number, h: number): number;
+  export function gpuPageDeclineChromeSnapshot(token: number): void;
+  /** A PNG of a GPU page's `<webview>`, answering its `pictureWebviews` event. */
+  export function gpuPageWebViewPicture(token: number, webId: string, png: ArrayBuffer): void;
+  export function gpuPageWindowVisible(token: number, visible: boolean): void;
+  export function gpuPageWindowFocus(token: number, focused: boolean): void;
+  /** The wall clock was set or the time zone changed. */
+  export function gpuPagesTimeChanged(): void;
+  /** A sheet drag took the touches: GPU pages end theirs as cancels. */
+  export function gpuPagesCancelTouches(): void;
+  /** Answers a `focusGained` event whose focus a key moved: keyboard focus walks into the page. */
+  export function gpuPageFocusByKey(token: number): void;
+  export function gpuPageReveal(token: number, surfaceHoldsFrame: boolean): void;
+  /** The container holds a picture over the page until its `uncover` event. */
+  export function gpuPageCover(token: number): void;
+  /** The page's newest frame: width, height (u32 LE), then straight RGBA rows; undefined when none. */
+  export function gpuPageFrame(token: number): Uint8Array | null;
+  /** The container's push or pop slide of the page: start, each rendered frame with how far it has moved, end. */
+  export function gpuPageTransitionStart(token: number, pop: boolean): void;
+  export function gpuPageTransitionFrame(token: number, at: number): void;
+  export function gpuPageTransitionEnd(token: number): void;
+  /** The recovery panel's button: runs the action the page's last failure offered. */
+  export function gpuPageRetry(token: number): void;
+  /** The recovery panel's Back; false when the page could not leave. */
+  export function gpuPageBack(token: number): boolean;
+  /** The localized phrases GPU page accessibility speaks: a JSON object by phrase name. */
+  export function gpuPageAccessibilityStrings(phrases: string): void;
+  /** A drag ArkWeb yielded at its page's edge: phase 0 down, 1 move, 2 up, 3 cancel; vp, vp/s. */
+  export function gpuPageWebHandoff(token: number, phase: number, x: number, y: number, vx: number, vy: number): void;
+  /** Back: true when the page closed its own top layer. */
+  export function gpuPageCloseRequest(token: number): boolean;
+  export function gpuPageCanScrollVertically(token: number, x: number, y: number, direction: number): boolean;
+  /** Edge back: whether a rightward drag from a screen point (device pixels) scrolls the page. */
+  export function gpuPageScrollsRightAt(token: number, screenX: number, screenY: number): boolean;
+  export function gpuPageTextMenuAction(token: number, action: number): boolean;
+  export function gpuPageTextMenuDismissed(token: number): void;
+  export function gpuPageAutofillText(token: number, identity: string, text: string): void;
+  export function gpuPageAutofillSubmit(token: number, identity: string): void;
+  export function gpuPageAutofillBlurred(token: number, identity: string): void;
+  export function gpuPageTextHandleDrag(token: number, active: boolean): void;
+  export function gpuPageMoveTextSelection(token: number, which: number, x: number, y: number): void;
+  export function gpuPageInputBlocked(token: number): boolean;
+  /** Back while a window overlay's dialog holds focus: Escape for its page; false when nothing took it. */
+  export function gpuOverlayEscape(token: number): boolean;
+  /** Completes a composited GPU page screenshot requested via `gpuPageEvent(token, 'screenshot', id)`. */
+  export function gpuPageScreenshotReply(requestId: string, pngBase64: string): void;
+  /** The GPU token of a page instance, or 0 for a WebView page. */
+  export function gpuPageToken(pageInstanceId: string): number;
 }

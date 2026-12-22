@@ -22,17 +22,23 @@ CLI_FINGERPRINT_PATHS=(
   design/icons/svg
   design/app-icon
   i18n/permission/cli
-  crates/lingxia-app-context
+  crates/lingxia-host-config
   docs/skill
   crates/lingxia-control-commands
   crates/lingxia-control-protocol
   crates/lingxia-device-io
+  crates/lingxia-error
+  crates/lingxia-i18n
   crates/lingxia-log
+  crates/lingxia-native-codegen
   crates/lingxia-provider
   crates/lingxia-settings
+  crates/lingxia-theme
   crates/lingxia-update
-  packages/lingxia-bridge
-  packages/lingxia-polyfills
+  packages/lingxia-webview/package.json
+  packages/lingxia-webview/tsconfig.json
+  packages/lingxia-webview/src/bridge
+  packages/lingxia-webview/scripts/build-bridge-runtime.mjs
   Cargo.lock
   Cargo.toml
   rust-toolchain.toml
@@ -40,9 +46,9 @@ CLI_FINGERPRINT_PATHS=(
 )
 
 # The npm lock spans every workspace package; only the entries the embedded
-# bridge/polyfills build resolves to can change the CLI.
+# bridge build resolves to can change the CLI.
 CLI_NPM_LOCK=packages/package-lock.json
-CLI_NPM_WORKSPACES=(lingxia-bridge lingxia-polyfills)
+CLI_NPM_WORKSPACES=(lingxia-webview)
 
 if [[ "${1:-}" == "--paths" ]]; then
   printf '%s\n' "${CLI_FINGERPRINT_PATHS[@]}"

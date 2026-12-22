@@ -1,0 +1,62 @@
+{
+  "@view.cancel": {
+    "defaultMessage": "Annuler"
+  },
+  "@view.done": {
+    "defaultMessage": "OK"
+  },
+  "@view.clear": {
+    "defaultMessage": "Effacer"
+  },
+  "@view.today": {
+    "defaultMessage": "Aujourd’hui"
+  },
+  "@view.now": {
+    "defaultMessage": "Maintenant"
+  },
+  "@view.previousMonth": {
+    "defaultMessage": "Mois précédent"
+  },
+  "@view.nextMonth": {
+    "defaultMessage": "Mois suivant"
+  },
+  "@view.hour": {
+    "defaultMessage": "Heure"
+  },
+  "@view.minute": {
+    "defaultMessage": "Minute"
+  },
+  "@view.second": {
+    "defaultMessage": "Seconde"
+  },
+  "@view.period": {
+    "defaultMessage": "AM/PM"
+  },
+  "@view.options": {
+    "defaultMessage": "Options"
+  },
+  "@view.error.failed": {
+    "defaultMessage": "Cela n'a pas fonctionné. Réessayez."
+  },
+  "@view.error.network": {
+    "defaultMessage": "Connexion impossible. Vérifiez votre connexion et réessayez."
+  },
+  "@view.error.timeout": {
+    "defaultMessage": "Cela prend trop de temps. Réessayez."
+  },
+  "@view.error.permission": {
+    "defaultMessage": "Votre autorisation est nécessaire. Vous pouvez l'accorder dans les Réglages."
+  },
+  "@view.error.unsupported": {
+    "defaultMessage": "Non disponible sur cet appareil."
+  },
+  "@view.error.notFound": {
+    "defaultMessage": "Introuvable."
+  },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "Cette app n'est pas installée."
+  },
+  "@view.error.limit": {
+    "defaultMessage": "Vous avez atteint une limite. Réessayez plus tard."
+  }
+}

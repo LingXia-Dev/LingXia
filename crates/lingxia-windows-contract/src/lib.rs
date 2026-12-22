@@ -70,7 +70,7 @@ pub struct WindowsAsidePanelNavigation {
     pub text_color: u32,
     pub show_back_button: bool,
     pub show_home_button: bool,
-    /// The page declared `enablePullDownRefresh`.
+    /// The page sets `pullToRefresh` in its config.
     pub show_refresh_button: bool,
 }
 
@@ -335,6 +335,23 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
+    /// The main shell window: the one a user sees as the app, not a parked page parent.
+    fn primary_host_window(&self) -> Option<isize> {
+        None
+    }
+
+    /// The main page card of host window `hwnd` in client pixels as `[left, top, width,
+    /// height]`, navigation bar included, with its corner radii: what a window overlay covers.
+    fn presentation_region(&self, _hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+        None
+    }
+
+    /// Host window `hwnd`'s client area under its title bar's controls, in the same form: what
+    /// a window-wide overlay (the media preview) covers.
+    fn window_region(&self, _hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+        None
+    }
+
     fn present_webview_as_group_main(&self, _webtag: &WebTag, _group_key: String) -> StdResult<()> {
         unsupported_operation("present_webview_as_group_main")
     }
@@ -449,6 +466,9 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
+    /// A page's top layer (an open dialog) opened or closed: the host's bars go under it.
+    fn set_webview_top_layer(&self, _webtag: &WebTag, _modal: bool) {}
+
     fn webview_window_snapshot(&self, _webtag: &WebTag) -> StdResult<WindowsWebViewWindowSnapshot> {
         unsupported_operation("webview_window_snapshot")
     }
@@ -487,12 +507,15 @@ pub trait WindowsHostBackend: Send + Sync {
         unsupported_operation("show_webview_window_with_chrome")
     }
 
+    /// `wanted` is asked again just before the swap: a navigation a newer one in the same
+    /// session superseded while it waited (on the outgoing page's snapshot) presents nothing.
     fn navigate_webview_window(
         &self,
         _webtag: &WebTag,
         _title: &str,
         _activate: bool,
         _animation: WindowsNavAnimation,
+        _wanted: &dyn Fn() -> bool,
     ) -> StdResult<()> {
         unsupported_operation("navigate_webview_window")
     }
@@ -530,6 +553,16 @@ pub fn set_windows_host_backend(backend: Arc<dyn WindowsHostBackend>) {
     if BACKEND.set(backend).is_err() {
         log::warn!("Windows host backend is already installed; ignoring replacement");
     }
+}
+
+/// See [`WindowsHostBackend::presentation_region`]; `None` without a shell.
+pub fn presentation_region(hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+    BACKEND.get()?.presentation_region(hwnd)
+}
+
+/// See [`WindowsHostBackend::window_region`]; `None` without a shell, which covers the window.
+pub fn window_region(hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+    BACKEND.get()?.window_region(hwnd)
 }
 
 fn backend() -> StdResult<&'static Arc<dyn WindowsHostBackend>> {
@@ -721,6 +754,9 @@ pub struct WindowsChromePanelLayoutInput {
     /// Cover the host workspace without consuming main layout space.
     pub overlay: bool,
     pub maximized: bool,
+    /// Occupies the active main workspace (after docked asides carve their slots)
+    /// rather than covering the entire window workspace as a maximized aside.
+    pub main_surface: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -835,6 +871,13 @@ pub enum WindowsChromeHit {
 
 pub trait WindowsChromeRenderer: Send + Sync {
     fn content_rect(&self, client: RECT, layout: &WindowsWindowLayout) -> RECT;
+
+    /// Whether `layout` draws a tab bar along the bottom; a regular shell carries the
+    /// tabs in its sidebar instead, so the page keeps no room for them.
+    fn bottom_tab_bar(&self, layout: &WindowsWindowLayout) -> bool {
+        let _ = layout;
+        true
+    }
 
     fn attached_layout(
         &self,
@@ -1094,6 +1137,12 @@ pub fn active_host_window_webtag_key() -> Option<String> {
         .and_then(|backend| backend.active_host_window_webtag_key())
 }
 
+pub fn primary_host_window() -> Option<isize> {
+    backend()
+        .ok()
+        .and_then(|backend| backend.primary_host_window())
+}
+
 pub fn present_webview_as_group_main(webtag: &WebTag, group_key: String) -> StdResult<()> {
     backend()?.present_webview_as_group_main(webtag, group_key)
 }
@@ -1253,6 +1302,12 @@ pub fn active_content_screen_rect() -> Option<WindowsContentRect> {
         .and_then(|backend| backend.active_content_screen_rect())
 }
 
+pub fn set_webview_top_layer(webtag: &WebTag, modal: bool) {
+    if let Ok(backend) = backend() {
+        backend.set_webview_top_layer(webtag, modal);
+    }
+}
+
 pub fn find_webview_content_window(webtag: &WebTag) -> Option<WindowsWebViewContentWindow> {
     backend()
         .ok()
@@ -1293,8 +1348,9 @@ pub fn navigate_webview_window(
     title: &str,
     activate: bool,
     animation: WindowsNavAnimation,
+    wanted: &dyn Fn() -> bool,
 ) -> StdResult<()> {
-    backend()?.navigate_webview_window(webtag, title, activate, animation)
+    backend()?.navigate_webview_window(webtag, title, activate, animation, wanted)
 }
 
 pub fn hide_webview_window(webtag: &WebTag) -> StdResult<()> {

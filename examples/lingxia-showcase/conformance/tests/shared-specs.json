@@ -1,0 +1,15 @@
+{
+  "$comment": "The shared page specs from @lingxia/test/showcase, run here on GPU pages. Every file runs unless skipped with a reason; `node tests/shared-specs.check.mjs` keeps this, tests/shared.test.ts and the source in step.",
+  "source": "../../../../packages/lingxia-test/showcase",
+  "skip": {
+    "pages/components.test.ts": "the GPU showcase has no components page",
+    "pages/embedded-document.test.ts": "drives the React showcase's embedded-document WebView page; the GPU <webview> component has its own specs in tests/webview.test.ts",
+    "pages/render.test.ts": "waits for each page's WebView document and compares the React showcase's page list"
+  },
+  "keyed": {
+    "channel-symbol": "one button per symbol: channel-symbol-<symbol>",
+    "stream-message": "one bubble per message: stream-message-<message id>",
+    "todo-delete": "one button per todo: todo-delete-<todo id>",
+    "todo-label": "one label per todo: todo-label-<todo id>"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "summary": "Documents beside an editor (over it on a phone): Markdown with marks, a new document, and saving as the person types, served from Logic",
+  "packages": ["@liulidesign/core", "@liulidesign/jinshu"],
+  "parts": ["ListDetail", "ItemList", "Item", "Button", "EmptyState", "JinshuEditor"]
+}

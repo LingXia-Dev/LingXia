@@ -1,0 +1,62 @@
+{
+  "@view.cancel": {
+    "defaultMessage": "キャンセル"
+  },
+  "@view.done": {
+    "defaultMessage": "完了"
+  },
+  "@view.clear": {
+    "defaultMessage": "クリア"
+  },
+  "@view.today": {
+    "defaultMessage": "今日"
+  },
+  "@view.now": {
+    "defaultMessage": "現在"
+  },
+  "@view.previousMonth": {
+    "defaultMessage": "前の月"
+  },
+  "@view.nextMonth": {
+    "defaultMessage": "次の月"
+  },
+  "@view.hour": {
+    "defaultMessage": "時"
+  },
+  "@view.minute": {
+    "defaultMessage": "分"
+  },
+  "@view.second": {
+    "defaultMessage": "秒"
+  },
+  "@view.period": {
+    "defaultMessage": "午前/午後"
+  },
+  "@view.options": {
+    "defaultMessage": "オプション"
+  },
+  "@view.error.failed": {
+    "defaultMessage": "うまくいきませんでした。もう一度お試しください。"
+  },
+  "@view.error.network": {
+    "defaultMessage": "接続できません。ネットワークを確認して、もう一度お試しください。"
+  },
+  "@view.error.timeout": {
+    "defaultMessage": "時間がかかりすぎています。もう一度お試しください。"
+  },
+  "@view.error.permission": {
+    "defaultMessage": "許可が必要です。「設定」で許可できます。"
+  },
+  "@view.error.unsupported": {
+    "defaultMessage": "このデバイスではご利用いただけません。"
+  },
+  "@view.error.notFound": {
+    "defaultMessage": "見つかりませんでした。"
+  },
+  "@view.error.appNotInstalled": {
+    "defaultMessage": "このアプリはインストールされていません。"
+  },
+  "@view.error.limit": {
+    "defaultMessage": "上限に達しました。しばらくしてからお試しください。"
+  }
+}

@@ -1,11 +1,16 @@
+mod action_types;
+mod bundler;
+pub(crate) mod compiler;
+pub(in crate::lxapp) mod engine;
+pub(crate) mod gpu;
 mod react;
 mod vite_assets;
 mod vite_html;
 mod vite_pipeline;
 mod vite_tooling;
 
-pub(crate) use vite_assets::native_client_output_path;
-pub(crate) use vite_html::{read_view_build_config, stamp_output_html, view_target_from_dir};
+pub(crate) use vite_assets::load_local_plugin_overrides;
+pub(crate) use vite_html::{read_view_build_config, stamp_output_html};
 
 use crate::lxapp::framework::{PageAction, PageActionMode, ProjectFramework};
 use crate::lxapp::options::BuildOptions;
@@ -27,10 +32,11 @@ use std::time::Duration;
 pub struct ViewBuildReport {
     pub framework: ProjectFramework,
     pub page_count: usize,
-    pub install_duration: Option<Duration>,
     pub prepare_duration: Duration,
     pub bundle_duration: Duration,
     pub finalize_duration: Duration,
+    /// Each WebView page (`pages/x/index.tsx`) and the source files its View bundles.
+    pub page_inputs: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Clone)]
@@ -48,11 +54,6 @@ impl ViewProgress {
             "{} checking tooling",
             console::style("View").cyan()
         ));
-    }
-
-    pub fn installing_project_deps(&self) {
-        self.bar
-            .set_message(format!("{} installing deps", console::style("View").cyan()));
     }
 
     pub fn preparing_pages(&self, _page_count: usize, framework: ProjectFramework) {
@@ -83,22 +84,83 @@ pub fn build(
     project: &Project,
     options: &BuildOptions,
     progress: Option<ViewProgress>,
-    install_duration_hint: Option<Duration>,
 ) -> Result<ViewBuildReport> {
-    vite_pipeline::build(project, options, progress, install_duration_hint)
+    let mut web = project.clone();
+    web.pages
+        .retain(|page| !crate::lxapp::framework::is_gpu_page(&project.root, page));
+    fs::create_dir_all(&project.output_dir)?;
+    vite_assets::copy_static_assets(project, options)?;
+    vite_assets::write_root_manifest(project)?;
+    let mut report = if web.pages.is_empty() {
+        ViewBuildReport {
+            framework: project.framework,
+            page_count: 0,
+            prepare_duration: Duration::ZERO,
+            bundle_duration: Duration::ZERO,
+            finalize_duration: Duration::ZERO,
+            page_inputs: Default::default(),
+        }
+    } else {
+        vite_pipeline::build(&web, options, progress)?
+    };
+    if let Some(gpu_record) = &options.inputs_record {
+        let record = crate::lxapp::record_beside(gpu_record, "webview");
+        fs::write(&record, serde_json::to_string(&report.page_inputs)?)?;
+    }
+    let started = std::time::Instant::now();
+    gpu::build(project, options, gpu_dev_build(options))?;
+    crate::lxapp::page_config::write(
+        &project.root,
+        &project.output_dir,
+        &project.pages,
+        project.logic_entry.is_some(),
+    )?;
+    report.bundle_duration += started.elapsed();
+    report.page_count = project.pages.len();
+    Ok(report)
 }
 
-pub fn prepare_tooling(
-    project: &Project,
-    options: &BuildOptions,
-    progress: Option<ViewProgress>,
-) -> Result<Option<Duration>> {
-    vite_pipeline::prepare_tooling(project, options, progress)
+/// Dev sessions: rebuild the View of the WebView `pages` (`pages/x/index.tsx`) of the lxapp at
+/// `dir` into its debug session build `output`, in place. Logic, the other pages and the chunks
+/// they load are left as they are: each Vite build writes into its own scratch directory, and its
+/// chunks are content-named, so a changed chunk lands beside the old one, never over it.
+pub(crate) fn rebuild_pages(dir: &Path, output: &Path, pages: &[String]) -> Result<()> {
+    let mut project = Project::discover(dir)?;
+    project.output_dir = output.to_path_buf();
+    let gpu_record = crate::lxapp::session_inputs_record(output);
+    let options = BuildOptions {
+        dev_session: true,
+        inputs_record: Some(gpu_record.clone()),
+        messages: crate::lxapp::dev_messages(dir),
+        ..BuildOptions::cli(false, false, None)?
+    };
+    project.pages.retain(|page| {
+        pages.contains(page) && !crate::lxapp::framework::is_gpu_page(&project.root, page)
+    });
+    if project.pages.is_empty() {
+        bail!("no WebView page to rebuild among {}", pages.join(", "));
+    }
+    let report = vite_pipeline::build(&project, &options, None)?;
+    crate::lxapp::page_config::write(
+        &project.root,
+        output,
+        &project.pages,
+        project.logic_entry.is_some(),
+    )?;
+    // The other pages keep what the last full build recorded for them.
+    let record = crate::lxapp::record_beside(&gpu_record, "webview");
+    let mut inputs: std::collections::BTreeMap<String, Vec<String>> = fs::read_to_string(&record)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    inputs.extend(report.page_inputs);
+    fs::write(&record, serde_json::to_string(&inputs)?)?;
+    crate::lxapp::stamp_output_html(output)?;
+    Ok(())
 }
 
 pub(crate) fn page_logic_path(project: &Project, page_path: &str) -> Result<Option<PathBuf>> {
-    let page_path_obj = Path::new(page_path);
-    let without_ext = page_path_obj.with_extension("");
+    let without_ext = PathBuf::from(crate::lxapp::framework::page_base(page_path));
     let ts_path = project.root.join(&without_ext).with_extension("ts");
     let js_path = project.root.join(&without_ext).with_extension("js");
     match (ts_path.exists(), js_path.exists()) {
@@ -110,34 +172,27 @@ pub(crate) fn page_logic_path(project: &Project, page_path: &str) -> Result<Opti
 }
 
 pub(crate) fn page_title(project: &Project, page_path: &str) -> Result<String> {
-    let page_path_obj = Path::new(page_path);
-    let base = page_path_obj
+    // A catalogue title bakes its source message into the document's `<title>`; the native
+    // bar resolves the live language.
+    let config = crate::lxapp::page_config::read(&project.root, page_path)?;
+    if let Some(title) = config
+        .as_ref()
+        .and_then(|config| match config.title()? {
+            Value::Object(_) => {
+                crate::lxapp::i18n::source_message(&project.root, config.title_message()?)
+            }
+            other => other.as_str().map(str::to_string),
+        })
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return Ok(title.to_string());
+    }
+    let base = Path::new(page_path)
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("Page");
-    let config_path = project
-        .root
-        .join(page_path_obj.parent().unwrap_or_else(|| Path::new("")))
-        .join(format!("{base}.json"));
-    if config_path.exists() {
-        let content = fs::read_to_string(&config_path)?;
-        let value: Value = serde_json::from_str(&content)?;
-        // A per-language title bakes its default into the document's
-        // `<title>`; the native bar resolves the live language.
-        if let Some(title) = value
-            .get("navigationBar")
-            .and_then(|navigation_bar| navigation_bar.get("title"))
-            .and_then(|title| match title {
-                Value::Object(entries) => entries.get("default").and_then(Value::as_str),
-                other => other.as_str(),
-            })
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
-            return Ok(title.to_string());
-        }
-    }
-
     let mut chars = base.chars();
     let first = chars.next().unwrap_or('P').to_ascii_uppercase();
     Ok(format!("{first}{}", chars.collect::<String>()))
@@ -187,7 +242,7 @@ impl ViewBindingAnalyzer {
 
     fn register_binding_from_init(&mut self, pattern: &BindingPattern<'_>, init: &Expression<'_>) {
         let init = unwrap_expression(init);
-        if is_use_lx_page_call(init) {
+        if is_use_view_call(init) {
             self.register_use_lx_page_pattern(pattern);
             return;
         }
@@ -412,7 +467,9 @@ fn local_import_specifiers(source: &str, source_type: SourceType) -> Vec<String>
         let Statement::ImportDeclaration(declaration) = statement else {
             continue;
         };
-        let specifier = declaration.source.value.as_str();
+        let Some(specifier) = declaration.source.value.as_str() else {
+            continue;
+        };
         if specifier.starts_with("./") || specifier.starts_with("../") {
             specifiers.push(specifier.to_string());
         }
@@ -525,7 +582,7 @@ pub(super) fn ensure_no_direct_lx_usage(
         .join(", ");
 
     bail!(
-        "View {page_path} must not call lx.* directly. Move host calls into Page(...) logic actions. Found: {detail}"
+        "View {page_path} must not call lx.* directly. Move host calls into the page's Logic actions. Found: {detail}"
     );
 }
 
@@ -534,7 +591,7 @@ pub(super) fn ensure_no_direct_lx_usage(
 /// An entry that re-wraps `actions` into its own object literal —
 /// `actions: { save: actions.save, … }` — is writing a whitelist, and a child
 /// calling something the whitelist omits gets `undefined` at runtime. Nothing
-/// else catches it: the action exists on `Page(...)`, the child's call is
+/// else catches it: the action exists on the page, the child's call is
 /// well-typed against the page contract, and the omission is a missing line
 /// rather than a wrong one. The first symptom is a tap that does nothing.
 ///
@@ -560,7 +617,7 @@ pub(super) fn ensure_forwarded_actions_cover_downstream(
     }
 
     bail!(
-        "View {page_path} does not forward Page(...) actions its child views call: {}. \
+        "View {page_path} does not forward page actions its child views call: {}. \
          The entry builds its own actions object, so anything left out of it is \
          undefined at runtime even though the action exists and the call type-checks. \
          Add each one to the object the entry passes down, or pass `actions` through \
@@ -588,7 +645,7 @@ pub(super) fn ensure_used_actions_exist(
     }
 
     bail!(
-        "View {page_path} references missing Page(...) actions: {}",
+        "View {page_path} references missing page actions: {}",
         missing.join(", ")
     );
 }
@@ -621,7 +678,11 @@ fn collect_binding_names(pattern: &BindingPattern<'_>, output: &mut Vec<String>)
             }
         }
         BindingPattern::ArrayPattern(pattern) => {
-            for element in pattern.elements.iter().flatten() {
+            for element in pattern
+                .elements
+                .iter()
+                .filter_map(|element| element.as_binding_pattern())
+            {
                 collect_binding_names(element, output);
             }
             if let Some(rest) = &pattern.rest {
@@ -634,19 +695,53 @@ fn collect_binding_names(pattern: &BindingPattern<'_>, output: &mut Vec<String>)
     }
 }
 
-fn is_use_lx_page_call(expression: &Expression<'_>) -> bool {
+fn is_use_view_call(expression: &Expression<'_>) -> bool {
     let Expression::CallExpression(call_expr) = expression else {
         return false;
     };
     let Expression::Identifier(identifier) = unwrap_expression(&call_expr.callee) else {
         return false;
     };
-    identifier.name.as_str() == "useLxPage"
+    identifier.name.as_str() == "useView"
 }
 
-pub(crate) fn extract_page_actions(logic_path: Option<&Path>) -> Result<Vec<PageAction>> {
+/// Each page's actions, by page path: read from its source when the source spells them out,
+/// else from the type checker, so a spread or a helper's return is seen as the View will call it.
+/// `cached` reuses answers whose module graph is unchanged; a release build reads afresh.
+pub(crate) fn page_actions(
+    project: &Project,
+    pages: &[&str],
+    cached: bool,
+) -> Result<HashMap<String, Vec<PageAction>>> {
+    let mut known = HashMap::new();
+    let mut composed = Vec::new();
+    for page in pages {
+        let logic = page_logic_path(project, page)?;
+        match read_page_actions(logic.as_deref())? {
+            ActionsRead::Known(actions) => {
+                known.insert((*page).to_string(), actions);
+            }
+            ActionsRead::Composed(_) => composed.push(action_types::Composed {
+                page,
+                logic: logic.expect("composed actions come from a Logic file"),
+            }),
+        }
+    }
+    known.extend(action_types::actions(&project.root, &composed, cached)?);
+    Ok(known)
+}
+
+/// What the source alone says about a page's actions.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ActionsRead {
+    Known(Vec<PageAction>),
+    /// The source does not spell the actions out; carries the expression to name in errors.
+    Composed(String),
+}
+
+pub(crate) fn read_page_actions(logic_path: Option<&Path>) -> Result<ActionsRead> {
     let Some(logic_path) = logic_path else {
-        return Ok(Vec::new());
+        return Ok(ActionsRead::Known(Vec::new()));
     };
     let source = fs::read_to_string(logic_path)?;
     let source_type = SourceType::from_path(logic_path)
@@ -657,54 +752,214 @@ pub(crate) fn extract_page_actions(logic_path: Option<&Path>) -> Result<Vec<Page
         bail!("Failed to parse page logic {}", logic_path.display());
     }
     let function_bindings = collect_top_level_function_bindings(&parse_result.program);
+    Ok(
+        define_page_actions(&parse_result.program, &function_bindings, &source)
+            .unwrap_or_else(|| ActionsRead::Composed("export default".to_string())),
+    )
+}
 
-    for statement in &parse_result.program.body {
-        let Statement::ExpressionStatement(expression_statement) = statement else {
-            continue;
-        };
-        let Expression::CallExpression(call_expr) =
-            unwrap_expression(&expression_statement.expression)
-        else {
-            continue;
-        };
-        let Expression::Identifier(identifier) = unwrap_expression(&call_expr.callee) else {
-            continue;
-        };
-        if identifier.name.as_str() != "Page" {
-            continue;
-        }
-
-        let Some(first_arg) = call_expr.arguments.first() else {
-            return Ok(Vec::new());
-        };
-        let Expression::ObjectExpression(object) = unwrap_expression(first_arg.to_expression())
-        else {
-            return Ok(Vec::new());
-        };
-
-        let mut actions = Vec::new();
-        for property in &object.properties {
-            let ObjectPropertyKind::ObjectProperty(property) = property else {
-                continue;
-            };
-            let Some(name) = property_name(&property.key) else {
-                continue;
-            };
-            if name == "data" || name.starts_with('_') || super::is_page_lifecycle(&name) {
-                continue;
-            }
-            if !is_function_like_property(property, &function_bindings) {
-                continue;
-            }
-            actions.push(PageAction {
-                name,
-                mode: infer_property_mode(property, &function_bindings),
-            });
-        }
-        return Ok(actions);
+/// The actions of `export default definePage(…)`, read statically: the `actions` object, or
+/// what an `actions(page)` function returns, or the `actions` that `setup` returns. `None`
+/// when the default export is not a `definePage({ … })` call the source spells out.
+fn define_page_actions<'a>(
+    program: &'a oxc_ast::ast::Program<'a>,
+    top_level: &HashMap<String, FunctionBinding>,
+    source: &str,
+) -> Option<ActionsRead> {
+    use oxc_span::GetSpan;
+    let text = |span: oxc_span::Span| source[span.start as usize..span.end as usize].to_string();
+    let mut default = program.body.iter().find_map(|statement| match statement {
+        Statement::ExportDefaultDeclaration(export) => export.declaration.as_expression(),
+        _ => None,
+    })?;
+    if let Expression::Identifier(identifier) = unwrap_expression(default) {
+        default = variable_init(&program.body, identifier.name.as_str())?;
     }
+    let Expression::CallExpression(call) = unwrap_expression(default) else {
+        return None;
+    };
+    let Expression::ObjectExpression(definition) =
+        unwrap_expression(call.arguments.first()?.as_expression()?)
+    else {
+        return None;
+    };
+    let (found, written) = match (
+        object_member(definition, "actions"),
+        object_member(definition, "setup"),
+    ) {
+        (Some(ObjectMember::Property(property)), _) => (
+            object_of(&program.body, Some(&property.value))
+                .map(|object| (&[][..], object))
+                .or_else(|| returned_by(&property.value)),
+            text(property.value.span()),
+        ),
+        (Some(ObjectMember::Method(method)), _) => {
+            (returned_by_function(&method.value), text(method.value.span))
+        }
+        (None, Some(setup)) => {
+            let (setup_returned, setup_span) = match setup {
+                ObjectMember::Property(property) => {
+                    (returned_by(&property.value), property.value.span())
+                }
+                ObjectMember::Method(method) => {
+                    (returned_by_function(&method.value), method.value.span)
+                }
+            };
+            match setup_returned {
+                Some((statements, returned)) => match object_member(returned, "actions") {
+                    None => return Some(ActionsRead::Known(Vec::new())),
+                    Some(ObjectMember::Property(property)) => (
+                        object_of(statements, Some(&property.value))
+                            .map(|object| (statements, object)),
+                        text(property.value.span()),
+                    ),
+                    Some(ObjectMember::Method(method)) => {
+                        (returned_by_function(&method.value), text(method.value.span))
+                    }
+                },
+                None => (None, text(setup_span)),
+            }
+        }
+        (None, None) => return Some(ActionsRead::Known(Vec::new())),
+    };
+    let Some((statements, actions_object)) = found else {
+        return Some(ActionsRead::Composed(written));
+    };
+    let mut bindings = top_level.clone();
+    bindings.extend(collect_function_bindings(statements));
+    let mut actions = Vec::new();
+    for property in &actions_object.properties {
+        match property {
+            ObjectPropertyKind::ObjectProperty(property) => {
+                let Some(name) = property_name(&property.key) else {
+                    return Some(ActionsRead::Composed(written));
+                };
+                if !is_function_like_property(property, &bindings) {
+                    return Some(ActionsRead::Composed(written));
+                }
+                actions.push(PageAction {
+                    mode: infer_property_mode(property, &bindings),
+                    name,
+                });
+            }
+            ObjectPropertyKind::MethodProperty(method) => {
+                let Some(name) = property_name(&method.key) else {
+                    return Some(ActionsRead::Composed(written));
+                };
+                actions.push(PageAction {
+                    mode: if method.value.generator {
+                        PageActionMode::Stream
+                    } else {
+                        PageActionMode::Call
+                    },
+                    name,
+                });
+            }
+            ObjectPropertyKind::SpreadProperty(_) => {
+                return Some(ActionsRead::Composed(written));
+            }
+        }
+    }
+    Some(ActionsRead::Known(actions))
+}
 
-    Ok(Vec::new())
+/// An object literal, or a variable in `statements` initialised with one.
+fn object_of<'a>(
+    statements: &'a [Statement<'a>],
+    value: Option<&'a Expression<'a>>,
+) -> Option<&'a oxc_ast::ast::ObjectExpression<'a>> {
+    match value.map(unwrap_expression)? {
+        Expression::ObjectExpression(object) => Some(&**object),
+        Expression::Identifier(identifier) => {
+            match variable_init(statements, identifier.name.as_str()).map(unwrap_expression) {
+                Some(Expression::ObjectExpression(object)) => Some(&**object),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn returned_by_function<'a>(
+    function: &'a oxc_ast::ast::Function<'a>,
+) -> Option<(&'a [Statement<'a>], &'a oxc_ast::ast::ObjectExpression<'a>)> {
+    let body = function.body.as_ref()?;
+    Some((&body.statements[..], returned_object(&body.statements)?))
+}
+
+/// The object a function expression returns, with the statements of its body.
+fn returned_by<'a>(
+    value: &'a Expression<'a>,
+) -> Option<(&'a [Statement<'a>], &'a oxc_ast::ast::ObjectExpression<'a>)> {
+    match unwrap_expression(value) {
+        Expression::FunctionExpression(function) => returned_by_function(function),
+        Expression::ArrowFunctionExpression(arrow) => match arrow.get_function_body() {
+            Some(body) => Some((&body.statements[..], returned_object(&body.statements)?)),
+            None => match arrow.get_expression().map(unwrap_expression) {
+                Some(Expression::ObjectExpression(object)) => Some((&[][..], &**object)),
+                _ => None,
+            },
+        },
+        _ => None,
+    }
+}
+
+enum ObjectMember<'a> {
+    Property(&'a oxc_ast::ast::ObjectProperty<'a>),
+    Method(&'a oxc_ast::ast::ObjectMethodProperty<'a>),
+}
+
+fn object_member<'a>(
+    object: &'a oxc_ast::ast::ObjectExpression<'a>,
+    name: &str,
+) -> Option<ObjectMember<'a>> {
+    object
+        .properties
+        .iter()
+        .find_map(|property| match property {
+            ObjectPropertyKind::ObjectProperty(property)
+                if property_name(&property.key).as_deref() == Some(name) =>
+            {
+                Some(ObjectMember::Property(property))
+            }
+            ObjectPropertyKind::MethodProperty(method)
+                if property_name(&method.key).as_deref() == Some(name) =>
+            {
+                Some(ObjectMember::Method(method))
+            }
+            _ => None,
+        })
+}
+
+fn returned_object<'a>(
+    statements: &'a [Statement<'a>],
+) -> Option<&'a oxc_ast::ast::ObjectExpression<'a>> {
+    statements
+        .iter()
+        .rev()
+        .find_map(|statement| match statement {
+            Statement::ReturnStatement(ret) => match ret.argument.as_ref().map(unwrap_expression) {
+                Some(Expression::ObjectExpression(object)) => Some(&**object),
+                _ => None,
+            },
+            _ => None,
+        })
+}
+
+fn variable_init<'a>(statements: &'a [Statement<'a>], name: &str) -> Option<&'a Expression<'a>> {
+    statements.iter().find_map(|statement| {
+        let Statement::VariableDeclaration(declaration) = statement else {
+            return None;
+        };
+        declaration.declarations.iter().find_map(|declarator| {
+            match (&declarator.id, &declarator.init) {
+                (BindingPattern::BindingIdentifier(id), Some(init)) if id.name == name => {
+                    Some(init)
+                }
+                _ => None,
+            }
+        })
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -715,10 +970,14 @@ struct FunctionBinding {
 fn collect_top_level_function_bindings<'a>(
     program: &'a oxc_ast::ast::Program<'a>,
 ) -> HashMap<String, FunctionBinding> {
+    collect_function_bindings(&program.body)
+}
+
+fn collect_function_bindings(statements: &[Statement<'_>]) -> HashMap<String, FunctionBinding> {
     let mut direct = HashMap::new();
     let mut aliases = HashMap::new();
 
-    for statement in &program.body {
+    for statement in statements {
         match statement {
             Statement::FunctionDeclaration(function) => {
                 let Some(identifier) = &function.id else {
@@ -799,6 +1058,11 @@ fn collect_top_level_function_bindings<'a>(
 /// Every framework ships the same page-bridge metadata; the page runtime builds
 /// the action functions from it.
 pub(crate) fn bridge_metadata_script(actions: &[PageAction]) -> String {
+    let metadata = bridge_metadata(actions);
+    format!("window.__pageBridge = {metadata};")
+}
+
+pub(crate) fn bridge_metadata(actions: &[PageAction]) -> Value {
     let names = actions
         .iter()
         .map(|action| action.name.as_str())
@@ -807,11 +1071,7 @@ pub(crate) fn bridge_metadata_script(actions: &[PageAction]) -> String {
         .iter()
         .map(|action| (action.name.as_str(), action.mode.as_str()))
         .collect::<std::collections::BTreeMap<_, _>>();
-    format!(
-        "window.__pageBridge = {{ __names: {}, __modes: {} }};",
-        serde_json::to_string(&names).unwrap_or_else(|_| "[]".to_string()),
-        serde_json::to_string(&modes).unwrap_or_else(|_| "{{}}".to_string())
-    )
+    serde_json::json!({"__names": names, "__modes": modes})
 }
 
 fn infer_property_mode(
@@ -846,7 +1106,9 @@ fn unwrap_expression<'a>(expression: &'a Expression<'a>) -> &'a Expression<'a> {
 fn property_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(identifier) => Some(identifier.name.as_str().to_string()),
-        PropertyKey::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        PropertyKey::StaticStringLiteral(literal) | PropertyKey::StringLiteral(literal) => {
+            literal.value.as_str().map(str::to_owned)
+        }
         _ => None,
     }
 }
@@ -855,9 +1117,6 @@ fn is_function_like_property(
     property: &oxc_ast::ast::ObjectProperty<'_>,
     function_bindings: &HashMap<String, FunctionBinding>,
 ) -> bool {
-    if property.method {
-        return true;
-    }
     match unwrap_expression(&property.value) {
         Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_) => true,
         Expression::Identifier(identifier) => {
@@ -867,8 +1126,31 @@ fn is_function_like_property(
     }
 }
 
+/// GPU pages build for development (source maps, hot swap, recorded inputs) in any dev
+/// session, `--release` included, and outside one unless releasing.
+fn gpu_dev_build(options: &BuildOptions) -> bool {
+    options.dev_session || !options.release
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_release_dev_session_still_builds_gpu_pages_for_hot_swap() {
+        let options = |dev_session, release| BuildOptions {
+            dev_session,
+            release,
+            package: false,
+            typecheck: false,
+            progress: crate::lxapp::options::ProgressMode::Plain,
+            inputs_record: None,
+            messages: None,
+        };
+        assert!(super::gpu_dev_build(&options(true, true)));
+        assert!(super::gpu_dev_build(&options(false, false)));
+        assert!(!super::gpu_dev_build(&options(false, true)));
+    }
+
     use super::*;
     use tempfile::tempdir;
 
@@ -876,8 +1158,10 @@ mod tests {
         let temp = tempdir().unwrap();
         let logic_path = temp.path().join("index.ts");
         fs::write(&logic_path, source).unwrap();
-        extract_page_actions(Some(&logic_path))
-            .unwrap()
+        let ActionsRead::Known(actions) = read_page_actions(Some(&logic_path)).unwrap() else {
+            panic!("the source spells the actions out");
+        };
+        actions
             .into_iter()
             .map(|action| (action.name, action.mode))
             .collect()
@@ -919,10 +1203,14 @@ mod tests {
     fn async_void_actions_are_awaitable_calls() {
         let actions = extract_action_modes(
             r#"
-            Page({
-              navigateToUIPage: async function (params) {
-                await lx.navigateTo({ page: "ui", query: { type: "toast" } });
-              }
+            export default definePage({
+              setup: () => ({
+                actions: {
+                  navigateToUIPage: async function (params) {
+                    await lx.nav.go({ page: "ui", params: { type: "toast" } });
+                  },
+                },
+              }),
             });
             "#,
         );
@@ -937,15 +1225,19 @@ mod tests {
     fn explicit_return_actions_are_call() {
         let actions = extract_action_modes(
             r#"
-            Page({
-              updateNavigationBarTitle: function (options) {
-                return lx.navigationBar.update(options);
-              },
-              chooseToastIcon: async function () {
-                const result = await lx.showActionSheet({ items: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
-                return result;
-              },
-              directArrow: (payload) => lx.callSomething(payload)
+            export default definePage({
+              setup: () => ({
+                actions: {
+                  updateNavigationBarTitle: function (options) {
+                    return lx.navigationBar.update(options);
+                  },
+                  chooseToastIcon: async function () {
+                    const result = await lx.ui.actionSheet({ items: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
+                    return result;
+                  },
+                  directArrow: (payload) => lx.callSomething(payload)
+                },
+              }),
             });
             "#,
         );
@@ -961,13 +1253,134 @@ mod tests {
     }
 
     #[test]
+    fn define_page_actions_come_from_what_setup_returns() {
+        // Block-bodied setup, a named local action and an `actions` binding.
+        let block = extract_action_modes(
+            r#"
+            import { definePage } from '@lingxia/logic';
+            export default definePage({
+              data: { n: 0 },
+              setup(page) {
+                async function* watch() { yield 1; }
+                const actions = { inc() { page.update(d => { d.n += 1; }); }, watch };
+                return { onLoad() {}, actions };
+              },
+            });
+            "#,
+        );
+        assert_eq!(
+            block,
+            vec![
+                ("inc".to_string(), PageActionMode::Call),
+                ("watch".to_string(), PageActionMode::Stream),
+            ]
+        );
+        // Expression-bodied arrow, through a named const default export.
+        let arrow = extract_action_modes(
+            r#"
+            const page = definePage({ setup: (page) => ({ actions: { save: async () => {} } }) });
+            export default page;
+            "#,
+        );
+        assert_eq!(arrow, vec![("save".to_string(), PageActionMode::Call)]);
+    }
+
+    #[test]
+    fn define_page_actions_come_from_the_actions_key() {
+        let function = extract_action_modes(
+            r#"
+            export default definePage({
+              data: { n: 0 },
+              actions: page => ({ inc() { page.update(d => { d.n += 1; }); }, async *watch() { yield 1; } }),
+            });
+            "#,
+        );
+        assert_eq!(
+            function,
+            vec![
+                ("inc".to_string(), PageActionMode::Call),
+                ("watch".to_string(), PageActionMode::Stream),
+            ]
+        );
+        let block = extract_action_modes(
+            r#"
+            export default definePage({ actions(page) { let n = 0; return { next: () => ++n }; } });
+            "#,
+        );
+        assert_eq!(block, vec![("next".to_string(), PageActionMode::Call)]);
+        let object = extract_action_modes(
+            r#"
+            const actions = { open: async () => {} };
+            export default definePage({ actions });
+            "#,
+        );
+        assert_eq!(object, vec![("open".to_string(), PageActionMode::Call)]);
+    }
+
+    fn read(source: &str) -> ActionsRead {
+        let temp = tempdir().unwrap();
+        let logic_path = temp.path().join("index.ts");
+        fs::write(&logic_path, source).unwrap();
+        read_page_actions(Some(&logic_path)).unwrap()
+    }
+
+    #[test]
+    fn actions_the_source_does_not_spell_out_go_to_the_type_checker() {
+        for (source, expression) in [
+            (
+                "export default definePage({ actions: page => ({ ...shared(page), own() {} }) });",
+                "page => ({ ...shared(page), own() {} })",
+            ),
+            (
+                "export default definePage({ actions: sharedActions(page) });",
+                "sharedActions(page)",
+            ),
+            (
+                "export default definePage({ actions: { [key]() {} } });",
+                "{ [key]() {} }",
+            ),
+            (
+                "import { tick } from './tick';\nexport default definePage({ actions: { tick } });",
+                "{ tick }",
+            ),
+            (
+                "export default definePage({ setup: page => makeSetup(page) });",
+                "page => makeSetup(page)",
+            ),
+        ] {
+            assert_eq!(
+                read(source),
+                ActionsRead::Composed(expression.to_string()),
+                "{source}"
+            );
+        }
+        assert_eq!(
+            read("export default definePage({ actions: { ['ping']() {}, \"pong\"() {} } });"),
+            ActionsRead::Known(vec![
+                PageAction {
+                    name: "ping".into(),
+                    mode: PageActionMode::Call
+                },
+                PageAction {
+                    name: "pong".into(),
+                    mode: PageActionMode::Call
+                },
+            ])
+        );
+    }
+
+    #[test]
     fn generator_actions_are_stream() {
         let actions = extract_action_modes(
             r#"
-            Page({
-              watchMessages: async function* () {
-                yield "hello";
-              }
+            export default definePage({
+              setup: () => ({
+                actions: {
+                  watchMessages: async function* () {
+                    yield "hello";
+                  },
+                },
+              }),
             });
             "#,
         );
@@ -979,27 +1392,25 @@ mod tests {
     }
 
     #[test]
-    fn named_function_refs_are_extracted_and_lifecycle_private_are_filtered() {
+    fn named_function_refs_are_extracted() {
         let actions = extract_action_modes(
             r#"
             async function navigateToUIPage() {
-              await lx.navigateTo({ page: "ui", query: { type: "toast" } });
+              await lx.nav.go({ page: "ui", params: { type: "toast" } });
             }
 
             const chooseToastIcon = async () => {
-              const result = await lx.showActionSheet({ items: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
+              const result = await lx.ui.actionSheet({ items: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
               return result;
             };
 
             const aliasedAction = chooseToastIcon;
 
-            Page({
-              data: {},
-              onLoad() {},
-              _privateAction() {},
-              navigateToUIPage,
-              chooseToastIcon,
-              aliasedAction,
+            export default definePage({
+              setup: () => ({
+                onLoad() {},
+                actions: { navigateToUIPage, chooseToastIcon, aliasedAction },
+              }),
             });
             "#,
         );
@@ -1015,22 +1426,17 @@ mod tests {
     }
 
     #[test]
-    fn non_function_page_fields_are_not_extracted() {
-        let actions = extract_action_modes(
-            r#"
+    fn a_field_the_source_cannot_prove_a_function_goes_to_the_type_checker() {
+        let source = r#"
             const title = "demo";
-            const config = { enabled: true };
-
-            Page({
-              title,
-              config,
-              missingRef,
-              doWork() {},
+            export default definePage({
+              setup: () => ({ actions: { title, doWork() {} } }),
             });
-            "#,
+            "#;
+        assert_eq!(
+            read(source),
+            ActionsRead::Composed("{ title, doWork() {} }".to_string())
         );
-
-        assert_eq!(actions, vec![("doWork".to_string(), PageActionMode::Call)]);
     }
 
     #[test]
@@ -1062,7 +1468,7 @@ mod tests {
             &full_path,
             r#"
             export default function ApiPage() {
-              return <button onClick={() => lx.showToast({ title: "bad" })}>bad</button>;
+              return <button onClick={() => lx.ui.toast({ title: "bad" })}>bad</button>;
             }
             "#,
         )
@@ -1075,7 +1481,7 @@ mod tests {
             .to_string();
 
         assert!(error.contains("must not call lx.* directly"));
-        assert!(error.contains("lx.showToast"));
+        assert!(error.contains("lx.ui"));
     }
 
     #[test]
@@ -1087,10 +1493,10 @@ mod tests {
         fs::write(
             &full_path,
             r#"
-            import { useLxPage } from "@lingxia/sdk";
+            import { useView } from "@lingxia/sdk";
 
             export default function ApiPage() {
-              const { actions } = useLxPage();
+              const { actions } = useView();
               return <button onClick={() => actions.navigateToUIPage()}>go</button>;
             }
             "#,
@@ -1102,7 +1508,7 @@ mod tests {
             .unwrap_err()
             .to_string();
 
-        assert!(error.contains("references missing Page(...) actions"));
+        assert!(error.contains("references missing page actions"));
         assert!(error.contains("navigateToUIPage"));
     }
 
@@ -1120,11 +1526,11 @@ mod tests {
             &full_path,
             format!(
                 r#"
-            import {{ useLxPage }} from "@lingxia/sdk";
+            import {{ useView }} from "@lingxia/sdk";
             import ChildView from "./views/child-view";
 
             export default function Page() {{
-              const {{ data, actions }} = useLxPage();
+              const {{ data, actions }} = useView();
               const page = {{
                 data,
                 actions: {{
@@ -1181,7 +1587,7 @@ mod tests {
         .to_string();
 
         assert!(
-            error.contains("does not forward Page(...) actions its child views call: invite"),
+            error.contains("does not forward page actions its child views call: invite"),
             "unexpected error: {error}"
         );
     }
@@ -1206,9 +1612,9 @@ mod tests {
         fs::write(
             entry.parent().unwrap().join("views/child-view.tsx"),
             r#"
-            import { useLxPage } from "@lingxia/sdk";
+            import { useView } from "@lingxia/sdk";
             export default function ChildView() {
-              const { actions } = useLxPage();
+              const { actions } = useView();
               return <button onClick={() => actions.greet()}>go</button>;
             }
             "#,
@@ -1265,10 +1671,10 @@ mod tests {
         fs::write(
             &full_path,
             r#"
-            import { useLxPage } from "@lingxia/sdk";
+            import { useView } from "@lingxia/sdk";
 
             export default function ApiPage() {
-              const { actions: pageActions } = useLxPage();
+              const { actions: pageActions } = useView();
               const { navigateToUIPage } = pageActions;
               return (
                 <>
@@ -1318,11 +1724,11 @@ mod tests {
     }
 
     const COMPOSITION_ROOT: &str = r#"
-        import { useLxPage } from "@lingxia/react";
+        import { useView } from "@lingxia/webview/react";
         import CompactView from "./views/compact-view";
 
         export default function Page() {
-          const { data, actions } = useLxPage();
+          const { data, actions } = useView();
           const page = { data, actions };
           return <CompactView page={page} />;
         }
@@ -1429,10 +1835,10 @@ mod tests {
             temp.path(),
             page_path,
             r#"
-            import { useLxPage } from "@lingxia/react";
+            import { useView } from "@lingxia/webview/react";
 
             export default function Page() {
-              const { actions } = useLxPage();
+              const { actions } = useView();
               return <button onClick={() => actions.run()}>run</button>;
             }
             "#,

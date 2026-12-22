@@ -4,10 +4,9 @@
 //! than rewriting a JSON document after each navigation. Bookmarks remain in
 //! JSON because they are small and edited infrequently.
 
-use crate::host::{HostResult, StreamContext};
 use crate::url_match::normalize_url;
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use lxapp::{LxApp, LxAppError};
+use lingxia_platform::traits::prelude::*;
+use lxapp::LxApp;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -86,7 +85,7 @@ fn default_title(url: &str) -> String {
 }
 
 fn history_path(app_data_dir: &Path) -> PathBuf {
-    lingxia_app_context::app_state_file(app_data_dir, HISTORY_DB)
+    lingxia_host_config::app_state_file(app_data_dir, HISTORY_DB)
 }
 
 fn store_lock() -> &'static Mutex<()> {
@@ -99,15 +98,16 @@ fn channel() -> &'static broadcast::Sender<HistoryWatchEvent> {
     CHANNEL.get_or_init(|| broadcast::channel(32).0)
 }
 
-fn database_error(error: rusqlite::Error) -> LxAppError {
-    LxAppError::Runtime(format!("browser history database: {error}"))
+fn database_error(error: rusqlite::Error) -> lingxia_error::Error {
+    lingxia_error::Error::internal(format!("browser history database: {error}"))
 }
 
-fn open(app_data_dir: &Path) -> Result<Connection, LxAppError> {
+fn open(app_data_dir: &Path) -> Result<Connection, lingxia_error::Error> {
     let path = history_path(app_data_dir);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| LxAppError::IoError(format!("mkdir {}: {error}", parent.display())))?;
+        std::fs::create_dir_all(parent).map_err(|error| {
+            lingxia_error::Error::io(format!("mkdir {}: {error}", parent.display()))
+        })?;
     }
     let connection = Connection::open(&path).map_err(database_error)?;
     connection
@@ -133,7 +133,15 @@ fn open(app_data_dir: &Path) -> Result<Connection, LxAppError> {
     Ok(connection)
 }
 
-fn load_from(connection: &Connection) -> Result<HistorySnapshot, LxAppError> {
+fn load_from(connection: &Connection) -> Result<HistorySnapshot, lingxia_error::Error> {
+    load_newest(connection, MAX_ENTRIES)
+}
+
+/// The newest `max_count` visits, newest first.
+fn load_newest(
+    connection: &Connection,
+    max_count: usize,
+) -> Result<HistorySnapshot, lingxia_error::Error> {
     let mut statement = connection
         .prepare(
             "SELECT id, url, title, visited_at_ms
@@ -143,7 +151,7 @@ fn load_from(connection: &Connection) -> Result<HistorySnapshot, LxAppError> {
         )
         .map_err(database_error)?;
     let rows = statement
-        .query_map([MAX_ENTRIES as i64], |row| {
+        .query_map([max_count.min(MAX_ENTRIES) as i64], |row| {
             Ok(HistoryEntry {
                 id: row.get(0)?,
                 url: row.get(1)?,
@@ -158,12 +166,12 @@ fn load_from(connection: &Connection) -> Result<HistorySnapshot, LxAppError> {
     Ok(HistorySnapshot { entries })
 }
 
-fn load(app_data_dir: &Path) -> Result<HistorySnapshot, LxAppError> {
+fn load(app_data_dir: &Path) -> Result<HistorySnapshot, lingxia_error::Error> {
     let connection = open(app_data_dir)?;
     load_from(&connection)
 }
 
-fn broadcast_snapshot(connection: &Connection) -> Result<(), LxAppError> {
+fn broadcast_snapshot(connection: &Connection) -> Result<(), lingxia_error::Error> {
     // Skip the full snapshot query when nobody is watching.
     if channel().receiver_count() == 0 {
         return Ok(());
@@ -175,7 +183,10 @@ fn broadcast_snapshot(connection: &Connection) -> Result<(), LxAppError> {
     Ok(())
 }
 
-fn load_entry(connection: &Connection, id: &str) -> Result<Option<HistoryEntry>, LxAppError> {
+fn load_entry(
+    connection: &Connection,
+    id: &str,
+) -> Result<Option<HistoryEntry>, lingxia_error::Error> {
     connection
         .query_row(
             "SELECT id, url, title, visited_at_ms FROM history WHERE id = ?1",
@@ -193,7 +204,7 @@ fn load_entry(connection: &Connection, id: &str) -> Result<Option<HistoryEntry>,
         .map_err(database_error)
 }
 
-fn broadcast_upsert(connection: &Connection, id: &str) -> Result<(), LxAppError> {
+fn broadcast_upsert(connection: &Connection, id: &str) -> Result<(), lingxia_error::Error> {
     if channel().receiver_count() == 0 {
         return Ok(());
     }
@@ -208,7 +219,7 @@ fn record_in(
     url: &str,
     title: &str,
     visited_at_ms: u64,
-) -> Result<bool, LxAppError> {
+) -> Result<bool, lingxia_error::Error> {
     let url = url.trim();
     if !is_recordable_url(url) {
         return Ok(false);
@@ -311,7 +322,11 @@ fn record_in(
     Ok(!coalesced)
 }
 
-fn update_title_in(app_data_dir: &Path, url: &str, title: &str) -> Result<bool, LxAppError> {
+fn update_title_in(
+    app_data_dir: &Path,
+    url: &str,
+    title: &str,
+) -> Result<bool, lingxia_error::Error> {
     let _guard = store_lock()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -436,7 +451,7 @@ pub fn update_title(url: &str, title: &str) {
 pub(crate) fn clear_since_in(
     app_data_dir: &Path,
     since_ms: Option<u64>,
-) -> Result<usize, LxAppError> {
+) -> Result<usize, lingxia_error::Error> {
     let _guard = store_lock()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -462,7 +477,7 @@ pub(crate) fn clear_since_in(
     Ok(removed)
 }
 
-pub(crate) fn count_in(app_data_dir: &Path) -> Result<usize, LxAppError> {
+pub(crate) fn count_in(app_data_dir: &Path) -> Result<usize, lingxia_error::Error> {
     let _guard = store_lock()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -475,19 +490,33 @@ pub(crate) fn count_in(app_data_dir: &Path) -> Result<usize, LxAppError> {
         .map_err(database_error)
 }
 
-/// Returns at most `MAX_ENTRIES` (10k) newest visits — the store itself is
-/// pruned to that cap. No query input: this is an internal webui route and the
-/// history page filters/searches client-side by design.
-#[lingxia::framework_native("history.list", audience = "browser-control-only")]
-fn list_history(app: Arc<LxApp>) -> HostResult<HistorySnapshot> {
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListInput {
+    /// At most this many of the newest visits; default and maximum 10000.
+    #[serde(default)]
+    max_count: Option<u32>,
+}
+
+/// The newest visits, at most `maxCount` (default and cap 10k, which the store is pruned
+/// to). The history page filters and searches client-side.
+#[lingxia::framework_native("history.list", audience = "control-surface-only")]
+fn list_history(
+    app: Arc<LxApp>,
+    input: Option<ListInput>,
+) -> lingxia_error::Result<HistorySnapshot> {
     let _guard = store_lock()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    load(&app.app_data_dir())
+    let connection = open(&app.app_data_dir())?;
+    let max_count = input
+        .and_then(|input| input.max_count)
+        .map_or(MAX_ENTRIES, |count| count as usize);
+    load_newest(&connection, max_count)
 }
 
-#[lingxia::framework_native("history.remove", audience = "browser-control-only")]
-fn remove_history_entry(app: Arc<LxApp>, input: IdInput) -> HostResult<()> {
+#[lingxia::framework_native("history.remove", audience = "control-surface-only")]
+fn remove_history_entry(app: Arc<LxApp>, input: IdInput) -> lingxia_error::Result<()> {
     let _guard = store_lock()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -496,7 +525,7 @@ fn remove_history_entry(app: Arc<LxApp>, input: IdInput) -> HostResult<()> {
         .execute("DELETE FROM history WHERE id = ?1", [&input.id])
         .map_err(database_error)?;
     if removed == 0 {
-        return Err(LxAppError::ResourceNotFound(format!(
+        return Err(lingxia_error::Error::not_found(format!(
             "history entry not found: {}",
             input.id
         )));
@@ -507,51 +536,32 @@ fn remove_history_entry(app: Arc<LxApp>, input: IdInput) -> HostResult<()> {
     Ok(())
 }
 
-#[lingxia::framework_native("history.clear", audience = "browser-control-only")]
-fn clear_history(app: Arc<LxApp>, input: ClearInput) -> HostResult<ClearResult> {
+#[lingxia::framework_native("history.clear", audience = "control-surface-only")]
+fn clear_history(app: Arc<LxApp>, input: ClearInput) -> lingxia_error::Result<ClearResult> {
     clear_since_in(&app.app_data_dir(), input.since_ms).map(|removed| ClearResult { removed })
 }
 
-#[lingxia::framework_native("history.watch", stream, audience = "browser-control-only")]
-async fn watch_history(
+#[lingxia::framework_native("history.watch", watch, audience = "control-surface-only")]
+fn watch_history(
     app: Arc<LxApp>,
-    mut stream: StreamContext<HistoryWatchEvent>,
-) -> HostResult<()> {
-    let mut receiver = channel().subscribe();
-    {
+) -> lingxia_error::Result<impl futures::Stream<Item = HistoryWatchEvent> + Send + 'static> {
+    // Subscribe before reading so no change falls between the snapshot and the first event.
+    let changes = channel().subscribe();
+    let dir = app.app_data_dir();
+    let read = move || {
         let _guard = store_lock()
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let snapshot = load(&app.app_data_dir())?;
-        stream.send(HistoryWatchEvent::Snapshot {
+        load(&dir).map(|snapshot| HistoryWatchEvent::Snapshot {
             entries: snapshot.entries,
-        })?;
-    }
-    loop {
-        tokio::select! {
-            _ = stream.canceled() => return Ok(()),
-            received = receiver.recv() => {
-                match received {
-                    Ok(event) => stream.send(event)?,
-                    Err(broadcast::error::RecvError::Lagged(_)) => {
-                        let _guard = store_lock().lock().unwrap_or_else(|error| error.into_inner());
-                        let snapshot = load(&app.app_data_dir())?;
-                        stream.send(HistoryWatchEvent::Snapshot {
-                            entries: snapshot.entries,
-                        })?;
-                    }
-                    Err(broadcast::error::RecvError::Closed) => return stream.end(()),
-                }
-            }
-        }
-    }
-}
-
-pub(crate) fn register() {
-    lxapp::host::register_host_entry(list_history_host());
-    lxapp::host::register_host_entry(remove_history_entry_host());
-    lxapp::host::register_host_entry(clear_history_host());
-    lxapp::host::register_host_entry(watch_history_host());
+        })
+    };
+    let snapshot = read()?;
+    Ok(crate::state_then_changes(
+        snapshot,
+        move || read().ok(),
+        changes,
+    ))
 }
 
 #[cfg(test)]
@@ -596,25 +606,33 @@ mod tests {
     }
 
     #[test]
+    fn a_list_returns_at_most_the_newest_max_count() {
+        let dir = tempfile::tempdir().unwrap();
+        for (index, url) in ["https://one.test", "https://two.test", "https://three.test"]
+            .into_iter()
+            .enumerate()
+        {
+            record_in(dir.path(), url, url, 1_000 * (index as u64 + 1)).unwrap();
+        }
+        let connection = open(dir.path()).unwrap();
+        let urls = |count| {
+            load_newest(&connection, count)
+                .unwrap()
+                .entries
+                .into_iter()
+                .map(|entry| entry.url)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(urls(2), ["https://three.test", "https://two.test"]);
+        assert_eq!(urls(0), Vec::<String>::new());
+        assert_eq!(urls(usize::MAX).len(), 3);
+    }
+
+    #[test]
     fn history_is_stored_in_sqlite() {
         let dir = tempfile::tempdir().unwrap();
         record_in(dir.path(), "https://example.com", "Example", 1_000).unwrap();
         let header = std::fs::read(history_path(dir.path())).unwrap();
         assert!(header.starts_with(b"SQLite format 3\0"));
-    }
-
-    #[test]
-    fn framework_routes_are_browser_control_only() {
-        for route in [
-            list_history_host(),
-            remove_history_entry_host(),
-            clear_history_host(),
-            watch_history_host(),
-        ] {
-            assert_eq!(
-                route.audience(),
-                lxapp::host::RouteAudience::BrowserControlOnly
-            );
-        }
     }
 }

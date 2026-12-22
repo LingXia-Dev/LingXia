@@ -3,7 +3,7 @@
 
 use crate::i18n::js_internal_error;
 use lxapp::LxApp;
-use rong::{HostError, JSContext, JSContextService, JSResult, JSValue};
+use rong::{HostError, JSContext, JSContextService, JSFunc, JSObject, JSResult, Promise};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock, Weak};
@@ -20,6 +20,7 @@ struct FeatureEntry {
 enum Predicate {
     Always,
     Terminal,
+    WindowsOs,
     Autostart,
     Notifications,
     Banner,
@@ -32,6 +33,20 @@ enum Predicate {
     MediaCapture,
     Window,
     FullChrome,
+    Tray,
+    Badge,
+    Haptics,
+    PermissionLocation,
+    PermissionCamera,
+    PermissionPhotos,
+    PickDirectory,
+    PickCamera,
+    SaveToLibrary,
+    Automation,
+    Audio,
+    AudioEarpiece,
+    AudioProximity,
+    AppSheet,
 }
 
 fn registry() -> &'static Result<Vec<FeatureEntry>, String> {
@@ -104,21 +119,6 @@ impl JSContextService for FeatureSnapshot {
     }
 }
 
-pub(crate) fn is_control_app(ctx: &JSContext) -> bool {
-    LxApp::from_ctx(ctx).is_ok_and(|app| app.is_control_app())
-}
-
-fn autostart_supported() -> bool {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        lingxia_app_context::autostart_enabled() && lingxia_platform::autostart_supported()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        false
-    }
-}
-
 /// Called before namespace injection and before any product Logic runs.
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     if ctx.get_service::<FeatureSnapshot>().is_some() {
@@ -129,30 +129,60 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let focused = crate::terminal::owns_context(ctx)?;
     #[cfg(not(feature = "terminal"))]
     let focused = false;
-    use lingxia_platform::traits::update::UpdateService;
+    use lingxia_platform::traits::capabilities::{HostCapabilities, Os};
+    use lingxia_platform::traits::prelude::*;
+    let caps = app.platform.capabilities();
+    let desktop = caps.desktop;
+    let handheld = caps.handheld;
+    let audio = (!focused)
+        .then(|| crate::media::audio::device_capabilities(&app))
+        .flatten();
     let entries = registry().as_ref().map_err(js_internal_error)?;
     let supported = resolve(entries, |predicate| {
-        if focused && predicate != Predicate::Terminal {
+        if focused && !matches!(predicate, Predicate::Terminal | Predicate::WindowsOs) {
             return false;
         }
         match predicate {
             Predicate::Always => true,
-            Predicate::Terminal => focused,
-            Predicate::Autostart => autostart_supported(),
-            Predicate::Notifications => lingxia_app_context::capability::notifications(),
-            Predicate::Banner => lingxia_platform::banner_supported(),
-            Predicate::Browser => lingxia_app_context::capability::browser(),
-            Predicate::Proxy => lingxia_app_context::capability::proxy(),
-            Predicate::SelfUpdate => lingxia_app_context::update::self_update_allowed(
-                app.runtime.self_update_supported(),
-                app.runtime.installed_from_store(),
+            // Whether the host has a terminal, not whether this is its settings runtime:
+            // the Control app opens it.
+            Predicate::Terminal => {
+                cfg!(feature = "terminal")
+                    && lingxia_host_config::capability::build::terminal()
+                    && lingxia_host_config::terminal_enabled()
+            }
+            Predicate::WindowsOs => caps.os == Os::Windows,
+            Predicate::Autostart => {
+                lingxia_host_config::autostart_enabled() && desktop.is_some_and(|d| d.autostart)
+            }
+            Predicate::Notifications => lingxia_host_config::capability::notifications(),
+            Predicate::Banner => desktop.is_some_and(|d| d.banner),
+            Predicate::Browser => lingxia_host_config::capability::browser(),
+            Predicate::Proxy => lingxia_host_config::capability::proxy(),
+            Predicate::SelfUpdate => lingxia_host_config::update::self_update_allowed(
+                app.platform.installer().is_some(),
+                app.platform.installed_from_store(),
             ),
-            Predicate::AppUse => lingxia_app_context::capability::app_use(),
-            Predicate::ComputerUse => lingxia_app_context::capability::computer_use(),
-            Predicate::BrowserUse => lingxia_app_context::capability::browser_use(),
-            Predicate::MediaCapture => lingxia_app_context::capability::media_capture(),
-            Predicate::Window => crate::surface::window_placement_available(),
-            Predicate::FullChrome => crate::surface::window_full_chrome_available(),
+            Predicate::AppUse => lingxia_host_config::capability::app_use(),
+            Predicate::ComputerUse => lingxia_host_config::capability::computer_use(),
+            Predicate::BrowserUse => lingxia_host_config::capability::browser_use(),
+            Predicate::MediaCapture => lingxia_host_config::capability::media_capture(),
+            Predicate::Window => crate::surface::window_placement_available(&caps),
+            Predicate::FullChrome => desktop.is_some_and(|d| d.full_chrome),
+            Predicate::Tray => desktop.is_some_and(|d| d.tray),
+            Predicate::Badge => caps.badge.app_icon || caps.badge.tray,
+            Predicate::Haptics => handheld.is_some_and(|h| h.haptics),
+            Predicate::PermissionLocation => caps.permissions.location,
+            Predicate::PermissionCamera => caps.permissions.camera,
+            Predicate::PermissionPhotos => caps.permissions.photos,
+            Predicate::PickDirectory => caps.pickers.directory,
+            Predicate::PickCamera => caps.pickers.camera,
+            Predicate::SaveToLibrary => handheld.is_some_and(|h| h.save_to_photo_library),
+            Predicate::AppSheet => lxapp::host_class::presents_sheets(),
+            Predicate::Automation => lingxia_host_config::capability::build::automation(),
+            Predicate::Audio => audio.is_some(),
+            Predicate::AudioEarpiece => audio.is_some_and(|caps| caps.earpiece),
+            Predicate::AudioProximity => audio.is_some_and(|caps| caps.proximity),
         }
     })
     .map_err(js_internal_error)?;
@@ -171,19 +201,96 @@ pub(crate) fn exposes(ctx: &JSContext, key: &str) -> bool {
         .is_some_and(|snapshot| snapshot.supported.contains(key))
 }
 
+/// Members that return a value rather than a promise, so their stubs throw. Every stubbed
+/// member is asynchronous today.
+const SYNCHRONOUS: &[&str] = &[];
+
+/// The members of `path` a stub stands in for: the gated routes one level
+/// below it, so a stub lists exactly what the real namespace authorizes.
+fn stub_members(path: &str) -> impl Iterator<Item = &'static str> + '_ {
+    crate::authorization::LogicRoute::ALL
+        .iter()
+        .map(|route| route.name())
+        .filter(move |name| {
+            name.strip_prefix(path)
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|member| !member.contains('.'))
+        })
+}
+
+/// Without the automation build, `lx.automation` still exists and throws, as the real one is
+/// synchronous; with it, the automation extension installs the real member.
+pub(crate) fn unsupported_automation(ctx: &JSContext) -> JSResult<()> {
+    if lingxia_host_config::capability::build::automation() {
+        return Ok(());
+    }
+    let lx = ctx.global().get::<_, JSObject>("lx")?;
+    let stub = JSFunc::new(ctx, || -> JSResult<()> {
+        Err(HostError::new(
+            rong::error::E_NOT_SUPPORTED,
+            "automation is not part of this build",
+        )
+        .into())
+    })?;
+    lx.set("automation", stub)?;
+    Ok(())
+}
+
+/// A well-formed call to a member of `feature` on a host without it: checked after the
+/// arguments, so a broken call answers `E_INVALID_ARG` on every host.
+pub(crate) fn require(ctx: &JSContext, feature: &'static str) -> JSResult<()> {
+    if exposes(ctx, feature) {
+        return Ok(());
+    }
+    Err(HostError::new(
+        rong::error::E_NOT_SUPPORTED,
+        format!("{feature} is not supported by this host; check lx.supports('{feature}') first"),
+    )
+    .into())
+}
+
+/// A capability namespace stays present without the capability: each member
+/// at `path` fails with `E_NOT_SUPPORTED` naming `feature`, by throwing when
+/// it is synchronous and by rejecting otherwise.
+pub(crate) fn unsupported_namespace(
+    ctx: &JSContext,
+    parent: &JSObject,
+    path: &'static str,
+    feature: &'static str,
+) -> JSResult<JSObject> {
+    let namespace = JSObject::new(ctx);
+    for full in stub_members(path) {
+        let member = &full[path.len() + 1..];
+        let message = format!(
+            "{feature} is not supported by this host; check lx.supports('{feature}') first"
+        );
+        let error = move || HostError::new(rong::error::E_NOT_SUPPORTED, message.clone());
+        let func = if SYNCHRONOUS.contains(&full) {
+            JSFunc::new(ctx, move || -> JSResult<()> { Err(error().into()) })?
+        } else {
+            JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
+                let error = error();
+                Promise::from_future(&ctx, None, async move { Err::<(), _>(error.into()) })
+            })?
+        };
+        namespace.set(member, func.name(member)?)?;
+    }
+    let name = path.rsplit('.').next().unwrap_or(path);
+    parent.set(name, namespace.clone())?;
+    Ok(namespace)
+}
+
 /// Frozen feature support, not permission or current layout. Unknown strings
 /// return false; non-strings throw TypeError. Required features also need an
-/// appropriate lxapp.json minRuntime.
-fn supports(ctx: JSContext, feature: JSValue) -> JSResult<bool> {
-    if !feature.is_string() {
-        return Err(HostError::new(
-            rong::error::E_INVALID_ARG,
-            "lx.supports requires a feature string",
-        )
-        .with_name("TypeError")
-        .into());
-    }
-    Ok(exposes(&ctx, &feature.to_rust::<String>()?))
+/// appropriate lxapp.json minRuntime. Control-only members are not features:
+/// ask `lx.app.info.role === 'control'`.
+///
+/// @example
+/// ```ts
+/// if (lx.supports('control.tray')) await lx.control.tray.update({ visible: true });
+/// ```
+fn supports(ctx: JSContext, feature: String) -> JSResult<bool> {
+    Ok(exposes(&ctx, &feature))
 }
 
 rong::js_api! {
@@ -203,16 +310,105 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
 
+    /// Every stubbed namespace, with what the published declarations say each
+    /// member returns: a stub lists the same members and fails the same way.
+    #[test]
+    fn stubs_match_the_published_members() {
+        let api: serde_json::Value =
+            serde_json::from_str(include_str!("../../../packages/lingxia-logic/api.json")).unwrap();
+        let published: BTreeMap<&str, &str> = api["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|member| {
+                matches!(
+                    member["kind"].as_str(),
+                    Some("function" | "event" | "watcher")
+                )
+            })
+            .map(|member| {
+                let returns = member["signatures"][0]["returns"].as_str().unwrap();
+                (member["path"].as_str().unwrap(), returns)
+            })
+            .collect();
+        for path in STUBBED.iter().filter(|path| !UNPUBLISHED.contains(path)) {
+            let stubbed: BTreeSet<&str> = stub_members(path).collect();
+            let expected: BTreeSet<&str> = published
+                .keys()
+                .copied()
+                .filter(|name| {
+                    name.strip_prefix(path)
+                        .and_then(|rest| rest.strip_prefix('.'))
+                        .is_some_and(|member| !member.contains('.'))
+                })
+                .collect();
+            assert_eq!(stubbed, expected, "stub members of {path}");
+            for name in stubbed {
+                assert_eq!(
+                    SYNCHRONOUS.contains(&name),
+                    !published[name].starts_with("Promise<"),
+                    "stub call kind of {name}"
+                );
+            }
+        }
+    }
+
+    /// A stub lists a namespace's members from the route table, so a route compiled only on some
+    /// platforms leaves that namespace empty on the others; every stubbed path must name a
+    /// namespace in `STUBBED`.
+    #[test]
+    fn stubbed_namespaces_have_routes_on_every_platform() {
+        for path in STUBBED {
+            assert!(stub_members(path).next().is_some(), "{path} has no routes");
+        }
+        let routes = include_str!("authorization.rs");
+        let start = routes.find("pub(crate) enum LogicRoute").unwrap();
+        let end = start + routes[start..].find("];").unwrap();
+        assert!(
+            !routes[start..end].contains("cfg"),
+            "LogicRoute and LogicRoute::ALL are the same on every platform"
+        );
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut sources = vec![dir.clone()];
+        while let Some(path) = sources.pop() {
+            if path.is_dir() {
+                sources.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+                continue;
+            }
+            if path.extension().is_none_or(|ext| ext != "rs") || path.ends_with("capability.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            for (at, _) in text.match_indices("unsupported_namespace(") {
+                let call = &text[at..at + text[at..].find(")?").unwrap()];
+                let Some(open) = call.find("\"lx.") else {
+                    continue;
+                };
+                let named = &call[open + 1..open + 1 + call[open + 1..].find('"').unwrap()];
+                assert!(
+                    STUBBED.contains(&named),
+                    "{} stubs {named}, not in STUBBED",
+                    path.display()
+                );
+            }
+        }
+    }
+
+    const STUBBED: &[&str] = &["lx.control.autostart", "lx.control.terminal.conpty"];
+
+    /// Stubbed but not published: only the bundled Terminal Settings lxapp sees them.
+    const UNPUBLISHED: &[&str] = &["lx.control.terminal.conpty"];
+
     #[test]
     fn registry_is_valid_and_dependencies_are_derived() {
         let entries = registry().as_ref().unwrap();
         let supported = resolve(entries, |predicate| predicate != Predicate::Window).unwrap();
-        assert!(!supported.contains("surface.window.fullChrome"));
-        assert!(supported.contains("app.notification"));
+        assert!(!supported.contains("nav.window.fullChrome"));
+        assert!(supported.contains("host.notification"));
         let without_browser =
             resolve(entries, |predicate| predicate != Predicate::Browser).unwrap();
-        assert!(!without_browser.contains("app.browser"));
-        assert!(!without_browser.contains("surface.tab"));
+        assert!(!without_browser.contains("host.browser"));
+        assert!(!without_browser.contains("nav.tab"));
     }
 
     #[test]
@@ -227,12 +423,15 @@ mod tests {
     }
 
     #[test]
-    fn focused_context_only_exposes_terminal() {
+    fn the_terminal_predicate_alone_answers_control_terminal() {
         let snapshot = resolve(registry().as_ref().unwrap(), |predicate| {
             predicate == Predicate::Terminal
         })
         .unwrap();
-        assert_eq!(snapshot.into_iter().collect::<Vec<_>>(), vec!["terminal"]);
+        assert_eq!(
+            snapshot.into_iter().collect::<Vec<_>>(),
+            vec!["control.terminal"]
+        );
     }
 
     #[test]
@@ -245,14 +444,14 @@ mod tests {
         for baseline in ["app.cache", "surface.main", "surface.float"] {
             assert!(!all.contains(baseline));
         }
-        assert!(all.contains("surface.window"));
-        assert!(all.contains("surface.window.fullChrome"));
+        assert!(all.contains("nav.window"));
+        assert!(all.contains("nav.window.fullChrome"));
 
         let without_window = resolve(registry().as_ref().unwrap(), |predicate| {
             predicate != Predicate::Window
         })
         .unwrap();
-        assert!(!without_window.contains("surface.window"));
-        assert!(!without_window.contains("surface.window.fullChrome"));
+        assert!(!without_window.contains("nav.window"));
+        assert!(!without_window.contains("nav.window.fullChrome"));
     }
 }

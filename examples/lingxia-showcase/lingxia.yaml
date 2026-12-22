@@ -5,17 +5,9 @@ app:
   packageId: app.lingxia.example.lxapp
   productName: LingXia
   productVersion: 0.2.7
-  platforms:
-    - android
-    - ios
-    - macos
-    - harmony
-    - windows
-  homeAppId: lingxia-showcase
-
-  lingxiaServer:
-    dev: http://192.168.37.211:8080
-    prod: http://192.168.37.211:8080
+  platforms: [android, macos, ios, harmony, windows]
+  controlAppId: lingxia-showcase
+  # Optional: set `lingxiaServer` (one URL or {dev, prod}) to try updates against a server.
 
 update:
   trustedPublicKeys:
@@ -31,32 +23,25 @@ ios:
   deploymentTarget: "17.0"
   targetName: lxapp
 
+windows:
+
 macos:
   deploymentTarget: "12.0"
   targetName: LingXiaDemo
 
+  # Not shipped through the Mac App Store, so a runaway View script stops at once.
+  scriptInterrupt: true
 harmony:
   bundleName: app.lingxia.lxapp.example
-
-windows:
 
 features:
   appService: true
   devtools: false
-
-browser:
-  # In-monorepo dev — point at SDK source.
-  # External apps omit this to use the npm default.
-  webui:
-    path: ../../crates/lingxia-browser-shell/webui
-
-# Host-owned Settings chrome resolves this sealed destination on every click.
-settingsDestination:
-  kind: browserControlPage
-  route: /settings
+  fastView: true
 
 capabilities:
   notifications: true
+  webview: true
   browser: true
   proxy: true
   terminal: true
@@ -65,17 +50,45 @@ capabilities:
   computerUse: true
   browserUse: true
 
+# The browser's system pages (History, Bookmarks, Downloads, Settings) are this demo's
+# own lxapp; a host without `browser.webui` shows none of them.
+browser:
+  webui:
+    path: browser
+
+terminal:
+  settings:
+    path: terminal-settings
+
+# Host-owned Settings chrome resolves this sealed destination on every click.
+settingsDestination:
+  kind: browserControlPage
+  route: /settings
+
 resources:
   bundles:
     - type: lxapp
       appId: lingxia-showcase
       path: lxapp
+    # The fixture pages the automation specs open; the specs live in its tests/.
     - type: lxapp
-      appId: lingxia-chat
-      path: ../lingxia-chat
+      appId: lingxia-conformance
+      path: conformance
     - type: lxapp
-      appId: app.lingxia.terminal-settings
-      path: ../../packages/lingxia-terminal-settings
+      appId: lingxia-showcase-web
+      path: ../lingxia-showcase-web
+      # The chat's service; loopback serves the specs' fixtures in a dev session.
+      permissions:
+        network: [www.deepseek.com, 127.0.0.1]
+    - type: lxapp
+      appId: liuli-gallery
+      path: ../../packages/liuli/gallery
+    - type: lxapp
+      appId: jinshu-showcase
+      path: ../jinshu-showcase
+    - type: lxapp
+      appId: lingxia-game
+      path: ../lingxia-game
 
 surfaces:
   - lxapp: lingxia-showcase
@@ -85,42 +98,20 @@ surfaces:
       icon: icons/tray.svg
       label: LingXia
       action: activate
-  - lxapp: lingxia-chat
+  - lxapp: lingxia-showcase-web
+    page: chat
     role: aside
-    edge: right
+    edge: end
   - native: terminal
     role: aside
     edge: bottom
+    guests: true # the web showcase's chat, a guest aside, opens it
     platforms: [macos, windows] # terminal is desktop-only
 
 appLinks:
   hosts:
     - applink.lingxia.app
 
-# Host-declared page floor: the colour the showcase lxapp's own CSS paints its
-# pages with (`--lx-surface-100` in lxapp/theme/tokens.css). Native chrome that
-# borders the page matches it — most visibly the strip a pull-to-refresh opens
-# above the page, which without this bares the platform's system background.
-theme:
-  light:
-    pageBackgroundColor: "#E5E5EA"
-  dark:
-    pageBackgroundColor: "#2A2A2E"
-
 splash:
-  # One face, both appearances. The launch screen is a brand asset, not a UI
-  # surface that follows the system: a single picture is the same on every
-  # launch, on every device, and cannot disagree with the frame the OS drew
-  # before this process existed. The ground is the art's own, so the OS frame
-  # reads as the art's entrance rather than as a flash.
-  background: "#171C22"
   image: design/splash.png
   mark: design/splash-mark.png
-  # No `minDuration`: the launch face only covers the boot, so the default
-  # floor is enough and the face lifts the moment home is ready.
-
-storage:
-  tempMaxSizeMB: 1024
-  cacheMaxSizeMB: 2048
-  dataMaxSizeMB: 4096
-  appStorageMaxSizeMB: 16384

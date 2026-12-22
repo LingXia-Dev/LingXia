@@ -1,5 +1,24 @@
 (function () {
   const pageDefinitions = new Map();
+  let hostWindowFocused = true;
+  const hostFocusListeners = new Set();
+  Object.defineProperty(globalThis, "__lxSetHostFocus", {
+    value: (focused) => {
+      const next = Boolean(focused);
+      if (hostWindowFocused === next) return;
+      hostWindowFocused = next;
+      for (const listener of [...hostFocusListeners]) listener(next);
+    },
+    configurable: true,
+  });
+  // A page used at the wrong time fails as any `lx` call does: an LxError a caller branches on.
+  function invalidState(message, reason) {
+    const LxError = globalThis[Symbol.for("lingxia.LxError")];
+    const error = new LxError(message);
+    error.code = "E_INVALID_STATE";
+    if (reason) error.reason = reason;
+    return error;
+  }
   // setData batching keeps real time. The timer globals are installed after
   // this script runs, so the Logic worker calls the hidden capture hook right
   // after the timer module is initialised — before app code, and so before a
@@ -13,6 +32,34 @@
     }
     realTimers = { set, clear };
   }
+  // The `lx` a page's View requests run against: a plugin page's own scope.
+  function lxOf(svc) {
+    const pluginId = svc && svc._pluginId;
+    const scopes = globalThis.__LX_PLUGIN_SCOPES__;
+    return pluginId && scopes && scopes[pluginId] ? scopes[pluginId] : lx;
+  }
+  // A View `<link to>`: `{ back: n }` or a target of `lx.nav.go`, settled
+  // once the destination is on screen. A link to where its page already is does nothing,
+  // unless it replaces: a replace reloads the page.
+  Object.defineProperty(globalThis, "__lxNavForView", {
+    value: async (target, svc) => {
+      const scopedLx = lxOf(svc);
+      if (target.back !== undefined) return scopedLx.nav.back(target.back);
+      const here = svc && svc.page;
+      if (here && target.app === undefined && target.replace !== true && (target.tab !== undefined
+        ? target.tab === here.name
+        : target.page === here.name && isDeepEqual(target.params || {}, here.params || {}))) return;
+      const { replace, ...to } = target;
+      const went = replace === true ? scopedLx.nav.go(to, { replace: true }) : scopedLx.nav.go(to);
+      await (went && went.opened ? went.opened : went);
+    },
+    configurable: true,
+  });
+  // A View `copy(text)`: the same write as `lx.clipboard.writeText`, so Logic's mocks see it.
+  Object.defineProperty(globalThis, "__lxCopyForView", {
+    value: (params, svc) => lxOf(svc).clipboard.writeText(params.text),
+    configurable: true,
+  });
   Object.defineProperty(globalThis, "__lxCaptureTimers", {
     value: captureTimers,
     enumerable: false,
@@ -32,44 +79,39 @@
     return timers().clear(id);
   }
 
-  function createPageInstance(definition, pagePath, pageInstanceId) {
+  function createPageInstance(definition, pagePath, pageInstanceId, gpu, lifetime = new AbortController()) {
     const pageConfig = definition && definition.config;
     if (!pageConfig || typeof pageConfig !== "object") {
-      throw new Error("setData: Invalid page configuration");
-    }
-
-    for (const key of ['setData', 'setPath', 'setDataPath', 'flush', 'signal', 'surface', 'opener', '_abortLifetime', '_cancelPendingSetData', '_setData']) {
-      if (Object.prototype.hasOwnProperty.call(pageConfig, key)) {
-        throw new TypeError(`Page member '${key}' is reserved by the runtime`);
-      }
+      throw new Error("Invalid page configuration");
     }
     assertPageData(pageConfig.data || {});
+    // Only hooks and the `actions` object reach the service, so a page's own
+    // names never shadow the runtime's members.
+    const svcConfig = { actions: {} };
+    const refreshes = Symbol.for("lingxia.pageRefreshes");
+    if (refreshes in pageConfig) Object.defineProperty(svcConfig, refreshes, { value: pageConfig[refreshes] });
+    for (const [key, value] of Object.entries(pageConfig)) {
+      if (key === "data" || key === "route") continue;
+      if (key === "actions") {
+        Object.assign(svcConfig.actions, value);
+      } else if (PAGE_HOOKS.includes(key) && typeof value === "function") {
+        svcConfig[key] = value;
+      } else {
+        throw new TypeError(`Page config: '${key}' is not a lifecycle hook; put View-callable functions under actions`);
+      }
+    }
     const pageSvc = new PageSvc(
-      pageConfig,
+      svcConfig,
       pagePath,
-      definition.bindingMetaJson || '{"handlers":[]}',
       pageInstanceId || "",
     );
 
     pageSvc.data = cloneJsonValue(pageConfig.data || {});
-
-    for (const [key, value] of Object.entries(pageConfig)) {
-      if (key === "data") {
-        continue;
-      }
-      if (typeof value === "function") {
-        pageSvc[key] = function (...args) {
-          return value.apply(pageSvc, args);
-        };
-      } else {
-        pageSvc[key] = value;
-      }
-    }
+    pageSvc.route = pageConfig.route;
 
     // Aborted as the page unloads — just before `onUnload` runs, or when the
     // page is retired without one — so work the page started (a fetch, a
     // subscription) stops with it instead of resolving into a page that is gone.
-    const lifetime = new AbortController();
     Object.defineProperty(pageSvc, "signal", {
       value: lifetime.signal,
       enumerable: false,
@@ -88,7 +130,10 @@
       for (const waiter of flushWaiters) waiter.reject(error);
       flushWaiters.clear();
     };
-    const DEBOUNCE_WAIT = 16;
+    // Writes of one Logic task go together. A GPU View paces its own frames and keeps only
+    // the newest state, so they leave when the task ends; a WebView applies each batch to its
+    // DOM, so writes within 16 ms of the first unsent one wait and leave together.
+    const BATCH_DELAY = gpu ? 0 : 16;
 
     // A listener that throws is the page's bug: report it, never let it cut
     // the runtime's own teardown short. Aborting twice is a no-op.
@@ -102,7 +147,7 @@
 
     pageSvc._cancelPendingSetData = function () {
       disposed = true;
-      rejectFlushes(new Error("Page unloaded before its state was flushed"));
+      rejectFlushes(invalidState("Page unloaded before its state was flushed", "pageUnloaded"));
       clearTimer(updateTimer);
       updateTimer = null;
       pendingBaseState.clear();
@@ -130,8 +175,9 @@
         throw err;
       }
 
-      clearTimer(updateTimer);
-      updateTimer = setTimer(submitPending, DEBOUNCE_WAIT);
+      if (updateTimer === null) {
+        updateTimer = setTimer(submitPending, BATCH_DELAY);
+      }
     };
 
     function submitPending() {
@@ -154,7 +200,8 @@
       // from a write the View will never see.
       const current = ops.length === 0 ? Promise.resolve("acked") : new Promise((resolve, reject) => {
         try {
-          Promise.resolve(pageSvc._setData(JSON.stringify(ops), resolve)).catch(reject);
+          // A GPU View walks the ops in place; a WebView takes them as frame text.
+          Promise.resolve(pageSvc._setData(gpu ? ops : JSON.stringify(ops), resolve)).catch(reject);
         } catch (error) {
           reject(error);
         }
@@ -169,7 +216,7 @@
     }
 
     pageSvc.flush = function () {
-      if (disposed) return Promise.reject(new Error("Cannot flush an unloaded page"));
+      if (disposed) return Promise.reject(invalidState("Cannot flush an unloaded page", "pageUnloaded"));
       return new Promise((resolve, reject) => {
         const waiter = { reject };
         flushWaiters.add(waiter);
@@ -178,16 +225,82 @@
           // "deferred" still reaches the View, through the bridge-ready
           // snapshot rather than this patch. "dropped" never does.
           if (status === "dropped") {
-            reject(new Error("Page state was discarded before the View received it"));
+            reject(invalidState("Page state was discarded before the View received it", "pageUnloaded"));
             return;
           }
           resolve();
         });
-        // Submit now: a steady setData stream would otherwise re-arm the
-        // debounce and starve the flush.
+        // Submit now rather than when the batch would leave.
         clearTimer(updateTimer);
         submitPending();
       });
+    };
+
+    // What the opener's `result` resolves with. It settles once, when the page is closed (before
+    // its `onUnload` runs): `{ status: 'ok', value }` when a result was set, otherwise
+    // `{ status: 'canceled', reason }`. `setResult` answers whether it still counts.
+    let result = null;
+    let settleOpener = null;
+    let closed = false;
+
+    pageSvc.setResult = function (value) {
+      assertPageData(value);
+      if (closed) return false;
+      result = { value: cloneJsonValue(value) };
+      return true;
+    };
+
+    pageSvc.close = function (value) {
+      if (arguments.length > 0) pageSvc.setResult(value);
+      if (pageSvc.surface) return pageSvc.surface.close();
+      pageSvc._leave();
+      return Promise.resolve();
+    };
+
+    pageSvc._bindResult = function () {
+      if (settleOpener) settleOpener({ status: "canceled", reason: "opener" });
+      result = null;
+      closed = false;
+      return new Promise((resolve) => {
+        settleOpener = resolve;
+      });
+    };
+
+    // A replacing page takes over the opener and the result it is owed.
+    pageSvc._handOver = function (target) {
+      const settle = settleOpener;
+      settleOpener = null;
+      const opener = pageSvc.opener;
+      delete pageSvc.opener;
+      target._adopt(opener, settle);
+    };
+
+    pageSvc._adopt = function (opener, settle) {
+      if (settleOpener) settleOpener({ status: "canceled", reason: "opener" });
+      result = null;
+      closed = false;
+      settleOpener = settle;
+      if (opener) pageSvc.opener = opener;
+      else delete pageSvc.opener;
+    };
+
+    pageSvc._settleResult = function (reason) {
+      closed = true;
+      const settle = settleOpener;
+      settleOpener = null;
+      if (!settle) return;
+      settle(result ? { status: "ok", value: result.value } : { status: "canceled", reason });
+    };
+
+    // `page.update`: the writes its recipe made join the batch.
+    pageSvc._applyChanges = function (changes) {
+      if (disposed) return;
+      for (const [segments, value] of changes) {
+        applyUpdateSegments(pageSvc.data, pendingBaseState, pendingOps, segments, value);
+      }
+      if (changes.length > 0 && updateTimer === null) {
+        updateTimer = setTimer(submitPending, BATCH_DELAY);
+      }
     };
 
     pageSvc.setPath = function (path, value) {
@@ -204,53 +317,664 @@
     return pageSvc;
   }
 
+  const PAGE_BRAND = Symbol.for("lingxia.page");
+  const PAGE_HOOKS = ["onLoad", "onShow", "onReady", "onHide", "onUnload", "onRefresh"];
+  const DEFINITION_KEYS = new Set(["params", "result", "messages", "errors", "data", "follow", "setup", "actions", "opens"]);
+
+  // `definePage({ data, setup(page) { return { onLoad, actions } } })`, or
+  // `definePage({ data, actions: page => ({ … }) })`. The hooks and actions
+  // become the config a `PageSvc` runs, so dispatch is the same as for any
+  // page; `page` is what they close over.
+  function instantiateDefinedPage(definition, pagePath, pageInstanceId, gpu, identityJson) {
+    const def = definition.config;
+    for (const key of Object.keys(def)) {
+      if (!DEFINITION_KEYS.has(key)) {
+        throw new TypeError(`definePage: unknown key '${key}'; a page declares params, result, messages, errors, data, follow, and setup or actions`);
+      }
+    }
+    if (def.setup !== undefined && typeof def.setup !== "function") {
+      throw new TypeError("definePage: setup must be a function");
+    }
+    if (def.setup !== undefined && def.actions !== undefined) {
+      throw new TypeError("definePage: give setup or actions, not both; with setup, return actions from it");
+    }
+    assertPageData(def.data || {});
+    const followed = followEntries(def.follow, def.data || {});
+    const identity = identityJson ? JSON.parse(identityJson) : {};
+    const lifetime = new AbortController();
+    let svc = null;
+    let initial = cloneJsonValue(def.data || {});
+    let params = identity.params || {};
+    let updating = false;
+    let warnedUnloaded = false;
+    let pageNative = null;
+    // `page.refresh()` callers, settled by the next `onRefresh` to finish.
+    let refreshWaiters = [];
+    const settleRefresh = (error) => {
+      const waiters = refreshWaiters;
+      refreshWaiters = [];
+      for (const waiter of waiters) {
+        if (error === undefined) waiter.resolve();
+        else waiter.reject(error);
+      }
+    };
+    lifetime.signal.addEventListener("abort", () => {
+      if (refreshWaiters.length > 0) {
+        settleRefresh(invalidState("Page unloaded before its refresh finished", "pageUnloaded"));
+      }
+    }, { once: true });
+
+    function live() {
+      if (!svc) throw invalidState("page: not available until setup has returned");
+      return svc;
+    }
+
+    function native() {
+      return globalThis.__LX_PAGE_NATIVE__;
+    }
+
+    const navigationBar = Object.freeze({
+      update(patch) {
+        return native().navigationBarUpdate(pageInstanceId, patch);
+      },
+    });
+
+    // The lock holds while this page is current and ends when it unloads.
+    const orientation = Object.freeze({
+      lock(value) {
+        native().orientationLock(pageInstanceId, value);
+      },
+      unlock() {
+        native().orientationLock(pageInstanceId);
+      },
+    });
+
+    // Size class only. A watcher starts with the current value and goes with the page.
+    const env = Object.freeze({
+      get() {
+        const current = native().env();
+        return { sizeClass: current.sizeClass, canDock: current.canDock };
+      },
+      watch(callback, options) {
+        if (typeof callback !== "function") {
+          throw new TypeError("page.env.watch takes a callback");
+        }
+        const signal = subscriptionSignal(options);
+        if (lifetime.signal.aborted || (signal && signal.aborted)) return () => {};
+        let stopped = false;
+        const off = native().envWatch((context) => {
+          const parsed = typeof context === "string" ? JSON.parse(context) : context;
+          if (!stopped) callback({ sizeClass: parsed.sizeClass, canDock: parsed.canDock });
+        });
+        const stop = () => {
+          if (stopped) return;
+          stopped = true;
+          lifetime.signal.removeEventListener("abort", stop);
+          if (signal) signal.removeEventListener("abort", stop);
+          off();
+        };
+        lifetime.signal.addEventListener("abort", stop, { once: true });
+        if (signal) signal.addEventListener("abort", stop, { once: true });
+        const current = native().env();
+        callback({ sizeClass: current.sizeClass, canDock: current.canDock });
+        return stop;
+      },
+    });
+
+    // Page timers run on the page's clock: the runtime's timers, or a test's own through `mount`.
+    // `page.visible`: on screen as setup runs when a navigation is bringing the page in.
+    let shown = identity.visible !== false;
+    let isFocused = shown && hostWindowFocused;
+    const resumers = new Set();
+    const visibleWatchers = new Set();
+    const focusedWatchers = new Set();
+    function syncFocused() {
+      const next = shown && hostWindowFocused;
+      if (isFocused === next) return;
+      isFocused = next;
+      for (const watcher of [...focusedWatchers]) watcher(next);
+    }
+    const onHostFocus = () => syncFocused();
+    hostFocusListeners.add(onHostFocus);
+    lifetime.signal.addEventListener("abort", () => {
+      hostFocusListeners.delete(onHostFocus);
+    }, { once: true });
+    function setShown(value) {
+      if (shown === value) return;
+      shown = value;
+      for (const watcher of [...visibleWatchers]) watcher(value);
+      syncFocused();
+    }
+    const visible = Object.freeze({
+      get() {
+        return shown;
+      },
+      watch(callback, options) {
+        if (typeof callback !== "function") {
+          throw new TypeError("page.visible.watch takes a callback");
+        }
+        const signal = subscriptionSignal(options);
+        if (lifetime.signal.aborted || (signal && signal.aborted)) return () => {};
+        const watcher = (value) => callback(value);
+        const stop = () => {
+          if (!visibleWatchers.delete(watcher)) return;
+          lifetime.signal.removeEventListener("abort", stop);
+          if (signal) signal.removeEventListener("abort", stop);
+        };
+        visibleWatchers.add(watcher);
+        lifetime.signal.addEventListener("abort", stop, { once: true });
+        if (signal) signal.addEventListener("abort", stop, { once: true });
+        callback(shown);
+        return stop;
+      },
+    });
+    const focused = Object.freeze({
+      get() {
+        return isFocused;
+      },
+      watch(callback, options) {
+        if (typeof callback !== "function") {
+          throw new TypeError("page.focused.watch takes a callback");
+        }
+        const signal = subscriptionSignal(options);
+        if (lifetime.signal.aborted || (signal && signal.aborted)) return () => {};
+        const watcher = (value) => callback(value);
+        const stop = () => {
+          if (!focusedWatchers.delete(watcher)) return;
+          lifetime.signal.removeEventListener("abort", stop);
+          if (signal) signal.removeEventListener("abort", stop);
+        };
+        focusedWatchers.add(watcher);
+        lifetime.signal.addEventListener("abort", stop, { once: true });
+        if (signal) signal.addEventListener("abort", stop, { once: true });
+        callback(isFocused);
+        return stop;
+      },
+    });
+    function clock() {
+      return globalThis.__LX_PAGE_CLOCK__ || { setTimeout, clearTimeout };
+    }
+    function reportTimerFailure(hook, error) {
+      reportHookFailure(hook, error);
+    }
+    function reportHookFailure(hook, error) {
+      const report = globalThis.__LX_REPORT_FAILURE__;
+      if (typeof report === "function") {
+        report({ error, source: { kind: "hook", hook } }, { name: page.name, instance: pageInstanceId });
+      } else {
+        console.error(`page.${hook} in '${page.name}' failed:`, error);
+      }
+    }
+    function runTimerFn(hook, fn) {
+      try {
+        return Promise.resolve(fn()).catch((error) => reportTimerFailure(hook, error));
+      } catch (error) {
+        reportTimerFailure(hook, error);
+        return Promise.resolve();
+      }
+    }
+    function timerDelay(method, ms, fn) {
+      if (typeof ms !== "number" || !(ms >= 0) || !Number.isFinite(ms)) {
+        throw new TypeError(`page.${method} takes a delay in ms: page.${method}(1000, () => { … })`);
+      }
+      if (typeof fn !== "function") throw new TypeError(`page.${method} takes a function: page.${method}(1000, () => { … })`);
+    }
+
+    const idleTimer = Object.freeze({ cancel() {} });
+    const timers = Object.freeze({
+      after(ms, fn) {
+        timerDelay("after", ms, fn);
+        if (lifetime.signal.aborted) return idleTimer;
+        const id = clock().setTimeout(() => {
+          lifetime.signal.removeEventListener("abort", stop);
+          runTimerFn("after", fn);
+        }, ms);
+        function stop() {
+          clock().clearTimeout(id);
+          lifetime.signal.removeEventListener("abort", stop);
+        }
+        lifetime.signal.addEventListener("abort", stop, { once: true });
+        return Object.freeze({ cancel: stop });
+      },
+      every(ms, fn, options) {
+        timerDelay("every", ms, fn);
+        const whenHidden = options && options.whenHidden !== undefined ? options.whenHidden : "pause";
+        if (whenHidden !== "pause" && whenHidden !== "run") {
+          throw new TypeError("page.every: whenHidden is 'pause' or 'run'");
+        }
+        if (lifetime.signal.aborted) return idleTimer;
+        let id = null;
+        let stopped = false;
+        let missed = false;
+        const schedule = () => {
+          if (!stopped) id = clock().setTimeout(due, ms);
+        };
+        // Each run ends before the next wait starts, so a slow run never overlaps the next.
+        function due() {
+          id = null;
+          if (!shown && whenHidden === "pause") {
+            missed = true;
+            return;
+          }
+          runTimerFn("every", fn).then(schedule);
+        }
+        const resume = () => {
+          if (!missed || stopped) return;
+          missed = false;
+          due();
+        };
+        function stop() {
+          if (stopped) return;
+          stopped = true;
+          if (id !== null) clock().clearTimeout(id);
+          resumers.delete(resume);
+          lifetime.signal.removeEventListener("abort", stop);
+        }
+        resumers.add(resume);
+        lifetime.signal.addEventListener("abort", stop, { once: true });
+        schedule();
+        return Object.freeze({ cancel: stop });
+      },
+    });
+
+    const page = Object.freeze({
+      get data() {
+        return svc ? svc.data : initial;
+      },
+      update(recipe) {
+        if (typeof recipe !== "function") {
+          throw new TypeError("page.update takes a recipe: page.update(d => { d.n += 1; })");
+        }
+        if (updating) throw new Error("page.update cannot be called inside page.update");
+        if (lifetime.signal.aborted) {
+          if (!warnedUnloaded) {
+            warnedUnloaded = true;
+            console.warn(`page.update after '${page.name}' unloaded is ignored`);
+          }
+          return;
+        }
+        const draft = createDraft(svc ? svc.data : initial);
+        updating = true;
+        // Shared with stores: a store write inside this recipe is refused.
+        const depth = Symbol.for("lingxia.recipeDepth");
+        globalThis[depth] = (globalThis[depth] || 0) + 1;
+        let returned;
+        try {
+          returned = recipe(draft.root);
+        } finally {
+          updating = false;
+          globalThis[depth] -= 1;
+          draft.close();
+        }
+        // What a recipe returns is ignored (`d => d.list.push(x)`, `d => d.list.pop()`),
+        // except a promise (an await that came too late) and a new plain object (a
+        // replacement that would be lost). Data is an object, so an array never replaces it.
+        if (returned !== null && typeof returned === "object") {
+          if (typeof returned.then === "function") {
+            throw new TypeError("page.update: the recipe must be synchronous; await first, then update");
+          }
+          if (!Array.isArray(returned) && !draft.owns(returned)) {
+            throw new TypeError("page.update: change the draft in place; a returned object is not applied");
+          }
+        }
+        const changes = draft.changes();
+        for (const [segments] of changes) {
+          if (followed.has(segments[0])) {
+            throw new TypeError(`page.update: '${segments[0]}' follows a Live; change its source (store.set or store.update) instead`);
+          }
+        }
+        if (svc) {
+          svc._applyChanges(changes);
+        } else {
+          for (const [segments, value] of changes) setValueBySegments(initial, segments, value);
+        }
+      },
+      // Shorthand for an update that assigns whole keys.
+      set(patch) {
+        if (patch === null || typeof patch !== "object" || Array.isArray(patch)) {
+          throw new TypeError("page.set takes an object of data keys: page.set({ n: 1 })");
+        }
+        if (updating) throw new Error("page.set cannot be called inside page.update");
+        page.update((d) => {
+          for (const key of Object.keys(patch)) d[key] = patch[key];
+        });
+      },
+      flush() {
+        return live().flush();
+      },
+      get params() {
+        return params;
+      },
+      get name() {
+        return identity.name || pagePath.replace(/\.[^./]+$/, "");
+      },
+      signal: lifetime.signal,
+      close(value) {
+        return arguments.length > 0 ? live().close(value) : live().close();
+      },
+      setResult(value) {
+        if (!live().setResult(value) && identity.dev) {
+          console.warn(`${identity.name || pagePath}: setResult after the page closed is ignored; its result settled when it was closed`);
+        }
+      },
+      get opener() {
+        return svc ? svc.opener : undefined;
+      },
+      get surface() {
+        return svc ? svc.surface : undefined;
+      },
+      navigationBar,
+      refresh() {
+        return new Promise((resolve, reject) => {
+          const waiter = { resolve, reject };
+          // Queued first: a host may run onRefresh before startRefresh returns.
+          refreshWaiters.push(waiter);
+          try {
+            native().startRefresh(pageInstanceId);
+          } catch (error) {
+            refreshWaiters = refreshWaiters.filter((entry) => entry !== waiter);
+            reject(error);
+          }
+        });
+      },
+      videoStream(options) {
+        if (!options || typeof options !== "object" || Array.isArray(options)) {
+          throw new TypeError("page.videoStream: options must be an object");
+        }
+        if (typeof options.provider !== "string" || options.provider.length === 0) {
+          throw new TypeError("page.videoStream: provider must be a non-empty string");
+        }
+        const checkJson = (val, label) => {
+          if (val === null || typeof val === "boolean" || typeof val === "string") return val;
+          if (typeof val === "number") {
+            if (!Number.isFinite(val)) throw new TypeError(`page.videoStream: ${label} must not contain NaN or Infinity`);
+            return val;
+          }
+          if (Array.isArray(val)) {
+            return val.map((item) => {
+              if (item === undefined) throw new TypeError(`page.videoStream: ${label} array must not contain undefined`);
+              return checkJson(item, label);
+            });
+          }
+          if (typeof val === "object") {
+            const proto = Object.getPrototypeOf(val);
+            if (proto !== Object.prototype && proto !== null) {
+              throw new TypeError(`page.videoStream: ${label} must be a plain JSON object`);
+            }
+            const out = {};
+            for (const key of Object.keys(val)) {
+              if (val[key] !== undefined) out[key] = checkJson(val[key], label);
+            }
+            return out;
+          }
+          throw new TypeError(`page.videoStream: ${label} contains a non-JSON value (${typeof val})`);
+        };
+        const paramsObj = options.params === undefined ? {} : checkJson(options.params, "params");
+        if (typeof paramsObj !== "object" || paramsObj === null || Array.isArray(paramsObj)) {
+          throw new TypeError("page.videoStream: params must be a plain object");
+        }
+        let credsJson;
+        if (options.credentials !== undefined) {
+          const credsObj = checkJson(options.credentials, "credentials");
+          if (typeof credsObj !== "object" || credsObj === null || Array.isArray(credsObj)) {
+            throw new TypeError("page.videoStream: credentials must be a plain object");
+          }
+          credsJson = JSON.stringify(credsObj);
+        }
+        return native().videoStream(pageInstanceId, options.provider, JSON.stringify(paramsObj), credsJson);
+      },
+      orientation,
+      env,
+      visible,
+      focused,
+      after: timers.after,
+      every: timers.every,
+      get native() {
+        if (!pageNative) {
+          const factory = globalThis.__lingxiaCreatePageNative;
+          // The CLI bundles the generated client, which installs the factory, whenever it made one.
+          if (typeof factory !== "function") {
+            throw new Error("page.native: this lxapp has no native client; no Rust crate serves it");
+          }
+          pageNative = factory(pageInstanceId);
+        }
+        return pageNative;
+      },
+    });
+
+    // The first callback runs now, so the followed keys are in the first snapshot.
+    for (const [key, source] of followed) {
+      source.watch((value) => {
+        const copy = cloneJsonValue(value);
+        if (svc) svc._applyChanges([[[key], copy]]);
+        else initial[key] = copy;
+      }, { signal: lifetime.signal });
+    }
+
+    let returned;
+    try {
+      returned = def.setup ? def.setup(page)
+        : { actions: typeof def.actions === "function" ? def.actions(page) : def.actions };
+    } catch (setupError) {
+      if (globalThis.__lingxiaNative && typeof globalThis.__lingxiaNative.clearPageState === "function") {
+        globalThis.__lingxiaNative.clearPageState(pageInstanceId);
+      }
+      throw setupError;
+    }
+    if (!def.setup && returned.actions && typeof returned.actions.then === "function") {
+      throw new TypeError("definePage: actions(page) returns the actions synchronously; start async work in an action");
+    }
+    if (returned && typeof returned.then === "function") {
+      throw new TypeError("definePage: setup must be synchronous; start async work in onLoad");
+    }
+    if (returned !== undefined && (returned === null || typeof returned !== "object")) {
+      throw new TypeError("definePage: setup returns { onLoad?, …, actions? }");
+    }
+    const config = { data: initial };
+    for (const [key, value] of Object.entries(returned || {})) {
+      if (key === "actions") continue;
+      if (!PAGE_HOOKS.includes(key)) {
+        throw new TypeError(typeof value === "function"
+          ? `definePage: '${key}' is not a lifecycle hook; put View-callable functions under actions`
+          : `definePage: setup returned an unknown key '${key}'`);
+      }
+      if (typeof value !== "function") throw new TypeError(`definePage: ${key} must be a function`);
+      config[key] = value;
+    }
+    // The indicator goes away when the hook settles; a page without one
+    // still gets it put away.
+    const userRefresh = config.onRefresh;
+    // Read by `@lingxia/logic/testing`, which has no View config: a page refreshes only with `onRefresh`.
+    Object.defineProperty(config, Symbol.for("lingxia.pageRefreshes"), { value: Boolean(userRefresh) });
+    if (typeof identity.pullToRefresh === "boolean" && identity.pullToRefresh !== Boolean(userRefresh)) {
+      const page = identity.name || pagePath;
+      const message = identity.pullToRefresh
+        ? `${page}: its View's config sets pullToRefresh, but setup returns no onRefresh for a pull to run`
+        : `${page}: setup returns onRefresh, but its View's config does not set pullToRefresh: true, so nothing runs it`;
+      if (identity.dev) throw new TypeError(message);
+      console.error(message);
+    }
+    config.onRefresh = function () {
+      const stop = () => {
+        try {
+          native().stopRefresh(pageInstanceId);
+        } catch (error) {
+          console.warn("Could not stop the refresh indicator:", error);
+        }
+      };
+      let result;
+      try {
+        result = userRefresh ? userRefresh() : undefined;
+      } catch (error) {
+        stop();
+        settleRefresh(error);
+        throw error;
+      }
+      Promise.resolve(result).then(
+        () => { stop(); settleRefresh(); },
+        (error) => { stop(); settleRefresh(error); },
+      );
+      return result;
+    };
+    const userOnLoad = config.onLoad;
+    config.onLoad = function (options) {
+      params = options || {};
+      return userOnLoad ? userOnLoad(params) : undefined;
+    };
+    const userOnShow = config.onShow;
+    // The opening show's params also reach onLoad; later ones reach only onShow.
+    let opened = false;
+    let warned = false;
+    config.onShow = function (options) {
+      setShown(true);
+      const arrived = options && options.params !== undefined;
+      if (arrived) params = options.params;
+      for (const resume of [...resumers]) resume();
+      const reshown = opened;
+      opened = true;
+      if (!userOnShow) {
+        if (arrived && reshown && identity.dev && !warned) {
+          warned = true;
+          console.warn(`${identity.name || pagePath}: shown with params, but it has no onShow to read them`);
+        }
+        return undefined;
+      }
+      return userOnShow(Object.freeze(arrived ? { params: options.params } : {}));
+    };
+    const userOnHide = config.onHide;
+    config.onHide = function () {
+      setShown(false);
+      return userOnHide ? userOnHide() : undefined;
+    };
+    // A hook has no caller to catch for it: report its failure, then fail as before.
+    for (const key of PAGE_HOOKS) {
+      const hook = config[key];
+      if (typeof hook !== "function") continue;
+      config[key] = function (...args) {
+        let result;
+        try {
+          result = hook.apply(this, args);
+        } catch (error) {
+          reportHookFailure(key, error);
+          throw error;
+        }
+        if (result && typeof result.then === "function") {
+          return result.then(undefined, (error) => {
+            reportHookFailure(key, error);
+            throw error;
+          });
+        }
+        return result;
+      };
+    }
+    const actions = (returned && returned.actions) || {};
+    if (typeof actions !== "object") {
+      throw new TypeError("definePage: actions must be an object of functions");
+    }
+    config.actions = {};
+    for (const [name, fn] of Object.entries(actions)) {
+      if (typeof fn !== "function") throw new TypeError(`definePage: action '${name}' must be a function`);
+      config.actions[name] = fn;
+    }
+    config.route = pagePath.replace(/\.[^./]+$/, "");
+    svc = createPageInstance(
+      { config },
+      pagePath,
+      pageInstanceId,
+      gpu,
+      lifetime,
+    );
+    // What a test's getPage(id) reaches the page-scoped members through.
+    Object.defineProperty(svc, "page", { value: page, enumerable: false });
+    // A View event handler of this page threw or rejected; the host hands it over to report.
+    Object.defineProperty(svc, "_reportViewFailure", {
+      value(failure) {
+        const report = globalThis.__LX_REPORT_FAILURE__;
+        const error = new Error(String(failure && failure.message));
+        if (failure && typeof failure.name === "string" && failure.name) error.name = failure.name;
+        const source = {
+          kind: "viewHandler",
+          prop: String((failure && failure.prop) || ""),
+          testId: failure && typeof failure.testId === "string" ? failure.testId : null,
+          action: failure && typeof failure.action === "string" ? failure.action : null,
+        };
+        if (typeof report === "function") report({ error, source }, { name: page.name, instance: pageInstanceId });
+        else console.error(`A View handler of '${page.name}' failed:`, error);
+      },
+      enumerable: false,
+    });
+    if (identity.pluginId) {
+      Object.defineProperty(svc, "_pluginId", { value: identity.pluginId, enumerable: false });
+    }
+    return svc;
+  }
+
+  function followEntries(follow, data) {
+    if (follow === undefined) return new Map();
+    if (follow === null || typeof follow !== "object" || Array.isArray(follow)) {
+      throw new TypeError("definePage: follow is an object of data key to Live: follow: { plan: session.pick(s => s.plan) }");
+    }
+    const entries = new Map();
+    for (const [key, source] of Object.entries(follow)) {
+      if (!source || typeof source.get !== "function" || typeof source.watch !== "function") {
+        throw new TypeError(`definePage: follow.${key} is not a Live (a store, store.pick(…), or a host Live)`);
+      }
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        throw new TypeError(`definePage: '${key}' is in both data and follow`);
+      }
+      entries.set(key, source);
+    }
+    return entries;
+  }
+
+  // Registers a raw config; runtime tests drive PageSvc through it.
   globalThis.__registerPage = function (
     pagePath,
     pageConfig,
-    bindingMetaJson,
   ) {
     if (!pagePath) {
       throw new Error(
         "__registerPage() called without page path. This indicates a build configuration issue.",
       );
     }
-    pageDefinitions.set(pagePath, {
-      config: pageConfig,
-      bindingMetaJson: bindingMetaJson || '{"handlers":[]}',
-    });
+    pageDefinitions.set(pagePath, { config: pageConfig });
   };
 
-  function pageRegistrationTransformError(symbolName) {
-    throw new Error(
-      `${symbolName}() should be transformed at build time. Rebuild the logic bundle with the LingXia CLI.`,
-    );
-  }
-
-  globalThis.Page = function () {
-    pageRegistrationTransformError("Page");
-  };
-
-  globalThis.PageInstance = function () {
-    pageRegistrationTransformError("PageInstance");
+  globalThis.__registerDefinedPage = function (pagePath, definition) {
+    if (!definition || definition[PAGE_BRAND] !== true) {
+      throw new TypeError(
+        `Page '${pagePath}' must default-export definePage({ ... }) from '@lingxia/logic'`,
+      );
+    }
+    pageDefinitions.set(pagePath, { config: definition });
   };
 
   globalThis.__LX_CREATE_PAGE__ = function (
     pagePath,
     definitionPath,
     pageInstanceId,
+    gpu,
+    identityJson,
   ) {
     const resolvedDefinitionPath = definitionPath || pagePath;
     const definition = pageDefinitions.get(resolvedDefinitionPath);
     if (!definition) {
       throw new Error(`PageInstance not found: ${resolvedDefinitionPath}`);
     }
-    definition.config.route = pagePath;
-    return createPageInstance(definition, pagePath, pageInstanceId);
+    // The route is the configured page path, not the renderer's file.
+    if (definition.config[PAGE_BRAND] === true) {
+      return instantiateDefinedPage(definition, pagePath, pageInstanceId, gpu === true, identityJson);
+    }
+    definition.config.route = pagePath.replace(/\.[^./]+$/, "");
+    return createPageInstance(definition, pagePath, pageInstanceId, gpu === true);
   };
 })();
 
 function applyUpdate(root, pendingBaseState, pendingOps, path, nextValue) {
-  const segments = parseDataPath(path);
+  applyUpdateSegments(root, pendingBaseState, pendingOps, parseDataPath(path), nextValue);
+}
+
+function applyUpdateSegments(root, pendingBaseState, pendingOps, segments, nextValue) {
   captureBaseState(root, pendingBaseState, segments);
 
   const previous = getValueAtPath(root, segments);
@@ -271,6 +995,155 @@ function applyUpdate(root, pendingBaseState, pendingOps, path, nextValue) {
 
   setValueBySegments(root, segments, nextValue);
   enqueuePendingPatch(root, pendingOps, segments, existedBefore);
+}
+
+// `page.update`'s draft reads through to `base`; a write copies only the object it lands in, so
+// an update costs what it touches, not the size of the page's data.
+function createDraft(base) {
+  const states = new WeakMap();
+  let closed = false;
+
+  function make(value, parent) {
+    const state = { base: value, copy: null, children: new Map(), modified: false, parent, proxy: null };
+    const current = () => state.copy || state.base;
+    const write = () => {
+      if (closed) throw new TypeError("page.update: the draft is only usable inside the recipe");
+      if (!state.copy) state.copy = Array.isArray(value) ? value.slice() : Object.assign({}, value);
+      for (let s = state; s && !s.modified; s = s.parent) s.modified = true;
+      return state.copy;
+    };
+    const assign = (key, next) => {
+      if (next === undefined && !Array.isArray(value)) {
+        throw new TypeError(`page.set/page.update: "${String(key)}" is undefined. Omit the key or delete an optional key in page.update.`);
+      }
+      write()[key] = next;
+      state.children.delete(key);
+      return true;
+    };
+    const proxy = new Proxy(Array.isArray(value) ? [] : {}, {
+      get(_, key) {
+        const child = current()[key];
+        if (typeof key === "symbol" || child === null || typeof child !== "object" || states.has(child)) return child;
+        if (!Object.prototype.hasOwnProperty.call(current(), key)) return child;
+        const cached = state.children.get(key);
+        if (cached && cached.state.base === child) return cached.proxy;
+        const made = make(child, state);
+        state.children.set(key, made);
+        return made.proxy;
+      },
+      set(_, key, next) {
+        return assign(key, next);
+      },
+      deleteProperty(_, key) {
+        delete write()[key];
+        state.children.delete(key);
+        return true;
+      },
+      defineProperty(_, key, descriptor) {
+        if (!("value" in descriptor)) throw new TypeError("Page data cannot contain accessors");
+        return assign(key, descriptor.value);
+      },
+      has: (_, key) => key in current(),
+      ownKeys: () => Reflect.ownKeys(current()),
+      getOwnPropertyDescriptor(_, key) {
+        const descriptor = Reflect.getOwnPropertyDescriptor(current(), key);
+        // An array's `length` is the one property the stand-in target also has.
+        if (descriptor && key !== "length") descriptor.configurable = true;
+        return descriptor;
+      },
+    });
+    state.proxy = proxy;
+    states.set(proxy, state);
+    return { state, proxy };
+  }
+
+  // A value written into the draft, as page data: drafts inside it read out, nothing shared.
+  function plain(value) {
+    if (value === null || typeof value !== "object") return value;
+    const draftState = states.get(value);
+    const src = draftState ? (draftState.copy || draftState.base) : value;
+    const children = draftState && draftState.modified && draftState.children.size > 0 ? draftState.children : null;
+    if (Array.isArray(src)) {
+      const len = src.length;
+      const arr = new Array(len);
+      for (let i = 0; i < len; i++) {
+        const raw = src[i];
+        const child = children ? children.get(String(i)) : undefined;
+        arr[i] = plain(child && child.state.base === raw ? child.proxy : raw);
+      }
+      return arr;
+    }
+    const out = {};
+    const keys = Object.keys(src);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const raw = src[key];
+      const child = children ? children.get(key) : undefined;
+      const item = child && child.state.base === raw ? child.proxy : raw;
+      if (item === undefined) continue;
+      if (key === "__proto__") {
+        Object.defineProperty(out, key, { value: plain(item), writable: true, enumerable: true, configurable: true });
+      } else {
+        out[key] = plain(item);
+      }
+    }
+    return out;
+  }
+
+  function collect(state, segments, out) {
+    if (!state.modified) return;
+    const { base, copy } = state;
+    if (!copy) {
+      for (const [key, child] of state.children) {
+        if (child.state.modified) collect(child.state, [...segments, key], out);
+      }
+      return;
+    }
+    if (Array.isArray(base)) {
+      // A resized array goes whole, read through the draft so its edited items come along.
+      if (copy.length !== base.length) {
+        out.push([segments, state.proxy]);
+        return;
+      }
+      for (let i = 0; i < copy.length; i++) {
+        if (copy[i] === undefined) {
+          throw new TypeError("Page data arrays cannot contain undefined");
+        }
+      }
+    }
+    const has = (key) => Object.prototype.hasOwnProperty.call(base, key);
+    for (const key of Object.keys(base)) {
+      if (!Object.prototype.hasOwnProperty.call(copy, key)) out.push([[...segments, key], undefined]);
+    }
+    for (const key of Object.keys(copy)) {
+      const next = copy[key];
+      const cached = state.children.get(key);
+      const child = cached && cached.state.base === next ? cached : null;
+      if (child && has(key) && next === base[key]) {
+        collect(child.state, [...segments, key], out);
+      } else if (!has(key) || next !== base[key] || (child && child.state.modified)) {
+        out.push([[...segments, key], child ? child.proxy : next]);
+      }
+    }
+  }
+
+  const root = make(base, null);
+  return {
+    root: root.proxy,
+    owns: (value) => states.has(value),
+    close() {
+      closed = true;
+    },
+    changes() {
+      const out = [];
+      collect(root.state, [], out);
+      for (const change of out) {
+        assertPageData(change[1]);
+        change[1] = plain(change[1]);
+      }
+      return out;
+    },
+  };
 }
 
 function pathSegmentsToKey(path) {
@@ -329,52 +1202,32 @@ function getValueAtPath(root, segments) {
   return { exists: true, value: current };
 }
 
+// The container decides how a key applies; a numeric-looking key in an object is a plain key.
 function setValueBySegments(root, segments, value) {
   let current = root;
 
   for (let i = 0; i < segments.length - 1; i++) {
     const key = segments[i];
-    const nextKey = segments[i + 1];
-    const isNextKeyArrayIndex = /^\d+$/.test(nextKey);
-
     if (current[key] === undefined || current[key] === null) {
-      current[key] = isNextKeyArrayIndex ? [] : {};
+      current[key] = /^\d+$/.test(segments[i + 1]) ? [] : {};
     } else if (typeof current[key] !== "object") {
-      throw new Error(
-        `setData: Cannot set path "${key}", parent is not an object`,
-      );
-    } else if (isNextKeyArrayIndex && !Array.isArray(current[key])) {
-      throw new Error(
-        `setData: Cannot set array index on non-array at "${key}"`,
-      );
+      throw new Error(`Cannot set "${segments.slice(0, i + 2).join(".")}": "${key}" is not an object`);
     }
-
     current = current[key];
-    if (!current || typeof current !== "object") {
-      throw new Error(`setData: Invalid path segment "${key}"`);
-    }
   }
 
   const finalKey = segments[segments.length - 1];
   if (value === undefined) {
     if (Array.isArray(current)) {
       const index = parseInt(finalKey, 10);
-      if (index >= 0 && index < current.length) {
-        current.splice(index, 1);
-      } else {
-        throw new Error(
-          `setData: Invalid array index "${finalKey}" for deletion`,
-        );
+      if (!(index >= 0 && index < current.length)) {
+        throw new Error(`Cannot remove item "${finalKey}": the array has ${current.length} items`);
       }
+      current.splice(index, 1);
       return;
     }
-
-    if (current && typeof current === "object") {
-      delete current[finalKey];
-      return;
-    }
-
-    throw new Error(`setData: Cannot delete property "${finalKey}"`);
+    delete current[finalKey];
+    return;
   }
 
   current[finalKey] = value;
@@ -440,7 +1293,7 @@ function enqueuePendingPatch(root, pendingOps, segments, existedBefore) {
     return;
   }
 
-  for (const [pointer, entry] of pendingOps.entries()) {
+  for (const pointer of pendingOps.keys()) {
     if (
       pointer !== segmentsToJsonPointer(segments) &&
       isDescendantPointer(pointer, segments)
@@ -501,15 +1354,26 @@ function toJsonPatchOp(entry) {
 }
 
 function cloneJsonValue(value) {
-  if (value === undefined) {
-    return undefined;
+  if (value === null || value === undefined || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    const len = value.length;
+    const arr = new Array(len);
+    for (let i = 0; i < len; i++) arr[i] = cloneJsonValue(value[i]);
+    return arr;
   }
-
-  if (typeof structuredClone === "function") {
-    return structuredClone(value);
+  const out = {};
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const item = value[key];
+    if (item === undefined) continue;
+    if (key === "__proto__") {
+      Object.defineProperty(out, key, { value: cloneJsonValue(item), writable: true, enumerable: true, configurable: true });
+    } else {
+      out[key] = cloneJsonValue(item);
+    }
   }
-
-  return JSON.parse(JSON.stringify(value));
+  return out;
 }
 
 function isPlainObject(v) {
@@ -555,17 +1419,37 @@ function isDeepEqual(a, b) {
   return true;
 }
 
-// Undefined remains the explicit remove operation; other values must survive JSON transport.
-function assertPageData(value, seen = new Set()) {
-  if (value === null || value === undefined || typeof value === 'string' || typeof value === 'boolean') return;
+// Undefined remains the explicit remove operation on object keys; arrays must hold JSON elements.
+function assertPageData(value, seen = new Set(), inArray = false) {
+  if (value === undefined) {
+    if (inArray) throw new TypeError('Page data arrays cannot contain undefined');
+    return;
+  }
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
   if (typeof value === 'number' && Number.isFinite(value)) return;
   if (typeof value !== 'object' || seen.has(value)) throw new TypeError('Page data must be acyclic JSON values');
+  const isArr = Array.isArray(value);
   const proto = Object.getPrototypeOf(value);
-  if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
+  if (!isArr && proto !== Object.prototype && proto !== null) {
     throw new TypeError('Page data cannot contain class instances');
   }
   if (Object.getOwnPropertySymbols(value).length) throw new TypeError('Page data cannot contain symbol keys');
   seen.add(value);
-  for (const item of Object.values(value)) assertPageData(item, seen);
+  if (isArr) {
+    for (let i = 0; i < value.length; i++) assertPageData(value[i], seen, true);
+  } else {
+    for (const item of Object.values(value)) assertPageData(item, seen, false);
+  }
   seen.delete(value);
+}
+
+// The `{ signal }` every subscription takes; anything else is refused.
+function subscriptionSignal(options) {
+  if (options === undefined) return undefined;
+  const signal = options !== null && typeof options === "object" ? options.signal : null;
+  if (signal === undefined) return undefined;
+  if (!signal || typeof signal.addEventListener !== "function") {
+    throw new TypeError("a subscription takes { signal } as its options");
+  }
+  return signal;
 }

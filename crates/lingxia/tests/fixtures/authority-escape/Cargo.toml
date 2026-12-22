@@ -9,6 +9,7 @@ publish = false
 [features]
 default = []
 all-lxapp-features = [
+    "lingxia/standard",
     "lxapp/automation",
     "lxapp/standard",
     "lxapp/test-utils",
@@ -17,3 +18,5 @@ all-lxapp-features = [
 [dependencies]
 lingxia = { path = "../../..", default-features = false }
 lxapp = { package = "lingxia-lxapp", path = "../../../../lingxia-lxapp", default-features = false }
+
+[patch.crates-io]

@@ -110,9 +110,9 @@ pub(crate) fn capture_frame(target: &CaptureTarget) -> Result<crate::engine::Eng
 
 fn window_source(id: &str) -> Result<crate::model::Rect> {
     let wid = parse_window_id(id)?;
-    super::window_record(wid)
+    super::window_record(wid)?
         .map(|window| window.bounds)
-        .ok_or_else(|| Error::NotFound(format!("no window {id}")))
+        .ok_or_else(|| Error::Stale(format!("window {id} no longer exists")))
 }
 
 #[cfg(feature = "snapshot")]
@@ -344,7 +344,7 @@ fn image_to_rgba_within(img: &CGImage, max_width: u32) -> Result<(u32, u32, Vec<
     // A CGBitmapContext stores its rows top-down in memory, so the buffer is
     // already in PNG row order. Just force alpha opaque (screen captures leave
     // it undefined).
-    for px in buf.chunks_exact_mut(4) {
+    for px in buf.as_chunks_mut::<4>().0 {
         px[3] = 255;
     }
     Ok((w as u32, h as u32, buf))

@@ -24,14 +24,18 @@ pub struct AppBundleConfig {
     pub deployment_target: String,
     /// Path to custom Info.plist (merged with generated one)
     pub info_plist_path: Option<PathBuf>,
-    /// Splash background color (`#RRGGBB`). Present when `splash:` is
-    /// configured, and written to Info.plist so the runtime overlay always
-    /// has the ground. The OS launch face itself is installed into the built
-    /// bundle by `splash::install_apple_launch_screen`.
-    pub splash_background: Option<String>,
+    /// The splash ground, light and dark, from the host theme's canvas. Present
+    /// when `splash:` is configured, and written to Info.plist so the runtime
+    /// overlay always has it. The OS launch face itself is installed into the
+    /// built bundle by `splash::install_apple_launch_screen`.
+    pub splash_ground: Option<crate::splash::Ground>,
     /// `app.productVersion` — written as CFBundleShortVersionString plus a
     /// derived CFBundleVersion after any custom Info.plist is merged.
     pub product_version: String,
+    /// Enable `NSLocalNetworkUsageDescription` and `NSBonjourServices`
+    /// (`_lingxia-dev._tcp`) for dev-bridge / devtools builds ONLY; release
+    /// builds keep this `false` and emit neither key in Info.plist.
+    pub dev_bonjour: bool,
 }
 
 /// App bundle packager
@@ -186,10 +190,14 @@ let package = Package(
                 &sdk_path,
                 "--disable-automatic-resolution",
             ]);
+        cmd.args(crate::platform::apple::SWIFT_BUILD_SYSTEM);
 
         if release {
             cmd.args(["-c", "release"]);
         }
+
+        let plan_dir = scratch_path.join("arm64-apple-ios").join(build_config);
+        let listing = drop_stale_build_plan(&scratch_path, &plan_dir, package_dir)?;
 
         let status = cmd.status().context("Failed to execute swift build")?;
 
@@ -197,7 +205,12 @@ let package = Package(
             return Err(anyhow!("Swift build failed"));
         }
 
-        Ok(scratch_path.join("arm64-apple-ios").join(build_config))
+        // Only the native build system keeps a plan; swiftbuild (Swift 6.4's default)
+        // puts products elsewhere, and `<scratch>/<config>` links to them under both.
+        if plan_dir.is_dir() {
+            fs::write(plan_dir.join(SOURCE_LISTING_STAMP), listing)?;
+        }
+        Ok(scratch_path.join(build_config))
     }
 
     /// Create the .app bundle structure under `output_dir`
@@ -251,8 +264,13 @@ let package = Package(
     fn copy_frameworks(build_dir: &Path, app_bundle: &Path) -> Result<()> {
         let frameworks_dir = app_bundle.join("Frameworks");
 
-        for entry in fs::read_dir(build_dir)? {
-            let entry = entry?;
+        // swiftbuild keeps dynamic package frameworks in `PackageFrameworks`.
+        let nested = build_dir.join("PackageFrameworks");
+        let mut entries: Vec<fs::DirEntry> = fs::read_dir(build_dir)?.collect::<Result<_, _>>()?;
+        if nested.is_dir() {
+            entries.extend(fs::read_dir(&nested)?.collect::<Result<Vec<_>, _>>()?);
+        }
+        for entry in entries {
             let path = entry.path();
 
             // Copy .framework directories
@@ -359,8 +377,15 @@ let package = Package(
             "UILaunchScreen".into(),
             plist::Value::Dictionary(plist::Dictionary::new()),
         );
-        if let Some(background) = &config.splash_background {
-            info.insert("LingXiaSplashBackground".into(), background.clone().into());
+        if let Some(ground) = &config.splash_ground {
+            info.insert(
+                "LingXiaSplashBackground".into(),
+                ground.light.clone().into(),
+            );
+            info.insert(
+                "LingXiaSplashBackgroundDark".into(),
+                ground.dark.clone().into(),
+            );
         }
 
         // Merge with custom Info.plist if provided
@@ -398,6 +423,27 @@ let package = Package(
             "CFBundleVersion".into(),
             os_version.build.to_string().into(),
         );
+
+        // Dev-bridge builds only: Local Network usage description and Bonjour
+        // service type `_lingxia-dev._tcp`.
+        if config.dev_bonjour {
+            info.entry("NSLocalNetworkUsageDescription".into())
+                .or_insert_with(|| {
+                    "LingXia dev connects to your development machine on the local network for live reload and debugging."
+                        .into()
+                });
+            let bonjour = info
+                .entry("NSBonjourServices".into())
+                .or_insert_with(|| plist::Value::Array(Vec::new()));
+            if let plist::Value::Array(arr) = bonjour {
+                let svc = plist::Value::String(
+                    lingxia_control_protocol::dev_pairing::MDNS_SERVICE_TYPE.to_string(),
+                );
+                if !arr.contains(&svc) {
+                    arr.push(svc);
+                }
+            }
+        }
 
         // Write Info.plist
         let info_plist_path = app_bundle.join("Info.plist");
@@ -505,9 +551,88 @@ fn is_static_archive(path: &Path) -> Result<bool> {
     Ok(false)
 }
 
+/// The source listing the build plan in this directory was made from.
+const SOURCE_LISTING_STAMP: &str = "lingxia-source-listing";
+
+/// SwiftPM keeps its build plan when a local package gains or loses a source file, so
+/// the build then fails on a symbol from a file it does not know. Drop the plan when the
+/// listing changed since the last successful build; returns the listing to stamp.
+fn drop_stale_build_plan(
+    scratch_path: &Path,
+    plan_dir: &Path,
+    root_package: &Path,
+) -> Result<String> {
+    let mut packages = vec![root_package.to_path_buf()];
+    packages.extend(local_package_dirs(scratch_path));
+    let listing = source_listing(&packages);
+    let stamp = fs::read_to_string(plan_dir.join(SOURCE_LISTING_STAMP)).ok();
+    if stamp.as_deref() != Some(listing.as_str()) {
+        // The plan is cached twice: the description and the llbuild manifest
+        // `<scratch>/<config>.yaml`, which alone is enough for SwiftPM to reuse it.
+        let config = plan_dir
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
+        let manifest = config.map(|config| scratch_path.join(format!("{config}.yaml")));
+        for plan in std::iter::once(plan_dir.join("description.json")).chain(manifest) {
+            if plan.exists() {
+                fs::remove_file(&plan).with_context(|| {
+                    format!("Failed to remove stale build plan {}", plan.display())
+                })?;
+            }
+        }
+    }
+    Ok(listing)
+}
+
+/// Local (`path:`) packages SwiftPM resolved for this scratch directory.
+fn local_package_dirs(scratch_path: &Path) -> Vec<PathBuf> {
+    let Ok(text) = fs::read_to_string(scratch_path.join("workspace-state.json")) else {
+        return Vec::new();
+    };
+    let Ok(state) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return Vec::new();
+    };
+    let mut dirs: Vec<PathBuf> = state["object"]["dependencies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|dep| dep["packageRef"]["kind"] == "fileSystem")
+        .filter_map(|dep| dep["packageRef"]["location"].as_str())
+        .map(PathBuf::from)
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// Every file under each package's `Sources/`, one absolute path per line, sorted.
+fn source_listing(packages: &[PathBuf]) -> String {
+    fn walk(dir: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, out);
+            } else {
+                out.push(path.display().to_string());
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for package in packages {
+        walk(&package.join("Sources"), &mut files);
+    }
+    files.sort();
+    files.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{AppBundleConfig, AppBundler};
+    use super::{AppBundleConfig, AppBundler, SOURCE_LISTING_STAMP, drop_stale_build_plan};
     use plist::{Dictionary, Value};
     use std::fs;
 
@@ -516,30 +641,31 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let package = temp.path().join("package");
         let build = temp.path().join("swift-build");
-        let payload = build.join("fusheng_fusheng.bundle/Resources/fusheng");
+        let payload = build.join("myapp_myapp.bundle/Resources/myapp");
         fs::create_dir_all(&package).unwrap();
         fs::create_dir_all(&payload).unwrap();
         fs::write(build.join(super::APP_RUNNER_TARGET), b"executable").unwrap();
-        fs::write(payload.join("lxapp.json"), b"{\"appId\":\"fusheng\"}").unwrap();
+        fs::write(payload.join("lxapp.json"), b"{\"appId\":\"myapp\"}").unwrap();
         let config = AppBundleConfig {
-            bundle_id: "com.julibits.fusheng".into(),
-            bundle_name: "fusheng".into(),
-            app_name: "Flourish".into(),
-            swift_product_name: "fusheng".into(),
+            bundle_id: "com.example.myapp".into(),
+            bundle_name: "myapp".into(),
+            app_name: "My App".into(),
+            swift_product_name: "myapp".into(),
             deployment_target: "17.0".into(),
             info_plist_path: None,
-            splash_background: None,
+            splash_ground: None,
             product_version: "0.2.5".into(),
+            dev_bonjour: false,
         };
         let app =
             AppBundler::create_bundle_structure(&package, temp.path(), &build, &config).unwrap();
-        assert_eq!(app, temp.path().join("fusheng.app"));
+        assert_eq!(app, temp.path().join("myapp.app"));
         let info: Dictionary = plist::from_file(app.join("Info.plist")).unwrap();
         let executable = info["CFBundleExecutable"].as_string().unwrap();
         assert_eq!(fs::read(app.join(executable)).unwrap(), b"executable");
         assert_eq!(
-            fs::read(app.join("fusheng/lxapp.json")).unwrap(),
-            b"{\"appId\":\"fusheng\"}"
+            fs::read(app.join("myapp/lxapp.json")).unwrap(),
+            b"{\"appId\":\"myapp\"}"
         );
     }
 
@@ -598,20 +724,35 @@ mod tests {
             .to_file_xml(&custom_path)
             .expect("custom plist");
 
-        let config = AppBundleConfig {
+        let mut config = AppBundleConfig {
             bundle_id: "com.example.demo.dev".to_string(),
             bundle_name: "Demo".to_string(),
             app_name: "Demo".to_string(),
             swift_product_name: "Demo".to_string(),
             deployment_target: "17.0".to_string(),
             info_plist_path: Some(custom_path),
-            splash_background: None,
+            splash_ground: None,
             product_version: "1.2.3".to_string(),
+            dev_bonjour: false,
         };
         AppBundler::generate_info_plist(&package, &app, &config).expect("generate plist");
 
         let generated = Value::from_file(app.join("Info.plist")).expect("generated plist");
         let generated = generated.as_dictionary().expect("plist dictionary");
+        assert!(generated.get("NSBonjourServices").is_none());
+
+        config.dev_bonjour = true;
+        AppBundler::generate_info_plist(&package, &app, &config).expect("generate dev plist");
+        let dev_plist = Value::from_file(app.join("Info.plist")).expect("dev plist");
+        let dev_plist = dev_plist.as_dictionary().expect("dev plist dictionary");
+        assert_eq!(
+            dev_plist
+                .get("NSBonjourServices")
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(Value::as_string),
+            Some("_lingxia-dev._tcp")
+        );
         assert_eq!(
             generated
                 .get("CFBundleIdentifier")
@@ -640,5 +781,66 @@ mod tests {
             generated.get("CFBundleVersion").and_then(Value::as_string),
             Some("1002003")
         );
+    }
+
+    #[test]
+    fn build_plan_is_dropped_when_a_local_package_gains_a_source_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("host");
+        let sdk = temp.path().join("sdk");
+        let scratch = temp.path().join("swift-build");
+        let plan_dir = scratch.join("arm64-apple-ios/debug");
+        fs::create_dir_all(root.join("Sources/Host")).unwrap();
+        fs::create_dir_all(sdk.join("Sources/Platform/iOS")).unwrap();
+        fs::create_dir_all(&plan_dir).unwrap();
+        fs::write(root.join("Sources/Host/App.swift"), "").unwrap();
+        fs::write(sdk.join("Sources/Platform/iOS/Bar.swift"), "").unwrap();
+        fs::write(
+            scratch.join("workspace-state.json"),
+            serde_json::json!({"object": {"dependencies": [
+                {"packageRef": {"kind": "fileSystem", "location": sdk}},
+                {"packageRef": {"kind": "remoteSourceControl", "location": "https://example.com/x"}}
+            ]}})
+            .to_string(),
+        )
+        .unwrap();
+        let plan = plan_dir.join("description.json");
+        let manifest = scratch.join("debug.yaml");
+        let build =
+            |listing: String| fs::write(plan_dir.join(SOURCE_LISTING_STAMP), listing).unwrap();
+
+        // A plan without a stamp is re-planned once.
+        fs::write(&plan, "{}").unwrap();
+        build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
+        assert!(!plan.exists());
+
+        fs::write(&plan, "{}").unwrap();
+        build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
+        assert!(plan.exists(), "an unchanged listing keeps the plan");
+
+        // An edit to an existing file is SwiftPM's own business.
+        fs::write(sdk.join("Sources/Platform/iOS/Bar.swift"), "let x = 1").unwrap();
+        build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
+        assert!(plan.exists());
+
+        fs::write(&manifest, "").unwrap();
+        fs::write(sdk.join("Sources/Platform/iOS/HostChrome.swift"), "").unwrap();
+        build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
+        assert!(!plan.exists(), "a new SDK source file drops the plan");
+        assert!(!manifest.exists(), "and the manifest that caches it");
+
+        // A manifest left by a failed build, whose description is already gone.
+        fs::write(&manifest, "").unwrap();
+        fs::write(sdk.join("Sources/Platform/iOS/Gate.swift"), "").unwrap();
+        build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
+        assert!(
+            !manifest.exists(),
+            "a stale manifest goes without a description"
+        );
+
+        fs::write(&plan, "{}").unwrap();
+        fs::remove_file(root.join("Sources/Host/App.swift")).unwrap();
+        drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap();
+        assert!(!plan.exists(), "a removed root source file drops the plan");
     }
 }

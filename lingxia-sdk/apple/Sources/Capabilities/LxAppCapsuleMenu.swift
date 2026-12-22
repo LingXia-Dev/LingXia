@@ -31,20 +31,16 @@ class LxAppCapsuleMenu {
     @MainActor
     private static func showIOSCapsuleMenu(appId: String, appInfo: LxAppInfo) {
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let window = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first,
-              let rootViewController = window.rootViewController else {
-            LXLog.error("Could not find root view controller", category: "CapsuleMenu", appId: appId)
+              let window = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first
+        else {
+            LXLog.error("Could not find a window", category: "CapsuleMenu", appId: appId)
             return
         }
 
-        var topViewController = rootViewController
-        while let presentedViewController = topViewController.presentedViewController {
-            topViewController = presentedViewController
-        }
-
+        // Over the whole window, as Android and Harmony draw it: over an lxapp sheet too,
+        // whose own view is shorter than the screen.
         let menuView = createCapsuleMenuView(appId: appId, appInfo: appInfo)
-        presentCapsuleMenu(menuView, on: topViewController)
-        topViewController.view.bringSubviewToFront(menuView)
+        presentCapsuleMenu(menuView, in: window)
     }
 
     @MainActor
@@ -104,7 +100,9 @@ class LxAppCapsuleMenu {
             buttonsGrid.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 12),
             buttonsGrid.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 20),
             buttonsGrid.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -20),
-            buttonsGrid.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -16)
+            // Clear of the home indicator: the menu runs to the bottom edge.
+            buttonsGrid.bottomAnchor.constraint(
+                equalTo: containerView.safeAreaLayoutGuide.bottomAnchor, constant: -16)
         ])
 
         let dismissAction = ActionWrapper {
@@ -138,11 +136,13 @@ class LxAppCapsuleMenu {
         headerView.translatesAutoresizingMaskIntoConstraints = false
         headerView.clipsToBounds = false
 
-        // App name
+        // App name truncates first so the version and badge stay on one line.
         let nameLabel = UILabel()
         nameLabel.text = appName
         nameLabel.font = .boldSystemFont(ofSize: 16)
         nameLabel.textColor = palette.title
+        nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
 
         // Separator (·)
@@ -150,6 +150,7 @@ class LxAppCapsuleMenu {
         dotLabel.text = " · "
         dotLabel.font = .systemFont(ofSize: 16)
         dotLabel.textColor = palette.secondary
+        dotLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         dotLabel.translatesAutoresizingMaskIntoConstraints = false
 
         // Version
@@ -157,6 +158,7 @@ class LxAppCapsuleMenu {
         versionLabel.text = version
         versionLabel.font = .systemFont(ofSize: 14)
         versionLabel.textColor = palette.secondary
+        versionLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         versionLabel.translatesAutoresizingMaskIntoConstraints = false
 
         headerView.addSubview(nameLabel)
@@ -190,9 +192,10 @@ class LxAppCapsuleMenu {
 
             headerView.addSubview(badgeLabel)
 
+            badgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
             constraints.append(contentsOf: [
                 badgeLabel.leadingAnchor.constraint(equalTo: versionLabel.trailingAnchor, constant: 4),
-                badgeLabel.bottomAnchor.constraint(equalTo: versionLabel.topAnchor, constant: 3),
+                badgeLabel.centerYAnchor.constraint(equalTo: versionLabel.centerYAnchor),
                 badgeLabel.heightAnchor.constraint(equalToConstant: 16),
                 badgeLabel.trailingAnchor.constraint(lessThanOrEqualTo: headerView.trailingAnchor),
                 badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 34)
@@ -204,10 +207,17 @@ class LxAppCapsuleMenu {
         return headerView
     }
 
+    @MainActor
     private static func releaseBadge(for releaseType: String) -> (text: String, textColor: UIColor, backgroundColor: UIColor)? {
         switch releaseType.lowercased() {
         case "draft":
-            return ("DFT", UIColor(red: 0.11, green: 0.31, blue: 0.85, alpha: 1.0), UIColor(red: 0.86, green: 0.92, blue: 0.99, alpha: 1.0))
+            // The lxapp's scheme, as the rest of the menu's palette, not the system's.
+            if LxAppAppearanceRegistry.overlayIsDark() {
+                return ("DFT", UIColor(red: 0.58, green: 0.77, blue: 0.99, alpha: 1.0),
+                        UIColor(red: 0.12, green: 0.23, blue: 0.37, alpha: 1.0))
+            }
+            return ("DFT", UIColor(red: 0.11, green: 0.31, blue: 0.85, alpha: 1.0),
+                    UIColor(red: 0.86, green: 0.92, blue: 0.99, alpha: 1.0))
         default:
             return nil
         }
@@ -357,17 +367,19 @@ class LxAppCapsuleMenu {
     }
 
     @MainActor
-    private static func presentCapsuleMenu(_ menuView: UIView, on viewController: UIViewController) {
+    private static func presentCapsuleMenu(_ menuView: UIView, in host: UIView) {
         guard let containerView = menuView.subviews.first(where: { $0.tag == sheetContainerTag }) else { return }
 
-        viewController.view.addSubview(menuView)
+        host.addSubview(menuView)
 
+        // Pinned to the host's edges, not the screen-sized frame it was made with.
+        menuView.translatesAutoresizingMaskIntoConstraints = false
         containerView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            menuView.topAnchor.constraint(equalTo: viewController.view.topAnchor),
-            menuView.leadingAnchor.constraint(equalTo: viewController.view.leadingAnchor),
-            menuView.trailingAnchor.constraint(equalTo: viewController.view.trailingAnchor),
-            menuView.bottomAnchor.constraint(equalTo: viewController.view.bottomAnchor),
+            menuView.topAnchor.constraint(equalTo: host.topAnchor),
+            menuView.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            menuView.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            menuView.bottomAnchor.constraint(equalTo: host.bottomAnchor),
 
             containerView.leadingAnchor.constraint(equalTo: menuView.leadingAnchor),
             containerView.trailingAnchor.constraint(equalTo: menuView.trailingAnchor),

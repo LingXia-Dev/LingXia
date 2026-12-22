@@ -1,0 +1,2 @@
+# fontconfig keeps the system font set for the process's life; LeakSanitizer reports it at exit.
+leak:libfontconfig.so

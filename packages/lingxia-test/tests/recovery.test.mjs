@@ -50,7 +50,7 @@ test("a spec abandoned with a fetch still in flight stops the run: the app is re
   assert.match(stopped[0].message,
     /^"leaves work pending" left its timed-out body pending: fetch GET https:\/\/backend\.example\.test\/slow \(started \d+ms into the test\), interval setInterval 100ms .*; cancelled its 1 pending timer\. The run stopped: abandoned code can resume through an untracked promise in this shared JS context; fetch GET https:\/\/backend\.example\.test\/slow \(started \d+ms into the test\) is still running after 2000ms and would resume its code during a later test\. Relaunched the app under test on its home page for inspection\. Make the test settle \(await its work\), or give it a longer timeout\. The remaining tests are not run\.$/);
   assert.match(report.cases[1].reason, /^Not run: "leaves work pending" left its timed-out body pending: .*The run stopped: abandoned code can resume through an untracked promise in this shared JS context; fetch GET/);
-  assert.ok(world.navCalls.some(([method, options]) => method === "relaunch" && options.page === "home"));
+  assert.ok(world.navCalls.some(([method, options]) => method === "reset" && options.page === "home"));
 
   // The abandoned spec's poll was cancelled, so it never fires into later specs.
   const after = ticks;
@@ -80,7 +80,7 @@ test("an abandoned body stops the shared context even when no tracked work remai
   assert.equal(events.filter((e) => e.type === "diagnostic" && e.phase === "run_stopped").length, 1);
   const recovered = events.find((e) => e.type === "diagnostic" && e.phase === "run_stopped");
   assert.match(recovered.message, /abandoned code can resume through an untracked promise/);
-  assert.ok(world.navCalls.some(([method, options]) => method === "relaunch" && options.page === "home"));
+  assert.ok(world.navCalls.some(([method, options]) => method === "reset" && options.page === "home"));
   const after = ticks;
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(ticks, after, "the abandoned spec's poll never fires into later specs");
@@ -113,6 +113,39 @@ test("a hung raw-driver eval cannot be taken back: it is named and the run stops
   assert.match(stopped.message, /^"hung eval" left its timed-out body pending: eval rawAutomation\(\)\.lxapp\(\)\.eval\(\) \(started \d+ms into the test\)\. The run stopped: .*eval rawAutomation\(\)\.lxapp\(\)\.eval\(\) .* is still running after 2000ms/);
 });
 
+// The host times an eval out natively, outside the spec's tracked timers.
+const hostSetTimeout = globalThis.setTimeout;
+
+/** A Logic eval the host answers only when its budget runs out, as `E_TIMEOUT` `evalTimedOut`. */
+function evalAnsweredAtItsDeadline(world, script) {
+  world.setEval(script, ({ timeoutMs }) => new Promise((_, reject) => {
+    hostSetTimeout(() => reject(Object.assign(new Error("lxapp eval timed out"), { code: "E_TIMEOUT", reason: "evalTimedOut" })), timeoutMs);
+  }));
+}
+
+test("a spec that leaves a Logic eval running fails alone: the eval is waited out and the run continues", async () => {
+  const world = createWorld();
+  evalAnsweredAtItsDeadline(world, "slow eval");
+  const { events } = installFakeHost(world);
+  let nextRan = false;
+
+  lxTest("leaves a logic eval pending", { timeout: 4_000, forensics: false }, async (t) => {
+    void t.app.logic.eval({ timeout: 2_500 }, () => "slow eval");
+  });
+  lxTest("runs after it", async (t) => {
+    nextRan = true;
+    await t.app.info();
+  });
+
+  const report = await run();
+  assert.deepEqual(report.cases.map((c) => c.status), ["failed", "passed"]);
+  assert.equal(nextRan, true);
+  assert.equal(report.partial, false);
+  assert.match(report.cases[0].error.message, /returned while 1 fixture call was still running .*\n  logic\.eval /);
+  assert.equal(events.filter((e) => e.type === "diagnostic" && e.phase === "run_stopped").length, 0,
+    JSON.stringify(events.filter((e) => e.type === "diagnostic")));
+});
+
 test("when recovery fails, the rest are not run and the reason names the stuck work and the fix", async () => {
   const world = createWorld();
   const { events } = installFakeHost(world);
@@ -132,11 +165,11 @@ test("when recovery fails, the rest are not run and the reason names the stuck w
   assert.deepEqual(report.cases.map((c) => c.status), ["timeout", "skipped", "skipped"]);
   for (const skipped of report.cases.slice(1)) {
     assert.match(skipped.reason,
-      /^Not run: "stuck on fetch" left its timed-out body pending: fetch GET https:\/\/backend\.example\.test\/hang .*The run stopped: .*still running .*\. Recovering the app failed: home page never became ready\. .* Recover: lxdev lxapp restart$/);
+      /^Not run: "stuck on fetch" left its timed-out body pending: fetch GET https:\/\/backend\.example\.test\/hang .*The run stopped: .*still running .*\. Recovering the app failed: home page never became ready\. .* Recover: lxdev app restart$/);
   }
   const failed = events.filter((e) => e.type === "diagnostic" && e.phase === "recovery_failed");
   assert.equal(failed.length, 1);
-  assert.match(failed[0].message, /The remaining tests are not run\. Recover: lxdev lxapp restart/);
+  assert.match(failed[0].message, /The remaining tests are not run\. Recover: lxdev app restart/);
 });
 
 test("the runner's own timers are not reported as spec work", async () => {
@@ -230,4 +263,86 @@ test("rawAutomation hands the host tiers out as the native objects", () => {
   assert.equal(root.lxapps, lxapps, "a host tier is not wrapped");
   assert.equal(typeof root.lxapp, "function");
   assert.equal(typeof root.lxapp().eval, "function");
+});
+
+test("control.app makes that lxapp the run's subject, not the one in front", async () => {
+  // lxdev ran from the directory of an lxapp `lingxia dev listen` attached: its tests are its own.
+  const front = createWorld();
+  const attached = createWorld({ appId: "lumen" });
+  installFakeHost(front, { control: { app: "lumen" }, apps: { lumen: attached.app } });
+  lxTest("starts on its own page", { start: { page: "home" } }, async () => {});
+
+  const report = await run();
+  assert.deepEqual(report.cases.map((c) => c.status), ["passed"]);
+  assert.equal(report.meta.subject.appid, "lumen");
+  assert.equal(attached.navCalls.filter(([kind]) => kind === "reset").length, 1, "the start reached the attached lxapp");
+  assert.deepEqual(front.navCalls, [], "the app in front was never driven");
+});
+
+test("a spec that names an lxapp covered by another brings it forward and says so", async () => {
+  const world = createWorld();
+  let front = "gallery";
+  const opened = [];
+  const lxapps = {
+    async list() { return [{ appId: "demo-app", status: "opened" }, { appId: "gallery", status: "opened" }]; },
+    async current() { return { appId: front, currentPage: null }; },
+    async open({ appId }) { opened.push(appId); front = appId; return { appId, path: "home" }; },
+  };
+  const { events } = installFakeHost(world, { lxapps });
+  lxTest("on the covered app", { app: "demo-app", start: { page: "home" } }, async () => {});
+  lxTest("again, now in front", { app: "demo-app", start: { page: "home" } }, async () => {});
+
+  const report = await run();
+  assert.deepEqual(report.cases.map((c) => c.status), ["passed", "passed"]);
+  assert.deepEqual(opened, ["demo-app"], "only the covered start reorders the stack");
+  const notes = events.filter((e) => e.type === "diagnostic" && e.phase === "app").map((e) => e.message);
+  assert.deepEqual(notes, ["brought demo-app forward over gallery"]);
+});
+
+test("an lxapp a spec opened is closed before a spec that does not name it; one open at the start stays", async () => {
+  const world = createWorld();
+  let front = "demo-app";
+  const running = new Map([["demo-app", "opened"], ["aside", "opened"]]);
+  const closed = [];
+  const lxapps = {
+    async list() { return [...running].map(([appId, status]) => ({ appId, status })); },
+    async current() { return { appId: front, currentPage: null }; },
+    async open({ appId }) { running.set(appId, "opened"); front = appId; return { appId, path: "home" }; },
+    async close({ app }) { closed.push(app); running.set(app, "closed"); if (front === app) front = "aside"; },
+  };
+  const { events } = installFakeHost(world, { lxapps });
+  const fronts = [];
+  lxTest("on the fixture app", { app: "fixtures", start: { page: "home" } }, async () => {});
+  lxTest("on the aside", { app: "aside", start: { page: "home" } }, async () => {});
+  lxTest("on the subject, without a start", async () => { fronts.push((await rawAutomation().lxapps.current()).appId); });
+
+  const report = await run();
+  assert.deepEqual(report.cases.map((c) => c.status), ["passed", "passed", "passed"]);
+  assert.deepEqual(closed, ["fixtures"], "the aside was running when the run began");
+  assert.deepEqual(fronts, ["demo-app"], "a spec without a start still gets its app in front");
+  const notes = events.filter((e) => e.type === "diagnostic" && e.phase === "app").map((e) => e.message);
+  assert.deepEqual(notes, ["closed fixtures, left open by a spec before", "brought demo-app forward over aside"]);
+});
+
+test("an lxapp the run opened is closed when the run ends, so the next run does not take it for the person's", async () => {
+  const world = createWorld();
+  let front = "demo-app";
+  const running = new Map([["demo-app", "opened"]]);
+  const closed = [];
+  const lxapps = {
+    async list() { return [...running].map(([appId, status]) => ({ appId, status })); },
+    async current() { return { appId: front, currentPage: null }; },
+    async open({ appId }) { running.set(appId, "opened"); front = appId; return { appId, path: "home" }; },
+    async close({ app }) { closed.push(app); running.set(app, "closed"); if (front === app) front = "demo-app"; },
+  };
+  const { events } = installFakeHost(world, { lxapps });
+  lxTest("on the subject", async () => {});
+  lxTest("on the fixture app, last", { app: "fixtures", start: { page: "home" } }, async () => {});
+
+  const report = await run();
+  assert.deepEqual(report.cases.map((c) => c.status), ["passed", "passed"]);
+  assert.deepEqual(closed, ["fixtures"]);
+  assert.equal(front, "demo-app");
+  const notes = events.filter((e) => e.type === "diagnostic" && e.phase === "app").map((e) => e.message);
+  assert.ok(notes.includes("closed fixtures, opened by this run"), JSON.stringify(notes));
 });

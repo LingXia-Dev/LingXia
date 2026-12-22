@@ -1,9 +1,0 @@
-{
-  "navigationStyle": "custom",
-  "navigationBar": {
-    "title": {
-      "default": "ToDo",
-      "zh-CN": "待办"
-    }
-  }
-}

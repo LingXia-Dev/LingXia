@@ -2,14 +2,17 @@
 
 Native library for your LingXia app. Re-exports LingXia SDK symbols and installs a host addon.
 
-## Host Addon
+## Host Addon and routes
 
-Implement `lingxia::HostAddon` to contribute bootstrap behavior and JS APIs.
-Logic extensions registered from that addon are accessible as `lx.*` from page code.
-See [`src/extension.rs`](./src/extension.rs) for an example.
+Implement `lingxia::HostAddon` for bootstrap behavior and providers. Logic reaches
+native code through `#[lingxia::native]` routes, generated into `@lingxia/native`;
+see [`src/notes.rs`](./src/notes.rs) for a call, a `sync` call, a stream and an app error.
 
 ```ts
-const greeting = lx.hello.sayHello("LingXia"); // "Hello, LingXia!"
+import { native } from "@lingxia/native";
+
+const title = native.notes.cleanTitle("  buy   milk "); // "buy milk", answered in place
+const note = await native.notes.add({ title });
 ```
 
 ## Optional Native Features

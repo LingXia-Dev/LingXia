@@ -114,13 +114,30 @@ pub fn validate_product_names(names: &BTreeMap<String, String>) -> Result<()> {
     Ok(())
 }
 
+pub fn validate_languages(languages: &[String]) -> Result<()> {
+    let mut seen = std::collections::HashSet::new();
+    for tag in languages {
+        if tag.eq_ignore_ascii_case("auto") {
+            return Err(anyhow!("app.languages: 'auto' is not a language"));
+        }
+        let invalid = |error: &dyn std::fmt::Display| {
+            anyhow!("app.languages: '{tag}' is not a valid BCP-47 tag: {error}")
+        };
+        let parsed = language_tags::LanguageTag::parse(tag).map_err(|error| invalid(&error))?;
+        parsed.validate().map_err(|error| invalid(&error))?;
+        if !seen.insert(parsed.to_string().to_ascii_lowercase()) {
+            return Err(anyhow!("app.languages lists '{tag}' twice"));
+        }
+    }
+    Ok(())
+}
+
 pub fn missing_app_package_id_error() -> anyhow::Error {
     anyhow!(
-        "app.packageId is required. Package ids no longer live on each \
-         platform block (`android.packageId`, `ios.bundleId`, \
-         `macos.bundleId`, `windows.appId`, `harmony.bundleName`). \
-         Put the common reverse-DNS id on `app.packageId`; keep a \
-         platform override only when that store listing is a different id."
+        "app.packageId is required: the common reverse-DNS id. A platform \
+         block overrides it (`android.packageId`, `ios.bundleId`, \
+         `macos.bundleId`, `windows.appId`, `harmony.bundleName`) only when \
+         that store listing is a different id."
     )
 }
 
@@ -171,17 +188,17 @@ mod tests {
 
     #[test]
     fn the_shared_id_stays_a_java_package_name() {
-        let err = validate_package_id_field("app.packageId", "com.heights-t.h-app")
+        let err = validate_package_id_field("app.packageId", "com.example.my-app")
             .unwrap_err()
             .to_string();
         assert!(err.contains("Java package name"), "{err}");
-        assert!(validate_package_id_field("app.packageId", "com.heights_t.h_app").is_ok());
+        assert!(validate_package_id_field("app.packageId", "com.example.my_app").is_ok());
     }
 
     #[test]
     fn an_apple_override_keeps_its_dashes() {
         assert!(
-            validate_package_id_styled("ios.bundleId", "com.heights-t.h-app", IdStyle::AppleBundle)
+            validate_package_id_styled("ios.bundleId", "com.example.my-app", IdStyle::AppleBundle)
                 .is_ok()
         );
         // Everything else is still a Java package name.

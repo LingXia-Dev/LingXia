@@ -1,0 +1,13 @@
+[package]
+name = "lingxia-theme"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "LingXia theme packs: color roles, resolution and contrast proof"
+license = "MIT"
+repository.workspace = true
+
+[dependencies]
+libm = "0.2"
+serde = { workspace = true }
+serde_json = { workspace = true }

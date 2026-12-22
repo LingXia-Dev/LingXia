@@ -31,6 +31,7 @@ android {
 }
 dependencies {
     "coreImplementation"(project(":lingxia-core"))
+    "coreImplementation"(project(":lingxia-webview"))
     "fullImplementation"(project(":lingxia"))
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:core:1.6.1")

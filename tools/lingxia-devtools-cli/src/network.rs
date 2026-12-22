@@ -60,11 +60,8 @@ enum CaptureCommand {
     Stop {
         /// `*.har` gets HAR 1.2 for a network viewer; any other name gets the
         /// request JSON for an agent. Give one of each to write both
-        #[arg(value_name = "FILE", num_args = 1..=2, required_unless_present = "har")]
+        #[arg(value_name = "FILE", num_args = 1..=2, required = true)]
         files: Vec<PathBuf>,
-        /// Deprecated: pass the `.har` file as FILE
-        #[arg(long, value_name = "FILE", hide = true)]
-        har: Option<PathBuf>,
         /// Replace this value with `***` wherever it appears (repeatable)
         #[arg(long = "redact", value_name = "VALUE")]
         redact: Vec<String>,
@@ -121,20 +118,13 @@ pub fn execute(info: &SessionInfo, options: NetworkOptions) -> Result<()> {
         }
         NetworkCommand::Capture(CaptureCommand::Stop {
             files,
-            har: har_flag,
             redact,
             json,
         }) => {
-            if har_flag.is_some() {
-                eprintln!(
-                    "{} `--har FILE` is deprecated; pass the `.har` file as FILE",
-                    "warning".yellow().bold()
-                );
-            }
             let CaptureOutputs {
                 json: json_file,
                 har,
-            } = CaptureOutputs::from_args(files, har_flag)?;
+            } = CaptureOutputs::from_args(files)?;
             // Make sure the files can be written before the capture is taken
             // from the host: stopping it is not undoable.
             let json_sink = json_file
@@ -223,16 +213,12 @@ struct CaptureOutputs {
 }
 
 impl CaptureOutputs {
-    fn from_args(files: Vec<PathBuf>, har_flag: Option<PathBuf>) -> Result<Self> {
+    fn from_args(files: Vec<PathBuf>) -> Result<Self> {
         let mut out = Self {
             json: None,
             har: None,
         };
-        let tagged = files
-            .into_iter()
-            .map(|path| (is_har(&path), path))
-            .chain(har_flag.map(|path| (true, path)));
-        for (har, path) in tagged {
+        for (har, path) in files.into_iter().map(|path| (is_har(&path), path)) {
             let (slot, kind) = if har {
                 (&mut out.har, "HAR")
             } else {
@@ -570,7 +556,7 @@ pub(crate) fn print_status(status: &Value) {
     if calls.is_empty() {
         if status["active"] == true {
             println!(
-                "no calls yet — the app may serve its own cache; reload the page or `lxdev lxapp restart`"
+                "no calls yet — the app may serve its own cache; reload the page or `lxdev app restart`"
             );
         }
         return;
@@ -1037,11 +1023,10 @@ mod tests {
         fn p(path: &str) -> PathBuf {
             PathBuf::from(path)
         }
-        let outputs = |files: &[&str], flag: Option<&str>| {
-            CaptureOutputs::from_args(files.iter().map(|f| p(f)).collect(), flag.map(p))
-        };
+        let outputs =
+            |files: &[&str]| CaptureOutputs::from_args(files.iter().map(|f| p(f)).collect());
         assert_eq!(
-            outputs(&["r.HAR", "r.json"], None).unwrap(),
+            outputs(&["r.HAR", "r.json"]).unwrap(),
             CaptureOutputs {
                 json: Some(p("r.json")),
                 har: Some(p("r.HAR")),
@@ -1049,23 +1034,14 @@ mod tests {
         );
         // Anything that is not `.har` is the request JSON.
         assert_eq!(
-            outputs(&["requests"], None).unwrap(),
+            outputs(&["requests"]).unwrap(),
             CaptureOutputs {
                 json: Some(p("requests")),
                 har: None,
             }
         );
-        // The deprecated flag is HAR whatever its extension.
-        assert_eq!(
-            outputs(&["r.json"], Some("r.txt")).unwrap(),
-            CaptureOutputs {
-                json: Some(p("r.json")),
-                har: Some(p("r.txt")),
-            }
-        );
-        assert!(outputs(&["a.json", "b.json"], None).is_err());
-        assert!(outputs(&["a.har", "b.har"], None).is_err());
-        assert!(outputs(&["a.har"], Some("b.har")).is_err());
+        assert!(outputs(&["a.json", "b.json"]).is_err());
+        assert!(outputs(&["a.har", "b.har"]).is_err());
     }
 
     #[test]

@@ -87,7 +87,7 @@ export interface PageVisibility {
 }
 
 /**
- * One Logic `fetch` (or `Rong.SSE` connection) the app made, as a failed
+ * One Logic `fetch` (or `lx.network.sse` connection) the app made, as a failed
  * spec's report lists it: no bodies, no headers, credentials and
  * `--secret-arg` values masked in the URL.
  */
@@ -128,7 +128,7 @@ export interface ScenarioReport {
   label: string;
   name: string | null;
   variant: string | null;
-  rules: { index: number; target: string; kind: "http" | "function"; hits: number }[];
+  rules: { index: number; target: string; kind: "http" | "native" | "function"; hits: number }[];
 }
 
 export interface ReportError {
@@ -181,6 +181,11 @@ export interface CaseRecord {
    */
   contract?: CaseContract;
   /**
+   * Page failures and host error log records (`error_log`) during the test,
+   * graded against `expectPageFailure` and `expectErrors`.
+   */
+  page_health?: CasePageHealth;
+  /**
    * `lx.*` members the spec's evals actually reached, observed by the runtime
    * rather than declared. A `covers` tag absent from here was claimed but never
    * exercised.
@@ -195,12 +200,72 @@ export interface CaseRecord {
   network_calls?: FailureNetworkCall[];
   /** The action trace hit its bounded record limit. */
   trace_truncated?: boolean;
+  /** Acts a GPU page dropped (its control or option went away) and the locator resent. */
+  act_dropped?: number;
+  /** Locator acts injected as real input through the host window. */
+  act_pressed?: number;
+  /** Locator acts sent to the element without input: the host cannot inject, or the spec asked. */
+  act_dispatched?: number;
+  /** Page renderers the spec's locators read (`gpu`, `webview`); absent when it read no page. */
+  renderers?: string[];
+  /** Gestures injected, with the path each was delivered through. */
+  gestures?: { api: string; input: string; delivered: "window" | "view"; events: number; duration_ms: number; reason?: "receiver_unsupported" }[];
   steps: StepRecord[];
   assertions: AssertionRecord[];
   attachments: AttachmentRef[];
   error?: ReportError;
   timeout_ms: number;
   reason?: string;
+}
+
+/** A test's page events and the checks that graded them. */
+export interface CasePageHealth {
+  events: PageHealthEvent[];
+  /** Events lost to the host's bound. */
+  dropped: number;
+  /** Checks that graded the test: `events`, `frameGap`, `blank`. */
+  checks: string[];
+  /** Checks the test turned off with `pageHealth`. */
+  opted_out: string[];
+  /** The host records no page events; nothing was graded. */
+  unavailable?: true;
+}
+
+/** One page event. */
+export interface PageHealthEvent {
+  seq: number;
+  /** Host milliseconds since the run started; the host's clock, not the test's. */
+  run_ms: number;
+  /** Absent for an `error_log` record no app wrote. */
+  app_id?: string;
+  page?: string;
+  instance?: string;
+  surface?: string;
+  kind: string;
+  code?: string;
+  message: string;
+  gap_ms?: number;
+  /** `error_log`: the log tag (`Native`, `LXLogic`, `LXView`). */
+  source?: string;
+  /** `error_log`: the log target. */
+  target?: string;
+  /** Matched `expectPageFailure`, or for `error_log`, `expectErrors`. */
+  expected: boolean;
+  /** Its check was turned off; not graded. */
+  opted_out?: true;
+}
+
+/** Run-wide page health: what failed the tests, and what happened between them. */
+export interface PageHealthSummary {
+  /** Undeclared events across all tests. */
+  events: number;
+  /** Tests failed by them. */
+  cases: number;
+  /**
+   * Events outside any test, each naming the test before it. Each fails the
+   * run: no test could declare it.
+   */
+  outside: Array<{ after?: string; event: PageHealthEvent }>;
 }
 
 /** One response that breaks the OpenAPI contract. */
@@ -346,6 +411,8 @@ export interface FailureRecord {
 
 export interface JsonReport {
   schema_version?: number;
+  /** `skipTestFiles` names of bundled files that registered no spec this run. */
+  skipUnused?: string[];
   /** Added by lxdev when the host run is finalized. */
   run_id?: string;
   state?: string;
@@ -372,6 +439,8 @@ export interface JsonReport {
   coverage?: CoverageSummary;
   /** `--openapi` contract summary. */
   openapi?: OpenApiSummary;
+  /** Page health over the run; absent when nothing was recorded. */
+  page_health?: PageHealthSummary;
   /** `lxdev test list`: the selected specs; nothing ran. */
   listed?: ListedSpec[];
 }

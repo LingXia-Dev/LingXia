@@ -114,26 +114,8 @@ fn watch(ws: &str, backlog: bool) -> Result<()> {
 }
 
 fn command(ws: &str, handler: &str, args: Value) -> Result<Value> {
-    match client::execute_command_until(ws, handler, Some(args), Some(COMMAND_TIMEOUT), &|| false) {
-        Ok(value) => Ok(value.unwrap_or(Value::Null)),
-        Err(err)
-            if err
-                .downcast_ref::<CommandError>()
-                .is_some_and(predates_watch) =>
-        {
-            bail!(
-                "this host predates `lxdev network devtools`: rebuild it (or update the Runner) \
-                 with this lxdev's release"
-            )
-        }
-        Err(err) => Err(err),
-    }
-}
-
-/// A host without the feed: no such method at all, or a network namespace
-/// that does not know it yet.
-fn predates_watch(err: &CommandError) -> bool {
-    err.code == "unknown_method" || err.message.starts_with("unknown network method")
+    client::execute_command_until(ws, handler, Some(args), Some(COMMAND_TIMEOUT), &|| false)
+        .map(|value| value.unwrap_or(Value::Null))
 }
 
 // ------------------------------ the browser ------------------------------
@@ -703,13 +685,16 @@ fn seconds(ms: f64) -> f64 {
     ms / 1000.0
 }
 
+/// The page DevTools files the requests under; it names the session, not a document.
+const DEVTOOLS_ORIGIN: &str = "lxdev://session";
+
 fn frame() -> Value {
     json!({
         "id": FRAME,
         "loaderId": FRAME,
-        "url": "lingxia://lxdev",
+        "url": DEVTOOLS_ORIGIN,
         "domainAndRegistry": "",
-        "securityOrigin": "lingxia://lxdev",
+        "securityOrigin": DEVTOOLS_ORIGIN,
         "mimeType": "text/html",
         "secureContextType": "Secure",
         "crossOriginIsolatedContextType": "NotIsolated",
@@ -767,7 +752,7 @@ fn will_be_sent(cdp: &str, request: &Value, redirect: Option<Value>) -> Value {
     let mut params = json!({
         "requestId": cdp,
         "loaderId": FRAME,
-        "documentURL": "lingxia://lxdev",
+        "documentURL": DEVTOOLS_ORIGIN,
         "request": {
             "url": request["url"],
             "method": request["method"],
@@ -1300,21 +1285,6 @@ mod tests {
         drop(live);
         assert!(abandoned_devtools(&page(port)));
         assert!(!abandoned_devtools("https://example.com/"));
-    }
-
-    #[test]
-    fn an_older_host_is_told_apart_from_a_failing_one() {
-        let err = |code: &str, message: &str| CommandError {
-            code: code.into(),
-            message: message.into(),
-            data: None,
-        };
-        assert!(predates_watch(&err("unknown_method", "x")));
-        assert!(predates_watch(&err(
-            "usage",
-            "unknown network method session.network.watch"
-        )));
-        assert!(!predates_watch(&err("request_failed", "boom")));
     }
 
     #[test]

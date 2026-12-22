@@ -1,7 +1,6 @@
-use crate::host::{HostCancel, HostResult, await_or_cancel};
-use crate::platform_error::map_platform_error;
-use lingxia_app_context::app_config;
-use lingxia_service::file::PickDirectoryRequest;
+use crate::host::{HostCancel, await_or_cancel};
+use lingxia_host_config::app_config;
+use lingxia_service::file::PickDirectory;
 use lxapp::LxApp;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -25,28 +24,28 @@ struct DownloadSettingsResult {
     can_choose_directory: bool,
 }
 
-fn download_settings_result(app: &LxApp) -> HostResult<DownloadSettingsResult> {
+fn download_settings_result(app: &LxApp) -> lingxia_error::Result<DownloadSettingsResult> {
     let effective = lingxia_service::downloads::dir(&app.app_data_dir());
     let configured = lingxia_service::settings::download_dir(&app.app_data_dir())
-        .map_err(|e| lxapp::LxAppError::Runtime(e.to_string()))?;
+        .map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
     Ok(DownloadSettingsResult {
         download_dir: effective.to_string_lossy().to_string(),
         uses_default_dir: configured.is_none(),
-        // TODO: replace this hardcoded platform check with an AppRuntime
+        // TODO: replace this hardcoded platform check with a Host
         // capability query (directory-picker support). Windows dialog support
         // is unverified, so behavior is intentionally left unchanged for now.
         can_choose_directory: cfg!(target_os = "macos"),
     })
 }
 
-#[lingxia::framework_native("app.getInfo", audience = "browser-control-only")]
-fn get_app_info(_app: Arc<LxApp>) -> HostResult<AppInfo> {
+#[lingxia::framework_native("app.getInfo", audience = "control-surface-only")]
+fn get_app_info(_app: Arc<LxApp>) -> lingxia_error::Result<AppInfo> {
     let (product_name, version) = match app_config() {
         // About is user-facing, so the name follows the display language the
         // same way the launcher entry does. `productName` is the fallback
         // inside `productNames`, not the string to show.
         Some(cfg) => (
-            lingxia_app_context::product_name()
+            lingxia_host_config::product_name()
                 .unwrap_or(cfg.product_name.as_str())
                 .to_string(),
             cfg.product_version.clone(),
@@ -62,74 +61,44 @@ fn get_app_info(_app: Arc<LxApp>) -> HostResult<AppInfo> {
     })
 }
 
-#[lingxia::framework_native("downloads.getSettings", audience = "browser-control-only")]
-fn get_download_settings(app: Arc<LxApp>) -> HostResult<DownloadSettingsResult> {
+#[lingxia::framework_native("downloads.getSettings", audience = "control-surface-only")]
+fn get_download_settings(app: Arc<LxApp>) -> lingxia_error::Result<DownloadSettingsResult> {
     download_settings_result(&app)
 }
 
-#[lingxia::framework_native("downloads.chooseDirectory", audience = "browser-control-only")]
+#[lingxia::framework_native("downloads.chooseDirectory", audience = "control-surface-only")]
 async fn choose_download_directory(
     app: Arc<LxApp>,
     mut cancel: HostCancel,
-) -> HostResult<DownloadSettingsResult> {
+) -> lingxia_error::Result<DownloadSettingsResult> {
     let current_dir = lingxia_service::downloads::dir(&app.app_data_dir())
         .to_string_lossy()
         .to_string();
     let app_for_picker = app.clone();
     let result = await_or_cancel(&mut cancel, async move {
         lingxia_service::file::pick_directory(
-            &*app_for_picker.runtime,
-            PickDirectoryRequest {
+            &*app_for_picker.platform,
+            PickDirectory {
                 title: Some("Choose Download Folder".to_string()),
-                default_path: Some(current_dir),
+                start_in: Some(current_dir),
                 owner: app_for_picker.dialog_owner(),
             },
         )
         .await
-        .map_err(|e| map_platform_error("downloads.chooseDirectory", e))
     })
     .await?;
 
-    if !result.canceled
-        && let Some(path) = result.paths().next()
-    {
-        lingxia_service::downloads::set_dir(&app.app_data_dir(), PathBuf::from(path))
-            .map_err(|e| lxapp::LxAppError::Runtime(e.to_string()))?;
+    if let Some(picked) = result.chosen() {
+        lingxia_service::downloads::set_dir(&app.app_data_dir(), PathBuf::from(picked.path))
+            .map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
     }
 
     download_settings_result(&app)
 }
 
-#[lingxia::framework_native("downloads.resetDirectory", audience = "browser-control-only")]
-fn reset_download_directory(app: Arc<LxApp>) -> HostResult<DownloadSettingsResult> {
+#[lingxia::framework_native("downloads.resetDirectory", audience = "control-surface-only")]
+fn reset_download_directory(app: Arc<LxApp>) -> lingxia_error::Result<DownloadSettingsResult> {
     lingxia_service::downloads::reset_dir(&app.app_data_dir())
-        .map_err(|e| lxapp::LxAppError::Runtime(e.to_string()))?;
+        .map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
     download_settings_result(&app)
-}
-
-pub(crate) fn register_routes() {
-    lxapp::host::register_host_entry(get_app_info_host());
-    lxapp::host::register_host_entry(get_download_settings_host());
-    lxapp::host::register_host_entry(choose_download_directory_host());
-    lxapp::host::register_host_entry(reset_download_directory_host());
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn framework_routes_are_browser_control_only() {
-        for route in [
-            get_app_info_host(),
-            get_download_settings_host(),
-            choose_download_directory_host(),
-            reset_download_directory_host(),
-        ] {
-            assert_eq!(
-                route.audience(),
-                lxapp::host::RouteAudience::BrowserControlOnly
-            );
-        }
-    }
 }

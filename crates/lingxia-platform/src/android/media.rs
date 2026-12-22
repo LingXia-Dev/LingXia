@@ -1,39 +1,33 @@
 use super::app::Platform;
 use super::with_env;
-use crate::error::PlatformError;
 use crate::traits::media_interaction::{
-    MediaInteraction, MediaKind, MediaObjectFit, PickMediaRequest, PreviewMediaRequest,
-    SaveMediaRequest, ScanCodeRequest, ScanType,
+    MediaKind, MediaObjectFit, MediaPicker, PickMediaRequest, PreviewMediaRequest,
+    SaveMediaRequest, ScanCodeRequest,
 };
 use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
-    MediaRuntime, VideoInfo, VideoThumbnail,
+    MediaTools, VideoInfo, VideoThumbnail,
 };
 use jni::objects::{JClass, JObject, JString, JValue};
 use jni::strings::JNIString;
 use jni::sys::{jboolean, jint, jlong};
 use jni::{jni_sig, jni_str};
+use lingxia_error::Error;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
-impl MediaInteraction for Platform {
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), PlatformError> {
+impl MediaPicker for Platform {
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
         match preview_media_impl(request) {
             Ok(()) => Ok(()),
-            Err(e) => Err(PlatformError::Platform(format!(
-                "Failed to preview media: {}",
-                e
-            ))),
+            Err(e) => Err(Error::internal(format!("Failed to preview media: {}", e))),
         }
     }
 
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), PlatformError> {
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
         let media_class_ref =
             super::get_cached_class(super::CachedClass::LxAppMedia).map_err(|e| {
-                PlatformError::Platform(format!(
-                    "Failed to get cached Java class LxAppMedia: {}",
-                    e
-                ))
+                Error::internal(format!("Failed to get cached Java class LxAppMedia: {}", e))
             })?;
 
         with_env(|env| {
@@ -47,29 +41,50 @@ impl MediaInteraction for Platform {
 
             Ok::<(), jni::errors::Error>(())
         })
-        .map_err(|err| PlatformError::Platform(format!("Failed to cancel previewMedia: {}", err)))
+        .map_err(|err| Error::internal(format!("Failed to cancel previewMedia: {}", err)))
     }
 
-    async fn pick_media(&self, request: PickMediaRequest) -> Result<String, PlatformError> {
-        crate::rt::native_call(|callback_id| {
-            pick_media_impl(request, callback_id)
-                .map_err(|e| PlatformError::Platform(format!("Failed to choose media: {}", e)))
-        })
-        .await
-    }
-
-    async fn scan_code(&self, request: ScanCodeRequest) -> Result<String, PlatformError> {
-        crate::rt::native_call(|callback_id| {
-            scan_code_impl(request, callback_id)
-                .map_err(|e| PlatformError::Platform(format!("Failed to start scanCode: {}", e)))
-        })
-        .await
-    }
-
-    async fn save_image_to_photos_album(
+    async fn pick_media(
         &self,
-        request: SaveMediaRequest,
-    ) -> Result<(), PlatformError> {
+        request: PickMediaRequest,
+    ) -> Result<crate::traits::UserChoice<Vec<crate::traits::media_interaction::PickedMedia>>, Error>
+    {
+        let native: Result<String, Error> = async {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_pick_media(&request) {
+                return result;
+            }
+            crate::rt::native_call(|callback_id| {
+                pick_media_impl(request, callback_id)
+                    .map_err(|e| Error::internal(format!("Failed to choose media: {}", e)))
+            })
+            .await
+        }
+        .await;
+        crate::traits::media_interaction::picked_media(native)
+    }
+
+    async fn scan_code(
+        &self,
+        request: ScanCodeRequest,
+    ) -> Result<crate::traits::UserChoice<crate::traits::media_interaction::ScannedCode>, Error>
+    {
+        let native: Result<String, Error> = async {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_scan_code(&request) {
+                return result;
+            }
+            crate::rt::native_call(|callback_id| {
+                scan_code_impl(request, callback_id)
+                    .map_err(|e| Error::internal(format!("Failed to start scanCode: {}", e)))
+            })
+            .await
+        }
+        .await;
+        crate::traits::media_interaction::scanned_code(native)
+    }
+
+    async fn save_image_to_photos_album(&self, request: SaveMediaRequest) -> Result<(), Error> {
         crate::rt::native_call(|callback_id| {
             save_media_impl(request, "saveImageToPhotosAlbum", callback_id)
         })
@@ -77,10 +92,7 @@ impl MediaInteraction for Platform {
         .map(|_| ())
     }
 
-    async fn save_video_to_photos_album(
-        &self,
-        request: SaveMediaRequest,
-    ) -> Result<(), PlatformError> {
+    async fn save_video_to_photos_album(&self, request: SaveMediaRequest) -> Result<(), Error> {
         crate::rt::native_call(|callback_id| {
             save_media_impl(request, "saveVideoToPhotosAlbum", callback_id)
         })
@@ -98,8 +110,6 @@ fn preview_media_impl(request: PreviewMediaRequest) -> Result<(), Box<dyn std::e
     let advance = request.advance.as_str();
     let show_index_indicator = request.show_index_indicator;
     let callback_id = request.callback_id as jlong;
-    let presented_callback_id = request.presented_callback_id as jlong;
-    let change_callback_id = request.change_callback_id as jlong;
 
     with_env(|env| {
         let payload_class: &JClass = payload_class_ref.as_ref();
@@ -173,17 +183,13 @@ fn preview_media_impl(request: PreviewMediaRequest) -> Result<(), Box<dyn std::e
         env.call_static_method(
             class,
             jni_str!("previewMedia"),
-            jni_sig!(
-                "([Lcom/lingxia/lxapp/APIs/media/PreviewMediaPayload;ILjava/lang/String;ZJJJ)V"
-            ),
+            jni_sig!("([Lcom/lingxia/lxapp/APIs/media/PreviewMediaPayload;ILjava/lang/String;ZJ)V"),
             &[
                 JValue::Object(&payload_array),
                 JValue::Int(start_index),
                 JValue::Object(&advance_obj),
                 JValue::Bool(jboolean::from(show_index_indicator)),
                 JValue::Long(callback_id),
-                JValue::Long(presented_callback_id),
-                JValue::Long(change_callback_id),
             ],
         )?;
 
@@ -199,17 +205,11 @@ fn scan_code_impl(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let media_class_ref = super::get_cached_class(super::CachedClass::LxAppMedia)?;
 
-    // Group codes understood by Kotlin fragment:
-    // 1 = QR, 2 = BAR (1D), 3 = DATA_MATRIX, 4 = PDF_417
+    // Wire format codes understood by ScanCodeFragment (ScanType::wire_code 1..=13).
     let type_codes: Vec<jint> = request
         .scan_types
         .iter()
-        .map(|t| match t {
-            ScanType::QrCode => 1,
-            ScanType::BarCode => 2,
-            ScanType::DataMatrix => 3,
-            ScanType::Pdf417 => 4,
-        })
+        .map(|t| t.wire_code() as jint)
         .collect();
 
     with_env(|env| {
@@ -237,13 +237,9 @@ fn scan_code_impl(
     Ok(())
 }
 
-fn save_media_impl(
-    request: SaveMediaRequest,
-    method: &str,
-    callback_id: u64,
-) -> Result<(), PlatformError> {
+fn save_media_impl(request: SaveMediaRequest, method: &str, callback_id: u64) -> Result<(), Error> {
     let media_class_ref = super::get_cached_class(super::CachedClass::LxAppMedia).map_err(|e| {
-        PlatformError::Platform(format!("Failed to get cached Java class LxAppMedia: {}", e))
+        Error::internal(format!("Failed to get cached Java class LxAppMedia: {}", e))
     })?;
 
     let method_str = method.to_string();
@@ -267,7 +263,7 @@ fn save_media_impl(
 
         Ok::<(), jni::errors::Error>(())
     })
-    .map_err(|err| PlatformError::Platform(format!("Failed to start {}: {}", method, err)))?;
+    .map_err(|err| Error::internal(format!("Failed to start {}: {}", method, err)))?;
 
     Ok(())
 }
@@ -335,49 +331,46 @@ fn pick_media_impl(
     Ok(())
 }
 
-impl MediaRuntime for Platform {
-    fn copy_album_media_to_file(
+impl MediaTools for Platform {
+    async fn copy_library_item(
         &self,
         uri: &str,
         dest_path: &Path,
         _kind: MediaKind,
-    ) -> Result<(), PlatformError> {
-        copy_album_media_to_file_impl(uri, dest_path).map_err(|e| {
-            PlatformError::Platform(format!("Android copy_album_media_to_file failed: {}", e))
-        })
+    ) -> Result<(), Error> {
+        copy_album_media_to_file_impl(uri, dest_path)
+            .map_err(|e| Error::internal(format!("Android copy_album_media_to_file failed: {}", e)))
     }
 
-    fn get_image_info(&self, uri: &str) -> Result<ImageInfo, PlatformError> {
-        get_image_info_impl(uri)
-            .map_err(|e| PlatformError::Platform(format!("get_image_info failed: {}", e)))
+    async fn image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
+        get_image_info_impl(uri).map_err(|e| info_error("get_image_info", e))
     }
 
-    fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, PlatformError> {
+    async fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
         compress_image_impl(request)
-            .map_err(|e| PlatformError::Platform(format!("compress_image failed: {}", e)))
+            .map_err(|e| Error::internal(format!("compress_image failed: {}", e)))
     }
 
-    fn get_video_info(&self, uri: &str) -> Result<VideoInfo, PlatformError> {
-        get_video_info_impl(uri)
-            .map_err(|e| PlatformError::Platform(format!("get_video_info failed: {}", e)))
+    async fn video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
+        get_video_info_impl(uri).map_err(|e| info_error("get_video_info", e))
     }
 
-    fn extract_video_thumbnail(
+    async fn video_thumbnail(
         &self,
         request: &ExtractVideoThumbnailRequest,
-    ) -> Result<VideoThumbnail, PlatformError> {
+    ) -> Result<VideoThumbnail, Error> {
         extract_video_thumbnail_impl(request)
-            .map_err(|e| PlatformError::Platform(format!("extract_video_thumbnail failed: {}", e)))
+            .map_err(|e| Error::internal(format!("extract_video_thumbnail failed: {}", e)))
     }
 
-    fn compress_video(&self, request: &CompressVideoRequest) -> Result<(), PlatformError> {
+    fn start_native_compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
         compress_video_impl(request)
-            .map_err(|e| PlatformError::Platform(format!("compress_video failed: {}", e)))
+            .map_err(|e| Error::internal(format!("compress_video failed: {}", e)))
     }
 
-    fn cancel_compress_video(&self, callback_id: u64) -> Result<(), PlatformError> {
+    fn cancel_native_compress_video(&self, callback_id: u64) -> Result<(), Error> {
         cancel_compress_video_impl(callback_id)
-            .map_err(|e| PlatformError::Platform(format!("cancel_compress_video failed: {}", e)))
+            .map_err(|e| Error::internal(format!("cancel_compress_video failed: {}", e)))
     }
 }
 
@@ -407,6 +400,28 @@ fn copy_album_media_to_file_impl(
     })
 }
 
+/// Keeps a content error the Kotlin side reported; anything else is internal.
+fn info_error(op: &str, error: Box<dyn std::error::Error>) -> Error {
+    match error.downcast::<Error>() {
+        Ok(error) => *error,
+        Err(error) => Error::internal(format!("{op} failed: {error}")),
+    }
+}
+
+/// A failed info response: `E_INVALID_DATA` when the file is not that kind of media.
+fn info_failure(
+    code: Option<String>,
+    error: Option<String>,
+    op: &str,
+) -> Box<dyn std::error::Error> {
+    let message = error.unwrap_or_else(|| format!("{op} failed"));
+    if code.as_deref() == Some(lingxia_error::code::INVALID_DATA) {
+        Box::new(Error::invalid_data(message))
+    } else {
+        message.into()
+    }
+}
+
 fn get_image_info_impl(uri: &str) -> Result<ImageInfo, Box<dyn std::error::Error>> {
     let media_class_ref = super::get_cached_class(super::CachedClass::LxAppMedia)?;
     let uri = uri.to_string();
@@ -428,10 +443,7 @@ fn get_image_info_impl(uri: &str) -> Result<ImageInfo, Box<dyn std::error::Error
         let json_str: String = java_str.try_to_string(env)?;
         let parsed: AndroidImageInfoResponse = serde_json::from_str(&json_str)?;
         if !parsed.success {
-            return Err(parsed
-                .error
-                .unwrap_or_else(|| "getImageInfo failed".to_string())
-                .into());
+            return Err(info_failure(parsed.code, parsed.error, "getImageInfo"));
         }
         Ok(ImageInfo {
             width: parsed.width.unwrap_or(0),
@@ -504,10 +516,7 @@ fn get_video_info_impl(uri: &str) -> Result<VideoInfo, Box<dyn std::error::Error
         let json_str: String = java_str.try_to_string(env)?;
         let parsed: AndroidVideoInfoResponse = serde_json::from_str(&json_str)?;
         if !parsed.success {
-            return Err(parsed
-                .error
-                .unwrap_or_else(|| "getVideoInfo failed".to_string())
-                .into());
+            return Err(info_failure(parsed.code, parsed.error, "getVideoInfo"));
         }
         Ok(VideoInfo {
             width: parsed.width.unwrap_or(0),
@@ -647,6 +656,7 @@ fn cancel_compress_video_impl(callback_id: u64) -> Result<(), Box<dyn std::error
 struct AndroidImageInfoResponse {
     success: bool,
     error: Option<String>,
+    code: Option<String>,
     #[serde(rename = "width")]
     width: Option<u32>,
     #[serde(rename = "height")]
@@ -659,10 +669,12 @@ struct AndroidImageInfoResponse {
 struct AndroidVideoInfoResponse {
     success: bool,
     error: Option<String>,
+    code: Option<String>,
     width: Option<u32>,
     height: Option<u32>,
     #[serde(rename = "durationMs")]
     duration_ms: Option<u64>,
+    #[serde(default)]
     size: u64,
     rotation: Option<u16>,
     bitrate: Option<u64>,

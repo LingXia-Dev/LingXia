@@ -23,7 +23,3 @@ export {
   getEmbedManager,
   teardownEmbedManager
 } from './NativeBridgeInternal';
-
-export { registerVideoBuilder } from './Builders/VideoBuilder';
-export { registerPickerBuilder } from './Builders/PickerBuilder';
-export { registerMediaSwiperBuilder } from './Builders/MediaSwiperBuilder';

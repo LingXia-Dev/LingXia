@@ -170,8 +170,7 @@ async fn cold_restart_refuses_an_app_without_a_live_surface() {
 
 #[tokio::test]
 async fn channel_switch_waits_for_the_only_logic_worker_and_blocks_early_opens() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     let f = Fixture::new();
     let switch = f
         .manager
@@ -188,7 +187,7 @@ async fn channel_switch_waits_for_the_only_logic_worker_and_blocks_early_opens()
     );
     assert!(matches!(
         f.manager.ensure_lxapp(f.old.appid.clone(), Channel::Draft),
-        Err(LxAppError::ResourceExhausted(_))
+        Err(error) if error.is(lingxia_error::code::QUOTA)
     ));
     ack.send(()).unwrap();
     time::timeout(Duration::from_secs(1), switch)
@@ -212,8 +211,7 @@ async fn channel_switch_waits_for_the_only_logic_worker_and_blocks_early_opens()
 
 #[tokio::test]
 async fn failed_channel_worker_ack_does_not_poison_later_opens() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     let f = Fixture::new();
     let switch = f
         .manager
@@ -289,7 +287,7 @@ async fn recreate_waits_for_worker_release_and_joins_pending_termination() {
     );
     replacement.config().logic = Some(LxAppLogicEntry::Enabled(true));
     f.workers.create_app_svc(replacement.clone()).unwrap();
-    let ServiceMessage::CreateAppSvc { lxapp } = f.messages.try_recv().unwrap() else {
+    let ServiceMessage::CreateAppSvc { lxapp, .. } = f.messages.try_recv().unwrap() else {
         panic!("replacement must acquire the released worker");
     };
     assert!(Arc::ptr_eq(&lxapp, &replacement));
@@ -312,7 +310,7 @@ async fn restart_still_replaces_the_session_when_ack_closes() {
     assert!(
         matches!(
             f.workers.create_app_svc(replacement),
-            Err(LxAppError::ResourceExhausted(_))
+            Err(error) if error.is(lingxia_error::code::QUOTA)
         ),
         "a missing ACK must keep the worker quarantined"
     );
@@ -334,7 +332,7 @@ async fn restart_replaces_a_hung_session_and_prunes_it_after_a_late_ack() {
     assert_replaced(&f.manager, &f.old, &replacement);
     assert!(matches!(
         f.workers.create_app_svc(replacement.clone()),
-        Err(LxAppError::ResourceExhausted(_))
+        Err(error) if error.is(lingxia_error::code::QUOTA)
     ));
     // The hung Logic is still live, so a shutdown drain must keep seeing it.
     f.manager.track_instance(&replacement);
@@ -346,7 +344,9 @@ async fn restart_replaces_a_hung_session_and_prunes_it_after_a_late_ack() {
         loop {
             match f.workers.create_app_svc(replacement.clone()) {
                 Ok(()) => break,
-                Err(LxAppError::ResourceExhausted(_)) => tokio::task::yield_now().await,
+                Err(error) if error.is(lingxia_error::code::QUOTA) => {
+                    tokio::task::yield_now().await
+                }
                 Err(error) => panic!("unexpected restart error: {error}"),
             }
         }
@@ -412,8 +412,7 @@ async fn restart_does_not_hold_admission_while_waiting_for_the_worker() {
 
 #[tokio::test]
 async fn restart_survives_the_old_session_being_destroyed_during_the_wait() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_views();
     for acknowledge in [true, false] {
         let f = Fixture::new();
         let restart =
@@ -437,4 +436,191 @@ async fn restart_survives_the_old_session_being_destroyed_during_the_wait() {
         assert_replaced(&f.manager, &f.old, &replacement);
         assert!(!replacement.session.is_cancelled());
     }
+}
+
+fn shows(f: &Fixture) -> Vec<serde_json::Value> {
+    let mut shows = Vec::new();
+    while let Ok(message) = f.messages.try_recv() {
+        if let ServiceMessage::CallAppSvcEvent {
+            event: AppServiceEvent::OnShow,
+            args,
+            ..
+        } = message
+        {
+            shows.push(serde_json::from_str(&args.unwrap()).unwrap());
+        }
+    }
+    shows
+}
+
+const HOST_FOREGROUND: &str = r#"{"source":"host","reason":"foreground"}"#;
+
+#[tokio::test]
+async fn a_cold_launch_shows_once_whichever_comes_first() {
+    let open = r#"{"source":"lxapp","reason":"open"}"#;
+    let link = r#"{"source":"lxapp","reason":"open","scene":8003,"url":"https://x.app/r","path":"pages/r","query":{}}"#;
+    for open_args in [open, link] {
+        for host_first in [true, false] {
+            let f = Fixture::new();
+            let host = || {
+                f.old
+                    .appservice_notify(AppServiceEvent::OnShow, Some(HOST_FOREGROUND.into()))
+                    .unwrap()
+            };
+            if host_first {
+                host();
+            }
+            f.old
+                .appservice_notify(AppServiceEvent::OnShow, Some(open_args.into()))
+                .unwrap();
+            host();
+            let shows = shows(&f);
+            assert_eq!(
+                shows.len(),
+                1,
+                "{open_args} host_first={host_first}: {shows:?}"
+            );
+            assert_eq!(shows[0]["reason"], "open");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_host_foreground_after_a_background_shows_again() {
+    let f = Fixture::new();
+    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+    notify(
+        AppServiceEvent::OnShow,
+        r#"{"source":"lxapp","reason":"open"}"#,
+    );
+    notify(
+        AppServiceEvent::OnHide,
+        r#"{"source":"host","reason":"background"}"#,
+    );
+    notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
+    notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
+    let reasons: Vec<_> = shows(&f)
+        .into_iter()
+        .map(|args| args["reason"].clone())
+        .collect();
+    assert_eq!(reasons, ["open", "foreground"]);
+}
+
+const OPEN: &str = r#"{"source":"lxapp","reason":"open"}"#;
+const LINK_REOPEN: &str =
+    r#"{"source":"lxapp","reason":"switchBack","scene":8003,"url":"https://x.app/r"}"#;
+const BACKGROUND: &str = r#"{"source":"host","reason":"background"}"#;
+
+fn summary(shows: Vec<serde_json::Value>) -> Vec<String> {
+    shows
+        .into_iter()
+        .map(|args| match args.get("repeat") {
+            Some(_) => format!("{} (repeat)", args["reason"].as_str().unwrap()),
+            None => args["reason"].as_str().unwrap().to_owned(),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_warm_link_from_the_background_joins_that_foreground_in_either_order() {
+    for host_first in [true, false] {
+        let f = Fixture::new();
+        let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+        notify(AppServiceEvent::OnShow, OPEN);
+        notify(AppServiceEvent::OnHide, BACKGROUND);
+        if host_first {
+            notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
+            notify(AppServiceEvent::OnShow, LINK_REOPEN);
+            assert_eq!(
+                summary(shows(&f)),
+                ["open", "foreground", "switchBack (repeat)"]
+            );
+        } else {
+            notify(AppServiceEvent::OnShow, LINK_REOPEN);
+            notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
+            assert_eq!(summary(shows(&f)), ["open", "switchBack"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_link_while_in_front_shows_again_and_a_second_open_does_not() {
+    let f = Fixture::new();
+    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+    notify(AppServiceEvent::OnShow, OPEN);
+    notify(AppServiceEvent::OnShow, OPEN);
+    // Long after the foreground began: a new reason to show.
+    *f.old.foreground_since.lock().unwrap() = Some(Instant::now() - Duration::from_secs(10));
+    notify(AppServiceEvent::OnShow, LINK_REOPEN);
+    assert_eq!(summary(shows(&f)), ["open", "switchBack"]);
+}
+
+const SWITCH_BACK: &str = r#"{"source":"lxapp","reason":"switchBack"}"#;
+const SWITCH_AWAY: &str = r#"{"source":"lxapp","reason":"switchAway"}"#;
+
+#[tokio::test]
+async fn a_revealed_lxapp_shows_once_when_its_host_reenters_it_in_either_order() {
+    for reveal_first in [true, false] {
+        let f = Fixture::new();
+        let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+        let reveal = || {
+            f.old
+                .notify_app_service(AppServiceEvent::OnShow, Some(SWITCH_BACK.into()), true)
+                .unwrap()
+        };
+        notify(AppServiceEvent::OnShow, OPEN);
+        notify(AppServiceEvent::OnHide, SWITCH_AWAY);
+        if reveal_first {
+            reveal();
+            notify(AppServiceEvent::OnShow, SWITCH_BACK);
+        } else {
+            notify(AppServiceEvent::OnShow, SWITCH_BACK);
+            reveal();
+        }
+        notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
+        assert_eq!(
+            summary(shows(&f)),
+            ["open", "switchBack"],
+            "reveal_first={reveal_first}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_link_right_after_a_reveal_still_reaches_on_open() {
+    let f = Fixture::new();
+    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+    notify(AppServiceEvent::OnShow, OPEN);
+    notify(AppServiceEvent::OnHide, SWITCH_AWAY);
+    f.old
+        .notify_app_service(AppServiceEvent::OnShow, Some(SWITCH_BACK.into()), true)
+        .unwrap();
+    notify(AppServiceEvent::OnShow, LINK_REOPEN);
+    assert_eq!(
+        summary(shows(&f)),
+        ["open", "switchBack", "switchBack (repeat)"]
+    );
+}
+
+#[tokio::test]
+async fn a_reopen_right_after_a_foreground_that_was_not_a_reveal_still_shows() {
+    let f = Fixture::new();
+    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+    notify(AppServiceEvent::OnShow, OPEN);
+    notify(AppServiceEvent::OnHide, BACKGROUND);
+    notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
+    notify(AppServiceEvent::OnShow, SWITCH_BACK);
+    assert_eq!(
+        summary(shows(&f)),
+        ["open", "foreground", "switchBack (repeat)"]
+    );
+}
+
+#[tokio::test]
+async fn a_link_reopen_right_after_a_cold_open_joins_its_show() {
+    let f = Fixture::new();
+    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
+    notify(AppServiceEvent::OnShow, OPEN);
+    notify(AppServiceEvent::OnShow, LINK_REOPEN);
+    assert_eq!(summary(shows(&f)), ["open", "switchBack (repeat)"]);
 }

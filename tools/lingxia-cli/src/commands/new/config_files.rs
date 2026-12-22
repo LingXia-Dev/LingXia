@@ -5,8 +5,8 @@ use crate::config::HOST_CONFIG_FILE;
 #[cfg(test)]
 use crate::config::LingXiaConfig;
 use anyhow::Result;
-use lingxia_app_context::UpdateChannel;
-use lingxia_app_context::update::default_update_channel;
+use lingxia_host_config::UpdateChannel;
+use lingxia_host_config::update::default_update_channel;
 use std::{collections::HashMap, fs};
 
 const HOST_CONFIG_TEMPLATE: &str = include_str!("../../../templates/host-config/lingxia.yaml");
@@ -31,7 +31,7 @@ pub(super) fn generate_config_file(
 ) -> Result<()> {
     let content = render_host_config(config, lxapp, main, app_service);
     fs::write(config.target_dir.join(HOST_CONFIG_FILE), content)?;
-    Ok(())
+    crate::config::write_editor_schema(&config.target_dir)
 }
 
 fn render_host_config(
@@ -49,6 +49,22 @@ fn render_host_config(
         yaml_string(&config.product_name),
     );
     vars.insert("PACKAGE_ID".to_string(), yaml_string(&config.package_id));
+    let languages = if config.languages.is_empty() {
+        vec!["en-US".to_string(), "zh-CN".to_string()]
+    } else {
+        config.languages.clone()
+    };
+    vars.insert(
+        "LANGUAGES".to_string(),
+        format!(
+            "[{}]",
+            languages
+                .iter()
+                .map(|tag| yaml_string(tag))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    );
     vars.insert(
         "LINGXIA_ID".to_string(),
         yaml_string(&super::types::default_lingxia_id(&config.name)),
@@ -59,6 +75,11 @@ fn render_host_config(
     );
     vars.insert("SWIFT_TARGET_LABEL".to_string(), swift_target_name);
     vars.insert("APP_SERVICE".to_string(), app_service.enabled().to_string());
+    // The browser shows web pages too, so it needs WebView as an lxapp of WebView pages does.
+    vars.insert(
+        "WEBVIEW_CAPABILITY".to_string(),
+        (main == MainSurface::Browser || lxapp.is_some_and(|lxapp| lxapp.webview)).to_string(),
+    );
     vars.insert(
         "BROWSER_CAPABILITY".to_string(),
         (main == MainSurface::Browser).to_string(),
@@ -72,7 +93,7 @@ fn render_host_config(
         lxapp
             .map(|lxapp| {
                 format!(
-                    "  homeAppId: {}   # bundled control lxapp; source is resources.bundles",
+                    "  controlAppId: {}   # bundled control lxapp; source is resources.bundles",
                     yaml_string(&lxapp.app_id)
                 )
             })
@@ -164,7 +185,7 @@ fn render_resources_section(lxapp: Option<&LxAppInfo>) -> String {
         return String::new();
     };
     format!(
-        "# Bundled lxapps. homeAppId and lxapp surfaces reference appId.\nresources:\n  bundles:\n    - type: lxapp\n      appId: {}\n      path: {}",
+        "# Bundled lxapps. controlAppId and lxapp surfaces reference appId.\nresources:\n  bundles:\n    - type: lxapp\n      appId: {}\n      path: {}",
         yaml_string(&lxapp.app_id),
         yaml_string(&lxapp.dir_name)
     )
@@ -233,11 +254,13 @@ mod tests {
             platforms: vec![Platform::Android],
             package_id: "com.example.demo".to_string(),
             app_link_hosts: vec!["demo.example.com".to_string()],
+            languages: Vec::new(),
             target_dir: PathBuf::from("/tmp/demo"),
         };
         let lxapp = LxAppInfo {
             app_id: "lingxia.lxapp.demo".to_string(),
             dir_name: "lxapp".to_string(),
+            webview: false,
         };
 
         let yaml = render_host_config(
@@ -260,14 +283,6 @@ mod tests {
         assert_eq!(app.home_app_id.as_deref(), Some("lingxia.lxapp.demo"));
         // lingxiaId defaults to the namespaced host publish id.
         assert_eq!(app.lingxia_id.as_deref(), Some("lingxia.app.demo"));
-        let storage = lingxia
-            .storage
-            .as_ref()
-            .expect("storage config should exist");
-        assert_eq!(storage.temp_max_size_mb, Some(1024));
-        assert_eq!(storage.cache_max_size_mb, Some(2048));
-        assert_eq!(storage.data_max_size_mb, Some(4096));
-        assert_eq!(storage.app_storage_max_size_mb, Some(16384));
 
         let all_platforms = render_host_config(
             &ProjectConfig {
@@ -283,6 +298,7 @@ mod tests {
                 ],
                 package_id: config.package_id.clone(),
                 app_link_hosts: config.app_link_hosts.clone(),
+                languages: Vec::new(),
                 target_dir: config.target_dir.clone(),
             },
             Some(&lxapp),
@@ -363,11 +379,13 @@ mod tests {
             ],
             package_id: "com.example.demo".to_string(),
             app_link_hosts: Vec::new(),
+            languages: Vec::new(),
             target_dir: PathBuf::from("/tmp/demo"),
         };
         let lxapp = LxAppInfo {
             app_id: "lingxia.lxapp.demo".to_string(),
             dir_name: "lxapp".to_string(),
+            webview: false,
         };
 
         let yaml = render_host_config(
@@ -413,11 +431,13 @@ mod tests {
             platforms: vec![Platform::Macos],
             package_id: "com.example.demo".to_string(),
             app_link_hosts: vec!["demo.example.com".to_string()],
+            languages: Vec::new(),
             target_dir: PathBuf::from("/tmp/demo"),
         };
         let lxapp = LxAppInfo {
             app_id: "demo-home".to_string(),
             dir_name: "lxapp".to_string(),
+            webview: false,
         };
 
         let yaml = render_host_config(
@@ -449,6 +469,7 @@ mod tests {
             platforms: vec![Platform::Macos, Platform::Windows],
             package_id: "com.example.terminal".to_string(),
             app_link_hosts: Vec::new(),
+            languages: Vec::new(),
             target_dir: PathBuf::from("/tmp/terminal-host"),
         };
 
@@ -466,6 +487,7 @@ mod tests {
         let capabilities = lingxia.capabilities.as_ref().unwrap();
         assert!(capabilities.terminal);
         assert!(!capabilities.browser);
+        assert!(!capabilities.webview);
         let surfaces = lingxia.surfaces.as_ref().unwrap();
         assert_eq!(surfaces.len(), 1);
         assert_eq!(surfaces[0].native.as_deref(), Some("terminal"));
@@ -481,11 +503,13 @@ mod tests {
             platforms: vec![Platform::Windows],
             package_id: "com.example.browser".to_string(),
             app_link_hosts: Vec::new(),
+            languages: Vec::new(),
             target_dir: PathBuf::from("/tmp/browser-host"),
         };
         let lxapp = LxAppInfo {
             app_id: "lingxia.lxapp.browser-control".to_string(),
             dir_name: "lxapp".to_string(),
+            webview: false,
         };
 
         let yaml = render_host_config(
@@ -500,6 +524,16 @@ mod tests {
             Some("lingxia.lxapp.browser-control")
         );
         assert!(lingxia.capabilities.as_ref().unwrap().browser);
+        assert!(lingxia.capabilities.as_ref().unwrap().webview);
+        assert!(
+            lingxia
+                .browser
+                .as_ref()
+                .and_then(|b| b.webui.as_ref())
+                .is_none()
+        );
+        assert!(!lingxia.browser_system_pages_enabled());
+        assert!(lingxia.validate().is_ok());
         assert_eq!(
             lingxia.surfaces.as_ref().unwrap()[0].native.as_deref(),
             Some("browser")

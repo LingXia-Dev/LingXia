@@ -1,11 +1,13 @@
 import React from 'react';
-import { LxNavigator, useLxPage } from '@lingxia/react';
+import { useView } from '@lingxia/webview/react';
 import '../../app.css';
+import type page from './index.ts';
+import type { PageConfig } from '@lingxia/webview';
 
-import type { HomePage as HomeContract } from './contract';
+export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 export default function HomePage() {
-  const { data, actions } = useLxPage<HomeContract['data'], HomeContract['actions']>();
+  const { data, actions } = useView<typeof page>();
   const [name, setName] = React.useState('');
   const submit = () => name.trim() && actions.greet({ name: name.trim() });
 
@@ -27,9 +29,9 @@ export default function HomePage() {
           </button>
         </div>
         {data.greeting && <p className="greeting" data-testid="home-greeting">{data.greeting}</p>}
-        <LxNavigator url="https://www.lingxia.app" className="link">
+        <button className="link" onClick={() => actions.openSite()}>
           lingxia.app →
-        </LxNavigator>
+        </button>
       </section>
     </main>
   );

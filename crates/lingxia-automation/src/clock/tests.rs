@@ -93,11 +93,11 @@ fn timers_fire_in_time_order_and_only_when_due() {
     assert_eq!(result["log"][3], json!(["c", 1030]));
     assert_eq!(
         result["first"],
-        json!({ "ok": true, "now": 1025, "fired": 3, "pending": 1 })
+        json!({ "ok": true, "now": 1025, "fired": 3, "pendingCount": 1 })
     );
     assert_eq!(
         result["second"],
-        json!({ "ok": true, "now": 1030, "fired": 1, "pending": 0 })
+        json!({ "ok": true, "now": 1030, "fired": 1, "pendingCount": 0 })
     );
 }
 
@@ -139,7 +139,7 @@ fn nested_timers_and_intervals_fire_within_the_window() {
             "beat@9000"
         ])
     );
-    assert_eq!(result["long"]["pending"], 0);
+    assert_eq!(result["long"]["pendingCount"], 0);
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn async_chains_started_by_a_timer_settle_before_the_next_timer() {
     ));
     assert_eq!(result["polls"], json!([3000, 6000, 9000]));
     assert_eq!(result["ticked"]["fired"], 3);
-    assert_eq!(result["ticked"]["pending"], 1);
+    assert_eq!(result["ticked"]["pendingCount"], 1);
 }
 
 #[test]
@@ -265,7 +265,10 @@ fn date_reads_fake_time_and_set_system_time_fires_nothing() {
     assert_eq!(result["parts"], 2020);
     assert_eq!(result["called"], "string");
     assert_eq!(result["same"], true);
-    assert_eq!(result["set"]["pending"], 1, "setSystemTime fires nothing");
+    assert_eq!(
+        result["set"]["pendingCount"], 1,
+        "setSystemTime fires nothing"
+    );
     assert_eq!(result["afterSet"], 1e12);
     // The timer keeps its due time on the monotonic clock.
     assert_eq!(result["fired"], json!([1_000_000_001_000u64]));
@@ -291,7 +294,7 @@ fn installing_twice_is_refused_and_calls_need_the_owner_token() {
     ));
     assert_eq!(
         result["first"],
-        json!({ "ok": true, "now": 0, "pending": 0 })
+        json!({ "ok": true, "now": 0, "pendingCount": 0 })
     );
     assert_eq!(result["same"], json!({ "error": "installed" }));
     assert_eq!(result["second"], json!({ "error": "installed" }));
@@ -322,7 +325,7 @@ fn a_clock_whose_lease_ends_uninstalls_itself() {
     ));
     assert_eq!(
         result["replaced"],
-        json!({ "ok": true, "now": 0, "pending": 0 })
+        json!({ "ok": true, "now": 0, "pendingCount": 0 })
     );
     assert_eq!(result["stillFake"], true);
     assert_eq!(result["restored"], true);
@@ -366,7 +369,7 @@ fn timers_from_before_install_stay_real_and_errors_do_not_stop_the_tick() {
         result["log"].as_array().unwrap().contains(&json!("real")),
         "a timer started before install fires on real time"
     );
-    assert_eq!(result["ticked"]["pending"], 0);
+    assert_eq!(result["ticked"]["pendingCount"], 0);
 }
 
 #[test]
@@ -388,7 +391,7 @@ fn run_all_drains_timers_and_refuses_an_endless_interval() {
     assert_eq!(result["log"], json!([1000, 1500]));
     assert_eq!(
         result["drained"],
-        json!({ "ok": true, "now": 1500, "fired": 2, "pending": 0 })
+        json!({ "ok": true, "now": 1500, "fired": 2, "pendingCount": 0 })
     );
     assert_eq!(result["endless"]["error"], "limit");
     assert_eq!(result["endless"]["fired"], 50);
@@ -452,10 +455,10 @@ fn argument_checks() {
         assert!(run_all_limit(Some(bad)).is_err(), "{bad}");
     }
     assert_eq!(
-        outcome(json!({ "error": "limit", "fired": 3, "pending": 1 })),
+        outcome(json!({ "error": "limit", "fired": 3, "pendingCount": 1 })),
         Outcome::Limit {
             fired: 3,
-            pending: 1
+            pending_count: 1
         }
     );
     assert_eq!(
@@ -546,14 +549,14 @@ fn install_and_set_system_time_resolve_the_clock_state() {
         super::state(&result["installed"]),
         super::ClockState {
             now: 5.0,
-            pending: 0.0
+            pending_count: 0.0
         }
     );
     assert_eq!(
         super::state(&result["set"]),
         super::ClockState {
             now: 50.0,
-            pending: 1.0
+            pending_count: 1.0
         }
     );
 }

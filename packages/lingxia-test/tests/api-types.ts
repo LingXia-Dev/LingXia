@@ -1,13 +1,13 @@
 import {
-  test, expect, TEST_ERROR_CODES, TimeoutError, type JsonValue, type AnyLogicPage, type Fixture, type AutomationErrorCode, type ClockAdvance, type ClockState, type NetworkCall, type PageContract, type ProfileCheckpoint, type TestApp, type TestErrorCode, type TestPage, type TestView, type UnaryActionsOnly, type ViewElement,
+  test, expect, TEST_ERROR_CODES, TimeoutError, type JsonValue, type AnyLogicPage, type Fixture, type AutomationErrorCode, type ClockAdvance, type ClockState, type NetworkCall, type PageDefinition, type ProfileCheckpoint, type TestApp, type TestErrorCode, type TestPage, type TestView, type UnaryActionsOnly, type ViewElement,
 } from '../dist/index.js';
 import type { FailureRecord, JsonReport, TagSummary } from '@lingxia/test/report';
 import { run, rawAutomation, trackPublicSurface, VERSION } from '@lingxia/test/runner';
-import { AUTOMATION_ERROR_CODES, type Automation, type LxAppDriver, type PageDriver } from '@lingxia/types/automation';
+import { AUTOMATION_ERROR_CODES, type Automation, type LxAppDriver, type PageDriver } from '@lingxia/logic/automation';
 
 test('typed test boundary', async t => {
   const app: TestApp = t.automation.lxapp('example');
-  const editor: TestPage<PageContract> = await app.page({ name: 'editor' }, { timeout: 2_000 });
+  const editor: TestPage<PageDefinition> = await app.page({ name: 'editor' }, { timeout: 2_000 });
   editor.instanceId.toUpperCase(); editor.name.toUpperCase();
   const editorView: TestView = editor.view;
   const input = editorView.testId('input').nth(0);
@@ -28,7 +28,7 @@ test('typed test boundary', async t => {
   // @ts-expect-error The fixture has no string eval; a script string is for the raw driver.
   await app.eval({script:'1'});
   await t.automation.browser.tabs();
-  const landed = await app.nav.to({page:'editor', waitUntil:'commit'});
+  const landed = await app.nav.go({ page:'editor' }, { waitUntil:'commit' });
   landed.webviewAttached.valueOf();
   landed.instanceId?.toUpperCase();
   await t.reject(async () => (await app.page({ name: 'devices' })).view.css('#save').click(), {code:'E_PAGE_NOT_ACTIVE'});
@@ -40,14 +40,16 @@ test('typed test boundary', async t => {
   await app.page({ name: 'editor', instanceId: '1' });
   // @ts-expect-error `app.page()` waits with `timeout`.
   await app.page({ name: 'editor' }, { timeoutMs: 1_000 });
-  await app.nav.back({waitUntil:'ready', timeout:5_000});
-  await app.nav.relaunch({page:'editor', timeout:5_000});
+  await app.nav.back(1, {waitUntil:'ready', timeout:5_000});
+  // @ts-expect-error back takes a page count, as `lx.nav.back(n)` does.
+  await app.nav.back({ delta: 2 });
+  await app.nav.reset({ page:'editor' }, { timeout:5_000 });
   // @ts-expect-error Fixture waits take `timeout`; `timeoutMs` is the raw driver's.
-  await app.nav.to({page:'editor', timeoutMs:5_000});
+  await app.nav.go({ page:'editor' }, { timeoutMs:5_000 });
   const stack: string[] = (await app.nav.stack()).map((page) => page.path);
   void stack;
   // @ts-expect-error The nav option is `waitUntil`; `waitFor` is the page/locator method.
-  await app.nav.to({page:'editor', waitFor:'ready'});
+  await app.nav.go({ page:'editor' }, { waitFor:'ready' });
   await input.waitFor({state:'attached'});
   await input.waitFor({state:'inViewport'});
   const rows = app.view.css('li').filter({hasText:/ready/i});
@@ -93,7 +95,7 @@ raw.browser.wait({loaded:false});
 async function navigationResult() {
   const result = await raw.browser.eval<number>({js:'1', waitNavigation:true});
   result.value.toFixed();
-  result.navigation.elapsed_ms.toFixed();
+  result.navigation.elapsedMs.toFixed();
 }
 void navigationResult;
 
@@ -113,7 +115,7 @@ async function browserPage() {
   snap.refCount.toFixed();
   const clicked = await raw.browser.click({ ref: 'e3', snapshot: 'diff', waitNavigation: true });
   clicked.snapshot?.navigated;
-  clicked.navigation?.elapsed_ms.toFixed();
+  clicked.navigation?.elapsedMs.toFixed();
   await raw.browser.fill({ css: 'input', index: 1, text: 'hi' });
   await raw.browser.press({ key: 'Enter' });
   await raw.browser.drag({ ref: 'e1', to: { css: '#drop' } });
@@ -135,20 +137,18 @@ test.fail('known quota failure', { expected: { message: /quota/ } }, async () =>
 // @ts-expect-error `expected` belongs to test.fail only.
 test('plain spec', { expected: { code: 'E_TIMEOUT' } }, async () => {});
 // @ts-expect-error An app code is accepted only once the app declares it in `AppErrorCodes`.
-test.fail('app code', { expected: { code: 'E_QUOTA' } }, async () => {});
-// @ts-expect-error A removed code does not compile: a driver timeout is `E_TIMEOUT`.
-test.fail('removed code', { expected: { code: 'E_EVAL_TIMEOUT' } }, async () => {});
+test.fail('app code', { expected: { code: 'OVER_QUOTA' } }, async () => {});
 
 test('typed Logic access', async t => {
   // Function-form Logic eval: scope is typed, args are JSON, result is inferred.
-  const count: number = await t.app.logic.eval(({ getCurrentPages }) => getCurrentPages().length);
+  const count: number = await t.app.logic.eval(({ pageStack }) => pageStack().length);
   count.toFixed();
-  const route: string = await t.app.logic.eval(async ({ getCurrentPages }, index: number) => {
-    const pages = getCurrentPages();
+  const route: string = await t.app.logic.eval(async ({ pageStack }, index: number) => {
+    const pages = pageStack();
     return pages[pages.length - 1 - index].route;
   }, 0);
   route.toUpperCase();
-  const envPath = await t.app.logic.eval(({ lx }) => lx.env.USER_DATA_PATH);
+  const envPath = await t.app.logic.eval(({ lx }) => lx.fs.userData);
   envPath.valueOf();
   // @ts-expect-error Logic API members are checked against the published `lx`.
   await t.app.logic.eval(({ lx }) => lx.noSuchApi());
@@ -175,7 +175,7 @@ test('typed Logic access', async t => {
   const surface = await t.app.page({ name: 'surface' });
   const surfaceTitle: string = await surface.view.eval(({ document }, suffix: string) => document.title + suffix, '!');
   surfaceTitle.toUpperCase();
-  const slow: number = await t.app.logic.eval({ timeout: 30_000 }, ({ lx }, n: number) => n + lx.env.USER_DATA_PATH.length, 1);
+  const slow: number = await t.app.logic.eval({ timeout: 30_000 }, ({ lx }, n: number) => n + lx.fs.userData.length, 1);
   slow.toFixed();
   await surface.view.eval({ timeout: 20_000 }, ({ document }) => document.title);
   // @ts-expect-error `page` is not an eval option: bind the page and use its view.
@@ -233,7 +233,7 @@ test('typed Logic access', async t => {
   maybe?.toUpperCase();
   interface Devices { devices: { id: string }[] }
   // A page contract types the bound page's data and its public actions.
-  type DevicesContract = PageContract<Devices, {
+  type DevicesContract = PageDefinition<Devices, {
     rename(patch: { id: string; name: string }): Promise<boolean>;
     count(): number;
   }>;
@@ -257,7 +257,9 @@ test('typed Logic access', async t => {
   // @ts-expect-error `logic.call` is gone: `page.actions.<name>(payload)`.
   await t.app.logic.call('rename', 'dev-1');
   const untyped: AnyLogicPage = null as unknown as AnyLogicPage;
-  void untyped.anything;
+  void untyped.actions.anything;
+  // @ts-expect-error An action is reached through `actions`, never on the page itself.
+  void untyped.stopRefresh;
   // `getPage` may find nothing: the instance is gone.
   const gone: boolean = await t.app.logic.eval(({ getPage }, id: string) => getPage(id) === undefined, '7');
   void gone;
@@ -280,14 +282,14 @@ test('typed Logic access', async t => {
   await expect.poll(async () => [1, 2]).toHaveLength(2);
   await expect.poll(async () => 3).toBeGreaterThan(2);
   // Dialogs: toasts are observed, modals and action sheets answered.
-  await expect.poll(() => t.app.dialogs.toasts()).toContainEqual(expect.objectContaining({ title: 'Saved' }));
+  await expect.poll(() => t.app.dialogs.toasts()).toContainEqual(expect.objectContaining({ message: 'Saved' }));
   await t.app.dialogs.answerNextModal({ confirm: true });
   await t.app.dialogs.answerNextActionSheet({ index: 0 });
   await t.app.dialogs.answerNextActionSheet({ cancel: true });
   const [modal] = await t.app.dialogs.modals();
   const confirmed: boolean | undefined = modal?.answer?.confirm;
   const [sheet] = await t.app.dialogs.actionSheets();
-  const items: string[] | undefined = sheet?.items;
+  const items: readonly string[] | undefined = sheet?.items;
   // @ts-expect-error A modal answer is { confirm }.
   await t.app.dialogs.answerNextModal(true);
   // @ts-expect-error An action sheet answer is { index } or { cancel: true }.
@@ -321,8 +323,6 @@ test('typed Logic access', async t => {
   await expect.poll(() => 1);
   // @ts-expect-error Nor does `.not` alone.
   await expect(3).not;
-  // @ts-expect-error A removed code does not compile in `t.reject` either.
-  await t.reject(() => t.app.logic.eval(() => 1), { code: 'E_EVAL_TIMEOUT' });
 
   // Args may be missing; t.arg narrows or throws.
   const baseUrl: string = t.arg('baseUrl');
@@ -341,6 +341,30 @@ type FixtureHasNoArgRecord = Fixture['args'];
 type FixtureHasNoProfile = Fixture['profile'];
 // @ts-expect-error Another lxapp is `t.automation.lxapp(id)`.
 type FixtureHasNoApps = Fixture['apps'];
+
+// A native-opened plugin page gives only its result: no messaging.
+test('native plugin page', async (t) => {
+  const page = t.app.plugin.openNative('com.example.account', { page: 'signin', params: { step: 1, fresh: true }, placement: { sheet: { heightRatio: 0.6 } } });
+  const opened: void = await page.opened;
+  await page.view.testId('confirm').click();
+  const result: unknown = await page.result;
+  const closed: void = await page.close();
+  void opened; void result; void closed;
+  const signIn = t.app.plugin.openNative<{ token: string }>('com.example.account');
+  const settled = await signIn.result;
+  const token: string | undefined = settled.status === 'ok' ? settled.value.token : undefined;
+  void token;
+  // @ts-expect-error A typed result may still be canceled.
+  const unchecked: string = settled.value.token;
+  void unchecked;
+  t.app.plugin.openNative('com.example.account', { placement: 'drawer' });
+  // @ts-expect-error The test handle has no messaging.
+  page.send({});
+  // @ts-expect-error Params are strings, numbers or booleans.
+  t.app.plugin.openNative('com.example.account', { params: { nested: {} } });
+  // @ts-expect-error Placements are cover, sheet or drawer.
+  t.app.plugin.openNative('com.example.account', { placement: 'float' });
+});
 
 // One call record across routes, network and scenarios; removers resolve void.
 test('network calls', async (t) => {
@@ -395,9 +419,6 @@ const knownCode: AutomationErrorCode = AUTOMATION_ERROR_CODES[0];
 const mistypedCode: AutomationErrorCode = 'E_PAGE_INACTIVE';
 const testCodes: readonly TestErrorCode[] = TEST_ERROR_CODES;
 const timeoutCode: 'E_TIMEOUT' = new TimeoutError('x').code;
-// @ts-expect-error A driver timeout reaches a spec as E_TIMEOUT.
-const driverTimeout: TestErrorCode = 'E_EVAL_TIMEOUT';
-void driverTimeout;
 const asTestCode: TestErrorCode = knownCode;
 const skipped: TestErrorCode = 'E_SKIPPED';
 // @ts-expect-error Test error codes are a closed union.
@@ -409,8 +430,8 @@ failure.page?.instanceId?.toUpperCase();
 // Test clock and rollback that keeps chosen storage keys.
 test('clock', { restoreProfile: { keep: ['auth.*'] } }, async (t) => {
   const started: ClockState = await t.app.clock.install({ now: new Date(0) });
-  started.now.toFixed(); started.pending.toFixed();
-  const { now, fired, pending }: ClockAdvance = await t.app.clock.tick(3_000);
+  started.now.toFixed(); started.pendingCount.toFixed();
+  const { now, fired, pendingCount }: ClockAdvance = await t.app.clock.tick(3_000);
   const ran: ClockAdvance = await t.app.clock.runAll({ maxTimers: 10 });
   const set: ClockState = await t.app.clock.setSystemTime(Date.now());
   const off: void = await t.app.clock.uninstall();
@@ -423,7 +444,7 @@ test('clock', { restoreProfile: { keep: ['auth.*'] } }, async (t) => {
   await t.app.clock.tick('3s');
   // @ts-expect-error install resolves a ClockState, not a number.
   const asNumber: number = await t.app.clock.install();
-  void now; void fired; void pending; void ran; void set; void off; void dropped; void asNumber;
+  void now; void fired; void pendingCount; void ran; void set; void off; void dropped; void asNumber;
 });
 // @ts-expect-error keep is a list of globs.
 test('bad keep', { restoreProfile: { keep: 'auth.*' } }, async () => {});
@@ -450,7 +471,7 @@ test('contract only', { requires: { openapi: true } }, async (t) => {
 });
 // File defaults: every TestOptions key but `id`, plus `requires`.
 test.configure({ timeout: 60_000, start: { page: 'home' }, requires: { args: ['PASSWORD'] }, forensics: false, covers: ['DEV-2'] });
-test('starts on a page', { start: { page: 'detail', query: { id: 'd1' } } }, async () => {});
+test('starts on a page', { start: { page: 'detail', params: { id: 'd1' } } }, async () => {});
 // @ts-expect-error `fresh` is gone: `start: { page }` relaunches on that page.
 test('fresh', { fresh: true }, async () => {});
 // @ts-expect-error `start` names a page.
@@ -490,7 +511,7 @@ void mainRun;
 
 
 test('a page contract binds one identity and checks public action payloads', async t => {
-  type Contract = import('../dist/index.js').PageContract<
+  type Contract = import('../dist/index.js').PageDefinition<
     { title: string }, { rename(input: { title: string }): Promise<boolean> }
   >;
   const page = await t.app.page<Contract>({ name: 'editor' });
@@ -507,7 +528,7 @@ test('a page contract binds one identity and checks public action payloads', asy
   page.view.testId('x', { page: 'other' });
 
   // An action with more than one parameter is not callable: it takes one payload.
-  type Wide = PageContract<{ n: number }, {
+  type Wide = PageDefinition<{ n: number }, {
     move(from: number, to: number): void;
     feed(): AsyncGenerator<number>;
     optional(input?: { n: number }): number;
@@ -527,11 +548,11 @@ test('a page contract binds one identity and checks public action payloads', asy
   await wide.actions.stamp(new Date());
 
   // A contract whose data is not JSON has no data, and binding it fails.
-  type NotJson = PageContract<{ at: Date }, {}>;
-  // @ts-expect-error PageContract data must be JSON.
+  type NotJson = PageDefinition<{ at: Date }, {}>;
+  // @ts-expect-error Page data must be JSON.
   await t.app.page<NotJson>();
   // @ts-expect-error Nor a function member.
-  await t.app.page<PageContract<{ save(): void }, {}>>();
+  await t.app.page<PageDefinition<{ save(): void }, {}>>();
 });
 
 // Removed exports do not compile.

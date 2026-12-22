@@ -26,11 +26,17 @@ An lxapp is a page-based mini-app with a strict split between:
 
 | Layer | Runs in | Owns |
 |---|---|---|
-| **View** | WebView | React or HTML rendering |
+| **View** | Native renderer (GPU, or CPU — common on Android), or a WebView | TSX GPU Views (default), or React/HTML pages |
 | **Logic** | Native JavaScript runtime or Rust host code | state, business logic, platform API calls |
-| **Bridge** | Rust runtime | `setData`, streams, channels, and native calls |
+| **Bridge** | Rust runtime | Page state, streams, channels, and native calls |
 
 This keeps UI rendering separate from business work. View code renders; Logic code owns state and platform APIs; the bridge moves data and events between them.
+
+The default [GPU View](docs/skill/lxapp/gpu/authoring.md) path compiles TSX and a
+validated Tailwind subset to native rendering while retaining the same Logic
+bridge and host-owned navbar/tabbar.
+[The showcase](examples/lingxia-showcase/README.md) is built on it and documents
+its build and checks.
 
 ## What You Build
 
@@ -80,7 +86,7 @@ See [Quick Start](docs/quick-start.md) for Node.js, platform SDK, Android NDK, H
 
 LingXia ships an agent-oriented markdown skill inside the CLI. It contains the decision tree, CLI reference, lxapp recipes, native component docs, `lx.*` API map, host project docs, and Rust native development guide.
 
-`lingxia new` writes the skill to `~/.agents/skills/lingxia/`; for a project you cloned, run `lingxia skill install`. Every later `lingxia` command rewrites the skill whenever it differs from the one that CLI carries, so the skill on disk always describes the CLI on this machine.
+The installers write the skill to `~/.agents/skills/lingxia/`, or bring an installed copy up to date (`LINGXIA_NO_SKILL=1` skips it); `lingxia new`, `lingxia upgrade` and `lingxia skill install` write it too. Every later `lingxia` command rewrites the skill whenever it differs from the one that CLI carries, so the skill on disk always describes the CLI on this machine.
 
 `lingxia new` also writes a pointer from `<project>/AGENTS.md` to the installed `SKILL.md`. Agents can share that directory; register it in your agent's skill settings if required. When Claude Code is installed, `~/.claude/skills/lingxia` is a link to the same copy, so Claude Code discovers it too.
 
@@ -92,10 +98,11 @@ Browse the source directly at [docs/skill/SKILL.md](docs/skill/SKILL.md) — tha
 |---|---|
 | Install CLI and create the first project | [docs/quick-start.md](docs/quick-start.md) |
 | Agent entrypoint and topic router | [docs/skill/SKILL.md](docs/skill/SKILL.md) |
-| Page authoring, `Page({})`, `useLxPage`, events | [docs/skill/lxapp/guide.md](docs/skill/lxapp/guide.md) |
-| Native components such as `LxPicker`, `LxMediaSwiper` | [docs/skill/lxapp/components.md](docs/skill/lxapp/components.md) |
-| Logic-side `lx.*` API surface | [docs/skill/lxapp/lx-api.md](docs/skill/lxapp/lx-api.md) |
-| Bridge mechanics: `setData`, stream, channel | [docs/skill/lxapp/bridge.md](docs/skill/lxapp/bridge.md) |
+| Page authoring, `definePage`, lifecycle, navigation | [docs/skill/lxapp/guide.md](docs/skill/lxapp/guide.md) |
+| GPU View authoring | [docs/skill/lxapp/gpu/authoring.md](docs/skill/lxapp/gpu/authoring.md) |
+| WebView pages (React/HTML) | [docs/skill/lxapp/webview/guide.md](docs/skill/lxapp/webview/guide.md) |
+| Logic-side `lx.*` API surface | [docs/skill/lxapp/core.md](docs/skill/lxapp/core.md) |
+| Bridge mechanics: page state, stream, channel | [docs/skill/lxapp/bridge.md](docs/skill/lxapp/bridge.md) |
 | Host project config and `lingxia.yaml` | [docs/skill/app/project.md](docs/skill/app/project.md) |
 | iOS/macOS SDK embedding | [docs/skill/app/apple-sdk.md](docs/skill/app/apple-sdk.md) |
 | Universal links and app links | [docs/skill/app/applinks.md](docs/skill/app/applinks.md) |
@@ -106,11 +113,11 @@ Browse the source directly at [docs/skill/SKILL.md](docs/skill/SKILL.md) — tha
 
 | Package | Purpose |
 |---|---|
-| `@lingxia/react` | React bindings and native component wrappers for lxapp Views |
-| `@lingxia/html` | HTML-only View helpers |
-| `@lingxia/types` | TypeScript declarations for Logic-side `Page({})`, `App({})`, and `lx.*` |
-| `@lingxia/bridge` | Low-level bridge runtime |
-| `@lingxia/elements` | Custom elements behind the framework wrappers |
+| `@lingxia/view` | GPU View pages: the View runtime, its JSX, the build-time compiler and the Node test host |
+| `@lingxia/webview` | WebView pages: the page API, the bridge (`/bridge`), React hooks (`/react`), the View's canvas, the Tailwind role preset |
+| `@lingxia/logic` | What Logic imports: `lx`, `definePage`, `defineApp` and every API type |
+| `@lingxia/test` | Authoring SDK and clock for lxapp tests run by `lxdev test` |
+| `@liulidesign/core` | Liuli (琉璃), the design system for GPU pages, as TSX source components |
 
 ## Repository Layout
 

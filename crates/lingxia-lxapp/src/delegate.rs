@@ -4,10 +4,10 @@ use crate::lxapp::LxAppSessionStatus;
 use crate::page::{LeaveReason, NavigationType};
 use crate::update::UpdateManager;
 use crate::{LxApp, debug, error, info, lxapp, warn};
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_platform::traits::pull_to_refresh::PullToRefresh;
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::Appearance;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 /// lxapp-scoped UI event types (page/app runtime events).
@@ -70,20 +70,37 @@ pub trait LxAppDelegate {
     fn on_lxapp_event(self: &Arc<Self>, event_type: LxAppUiEventType, data: String) -> bool;
 }
 
-fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64) -> bool {
-    if session_id != app.session_id() || app.status() == LxAppSessionStatus::Closed {
-        return false;
-    }
-
-    app.set_status(LxAppSessionStatus::Closed);
+/// The window's share of a close: its pages, its region and a sheet above it.
+fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
     // Recall reuses the cached instance but pushes its landing page anew.
     // Native/back closes must discard history just like capsule close does.
     if let Err(error) = app.clear_page_stack() {
         error!("Failed to clear page stack: {}", error).with_appid(app.appid.clone());
     }
+    let was_sheet = app.current_open_region() == Some(lxapp::LxAppOpenRegion::Sheet);
     app.clear_open_region();
+    if was_sheet {
+        lxapp::notify_sheet_closed(&app.appid, reason);
+    }
+    if let Some(sheet) = lxapp::release_active_sheet(&app.appid) {
+        // A sheet never outlives the main it was opened above.
+        lxapp::notify_sheet_closed(&sheet, "owner_closed");
+        std::mem::drop(crate::executor::spawn(async move {
+            let _ = lxapp::close_lxapp(&sheet);
+        }));
+    }
+}
+
+/// `reason` reaches the opener's handle when the app was a sheet.
+fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool {
+    if session_id != app.session_id() || app.status() == LxAppSessionStatus::Closed {
+        return false;
+    }
+
+    app.set_status(LxAppSessionStatus::Closed);
+    release_lxapp_window(app, reason);
     app.clear_transient_files();
-    app.runtime.clear_lxapp_appearance(&app.appid);
+    app.platform.clear_lxapp_appearance(&app.appid);
     app.state
         .lock()
         .unwrap_or_else(|error| {
@@ -94,7 +111,7 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64) -> bool {
         .last_active_time = Instant::now();
 
     if let Some(manager) = lxapp::get_lxapps_manager() {
-        manager.remove_from_stack(&app.appid);
+        manager.leave_stack(&app.appid);
         // A retired instance is never recalled, so no timer may outlive it.
         if !app.session.is_retired() {
             manager.schedule_delayed_destroy(app.appid.clone());
@@ -129,9 +146,20 @@ impl LxApp {
         true
     }
 
+    /// A window close the start page held off ends once no start page is left.
+    pub(crate) fn release_start_page_hold(self: &Arc<Self>) {
+        if !self.held_by_start_page.load(Ordering::SeqCst)
+            || self.has_live_browser_start_instance()
+            || !self.held_by_start_page.swap(false, Ordering::SeqCst)
+        {
+            return;
+        }
+        self.on_lxapp_closed(self.session_id());
+    }
+
     /// Finish close bookkeeping after AppService shutdown has already begun.
     pub(crate) fn complete_programmatic_close(self: &Arc<Self>, session_id: u64) {
-        if finalize_lxapp_close(self, session_id) {
+        if finalize_lxapp_close(self, session_id, "programmatic") {
             self.sync_host_ui();
         }
     }
@@ -166,18 +194,26 @@ impl LxAppDelegate for LxApp {
 
         let resolved_path = resolved.internal_path();
         let was_already_opened = self.is_opened();
+        self.mark_shown();
+        // Logic launched with no page already ran onLaunch: this open's query or link
+        // reaches it through onShow, as a reopen's does.
+        let replay_launch_options = was_already_opened
+            || self
+                .windowless_launch
+                .swap(false, std::sync::atomic::Ordering::SeqCst);
 
-        // An aside (panel) opens BESIDE the main: it neither hides the
-        // previously active app nor becomes the current one on the
+        // An aside opens beside the main and a sheet over it: neither hides
+        // the previously active app nor becomes the current one on the
         // navigation stack — the main keeps selection, and app-targeted
         // APIs (tabbar, eval) keep resolving to the main.
-        let opened_as_panel = matches!(
+        let keeps_main = matches!(
             self.state.lock().unwrap().startup_options.open_mode,
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
+                | lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
         );
 
         // When switching to this app, hide the previously active app (if any).
-        if !opened_as_panel
+        if !keeps_main
             && !previous_appid.is_empty()
             && previous_appid != self.appid
             && let Some(previous) = lxapp::try_get(&previous_appid)
@@ -191,7 +227,7 @@ impl LxAppDelegate for LxApp {
         }
 
         // Move this app to the top of the navigation stack.
-        if !opened_as_panel && let Some(manager) = lxapp::get_lxapps_manager() {
+        if !keeps_main && let Some(manager) = lxapp::get_lxapps_manager() {
             manager.remove_from_stack(&self.appid);
             manager.push_lxapp_stack(self.appid.clone());
         }
@@ -202,19 +238,15 @@ impl LxAppDelegate for LxApp {
                 page.set_query(query);
             }
             if page.is_tabbar_page() {
-                // Ensure TabBar is visible and selected index matches the resolved path.
                 self.with_tabbar_mut(|t| {
-                    t.set_visible(true);
                     if let Some(index) = t.find_index_by_path(&resolved_path) {
                         t.set_selected_index(index);
                     }
                 });
             }
-            if self.push_to_page_stack(&page).is_ok() {
-                // Launch does not go through navigate_to, which is the other
-                // place a non-initial root is offered Home.
-                page.apply_stack_navigation_chrome(&self);
-            }
+            page.mark_entering();
+            let _ = self.push_to_page_stack(&page);
+            self.publish_current_page();
             // The landing page is the first entry. Handshake used to auto-boot
             // onLoad for every Idle page, which also fired it on preloaded
             // tabs the user had never opened.
@@ -251,7 +283,7 @@ impl LxAppDelegate for LxApp {
             // target, an App Link, a host route. A reopen that names no page
             // never reaches here (it returns through `reenter_from_link`), so
             // the landing page has to join the stack the way a push does.
-            // Without this the page renders while `getCurrentPages()` still
+            // Without this the page renders while the page stack still
             // reports the old top, and back leaves from the wrong entry.
             let page = self.get_or_create_page(&resolved_path);
             // The query rides the startup options for a named page; only a
@@ -261,18 +293,18 @@ impl LxAppDelegate for LxApp {
                 .clone()
                 .unwrap_or_else(|| self.state.lock().unwrap().startup_options.query.clone());
             page.set_query(query);
-            if self.push_to_page_stack(&page).is_ok() {
-                page.apply_stack_navigation_chrome(&self);
-            }
+            let _ = self.push_to_page_stack(&page);
             // Entering the page is what starts it. Without this the instance
             // sits `unstarted` behind an attached but empty WebView — onLoad
             // is allowed to repeat for a re-navigation carrying new params.
             page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+            self.publish_current_page();
         }
 
         // Ensure status reflects opened (both first open and reopen)
         self.set_status(LxAppSessionStatus::Opened);
 
+        self.held_by_start_page.store(false, Ordering::SeqCst);
         // Cancel any pending delayed-destroy now that the app is reopened.
         if let Some(manager) = lxapp::get_lxapps_manager() {
             manager.cancel_delayed_destroy(&self.appid);
@@ -282,12 +314,13 @@ impl LxAppDelegate for LxApp {
         // Cold AppLink already went out on onLaunch (`scene` consumed). Replay
         // query/scene only on re-entry so a `scene === 8003` handler does not hop twice.
         let options = self.state.lock().unwrap().startup_options.clone();
-        let mut args = if was_already_opened {
+        let mut args = if replay_launch_options {
             options.launch_options_value()
         } else {
             serde_json::json!({})
         };
         if let serde_json::Value::Object(map) = &mut args {
+            self.name_shown_page(map);
             map.insert(
                 "source".to_string(),
                 serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)
@@ -324,7 +357,28 @@ impl LxAppDelegate for LxApp {
     }
 
     fn on_lxapp_closed(self: &Arc<Self>, session_id: u64) {
-        if !finalize_lxapp_close(self, session_id) {
+        // A reopened instance keeps its session id (and its launched Logic), so the
+        // host's report of the hide before a quick reopen can land while the reopen
+        // is `Opening`: no user closed it. A first open the host could not present
+        // still releases. `Closing` is our own close, which finalizes itself.
+        let stale_echo = self.status() == LxAppSessionStatus::Opening && self.logic_launched();
+        if stale_echo || self.status() == LxAppSessionStatus::Closing {
+            return;
+        }
+        // A shown start page runs on this session's Logic and grants: only its window goes.
+        if session_id == self.session_id()
+            && self.is_opened()
+            && self.has_live_browser_start_instance()
+        {
+            release_lxapp_window(self, "user");
+            if let Some(manager) = lxapp::get_lxapps_manager() {
+                manager.leave_stack(&self.appid);
+            }
+            self.held_by_start_page.store(true, Ordering::SeqCst);
+            self.sync_host_ui();
+            return;
+        }
+        if !finalize_lxapp_close(self, session_id, "user") {
             return;
         }
 
@@ -376,6 +430,8 @@ impl LxAppDelegate for LxApp {
 
         // Mark the page as active for LRU tracking
         page.mark_active();
+        page.mark_shown();
+        lxapp::surface_retention::enforce_surface_retention();
 
         // Re-resolve Auto against the product, then re-stamp the document.
         // A backgrounded (paused) webview can drop the broadcast of a host
@@ -493,7 +549,7 @@ impl LxApp {
 
                 // after SDK hides it, SDK should call get_current_lxapp to show another lxapp
                 let _ = self
-                    .runtime
+                    .platform
                     .hide_lxapp(self.appid.clone(), self.session_id());
                 return true;
             }
@@ -579,7 +635,7 @@ impl LxApp {
 
     /// Reset to the entry page in-session: SwitchTab when the initial route is
     /// a tab page, reLaunch otherwise. Clears the page stack either way.
-    fn go_home(self: &Arc<Self>) -> Result<(), crate::LxAppError> {
+    fn go_home(self: &Arc<Self>) -> Result<(), lingxia_error::Error> {
         let home_route = self.config().get_initial_route();
         let Some(path) = self.peek_current_page_path() else {
             return Ok(());
@@ -614,8 +670,8 @@ impl LxApp {
     }
 
     /// The desktop navbar's refresh button: runs the same refresh as the pull
-    /// gesture and `lx.startPullDownRefresh()`, so the host indicator shows
-    /// and `onPullDownRefresh` fires. Only pages that opted in get the button.
+    /// gesture and `page.refresh()`, so the host indicator shows
+    /// and `onRefresh` fires. Only pages that opted in get the button.
     fn start_current_page_refresh(self: &Arc<Self>) -> bool {
         let Ok(page) = self.current_page() else {
             return false;
@@ -624,7 +680,7 @@ impl LxApp {
             return false;
         }
         match self
-            .runtime
+            .platform
             .start_pull_down_refresh(&self.appid, page.webtag().key())
         {
             Ok(()) => true,
@@ -635,8 +691,9 @@ impl LxApp {
         }
     }
 
-    /// System Back: page history, guest dismissal, home tab, then host background.
-    fn handle_back_press(self: &Arc<Self>) -> LxAppUiEventResult {
+    /// System Back: page history, a root page's back handler or leave guard, guest dismissal,
+    /// home tab, then host background.
+    pub(crate) fn handle_back_press(self: &Arc<Self>) -> LxAppUiEventResult {
         let stack_size = self.get_page_stack_size();
         info!("BackPress triggered, page stack size: {}", stack_size)
             .with_appid(self.appid.clone());
@@ -645,38 +702,79 @@ impl LxApp {
             return self.user_leave(LeaveReason::Back).is_ok().into();
         }
 
+        // Back on the home root backgrounds the app and loses nothing, so only a back
+        // handler takes it; a leave guard is asked when a guest lxapp would close.
+        if self.current_page().is_ok_and(|page| {
+            if self.is_home_lxapp {
+                page.holds_back()
+            } else {
+                page.is_leave_guarded()
+            }
+        }) {
+            return self.user_leave(LeaveReason::Back).is_ok().into();
+        }
+
         if !self.is_home_lxapp {
             if let Some(manager) = lxapp::get_lxapps_manager() {
                 manager.remove_from_stack(&self.appid);
             }
             let _ = self
-                .runtime
+                .platform
                 .hide_lxapp(self.appid.clone(), self.session_id());
             return LxAppUiEventResult::Handled;
         }
 
-        // Startup/teardown may have no page yet. Only a resolved home root
-        // authorizes leaving the host; an empty stack or failed navigation does not.
-        let Some(path) = self.peek_current_page_path() else {
+        // Startup/teardown may have no page yet. Only a resolved initial or reset root
+        // authorizes leaving the host; a runtime-opened non-initial root goes home first.
+        let Ok(page) = self.current_page() else {
             return LxAppUiEventResult::Unhandled;
         };
-        if path != self.config().get_initial_route() {
+        if page.path() != self.config().get_initial_route() && !page.is_reset_root() {
             return self.go_home().is_ok().into();
         }
         LxAppUiEventResult::BackgroundHost
     }
 
-    /// Leave the top page the way the user does: a pushed page whose View
-    /// guards leaving is asked and stays; otherwise the action happens.
-    /// Every user back and home path lands here.
-    pub fn user_leave(self: &Arc<Self>, reason: LeaveReason) -> Result<(), crate::LxAppError> {
+    /// Leave the top page the way the user does: a page whose View guards
+    /// leaving is asked and stays (including `useBackHandler` on a root page
+    /// for `Back`); otherwise the action happens.
+    pub fn user_leave(self: &Arc<Self>, reason: LeaveReason) -> Result<(), lingxia_error::Error> {
         let page = self.current_page()?;
-        // Only a pushed page can hold the user; the root has nothing to pop.
-        if self.get_page_stack_size() > 1 && page.is_leave_guarded() {
-            page.request_leave(reason);
+        let stack_size = self.get_page_stack_size();
+        let back_only =
+            matches!(reason, LeaveReason::Back) && self.is_home_lxapp && stack_size <= 1;
+        let guarded = if back_only {
+            page.holds_back()
+        } else {
+            (stack_size > 1 || matches!(reason, LeaveReason::Back)) && page.is_leave_guarded()
+        };
+        if guarded {
+            page.request_leave(reason, back_only);
             return Ok(());
         }
         self.leave(&page, reason)
+    }
+
+    /// Whether the user's back path leaves the current page: a page under it,
+    /// or a non-home lxapp to close.
+    pub fn can_go_back(&self) -> bool {
+        self.get_page_stack_size() > 1 || !self.is_home_lxapp
+    }
+
+    /// Back from the recovery panel of `page`, whose View failed: it cannot
+    /// answer a leave guard, so it is left without asking. False when it is
+    /// not on top or there is nothing to go back to.
+    pub fn leave_failed_page(self: &Arc<Self>, page: &crate::page::PageInstance) -> bool {
+        if !self
+            .current_page()
+            .is_ok_and(|top| top.instance_id() == page.instance_id())
+        {
+            return false;
+        }
+        if self.get_page_stack_size() > 1 {
+            return self.leave(page, LeaveReason::Back).is_ok();
+        }
+        self.handle_back_press() == LxAppUiEventResult::Handled
     }
 
     /// The guarded View's "yes" to [`Self::user_leave`]: do what the user
@@ -686,8 +784,20 @@ impl LxApp {
         self: &Arc<Self>,
         page: &crate::page::PageInstance,
         reason: LeaveReason,
-    ) -> Result<(), crate::LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         if self.current_page()?.instance_id() != page.instance_id() {
+            return Ok(());
+        }
+        if matches!(reason, LeaveReason::Back) && self.get_page_stack_size() <= 1 {
+            if !self.is_home_lxapp {
+                if let Some(manager) = lxapp::get_lxapps_manager() {
+                    manager.remove_from_stack(&self.appid);
+                }
+                let _ = self
+                    .platform
+                    .hide_lxapp(self.appid.clone(), self.session_id());
+            }
+            // The home root asked only its back handlers, which keep the page: nothing to leave.
             return Ok(());
         }
         self.leave(page, reason)
@@ -697,7 +807,7 @@ impl LxApp {
         self: &Arc<Self>,
         page: &crate::page::PageInstance,
         reason: LeaveReason,
-    ) -> Result<(), crate::LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         match reason {
             LeaveReason::Back => page.navigate_back(1),
             LeaveReason::Home => self.go_home(),
@@ -712,7 +822,7 @@ impl LxApp {
         let Some(page) = page else {
             // No page will answer this pull, so its indicator is put away here.
             warn!("No page to refresh for pull on {}", webtag).with_appid(self.appid.clone());
-            if let Err(e) = self.runtime.stop_pull_down_refresh(&self.appid, &webtag) {
+            if let Err(e) = self.platform.stop_pull_down_refresh(&self.appid, &webtag) {
                 error!("Failed to stop pull-to-refresh: {}", e).with_appid(self.appid.clone());
             }
             return false;
@@ -743,5 +853,316 @@ mod more_action_tests {
         assert_eq!(parse_more_action_token("more:42"), None);
         assert_eq!(parse_more_action_token("more:42:1:extra"), None);
         assert_eq!(parse_more_action_token("restart"), None);
+    }
+}
+
+#[cfg(test)]
+mod back_press_tests {
+    use crate::LxAppUiEventResult;
+    use crate::appservice::LxAppWorkers;
+    use crate::lxapp::{AppSessionClass, LxApp, TestApp, register_synthetic_lxapp};
+    use crate::page::LeaveGuard;
+    use std::sync::Arc;
+
+    #[test]
+    fn back_on_the_home_root_is_left_to_the_host() {
+        let root = tempfile::tempdir().unwrap();
+        let platform = Arc::new(
+            lingxia_platform::Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let appid = format!("app.lingxia.back-press.{}", uuid::Uuid::new_v4());
+        register_synthetic_lxapp(&appid);
+        let mut app = LxApp::new_with_session_class_for_test(
+            appid,
+            platform,
+            LxAppWorkers::init(1).unwrap(),
+            AppSessionClass::StandardApp,
+        )
+        .unwrap();
+        app.is_home_lxapp = true;
+        let app = TestApp(Arc::new(app));
+        app.bind_arc();
+        assert!(app.get_page_stack_size() <= 1);
+        assert_eq!(app.handle_back_press(), LxAppUiEventResult::Unhandled);
+        assert!(!app.can_go_back());
+    }
+
+    #[test]
+    fn on_the_home_root_only_a_back_handler_takes_back() {
+        let _host = crate::headless_views();
+        let root = tempfile::tempdir().unwrap();
+        let platform = Arc::new(
+            lingxia_platform::Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let appid = format!("app.lingxia.home-guard.{}", uuid::Uuid::new_v4());
+        register_synthetic_lxapp(&appid);
+        let mut app = LxApp::new_with_session_class_for_test(
+            appid,
+            platform,
+            LxAppWorkers::init(1).unwrap(),
+            AppSessionClass::StandardApp,
+        )
+        .unwrap();
+        app.is_home_lxapp = true;
+        // The root is the initial route: Back elsewhere goes home first.
+        *app.config.lock().unwrap() =
+            crate::lxapp::config::LxAppConfig::from_value(serde_json::json!({
+                "version": "1.0.0",
+                "logic": false,
+                "pages": [{ "name": "home", "path": "pages/home" }]
+            }))
+            .unwrap();
+        let app = TestApp(Arc::new(app));
+        app.bind_arc();
+        let home = app.get_or_create_page("pages/home");
+        app.push_to_page_stack(&home).unwrap();
+
+        // Unsaved changes: backgrounding loses nothing, so the host takes Back.
+        home.set_leave_guard(LeaveGuard {
+            held: true,
+            back: false,
+        });
+        assert_ne!(app.handle_back_press(), LxAppUiEventResult::Handled);
+
+        home.set_leave_guard(LeaveGuard {
+            held: true,
+            back: true,
+        });
+        assert_eq!(
+            app.handle_back_press(),
+            LxAppUiEventResult::Handled,
+            "the back handler is asked"
+        );
+    }
+
+    #[test]
+    fn back_is_offered_over_a_page_below_and_taken_only_from_the_top() {
+        let _host = crate::headless_views();
+        let root = tempfile::tempdir().unwrap();
+        let platform = Arc::new(
+            lingxia_platform::Platform::new(
+                root.path().join("data").display().to_string(),
+                root.path().join("cache").display().to_string(),
+                "en-US".to_string(),
+            )
+            .unwrap(),
+        );
+        let appid = format!("app.lingxia.failed-back.{}", uuid::Uuid::new_v4());
+        register_synthetic_lxapp(&appid);
+        let mut app = LxApp::new_with_session_class_for_test(
+            appid,
+            platform,
+            LxAppWorkers::init(1).unwrap(),
+            AppSessionClass::StandardApp,
+        )
+        .unwrap();
+        app.is_home_lxapp = true;
+        let app = TestApp(Arc::new(app));
+        app.bind_arc();
+        let under = app.get_or_create_page("pages/under");
+        let failed = app.get_or_create_page("pages/failed");
+        app.push_to_page_stack(&under).unwrap();
+        app.push_to_page_stack(&failed).unwrap();
+        assert!(app.can_go_back());
+
+        // Only the page on top leaves (leaving navigates, which needs a host).
+        assert!(!app.leave_failed_page(&under));
+    }
+
+    const HOME: &str = "pages/home/index";
+    const OTHER: &str = "pages/me/index";
+    const ONBOARDING: &str = "pages/onboarding/index";
+    const DETAIL: &str = "pages/detail/index";
+
+    struct BackFixture {
+        app: TestApp,
+        _webviews: Box<dyn std::any::Any>,
+        _root: tempfile::TempDir,
+    }
+
+    impl BackFixture {
+        fn new(home: bool) -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let platform = Arc::new(
+                lingxia_platform::Platform::new(
+                    root.path().join("data").display().to_string(),
+                    root.path().join("cache").display().to_string(),
+                    "en-US".to_string(),
+                )
+                .unwrap(),
+            );
+            let appid = format!("app.lingxia.back-reset.{}", uuid::Uuid::new_v4());
+            register_synthetic_lxapp(&appid);
+            let mut app = LxApp::new_with_session_class_for_test(
+                appid,
+                platform,
+                LxAppWorkers::init(1).unwrap(),
+                AppSessionClass::StandardApp,
+            )
+            .unwrap();
+            app.is_home_lxapp = home;
+            let config = crate::lxapp::config::LxAppConfig::from_value(serde_json::json!({
+                "version": "1.0.0",
+                "logic": false,
+                "pages": [
+                    { "name": "home", "path": HOME },
+                    { "name": "me", "path": OTHER },
+                    { "name": "onboarding", "path": ONBOARDING },
+                    { "name": "detail", "path": DETAIL }
+                ],
+                "tabBar": { "items": [{ "page": "home" }, { "page": "me" }] }
+            }))
+            .unwrap();
+            app.state.lock().unwrap().tabbar = config.tabBar.clone();
+            *app.config.lock().unwrap() = config;
+            let app = TestApp(Arc::new(app));
+            app.bind_arc();
+            Self {
+                app,
+                _webviews: Box::new(crate::headless_views()),
+                _root: root,
+            }
+        }
+
+        fn push(&self, path: &str) -> crate::page::PageInstance {
+            let page = self.app.get_or_create_page(path);
+            self.app.push_to_page_stack(&page).unwrap();
+            page
+        }
+    }
+
+    #[test]
+    fn back_on_reset_root_to_non_initial_page_backgrounds_host() {
+        let f = BackFixture::new(true);
+        f.push(HOME);
+        let root = f.app.relaunch(ONBOARDING).unwrap();
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+        assert_eq!(f.app.get_page_stack_size(), 1);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+    }
+
+    #[test]
+    fn back_on_initial_route_root_backgrounds_host() {
+        let f = BackFixture::new(true);
+        let root = f.push(HOME);
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+        assert_eq!(f.app.get_page_stack_size(), 1);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+    }
+
+    #[test]
+    fn back_on_runtime_opened_non_initial_root_goes_home() {
+        let f = BackFixture::new(true);
+        f.push(ONBOARDING);
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+        assert_eq!(f.app.peek_current_page_path().as_deref(), Some(HOME));
+        assert_eq!(f.app.get_page_stack_size(), 1);
+    }
+
+    #[test]
+    fn back_on_reset_root_with_back_handler_is_taken_by_handler() {
+        let f = BackFixture::new(true);
+        f.push(HOME);
+        let root = f.app.relaunch(ONBOARDING).unwrap();
+
+        root.set_leave_guard(LeaveGuard {
+            held: true,
+            back: false,
+        });
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+
+        root.set_leave_guard(LeaveGuard {
+            held: true,
+            back: true,
+        });
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+    }
+
+    #[test]
+    fn back_pops_pushed_page_above_reset_root_then_backgrounds_host() {
+        let f = BackFixture::new(true);
+        f.push(HOME);
+        let root = f.app.relaunch(ONBOARDING).unwrap();
+        let pushed = root
+            .navigate_to_url(DETAIL, crate::page::NavigationType::Forward)
+            .unwrap();
+        assert_eq!(f.app.get_page_stack_size(), 2);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            pushed.instance_id()
+        );
+
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+        assert_eq!(f.app.get_page_stack_size(), 1);
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+        assert_eq!(
+            f.app.current_page().unwrap().instance_id(),
+            root.instance_id()
+        );
+    }
+
+    #[test]
+    fn back_on_guest_reset_root_closes_without_backgrounding() {
+        let f = BackFixture::new(false);
+        f.push(HOME);
+        f.app.relaunch(ONBOARDING).unwrap();
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+    }
+
+    #[test]
+    fn back_goes_home_after_non_reset_navigation_replaces_reset_root() {
+        let f = BackFixture::new(true);
+        f.push(HOME);
+        let root = f.app.relaunch(OTHER).unwrap();
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+
+        // Switching away and back reuses the tab instance, but as a tab switch rather than a reset.
+        let home = root
+            .navigate_to_url(HOME, crate::page::NavigationType::SwitchTab)
+            .unwrap();
+        home.navigate_to_url(OTHER, crate::page::NavigationType::SwitchTab)
+            .unwrap();
+        assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+        assert_eq!(f.app.peek_current_page_path().as_deref(), Some(HOME));
     }
 }

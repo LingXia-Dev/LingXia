@@ -105,8 +105,9 @@ final class PhotoCaptureViewController: UIViewController {
     }
 
     private func configureSession(completion: (() -> Void)? = nil) {
+        let reply = MainActorReply(completion)
         sessionQueue.async {
-            self.configureSessionOnQueue(completion: completion)
+            self.configureSessionOnQueue(completion: reply.value)
         }
     }
 
@@ -957,9 +958,9 @@ final class VideoCaptureViewController: UIViewController {
     }
 
     private func configureAudioSession() throws {
-        let audioSession = AVAudioSession.sharedInstance()
-        try audioSession.setCategory(.playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetooth])
-        try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+        try LxAudioSession.owner.claimAndWait(.capture, AudioSessionSetup(
+            category: .playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetooth],
+            activation: .notifyOthersOnDeactivation))
     }
 
     private func startSessionIfNeeded() {
@@ -1505,7 +1506,7 @@ final class VideoCaptureViewController: UIViewController {
         setTorchEnabled(false)
         stopSession()
         pendingReviewURL = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        LxAudioSession.owner.release(.capture)
         DispatchQueue.main.async {
             self.recordingState = .idle
             self.dismiss(animated: true) {

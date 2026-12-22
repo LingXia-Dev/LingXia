@@ -24,8 +24,6 @@ import java.lang.ref.WeakReference;
 public class LingXiaWebViewClient extends WebViewClient {
     private static final String TAG = "LingXiaWebViewClient";
     private final WeakReference<LingXiaWebView> webViewRef;
-    private long deferredFinishToken;
-    private String deferredFinishUrl;
 
     public LingXiaWebViewClient(LingXiaWebView webView) {
         this.webViewRef = new WeakReference<>(webView);
@@ -33,8 +31,6 @@ public class LingXiaWebViewClient extends WebViewClient {
 
     @Override
     public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-        deferredFinishToken = 0L;
-        deferredFinishUrl = null;
         super.onPageStarted(view, url, favicon);
         Log.d(TAG, "Page started loading: " + url);
 
@@ -63,24 +59,15 @@ public class LingXiaWebViewClient extends WebViewClient {
         if (webView != null) {
             webView.setPageLoaded(true);
             webView.resetViewport();
-            webView.pushWebViewState();
             // Chromium skips onPageCommitVisible for a covered, zero-size or
-            // off-screen WebView (splash, preloaded tab). A strict document
-            // then binds from the finished load of the URL it started; the
-            // browser profile keeps requiring visible-commit proof, and API
-            // 21/22 have no commit evidence at all. This must precede the
-            // finish below: Rust retires the pending commit on finish.
+            // off-screen WebView (splash, preloaded tab, below-the-fold slot).
+            // Commit must precede both pushWebViewState (DocumentCommitted
+            // resets document-scoped title/favicon in the normalizer) and
+            // notifyPageFinished (which retires the pending commit).
             if (DocumentCommitCallbackPolicy.canBindDocument(Build.VERSION.SDK_INT)) {
                 webView.commitTopLevelDocumentOnFinish(url);
             }
-            // A fast native HTML load can finish before Chromium reports its
-            // visible commit. Retiring the native load now would discard its
-            // attestation. Keep requiring the real visible-commit callback.
-            if (webView.awaitsTrustedVisibleCommit(url)) {
-                deferredFinishToken = webView.currentNavigationLoadToken();
-                deferredFinishUrl = url;
-                return;
-            }
+            webView.pushWebViewState();
             notifyPageFinished(webView, url);
         }
     }
@@ -101,15 +88,11 @@ public class LingXiaWebViewClient extends WebViewClient {
         super.onPageCommitVisible(view, url);
         // Commit evidence: the displayed document was replaced.
         LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.noteDocumentDrawn(webView.documentLoadToken());
+        }
         if (webView != null && DocumentCommitCallbackPolicy.canBindDocument(Build.VERSION.SDK_INT)) {
             webView.commitTopLevelDocument();
-            if (deferredFinishToken != 0L
-                    && deferredFinishToken == webView.currentNavigationLoadToken()) {
-                String finishedUrl = deferredFinishUrl;
-                deferredFinishToken = 0L;
-                deferredFinishUrl = null;
-                notifyPageFinished(webView, finishedUrl);
-            }
         }
     }
 
@@ -120,7 +103,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         // the Android signal for "URL / back-forward state changed".
         LingXiaWebView webView = webViewRef.get();
         if (webView != null) {
-            webView.handleVisitedHistoryUpdate(url != null ? url : "");
+            webView.handleVisitedHistoryUpdate();
         }
     }
 
@@ -132,11 +115,7 @@ public class LingXiaWebViewClient extends WebViewClient {
 
         LingXiaWebView webView = webViewRef.get();
         if (webView != null) {
-            return webView.handleNavigationPolicy(
-                webView.getAppId() != null ? webView.getAppId() : "",
-                webView.getCurrentPath() != null ? webView.getCurrentPath() : "",
-                webView.getSessionId(),
-                webView.getNativeViewId(),
+            return webView.checkNavigationPolicy(
                 url,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
                 request.isForMainFrame()
@@ -205,17 +184,44 @@ public class LingXiaWebViewClient extends WebViewClient {
         return true;
     }
 
+    private static boolean isNonGetMainFrameNavigation(String method) {
+        return method != null && !method.isEmpty() && !"GET".equalsIgnoreCase(method);
+    }
+
+    private static WebResourceResponse cancelledMainFrameResponse() {
+        return new WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            204,
+            "No Content",
+            java.util.Collections.emptyMap(),
+            new ByteArrayInputStream(new byte[0])
+        );
+    }
+
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         if (request == null || request.getUrl() == null) {
             return null;
         }
         String url = request.getUrl().toString();
+        String method = request.getMethod();
         LingXiaWebView webView = webViewRef.get();
+        // Chromium skips shouldOverrideUrlLoading for POST navigations. Check top-level
+        // non-GET navigations here before any proxy short-circuit or network send, and
+        // answer blocked ones with 204 No Content so the untrusted origin never commits.
+        if (webView != null
+                && request.isForMainFrame()
+                && isNonGetMainFrameNavigation(method)
+                && webView.checkNavigationPolicy(
+                        url,
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
+                        true)) {
+            return cancelledMainFrameResponse();
+        }
         if (webView != null && webView.shouldSkipRustIntercept(url)) {
             return null;
         }
-        String method = request.getMethod();
 
         // Convert headers to flat array: [key1, value1, key2, value2, ...]
         java.util.List<String> headerList = new java.util.ArrayList<>();
@@ -231,11 +237,7 @@ public class LingXiaWebViewClient extends WebViewClient {
 
         if (webView != null) {
             // Call native to handle request
-            LingXiaWebView.WebResourceResponseData response = webView.handleRequest(
-                webView.getAppId() != null ? webView.getAppId() : "",
-                webView.getCurrentPath() != null ? webView.getCurrentPath() : "",
-                webView.getSessionId(),
-                webView.getNativeViewId(),
+            LingXiaWebView.WebResourceResponseData response = webView.interceptSchemeRequest(
                 url,
                 method,
                 headerArray,

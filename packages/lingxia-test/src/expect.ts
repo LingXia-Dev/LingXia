@@ -2,8 +2,31 @@ import { isEqual, objectContaining } from "./equal.js";
 import { firstDifference, formatValue } from "./format.js";
 import { activeOpenApi, type SchemaTarget } from "./openapi.js";
 import { formatIssues } from "./schema.js";
+import { decodePng, dominantColour, type PixelRegion } from "./png.js";
 import { displayLocation, parseFrames, resolveOrigin } from "./ids.js";
 import type { Expect, ExpectOptions, FunctionMatchers, Locator, LocatorMatchers, Matchers, RetryMatchers } from "./types.js";
+
+/** `toShowContent` options. */
+export interface ShowContentOptions {
+  /** The part of the screenshot to read, in its pixels; default the whole of it. */
+  region?: PixelRegion;
+  /** The screenshot's pixels per point: ink is an area the user sees, whatever the window's size. */
+  scale: number;
+  /** Fails under this much area, in square points, off the region's main colour (default 1500). */
+  minInk?: number;
+  /** Per-channel distance (0-255) still counted as the dominant colour (default 10). */
+  tolerance?: number;
+}
+
+declare module "./types.js" {
+  interface Matchers<T> {
+    /**
+     * A screenshot (`{ base64 }` of an 8-bit RGB/RGBA PNG) shows content in `region`: at least
+     * `minInk` square points off its main colour. A blank page fails, naming that colour. Await it.
+     */
+    toShowContent(options: ShowContentOptions): Promise<void>;
+  }
+}
 
 export interface LoggedAssertion {
   matcher: string;
@@ -167,6 +190,70 @@ function fail(
   );
 }
 
+const hex = (rgb: number[]) => `#${rgb.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+const percent = (share: number) => `${(Math.floor(share * 1000) / 10).toFixed(1)}%`;
+
+async function showContent(
+  actual: unknown,
+  inverted: boolean,
+  options: ShowContentOptions | undefined,
+  meta: typeof assertionMeta,
+): Promise<void> {
+  const matcher = "toShowContent";
+  // Recorded after the decode, when the authored call's meta is no longer current.
+  const note = (entry: LoggedAssertion) => {
+    const previous = assertionMeta;
+    assertionMeta = meta;
+    try {
+      recordAssertion(entry);
+    } finally {
+      assertionMeta = previous;
+    }
+  };
+  // About two words of body text: a sparse page's single line passes, a blank page under the
+  // host's own navigation bar (its title and divider, ~1100 pt²) does not.
+  const minInk = options?.minInk ?? 1500;
+  const scale = options?.scale;
+  const tolerance = options?.tolerance ?? 10;
+  const base64 = (actual as { base64?: unknown } | null | undefined)?.base64;
+  let reading: ReturnType<typeof dominantColour> | undefined;
+  let pixels = 0;
+  let broken: string | undefined;
+  if (typeof base64 !== "string") broken = "received value must be a screenshot: { base64 } of a PNG";
+  else if (!(typeof scale === "number" && scale > 0 && Number.isFinite(scale))) broken = "scale must be the screenshot's pixels per point";
+  else if (!(minInk > 0 && Number.isFinite(minInk))) broken = "minInk must be a positive area in square points";
+  else {
+    try {
+      const image = await decodePng(base64);
+      const area = options?.region;
+      reading = dominantColour(image, area, tolerance);
+      pixels = area ? area.width * area.height : image.width * image.height;
+    } catch (error) {
+      broken = error instanceof Error ? error.message : String(error);
+    }
+  }
+  const region = options?.region ? `region ${JSON.stringify(options.region)}` : "the screenshot";
+  const expected = `${region} with ${minInk} pt² or more off one colour (within ${tolerance})`;
+  if (!reading) {
+    // An unreadable picture is a broken assertion: it fails under `.not` too.
+    note({ matcher: inverted ? `not.${matcher}` : matcher, expected, actual: broken ?? "", passed: false });
+    throw new AssertionError(inverted ? `not.${matcher}` : matcher, actual, expected, `expect(received).${matcher}: ${broken}`);
+  }
+  const { colour, share, samples } = reading;
+  const ink = Math.round((1 - share) * pixels / (scale! * scale!));
+  const shown = `${ink} pt² off rgb(${colour.join(", ")}) ${hex(colour)}, which is ${percent(share)} of ${samples} sampled pixels`;
+  const pass = ink >= minInk;
+  note({ matcher: inverted ? `not.${matcher}` : matcher, expected: inverted ? `not ${expected}` : expected, actual: shown, passed: pass !== inverted });
+  if (pass === inverted) {
+    throw new AssertionError(inverted ? `not.${matcher}` : matcher, shown, expected, [
+      inverted ? `expect(received).not.${matcher}` : `expect(received).${matcher}`,
+      inverted ? `${region} shows content` : `${region} is blank: one colour, rgb(${colour.join(", ")}) ${hex(colour)}`,
+      `Expected: ${inverted ? "under" : "at least"} ${minInk} pt² off one colour (within ${tolerance})`,
+      `Received: ${shown}`,
+    ].join("\n"));
+  }
+}
+
 function isComparable(value: unknown): value is number {
   return typeof value === "number" && !Number.isNaN(value);
 }
@@ -229,6 +316,9 @@ function createMatchers<T>(actual: T, inverted: boolean): Matchers<T> {
     toBeUndefined() {
       settle("toBeUndefined", actual, undefined, inverted, actual === undefined);
     },
+    toBeNull() {
+      settle("toBeNull", actual, null, inverted, actual === null);
+    },
     toBeInstanceOf(expected: Function) {
       const pass = actual instanceof (expected as new (...args: never[]) => unknown);
       settle("toBeInstanceOf", actual, expected, inverted, pass);
@@ -280,6 +370,14 @@ function createMatchers<T>(actual: T, inverted: boolean): Matchers<T> {
       const label = `${result.pointer} in ${result.document}`;
       const detail = result.issues.length > 0 ? `Schema mismatches:\n${formatIssues(result.issues)}` : undefined;
       settle("toMatchSchema", actual, label, inverted, result.issues.length === 0, detail);
+    },
+    toShowContent(options?: ShowContentOptions) {
+      // The authored call's location and message, read before the decode lets other code run.
+      const meta = assertionMeta;
+      return showContent(actual, inverted, options, meta).catch((error: unknown) => {
+        if (meta?.message && error instanceof AssertionError) error.message = `${meta.message}\n${error.message}`;
+        throw error;
+      });
     },
     toThrow(expected?: unknown) {
       if (typeof actual !== "function") {
@@ -456,6 +554,9 @@ export function applyMatcher(
       return;
     case "toBeUndefined":
       assertion.toBeUndefined();
+      return;
+    case "toBeNull":
+      assertion.toBeNull();
       return;
     case "toBeInstanceOf":
       assertion.toBeInstanceOf(expected as Function);

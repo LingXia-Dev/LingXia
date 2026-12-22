@@ -24,7 +24,7 @@ use tokio::time::timeout;
 use super::jni_env::{get_lingxia_webview_class, with_env};
 
 fn encode_options_token(options: &EffectiveWebViewCreateOptions) -> Result<String, WebViewError> {
-    let json = serde_json::to_vec(options).map_err(|e| {
+    let json = options.platform_token_json().map_err(|e| {
         WebViewError::InvalidCreateOptions(format!("Serialize options failed: {e}"))
     })?;
     Ok(URL_SAFE_NO_PAD.encode(json))
@@ -127,7 +127,7 @@ fn pending_document_messages() -> &'static PendingDocumentMessages {
 
 fn next_document_message_id() -> Result<u64, WebViewError> {
     NEXT_DOCUMENT_MESSAGE_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current
                 .checked_add(1)
                 .filter(|next| *next <= i64::MAX as u64)
@@ -232,7 +232,6 @@ pub struct WebViewInner {
     java_webview: Option<Global<JObject<'static>>>,
     pub(crate) webtag: WebTag,
     native_view_id: NativeWebViewId,
-    pub(crate) trusted_load: crate::android_document::AndroidTrustedLoad,
 }
 
 impl WebViewInner {
@@ -308,7 +307,6 @@ impl WebViewInner {
     ) -> Self {
         WebViewInner {
             java_webview: Some(java_webview),
-            trusted_load: Default::default(),
             webtag,
             native_view_id,
         }
@@ -320,56 +318,16 @@ impl WebViewInner {
             .expect("Android WebView global reference is missing")
     }
 
-    pub(crate) fn load_trusted_data(
-        &self,
-        intent: crate::TrustedLoadIntent,
-        request: LoadDataRequest<'_>,
-    ) -> Result<(), WebViewError> {
-        with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
-            let data = env.new_string(request.data)?;
-            let base_url = env.new_string(request.base_url)?;
-            let history_url = env.new_string(request.history_url.unwrap_or(request.base_url))?;
-            let token = env
-                .call_method(
-                    self.get_java_webview(),
-                    jni_str!("allocateNavigationLoadToken"),
-                    jni_sig!("()J"),
-                    &[],
-                )?
-                .j()?;
-            if token <= 0 {
-                return Err("Android returned an invalid load token".into());
-            }
-            // Arm before queueing the UI work: onPageStarted can race this call's return.
-            if let Some(replaced) = self.trusted_load.arm(token as u64, intent) {
-                crate::events::normalizer::revoke_trusted_load(
-                    &self.webtag,
-                    self.native_view_id,
-                    replaced,
-                );
-            }
-            let result = env.call_method(
+    pub(crate) fn exit_web_fullscreen(&self) {
+        let _ = with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
+            env.call_method(
                 self.get_java_webview(),
-                jni_str!("loadTrustedHtmlData"),
-                jni_sig!("(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
-                &[
-                    JValue::Long(token),
-                    (&data).into(),
-                    (&base_url).into(),
-                    (&history_url).into(),
-                ],
-            );
-            if result.is_err() {
-                self.trusted_load.take(token as u64);
-            }
-            result?;
+                jni_str!("exitWebFullscreen"),
+                jni_sig!("()V"),
+                &[],
+            )?;
             Ok(())
-        })
-        .map_err(|error| {
-            WebViewError::WebView(format!(
-                "Failed to start trusted Android HTML load: {error:?}"
-            ))
-        })
+        });
     }
 }
 
@@ -472,7 +430,7 @@ impl WebViewInner {
         let device_y = (result.cy * dpr) as f32;
         with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
             env.call_method(
-                &*self.get_java_webview(),
+                self.get_java_webview(),
                 jni_str!("dispatchClickAt"),
                 jni_sig!("(FF)V"),
                 &[device_x.into(), device_y.into()],
@@ -504,7 +462,7 @@ impl WebViewInner {
         let device_dy = (dy * dpr).round() as i32;
         with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
             env.call_method(
-                &*self.get_java_webview(),
+                self.get_java_webview(),
                 jni_str!("scrollByPixels"),
                 jni_sig!("(II)V"),
                 &[device_dx.into(), device_dy.into()],
@@ -558,7 +516,7 @@ impl WebViewInner {
             let device_dy = ((top - 40.0) * dpr).round() as i32;
             with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
                 env.call_method(
-                    &*self.get_java_webview(),
+                    self.get_java_webview(),
                     jni_str!("scrollByPixels"),
                     jni_sig!("(II)V"),
                     &[0i32.into(), device_dy.into()],
@@ -577,9 +535,9 @@ impl WebViewInner {
 impl WebViewController for WebViewInner {
     fn load_url(&self, url: &str) -> Result<(), WebViewError> {
         with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
-            let url_string = env.new_string(&url)?;
+            let url_string = env.new_string(url)?;
             env.call_method(
-                &*self.get_java_webview(),
+                self.get_java_webview(),
                 jni_str!("loadUrl"),
                 jni_sig!("(Ljava/lang/String;)V"),
                 &[(&url_string).into()],
@@ -594,12 +552,12 @@ impl WebViewController for WebViewInner {
             let data_string = env.new_string(request.data)?;
             let base_url_string = env.new_string(request.base_url)?;
             let history_url_string = match request.history_url {
-                Some(url) => env.new_string(&url)?,
+                Some(url) => env.new_string(url)?,
                 None => env.new_string(request.base_url)?,
             };
 
             env.call_method(
-                &*self.get_java_webview(),
+                self.get_java_webview(),
                 jni_str!("loadHtmlData"),
                 jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
                 &[
@@ -617,7 +575,7 @@ impl WebViewController for WebViewInner {
         with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
             let script_string = env.new_string(js)?;
             env.call_method(
-                &*self.get_java_webview(),
+                self.get_java_webview(),
                 jni_str!("evaluateJavascript"),
                 jni_sig!("(Ljava/lang/String;Landroid/webkit/ValueCallback;)V"),
                 &[(&script_string).into(), (&JObject::null()).into()],
@@ -652,6 +610,57 @@ impl WebViewController for WebViewInner {
                     sender: tx,
                 },
             );
+
+        // Without the bridge transport there is no LingXiaProxy to carry the
+        // result: the script answers through the platform callback instead,
+        // synchronously, so nothing page-visible is involved.
+        let has_bridge =
+            crate::webview::find_webview_by_native_view_id(&self.webtag, self.native_view_id)
+                .is_none_or(|webview| webview.effective_options().rules().bridge_transport);
+        if !has_bridge {
+            let script = crate::input_helper::build_sync_eval_script(js);
+            // Reduced to a string here: the JNI error is not `Send`.
+            let dispatch_error = with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
+                let script_string = env.new_string(&script)?;
+                let token_string = env.new_string(&token)?;
+                env.call_method(
+                    self.get_java_webview(),
+                    jni_str!("evaluateForResult"),
+                    jni_sig!("(JLjava/lang/String;Ljava/lang/String;)V"),
+                    &[
+                        (request_id as i64).into(),
+                        (&token_string).into(),
+                        (&script_string).into(),
+                    ],
+                )?;
+                Ok(())
+            })
+            .err()
+            .map(|err| format!("{err:?}"));
+            if let Some(err) = dispatch_error {
+                if let Ok(mut pending) = pending_eval_requests().lock() {
+                    pending.remove(&request_id);
+                }
+                return Err(WebViewScriptError::Platform(format!(
+                    "Failed to dispatch Android JavaScript evaluation: {err}"
+                )));
+            }
+            return match timeout(EVAL_TIMEOUT, rx).await {
+                Ok(Ok(PendingEvalResponse::Success(envelope))) => {
+                    parse_wrapped_eval_result(&envelope)
+                }
+                Ok(Ok(PendingEvalResponse::Failure(err))) => Err(WebViewScriptError::Platform(err)),
+                Ok(Ok(PendingEvalResponse::Destroyed)) | Ok(Err(_)) => {
+                    Err(WebViewScriptError::Destroyed)
+                }
+                Err(_) => {
+                    if let Ok(mut pending) = pending_eval_requests().lock() {
+                        pending.remove(&request_id);
+                    }
+                    Err(WebViewScriptError::Timeout)
+                }
+            };
+        }
 
         let request_id_json = serde_json::to_string(&request_id.to_string()).map_err(|err| {
             WebViewScriptError::Platform(format!("Failed to encode eval request id: {err}"))
@@ -692,14 +701,14 @@ impl WebViewController for WebViewInner {
             let dispatch_result = with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
                 let parse_guard_string = env.new_string(&parse_guard_script)?;
                 env.call_method(
-                    &*self.get_java_webview(),
+                    self.get_java_webview(),
                     jni_str!("evaluateJavascript"),
                     jni_sig!("(Ljava/lang/String;Landroid/webkit/ValueCallback;)V"),
                     &[(&parse_guard_string).into(), (&JObject::null()).into()],
                 )?;
                 let script_string = env.new_string(&script)?;
                 env.call_method(
-                    &*self.get_java_webview(),
+                    self.get_java_webview(),
                     jni_str!("evaluateJavascript"),
                     jni_sig!("(Ljava/lang/String;Landroid/webkit/ValueCallback;)V"),
                     &[(&script_string).into(), (&JObject::null()).into()],
@@ -735,7 +744,7 @@ impl WebViewController for WebViewInner {
     fn clear_browsing_data(&self) -> Result<(), WebViewError> {
         with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
             env.call_method(
-                &*self.get_java_webview(),
+                self.get_java_webview(),
                 jni_str!("clearBrowsingData"),
                 jni_sig!("()V"),
                 &[],
@@ -747,10 +756,10 @@ impl WebViewController for WebViewInner {
 
     fn post_message(&self, message: &str) -> Result<(), WebViewError> {
         with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
-            let msg_string = env.new_string(&message)?;
+            let msg_string = env.new_string(message)?;
 
             env.call_method(
-                &*self.get_java_webview(),
+                self.get_java_webview(),
                 jni_str!("postMessageToWebView"),
                 jni_sig!("(Ljava/lang/String;)V"),
                 &[(&msg_string).into()],
@@ -809,7 +818,7 @@ impl WebViewController for WebViewInner {
             let user_agent = env.new_string(user_agent)?;
 
             env.call_method(
-                &*self.get_java_webview(),
+                self.get_java_webview(),
                 jni_str!("setUserAgentOverride"),
                 jni_sig!("(ZLjava/lang/String;)V"),
                 &[JValue::Bool(use_default), (&user_agent).into()],
@@ -839,7 +848,7 @@ impl WebViewController for WebViewInner {
         {
             let dispatch_result = with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
                 env.call_method(
-                    &*self.get_java_webview(),
+                    self.get_java_webview(),
                     jni_str!("captureScreenshot"),
                     jni_sig!("(J)V"),
                     &[(request_id as i64).into()],

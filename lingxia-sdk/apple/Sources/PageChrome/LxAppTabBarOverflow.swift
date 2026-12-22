@@ -672,14 +672,14 @@ final class LxAppTabBarOverflowPanel: NSView {
             image?.size = NSSize(width: size, height: size)
             return image
         }
-        if let image = NSImage(contentsOfFile: path) {
+        if let image = TabBarHelper.tabIconImage(contentsOfFile: path) {
             return TabBarHelper.appKitIcon(image, path: path, size: size)
         }
         if let image = NSImage(named: path) {
             return TabBarHelper.appKitIcon(image, path: path, size: size)
         }
         let fullPath = "\(Bundle.main.resourcePath ?? "")/\(appId)/\(path)"
-        if let image = NSImage(contentsOfFile: fullPath) {
+        if let image = TabBarHelper.tabIconImage(contentsOfFile: fullPath) {
             return TabBarHelper.appKitIcon(image, path: fullPath, size: size)
         }
         let fallback = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)

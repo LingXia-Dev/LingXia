@@ -2,7 +2,7 @@
 //!
 //! The test runner watches the app under test for each spec. While it does,
 //! toasts are recorded as they are presented (the host still draws them),
-//! and so are modals and `lx.showActionSheet`: drawn, with how the user
+//! and so are dialogs and `lx.ui.actionSheet`: drawn, with how the user
 //! closed them. Queued answers apply once; later dialogs are drawn unless
 //! the spec explicitly selects strict mode, where a missing answer fails
 //! immediately. A watch belongs to its spec attempt; an unwatched app
@@ -165,9 +165,11 @@ impl DialogHook for Hook {
                 push_record(
                     &mut watch.toasts,
                     json!({
-                        "title": toast.title,
-                        "icon": toast.icon,
-                        "duration": toast.duration_ms,
+                        "message": toast.message,
+                        "tone": toast.tone,
+                        "loading": toast.loading,
+                        "modal": toast.modal,
+                        "durationMs": toast.duration_ms,
                         "at": now_ms(),
                     }),
                 );
@@ -183,7 +185,7 @@ impl DialogHook for Hook {
             let answer = watch.modal_answers.pop_front();
             let mut record = json!({
                 "title": modal.title,
-                "content": modal.content,
+                "message": modal.content,
                 "answer": answer.map(|confirm| json!({ "confirm": confirm })),
             });
             if let Some(text) = &modal.confirm_text {
@@ -201,7 +203,7 @@ impl DialogHook for Hook {
                 Some(confirm) => DialogDecision::Answer(confirm),
                 None => {
                     let message = format!(
-                        "a modal appeared with no answer queued: title {:?}, content {:?}; \
+                        "a modal appeared with no answer queued: title {:?}, message {:?}; \
                          queue one before the action that opens it with \
                          t.app.dialogs.answerNextModal({{ confirm }})",
                         modal.title, modal.content
@@ -306,16 +308,20 @@ pub(crate) fn attach_run_scope(
 
 fn run_scope(ctx: &JSContext) -> JSResult<DialogRunScope> {
     let scope = ctx.get_state::<DialogRunScope>().cloned().ok_or_else(|| {
-        auto_err("dialogs are watched only inside a host automation run (lxdev test)")
+        crate::error::outside_host_run(
+            "dialogs are watched only inside a host automation run (lxdev test)",
+        )
     })?;
     if !(scope.live)() {
-        return Err(auto_err("this automation run has ended"));
+        return Err(crate::error::outside_host_run(
+            "this automation run has ended",
+        ));
     }
     Ok(scope)
 }
 
 fn not_watched(appid: &str) -> rong::RongJSError {
-    auto_err(format!(
+    crate::error::invalid_state(format!(
         "dialogs of {appid} are not watched: the test runner watches the app under test while \
          a spec runs"
     ))
@@ -414,7 +420,7 @@ impl JSDialogDriver {
             if let Some(other) = watches.get(&app.appid)
                 && other.run_id != scope.run_id
             {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_state(format!(
                     "dialogs of {} are watched by another automation run",
                     app.appid
                 )));
@@ -465,7 +471,7 @@ impl JSDialogDriver {
         self.records(&ctx, |watch| watch.toasts.iter().cloned().collect())
     }
 
-    /// Modals since the watch started, oldest first: `{ title, content,
+    /// Modals since the watch started, oldest first: `{ title, message,
     /// confirmText?, cancelText?, answer, drawn? }`; a drawn one's `answer`
     /// is the user's once it closed.
     #[js_method]
@@ -479,7 +485,7 @@ impl JSDialogDriver {
         })
     }
 
-    /// `lx.showActionSheet` calls since the watch started: `{ items, answer }`.
+    /// `lx.ui.actionSheet` calls since the watch started: `{ items, answer }`.
     #[js_method(rename = "actionSheets")]
     fn action_sheets(&self, ctx: JSContext) -> JSResult<JSValue> {
         self.records(&ctx, |watch| {
@@ -497,7 +503,7 @@ impl JSDialogDriver {
         let confirm = parse_modal_answer(&js_object_to_json(&answer)?).map_err(auto_err)?;
         self.with_watch(&ctx, |watch| {
             if watch.modal_answers.len() >= MAX_QUEUED {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_state(format!(
                     "{MAX_QUEUED} modal answers are already queued"
                 )));
             }
@@ -506,7 +512,7 @@ impl JSDialogDriver {
         })?
     }
 
-    /// Queue the answer of the next `lx.showActionSheet`: `{ index }` picks
+    /// Queue the answer of the next `lx.ui.actionSheet`: `{ index }` picks
     /// that item, `{ cancel: true }` dismisses it. Later unqueued sheets
     /// are drawn by default.
     #[js_method(rename = "answerNextActionSheet")]
@@ -514,7 +520,7 @@ impl JSDialogDriver {
         let answer = parse_sheet_answer(&js_object_to_json(&answer)?).map_err(auto_err)?;
         self.with_watch(&ctx, |watch| {
             if watch.sheet_answers.len() >= MAX_QUEUED {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_state(format!(
                     "{MAX_QUEUED} action sheet answers are already queued"
                 )));
             }
@@ -530,12 +536,12 @@ impl JSDialogDriver {
         let mode = js_object_to_json(&mode)?;
         let fields = mode
             .as_object()
-            .ok_or_else(|| auto_err("setAnswerMode takes an options object"))?;
+            .ok_or_else(|| crate::error::invalid_arg("setAnswerMode takes an options object"))?;
         for (key, value) in fields {
             if !matches!(key.as_str(), "modals" | "actionSheets")
                 || !matches!(value.as_str(), Some("draw" | "strict"))
             {
-                return Err(auto_err(format!(
+                return Err(crate::error::invalid_arg(format!(
                     "setAnswerMode: {key} must be 'draw' or 'strict'"
                 )));
             }
@@ -625,7 +631,7 @@ mod tests {
         });
         assert_eq!(
             modals[0].1,
-            json!({ "title": "Sign out?", "content": "Really?", "confirmText": "Delete", "drawn": true, "answer": { "confirm": false } })
+            json!({ "title": "Sign out?", "message": "Really?", "confirmText": "Delete", "drawn": true, "answer": { "confirm": false } })
         );
         assert_eq!(
             modals[1].1["answer"],
@@ -700,7 +706,7 @@ mod tests {
         let modals = with_watches(|watches| watches["dialogs-modal"].modals.clone());
         assert_eq!(
             modals[0].1,
-            json!({ "title": "One", "content": "Really?", "confirmText": "Delete", "answer": { "confirm": true } })
+            json!({ "title": "One", "message": "Really?", "confirmText": "Delete", "answer": { "confirm": true } })
         );
         assert_eq!(modals[2].1["answer"], Value::Null);
         // The first unanswered dialog is the one reported.
@@ -760,8 +766,10 @@ mod tests {
     fn toasts_are_recorded_only_while_watched_and_bounded() {
         let hook = Hook;
         let toast = ToastShown {
-            title: "Saved".into(),
-            icon: "success".into(),
+            message: "Saved".into(),
+            tone: "success".into(),
+            loading: false,
+            modal: false,
             duration_ms: 1500.0,
         };
         hook.toast("dialogs-toast", &toast);
@@ -771,9 +779,10 @@ mod tests {
         }
         let toasts = with_watches(|watches| watches["dialogs-toast"].toasts.clone());
         assert_eq!(toasts.len(), MAX_RECORDS);
-        assert_eq!(toasts[0]["title"], "Saved");
-        assert_eq!(toasts[0]["icon"], "success");
-        assert_eq!(toasts[0]["duration"], 1500.0);
+        assert_eq!(toasts[0]["message"], "Saved");
+        assert_eq!(toasts[0]["tone"], "success");
+        assert_eq!(toasts[0]["loading"], false);
+        assert_eq!(toasts[0]["durationMs"], 1500.0);
         assert!(toasts[0]["at"].as_f64().unwrap() > 0.0);
         assert_eq!(
             reclaim_attempt("run-t", 4),

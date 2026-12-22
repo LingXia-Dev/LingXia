@@ -1,8 +1,7 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { LxLog } from '../app/LxLog';
 import { webview } from '@kit.ArkWeb';
-import { display, window } from '@kit.ArkUI';
-import { util } from '@kit.ArkTS';
+import { display, KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { LxApp } from './LxApp';
 import { Lingxia } from '../app/Lingxia';
@@ -25,13 +24,28 @@ import {
 	  browserTabIsAside,
 	  browserTabNavigate,
 	  browserUrlIsHidden as nativeBrowserUrlIsHidden,
+	  browserSystemPagesEnabled,
 	  getBuiltinBrowserAppId,
-	  openTrustedBrowserTabWithId,
+	  openBrowserSystemPage,
 	  getLxappSessionId,
 	  notifyWebViewState,
 	  openAsideBrowserTab,
-	  openBrowserTab
+	  openBrowserTab,
+	  openUserNewBrowserTab,
+	  browserTabAtStart,
+	  browserTakeStartFocus,
+	  browserAddressBarFocused,
+	  createBrowserStartPage,
+	  browserStartPageTitle,
+	  browserStartPageAlive,
+	  browserSubmitAddress,
+	  notifyPageInstanceMounted,
+	  notifyPageInstanceVisible,
+	  notifyPageInstanceHidden,
+	  disposePageInstance
 	} from 'liblingxia.so';
+import { GpuPage } from '../view/GpuPage';
+import { GpuPageModel, GpuPages } from '../view/GpuPages';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.Browser';
@@ -39,9 +53,17 @@ const ATTACH_RETRY_DELAY_MS = 100;
 const ATTACH_MAX_RETRIES = 8;
 const KEYBOARD_MONITOR_INTERVAL_MS = 80;
 
-const NEW_TAB_URL = 'lingxia://newtab';
-const DOWNLOADS_URL = 'lingxia://downloads';
-const SETTINGS_URL = 'lingxia://settings';
+const NEW_TAB_URL = 'about:blank';
+const START_PAGE_ID = 'lx-browser-start-page';
+const START_FOCUS_RETRY_MS = 50;
+const START_FOCUS_MAX_TRIES = 10;
+
+/** The web UI's start page, shown over the active tab while it is at its start. */
+interface StartPageInfo {
+  appId: string;
+  pageInstanceId: string;
+  webTag: string;
+}
 
 interface BrowserUrlDisplay {
   text: string;
@@ -114,8 +136,8 @@ interface DisplayMetrics {
 }
 
 /**
- * A new/blank tab (lingxia://newtab) and a bare `lingxia://` carry no address
- * the user should edit: they read as an empty start page.
+ * A new/blank tab carries no address the user should edit: it reads as an empty
+ * start page.
  */
 function browserUrlIsHidden(rawUrl: string): boolean {
   const raw = String(rawUrl ?? '');
@@ -126,8 +148,6 @@ function browserUrlIsHidden(rawUrl: string): boolean {
   }
   const trimmed = raw.trim().toLowerCase();
   return !trimmed
-    || trimmed === NEW_TAB_URL
-    || trimmed === 'lingxia://'
     || trimmed.startsWith('lx:')
     || trimmed.startsWith('data:')
     || trimmed.startsWith('javascript:')
@@ -156,16 +176,6 @@ function browserUrlDisplay(rawUrl: string): BrowserUrlDisplay {
     return fallback;
   }
   const scheme = trimmed.substring(0, schemeEnd).toLowerCase();
-  if (scheme === 'lingxia') {
-    // The browser's own internal pages (settings / downloads): show the full
-    // lingxia:// address, no security chrome.
-    return {
-      text: trimmed,
-      iconPath: $rawfile('icons/icon_lock.svg'),
-      iconColor: '#666666',
-      iconVisible: false,
-    };
-  }
   if (scheme === 'http' || scheme === 'https') {
     const rest = trimmed.substring(schemeEnd + 1);
     if (!rest.startsWith('//')) {
@@ -205,6 +215,12 @@ function browserUrlDisplay(rawUrl: string): BrowserUrlDisplay {
  * the start page, not a hardcoded native fallback.
  * Returns the URL to navigate to, or '' when the input is not a navigable URL.
  */
+/** What the core made of a submitted address. */
+class AddressSubmit {
+  action: string = '';
+  url?: string;
+}
+
 function resolveAddressInput(input: string): string {
   const trimmed = String(input ?? '').trim();
   if (!trimmed) {
@@ -315,9 +331,9 @@ export class LxAppBrowserManager {
 
     let newTabId: string | null = null;
     try {
-      newTabId = openTrustedBrowserTabWithId(appId, Math.trunc(sessionId), NEW_TAB_URL, 'tab-' + util.generateRandomUUID(true));
+      newTabId = openUserNewBrowserTab(appId, Math.trunc(sessionId));
     } catch (error) {
-      LxLog.e(TAG, `openNewTab failed: openTrustedBrowserTabWithId threw: ${error}`);
+      LxLog.e(TAG, `openNewTab failed: openUserNewBrowserTab threw: ${error}`);
       return false;
     }
     if (!newTabId || newTabId.trim().length === 0) {
@@ -340,6 +356,10 @@ export class LxAppBrowserManager {
     LxAppBrowserManager.activeTabId = normalizedTabId;
     LxAppBrowserManager.markActive(normalizedTabId);
     LxAppBrowserManager.notifyListeners();
+  }
+
+  public static hasTab(tabId: string): boolean {
+    return LxAppBrowserManager.openTabIds.includes(String(tabId ?? '').trim());
   }
 
   /**
@@ -390,17 +410,21 @@ export class LxAppBrowserManager {
       return false;
     }
     try {
-      if (target === DOWNLOADS_URL || target === SETTINGS_URL) {
-        const appId = LxApp.getInstance().getHomeAppId();
-        if (!appId) return false;
-        const sessionId = Number(getLxappSessionId(appId));
-        if (!Number.isFinite(sessionId) || sessionId <= 0) return false;
-        const opened: string | null = openTrustedBrowserTabWithId(appId, Math.trunc(sessionId), target, tabId);
-        return opened !== null && LxAppBrowserManager.show(opened, target);
-      }
       return Boolean(browserTabNavigate(tabId, target));
     } catch (error) {
       LxLog.e(TAG, `navigateActiveTab failed for tabId=${tabId}: ${error}`);
+      return false;
+    }
+  }
+
+  /**
+   * Open one of the browser's system pages (`app.lingxia.browser`).
+   */
+  public static openSystemPage(page: string): boolean {
+    try {
+      return Boolean(openBrowserSystemPage(page, ''));
+    } catch (error) {
+      LxLog.e(TAG, `openSystemPage failed for ${page}: ${error}`);
       return false;
     }
   }
@@ -553,9 +577,25 @@ export struct LxAppBrowser {
   @State private tabCount: number = 0;
 	  @State private showTabSwitcher: boolean = false;
 	  @State private showOverflowMenu: boolean = false;
+  // Downloads and Settings are the browser's system pages; a host without them has no menu.
+  @State private systemPages: boolean = false;
 	  @State private tabRows: Array<BrowserTabRow> = [];
   @State private keyboardOffsetVp: number = 0;
   @State private appearanceDark: boolean = false;
+  /** The start page's GPU page while the active tab is at its start. */
+  @State private startGpuPage: GpuPageModel | undefined = undefined;
+  @State private startShown: boolean = false;
+  private startInfo: StartPageInfo | null = null;
+  private startMounted: boolean = false;
+  /** None is declared, or making one failed during this showing: the tab shows its blank Web. */
+  private startUnavailable: boolean = false;
+  /** The window's keyboard avoidance from before the browser showed; null while hidden. */
+  private avoidBefore: KeyboardAvoidMode | null = null;
+  /** Words went to the web UI: the field keeps them until the tab's address changes. */
+  private searchedWords: boolean = false;
+  private startCreated = (page: GpuPageModel): void => {
+    if (page.webTag === this.startInfo?.webTag) this.applyStartPresentation();
+  };
 
 	  private listener: (() => void) | null = null;
 	  private attachRetryTimerId: number | null = null;
@@ -568,9 +608,27 @@ export struct LxAppBrowser {
   private keyboardWindow: window.Window | null = null;
 
   aboutToAppear() {
+    this.systemPages = Boolean(browserSystemPagesEnabled());
     this.listener = () => {
       const visible = LxAppBrowserManager.isShowing();
+      const shown = visible && !this.isVisible;
       this.isVisible = visible;
+      if (shown && this.avoidBefore === null) {
+        // The start page is full height: lifting it would push its field off screen.
+        const context = this.getUIContext();
+        this.avoidBefore = context.getKeyboardAvoidMode();
+        context.setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
+      }
+      if (!visible && this.avoidBefore !== null) {
+        this.getUIContext().setKeyboardAvoidMode(this.avoidBefore);
+        this.avoidBefore = null;
+      }
+      if (shown) {
+        // A start page that could not be made is retried once per showing, and made before
+        // the first New Tab so it opens drawn.
+        this.startUnavailable = false;
+        this.liveStartPage();
+      }
       this.tabCount = LxAppBrowserManager.getTabCount();
       this.syncAppearance();
       if (!visible) {
@@ -613,6 +671,7 @@ export struct LxAppBrowser {
     };
 
 	    LxAppBrowserManager.registerListener(this.listener!);
+	    GpuPages.onCreated(this.startCreated);
 	    this.initSafeAreaInsets();
 	    this.listener();
 	  }
@@ -621,6 +680,12 @@ export struct LxAppBrowser {
 	    StatusBarArbiter.suspend(false);
 	    this.clearAttachRetryTimer();
     this.stopKeyboardMonitor();
+    GpuPages.off(this.startCreated);
+    this.parkStartPage();
+    if (this.startInfo) {
+      disposePageInstance(this.startInfo.pageInstanceId, 'programmatic');
+      this.startInfo = null;
+    }
 	    if (this.listener) {
 	      LxAppBrowserManager.unregisterListener(this.listener!);
 	      this.listener = null;
@@ -668,7 +733,7 @@ export struct LxAppBrowser {
 
   private async setStatusBarColor(color: string): Promise<void> {
     try {
-      const target = await window.getLastWindow(getContext(this));
+      const target = await Lingxia.mainWindow(getContext(this));
       await target.setWindowSystemBarProperties({ statusBarContentColor: color });
     } catch (error) {
       LxLog.e(TAG, `Failed to set browser status bar color: ${error}`);
@@ -943,6 +1008,18 @@ export struct LxAppBrowser {
             ForEach(this.tabEntries, (entry: BrowserTabEntry) => {
               this.TabWeb(entry)
             }, (entry: BrowserTabEntry) => `${entry.tabId}@${entry.nativeGeneration}`)
+            if (this.startGpuPage !== undefined) {
+              GpuPage({
+                page: this.startGpuPage,
+                pageVisible: this.isVisible && this.startShown,
+                floor: this.colors().canvas,
+                appearanceDark: this.appearanceDark
+              })
+                .id(START_PAGE_ID)
+                .width('100%')
+                .height('100%')
+                .visibility(this.isVisible && this.startShown ? Visibility.Visible : Visibility.Hidden)
+            }
           }
           .width('100%')
           .layoutWeight(1)
@@ -987,7 +1064,7 @@ export struct LxAppBrowser {
       .darkMode(this.appearanceDark ? WebDarkMode.On : WebDarkMode.Off)
       .forceDarkAccess(false)
       .backgroundColor(this.colors().canvas)
-      .visibility(this.isVisible && entry.tabId === (this.visibleTabId || this.activeTabId) ? Visibility.Visible : Visibility.Hidden)
+      .visibility(this.isVisible && !this.startShown && entry.tabId === (this.visibleTabId || this.activeTabId) ? Visibility.Visible : Visibility.Hidden)
       .hitTestBehavior(this.isVisible ? HitTestMode.Default : HitTestMode.None)
       // Observe-only: the first touch marks the tab as user-interacted for
       // the back/forward history gate; the event passes through to the page.
@@ -1211,7 +1288,7 @@ export struct LxAppBrowser {
               .visibility((this.addressEditing || !this.addressIconVisible) ? Visibility.Hidden : Visibility.Visible)
               .margin({ left: 12, right: 6 })
 
-            TextInput({ text: this.addressText, placeholder: 'Enter address' })
+            TextInput({ text: this.addressText, placeholder: localizedString(getContext(this).resourceManager, 'lx_browser_address_placeholder') })
               .layoutWeight(1)
               .fontSize(13)
               .fontColor(this.colors().text)
@@ -1226,6 +1303,7 @@ export struct LxAppBrowser {
                 this.addressText = value;
               })
               .onFocus(() => {
+                browserAddressBarFocused();
                 this.beginAddressEditing();
               })
               .onBlur(() => {
@@ -1373,7 +1451,7 @@ export struct LxAppBrowser {
           })
 
           // Overflow menu (downloads / settings) — self tabs only.
-          if (!this.isAsideActive) {
+          if (!this.isAsideActive && this.systemPages) {
             Stack({ alignContent: Alignment.Center }) {
               this.ToolbarMenuIcon()
             }
@@ -1459,7 +1537,7 @@ export struct LxAppBrowser {
           .alignItems(VerticalAlign.Center)
           .onClick(() => {
             this.closeMenus();
-            LxAppBrowserManager.navigateActiveTab(DOWNLOADS_URL);
+            LxAppBrowserManager.openSystemPage('downloads');
           })
 
           Divider().color(this.colors().hairline)
@@ -1480,7 +1558,7 @@ export struct LxAppBrowser {
           .alignItems(VerticalAlign.Center)
           .onClick(() => {
             this.closeMenus();
-            LxAppBrowserManager.navigateActiveTab(SETTINGS_URL);
+            LxAppBrowserManager.openSystemPage('settings');
           })
         }
         .width('60%')
@@ -1509,7 +1587,7 @@ export struct LxAppBrowser {
 
       Column() {
         Row() {
-          Text('Tabs')
+          Text(localizedString(getContext(this).resourceManager, 'lx_browser_tabs'))
             .fontSize(17)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.colors().title)
@@ -1597,7 +1675,9 @@ export struct LxAppBrowser {
 
   private endAddressEditing(): void {
     this.addressEditing = false;
-    this.updateAddressDisplay(this.url);
+    if (!this.searchedWords) {
+      this.updateAddressDisplay(this.url);
+    }
   }
 
   private submitAddressInput(): void {
@@ -1606,7 +1686,23 @@ export struct LxAppBrowser {
       this.updateAddressDisplay(this.url);
       return;
     }
-    const target = resolveAddressInput(this.addressText);
+    let submitted: AddressSubmit | null = null;
+    try {
+      const answer: string = browserSubmitAddress(this.addressText, this.url, this.activeTabId);
+      submitted = answer.length > 0 ? JSON.parse(answer) as AddressSubmit : null;
+    } catch (error) {
+      LxLog.e(TAG, `browserSubmitAddress threw: ${error}`);
+    }
+    if (submitted?.action === 'search') {
+      // The web UI took the words: they stay in the field until the results' address replaces them.
+      this.markActiveTabInteracted();
+      this.searchedWords = true;
+      this.addressEditing = false;
+      this.getUIContext().getFocusController().clearFocus();
+      return;
+    }
+    const target = submitted === null ? resolveAddressInput(this.addressText)
+      : submitted.action === 'navigate' ? (submitted.url ?? '') : '';
     if (target) {
       // An address-bar navigation is a user interaction.
       this.markActiveTabInteracted();
@@ -1735,6 +1831,10 @@ export struct LxAppBrowser {
   }
 
   private resolveTabLabel(tabId: string): string {
+    const startTitle = this.startPageTitle(tabId);
+    if (startTitle) {
+      return startTitle;
+    }
     try {
       const managedController = WebViewManager.findBrowserWebview(tabId);
       if (managedController) {
@@ -1753,7 +1853,7 @@ export struct LxAppBrowser {
     } catch (error) {
       hilog.warn(DOMAIN, TAG, `resolveTabLabel failed for tabId=${tabId}: ${error}`);
     }
-    return 'New Tab';
+    return localizedString(getContext(this).resourceManager, 'lx_browser_new_tab');
   }
 
   /**
@@ -1762,6 +1862,7 @@ export struct LxAppBrowser {
    * updateNavigationButtons after a swap or page load.
    */
   private updateActiveState(): void {
+    this.applyStartPresentation();
     const controller = this.activeController();
     if (!controller) {
       return;
@@ -1774,6 +1875,7 @@ export struct LxAppBrowser {
       const currentUrl = controller.getUrl();
       if (currentUrl && currentUrl !== this.url) {
         this.url = currentUrl;
+        this.searchedWords = false;
         if (!this.addressEditing) {
           this.updateAddressDisplay(currentUrl);
         }
@@ -1791,6 +1893,117 @@ export struct LxAppBrowser {
       }
     } catch (error) {
       hilog.warn(DOMAIN, TAG, `updateActiveState failed: ${error}`);
+    }
+  }
+
+  /** The live start page: made on first use, and again once the web UI's session restarted. */
+  private liveStartPage(): StartPageInfo | null {
+    const info = this.startInfo;
+    if (info) {
+      if (browserStartPageAlive(info.appId, info.pageInstanceId)) return info;
+      disposePageInstance(info.pageInstanceId, 'programmatic');
+      this.startInfo = null;
+      this.startGpuPage = undefined;
+      this.startMounted = false;
+      this.startShown = false;
+    }
+    if (this.startUnavailable) return null;
+    let made: StartPageInfo | null = null;
+    try {
+      const json: string | null = createBrowserStartPage();
+      if (json) {
+        const parsed = JSON.parse(json) as Record<string, Object>;
+        made = {
+          appId: String(parsed['appId']),
+          pageInstanceId: String(parsed['pageInstanceId']),
+          webTag: String(parsed['webTag'])
+        };
+      }
+    } catch (error) {
+      LxLog.e(TAG, `createBrowserStartPage threw: ${error}`);
+    }
+    if (!made) {
+      this.startUnavailable = true;
+      LxLog.i(TAG, 'No start page: a tab at its start shows a blank page');
+      return null;
+    }
+    this.startInfo = made;
+    return made;
+  }
+
+  /** Level-triggered: reads whether the active tab is at its start, so a repeat is harmless. */
+  private applyStartPresentation(): void {
+    const tabId = this.activeTabId;
+    let atStart = false;
+    try {
+      atStart = tabId.length > 0 && !this.isAsideActive && browserTabAtStart(tabId);
+    } catch (error) {
+      LxLog.e(TAG, `browserTabAtStart threw: ${error}`);
+    }
+    const info = atStart ? this.liveStartPage() : null;
+    if (!info) {
+      this.parkStartPage();
+      return;
+    }
+    // Its page comes with the core's create; `startCreated` applies again then.
+    const page = GpuPages.byWebTag(info.webTag);
+    if (page === undefined) return;
+    if (this.startGpuPage !== page) {
+      this.startGpuPage = page;
+      GpuPages.reveal(page, () => {});
+    }
+    if (!this.startMounted) {
+      this.startMounted = true;
+      notifyPageInstanceMounted(info.pageInstanceId);
+    }
+    if (!this.startShown) {
+      this.startShown = true;
+      notifyPageInstanceVisible(info.pageInstanceId);
+      // What the tab loads from here is the user's own navigation, so Back may return.
+      this.markActiveTabInteracted();
+      this.url = '';
+      if (!this.addressEditing) this.updateAddressDisplay('');
+    }
+    // A user's New Tab hands it focus.
+    if (browserTakeStartFocus(tabId)) {
+      this.focusStartPage(tabId, 0);
+    }
+  }
+
+  /** The start page shows on the next render; its component takes focus once it exists. */
+  private focusStartPage(tabId: string, attempt: number): void {
+    if (!this.startShown || this.activeTabId !== tabId) return;
+    try {
+      this.getUIContext().getFocusController().requestFocus(START_PAGE_ID);
+    } catch (error) {
+      if (attempt < START_FOCUS_MAX_TRIES) {
+        setTimeout(() => this.focusStartPage(tabId, attempt + 1), START_FOCUS_RETRY_MS);
+      } else {
+        LxLog.w(TAG, `start page never took focus: ${error}`);
+      }
+    }
+  }
+
+  private parkStartPage(): void {
+    if (!this.startShown || !this.startInfo) return;
+    this.startShown = false;
+    // Hidden while focused, the start page would hand its focus to the address field.
+    if (!this.addressEditing) {
+      this.getUIContext().getFocusController().clearFocus();
+    }
+    notifyPageInstanceHidden(this.startInfo.pageInstanceId, 'parked');
+  }
+
+  /** A tab at its start is named by the start page. */
+  private startPageTitle(tabId: string): string | null {
+    const info = this.startInfo;
+    if (!info) return null;
+    try {
+      if (!browserTabAtStart(tabId)) return null;
+      const title: string = browserStartPageTitle(info.appId, info.pageInstanceId);
+      return title.length > 0 ? title : null;
+    } catch (error) {
+      return null;
     }
   }
 

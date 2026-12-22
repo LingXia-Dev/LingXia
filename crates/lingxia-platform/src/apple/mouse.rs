@@ -1,11 +1,11 @@
 use super::app::Platform;
-use crate::error::PlatformError;
-use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
+use crate::traits::mouse::{AppMouseRequest, AppMouseResult, NativeMouse};
 // Mouse synthesis is macOS-only; iOS has no pointer to drive.
 #[cfg(target_os = "macos")]
 use crate::traits::mouse::{AppMouseAction, AppMouseButton};
 use async_trait::async_trait;
 
+use lingxia_error::Error;
 #[cfg(target_os = "macos")]
 use std::time::Duration;
 #[cfg(target_os = "macos")]
@@ -14,11 +14,8 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 #[async_trait]
-impl AppMouse for Platform {
-    async fn perform_app_mouse(
-        &self,
-        request: AppMouseRequest,
-    ) -> Result<AppMouseResult, PlatformError> {
+impl NativeMouse for Platform {
+    async fn perform_app_mouse(&self, request: AppMouseRequest) -> Result<AppMouseResult, Error> {
         #[cfg(target_os = "macos")]
         {
             perform_app_mouse_macos(request).await
@@ -27,7 +24,7 @@ impl AppMouse for Platform {
         #[cfg(not(target_os = "macos"))]
         {
             let _ = request;
-            Err(PlatformError::NotSupported(
+            Err(Error::not_supported(
                 "app mouse input is not implemented on this Apple target".to_string(),
             ))
         }
@@ -35,9 +32,7 @@ impl AppMouse for Platform {
 }
 
 #[cfg(target_os = "macos")]
-async fn perform_app_mouse_macos(
-    request: AppMouseRequest,
-) -> Result<AppMouseResult, PlatformError> {
+async fn perform_app_mouse_macos(request: AppMouseRequest) -> Result<AppMouseResult, Error> {
     use dispatch2::DispatchQueue;
 
     const MOUSE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -55,13 +50,13 @@ async fn perform_app_mouse_macos(
 
     let window_id = match timeout(MOUSE_TIMEOUT, rx).await {
         Ok(Ok(Ok(id))) => id,
-        Ok(Ok(Err(err))) => return Err(PlatformError::Platform(err)),
+        Ok(Ok(Err(err))) => return Err(Error::internal(err)),
         Ok(Err(_)) => {
-            return Err(PlatformError::Platform(
+            return Err(Error::internal(
                 "app mouse request was canceled".to_string(),
             ));
         }
-        Err(_) => return Err(PlatformError::Platform("app mouse timed out".to_string())),
+        Err(_) => return Err(Error::internal("app mouse timed out".to_string())),
     };
 
     Ok(AppMouseResult {
@@ -71,10 +66,10 @@ async fn perform_app_mouse_macos(
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn parse_window_id(raw: Option<&str>) -> Result<Option<i64>, PlatformError> {
+pub(super) fn parse_window_id(raw: Option<&str>) -> Result<Option<i64>, Error> {
     match raw {
         Some(value) => value.parse::<i64>().map(Some).map_err(|_| {
-            PlatformError::InvalidParameter(format!(
+            Error::invalid_arg(format!(
                 "window id must be a numeric NSWindow.windowNumber, got: {value}"
             ))
         }),
@@ -83,9 +78,9 @@ pub(super) fn parse_window_id(raw: Option<&str>) -> Result<Option<i64>, Platform
 }
 
 #[cfg(target_os = "macos")]
-fn validate_point(x: f64, y: f64) -> Result<(), PlatformError> {
+fn validate_point(x: f64, y: f64) -> Result<(), Error> {
     if !x.is_finite() || !y.is_finite() {
-        return Err(PlatformError::InvalidParameter(
+        return Err(Error::invalid_arg(
             "mouse coordinates must be finite numbers".to_string(),
         ));
     }
@@ -93,9 +88,9 @@ fn validate_point(x: f64, y: f64) -> Result<(), PlatformError> {
 }
 
 #[cfg(target_os = "macos")]
-fn validate_delta(dx: f64, dy: f64) -> Result<(), PlatformError> {
+fn validate_delta(dx: f64, dy: f64) -> Result<(), Error> {
     if !dx.is_finite() || !dy.is_finite() {
-        return Err(PlatformError::InvalidParameter(
+        return Err(Error::invalid_arg(
             "mouse scroll deltas must be finite numbers".to_string(),
         ));
     }
@@ -103,7 +98,7 @@ fn validate_delta(dx: f64, dy: f64) -> Result<(), PlatformError> {
 }
 
 #[cfg(target_os = "macos")]
-fn validate_action(action: &AppMouseAction) -> Result<(), PlatformError> {
+fn validate_action(action: &AppMouseAction) -> Result<(), Error> {
     match action {
         AppMouseAction::Move { x, y }
         | AppMouseAction::Down { x, y, .. }
@@ -113,7 +108,7 @@ fn validate_action(action: &AppMouseAction) -> Result<(), PlatformError> {
         } => {
             validate_point(*x, *y)?;
             if *click_count == 0 {
-                return Err(PlatformError::InvalidParameter(
+                return Err(Error::invalid_arg(
                     "click_count must be greater than zero".to_string(),
                 ));
             }
@@ -164,10 +159,29 @@ fn perform_app_mouse_on_main(
             return Err("NSWindow has no contentView".to_string());
         }
 
-        let _: () = msg_send![window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
+        // Events go to the window directly: it needs neither key status nor to be in front.
         dispatch_action(window, content_view, action)?;
 
         Ok(window_number.to_string())
+    }
+}
+
+/// The window that holds the pages, even while a popover or panel (picker,
+/// dev mark) is key: geometry and chrome queries, not input.
+#[cfg(target_os = "macos")]
+pub(super) fn resolve_page_window(
+    app: *mut objc2::runtime::AnyObject,
+) -> Option<*mut objc2::runtime::AnyObject> {
+    use objc2::msg_send;
+
+    let window = resolve_window(app, None)?;
+    unsafe {
+        let can_be_main: bool = msg_send![window, canBecomeMainWindow];
+        if can_be_main {
+            return Some(window);
+        }
+        let main: *mut objc2::runtime::AnyObject = msg_send![app, mainWindow];
+        Some(if main.is_null() { window } else { main })
     }
 }
 
@@ -204,10 +218,28 @@ pub(super) fn resolve_window(
             window = msg_send![app, mainWindow];
         }
         if window.is_null() {
+            // An inactive app has no key or main window; its first window may be
+            // a panel such as the dev mark, so take the largest that can be main.
             let windows: *mut objc2::runtime::AnyObject = msg_send![app, windows];
             if !windows.is_null() {
                 let count: usize = msg_send![windows, count];
-                if count > 0 {
+                let mut best = 0.0;
+                for index in 0..count {
+                    let candidate: *mut objc2::runtime::AnyObject =
+                        msg_send![windows, objectAtIndex: index];
+                    let visible: bool = msg_send![candidate, isVisible];
+                    let can_be_main: bool = msg_send![candidate, canBecomeMainWindow];
+                    if !visible || !can_be_main {
+                        continue;
+                    }
+                    let frame: objc2_foundation::NSRect = msg_send![candidate, frame];
+                    let area = frame.size.width * frame.size.height;
+                    if area > best {
+                        best = area;
+                        window = candidate;
+                    }
+                }
+                if window.is_null() && count > 0 {
                     window = msg_send![windows, objectAtIndex: 0usize];
                 }
             }
@@ -323,7 +355,7 @@ fn click_count(phase: MousePhase) -> isize {
 }
 
 #[cfg(target_os = "macos")]
-fn content_point_to_window_point(
+pub(super) fn content_point_to_window_point(
     content_view: *mut objc2::runtime::AnyObject,
     x: f64,
     y: f64,
@@ -405,9 +437,95 @@ fn post_mouse(
 ) -> Result<(), String> {
     let event = make_mouse_event(window, content_view, x, y, phase)?;
     unsafe {
+        if matches!(phase, MousePhase::Move) {
+            // A move reaches a view through its tracking area, which is live only in the
+            // key window under the real pointer: hand it to the page itself, and tell every
+            // other page the pointer is not over it.
+            use objc2::msg_send;
+            use objc2_app_kit::NSEvent;
+            let event_ptr = event.as_ref() as *const NSEvent as *mut objc2::runtime::AnyObject;
+            let hit = gpu_page_at(content_view, event.as_ref());
+            let mut pages = Vec::new();
+            gpu_pages_under(content_view, &mut pages);
+            for page in pages {
+                if Some(page) != hit {
+                    let _: () = msg_send![page, mouseExited: event_ptr];
+                }
+            }
+            if let Some(page) = hit {
+                let _: () = msg_send![page, mouseMoved: event_ptr];
+                return Ok(());
+            }
+        }
         send_event_to_window(window, event.as_ref());
     }
     Ok(())
+}
+
+/// The GPU page view under the event's location, if that is what it hits.
+#[cfg(target_os = "macos")]
+unsafe fn gpu_page_at(
+    content_view: *mut objc2::runtime::AnyObject,
+    event: &objc2_app_kit::NSEvent,
+) -> Option<*mut objc2::runtime::AnyObject> {
+    unsafe { view_at(content_view, event.locationInWindow()).filter(|&hit| is_gpu_page(hit)) }
+}
+
+/// The view under window point `location` in `content_view`'s tree: what a real event there
+/// reaches.
+#[cfg(target_os = "macos")]
+unsafe fn view_at(
+    content_view: *mut objc2::runtime::AnyObject,
+    location: objc2_foundation::NSPoint,
+) -> Option<*mut objc2::runtime::AnyObject> {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::NSPoint;
+    unsafe {
+        // `hitTest:` takes a point in the superview's coordinates.
+        let superview: *mut AnyObject = msg_send![content_view, superview];
+        let point: NSPoint = if superview.is_null() {
+            location
+        } else {
+            msg_send![superview, convertPoint: location, fromView: std::ptr::null::<AnyObject>()]
+        };
+        let hit: *mut AnyObject = msg_send![content_view, hitTest: point];
+        (!hit.is_null()).then_some(hit)
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn is_gpu_page(view: *mut objc2::runtime::AnyObject) -> bool {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    unsafe {
+        let class: *const AnyObject = msg_send![view, className];
+        let name: *const std::ffi::c_char = msg_send![class, UTF8String];
+        !name.is_null()
+            && std::ffi::CStr::from_ptr(name)
+                .to_bytes()
+                .ends_with(b"GpuPageView")
+    }
+}
+
+/// Every GPU page view in `view`'s tree.
+#[cfg(target_os = "macos")]
+unsafe fn gpu_pages_under(
+    view: *mut objc2::runtime::AnyObject,
+    found: &mut Vec<*mut objc2::runtime::AnyObject>,
+) {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    unsafe {
+        if is_gpu_page(view) {
+            return found.push(view);
+        }
+        let subviews: *mut AnyObject = msg_send![view, subviews];
+        let count: usize = msg_send![subviews, count];
+        for index in 0..count {
+            gpu_pages_under(msg_send![subviews, objectAtIndex: index], found);
+        }
+    }
 }
 
 /// Enqueue the event in the app event queue (`postEvent:atStart:NO`) instead
@@ -476,7 +594,16 @@ fn post_scroll(
 
         let ns_event = NSEvent::eventWithCGEvent(event.as_ref())
             .ok_or_else(|| "failed to convert scroll event".to_string())?;
-        send_event_to_window(window, ns_event.as_ref());
+        // The view under the point takes the wheel, as AppKit routes a real one: `sendEvent:`
+        // routes a synthesized, windowless scroll by its own rules, which missed a `<webview>`
+        // showing through a GPU page.
+        match view_at(content_view, window_point) {
+            Some(view) => {
+                let event = ns_event.as_ref() as *const NSEvent as *mut objc2::runtime::AnyObject;
+                let _: () = objc2::msg_send![view, scrollWheel: event];
+            }
+            None => send_event_to_window(window, ns_event.as_ref()),
+        }
     }
 
     Ok(())

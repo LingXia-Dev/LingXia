@@ -10,6 +10,7 @@ enum BrowserAddressAction: String, Decodable {
     case navigate
     case suggest
     case reject
+    case search
 }
 
 enum BrowserNavigationTarget: String, Decodable {
@@ -21,7 +22,6 @@ struct BrowserAddressInputContextPayload: Encodable {
     let preferred_scheme: String?
     let current_url: String?
     let tab_id: String?
-    let allow_search_fallback: Bool
 }
 
 struct BrowserAddressInputRequestPayload: Encodable {
@@ -65,17 +65,17 @@ struct BrowserAddressSuggestionPayload: Decodable {
     let navigation: BrowserAddressNavigationPayload?
 }
 
-struct BrowserAddressSubmissionResult {
-    let url: String
-    let displayText: String
+enum BrowserAddressSubmissionResult {
+    case navigate(url: String, displayText: String)
+    /// The web UI took the words and loads their results in the tab.
+    case search
 }
 
 func handleBrowserAddressSubmission(
     rawInput: String,
     currentURL: String? = nil,
     tabId: String? = nil,
-    preferredScheme: String? = nil,
-    allowSearchFallback: Bool = false
+    preferredScheme: String? = nil
 ) -> BrowserAddressSubmissionResult? {
     let request = BrowserAddressInputRequestPayload(
         raw_input: rawInput,
@@ -83,8 +83,7 @@ func handleBrowserAddressSubmission(
         context: BrowserAddressInputContextPayload(
             preferred_scheme: preferredScheme,
             current_url: currentURL,
-            tab_id: tabId,
-            allow_search_fallback: allowSearchFallback
+            tab_id: tabId
         )
     )
 
@@ -95,13 +94,11 @@ func handleBrowserAddressSubmission(
        let requestJson = String(data: requestData, encoding: .utf8),
        let responseJson = handleBrowserAddressInput(requestJson),
        let responseData = responseJson.toString().data(using: .utf8),
-       let response = try? JSONDecoder().decode(BrowserAddressInputResponsePayload.self, from: responseData),
-       response.action == .navigate,
-       let url = response.navigation?.url {
-        return BrowserAddressSubmissionResult(
-            url: url,
-            displayText: response.state.display_text
-        )
+       let response = try? JSONDecoder().decode(BrowserAddressInputResponsePayload.self, from: responseData) {
+        if response.action == .search { return .search }
+        if response.action == .navigate, let url = response.navigation?.url {
+            return .navigate(url: url, displayText: response.state.display_text)
+        }
     }
 
     // Fallback when the resolver yields nothing (e.g. the runner, built without
@@ -113,7 +110,7 @@ func handleBrowserAddressSubmission(
     let target: URL?
     if let url = URL(string: input),
        let scheme = url.scheme?.lowercased(),
-       scheme == "http" || scheme == "https" || scheme == "lingxia" {
+       scheme == "http" || scheme == "https" {
         target = url
     } else if !input.contains(" "), input.contains("."), let url = URL(string: "https://\(input)") {
         target = url
@@ -121,8 +118,5 @@ func handleBrowserAddressSubmission(
         target = nil
     }
     guard let target else { return nil }
-    return BrowserAddressSubmissionResult(
-        url: target.absoluteString,
-        displayText: target.absoluteString
-    )
+    return .navigate(url: target.absoluteString, displayText: target.absoluteString)
 }

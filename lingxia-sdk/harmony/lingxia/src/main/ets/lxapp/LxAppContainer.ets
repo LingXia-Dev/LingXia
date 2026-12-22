@@ -1,7 +1,9 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { AsideRegionModel, AsideState } from './AsideRegion';
 import { LxLog } from '../app/LxLog';
 import { webview } from '@kit.ArkWeb';
-import { window, display, FrameCallback } from '@kit.ArkUI';
+import { window, display, FrameCallback, componentSnapshot, componentUtils } from '@kit.ArkUI';
+import { image } from '@kit.ImageKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { LxApp } from './LxApp';
 import { Lingxia } from '../app/Lingxia';
@@ -19,87 +21,59 @@ import {
   getWebviewGeneration
 } from './WebViewBridge';
 import { LingXiaWebView } from './LingXiaWebView';
+import { GpuPage } from '../view/GpuPage';
+import { GpuChrome, GpuPageModel, GpuPages } from '../view/GpuPages';
 import { NavigationBar, NavigationBarState, NAVBAR_TOTAL_HEIGHT, isColorDark } from './NavigationBar';
-import { NavigationButton, CapsuleButton } from './LxAppDrawables';
+import { NavigationButton, CapsuleButton, CAPSULE_ID, CAPSULE_ROW_ID } from './LxAppDrawables';
 import { TabBar, tabBarExtraBottomHeight } from './TabBar';
 import { TabBarPosition, TabBarItem, UiEventType } from 'liblingxia.so';
-import liblingxia, { TabBarState, getNavigationBarState, isPullDownRefreshEnabled, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, pageBackgroundColor, refreshIndicatorColor, syncLxappHostUI } from 'liblingxia.so';
-import { notePageOrigin, setCapsuleGeometryListener } from './capsuleGeometry';
+import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageScrollsRightAt, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
+import { notePageOrigin, noteTabBarHeight, clearTabBarHeight, setCapsuleGeometryListener } from './capsuleGeometry';
 import { NAVIGATION_ACTION_BACK, NAVIGATION_ACTION_HOME, CAPSULE_ACTION_CLOSE } from '../app/NativeBridge';
 import { AnimationType, EDGE_BACK_SWIPE_ZONE_WIDTH_VP } from './LxAppNavigation';
-import { LxNativeVideoPlayer } from './APIs/media/player/LxNativeVideoPlayer';
-import { LxFullscreenVideoOverlay } from './APIs/media/player/LxFullscreenVideoOverlay';
 import { RefreshHeader } from './RefreshHeader';
+import {
+  SchemeFadePicture, SCHEME_FADE_DURATION_MS, SCHEME_FADE_TIMEOUT_MS, animationsReduced, takeSchemePictures
+} from './SchemeFade';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { accessibility } from '@kit.AccessibilityKit';
 import { StatusBarArbiter } from './StatusBarArbiter';
-import { CapsuleMenuManager, CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
+import { CapsuleMenuManager } from './CapsuleMenuBottomSheet';
 
 // Container-specific constants
 const SYSTEM_STATUS_BAR_HEIGHT = 44;     // Default status bar height
 const TAB_BAR_HORIZONTAL_HEIGHT = 72;    // Match TabBar default height
+// Above the navigation bar (10) and tab bar (11): an open GPU dialog covers both.
+const GPU_TOP_LAYER_Z = 12;
+/** A page that never reports its bar snapshots on screen is raised over the bars anyway. */
+const BAR_RAISE_FALLBACK_MS = 250;
+const BAR_TOP = 0;
+const BAR_BOTTOM = 1;
+/** AppStorage key of the on-screen lxapp's appearance; GpuOverlays reads it. */
+const APPEARANCE_NOW_KEY = 'lxAppearanceDark';
 
 const COLOR_BLACK = '#000000';
 const COLOR_TRANSPARENT = Color.Transparent;
 
-const canvasColorCache: Map<boolean, ResourceColor> = new Map<boolean, ResourceColor>();
-
 /**
- * The colour the canvas behind the page should be, or transparent when the
- * host declares no page floor.
- *
- * The web stack is transparent all the way down, so anything the page does not
- * cover falls through to the ability window — which is the system default
- * white, in both appearances. That shows wherever native chrome borders the
- * page: the strip a pull-to-refresh opens above it most visibly. Painting the
- * host's declared page floor there makes the strip read as part of the page.
+ * The canvas behind the page: the `canvas` role of the lxapp's theme. The web stack is
+ * transparent, so a strip the page does not cover (a pull-to-refresh) shows this, not the
+ * ability window's system white.
  */
-function resolveCanvasColor(dark: boolean): ResourceColor {
-  // Memoized per appearance: this is read from a @Builder, which ArkUI re-runs
-  // on every state change around it, and the answer comes from app config that
-  // cannot change while the process lives. "No colour declared" is memoized
-  // too — it is the default, and the common case. Only the pre-runtime throw
-  // stays unmemoized, so an early call cannot poison the slot.
-  const cached: ResourceColor | undefined = canvasColorCache.get(dark);
-  if (cached !== undefined) {
-    return cached;
-  }
+function resolveCanvasColor(appId: string, dark: boolean): ResourceColor {
   try {
-    const declared: string = pageBackgroundColor(dark);
-    const answer: ResourceColor = declared.length > 0 ? declared : COLOR_TRANSPARENT;
-    canvasColorCache.set(dark, answer);
-    return answer;
+    const color: string = themeRole(appId, 'canvas', dark);
+    return color.length > 0 ? color : COLOR_TRANSPARENT;
   } catch (_error) {
     // Runtime not up yet; the page paints over this almost immediately.
     return COLOR_TRANSPARENT;
   }
 }
 
-let refreshColorLight: string | undefined = undefined;
-let refreshColorDark: string | undefined = undefined;
-
-/**
- * The host theme's pull-to-refresh spinner colour (`accentColor`, else
- * `mutedForegroundColor`), or empty to keep the system colour. A declared
- * colour is memoized per appearance for the same reason as
- * resolveCanvasColor; an empty answer is not, since it may only mean the
- * runtime has not loaded the theme yet.
- */
-function resolveRefreshIndicatorColor(dark: boolean): string {
-  const cached: string | undefined = dark ? refreshColorDark : refreshColorLight;
-  if (cached !== undefined) {
-    return cached;
-  }
+/** The pull-to-refresh spinner: the theme's `accent`; empty keeps the system colour. */
+function resolveRefreshIndicatorColor(appId: string, dark: boolean): string {
   try {
-    const declared: string = refreshIndicatorColor(dark);
-    if (declared) {
-      if (dark) {
-        refreshColorDark = declared;
-      } else {
-        refreshColorLight = declared;
-      }
-    }
-    return declared;
+    return themeRole(appId, 'accent', dark);
   } catch (_error) {
     return '';
   }
@@ -138,12 +112,41 @@ interface RenderableWebEntry {
   generation: string;
 }
 
+/** The GPU page whose slide is being reported, by token; 0 when none. */
+let slideProbeToken = 0;
+
+function slideProbeFrame(progress: number): ResourceColor {
+  // Progress scaled so the core's half-unit motion threshold sees an eased slide's slowest frames.
+  if (progress >= 0 && slideProbeToken !== 0) {
+    gpuPageTransitionFrame(slideProbeToken, progress * 1000);
+  }
+  return Color.Transparent;
+}
+
+/** Runs on each frame the slide animation renders, with the progress that frame shows. */
+@AnimatableExtend(Stack)
+function slideProbe(progress: number) {
+  .backgroundColor(slideProbeFrame(progress))
+}
+
+interface CapsuleColors {
+  background: number;
+  foreground: number;
+  divider: number;
+  interaction: number;
+}
+
 @Component
 export struct LxAppContainer {
   @Prop appId: string
   @Prop navigationMode: boolean = false
   @Prop closeCallback: string = ''
+  /** Kept mounted under another app or out of view: its tab bar is not on screen. */
+  @Prop @Watch('onHiddenChanged') hidden: boolean = false
+  /** Set while a sheet's height follows a drag or a settle: the app reads its size once it rests. */
+  @Prop @Watch('onSurfaceReportsHeld') holdsSurfaceReports: boolean = false
   @State path: string = ''
+  @StorageProp('lxAsideState') private asideState: AsideState = AsideRegionModel.emptyState()
 
   // Static registry for TabBar updates (simple and direct)
   private static activeContainers: Map<string, LxAppContainer> = new Map()
@@ -165,9 +168,77 @@ export struct LxAppContainer {
   @State tabBarRefreshKey: number = 0  // Force TabBar refresh when data changes
   @State navbarRefreshKey: number = 0  // Force NavigationBar refresh when data changes
   @State appearanceDark: boolean = false
+  /** The page column's picture from before a scheme change, until the page shows the new one.
+   *  Kept out of state so the PixelMaps are not wrapped; `schemeFadeShown` redraws it. */
+  private schemeFade: SchemeFadePicture[] = []
+  @State private schemeFadeShown: boolean = false
+  @State private schemeFadeOpacity: number = 1
   @State webViewComponents: Map<string, webview.WebviewController> = new Map() // Store Web components for each WebView
-  @State currentWebTag: string = '' // Current active WebView tag
+  @State private childWebViewComponents: Map<string, webview.WebviewController> = new Map()
+  @Watch('onCurrentPage') @State currentWebTag: string = '' // Current active WebView tag
   @State webViewKeys: string[] = [] // Array of WebView keys for ForEach
+  /** GPU pages by webtag; they take a page's place where a WebView would. */
+  @State gpuPages: Map<string, GpuPageModel> = new Map()
+  /** A GPU page waiting for its first frame before it replaces the shown page. */
+  private pendingRevealTag: string = ''
+  private gpuCreated = (page: GpuPageModel): void => this.handleGpuPage('create', page);
+  private gpuDisposed = (page: GpuPageModel): void => {
+    if (this.barPage === page) {
+      this.barPage = null;
+      this.barSnapshots.clear();
+      this.clearRaiseFallback();
+      this.gpuRaised = false;
+    }
+    this.gpuTopLayers.delete(page.token);
+    this.gpuChromes.delete(page.token);
+    this.gpuFullscreens.delete(page.token);
+    this.handleGpuPage('destroy', page);
+    this.applyMediaFullscreen();
+  };
+  /** Bumped when a GPU page of this app opens or closes its top layer or changes its chrome; reads of them follow. */
+  @State private gpuChangeKey: number = 0
+  private gpuTopLayers: Set<number> = new Set();
+  private gpuFullscreens: Set<number> = new Set();
+  private gpuChromes: Map<number, GpuChrome | null> = new Map();
+  private gpuChanged = (page: GpuPageModel): void => {
+    if (page.appId !== this.appId) {
+      return;
+    }
+    const layered = this.gpuTopLayers.has(page.token) !== page.topLayer;
+    const repainted = (this.gpuChromes.get(page.token) ?? null) !== page.chrome;
+    const fullscreened = this.gpuFullscreens.has(page.token) !== page.videoFullscreen;
+    if (page === this.barPage && !layered) {
+      this.barSnapshotShown(page);
+    }
+    if (fullscreened) {
+      if (page.videoFullscreen) {
+        this.gpuFullscreens.add(page.token);
+      } else {
+        this.gpuFullscreens.delete(page.token);
+      }
+      this.gpuChangeKey++;
+      this.applyMediaFullscreen();
+    }
+    if (!layered && !repainted) {
+      return;
+    }
+    if (page.topLayer) {
+      this.gpuTopLayers.add(page.token);
+    } else {
+      this.gpuTopLayers.delete(page.token);
+    }
+    this.gpuChromes.set(page.token, page.chrome);
+    if (layered && page.webTag === this.currentWebTag) {
+      this.applyBarHandoff(page);
+    }
+    this.gpuChangeKey++;
+    if (repainted && page.webTag === this.currentWebTag) {
+      this.applyStatusBarContentColor();
+      if (this.barPage === page && !this.gpuRaised) {
+        this.barsRedrawn();
+      }
+    }
+  };
   @State presentationOverlayWebTag: string = '' // WebView tag currently displayed in presentation (may include #instance suffix)
   @State private presentationPreviousWebTag: string = '' // Previously focused WebView before presentation took focus
   @State overlayActive: boolean = false
@@ -190,26 +261,30 @@ export struct LxAppContainer {
 
   // Animation state for WebView transitions
   @State private animationInProgress: boolean = false
+  // Counts transitions: a slide that ends after a newer one began must not finish it.
+  private transitionSeq: number = 0
   @State private previousWebTag: string = ''
   @State private currentAnimationType: AnimationType = AnimationType.None
   @State private currentWebViewTranslateX: number = 0
   @State private previousWebViewTranslateX: number = 0
+  /** The incoming GPU page's slide, 0 to 1, animated with the translation so the probe sees each frame. */
+  @State private slideProgress: number = 1
+  @State private slideProbeTag: string = ''
   @State private navbarTranslateX: number = 0
-  // Fullscreen state - when set, only the fullscreen component is rendered
-  @State private fullscreenWebTag: string = ''
-  @State private fullscreenComponentId: string = ''
   // Pull-to-refresh state
-  @State private isRefreshing: boolean = false
+  @Watch('reportRefreshIndicator') @State private isRefreshing: boolean = false
   // A programmatic start already reported the refresh; `Refresh` echoes the
   // bound `refreshing` flip through onRefreshing, which must not report it twice.
   private programmaticRefreshPending: boolean = false
-  @State private enablePullDownRefresh: boolean = false
+  @Watch('reportRefreshIndicator') @State private pullRefreshEnabled: boolean = false
   @State private refreshingWebTag: string = ''
   private refreshShownAt: number = 0
   // Set while the indicator lingers after a stop to honour REFRESH_MIN_VISIBLE_MS.
   private refreshDismissTimer: number = -1
   // How far the content is pulled down right now (vp).
-  @State private pullOffsetVp: number = 0
+  @Watch('reportRefreshIndicator') @State private pullOffsetVp: number = 0
+  // `Refresh`'s own phase: whether a pull is held, and whether it is past the trigger.
+  @Watch('reportRefreshIndicator') @State private refreshStatus: RefreshStatus = RefreshStatus.Inactive
   @State private keyboardOffsetVp: number = 0
 
   private webViewUiCallback = (action: string, info: WebViewInfo) => {
@@ -225,9 +300,11 @@ export struct LxAppContainer {
   // re-reported when navbar visibility changes without an area change.
   private webAreaWidthVp: number = 0;
   private webAreaHeightVp: number = 0;
-  // Per-page navbar visibility; navigationStyle is static page config, so a
+  // Per-page navbar visibility; the navigation bar is static page config, so a
   // small cache avoids an FFI query per layout pass.
   private navbarShownByPath: Map<string, boolean> = new Map();
+  /** Each page's appearance, read once per lxapp scheme. */
+  private appearanceByPath: Map<string, boolean> = new Map();
   // Overflow tabs are created on first pick. Harmony WebView creation is a
   // queued ArkTS call, so navigate can land before the controller exists.
   private pendingWebTag: string = '';
@@ -288,6 +365,11 @@ export struct LxAppContainer {
 
   // Webtag of the page instance to present, as the runtime named it
   @Watch('onTargetWebTagChange') @Prop targetWebTag: string = ''
+  // Presented through `present` already, oldest first: the prop catching up must not
+  // present them again.
+  private presentedTags: string[] = []
+  /** The page last asked for: the prop lags a direct present, so a late create checks this. */
+  private wantedWebTag: string = ''
 
   // Listen for navigation trigger changes (unified method for all LxApps)
   @Watch('onNavigationTriggerChange') @Prop navigationTrigger: number = 0
@@ -301,7 +383,8 @@ export struct LxAppContainer {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const hostDark = context?.config?.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
     this.appearanceDark = LxAppContainer.appearanceByApp.get(this.appId) ?? hostDark;
-    LxAppContainer.currentAppearanceDark = this.appearanceDark;
+    LxAppContainer.setAppearanceNow(this.appearanceDark);
+    AsideRegionModel.setDark(this.appearanceDark);
 
     this.path = extractWebTag(this.targetWebTag)?.path ?? '';
     hilog.info(DOMAIN, TAG, `Container creating for ${this.appId}:${this.path}, isHome=${this.isHomeApp()}`);
@@ -329,6 +412,7 @@ export struct LxAppContainer {
 
     this.pageConfig = getNavigationBarState(this.appId, this.path);
     this.navbarShownByPath.set(this.path, this.pageConfig?.showNavbar === true);
+    this.followPageAppearance(false);
     hilog.info(DOMAIN, TAG, `Initial navbar state for ${this.appId}:${this.path}: showNavbar=${this.pageConfig?.showNavbar}, showBack=${this.pageConfig?.showBackButton}, showHome=${this.pageConfig?.showHomeButton}, bgColor=0x${this.pageConfig?.navigationBarBackgroundColor?.toString(16)}, textStyle=${this.pageConfig?.navigationBarTextStyle}`);
     this.applyStatusBarContentColor();
 
@@ -360,12 +444,56 @@ export struct LxAppContainer {
       }
     });
 
+    GpuPages.onCreated(this.gpuCreated);
+    GpuPages.onDisposed(this.gpuDisposed);
+    GpuPages.onChanged(this.gpuChanged);
+    GpuPages.all().forEach((page: GpuPageModel) => this.handleGpuPage('create', page));
+
     this.startKeyboardMonitor();
   }
 
+  /** A GPU page of this app appeared or went away: the WebView events' counterpart. */
+  private handleGpuPage(action: string, page: GpuPageModel): void {
+    if (page.appId !== this.appId) {
+      return;
+    }
+    hilog.info(DOMAIN, TAG, `GPU page ${action}: ${page.webTag} (container: ${this.appId})`);
+    if (action === 'create') {
+      const pages = new Map<string, GpuPageModel>(this.gpuPages);
+      pages.set(page.webTag, page);
+      this.gpuPages = pages;
+      if (this.pendingWebTag === page.webTag) {
+        // A navigation waited for this page: it replaces the shown one once it has a frame.
+        this.pendingWebTag = '';
+        this.navigateToPage(page.webTag);
+      } else if (page.webTag === this.wantedTag()) {
+        hilog.info(DOMAIN, TAG, `GPU page ${page.webTag} is the target: current on create`);
+        this.currentWebTag = page.webTag;
+        GpuPages.reveal(page, () => {});
+        this.triggerOnPageShowIfNeeded(page.webTag);
+      }
+      return;
+    }
+    const pages = new Map<string, GpuPageModel>(this.gpuPages);
+    pages.delete(page.webTag);
+    this.gpuPages = pages;
+    if (this.pendingRevealTag === page.webTag) {
+      this.pendingRevealTag = '';
+    }
+    if (this.currentWebTag === page.webTag) {
+      this.currentWebTag = this.webViewKeys.length > 0 ? this.webViewKeys[0] : '';
+    }
+  }
+
   aboutToDisappear() {
-    // Unregister this container
-    LxAppContainer.activeContainers.delete(this.appId);
+    GpuPages.off(this.gpuCreated);
+    GpuPages.off(this.gpuDisposed);
+    GpuPages.off(this.gpuChanged);
+    // A container leaving on its exit transition may already be replaced by
+    // a new one for the same app (sheet closed, app reopened full screen).
+    if (LxAppContainer.activeContainers.get(this.appId) === this) {
+      LxAppContainer.activeContainers.delete(this.appId);
+    }
     if (LxAppContainer.statusBarOwner === this) {
       LxAppContainer.statusBarOwner = null;
     }
@@ -457,7 +585,7 @@ export struct LxAppContainer {
   }
 
   private async refreshKeyboardOffset(): Promise<void> {
-    if (this.overlayActive || this.hasFullscreenTarget()) {
+    if (this.overlayActive) {
       if (this.keyboardOffsetVp !== 0) {
         this.keyboardOffsetVp = 0;
       }
@@ -521,6 +649,7 @@ export struct LxAppContainer {
     }
 
     this.tabBarRefreshKey++;
+    this.barsRedrawn();
     const bg: number | undefined = this.tabBarState?.backgroundColor;
     const dim: number | undefined = this.tabBarState?.dimension;
     const pos: TabBarPosition | undefined = this.tabBarState?.position;
@@ -546,7 +675,7 @@ export struct LxAppContainer {
   }
 
   /**
-   * TabBar update with a real completion signal for lx.tabBar.update().
+   * TabBar update with a real completion signal for lx.app.tabBar.update().
    * The @State change renders on the next frame, so `done` is chained through
    * two frame callbacks: the second fires at the start of the frame after the
    * one that applied the state, i.e. once the hide/show has actually committed.
@@ -584,10 +713,12 @@ export struct LxAppContainer {
       // Use current path from container
       container.pageConfig = getNavigationBarState(appId, container.path);
       container.navbarShownByPath.set(container.path, container.pageConfig?.showNavbar === true);
+      container.followPageAppearance(false);
       // Force UI update by incrementing refresh key
       container.navbarRefreshKey++;
       container.applyStatusBarContentColor();
       container.reportCurrentPageViewport();
+      container.barsRedrawn();
       return true;
     }
     return false;
@@ -605,17 +736,26 @@ export struct LxAppContainer {
     return LxAppContainer.currentAppearanceDark;
   }
 
+  /** Window overlays live in their own windows; they follow this through AppStorage. */
+  private static setAppearanceNow(dark: boolean): void {
+    LxAppContainer.currentAppearanceDark = dark;
+    AppStorage.setOrCreate<boolean>(APPEARANCE_NOW_KEY, dark);
+  }
+
   public static applyAppearance(appId: string, dark: boolean): boolean {
     LxAppContainer.appearanceByApp.set(appId, dark);
     LxAppSurface.applyAppearance(appId, dark);
     const container = LxAppContainer.activeContainers.get(appId);
     if (container) {
-      container.appearanceDark = dark;
-      LxAppContainer.currentAppearanceDark = dark;
+      container.appearanceByPath.clear();
       container.pageConfig = getNavigationBarState(appId, container.path);
+      container.followPageAppearance(true);
+      LxAppContainer.setAppearanceNow(container.appearanceDark);
+      AsideRegionModel.setDark(container.appearanceDark);
       container.navbarRefreshKey++;
       container.tabBarRefreshKey++;
       container.applyStatusBarContentColor();
+      container.barsRedrawn();
     }
     return true;
   }
@@ -700,7 +840,27 @@ export struct LxAppContainer {
   /**
    * Handle target page changes from LxApp.navigate API
    */
+  /**
+   * Present `webtag` in `appId`'s live container now. A pop and a push in one frame would
+   * otherwise reach the container as one unchanged prop, and the push would be lost.
+   */
+  public static present(appId: string, webtag: string): boolean {
+    const container = LxAppContainer.activeContainers.get(appId);
+    if (!container) {
+      return false;
+    }
+    // A coalesced prop never catches up for some of these; keep only the recent ones.
+    container.presentedTags = container.presentedTags.slice(-7).concat([webtag]);
+    container.navigateToPage(webtag);
+    return true;
+  }
+
   onTargetWebTagChange() {
+    const presented: number = this.presentedTags.indexOf(this.targetWebTag);
+    if (presented >= 0) {
+      this.presentedTags.splice(0, presented + 1);
+      return;
+    }
     if (this.targetWebTag) {
       hilog.info(DOMAIN, TAG, `Target page change: ${this.targetWebTag}`);
       this.navigateToPage(this.targetWebTag);
@@ -732,6 +892,12 @@ export struct LxAppContainer {
 
     switch (action) {
       case 'create':
+        if (info.webtag.indexOf('~child~') >= 0) {
+          if (this.isNonGpuChildWebView(info)) {
+            this.childWebViewComponents.set(info.webtag, info.controller);
+          }
+          break;
+        }
         if (this.isActiveSurfaceWebView(info)) {
           hilog.info(DOMAIN, TAG, `Surface WebView is owned by SurfaceManager: ${info.webtag}`);
           break;
@@ -739,7 +905,7 @@ export struct LxAppContainer {
         // Mark current BEFORE inserting into the ForEach. Harmony ArkWeb
         // never paints a Web that first lays out translated off-screen;
         // overflow tabs then stay blank after switchTab.
-        const wantCurrent: boolean = info.webtag === this.targetWebTag;
+        const wantCurrent: boolean = info.webtag === this.wantedTag();
         if (wantCurrent) {
           this.currentWebTag = info.webtag;
         }
@@ -757,6 +923,10 @@ export struct LxAppContainer {
         }
         break;
       case 'destroy':
+        if (info.webtag.indexOf('~child~') >= 0) {
+          this.childWebViewComponents.delete(info.webtag);
+          break;
+        }
         if (this.isActiveSurfaceWebView(info) && this.webViewComponents.get(info.webtag) === undefined) {
           hilog.info(DOMAIN, TAG, `Surface WebView destroyed outside container: ${info.webtag}`);
           break;
@@ -786,12 +956,6 @@ export struct LxAppContainer {
             this.pageShowTriggered.clear();
           }
           break;
-      case 'surface_show':
-        hilog.info(DOMAIN, TAG, `Ignoring legacy surface_show for ${info.webtag}; SurfaceManager owns page surface overlay`);
-        break;
-      case 'surface_hide':
-        hilog.info(DOMAIN, TAG, `Ignoring legacy surface_hide for ${info.webtag}; SurfaceManager owns page surface overlay`);
-        break;
     }
   }
 
@@ -810,12 +974,13 @@ export struct LxAppContainer {
                 CapsuleButton({
                   statusBarHeight: this.getChromeStatusInset(),
                   standalone: false,
-                  capsuleBackgroundColor: this.pageConfig?.capsuleBackgroundColor ?? 0xFFFFFFFF,
-                  capsuleForegroundColor: this.pageConfig?.capsuleForegroundColor ?? 0xFF000000,
-                  capsuleDividerColor: this.pageConfig?.capsuleDividerColor ?? 0xFFD1D1D6,
-                  capsuleInteractionColor: this.pageConfig?.capsuleInteractionColor ?? 0xFFE5E5EA,
+                  capsuleBackgroundColor: this.capsuleColors().background,
+                  capsuleForegroundColor: this.capsuleColors().foreground,
+                  capsuleDividerColor: this.capsuleColors().divider,
+                  capsuleInteractionColor: this.capsuleColors().interaction,
                   onMorePressed: () => this.handleCapsuleMore(),
-                  onClosePressed: () => this.handleCapsuleClose()
+                  onClosePressed: () => this.handleCapsuleClose(),
+                  hidden: this.hidden
                 })
               }
               // Show NavigationBar only when needed
@@ -849,12 +1014,14 @@ export struct LxAppContainer {
             CapsuleButton({
               statusBarHeight: this.getChromeStatusInset(),
               standalone: true,
-              capsuleBackgroundColor: this.pageConfig?.capsuleBackgroundColor ?? 0xFFFFFFFF,
-              capsuleForegroundColor: this.pageConfig?.capsuleForegroundColor ?? 0xFF000000,
-              capsuleDividerColor: this.pageConfig?.capsuleDividerColor ?? 0xFFD1D1D6,
-              capsuleInteractionColor: this.pageConfig?.capsuleInteractionColor ?? 0xFFE5E5EA,
+              underTopLayer: this.gpuRaised && this.capsuleCopied,
+              capsuleBackgroundColor: this.capsuleColors().background,
+              capsuleForegroundColor: this.capsuleColors().foreground,
+              capsuleDividerColor: this.capsuleColors().divider,
+              capsuleInteractionColor: this.capsuleColors().interaction,
               onMorePressed: () => this.handleCapsuleMore(),
-              onClosePressed: () => this.handleCapsuleClose()
+              onClosePressed: () => this.handleCapsuleClose(),
+              hidden: this.hidden
             })
           }
         }
@@ -864,24 +1031,14 @@ export struct LxAppContainer {
         .hitTestBehavior(HitTestMode.Transparent)
       }
 
-      // Fullscreen overlay layer - rendered above all other UI
-      if (this.hasFullscreenTarget()) {
-        LxFullscreenVideoOverlay({
-          componentId: this.fullscreenComponentId,
-          webTag: this.fullscreenWebTag,
-          onClose: () => {
-            // When overlay closes, cleanup state if needed
-            // Usually native player exitFullscreen trigger will clear state via handleFullscreenChange
-          }
-        })
-      }
-
-      // Capsule menu bottom sheet - renders on top of everything
-      CapsuleMenuBottomSheetComponent()
+      this.buildSchemeFade()
 
 	    }
 	    .width('100%')
 	    .height('100%')
+    .id(this.rootId())
+    // A docked side panel takes the trailing edge; the reported width stays the window's.
+    .padding({ right: this.asideState.dockWidth })
     .onAreaChange((_, newValue) => {
       try {
         this.reportShellWidth(Number(newValue.width) || 0);
@@ -894,7 +1051,7 @@ export struct LxAppContainer {
         hilog.warn(DOMAIN, TAG, `container onAreaChange failed: ${error}`);
       }
     })
-	    .expandSafeArea(this.shouldExpandSafeAreaForContainer() || this.fullscreenComponentId.length > 0 ? [SafeAreaType.SYSTEM, SafeAreaType.CUTOUT] : [], this.shouldExpandSafeAreaForContainer() || this.fullscreenComponentId.length > 0 ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
+	    .expandSafeArea(this.shouldExpandSafeAreaForContainer() ? [SafeAreaType.SYSTEM, SafeAreaType.CUTOUT] : [], this.shouldExpandSafeAreaForContainer() ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
 	  }
 
   private isHomeApp(): boolean {
@@ -983,12 +1140,29 @@ export struct LxAppContainer {
           tabbar: this.tabBarState,
           appId: this.appId,
           refreshKey: key,
-          pageCanvasColor: resolveCanvasColor(this.appearanceDark),
+          pageCanvasColor: resolveCanvasColor(this.appId, this.appearanceDark),
           bottomInset: this.isTabBarVertical() ? 0 : this.bottomIndicatorInset,
+          covered: this.isGpuTopLayer() || this.hidden,
+          themeBar: this.currentGpuChrome()?.bar ?? 0,
+          themeMuted: this.currentGpuChrome()?.contentMuted ?? 0,
+          themeAccent: this.currentGpuChrome()?.accent ?? 0,
+          themeLine: this.currentGpuChrome()?.barLine ?? 0,
           onTabSelected: (appId: string, index: number, item: TabBarItem): void => this.handleTabSelected(index)
         })
           // Above the left-edge swipe strip so the first tab stays tappable.
           .zIndex(11)
+          .id(this.barId(BAR_BOTTOM))
+          .onAreaChange((_oldArea: Area, newArea: Area): void => {
+            if (!this.isTabBarVertical()) {
+              noteTabBarHeight(this.appId, Number(newArea.height));
+            } else {
+              clearTabBarHeight(this.appId);
+            }
+          })
+          .onDisAppear((): void => {
+            clearTabBarHeight(this.appId);
+          })
+          .accessibilityLevel(this.isGpuTopLayer() ? 'no-hide-descendants' : 'auto')
       }, (key: number) => `lx-tabbar-${this.appId}-${key}`)
     }
   }
@@ -997,14 +1171,10 @@ export struct LxAppContainer {
     return [this.tabBarRefreshKey];
   }
 
-  /**
-   * Check if TabBar should be shown
-   * Only SwitchTab navigation type shows tabbar
-   */
+  /** The same rule as getTabBarCoverage, so the bar never shows where no room was kept for it. */
   private shouldShowTabBar(): boolean {
-    // Reflect visibility from Rust state only
-    const isVisibleFromRust = this.tabBarState?.isVisible === true;
-    return isVisibleFromRust && (this.tabBarState?.items?.length > 0);
+    return (this.tabBarState?.items?.length ?? 0) > 0 && tabBarVisibleOn(this.appId, this.path)
+      && !this.isGpuVideoFullscreen();
   }
 
   /**
@@ -1026,7 +1196,7 @@ export struct LxAppContainer {
 
   @Builder
   buildNavigationBar(): void {
-    if (this.pageConfig && this.pageConfig.showNavbar) {
+    if (this.shouldRenderNavigationBar()) {
       Stack() {
         this.renderNavigationBarCore()
         if (this.shouldRenderOverlayMask()) {
@@ -1036,8 +1206,10 @@ export struct LxAppContainer {
       .width('100%')
       .position({ x: 0, y: 0 })
       .height(this.getNavigationBarHeight())
+      .id(this.barId(BAR_TOP))
       .zIndex(this.shouldRenderOverlayMask() ? 10002 : 10)
       .hitTestBehavior(HitTestMode.Transparent)
+      .accessibilityLevel(this.isGpuTopLayer() ? 'no-hide-descendants' : 'auto')
     }
   }
 
@@ -1065,8 +1237,14 @@ export struct LxAppContainer {
       currentPath: this.path,
       translateX: this.navbarTranslateX,
       statusBarHeight: this.getChromeStatusInset(),
+      themeBar: this.currentGpuChrome()?.bar ?? 0,
+      themeContent: this.currentGpuChrome()?.content ?? 0,
+      themeLine: this.currentGpuChrome()?.barLine ?? 0,
       onNavigationClick: (appId: string, isHomeButton: boolean): boolean => {
-        this.handleNavigationBack(isHomeButton);
+        // A GPU page's top layer covers the bar: a touch on its button belongs to the page.
+        if (!this.isGpuTopLayer()) {
+          this.handleNavigationBack(isHomeButton);
+        }
         return true;
       }
     })
@@ -1167,7 +1345,7 @@ export struct LxAppContainer {
    * Home app doesn't show capsule button, other apps do
    */
   private shouldShowCapsuleButton(): boolean {
-    return !this.isHomeApp();
+    return !this.isHomeApp() && !this.isGpuVideoFullscreen();
   }
 
   /**
@@ -1181,6 +1359,27 @@ export struct LxAppContainer {
       ForEach(this.getRenderableWebEntries(), (entry: RenderableWebEntry) => {
         this.buildWebViewComponent(entry.webTag, entry.controller)
       }, (entry: RenderableWebEntry) => `${entry.webTag}@${entry.generation}`)
+      ForEach(this.getRenderableChildWebEntries(), (entry: RenderableWebEntry) => {
+        LingXiaWebView({
+          webTag: entry.webTag,
+          controller: entry.controller,
+          appearanceDark: this.appearanceDark,
+          renderVisibility: Visibility.Hidden,
+          renderWidth: 1,
+          renderHeight: 1,
+          renderHitTest: HitTestMode.None
+        })
+          .width(1)
+          .height(1)
+          .opacity(0)
+          .hitTestBehavior(HitTestMode.None)
+      }, (entry: RenderableWebEntry) => `child:${entry.webTag}@${entry.generation}`)
+      // A float's GPU page is mounted by its sub-window; one XComponent per page.
+      ForEach(Array.from(this.gpuPages.values())
+        .filter((page: GpuPageModel) => !LxAppSurface.isSurfacePageWebView(this.appId, page.webTag)),
+        (page: GpuPageModel) => {
+        this.buildGpuPageComponent(page)
+      }, (page: GpuPageModel) => `${page.webTag}#${page.token}`)
       // Overlay mask on top
       if (this.shouldRenderOverlayMask()) {
         Column()
@@ -1209,7 +1408,7 @@ export struct LxAppContainer {
     RefreshHeader({
       isRefreshing: this.isRefreshing,
       pullProgress: Math.min(1, this.pullOffsetVp / PULL_TRIGGER_VP),
-      spinnerColor: resolveRefreshIndicatorColor(this.appearanceDark)
+      spinnerColor: resolveRefreshIndicatorColor(this.appId, this.appearanceDark)
     })
       .offset({ y: this.getCurrentNavTop() })
       // At rest the shifted header sits behind the navbar, which may be translucent.
@@ -1231,7 +1430,7 @@ export struct LxAppContainer {
         this.programmaticRefreshPending = false
         return
       }
-      if (this.enablePullDownRefresh) {
+      if (this.pullRefreshEnabled) {
         this.refreshingWebTag = this.currentWebTag;
         this.noteRefreshShown();
         this.handlePullToRefresh(this.currentWebTag)
@@ -1241,7 +1440,7 @@ export struct LxAppContainer {
     })
     // Rubber band: follow the finger at first, resist more the further the
     // content is pulled, and never pass the maximum.
-    .pullDownRatio(this.enablePullDownRefresh ? Math.max(0, 1 - this.pullOffsetVp / PULL_MAX_VP) : 0)
+    .pullDownRatio(this.pullRefreshEnabled ? Math.max(0, 1 - this.pullOffsetVp / PULL_MAX_VP) : 0)
     // The content holds at the header's height while refreshing, but only a
     // pull released past the trigger distance starts a refresh.
     .refreshOffset(PULL_HOLD_VP)
@@ -1249,11 +1448,14 @@ export struct LxAppContainer {
     .onOffsetChange((offset: number) => {
       this.pullOffsetVp = offset
     })
+    .onStateChange((status: RefreshStatus) => {
+      this.refreshStatus = status
+    })
     // The strip a pull opens above the web stack is this component's own
     // background: the stack inside is transparent, so without a colour here
     // the pull bares the ability window, which is system white in both
     // appearances.
-    .backgroundColor(resolveCanvasColor(this.appearanceDark))
+    .backgroundColor(resolveCanvasColor(this.appId, this.appearanceDark))
     .width('100%')
     .height('100%')
     // No shared navbar padding here: each webview wrapper reserves its own
@@ -1263,6 +1465,7 @@ export struct LxAppContainer {
       try {
         this.webAreaWidthVp = Number(newValue.width) || 0;
         this.webAreaHeightVp = Number(newValue.height) || 0;
+        this.barsRedrawn();
         notePageOrigin(
           Number((newValue.globalPosition?.x as number) ?? 0),
           Number((newValue.globalPosition?.y as number) ?? 0)
@@ -1273,12 +1476,79 @@ export struct LxAppContainer {
       }
     })
     .hitTestBehavior(HitTestMode.Transparent)
-    .zIndex(this.shouldRenderOverlayMask() ? 10004 : 0)
+    .zIndex(this.shouldRenderOverlayMask() ? 10004 : this.gpuRaised ? GPU_TOP_LAYER_Z : 0)
     // CUTOUT included so the web area reaches y=0 on cutout devices like the
     // other mobile hosts; the camera zone is covered by the status-bar inset.
     .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
   
+  /** The indicator as automation reads it, in the phases the other shells use. */
+  /** Every way a page comes to the front (relaunch, create, destroy, overlay) re-reads its route state. */
+  onCurrentPage(): void {
+    this.reportRefreshIndicator();
+    const gpu: GpuPageModel | undefined = this.gpuPages.get(this.currentWebTag);
+    if (gpu?.topLayer === true) {
+      this.applyBarHandoff(gpu);
+    } else if (this.barPage !== null || this.gpuRaised) {
+      this.dropBarSnapshots();
+      this.gpuRaised = false;
+    }
+    const path: string = extractWebTag(this.currentWebTag)?.path ?? '';
+    if (path !== '' && path !== this.path) {
+      this.path = path;
+      LxAppContainer.updateTabSelection(this.appId, path);
+      this.loadNavbarState(path);
+      this.loadPullDownRefreshState(path);
+    }
+    this.loadTabBarState();
+    this.applyMediaFullscreen();
+  }
+
+  /** The shown GPU page plays video full screen. */
+  private isGpuVideoFullscreen(): boolean {
+    void this.gpuChangeKey;
+    return this.gpuPages.get(this.currentWebTag)?.videoFullscreen === true;
+  }
+
+  private mediaFullscreen: boolean = false;
+  private systemBarsHidden: boolean = false;
+  private systemBarsOp: number = 0;
+
+  /** A GPU page's player full screen: the side panel steps aside and the system bars hide. */
+  private applyMediaFullscreen(): void {
+    const gpu = this.isGpuVideoFullscreen();
+    if (gpu !== this.mediaFullscreen) {
+      this.mediaFullscreen = gpu;
+      AsideRegionModel.setMediaFullscreen(gpu);
+    }
+    if (gpu !== this.systemBarsHidden) {
+      this.systemBarsHidden = gpu;
+      const op = ++this.systemBarsOp;
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      // The last window may be a sub-window (the dev mark, an overlay), whose bars are not the app's.
+      context.windowStage.getMainWindow().then((mainWindow: window.Window) => {
+        if (op !== this.systemBarsOp) {
+          return;
+        }
+        return mainWindow.setWindowSystemBarEnable(gpu ? [] : ['status', 'navigation']);
+      }).catch((error: Error) => LxLog.e(TAG, `full-screen system bars: ${error}`));
+    }
+  }
+
+  reportRefreshIndicator(): void {
+    let phase = '';
+    if (this.pullRefreshEnabled) {
+      if (this.isRefreshing) {
+        phase = 'refreshing';
+      } else if (this.refreshStatus === RefreshStatus.Drag || this.refreshStatus === RefreshStatus.OverDrag) {
+        phase = this.pullOffsetVp >= PULL_TRIGGER_VP ? 'armed' : 'pulling';
+      } else {
+        phase = this.pullOffsetVp > 1 ? 'ending' : 'idle';
+      }
+    }
+    reportPullRefreshIndicator(this.appId, this.currentWebTag, phase, this.pullOffsetVp);
+  }
+
   /**
    * Tell the runtime the page instance `webTag` names is being refreshed
    */
@@ -1369,7 +1639,7 @@ export struct LxAppContainer {
   public startPullDownRefresh(targetWebTag: string): void {
     const targetPath: string = extractWebTag(targetWebTag)?.path ?? this.path;
     // A target that is not the current page yet answers for its own config
-    let shouldRefresh = this.enablePullDownRefresh;
+    let shouldRefresh = this.pullRefreshEnabled;
 
     if (targetWebTag !== this.currentWebTag) {
       hilog.info(DOMAIN, TAG, `startPullDownRefresh: target ${targetWebTag} differs from current ${this.currentWebTag}`);
@@ -1380,9 +1650,9 @@ export struct LxAppContainer {
       // Force enable immediately to ensure Refresh component accepts the state change
       // This handles the race condition where navigation from a disabled page to an enabled page
       // hasn't completed yet, but we need the Refresh component to be active.
-      if (!this.enablePullDownRefresh) {
-        hilog.info(DOMAIN, TAG, 'Forcing enablePullDownRefresh for programmatic start');
-        this.enablePullDownRefresh = true;
+      if (!this.pullRefreshEnabled) {
+        hilog.info(DOMAIN, TAG, 'Forcing pull to refresh on for a programmatic start');
+        this.pullRefreshEnabled = true;
       }
 
       // Restarting a refresh that is still up flips nothing, so expects no echo;
@@ -1401,16 +1671,12 @@ export struct LxAppContainer {
 
   /** Navbar inset of the page currently on screen (vp). */
   private getCurrentNavTop(): number {
-    // Fullscreen video removes all chrome reservations.
-    if (this.hasFullscreenTarget()) {
-      return 0;
-    }
     return this.pageConfig?.showNavbar === true ? this.getNavigationBarHeight() : 0;
   }
 
   /** Navbar inset owned by the page rendered under webTag (0 for custom navigation). */
   private getPageNavTop(webTag: string): number {
-    if (this.hasFullscreenTarget()) {
+    if (this.gpuPages.get(webTag)?.videoFullscreen === true) {
       return 0;
     }
     const extracted = extractWebTag(webTag);
@@ -1482,7 +1748,7 @@ export struct LxAppContainer {
 
   private shouldRenderNavigationBar(): boolean {
     // Render the navigation bar only when showNavbar is true so the home page does not show a transparent bar
-    return this.pageConfig?.showNavbar === true;
+    return this.pageConfig?.showNavbar === true && !this.isGpuVideoFullscreen();
   }
 
   private handleTabSelected(index: number) {
@@ -1496,10 +1762,49 @@ export struct LxAppContainer {
   private loadNavbarState(path: string): void {
     this.pageConfig = getNavigationBarState(this.appId, path);
     this.navbarShownByPath.set(path, this.pageConfig?.showNavbar === true);
+    this.followPageAppearance(false);
     this.applyStatusBarContentColor();
+    this.barsRedrawn();
     // The web area no longer resizes with navbar visibility, so the surface
     // viewport must be re-reported explicitly on page changes.
     this.reportCurrentPageViewport();
+  }
+
+  /** The chrome takes the current page's appearance: its pin, else the lxapp's. */
+  private followPageAppearance(fade: boolean): void {
+    const dark: boolean = this.pageConfig?.appearanceDark ?? this.appearanceDark;
+    this.appearanceByPath.set(this.path, dark);
+    if (dark === this.appearanceDark) {
+      return;
+    }
+    if (fade) {
+      this.beginSchemeFade(dark);
+    }
+    this.appearanceDark = dark;
+    LxAppContainer.setAppearanceNow(dark);
+    AsideRegionModel.setDark(dark);
+  }
+
+  /** The appearance of the page `webTag` shows, which a page behind the current one keeps. */
+  private pageAppearanceDark(webTag: string): boolean {
+    // Read first, so a scheme change redraws every page.
+    const current: boolean = this.appearanceDark;
+    const path: string = extractWebTag(webTag)?.path ?? '';
+    if (path === '' || path === this.path) {
+      return current;
+    }
+    const known: boolean | undefined = this.appearanceByPath.get(path);
+    if (known !== undefined) {
+      return known;
+    }
+    let dark: boolean = current;
+    try {
+      dark = getNavigationBarState(this.appId, path)?.appearanceDark ?? current;
+    } catch (_error) {
+      // Unknown page (e.g. surface-only tag): it takes the current page's.
+    }
+    this.appearanceByPath.set(path, dark);
+    return dark;
   }
 
   /** Keep status bar glyphs legible against native chrome or custom content. */
@@ -1509,8 +1814,12 @@ export struct LxAppContainer {
       return;
     }
     const config = this.pageConfig;
+    const chrome = this.currentGpuChrome();
     let lightGlyphs: boolean;
-    if (config && config.showNavbar) {
+    if (chrome !== null) {
+      lightGlyphs = chrome.dark;
+    } else if (config) {
+      // The bar's text colour follows the page's appearance pin even while the bar is hidden.
       lightGlyphs = !isColorDark(config.navigationBarForegroundColor || 0xFF000000);
     } else {
       lightGlyphs = this.appearanceDark;
@@ -1521,7 +1830,7 @@ export struct LxAppContainer {
   private async setStatusBarContentColor(color: string): Promise<void> {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const mainWindow = await window.getLastWindow(context);
+      const mainWindow = await Lingxia.mainWindow(context);
       await mainWindow.setWindowSystemBarProperties({ statusBarContentColor: color });
     } catch (error) {
       LxLog.e(TAG, `Failed to set status bar content color: ${error}`);
@@ -1532,14 +1841,19 @@ export struct LxAppContainer {
    * Load pull-down refresh state for a page
    */
   private loadPullDownRefreshState(path: string): void {
-    this.enablePullDownRefresh = isPullDownRefreshEnabled(this.appId, path);
-    hilog.info(DOMAIN, TAG, `Pull-down refresh enabled for ${this.appId}:${path}: ${this.enablePullDownRefresh}`);
+    this.pullRefreshEnabled = isPullDownRefreshEnabled(this.appId, path);
+    hilog.info(DOMAIN, TAG, `Pull-down refresh enabled for ${this.appId}:${path}: ${this.pullRefreshEnabled}`);
   }
 
   /**
    * Present the page instance `newWebTag` names, with animation support
    */
+  private wantedTag(): string {
+    return this.wantedWebTag || this.targetWebTag;
+  }
+
   private navigateToPage(newWebTag: string): boolean {
+    this.wantedWebTag = newWebTag;
     const path: string = extractWebTag(newWebTag)?.path ?? '';
     hilog.info(DOMAIN, TAG, `navigate: ${newWebTag} with type: ${AnimationType[this.currentAnimationType]}`);
 
@@ -1550,32 +1864,61 @@ export struct LxAppContainer {
     }
 
     const webViewController = WebViewManager.getController(newWebTag);
+    const gpuPage: GpuPageModel | undefined = GpuPages.byWebTag(newWebTag);
 
-    if (!webViewController) {
+    if (!webViewController && gpuPage === undefined) {
       this.pendingWebTag = newWebTag;
+      // A reveal still waiting for an older target must not present it.
+      this.pendingRevealTag = '';
       hilog.warn(DOMAIN, TAG, `WebView not found for page: ${newWebTag}; waiting for create`);
       return false;
     }
     this.pendingWebTag = '';
+    this.pendingRevealTag = '';
 
     // Store previous WebView for animation
     const oldWebTag = this.currentWebTag;
 
-    // Ensure WebView component is tracked under its tag
-    this.webViewComponents.set(newWebTag, webViewController);
-    this.webViewKeys = Array.from(this.webViewComponents.keys());
+    // Ensure the page's component is tracked under its tag
+    if (webViewController) {
+      this.webViewComponents.set(newWebTag, webViewController);
+      this.webViewKeys = Array.from(this.webViewComponents.keys());
+    } else if (gpuPage !== undefined && !this.gpuPages.has(newWebTag)) {
+      const pages = new Map<string, GpuPageModel>(this.gpuPages);
+      pages.set(newWebTag, gpuPage);
+      this.gpuPages = pages;
+    }
     this.pageShowTriggered.delete(newWebTag);
 
-    // Determine if animation should be used
-    const shouldAnimate = this.shouldAnimateTransition();
+    if (gpuPage !== undefined && oldWebTag && oldWebTag !== newWebTag) {
+      // The outgoing page stays on screen until this one has a frame: an empty surface is black.
+      this.pendingRevealTag = newWebTag;
+      GpuPages.reveal(gpuPage, () => {
+        if (this.pendingRevealTag !== newWebTag) {
+          hilog.info(DOMAIN, TAG, `reveal of ${newWebTag} superseded by '${this.pendingRevealTag}'`);
+          return;
+        }
+        this.pendingRevealTag = '';
+        this.transitionTo(newWebTag, path);
+      });
+      return true;
+    }
+    if (gpuPage !== undefined) {
+      // Nothing to keep on screen: show it now, floored until its first frame.
+      GpuPages.reveal(gpuPage, () => {});
+    }
+    this.transitionTo(newWebTag, path);
+    return true;
+  }
 
-    if (shouldAnimate && oldWebTag) {
+  private transitionTo(newWebTag: string, path: string): void {
+    const oldWebTag = this.currentWebTag;
+    hilog.info(DOMAIN, TAG, `transition ${oldWebTag} -> ${newWebTag} (target ${this.targetWebTag})`);
+    if (this.shouldAnimateTransition() && oldWebTag) {
       this.performAnimatedTransition(oldWebTag, newWebTag, path);
     } else {
       this.performInstantTransition(newWebTag, path);
     }
-
-    return true;
   }
 
   /**
@@ -1625,12 +1968,32 @@ export struct LxAppContainer {
     this.loadPullDownRefreshState(path);
     this.loadTabBarState();
 
+    const incoming = this.gpuPages.get(newWebTag);
+    if (incoming !== undefined) {
+      slideProbeToken = incoming.token;
+      gpuPageTransitionStart(incoming.token, isBackward);
+      this.slideProbeTag = newWebTag;
+      this.slideProgress = 0;
+    }
+
+    const seq = ++this.transitionSeq;
     // Start slide animation
     animateTo({
       duration: ANIMATION_DURATION_STANDARD,
       curve: ANIMATION_CURVE_EASE_IN_OUT,
       playMode: PlayMode.Normal,
       onFinish: () => {
+        if (incoming !== undefined) {
+          gpuPageTransitionEnd(incoming.token);
+          if (slideProbeToken === incoming.token) {
+            slideProbeToken = 0;
+            this.slideProbeTag = '';
+          }
+        }
+        if (seq !== this.transitionSeq) {
+          hilog.info(DOMAIN, TAG, `slide to ${newWebTag} superseded`);
+          return;
+        }
         this.finishTransition(newWebTag, path, oldWebTag);
       }
     }, () => {
@@ -1638,6 +2001,7 @@ export struct LxAppContainer {
       this.currentWebViewTranslateX = 0;
       this.navbarTranslateX = 0;
       this.previousWebViewTranslateX = isBackward ? 100 : -100;
+      this.slideProgress = 1;
     });
   }
 
@@ -1646,6 +2010,7 @@ export struct LxAppContainer {
    */
   private performInstantTransition(newWebTag: string, path: string): void {
     hilog.info(DOMAIN, TAG, `Performing instant transition to ${newWebTag}`);
+    this.transitionSeq++;
 
     // Notify old page becoming inactive if switching pages
     const oldWebTag = this.currentWebTag;
@@ -1759,7 +2124,7 @@ export struct LxAppContainer {
         LingXiaWebView({
           webTag: webTag,
           controller: controller,
-          appearanceDark: this.appearanceDark,
+          appearanceDark: this.pageAppearanceDark(webTag),
           renderVisibility: this.getRenderVisibility(webTag),
           renderTranslate: this.getRenderTranslation(webTag),
           renderMargin: this.getRenderMargin(webTag),
@@ -1769,10 +2134,7 @@ export struct LxAppContainer {
           renderBorderRadius: this.getRenderBorderRadius(webTag),
           renderClip: this.getRenderClip(webTag),
           renderZIndex: this.getRenderZIndex(webTag),
-          renderHitTest: this.getRenderHitTest(webTag),
-          onFullscreenChange: (tag: string, componentId: string, isFullscreen: boolean) => {
-            this.handleFullscreenChange(tag, componentId, isFullscreen);
-          }
+          renderHitTest: this.getRenderHitTest(webTag)
         })
       }
       .width(this.getStackWidth(webTag))
@@ -1788,24 +2150,416 @@ export struct LxAppContainer {
     .zIndex(this.getRenderZIndex(webTag))
   }
 
-  /**
-   * Handle fullscreen state change from LingXiaWebView
-   */
-  private handleFullscreenChange(webTag: string, componentId: string, isFullscreen: boolean): void {
-    if (isFullscreen) {
-      this.fullscreenWebTag = webTag;
-      this.fullscreenComponentId = componentId;
-    } else if (this.fullscreenWebTag === webTag) {
-      // Switch player back to original surface before clearing fullscreen state
-      LxNativeVideoPlayer.savePlaybackState(this.fullscreenComponentId);
-      LxNativeVideoPlayer.switchToOriginalSurface(this.fullscreenComponentId);
-      this.fullscreenWebTag = '';
-      this.fullscreenComponentId = '';
+  /** Back: the shown GPU page of `appId` closed its own top layer (a dialog, a menu). */
+  static closeGpuTopLayer(appId: string): boolean {
+    const container = LxAppContainer.activeContainers.get(appId);
+    const page = container ? GpuPages.byWebTag(container.currentWebTag) : undefined;
+    return page !== undefined && gpuPageCloseRequest(page.token);
+  }
+
+  /** Edge back: a rightward drag from this screen point (vp) would scroll the shown GPU page of `appId`. */
+  static gpuScrollsRightAt(appId: string, displayX: number, displayY: number): boolean {
+    const container = LxAppContainer.activeContainers.get(appId);
+    const page = container ? GpuPages.byWebTag(container.currentWebTag) : undefined;
+    return page !== undefined && gpuPageScrollsRightAt(page.token, vp2px(displayX), vp2px(displayY));
+  }
+
+  /** The GPU page on screen has a dialog open: the page then lies over the host bars, scrim and all. */
+  /** The capsule sits on the bar: a GPU page's palette, its press a wash of the content colour. */
+  private capsuleColors(): CapsuleColors {
+    const chrome = this.currentGpuChrome();
+    if (chrome !== null) {
+      return {
+        background: chrome.bar,
+        foreground: chrome.content,
+        divider: chrome.barLine,
+        interaction: ((0x1F << 24) | (chrome.content & 0x00FFFFFF)) >>> 0
+      };
+    }
+    return {
+      background: this.pageConfig?.capsuleBackgroundColor ?? 0xFFFFFFFF,
+      foreground: this.pageConfig?.capsuleForegroundColor ?? 0xFF000000,
+      divider: this.pageConfig?.capsuleDividerColor ?? 0xFFD1D1D6,
+      interaction: this.pageConfig?.capsuleInteractionColor ?? 0xFFE5E5EA
+    };
+  }
+
+  /** The palette chrome of the shown GPU page; null on a WebView page, which keeps its config. */
+  private currentGpuChrome(): GpuChrome | null {
+    void this.gpuChangeKey;
+    return this.gpuPages.get(this.currentWebTag)?.chrome ?? null;
+  }
+
+  private isGpuTopLayer(): boolean {
+    void this.gpuChangeKey;
+    return this.gpuPages.get(this.currentWebTag)?.topLayer === true;
+  }
+
+  /** The page lies over the bars: only once a frame on screen draws them under its top layer. */
+  @State private gpuRaised: boolean = false
+  /** The top bar's copy under the top layer carries the capsule. */
+  @State private capsuleCopied: boolean = false
+  /** The page whose top layer the bars lie under, and each bar's snapshot generation by edge. */
+  private barPage: GpuPageModel | null = null;
+  private barSnapshots: Map<number, number> = new Map();
+  private raiseFallback: number = -1;
+  private recapturePending: boolean = false;
+
+  private barId(edge: number): string {
+    return `lx-bar-${edge}-${this.appId}`;
+  }
+
+  private rootId(): string {
+    return `lx-container-${this.appId}`;
+  }
+
+  /** Holds the column's picture over the scheme change: it fades once the GPU page presents
+   *  in the new scheme, or after SCHEME_FADE_TIMEOUT_MS; it goes at once under reduced motion. */
+  private beginSchemeFade(dark: boolean): void {
+    const page = this.gpuPages.get(this.currentWebTag);
+    if (this.schemeFade.length > 0 || !page || !page.revealed || this.hidden) {
+      return;
+    }
+    let pictures: SchemeFadePicture[] = [];
+    try {
+      pictures = takeSchemePictures(this.rootId(), page, [this.barId(BAR_TOP), this.barId(BAR_BOTTOM), CAPSULE_ROW_ID]);
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `scheme fade picture failed: ${error}`);
+    }
+    if (pictures.length === 0) {
+      return;
+    }
+    this.schemeFadeOpacity = 1;
+    this.schemeFade = pictures;
+    this.schemeFadeShown = true;
+    const started = Date.now();
+    let ended = false;
+    const end = (timedOut: boolean): void => {
+      if (ended) {
+        return;
+      }
+      ended = true;
+      if (page.uncoverWaiter === shown) {
+        page.uncoverWaiter = null;
+        page.schemeCoverFor = null;
+      }
+      LxLog.d(TAG, `scheme fade: ${timedOut ? 'timed out' : 'page shown'} after ${Date.now() - started} ms`);
+      const drop = (): void => {
+        if (this.schemeFade === pictures) {
+          this.schemeFade = [];
+          this.schemeFadeShown = false;
+        }
+      };
+      if (animationsReduced()) {
+        drop();
+        return;
+      }
+      animateTo({ duration: SCHEME_FADE_DURATION_MS, curve: Curve.EaseOut, onFinish: drop }, () => {
+        this.schemeFadeOpacity = 0;
+      });
+    };
+    const shown = (): void => end(false);
+    page.uncoverWaiter = shown;
+    page.schemeCoverFor = dark;
+    setTimeout(() => end(true), SCHEME_FADE_TIMEOUT_MS);
+    LxLog.d(TAG, 'scheme fade: began');
+  }
+
+  @Builder
+  buildSchemeFade(): void {
+    if (this.schemeFadeShown) {
+      Stack() {
+        ForEach(this.schemeFade, (picture: SchemeFadePicture) => {
+          Image(picture.pixels)
+            .objectFit(ImageFit.Fill)
+            .width(picture.width)
+            .height(picture.height)
+            .position({ x: picture.x, y: picture.y })
+            // `None` on the stack leaves its children hit-tested: a press while it fades must reach the page.
+            .hitTestBehavior(HitTestMode.None)
+        }, (_picture: SchemeFadePicture, index: number) => `scheme-fade-${index}`)
+      }
+      .width('100%')
+      .height('100%')
+      .position({ x: 0, y: 0 })
+      .opacity(this.schemeFadeOpacity)
+      .zIndex(30)
+      .hitTestBehavior(HitTestMode.None)
+      .accessibilityLevel('no-hide-descendants')
     }
   }
 
-  private hasFullscreenTarget(): boolean {
-    return this.fullscreenComponentId.length > 0 && this.fullscreenWebTag.length > 0;
+  private hasHandoffBars(): boolean {
+    const hasTop = this.pageConfig?.showNavbar === true;
+    const hasBottom = this.shouldShowTabBar() && !this.isTabBarVertical();
+    return hasTop || hasBottom;
+  }
+
+  private applyBarHandoff(page: GpuPageModel): void {
+    if (!page.topLayer) {
+      this.dropBarSnapshots();
+      this.gpuRaised = false;
+      return;
+    }
+    if (this.barPage === page) {
+      return;
+    }
+    this.dropBarSnapshots();
+    this.barPage = page;
+    if (this.captureBars(page)) {
+      this.armRaise();
+    } else if (!this.hasHandoffBars()) {
+      this.raiseGpuPage();
+    } else {
+      // A visible bar failed to snapshot (e.g. still laying out); keep the real bar visible and retry.
+      this.barsRedrawn();
+    }
+  }
+
+  private barSnapshotShown(page: GpuPageModel): void {
+    if (this.barSnapshots.size === 0) {
+      return;
+    }
+    if (page.chromeSnapshot === 0) {
+      // The page dropped them (its surface changed): the real bars show until it has new ones.
+      this.barSnapshots.clear();
+      this.gpuRaised = false;
+      if (this.captureBars(page)) {
+        this.armRaise();
+      } else {
+        this.raiseGpuPage();
+      }
+    } else if (page.chromeSnapshot >= Math.max(...Array.from(this.barSnapshots.values()))) {
+      this.raiseGpuPage();
+    }
+  }
+
+  private raiseGpuPage(): void {
+    this.clearRaiseFallback();
+    this.gpuRaised = true;
+  }
+
+  private armRaise(): void {
+    if (this.raiseFallback !== -1) {
+      return;
+    }
+    this.raiseFallback = setTimeout(() => {
+      this.raiseFallback = -1;
+      if (this.barPage !== null) {
+        this.raiseGpuPage();
+      }
+    }, BAR_RAISE_FALLBACK_MS);
+  }
+
+  private clearRaiseFallback(): void {
+    if (this.raiseFallback !== -1) {
+      clearTimeout(this.raiseFallback);
+      this.raiseFallback = -1;
+    }
+  }
+
+  private barCaptureRetries: number = 0;
+
+  private dropBarSnapshots(): void {
+    this.clearRaiseFallback();
+    this.barCaptureRetries = 0;
+    this.capsuleCopied = false;
+    const page = this.barPage;
+    this.barPage = null;
+    if (page !== null && this.barSnapshots.size > 0) {
+      this.barSnapshots.clear();
+      gpuPageDeclineChromeSnapshot(page.token);
+    }
+  }
+
+  /** A bar under the top layer redrew (selection, badge, title, colours, size): its copy follows. */
+  barsRedrawn(): void {
+    if (this.barPage === null || this.recapturePending) {
+      return;
+    }
+    this.recapturePending = true;
+    // After the redraw lands, so the copy shows it; the page stays raised meanwhile.
+    setTimeout(() => {
+      this.recapturePending = false;
+      const page = this.barPage;
+      if (page === null || page.webTag !== this.currentWebTag) {
+        return;
+      }
+      if (this.captureBars(page)) {
+        this.barCaptureRetries = 0;
+        if (!this.gpuRaised) {
+          this.armRaise();
+        }
+      } else if (!this.gpuRaised) {
+        this.barCaptureRetries++;
+        if (this.barCaptureRetries >= 5) {
+          this.raiseGpuPage();
+        } else {
+          this.barsRedrawn();
+        }
+      }
+    }, 32);
+  }
+
+  /** Copies each shown bar into the page under its top layer; true when one was handed over. */
+  private captureBars(page: GpuPageModel): boolean {
+    const surface = page.onScreen;
+    if (surface === null) {
+      return false;
+    }
+    let handed = false;
+    this.capsuleCopied = false;
+    for (const edge of [BAR_TOP, BAR_BOTTOM]) {
+      const generation = this.captureBar(page, edge, surface.x, surface.y);
+      if (generation > 0) {
+        this.barSnapshots.set(edge, generation);
+        handed = true;
+      }
+    }
+    return handed;
+  }
+
+  private captureBar(page: GpuPageModel, edge: number, originX: number, originY: number): number {
+    const id = this.barId(edge);
+    // The page draws top and bottom bars only; a side tab bar stays under the raised page.
+    if ((edge === BAR_TOP && !(this.pageConfig?.showNavbar === true)) ||
+      (edge === BAR_BOTTOM && (!this.shouldShowTabBar() || this.isTabBarVertical()))) {
+      return 0;
+    }
+    try {
+      const rect = componentUtils.getRectangleById(id);
+      if (rect.size.width <= 0 || rect.size.height <= 0) {
+        return 0;
+      }
+      const pixels: image.PixelMap = componentSnapshot.getSync(id);
+      const info = pixels.getImageInfoSync();
+      const width = info.size.width;
+      const height = info.size.height;
+      if (pixels.getBytesNumberPerRow() !== width * 4) {
+        pixels.release();
+        return 0;
+      }
+      const rows = new ArrayBuffer(width * height * 4);
+      pixels.readPixelsToBufferSync(rows);
+      const premultiplied = info.alphaType === image.AlphaType.PREMUL;
+      const bgra = info.pixelFormat === image.PixelMapFormat.BGRA_8888;
+      pixels.release();
+      if (bgra || !premultiplied) {
+        toPremultipliedRgba(new Uint8Array(rows), bgra, premultiplied);
+      }
+      if (edge === BAR_TOP) {
+        this.capsuleCopied = this.copyCapsuleInto(new Uint8Array(rows), width, height, rect);
+      }
+      return gpuPageChromeSnapshot(page.token, edge, rows, width, height,
+        rect.windowOffset.x - originX, rect.windowOffset.y - originY, rect.size.width, rect.size.height);
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `bar ${edge} snapshot failed: ${error}`);
+      return 0;
+    }
+  }
+
+  /** Draws the standalone capsule over the top bar's premultiplied RGBA copy; false when there
+   *  is none. Its snapshot keeps full alpha while the live capsule is hidden under the top layer. */
+  private copyCapsuleInto(bar: Uint8Array, width: number, height: number,
+    rect: componentUtils.ComponentInfo): boolean {
+    if (!this.shouldShowCapsuleButton() || this.isTabBarVertical()) {
+      return false;
+    }
+    try {
+      const row = componentUtils.getRectangleById(CAPSULE_ROW_ID);
+      const stack = componentUtils.getRectangleById(CAPSULE_ID);
+      // The window offset leaves out the capsule's translate, which is in vp.
+      const ui = this.getUIContext();
+      const left = Math.round(row.windowOffset.x + ui.vp2px(stack.translate.x) - rect.windowOffset.x);
+      const top = Math.round(row.windowOffset.y + ui.vp2px(stack.translate.y) - rect.windowOffset.y);
+      const pixels: image.PixelMap = componentSnapshot.getSync(CAPSULE_ROW_ID);
+      const info = pixels.getImageInfoSync();
+      const w = info.size.width;
+      const h = info.size.height;
+      if (pixels.getBytesNumberPerRow() !== w * 4) {
+        pixels.release();
+        return false;
+      }
+      const buffer = new ArrayBuffer(w * h * 4);
+      pixels.readPixelsToBufferSync(buffer);
+      const premultiplied = info.alphaType === image.AlphaType.PREMUL;
+      const bgra = info.pixelFormat === image.PixelMapFormat.BGRA_8888;
+      pixels.release();
+      const capsule = new Uint8Array(buffer);
+      if (bgra || !premultiplied) {
+        toPremultipliedRgba(capsule, bgra, premultiplied);
+      }
+      // Source over, clipped to the bar.
+      for (let y = Math.max(0, -top); y < h && top + y < height; y++) {
+        for (let x = Math.max(0, -left); x < w && left + x < width; x++) {
+          const s = (y * w + x) * 4;
+          const alpha = capsule[s + 3];
+          if (alpha === 0) {
+            continue;
+          }
+          const d = ((top + y) * width + left + x) * 4;
+          const keep = 255 - alpha;
+          for (let k = 0; k < 4; k++) {
+            bar[d + k] = capsule[s + k] + Math.round(bar[d + k] * keep / 255);
+          }
+        }
+      }
+      return true;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `capsule copy failed: ${error}`);
+      return false;
+    }
+  }
+
+  /** Host bars over a GPU page (top, right, bottom, left), device pixels. */
+  private getGpuChromeInsets(webTag: string): number[] {
+    // A page's full screen flips a field inside the page map, which the build does not observe.
+    void this.gpuChangeKey;
+    const px = (vp: number): number => this.getUIContext().vp2px(vp);
+    return [px(this.getPageNavTop(webTag)), 0, px(this.getTabBarCoverage(webTag)), 0];
+  }
+
+  /**
+   * The height the tab bar covers at the bottom of the page under webTag when that page shows,
+   * vp. It follows that page, not the current one, so a kept or incoming page keeps its final
+   * size. Unlike the WebView's reservation it counts a transparent bar: a GPU page lies under it.
+   */
+  private getTabBarCoverage(webTag: string): number {
+    const hasTabBar = (this.tabBarState?.items?.length ?? 0) > 0;
+    if (!hasTabBar || this.isTabBarVertical() || this.gpuPages.get(webTag)?.videoFullscreen === true) {
+      return 0;
+    }
+    const extracted = extractWebTag(webTag);
+    if (!tabBarVisibleOn(this.appId, extracted ? extracted.path : this.path)) {
+      return 0;
+    }
+    const tabBarSize: number = (this.tabBarState?.dimension as number) ?? TAB_BAR_HORIZONTAL_HEIGHT;
+    return tabBarSize + tabBarExtraBottomHeight(this.bottomIndicatorInset, this.isTabBarTransparent());
+  }
+
+  /**
+   * A GPU page spans the window under the host bars, which reach it as insets, so it
+   * draws behind translucent bars and its dialogs can cover them.
+   */
+  @Builder
+  buildGpuPageComponent(page: GpuPageModel): void {
+    Stack() {
+      GpuPage({
+        page: page,
+        chromeInsets: this.getGpuChromeInsets(page.webTag),
+        pageVisible: this.isGpuPageShown(page.webTag),
+        floor: resolveCanvasColor(this.appId, this.pageAppearanceDark(page.webTag)),
+        appearanceDark: this.pageAppearanceDark(page.webTag),
+      })
+        .translate(this.getRenderTranslation(page.webTag))
+        .visibility(this.getRenderVisibility(page.webTag))
+        .hitTestBehavior(this.getRenderHitTest(page.webTag))
+    }
+    .width('100%')
+    .height('100%')
+    .hitTestBehavior(HitTestMode.Transparent)
+    .zIndex(this.getRenderZIndex(page.webTag))
+    .slideProbe(page.webTag === this.slideProbeTag ? this.slideProgress : -1)
   }
 
   private getWrapperJustify(webTag: string): FlexAlign {
@@ -1918,7 +2672,16 @@ export struct LxAppContainer {
     return LxAppSurface.isSurfacePageWebView(this.appId, info.webtag);
   }
 
+  onSurfaceReportsHeld(): void {
+    if (!this.holdsSurfaceReports) {
+      this.reportCurrentPageViewport();
+    }
+  }
+
   private reportSurfaceViewport(widthVp: number, heightVp: number): void {
+    if (this.holdsSurfaceReports) {
+      return;
+    }
     if (!Number.isFinite(widthVp) || !Number.isFinite(heightVp) || widthVp <= 0 || heightVp <= 0) {
       return;
     }
@@ -2074,6 +2837,27 @@ export struct LxAppContainer {
     return webTag === this.currentWebTag ? Visibility.Visible : this.getHiddenVisibility(webTag);
   }
 
+  /**
+   * Whether a GPU page is on screen. A parked page stays `Visible` for ArkWeb's sake but is
+   * hidden to its View, so it stops drawing and its videos hold still.
+   */
+  /** Back from under another lxapp: a surface given up meanwhile comes back with a reveal. */
+  onHiddenChanged(): void {
+    if (this.hidden) return;
+    const page = this.gpuPages.get(this.currentWebTag);
+    if (page !== undefined && !page.surfaceKept) {
+      GpuPages.reveal(page, () => {});
+    }
+  }
+
+  private isGpuPageShown(webTag: string): boolean {
+    // Under another lxapp: its frames, canvases and audio stop as for any hidden page.
+    if (this.hidden) return false;
+    if (this.isOverlayWebView(webTag)) return true;
+    if (this.animationInProgress && webTag === this.previousWebTag) return true;
+    return !this.isParkedOffscreen(webTag);
+  }
+
   private isParkedOffscreen(webTag: string): boolean {
     if (webTag === this.currentWebTag) return false;
     // The page behind a presentation overlay must stay in place so it shows
@@ -2137,10 +2921,30 @@ export struct LxAppContainer {
     });
     return entries;
   }
+
+  private isNonGpuChildWebView(info: WebViewInfo): boolean {
+    const marker = info.webtag.indexOf('~child~');
+    if (marker < 0) {
+      return false;
+    }
+    const prefix = info.webtag.substring(0, marker);
+    const rest = info.webtag.substring(marker + 7);
+    const sessionIdx = rest.indexOf('#');
+    const parentWebTag = sessionIdx >= 0 ? (prefix + rest.substring(sessionIdx)) : prefix;
+    return GpuPages.byWebTag(parentWebTag) === undefined;
+  }
+
+  private getRenderableChildWebEntries(): RenderableWebEntry[] {
+    const entries: RenderableWebEntry[] = [];
+    this.childWebViewComponents.forEach((controller, tag) => {
+      entries.push({ webTag: tag, controller: controller, generation: getWebviewGeneration(tag) });
+    });
+    return entries;
+  }
 }
 
 /** Adapter: run a closure on the next ArkUI frame (see updateTabBarUIAsync). */
-class RunOnFrame extends FrameCallback {
+export class RunOnFrame extends FrameCallback {
   private readonly run: () => void;
 
   constructor(run: () => void) {
@@ -2150,5 +2954,22 @@ class RunOnFrame extends FrameCallback {
 
   onFrame(_frameTimeInNano: number): void {
     this.run();
+  }
+}
+
+/** Premultiplied RGBA in place, from BGRA and/or straight alpha. */
+function toPremultipliedRgba(bytes: Uint8Array, bgra: boolean, premultiplied: boolean): void {
+  for (let i = 0; i + 3 < bytes.length; i += 4) {
+    if (bgra) {
+      const blue = bytes[i];
+      bytes[i] = bytes[i + 2];
+      bytes[i + 2] = blue;
+    }
+    if (!premultiplied) {
+      const alpha = bytes[i + 3];
+      bytes[i] = Math.round(bytes[i] * alpha / 255);
+      bytes[i + 1] = Math.round(bytes[i + 1] * alpha / 255);
+      bytes[i + 2] = Math.round(bytes[i + 2] * alpha / 255);
+    }
   }
 }

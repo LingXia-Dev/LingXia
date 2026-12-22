@@ -1,0 +1,56 @@
+{
+  "name": "lingxia-default",
+  "version": 1,
+  "appearance": {
+    "light": {
+      "canvas": "#f6f7fb",
+      "surface": "#ffffff",
+      "surface-raised": "#ffffff",
+      "surface-sunken": "#eef1f6",
+      "line": "#dce1ec",
+      "text": "#172033",
+      "text-muted": "#596579",
+      "text-faint": "#8a93a3",
+      "danger": "#c93434",
+      "success": "#1f7a4d",
+      "warning": "#a35600",
+      "scrim": "#0f131a66",
+      "line-strong": "#828a99",
+      "shadow": "#000000",
+      "media": "#0b0e14b8",
+      "on-media": "#ffffff",
+      "media-canvas": "#0a0c11"
+    },
+    "dark": {
+      "canvas": "#0f131a",
+      "surface": "#181d28",
+      "surface-raised": "#232a38",
+      "surface-sunken": "#0d1118",
+      "line": "#2e3646",
+      "text": "#e6e9f0",
+      "text-muted": "#9aa3b5",
+      "text-faint": "#7a8396",
+      "danger": "#f06565",
+      "success": "#4cc38a",
+      "warning": "#f0a54a",
+      "scrim": "#000000a0",
+      "line-strong": "#687389",
+      "shadow": "#000000",
+      "media": "#0b0e14b8",
+      "on-media": "#ffffff",
+      "media-canvas": "#0a0c11"
+    }
+  },
+  "accent": {"seed": "#365cdd", "derive": true},
+  "type": {
+    "family": { "sans": "system", "serif": "system", "mono": "system" },
+    "scale": {"xs": 12, "sm": 13, "base": 15, "lg": 17, "xl": 20, "2xl": 24, "3xl": 28, "4xl": 34},
+    "leading": {"xs": 16, "sm": 18, "base": 22, "lg": 24, "xl": 28, "2xl": 32, "3xl": 34, "4xl": 40}
+  },
+  "shape": {"radius": {"sm": 6, "DEFAULT": 8, "md": 8, "lg": 10, "xl": 14, "2xl": 20, "3xl": 28}},
+  "space": {"unit": 4},
+  "motion": {
+    "fast": 150, "base": 200, "slow": 300,
+    "easing": "cubic-bezier(0, 0, 0.2, 1)", "enter": "cubic-bezier(0, 0, 0.2, 1)", "exit": "cubic-bezier(0.4, 0, 1, 1)"
+  }
+}

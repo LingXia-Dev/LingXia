@@ -1,4 +1,4 @@
-//! `{ kind: 'page' | 'app' }` resolve the way `navigateTo` / `navigateToApp` do.
+//! `{ kind: 'page' | 'app' }` resolve the way `lx.nav.go` does.
 //!
 //! The service crate does not load lxapps. The host facade installs a
 //! validator and an opener once at bootstrap.
@@ -29,7 +29,7 @@ pub fn install(
 }
 
 pub fn home_appid() -> Result<&'static str, NavigationError> {
-    lingxia_app_context::home_app_id()
+    lingxia_host_config::home_app_id()
         .filter(|id| !id.is_empty())
         .ok_or_else(|| NavigationError::invalid("this product has no home lxapp"))
 }

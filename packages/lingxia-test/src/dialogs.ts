@@ -4,7 +4,7 @@ import type {
   DialogUnwatchResult,
   LxAppDriver,
   ModalAnswer,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 import type { TestDialogs } from "./types.js";
 
 /** The fixture surface the dialogs wrapper needs. */

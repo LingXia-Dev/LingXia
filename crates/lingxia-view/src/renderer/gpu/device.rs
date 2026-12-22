@@ -1,0 +1,439 @@
+//! wgpu instance, devices and window surfaces, requested at what the renderer binds.
+
+use wgpu::util::TextureBlitter;
+
+/// What the renderer's pipelines bind, at most per stage: five sampled textures, one
+/// sampler, one uniform buffer, four bind groups, no storage buffers or compute. Surfaces
+/// are capped at 4096 px.
+pub(crate) fn renderer_limits() -> wgpu::Limits {
+    wgpu::Limits {
+        max_texture_dimension_1d: 4096,
+        max_texture_dimension_2d: 4096,
+        // D3D12 commits one shader-visible descriptor heap of this many views up front: the
+        // default million is 61 MB of RAM on an integrated GPU for a few hundred live views.
+        max_non_sampler_bindings: 65_536,
+        ..wgpu::Limits::downlevel_webgl2_defaults()
+    }
+}
+
+/// Which renderer limits `adapter` falls short of, as `name has < needed`.
+pub(crate) fn shortfall(adapter: &wgpu::Limits) -> Vec<String> {
+    let mut missing = Vec::new();
+    renderer_limits().check_limits_with_fail_fn(adapter, false, |name, needed, has| {
+        missing.push(format!("{name} {has} < {needed}"))
+    });
+    missing
+}
+
+pub(crate) struct Devices {
+    pub instance: wgpu::Instance,
+    pub devices: Vec<DeviceHandle>,
+}
+
+pub(crate) struct DeviceHandle {
+    adapter: wgpu::Adapter,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+}
+
+impl DeviceHandle {
+    pub fn adapter(&self) -> &wgpu::Adapter {
+        &self.adapter
+    }
+}
+
+/// A window surface and two offscreen targets: one frame can wait for its vsync while the
+/// next is drawn.
+pub(crate) struct RenderSurface<'s> {
+    pub surface: wgpu::Surface<'s>,
+    pub config: wgpu::SurfaceConfiguration,
+    pub dev_id: usize,
+    transparent_alpha_mode: Option<wgpu::CompositeAlphaMode>,
+    /// A composition swapchain keeps the alpha mode it was made with: a resize cannot change it.
+    fixed_alpha: bool,
+    /// `None` while trimmed; drawing creates them again.
+    targets: Option<[wgpu::TextureView; 2]>,
+    /// The real size while parked at 1x1.
+    parked: Option<(u32, u32)>,
+    pub blitter: TextureBlitter,
+}
+
+impl RenderSurface<'_> {
+    pub fn target(&self, slot: usize) -> Option<&wgpu::TextureView> {
+        self.targets.as_ref().map(|targets| &targets[slot])
+    }
+
+    pub fn ensure_targets(&mut self, device: &wgpu::Device) {
+        if self.targets.is_none() {
+            self.targets = Some(new_targets(device, self.config.width, self.config.height));
+        }
+    }
+
+    pub fn drop_targets(&mut self) {
+        self.targets = None;
+    }
+
+    pub fn parked(&self) -> Option<(u32, u32)> {
+        self.parked
+    }
+
+    /// The composite alpha mode for a frame with or without a `<webview>` cutout.
+    pub fn alpha_mode(&self, holes: bool) -> wgpu::CompositeAlphaMode {
+        match self.transparent_alpha_mode {
+            Some(mode) if holes || self.fixed_alpha => mode,
+            _ => wgpu::CompositeAlphaMode::Auto,
+        }
+    }
+}
+
+impl Devices {
+    pub fn new(instance: wgpu::Instance) -> Self {
+        Self {
+            instance,
+            devices: Vec::new(),
+        }
+    }
+
+    pub async fn create_surface(
+        &mut self,
+        source: &super::SurfaceSource,
+        width: u32,
+        height: u32,
+    ) -> Result<RenderSurface<'static>, String> {
+        let surface = source.create(&self.instance)?;
+        let dev_id = self
+            .device(Some(&surface))
+            .await
+            .ok_or("VIEW_SURFACE: no compatible GPU device")?;
+        let handle = &self.devices[dev_id];
+        let caps = surface.get_capabilities(&handle.adapter);
+        let format = caps
+            .formats
+            .into_iter()
+            .find(|f| {
+                matches!(
+                    f,
+                    wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
+                )
+            })
+            .ok_or("VIEW_SURFACE: unsupported surface format")?;
+        let transparent_alpha_mode = [
+            wgpu::CompositeAlphaMode::PreMultiplied,
+            wgpu::CompositeAlphaMode::PostMultiplied,
+            wgpu::CompositeAlphaMode::Inherit,
+        ]
+        .into_iter()
+        .find(|mode| caps.alpha_modes.contains(mode));
+        let present_mode = if source.low_latency_present()
+            && caps.present_modes.contains(&wgpu::PresentMode::Mailbox)
+        {
+            wgpu::PresentMode::Mailbox
+        } else {
+            wgpu::PresentMode::Fifo
+        };
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width,
+            height,
+            present_mode,
+            color_space: wgpu::SurfaceColorSpace::Auto,
+            // With three buffers a HarmonyOS present at vsync waits for the compositor to free one.
+            desired_maximum_frame_latency: if cfg!(target_env = "ohos") { 3 } else { 2 },
+            alpha_mode: match transparent_alpha_mode {
+                Some(mode) if source.fixed_alpha() => mode,
+                _ => wgpu::CompositeAlphaMode::Auto,
+            },
+            view_formats: vec![],
+        };
+        configure(&surface, &handle.device, &config)?;
+        source.configured();
+        Ok(RenderSurface {
+            targets: None,
+            parked: None,
+            blitter: TextureBlitter::new(&handle.device, format),
+            surface,
+            config,
+            dev_id,
+            transparent_alpha_mode,
+            fixed_alpha: source.fixed_alpha(),
+        })
+    }
+
+    /// Switches `surface`'s composite alpha mode between opaque (`Auto`) and `transparent` only
+    /// when a `<webview>` cutout enters or leaves the scene, so pages without `<webview>` stay
+    /// opaque layers.
+    pub fn set_surface_transparent(
+        &self,
+        surface: &mut RenderSurface<'_>,
+        transparent: bool,
+    ) -> Result<bool, String> {
+        let desired = surface.alpha_mode(transparent);
+        if surface.config.alpha_mode == desired {
+            return Ok(false);
+        }
+        surface.config.alpha_mode = desired;
+        configure(
+            &surface.surface,
+            &self.devices[surface.dev_id].device,
+            &surface.config,
+        )?;
+        Ok(true)
+    }
+
+    pub fn resize_surface(
+        &self,
+        surface: &mut RenderSurface<'_>,
+        width: u32,
+        height: u32,
+    ) -> Result<(), String> {
+        let device = &self.devices[surface.dev_id].device;
+        surface.config.width = width;
+        surface.config.height = height;
+        // Direct targets are allocated lazily only when a frame draws without `Compositor`,
+        // avoiding two unused full-window texture allocations per resize step on composited pages.
+        surface.targets = None;
+        surface.parked = None;
+        configure(&surface.surface, device, &surface.config)
+    }
+
+    /// Configures a hidden surface at 1x1 until it draws again, freeing its full-size
+    /// drawables while the host covers it.
+    pub fn park_surface(&self, surface: &mut RenderSurface<'_>) -> Result<(), String> {
+        if surface.parked.is_some() {
+            return Ok(());
+        }
+        let size = (surface.config.width, surface.config.height);
+        surface.config.width = 1;
+        surface.config.height = 1;
+        surface.parked = Some(size);
+        configure(
+            &surface.surface,
+            &self.devices[surface.dev_id].device,
+            &surface.config,
+        )
+    }
+
+    pub fn unpark_surface(&self, surface: &mut RenderSurface<'_>) -> Result<(), String> {
+        match surface.parked {
+            Some((width, height)) => self.resize_surface(surface, width, height),
+            None => Ok(()),
+        }
+    }
+
+    /// A device whose adapter supports `compatible`, created on first need.
+    pub async fn device(&mut self, compatible: Option<&wgpu::Surface<'_>>) -> Option<usize> {
+        let existing = match compatible {
+            Some(surface) => self
+                .devices
+                .iter()
+                .position(|d| d.adapter.is_surface_supported(surface)),
+            None => (!self.devices.is_empty()).then_some(0),
+        };
+        if existing.is_some() {
+            return existing;
+        }
+        let adapter =
+            wgpu::util::initialize_adapter_from_env_or_default(&self.instance, compatible)
+                .await
+                .ok();
+        let opened = match adapter {
+            Some(adapter) => self.open(adapter).await,
+            None => None,
+        };
+        // With no device the View draws on the CPU, so pages get no WebGPU adapter.
+        if opened.is_none() {
+            crate::webgpu::adapter::publish_cpu();
+        }
+        opened
+    }
+
+    /// Opens a device on `adapter`; None when it falls short of the renderer's limits.
+    pub async fn open(&mut self, adapter: wgpu::Adapter) -> Option<usize> {
+        let available = adapter.limits();
+        let missing = shortfall(&available);
+        if !missing.is_empty() {
+            log::warn!(target: "lingxia_view", "GPU adapter {} falls short: {}", adapter.get_info().name, missing.join(", "));
+            return None;
+        }
+        // Texture size and alignment follow the adapter: the image atlas scales with them.
+        let required_limits = renderer_limits()
+            .using_resolution(available.clone())
+            .using_alignment(available);
+        let descriptor = wgpu::DeviceDescriptor {
+            label: Some("LingXia UI"),
+            // Timestamps measure sampled redraws; nothing depends on them.
+            required_features: adapter.features()
+                & (wgpu::Features::TIMESTAMP_QUERY
+                    | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS),
+            required_limits,
+            // Suballocated blocks stay while any resource in them lives, and growing blocks
+            // (`MemoryUsage` reaches 64 MB) take full-window textures in: a page's freed
+            // targets then never return to the system. At 8 MB those get blocks of their own.
+            memory_hints: wgpu::MemoryHints::Manual {
+                suballocated_device_memory_block_size: BLOCK..BLOCK,
+            },
+            ..Default::default()
+        };
+        #[cfg(any(target_os = "android", target_env = "ohos"))]
+        let opened = video_device(&adapter, &descriptor);
+        #[cfg(not(any(target_os = "android", target_env = "ohos")))]
+        let opened = None;
+        let (device, queue) = match opened {
+            Some(opened) => opened,
+            None => match adapter.request_device(&descriptor).await {
+                Ok(opened) => opened,
+                Err(error) => {
+                    log::warn!(target: "lingxia_view", "GPU device on {} refused: {error}", adapter.get_info().name);
+                    return None;
+                }
+            },
+        };
+        // Page WebGPU devices open on the adapter the UI device runs on.
+        crate::webgpu::adapter::publish(&self.instance, &adapter);
+        self.devices.push(DeviceHandle {
+            adapter,
+            device,
+            queue,
+        });
+        Some(self.devices.len() - 1)
+    }
+}
+
+/// Suballocated memory block size, GPU-local; host-visible blocks are half.
+const BLOCK: u64 = 8 << 20;
+
+/// A Vulkan device that can import platform buffers (AHardwareBuffer, OH_NativeBuffer): video
+/// frames, and WebGPU canvas slots on both the page and the UI device. wgpu leaves the extensions
+/// off; `None` elsewhere or when the driver lacks them.
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub(crate) fn video_device(
+    adapter: &wgpu::Adapter,
+    descriptor: &wgpu::DeviceDescriptor<'_>,
+) -> Option<(wgpu::Device, wgpu::Queue)> {
+    use ash::{ext, khr};
+    #[cfg(target_os = "android")]
+    let import = ash::android::external_memory_android_hardware_buffer::NAME;
+    #[cfg(target_env = "ohos")]
+    let import = crate::renderer::video::OHOS_EXTERNAL_MEMORY;
+    let wanted = [
+        import,
+        ext::queue_family_foreign::NAME,
+        khr::sampler_ycbcr_conversion::NAME,
+        khr::external_memory::NAME,
+        khr::dedicated_allocation::NAME,
+        khr::get_memory_requirements2::NAME,
+        khr::bind_memory2::NAME,
+        khr::maintenance1::NAME,
+    ];
+    unsafe {
+        let hal = adapter.as_hal::<wgpu::hal::api::Vulkan>()?;
+        let capabilities = hal.physical_device_capabilities();
+        if !capabilities.supports_extension(import) {
+            return None;
+        }
+        let extra: Vec<&'static std::ffi::CStr> = wanted
+            .into_iter()
+            .filter(|name| capabilities.supports_extension(name))
+            .collect();
+        let opened = hal
+            .open_with_callback(
+                descriptor.required_features,
+                &descriptor.required_limits,
+                &descriptor.memory_hints,
+                Some(Box::new(
+                    move |args: wgpu::hal::vulkan::CreateDeviceCallbackArgs| {
+                        for name in extra {
+                            if !args.extensions.contains(&name) {
+                                args.extensions.push(name);
+                            }
+                        }
+                    },
+                )),
+            )
+            .ok()?;
+        drop(hal);
+        adapter.create_device_from_hal(opened, descriptor).ok()
+    }
+}
+
+/// Configures `surface`, reporting a failure instead of wgpu's default panic: a window that
+/// still carries another surface refuses one while it rotates.
+fn configure(
+    surface: &wgpu::Surface<'_>,
+    device: &wgpu::Device,
+    config: &wgpu::SurfaceConfiguration,
+) -> Result<(), String> {
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    surface.configure(device, config);
+    // A covered window presents too, and its drawables may not come back: an acquire then
+    // times out (refused, and the page holds) rather than blocking every page's render thread.
+    #[cfg(target_vendor = "apple")]
+    // SAFETY: only a layer property is set; the surface stays alive for the call.
+    if let Some(hal) = unsafe { surface.as_hal::<wgpu::hal::api::Metal>() } {
+        let layer = hal.render_layer().lock();
+        let _: () = unsafe { objc2::msg_send![&**layer, setAllowsNextDrawableTimeout: true] };
+    }
+    match pollster::block_on(scope.pop()) {
+        None => Ok(()),
+        Some(error) => Err(format!("{SURFACE_REFUSED}: {error}")),
+    }
+}
+
+/// Prefix of the error for a window that refused its surface; binding again later may succeed.
+pub const SURFACE_REFUSED: &str = "VIEW_SURFACE: the window refused a surface";
+
+fn new_targets(device: &wgpu::Device, width: u32, height: u32) -> [wgpu::TextureView; 2] {
+    [0; 2].map(|_| target_view(device, width, height))
+}
+
+pub(crate) const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// The offscreen target: drawn by render passes, sampled by the blit and composition.
+pub(crate) fn target_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("LingXia sparse target"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: TARGET_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+        .create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_adapter_without_storage_buffers_meets_the_renderer_limits() {
+        let downlevel = wgpu::Limits {
+            max_storage_buffers_per_shader_stage: 0,
+            max_texture_dimension_2d: 4096,
+            max_texture_dimension_1d: 4096,
+            ..wgpu::Limits::downlevel_webgl2_defaults()
+        };
+        assert!(shortfall(&downlevel).is_empty());
+        let small = wgpu::Limits {
+            max_texture_dimension_2d: 2048,
+            ..downlevel
+        };
+        assert_eq!(
+            shortfall(&small).len(),
+            1,
+            "a 4096 px surface needs 4096 px textures"
+        );
+    }
+}

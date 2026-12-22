@@ -2,6 +2,10 @@
 
 #[cfg(feature = "shell-chrome")]
 mod full_chrome_caption;
+#[cfg(feature = "components")]
+mod relaunch_cover;
+#[cfg(feature = "components")]
+pub(crate) use relaunch_cover::{cover_relaunch, cover_swap, swap_presented};
 #[cfg(feature = "shell-chrome")]
 mod sidebar_peek;
 #[cfg(feature = "shell-chrome")]
@@ -33,7 +37,6 @@ use lingxia_webview::platform::windows::{
     WindowsWebViewNativeViewHost, find_webview_handler, is_webview_ui_thread,
     run_on_webview_ui_thread, set_webview_native_view_host,
 };
-use lingxia_webview::runtime as webview_runtime;
 use lingxia_webview::{WebTag, WebViewError};
 // Contract types/handlers are consumed straight from the contract crate. This
 // module is the host-window *implementation*; it does not re-export the
@@ -60,7 +63,7 @@ use windows::Win32::Graphics::Gdi::{
     PAINTSTRUCT, ReleaseDC, RestoreDC, SRCCOPY, SaveDC, ScreenToClient, SelectObject,
 };
 use windows::Win32::Graphics::Gdi::{
-    HMONITOR, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromRect,
+    HMONITOR, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromRect,
 };
 use windows::Win32::System::LibraryLoader;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -141,10 +144,143 @@ static TERMINAL_SELECTION_DRAGS: OnceLock<Mutex<HashMap<isize, TerminalSelection
     OnceLock::new();
 #[cfg(feature = "components")]
 static NAV_SNAPSHOT_SLIDES: OnceLock<Mutex<HashMap<isize, NavSnapshotSlide>>> = OnceLock::new();
+/// True while the page a slide reveals cannot show yet; the slide holds still meanwhile.
+#[cfg(feature = "components")]
+static NAV_SLIDE_HOLD: OnceLock<fn() -> bool> = OnceLock::new();
+
+/// The canvas (`COLORREF`) of the page a held slide reveals, once its palette is known.
+#[cfg(feature = "components")]
+static NAV_SLIDE_CANVAS: OnceLock<fn() -> Option<u32>> = OnceLock::new();
+
+/// Whether the GPU page in a content window shows a frame of its own; `None` for a WebView.
+#[cfg(feature = "components")]
+static PAGE_SHOWN: OnceLock<fn(isize) -> Option<bool>> = OnceLock::new();
+
+/// What stands in for a main while it is shown, such as a browser tab's start page: that
+/// content's webtag key, and whether it takes the focus now.
+static MAIN_STAND_IN: OnceLock<StandIn> = OnceLock::new();
+/// Each host's stand-in shown now, which is content of its main and not a competing main.
+static SHOWN_STAND_INS: Mutex<Vec<(isize, String)>> = Mutex::new(Vec::new());
+
+type StandIn = fn(&str) -> Option<(String, bool)>;
+
+/// Each layout pass asks `stand_in` for the main it lays out; content it names fills the main's
+/// card, raised, while the main's own content is hidden under it.
+#[cfg_attr(not(feature = "browser-runtime"), allow(dead_code))]
+pub(crate) fn set_main_stand_in(stand_in: StandIn) {
+    let _ = MAIN_STAND_IN.set(stand_in);
+}
+
+/// Whether the keyboard focus is in `key`'s content.
+fn focus_in_content(key: &str) -> bool {
+    let Some(handler) = webtag_for_key(key).and_then(|webtag| find_webview_handler(&webtag)) else {
+        return false;
+    };
+    let window = hwnd_from_handle(
+        handler
+            .content_window()
+            .unwrap_or(handler.native_view().window),
+    );
+    // SAFETY: plain window queries on this thread.
+    unsafe {
+        let focus = windows::Win32::UI::Input::KeyboardAndMouse::GetFocus();
+        !focus.is_invalid()
+            && (focus == window || WindowsAndMessaging::IsChild(window, focus).as_bool())
+    }
+}
+
+/// Each host window's focused child when it was deactivated. Activation's default focuses the
+/// host itself, which leaves a field in a page (its own thread's window) without keys.
+static DEACTIVATED_FOCUS: Mutex<Vec<(isize, isize)>> = Mutex::new(Vec::new());
+
+/// Focuses the host window unless a child of it, such as a page's field, already has the focus.
+fn focus_host_unless_inside(hwnd: HWND) {
+    // SAFETY: focus queries and a focus change on this thread's window.
+    unsafe {
+        let focus = windows::Win32::UI::Input::KeyboardAndMouse::GetFocus();
+        if focus.is_invalid() || !WindowsAndMessaging::IsChild(hwnd, focus).as_bool() {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(hwnd));
+        }
+    }
+}
+
+fn remember_content_focus(hwnd: HWND) {
+    // SAFETY: plain window queries on this thread.
+    let focus = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() };
+    let inside =
+        !focus.is_invalid() && unsafe { WindowsAndMessaging::IsChild(hwnd, focus) }.as_bool();
+    let mut saved = DEACTIVATED_FOCUS.lock().unwrap_or_else(|e| e.into_inner());
+    saved.retain(|(host, _)| *host != hwnd.0 as isize);
+    if inside {
+        saved.push((hwnd.0 as isize, focus.0 as isize));
+    }
+}
+
+/// Gives the focus back to the child that had it; false when there is none to restore.
+fn restore_content_focus(hwnd: HWND) -> bool {
+    let focus = {
+        let mut saved = DEACTIVATED_FOCUS.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(index) = saved.iter().position(|(host, _)| *host == hwnd.0 as isize) else {
+            return false;
+        };
+        HWND(saved.swap_remove(index).1 as *mut _)
+    };
+    // SAFETY: the child is checked to still be this window's and shown before it gets focus.
+    unsafe {
+        if !WindowsAndMessaging::IsChild(hwnd, focus).as_bool()
+            || !WindowsAndMessaging::IsWindowVisible(focus).as_bool()
+        {
+            return false;
+        }
+        // SetFocus answers the previous focus, none on activation, so ask where it went.
+        let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(focus));
+        windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() == focus
+    }
+}
+
+/// Hold navigation slides while `hold` says the destination has nothing on screen yet; a slide
+/// that goes before it has drawn uncovers the destination's `canvas`.
+#[cfg(feature = "components")]
+pub fn set_nav_slide_hold(
+    hold: fn() -> bool,
+    canvas: fn() -> Option<u32>,
+    shown: fn(isize) -> Option<bool>,
+) {
+    let _ = NAV_SLIDE_HOLD.set(hold);
+    let _ = NAV_SLIDE_CANVAS.set(canvas);
+    let _ = PAGE_SHOWN.set(shown);
+}
+
+/// The content window of page `key` is on screen.
+#[cfg(feature = "components")]
+pub(crate) fn page_content_shown(key: &str) -> bool {
+    webtag_for_key(key)
+        .and_then(|tag| find_webview_handler(&tag))
+        .and_then(|handler| handler.content_window())
+        .is_some_and(|window| is_window_visible(hwnd_from_handle(window)))
+}
+
+/// The page `key` shows a frame of its own; a WebView page, or none, counts as shown.
+#[cfg(feature = "components")]
+pub(crate) fn page_shows_frame(key: &str) -> bool {
+    let Some(window) = webtag_for_key(key)
+        .and_then(|tag| find_webview_handler(&tag))
+        .and_then(|handler| handler.content_window())
+    else {
+        return true;
+    };
+    PAGE_SHOWN
+        .get()
+        .and_then(|shown| shown(window))
+        .unwrap_or(true)
+}
 const WM_LINGXIA_RUN_CALLBACK: u32 = WindowsAndMessaging::WM_APP + 0x158;
 /// Navigation slide duration, matching the iOS/Android 300ms page transition.
 #[cfg(feature = "components")]
 const NAV_SLIDE_DURATION_MS: f64 = 300.0;
+/// Longest a slide waits for the page it reveals before sliding anyway.
+#[cfg(feature = "components")]
+const NAV_SLIDE_MAX_HOLD_MS: u64 = 1000;
 fn overlay_margin() -> i32 {
     crate::dpi::px(24)
 }
@@ -349,6 +485,61 @@ struct TransparentTabbarOverlay {
     rect: RECT,
 }
 
+/// Native (GPU) pages span the whole screen under the host's bars, which draw over them: set
+/// while the Runner simulates a phone, whose pages pad by the bars themselves.
+static NATIVE_PAGES_SPAN_SCREEN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Lay native pages out across the whole screen, the host's bars drawn over them, as a phone's
+/// host does; `false` restores the WebView layout below the navigation bar.
+pub fn set_native_pages_span_screen(span: bool) {
+    NATIVE_PAGES_SPAN_SCREEN.store(span, std::sync::atomic::Ordering::Release);
+}
+
+/// Pages whose top layer (an open dialog) is up: the tab bar goes under its backdrop and takes
+/// no clicks, as on a phone.
+static TOP_LAYERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn under_top_layer(webtag_key: &str) -> bool {
+    TOP_LAYERS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .iter()
+        .any(|key| key == webtag_key)
+}
+
+fn set_top_layer(webtag_key: &str, modal: bool) {
+    {
+        let mut layers = TOP_LAYERS.lock().unwrap_or_else(|p| p.into_inner());
+        layers.retain(|key| key != webtag_key);
+        if modal {
+            layers.push(webtag_key.to_owned());
+        }
+    }
+    #[cfg(feature = "shell-chrome")]
+    if let Some(host) = window_handle_for_key(webtag_key) {
+        let handle = hwnd_handle(host);
+        let _ = post_to_window_thread(
+            handle,
+            Box::new(move || {
+                let host = hwnd_from_handle(handle);
+                sync_chrome_overlays(host, active_webtag_key_for_window(host).as_deref());
+            }),
+        );
+    }
+}
+
+fn spans_screen(webtag_key: &str) -> bool {
+    NATIVE_PAGES_SPAN_SCREEN.load(std::sync::atomic::Ordering::Acquire)
+        && webtag_for_key(webtag_key)
+            .and_then(|tag| find_webview_handler(&tag))
+            .is_some_and(|handler| handler.content_window().is_some())
+}
+
+#[cfg(feature = "shell-chrome")]
+static NAVIGATION_BAR_OVERLAYS: OnceLock<Mutex<HashMap<isize, TransparentTabbarOverlay>>> =
+    OnceLock::new();
+
 #[cfg(feature = "shell-chrome")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SidebarPopupContent {
@@ -468,7 +659,7 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
         #[cfg(not(feature = "components"))]
         let _ = webtag;
         #[cfg(feature = "browser-runtime")]
-        return crate::browser_reopen_key(virtual_key);
+        return crate::browser_shortcut_key(virtual_key);
         #[cfg(not(feature = "browser-runtime"))]
         {
             let _ = virtual_key;
@@ -480,22 +671,41 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
         create_webview_parent_window(webtag)
     }
 
-    fn destroy_webview_parent(&self, _webtag_key: &str, view: WindowsWebViewNativeView) {
-        unsafe {
-            let _ = WindowsAndMessaging::DestroyWindow(hwnd_from_handle(view.window));
+    fn destroy_webview_parent(&self, webtag_key: &str, view: WindowsWebViewNativeView) {
+        let hwnd = hwnd_from_handle(view.window);
+        // The shared workspace can also be the retiring page's native parent;
+        // it outlives that page and must never be destroyed with it.
+        if stored_primary_host_window() == Some(hwnd) {
+            return;
         }
+        // DestroyWindow fails on any thread but the owner's, and a GPU page tears down on
+        // its own thread while its parent belongs to the UI thread: the window stayed up.
+        let owner = unsafe { WindowsAndMessaging::GetWindowThreadProcessId(hwnd, None) };
+        if owner != 0 && owner != unsafe { GetCurrentThreadId() } {
+            let window = view.window;
+            let key = webtag_key.to_owned();
+            let destroy = Box::new(move || destroy_parent_unless_hosting(&key, window));
+            if post_to_window_thread(window, destroy) {
+                return;
+            }
+        }
+        destroy_parent_unless_hosting(webtag_key, view.window);
     }
 
     fn prepare_destroy_webview_parent(
         &self,
         view: WindowsWebViewNativeView,
     ) -> StdResult<ParentRetirement> {
+        let hwnd = hwnd_from_handle(view.window);
+        if stored_primary_host_window() == Some(hwnd) {
+            return Ok(ParentRetirement::Ready);
+        }
         RETIRING_HOST_WINDOWS
             .get_or_init(Default::default)
             .lock()
             .map_err(|_| WebViewError::WebView("Windows retirement registry poisoned".to_string()))?
             .insert(view.window);
-        park_foreign_webview_controllers(hwnd_from_handle(view.window))
+        park_foreign_webview_controllers(hwnd)
     }
 
     fn can_present_in_parent(&self, window: isize) -> bool {
@@ -581,6 +791,18 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
 
     fn active_host_window_webtag_key(&self) -> Option<String> {
         active_host_window().and_then(active_webtag_key_for_window)
+    }
+
+    fn primary_host_window(&self) -> Option<isize> {
+        primary_host_window_handle()
+    }
+
+    fn presentation_region(&self, hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+        presentation_region(HWND(hwnd as *mut _))
+    }
+
+    fn window_region(&self, hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
+        window_region(HWND(hwnd as *mut _))
     }
 
     fn present_webview_as_group_main(&self, webtag: &WebTag, group_key: String) -> StdResult<()> {
@@ -707,6 +929,10 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         find_webview_content_window(webtag)
     }
 
+    fn set_webview_top_layer(&self, webtag: &WebTag, modal: bool) {
+        set_top_layer(webtag.key(), modal);
+    }
+
     fn webview_window_snapshot(&self, webtag: &WebTag) -> StdResult<WindowsWebViewWindowSnapshot> {
         webview_window_snapshot(webtag)
     }
@@ -744,8 +970,9 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         title: &str,
         activate: bool,
         animation: WindowsNavAnimation,
+        wanted: &dyn Fn() -> bool,
     ) -> StdResult<()> {
-        navigate_webview_window(webtag, title, activate, animation)
+        navigate_webview_window(webtag, title, activate, animation, wanted)
     }
 
     fn hide_webview_window(&self, webtag: &WebTag) -> StdResult<()> {
@@ -795,6 +1022,12 @@ fn refresh_aside_panel_chrome(panel_id: &str) {
     let Some(hwnd) = active_host_window() else {
         return;
     };
+    let owner_thread = unsafe { WindowsAndMessaging::GetWindowThreadProcessId(hwnd, None) };
+    if owner_thread != 0 && owner_thread != unsafe { GetCurrentThreadId() } {
+        request_host_layout_sync(hwnd);
+    } else {
+        sync_window_layout(hwnd);
+    }
     let mut client = RECT::default();
     unsafe {
         if WindowsAndMessaging::GetClientRect(hwnd, &mut client).is_err() {
@@ -1016,21 +1249,7 @@ fn present_webview_in_active_group_with_policy(
         // A re-present of the active page is still a present: surface the
         // host if something hid it and converge stray duplicates.
         if !is_window_visible(host) {
-            unsafe {
-                let _ = WindowsAndMessaging::SetWindowPos(
-                    host,
-                    None,
-                    0,
-                    0,
-                    0,
-                    0,
-                    WindowsAndMessaging::SWP_NOMOVE
-                        | WindowsAndMessaging::SWP_NOSIZE
-                        | WindowsAndMessaging::SWP_SHOWWINDOW,
-                );
-                let _ = WindowsAndMessaging::BringWindowToTop(host);
-                let _ = WindowsAndMessaging::SetForegroundWindow(host);
-            }
+            show_presented_host(host);
         }
         hide_other_workspace_windows(host);
         if presentation == GroupMainPresentation::Replace {
@@ -1115,30 +1334,22 @@ fn present_webview_in_active_group_with_policy(
     // browser row to an already-selected lxapp tab can show the new page for
     // one frame under the old browser address bar.
     repaint_window_now(host);
+    if presentation_outlived(webtag) {
+        return Ok(());
+    }
     // Show the host before the content so the controller's SetIsVisible(true)
     // lands on a visible parent chain and composition starts immediately.
     if !is_window_visible(host) {
-        unsafe {
-            let _ = WindowsAndMessaging::SetWindowPos(
-                host,
-                None,
-                0,
-                0,
-                0,
-                0,
-                WindowsAndMessaging::SWP_NOMOVE
-                    | WindowsAndMessaging::SWP_NOSIZE
-                    | WindowsAndMessaging::SWP_SHOWWINDOW,
-            );
-            let _ = WindowsAndMessaging::BringWindowToTop(host);
-            let _ = WindowsAndMessaging::SetForegroundWindow(host);
-        }
+        show_presented_host(host);
     }
     handler.set_content_visible(true)?;
 
     // Re-run without explicit candidates to converge a controller registered
     // into the host while the incoming main was being laid out.
     retire_other_group_main_controllers(host, webtag.key(), &[]);
+    if presentation_outlived(webtag) {
+        return Ok(());
+    }
 
     mark_active(webtag);
     notify_webtag_visibility(webtag.key(), true);
@@ -1152,6 +1363,51 @@ fn present_webview_in_active_group_with_policy(
         clear_presented_group_main_for_host(host);
     }
     Ok(())
+}
+
+/// Shows a host a present needs on screen. Like the macOS shell, it takes the foreground only
+/// when the app has it already or no dev session drives it: a test run must not keep pulling
+/// the window over the user's (and flashing its taskbar button when Windows refuses).
+fn show_presented_host(host: HWND) {
+    #[cfg(feature = "components")]
+    let driven = lxapp::is_dev_session();
+    #[cfg(not(feature = "components"))]
+    let driven = false;
+    let forward = !driven || app_has_foreground();
+    let activate = if forward {
+        WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
+    } else {
+        WindowsAndMessaging::SWP_NOACTIVATE
+    };
+    unsafe {
+        let _ = WindowsAndMessaging::SetWindowPos(
+            host,
+            None,
+            0,
+            0,
+            0,
+            0,
+            WindowsAndMessaging::SWP_NOMOVE
+                | WindowsAndMessaging::SWP_NOSIZE
+                | WindowsAndMessaging::SWP_SHOWWINDOW
+                | activate,
+        );
+        if forward {
+            let _ = WindowsAndMessaging::BringWindowToTop(host);
+            let _ = WindowsAndMessaging::SetForegroundWindow(host);
+        }
+    }
+}
+
+fn app_has_foreground() -> bool {
+    let mut pid = 0;
+    unsafe {
+        WindowsAndMessaging::GetWindowThreadProcessId(
+            WindowsAndMessaging::GetForegroundWindow(),
+            Some(&mut pid),
+        );
+    }
+    pid == std::process::id()
 }
 
 fn clear_presented_group_main_for_host(host: HWND) {
@@ -1840,9 +2096,10 @@ fn sync_floating_overlays(owner: HWND) {
     }
 }
 
-/// Re-raises the owner's visible floating surfaces above its chrome popups —
-/// the tab-bar overlay repositions with HWND_TOP on every layout pass, which
-/// would otherwise stack it over an open float.
+/// Re-raises the owner's visible floating surfaces, then its device frame's overlays, above
+/// its chrome popups: the tab and navigation bar overlays reposition with HWND_TOP on every
+/// layout pass, which would otherwise stack them over an open float, the capsule and the
+/// rounded screen corners.
 #[cfg(feature = "shell-chrome")]
 fn raise_floating_overlays(owner: HWND) {
     let overlays = FLOATING_OVERLAYS
@@ -1872,6 +2129,8 @@ fn raise_floating_overlays(owner: HWND) {
             }
         }
     }
+    #[cfg(feature = "device-frame")]
+    crate::device_frame::raise_device_frame_overlays(hwnd_handle(owner));
     #[cfg(feature = "runtime")]
     crate::dev_service_mark::raise(owner);
 }
@@ -2518,14 +2777,20 @@ fn overlay_reference_rect_for_host(host: HWND) -> Option<RECT> {
     let client = {
         let mut client = client;
         let mut host_client = RECT::default();
-        if unsafe { WindowsAndMessaging::GetClientRect(host, &mut host_client) }.is_ok()
-            && let Some(tabbar) =
-                crate::shell::bottom_tabbar_rect(host_client, &current_window_layout(&host_key))
-        {
-            // Floating surfaces are presented above shell chrome. An opaque
-            // bottom tab bar shortens the main content rect, but must not
-            // shorten a bottom sheet or the bar remains exposed below it.
-            client.bottom = client.bottom.max(tabbar.bottom);
+        if unsafe { WindowsAndMessaging::GetClientRect(host, &mut host_client) }.is_ok() {
+            let layout = current_window_layout(&host_key);
+            if let Some(navbar) = crate::shell::top_navbar_rect(host_client, &layout) {
+                // Floating surfaces (drawers, sheets, popovers) sit above the
+                // page's navigation bar while staying clear of the status bar /
+                // window caption strip above it.
+                client.top = client.top.min(navbar.top);
+            }
+            if let Some(tabbar) = crate::shell::bottom_tabbar_rect(host_client, &layout) {
+                // Floating surfaces are presented above shell chrome. An opaque
+                // bottom tab bar shortens the main content rect, but must not
+                // shorten a bottom sheet or the bar remains exposed below it.
+                client.bottom = client.bottom.max(tabbar.bottom);
+            }
         }
         client
     };
@@ -3037,7 +3302,17 @@ fn content_rect_for_window(hwnd: HWND, webtag_key: &str) -> RECT {
             return normalize_rect(rect);
         }
     }
-    normalize_rect(renderer.content_rect(client, &current_window_layout(webtag_key)))
+    let content = normalize_rect(renderer.content_rect(client, &current_window_layout(webtag_key)));
+    if spans_screen(webtag_key) {
+        // Only the top and bottom bars draw over a spanning page; a side rail or sidebar
+        // takes its own width, so the page's left edge (and its env.hinge origin) starts past it.
+        return RECT {
+            left: content.left,
+            right: content.right,
+            ..client
+        };
+    }
+    content
 }
 
 /// Per-corner composition rounding for a surface — clip radii plus the
@@ -3113,6 +3388,63 @@ fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], u3
     )
 }
 
+/// The client area under the window's caption buttons (a full-chrome window's caption strip,
+/// a shell window's drawn frame buttons), so they stay usable; the bottom corners round as
+/// Windows 11 rounds the window's.
+fn window_region(hwnd: HWND) -> Option<([i32; 4], [i32; 4])> {
+    let mut client = RECT::default();
+    unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.ok()?;
+    let caption = if is_full_chrome_window(hwnd) {
+        full_chrome_drag_strip_pixels(hwnd)
+    } else {
+        frame_buttons_bottom(hwnd).map_or(0, |bottom| bottom - client.top)
+    };
+    let (width, height) = (
+        client.right - client.left,
+        client.bottom - client.top - caption,
+    );
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let radius = if unsafe { WindowsAndMessaging::IsZoomed(hwnd).as_bool() } {
+        0
+    } else {
+        let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) }.max(96) as i32;
+        8 * dpi / 96
+    };
+    Some((
+        [client.left, client.top + caption, width, height],
+        [0, 0, radius, radius],
+    ))
+}
+
+/// The main page card in client pixels, navigation bar included, and its corner radii.
+#[cfg(feature = "shell-chrome")]
+fn presentation_region(hwnd: HWND) -> Option<([i32; 4], [i32; 4])> {
+    windows_chrome_renderer()?;
+    let key = active_webtag_key_for_window(hwnd)?;
+    if webtag_is_fullscreen_drill(&key) {
+        return None;
+    }
+    let mut client = RECT::default();
+    unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.ok()?;
+    let card = match attached_layout_for_window(hwnd, &key, client) {
+        Some(attached) => attached.main_region,
+        None => crate::shell::workspace_silhouette_rect(client, &current_window_layout(&key))?,
+    };
+    let radii =
+        crate::shell::workspace_corner_radii(card, card, crate::shell::shell_content_radius());
+    Some((
+        [
+            card.left,
+            card.top,
+            card.right - card.left,
+            card.bottom - card.top,
+        ],
+        radii,
+    ))
+}
+
 #[cfg(all(feature = "shell-chrome", feature = "device-frame"))]
 fn device_frame_surface_clip_style(
     hwnd: HWND,
@@ -3163,6 +3495,11 @@ fn client_rect_to_screen(hwnd: HWND, rect: RECT) -> Option<RECT> {
 #[cfg(all(feature = "shell-chrome", feature = "device-frame"))]
 fn device_frame_surface_corner_radii(surface: RECT, screen: RECT, radius: i32) -> [i32; 4] {
     crate::shell::workspace_corner_radii(surface, screen, radius)
+}
+
+#[cfg(not(feature = "shell-chrome"))]
+fn presentation_region(_hwnd: HWND) -> Option<([i32; 4], [i32; 4])> {
+    None
 }
 
 #[cfg(not(feature = "shell-chrome"))]
@@ -3284,7 +3621,49 @@ fn sync_window_layout(hwnd: HWND) {
         visible_webtags.insert(webtag_key.clone());
         covered_webtags.insert(webtag_key.clone());
     }
+    // A stand-in takes the main's place and state; the main stays laid out, covered.
+    let stand_in = visible_webtags
+        .contains(&webtag_key)
+        .then(|| {
+            MAIN_STAND_IN
+                .get()
+                .and_then(|stand_in| stand_in(&webtag_key))
+        })
+        .flatten();
+    let mut stand_in_focus = false;
+    {
+        let mut shown = SHOWN_STAND_INS.lock().unwrap_or_else(|e| e.into_inner());
+        shown.retain(|(host, _)| *host != hwnd.0 as isize);
+        if let Some((key, _)) = &stand_in {
+            shown.push((hwnd.0 as isize, key.clone()));
+        }
+    }
+    if let Some((key, focus)) = &stand_in {
+        stand_in_focus = *focus || focus_in_content(&webtag_key);
+        set_window_handle(key, hwnd);
+        sync_content_bounds_in_card(
+            hwnd,
+            &webtag_key,
+            key,
+            content_rect_for_window(hwnd, &webtag_key),
+        );
+        visible_webtags.insert(key.clone());
+        if covered_webtags.contains(&webtag_key) {
+            covered_webtags.insert(key.clone());
+        }
+        covered_webtags.insert(webtag_key.clone());
+    }
     reconcile_host_webview_visibility(hwnd, &visible_webtags, &covered_webtags);
+    if let Some((key, _)) = &stand_in
+        && let Some(handler) = webtag_for_key(key).and_then(|webtag| find_webview_handler(&webtag))
+    {
+        if let Err(err) = handler.bring_content_to_front() {
+            log::debug!("failed to raise the stand-in for {webtag_key}: {err}");
+        }
+        if stand_in_focus && let Err(err) = handler.move_focus() {
+            log::debug!("failed to focus the stand-in for {webtag_key}: {err}");
+        }
+    }
     for overlay_webtag in overlay_webtags {
         if let Some(webtag) = webtag_for_key(&overlay_webtag)
             && let Some(handler) = find_webview_handler(&webtag)
@@ -3312,8 +3691,381 @@ fn sync_window_layout(hwnd: HWND) {
 fn sync_chrome_overlays(hwnd: HWND, webtag_key: Option<&str>) {
     sidebar_peek::sync(hwnd);
     sync_transparent_tabbar_overlay(hwnd, webtag_key);
+    sync_navigation_bar_overlay(hwnd, webtag_key);
     full_chrome_caption::sync_full_chrome_caption_overlay(hwnd);
     tabbar_overflow::reposition_tabbar_overflow(hwnd);
+    raise_floating_overlays(hwnd);
+}
+
+/// The navigation bar over a page that spans the screen, in its own window above the page.
+#[cfg(feature = "shell-chrome")]
+fn sync_navigation_bar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
+    let placed = webtag_key
+        .filter(|key| spans_screen(key))
+        .filter(|_| is_window_visible(hwnd) && !is_minimized(hwnd))
+        .and_then(|key| {
+            let mut client = RECT::default();
+            unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.ok()?;
+            let layout = current_window_layout(key);
+            crate::shell::navigation_bar_rect(client, &layout).map(|rect| (layout, rect))
+        })
+        .filter(|(_, rect)| rect.right > rect.left && rect.bottom > rect.top);
+    let overlays = NAVIGATION_BAR_OVERLAYS.get_or_init(|| Mutex::new(HashMap::new()));
+    let existing = overlays
+        .lock()
+        .ok()
+        .and_then(|overlays| overlays.get(&hwnd_handle(hwnd)).copied())
+        .filter(|overlay| is_window_handle_valid(overlay.window));
+    let Some((layout, rect)) = placed else {
+        if let Some(overlay) = existing {
+            unsafe {
+                let _ = WindowsAndMessaging::DestroyWindow(hwnd_from_handle(overlay.window));
+            }
+        }
+        if let Ok(mut overlays) = overlays.lock() {
+            overlays.remove(&hwnd_handle(hwnd));
+        }
+        return;
+    };
+    let window = match existing {
+        Some(overlay) => overlay.window,
+        None => create_chrome_overlay_window(hwnd, navigation_bar_overlay_class(), rect),
+    };
+    if window == 0 {
+        return;
+    }
+    if let Ok(mut overlays) = overlays.lock() {
+        overlays.insert(hwnd_handle(hwnd), TransparentTabbarOverlay { window, rect });
+    }
+    let mut origin = POINT {
+        x: rect.left,
+        y: rect.top,
+    };
+    unsafe {
+        let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin);
+        let overlay_hwnd = hwnd_from_handle(window);
+        // Upload the opaque bar bitmap before SWP_SHOWWINDOW so the popup never enters DWM blank.
+        let _ = WindowsAndMessaging::SetWindowPos(
+            overlay_hwnd,
+            Some(WindowsAndMessaging::HWND_TOP),
+            origin.x,
+            origin.y,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            WindowsAndMessaging::SWP_NOACTIVATE,
+        );
+        upload_navigation_bar_overlay(overlay_hwnd, &layout);
+        if !is_window_visible(overlay_hwnd) {
+            let _ = WindowsAndMessaging::SetWindowPos(
+                overlay_hwnd,
+                Some(WindowsAndMessaging::HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_SHOWWINDOW,
+            );
+        }
+    }
+}
+
+#[cfg(feature = "shell-chrome")]
+fn navigation_bar_overlay_class() -> PCWSTR {
+    static CLASS: OnceLock<()> = OnceLock::new();
+    CLASS.get_or_init(|| {
+        let class = WNDCLASSW {
+            style: WindowsAndMessaging::CS_DBLCLKS,
+            lpfnWndProc: Some(navigation_bar_overlay_proc),
+            hInstance: unsafe { LibraryLoader::GetModuleHandleW(None) }
+                .map(|module| HINSTANCE(module.0))
+                .unwrap_or_default(),
+            hCursor: unsafe {
+                WindowsAndMessaging::LoadCursorW(None, WindowsAndMessaging::IDC_ARROW)
+            }
+            .unwrap_or_default(),
+            lpszClassName: w!("LingXiaNavigationBarOverlay"),
+            ..Default::default()
+        };
+        unsafe {
+            WindowsAndMessaging::RegisterClassW(&class);
+        }
+    });
+    w!("LingXiaNavigationBarOverlay")
+}
+
+#[cfg(feature = "shell-chrome")]
+fn navigation_bar_overlay_entry(hwnd: HWND) -> Option<(HWND, RECT)> {
+    let overlay = hwnd_handle(hwnd);
+    NAVIGATION_BAR_OVERLAYS
+        .get()?
+        .lock()
+        .ok()?
+        .iter()
+        .find(|(_, entry)| entry.window == overlay)
+        .map(|(host, entry)| (hwnd_from_handle(*host), entry.rect))
+}
+
+#[cfg(feature = "shell-chrome")]
+unsafe extern "system" fn navigation_bar_overlay_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let _scale =
+        navigation_bar_overlay_entry(hwnd).map(|(host, _)| crate::dpi::enter_window_message(host));
+    let host_point = || {
+        navigation_bar_overlay_entry(hwnd).map(|(host, rect)| {
+            let local = lparam_client_point(lparam);
+            (host, (rect.left + local.0, rect.top + local.1))
+        })
+    };
+    match msg {
+        WindowsAndMessaging::WM_PAINT => {
+            validate_empty_paint(hwnd);
+            if let Some((host, _)) = navigation_bar_overlay_entry(hwnd)
+                && let Some(key) = active_webtag_key_for_window(host)
+            {
+                upload_navigation_bar_overlay(hwnd, &current_window_layout(&key));
+            }
+            LRESULT(0)
+        }
+        WindowsAndMessaging::WM_ERASEBKGND => LRESULT(1),
+        WindowsAndMessaging::WM_NCHITTEST => LRESULT(WindowsAndMessaging::HTCLIENT as isize),
+        WindowsAndMessaging::WM_MOUSEMOVE => {
+            if let Some((host, point)) = host_point() {
+                let _ = handle_chrome_mouse_move(host, point, false);
+            }
+            LRESULT(0)
+        }
+        WindowsAndMessaging::WM_LBUTTONDOWN => {
+            if let Some((host, point)) = host_point() {
+                unsafe {
+                    let _ = SetFocus(Some(host));
+                }
+                let _ = handle_chrome_left_down(host, point);
+            }
+            LRESULT(0)
+        }
+        WindowsAndMessaging::WM_LBUTTONUP => {
+            if let Some((host, point)) = host_point() {
+                let _ = handle_chrome_left_up(host, point);
+            }
+            LRESULT(0)
+        }
+        WindowsAndMessaging::WM_LBUTTONDBLCLK => {
+            if let Some((host, point)) = host_point() {
+                let _ = handle_chrome_left_double_click(host, point);
+            }
+            LRESULT(0)
+        }
+        WindowsAndMessaging::WM_RBUTTONUP => {
+            if let Some((host, point)) = host_point() {
+                let _ = handle_chrome_right_up(host, point);
+            }
+            LRESULT(0)
+        }
+        _ => unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+/// The bar is opaque: paint it, then make every pixel solid.
+#[cfg(feature = "shell-chrome")]
+fn upload_navigation_bar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
+    let (radii, edge) = navigation_bar_overlay_entry(hwnd)
+        .map(|(host, rect)| overlay_screen_corners(host, rect))
+        .unwrap_or(([0; 4], 0));
+    let mut client = RECT::default();
+    if unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.is_err() {
+        return;
+    }
+    let width = (client.right - client.left).max(1);
+    let height = (client.bottom - client.top).max(1);
+    unsafe {
+        let screen = GetDC(None);
+        if screen.is_invalid() {
+            return;
+        }
+        let dc = CreateCompatibleDC(Some(screen));
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut c_void = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0);
+        if let Ok(bitmap) = bitmap
+            && !dc.is_invalid()
+            && !bits.is_null()
+        {
+            let old_bitmap = SelectObject(dc, HGDIOBJ(bitmap.0));
+            crate::shell::paint_navigation_bar_overlay(dc, layout, width, height);
+            let _ = windows::Win32::Graphics::Gdi::GdiFlush();
+            let pixels =
+                std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize);
+            for pixel in pixels.iter_mut() {
+                *pixel |= 0xff00_0000;
+            }
+            clip_overlay_corners(pixels, width, height, radii, Some(edge));
+            let size = SIZE {
+                cx: width,
+                cy: height,
+            };
+            let origin = POINT { x: 0, y: 0 };
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
+            let _ = WindowsAndMessaging::UpdateLayeredWindow(
+                hwnd,
+                Some(screen),
+                None,
+                Some(&size),
+                Some(dc),
+                Some(&origin),
+                COLORREF(0),
+                Some(&blend),
+                WindowsAndMessaging::ULW_ALPHA,
+            );
+            if !old_bitmap.is_invalid() {
+                let _ = SelectObject(dc, old_bitmap);
+            }
+            let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        }
+        if !dc.is_invalid() {
+            let _ = DeleteDC(dc);
+        }
+        let _ = ReleaseDC(None, screen);
+    }
+}
+
+/// Radii where an overlay at `rect` (in `owner` client pixels) meets a corner
+/// of the simulated screen: the frame's rounding never reaches an overlay
+/// window, so it has to cut those corners itself.
+#[cfg(all(feature = "shell-chrome", feature = "device-frame"))]
+fn overlay_screen_corners(owner: HWND, rect: RECT) -> ([i32; 4], u32) {
+    (|| {
+        let (_, radius) = crate::device_frame::device_frame_screen(hwnd_handle(owner))?;
+        let (_, edge) = crate::device_frame::device_frame_screen_clip_style(hwnd_handle(owner))?;
+        let mut client = RECT::default();
+        unsafe { WindowsAndMessaging::GetClientRect(owner, &mut client) }.ok()?;
+        Some((screen_corner_radii_for(rect, client, radius), edge))
+    })()
+    .unwrap_or(([0; 4], 0))
+}
+
+/// Like `workspace_corner_radii`, but a bar touching only one edge's corners
+/// keeps the full screen radius: halving it to the bar's height would draw a
+/// tighter arc than the screen's and cover the bezel ring.
+#[cfg(all(feature = "shell-chrome", any(test, feature = "device-frame")))]
+fn screen_corner_radii_for(surface: RECT, screen: RECT, radius: i32) -> [i32; 4] {
+    let (left, top) = (surface.left == screen.left, surface.top == screen.top);
+    let (right, bottom) = (
+        surface.right == screen.right,
+        surface.bottom == screen.bottom,
+    );
+    let corners = [left && top, right && top, right && bottom, left && bottom];
+    let width = (surface.right - surface.left).max(0);
+    let height = (surface.bottom - surface.top).max(0);
+    let room_x = if (corners[0] || corners[3]) && (corners[1] || corners[2]) {
+        width / 2
+    } else {
+        width
+    };
+    let room_y = if (corners[0] || corners[1]) && (corners[2] || corners[3]) {
+        height / 2
+    } else {
+        height
+    };
+    let radius = radius.min(room_x).min(room_y).max(0);
+    corners.map(|touches| if touches { radius } else { 0 })
+}
+
+#[cfg(all(feature = "shell-chrome", not(feature = "device-frame")))]
+fn overlay_screen_corners(_owner: HWND, _rect: RECT) -> ([i32; 4], u32) {
+    ([0; 4], 0)
+}
+
+/// Makes opaque pixels outside each rounded corner (top-left, top-right,
+/// bottom-right, bottom-left) transparent. With an `edge` (`0xAARRGGBB`, the
+/// bezel) the arc's edge pixels blend toward it rather than toward
+/// transparency: what lies under the overlay there is lighter content, which
+/// would show as a fringe.
+#[cfg(feature = "shell-chrome")]
+fn clip_overlay_corners(
+    pixels: &mut [u32],
+    width: i32,
+    height: i32,
+    radii: [i32; 4],
+    edge: Option<u32>,
+) {
+    for (corner, radius) in radii.into_iter().enumerate() {
+        let radius = radius.min(width).min(height);
+        if radius <= 0 {
+            continue;
+        }
+        let r = radius as f32;
+        let left = matches!(corner, 0 | 3);
+        let top = corner < 2;
+        let center_x = if left { r } else { width as f32 - r };
+        let center_y = if top { r } else { height as f32 - r };
+        let xs = if left {
+            0..radius
+        } else {
+            width - radius..width
+        };
+        let ys = if top {
+            0..radius
+        } else {
+            height - radius..height
+        };
+        for y in ys {
+            for x in xs.clone() {
+                let distance = ((x as f32 + 0.5 - center_x).powi(2)
+                    + (y as f32 + 0.5 - center_y).powi(2))
+                .sqrt();
+                let coverage = (r - distance + 0.5).clamp(0.0, 1.0);
+                if coverage >= 1.0 {
+                    continue;
+                }
+                let index = (y * width + x) as usize;
+                if coverage <= 0.0 {
+                    pixels[index] = 0;
+                    continue;
+                }
+                let pixel = pixels[index];
+                pixels[index] = match edge {
+                    Some(edge) => {
+                        let mix = |shift: u32| {
+                            let ours = ((pixel >> shift) & 0xff) as f32;
+                            let theirs = ((edge >> shift) & 0xff) as f32;
+                            (ours * coverage + theirs * (1.0 - coverage)).round() as u32
+                        };
+                        0xff00_0000 | (mix(16) << 16) | (mix(8) << 8) | mix(0)
+                    }
+                    None => scale_premultiplied(pixel, coverage),
+                };
+            }
+        }
+    }
+}
+
+#[cfg(feature = "shell-chrome")]
+fn scale_premultiplied(pixel: u32, factor: f32) -> u32 {
+    let scale = |shift: u32| (((pixel >> shift) & 0xff) as f32 * factor).round() as u32;
+    (scale(24) << 24) | (scale(16) << 16) | (scale(8) << 8) | scale(0)
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -3324,8 +4076,8 @@ fn sync_transparent_tabbar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
             return None;
         }
         // A full-screen drill surface covers the whole device screen, tab
-        // bar included.
-        if fullscreen_drill_visible(hwnd) {
+        // bar included; so does an open dialog's backdrop.
+        if fullscreen_drill_visible(hwnd) || under_top_layer(webtag_key) {
             return None;
         }
         let mut client = RECT::default();
@@ -3346,7 +4098,15 @@ fn sync_transparent_tabbar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
             return None;
         }
         let layout = current_window_layout(webtag_key);
-        crate::shell::transparent_tabbar_overlay_rect(client, &layout).map(|rect| (layout, rect))
+        // A page that spans the screen covers an opaque bar too, so that one draws over it.
+        crate::shell::floating_tabbar_overlay_rect(client, &layout)
+            .or_else(|| crate::shell::transparent_tabbar_overlay_rect(client, &layout))
+            .or_else(|| {
+                spans_screen(webtag_key)
+                    .then(|| crate::shell::bottom_tabbar_rect(client, &layout))
+                    .flatten()
+            })
+            .map(|rect| (layout, rect))
     });
     let Some((layout, rect)) =
         overlay_layout.filter(|(_, rect)| rect.right > rect.left && rect.bottom > rect.top)
@@ -3359,24 +4119,6 @@ fn sync_transparent_tabbar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
     if overlay == 0 {
         return;
     }
-    let mut origin = POINT {
-        x: rect.left,
-        y: rect.top,
-    };
-    unsafe {
-        let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin);
-        let _ = WindowsAndMessaging::SetWindowPos(
-            hwnd_from_handle(overlay),
-            Some(WindowsAndMessaging::HWND_TOP),
-            origin.x,
-            origin.y,
-            rect.right - rect.left,
-            rect.bottom - rect.top,
-            WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_SHOWWINDOW,
-        );
-    }
-    upload_transparent_tabbar_overlay(hwnd_from_handle(overlay), &layout);
-
     if let Ok(mut overlays) = TRANSPARENT_TABBAR_OVERLAYS
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
@@ -3389,8 +4131,40 @@ fn sync_transparent_tabbar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
             },
         );
     }
+    let mut origin = POINT {
+        x: rect.left,
+        y: rect.top,
+    };
+    unsafe {
+        let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin);
+        let overlay_hwnd = hwnd_from_handle(overlay);
+        let _ = WindowsAndMessaging::SetWindowPos(
+            overlay_hwnd,
+            Some(WindowsAndMessaging::HWND_TOP),
+            origin.x,
+            origin.y,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            WindowsAndMessaging::SWP_NOACTIVATE,
+        );
+        upload_transparent_tabbar_overlay(overlay_hwnd, &layout);
+        if !is_window_visible(overlay_hwnd) {
+            let _ = WindowsAndMessaging::SetWindowPos(
+                overlay_hwnd,
+                Some(WindowsAndMessaging::HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_SHOWWINDOW,
+            );
+        }
+    }
+
     cleanup_transparent_tabbar_overlays(hwnd, Some(overlay));
-    raise_floating_overlays(hwnd);
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -3427,6 +4201,8 @@ unsafe extern "system" fn transparent_tabbar_overlay_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let _scale = transparent_tabbar_overlay_entry(hwnd)
+        .map(|(host, _)| crate::dpi::enter_window_message(host));
     match msg {
         WindowsAndMessaging::WM_PAINT => {
             paint_transparent_tabbar_overlay(hwnd);
@@ -3562,8 +4338,39 @@ fn upload_transparent_tabbar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
             0,
             pixel_count * std::mem::size_of::<u32>(),
         );
-        let text_runs = crate::shell::paint_transparent_tabbar_overlay(dc, layout, width, height);
         let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), pixel_count);
+        let floating_alpha = crate::shell::paint_floating_tabbar_overlay(dc, layout, width, height);
+        let floating = floating_alpha.is_some();
+        if let Some(alpha) = floating_alpha {
+            let _ = windows::Win32::Graphics::Gdi::GdiFlush();
+            for pixel in pixels.iter_mut() {
+                *pixel |= 0xff00_0000;
+            }
+            let radius = height / 2;
+            clip_overlay_corners(pixels, width, height, [radius; 4], None);
+            let alpha = alpha as f32 / 255.0;
+            for pixel in pixels.iter_mut() {
+                *pixel = scale_premultiplied(*pixel, alpha);
+            }
+        }
+        let opaque =
+            !floating && crate::shell::paint_opaque_tabbar_overlay(dc, layout, width, height);
+        if opaque {
+            let _ = windows::Win32::Graphics::Gdi::GdiFlush();
+            for pixel in pixels.iter_mut() {
+                *pixel |= 0xff00_0000;
+            }
+            // Over a device frame the bar spans the screen's bottom edge: round it with the screen.
+            let (radii, edge) = transparent_tabbar_overlay_entry(hwnd)
+                .map(|(host, rect)| overlay_screen_corners(host, rect))
+                .unwrap_or(([0; 4], 0));
+            clip_overlay_corners(pixels, width, height, radii, Some(edge));
+        }
+        let text_runs = if opaque || floating {
+            Vec::new()
+        } else {
+            crate::shell::paint_transparent_tabbar_overlay(dc, layout, width, height)
+        };
         for text_run in text_runs {
             crate::layered_text::draw_supersampled_text_mask(
                 dc,
@@ -3578,7 +4385,7 @@ fn upload_transparent_tabbar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
                 true,
             );
         }
-        for pixel in pixels {
+        for pixel in pixels.iter_mut().filter(|_| !floating) {
             if (*pixel >> 24) == 0 && (*pixel & 0x00ff_ffff) != 0 {
                 let r = (*pixel >> 16) & 0xff;
                 let g = (*pixel >> 8) & 0xff;
@@ -3645,7 +4452,12 @@ fn ensure_transparent_tabbar_overlay(hwnd: HWND, rect: RECT) -> isize {
         return existing.window;
     }
 
-    let class = transparent_tabbar_overlay_class();
+    create_chrome_overlay_window(hwnd, transparent_tabbar_overlay_class(), rect)
+}
+
+/// A layered popup owned by `hwnd`, for chrome drawn over its pages.
+#[cfg(feature = "shell-chrome")]
+fn create_chrome_overlay_window(hwnd: HWND, class: PCWSTR, rect: RECT) -> isize {
     let instance = unsafe { LibraryLoader::GetModuleHandleW(None) }
         .ok()
         .map(|module| HINSTANCE(module.0));
@@ -4803,7 +5615,8 @@ fn apply_corner_alpha_mask(pixels: &mut [u32], width: i32, height: i32, radii: [
         let distance = (dx * dx + dy * dy).sqrt();
         ((radius as f32 - distance + 0.5).clamp(0.0, 1.0) * 255.0) as u32
     };
-    for y in 0..height {
+    let (top, bottom) = (tl.max(tr), height - br.max(bl));
+    for y in (0..height).filter(|y| *y < top || *y >= bottom) {
         for x in 0..width {
             let coverage = coverage_at(x, y);
             if coverage == 255 {
@@ -5137,12 +5950,17 @@ fn sync_webtag_content_bounds(hwnd: HWND, webtag_key: &str) {
 }
 
 fn sync_webtag_content_bounds_to_rect(hwnd: HWND, webtag_key: &str, rect: RECT) {
+    sync_content_bounds_in_card(hwnd, webtag_key, webtag_key, rect);
+}
+
+/// Places `webtag_key`'s content at `rect`, rounded as the card of `card_key` is.
+fn sync_content_bounds_in_card(hwnd: HWND, card_key: &str, webtag_key: &str, rect: RECT) {
     if host_window_is_retiring(hwnd) {
         return;
     }
     let width = (rect.right - rect.left).max(0);
     let height = (rect.bottom - rect.top).max(0);
-    let (corner_radii, corner_color) = surface_clip_style(hwnd, webtag_key, rect);
+    let (corner_radii, corner_color) = surface_clip_style(hwnd, card_key, rect);
     let css_scale = window_css_scale(hwnd);
     let host_bounds = ContentBounds {
         hwnd: hwnd_handle(hwnd),
@@ -5317,7 +6135,7 @@ fn reconcile_host_webview_visibility(
     let mut to_show = Vec::new();
     let mut to_hide = Vec::new();
 
-    for webtag in lingxia_webview::runtime::list_webviews() {
+    for webtag in lingxia_webview::platform::windows::list_content_webtags() {
         let key = webtag.key().to_string();
         let Some(window) = window_handle_for_key(&key) else {
             continue;
@@ -5413,7 +6231,17 @@ fn handle_window_position_changed(hwnd: HWND, lparam: LPARAM) {
     let flags = unsafe { (*pos).flags };
     let moved = flags.0 & WindowsAndMessaging::SWP_NOMOVE.0 == 0;
     let sized = flags.0 & WindowsAndMessaging::SWP_NOSIZE.0 == 0;
+    // A hidden host shown again (tray reopen) brings no WM_SIZE: the layout pass is what
+    // marks its page visible again, and with it the lxapp's onShow.
+    let shown = flags.0 & WindowsAndMessaging::SWP_SHOWWINDOW.0 != 0;
+    if shown && !sized {
+        sync_window_layout(hwnd);
+    }
     if sized {
+        // This pass runs before `WM_SIZE`: laid out against the previous width's sidebar, the
+        // page reports a viewport whose size class the hysteresis band then holds.
+        #[cfg(feature = "shell-chrome")]
+        report_shell_surface_width(hwnd);
         sync_window_layout(hwnd);
         if windows_chrome_renderer().is_some() {
             invalidate_window(hwnd);
@@ -5430,7 +6258,7 @@ fn handle_window_position_changed(hwnd: HWND, lparam: LPARAM) {
 }
 
 fn webtag_for_key(webtag_key: &str) -> Option<WebTag> {
-    lingxia_webview::runtime::list_webviews()
+    lingxia_webview::platform::windows::list_content_webtags()
         .into_iter()
         .find(|webtag| webtag.key() == webtag_key)
 }
@@ -5525,6 +6353,7 @@ fn visible_panel_layout_inputs() -> Vec<WindowsChromePanelLayoutInput> {
                     maximized: panel.maximized
                         || (panel.overlay
                             && lingxia_windows_contract::aside_panel_maximized(panel_id)),
+                    main_surface: false,
                 });
             }
         }
@@ -5542,7 +6371,8 @@ fn visible_panel_layout_inputs() -> Vec<WindowsChromePanelLayoutInput> {
                     requested_size: panel.requested_size,
                     docked: panel.docked,
                     overlay: false,
-                    maximized: panel.maximized,
+                    maximized: panel.maximized && panel.show_maximize,
+                    main_surface: panel.maximized && !panel.show_maximize,
                 });
             }
         }
@@ -5640,6 +6470,9 @@ fn paint_window_chrome(hwnd: HWND) {
                         SRCCOPY,
                     );
                     let _ = RestoreDC(hdc, saved);
+                    // The blit leaves out a shown page's rect; its canvas goes there directly.
+                    #[cfg(feature = "components")]
+                    fill_settling_canvas(hdc, hwnd, &webtag_key);
                 }
                 None => {
                     paint_chrome_into(hdc, hwnd, &webtag_key, renderer.as_ref(), &state, invalid)
@@ -5664,17 +6497,27 @@ fn paint_chrome_into(
         renderer.paint_region(hdc, state, invalid);
         let _ = RestoreDC(hdc, saved);
     }
+    #[cfg(feature = "components")]
+    fill_settling_canvas(hdc, hwnd, webtag_key);
 }
 
 /// Clips every visible webview surface hosted by `hwnd` (main content and
 /// attached webview panels) out of `hdc`; without WS_CLIPCHILDREN, painting
 /// over a live WebView2 child flashes it until the child repaints.
 fn exclude_host_webview_content_from_paint(hdc: HDC, hwnd: HWND, webtag_key: &str) {
+    // Content made in a parked parent and presented here is in this window too: left in the
+    // blit, the chrome stamps over its GDI children, such as a failed GPU page's recovery panel.
     if let Some(webtag) = webtag_for_key(webtag_key)
         && let Some(handler) = find_webview_handler(&webtag)
-        && hwnd_from_handle(handler.native_view().window) == hwnd
+        && (hwnd_from_handle(handler.native_view().window) == hwnd
+            || handler.has_parent_window(hwnd_handle(hwnd)))
     {
-        exclude_clip_rect_if_non_empty(hdc, content_rect_for_window(hwnd, webtag_key));
+        exclude_content_from_paint(
+            hdc,
+            hwnd,
+            webtag_key,
+            content_rect_for_window(hwnd, webtag_key),
+        );
     }
 
     let mut client = RECT::default();
@@ -5694,7 +6537,7 @@ fn exclude_host_webview_content_from_paint(hdc: HDC, hwnd: HWND, webtag_key: &st
             // webview area below them leaves the paint clip.
             let mut rect = panel.rect;
             rect.top = panel_webview_top(&panel.panel_id, panel.rect, panel.header_rect);
-            exclude_clip_rect_if_non_empty(hdc, rect);
+            exclude_content_from_paint(hdc, hwnd, &panel.webtag_key, rect);
         }
     }
 }
@@ -5752,6 +6595,69 @@ pub(crate) fn panel_webview_top(panel_id: &str, rect: RECT, header: Option<RECT>
         .map_or(rect.top, |top| top.clamp(rect.top, rect.bottom))
 }
 
+/// Leaves the chrome to paint outside a rounded surface's arcs: the surface clips its corners,
+/// and a pixel nobody paints shows through the window.
+fn exclude_content_from_paint(hdc: HDC, hwnd: HWND, webtag_key: &str, rect: RECT) {
+    let (radii, _) = surface_clip_style(hwnd, webtag_key, rect);
+    let Some(region) = rounded_content_region(rect, radii) else {
+        return exclude_clip_rect_if_non_empty(hdc, rect);
+    };
+    unsafe {
+        windows::Win32::Graphics::Gdi::ExtSelectClipRgn(
+            hdc,
+            Some(region),
+            windows::Win32::Graphics::Gdi::RGN_DIFF,
+        );
+        let _ = DeleteObject(region.into());
+    }
+}
+
+/// The pixels of `rect` whose centres lie within its corner arcs, a region the caller owns;
+/// `None` when nothing rounds. A surface's own clip reaches half a pixel further.
+fn rounded_content_region(
+    rect: RECT,
+    radii: [i32; 4],
+) -> Option<windows::Win32::Graphics::Gdi::HRGN> {
+    use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, RGN_OR};
+    let width = rect.right - rect.left;
+    let height = rect.bottom - rect.top;
+    if radii.iter().all(|r| *r <= 0) || width <= 0 || height <= 0 {
+        return None;
+    }
+    let [tl, tr, br, bl] = radii.map(|r| r.clamp(0, (width / 2).min(height / 2)));
+    // Row by row: GDI's elliptic regions fall short of their arcs on small radii.
+    let inset = |r: i32, row: i32| -> i32 {
+        if r <= 0 || row >= r {
+            return 0;
+        }
+        let (r, dy) = (r as f32, r as f32 - row as f32 - 0.5);
+        (r - 0.5 - (r * r - dy * dy).max(0.0).sqrt())
+            .ceil()
+            .max(0.0) as i32
+    };
+    unsafe {
+        let top = tl.max(tr);
+        let bottom = bl.max(br);
+        let region = CreateRectRgn(rect.left, rect.top + top, rect.right, rect.bottom - bottom);
+        for y in (0..top).chain(height - bottom..height) {
+            let below = height - 1 - y;
+            let left = inset(tl, y).max(inset(bl, below));
+            let right = width - inset(tr, y).max(inset(br, below));
+            if right > left {
+                let row = CreateRectRgn(
+                    rect.left + left,
+                    rect.top + y,
+                    rect.left + right,
+                    rect.top + y + 1,
+                );
+                CombineRgn(Some(region), Some(region), Some(row), RGN_OR);
+                let _ = DeleteObject(row.into());
+            }
+        }
+        Some(region)
+    }
+}
+
 fn exclude_clip_rect_if_non_empty(hdc: HDC, rect: RECT) {
     if rect.right <= rect.left || rect.bottom <= rect.top {
         return;
@@ -5792,7 +6698,17 @@ fn active_host_window() -> Option<HWND> {
 }
 
 fn active_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
-    ACTIVE_WEBTAG
+    // Prefer the host the active page is presented in, or the focused host, so
+    // another workspace window keeps receiving its panels. A page's own native
+    // parent can become the active webtag during navigation; ignore parked
+    // parents and fall back to the primary workspace host.
+    let usable = |hwnd: &HWND| {
+        Some(*hwnd) != excluded
+            && is_valid_host_window(*hwnd)
+            && host_window_owner_is_live(*hwnd)
+            && !window_is_parked_page_parent(*hwnd)
+    };
+    let mapped = ACTIVE_WEBTAG
         .get()
         .and_then(|slot| slot.lock().ok())
         .and_then(|slot| slot.as_ref().map(|webtag| webtag.key().to_string()))
@@ -5800,13 +6716,10 @@ fn active_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
         // the shell host that a new main tab should replace. Resolve it back
         // to its owner before considering the overlay's own HWND.
         .and_then(|key| floating_overlay_owner(&key).or_else(|| window_handle_for_key(&key)))
-        .filter(|hwnd| {
-            Some(*hwnd) != excluded
-                && is_valid_host_window(*hwnd)
-                && host_window_owner_is_live(*hwnd)
-        })
+        .filter(|hwnd| usable(hwnd));
+    mapped
+        .or_else(|| focused_registered_host_window_except(excluded).filter(|hwnd| usable(hwnd)))
         .or_else(|| primary_host_window_except(excluded))
-        .or_else(|| focused_registered_host_window_except(excluded))
         .or_else(|| first_visible_registered_host_window_except(excluded))
 }
 
@@ -5834,7 +6747,9 @@ fn set_primary_host_window(hwnd: HWND) {
 
 fn primary_host_window_except(excluded: Option<HWND>) -> Option<HWND> {
     let hwnd = stored_primary_host_window()?;
-    if Some(hwnd) == excluded || !is_valid_host_window(hwnd) || !host_window_owner_is_live(hwnd) {
+    // stored_primary_host_window already proves it is a live top-level window;
+    // its original page WebView may have been torn down after navigation.
+    if Some(hwnd) == excluded || !host_window_owner_is_live(hwnd) {
         return None;
     }
     Some(hwnd)
@@ -5899,6 +6814,12 @@ fn host_window_owner_is_live(hwnd: HWND) -> bool {
     if host_window_is_retiring(hwnd) {
         return false;
     }
+    // The shared workspace outlives any one page WebView: its original owning
+    // page can be torn down after navigation while the host window keeps
+    // presenting the current page (and any asides attached to it).
+    if stored_primary_host_window() == Some(hwnd) {
+        return true;
+    }
     // Native mains own their HWND independently of any WebView controller.
     if NATIVE_MAIN_WINDOWS
         .get()
@@ -5914,6 +6835,12 @@ fn host_window_owner_is_live(hwnd: HWND) -> bool {
 }
 
 fn host_window_is_retiring(hwnd: HWND) -> bool {
+    // A workspace host can also be the native parent of the page WebView that
+    // was just navigated away from. That page's parent retirement must not
+    // retire the live primary workspace host.
+    if stored_primary_host_window() == Some(hwnd) {
+        return false;
+    }
     RETIRING_HOST_WINDOWS
         .get()
         .and_then(|windows| windows.lock().ok())
@@ -5975,20 +6902,21 @@ fn prefer_visible_workspace(candidate: Option<HWND>) -> Option<HWND> {
 /// (native-framed windows, `chrome: 'full'` page windows, device-framed
 /// simulators) rather than the shared shell workspace.
 fn is_separate_shell_window(hwnd: HWND) -> bool {
-    if is_native_framed_window(hwnd) || is_full_chrome_window(hwnd) {
-        return true;
-    }
     #[cfg(feature = "device-frame")]
-    if crate::device_frame::window_has_device_frame(hwnd_handle(hwnd)) {
-        return true;
-    }
-    false
+    let device_framed = crate::device_frame::window_has_device_frame(hwnd_handle(hwnd));
+    #[cfg(not(feature = "device-frame"))]
+    let device_framed = false;
+    is_native_framed_window(hwnd) || is_full_chrome_window(hwnd) || device_framed
 }
 
 /// Convergence half of the single-workspace invariant: after presenting
 /// into `host`, any other visible shell host window is a duplicate and is
-/// hidden. Real separate windows (native-framed, device-framed) stay.
+/// hidden. Real separate windows (native-framed, `chrome: 'full'`) stay, as
+/// does a device-framed simulator when `host` is a desktop shell; when `host`
+/// itself is device-framed, another visible device-framed window is a
+/// duplicate runner silhouette and is hidden along with its bezel/overlays.
 fn hide_other_workspace_windows(host: HWND) {
+    let host_device_framed = window_is_device_framed(host);
     for hwnd in registered_host_windows() {
         if hwnd == host || !is_window_visible(hwnd) {
             continue;
@@ -5998,7 +6926,9 @@ fn hide_other_workspace_windows(host: HWND) {
         // orphaned parent (no live webtag of its own) is the same silhouette
         // leak — clicking a not-yet-created overflow tab used to leave it
         // visible beside the workspace.
-        if is_separate_shell_window(hwnd)
+        let duplicate_device_frame = host_device_framed && window_is_device_framed(hwnd);
+        if !duplicate_device_frame
+            && is_separate_shell_window(hwnd)
             && host_window_owner_is_live(hwnd)
             && !window_is_parked_page_parent(hwnd)
         {
@@ -6188,6 +7118,28 @@ fn sidebar_resize_hit(hwnd: HWND, point: (i32, i32)) -> Option<SidebarResizeDrag
         left,
         moved: false,
     })
+}
+
+/// The sidebar's resize cursor holds while the pointer is on its edge or dragging it:
+/// otherwise each `WM_SETCURSOR` puts the class arrow back between moves.
+#[cfg(feature = "shell-chrome")]
+fn keep_sidebar_resize_cursor(hwnd: HWND) -> bool {
+    let dragging = SIDEBAR_RESIZE_DRAG
+        .lock()
+        .is_ok_and(|active| active.is_some());
+    let on_edge = || {
+        let mut cursor = POINT::default();
+        let read = unsafe {
+            WindowsAndMessaging::GetCursorPos(&mut cursor).is_ok()
+                && ScreenToClient(hwnd, &mut cursor).as_bool()
+        };
+        read && sidebar_resize_hit(hwnd, (cursor.x, cursor.y)).is_some()
+    };
+    if dragging || on_edge() {
+        set_divider_cursor(true);
+        return true;
+    }
+    false
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -6534,16 +7486,17 @@ fn panel_position_for_id(panel_id: &str) -> WindowsPanelPosition {
     if let Some(position) = panel_position_override(panel_id) {
         return position;
     }
-    lingxia_app_context::app_config()
+    // A panel the config does not name docks where an aside does by default.
+    let edge = lingxia_host_config::app_config()
         .and_then(|config| config.panels.as_ref().cloned())
         .and_then(|panels| panels.items.into_iter().find(|item| item.id == panel_id))
-        .map(|item| match item.position {
-            lingxia_app_context::PanelPosition::Left => WindowsPanelPosition::Left,
-            lingxia_app_context::PanelPosition::Right => WindowsPanelPosition::Right,
-            lingxia_app_context::PanelPosition::Top => WindowsPanelPosition::Top,
-            lingxia_app_context::PanelPosition::Bottom => WindowsPanelPosition::Bottom,
-        })
-        .unwrap_or(WindowsPanelPosition::Right)
+        .map_or(lingxia_host_config::PanelEdge::End, |item| item.edge);
+    match edge.position(lxapp::display_right_to_left()) {
+        lingxia_host_config::PanelPosition::Left => WindowsPanelPosition::Left,
+        lingxia_host_config::PanelPosition::Right => WindowsPanelPosition::Right,
+        lingxia_host_config::PanelPosition::Top => WindowsPanelPosition::Top,
+        lingxia_host_config::PanelPosition::Bottom => WindowsPanelPosition::Bottom,
+    }
 }
 
 #[cfg(not(feature = "shell-chrome"))]
@@ -6668,7 +7621,7 @@ pub fn restore_and_focus_host_window(window: isize) -> bool {
 
 /// `SetForegroundWindow` is ignored unless the calling thread owns the
 /// foreground, which it never does for a tray click, an update-helper launch,
-/// or `lx.shell.openApp`. Attaching to the foreground thread's input queue
+/// or `lx.control.workspace.open({ app }, { placement })`. Attaching to the foreground thread's input queue
 /// makes the call stick. Runs on the window's own UI thread.
 unsafe fn bring_to_foreground(hwnd: HWND) {
     unsafe {
@@ -6680,7 +7633,7 @@ unsafe fn bring_to_foreground(hwnd: HWND) {
             && AttachThreadInput(this_thread, fg_thread, true).as_bool();
         let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
         let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-        let _ = SetFocus(Some(hwnd));
+        focus_host_unless_inside(hwnd);
         if attached {
             let _ = AttachThreadInput(this_thread, fg_thread, false);
         }
@@ -6712,7 +7665,7 @@ fn focus_host_window(hwnd: HWND) {
         Box::new(move || unsafe {
             let hwnd = hwnd_from_handle(window);
             let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-            let _ = SetFocus(Some(hwnd));
+            focus_host_unless_inside(hwnd);
         }),
     );
 }
@@ -6961,8 +7914,62 @@ fn prepare_shell_window_for_presentation(hwnd: HWND) -> StdResult<()> {
 
 #[cfg(feature = "runtime")]
 static INITIAL_HOME_READY: AtomicBool = AtomicBool::new(false);
+static CLOAKED_INITIAL_HOSTS: OnceLock<Mutex<HashSet<isize>>> = OnceLock::new();
+
+fn is_host_cloaked_for_initial_reveal(hwnd: HWND) -> bool {
+    CLOAKED_INITIAL_HOSTS
+        .get()
+        .and_then(|set| set.lock().ok())
+        .is_some_and(|set| set.contains(&hwnd_handle(hwnd)))
+}
+
+fn set_window_cloaked(hwnd: HWND, cloaked: bool) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let flag: i32 = i32::from(cloaked);
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAK,
+            (&flag as *const i32).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
+    }
+}
+
+fn cloak_owned_popups(owner: HWND, cloaked: bool) {
+    unsafe extern "system" fn visit(window: HWND, lparam: LPARAM) -> windows::core::BOOL {
+        let (owner, cloaked) = unsafe { *(lparam.0 as *const (HWND, bool)) };
+        if window != owner
+            && unsafe { WindowsAndMessaging::GetWindow(window, WindowsAndMessaging::GW_OWNER) }.ok()
+                == Some(owner)
+        {
+            set_window_cloaked(window, cloaked);
+        }
+        true.into()
+    }
+    let state = (owner, cloaked);
+    unsafe {
+        let _ = WindowsAndMessaging::EnumThreadWindows(
+            GetCurrentThreadId(),
+            Some(visit),
+            LPARAM((&state as *const (HWND, bool)) as isize),
+        );
+    }
+}
+
 #[cfg(feature = "runtime")]
-const INITIAL_HOME_COMPOSITOR_SETTLE: std::time::Duration = std::time::Duration::from_millis(180);
+fn set_host_family_cloaked(hwnd: HWND, cloaked: bool) {
+    let set = CLOAKED_INITIAL_HOSTS.get_or_init(|| Mutex::new(HashSet::new()));
+    if let Ok(mut set) = set.lock() {
+        if cloaked {
+            set.insert(hwnd_handle(hwnd));
+        } else {
+            set.remove(&hwnd_handle(hwnd));
+        }
+    }
+    set_window_cloaked(hwnd, cloaked);
+    cloak_owned_popups(hwnd, cloaked);
+}
 
 #[cfg(feature = "runtime")]
 fn defer_initial_home_window(webtag: &WebTag, hwnd: HWND) -> bool {
@@ -6983,36 +7990,68 @@ pub(crate) fn reveal_initial_home_window() {
         return;
     };
     let window = hwnd_handle(hwnd);
-    let _ = std::thread::Builder::new()
-        .name("lingxia-windows-first-frame".into())
-        .spawn(move || {
-            // `OnReady` follows the View's first render, but WebView2 commits
-            // that render to its composition surface asynchronously. Keep the
-            // still-hidden host out of DWM for that measured one-frame gap.
-            std::thread::sleep(INITIAL_HOME_COMPOSITOR_SETTLE);
-            let _ = post_to_window_thread(
-                window,
-                Box::new(move || unsafe {
-                    let hwnd = hwnd_from_handle(window);
-                    let _ = WindowsAndMessaging::SetWindowPos(
-                        hwnd,
-                        None,
-                        0,
-                        0,
-                        0,
-                        0,
-                        WindowsAndMessaging::SWP_NOMOVE
-                            | WindowsAndMessaging::SWP_NOSIZE
-                            | WindowsAndMessaging::SWP_SHOWWINDOW,
-                    );
-                    let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
-                    let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-                    if let Some(webtag_key) = active_webtag_key_for_window(hwnd) {
-                        notify_webtag_visibility(&webtag_key, true);
-                    }
-                }),
+    // Stage 1: cloak the host in DWM, flip WS_VISIBLE so GDI UpdateWindow, owned chrome
+    // popups, WebView2, and child DirectComposition surfaces all map and paint into a live
+    // target without flashing separate layers onto the monitor.
+    let _ = post_to_window_thread(
+        window,
+        Box::new(move || unsafe {
+            let hwnd = hwnd_from_handle(window);
+            if !is_valid_host_window(hwnd) || is_window_visible(hwnd) {
+                return;
+            }
+            set_host_family_cloaked(hwnd, true);
+            let _ = WindowsAndMessaging::SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_SHOWWINDOW,
             );
-        });
+            sync_window_layout(hwnd);
+            repaint_window_now(hwnd);
+            for webtag in lingxia_webview::platform::windows::list_content_webtags() {
+                if window_handle_for_key(webtag.key()) == Some(hwnd)
+                    && let Some(handler) = find_webview_handler(&webtag)
+                {
+                    let _ = handler.notify_parent_position_changed();
+                }
+            }
+            cloak_owned_popups(hwnd, true);
+            // Stage 2: wait two DWM composition passes while cloaked so the painted host
+            // chrome, uploaded layered popups, and child GPU/WebView2 swapchain are all
+            // committed, then uncloak the entire window family atomically.
+            let _ = std::thread::Builder::new()
+                .name("lingxia-windows-first-frame".into())
+                .spawn(move || {
+                    for _ in 0..2 {
+                        if windows::Win32::Graphics::Dwm::DwmFlush().is_err() {
+                            std::thread::sleep(std::time::Duration::from_millis(16));
+                        }
+                    }
+                    let _ = post_to_window_thread(
+                        window,
+                        Box::new(move || {
+                            let hwnd = hwnd_from_handle(window);
+                            if !is_valid_host_window(hwnd) {
+                                return;
+                            }
+                            set_host_family_cloaked(hwnd, false);
+                            let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
+                            let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
+                            if let Some(webtag_key) = active_webtag_key_for_window(hwnd) {
+                                notify_webtag_visibility(&webtag_key, true);
+                            }
+                        }),
+                    );
+                });
+        }),
+    );
 }
 
 /// Last main shell host selected by a presentation. Unlike a page-derived
@@ -7126,6 +8165,106 @@ fn custom_shell_nc_calc_size(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> Opti
     Some(LRESULT(0))
 }
 
+/// Bounds maximized custom-shell windows to the target monitor's work area and
+/// allows multi-monitor expansion past the primary display's size.
+fn custom_shell_minmax_info(
+    mmi: &mut WindowsAndMessaging::MINMAXINFO,
+    monitor: RECT,
+    work: RECT,
+    dpi: u32,
+    enforce_min_track: bool,
+) {
+    let work_width = (work.right - work.left).max(1);
+    let work_height = (work.bottom - work.top).max(1);
+    mmi.ptMaxPosition.x = work.left - monitor.left;
+    mmi.ptMaxPosition.y = work.top - monitor.top;
+    mmi.ptMaxSize.x = work_width;
+    mmi.ptMaxSize.y = work_height;
+    mmi.ptMaxTrackSize.x = mmi.ptMaxTrackSize.x.max(work_width);
+    mmi.ptMaxTrackSize.y = mmi.ptMaxTrackSize.y.max(work_height);
+    if enforce_min_track {
+        let dpi = dpi.max(96) as i32;
+        let min_width = (MAIN_WINDOW_MIN_WIDTH * dpi / 96).min(work_width);
+        let min_height = (MAIN_WINDOW_MIN_HEIGHT * dpi / 96).min(work_height);
+        mmi.ptMinTrackSize.x = mmi.ptMinTrackSize.x.max(min_width);
+        mmi.ptMinTrackSize.y = mmi.ptMinTrackSize.y.max(min_height);
+    }
+}
+
+fn apply_custom_shell_minmax_info(hwnd: HWND, lparam: LPARAM) {
+    let mmi = lparam.0 as *mut WindowsAndMessaging::MINMAXINFO;
+    if mmi.is_null() {
+        return;
+    }
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let Some(info) = monitor_info(monitor) else {
+        return;
+    };
+    let enforce_min_track =
+        is_top_level_window(hwnd) && !window_is_device_framed(hwnd) && !is_tray_popover(hwnd);
+    unsafe {
+        custom_shell_minmax_info(
+            &mut *mmi,
+            info.rcMonitor,
+            info.rcWork,
+            monitor_dpi(monitor),
+            enforce_min_track,
+        );
+    }
+}
+
+fn handle_display_change(hwnd: HWND) {
+    if is_top_level_window(hwnd)
+        && !is_native_framed_window(hwnd)
+        && !window_is_device_framed(hwnd)
+        && !is_tray_popover(hwnd)
+        && is_window_visible(hwnd)
+        && !is_minimized(hwnd)
+    {
+        let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+        if let Some(info) = monitor_info(monitor) {
+            let work = info.rcWork;
+            if unsafe { WindowsAndMessaging::IsZoomed(hwnd).as_bool() } {
+                let _ = unsafe {
+                    WindowsAndMessaging::SetWindowPos(
+                        hwnd,
+                        None,
+                        work.left,
+                        work.top,
+                        (work.right - work.left).max(1),
+                        (work.bottom - work.top).max(1),
+                        WindowsAndMessaging::SWP_NOZORDER
+                            | WindowsAndMessaging::SWP_NOACTIVATE
+                            | WindowsAndMessaging::SWP_FRAMECHANGED,
+                    )
+                };
+            } else {
+                let mut rect = RECT::default();
+                if unsafe { WindowsAndMessaging::GetWindowRect(hwnd, &mut rect) }.is_ok()
+                    && unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) }.is_invalid()
+                {
+                    let fitted = fit_rect_to_work_area(rect, work, monitor_dpi(monitor));
+                    let _ = unsafe {
+                        WindowsAndMessaging::SetWindowPos(
+                            hwnd,
+                            None,
+                            fitted.left,
+                            fitted.top,
+                            fitted.right - fitted.left,
+                            fitted.bottom - fitted.top,
+                            WindowsAndMessaging::SWP_NOZORDER | WindowsAndMessaging::SWP_NOACTIVATE,
+                        )
+                    };
+                }
+            }
+        }
+    }
+    #[cfg(feature = "shell-chrome")]
+    report_shell_surface_width(hwnd);
+    sync_window_layout(hwnd);
+    invalidate_window(hwnd);
+}
+
 fn chrome_interaction(hwnd: HWND) -> ChromeInteraction {
     CHROME_INTERACTIONS
         .get()
@@ -7233,6 +8372,22 @@ fn sync_chrome_hover(
         }
     }
     previous.hover_rect != hover_rect
+}
+
+/// The lowest edge of the frame buttons the shell draws, in client pixels; `None` for a
+/// window without drawn chrome.
+fn frame_buttons_bottom(hwnd: HWND) -> Option<i32> {
+    let renderer = windows_chrome_renderer()?;
+    let state = chrome_state_for_window(hwnd)?;
+    [
+        WindowsFrameButton::Minimize,
+        WindowsFrameButton::Maximize,
+        WindowsFrameButton::Close,
+    ]
+    .into_iter()
+    .filter_map(|button| renderer.frame_button_rect(&state, button))
+    .map(|rect| rect.bottom)
+    .max()
 }
 
 /// Invalidates only the caption-button rects; frame-button hover/press
@@ -7748,6 +8903,13 @@ fn end_window_resize_drag(hwnd: HWND, release_capture: bool) -> bool {
     removed
 }
 
+fn monitor_edge_is_outer(probe: POINT, work_edge: i32, monitor_edge: i32) -> bool {
+    if work_edge != monitor_edge {
+        return true;
+    }
+    unsafe { MonitorFromPoint(probe, MONITOR_DEFAULTTONULL) }.is_invalid()
+}
+
 fn snap_window_after_caption_drag(hwnd: HWND) {
     if unsafe { WindowsAndMessaging::IsZoomed(hwnd).as_bool() } {
         return;
@@ -7756,20 +8918,35 @@ fn snap_window_after_caption_drag(hwnd: HWND) {
     if unsafe { WindowsAndMessaging::GetCursorPos(&mut cursor).is_err() } {
         return;
     }
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-    let mut info = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    if !unsafe { GetMonitorInfoW(monitor, &mut info).as_bool() } {
+    let monitor = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) };
+    let Some(info) = monitor_info(monitor) else {
         return;
-    }
+    };
     let work = info.rcWork;
+    let mon = info.rcMonitor;
     let threshold = 2;
     unsafe {
-        if cursor.y <= work.top + threshold {
+        if cursor.y <= work.top + threshold
+            && monitor_edge_is_outer(
+                POINT {
+                    x: cursor.x,
+                    y: mon.top - 1,
+                },
+                work.top,
+                mon.top,
+            )
+        {
             let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_MAXIMIZE);
-        } else if cursor.x <= work.left + threshold {
+        } else if cursor.x <= work.left + threshold
+            && monitor_edge_is_outer(
+                POINT {
+                    x: mon.left - 1,
+                    y: cursor.y,
+                },
+                work.left,
+                mon.left,
+            )
+        {
             let _ = WindowsAndMessaging::SetWindowPos(
                 hwnd,
                 None,
@@ -7779,7 +8956,16 @@ fn snap_window_after_caption_drag(hwnd: HWND) {
                 work.bottom - work.top,
                 WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_NOZORDER,
             );
-        } else if cursor.x >= work.right - threshold {
+        } else if cursor.x >= work.right - threshold
+            && monitor_edge_is_outer(
+                POINT {
+                    x: mon.right,
+                    y: cursor.y,
+                },
+                work.right,
+                mon.right,
+            )
+        {
             let width = (work.right - work.left) / 2;
             let _ = WindowsAndMessaging::SetWindowPos(
                 hwnd,
@@ -7978,6 +9164,62 @@ pub fn center_host_window_on_work_area(window: isize) {
 /// for the resize cursor.
 #[cfg(feature = "shell-chrome")]
 static DIVIDER_DRAG: AtomicBool = AtomicBool::new(false);
+
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn chrome_elements_for_window(
+    window: isize,
+    reveal_tabs: bool,
+) -> (Vec<lingxia_platform::traits::gesture::ChromeElement>, bool) {
+    let hwnd = HWND(window as *mut _);
+    let Some(state) = chrome_state_for_window(hwnd) else {
+        return (Vec::new(), false);
+    };
+    let mut items = crate::shell::chrome_items(&state);
+    if active_webtag_key_for_window(hwnd).is_some_and(|key| under_top_layer(&key)) {
+        items.retain(|item| item.scope != "tabBar");
+    }
+    let mut opening = false;
+    // A rail shows no tabs; a `sidebar` query peeks it as a pointer would.
+    if reveal_tabs && crate::shell::sidebar_peek_layout(state.client, &state.layout).is_some() {
+        match sidebar_peek::rows(hwnd) {
+            Some(rows) => {
+                items.retain(|item| item.scope != "sidebar");
+                items.extend(rows);
+            }
+            None => {
+                opening = post_to_window_thread(
+                    window,
+                    Box::new(move || {
+                        sidebar_peek::open_for_automation(hwnd_from_handle(window));
+                    }),
+                );
+            }
+        }
+    }
+    let elements = items
+        .into_iter()
+        .map(|item| lingxia_platform::traits::gesture::ChromeElement {
+            role: if item.scope == "sidebar" || item.scope == "tabBar" {
+                "tab"
+            } else {
+                "button"
+            }
+            .into(),
+            label: item.label,
+            scope: item.scope.into(),
+            selected: item.selected,
+            bounds: [
+                item.rect.left,
+                item.rect.top,
+                item.rect.right - item.rect.left,
+                item.rect.bottom - item.rect.top,
+            ]
+            .map(f64::from),
+        })
+        .collect();
+    (elements, opening)
+}
+
 #[cfg(feature = "shell-chrome")]
 static DIVIDER_DRAG_VERTICAL: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "shell-chrome")]
@@ -8859,8 +10101,8 @@ fn handle_chrome_right_up(hwnd: HWND, point: (i32, i32)) -> bool {
 }
 
 /// The host window's client width in logical (DIP) units - the value the
-/// adaptive surface graph's size class expects (thresholds are DIP: Compact
-/// `<600`, Medium `600..=840`, Expanded `>840`).
+/// adaptive surface graph's size class expects (DIP: Compact `<600`, Regular
+/// `>=600`; the sidebar expands from 820).
 #[cfg(feature = "shell-chrome")]
 fn window_logical_client_width(hwnd: HWND) -> f64 {
     let mut client = RECT::default();
@@ -8868,6 +10110,13 @@ fn window_logical_client_width(hwnd: HWND) -> f64 {
         return 0.0;
     }
     let physical = (client.right - client.left).max(0) as f64;
+    // A simulated device is shown at its fit scale, so its width comes out in device points.
+    #[cfg(feature = "device-frame")]
+    if let Some(scale) =
+        crate::device_frame::device_frame_fit_scale(hwnd_handle(hwnd)).filter(|scale| *scale > 0.0)
+    {
+        return physical / scale;
+    }
     let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) };
     let scale = if dpi == 0 { 1.0 } else { dpi as f64 / 96.0 };
     physical / scale
@@ -8907,8 +10156,16 @@ fn report_shell_surface_width(hwnd: HWND) {
     // a real resize clears the boundary. Leaving the graph unseeded until then
     // costs nothing — the class falls back to Expanded, which is where a
     // desktop window lands anyway.
-    if !is_window_visible(hwnd) {
+    // A minimized window keeps its workspace size; its empty client area
+    // would re-run the main reconcile against a host it cannot see.
+    if !is_window_visible(hwnd) || is_minimized(hwnd) {
         return;
+    }
+    let mut client = RECT::default();
+    if unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.is_ok() {
+        crate::shell::update_surface_portrait(
+            (client.bottom - client.top) * 5 >= (client.right - client.left) * 6,
+        );
     }
     crate::shell::update_surface_width(window_logical_client_width(hwnd));
 }
@@ -9001,6 +10258,35 @@ fn set_webtag_pull_down_refreshing_on_window(webtag_key: &str, refreshing: bool)
     }
 }
 
+/// Shows a pull `share` of the way to the trigger on the page's bar; `None` takes it down.
+pub(crate) fn show_page_pull(webtag_key: &str, share: Option<f32>) {
+    let Some(hwnd) = window_handle_for_key(webtag_key) else {
+        return;
+    };
+    let webtag_key = webtag_key.to_string();
+    let show = move || {
+        let Some(share) = share else {
+            crate::refresh_bar::cancel_pull(&webtag_key);
+            return;
+        };
+        let Some(hwnd) = window_handle_for_key(&webtag_key) else {
+            return;
+        };
+        if crate::refresh_bar::show_pull(hwnd, &webtag_key, share, refresh_bar_color()) {
+            let rect = content_rect_for_window(hwnd, &webtag_key);
+            let (radii, _) = surface_clip_style(hwnd, &webtag_key, rect);
+            place_refresh_bar(hwnd, &webtag_key, rect, radii);
+        }
+    };
+    if unsafe { WindowsAndMessaging::GetWindowThreadProcessId(hwnd, None) }
+        == unsafe { GetCurrentThreadId() }
+    {
+        show();
+    } else {
+        post_to_window_thread(hwnd_handle(hwnd), Box::new(show));
+    }
+}
+
 /// A refresh is running on the page (started, not yet stopped).
 #[cfg(feature = "components")]
 pub(crate) fn is_pull_down_refreshing(webtag: &WebTag) -> bool {
@@ -9039,14 +10325,12 @@ fn page_on_screen(hwnd: HWND, webtag_key: &str) -> bool {
         && window_handle_for_key(webtag_key) == Some(hwnd)
 }
 
-/// The host theme's refresh colour (`accentColor`, else
-/// `mutedForegroundColor`) for the current appearance, as `0xRRGGBB`.
+/// The host theme's accent for the current appearance, as `0xRRGGBB`.
 #[cfg(feature = "runtime")]
 fn refresh_bar_color() -> Option<u32> {
-    lingxia_app_context::theme()?
-        .style(lxapp::host_appearance_dark())?
-        .refresh_indicator_color()
-        .map(lingxia_app_context::ThemeColor::rgb)
+    let dark = lxapp::host_appearance_dark();
+    let [r, g, b, _] = lxapp::theme::host_role(lingxia_theme::Role::Accent, dark)?.0;
+    Some(u32::from_be_bytes([0, r, g, b]))
 }
 
 #[cfg(not(feature = "runtime"))]
@@ -9119,6 +10403,21 @@ pub fn show_webview_window_with_chrome(
     #[cfg(feature = "shell-chrome")]
     sync_chrome_overlays(hwnd, Some(webtag.key()));
     Ok(())
+}
+
+/// Laying out and retiring controllers wait on other threads, and the UI thread
+/// handles sent messages meanwhile: a relaunch can destroy this page and present
+/// its successor before the present resumes. Its tail must then not reshow the
+/// old host or hide the successor's as a duplicate.
+fn presentation_outlived(webtag: &WebTag) -> bool {
+    let gone = find_webview_handler(webtag).is_none();
+    if gone {
+        log::info!(
+            "abandoning the present of {}: the page closed meanwhile",
+            webtag.key()
+        );
+    }
+    gone
 }
 
 fn show_webview_window_replacing(
@@ -9243,6 +10542,9 @@ fn show_webview_window_replacing(
     handler.set_content_visible(true)?;
 
     retire_other_group_main_controllers(target, webtag.key(), &[]);
+    if presentation_outlived(webtag) {
+        return Ok(());
+    }
 
     let defer_initial_show = defer_initial_home_window(webtag, target);
     if !defer_initial_show && (!is_window_visible(target) || activate) {
@@ -9263,9 +10565,9 @@ fn show_webview_window_replacing(
     }
 
     mark_active(webtag);
-    if !defer_initial_show {
-        notify_webtag_visibility(webtag.key(), true);
-    }
+    // Only the host stays hidden: the reveal waits on this page's `onReady`, which waits on its
+    // `onShow`.
+    notify_webtag_visibility(webtag.key(), true);
     hide_other_workspace_windows(target);
     Ok(())
 }
@@ -9276,8 +10578,15 @@ fn show_webview_window_replacing(
 /// unconditionally. Attached asides are deliberately excluded.
 fn retire_other_group_main_controllers(host: HWND, active_key: &str, explicitly_hidden: &[WebTag]) {
     let mut candidates = explicitly_hidden.to_vec();
-    for candidate in webview_runtime::list_webviews() {
+    let stand_in = SHOWN_STAND_INS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(shown_in, _)| *shown_in == host.0 as isize)
+        .map(|(_, key)| key.clone());
+    for candidate in lingxia_webview::platform::windows::list_content_webtags() {
         if candidate.key() == active_key
+            || stand_in.as_deref() == Some(candidate.key())
             || webtag_is_registered_panel(candidate.key())
             || window_handle_for_key(candidate.key()) != Some(host)
             || candidates
@@ -9342,6 +10651,7 @@ pub fn navigate_webview_window(
     title: &str,
     activate: bool,
     animation: WindowsNavAnimation,
+    wanted: &dyn Fn() -> bool,
 ) -> StdResult<()> {
     // A device-framed host presents its pages inside one fixed simulator
     // silhouette (`present_webview_in_active_group`) rather than as separate
@@ -9353,17 +10663,20 @@ pub fn navigate_webview_window(
     if let Some(host) = preferred_workspace_host() {
         if window_is_device_framed(host) {
             set_primary_host_window(host);
-            return navigate_with_snapshot_slide(host, animation, || {
+            return navigate_with_snapshot_slide(host, animation, wanted, || {
                 present_webview_in_active_group(webtag)
             });
         }
         // Desktop (non-framed) shell: same slide over the replace-path swap —
         // the content area animates while the sidebar/top-bar chrome stays put.
-        return navigate_with_snapshot_slide(host, animation, || {
+        return navigate_with_snapshot_slide(host, animation, wanted, || {
             show_webview_window_replacing(webtag, title, activate, normal_group_webtags(webtag))
         });
     }
     let _ = animation;
+    if !wanted() {
+        return Ok(());
+    }
     show_webview_window_replacing(webtag, title, activate, normal_group_webtags(webtag))
 }
 
@@ -9386,6 +10699,7 @@ pub fn navigate_webview_window(
 fn navigate_with_snapshot_slide(
     host: HWND,
     animation: WindowsNavAnimation,
+    wanted: &dyn Fn() -> bool,
     present: impl FnOnce() -> StdResult<()>,
 ) -> StdResult<()> {
     #[cfg(feature = "components")]
@@ -9395,6 +10709,11 @@ fn navigate_with_snapshot_slide(
             WindowsNavAnimation::Forward | WindowsNavAnimation::Backward
         ) && is_window_visible(host)
             && !is_minimized(host);
+        // The swap happens under a capture of the window, so the new title and the new page
+        // reach the screen together; a slide then starts from there.
+        if is_window_visible(host) && !is_minimized(host) {
+            cover_swap(std::time::Duration::ZERO);
+        }
         if slide
             && let Some(prev_key) = active_webtag_key_for_window(host)
             && !webtag_is_registered_panel(&prev_key)
@@ -9405,9 +10724,17 @@ fn navigate_with_snapshot_slide(
                 matches!(animation, WindowsNavAnimation::Forward),
             )
         {
+            // A back taken while this push captured the outgoing page has shown that page
+            // already; swapping now would hide it under a page that is gone.
+            if !wanted() {
+                finish_nav_snapshot_slide(host);
+                swap_presented();
+                return Ok(());
+            }
             // The snapshot overlay now covers the content region, so the swap
             // underneath is invisible; the slide reveals its result.
             let result = present();
+            swap_presented();
             if result.is_ok() {
                 start_nav_snapshot_slide(host);
             } else {
@@ -9415,11 +10742,22 @@ fn navigate_with_snapshot_slide(
             }
             return result;
         }
+        if !wanted() {
+            swap_presented();
+            return Ok(());
+        }
+        let result = present();
+        swap_presented();
+        result
     }
     #[cfg(not(feature = "components"))]
-    let _ = host;
-    let _ = animation;
-    present()
+    {
+        let _ = (host, animation);
+        if !wanted() {
+            return Ok(());
+        }
+        present()
+    }
 }
 
 /// A navigation snapshot overlay mid-slide. The layered window stays FIXED
@@ -9442,8 +10780,21 @@ struct NavSnapshotSlide {
     source_dc: isize,
     source_bitmap: isize,
     source_old_bitmap: isize,
+    /// The overlay's own pixels, composed from the source each frame.
+    frame: NavSlideFrame,
+    /// The screen's corners, clipped out of every frame.
+    radii: [i32; 4],
     forward: bool,
     started: Option<Instant>,
+}
+
+#[cfg(feature = "components")]
+#[derive(Clone, Copy)]
+struct NavSlideFrame {
+    dc: isize,
+    bitmap: isize,
+    old_bitmap: isize,
+    bits: usize,
 }
 
 #[cfg(feature = "components")]
@@ -9476,43 +10827,67 @@ fn prepare_nav_snapshot_slide(host: HWND, prev_key: &str, forward: bool) -> bool
     let Some(handler) = webtag_for_key(prev_key).and_then(|tag| find_webview_handler(&tag)) else {
         return false;
     };
-    let png = match handler.capture_png() {
-        Ok(png) => png,
+    // A GPU page hands its frame over as pixels; a WebView only as a PNG.
+    let captured = handler.capture_rgba().map(|frame| {
+        frame.and_then(|(width, height, pixels)| {
+            image::RgbaImage::from_raw(width, height, pixels)
+                .ok_or_else(|| WebViewError::WebView("capture size mismatch".into()))
+        })
+    });
+    let captured = captured.unwrap_or_else(|| {
+        handler.capture_png().and_then(|png| {
+            image::load_from_memory(&png)
+                .map(|decoded| decoded.into_rgba8())
+                .map_err(|err| WebViewError::WebView(err.to_string()))
+        })
+    });
+    let mut rgba = match captured {
+        Ok(rgba) => rgba,
         Err(err) => {
-            log::debug!("nav slide: CapturePreview failed, navigating without animation: {err}");
+            log::debug!("nav slide: capture failed, navigating without animation: {err}");
             return false;
         }
     };
-    let Ok(decoded) = image::load_from_memory(&png) else {
-        return false;
-    };
-    let rgba = decoded.into_rgba8();
+    let rect = content_rect_for_window(host, prev_key);
+    // A GPU page on a simulated device captures at the device's pixels, not the shown size.
+    let (shown_width, shown_height) = (
+        (rect.right - rect.left).max(0) as u32,
+        (rect.bottom - rect.top).max(0) as u32,
+    );
+    if shown_width > 0
+        && shown_height > 0
+        && (rgba.width(), rgba.height()) != (shown_width, shown_height)
+    {
+        rgba = image::imageops::resize(
+            &rgba,
+            shown_width,
+            shown_height,
+            image::imageops::FilterType::Triangle,
+        );
+    }
     let (width, height) = (rgba.width() as i32, rgba.height() as i32);
     if width <= 0 || height <= 0 {
         return false;
     }
     // Premultiplied BGRA, as UpdateLayeredWindow's AC_SRC_ALPHA expects.
-    let mut pixels: Vec<u32> = rgba
-        .pixels()
+    let pixels: Vec<u32> = rgba
+        .as_raw()
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| {
-            let [r, g, b, a] = p.0;
-            let (a, r, g, b) = (a as u32, r as u32, g as u32, b as u32);
+            let (r, g, b, a) = (p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32);
+            if a == 255 {
+                return 0xff00_0000 | (r << 16) | (g << 8) | b;
+            }
             let pm = |c: u32| c * a / 255;
             (a << 24) | (pm(r) << 16) | (pm(g) << 8) | pm(b)
         })
         .collect();
 
-    let rect = content_rect_for_window(host, prev_key);
-    // CapturePreview sees content pre-clip; carry the live surface's rounded
-    // corners into the snapshot so the slide doesn't ghost square ones.
-    if handler.is_composition_hosted() {
-        apply_corner_alpha_mask(
-            &mut pixels,
-            width,
-            height,
-            surface_clip_style(host, prev_key, rect).0,
-        );
-    }
+    // A capture is unclipped and the overlay is its own window: each frame takes the live
+    // surface's rounded corners, fixed to the screen while the image slides under them.
+    let radii = surface_clip_style(host, prev_key, rect).0;
     let mut origin = POINT {
         x: rect.left,
         y: rect.top,
@@ -9538,6 +10913,7 @@ fn prepare_nav_snapshot_slide(host: HWND, prev_key: &str, forward: bool) -> bool
                     height,
                     pixels,
                     forward,
+                    radii,
                 );
                 let _ = done_tx.send(mounted);
             }),
@@ -9547,7 +10923,7 @@ fn prepare_nav_snapshot_slide(host: HWND, prev_key: &str, forward: bool) -> bool
                 .recv_timeout(std::time::Duration::from_secs(5))
                 .unwrap_or(false);
     }
-    mount_nav_snapshot_overlay(host, origin, width, height, pixels, forward)
+    mount_nav_snapshot_overlay(host, origin, width, height, pixels, forward, radii)
 }
 
 /// Creates the layered overlay window on the host thread, uploads the snapshot
@@ -9562,6 +10938,7 @@ fn mount_nav_snapshot_overlay(
     height: i32,
     pixels: Vec<u32>,
     forward: bool,
+    radii: [i32; 4],
 ) -> bool {
     static NAV_OVERLAY_CLASS: OnceLock<()> = OnceLock::new();
     NAV_OVERLAY_CLASS.get_or_init(|| {
@@ -9611,6 +10988,13 @@ fn mount_nav_snapshot_overlay(
         }
         return false;
     };
+    let Some(frame) = create_nav_slide_dib(width, height) else {
+        release_nav_snapshot_source(source_dc, source_bitmap, source_old_bitmap);
+        unsafe {
+            let _ = WindowsAndMessaging::DestroyWindow(overlay);
+        }
+        return false;
+    };
     let start_src_x = if forward { 0 } else { width };
     let presented = present_nav_snapshot_frame(
         overlay,
@@ -9618,31 +11002,43 @@ fn mount_nav_snapshot_overlay(
         width,
         height,
         hdc_from_handle(source_dc),
+        frame,
+        radii,
         start_src_x,
     );
     if !presented {
         release_nav_snapshot_source(source_dc, source_bitmap, source_old_bitmap);
+        release_nav_snapshot_source(frame.dc, frame.bitmap, frame.old_bitmap);
         unsafe {
             let _ = WindowsAndMessaging::DestroyWindow(overlay);
         }
         return false;
     }
     unsafe {
-        // Show at the bottom of the owned group: inserting after the owner puts
-        // the overlay directly above the host but below the other owned
-        // overlays (status bar, tab bar), which must stay fixed on top.
+        // Directly above the host, below the windows already over it (the
+        // status bar and tab bar overlays, which must stay fixed on top):
+        // `SetWindowPos` inserts *below* the window it is given, so that is the
+        // window above the host, not the host itself.
+        let above = WindowsAndMessaging::GetWindow(host, WindowsAndMessaging::GW_HWNDPREV).ok();
+        let mut flags = WindowsAndMessaging::SWP_NOMOVE
+            | WindowsAndMessaging::SWP_NOSIZE
+            | WindowsAndMessaging::SWP_NOACTIVATE
+            | WindowsAndMessaging::SWP_SHOWWINDOW;
+        if above == Some(overlay) {
+            flags |= WindowsAndMessaging::SWP_NOZORDER;
+        }
         let _ = WindowsAndMessaging::SetWindowPos(
             overlay,
-            Some(host),
+            Some(above.unwrap_or(WindowsAndMessaging::HWND_TOP)),
             0,
             0,
             0,
             0,
-            WindowsAndMessaging::SWP_NOMOVE
-                | WindowsAndMessaging::SWP_NOSIZE
-                | WindowsAndMessaging::SWP_NOACTIVATE
-                | WindowsAndMessaging::SWP_SHOWWINDOW,
+            flags,
         );
+        // The caller swaps pages next; a GPU page hides on its own thread at once, so the
+        // overlay must be composed first or a blank frame shows between them.
+        let _ = windows::Win32::Graphics::Dwm::DwmFlush();
     }
 
     let previous = lock_nav_snapshot_slides().insert(
@@ -9655,6 +11051,8 @@ fn mount_nav_snapshot_overlay(
             source_dc,
             source_bitmap,
             source_old_bitmap,
+            frame,
+            radii,
             forward,
             started: None,
         },
@@ -9668,6 +11066,8 @@ fn mount_nav_snapshot_overlay(
             previous.source_bitmap,
             previous.source_old_bitmap,
         );
+        let frame = previous.frame;
+        release_nav_snapshot_source(frame.dc, frame.bitmap, frame.old_bitmap);
     }
     true
 }
@@ -9681,6 +11081,25 @@ fn create_nav_snapshot_source(
     pixels: &[u32],
     forward: bool,
 ) -> Option<(isize, isize, isize)> {
+    let source = create_nav_slide_dib(width * 2, height)?;
+    let (w, sw) = (width as usize, width as usize * 2);
+    // SAFETY: the DIB holds `sw × height` pixels and lives until the slide releases it.
+    let dst =
+        unsafe { std::slice::from_raw_parts_mut(source.bits as *mut u32, sw * height as usize) };
+    let image_col = if forward { 0 } else { w };
+    for y in 0..height as usize {
+        let src_row = y * w;
+        if src_row + w <= pixels.len() {
+            dst[y * sw + image_col..y * sw + image_col + w]
+                .copy_from_slice(&pixels[src_row..src_row + w]);
+        }
+    }
+    Some((source.dc, source.bitmap, source.old_bitmap))
+}
+
+/// A zeroed top-down 32-bit DIB selected into its own memory DC.
+#[cfg(feature = "components")]
+fn create_nav_slide_dib(width: i32, height: i32) -> Option<NavSlideFrame> {
     unsafe {
         let screen = GetDC(None);
         if screen.is_invalid() {
@@ -9691,11 +11110,10 @@ fn create_nav_snapshot_source(
             let _ = ReleaseDC(None, screen);
             return None;
         }
-        let source_width = width * 2;
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: source_width,
+                biWidth: width,
                 biHeight: -height,
                 biPlanes: 1,
                 biBitCount: 32,
@@ -9717,19 +11135,13 @@ fn create_nav_snapshot_source(
             return None;
         }
         let old_bitmap = SelectObject(dc, HGDIOBJ(bitmap.0));
-
-        let (w, sw) = (width as usize, source_width as usize);
-        let dst = std::slice::from_raw_parts_mut(bits.cast::<u32>(), sw * height as usize);
-        dst.fill(0);
-        let image_col = if forward { 0 } else { w };
-        for y in 0..height as usize {
-            let src_row = y * w;
-            if src_row + w <= pixels.len() {
-                dst[y * sw + image_col..y * sw + image_col + w]
-                    .copy_from_slice(&pixels[src_row..src_row + w]);
-            }
-        }
-        Some((dc.0 as isize, bitmap.0 as isize, old_bitmap.0 as isize))
+        std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize).fill(0);
+        Some(NavSlideFrame {
+            dc: dc.0 as isize,
+            bitmap: bitmap.0 as isize,
+            old_bitmap: old_bitmap.0 as isize,
+            bits: bits as usize,
+        })
     }
 }
 
@@ -9738,22 +11150,48 @@ fn hdc_from_handle(handle: isize) -> HDC {
     HDC(handle as *mut c_void)
 }
 
-/// Presents one slide frame: re-blends the fixed overlay window from the
-/// persistent source DC at horizontal offset `src_x`. No pixel copies.
+/// Presents one slide frame: copies the source at horizontal offset `src_x` into the fixed
+/// overlay's frame, clips the screen's corners out of it, and re-blends the overlay.
 #[cfg(feature = "components")]
+#[allow(clippy::too_many_arguments)]
 fn present_nav_snapshot_frame(
     overlay: HWND,
     origin: POINT,
     width: i32,
     height: i32,
     source_dc: HDC,
+    frame: NavSlideFrame,
+    radii: [i32; 4],
     src_x: i32,
 ) -> bool {
+    let frame_dc = hdc_from_handle(frame.dc);
+    unsafe {
+        if BitBlt(
+            frame_dc,
+            0,
+            0,
+            width,
+            height,
+            Some(source_dc),
+            src_x,
+            0,
+            SRCCOPY,
+        )
+        .is_err()
+        {
+            return false;
+        }
+        let _ = windows::Win32::Graphics::Gdi::GdiFlush();
+        // SAFETY: the frame DIB holds `width × height` pixels and outlives this call.
+        let pixels =
+            std::slice::from_raw_parts_mut(frame.bits as *mut u32, (width * height) as usize);
+        apply_corner_alpha_mask(pixels, width, height, radii);
+    }
     let size = SIZE {
         cx: width,
         cy: height,
     };
-    let src_origin = POINT { x: src_x, y: 0 };
+    let src_origin = POINT { x: 0, y: 0 };
     let blend = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as u8,
         BlendFlags: 0,
@@ -9766,7 +11204,7 @@ fn present_nav_snapshot_frame(
             None,
             Some(&origin),
             Some(&size),
-            Some(source_dc),
+            Some(frame_dc),
             Some(&src_origin),
             COLORREF(0),
             Some(&blend),
@@ -9809,17 +11247,40 @@ unsafe extern "system" fn nav_overlay_proc(
 /// refresh. Without DWM (rare) the pacer degrades to an 8ms sleep.
 #[cfg(feature = "components")]
 fn start_nav_snapshot_slide(host: HWND) {
-    let mut slides = lock_nav_snapshot_slides();
-    let Some(slide) = slides.get_mut(&hwnd_handle(host)) else {
+    if !nav_snapshot_slide_active(hwnd_handle(host)) {
         return;
-    };
-    slide.started = Some(Instant::now());
-    drop(slides);
+    }
     let host_handle = hwnd_handle(host);
     let _ = std::thread::Builder::new()
         .name("lingxia-nav-slide".to_string())
         .spawn(move || {
             use windows::Win32::Graphics::Dwm::DwmFlush;
+            // The snapshot stays put until the page under it has a frame to show.
+            let held = Instant::now();
+            while NAV_SLIDE_HOLD.get().is_some_and(|hold| hold())
+                && held.elapsed() < std::time::Duration::from_millis(NAV_SLIDE_MAX_HOLD_MS)
+            {
+                if unsafe { DwmFlush() }.is_err() {
+                    std::thread::sleep(std::time::Duration::from_millis(8));
+                }
+            }
+            // The page under the snapshot has not drawn: repaint so the slide uncovers its canvas.
+            if NAV_SLIDE_HOLD.get().is_some_and(|hold| hold()) {
+                let _ = post_to_window_thread(
+                    host_handle,
+                    Box::new(move || unsafe {
+                        let _ = windows::Win32::Graphics::Gdi::InvalidateRect(
+                            Some(hwnd_from_handle(host_handle)),
+                            None,
+                            false,
+                        );
+                    }),
+                );
+            }
+            match lock_nav_snapshot_slides().get_mut(&host_handle) {
+                Some(slide) => slide.started = Some(Instant::now()),
+                None => return,
+            }
             let deadline = Instant::now()
                 + std::time::Duration::from_millis(NAV_SLIDE_DURATION_MS as u64 + 250);
             while nav_snapshot_slide_active(host_handle) {
@@ -9842,6 +11303,30 @@ fn start_nav_snapshot_slide(host: HWND) {
                 }
             }
         });
+}
+
+/// While a page that has not drawn is on screen, the content area behind it shows that page's
+/// canvas, not the chrome's card: a slide that goes early uncovers it.
+#[cfg(feature = "components")]
+fn fill_settling_canvas(hdc: HDC, host: HWND, key: &str) {
+    use windows::Win32::Graphics::Gdi::{CreateRectRgnIndirect, CreateSolidBrush, FillRgn};
+    if !NAV_SLIDE_HOLD.get().is_some_and(|hold| hold()) {
+        return;
+    }
+    let Some(canvas) = NAV_SLIDE_CANVAS.get().and_then(|canvas| canvas()) else {
+        return;
+    };
+    let rect = content_rect_for_window(host, key);
+    let (radii, _) = surface_clip_style(host, key, rect);
+    // SAFETY: a paint DC on the host thread; the region and brush are freed here.
+    unsafe {
+        let region =
+            rounded_content_region(rect, radii).unwrap_or_else(|| CreateRectRgnIndirect(&rect));
+        let brush = CreateSolidBrush(COLORREF(canvas));
+        let _ = FillRgn(hdc, region, brush);
+        let _ = DeleteObject(brush.into());
+        let _ = DeleteObject(region.into());
+    }
 }
 
 #[cfg(feature = "components")]
@@ -9890,6 +11375,8 @@ fn advance_nav_snapshot_slide(host: HWND) {
         state.width,
         state.height,
         hdc_from_handle(state.source_dc),
+        state.frame,
+        state.radii,
         src_x,
     );
     drop(slides_guard);
@@ -9926,12 +11413,13 @@ fn finish_nav_snapshot_slide(host: HWND) {
         state.source_bitmap,
         state.source_old_bitmap,
     );
+    release_nav_snapshot_source(state.frame.dc, state.frame.bitmap, state.frame.old_bitmap);
 }
 
 fn normal_group_webtags(active: &WebTag) -> Vec<WebTag> {
     let appid = active.extract_appid();
     let session_id = active.session_id();
-    webview_runtime::list_webviews()
+    lingxia_webview::platform::windows::list_content_webtags()
         .into_iter()
         .filter(|webtag| {
             webtag.key() != active.key()
@@ -10294,11 +11782,26 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                         )
                     };
                 }
+                #[cfg(feature = "shell-chrome")]
+                report_shell_surface_width(hwnd);
                 // The new scale is part of each webtag's bounds key, so the
                 // layout sync re-applies rasterization to every surface.
                 sync_window_layout(hwnd);
                 invalidate_window(hwnd);
                 LRESULT(0)
+            }
+            WindowsAndMessaging::WM_GETMINMAXINFO => {
+                let result =
+                    unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) };
+                if windows_chrome_renderer().is_some() && !is_native_framed_window(hwnd) {
+                    apply_custom_shell_minmax_info(hwnd, lparam);
+                    return LRESULT(0);
+                }
+                result
+            }
+            WindowsAndMessaging::WM_DISPLAYCHANGE => {
+                handle_display_change(hwnd);
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_NCCREATE => {
                 let create = lparam.0 as *const WindowsAndMessaging::CREATESTRUCTW;
@@ -10316,6 +11819,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             }
             WindowsAndMessaging::WM_CREATE => {
                 install_lingxia_system_menu(hwnd);
+                watch_host_lifecycle(hwnd);
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_SYSCOMMAND => {
@@ -10377,16 +11881,29 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 sync_chrome_overlays(hwnd, active_webtag_key_for_window(hwnd).as_deref());
                 #[cfg(feature = "runtime")]
                 crate::dev_service_mark::sync(hwnd);
+                if is_host_cloaked_for_initial_reveal(hwnd) {
+                    cloak_owned_popups(hwnd, true);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_ACTIVATE => {
+                let state = (wparam.0 & 0xffff) as u32;
+                let active = state != WindowsAndMessaging::WA_INACTIVE;
                 #[cfg(feature = "shell-chrome")]
-                if (wparam.0 & 0xffff) as u32 == WindowsAndMessaging::WA_INACTIVE {
+                if !active {
                     sidebar_peek::close(hwnd);
                 }
                 #[cfg(feature = "runtime")]
                 dismiss_tray_popover_on_deactivate(hwnd, wparam);
                 dismiss_surface_on_deactivate(hwnd, wparam, lparam);
+                #[cfg(feature = "components")]
+                dispatch_host_focus(hwnd, active);
+                let minimized = (wparam.0 >> 16) & 0xffff != 0;
+                if !active {
+                    remember_content_focus(hwnd);
+                } else if !minimized && restore_content_focus(hwnd) {
+                    return LRESULT(0);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_ACTIVATEAPP => {
@@ -10397,21 +11914,29 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                         WPARAM(WindowsAndMessaging::WA_INACTIVE as usize),
                     );
                 }
-                if let Some(webtag_key) = active_webtag_key_for_lifecycle_visibility(hwnd) {
-                    // Activation is an app lifecycle signal, not controller or
-                    // HWND visibility. Mutating WEBTAG_VISIBILITY here made a
-                    // visible inactive WebView look hidden to reconciliation,
-                    // so switching apps could expose stale white host pixels.
-                    dispatch_webtag_lifecycle_visibility(&webtag_key, wparam.0 != 0);
+                // Losing activation is not hiding: an inactive window is still
+                // on screen, so the lxapp stays shown.
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            WindowsAndMessaging::WM_WTSSESSION_CHANGE => {
+                let locked = match wparam.0 as u32 {
+                    WindowsAndMessaging::WTS_SESSION_LOCK => Some(true),
+                    WindowsAndMessaging::WTS_SESSION_UNLOCK => Some(false),
+                    _ => None,
+                };
+                if let Some(locked) = locked {
+                    SESSION_LOCKED.store(locked, std::sync::atomic::Ordering::Release);
+                    dispatch_host_lifecycle_visibility(hwnd);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_SIZE => {
-                if (wparam.0 as u32 == WindowsAndMessaging::SIZE_MINIMIZED
-                    || !is_window_visible(hwnd))
-                    && let Some(webtag_key) = active_webtag_key_for_visibility(hwnd)
+                if wparam.0 as u32 == WindowsAndMessaging::SIZE_MINIMIZED
+                    || !is_window_visible(hwnd)
                 {
-                    notify_webtag_visibility(&webtag_key, false);
+                    for webtag_key in shown_webtag_keys_in_host(hwnd) {
+                        notify_webtag_visibility(&webtag_key, false);
+                    }
                 }
                 // Keep the adaptive surface graph's size class tracking the
                 // real window width (see `update_surface_width`).
@@ -10420,6 +11945,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 sync_window_layout(hwnd);
                 if windows_chrome_renderer().is_some() && !is_native_framed_window(hwnd) {
                     invalidate_window(hwnd);
+                    // Flush buffered chrome + attached native panels synchronously during
+                    // live resize instead of letting low-priority WM_PAINT lag behind
+                    // WM_MOUSEMOVE/WM_SIZE bursts (which left trailing border ghosts).
+                    let _ = unsafe { windows::Win32::Graphics::Gdi::UpdateWindow(hwnd) };
                 }
                 // Maximize/restore never reaches WM_EXITSIZEMOVE; persist only on
                 // that transition so a live resize does not write every step.
@@ -10468,6 +11997,9 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // position change cannot stay above the dev mark.
                 #[cfg(feature = "runtime")]
                 crate::dev_service_mark::raise_owner(hwnd);
+                if is_host_cloaked_for_initial_reveal(hwnd) {
+                    cloak_owned_popups(hwnd, true);
+                }
                 result
             }
             WindowsAndMessaging::WM_ERASEBKGND => {
@@ -10481,14 +12013,26 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             // WM_DWMCOLORIZATIONCOLORCHANGED. Re-read the system theme and, only
             // when it actually changed, repaint the whole shell in the new palette.
             WindowsAndMessaging::WM_SETTINGCHANGE
+            | WindowsAndMessaging::WM_TIMECHANGE
             | WindowsAndMessaging::WM_SYSCOLORCHANGE
             | WindowsAndMessaging::WM_THEMECHANGED
             | WM_DWMCOLORIZATIONCOLORCHANGED => {
                 #[cfg(feature = "components")]
                 {
-                    let locale = lingxia_platform::windows::current_locale();
-                    if let Err(error) = lxapp::refresh_display_language_system(&locale) {
-                        log::warn!("Ignoring invalid Windows host locale '{locale}': {error}");
+                    let languages = lingxia_platform::windows::current_languages();
+                    let list = lingxia_platform::traits::app_runtime::split_languages(&languages);
+                    if let Err(error) = lxapp::refresh_display_language_system(&list) {
+                        log::warn!(
+                            "Ignoring invalid Windows host languages '{languages}': {error}"
+                        );
+                    }
+                }
+                #[cfg(feature = "runtime")]
+                {
+                    lingxia::windows::refresh_windows_device_region();
+                    lingxia::windows::broadcast_gpu_settings_changed();
+                    if msg == WindowsAndMessaging::WM_TIMECHANGE {
+                        lingxia::windows::broadcast_gpu_time_changed();
                     }
                 }
                 // refresh_system_theme() reports the change exactly once per
@@ -10538,6 +12082,14 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return hit_test_window(hwnd, lparam);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_SETCURSOR
+                if (lparam.0 & 0xffff) == WindowsAndMessaging::HTCLIENT as isize
+                    && windows_chrome_renderer().is_some()
+                    && keep_sidebar_resize_cursor(hwnd) =>
+            {
+                LRESULT(1)
             }
             WindowsAndMessaging::WM_NCMOUSEMOVE => {
                 if windows_chrome_renderer().is_some() && !is_native_framed_window(hwnd) {
@@ -10691,6 +12243,11 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             }
             WindowsAndMessaging::WM_DESTROY => {
                 hand_over_primary_window_frame(hwnd);
+                unsafe {
+                    let _ = windows::Win32::System::RemoteDesktop::WTSUnRegisterSessionNotification(
+                        hwnd,
+                    );
+                }
                 #[cfg(feature = "runtime")]
                 crate::dev_service_mark::destroy(hwnd);
                 #[cfg(feature = "shell-chrome")]
@@ -10826,6 +12383,15 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 #[cfg(feature = "shell-chrome")]
                 clear_suppressed_escape_char(hwnd);
+                // A page's own window passes these keys through the accelerator callback. A
+                // terminal keeps its control keys, and a held key counts once.
+                #[cfg(feature = "browser-runtime")]
+                if lparam.0 & (1 << 30) == 0
+                    && focused_input_host_panel().is_none()
+                    && crate::browser_shortcut_key(wparam.0 as u32)
+                {
+                    return LRESULT(0);
+                }
                 if handle_host_panel_key_message(msg, wparam) {
                     return LRESULT(0);
                 }
@@ -11765,7 +13331,7 @@ pub(crate) fn webtag_is_visible(webtag_key: &str) -> bool {
 fn park_foreign_webview_controllers(host: HWND) -> StdResult<ParentRetirement> {
     // Snapshot before parking controllers. Never hold a registry lock across
     // those calls, and include panels as well as parked group mains.
-    let children = webview_runtime::list_webviews();
+    let children = lingxia_webview::platform::windows::list_content_webtags();
     let mut retirement = ParentRetirement::Ready;
     for tag in children {
         let Some(handler) = find_webview_handler(&tag) else {
@@ -11830,6 +13396,126 @@ fn notify_webtag_visibility(webtag_key: &str, visible: bool) {
     }
 }
 
+/// The session's screen is locked, from the lock and unlock notifications.
+static SESSION_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A host hides its lxapp while it is minimized, hidden, cloaked (on another
+/// virtual desktop) or behind a locked screen. Minimize and hide arrive as window
+/// messages; lock and cloak are watched here.
+fn watch_host_lifecycle(hwnd: HWND) {
+    unsafe {
+        let _ = windows::Win32::System::RemoteDesktop::WTSRegisterSessionNotification(
+            hwnd,
+            windows::Win32::System::RemoteDesktop::NOTIFY_FOR_THIS_SESSION,
+        );
+    }
+    thread_local! {
+        static CLOAK_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if CLOAK_HOOK.with(|hooked| hooked.replace(true)) {
+        return;
+    }
+    // Out of context, so it calls back on this thread's message loop.
+    unsafe {
+        windows::Win32::UI::Accessibility::SetWinEventHook(
+            WindowsAndMessaging::EVENT_OBJECT_CLOAKED,
+            WindowsAndMessaging::EVENT_OBJECT_UNCLOAKED,
+            None,
+            Some(host_cloak_event),
+            windows::Win32::System::Threading::GetCurrentProcessId(),
+            0,
+            WindowsAndMessaging::WINEVENT_OUTOFCONTEXT,
+        );
+    }
+}
+
+unsafe extern "system" fn host_cloak_event(
+    _hook: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
+    _event: u32,
+    hwnd: HWND,
+    object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if object == WindowsAndMessaging::OBJID_WINDOW.0 && !hwnd.is_invalid() {
+        dispatch_host_lifecycle_visibility(hwnd);
+    }
+}
+
+fn is_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    unsafe {
+        windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(
+            hwnd,
+            windows::Win32::Graphics::Dwm::DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut _,
+            std::mem::size_of::<u32>() as u32,
+        )
+    }
+    .is_ok()
+        && cloaked != 0
+}
+
+/// Tell the lxapp shown in `hwnd` whether the user can see it after a lock or cloak change.
+fn dispatch_host_lifecycle_visibility(hwnd: HWND) {
+    let seen = !SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire)
+        && !is_cloaked(hwnd)
+        && !is_minimized(hwnd);
+    for webtag_key in shown_webtag_keys_in_host(hwnd) {
+        dispatch_webtag_lifecycle_visibility(&webtag_key, seen);
+    }
+}
+
+/// Input focus belongs to the lxapps whose pages `hwnd` shows, not to whichever lxapp is current.
+#[cfg(feature = "components")]
+fn dispatch_host_focus(hwnd: HWND, focused: bool) {
+    let mut appids: Vec<String> = shown_webtag_keys_in_host(hwnd)
+        .iter()
+        .map(|key| WebTag::from(key.as_str()).extract_appid())
+        .collect();
+    appids.sort();
+    appids.dedup();
+    for appid in appids {
+        if let Some(app) = lxapp::try_get(&appid) {
+            app.set_host_window_focused(focused);
+        }
+    }
+}
+
+/// Every page shown in `hwnd`: its main, and the asides, panels and overlays it
+/// owns. A page presented in another host, even from a parent parked here, is
+/// not among them.
+fn shown_webtag_keys_in_host(hwnd: HWND) -> Vec<String> {
+    let mut keys: Vec<String> = WEBTAG_WINDOWS
+        .get()
+        .and_then(|windows| windows.lock().ok())
+        .map(|windows| {
+            windows
+                .iter()
+                .filter(|(_, window)| {
+                    let window = hwnd_from_handle(**window);
+                    window == hwnd
+                        || unsafe {
+                            WindowsAndMessaging::GetAncestor(
+                                window,
+                                WindowsAndMessaging::GA_ROOTOWNER,
+                            )
+                        } == hwnd
+                })
+                .map(|(key, _)| key.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(active) = active_webtag_key_for_visibility(hwnd)
+        && !keys.contains(&active)
+    {
+        keys.push(active);
+    }
+    keys.retain(|key| webtag_is_visible(key));
+    keys
+}
+
 fn dispatch_webtag_lifecycle_visibility(webtag_key: &str, visible: bool) {
     let visibility = WEBTAG_VISIBILITY.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(visibility) = visibility.lock()
@@ -11885,10 +13571,6 @@ fn active_webtag_key_for_visibility(hwnd: HWND) -> Option<String> {
     same_window_generation(presented_on, hwnd_handle(hwnd)).then_some(key)
 }
 
-fn active_webtag_key_for_lifecycle_visibility(hwnd: HWND) -> Option<String> {
-    active_webtag_key_for_visibility(hwnd).filter(|key| webtag_is_visible(key))
-}
-
 fn is_window_visible(hwnd: HWND) -> bool {
     unsafe { WindowsAndMessaging::IsWindowVisible(hwnd).as_bool() }
 }
@@ -11919,6 +13601,25 @@ fn window_webtag_key(hwnd: HWND) -> Option<String> {
     }
 }
 
+/// Destroy a retired page's parent, unless the host has since presented another page in it:
+/// that page's own windows are its children and would go with it.
+fn destroy_parent_unless_hosting(webtag_key: &str, window: isize) {
+    let hosting = WEBTAG_WINDOWS
+        .get()
+        .and_then(|windows| windows.lock().ok())
+        .is_some_and(|windows| {
+            windows
+                .iter()
+                .any(|(key, host)| *host == window && key != webtag_key)
+        });
+    if hosting || stored_primary_host_window() == Some(hwnd_from_handle(window)) {
+        return;
+    }
+    unsafe {
+        let _ = WindowsAndMessaging::DestroyWindow(hwnd_from_handle(window));
+    }
+}
+
 fn hwnd_from_handle(handle: isize) -> HWND {
     HWND(handle as *mut c_void)
 }
@@ -11933,6 +13634,53 @@ fn hwnd_handle(hwnd: HWND) -> isize {
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(test)]
+mod corner_paint_tests {
+    use super::rounded_content_region;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{DeleteObject, PtInRegion};
+
+    /// The chrome paints every pixel lying over half a pixel past a surface's arc; the
+    /// surface's own clip holds the rest, so no corner pixel shows through the window.
+    #[test]
+    fn the_chrome_paints_every_pixel_beyond_a_rounded_surface_arc() {
+        let rect = RECT {
+            left: 30,
+            top: 20,
+            right: 150,
+            bottom: 90,
+        };
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        for r in [4, 6, 8, 13] {
+            let region = rounded_content_region(rect, [r; 4]).unwrap();
+            let centres = [
+                (r, r),
+                (width - r, r),
+                (width - r, height - r),
+                (r, height - r),
+            ];
+            for y in 0..height {
+                for x in 0..width {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let beyond = centres.iter().any(|&(cx, cy)| {
+                        let (dx, dy) = (px - cx as f32, py - cy as f32);
+                        let in_corner = (dx < 0.0) == (cx == r) && (dy < 0.0) == (cy == r);
+                        in_corner && (dx * dx + dy * dy).sqrt() > r as f32 + 0.5
+                    });
+                    // SAFETY: a region this test owns.
+                    let excluded =
+                        unsafe { PtInRegion(region, rect.left + x, rect.top + y) }.as_bool();
+                    if beyond {
+                        assert!(!excluded, "r={r} ({x},{y}) is painted by nobody");
+                    }
+                }
+            }
+            // SAFETY: the region this test made.
+            let _ = unsafe { DeleteObject(region.into()) };
+        }
+    }
 }
 
 #[cfg(test)]
@@ -11958,18 +13706,12 @@ mod tests {
         );
         let visibility = super::WEBTAG_VISIBILITY.get_or_init(Default::default);
         visibility.lock().unwrap().insert(key.to_string(), false);
-        assert_eq!(
-            super::active_webtag_key_for_lifecycle_visibility(presented),
-            None
-        );
+        assert!(super::shown_webtag_keys_in_host(presented).is_empty());
         visibility.lock().unwrap().insert(key.to_string(), true);
+        assert!(super::shown_webtag_keys_in_host(parked).is_empty());
         assert_eq!(
-            super::active_webtag_key_for_lifecycle_visibility(parked),
-            None
-        );
-        assert_eq!(
-            super::active_webtag_key_for_lifecycle_visibility(presented).as_deref(),
-            Some(key)
+            super::shown_webtag_keys_in_host(presented),
+            vec![key.to_string()]
         );
         visibility.lock().unwrap().remove(key);
 
@@ -11998,8 +13740,8 @@ mod tests {
         same_window_generation, shell_window_style, webtag_content_bounds_changed,
     };
     use super::{
-        centered_origin, fit_rect_to_work_area, physical_initial_window_size,
-        placement_is_maximized, workspace_to_screen,
+        centered_origin, custom_shell_minmax_info, fit_rect_to_work_area, monitor_edge_is_outer,
+        physical_initial_window_size, placement_is_maximized, workspace_to_screen,
     };
     #[cfg(all(feature = "shell-chrome", feature = "device-frame"))]
     use super::{device_frame_surface_corner_radii, per_corner_region_row_span};
@@ -12212,6 +13954,43 @@ mod tests {
     }
 
     #[test]
+    fn custom_shell_minmax_tracks_larger_secondary_monitor_and_taskbar() {
+        let mut mmi = WindowsAndMessaging::MINMAXINFO::default();
+        // Secondary monitor 2560x1440 to the left of primary with a 48px top taskbar.
+        custom_shell_minmax_info(
+            &mut mmi,
+            rect(-2560, 0, 0, 1440),
+            rect(-2560, 48, 0, 1440),
+            144,
+            true,
+        );
+        assert_eq!(mmi.ptMaxPosition.x, 0);
+        assert_eq!(mmi.ptMaxPosition.y, 48);
+        assert_eq!(mmi.ptMaxSize.x, 2560);
+        assert_eq!(mmi.ptMaxSize.y, 1392);
+        assert!(mmi.ptMaxTrackSize.x >= 2560);
+        assert!(mmi.ptMaxTrackSize.y >= 1392);
+        assert_eq!(mmi.ptMinTrackSize.x, MAIN_WINDOW_MIN_WIDTH * 144 / 96);
+        assert_eq!(mmi.ptMinTrackSize.y, MAIN_WINDOW_MIN_HEIGHT * 144 / 96);
+
+        let mut small_mmi = WindowsAndMessaging::MINMAXINFO::default();
+        custom_shell_minmax_info(
+            &mut small_mmi,
+            rect(0, 0, 800, 600),
+            rect(0, 0, 800, 560),
+            192,
+            true,
+        );
+        assert_eq!(small_mmi.ptMaxSize.x, 800);
+        assert_eq!(small_mmi.ptMaxSize.y, 560);
+        assert_eq!(small_mmi.ptMinTrackSize.x, 800);
+        assert_eq!(small_mmi.ptMinTrackSize.y, 560);
+
+        // An edge separated from the monitor boundary by a taskbar is outer even on multi-monitor.
+        assert!(monitor_edge_is_outer(POINT { x: 100, y: -1 }, 48, 0));
+    }
+
+    #[test]
     fn restored_rect_keeps_the_logical_minimum_at_the_monitor_dpi() {
         let work = rect(0, 0, 2560, 1400);
         let fitted = fit_rect_to_work_area(rect(10, 10, 110, 110), work, 144);
@@ -12336,6 +14115,36 @@ mod tests {
         assert_eq!(
             per_corner_region_row_span(393, 532, radii, 300),
             Some((0, 393))
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "shell-chrome")]
+    fn a_landscape_navigation_bar_cuts_only_the_screen_corner_it_meets() {
+        let (width, height) = (40, 20);
+        let mut pixels = vec![0xff3b_82f6_u32; (width * height) as usize];
+        super::clip_overlay_corners(&mut pixels, width, height, [0, 10, 0, 0], Some(0xff14_1414));
+        let at = |x: i32, y: i32| pixels[(y * width + x) as usize];
+        assert_eq!(at(width - 1, 0) >> 24, 0);
+        assert_eq!(at(0, 0), 0xff3b_82f6);
+        assert_eq!(at(width - 1, height - 1), 0xff3b_82f6);
+        assert_eq!(at(width - 11, 0), 0xff3b_82f6);
+
+        let rect = |left, top, right, bottom| windows::Win32::Foundation::RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let screen = rect(0, 0, 678, 466);
+        // A 38 px bar keeps the 32 px screen radius instead of half its height.
+        assert_eq!(
+            super::screen_corner_radii_for(rect(80, 0, 678, 38), screen, 32),
+            [0, 32, 0, 0]
+        );
+        assert_eq!(
+            super::screen_corner_radii_for(rect(0, 0, 678, 38), screen, 32),
+            [32, 32, 0, 0]
         );
     }
 

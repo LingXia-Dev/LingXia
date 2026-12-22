@@ -27,16 +27,6 @@ const ENV_KEY_PATH: &str = "LINGXIA_APPLE_KEY_PATH";
 const ENV_KEY_ID: &str = "LINGXIA_APPLE_KEY_ID";
 const ENV_ISSUER_ID: &str = "LINGXIA_APPLE_ISSUER_ID";
 const ENV_TEAM_ID: &str = "LINGXIA_APPLE_TEAM_ID";
-/// Retired spellings that are no longer read; hitting them must explain the
-/// canonical name instead of silently ignoring the value.
-const LEGACY_ENV: &[(&str, &str)] = &[
-    ("LINGXIA_ASC_KEY_PATH", ENV_KEY_PATH),
-    ("LINGXIA_ASC_KEY_ID", ENV_KEY_ID),
-    ("LINGXIA_ASC_ISSUER_ID", ENV_ISSUER_ID),
-    ("LINGXIA_APPLE_NOTARY_KEY", ENV_KEY_PATH),
-    ("LINGXIA_APPLE_NOTARY_KEY_ID", ENV_KEY_ID),
-    ("LINGXIA_APPLE_NOTARY_ISSUER_ID", ENV_ISSUER_ID),
-];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AppleChannel {
@@ -147,26 +137,14 @@ fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.trim().is_empty())
 }
 
-/// The canonical ASC env group, complete or absent. A partial group — or a
-/// retired spelling — is a hard error, never mixed with disk credentials.
+/// The ASC env group, complete or absent. A partial group is a hard error,
+/// never mixed with disk credentials.
 fn asc_from_env(constraint: Option<&str>) -> Result<Option<AuthCredentials>> {
     let key_path = env_nonempty(ENV_KEY_PATH);
     let key_id = env_nonempty(ENV_KEY_ID);
     let issuer_id = env_nonempty(ENV_ISSUER_ID);
 
     if key_path.is_none() && key_id.is_none() && issuer_id.is_none() {
-        let stale: Vec<String> = LEGACY_ENV
-            .iter()
-            .filter(|(old, _)| env_nonempty(old).is_some())
-            .map(|(old, new)| format!("  {old} -> {new}"))
-            .collect();
-        if !stale.is_empty() {
-            bail!(
-                "{}: these environment variables are no longer read; rename them:\n{}",
-                codes::CREDENTIAL_ENV_INCOMPLETE,
-                stale.join("\n")
-            );
-        }
         return Ok(None);
     }
 
@@ -254,7 +232,7 @@ fn resolve_team(input: &ResolveInput) -> Result<String> {
                 return Ok(team);
             }
             bail!(
-                "{}: team {} has no {}. Fix: lingxia auth login apple",
+                "{}: team {} has no {}. Fix: lingxia account login apple",
                 codes::CREDENTIAL_CAPABILITY_MISSING,
                 binding.identity,
                 need.describe()
@@ -274,7 +252,7 @@ fn resolve_team(input: &ResolveInput) -> Result<String> {
         if !interactive {
             bail!(
                 "{}: this checkout previously used team {previous}, which is no longer usable; \
-                 re-run interactively to confirm team {resolved}, or `lingxia auth forget` first",
+                 re-run interactively to confirm team {resolved}, or `lingxia account forget` first",
                 codes::CREDENTIAL_SELECTION_REQUIRED
             );
         }
@@ -286,7 +264,7 @@ fn resolve_team(input: &ResolveInput) -> Result<String> {
             .interact()?;
         if !confirmed {
             bail!(
-                "{}: resolution cancelled; run `lingxia auth login apple` for the team you want",
+                "{}: resolution cancelled; run `lingxia account login apple` for the team you want",
                 codes::CREDENTIAL_SELECTION_REQUIRED
             );
         }
@@ -316,7 +294,7 @@ fn resolve_team_fresh(
                 return crate::commands::auth::inline_login(Some(constraint), need);
             }
             bail!(
-                "{}: team {constraint} has no {}. Fix: lingxia auth login apple",
+                "{}: team {constraint} has no {}. Fix: lingxia account login apple",
                 codes::CREDENTIAL_CAPABILITY_MISSING,
                 need.describe()
             );
@@ -326,7 +304,7 @@ fn resolve_team_fresh(
         }
         bail!(
             "{}: no credentials for team {constraint} (required by lingxia.yaml). \
-             Fix: lingxia auth login apple",
+             Fix: lingxia account login apple",
             codes::CREDENTIALS_MISSING
         );
     }
@@ -343,7 +321,7 @@ fn resolve_team_fresh(
                 return crate::commands::auth::inline_login(None, need);
             }
             bail!(
-                "{}: no Apple credentials with {}. Fix: lingxia auth login apple",
+                "{}: no Apple credentials with {}. Fix: lingxia account login apple",
                 codes::CREDENTIALS_MISSING,
                 need.describe()
             );
@@ -375,6 +353,29 @@ fn resolve_team_fresh(
     }
 }
 
+/// The team iOS signing would use here, without a login or a question.
+#[cfg(target_os = "macos")]
+pub(crate) fn ios_team() -> Result<String> {
+    let channel = Some(AppleChannel::Ios);
+    let project = detect_project()?;
+    let constraint = team_constraint(project.as_ref(), channel);
+    if let Some(
+        AuthCredentials::AppStoreConnect { team_id, .. } | AuthCredentials::AppleId { team_id, .. },
+    ) = asc_from_env(constraint.as_deref())?
+    {
+        return Ok(team_id);
+    }
+    resolve_team(&ResolveInput {
+        wallet: &Wallet::open()?,
+        bindings: &BindingStore::open()?,
+        binding_key: binding_key(project.as_ref(), channel),
+        constraint: constraint.as_deref(),
+        need: AppleNeed::Auth,
+        allow_login: false,
+        interactive: false,
+    })
+}
+
 /// Resolve an auth credential (ASC preferred, Apple ID accepted). In a TTY a
 /// missing credential triggers the login flow in place; the original command
 /// then continues.
@@ -394,7 +395,6 @@ pub fn resolve_apple_auth(
     }
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let bindings = BindingStore::open()?;
     let team = resolve_team(&ResolveInput {
         wallet: &wallet,
@@ -439,7 +439,6 @@ pub fn try_resolve_apple_asc(channel: Option<AppleChannel>) -> Result<Option<Asc
         Some(auth) => Some(auth),
         None => {
             let wallet = Wallet::open()?;
-            wallet.notice_legacy_files();
             let has_any = wallet
                 .apple_teams()?
                 .iter()
@@ -497,7 +496,6 @@ pub fn resolve_apple_upload(channel: Option<AppleChannel>) -> Result<AppleUpload
     }
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let bindings = BindingStore::open()?;
     let team = resolve_team(&ResolveInput {
         wallet: &wallet,
@@ -530,7 +528,6 @@ pub fn try_resolve_apple_developer_id(
     let project = detect_project()?;
     let constraint = team_constraint(project.as_ref(), channel);
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let has_any = wallet
         .apple_teams()?
         .iter()
@@ -677,7 +674,7 @@ fn diagnose_apple_wallet_channel(
         } else {
             diagnosis.detail = Some(team_line(&slots));
             diagnosis.error_code = Some(codes::CREDENTIAL_CAPABILITY_MISSING);
-            diagnosis.fix = Some("lingxia auth login apple".to_string());
+            diagnosis.fix = Some("lingxia account login apple".to_string());
         }
         return Ok(diagnosis);
     }
@@ -692,7 +689,7 @@ fn diagnose_apple_wallet_channel(
             diagnosis.ready = true;
         } else {
             diagnosis.error_code = Some(codes::CREDENTIALS_MISSING);
-            diagnosis.fix = Some("lingxia auth login apple".to_string());
+            diagnosis.fix = Some("lingxia account login apple".to_string());
         }
         return Ok(diagnosis);
     }
@@ -705,7 +702,7 @@ fn diagnose_apple_wallet_channel(
     match candidates.len() {
         0 => {
             diagnosis.error_code = Some(codes::CREDENTIALS_MISSING);
-            diagnosis.fix = Some("lingxia auth login apple".to_string());
+            diagnosis.fix = Some("lingxia account login apple".to_string());
         }
         1 => {
             if binding
@@ -714,7 +711,7 @@ fn diagnose_apple_wallet_channel(
             {
                 diagnosis.error_code = Some(codes::CREDENTIAL_SELECTION_REQUIRED);
                 diagnosis.fix = Some(format!(
-                    "this checkout previously used Apple team {}; run an Apple command interactively to confirm {}, or `lingxia auth forget --platform {}` first",
+                    "this checkout previously used Apple team {}; run an Apple command interactively to confirm {}, or `lingxia account forget --platform {}` first",
                     binding.as_ref().expect("checked above").identity,
                     candidates[0].team_id,
                     channel.as_str()
@@ -741,8 +738,8 @@ fn diagnose_apple_wallet_channel(
     Ok(diagnosis)
 }
 
-const ENV_AGC_CLIENT_ID: &str = "LINGXIA_AGC_CLIENT_ID";
-const ENV_AGC_CLIENT_SECRET: &str = "LINGXIA_AGC_CLIENT_SECRET";
+const ENV_AGC_CLIENT_ID: &str = "LINGXIA_HARMONY_CLIENT_ID";
+const ENV_AGC_CLIENT_SECRET: &str = "LINGXIA_HARMONY_CLIENT_SECRET";
 
 pub struct ResolvedHarmonyAgc {
     pub credentials: AgcApiCredentials,
@@ -796,7 +793,7 @@ pub fn diagnose_harmony_channel(project: &ProjectContext) -> Result<ChannelDiagn
         &project.root,
         "harmony",
         "Harmony AGC identity",
-        "lingxia auth login harmony",
+        "lingxia account login harmony",
         &Wallet::open()?.harmony_identities()?,
         &BindingStore::open()?,
         diagnosis,
@@ -840,7 +837,7 @@ fn diagnose_single_identity_channel(
             diagnosis.candidates = vec![identity.clone()];
             diagnosis.error_code = Some(codes::CREDENTIAL_SELECTION_REQUIRED);
             diagnosis.fix = Some(format!(
-                "this checkout previously used {label} {}; run a Harmony command interactively to confirm {identity}, or `lingxia auth forget --platform {channel}` first",
+                "this checkout previously used {label} {}; run a Harmony command interactively to confirm {identity}, or `lingxia account forget --platform {channel}` first",
                 binding.as_ref().expect("single stale binding").identity
             ));
         }
@@ -867,7 +864,6 @@ pub fn resolve_harmony_agc(allow_login: bool) -> Result<ResolvedHarmonyAgc> {
     }
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let project = detect_project()?;
     let bindings = BindingStore::open()?;
     let binding_key = project.as_ref().map(|p| (p.root.as_path(), "harmony"));
@@ -903,7 +899,7 @@ fn resolve_harmony_identity(
     resolve_single_identity(&SingleIdentityInput {
         provider: "harmony",
         label: "Harmony AGC identity",
-        login_cmd: "lingxia auth login harmony",
+        login_cmd: "lingxia account login harmony",
         identities: &wallet.harmony_identities()?,
         bindings,
         binding_key,
@@ -993,7 +989,7 @@ pub(crate) fn resolve_single_identity(input: &SingleIdentityInput) -> Result<Str
         if !interactive {
             bail!(
                 "{}: this checkout previously used {label} {previous}, which is no longer \
-                 stored; re-run interactively to confirm {resolved}, or `lingxia auth forget` first",
+                 stored; re-run interactively to confirm {resolved}, or `lingxia account forget` first",
                 codes::CREDENTIAL_SELECTION_REQUIRED
             );
         }
@@ -1319,7 +1315,7 @@ mod tests {
             f.project.path(),
             "harmony",
             "Harmony AGC identity",
-            "lingxia auth login harmony",
+            "lingxia account login harmony",
             &identities,
             &f.bindings,
             empty_diagnosis("harmony"),
@@ -1335,7 +1331,7 @@ mod tests {
             f.project.path(),
             "harmony",
             "Harmony AGC identity",
-            "lingxia auth login harmony",
+            "lingxia account login harmony",
             &identities,
             &f.bindings,
             empty_diagnosis("harmony"),

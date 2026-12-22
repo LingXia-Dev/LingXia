@@ -26,9 +26,17 @@ pub struct TestPath {
 
 /// `PATH` or `PATH:LINE`. Only the last colon counts, and only before
 /// digits, so `C:\x\a.test.ts:42` is `C:\x\a.test.ts` line 42.
+/// An empty selector would otherwise select nothing and run the whole suite.
+pub fn parse_test_id(raw: &str) -> Result<String, String> {
+    if raw.trim().is_empty() {
+        return Err("no specs selected: --id is empty".into());
+    }
+    Ok(raw.to_string())
+}
+
 pub fn parse_test_path(raw: &str) -> Result<TestPath, String> {
-    if raw.is_empty() {
-        return Err("a test path cannot be empty".into());
+    if raw.trim().is_empty() {
+        return Err("no specs selected: a test path is empty".into());
     }
     let (path, line) = match raw.rsplit_once(':') {
         Some((path, digits))
@@ -440,10 +448,10 @@ fn opens_scope(kind: &AstKind<'_>) -> bool {
 
 fn string_literal(expression: &Expression<'_>) -> Option<String> {
     match expression {
-        Expression::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        Expression::StringLiteral(literal) => literal.value.as_str().map(str::to_owned),
         Expression::TemplateLiteral(template) => template
             .single_quasi()
-            .map(|text| text.as_str().to_string()),
+            .and_then(|text| text.as_str().map(str::to_owned)),
         _ => None,
     }
 }
@@ -459,12 +467,12 @@ fn literal_options(
             // A spread may carry either.
             return (Literal::Computed, Literal::Computed);
         };
-        let key = if property.computed {
+        let key = if property.key.is_computed() {
             None
         } else {
             property.key.static_name()
         };
-        match key.as_deref() {
+        match key.as_ref().and_then(|key| key.as_str()) {
             Some("id") => {
                 id = string_literal(&property.value)
                     .map_or(Literal::Computed, |id| Literal::Known(Some(id)))
@@ -484,11 +492,16 @@ fn literal_tags(expression: &Expression<'_>) -> Literal<Vec<String>> {
     let mut tags = Vec::new();
     for element in &array.elements {
         let tag = match element {
-            ArrayExpressionElement::StringLiteral(literal) => literal.value.as_str().to_string(),
-            ArrayExpressionElement::TemplateLiteral(template) => match template.single_quasi() {
-                Some(text) => text.as_str().to_string(),
+            ArrayExpressionElement::StringLiteral(literal) => match literal.value.as_str() {
+                Some(text) => text.to_string(),
                 None => return Literal::Computed,
             },
+            ArrayExpressionElement::TemplateLiteral(template) => {
+                match template.single_quasi().and_then(|text| text.as_str()) {
+                    Some(text) => text.to_string(),
+                    None => return Literal::Computed,
+                }
+            }
             _ => return Literal::Computed,
         };
         tags.push(tag);
@@ -526,11 +539,11 @@ impl<'a> Visit<'a> for SpecFinder {
             Some((SpecCallee::Spec(modifier), call)) => {
                 let title = match call.arguments.first() {
                     Some(Argument::StringLiteral(literal)) => {
-                        Some(literal.value.as_str().to_string())
+                        literal.value.as_str().map(str::to_owned)
                     }
                     Some(Argument::TemplateLiteral(template)) => template
                         .single_quasi()
-                        .map(|text| text.as_str().to_string()),
+                        .and_then(|text| text.as_str().map(str::to_owned)),
                     _ => None,
                 };
                 let (id, tags) = call_options(&call.arguments);
@@ -579,6 +592,23 @@ impl<'a> Visit<'a> for SpecFinder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_selector_is_refused_rather_than_running_everything() {
+        for raw in ["", " ", "\n"] {
+            assert!(
+                parse_test_id(raw)
+                    .unwrap_err()
+                    .starts_with("no specs selected")
+            );
+            assert!(
+                parse_test_path(raw)
+                    .unwrap_err()
+                    .starts_with("no specs selected")
+            );
+        }
+        assert_eq!(parse_test_id("UI-1").unwrap(), "UI-1");
+    }
 
     #[test]
     fn a_listing_is_one_aligned_line_per_spec() {

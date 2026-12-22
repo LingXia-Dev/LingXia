@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 /// copies of the runtime.
 pub const SDK_CRATES: &[&str] = &[
     "lingxia",
-    "lingxia-app-context",
+    "lingxia-host-config",
     "lingxia-automation",
     "lingxia-browser",
     "lingxia-browser-shell",
@@ -18,6 +18,8 @@ pub const SDK_CRATES: &[&str] = &[
     "lingxia-control-protocol",
     "lingxia-control-runtime",
     "lingxia-device-io",
+    "lingxia-error",
+    "lingxia-i18n",
     "lingxia-log",
     "lingxia-logic",
     "lingxia-lxapp",
@@ -35,8 +37,14 @@ pub const SDK_CRATES: &[&str] = &[
     "lingxia-surface",
     "lingxia-terminal",
     "lingxia-terminal-config",
+    "lingxia-theme",
     "lingxia-transfer",
     "lingxia-update",
+    "lingxia-view",
+    "lingxia-view-android",
+    "lingxia-view-apple",
+    "lingxia-view-harmony",
+    "lingxia-view-windows",
     "lingxia-webview",
     "lingxia-windows-build",
     "lingxia-windows-contract",
@@ -124,7 +132,7 @@ pub fn resolved_packages(root: &Path) -> Vec<Component> {
         .collect()
 }
 
-/// Local lxapp directories a host project bundles via
+/// Local lxapp and lxplugin directories a host project bundles via
 /// `resources.bundles[].path`. Reads the manifest without validating it, so an
 /// otherwise-invalid `lingxia.yaml` still has its lxapps checked here and the
 /// config error surfaces later in the build.
@@ -147,7 +155,7 @@ pub fn host_bundle_dirs(root: &Path) -> Vec<PathBuf> {
         .iter()
         .filter_map(|bundle| bundle.get("path").and_then(serde_yaml_ng::Value::as_str))
         .map(|path| root.join(path))
-        .filter(|dir| dir.join("lxapp.json").is_file())
+        .filter(|dir| dir.join("lxapp.json").is_file() || dir.join("lxplugin.json").is_file())
     {
         if !dirs.contains(&dir) {
             dirs.push(dir);
@@ -180,15 +188,6 @@ pub fn host_sdk_pins(root: &Path) -> Vec<SdkPin> {
                     spec,
                 });
             }
-        }
-        let windows = format!("{rel} (lingxia-windows-sdk)");
-        if !pins.iter().any(|pin| pin.source == windows)
-            && let Some(spec) = windows_sdk_tag(&content)
-        {
-            pins.push(SdkPin {
-                source: windows,
-                spec,
-            });
         }
     }
     if let Some(spec) = gradle_sdk_fallback(root) {
@@ -266,13 +265,33 @@ pub fn read_min_runtime(dir: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("{name}: lxapp.json minRuntime is required; run `lingxia upgrade`"))
 }
 
+/// `minRuntime` from `dir/lxplugin.json`; a plugin may leave it out.
+pub fn read_plugin_min_runtime(dir: &Path) -> Result<Option<String>, String> {
+    let name = dir.display();
+    let text = std::fs::read_to_string(dir.join("lxplugin.json"))
+        .map_err(|error| format!("{name}: cannot read lxplugin.json: {error}"))?;
+    let manifest: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|error| format!("{name}: lxplugin.json is not valid JSON: {error}"))?;
+    Ok(manifest
+        .get("minRuntime")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string))
+}
+
 fn lxapp_error(
     floor: (u64, u64),
     tool: (u64, u64),
     host_line: Option<(u64, u64)>,
     dir: &Path,
 ) -> Option<String> {
-    let min_runtime = match read_min_runtime(dir) {
+    let min_runtime = if dir.join("lxapp.json").is_file() {
+        read_min_runtime(dir)
+    } else {
+        read_plugin_min_runtime(dir).transpose()?
+    };
+    let min_runtime = match min_runtime {
         Ok(min_runtime) => min_runtime,
         Err(message) => return Some(message),
     };
@@ -321,29 +340,6 @@ pub fn cargo_dependency_req(content: &str, crate_name: &str) -> Option<String> {
         };
         if let Some(spec) = markers.iter().find_map(|marker| quoted_after(line, marker)) {
             return Some(spec.to_string());
-        }
-    }
-    None
-}
-
-/// The version in a `lingxia-windows-sdk` git pin's
-/// `tag = "lingxia-crates-v<version>"`.
-pub fn windows_sdk_tag(content: &str) -> Option<String> {
-    let mut in_dependencies = false;
-    for line in content.lines() {
-        if let Some(table) = cargo_table_name(line) {
-            in_dependencies = is_cargo_dependency_table(table);
-            continue;
-        }
-        if !in_dependencies || !line.trim_start().starts_with("lingxia-windows-sdk") {
-            continue;
-        }
-        for marker in ["tag = \"lingxia-crates-v", "tag=\"lingxia-crates-v"] {
-            if let Some(index) = line.find(marker) {
-                let rest = &line[index + marker.len()..];
-                let end = rest.find('"')?;
-                return Some(rest[..end].to_string());
-            }
         }
     }
     None
@@ -458,10 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_git_pin_reads_its_tag() {
-        let content = "[dependencies]\nlingxia-windows-sdk = { git = \"https://x\", tag = \"lingxia-crates-v0.25.1\" }\n";
-        assert_eq!(cargo_dependency_req(content, "lingxia-windows-sdk"), None);
-        assert_eq!(windows_sdk_tag(content).as_deref(), Some("0.25.1"));
+    fn a_crate_table_reads_its_version() {
         let table = "[target.'cfg(windows)'.dependencies.lingxia]\nversion = \"0.25.0\"\n";
         assert_eq!(
             cargo_dependency_req(table, "lingxia").as_deref(),
@@ -486,14 +479,45 @@ mod tests {
     }
 
     #[test]
+    fn a_bundled_plugin_is_held_to_the_host_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        std::fs::create_dir_all(dir.join("account")).unwrap();
+        std::fs::write(
+            dir.join("lingxia.yaml"),
+            "resources:\n  bundles:\n    - type: lxplugin\n      lxPluginId: com.example.account\n      path: account\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("account/lxplugin.json"), "{}").unwrap();
+        assert_eq!(host_bundle_dirs(dir), vec![dir.join("account")]);
+        // Without minRuntime a plugin asks nothing of the host.
+        assert_eq!(
+            lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account")),
+            None
+        );
+
+        std::fs::write(
+            dir.join("account/lxplugin.json"),
+            r#"{"minRuntime":"0.31.0"}"#,
+        )
+        .unwrap();
+        let err = lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account")).unwrap();
+        assert!(err.contains("newer than the host SDK"), "{err}");
+        assert_eq!(
+            lxapp_error((0, 25), (0, 31), Some((0, 31)), &dir.join("account")),
+            None
+        );
+    }
+
+    #[test]
     fn installed_packages_are_read_from_node_modules() {
         let dir = tempfile::tempdir().unwrap();
         let scope = dir.path().join("node_modules/@lingxia");
         for (name, manifest) in [
             ("test", r#"{"name":"@lingxia/test","version":"0.25.0"}"#),
             (
-                "react",
-                r#"{"name":"@lingxia/react","version":"0.25.2","lingxia":{"commit":"abcdef1"}}"#,
+                "webview",
+                r#"{"name":"@lingxia/webview","version":"0.25.2","lingxia":{"commit":"abcdef1"}}"#,
             ),
             ("broken", "not json"),
         ] {
@@ -502,8 +526,11 @@ mod tests {
         }
         let packages = installed_packages(dir.path());
         assert_eq!(packages.len(), 2);
-        assert_eq!(packages[0].name, "@lingxia/react");
-        assert_eq!(packages[0].commit.as_deref(), Some("abcdef1"));
+        let webview = packages
+            .iter()
+            .find(|package| package.name == "@lingxia/webview")
+            .unwrap();
+        assert_eq!(webview.commit.as_deref(), Some("abcdef1"));
         assert!(installed_packages(Path::new("/nonexistent")).is_empty());
     }
 

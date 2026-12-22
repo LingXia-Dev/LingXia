@@ -11,6 +11,7 @@ import {
   onDownloadStart as hostOnDownloadStart,
   onLoadError as hostOnLoadError,
   onNavigationPolicy as hostOnNavigationPolicy,
+  onNewWindowPolicy as hostOnNewWindowPolicy,
   onScreenshotResult as hostOnScreenshotResult,
   onWebviewControllerCreated as hostOnWebviewControllerCreated,
   onWebviewControllerDestroyed as hostOnWebviewControllerDestroyed,
@@ -44,12 +45,32 @@ interface ScreenshotSnapshotResult {
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.WebView';
 
+/**
+ * What the WebView's security profile permits. The table is owned by native
+ * and arrives in the create-options token; this side reads it and holds none.
+ */
+export interface ProfileRules {
+  embedMailbox: boolean;
+  nativeComponentBridge: boolean;
+  jsDialogs: boolean;
+  newWindowsWithoutHandler: boolean;
+  downloads: boolean;
+  reportsBlockedDownloads: boolean;
+  siteStorage: boolean;
+  scrollbars: boolean;
+  provenDocumentBinding: boolean;
+}
+
 export interface EffectiveWebViewCreateOptions {
+  // Only logged and compared; what the profile permits is in `rules`.
   profile: string;
+  rules: ProfileRules;
   dataMode: string;
+  hasNewWindowHandler: boolean;
   hasDownloadHandler: boolean;
   hasFileChooserHandler: boolean;
   surfaceOwned: boolean;
+  embedPortInit: string;
 }
 
 export interface WebViewDownloadRequest {
@@ -90,26 +111,31 @@ export interface WebViewHostHooks {
   onRenderExited?: (webtag: string, nativeViewToken: string) => boolean;
 }
 
+interface RawProfileRules {
+  embed_mailbox?: boolean;
+  native_component_bridge?: boolean;
+  js_dialogs?: boolean;
+  new_windows_without_handler?: boolean;
+  downloads?: boolean;
+  reports_blocked_downloads?: boolean;
+  site_storage?: boolean;
+  scrollbars?: boolean;
+  proven_document_binding?: boolean;
+}
+
 interface RawOptionsToken {
   profile?: string;
+  rules?: RawProfileRules;
   data_mode?: string;
+  has_new_window_handler?: boolean;
   has_download_handler?: boolean;
   has_file_chooser_handler?: boolean;
   surface_owned?: boolean;
+  embed_port_init?: string;
 }
 
-const PROFILE_STRICT_DEFAULT = 'strict_default';
-const PROFILE_BROWSER_RELAXED = 'browser_relaxed';
 const DATA_MODE_PROFILE_DEFAULT = 'profile_default';
 const DATA_MODE_EPHEMERAL = 'ephemeral';
-
-const STRICT_DEFAULT_OPTIONS: EffectiveWebViewCreateOptions = {
-  profile: PROFILE_STRICT_DEFAULT,
-  dataMode: DATA_MODE_PROFILE_DEFAULT,
-  hasDownloadHandler: false,
-  hasFileChooserHandler: false,
-  surfaceOwned: false
-};
 
 let hostHooks: WebViewHostHooks = {};
 let defaultHostHooksBound = false;
@@ -179,14 +205,68 @@ function bindDefaultHostHooksIfNeeded(): void {
   defaultHostHooksBound = true;
 }
 
-function strictDefaultOptions(): EffectiveWebViewCreateOptions {
-  return {
-    profile: STRICT_DEFAULT_OPTIONS.profile,
-    dataMode: STRICT_DEFAULT_OPTIONS.dataMode,
-    hasDownloadHandler: STRICT_DEFAULT_OPTIONS.hasDownloadHandler,
-    hasFileChooserHandler: STRICT_DEFAULT_OPTIONS.hasFileChooserHandler,
-    surfaceOwned: STRICT_DEFAULT_OPTIONS.surfaceOwned
+// Options of a WebView this side does not know: nothing is permitted.
+function unconfiguredOptions(): EffectiveWebViewCreateOptions {
+  const rules: ProfileRules = {
+    embedMailbox: false,
+    nativeComponentBridge: false,
+    jsDialogs: false,
+    newWindowsWithoutHandler: false,
+    downloads: false,
+    reportsBlockedDownloads: false,
+    siteStorage: false,
+    scrollbars: false,
+    provenDocumentBinding: false
   };
+  return {
+    profile: '',
+    rules,
+    dataMode: DATA_MODE_PROFILE_DEFAULT,
+    hasNewWindowHandler: false,
+    hasDownloadHandler: false,
+    hasFileChooserHandler: false,
+    surfaceOwned: false,
+    embedPortInit: ''
+  };
+}
+
+// A missing or non-boolean rule rejects the token: no rule has a default.
+function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const embedMailbox = raw.embed_mailbox;
+  const nativeComponentBridge = raw.native_component_bridge;
+  const jsDialogs = raw.js_dialogs;
+  const newWindowsWithoutHandler = raw.new_windows_without_handler;
+  const downloads = raw.downloads;
+  const reportsBlockedDownloads = raw.reports_blocked_downloads;
+  const siteStorage = raw.site_storage;
+  const scrollbars = raw.scrollbars;
+  const provenDocumentBinding = raw.proven_document_binding;
+  if (typeof embedMailbox !== 'boolean'
+    || typeof nativeComponentBridge !== 'boolean'
+    || typeof jsDialogs !== 'boolean'
+    || typeof newWindowsWithoutHandler !== 'boolean'
+    || typeof downloads !== 'boolean'
+    || typeof reportsBlockedDownloads !== 'boolean'
+    || typeof siteStorage !== 'boolean'
+    || typeof scrollbars !== 'boolean'
+    || typeof provenDocumentBinding !== 'boolean') {
+    return undefined;
+  }
+  const rules: ProfileRules = {
+    embedMailbox,
+    nativeComponentBridge,
+    jsDialogs,
+    newWindowsWithoutHandler,
+    downloads,
+    reportsBlockedDownloads,
+    siteStorage,
+    scrollbars,
+    provenDocumentBinding
+  };
+  return rules;
 }
 
 function decodeBase64Url(token: string): string {
@@ -218,38 +298,54 @@ function decodeBase64Url(token: string): string {
   return output;
 }
 
-function normalizeDecodedOptions(raw: Object): EffectiveWebViewCreateOptions {
+// Nothing in the token has a permissive default: an incomplete one is rejected.
+function normalizeDecodedOptions(raw: Object): EffectiveWebViewCreateOptions | undefined {
   const data = raw as RawOptionsToken;
-  const normalized: EffectiveWebViewCreateOptions = strictDefaultOptions();
+  const normalized: EffectiveWebViewCreateOptions = unconfiguredOptions();
 
-  if (typeof data.profile === 'string') {
-    const profile = data.profile.toLowerCase();
-    if (profile === PROFILE_STRICT_DEFAULT || profile === PROFILE_BROWSER_RELAXED) {
-      normalized.profile = profile;
-    } else {
-      hilog.warn(DOMAIN, TAG, `Invalid profile=${profile}, fallback to strict_default`);
+  const profile = data.profile;
+  if (typeof profile !== 'string' || profile.length === 0) {
+    hilog.error(DOMAIN, TAG, 'Create options name no security profile');
+    return undefined;
+  }
+  normalized.profile = profile;
+
+  const rules = decodeProfileRules(data.rules);
+  if (!rules) {
+    hilog.error(DOMAIN, TAG, `Create options for profile ${profile} lack a profile rule`);
+    return undefined;
+  }
+  normalized.rules = rules;
+
+  const dataMode = data.data_mode;
+  if (dataMode !== undefined) {
+    if (typeof dataMode !== 'string'
+      || (dataMode !== DATA_MODE_PROFILE_DEFAULT && dataMode !== DATA_MODE_EPHEMERAL)) {
+      hilog.error(DOMAIN, TAG, `Unknown data mode in create options: ${dataMode}`);
+      return undefined;
     }
+    normalized.dataMode = dataMode;
   }
 
-  if (typeof data.data_mode === 'string') {
-    const dataMode = data.data_mode.toLowerCase();
-    if (dataMode === DATA_MODE_PROFILE_DEFAULT || dataMode === DATA_MODE_EPHEMERAL) {
-      normalized.dataMode = dataMode;
-    } else {
-      hilog.warn(DOMAIN, TAG, `Invalid data mode=${dataMode}, fallback to profile_default`);
-    }
-  }
-
+  normalized.hasNewWindowHandler = data.has_new_window_handler === true;
   normalized.hasDownloadHandler = data.has_download_handler === true;
   normalized.hasFileChooserHandler = data.has_file_chooser_handler === true;
   normalized.surfaceOwned = data.surface_owned === true;
+  if (rules.embedMailbox) {
+    if (typeof data.embed_port_init !== 'string' || data.embed_port_init.length === 0) {
+      hilog.error(DOMAIN, TAG, `Create options for profile ${profile} lack embed_port_init`);
+      return undefined;
+    }
+    normalized.embedPortInit = data.embed_port_init;
+  }
 
   return normalized;
 }
 
-function decodeOptionsToken(optionsToken?: string): EffectiveWebViewCreateOptions {
+function decodeOptionsToken(optionsToken?: string): EffectiveWebViewCreateOptions | undefined {
   if (!optionsToken || optionsToken.trim().length === 0) {
-    return strictDefaultOptions();
+    hilog.error(DOMAIN, TAG, 'Create options token is missing');
+    return undefined;
   }
 
   try {
@@ -257,14 +353,15 @@ function decodeOptionsToken(optionsToken?: string): EffectiveWebViewCreateOption
     const parsed = JSON.parse(json) as Object;
     return normalizeDecodedOptions(parsed);
   } catch (error) {
-    hilog.warn(DOMAIN, TAG, `Failed to decode options token, fallback strict: ${error}`);
-    return strictDefaultOptions();
+    hilog.error(DOMAIN, TAG, `Create options token is not decodable: ${error}`);
+    return undefined;
   }
 }
 
 function optionsEqual(a: EffectiveWebViewCreateOptions, b: EffectiveWebViewCreateOptions): boolean {
   return a.profile === b.profile
     && a.dataMode === b.dataMode
+    && a.hasNewWindowHandler === b.hasNewWindowHandler
     && a.hasDownloadHandler === b.hasDownloadHandler
     && a.hasFileChooserHandler === b.hasFileChooserHandler
     && a.surfaceOwned === b.surfaceOwned;
@@ -327,6 +424,7 @@ export class WebViewManager {
 
   // Map to store WebView info for UI management
   private static webViewInfos: Map<string, WebViewInfo> = new Map();
+  private static fullScreenExitHandlers: Map<string, FullScreenExitHandler> = new Map();
 
   // Multiple callbacks for UI component management
   private static uiCallbacks: Set<(action: string, info: WebViewInfo) => void> = new Set();
@@ -364,6 +462,10 @@ export class WebViewManager {
   static createWebview(webtag: string, optionsToken?: string, generation?: string): boolean {
     const logicalTag = webtag;
     const effectiveOptions = decodeOptionsToken(optionsToken);
+    if (!effectiveOptions) {
+      hilog.error(DOMAIN, TAG, `Rejecting WebView ${webtag}: invalid create options`);
+      return false;
+    }
 
     // Check if already exists for this logical page
     if (WebViewManager.controllers.has(logicalTag)) {
@@ -449,7 +551,7 @@ export class WebViewManager {
   static getEffectiveOptions(webtag: string): EffectiveWebViewCreateOptions {
     const logicalTag = WebViewManager.resolveLogicalTag(webtag);
     const info = WebViewManager.webViewInfos.get(logicalTag);
-    return info ? info.effectiveOptions : strictDefaultOptions();
+    return info ? info.effectiveOptions : unconfiguredOptions();
   }
 
   /**
@@ -633,6 +735,7 @@ export class WebViewManager {
     WebViewManager.documentLoads.delete(logicalTag);
     WebViewManager.documentBegins.delete(logicalTag);
     WebViewManager.documentEnds.delete(logicalTag);
+    WebViewManager.fullScreenExitHandlers.delete(logicalTag);
     WebViewManager.uiCallbacks.forEach(callback => {
       try {
         callback('destroy', webViewInfo);
@@ -698,6 +801,31 @@ export class WebViewManager {
       return true;
     } catch (error) {
       hilog.error(DOMAIN, TAG, `Failed to load URL in WebView ${webtag}: ${error}`);
+      return false;
+    }
+  }
+
+  static setFullScreenExitHandler(webtag: string, handler: FullScreenExitHandler | null): void {
+    const logicalTag = WebViewManager.resolveLogicalTag(webtag);
+    if (handler) {
+      WebViewManager.fullScreenExitHandlers.set(logicalTag, handler);
+    } else {
+      WebViewManager.fullScreenExitHandlers.delete(logicalTag);
+    }
+  }
+
+  static exitFullScreen(webtag: string): boolean {
+    const logicalTag = WebViewManager.resolveLogicalTag(webtag);
+    const handler = WebViewManager.fullScreenExitHandlers.get(logicalTag);
+    if (!handler) {
+      return false;
+    }
+    WebViewManager.fullScreenExitHandlers.delete(logicalTag);
+    try {
+      handler.exitFullScreen();
+      return true;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `exitFullScreen failed for ${webtag}: ${error}`);
       return false;
     }
   }
@@ -873,63 +1001,6 @@ export class WebViewManager {
   }
 
   /**
-   * Notify UI that a WebView is being reused by the surface.
-   * When `active` is true the base container should hide the WebView; when false it should restore it.
-   */
-  static notifySurfaceState(appId: string, path: string, active: boolean, pageInstanceId?: string): boolean {
-    const logicalTag = toWebTag(appId, path);
-    const webViewInfos = WebViewManager.findSurfaceWebViewInfos(logicalTag, pageInstanceId);
-    if (webViewInfos.length === 0) {
-      hilog.warn(DOMAIN, TAG, `notifySurfaceState: WebView not found for ${logicalTag}`);
-      return false;
-    }
-
-    webViewInfos.forEach((webViewInfo: WebViewInfo) => {
-      WebViewManager.uiCallbacks.forEach(callback => {
-        try {
-          callback(active ? 'surface_show' : 'surface_hide', webViewInfo);
-        } catch (error) {
-          hilog.error(DOMAIN, TAG, `UI callback error: ${error}`);
-        }
-      });
-    });
-
-    hilog.info(DOMAIN, TAG, `notifySurfaceState for ${logicalTag}`);
-    return true;
-  }
-
-  private static findSurfaceWebViewInfos(logicalTag: string, pageInstanceId?: string): WebViewInfo[] {
-    const exactTag = pageInstanceId && pageInstanceId.length > 0
-      ? `${logicalTag}#${pageInstanceId}`
-      : '';
-    const matches: WebViewInfo[] = [];
-    WebViewManager.webViewInfos.forEach((info: WebViewInfo, tag: string) => {
-      if (tag === logicalTag || (exactTag.length > 0 && (tag === exactTag || tag.startsWith(`${exactTag}#`)))) {
-        matches.push(info);
-      }
-    });
-    if (matches.length > 0 || exactTag.length === 0) {
-      return matches;
-    }
-
-    const fallbackPrefix = `${logicalTag}#`;
-    const fallbackMatches: WebViewInfo[] = [];
-    WebViewManager.webViewInfos.forEach((info: WebViewInfo, tag: string) => {
-      if (tag.startsWith(fallbackPrefix)) {
-        fallbackMatches.push(info);
-      }
-    });
-    if (fallbackMatches.length > 0) {
-      hilog.warn(
-        DOMAIN,
-        TAG,
-        `findSurfaceWebViewInfos: fallback matched ${fallbackMatches.length} WebView(s) for ${logicalTag}, pageInstanceId=${pageInstanceId}`
-      );
-    }
-    return fallbackMatches;
-  }
-
-  /**
    * Get all WebView infos (for UI rendering)
    * @returns Array of WebView infos
    */
@@ -1047,8 +1118,12 @@ export function getWebViewCreateOptions(webtag: string): EffectiveWebViewCreateO
   return WebViewManager.getEffectiveOptions(webtag);
 }
 
-export function isBrowserRelaxedProfile(webtag: string): boolean {
-  return getWebViewCreateOptions(webtag).profile === PROFILE_BROWSER_RELAXED;
+export function getWebViewProfileRules(webtag: string): ProfileRules {
+  return getWebViewCreateOptions(webtag).rules;
+}
+
+export function getWebViewEmbedPortInit(webtag: string): string {
+  return getWebViewCreateOptions(webtag).embedPortInit;
 }
 
 export function isEphemeralDataMode(webtag: string): boolean {
@@ -1162,7 +1237,9 @@ export function handleWebViewDownloadStart(
 ): void {
   bindDefaultHostHooksIfNeeded();
   const options = getWebViewCreateOptions(webtag);
-  if (options.profile !== PROFILE_BROWSER_RELAXED || options.hasDownloadHandler !== true) {
+  // Either way the creator is only told; ArkWeb performs no download itself.
+  if ((!options.rules.downloads && !options.rules.reportsBlockedDownloads)
+    || options.hasDownloadHandler !== true) {
     return;
   }
 
@@ -1232,4 +1309,37 @@ export function setUserAgentOverride(webtag: string, mode: string, userAgent: st
  */
 export function captureScreenshot(webtag: string, requestIdStr: string): boolean {
   return WebViewManager.captureScreenshot(webtag, requestIdStr);
+}
+
+export function supportsWebViewNewWindows(webtag: string): boolean {
+  const options = getWebViewCreateOptions(webtag);
+  return options.rules.newWindowsWithoutHandler || options.hasNewWindowHandler;
+}
+
+export function handleWebViewNewWindowPolicy(
+  webtag: string,
+  nativeViewToken: string,
+  url: string
+): number {
+  const target = url.trim();
+  if (target.length === 0 || !supportsWebViewNewWindows(webtag)) {
+    return 0;
+  }
+  try {
+    return hostOnNewWindowPolicy(webtag, nativeViewToken, target);
+  } catch (error) {
+    hilog.error(DOMAIN, TAG, `onNewWindowPolicy failed for ${webtag}: ${error}`);
+    return 0;
+  }
+}
+
+export function registerFullScreenExitHandler(
+  webtag: string,
+  handler: FullScreenExitHandler | null
+): void {
+  WebViewManager.setFullScreenExitHandler(webtag, handler);
+}
+
+export function exitWebFullscreen(webtag: string): boolean {
+  return WebViewManager.exitFullScreen(webtag);
 }

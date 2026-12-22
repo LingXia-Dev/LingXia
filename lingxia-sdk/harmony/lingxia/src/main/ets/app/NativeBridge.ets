@@ -1,12 +1,8 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { setComponentCallback } from '../lxapp/NativeComponents/NativeCallbackRegistry';
 import { LxApp } from '../lxapp/LxApp';
 import { Lingxia } from './Lingxia';
 import { LxLog } from './LxLog';
-import { LxAppToast, ToastIcon, ToastPosition } from '../lxapp/APIs/LxAppToast';
-import { LxAppModal } from '../lxapp/APIs/LxAppModal';
-import { LxAppActionSheet } from '../lxapp/APIs/LxAppActionSheet';
-import { LxAppPicker } from '../lxapp/APIs/LxAppPicker';
+import { NativeExtensions } from './NativeExtensions';
 import { LxAppDevice } from '../lxapp/APIs/LxAppDevice';
 import { LxAppMedia } from '../lxapp/APIs/LxAppMedia';
 import { LxAppScan } from '../lxapp/APIs/LxAppScan';
@@ -21,6 +17,7 @@ import { LxAppNotification } from '../lxapp/APIs/LxAppNotification';
 import { LxAppWifi } from '../lxapp/APIs/LxAppWifi';
 import { LxAppNetwork } from '../lxapp/APIs/LxAppNetwork';
 import { LxAppCapsule } from '../lxapp/APIs/LxAppCapsule';
+import { LxAppAudio } from '../lxapp/APIs/LxAppAudio';
 import {
   createWebViewController,
   destroyWebViewController,
@@ -28,7 +25,8 @@ import {
   loadData,
   clearBrowsingData,
   setUserAgentOverride,
-  captureScreenshot
+  captureScreenshot,
+  exitWebFullscreen
 } from '../lxapp/WebViewBridge';
 import { captureAppScreenshot } from './AppScreenshot';
 import { setKeepScreenOn } from './DisplayAwake';
@@ -37,6 +35,9 @@ import { PermissionManager } from './PermissionManager';
 import { LxNativeVideoPlayer } from '../lxapp/APIs/media/player/LxNativeVideoPlayer';
 import { updateNativeComponentProps } from '../lxapp/NativeComponents/NativeBridgeInternal';
 import { completeWebFileChooserRequest } from '../lxapp/WebFileChooserBridge';
+import { GpuPages } from '../view/GpuPages';
+import { GpuOverlays } from '../view/GpuOverlays';
+import { HostOverlays } from '../lxapp/HostOverlays';
 import { getCurrentLxapp, getLxappSessionId, onCallback, openAsideBrowserTab, openBrowserTab, type CurrentLxApp } from 'liblingxia.so';
 
 const DOMAIN = 0x0000;
@@ -117,14 +118,45 @@ class NativeBridge {
   private registerDefaultCallbacks(): void {
     // Core LxApp functions
     // `webtag` names the page instance to present.
-    this.register('openLxApp', (appId: string, webtag: string, sessionIdRaw?: Object) => {
+    this.register('openLxApp', (
+      appId: string,
+      webtag: string,
+      sessionIdRaw?: Object,
+      openModeRaw?: Object,
+      modePayloadRaw?: Object
+    ) => {
       const sessionId = parseSessionId(sessionIdRaw);
       if (sessionId === null) {
         LxLog.e(TAG, `openLxApp missing/invalid sessionId: appId=${appId}`);
         return false;
       }
-      LxApp.showLxApp(appId, webtag, sessionId);
+      const openMode = openModeRaw !== undefined ? Number(openModeRaw) : 0;
+      const modePayload = typeof modePayloadRaw === 'string' ? modePayloadRaw : '';
+      LxApp.showLxApp(appId, webtag, sessionId, Number.isFinite(openMode) ? openMode : 0, modePayload);
       return true;
+    });
+
+    this.register('gpuPageEvent', (token: string, kind: string, payload: string) => {
+      return GpuPages.event(token, kind, payload);
+    });
+
+    this.register('gpuPageWindowOrigin', (webTag: string, callbackId: string): void => {
+      const origin = GpuOverlays.pageWindowOrigin(webTag);
+      onCallback(callbackId, origin.length > 0, origin);
+    });
+
+    this.register('inputReceiverAt', (x: string, y: string, callbackId: string): void => {
+      const answer = GpuOverlays.inputReceiverAt(Number(x), Number(y));
+      onCallback(callbackId, answer.length > 0, answer);
+    });
+
+    this.register('inputWindowAt', (x: string, y: string, callbackId: string): void => {
+      const answer = GpuOverlays.inputWindowAt(Number(x), Number(y));
+      onCallback(callbackId, answer.length > 0, answer);
+    });
+
+    this.register('hostOverlayPress', (key: string) => {
+      return HostOverlays.press(key);
     });
 
     this.register('closeLxApp', (appId: string, sessionIdRaw?: Object) => {
@@ -174,32 +206,59 @@ class NativeBridge {
       return true;
     });
 
-    // Launch URL (external or in-app browser)
+    this.register('openExternal', (url: string, callbackId: string): boolean => {
+      return Lingxia.openExternal(url, callbackId);
+    });
+
+    this.register('closeBrowserTab', (tabId: string, callbackId: string) => {
+      try {
+        const known: boolean = LxAppBrowserManager.hasTab(tabId);
+        if (known) {
+          LxAppBrowserManager.closeTab(tabId);
+        }
+        onCallback(callbackId, known, known ? '{}' : '1000');
+      } catch (_) {
+        onCallback(callbackId, false, '1000');
+      }
+      return true;
+    });
+
+    // Open a URL in the in-app browser, or externally when the browser is off.
+    // Answers `callbackId` with the opened tab id, or '' when it went external.
     this.register('launchWithUrl', (
       url: string,
-      target?: string,
-      ownerAppId?: string,
-      ownerSessionIdRaw?: Object
+      target: string,
+      ownerAppId: string,
+      ownerSessionIdRaw: Object,
+      callbackId: string
     ) => {
+      const answer = (tabId: string | null): boolean => {
+        if (tabId === null) {
+          onCallback(callbackId, false, '1000');
+        } else {
+          onCallback(callbackId, true, tabId);
+        }
+        return true;
+      };
       // "self", "new_browser_tab" and "aside" open inside the in-app browser;
       // an aside tab carries the flag for compact one-row group chrome.
       const isAside = target === 'aside';
       const inAppBrowserTarget = target === 'self' || target === 'new_browser_tab' || isAside;
       if (!inAppBrowserTarget) {
         Lingxia.launchWithUrl(url);
-        return true;
+        return answer('');
       }
 
       if ((Lingxia.capabilities & Lingxia.CAP_BROWSER) === 0) {
         hilog.info(DOMAIN, TAG, 'launchWithUrl target=in_app: browser capability disabled; opening externally');
         Lingxia.launchWithUrl(url);
-        return true;
+        return answer('');
       }
 
       const normalizedUrl = String(url ?? '').trim();
       if (!normalizedUrl) {
         LxLog.e(TAG, 'launchWithUrl target=in_app failed: empty url');
-        return false;
+        return answer(null);
       }
 
       const current: CurrentLxApp | null = getCurrentLxapp();
@@ -210,15 +269,15 @@ class NativeBridge {
         if (parsedOwnerSessionId !== null) {
           return parsedOwnerSessionId;
         }
-        if (current && current.appid === resolvedOwnerAppId && Number(current.session_id) > 0) {
-          return Number(current.session_id);
+        if (current && current.appid === resolvedOwnerAppId && Number(current.sessionId) > 0) {
+          return Number(current.sessionId);
         }
         return resolvedOwnerAppId ? Number(getLxappSessionId(resolvedOwnerAppId)) : 0;
       })();
 
       if (!resolvedOwnerAppId || !Number.isFinite(resolvedOwnerSessionId) || resolvedOwnerSessionId <= 0) {
         LxLog.e(TAG, `launchWithUrl target=in_app failed: invalid owner appId=${resolvedOwnerAppId} session=${resolvedOwnerSessionId}`);
-        return false;
+        return answer(null);
       }
 
       const tabId: string | null = isAside
@@ -226,10 +285,13 @@ class NativeBridge {
         : openBrowserTab(resolvedOwnerAppId, Math.trunc(resolvedOwnerSessionId), normalizedUrl);
       if (!tabId || tabId.trim().length === 0) {
         LxLog.e(TAG, 'launchWithUrl target=in_app failed: openBrowserTab returned empty tabId');
-        return false;
+        return answer(null);
       }
 
-      return LxAppBrowserManager.show(tabId, normalizedUrl);
+      if (!LxAppBrowserManager.show(tabId, normalizedUrl)) {
+        LxLog.e(TAG, `launchWithUrl target=in_app: tab ${tabId} opened but not shown`);
+      }
+      return answer(tabId);
     });
 
     // WebView management
@@ -265,6 +327,10 @@ class NativeBridge {
       return captureScreenshot(webtag, requestIdStr);
     });
 
+    this.register('exitWebFullscreen', (webtag: string) => {
+      return exitWebFullscreen(webtag);
+    });
+
     // App/window screenshot — entire host window contents, not a single WebView.
     this.register('captureAppScreenshot', (callbackIdStr: string) => {
       return captureAppScreenshot(callbackIdStr);
@@ -276,70 +342,6 @@ class NativeBridge {
 
     this.register('completeWebFileChooserRequest', (requestId: string, selectedJson: string): boolean => {
       return completeWebFileChooserRequest(requestId, selectedJson);
-    });
-
-    // Toast APIs
-    this.register('showToast', (title: string, icon: number = 0, image?: string, duration: number = 1.5, mask: boolean = false, position: number = 1) => {
-      LxAppToast.showToast(title, icon as ToastIcon, image, duration, mask, position as ToastPosition);
-      return true;
-    });
-
-    this.register('hideToast', () => {
-      LxAppToast.hideToast();
-      return true;
-    });
-
-    // Modal APIs
-    this.register('showModal', (
-      title: string,
-      content: string,
-      showCancel: string,
-      cancelText: string,
-      confirmText: string,
-      confirmColor: string,
-      callbackId: string
-    ): void => {
-      try {
-        LxAppModal.showModal(
-          title,
-          content,
-          showCancel,
-          cancelText,
-          confirmText,
-          confirmColor,
-          callbackId
-        );
-      } catch (error) {
-        LxLog.e(TAG, `Error showing modal: ${error}`);
-      }
-    });
-
-    // ActionSheet APIs
-    this.register('showActionSheet', (options: string, cancelText: string, itemColor: string, callbackId: string): boolean => {
-      return LxAppActionSheet.showActionSheetFromJson(options, cancelText, itemColor, callbackId);
-    });
-
-    // Picker APIs (matching Rust interface)
-    this.register('showPicker', (
-      columns: string,
-      cancelText: string,
-      cancelButtonColor: string,
-      cancelTextColor: string,
-      confirmText: string,
-      confirmButtonColor: string,
-      confirmTextColor: string,
-      callbackId: string
-    ): boolean => {
-      return LxAppPicker.showPicker(
-        columns,
-        cancelText,
-        cancelButtonColor,
-        cancelTextColor,
-        confirmText,
-        confirmButtonColor,
-        confirmTextColor,
-        callbackId
-      );
     });
 
     this.register('presentSurface', (
@@ -400,6 +402,28 @@ class NativeBridge {
 
     this.register('hideSurface', (id: string, appId: string): boolean => {
       return LxAppSurface.hide(id, appId);
+    });
+
+    this.register('openManagedPanel', (surfaceId: string, appId: string, edge: string, callbackId: string) => {
+      let opened: boolean = false;
+      try {
+        opened = LxAppSurface.openManagedPanel(surfaceId, appId, edge);
+      } catch (_) {
+        opened = false;
+      }
+      onCallback(callbackId, opened, opened ? '{}' : '1000');
+      return true;
+    });
+
+    this.register('closeManagedPanel', (surfaceId: string, callbackId: string) => {
+      let closed: boolean = false;
+      try {
+        closed = LxAppSurface.closeManagedPanel(surfaceId);
+      } catch (_) {
+        closed = false;
+      }
+      onCallback(callbackId, closed, closed ? '{}' : '1000');
+      return true;
     });
 
     // Home page first render — dismiss the startup splash layer
@@ -485,23 +509,43 @@ class NativeBridge {
     this.register('getCapsuleRect', (callbackId: string, appId: string): void => {
       LxAppCapsule.getCapsuleRect(callbackId, appId);
     });
+    this.register('getImmersiveTabBarInset', (callbackId: string, appId: string): void => {
+      LxAppCapsule.getImmersiveTabBarInset(callbackId, appId);
+    });
 
     this.register('chooseFile', (
       callbackId: string,
       multiple: string,
       title: string,
-      defaultPath: string,
+      startIn: string,
       filtersJson: string
     ): boolean => {
-      return LxAppFile.chooseFile(callbackId, multiple, title, defaultPath, filtersJson);
+      return LxAppFile.chooseFile(callbackId, multiple, title, startIn, filtersJson);
     });
 
     this.register('chooseDirectory', (
       callbackId: string,
       title: string,
-      defaultPath: string
+      startIn: string
     ): boolean => {
-      return LxAppFile.chooseDirectory(callbackId, title, defaultPath);
+      return LxAppFile.chooseDirectory(callbackId, title, startIn);
+    });
+
+    this.register('readFileReference', (
+      callbackId: string,
+      reference: string,
+      destPath: string,
+      maxBytes: string
+    ): boolean => {
+      return LxAppFile.readFileReference(callbackId, reference, destPath, maxBytes);
+    });
+
+    this.register('fileHandleCall', (
+      callbackId: string,
+      op: string,
+      argsJson: string
+    ): boolean => {
+      return LxAppFile.fileHandleCall(callbackId, op, argsJson);
     });
 
     this.register('share', (
@@ -538,6 +582,22 @@ class NativeBridge {
       LxAppNotification.requestPermission(callbackId);
     });
 
+    this.register('devicePermission', (callbackId: string, name: string): void => {
+      PermissionManager.getDevicePermissionState(name).then((state: string) => {
+        onCallback(callbackId, true, state);
+      }).catch((error: Object) => {
+        onCallback(callbackId, false, String(error));
+      });
+    });
+
+    this.register('deviceRequestPermission', (callbackId: string, name: string): void => {
+      PermissionManager.requestDevicePermissionState(Lingxia.context, name).then((state: string) => {
+        onCallback(callbackId, true, state);
+      }).catch((error: Object) => {
+        onCallback(callbackId, false, String(error));
+      });
+    });
+
     this.register('notificationShow', (
       callbackId: string,
       id: string,
@@ -561,13 +621,18 @@ class NativeBridge {
       LxAppNotification.cancelAll(callbackId);
     });
 
+    // Host audio coordinator backend
+    this.register('audioAttach', (callbackId: string): void => {
+      LxAppAudio.attach(callbackId);
+    });
+
+    this.register('audioSend', (commandJson: string): void => {
+      LxAppAudio.send(commandJson);
+    });
+
     // WiFi APIs
     this.register('startWifi', (callbackId: string): void => {
       LxAppWifi.startWifi(callbackId);
-    });
-
-    this.register('stopWifi', (callbackId: string): void => {
-      LxAppWifi.stopWifi(callbackId);
     });
 
     this.register('connectWifi', (callbackId: string, ssid: string, password: string): void => {
@@ -590,6 +655,19 @@ class NativeBridge {
       LxAppWifi.removeWifiStateListener(callbackId);
     });
 
+    this.register('nativeExtensionCall', (
+      extension: string,
+      method: string,
+      payload: string,
+      callId: string
+    ): void => {
+      NativeExtensions.call(extension, method, payload, callId);
+    });
+
+    this.register('nativeExtensionCancel', (callId: string): void => {
+      NativeExtensions.cancel(callId);
+    });
+
     this.register('getNetworkInfo', (callbackId: string): void => {
       LxAppNetwork.getNetworkInfo(callbackId);
     });
@@ -600,6 +678,10 @@ class NativeBridge {
 
     this.register('removeNetworkChangeListener', (callbackId: string): void => {
       LxAppNetwork.removeNetworkChangeListener(callbackId);
+    });
+
+    this.register('haptics', (kind: string): void => {
+      LxAppDevice.haptics(kind);
     });
 
     this.register('makePhoneCall', (phoneNumber: string): void => {
@@ -648,17 +730,7 @@ class NativeBridge {
       return LxAppScan.scanCode(payload);
     });
 
-    this.register('setVideoPlayerCallback', (componentId: string, callbackId: string): boolean => {
-      const id = String(componentId ?? '').trim();
-      const cb = String(callbackId ?? '').trim();
-      if (!id) {
-        hilog.warn(DOMAIN, TAG, 'setVideoPlayerCallback: missing componentId');
-        return false;
-      }
-      setComponentCallback(id, cb);
-      return true;
-    });
-
+    // Media preview's OH_AVPlayer reports its state here.
     this.register('videoPlayerEvent', (componentId: string, event: string, payload?: string): boolean => {
       return LxNativeVideoPlayer.handleNativeEvent(componentId, event, payload);
     });
@@ -751,15 +823,7 @@ export function getNativeCallbackFunction(): (data: string) => Object | null {
       const functionName = parts[0];
       const rawArgs = parts.slice(1); // Get all arguments after function name
 
-      // Convert arguments based on function type
-      let args: Object[] = rawArgs;
-      if (functionName === 'showToast') {
-        args = LxAppToast.normalizeNativeArgs(rawArgs) ?? rawArgs;
-      } else if (functionName === 'showModal') {
-        args = LxAppModal.normalizeNativeArgs(rawArgs) ?? rawArgs;
-      }
-
-      const result = NativeBridge.call(functionName, ...args);
+      const result = NativeBridge.call(functionName, ...rawArgs);
       return result;
     }
     return null;

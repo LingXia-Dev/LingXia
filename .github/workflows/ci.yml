@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       focus:
-        description: Run only one focused validation job
+        description: Select automatic checks, all showcase platforms, or Windows showcase only
         required: true
         default: auto
         type: choice
@@ -19,9 +19,18 @@ on:
           - auto
           - automation-full
           - automation-windows
+      windows_grep:
+        description: Optional title or ID regex for automation-windows (one unsharded run)
+        type: string
+        required: false
+      base:
+        description: Branch the work merges into; the release-note check covers only commits past it
+        required: false
+        default: main
+        type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.focus || 'auto' }}
   # Superseded PR pushes are cancelled; main runs always finish so their
   # rust-cache gets saved (PRs restore it) — a cancelled main run saves none.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -35,7 +44,7 @@ env:
   NODE_VERSION: "22"
   OHOS_SDK_VERSION: "6.1-Release"
   OHOS_SDK_URL: "https://repo.huaweicloud.com/openharmony/os/6.1-Release/ohos-sdk-windows_linux-public.tar.gz"
-  RUST_TOOLCHAIN: "1.97.1"
+  RUST_TOOLCHAIN: "1.100.1"
 
 jobs:
   # Detect which areas changed so PRs only run the relevant jobs. A core rust /
@@ -55,9 +64,11 @@ jobs:
       sdk_android: ${{ steps.compute.outputs.sdk_android }}
       harmony: ${{ steps.compute.outputs.harmony }}
       npm: ${{ steps.compute.outputs.npm }}
-      automation: ${{ steps.compute.outputs.automation }}
-      automation_matrix: ${{ steps.compute.outputs.automation_matrix }}
+      automation_windows: ${{ steps.compute.outputs.automation_windows }}
+      automation_macos: ${{ steps.compute.outputs.automation_macos }}
+      windows_matrix: ${{ steps.compute.outputs.windows_matrix }}
       automation_types: ${{ steps.compute.outputs.automation_types }}
+      templates: ${{ steps.compute.outputs.templates }}
       cli_build: ${{ steps.compute.outputs.cli_build }}
       cli_matrix: ${{ steps.compute.outputs.cli_matrix }}
       cli_fingerprint: ${{ steps.compute.outputs.cli_fingerprint }}
@@ -88,12 +99,11 @@ jobs:
             web_runtime:
               - 'packages/package.json'
               - 'packages/package-lock.json'
-              - 'packages/lingxia-bridge/**'
-              - 'packages/lingxia-polyfills/**'
+              - 'packages/lingxia-webview/package.json'
+              - 'packages/lingxia-webview/src/bridge/**'
+              - 'packages/lingxia-webview/scripts/build-bridge-runtime.mjs'
             web_frontend:
-              - 'packages/lingxia-elements/**'
-              - 'packages/lingxia-react/**'
-              - 'packages/lingxia-page-runtime/**'
+              - 'packages/lingxia-webview/**'
             apple_sdk:
               - 'lingxia-sdk/apple/**'
             android_sdk:
@@ -108,7 +118,7 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'crates/lingxia/**'
-              - 'crates/lingxia-app-context/**'
+              - 'crates/lingxia-host-config/**'
               - 'crates/lingxia-browser/**'
               - 'crates/lingxia-control-commands/**'
               - 'crates/lingxia-control-protocol/**'
@@ -120,7 +130,7 @@ jobs:
               - 'crates/lingxia-update/**'
               - 'crates/lingxia-webview/**'
               - 'tools/lingxia-cli/src/commands/publish.rs'
-              - 'packages/lingxia-bridge/**'
+              - 'packages/lingxia-webview/src/bridge/**'
               - 'scripts/ci/authority-escape-gate.sh'
               - 'scripts/ci/control-security-gates.sh'
               - 'scripts/ci/test-control-security-gates.sh'
@@ -135,10 +145,9 @@ jobs:
               - 'examples/lingxia-showcase/AppIcon.png'
               - 'examples/lingxia-showcase/icons/**'
               - 'examples/lingxia-showcase/lxapp/**'
+              - 'examples/lingxia-showcase/conformance/**'
               - 'examples/lingxia-showcase/native/**'
-              - 'examples/lingxia-showcase/lingxia-lib/**'
-              - 'examples/lingxia-showcase/lingxia-showcase/**'
-              - 'examples/lingxia-chat/**'
+              - 'examples/lingxia-showcase-web/**'
             ex_ios:
               - 'examples/lingxia-showcase/ios/**'
             ex_macos:
@@ -151,16 +160,25 @@ jobs:
               - 'i18n/**'
             npm:
               - 'packages/**'
+              - 'contracts/**'
+              - 'examples/lingxia-showcase/**'
+              - 'examples/lingxia-game/**'
+              - 'lingxia-sdk/android/tests/gpu/**'
               - 'crates/lingxia-lxapp/src/appservice/scripts/**'
-              - 'crates/lingxia-browser-shell/webui/**'
-            # Source of truth for the generated @lingxia/types Logic API.
+            # Source of truth for the generated @lingxia/logic API.
             typegen_src:
               - 'crates/lingxia-logic/**'
             automation_types:
-              - 'packages/lingxia-types/**'
+              - 'packages/lingxia-logic/**'
               - 'packages/lingxia-test/**'
               - 'examples/lingxia-showcase/lxapp/**'
-              - 'examples/lingxia-chat/**'
+              - 'examples/lingxia-showcase/conformance/**'
+              - 'examples/lingxia-showcase-web/**'
+              - 'tools/lingxia-cli/templates/lxapp-create/**'
+              - 'tools/lingxia-cli/src/lxapp/page_types.rs'
+              - 'tools/lingxia-cli/src/lxapp/native_client.rs'
+              - 'crates/lingxia-native-codegen/**'
+              - 'tools/lingxia-cli/tests/gpu_typecheck.mjs'
             # Runtime paths exercised by the Showcase end-to-end contracts on
             # both desktop JS engines. Platform-only implementations are
             # filtered separately so they do not fan out to the other OS.
@@ -169,7 +187,7 @@ jobs:
               - 'Cargo.lock'
               - 'rust-toolchain*'
               - 'crates/lingxia/**'
-              - 'crates/lingxia-app-context/**'
+              - 'crates/lingxia-host-config/**'
               - 'crates/lingxia-automation/**'
               - 'crates/lingxia-automation-runtime/**'
               - 'crates/lingxia-network-dev/**'
@@ -204,9 +222,8 @@ jobs:
               - 'crates/lingxia-webview/src/events/**'
               - 'tools/lingxia-cli/**'
               - 'tools/lingxia-devtools-cli/**'
-              - 'packages/lingxia-bridge/**'
-              - 'packages/lingxia-polyfills/**'
-              - 'packages/lingxia-terminal-settings/**'
+              - 'packages/lingxia-webview/src/bridge/**'
+              - 'examples/lingxia-showcase/terminal-settings/**'
               - 'i18n/**'
               - '.github/actions/build-web-packages/**'
             automation_macos:
@@ -222,14 +239,15 @@ jobs:
               - 'crates/lingxia-windows-sdk/**'
               - 'examples/lingxia-showcase/windows/**'
             automation_frontend_shared:
-              - 'packages/lingxia-elements/**'
-              - 'packages/lingxia-page-runtime/**'
+              - 'packages/lingxia-webview/src/runtime/**'
             automation_react:
-              - 'packages/lingxia-react/**'
-            # Windows and macOS both run the React showcase.
+              - 'packages/lingxia-webview/**'
+            # Windows and macOS both run the showcase.
             automation_showcase:
               - 'examples/lingxia-showcase/lingxia.yaml'
               - 'examples/lingxia-showcase/lxapp/**'
+              - 'examples/lingxia-showcase/conformance/**'
+              - 'examples/lingxia-showcase/browser/**'
               - 'examples/lingxia-showcase/native/**'
             automation_ci:
               - '.github/workflows/ci.yml'
@@ -278,7 +296,12 @@ jobs:
       - name: Check skill docs
         # `lingxia skill install` copies docs/skill alone; a link or path
         # outside it is dead once installed.
-        run: node scripts/ci/check-skill-docs.mjs docs/skill
+        run: |
+          node scripts/ci/check-skill-docs.mjs docs/skill
+          # Liuli's skill ships in its package: every name it backticks must exist there.
+          node scripts/ci/check-skill-docs.mjs packages/liuli/core/skill --package packages/liuli/core --package packages/liuli/charts --package packages/liuli/jinshu
+          # Every Logic API member the docs name exists; reads the checked-in catalogue only.
+          node packages/lingxia-logic/scripts/check-doc-refs.mjs
       - id: compute
         shell: bash
         env:
@@ -311,6 +334,7 @@ jobs:
           AUTOMATION_SHOWCASE: ${{ steps.filter.outputs.automation_showcase }}
           AUTOMATION_CI: ${{ steps.filter.outputs.automation_ci }}
           RUNNER_SRC: ${{ steps.filter.outputs.runner_src }}
+          WINDOWS_GREP: ${{ inputs.focus == 'automation-windows' && inputs.windows_grep || '' }}
           FOCUS: ${{ github.event_name == 'workflow_dispatch' && inputs.focus || 'auto' }}
           IS_MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           # A release/* PR (from Prepare Release PR) only touches Cargo.toml /
@@ -344,7 +368,7 @@ jobs:
           # script cannot rot. Hosted macOS has ~5 slots; a rust-wide fan-out
           # here queues automation behind a 25-min notarized package.
           runner=$(any "$rel" "$IS_MAIN_PUSH" "$APPLE" "$RUNNER_SRC")
-          # The platform SDKs embed the web runtime (bridge/polyfills) + i18n +
+          # The platform SDKs embed the web runtime (bridge) + i18n +
           # the core rust crates, so fan those signals in too.
           sdk_base=$(any "$WEB_RT" "$I18N" "$CORE_RUST")
           # SDK platform checks stay scoped unless shared runtime/release inputs changed.
@@ -354,9 +378,11 @@ jobs:
           harmony=$(any "$rel" "$sdk_base" "$HARMONY_SDK" "$WEBVIEW_HARMONY" "$SDK_RELEASE" "$ex_base" "$EX_HARMONY")
           # NPM packages: any packages/* change, a release PR, or a
           # crates/lingxia-logic change (it is the generation source for
-          # @lingxia/types, so Rust-only PRs must still run the drift gate).
+          # @lingxia/logic, so Rust-only PRs must still run the drift gate).
           npm=$(any "$rel" "$CI_F" "$NPM" "$TYPEGEN_SRC")
           i18n="$I18N"
+          # `lingxia new` output: the CLI and its templates, and the packages a scaffold installs.
+          templates=$(any "$rel" "$IS_MAIN_PUSH" "$CI_F" "$CLI" "$NPM" "$TYPEGEN_SRC")
 
           automation_full=$(any "$rel" "$IS_MAIN_PUSH" "$AUTOMATION_SHOWCASE" "$AUTOMATION_CI")
           automation_cross_platform=$(any "$AUTOMATION_CROSS_PLATFORM" "$AUTOMATION_TYPES")
@@ -390,6 +416,7 @@ jobs:
             sdk_android=false
             harmony=false
             npm=false
+            templates=false
             control_security=false
             automation_cross_platform=false
             automation_macos=false
@@ -407,10 +434,10 @@ jobs:
             FRONTEND_SHARED="$automation_frontend_shared" \
             REACT="$automation_react" \
             bash scripts/ci/automation-matrix.sh)
-          automation=$(sed -n 's/^automation=//p' <<<"$matrix_outputs")
-          automation_matrix=$(sed -n 's/^automation_matrix=//p' <<<"$matrix_outputs")
           automation_types=$(any "$rel" "$AUTOMATION_CI" "$AUTOMATION_SHOWCASE" "$TYPEGEN_SRC" "$AUTOMATION_TYPES")
-          if [[ "$FOCUS" != "auto" ]]; then
+          if [[ "$FOCUS" == "automation-windows" ]]; then
+            automation_types=false
+          elif [[ "$FOCUS" == "automation-full" ]]; then
             automation_types=true
           fi
 
@@ -448,9 +475,9 @@ jobs:
             echo "sdk_android=$sdk_android"
             echo "harmony=$harmony"
             echo "npm=$npm"
-            echo "automation=$automation"
-            echo "automation_matrix=$automation_matrix"
+            grep -E '^(automation_windows|automation_macos|windows_matrix)=' <<<"$matrix_outputs"
             echo "automation_types=$automation_types"
+            echo "templates=$templates"
             echo "cli_build=$cli_build"
             echo "cli_matrix=$cli_matrix"
             echo "cli_fingerprint=$cli_fingerprint"
@@ -497,12 +524,102 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+  # Resolve/build the release lingxia + lxdev binaries ONCE per OS and share them
+  # via short-lived workflow artifacts so downstream jobs download in ~3s instead
+  # of compiling lingxia-cli in parallel across 15+ jobs.
+  build-cli-linux:
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.i18n == 'true' || needs.changes.outputs.automation_types == 'true' || needs.changes.outputs.templates == 'true' || needs.changes.outputs.android == 'true' || needs.changes.outputs.sdk_android == 'true' || needs.changes.outputs.harmony == 'true' || needs.changes.outputs.npm == 'true' }}
+    name: Build CLI (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-cli-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/build-web-runtime
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cli-bins-${{ runner.os }}-${{ runner.arch }}
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            target/debug/lingxia
+            target/debug/lxdev
+            target/debug/.lingxia-cli-fingerprint
+
+  build-cli-macos:
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_macos == 'true' }}
+    name: Build CLI (macos)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-cli-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/build-web-runtime
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cli-bins-${{ runner.os }}-${{ runner.arch }}
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            target/debug/lingxia
+            target/debug/lxdev
+            target/debug/.lingxia-cli-fingerprint
+
+  build-cli-windows:
+    needs: changes
+    if: ${{ needs.changes.outputs.automation_windows == 'true' }}
+    name: Build CLI (windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-cli-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/build-web-runtime
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cli-bins-${{ runner.os }}-${{ runner.arch }}
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            target/debug/lingxia.exe
+            target/debug/lxdev.exe
+            target/debug/.lingxia-cli-fingerprint
+
   # i18n + CLI compile on Linux (the linux-x64 CLI job already ships this
   # binary). Keep this off macOS so it does not take a hosted slot away from
   # Clippy / example / automation. Workspace-wide typecheck stays on the
   # macOS Clippy job — runtime crates have no plain-linux-gnu host backend.
   rust-check:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.i18n == 'true' }}
     name: Check
     runs-on: ubuntu-latest
@@ -519,7 +636,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           prefix-key: rust-check-linux
 
-      # lingxia-cli build.rs (run by the i18n gate) embeds the bridge/polyfills
+      # lingxia-cli build.rs (run by the i18n gate) embeds the bridge
       # JS runtime.
       - uses: ./.github/actions/build-web-runtime
 
@@ -529,17 +646,27 @@ jobs:
       - name: Check i18n-related crates explicitly
         run: cargo check -p lingxia-logic
 
+      # The QuickJS JIT is off by default; build it so it does not rot.
+      - name: Check the QuickJS JIT feature
+        run: cargo check -p lingxia-view --features quickjs-jit
+
       # The i18n gate runs the CLI binary; resolve it from the fingerprint
       # cache instead of compiling lingxia-cli here as well.
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       # The showcase native crate is its own workspace with its own lockfile.
       # A manifest bump that leaves the lock behind makes every example build
       # re-resolve against whatever crates.io has that day.
       - name: Verify the showcase native lockfile matches its manifest
         run: cargo metadata --locked --format-version 1 --manifest-path examples/lingxia-showcase/native/Cargo.toml > /dev/null
+
+      # Cargo reads [patch] only from the workspace root it builds, so each nested workspace
+      # carries a copy of the root's rong patch block.
+      - name: Verify nested workspaces carry the root's rong patch
+        run: node scripts/ci/rong-patch.mjs
 
       # docs/internal/crate-layout.md: a crate depends only on its own layer
       # or below, and every crate under crates/ has a layer.
@@ -548,10 +675,20 @@ jobs:
           node --test scripts/ci/check-crate-layers.test.mjs
           cargo metadata --format-version 1 --no-deps | node scripts/ci/check-crate-layers.mjs
 
+      # The WebView page script's snapshot and the locator query script, over stand-in documents.
+      - name: Test the WebView page scripts
+        run: node --test crates/lingxia-webview/tests/page_script.test.mjs crates/lingxia-lxapp/tests/query_script.test.mjs
+
+      # @lingxia/logic ships the lxapp.json schema, generated from the runtime's types.
+      - name: Verify the lxapp.json schema matches its types
+        run: bash scripts/schemas.sh --check
+
       # Byte-compares the committed Rust + TS outputs against a fresh
       # regeneration and fails on drift — catches "edited yaml but forgot to
       # run `gen i18n`". The native resource bundles are gitignored, so
       # `--check` only validates that they generate, not that they're tracked.
+      # It is also the translation gate: a language LingXia ships (SDK, View,
+      # Liuli) must have every key, each keeping the source's arguments.
       - name: Verify committed i18n outputs are in sync
         run: ./target/debug/lingxia gen i18n --check
 
@@ -647,7 +784,13 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Check Rust compiles for Android target
-        run: cargo check --target aarch64-linux-android -p lingxia --lib
+        run: |
+          cargo check --target aarch64-linux-android -p lingxia --lib --features android-gpu
+          cargo check --target aarch64-linux-android -p lingxia --lib
+          # What a new app ships: no WebView, with and without the GPU renderer, and its dev build.
+          cargo check --target aarch64-linux-android -p lingxia --lib --no-default-features --features standard,android-gpu
+          cargo check --target aarch64-linux-android -p lingxia --lib --no-default-features --features standard
+          cargo check --target aarch64-linux-android -p lingxia-control-runtime --lib --features test-runtime
 
   # The Windows host stack (lingxia-windows-sdk / -contract / -build and the Windows
   # backends of lingxia-platform / lingxia-webview / lingxia-shell) is
@@ -673,6 +816,9 @@ jobs:
       # `shell: bash` the MSYS perl from Git wins the PATH and lacks the
       # modules OpenSSL's Configure needs; use the runner's Strawberry Perl.
       OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+      # rong_jscore_sys runs bindgen against the prebuilt JSCOnly headers on Windows x64.
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      RONG_JSC_REQUIRE_BYTECODE: '1'
     steps:
       - uses: actions/checkout@v5
 
@@ -681,9 +827,18 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
 
+      - uses: actions/cache@v5
+        with:
+          path: ~/.lingxia/cache/webkit
+          key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Point RONG_JSC_CACHE_DIR at ~/.lingxia/cache/webkit
+        shell: pwsh
+        run: '"RONG_JSC_CACHE_DIR=$env:USERPROFILE\.lingxia\cache\webkit" | Out-File -FilePath $env:GITHUB_ENV -Append'
+
       - uses: Swatinem/rust-cache@v2
         with:
-          # Restore-only: automation-windows-react saves the one Windows cache
+          # Restore-only: build-windows-showcase saves the one Windows cache
           # on main; a second multi-GB copy evicted other OSes from the 10 GB budget.
           shared-key: windows
           save-if: false
@@ -691,7 +846,7 @@ jobs:
       - uses: taiki-e/install-action@cargo-hack
         if: matrix.suite == 'lint'
 
-      # Some embedded-runtime build scripts expect the bundled bridge/polyfills JS.
+      # Some embedded-runtime build scripts expect the bundled bridge JS.
       - uses: ./.github/actions/build-web-runtime
 
       - name: Clippy Windows host stack
@@ -705,7 +860,6 @@ jobs:
         run: |
           bash scripts/ci/cargo-test-required.sh -p lingxia-webview --lib windows_document::tests
           bash scripts/ci/cargo-test-required.sh -p lingxia-webview --lib windows::controller::tests::document_messages_enqueue_without_reply_wait_and_preserve_fifo
-          bash scripts/ci/cargo-test-required.sh -p lingxia-browser --lib document_session::tests
           # Aside layout bookkeeping the Windows host relies on: the one-wait-
           # per-surface registry, the plan ordering rule, and the Windows-only
           # surface tests (aside retargeting, focus transitions).
@@ -849,13 +1003,28 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           prefix-key: cli-${{ matrix.platform }}
 
-      # lingxia-cli build.rs embeds the bridge/polyfills JS runtime.
+      # lingxia-cli build.rs embeds the bridge JS runtime.
       - uses: ./.github/actions/build-web-runtime
 
       # Has cargo, so it can check the fingerprint covers every linked crate.
       - name: Check CLI fingerprint inputs
         shell: bash
         run: bash scripts/ci/test-cli-fingerprint.sh
+
+      - name: Cache prebuilt WebKit JSCOnly artifact (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v5
+        with:
+          path: ~/.lingxia/cache/webkit
+          key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Configure libclang and JSC cache (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RONG_JSC_REQUIRE_BYTECODE=1" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RONG_JSC_CACHE_DIR=$env:USERPROFILE\.lingxia\cache\webkit" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Build CLI (release)
         run: cargo build -p lingxia-cli --release --target ${{ matrix.target }}
@@ -871,7 +1040,12 @@ jobs:
 
       - name: Test View plugin builds and release compatibility
         if: matrix.platform == 'linux-x64'
-        run: node tools/lingxia-cli/tests/view_legacy_build.mjs ./target/${{ matrix.target }}/release/lingxia
+        run: node tools/lingxia-cli/tests/view_build.mjs ./target/${{ matrix.target }}/release/lingxia
+
+      - name: Test the View compiler engine from a packed @lingxia/view
+        if: matrix.platform == 'linux-x64' || matrix.platform == 'windows-x64'
+        shell: bash
+        run: node tools/lingxia-cli/tests/view_engine.mjs ./target/${{ matrix.target }}/release/lingxia${{ matrix.exe }}
 
       - name: Upload CLI binary
         uses: actions/upload-artifact@v6
@@ -902,7 +1076,7 @@ jobs:
           shared-key: macos
           save-if: false
 
-      # lingxia-cli build.rs embeds the bridge/polyfills JS runtime.
+      # lingxia-cli build.rs embeds the bridge JS runtime.
       - uses: ./.github/actions/build-web-runtime
 
       # let_underscore_future is allowed workspace-wide: the runtime spawns many
@@ -921,12 +1095,55 @@ jobs:
       - name: Clippy (lingxia automation feature)
         run: cargo clippy -p lingxia --all-targets --features automation -- -D warnings -A clippy::let_underscore_future
 
+      - name: Clippy (automation without WebView)
+        run: cargo clippy -p lingxia --no-default-features --features standard,automation-runtime -- -D warnings -A clippy::let_underscore_future
+
+  # Kept separate from Clippy so static lint errors never mask view/supervision test failures,
+  # and clippy stays a fast pure-lint gate.
+  view-unit-tests:
+    needs: [changes, build-cli-macos]
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    name: View unit tests
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos
+          save-if: false
+
+      - uses: ./.github/actions/build-web-runtime
+
       - name: Test macOS activity viewer against WindowServer
         run: cargo run -p lingxia-device-io --features supervision --example pip_viewer
 
+      # The view-lab tests compile the showcase, whose pages import Liuli through its node_modules
+      # and whose theme imports `.lingxia/theme/tokens.css` generated by `lingxia gen types`.
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - name: Install the showcase
+        working-directory: examples/lingxia-showcase/lxapp
+        run: |
+          npm ci
+          ../../../target/debug/lingxia gen types
+
+      # The only other run of these tests is the advisory rust-test job. `hot-swap` is a
+      # superset: dev sessions ship it, and its tests rot when no gate builds them.
+      - name: Test lingxia-view (with hot-swap)
+        run: bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap
+
   runner:
-    needs: changes
-    if: ${{ needs.changes.outputs.runner == 'true' }}
+    needs: [changes, build-cli-macos, view-unit-tests]
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.runner == 'true' }}
     name: runner-macos-arm64
     runs-on: macos-latest
     timeout-minutes: 45
@@ -954,6 +1171,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -963,7 +1181,7 @@ jobs:
       # plumbing. The two secrets are base64 of the wallet slot files:
       #   APPLE_CREDENTIALS_JSON_BASE64    base64 -i ~/.lingxia/credentials/apple/<team>/asc.json
       #   APPLE_DEVELOPER_ID_JSON_BASE64   base64 -i ~/.lingxia/credentials/apple/<team>/developer-id.json
-      # (produced by `lingxia auth login apple`; the team id is read from
+      # (produced by `lingxia account login apple`; the team id is read from
       # asc.json). PRs only need an ad-hoc package to prove runner.sh still
       # links. Signing + notarize stay on main (and the release-cli executor).
       - name: Restore Apple credential wallet (if secrets present)
@@ -1014,13 +1232,14 @@ jobs:
           if-no-files-found: error
 
   macos:
-    needs: changes
+    needs: [changes, build-cli-macos]
     name: example-macos
     if: ${{ needs.changes.outputs.macos == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+
       # Pin Xcode 26.0 (Swift 6.2): the media SDK needs 6.2 concurrency inference
       # the default Xcode 16 lacks, but latest-stable (26.5) is too strict.
       - uses: maxim-lobanov/setup-xcode@v1
@@ -1037,6 +1256,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1060,18 +1280,32 @@ jobs:
           if-no-files-found: warn
 
   showcase-automation-types:
-    needs: changes
+    needs: [changes, build-cli-linux]
     name: automation-types
     if: ${{ needs.changes.outputs.automation_types == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A fingerprint cache miss builds the CLI.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
 
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
       - uses: ./.github/actions/build-web-packages
 
+      # A GPU lxapp's tsconfig extends bases `lingxia gen types` writes.
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - name: Put the CLI on PATH
+        run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+
       - name: Install showcase test dependencies
-        working-directory: examples/lingxia-showcase/lxapp
+        working-directory: examples/lingxia-showcase/conformance
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -1092,7 +1326,7 @@ jobs:
         run: |
           # The merge base has to be in local history or the range widens to
           # most of the repo; a shallow checkout does not have it.
-          base='${{ github.base_ref || 'main' }}'
+          base='${{ github.base_ref || inputs.base || 'main' }}'
           git fetch --no-tags --unshallow origin "$base" 2>/dev/null \
             || git fetch --no-tags origin "$base"
           node scripts/ci/check-release-notes.mjs "origin/$base" HEAD
@@ -1100,23 +1334,28 @@ jobs:
       - name: Test release tooling
         run: node --test scripts/release/changelog.test.mjs scripts/ci/check-release-notes.test.mjs
 
-      - name: Check showcase automation types
-        working-directory: examples/lingxia-showcase/lxapp
-        run: npm run test:automation:types
-
       # The lxapps' own Logic is what the `lx.*` declarations are actually for.
       # Nothing type-checked it until now, so a change to the public types could
       # break every page and still ship green.
-      - name: Type-check example lxapp Logic
+      - name: Check GPU lxapp type-check wiring
+        run: node tools/lingxia-cli/tests/gpu_typecheck.mjs target/debug/lingxia examples/lingxia-showcase/lxapp
+
+      - name: Type-check example lxapps (Logic + Views)
         run: |
           npm --prefix examples/lingxia-showcase/lxapp run typecheck
-          npm --prefix examples/lingxia-chat ci
-          npm --prefix examples/lingxia-chat run typecheck
+          npm --prefix examples/lingxia-showcase/conformance run typecheck
+          npm --prefix examples/lingxia-showcase-web ci
+          npm --prefix examples/lingxia-showcase-web run typecheck
+
+      # After the type-check: the coverage scripts read both lxapps' generated Logic projects.
+      - name: Check showcase automation types
+        working-directory: examples/lingxia-showcase/conformance
+        run: npm run test:automation:types
 
       # No spec can reach the HTTP fixture yet, so its own specs are the only
       # thing standing between it and a silent regression.
       - name: Test showcase test harness
-        working-directory: examples/lingxia-showcase/lxapp
+        working-directory: examples/lingxia-showcase/conformance
         run: npm run test:harness
 
       - name: Parse automation runners
@@ -1138,16 +1377,181 @@ jobs:
           bash -n scripts/automation/run-macos-showcase.sh
           if ($LASTEXITCODE -ne 0) { throw 'Could not parse macOS automation runner.' }
 
-  showcase-automation:
-    needs: changes
-    name: automation-${{ matrix.platform }}-${{ matrix.profile }}
-    if: ${{ needs.changes.outputs.automation == 'true' }}
-    runs-on: ${{ matrix.os }}
-    # A cold Windows rust-cache (new toolchain or runner image) means a full CLI + host compile.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 75 }}
+  # Every `lingxia new` variant, scaffolded from this checkout, must check and build: the
+  # templates are the starter, and nearly every API or CLI change touches them.
+  templates:
+    needs: [changes, build-cli-linux]
+    name: Templates
+    if: ${{ needs.changes.outputs.templates == 'true' }}
+    runs-on: ubuntu-latest
+    # A fingerprint cache miss builds the CLI.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # The CLI fallback build, and `cargo metadata` for the hosts' native routes.
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: ./.github/actions/build-web-packages
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - name: Scaffold, check and build every template variant
+        run: node tools/lingxia-cli/tests/templates.mjs target/debug/lingxia
+
+  build-windows-showcase:
+    needs: [changes, fmt, workflow-lint, build-cli-windows]
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation_windows == 'true' }}
+    name: Build Windows Showcase
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+          save-if: ${{ github.ref == 'refs/heads/main' || inputs.focus == 'automation-windows' }}
+
+      - uses: ./.github/actions/build-web-packages
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - name: Test Windows UI Automation worker initialization
+        shell: bash
+        run: bash scripts/ci/cargo-test-required.sh -p lingxia-device-io --features ax --lib automation_initializes_each_worker_thread
+
+      - name: Build dev host and embedded apps
+        working-directory: examples/lingxia-showcase
+        shell: pwsh
+        env:
+          LINGXIA_CI_WINDOWS_STAGE: build
+          CARGO_BUILD_JOBS: '4'
+        run: ../../target/debug/lingxia.exe dev --platform windows
+
+      - name: Package Windows host without session state
+        shell: pwsh
+        run: |
+          $app = Get-Content target/debug/assets/app.json -Raw | ConvertFrom-Json
+          if ($app.devWsUrl -or $app.devBundleBaseUrl -or $app.devPairing) {
+            throw 'Windows Showcase assets contain session-specific configuration'
+          }
+          tar -cf windows-showcase.tar -C target/debug LingXiaDemo.exe assets
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The session's first type-check needs each lxapp's generated native clients, and
+          # `reuse` does not regenerate them: without them it paints a type-error banner
+          # over the top of every page.
+          $clients = @(Get-ChildItem -Force -File -Path examples/*/.lingxia/*, examples/*/*/.lingxia/* -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in 'native.logic.ts', 'native.view.ts', 'native.js' } |
+            ForEach-Object { (Resolve-Path -Relative -LiteralPath $_.FullName).Replace('\', '/') })
+          if ($clients.Count -eq 0) { throw 'The Windows Showcase build generated no native clients' }
+          tar -cf windows-showcase-clients.tar @clients
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-showcase-${{ github.sha }}
+          path: |
+            windows-showcase.tar
+            windows-showcase-clients.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-showcase:
+    needs: [changes, build-windows-showcase]
+    if: ${{ !failure() && !cancelled() && needs.build-windows-showcase.result == 'success' }}
+    name: automation-windows-showcase${{ matrix.shard != '' && format(' ({0})', matrix.shard) || '' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.automation_matrix) }}
+      matrix: ${{ fromJSON(needs.changes.outputs.windows_matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: ./.github/actions/build-web-packages
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-showcase-${{ github.sha }}
+
+      - name: Unpack Windows host
+        shell: pwsh
+        run: |
+          tar -xf windows-showcase.tar -C target/debug
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          tar -xf windows-showcase-clients.tar
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Run showcase automation
+        env:
+          LINGXIA_CI_RESOLVED_CLI: '1'
+          LINGXIA_CI_WINDOWS_STAGE: reuse
+          WINDOWS_GREP: ${{ inputs.focus == 'automation-windows' && inputs.windows_grep || '' }}
+        working-directory: examples/lingxia-showcase
+        shell: pwsh
+        run: >-
+          ../../scripts/automation/run-windows-showcase.ps1
+          -TimeoutSeconds 1200
+          -BuildJobs 4
+          -Tag '!perf'
+          -Shard '${{ matrix.shard }}'
+          -Grep $env:WINDOWS_GREP
+
+      - name: Show session diagnostics
+        if: always()
+        working-directory: examples/lingxia-showcase
+        shell: bash
+        run: |
+          ../../target/debug/lxdev.exe status --json || true
+          ../../target/debug/lxdev.exe logs --limit 1000 || true
+
+      - name: Stop showcase session
+        if: always()
+        working-directory: examples/lingxia-showcase
+        shell: bash
+        run: ../../target/debug/lingxia.exe dev stop || true
+
+      - name: Upload automation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: showcase-automation-windows-showcase${{ matrix.shard != '' && format('-shard-{0}', matrix.shard_index) || '' }}
+          path: |
+            examples/lingxia-showcase/.lingxia/dev/**
+            examples/lingxia-showcase/.lingxia/background/**
+            examples/lingxia-showcase/.lingxia/logs/**
+            examples/lingxia-showcase/.lingxia/crash-reports/**
+            examples/lingxia-showcase/conformance/test-results/**
+          if-no-files-found: warn
+
+  showcase-automation:
+    needs: [changes, fmt, workflow-lint, build-cli-macos, view-unit-tests]
+    name: automation-macos-showcase
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation_macos == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
@@ -1156,73 +1560,34 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
       - uses: maxim-lobanov/setup-xcode@v1
-        if: runner.os == 'macOS'
         with:
           xcode-version: "26.0"
-
       - uses: Swatinem/rust-cache@v2
         with:
-          # Each OS has one cache for its host-debug jobs. Windows react alone
-          # saves it on main (it builds the CLI with vendored OpenSSL plus the
-          # host); on macOS rust-test saves, so automation only restores.
-          shared-key: ${{ matrix.platform }}
-          cache-on-failure: true
-          # Cancelled PR automation must release the concurrency group instead
-          # of spending minutes archiving a target directory in its post step.
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.platform == 'windows' && matrix.profile == 'react' }}
+          shared-key: macos
+          save-if: 'false'
 
       - uses: ./.github/actions/build-web-packages
 
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
-        if: runner.os == 'macOS'
 
-      - name: Install showcase test dependencies
-        working-directory: examples/lingxia-showcase/lxapp
-        shell: bash
-        run: |
-          for attempt in 1 2 3; do
-            if npm ci; then
-              exit 0
-            fi
-            if [[ "$attempt" == 3 ]]; then
-              exit 1
-            fi
-            delay=$((attempt * 10))
-            echo "npm ci failed (attempt $attempt/3); retrying in ${delay}s..."
-            sleep "$delay"
-          done
-
-      - name: Test Windows UI Automation worker initialization
-        if: runner.os == 'Windows'
-        shell: bash
-        run: bash scripts/ci/cargo-test-required.sh -p lingxia-device-io --features ax --lib automation_initializes_each_worker_thread
-
+      # Timing specs (`perf`) judge the runner, not the change; they run locally.
       - name: Run showcase automation
         env:
           LINGXIA_CI_RESOLVED_CLI: '1'
-        if: runner.os == 'Windows'
-        working-directory: examples/lingxia-showcase
-        shell: pwsh
-        run: >-
-          ../../scripts/automation/run-windows-showcase.ps1
-          -TimeoutSeconds 900
-          -BuildJobs 4
-
-      - name: Run showcase automation
-        env:
-          LINGXIA_CI_RESOLVED_CLI: '1'
-        if: runner.os == 'macOS'
+          LXDEV_TEST_TAG: '!perf'
         shell: bash
         run: |
-          result_dir="examples/lingxia-showcase/lxapp/test-results/automation/macos"
+          result_dir="examples/lingxia-showcase/conformance/test-results/automation/macos"
 
           for attempt in 1 2; do
-            if bash scripts/automation/run-macos-showcase.sh 600; then
+            if bash scripts/automation/run-macos-showcase.sh 1200; then
               exit 0
             fi
 
@@ -1234,6 +1599,11 @@ jobs:
             if [[ -d "$result_dir" ]]; then
               mv "$result_dir" "${result_dir}-attempt-${attempt}"
             fi
+            # A run that finished reruns only what failed; a cut-off run reruns in full.
+            report="$PWD/${result_dir}-attempt-${attempt}/report.json"
+            if [[ -f "$report" ]] && node -e 'const r = require(process.argv[1]); process.exit(!r.partial && r.failed + r.timeout + r.xpass > 0 ? 0 : 1)' "$report"; then
+              export LXDEV_TEST_LAST_FAILED="$report"
+            fi
             echo "Retrying macOS Showcase automation after recycling the session..."
           done
 
@@ -1242,14 +1612,14 @@ jobs:
         working-directory: examples/lingxia-showcase
         shell: bash
         run: |
-          ../../target/debug/lxdev${{ matrix.exe }} session --json || true
-          ../../target/debug/lxdev${{ matrix.exe }} logs --limit 1000 || true
+          ../../target/debug/lxdev status --json || true
+          ../../target/debug/lxdev logs --limit 1000 || true
 
       - name: Stop showcase session
         if: always()
         working-directory: examples/lingxia-showcase
         shell: bash
-        run: ../../target/debug/lingxia${{ matrix.exe }} dev stop || true
+        run: ../../target/debug/lingxia dev stop || true
 
       # A crashed host exits the dev session silently (the jsonl just stops);
       # the runner's crash report is the only stack we get. ReportCrash writes
@@ -1258,7 +1628,7 @@ jobs:
       # VM is fresh, so any report is suspicious) and keep ReportCrash's own
       # unified-log trail so a missing report is itself diagnosable.
       - name: Collect macOS crash reports
-        if: always() && runner.os == 'macOS'
+        if: always()
         env:
           WAIT_FOR_CRASH_REPORT: ${{ job.status != 'success' }}
         working-directory: examples/lingxia-showcase
@@ -1286,19 +1656,19 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: showcase-automation-${{ matrix.platform }}-${{ matrix.profile }}
+          name: showcase-automation-macos-showcase
           path: |
             examples/lingxia-showcase/.lingxia/dev/**
             examples/lingxia-showcase/.lingxia/background/**
             examples/lingxia-showcase/.lingxia/logs/**
             examples/lingxia-showcase/.lingxia/crash-reports/**
-            examples/lingxia-showcase/lxapp/test-results/**
+            examples/lingxia-showcase/conformance/test-results/**
           if-no-files-found: warn
 
   ios:
-    needs: changes
+    needs: [changes, build-cli-macos, view-corpus]
     name: example-ios
-    if: ${{ needs.changes.outputs.ios == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.ios == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
@@ -1325,6 +1695,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1339,7 +1710,7 @@ jobs:
           if-no-files-found: warn
 
   android:
-    needs: changes
+    needs: [changes, build-cli-linux]
     name: example-android
     if: ${{ needs.changes.outputs.android == 'true' }}
     runs-on: ubuntu-latest
@@ -1364,6 +1735,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-android-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1390,7 +1762,7 @@ jobs:
   # tests (lingxia-transfer wall-clock ordering, live-shell terminal sessions).
   # PR gates skip it so it cannot occupy a macOS slot behind Clippy / examples.
   rust-test:
-    needs: changes
+    needs: [changes, build-cli-macos]
     if: ${{ needs.changes.outputs.rust_test == 'true' }}
     name: Test
     runs-on: macos-latest
@@ -1412,12 +1784,26 @@ jobs:
 
       - uses: ./.github/actions/build-web-runtime
 
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - name: Install the showcase
+        working-directory: examples/lingxia-showcase/lxapp
+        run: |
+          npm ci
+          ../../../target/debug/lingxia gen types
+
       - name: Test all workspace crates
         run: cargo test --workspace
 
+      - name: Test the native extension examples
+        run: cargo test -p lingxia-example-echo -p lingxia-example-extension-host --features lingxia-example-echo/testing,lingxia-example-extension-host/testing
+
   # SDK packaging and compatibility contracts are required, independently scoped gates.
   sdk-android:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.sdk_android == 'true' }}
     name: Android SDK Build
     runs-on: ubuntu-latest
@@ -1453,18 +1839,25 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Build Android SDK release artifact
         env:
           LINGXIA_CLI: ${{ github.workspace }}/target/debug/lingxia
         run: cargo xtask sdk --platform android --out dist/sdk-ci --cli "$LINGXIA_CLI"
 
+      # GPU adapter unit tests drive the real shared core through JNI on the host JVM.
+      - name: Build the host GPU core for JVM tests
+        run: cargo build -p lingxia-view-android
+
       - name: Verify API 21 core and complete Android module packaging
         working-directory: lingxia-sdk/android
-        run: ./gradlew :compatibility:assembleCoreDebug :compatibility:assembleFullDebug :lingxia-core:testDebugUnitTest
+        run: >-
+          ./gradlew :compatibility:assembleCoreDebug :compatibility:assembleFullDebug :lingxia-core:testDebugUnitTest :lingxia-webview:testDebugUnitTest :lingxia-dialog-operator:testDebugUnitTest
+          -PlingxiaViewNative=${{ github.workspace }}/target/debug/liblingxia_view_android.so
 
   sdk-apple:
-    needs: changes
+    needs: [changes, build-cli-macos]
     if: ${{ needs.changes.outputs.sdk_apple == 'true' }}
     name: Apple SDK Source Package
     runs-on: macos-latest
@@ -1491,6 +1884,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
       - name: Build Apple SDK release artifact
         env:
@@ -1501,7 +1895,7 @@ jobs:
         run: bash scripts/ci/control-security-gates.sh apple
 
   harmony-native:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.harmony == 'true' }}
     name: example-harmony-native
     runs-on: ubuntu-latest
@@ -1572,6 +1966,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
       - uses: ./.github/actions/bootstrap-harmony-sdk
         with:
           cli: ./target/debug/lingxia
@@ -1618,7 +2013,7 @@ jobs:
         run: bash scripts/ci/control-security-gates.sh harmony-har
 
   npm-packages:
-    needs: changes
+    needs: [changes, build-cli-linux]
     if: ${{ needs.changes.outputs.npm == 'true' }}
     name: Packages (workspace build)
     runs-on: ubuntu-latest
@@ -1641,57 +2036,309 @@ jobs:
         working-directory: packages
         run: |
           npm ci
-          npm run check:logic --workspace @lingxia/types
-          npm run check:quality --workspace @lingxia/types
-          npm run test:types --workspace @lingxia/types
+          npm run check:logic --workspace @lingxia/logic
+          npm run check:quality --workspace @lingxia/logic
+          npm run test:types --workspace @lingxia/logic
           npm run build --workspaces --if-present
           # The lxapp logic bundler inlines the `import` condition verbatim, so a
           # CommonJS target there silently produces a logic bundle that throws.
-          npm run check:esm --workspace @lingxia/types
+          npm run check:esm --workspace @lingxia/logic
           # The Logic page runtime (lingxia-lxapp's Page.js) and error runtime
           # against the published types.
-          node lingxia-types/tests/error-runtime.mjs
-          node lingxia-types/tests/page-runtime.mjs
+          node lingxia-logic/tests/error-runtime.mjs
+          node lingxia-logic/tests/page-runtime.mjs
+          npm test --workspace @lingxia/logic
+
+      - name: Check the Logic API against its last release
+        # A break to what an lxapp or the Control app calls needs a `!` commit. api.json is
+        # current: check:quality above fails a stale one.
+        run: |
+          base='${{ github.base_ref || inputs.base || 'main' }}'
+          git fetch --no-tags --unshallow origin "$base" 2>/dev/null \
+            || git fetch --no-tags origin "$base"
+          git fetch --no-tags origin 'refs/tags/lingxia-logic-v*:refs/tags/lingxia-logic-v*'
+          node --test scripts/ci/check-api-compat.test.mjs
+          node scripts/ci/check-api-compat.mjs "origin/$base" HEAD
 
       # The test SDK grades every other suite, so its own specs gate here.
+      - name: Test GPU authoring and compiler
+        working-directory: packages
+        run: npm test --workspace @lingxia/view
+
+      - name: Check generated View contract artifacts
+        run: node contracts/view/generate.mjs --check
+
+      - name: Check View contract style
+        run: node contracts/view/check-style.mjs
+
+      # The style checker against planted violations, one per naming rule.
+      - name: Test the View contract style checker
+        run: node --test contracts/view/check-style.test.mjs
+
+      - name: Check the built window feedback page
+        run: node crates/lingxia/feedback/build.mjs --check
+
+      - name: Check the built desktop media preview page
+        run: node crates/lingxia/preview/build.mjs --check
+
+      - name: Check that examples do not import from each other
+        run: node scripts/ci/check-example-imports.mjs
+
+      # A `node.js` beside a package.json hangs every `node …` npm script there on Windows.
+      - name: Check that no package root shadows a command on Windows
+        run: |
+          node --test scripts/ci/check-command-shadowing.test.mjs
+          node scripts/ci/check-command-shadowing.mjs
+
+      - name: Check every semantic role has a native mapping
+        run: node scripts/ci/check-semantic-roles.mjs
+
       - name: Test (@lingxia/test)
         working-directory: packages
         run: npm test --workspace @lingxia/test
 
-      - name: Test native component types
-        working-directory: packages
-        run: npm run test:types --workspace @lingxia/react
 
-      # Its lxapp bundle builds through the CLI (`build:lxapp`), which the
-      # showcase host build covers; only its JS checks run here.
-      - name: Check terminal settings themes and i18n
-        working-directory: packages
+      # The showcase host build bundles it; only its JS checks run here.
+      - name: Check the showcase Terminal Settings themes and Logic
+        working-directory: examples/lingxia-showcase/terminal-settings
         run: |
-          npm run check:themes --workspace @lingxia/terminal-settings
-          npm test --workspace @lingxia/terminal-settings
+          npm ci
+          npm run check:themes
+          npm test
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      # Game logic and the no-WebGPU probe every game page relies on to show NeedsGpu. Its page
+      # renders read the compiled catalogue a check writes.
+      - name: Test the game example's logic
+        working-directory: examples/lingxia-game
+        run: |
+          npm ci
+          ../../target/debug/lingxia check
+          npm test
 
       # A page mounts once its first state arrives; the page hooks read it.
-      - name: Test the page runtime and page hooks
+      - name: Test the WebView package (page runtime, hooks, canvas)
         working-directory: packages
         run: |
-          npm test --workspace @lingxia/page-runtime
+          npm test --workspace @lingxia/webview
 
-      - name: Test native component elements (@lingxia/elements)
+  # Liuli is source-distributed TSX on @lingxia/view; its tests render each example
+  # through View's compiler, and its contrast tables come from the resolved palette.
+  liuli:
+    needs: [changes, build-cli-linux]
+    if: ${{ needs.changes.outputs.npm == 'true' }}
+    name: Liuli
+    runs-on: ubuntu-latest
+    # A CLI fingerprint missing from the cache means a cargo build of lingxia-cli.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: packages/package-lock.json
+
+      # View's runtime, which renders every example, imports @lingxia/logic's built subpaths.
+      - name: Install workspace
         working-directory: packages
-        run: npm test --workspace @lingxia/elements
+        run: |
+          npm ci
+          npm run build --workspace @lingxia/logic
 
-      # The browser's built-in pages ship as a prebuilt bundle; their theme
-      # contract needs no build to check.
-      - name: Test browser webui theme contract
-        working-directory: crates/lingxia-browser-shell/webui
-        run: node --test tests/theme.test.mjs
+      - name: Test components
+        working-directory: packages
+        run: npm test --workspace @liulidesign/core
+
+      # Recipes, parts and docs, then the generated docs, catalog and gallery pages.
+      - name: Check recipes and generated files
+        working-directory: packages
+        run: npm run check --workspace @liulidesign/core
+
+      # The shared naming rules and Liuli's name checker, each against planted violations.
+      - name: Test the naming checkers
+        working-directory: packages
+        run: node --test ../contracts/naming/rules.test.mjs liuli/scripts/check-prop-names.test.mjs
+
+      # The gallery's typecheck is `lingxia check`, which needs the CLI on PATH.
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      - name: Put lingxia on PATH
+        run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+
+      # Its typecheck is `lingxia check` too.
+      - name: Check showcase contracts and Logic
+        working-directory: examples/lingxia-showcase/lxapp
+        run: |
+          npm ci
+          npm run typecheck
+          node --experimental-strip-types --test ../tests/*.test.mjs
+
+      - name: Typecheck core and gallery
+        working-directory: packages
+        run: |
+          npm run typecheck --workspace @liulidesign/core
+          npm run typecheck --workspace @liulidesign/gallery
 
   # The release scripts have their own tests but no change signal of their own:
   # they used to ride on the showcase automation job, which a release-plumbing
   # PR never triggers.
+  # Renders the View renderer fixtures (crates/lingxia-view/tests/fixtures) and every GPU page of
+  # the showcase at phone and tablet size in both appearances, and fails on a page that does not
+  # render or a VIEW_* error. Cost budgets are checked locally; timings are printed for information.
+  view-corpus:
+    needs: [changes, build-cli-macos]
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true' }}
+    name: View corpus
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos
+          save-if: false
+
+      - uses: ./.github/actions/build-web-runtime
+
+      - name: Install the showcase
+        working-directory: examples/lingxia-showcase/lxapp
+        run: npm ci
+
+      - name: Install the conformance lxapp
+        working-directory: examples/lingxia-showcase/conformance
+        run: npm ci
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      # The corpus builds pages with each lxapp's compiled catalogues, which a check writes.
+      - name: Compile the lxapps' catalogues
+        run: |
+          (cd examples/lingxia-showcase/lxapp && ../../../target/debug/lingxia check)
+          (cd examples/lingxia-showcase/conformance && ../../../target/debug/lingxia check)
+
+      # Both the CPU painter fixture pixel hashes (`--visual`) and the full showcase corpus
+      # render share the exact same macOS checkout, toolchain, and showcase setup; running them
+      # in one job frees a macOS runner slot while keeping independent failure diagnostics.
+      - name: Compare the fixture renders with their recorded hashes
+        id: visual
+        continue-on-error: true
+        run: node packages/lingxia-view/corpus/run.mjs --visual
+
+      - name: Upload the changed frames and this host's hashes
+        if: steps.visual.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: view-corpus-changed
+          path: |
+            target/corpus/changed
+            target/corpus/renders.json
+          if-no-files-found: ignore
+
+      # Renders only: cost budgets are judged locally (`--update-budgets`), not as a merge gate.
+      - name: Render the corpus
+        id: corpus
+        continue-on-error: true
+        run: node packages/lingxia-view/corpus/run.mjs --no-budgets
+
+      - name: Upload the corpus report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: view-corpus-report
+          path: target/corpus/report.json
+          if-no-files-found: ignore
+
+      - name: Fail if visual or corpus check failed
+        if: steps.visual.outcome == 'failure' || steps.corpus.outcome == 'failure'
+        run: exit 1
+
+  # libFuzzer smoke of the View wire decoder, layout, automation requests and strict JSON
+  # contracts (crates/lingxia-view/fuzz); cargo-fuzz needs nightly.
+  view-fuzz:
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    name: View fuzz smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: nightly
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/lingxia-view/fuzz
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          prefix-key: view-fuzz
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+
+      - name: Fuzz every target for 30 s
+        run: bash scripts/ci/view-fuzz-smoke.sh 30
+
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: view-fuzz-artifacts
+          path: crates/lingxia-view/fuzz/artifacts
+          if-no-files-found: ignore
+
+  # Every page feature and interactive View element kind the showcases use has a spec that
+  # drives it the way a user does, and the GPU showcase's shared specs stay in step with React.
+  showcase-feature-coverage:
+    if: ${{ inputs.focus != 'automation-windows' }}
+    needs: changes
+    name: Showcase feature coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: packages/package-lock.json
+
+      # The coverage check reads pages through the View compiler, which needs esbuild.
+      - name: Install package dependencies
+        working-directory: packages
+        run: npm ci
+
+      - name: Check page and View feature coverage
+        run: node examples/lingxia-showcase/conformance/tests/feature-coverage.mjs
+
+      - name: Check the shared spec manifest and testIds
+        run: node examples/lingxia-showcase/conformance/tests/shared-specs.check.mjs
+
   release-tooling:
     needs: changes
-    if: ${{ needs.changes.outputs.release_tooling == 'true' }}
+    if: ${{ inputs.focus != 'automation-windows' && needs.changes.outputs.release_tooling == 'true' }}
     name: Release tooling
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1726,12 +2373,16 @@ jobs:
       - changes
       - workflow-lint
       - fmt
+      - build-cli-linux
+      - build-cli-macos
+      - build-cli-windows
       - rust-check
       - control-security
       - rust-android-target
       - rust-windows-target
       - cli
       - rust-clippy
+      - view-unit-tests
       - runner
       - macos
       - ios
@@ -1739,10 +2390,17 @@ jobs:
       - sdk-apple
       - sdk-android
       - npm-packages
+      - liuli
+      - view-corpus
+      - view-fuzz
+      - showcase-feature-coverage
       - harmony-native
       - harmony-har
       - showcase-automation-types
+      - build-windows-showcase
+      - windows-showcase
       - showcase-automation
+      - templates
       - release-tooling
     runs-on: ubuntu-latest
     if: always()
@@ -1755,6 +2413,18 @@ jobs:
           fi
           if [[ "${{ contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
             echo "⚠️ A gating job was cancelled"
+            exit 1
+          fi
+          if [[ "${{ needs.changes.outputs.rust }}" == "true" && "${{ needs.view-unit-tests.result }}" != "success" ]]; then
+            echo "❌ View unit tests did not succeed (result=${{ needs.view-unit-tests.result }})"
+            exit 1
+          fi
+          if [[ "${{ needs.changes.outputs.automation_windows }}" == "true" && "${{ needs.windows-showcase.result }}" != "success" ]]; then
+            echo "❌ Windows Showcase did not succeed (result=${{ needs.windows-showcase.result }})"
+            exit 1
+          fi
+          if [[ "${{ needs.changes.outputs.automation_macos }}" == "true" && "${{ needs.showcase-automation.result }}" != "success" ]]; then
+            echo "❌ Showcase automation did not succeed (result=${{ needs.showcase-automation.result }})"
             exit 1
           fi
           echo "✅ Gating CI checks passed (skipped jobs are OK)"

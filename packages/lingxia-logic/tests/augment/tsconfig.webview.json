@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "rootDir": "../../..", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2020", "DOM"] },
+  "include": ["./webview.ts"]
+}

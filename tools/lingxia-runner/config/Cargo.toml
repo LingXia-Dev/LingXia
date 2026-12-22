@@ -1,8 +1,9 @@
 [package]
 name = "lingxia-runner-config"
 # Tools version — keep in sync with the runners that consume it.
-version = "0.30.1"
+version = "0.32.1"
 edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 # Resolves the dev runner's config.toml overrides into plain data.

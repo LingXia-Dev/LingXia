@@ -1,7 +1,5 @@
-use crate::commands::rust::resolve_build_profile;
-use crate::config::{
-    HOST_CONFIG_FILE, LXAPP_BUILD_CONFIG_FILE, LingXiaConfig, append_native_features,
-};
+use crate::cargo::resolve_build_profile;
+use crate::config::{HOST_CONFIG_FILE, LingXiaConfig, append_native_features};
 use crate::host_assets::prepare_configured_host_assets;
 use crate::lxapp;
 use crate::platform::detector::PlatformType;
@@ -89,158 +87,134 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
     } = options;
     let mut extra_native_features = extra_native_features;
 
-    // Detect project root (current directory)
+    // Detect project context (current directory)
     let current_dir = env::current_dir()?;
     // A project outside this CLI's window fails here, not after the build.
     crate::compat::ensure_project(&current_dir)?;
-    let mut project_root = current_dir.clone();
-    let mut inferred_platform_from_subdir = None;
-    let mut standalone_apple_swift_package = false;
-    let lxapp_json_exists = current_dir.join("lxapp.json").exists();
-    let lxplugin_json_exists = current_dir.join("lxplugin.json").exists();
 
-    let host_config_exists = current_dir.join(HOST_CONFIG_FILE).exists();
-
-    // LxApp or LxPlugin project (no host config)
-    if (lxapp_json_exists || lxplugin_json_exists) && !host_config_exists {
-        validate_platform_target_options(false, false, &android_abis, macos_arch.as_deref())?;
-        crate::platform::windows::distribution::validate_selection(
-            false,
-            &windows_formats,
-            msix,
-            self_signed,
-        )?;
-        if package && !release {
-            return Err(anyhow!(
-                "Packaging requires a release build for LxApp/LxPlugin projects."
-            ));
-        }
-        let mut args = vec!["build".to_string()];
-        if release {
-            args.push("--release".to_string());
-        }
-        if package {
-            args.push("--package".to_string());
-        }
-        if let Some(progress) = progress.as_deref() {
-            args.push("--progress".to_string());
-            args.push(progress.to_string());
-        }
-
-        return lxapp::run(&args);
-    }
-
-    if !host_config_exists {
-        if let Some(ctx) =
-            platform::spm::find_apple_swift_package_context(&current_dir, HOST_CONFIG_FILE)?
-        {
-            println!(
-                "{} Detected Apple Swift Package in {}",
-                "ℹ".blue(),
-                current_dir.display()
-            );
-            println!(
-                "  {} Host project: {}",
-                "•".cyan(),
-                ctx.host_project_root.display()
-            );
-            println!(
-                "  {} Default platform: {}",
-                "•".cyan(),
-                ctx.inferred_platform.as_str()
-            );
-            println!();
-
-            project_root = ctx.host_project_root;
-            inferred_platform_from_subdir = Some(ctx.inferred_platform);
-        } else if let Some(host_root) =
-            platform::detector::find_host_project_root(&current_dir, HOST_CONFIG_FILE)
-        {
-            if let Ok(inferred_platform) = platform::detector::detect_platform_type(&current_dir) {
+    let (project_root, inferred_platform_from_subdir) =
+        match crate::project_context::ProjectContext::discover(&current_dir)? {
+            Some(crate::project_context::ProjectContext::LxApp { root }) => {
+                validate_platform_target_options(
+                    false,
+                    false,
+                    &android_abis,
+                    macos_arch.as_deref(),
+                )?;
+                crate::platform::windows::distribution::validate_selection(
+                    false,
+                    &windows_formats,
+                    msix,
+                    self_signed,
+                )?;
+                if package && !release {
+                    return Err(anyhow!(
+                        "Packaging requires a release build for LxApp/LxPlugin projects."
+                    ));
+                }
+                let lxapp_options =
+                    lxapp::BuildOptions::cli(release, package, progress.as_deref())?;
+                return lxapp::build_in_dir(&root, lxapp_options);
+            }
+            Some(crate::project_context::ProjectContext::Host { root, subdir: None }) => {
+                (root, None)
+            }
+            Some(crate::project_context::ProjectContext::Host {
+                root,
+                subdir: Some(crate::project_context::HostSubdirOrigin::AppleSwiftPackage(platform)),
+            }) => {
+                println!(
+                    "{} Detected Apple Swift Package in {}",
+                    "ℹ".blue(),
+                    current_dir.display()
+                );
+                println!("  {} Host project: {}", "•".cyan(), root.display());
+                println!("  {} Default platform: {}", "•".cyan(), platform.as_str());
+                println!();
+                (root, Some(platform))
+            }
+            Some(crate::project_context::ProjectContext::Host {
+                root,
+                subdir: Some(crate::project_context::HostSubdirOrigin::PlatformSubdir(platform)),
+            }) => {
                 println!(
                     "{} Detected {} project in {}",
                     "ℹ".blue(),
-                    inferred_platform.as_str(),
+                    platform.as_str(),
                     current_dir.display()
                 );
-                println!("  {} Host project: {}", "•".cyan(), host_root.display());
+                println!("  {} Host project: {}", "•".cyan(), root.display());
                 println!();
-
-                project_root = host_root;
-                inferred_platform_from_subdir = Some(inferred_platform);
-            } else {
+                (root, Some(platform))
+            }
+            Some(crate::project_context::ProjectContext::Host {
+                subdir: Some(crate::project_context::HostSubdirOrigin::AncestorOnly),
+                ..
+            }) => {
                 return Err(anyhow!(
                     "No config file found in {}.\n\
                      Expected one of:\n\
                      - {} (native host project)\n\
-                     - lxapp.json + {} (LxApp project)",
+                     - lxapp.json (LxApp project)",
                     current_dir.display(),
-                    HOST_CONFIG_FILE,
-                    LXAPP_BUILD_CONFIG_FILE
+                    HOST_CONFIG_FILE
                 ));
             }
-        } else {
-            if let Some(inferred_platform) =
-                platform::spm::detect_local_apple_swift_package_platform(&current_dir)?
-            {
+            Some(crate::project_context::ProjectContext::StandaloneAppleSwiftPackage {
+                root,
+                platform,
+            }) => {
                 println!(
                     "{} Detected standalone Apple Swift Package in {}",
                     "ℹ".blue(),
                     current_dir.display()
                 );
-                println!("  {} Platform: {}", "•".cyan(), inferred_platform.as_str());
+                println!("  {} Platform: {}", "•".cyan(), platform.as_str());
                 println!(
                     "  {} lingxia.yaml: not required for standalone Swift Package builds",
                     "•".cyan()
                 );
                 println!();
 
-                project_root = current_dir.clone();
-                inferred_platform_from_subdir = Some(inferred_platform);
-                standalone_apple_swift_package = true;
-            } else {
+                crate::platform::windows::distribution::validate_selection(
+                    false,
+                    &windows_formats,
+                    msix,
+                    self_signed,
+                )?;
+                validate_platform_target_options(
+                    false,
+                    platform == PlatformType::MacOs,
+                    &android_abis,
+                    macos_arch.as_deref(),
+                )?;
+                return build_standalone_apple_swift_package(
+                    &root,
+                    Some(platform),
+                    release,
+                    macos_arch,
+                    platforms,
+                    all_platforms,
+                    ipa,
+                    dmg,
+                    package,
+                    extra_native_features,
+                    with_provider,
+                    provider_path,
+                );
+            }
+            None => {
                 return Err(anyhow!(
                     "No config file found in {}.\n\
                      Expected one of:\n\
                      - {} (native host project)\n\
-                     - lxapp.json + {} (LxApp project)\n\
+                     - lxapp.json (LxApp project)\n\
                      Tip: run from a host project, one of its platform subdirectories, or a standalone Apple Swift Package.",
                     current_dir.display(),
-                    HOST_CONFIG_FILE,
-                    LXAPP_BUILD_CONFIG_FILE
+                    HOST_CONFIG_FILE
                 ));
             }
-        }
-    }
-
-    if standalone_apple_swift_package {
-        crate::platform::windows::distribution::validate_selection(
-            false,
-            &windows_formats,
-            msix,
-            self_signed,
-        )?;
-        validate_platform_target_options(
-            false,
-            inferred_platform_from_subdir == Some(PlatformType::MacOs),
-            &android_abis,
-            macos_arch.as_deref(),
-        )?;
-        return build_standalone_apple_swift_package(
-            &project_root,
-            inferred_platform_from_subdir,
-            release,
-            macos_arch,
-            platforms,
-            all_platforms,
-            ipa,
-            dmg,
-            package,
-            extra_native_features,
-            with_provider,
-            provider_path,
-        );
-    }
+        };
 
     // Host/native build
     if package && !release {
@@ -248,6 +222,10 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
     }
     crate::pin::ensure_js_matches_cli(&project_root)?;
     let config = LingXiaConfig::load(&project_root)?;
+    if let Err(err) = crate::config::write_editor_schema(&project_root) {
+        eprintln!("Warning: {err:#}");
+    }
+    crate::native_features::sync_manifest(&project_root, &config)?;
 
     let app = config.app.as_ref().ok_or_else(|| {
         anyhow!(
@@ -391,6 +369,13 @@ Specify one with `--platform <name>` or build all with `--all-platforms`."
         &platforms_to_build,
         &extra_native_features,
     )?;
+    crate::preflight::host(
+        &project_root,
+        &config,
+        &platforms_to_build,
+        release || package,
+        true,
+    )?;
 
     // Inject requested provider crate(s) into the native manifest; guard restores
     // manifest + lockfile on drop (end of fn, after all build phases).
@@ -453,11 +438,13 @@ Specify one with `--platform <name>` or build all with `--all-platforms`."
             } else {
                 None
             },
-            native_features: config.native_features_for_platform_with_extra(
-                platform_type.as_str(),
-                &extra_native_features,
-            ),
-            native_default_features: config.native_default_features_enabled(),
+            native_features: refuse_release_devtools(
+                build_profile,
+                config.native_features_for_platform_with_extra(
+                    platform_type.as_str(),
+                    &extra_native_features,
+                ),
+            )?,
             resolved_env: resolved_env.clone(),
             skip_native_build: false,
             native_only,
@@ -492,10 +479,10 @@ Specify one with `--platform <name>` or build all with `--all-platforms`."
         progress.as_deref(),
         false,
         &platforms_to_build,
-        &build_targets,
         constrained_platforms,
         None,
         &resolved_env,
+        None,
     )?;
 
     // Phase 3: Build platform packages (Gradle / Swift / etc.).
@@ -575,6 +562,22 @@ fn platform_package_requested(package: bool, platform: &PlatformType) -> bool {
     package && matches!(platform, PlatformType::MacOs | PlatformType::Harmony)
 }
 
+/// A release build ships: the dev session, its test runner and mocks stay out of it.
+fn refuse_release_devtools(
+    profile: platform::BuildProfile,
+    features: Vec<String>,
+) -> Result<Vec<String>> {
+    if matches!(profile, platform::BuildProfile::Release)
+        && features.iter().any(|f| f == "devtools")
+    {
+        return Err(anyhow!(
+            "a release build cannot enable `devtools` (the dev session, tests and mocks); \
+             drop features.devtools from lingxia.yaml or --native-feature devtools, or build without --release"
+        ));
+    }
+    Ok(features)
+}
+
 pub(crate) fn validate_extra_native_features(
     project_root: &Path,
     config: &LingXiaConfig,
@@ -584,7 +587,7 @@ pub(crate) fn validate_extra_native_features(
     let requested = extra_features
         .iter()
         .map(|feature| feature.trim())
-        .filter(|feature| !feature.is_empty())
+        .filter(|feature| !feature.is_empty() && !crate::native_features::is_framework(feature))
         .collect::<BTreeSet<_>>();
     if requested.is_empty() {
         return Ok(());
@@ -949,6 +952,7 @@ fn build_standalone_apple_swift_package(
     };
 
     crate::platform::apple::ensure_macos()?;
+    crate::preflight::sdk_resources(project_root, &platforms_to_build)?;
 
     // Inject requested provider crate(s) into the SPM's native crate (e.g. the
     // native). The guard restores manifest + lockfile on drop.
@@ -994,9 +998,8 @@ fn build_standalone_apple_swift_package(
             native_features: {
                 let mut features = Vec::new();
                 append_native_features(&mut features, &extra_native_features);
-                features
+                refuse_release_devtools(build_profile, features)?
             },
-            native_default_features: true,
             // Standalone Apple SwiftPM builds have no `lingxia.yaml` to draw
             // env config from; they always run as the default release env.
             resolved_env: crate::config::ResolvedEnv {
@@ -1004,6 +1007,7 @@ fn build_standalone_apple_swift_package(
                 lingxia_server: String::new(),
                 package_id_suffix: None,
                 app_link_hosts: Vec::new(),
+                web_credential_hosts: Vec::new(),
             },
             skip_native_build: false,
             native_only: false,
@@ -1028,6 +1032,28 @@ fn build_standalone_apple_swift_package(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_release_build_refuses_devtools() {
+        let features = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        let err = super::refuse_release_devtools(
+            super::platform::BuildProfile::Release,
+            features(&["standard", "devtools"]),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("devtools"), "{err}");
+        super::refuse_release_devtools(
+            super::platform::BuildProfile::Debug,
+            features(&["devtools"]),
+        )
+        .unwrap();
+        super::refuse_release_devtools(
+            super::platform::BuildProfile::Release,
+            features(&["standard"]),
+        )
+        .unwrap();
+    }
+
     use super::{
         platform_package_requested, resolve_build_env, stage_package_artifact,
         validate_platform_target_options,

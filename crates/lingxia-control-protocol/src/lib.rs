@@ -7,8 +7,14 @@ pub mod invocation {
     pub const CLI_ARGUMENT: &str = "--cli";
 }
 
+#[cfg(feature = "dev-pairing")]
+pub mod dev_pairing;
 pub mod mock;
+#[cfg(feature = "project")]
+pub mod pages;
+pub mod presentation;
 pub mod scenario;
+pub mod system_dialog;
 
 /// Text helpers shared by the test runtime and `lxdev`.
 pub mod text {
@@ -130,10 +136,12 @@ pub mod methods {
             pub const CANCEL: &str = "session.test.cancel";
             /// Which run, if any, holds the session's automation slot.
             pub const ACTIVE: &str = "session.test.active";
-            /// What this host's test runtime supports beyond the base run
-            /// protocol. A host that predates it answers "unknown handler",
-            /// which a client must read as "no optional capability".
+            /// The limits of this host's isolated-profile runs.
             pub const CAPABILITIES: &str = "session.test.capabilities";
+            /// Answered from the run's memory, never queued behind another command: a
+            /// slow one would starve the run's events until the client's hang watchdog
+            /// ends a run that is still going.
+            pub const IMMEDIATE: &[&str] = &[POLL, CANCEL];
         }
 
         /// The dev session's source watcher (`lingxia dev` rebuild-and-reload
@@ -271,6 +279,128 @@ pub mod methods {
             /// Delete a retained profile or a staged snapshot now.
             pub const DISCARD: &str = "session.profile.discard";
         }
+
+        /// Dev-only system dialog answer booking and native request recording
+        /// (`t.app.system.answer` / `requests` / `clear`). Release builds do not
+        /// register these handlers.
+        pub mod system {
+            /// Book an answer for the next system dialog of `kind` (one of
+            /// [`crate::system_dialog::KINDS`]). Args: `{ kind, answer }`. The
+            /// dev session refuses it from a client while a run holds the
+            /// dialog operator.
+            pub const ANSWER: &str = "session.system.answer";
+            /// Read (and optionally clear) normalized native requests recorded at
+            /// the platform edge. Args: `{ kind?, clear? }`.
+            pub const REQUESTS: &str = "session.system.requests";
+            /// Clear all booked system dialog answers and recorded requests.
+            pub const CLEAR: &str = "session.system.clear";
+        }
+
+        /// The dialog operator: the dev session's hand on the phone's OS
+        /// dialogs. Answered by the dev server itself and never relayed to
+        /// the runtime; [`PEERS`](operator::PEERS) decides which peer may send
+        /// each method. Results are [`crate::system_dialog`] types.
+        pub mod operator {
+            pub const PREFIX: &str = "session.operator.";
+            /// `{}` → `OperatorDoctor`; never starts or prompts anything.
+            pub const DOCTOR: &str = "session.operator.doctor";
+            /// `{ runId, timeoutMs? }` → `OperatorDoctor`: start the backend
+            /// and hold it for the run until the run ends.
+            pub const ENSURE: &str = "session.operator.ensure";
+            /// `{ runId, attempt, runtimeEpoch }` → `{ token }`.
+            pub const CLAIM: &str = "session.operator.claim";
+            /// `{ token }` → `{ canceled, dismissed }`.
+            pub const RELEASE: &str = "session.operator.release";
+            /// `{ token, appid, kind, answer, request }` → `{ armed, requestId }`.
+            pub const PRESENT: &str = "session.operator.present";
+            /// `{ token, requestId, reason }` → `{ state }`.
+            pub const CANCEL: &str = "session.operator.cancel";
+            /// `{ token, requestId, outcome }` → `{ drive }`.
+            pub const COMPLETE: &str = "session.operator.complete";
+            /// `{ token }` → `{ drives, dismissed, failures }`.
+            pub const SETTLE: &str = "session.operator.settle";
+            /// `{}` → `{ dismissed }`: Back until the app's dialog is gone.
+            pub const DISMISS: &str = "session.operator.dismiss";
+            /// `{}` → `{ dialog, nodes }` of the app's dialog on screen.
+            pub const SNAPSHOT: &str = "session.operator.snapshot";
+            /// `{ ref }` → `{ dialog | null }`; `ref` from the latest snapshot.
+            pub const CLICK: &str = "session.operator.click";
+            /// `{ ref, text }` → `{ text }`, the field's text read back.
+            pub const FILL: &str = "session.operator.fill";
+            /// `{ token, name, text }` → `{ id, name }`.
+            pub const DOCUMENT_CREATE: &str = "session.operator.document.create";
+            /// `{ token, id, text }` → `{}`.
+            pub const DOCUMENT_WRITE: &str = "session.operator.document.write";
+            /// `{ token, id }` → `{}`.
+            pub const DOCUMENT_REMOVE: &str = "session.operator.document.remove";
+
+            /// Who sent a request over the dev websocket.
+            #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+            pub enum Peer {
+                /// `lxdev` and other controllers.
+                Client,
+                /// The app's runtime connection.
+                Runtime,
+            }
+
+            const BOTH: &[Peer] = &[Peer::Client, Peer::Runtime];
+            const CLIENT: &[Peer] = &[Peer::Client];
+            const RUNTIME: &[Peer] = &[Peer::Runtime];
+
+            /// Every operator method and the peers that may send it.
+            pub const PEERS: &[(&str, &[Peer])] = &[
+                (DOCTOR, BOTH),
+                (ENSURE, RUNTIME),
+                (CLAIM, RUNTIME),
+                (RELEASE, RUNTIME),
+                (PRESENT, RUNTIME),
+                (CANCEL, RUNTIME),
+                (COMPLETE, RUNTIME),
+                (SETTLE, RUNTIME),
+                (DISMISS, CLIENT),
+                (SNAPSHOT, CLIENT),
+                (CLICK, CLIENT),
+                (FILL, CLIENT),
+                (DOCUMENT_CREATE, RUNTIME),
+                (DOCUMENT_WRITE, RUNTIME),
+                (DOCUMENT_REMOVE, RUNTIME),
+            ];
+
+            /// Whether `peer` may send `method`; an unlisted method is refused.
+            pub fn allows(method: &str, peer: Peer) -> bool {
+                PEERS
+                    .iter()
+                    .any(|(name, peers)| *name == method && peers.contains(&peer))
+            }
+
+            /// Wire error codes. Each message leads with its slug (`(slug): …`).
+            pub mod code {
+                pub const UNAVAILABLE: &str = "system_operator_unavailable";
+                pub const START_FAILED: &str = "system_operator_start_failed";
+                pub const BUSY: &str = "system_operator_busy";
+                pub const RESERVED: &str = "system_operator_reserved";
+                pub const MISMATCH: &str = "system_operator_mismatch";
+                pub const RUN_UNKNOWN: &str = "system_run_unknown";
+                pub const TOKEN_SUPERSEDED: &str = "system_token_superseded";
+                pub const TOKEN_STALE: &str = "system_token_stale";
+                pub const DIALOG_NOT_OWNED: &str = "system_dialog_not_owned";
+                pub const DIALOG_PRESENT: &str = "system_dialog_present";
+                pub const CLEANUP_FAILED: &str = "system_cleanup_failed";
+
+                /// The exit-code slug a wire code is reported under.
+                pub fn slug(code: &str) -> &str {
+                    match code {
+                        UNAVAILABLE | BUSY => "unavailable",
+                        START_FAILED | MISMATCH | RUN_UNKNOWN | DIALOG_PRESENT | CLEANUP_FAILED => {
+                            "failed"
+                        }
+                        RESERVED | DIALOG_NOT_OWNED => "permission",
+                        TOKEN_SUPERSEDED | TOKEN_STALE => "stale",
+                        other => other,
+                    }
+                }
+            }
+        }
     }
 
     pub mod browser {
@@ -329,6 +459,19 @@ pub mod methods {
         pub const OPEN: &str = "lxapp.open";
         pub const CLOSE: &str = "lxapp.close";
         pub const RESTART: &str = "lxapp.restart";
+        /// Collapse or restore a shell aside slot (`{ appid?, slot?, collapsed }`).
+        pub const ASIDE: &str = "lxapp.aside";
+        /// Dev sessions: swap GPU pages' modules in place, keeping their state
+        /// (`{ appid, paths }`; answers `results`, one per path).
+        pub const HOT_SWAP: &str = "lxapp.page.hot_swap";
+        /// Load the given WebView pages' HTML again after a View-only rebuild.
+        pub const RELOAD_VIEW: &str = "lxapp.page.reload_view";
+        /// Dev sessions: a saved theme replaces an lxapp's (or, without `appid`, the host's) in
+        /// its open pages and chrome, without a rebuild.
+        pub const THEME: &str = "lxapp.page.theme";
+        /// Dev sessions: the project type-check's report, shown over the lxapp's open pages
+        /// (`report: null` clears it).
+        pub const PROBLEMS: &str = "lxapp.page.problems";
         pub const UNINSTALL: &str = "lxapp.uninstall";
         /// Rebuild the lxapp front-end bundle. Handled by the `lingxia dev`
         /// orchestrator (which owns the project + build pipeline), not the
@@ -370,6 +513,18 @@ pub mod methods {
         /// such as `{kind:"type", text}` or `{kind:"press", key, modifiers?}`.
         pub const KEYBOARD: &str = "app.keyboard";
 
+        /// Inject a real pointer gesture. Args: `{op?, appid?, page?,
+        /// window?, shape?, end?, input?, finger?, edge?, selector?, index?,
+        /// scroll?, at?}`; `op` is `perform` (default), `tap` (resolve node
+        /// bounds or page CSS point and inject a real down/up tap), `indicator`
+        /// (the page's pull-to-refresh state), `chrome` or `edge_back`. Page
+        /// points are page CSS pixels.
+        pub const GESTURE: &str = "app.gesture";
+
+        /// Read the window feedback layer's state (`toast`, `dialog`,
+        /// `blocksInput`, `focused`). Args: `{ appid? }`.
+        pub const FEEDBACK_STATE: &str = "app.feedback.state";
+
         /// Inject an App Link. Args: `{url}`.
         pub const APPLINK: &str = "app.applink";
 
@@ -399,13 +554,27 @@ pub mod methods {
         pub const EVAL: &str = "lxapp.page.eval";
         pub const QUERY: &str = "lxapp.page.query";
         pub const CLICK: &str = "lxapp.page.click";
+        /// Hold the element hovered as a resting pointer would. Args: a target.
+        pub const HOVER: &str = "lxapp.page.hover";
+        /// Press the element and move it onto `to` (a target) or `by` `[dx, dy]`, then release,
+        /// through real pointer input.
+        pub const DRAG: &str = "lxapp.page.drag";
+        /// Set a checkbox, switch or radio to `checked`, clicking only when it differs.
+        pub const CHECK: &str = "lxapp.page.check";
         pub const TYPE: &str = "lxapp.page.type";
         pub const FILL: &str = "lxapp.page.fill";
+        pub const SELECT_OPTION: &str = "lxapp.page.select_option";
         pub const PRESS: &str = "lxapp.page.press";
         pub const SCROLL: &str = "lxapp.page.scroll";
         pub const SCROLL_TO: &str = "lxapp.page.scroll_to";
         pub const BACK: &str = "lxapp.page.back";
         pub const SCREENSHOT: &str = "lxapp.page.screenshot";
+        /// The page outline in the `browser.snapshot` grammar, with refs; args as there plus
+        /// `page`, `feedback`, `role`, `name`.
+        pub const SNAPSHOT: &str = "lxapp.page.snapshot";
+        pub const FRAME: &str = "lxapp.page.frame";
+        pub const HUD: &str = "lxapp.page.hud";
+        pub const LOSE_DEVICE: &str = "lxapp.page.lose_device";
     }
 
     /// Automating the machine rather than the app, unlocked by
@@ -624,7 +793,7 @@ pub mod dev_session {
 
     /// Newest dev-session protocol this build speaks. A peer may still speak
     /// an older one, down to [`compat::MIN_DEV_SESSION_PROTOCOL_VERSION`].
-    pub const DEV_SESSION_PROTOCOL_VERSION: u32 = 2;
+    pub const DEV_SESSION_PROTOCOL_VERSION: u32 = 3;
     /// The `hello` version a companion speaks. Separate from
     /// [`DEV_SESSION_PROTOCOL_VERSION`], which runtimes and clients speak:
     /// version 3 requires [`DevSessionPrepareParams::env`], so a companion
@@ -644,12 +813,22 @@ pub mod dev_session {
         /// handles [`crate::mock::companion`] requests and reads
         /// [`super::DevSessionPrepareParams::mock`].
         pub const MOCK: &str = "mock";
+        /// A runtime that books shown system dialog answers and so may send
+        /// the runtime-peer `session.operator.*` methods.
+        pub const SYSTEM_DIALOGS_SHOWN: &str = "systemDialogs.shown";
     }
+
+    /// A session counted ready after its grace without its home on screen.
+    pub const UNPRESENTED_NOTE: &str = "home has not presented after 60 s; the app may be stuck on its launch screen (screen locked, render error)";
 
     pub mod event_kinds {
         pub const LOG: &str = "log";
         /// One live network feed event (`session.network.watch`).
         pub const NETWORK: &str = "network";
+        /// The app went to the background or came back (`{"foreground": bool}`).
+        pub const APP_STATE: &str = "app_state";
+        /// The home lxapp's first render is on screen; sent once per connection.
+        pub const PRESENTED: &str = "presented";
     }
 
     /// Extract the session auth token from a dev websocket URL's `?token=` query.
@@ -671,6 +850,25 @@ pub mod dev_session {
             .is_some_and(|(_, rest)| rest.contains('/'));
         let separator = if has_path { "?" } else { "/?" };
         format!("{ws_url}{separator}token={token}")
+    }
+
+    /// Deterministic USB reverse port (`39000..=39999`) derived from an app key
+    /// (`applicationId` or project root) and platform name. Shared by CLI and
+    /// Android/HarmonyOS dev hosts so USB reverse needs no baked port in `app.json`.
+    pub fn dev_port(app_key: &str, platform: &str) -> u16 {
+        const FNV_OFFSET: u32 = 0x811c_9dc5;
+        const FNV_PRIME: u32 = 0x0100_0193;
+        let mut hash = FNV_OFFSET;
+        for byte in app_key
+            .as_bytes()
+            .iter()
+            .chain(std::iter::once(&b':'))
+            .chain(platform.as_bytes())
+        {
+            hash ^= u32::from(*byte);
+            hash = hash.wrapping_mul(FNV_PRIME);
+        }
+        39_000 + (hash % 1000) as u16
     }
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -739,6 +937,38 @@ pub mod dev_session {
             }
         }
 
+        /// The app's foreground state, from a host whose OS freezes it in the background.
+        pub fn app_state(timestamp_ms: u64, foreground: bool) -> Self {
+            Self {
+                timestamp_ms,
+                origin: event_kinds::APP_STATE.to_string(),
+                kind: event_kinds::APP_STATE.to_string(),
+                data: serde_json::json!({ "foreground": foreground }),
+            }
+        }
+
+        /// The home lxapp's first render reached the screen.
+        pub fn presented(timestamp_ms: u64) -> Self {
+            Self {
+                timestamp_ms,
+                origin: event_kinds::PRESENTED.to_string(),
+                kind: event_kinds::PRESENTED.to_string(),
+                data: serde_json::Value::Null,
+            }
+        }
+
+        pub fn is_presented(&self) -> bool {
+            self.kind == event_kinds::PRESENTED
+        }
+
+        /// Whether an [`app_state`](Self::app_state) event reports the foreground.
+        pub fn as_app_state(&self) -> Option<bool> {
+            if self.kind != event_kinds::APP_STATE {
+                return None;
+            }
+            self.data.get("foreground")?.as_bool()
+        }
+
         pub fn as_log(&self) -> Result<Option<DevSessionLog>, serde_json::Error> {
             if self.kind != event_kinds::LOG {
                 return Ok(None);
@@ -805,16 +1035,50 @@ pub mod dev_session {
         pub version: String,
         /// [`DEV_SESSION_PROTOCOL_VERSION`] the peer speaks.
         pub protocol: u32,
+        /// The GPU View wire it renders; none from a build without a View.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub view: Option<ViewWire>,
+    }
+
+    /// A GPU View contract: its View ABI and the hash of the schema it was built from. A compiled
+    /// page runs only on a View of the identical contract.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct ViewWire {
+        pub view_abi: u32,
+        pub contract: String,
+    }
+
+    impl ViewWire {
+        /// Whether a View with this contract runs pages compiled for `need`.
+        pub fn renders(&self, need: &ViewWire) -> bool {
+            self == need
+        }
+    }
+
+    /// `6/3f2a…`: View ABI, then the contract hash.
+    impl std::fmt::Display for ViewWire {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "{}/{}", self.view_abi, self.contract)
+        }
     }
 
     impl PeerBuild {
-        /// This build of the LingXia control runtime.
-        pub fn current() -> Self {
+        /// This build of the LingXia control runtime, rendering `view`.
+        pub fn current(view: Option<ViewWire>) -> Self {
             Self {
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 protocol: DEV_SESSION_PROTOCOL_VERSION,
+                view,
             }
         }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum AuthMode {
+        DeviceToken,
+        Bootstrap,
     }
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -825,7 +1089,7 @@ pub mod dev_session {
             role: DevSessionRole,
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             capabilities: Vec<String>,
-            /// A runtime peer's build; older peers send none.
+            /// A runtime peer's build; other peers send none.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             build: Option<PeerBuild>,
         },
@@ -834,6 +1098,68 @@ pub mod dev_session {
         },
         Request(ControlRequest),
         Response(ControlResponse),
+        /// Mobile dev-bridge mutual auth: client initiates with its device identity and nonce.
+        AuthInit {
+            version: u32,
+            device_id: String,
+            device_name: String,
+            platform: String,
+            client_nonce: String,
+            mode: AuthMode,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            cli_id: Option<String>,
+        },
+        /// Server proves its CLI Ed25519 identity over both nonces and device_id.
+        AuthChallenge {
+            cli_id: String,
+            cli_key: String,
+            server_nonce: String,
+            signature: String,
+        },
+        /// Client proves possession of deviceToken or single-use bootstrap token.
+        AuthProof {
+            proof: String,
+        },
+        /// Server accepts or rejects auth; on bootstrap rotation, delivers AEAD-encrypted deviceToken.
+        AuthResult {
+            ok: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            encrypted_device_token: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            aead_nonce: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            error: Option<String>,
+            /// True when the server permanently rejected the presented credential (e.g. unpaired/revoked).
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            revoked: bool,
+        },
+        /// SPAKE2 pairing: client starts with its device metadata and SPAKE2 message A.
+        PairInit {
+            version: u32,
+            device_id: String,
+            device_name: String,
+            platform: String,
+            spake2_msg: String,
+        },
+        /// Server answers with SPAKE2 message B and key-confirmation MAC.
+        PairChallenge {
+            spake2_msg: String,
+            server_confirm: String,
+        },
+        /// Client sends its key-confirmation MAC.
+        PairConfirm {
+            client_confirm: String,
+        },
+        /// Server delivers AEAD-encrypted signed PairGrant or error.
+        PairResult {
+            ok: bool,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            encrypted_grant: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            aead_nonce: Option<String>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            error: Option<String>,
+        },
     }
 
     impl DevSessionMessage {
@@ -907,7 +1233,7 @@ mod tests {
     #[test]
     fn hello_declares_version_role_and_capabilities() {
         let hello: DevSessionMessage = serde_json::from_str(
-            r#"{"type":"hello","version":2,"role":"controller","capabilities":["requests"]}"#,
+            r#"{"type":"hello","version":3,"role":"controller","capabilities":["requests"]}"#,
         )
         .unwrap();
         let DevSessionMessage::Hello {
@@ -923,6 +1249,44 @@ mod tests {
         assert_eq!(role, DevSessionRole::Controller);
         assert_eq!(capabilities, [capabilities::REQUESTS]);
         assert_eq!(build, None);
+    }
+
+    #[test]
+    fn a_peer_build_without_a_view_reads_as_none_and_a_view_round_trips() {
+        let old: PeerBuild =
+            serde_json::from_value(serde_json::json!({ "version": "0.27.0", "protocol": 3 }))
+                .unwrap();
+        assert_eq!(old.view, None);
+        let wire = ViewWire {
+            view_abi: 1,
+            contract: "a1b2".into(),
+        };
+        let build = PeerBuild::current(Some(wire.clone()));
+        let json = serde_json::to_value(&build).unwrap();
+        assert_eq!(
+            json["view"],
+            serde_json::json!({ "viewAbi": 1, "contract": "a1b2" })
+        );
+        assert_eq!(serde_json::from_value::<PeerBuild>(json).unwrap(), build);
+        let need = |view_abi, contract: &str| ViewWire {
+            view_abi,
+            contract: contract.into(),
+        };
+        assert!(wire.renders(&need(1, "a1b2")));
+        assert!(!wire.renders(&need(1, "c3d4")));
+        assert!(!wire.renders(&need(2, "a1b2")));
+    }
+
+    #[test]
+    fn app_state_event_round_trips_and_ignores_other_kinds() {
+        let event = DevSessionEvent::app_state(7, false);
+        let decoded: DevSessionEvent =
+            serde_json::from_str(&serde_json::to_string(&event).unwrap()).unwrap();
+        assert_eq!(decoded.as_app_state(), Some(false));
+        assert_eq!(
+            DevSessionEvent::network(7, serde_json::json!({})).as_app_state(),
+            None
+        );
     }
 
     #[test]

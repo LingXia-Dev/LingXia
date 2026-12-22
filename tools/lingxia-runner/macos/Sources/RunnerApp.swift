@@ -17,13 +17,13 @@ struct RunnerWebTarget {
 /// lxapp's scheme — never injected into page DOM, which stays the app's own
 /// override channel.
 public enum RunnerAppearance: String, CaseIterable, Sendable {
-    case system
+    case auto
     case light
     case dark
 
     var nsAppearance: NSAppearance? {
         switch self {
-        case .system: return nil
+        case .auto: return nil
         case .light: return NSAppearance(named: .aqua)
         case .dark: return NSAppearance(named: .darkAqua)
         }
@@ -31,7 +31,7 @@ public enum RunnerAppearance: String, CaseIterable, Sendable {
 
     var displayName: String {
         switch self {
-        case .system: return "System"
+        case .auto: return "Auto"
         case .light: return "Light"
         case .dark: return "Dark"
         }
@@ -59,15 +59,26 @@ public class RunnerApp {
     /// suspends the current window (hidden, session and page stack intact);
     /// closing the one on top reveals it again.
     private var suspendedPhoneControllers: [SimulatorWindowController] = []
+    /// The lxapp risen as a bottom sheet over the phone window. It is not on the
+    /// lxapp stack: the opener stays current in the runtime and keeps running.
+    private var sheetController: SimulatorWindowController?
+    private var sheetSessionId: UInt64 = 0
+    /// Sheets taken down after the runtime closed them, whose `.didClose` is still to come.
+    private var retiredSheetSessions: Set<UInt64> = []
     /// App ids in a surface-shell (pad/desktop) restart — the runner stands down on
     /// `.didClose` and lets the runtime's recreate re-attach the fresh session.
     private var pendingSurfaceLifecycleReopens: Set<String> = []
     private let headlessWebTarget =
         ProcessInfo.processInfo.environment["LINGXIA_RUNNER_HEADLESS"] == "1"
     private(set) var selectedDeviceSize: MobileDeviceSize = .defaultDevice
+    private(set) var activePosture: RunnerDevicePosture? = MobileDeviceSize.defaultDevice.defaultPosture
     private(set) var deviceOrientation: RunnerDeviceOrientation = .portrait
     private(set) var deviceSize: MobileDeviceSize = .defaultDevice
-    private(set) var simulatedAppearance: RunnerAppearance = .system
+    private(set) var simulatedAppearance: RunnerAppearance = .auto
+    /// The simulated system text size, a factor of the default.
+    private(set) var simulatedTextScale: CGFloat = 1
+    /// The simulated increased-contrast setting.
+    private(set) var simulatedHighContrast = false
     /// The enclosing host's home lxapp, when that is what `lingxia dev`
     /// launched: like the real host, it gets no capsule.
     private let hostHomeAppId: String? = ProcessInfo.processInfo
@@ -75,10 +86,16 @@ public class RunnerApp {
         .flatMap { $0.isEmpty ? nil : $0 }
     
     private init() {
-        deviceOrientation = Self.defaultOrientation(for: selectedDeviceSize)
+        activePosture = selectedDeviceSize.activePosture ?? selectedDeviceSize.defaultPosture
+        let initialDevice = selectedDeviceSize.withPosture(activePosture)
+        deviceOrientation = Self.defaultOrientation(for: initialDevice)
+        deviceSize = initialDevice.oriented(deviceOrientation)
         RunnerUserAgentPolicy.shared.setProfile(selectedDeviceSize.browserProfile)
+        LingxiaRunnerSPI.GpuPage.setPixelRatio(selectedDeviceSize.pixelRatio)
+        LingxiaRunnerSPI.GpuPage.setHinge(Self.encodedHingeJSON(deviceSize.activeHinge))
         RunnerSupport.PageChrome.setCapsuleRectProvider { [weak self] appId in
-            self?.windowController?.capsuleRect(for: appId)
+            self?.sheetController?.capsuleRect(for: appId)
+                ?? self?.windowController?.capsuleRect(for: appId)
         }
         // A page under the simulated status bar refreshes below it, as on a
         // device; the SDK cannot see runner chrome on its own.
@@ -88,9 +105,13 @@ public class RunnerApp {
         }
     }
 
-    /// Pads and desktops read most naturally in landscape; phones in portrait.
+    /// Pads and desktops read most naturally in landscape; phones in portrait;
+    /// foldables follow their active posture's natural aspect ratio.
     private static func defaultOrientation(for device: MobileDeviceSize) -> RunnerDeviceOrientation {
         guard device.supportsOrientation else { return .portrait }
+        if let posture = device.activePosture {
+            return posture.width > posture.height ? .landscape : .portrait
+        }
         return (device.shape == .pad || device.shape == .desktop) ? .landscape : .portrait
     }
     
@@ -102,22 +123,56 @@ public class RunnerApp {
         size.id.withCString { requestDevice($0) }
     }
 
-    /// Apply a device and an optional explicit orientation as one host update.
+    /// Apply a device, optional posture, and optional explicit orientation as one host update.
     /// A nil orientation preserves the selector's existing family behavior.
     func applyDeviceSize(
         _ size: MobileDeviceSize,
-        orientation: RunnerDeviceOrientation?
+        orientation: RunnerDeviceOrientation?,
+        posture: RunnerDevicePosture? = nil
     ) {
         let shapeChanged = size.shape != selectedDeviceSize.shape
+        let deviceChanged = size.id != selectedDeviceSize.id
+        let resolvedPosture: RunnerDevicePosture?
+        if let posture {
+            resolvedPosture = size.posture(id: posture.id) ?? posture
+        } else if !deviceChanged, let current = activePosture, let kept = size.posture(id: current.id) {
+            resolvedPosture = kept
+        } else {
+            resolvedPosture = size.defaultPosture
+        }
+
+        let postureChanged = resolvedPosture?.id != activePosture?.id
         selectedDeviceSize = size
-        if let orientation, size.supportsOrientation {
+        activePosture = resolvedPosture
+        LingxiaRunnerSPI.GpuPage.setPixelRatio(size.pixelRatio)
+
+        let postured = size.withPosture(resolvedPosture)
+        if let orientation, postured.supportsOrientation {
             deviceOrientation = orientation
-        } else if shapeChanged || !size.supportsOrientation {
-            // Reset to the shape's natural orientation on a device-family
-            // change; keep the user's rotation within the same family.
-            deviceOrientation = Self.defaultOrientation(for: size)
+        } else if shapeChanged || !postured.supportsOrientation || (postured.hasPostures && (deviceChanged || postureChanged)) {
+            // Reset to the shape's (or posture's) natural orientation on a
+            // device-family or foldable-posture change; keep rotation within a flat family.
+            deviceOrientation = Self.defaultOrientation(for: postured)
         }
         applyDeviceConfiguration()
+    }
+
+    /// Switch the active posture of the currently selected foldable device without
+    /// restarting the hosted lxapp.
+    public func setDevicePosture(_ posture: RunnerDevicePosture) {
+        guard let matched = selectedDeviceSize.posture(id: posture.id) else { return }
+        guard activePosture?.id != matched.id else { return }
+        activePosture = matched
+        let postured = selectedDeviceSize.withPosture(matched)
+        deviceOrientation = Self.defaultOrientation(for: postured)
+        applyDeviceConfiguration()
+    }
+
+    @discardableResult
+    public func setDevicePosture(id: String) -> Bool {
+        guard let matched = selectedDeviceSize.posture(id: id) else { return false }
+        setDevicePosture(matched)
+        return true
     }
 
     public func setDeviceOrientation(_ orientation: RunnerDeviceOrientation) {
@@ -131,10 +186,18 @@ public class RunnerApp {
     }
 
     /// Posted after the simulated appearance changes, whatever the entry point
-    /// (toolbar toggle, selector menu, `lxdev runner set`).
+    /// (toolbar toggle, selector menu, `lxdev simulate set`).
     public static let appearanceDidChange = Notification.Name("LingXiaRunnerAppearanceDidChange")
 
     /// Pin or release the simulated appearance of the device screen.
+    /// The simulated device's text size and contrast; GPU pages read them as the system's.
+    func setAccessibility(textScale: CGFloat?, highContrast: Bool?) {
+        if let textScale { simulatedTextScale = textScale }
+        if let highContrast { simulatedHighContrast = highContrast }
+        LingxiaRunnerSPI.GpuPage.setAccessibility(
+            textScale: simulatedTextScale, highContrast: simulatedHighContrast)
+    }
+
     public func setAppearance(_ appearance: RunnerAppearance) {
         simulatedAppearance = appearance
         applyAppearanceToHosts()
@@ -148,7 +211,7 @@ public class RunnerApp {
     }
 
     func capsuleDidBecomeReady(_ controller: SimulatorWindowController) {
-        guard windowController === controller else { return }
+        guard windowController === controller || sheetController === controller else { return }
         refreshCapsulePageChrome(for: controller)
     }
 
@@ -174,24 +237,41 @@ public class RunnerApp {
         for suspended in suspendedPhoneControllers {
             suspended.window?.appearance = appearance
         }
+        sheetController?.window?.appearance = appearance
         surfaceShellHost?.shell.window?.appearance = appearance
+    }
+
+    private static func encodedHingeJSON(_ hinge: RunnerHingeSpec?) -> String? {
+        guard let hinge,
+              let data = try? JSONEncoder().encode(hinge),
+              let json = String(data: data, encoding: .utf8)
+        else {
+            return nil
+        }
+        return json
     }
 
     private func applyDeviceConfiguration() {
         RunnerUserAgentPolicy.shared.setProfile(
             selectedDeviceSize.browserProfile
         )
+        let posturedDevice = selectedDeviceSize.withPosture(activePosture)
+        let effectiveDevice = posturedDevice.oriented(deviceOrientation)
+        // Sheets are a phone presentation: a pad or desktop shell takes the sheet down.
+        if !effectiveDevice.usesPhoneChrome {
+            tearDownSheet(animated: false)
+        }
+        LingxiaRunnerSPI.GpuPage.setHinge(Self.encodedHingeJSON(effectiveDevice.activeHinge))
         // Resolve `showOn` against the simulated machine rather than the Mac the
-        // runner happens to be. A tablet counts as mobile: an iPad build is
-        // `target_os = "ios"`, so a real one reports mobile, and the simulator
-        // has to agree with the device. Its desktop-like sidebar comes from the
-        // width, which `usesSurfaceShell` decides separately. `pad` widens the
-        // compact strip to the declaration cap when a product uses a bottom bar.
+        // runner happens to be. A tablet or foldable counts as mobile: an iPad
+        // build is `target_os = "ios"`, so a real one reports mobile, and the
+        // simulator has to agree with the device. Its desktop-like sidebar comes
+        // from the short side (`>= 600`), which `usesSurfaceShell` decides separately.
         LingxiaRunnerSPI.Tabs.setSimulatedHostClass(
             mobile: selectedDeviceSize.shape != .desktop,
             pad: selectedDeviceSize.shape == .pad
+                || (selectedDeviceSize.shape == .fold && effectiveDevice.hasRegularShortSide)
         )
-        let effectiveDevice = selectedDeviceSize.oriented(deviceOrientation)
         deviceSize = effectiveDevice
         SimulatorWindowController.setWindowSize(effectiveDevice)
         configureOpenURLHandlingForCurrentShape()
@@ -199,8 +279,8 @@ public class RunnerApp {
             "Device size changed to: %@ %@",
             log: Self.log,
             type: .info,
-            selectedDeviceSize.displayName,
-            effectiveDevice.supportsOrientation ? deviceOrientation.displayName : ""
+            effectiveDevice.orientedDisplayName,
+            effectiveDevice.sizeDescription
         )
 
         if let webTarget {
@@ -216,6 +296,10 @@ public class RunnerApp {
         }
         // Freshly created or revealed hosts must inherit the pinned appearance.
         applyAppearanceToHosts()
+        // A float stays over its lxapp, which may now be in another window; once more
+        // after this turn, when the new host has laid out.
+        LingxiaRunnerSPI.SurfaceViewport.relayoutFloats()
+        DispatchQueue.main.async { LingxiaRunnerSPI.SurfaceViewport.relayoutFloats() }
     }
 
     public func bind(controller: LxAppController) {
@@ -241,6 +325,9 @@ public class RunnerApp {
                     // current device shape — a stale tab would resurface in
                     // the sidebar after a later switch to desktop.
                     let shellActiveAppId = RunnerSupport.Runtime.removeShellTab(for: session.appId)
+                    if self.closeSheetFromRuntime(session) {
+                        continue
+                    }
                     if let phoneHost = self.windowController, phoneHost.appId == session.appId {
                         if let pending = self.pendingPhoneLifecycleReopens.removeValue(forKey: session.appId) {
                             // Cold restart: reload the webview so the device frame
@@ -254,7 +341,9 @@ public class RunnerApp {
                             self.confirmRuntimeClose(session)
                             self.windowController = previous
                             previous.window?.appearance = self.simulatedAppearance.nsAppearance
-                            previous.window?.makeKeyAndOrderFront(nil)
+                            // closeFromRuntime recorded where the closed window stood.
+                            previous.takeLastPlacement()
+                            RunnerFront.show(previous.window)
                             self.alignPhoneHostWithRuntime(previous)
                             self.refreshCapsulePageChrome(for: previous)
                         } else {
@@ -393,8 +482,13 @@ public class RunnerApp {
         applyAppearanceToHosts()
     }
     
-    /// Open LxApp in Simulator window
-    public func openLxApp(appId: String, path: String = "") {
+    /// Open LxApp in Simulator window. `sheet` carries the options of a bottom-sheet
+    /// open; it rises over the phone window, and opens as usual where there is none.
+    public func openLxApp(appId: String, path: String = "", sheet: String? = nil) {
+        if let sheet, let opener = sheetOpener(for: appId) {
+            openSheet(appId: appId, path: path, options: RunnerSheetOptions.parse(sheet), opener: opener)
+            return
+        }
         webTarget = nil
         os_log("Runner openLxApp: %@ at path: %@", log: Self.log, type: .info, appId, path)
 
@@ -438,7 +532,7 @@ public class RunnerApp {
 
         if let existingController = windowController, existingController.appId == appId {
             existingController.applyDeviceChange(deviceSize)
-            existingController.window?.makeKeyAndOrderFront(nil)
+            RunnerFront.show(existingController.window)
             if phoneRestartReloadPending.remove(appId) != nil {
                 // Fresh session after a cold restart: swap the inner webview.
                 existingController.reloadContentForRestart(path: path)
@@ -446,20 +540,35 @@ public class RunnerApp {
                 existingController.navigate(to: path)
             }
             refreshCapsulePageChrome(for: existingController)
+            // A sheet still over this window keeps the SDK's current page.
+            if let sheet = sheetController {
+                RunnerSupport.Runtime.setCurrentApp(appId: sheet.appId, path: sheet.currentPath)
+            }
             return
+        }
+
+        // A full-screen lxapp covers the sheet's opener: the sheet goes with it.
+        if let sheet = sheetController, sheet.appId == appId {
+            // The sheet's own app moved onto the stack; its session carries on there.
+            sheetController = nil
+            sheetSessionId = 0
+            sheet.closeSheet(animated: false)
+        } else {
+            tearDownSheet(animated: false)
         }
 
         // Suspend the current phone window instead of discarding it — its
         // session and page stack stay intact for when the new lxapp closes.
         if let current = windowController {
-            current.window?.orderOut(nil)
+            current.suspend()
             suspendedPhoneControllers.append(current)
         }
         // Reopening an lxapp that is already suspended resumes its window.
         if let index = suspendedPhoneControllers.lastIndex(where: { $0.appId == appId }) {
             let resumed = suspendedPhoneControllers.remove(at: index)
             resumed.applyDeviceChange(deviceSize)
-            resumed.window?.makeKeyAndOrderFront(nil)
+            resumed.takeLastPlacement()
+            RunnerFront.show(resumed.window)
             windowController = resumed
             resumed.navigate(to: path)
             refreshCapsulePageChrome(for: resumed)
@@ -467,15 +576,13 @@ public class RunnerApp {
         }
 
         let controller = SimulatorWindowController(appId: appId, path: path)
-        controller.showWindow(self)
-        controller.window?.makeKeyAndOrderFront(self)
-        NSApp.activate(ignoringOtherApps: true)
+        RunnerFront.show(controller.window)
 
         windowController = controller
         refreshCapsulePageChrome(for: controller)
     }
 
-    private func openInSurfaceShell(appId: String, path: String, sessionId: UInt64) {
+    private func openInSurfaceShell(appId: String, path: String, sessionId: UInt64, movesAsides: Bool = false) {
         defer { applyAppearanceToHosts() }
         guard let controller else {
             os_log("Runner controller not configured", log: Self.log, type: .error)
@@ -487,7 +594,7 @@ public class RunnerApp {
 
         if let host = surfaceShellHost {
             host.applyDevice(deviceSize)
-            host.open(appId: appId, path: path, sessionId: sessionId)
+            host.open(appId: appId, path: path, sessionId: sessionId, movesAsides: movesAsides)
             return
         }
 
@@ -496,7 +603,8 @@ public class RunnerApp {
             appId: appId,
             path: path,
             sessionId: sessionId,
-            device: deviceSize
+            device: deviceSize,
+            movesAsides: movesAsides
         )
         host.onClose = { [weak self] closedHost in
             guard self?.surfaceShellHost === closedHost else { return }
@@ -510,7 +618,7 @@ public class RunnerApp {
         if let host = windowController, host.webTargetTabId == target.tabId {
             host.applyDeviceChange(device)
             if !headlessWebTarget {
-                host.window?.makeKeyAndOrderFront(nil)
+                RunnerFront.show(host.window)
             }
             return
         }
@@ -518,13 +626,9 @@ public class RunnerApp {
             webTarget: target,
             headless: headlessWebTarget
         )
-        if !headlessWebTarget {
-            host.showWindow(self)
-        }
         restoreBrowserTabs(in: host, target: target)
         if !headlessWebTarget {
-            host.window?.makeKeyAndOrderFront(self)
-            NSApp.activate(ignoringOtherApps: true)
+            RunnerFront.show(host.window)
         }
         windowController = host
     }
@@ -593,6 +697,148 @@ public class RunnerApp {
         for tabId in browserTabIdsForRestore(target) {
             host.presentBrowserTab(id: tabId)
         }
+    }
+
+    // MARK: - Bottom sheet
+
+    /// The phone window a sheet of `appId` would rise over; nil where sheets are not shown
+    /// (pad/desktop shell, a web target, or the app opening over itself).
+    private func sheetOpener(for appId: String) -> SimulatorWindowController? {
+        guard webTarget == nil, deviceSize.usesPhoneChrome,
+              let opener = windowController, opener.webTargetTabId == nil,
+              opener.appId != appId
+        else { return nil }
+        return opener
+    }
+
+    private func openSheet(
+        appId: String,
+        path: String,
+        options: RunnerSheetOptions,
+        opener: SimulatorWindowController
+    ) {
+        os_log("Runner openSheet: %@ at path: %@", log: Self.log, type: .info, appId, path)
+        let sessionId = RunnerSupport.Runtime.sessionId(for: appId) ?? getLxAppSessionId(appId)
+        guard sessionId > 0 else {
+            os_log("Missing session for sheet %@", log: Self.log, type: .error, appId)
+            return
+        }
+        let resolvedPath = resolveOpenPath(appId: appId, requestedPath: path, sessionId: sessionId)
+        guard !resolvedPath.isEmpty else {
+            os_log("Runner openSheet rejected by Rust for %@", log: Self.log, type: .info, appId)
+            // Nothing shows: give back the sheet the runtime claimed.
+            _ = onLxappClosed(appId, sessionId)
+            return
+        }
+        RunnerSupport.Runtime.setSessionId(sessionId, for: appId)
+        pendingPhoneLifecycleReopens.removeValue(forKey: appId)
+        // The runtime moved the app off the stack: a window it left behind is stale.
+        if let index = suspendedPhoneControllers.firstIndex(where: { $0.appId == appId }) {
+            suspendedPhoneControllers.remove(at: index).detachForHostSwitch()
+        }
+
+        if let sheet = sheetController, sheet.appId == appId {
+            sheetSessionId = sessionId
+            RunnerSupport.Runtime.setCurrentApp(appId: appId, path: resolvedPath)
+            sheet.updateSheetOptions(options)
+            sheet.navigate(to: resolvedPath)
+            refreshCapsulePageChrome(for: sheet)
+            return
+        }
+        tearDownSheet(animated: false)
+
+        // The SDK's single current page follows what has focus, as on iOS; the
+        // runtime's current lxapp stays the opener.
+        RunnerSupport.Runtime.setCurrentApp(appId: appId, path: resolvedPath)
+        let sheet = SimulatorWindowController(
+            sheetAppId: appId, path: resolvedPath, options: options, opener: opener)
+        sheetController = sheet
+        sheetSessionId = sessionId
+        sheet.window?.appearance = simulatedAppearance.nsAppearance
+        sheet.presentSheet()
+    }
+
+    /// The user closed the sheet: grabber drag, backdrop tap, or its capsule.
+    func dismissSheetByUser(_ sheet: SimulatorWindowController) {
+        guard sheetController === sheet else { return }
+        tearDownSheet(animated: true)
+    }
+
+    /// The sheet's window closed without the runner closing it (an lxapp close action).
+    func sheetWindowClosed(_ sheet: SimulatorWindowController) {
+        guard sheetController === sheet else { return }
+        sheetController = nil
+        let sessionId = sheetSessionId
+        sheetSessionId = 0
+        releaseSheet(sheet, sessionId: sessionId)
+    }
+
+    /// A phone window going away takes the sheet over it along.
+    func phoneWindowWillClose(_ controller: SimulatorWindowController) {
+        guard let sheet = sheetController, sheet.sheetOpener === controller else { return }
+        tearDownSheet(animated: false)
+    }
+
+    func sheetCapsuleAction(_ action: String, from sheet: SimulatorWindowController) {
+        guard sheetController === sheet else { return }
+        let handled = onLxappEvent(sheet.appId, LxAppUiEventType.CapsuleClick, action)
+        os_log(
+            "Runner sheet action=%@ appId=%@ handled=%{public}@",
+            log: Self.log, type: .info, action, sheet.appId, handled ? "true" : "false")
+    }
+
+    /// Take the sheet down from the runner's side. One the runtime still has open closes
+    /// as the user's; one it already closed waits for its `.didClose`.
+    private func tearDownSheet(animated: Bool) {
+        guard let sheet = sheetController else { return }
+        sheetController = nil
+        let sessionId = sheetSessionId
+        sheetSessionId = 0
+        sheet.closeSheet(animated: animated)
+        releaseSheet(sheet, sessionId: sessionId)
+    }
+
+    private func releaseSheet(_ sheet: SimulatorWindowController, sessionId: UInt64) {
+        let stillOpen = controller?.sessions[LxAppSessionID(rawValue: sessionId)] != nil
+        if stillOpen {
+            _ = onLxappClosed(sheet.appId, sessionId)
+            discardSession(appId: sheet.appId, sessionId: sessionId)
+            if RunnerSupport.Runtime.sessionId(for: sheet.appId) == sessionId {
+                RunnerSupport.Runtime.removeSessionId(for: sheet.appId)
+            }
+        } else if sessionId > 0 {
+            retiredSheetSessions.insert(sessionId)
+        }
+        restoreCurrentAfterSheet(sheet)
+    }
+
+    /// The runtime closed an lxapp: when it is the sheet, it slides away and the
+    /// opener under it carries on. True when the close was a sheet's.
+    private func closeSheetFromRuntime(_ session: LxAppSession) -> Bool {
+        let sessionId = session.id.rawValue
+        if let sheet = sheetController, sheet.appId == session.appId, sheetSessionId == sessionId {
+            sheetController = nil
+            sheetSessionId = 0
+            sheet.closeSheet(animated: true)
+            confirmRuntimeClose(session)
+            restoreCurrentAfterSheet(sheet)
+            return true
+        }
+        if retiredSheetSessions.remove(sessionId) != nil {
+            confirmRuntimeClose(session)
+            return true
+        }
+        return false
+    }
+
+    /// Hand the SDK's current page back to the opener, unless something else took it.
+    private func restoreCurrentAfterSheet(_ sheet: SimulatorWindowController) {
+        guard RunnerSupport.Runtime.currentAppId() == sheet.appId,
+              let opener = windowController, opener.webTargetTabId == nil else { return }
+        RunnerSupport.Runtime.setCurrentApp(
+            appId: opener.appId,
+            path: runtimePath(for: opener.appId, fallback: opener.currentPath))
+        refreshCapsulePageChrome(for: opener)
     }
 
     private func resolveOpenPath(appId: String, requestedPath: String, sessionId: UInt64) -> String {
@@ -690,6 +936,18 @@ public class RunnerApp {
         pageInstanceId: String?,
         animationType: LxAppAnimation
     ) {
+        if let sheet = sheetController, sheet.appId == appId {
+            sheet.navigate(to: path, pageInstanceId: pageInstanceId, animationType: animationType)
+            return
+        }
+        if let sheet = sheetController, let opener = windowController, opener.appId == appId {
+            // The SDK tracks one current page: lend it to the opener while it navigates
+            // under the sheet, then give it back.
+            RunnerSupport.Runtime.setCurrentApp(appId: appId, path: opener.currentPath)
+            opener.navigate(to: path, pageInstanceId: pageInstanceId, animationType: animationType)
+            RunnerSupport.Runtime.setCurrentApp(appId: sheet.appId, path: sheet.currentPath)
+            return
+        }
         if windowController?.appId == appId {
             windowController?.navigate(
                 to: path, pageInstanceId: pageInstanceId, animationType: animationType)
@@ -785,9 +1043,13 @@ public class RunnerApp {
 
     public func restartRunner() {
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
+        // The new instance takes this one's place: in front only if this one is.
+        let active = NSApp.isActive
+        configuration.activates = active
         configuration.createsNewApplicationInstance = true
-        configuration.environment = ProcessInfo.processInfo.environment
+        var environment = ProcessInfo.processInfo.environment
+        environment["LINGXIA_LAUNCH_INACTIVE"] = active ? nil : "1"
+        configuration.environment = environment
         let log = Self.log
 
         NSWorkspace.shared.openApplication(
@@ -842,7 +1104,8 @@ public class RunnerApp {
         openInSurfaceShell(
             appId: current.appId,
             path: current.path,
-            sessionId: current.sessionId
+            sessionId: current.sessionId,
+            movesAsides: true
         )
     }
 
@@ -876,6 +1139,10 @@ public class RunnerApp {
             path: current.path,
             sessionId: current.sessionId
         )
+        // The side panel's live pages follow the lxapp onto the phone.
+        if let shell = surfaceShellHost?.shell {
+            RunnerSupport.SurfaceShell.moveAsides(shell, intoPhone: true)
+        }
     }
 
     private func currentOpenApp() -> (appId: String, path: String, sessionId: UInt64)? {

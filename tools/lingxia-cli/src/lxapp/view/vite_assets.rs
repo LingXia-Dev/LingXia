@@ -1,4 +1,3 @@
-use super::vite_pipeline::strip_ext;
 use crate::lxapp::framework::ProjectFramework;
 use crate::lxapp::options::BuildOptions;
 use crate::lxapp::project::{Project, ProjectKind};
@@ -22,18 +21,35 @@ struct LxAppBuildConfig {
 pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
     match project.kind {
         ProjectKind::LxApp => {
-            let source = project.root.join("lxapp.json");
-            let mut value: Value = serde_json::from_str(&fs::read_to_string(&source)?)?;
+            let mut value = crate::lxapp::project::source_manifest(&project.root, "lxapp.json")?;
             let page_map = project
                 .pages
                 .iter()
-                .map(|page| (strip_ext(page), page.clone()))
+                .map(|page| {
+                    (
+                        crate::lxapp::framework::page_base(page),
+                        crate::lxapp::framework::compiled_page_path(&project.root, page),
+                    )
+                })
                 .collect::<std::collections::HashMap<_, _>>();
 
             rewrite_manifest_pages(value.get_mut("pages"), &page_map)?;
+            if crate::lxapp::renderer::lxapp_renderer(&project.root)?
+                == crate::lxapp::renderer::Renderer::Gpu
+                && let Some(manifest) = value.as_object_mut()
+            {
+                manifest.insert("renderer".to_string(), Value::String("gpu".to_string()));
+            }
+            if let Some(manifest) = value.as_object_mut() {
+                // Authoring keys; the runtime's manifest refuses unknown keys.
+                manifest.remove("$schema");
+                manifest.remove("framework");
+            }
+            crate::versions::check_native_extensions(&value)?;
             let min_runtime = crate::versions::lxapp_min_runtime(&value)?;
             crate::versions::ensure_build_target(&min_runtime)?;
             reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;
+            warn_liuli_peer_mismatches(&project.root);
 
             fs::write(
                 project.output_dir.join("lxapp.json"),
@@ -41,8 +57,35 @@ pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
             )?;
         }
         ProjectKind::LxPlugin => {
-            let source = project.root.join("lxplugin.json");
-            fs::copy(source, project.output_dir.join("lxplugin.json"))?;
+            let mut value = crate::lxapp::project::source_manifest(&project.root, "lxplugin.json")?;
+            let page_map = project
+                .pages
+                .iter()
+                .map(|page| {
+                    (
+                        crate::lxapp::framework::page_base(page),
+                        crate::lxapp::framework::compiled_page_path(&project.root, page),
+                    )
+                })
+                .collect::<std::collections::HashMap<_, _>>();
+
+            rewrite_manifest_pages_for(value.get_mut("pages"), &page_map, "lxplugin.json")?;
+            if crate::lxapp::renderer::lxapp_renderer(&project.root)?
+                == crate::lxapp::renderer::Renderer::Gpu
+                && let Some(manifest) = value.as_object_mut()
+            {
+                manifest.insert("renderer".to_string(), Value::String("gpu".to_string()));
+            }
+            if let Some(min_runtime) = crate::versions::lxplugin_min_runtime(&value)? {
+                crate::versions::ensure_build_target(&min_runtime)?;
+                reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;
+            }
+            warn_liuli_peer_mismatches(&project.root);
+
+            fs::write(
+                project.output_dir.join("lxplugin.json"),
+                serde_json::to_string_pretty(&value)?,
+            )?;
         }
     }
     Ok(())
@@ -62,6 +105,54 @@ fn reject_npm_ahead_of_min_runtime(project_root: &Path, min_runtime: &str) -> Re
     Ok(())
 }
 
+/// Liuli releases on its own line and states the `@lingxia/view` it builds on
+/// as a peer range. npm enforces that at install unless told not to, so this
+/// only warns, for a tree installed with `--legacy-peer-deps` or left stale.
+fn warn_liuli_peer_mismatches(project_root: &Path) {
+    use colored::Colorize;
+    for problem in liuli_peer_mismatches(project_root) {
+        eprintln!("{} {problem}", "warning:".yellow());
+    }
+}
+
+fn liuli_peer_mismatches(project_root: &Path) -> Vec<String> {
+    let modules = project_root.join("node_modules");
+    let read = |package: &str| -> Option<Value> {
+        let path = modules.join(package).join("package.json");
+        serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+    };
+    let Some(view) = read("@lingxia/view")
+        .and_then(|json| semver::Version::parse(json["version"].as_str()?).ok())
+    else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    for name in ["core", "charts", "jinshu"] {
+        let package = format!("@liulidesign/{name}");
+        let Some(json) = read(&package) else {
+            continue;
+        };
+        let Some(range) = json["peerDependencies"]["@lingxia/view"].as_str() else {
+            continue;
+        };
+        // npm separates comparators with spaces, the semver crate with commas;
+        // a range in a form this cannot read (`||`) is left to npm.
+        let Ok(req) =
+            semver::VersionReq::parse(&range.split_whitespace().collect::<Vec<_>>().join(", "))
+        else {
+            continue;
+        };
+        if !req.matches(&view) {
+            problems.push(format!(
+                "{package} {} needs @lingxia/view {range}, but {view} is installed; \
+                 install a {package} built for it",
+                json["version"].as_str().unwrap_or("?"),
+            ));
+        }
+    }
+    problems
+}
+
 fn version_line(version: &str) -> (u32, u32) {
     let mut parts = version.split('.');
     (
@@ -74,16 +165,24 @@ fn rewrite_manifest_pages(
     pages: Option<&mut Value>,
     page_map: &std::collections::HashMap<String, String>,
 ) -> Result<()> {
+    rewrite_manifest_pages_for(pages, page_map, "lxapp.json")
+}
+
+fn rewrite_manifest_pages_for(
+    pages: Option<&mut Value>,
+    page_map: &std::collections::HashMap<String, String>,
+    manifest_name: &str,
+) -> Result<()> {
     let Some(pages) = pages else {
-        bail!("lxapp.json pages is required");
+        bail!("{manifest_name} pages is required");
     };
     match pages {
         Value::Array(items) => {
             for page in items {
-                rewrite_page_value(page, page_map)?;
+                rewrite_page_value(page, page_map, manifest_name)?;
             }
         }
-        _ => bail!("lxapp.json pages must be an array of objects with name/path"),
+        _ => bail!("{manifest_name} pages must be an array of objects with name/path"),
     }
     Ok(())
 }
@@ -91,16 +190,17 @@ fn rewrite_manifest_pages(
 fn rewrite_page_value(
     page: &mut Value,
     page_map: &std::collections::HashMap<String, String>,
+    manifest_name: &str,
 ) -> Result<()> {
     let raw = page
         .get("path")
         .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("lxapp.json pages entries must include path"))?;
-    let Some(resolved) = page_map.get(&strip_ext(raw)) else {
+        .ok_or_else(|| anyhow!("{manifest_name} pages entries must include path"))?;
+    let Some(resolved) = page_map.get(&crate::lxapp::framework::page_base(raw)) else {
         bail!("Page file not found for {raw}");
     };
     page.as_object_mut()
-        .ok_or_else(|| anyhow!("lxapp.json pages entries must be objects with name/path"))?
+        .ok_or_else(|| anyhow!("{manifest_name} pages entries must be objects with name/path"))?
         .insert("path".to_string(), Value::String(resolved.clone()));
     Ok(())
 }
@@ -156,6 +256,9 @@ fn copy_configured_static_dirs(
         if is_internal_lingxia_dir(relative_dir) {
             bail!(".lingxia is internal build state and cannot be copied as static assets");
         }
+        if is_reserved_lxplugin_dir(relative_dir) {
+            bail!("lxplugin is reserved for plugin routes and cannot be copied as static assets");
+        }
         let source_dir = project.root.join(relative_dir);
         if !source_dir.exists() {
             if optional_static_dirs.contains(relative_dir) {
@@ -183,31 +286,185 @@ fn is_internal_lingxia_dir(relative_dir: &str) -> bool {
     )
 }
 
-pub(crate) fn native_client_output_path(
+fn is_reserved_lxplugin_dir(relative_dir: &str) -> bool {
+    Path::new(relative_dir).components().next().is_some_and(
+        |component| matches!(component, std::path::Component::Normal(name) if name == "lxplugin"),
+    )
+}
+
+/// The plugins an lxapp's dev build takes from local source, by alias: those its host project
+/// bundles by `path` (`resources.bundles`, `type: lxplugin`), then `lxapp.config.ts`
+/// `plugins: { alias: "../path" }`, which wins.
+pub(crate) fn load_local_plugin_overrides(
     project_root: &Path,
-    framework: ProjectFramework,
-) -> PathBuf {
-    project_root.join(native_client_output_relative_path(framework))
+) -> Result<std::collections::BTreeMap<String, PathBuf>> {
+    let mut overrides = host_bundled_plugins(project_root);
+    overrides.extend(config_plugin_overrides(project_root)?);
+    Ok(overrides)
 }
 
-fn native_client_output_relative_path(framework: ProjectFramework) -> &'static str {
-    match framework {
-        ProjectFramework::Html => ".lingxia/native.js",
-        ProjectFramework::React => ".lingxia/native.ts",
+/// The plugins the enclosing host project bundles from source, for an lxapp it bundles too,
+/// keyed by the alias the lxapp's `lxapp.json` declares them under. An unreadable host config or
+/// manifest only warns: the lxapp still builds, with no plugin taken from the host.
+fn host_bundled_plugins(project_root: &Path) -> std::collections::BTreeMap<String, PathBuf> {
+    use colored::Colorize;
+    let mut found = std::collections::BTreeMap::new();
+    let Ok(lxapp_root) = dunce::canonicalize(project_root) else {
+        return found;
+    };
+    let Some(host_root) = lxapp_root
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.join(crate::config::HOST_CONFIG_FILE).is_file())
+    else {
+        return found;
+    };
+    let warn = |problem: String| {
+        eprintln!(
+            "{} {problem}; no plugin is taken from the host project's bundles",
+            "warning:".yellow()
+        );
+    };
+    let config = match crate::config::LingXiaConfig::load(host_root) {
+        Ok(config) => config,
+        Err(err) => {
+            warn(format!(
+                "the enclosing host project's config is unusable: {err:#}"
+            ));
+            return found;
+        }
+    };
+    let Some(resources) = config.resources.as_ref() else {
+        return found;
+    };
+    let local = |path: &Option<String>| {
+        path.as_deref()
+            .and_then(|path| dunce::canonicalize(host_root.join(path)).ok())
+    };
+    let bundled_here = resources.bundles.iter().any(|bundle| {
+        bundle.bundle_type == crate::config::ResourceBundleType::Lxapp
+            && local(&bundle.path).as_deref() == Some(lxapp_root.as_path())
+    });
+    if !bundled_here {
+        return found;
     }
+    let manifest_path = lxapp_root.join("lxapp.json");
+    let manifest: Value = match fs::read_to_string(&manifest_path)
+        .map_err(anyhow::Error::from)
+        .and_then(|text| serde_json::from_str(&text).map_err(anyhow::Error::from))
+    {
+        Ok(manifest) => manifest,
+        Err(err) => {
+            warn(format!("{}: {err}", manifest_path.display()));
+            return found;
+        }
+    };
+    let Some(declared) = manifest.get("plugins").and_then(Value::as_object) else {
+        return found;
+    };
+    for bundle in &resources.bundles {
+        if bundle.bundle_type != crate::config::ResourceBundleType::Lxplugin {
+            continue;
+        }
+        let (Some(plugin_id), Some(dir)) = (bundle.lx_plugin_id.as_deref(), local(&bundle.path))
+        else {
+            continue;
+        };
+        for (alias, decl) in declared {
+            if decl.get("lxPluginId").and_then(Value::as_str) == Some(plugin_id) {
+                found.insert(alias.clone(), dir.clone());
+            }
+        }
+    }
+    found
 }
 
+/// `lxapp.config.ts` `plugins: { alias: "../path" }`.
+fn config_plugin_overrides(
+    project_root: &Path,
+) -> Result<std::collections::BTreeMap<String, PathBuf>> {
+    let mut overrides = std::collections::BTreeMap::new();
+    let config_path = project_root.join("lxapp.config.ts");
+    if !config_path.exists() {
+        return Ok(overrides);
+    }
+    let source = fs::read_to_string(&config_path)
+        .with_context(|| format!("Failed to read {}", config_path.display()))?;
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(&config_path)
+        .map_err(|_| anyhow!("Unsupported lxapp build config {}", config_path.display()))?;
+    let parse_result = Parser::new(&allocator, &source, source_type).parse();
+    if !parse_result.diagnostics.is_empty() {
+        return Ok(overrides);
+    }
+    let mut object_expr = None;
+    for statement in &parse_result.program.body {
+        let Statement::ExportDefaultDeclaration(export_default) = statement else {
+            continue;
+        };
+        object_expr = export_default
+            .declaration
+            .as_expression()
+            .and_then(extract_config_object_expression);
+        if object_expr.is_some() {
+            break;
+        }
+    }
+    let Some(config_object) = object_expr else {
+        return Ok(overrides);
+    };
+    for property in &config_object.properties {
+        let ObjectPropertyKind::ObjectProperty(property) = property else {
+            continue;
+        };
+        if property_name(&property.key).as_deref() != Some("plugins") {
+            continue;
+        }
+        let Expression::ObjectExpression(plugins_obj) = unwrap_expression(&property.value) else {
+            bail!(
+                "lxapp.config.ts plugins must be an object mapping alias to a local directory path"
+            );
+        };
+        for entry in &plugins_obj.properties {
+            let ObjectPropertyKind::ObjectProperty(entry) = entry else {
+                bail!("lxapp.config.ts plugins entries must be explicit alias: path pairs");
+            };
+            let Some(alias) = property_name(&entry.key) else {
+                bail!("lxapp.config.ts plugins alias must be an identifier or string literal");
+            };
+            let Expression::StringLiteral(rel_path) = unwrap_expression(&entry.value) else {
+                bail!("lxapp.config.ts plugins.{alias} must be a local directory path string");
+            };
+            let raw = rel_path
+                .value
+                .as_str()
+                .ok_or_else(|| anyhow!("lxapp.config.ts plugins.{alias} must be valid UTF-8"))?
+                .trim();
+            if raw.is_empty() {
+                bail!("lxapp.config.ts plugins.{alias} cannot be empty");
+            }
+            let resolved = if Path::new(raw).is_absolute() {
+                PathBuf::from(raw)
+            } else {
+                project_root.join(raw)
+            };
+            overrides.insert(alias, resolved);
+        }
+    }
+    Ok(overrides)
+}
+
+/// A plain HTML page loads its native client as a script; a React page has it bundled.
 fn copy_generated_native_client(project: &Project) -> Result<()> {
+    const HTML_CLIENT: &str = ".lingxia/native.js";
     if project.framework != ProjectFramework::Html {
         return Ok(());
     }
-    let source = native_client_output_path(project.root.as_path(), project.framework);
+    let source = project.root.join(HTML_CLIENT);
     if !source.exists() {
         return Ok(());
     }
-    let target = project
-        .output_dir
-        .join(native_client_output_relative_path(project.framework));
+    let target = project.output_dir.join(HTML_CLIENT);
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -336,8 +593,11 @@ fn load_lxapp_build_config(project_root: &Path) -> Result<LxAppBuildConfig> {
                         "lxapp.config.ts {config_key} must contain only root-relative directory strings"
                     );
                 };
-                let normalized =
-                    normalize_static_dir_entry(value.value.as_str()).ok_or_else(|| {
+                let normalized = value
+                    .value
+                    .as_str()
+                    .and_then(normalize_static_dir_entry)
+                    .ok_or_else(|| {
                         anyhow!(
                             "Invalid {config_key} entry in {}: {:?}",
                             config_path.display(),
@@ -413,7 +673,9 @@ fn unwrap_expression<'a>(expression: &'a Expression<'a>) -> &'a Expression<'a> {
 fn property_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(identifier) => Some(identifier.name.as_str().to_string()),
-        PropertyKey::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        PropertyKey::StaticStringLiteral(literal) | PropertyKey::StringLiteral(literal) => {
+            literal.value.as_str().map(str::to_owned)
+        }
         _ => None,
     }
 }
@@ -452,7 +714,10 @@ mod tests {
             dev_session,
             release: false,
             package: false,
+            typecheck: false,
             progress: crate::lxapp::options::ProgressMode::Task,
+            inputs_record: None,
+            messages: None,
         }
     }
 
@@ -465,6 +730,13 @@ mod tests {
             "pages/home/index.tsx".to_string(),
             "pages/settings/index.tsx".to_string(),
         ];
+        for page in ["home", "settings"] {
+            write_file(
+                temp.path(),
+                &format!("pages/{page}/index.tsx"),
+                "export default function Page() { return null; }",
+            );
+        }
         write_file(
             temp.path(),
             "lxapp.json",
@@ -472,14 +744,10 @@ mod tests {
   "appId": "demo",
   "appName": "Demo",
   "version": "1.0.0",
-  "minRuntime": "0.25.0",
-  "pages": [
-    { "name": "home", "path": "pages/home/index" },
-    { "name": "settings", "path": "pages/settings/index" }
-  ],
+  "minRuntime": "0.32.0",
   "tabBar": {
     "items": [
-      { "page": "home", "text": "Home" }
+      { "page": "home", "label": "Home" }
     ]
   }
 }"#,
@@ -505,7 +773,63 @@ mod tests {
             Some("home")
         );
         assert!(manifest["tabBar"]["items"][0].get("pagePath").is_none());
-        assert_eq!(manifest["minRuntime"].as_str(), Some("0.25.0"));
+        assert_eq!(manifest["minRuntime"].as_str(), Some("0.32.0"));
+        assert!(manifest.get("renderer").is_none(), "WebView is the default");
+    }
+
+    #[test]
+    fn write_root_manifest_names_the_gpu_renderer_its_pages_export() {
+        let temp = tempdir().unwrap();
+        let mut project = make_project(temp.path());
+        project.pages = vec!["pages/home/index.tsx".to_string()];
+        write_file(
+            temp.path(),
+            "pages/home/index.tsx",
+            "export { render } from './view';",
+        );
+        write_file(
+            temp.path(),
+            "lxapp.json",
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0" }"#,
+        );
+        fs::create_dir_all(&project.output_dir).unwrap();
+
+        write_root_manifest(&project).unwrap();
+
+        let manifest: Value = serde_json::from_str(
+            &fs::read_to_string(project.output_dir.join("lxapp.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(manifest["renderer"].as_str(), Some("gpu"));
+        assert_eq!(
+            manifest["pages"][0]["path"].as_str(),
+            Some("pages/home/index.js")
+        );
+    }
+
+    #[test]
+    fn write_root_manifest_leaves_html_pages_on_the_default_renderer() {
+        let temp = tempdir().unwrap();
+        let project = make_project(temp.path());
+        write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
+        write_file(
+            temp.path(),
+            "lxapp.json",
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0" }"#,
+        );
+        fs::create_dir_all(&project.output_dir).unwrap();
+
+        write_root_manifest(&project).unwrap();
+
+        let manifest: Value = serde_json::from_str(
+            &fs::read_to_string(project.output_dir.join("lxapp.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(manifest.get("renderer").is_none());
+        assert_eq!(
+            manifest["pages"][0]["path"].as_str(),
+            Some("pages/home/index.html")
+        );
     }
 
     #[test]
@@ -517,18 +841,161 @@ mod tests {
         write_file(
             temp.path(),
             "lxapp.json",
-            r#"{ "appId": "demo", "minRuntime": "0.25.0", "pages": [ { "name": "home", "path": "pages/home/index" } ] }"#,
+            r#"{ "appId": "demo", "minRuntime": "0.32.0" }"#,
         );
         write_file(
             temp.path(),
-            "node_modules/@lingxia/page-runtime/package.json",
-            r#"{ "name": "@lingxia/page-runtime", "version": "0.26.1" }"#,
+            "pages/home/index.tsx",
+            "export default function Page() { return null; }",
+        );
+        write_file(
+            temp.path(),
+            "node_modules/@lingxia/webview/package.json",
+            r#"{ "name": "@lingxia/webview", "version": "0.33.1" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
         let err = write_root_manifest(&project).unwrap_err();
         assert!(
             err.to_string().contains("newer than lxapp.json minRuntime"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_host_bundled_plugin_is_local_to_the_lxapp_that_declares_it() {
+        let temp = tempdir().unwrap();
+        write_file(
+            temp.path(),
+            "lingxia.yaml",
+            r#"
+app:
+  projectName: demo
+  packageId: app.demo
+  productName: Demo
+  productVersion: 0.1.0
+  platforms: [macos]
+  controlAppId: home
+surfaces:
+  - lxapp: home
+    role: main
+    launch: true
+macos: {}
+resources:
+  bundles:
+    - type: lxapp
+      appId: home
+      path: home
+    - type: lxplugin
+      lxPluginId: com.example.account
+      path: account
+"#,
+        );
+        write_file(
+            temp.path(),
+            "home/lxapp.json",
+            r#"{ "appId": "home", "version": "1.0.0", "pages": [], "plugins": { "account": { "lxPluginId": "com.example.account", "version": "^1.0.0" } } }"#,
+        );
+        write_file(
+            temp.path(),
+            "account/lxplugin.json",
+            r#"{ "lxPluginId": "com.example.account", "version": "1.0.0" }"#,
+        );
+        write_file(
+            temp.path(),
+            "other/lxapp.json",
+            r#"{ "appId": "other", "version": "1.0.0", "pages": [], "plugins": { "account": { "lxPluginId": "com.example.account", "version": "^1.0.0" } } }"#,
+        );
+
+        let home = load_local_plugin_overrides(&temp.path().join("home")).unwrap();
+        assert_eq!(
+            home.get("account"),
+            Some(&dunce::canonicalize(temp.path().join("account")).unwrap())
+        );
+        // Not a bundle of this host: nothing is taken from source for it.
+        assert!(
+            load_local_plugin_overrides(&temp.path().join("other"))
+                .unwrap()
+                .is_empty()
+        );
+
+        // lxapp.config.ts names another checkout, which wins.
+        write_file(
+            temp.path(),
+            "home/lxapp.config.ts",
+            r#"export default { plugins: { account: "../fork" } };"#,
+        );
+        let home = load_local_plugin_overrides(&temp.path().join("home")).unwrap();
+        assert_eq!(
+            home.get("account"),
+            Some(&temp.path().join("home").join("../fork"))
+        );
+
+        // A broken host config or manifest only warns: the nested lxapp still builds.
+        fs::remove_file(temp.path().join("home/lxapp.config.ts")).unwrap();
+        write_file(temp.path(), "home/lxapp.json", "{ not json");
+        assert!(
+            load_local_plugin_overrides(&temp.path().join("home"))
+                .unwrap()
+                .is_empty()
+        );
+        write_file(temp.path(), "lingxia.yaml", "app: [unclosed\n");
+        assert!(
+            load_local_plugin_overrides(&temp.path().join("other"))
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn liuli_peer_range_is_checked_against_the_installed_view() {
+        let temp = tempdir().unwrap();
+        write_file(
+            temp.path(),
+            "node_modules/@lingxia/view/package.json",
+            r#"{ "name": "@lingxia/view", "version": "0.33.1" }"#,
+        );
+        write_file(
+            temp.path(),
+            "node_modules/@liulidesign/core/package.json",
+            r#"{ "name": "@liulidesign/core", "version": "0.2.0", "peerDependencies": { "@lingxia/view": ">=0.33.0 <0.34.0" } }"#,
+        );
+        assert!(liuli_peer_mismatches(temp.path()).is_empty());
+
+        write_file(
+            temp.path(),
+            "node_modules/@liulidesign/charts/package.json",
+            r#"{ "name": "@liulidesign/charts", "version": "0.1.0", "peerDependencies": { "@lingxia/view": ">=0.32.0 <0.33.0" } }"#,
+        );
+        let problems = liuli_peer_mismatches(temp.path());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("@liulidesign/charts 0.1.0 needs @lingxia/view >=0.32.0 <0.33.0"),
+            "{}",
+            problems[0]
+        );
+    }
+
+    #[test]
+    fn a_built_manifest_checks_its_native_extensions() {
+        let build = |manifest: &str| {
+            let temp = tempdir().unwrap();
+            let project = make_project(temp.path());
+            write_file(temp.path(), "pages/home/index.html", "<!doctype html>");
+            write_file(temp.path(), "lxapp.json", manifest);
+            fs::create_dir_all(&project.output_dir).unwrap();
+            write_root_manifest(&project).map_err(|err| err.to_string())
+        };
+        build(
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0", "nativeExtensions": { "com.foo.scanner": "1.2" } }"#,
+        )
+        .unwrap();
+        let err = build(
+            r#"{ "appId": "demo", "version": "1.0.0", "minRuntime": "0.32.0", "nativeExtensions": { "com.foo.scanner": "1.2.beta" } }"#,
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("nativeExtensions") && err.contains("1.2.beta"),
             "{err}"
         );
     }
@@ -601,13 +1068,13 @@ mod tests {
         project.framework = ProjectFramework::React;
         write_file(
             temp.path(),
-            ".lingxia/native.ts",
+            ".lingxia/native.view.ts",
             "export const native = {};",
         );
 
         copy_static_assets(&project, &build_options(false)).unwrap();
 
-        assert!(!project.output_dir.join(".lingxia/native.ts").exists());
+        assert!(!project.output_dir.join(".lingxia/native.view.ts").exists());
     }
 
     #[test]

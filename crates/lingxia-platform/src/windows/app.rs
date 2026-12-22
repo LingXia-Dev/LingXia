@@ -2,149 +2,26 @@ use std::fs::{self, File};
 use std::future::Future;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 use lingxia_shell::{ResolvedShellSidebarAction, ShellPin};
-use lingxia_webview::WebTag;
+use lingxia_surface::WebTag;
 
 use super::{file, not_supported, surface, ui_update};
 use crate::AssetFileEntry;
-use crate::error::PlatformError;
 use crate::traits::app_runtime::{
-    AnimationType, AppRuntime, BuiltinBrowserPage, DesktopBannerOutcome, DesktopBannerShow,
-    LocalNotificationShow, LxAppOpenMode, OpenUrlRequest, OpenUrlResult, ShowLxApp,
+    AnimationType, DesktopBannerShow, LocalNotificationShow, LxAppOpenMode, NativeHost,
+    OpenUrlRequest, Opened, ShowLxApp,
 };
-use crate::traits::share::{ShareRequest, ShareResult, ShareService};
-use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
+use crate::traits::share::{Share, ShareOutcome, ShareRequest};
+use crate::traits::stream_decoder::{NativeStreamDecoders, VideoStreamDecoderHandle};
+use lingxia_error::Error;
 
 const DEFAULT_APP_IDENTIFIER: &str = "app.lingxia.windows";
 
-type WindowsAppExitHandler = Arc<dyn Fn() + Send + Sync>;
-static WINDOWS_APP_EXIT_HANDLER: Mutex<Option<WindowsAppExitHandler>> = Mutex::new(None);
-
-pub type WindowsSidebarActionsHandler =
-    Arc<dyn Fn(&[ResolvedShellSidebarAction]) -> bool + Send + Sync>;
-static WINDOWS_SIDEBAR_ACTIONS_HANDLER: Mutex<Option<WindowsSidebarActionsHandler>> =
-    Mutex::new(None);
-pub type WindowsBuiltinBrowserDownloadsHandler = Arc<dyn Fn() -> bool + Send + Sync>;
-static WINDOWS_BUILTIN_BROWSER_DOWNLOADS_HANDLER: Mutex<
-    Option<WindowsBuiltinBrowserDownloadsHandler>,
-> = Mutex::new(None);
-pub type WindowsShellPinsHandler = Arc<dyn Fn(&[ShellPin]) -> bool + Send + Sync>;
-static WINDOWS_SHELL_PINS_HANDLER: Mutex<Option<WindowsShellPinsHandler>> = Mutex::new(None);
-pub type WindowsLxAppMainActivationHandler = Arc<dyn Fn(&str) + Send + Sync>;
-/// `(appid, to_main, edge)`: the shell's own drag path, run for the API.
-pub type WindowsLxAppRegionMoveHandler = Arc<dyn Fn(&str, bool, &str) -> bool + Send + Sync>;
-static WINDOWS_LXAPP_REGION_MOVE_HANDLER: Mutex<Option<WindowsLxAppRegionMoveHandler>> =
-    Mutex::new(None);
-static WINDOWS_LXAPP_MAIN_ACTIVATION_HANDLER: Mutex<Option<WindowsLxAppMainActivationHandler>> =
-    Mutex::new(None);
-/// Fired after `hide_lxapp` has hidden that session's webtags. Windows has no
-/// native close-ack (unlike Apple/Android/Harmony FFI), so the shell uses this
-/// to call `on_lxapp_closed` and finish restart's Closed wait.
-pub type WindowsLxAppHiddenHandler = Arc<dyn Fn(&str, u64) + Send + Sync>;
-static WINDOWS_LXAPP_HIDDEN_HANDLER: Mutex<Option<WindowsLxAppHiddenHandler>> = Mutex::new(None);
-pub fn set_windows_app_exit_handler(handler: WindowsAppExitHandler) {
-    if let Ok(mut slot) = WINDOWS_APP_EXIT_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_sidebar_actions_handler(handler: WindowsSidebarActionsHandler) {
-    if let Ok(mut slot) = WINDOWS_SIDEBAR_ACTIONS_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_builtin_browser_downloads_handler(
-    handler: WindowsBuiltinBrowserDownloadsHandler,
-) {
-    if let Ok(mut slot) = WINDOWS_BUILTIN_BROWSER_DOWNLOADS_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_shell_pins_handler(handler: WindowsShellPinsHandler) {
-    if let Ok(mut slot) = WINDOWS_SHELL_PINS_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_lxapp_main_activation_handler(handler: WindowsLxAppMainActivationHandler) {
-    if let Ok(mut slot) = WINDOWS_LXAPP_MAIN_ACTIVATION_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_lxapp_region_move_handler(handler: WindowsLxAppRegionMoveHandler) {
-    if let Ok(mut slot) = WINDOWS_LXAPP_REGION_MOVE_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_lxapp_hidden_handler(handler: WindowsLxAppHiddenHandler) {
-    if let Ok(mut slot) = WINDOWS_LXAPP_HIDDEN_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-fn invoke_windows_sidebar_actions_handler(items: &[ResolvedShellSidebarAction]) -> bool {
-    WINDOWS_SIDEBAR_ACTIONS_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-        .is_none_or(|handler| handler(items))
-}
-
-fn invoke_windows_builtin_browser_downloads_handler() -> bool {
-    WINDOWS_BUILTIN_BROWSER_DOWNLOADS_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-        .is_some_and(|handler| handler())
-}
-
-fn is_windows_builtin_browser_downloads(page: BuiltinBrowserPage) -> bool {
-    matches!(page, BuiltinBrowserPage::Downloads)
-}
-
-fn invoke_windows_shell_pins_handler(items: &[ShellPin]) -> bool {
-    WINDOWS_SHELL_PINS_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-        .is_none_or(|handler| handler(items))
-}
-
-fn invoke_windows_lxapp_main_activation_handler(appid: &str) {
-    if let Some(handler) = WINDOWS_LXAPP_MAIN_ACTIVATION_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-    {
-        handler(appid);
-    }
-}
-
-fn invoke_windows_lxapp_hidden_handler(appid: &str, session_id: u64) {
-    if let Some(handler) = WINDOWS_LXAPP_HIDDEN_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-    {
-        handler(appid, session_id);
-    }
-}
-
 pub(crate) fn request_windows_app_exit() {
-    let handler = WINDOWS_APP_EXIT_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        handler();
-    } else {
-        std::process::exit(0);
+    match super::shell::shell() {
+        Some(shell) => shell.exit(),
+        None => std::process::exit(0),
     }
 }
 
@@ -162,7 +39,7 @@ fn read_autostart_run_entry(name: &str) -> Option<String> {
     super::registry::read_string(HKEY_CURRENT_USER, AUTOSTART_RUN_KEY, name)
 }
 
-fn write_autostart_run_entry(name: &str, exe: &Path) -> Result<(), PlatformError> {
+fn write_autostart_run_entry(name: &str, exe: &Path) -> Result<(), Error> {
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
         RegCreateKeyExW, RegSetValueExW,
@@ -191,16 +68,16 @@ fn write_autostart_run_entry(name: &str, exe: &Path) -> Result<(), PlatformError
             None,
         )
         .ok()
-        .map_err(|err| PlatformError::Platform(format!("cannot open Run key: {err}")))?;
+        .map_err(|err| Error::internal(format!("cannot open Run key: {err}")))?;
         let status = RegSetValueExW(key, &value, None, REG_SZ, Some(&data));
         let _ = RegCloseKey(key);
         status
             .ok()
-            .map_err(|err| PlatformError::Platform(format!("cannot write Run entry: {err}")))
+            .map_err(|err| Error::internal(format!("cannot write Run entry: {err}")))
     }
 }
 
-fn remove_autostart_run_entry(name: &str) -> Result<(), PlatformError> {
+fn remove_autostart_run_entry(name: &str) -> Result<(), Error> {
     use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, RegCloseKey, RegDeleteValueW, RegOpenKeyExW,
@@ -216,7 +93,7 @@ fn remove_autostart_run_entry(name: &str) -> Result<(), PlatformError> {
             return Ok(());
         }
         open.ok()
-            .map_err(|err| PlatformError::Platform(format!("cannot open Run key: {err}")))?;
+            .map_err(|err| Error::internal(format!("cannot open Run key: {err}")))?;
         let status = RegDeleteValueW(key, &value);
         let _ = RegCloseKey(key);
         if status == ERROR_FILE_NOT_FOUND {
@@ -224,144 +101,26 @@ fn remove_autostart_run_entry(name: &str) -> Result<(), PlatformError> {
         }
         status
             .ok()
-            .map_err(|err| PlatformError::Platform(format!("cannot delete Run entry: {err}")))
+            .map_err(|err| Error::internal(format!("cannot delete Run entry: {err}")))
     }
 }
 
-/// Process-wide interceptor for [`AppRuntime::open_url`] requests. Returns
-/// `Some` when the request was handled (e.g. routed into an in-app browser
-/// tab); `None` falls back to the OS shell handler.
-type WindowsOpenUrlHandler =
-    Arc<dyn Fn(&OpenUrlRequest) -> Result<Option<OpenUrlResult>, PlatformError> + Send + Sync>;
-static WINDOWS_OPEN_URL_HANDLER: Mutex<Option<WindowsOpenUrlHandler>> = Mutex::new(None);
-type WindowsBrowserTabHandler = Arc<dyn Fn(&str) -> bool + Send + Sync>;
-static WINDOWS_CLOSE_BROWSER_TAB_HANDLER: Mutex<Option<WindowsBrowserTabHandler>> =
-    Mutex::new(None);
-type WindowsActivateBrowserTabHandler =
-    Arc<dyn Fn(String) -> crate::traits::PlatformFuture + Send + Sync>;
-static WINDOWS_ACTIVATE_BROWSER_TAB_HANDLER: Mutex<Option<WindowsActivateBrowserTabHandler>> =
-    Mutex::new(None);
-
-/// Registers the open-url interceptor. Product shells (the `lingxia`
-/// facade) use this to keep in-app targets (`SelfTarget`,
-/// `NewBrowserTab`) inside the app instead of launching the system
-/// default browser; the previous handler (if any) is replaced.
-pub fn set_windows_open_url_handler(handler: WindowsOpenUrlHandler) {
-    if let Ok(mut slot) = WINDOWS_OPEN_URL_HANDLER.lock() {
-        *slot = Some(handler);
-    }
+/// Whether the host SDK installed its tray.
+pub fn windows_tray_installed() -> bool {
+    super::shell::tray().is_ok()
 }
 
-fn invoke_windows_open_url_handler(
-    req: &OpenUrlRequest,
-) -> Result<Option<OpenUrlResult>, PlatformError> {
-    let Some(handler) = WINDOWS_OPEN_URL_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-    else {
-        return Ok(None);
-    };
-    handler(req)
-}
-
-/// Registers the close-tab interceptor used by [`AppRuntime::close_browser_tab`].
-pub fn set_windows_close_browser_tab_handler(handler: WindowsBrowserTabHandler) {
-    if let Ok(mut slot) = WINDOWS_CLOSE_BROWSER_TAB_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-/// Registers the activate-tab interceptor used by [`AppRuntime::activate_browser_tab`].
-pub fn set_windows_activate_browser_tab_handler(handler: WindowsActivateBrowserTabHandler) {
-    if let Ok(mut slot) = WINDOWS_ACTIVATE_BROWSER_TAB_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-fn invoke_windows_activate_browser_tab_handler(tab_id: String) -> crate::traits::PlatformFuture {
-    let handler = WINDOWS_ACTIVATE_BROWSER_TAB_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    match handler {
-        Some(handler) => handler(tab_id),
-        None => Box::pin(async { Err(PlatformError::NotSupported("browser tab".to_string())) }),
-    }
-}
-
-fn invoke_windows_close_browser_tab_handler(tab_id: &str) -> bool {
-    let handler = WINDOWS_CLOSE_BROWSER_TAB_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    handler.map(|handler| handler(tab_id)).unwrap_or(false)
-}
-
-/// Process-wide handler that pushes the JS-registered tray menu spec
-/// (`items_json`, the array `lx.tray.setMenu` produced) to the native
-/// system-tray icon. Registered by the Windows host SDK; when absent (headless
-/// / non-shell builds) `set_tray_menu` no-ops, matching the trait contract.
-type WindowsTrayMenuHandler = Arc<dyn Fn(&str) + Send + Sync>;
-static WINDOWS_TRAY_MENU_HANDLER: Mutex<Option<WindowsTrayMenuHandler>> = Mutex::new(None);
-
-pub fn set_windows_tray_menu_handler(handler: WindowsTrayMenuHandler) {
-    if let Ok(mut slot) = WINDOWS_TRAY_MENU_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-fn invoke_windows_tray_menu_handler(items_json: &str) {
-    let handler = WINDOWS_TRAY_MENU_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        handler(items_json);
-    }
-}
-
-/// Process-wide handler toggling whether a tray left-click is delivered to JS
-/// (`lx.tray.onClick`) instead of running the tray's configured surface action.
-type WindowsTrayClickInterceptHandler = Arc<dyn Fn(bool) + Send + Sync>;
-static WINDOWS_TRAY_CLICK_INTERCEPT_HANDLER: Mutex<Option<WindowsTrayClickInterceptHandler>> =
-    Mutex::new(None);
-
-pub fn set_windows_tray_click_intercept_handler(handler: WindowsTrayClickInterceptHandler) {
-    if let Ok(mut slot) = WINDOWS_TRAY_CLICK_INTERCEPT_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-fn invoke_windows_tray_click_intercept_handler(intercept: bool) {
-    let handler = WINDOWS_TRAY_CLICK_INTERCEPT_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        handler(intercept);
-    }
-}
-
-/// Exclusive-tray hosts have no persistent main window for the post-download
-/// callout. The Windows SDK registers this to take the prompt (tray menu +
-/// balloon). Returns `true` when the tray handled it.
-type WindowsExclusiveUpdateReadyHandler = Arc<dyn Fn() -> bool + Send + Sync>;
-static WINDOWS_EXCLUSIVE_UPDATE_READY_HANDLER: Mutex<Option<WindowsExclusiveUpdateReadyHandler>> =
-    Mutex::new(None);
-
-pub fn set_windows_exclusive_update_ready_handler(handler: WindowsExclusiveUpdateReadyHandler) {
-    if let Ok(mut slot) = WINDOWS_EXCLUSIVE_UPDATE_READY_HANDLER.lock() {
-        *slot = Some(handler);
-    }
+/// A change to the tray item itself, applied by the host SDK's tray.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WindowsTrayChange {
+    /// An absolute path to an image file.
+    Icon(String),
+    Tooltip(String),
+    Visible(bool),
 }
 
 pub(crate) fn invoke_windows_exclusive_update_ready() -> bool {
-    let handler = WINDOWS_EXCLUSIVE_UPDATE_READY_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    handler.map(|handler| handler()).unwrap_or(false)
+    super::shell::tray().is_ok_and(|tray| tray.present_update_ready())
 }
 
 #[derive(Debug, Clone)]
@@ -369,7 +128,8 @@ pub struct Platform {
     data_dir: PathBuf,
     cache_dir: PathBuf,
     asset_dir: PathBuf,
-    locale: String,
+    /// Preferred languages, `,`-joined, most preferred first.
+    languages: String,
     app_identifier: String,
     product_name: String,
 }
@@ -382,7 +142,7 @@ impl Default for Platform {
                 data_dir: base.join("data"),
                 cache_dir: base.join("cache"),
                 asset_dir: default_asset_dir(),
-                locale: current_locale(),
+                languages: current_languages(),
                 app_identifier: DEFAULT_APP_IDENTIFIER.to_string(),
                 product_name: "LingXia".to_string(),
             }
@@ -393,22 +153,22 @@ impl Default for Platform {
 impl Platform {
     /// Test/host helper matching the Apple constructor. Production Windows
     /// hosts use [`from_env`] / [`from_asset_dir`].
-    pub fn new(data_dir: String, cache_dir: String, locale: String) -> Result<Self, PlatformError> {
+    pub fn new(data_dir: String, cache_dir: String, languages: String) -> Result<Self, Error> {
         Ok(Self {
             data_dir: PathBuf::from(data_dir),
             cache_dir: PathBuf::from(cache_dir),
             asset_dir: default_asset_dir(),
-            locale,
+            languages,
             app_identifier: DEFAULT_APP_IDENTIFIER.to_string(),
             product_name: "LingXia".to_string(),
         })
     }
 
-    pub fn from_env() -> Result<Self, PlatformError> {
+    pub fn from_env() -> Result<Self, Error> {
         Self::from_asset_dir(default_asset_dir())
     }
 
-    pub fn from_asset_dir(asset_dir: impl Into<PathBuf>) -> Result<Self, PlatformError> {
+    pub fn from_asset_dir(asset_dir: impl Into<PathBuf>) -> Result<Self, Error> {
         let asset_dir = asset_dir.into();
         let config = GeneratedAppConfig::read_from_assets(&asset_dir);
         let product_name = config.product_name.unwrap_or_else(|| "LingXia".to_string());
@@ -421,7 +181,7 @@ impl Platform {
             data_dir: root.join("data"),
             cache_dir: root.join("cache"),
             asset_dir,
-            locale: current_locale(),
+            languages: current_languages(),
             app_identifier,
             product_name,
         })
@@ -481,7 +241,7 @@ impl Platform {
         &self.data_dir
     }
 
-    fn resolve_asset_path(&self, path: &str) -> Result<PathBuf, PlatformError> {
+    fn resolve_asset_path(&self, path: &str) -> Result<PathBuf, Error> {
         let normalized = normalize_relative_path(path)?;
         Ok(self.asset_dir.join(normalized))
     }
@@ -489,7 +249,7 @@ impl Platform {
     fn collect_files_recursively<'a>(
         &'a self,
         asset_dir: &str,
-    ) -> Vec<Result<AssetFileEntry<'a>, PlatformError>> {
+    ) -> Vec<Result<AssetFileEntry<'a>, Error>> {
         let root = match self.resolve_asset_path(asset_dir) {
             Ok(path) => path,
             Err(err) => return vec![Err(err)],
@@ -501,14 +261,14 @@ impl Platform {
     }
 }
 
-impl AppRuntime for Platform {
-    fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, PlatformError> {
+impl NativeHost for Platform {
+    fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         let path = self.resolve_asset_path(path)?;
         let file = File::open(&path).map_err(|err| {
             if err.kind() == std::io::ErrorKind::NotFound {
-                PlatformError::AssetNotFound(path.display().to_string())
+                Error::not_found(path.display().to_string())
             } else {
-                PlatformError::Platform(format!("failed to open asset {}: {err}", path.display()))
+                Error::internal(format!("failed to open asset {}: {err}", path.display()))
             }
         })?;
         Ok(Box::new(file))
@@ -517,7 +277,7 @@ impl AppRuntime for Platform {
     fn asset_dir_iter<'a>(
         &'a self,
         asset_dir: &str,
-    ) -> Box<dyn Iterator<Item = Result<AssetFileEntry<'a>, PlatformError>> + 'a> {
+    ) -> Box<dyn Iterator<Item = Result<AssetFileEntry<'a>, Error>> + 'a> {
         Box::new(self.collect_files_recursively(asset_dir).into_iter())
     }
 
@@ -529,15 +289,19 @@ impl AppRuntime for Platform {
         self.cache_dir.clone()
     }
 
-    fn get_app_identifier(&self) -> Result<String, PlatformError> {
+    fn get_app_identifier(&self) -> Result<String, Error> {
         Ok(self.app_identifier.clone())
     }
 
     fn get_system_locale(&self) -> &str {
-        &self.locale
+        crate::traits::app_runtime::first_language(&self.languages)
     }
 
-    fn show_lxapp(&self, request: ShowLxApp) -> Result<(), PlatformError> {
+    fn preferred_languages(&self) -> Vec<String> {
+        crate::traits::app_runtime::split_languages(&self.languages)
+    }
+
+    fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {
         let ShowLxApp {
             appid,
             title,
@@ -546,6 +310,11 @@ impl AppRuntime for Platform {
             panel_id,
             ..
         } = request;
+        if open_mode == LxAppOpenMode::Sheet {
+            return Err(Error::not_supported(
+                "presentation: 'sheet' is only supported on mobile hosts".to_string(),
+            ));
+        }
         // Page webtags are per-instance; the runtime hands us the exact tag
         // instead of a route to reconstruct.
         let webtag = WebTag::from(webtag.as_str());
@@ -564,174 +333,82 @@ impl AppRuntime for Platform {
     }
 
     fn request_lxapp_main_activation(&self, appid: &str) {
-        invoke_windows_lxapp_main_activation_handler(appid);
+        if let Ok(switcher) = super::shell::switcher() {
+            switcher.activate_main(appid);
+        }
     }
 
     fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
-        let installed = WINDOWS_LXAPP_REGION_MOVE_HANDLER
-            .lock()
-            .is_ok_and(|slot| slot.is_some());
-        if installed {
+        if super::shell::switcher().is_ok() {
             crate::traits::app_runtime::LxAppRegionMoves::Shell
         } else {
             crate::traits::app_runtime::LxAppRegionMoves::Unsupported
         }
     }
 
-    fn move_lxapp_region(&self, appid: &str, to_main: bool, edge: &str) -> bool {
-        let handler = WINDOWS_LXAPP_REGION_MOVE_HANDLER
-            .lock()
-            .ok()
-            .and_then(|slot| slot.clone());
-        handler.is_some_and(|handler| handler(appid, to_main, edge))
+    fn move_app_region(
+        &self,
+        appid: &str,
+        to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        let switcher = super::shell::switcher()?;
+        let (to_main, edge) = match &to {
+            crate::traits::app_runtime::Region::Main => (true, ""),
+            crate::traits::app_runtime::Region::Aside { edge } => {
+                (false, edge.as_deref().unwrap_or(""))
+            }
+        };
+        if switcher.move_region(appid, to_main, edge) {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "the shell could not move lxapp '{appid}' to {to:?}"
+            )))
+        }
     }
 
-    fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), PlatformError> {
+    fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
         surface::hide_lxapp_window(&appid, session_id);
-        invoke_windows_lxapp_hidden_handler(&appid, session_id);
+        if let Ok(switcher) = super::shell::switcher() {
+            switcher.app_hidden(&appid);
+        }
+        if let Some(events) = super::shell::runtime_events() {
+            events.app_hidden(&appid, session_id);
+        }
         Ok(())
     }
 
-    fn exit(&self) -> Result<(), PlatformError> {
+    fn exit(&self) -> Result<(), Error> {
         request_windows_app_exit();
         Ok(())
     }
 
-    fn autostart_is_enabled(&self) -> Result<bool, PlatformError> {
-        let exe = launch_executable().map_err(|err| {
-            PlatformError::Platform(format!("cannot resolve app executable: {err}"))
-        })?;
-        // Enabled means the entry points at *this* executable: after a
-        // reinstall to a new path the stale entry no longer launches the app,
-        // so it must read as disabled (re-enabling then rewrites the path).
-        Ok(read_autostart_run_entry(&self.autostart_value_name())
-            .is_some_and(|cmd| cmd.eq_ignore_ascii_case(&autostart_command(&exe))))
-    }
-
-    fn notification_permission(&self) -> Result<String, PlatformError> {
-        super::notification::permission(self)
-    }
-
-    // Windows has no prompt: the Settings toggle is the answer.
-    fn notification_request_permission(&self) -> Result<String, PlatformError> {
-        super::notification::permission(self)
-    }
-
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &LocalNotificationShow,
-    ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, PlatformError> {
-        super::notification::show(self, request)
+    ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
+        let platform = self.clone();
+        let request = request.clone();
+        crate::rt::blocking(move || super::notification::show(&platform, &request)).await
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), PlatformError> {
-        super::notification::cancel(self, id)
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let platform = self.clone();
+        let id = id.to_string();
+        crate::rt::blocking(move || super::notification::cancel(&platform, &id)).await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), PlatformError> {
-        super::notification::cancel_all(self)
-    }
-
-    fn banner_show(
-        &self,
-        request: &DesktopBannerShow,
-    ) -> Result<DesktopBannerOutcome, PlatformError> {
-        crate::desktop::banner::show(request.clone())
-    }
-
-    fn banner_enqueue(
-        &self,
-        request: &DesktopBannerShow,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, PlatformError> {
-        crate::desktop::banner::enqueue_show(request.clone())
-    }
-
-    fn banner_enqueue_from(
-        &self,
-        request: &DesktopBannerShow,
-        source: &crate::traits::app_runtime::DesktopBannerSource,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, PlatformError> {
-        crate::desktop::banner::enqueue_show_from(request.clone(), Some(source.clone()))
-    }
-
-    fn banner_dismiss(&self, id: &str) -> Result<(), PlatformError> {
-        crate::desktop::banner::dismiss(id);
-        Ok(())
-    }
-
-    fn autostart_set_enabled(&self, enabled: bool) -> Result<(), PlatformError> {
-        let name = self.autostart_value_name();
-        if enabled {
-            let exe = launch_executable().map_err(|err| {
-                PlatformError::Platform(format!("cannot resolve app executable: {err}"))
-            })?;
-            write_autostart_run_entry(&name, &exe)
-        } else {
-            remove_autostart_run_entry(&name)
-        }
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        let platform = self.clone();
+        crate::rt::blocking(move || super::notification::cancel_all(&platform)).await
     }
 
     // Tray chrome. The system-tray icon and its menu live in the host SDK
-    // (lingxia-windows-sdk), which this layer cannot reference directly, so the
-    // SDK registers handlers we forward to. No registered handler => no-op,
-    // honoring the "tray APIs never throw off-support" contract.
+    // (lingxia-windows-sdk), which registers handlers this layer forwards to;
+    // no registered handler means no tray.
 
-    fn set_app_badge(&self, text: &str) -> Result<bool, PlatformError> {
+    fn set_app_badge(&self, text: &str) -> Result<bool, Error> {
         super::badge::set_app_badge(text)
-    }
-
-    fn set_tray_menu(&self, items_json: &str) -> Result<(), PlatformError> {
-        invoke_windows_tray_menu_handler(items_json);
-        Ok(())
-    }
-
-    fn set_shell_sidebar_actions(
-        &self,
-        items: &[ResolvedShellSidebarAction],
-    ) -> Result<(), PlatformError> {
-        if invoke_windows_sidebar_actions_handler(items) {
-            Ok(())
-        } else {
-            Err(PlatformError::Platform(
-                "Windows shell rejected resolved sidebar actions".to_string(),
-            ))
-        }
-    }
-
-    fn open_builtin_browser_page(&self, page: BuiltinBrowserPage) -> Result<(), PlatformError> {
-        if is_windows_builtin_browser_downloads(page)
-            && invoke_windows_builtin_browser_downloads_handler()
-        {
-            Ok(())
-        } else {
-            Err(PlatformError::NotSupported(
-                "built-in browser page".to_string(),
-            ))
-        }
-    }
-
-    fn set_shell_pins(&self, items: &[ShellPin]) -> Result<(), PlatformError> {
-        if invoke_windows_shell_pins_handler(items) {
-            Ok(())
-        } else {
-            Err(PlatformError::Platform(
-                "Windows shell rejected Pins".to_string(),
-            ))
-        }
-    }
-
-    fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), PlatformError> {
-        invoke_windows_tray_click_intercept_handler(intercept);
-        Ok(())
-    }
-
-    fn set_control_session_indicator(&self, active: bool) -> Result<(), PlatformError> {
-        if active {
-            super::control_session_indicator::show(self.get_system_locale());
-        } else {
-            super::control_session_indicator::hide();
-        }
-        Ok(())
     }
 
     fn navigate(
@@ -739,7 +416,7 @@ impl AppRuntime for Platform {
         appid: String,
         webtag: String,
         animation_type: AnimationType,
-    ) -> Result<(), PlatformError> {
+    ) -> Result<(), Error> {
         // Page webtags are per-instance; the runtime hands us the exact
         // destination tag instead of a route to reconstruct.
         let webtag = WebTag::from(webtag.as_str());
@@ -747,60 +424,90 @@ impl AppRuntime for Platform {
         surface::navigate_webtag_window(webtag, self.product_name.clone(), animation_type);
         Ok(())
     }
+}
 
-    fn open_url(&self, req: OpenUrlRequest) -> Result<OpenUrlResult, PlatformError> {
-        // In-app targets (browser tabs) are owned by the registered product
-        // shell handler; only unhandled requests reach the OS shell.
-        if let Some(result) = invoke_windows_open_url_handler(&req)? {
-            return Ok(result);
-        }
-        // Sync trait method: launch without waiting so the executor never blocks.
-        file::open_with_shell_detached(&req.url)?;
-        Ok(OpenUrlResult::default())
+impl crate::traits::host::Host for Platform {
+    type Desktop = Platform;
+    type Handheld = crate::traits::host::Absent;
+    type Installer = Platform;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        Some(self)
     }
 
-    fn close_browser_tab(&self, tab_id: &str) -> Result<(), PlatformError> {
-        if invoke_windows_close_browser_tab_handler(tab_id) {
-            Ok(())
-        } else {
-            Err(PlatformError::NotSupported("browser tab".to_string()))
-        }
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        None
     }
 
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        invoke_windows_activate_browser_tab_handler(tab_id)
+    fn installer(&self) -> Option<&Self::Installer> {
+        crate::traits::update::NativeUpdate::self_update_supported(self).then_some(self)
     }
 }
 
-// lx.surface: the surface's content webview is created by lxapp; the
+impl crate::traits::links::Links for Platform {
+    async fn open_url(&self, req: OpenUrlRequest) -> Result<Opened, Error> {
+        #[cfg(feature = "dev")]
+        if req.target == crate::traits::links::OpenUrlTarget::External
+            && let Some(result) = crate::system_answer::try_open_external(&req)
+        {
+            return result.map(|()| Opened::External);
+        }
+        // In-app targets (browser tabs) are owned by the registered product
+        // shell handler; only unhandled requests reach the OS shell.
+        if let Some(shell) = super::shell::shell()
+            && let Some(opened) = shell.open_url(&req)?
+        {
+            return Ok(opened);
+        }
+        let url = req.url;
+        if req.target == crate::traits::links::OpenUrlTarget::External {
+            crate::rt::blocking(move || file::open_url_with_shell(&url)).await?;
+        } else {
+            file::open_with_shell_detached(&url)?;
+        }
+        Ok(Opened::External)
+    }
+
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
+        let shell = super::shell::shell().ok_or_else(super::shell::no_shell)?;
+        if shell.close_tab(tab_id) {
+            Ok(())
+        } else {
+            Err(Error::not_supported("browser tab".to_string()))
+        }
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        let shell = super::shell::shell().ok_or_else(super::shell::no_shell)?;
+        shell.activate_tab(tab_id.to_string()).await
+    }
+}
+
+// Surfaces: the surface's content webview is created by lxapp; the
 // presenter shows it as a desktop window and reports closes back to the logic
-// layer through the callback the `lingxia` facade registers (see
-// surface::set_windows_surface_closed_handler).
-impl crate::traits::ui::SurfacePresenter for Platform {
+// layer through the facade's `WindowsRuntimeEvents`.
+impl crate::traits::ui::NativeSurfaces for Platform {
     fn present_layout(
         &self,
         window_id: &str,
         plan: &lingxia_surface::LayoutPresentationPlan,
-    ) -> Result<(), PlatformError> {
+    ) -> Result<(), Error> {
         surface::present_layout(window_id, plan, &self.product_name)
     }
 
-    fn present_surface(
-        &self,
-        request: crate::traits::ui::SurfaceRequest,
-    ) -> Result<(), PlatformError> {
+    fn present_surface(&self, request: crate::traits::ui::SurfaceRequest) -> Result<(), Error> {
         surface::present_surface(request, &self.product_name)
     }
 
-    fn close_surface(&self, app_id: &str, id: &str, reason: &str) -> Result<(), PlatformError> {
+    fn close_surface(&self, app_id: &str, id: &str, reason: &str) -> Result<(), Error> {
         surface::close_surface(app_id, id, reason)
     }
 
-    fn show_surface(&self, app_id: &str, id: &str) -> Result<(), PlatformError> {
+    fn show_surface(&self, app_id: &str, id: &str) -> Result<(), Error> {
         surface::show_surface(app_id, id)
     }
 
-    fn hide_surface(&self, app_id: &str, id: &str) -> Result<(), PlatformError> {
+    fn hide_surface(&self, app_id: &str, id: &str) -> Result<(), Error> {
         surface::hide_surface(app_id, id)
     }
 
@@ -818,36 +525,42 @@ impl crate::traits::ui::SurfacePresenter for Platform {
         surface::destroy_managed_surface_provider(request)
     }
 }
-impl ShareService for Platform {
+impl Share for Platform {
     // Stubbed: the Windows share sheet (DataTransferManager) must be obtained
     // through IDataTransferManagerInterop with an owning HWND, and the
     // platform layer deliberately has no access to shell window handles.
     fn share(
         &self,
-        _request: ShareRequest,
-    ) -> impl Future<Output = Result<ShareResult, PlatformError>> + Send {
-        async { not_supported("share") }
+        request: ShareRequest,
+    ) -> impl Future<Output = Result<ShareOutcome, Error>> + Send {
+        #[cfg(feature = "dev")]
+        let answered = crate::system_answer::try_share(&request);
+        #[cfg(not(feature = "dev"))]
+        let answered = {
+            let _ = request;
+            None
+        };
+        async move { answered.unwrap_or_else(|| not_supported("share")) }
     }
 }
 
-impl VideoStreamDecoderManager for Platform {
-    // Stubbed: requires a Media Foundation decode pipeline; see bind_player.
+impl NativeStreamDecoders for Platform {
     fn create_stream_decoder(
         &self,
         _component_id: &str,
-    ) -> Result<Box<dyn VideoStreamDecoderHandle>, PlatformError> {
+    ) -> Result<Box<dyn VideoStreamDecoderHandle>, Error> {
         not_supported("create_stream_decoder")
     }
 }
 
-fn normalize_relative_path(path: &str) -> Result<PathBuf, PlatformError> {
+fn normalize_relative_path(path: &str) -> Result<PathBuf, Error> {
     let mut out = PathBuf::new();
     for component in Path::new(path.trim_start_matches(['/', '\\'])).components() {
         match component {
             Component::Normal(part) => out.push(part),
             Component::CurDir => {}
             Component::RootDir | Component::Prefix(_) | Component::ParentDir => {
-                return Err(PlatformError::InvalidParameter(format!(
+                return Err(Error::invalid_arg(format!(
                     "asset path must be relative and stay inside assets: {path}"
                 )));
             }
@@ -859,12 +572,12 @@ fn normalize_relative_path(path: &str) -> Result<PathBuf, PlatformError> {
 fn collect_asset_files<'a>(
     base: &Path,
     dir: &Path,
-    out: &mut Vec<Result<AssetFileEntry<'a>, PlatformError>>,
+    out: &mut Vec<Result<AssetFileEntry<'a>, Error>>,
 ) {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(err) => {
-            out.push(Err(PlatformError::Platform(format!(
+            out.push(Err(Error::internal(format!(
                 "failed to read asset directory {}: {err}",
                 dir.display()
             ))));
@@ -876,7 +589,7 @@ fn collect_asset_files<'a>(
         let entry = match entry {
             Ok(entry) => entry,
             Err(err) => {
-                out.push(Err(PlatformError::Platform(format!(
+                out.push(Err(Error::internal(format!(
                     "failed to read asset directory entry: {err}"
                 ))));
                 continue;
@@ -900,7 +613,7 @@ fn collect_asset_files<'a>(
                 path: relative,
                 reader: Box::new(file),
             })),
-            Err(err) => out.push(Err(PlatformError::Platform(format!(
+            Err(err) => out.push(Err(Error::internal(format!(
                 "failed to open asset {}: {err}",
                 path.display()
             )))),
@@ -1018,8 +731,48 @@ fn default_asset_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("assets"))
 }
 
+/// The user's most preferred Windows display language.
 pub fn current_locale() -> String {
-    use windows::Win32::Globalization::GetUserDefaultLocaleName;
+    crate::traits::app_runtime::first_language(&current_languages()).to_string()
+}
+
+/// The user's Windows display languages, `,`-joined, most preferred first; the regional format
+/// locale when the list is unavailable.
+pub fn current_languages() -> String {
+    use windows::Win32::Globalization::{
+        GetUserDefaultLocaleName, GetUserPreferredUILanguages, MUI_LANGUAGE_NAME,
+    };
+
+    let mut num_languages: u32 = 0;
+    let mut buf_len: u32 = 0;
+    if unsafe {
+        GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut num_languages, None, &mut buf_len)
+    }
+    .is_ok()
+        && buf_len > 1
+    {
+        let mut buf = vec![0u16; buf_len as usize];
+        if unsafe {
+            GetUserPreferredUILanguages(
+                MUI_LANGUAGE_NAME,
+                &mut num_languages,
+                Some(windows::core::PWSTR(buf.as_mut_ptr())),
+                &mut buf_len,
+            )
+        }
+        .is_ok()
+        {
+            // A NUL-separated list ending in two NULs.
+            let languages: Vec<String> = buf
+                .split(|&c| c == 0)
+                .filter(|name| !name.is_empty())
+                .map(String::from_utf16_lossy)
+                .collect();
+            if !languages.is_empty() {
+                return languages.join(",");
+            }
+        }
+    }
 
     // LOCALE_NAME_MAX_LENGTH (85); windows 0.62 does not export the constant.
     let mut buffer = [0u16; 85];
@@ -1063,12 +816,238 @@ impl GeneratedAppConfig {
     }
 }
 
+fn windows_location_permission(prompt: bool) -> Result<String, Error> {
+    use windows::Devices::Geolocation::{GeolocationAccessStatus, Geolocator, PositionStatus};
+
+    if !prompt {
+        let geolocator =
+            Geolocator::new().map_err(|err| Error::internal(format!("Geolocator::new: {err}")))?;
+        let status = geolocator
+            .LocationStatus()
+            .map_err(|err| Error::internal(format!("Geolocator::LocationStatus: {err}")))?;
+        let word = match status {
+            PositionStatus::Disabled => "denied",
+            PositionStatus::Ready | PositionStatus::Initializing | PositionStatus::NoData => {
+                "granted"
+            }
+            _ => "default",
+        };
+        return Ok(word.to_string());
+    }
+
+    let status = tokio::runtime::Handle::current().block_on(async {
+        let op = Geolocator::RequestAccessAsync()
+            .map_err(|err| Error::internal(format!("Geolocator::RequestAccessAsync: {err}")))?;
+        op.await
+            .map_err(|err| Error::internal(format!("Geolocator::RequestAccessAsync await: {err}")))
+    })?;
+    let word = match status {
+        GeolocationAccessStatus::Allowed => "granted",
+        _ => "denied",
+    };
+    Ok(word.to_string())
+}
+
+impl crate::traits::host::DesktopChrome for Platform {
+    fn set_tray(&self, patch: &crate::traits::host::TrayPatch) -> Result<(), Error> {
+        if let Some(icon) = &patch.icon {
+            self.set_tray_icon(icon)?;
+        }
+        if let Some(title) = &patch.title {
+            self.set_tray_title(title)?;
+        }
+        if let Some(visible) = patch.visible {
+            self.set_tray_visible(visible)?;
+        }
+        Ok(())
+    }
+
+    fn autostart_is_enabled(&self) -> Result<bool, Error> {
+        let exe = launch_executable()
+            .map_err(|err| Error::internal(format!("cannot resolve app executable: {err}")))?;
+        // Enabled means the entry points at *this* executable: after a
+        // reinstall to a new path the stale entry no longer launches the app,
+        // so it must read as disabled (re-enabling then rewrites the path).
+        Ok(read_autostart_run_entry(&self.autostart_value_name())
+            .is_some_and(|cmd| cmd.eq_ignore_ascii_case(&autostart_command(&exe))))
+    }
+
+    async fn show_banner(
+        &self,
+        request: &DesktopBannerShow,
+        source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        let request = request.clone();
+        let source = source.cloned();
+        crate::rt::blocking(move || crate::desktop::banner::enqueue_show_from(request, source))
+            .await
+    }
+
+    fn dismiss_banner(&self, id: &str) -> Result<(), Error> {
+        crate::desktop::banner::dismiss(id);
+        Ok(())
+    }
+
+    fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error> {
+        let name = self.autostart_value_name();
+        if enabled {
+            let exe = launch_executable()
+                .map_err(|err| Error::internal(format!("cannot resolve app executable: {err}")))?;
+            write_autostart_run_entry(&name, &exe)
+        } else {
+            remove_autostart_run_entry(&name)
+        }
+    }
+
+    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
+        Err(Error::not_supported("tray badge on Windows".to_string()))
+    }
+
+    fn set_tray_menu(
+        &self,
+        items: &[crate::traits::app_runtime::TrayMenuItem],
+    ) -> Result<(), Error> {
+        let items_json = &crate::traits::app_runtime::TrayMenuItem::native_json(items);
+        super::shell::tray()?.set_menu(items_json);
+        Ok(())
+    }
+
+    fn set_shell_sidebar_actions(&self, items: &[ResolvedShellSidebarAction]) -> Result<(), Error> {
+        if super::shell::switcher()?.set_sidebar_actions(items) {
+            Ok(())
+        } else {
+            Err(Error::internal(
+                "Windows shell rejected resolved sidebar actions".to_string(),
+            ))
+        }
+    }
+
+    fn set_shell_pins(&self, items: &[ShellPin]) -> Result<(), Error> {
+        if super::shell::switcher()?.set_pins(items) {
+            Ok(())
+        } else {
+            Err(Error::internal("Windows shell rejected Pins".to_string()))
+        }
+    }
+
+    fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error> {
+        super::shell::tray()?.set_click_intercept(intercept);
+        Ok(())
+    }
+
+    fn set_control_session_indicator(&self, active: bool) -> Result<(), Error> {
+        if active {
+            super::control_session_indicator::show(self.get_system_locale());
+        } else {
+            super::control_session_indicator::hide();
+        }
+        Ok(())
+    }
+}
+
+impl Platform {
+    // Icon, title and visibility need a native path in the host SDK's tray.
+    fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
+        super::shell::tray()?.apply_change(WindowsTrayChange::Icon(icon.to_string()))
+    }
+
+    fn set_tray_title(&self, text: &str) -> Result<(), Error> {
+        super::shell::tray()?.apply_change(WindowsTrayChange::Tooltip(text.to_string()))
+    }
+
+    fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
+        super::shell::tray()?.apply_change(WindowsTrayChange::Visible(visible))
+    }
+}
+
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, DesktopCapabilities, HostCapabilities, Os, PermissionKinds,
+    PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Windows,
+            desktop: Some(DesktopCapabilities {
+                // The tray lives in the host SDK, which registers it at startup.
+                tray: windows_tray_installed(),
+                banner: true,
+                autostart: true,
+                windows: true,
+                full_chrome: true,
+            }),
+            handheld: None,
+            // Taskbar overlay only, and it takes a count.
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: false,
+                tray: false,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: false,
+                photos: false,
+            },
+            pickers: PickerCapabilities {
+                directory: true,
+                camera: false,
+            },
+            tabs: crate::traits::capabilities::TabControl::Named,
+            presentation: crate::traits::capabilities::PresentationContract {
+                runtime_creates_first_page: true,
+                runtime_activates_main: crate::traits::capabilities::MainActivation::Always,
+                runtime_reports_page_visible: true,
+                host_drives_switcher: true,
+            },
+            pseudo_console: true,
+        }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let this = self.clone();
+        let word = crate::rt::blocking(move || super::notification::permission(&this)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    // Windows has no prompt: the Settings toggle is the answer.
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        self.notification_permission().await
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        if kind != PermissionKind::Location {
+            return Err(Error::not_supported(format!(
+                "permission.{}",
+                kind.as_str()
+            )));
+        }
+        let word = crate::rt::blocking(|| windows_location_permission(false)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        if kind != PermissionKind::Location {
+            return Err(Error::not_supported(format!(
+                "permission.{}",
+                kind.as_str()
+            )));
+        }
+        let word = crate::rt::blocking(|| windows_location_permission(true)).await?;
+        PermissionState::from_native(&word)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn app_state_is_keyed_by_app_id_and_moves_once_from_the_product_folder() {
-        use super::{DEFAULT_APP_IDENTIFIER, LEGACY_STATE_MARKER, app_state_root};
-
         let base = std::env::temp_dir().join(format!("lingxia-state-root-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
@@ -1117,8 +1096,6 @@ mod tests {
         std::fs::remove_dir_all(base).unwrap();
     }
 
-    use super::*;
-
     #[test]
     fn registrations_never_use_extracted_portable_path() {
         let current = std::env::current_exe().unwrap();
@@ -1136,12 +1113,5 @@ mod tests {
             resolve_launch_executable(extracted, false, Some(&current)).unwrap(),
             extracted
         );
-    }
-
-    #[test]
-    fn windows_builtin_browser_handler_is_downloads_only() {
-        assert!(is_windows_builtin_browser_downloads(
-            BuiltinBrowserPage::Downloads
-        ));
     }
 }

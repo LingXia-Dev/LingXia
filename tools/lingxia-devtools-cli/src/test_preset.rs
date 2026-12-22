@@ -4,7 +4,7 @@
 //! ```json
 //! { "$schema": "…/lxdev.schema.json",
 //!   "test": {
-//!     "entry": "tests/", "outputDir": "test-results", "openapi": ["api.yaml"],
+//!     "entry": "tests/", "outputRoot": "test-results", "openapi": ["api.yaml"],
 //!     "presets": { "ci": ["--tag", "unit,routed", "--profile", "empty"] } } }
 //! ```
 //!
@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 pub const PRESET_FILE: &str = "lxdev.json";
 const FILE_KEYS: [&str; 2] = ["$schema", "test"];
-const TEST_KEYS: [&str; 5] = ["presets", "entry", "outputDir", "openapi", "tags"];
+const TEST_KEYS: [&str; 6] = ["presets", "entry", "setup", "outputRoot", "openapi", "tags"];
 
 /// Flags a preset may not contain, and why.
 const FORBIDDEN: [(&str, &str); 3] = [
@@ -42,7 +42,7 @@ const FORBIDDEN: [(&str, &str); 3] = [
 pub struct Presets {
     pub path: PathBuf,
     pub presets: BTreeMap<String, Vec<String>>,
-    /// `test.entry|outputDir|openapi|tags`: `(flag, values)`, with `None`
+    /// `test.entry|setup|outputRoot|openapi|tags`: `(flag, values)`, with `None`
     /// for the entry.
     pub defaults: Vec<(Option<&'static str>, Vec<String>)>,
 }
@@ -73,7 +73,7 @@ impl Presets {
 pub const DEFAULT_OUTPUT_ROOT: &str = "test-results";
 
 impl Presets {
-    /// `test.outputDir`, else `test-results`, beside `lxdev.json`.
+    /// `test.outputRoot`, else `test-results`, beside `lxdev.json`.
     fn results_root(&self) -> PathBuf {
         let base = self.path.parent().unwrap_or(Path::new("."));
         let configured = self.defaults.iter().find_map(|(flag, values)| {
@@ -248,9 +248,10 @@ pub fn parse(text: &str, path: &Path) -> Result<Presets> {
             }
             for (key, flag, many) in [
                 ("entry", None, false),
+                ("setup", Some("--setup"), true),
                 // The results root (runs in <run-id>/ under it), like the
                 // default test-results; `--output-dir` is one run's directory.
-                ("outputDir", Some("--output-root"), false),
+                ("outputRoot", Some("--output-root"), false),
                 ("openapi", Some("--openapi"), true),
                 ("tags", Some("--tag"), true),
             ] {
@@ -417,7 +418,7 @@ pub fn test_subcommand_index(argv: &[OsString]) -> Option<usize> {
     let mut index = 1;
     while let Some(token) = argv.get(index) {
         let token = token.to_str()?;
-        if token == "--session" {
+        if matches!(token, "--session" | "--instance") {
             index += 2;
             continue;
         }
@@ -614,8 +615,8 @@ pub fn expand(argv: Vec<OsString>, cwd: &Path) -> Result<Vec<OsString>> {
 /// `Some(false)` a value only when the next token is not a flag, `None`
 /// nothing (or not a flag of `lxdev test`).
 fn takes_value(flag: &str) -> Option<bool> {
-    // The global session selector is accepted after `test` but is not in TestOptions.
-    if flag == "--session" {
+    // Global selectors are accepted after `test` too, though they live on `Cli` rather than `TestOptions`.
+    if matches!(flag, "--session" | "--instance") {
         return Some(true);
     }
     let command =
@@ -697,7 +698,8 @@ fn without_paths(args: &[String]) -> Vec<String> {
 
 /// Flags whose value is a file or directory. `--profile` takes `empty`, a
 /// NAME or a PATH; only a PATH is anchored.
-const PATH_FLAGS: [&str; 7] = [
+const PATH_FLAGS: [&str; 8] = [
+    "--setup",
     "--openapi",
     "--covers-manifest",
     "--record-network",
@@ -989,7 +991,12 @@ mod tests {
     #[test]
     fn session_after_test_keeps_the_preset_entry() {
         let dir = project(r#"{"test":{"presets":{"android":["tests/android.test.ts"]}}}"#);
-        for selector in [vec!["--session", "android"], vec!["--session=android"]] {
+        for selector in [
+            vec!["--session", "android"],
+            vec!["--session=android"],
+            vec!["--instance", "auto"],
+            vec!["--instance=auto"],
+        ] {
             let mut argv = os(&["lxdev", "test", "--preset", "android"]);
             argv.extend(os(&selector));
             let expanded = expand(argv, dir.path()).unwrap();
@@ -1128,14 +1135,23 @@ mod tests {
         let dir = project(
             r#"{ "test": {
                 "entry": "tests/",
-                "outputDir": "results",
+                "setup": "tests/setup.ts",
+                "outputRoot": "results",
                 "openapi": ["api.yaml"],
                 "tags": "unit",
                 "presets": { "smoke": ["tests/smoke.test.ts", "--tag", "smoke"] }
             } }"#,
         );
         let root = dir.path();
-        let at = |relative: &str| root.join(relative).to_string_lossy().into_owned();
+        let at = |relative: &str| {
+            let mut path = root.to_path_buf();
+            for part in relative.split('/') {
+                if !part.is_empty() {
+                    path.push(part);
+                }
+            }
+            path.to_string_lossy().into_owned()
+        };
         let strings = |argv: Vec<OsString>| {
             argv.into_iter()
                 .map(|token| token.to_string_lossy().into_owned())
@@ -1149,6 +1165,8 @@ mod tests {
                 "lxdev".to_string(),
                 "test".to_string(),
                 at("tests"),
+                "--setup".to_string(),
+                at("tests/setup.ts"),
                 "--output-root".to_string(),
                 at("results"),
                 "--openapi".to_string(),
@@ -1164,6 +1182,8 @@ mod tests {
         assert!(!smoke.contains(&at("tests")), "{smoke:?}");
         assert!(!smoke.contains(&"unit".to_string()), "{smoke:?}");
         assert!(smoke.contains(&at("results")), "{smoke:?}");
+        // The setup stays whatever the entry: a preset's own files still need it.
+        assert!(smoke.contains(&at("tests/setup.ts")), "{smoke:?}");
         // Paths on the command line replace the preset's.
         let one = strings(
             expand(
@@ -1364,7 +1384,7 @@ mod tests {
 
     #[test]
     fn the_results_root_is_beside_lxdev_json_from_any_subdirectory() {
-        let configured = project(r#"{ "test": { "outputDir": "out/runs" } }"#);
+        let configured = project(r#"{ "test": { "outputRoot": "out/runs" } }"#);
         let sub = configured.path().join("tests/pages");
         assert_eq!(results_root(&sub), configured.path().join("out/runs"));
         let default = project(r#"{ "test": {} }"#);
@@ -1590,6 +1610,23 @@ mod tests {
         );
         assert_eq!(
             test_subcommand_index(&os(&["lxdev", "--session=ios", "test"])),
+            Some(2)
+        );
+        assert_eq!(
+            test_subcommand_index(&os(&[
+                "lxdev",
+                "--instance",
+                "auto",
+                "--session",
+                "win",
+                "test",
+                "--preset",
+                "windows"
+            ])),
+            Some(5)
+        );
+        assert_eq!(
+            test_subcommand_index(&os(&["lxdev", "--instance=auto", "test"])),
             Some(2)
         );
         assert_eq!(test_subcommand_index(&os(&["lxdev", "logs", "test"])), None);

@@ -6,7 +6,7 @@
 //!
 //! Supports both public and private repos via GITHUB_TOKEN environment variable.
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use semver::Version;
 use serde::Deserialize;
 use std::env;
@@ -40,7 +40,7 @@ struct GitHubReleaseSummary {
     prerelease: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CliReleaseTag {
     pub tag: String,
     pub version: String,
@@ -398,51 +398,73 @@ fn download_with_wget(asset_url: &str, token: Option<&str>) -> Result<Option<Vec
     }
 }
 
-pub fn latest_cli_release_from_repo(repo: &str) -> Result<CliReleaseTag> {
+const RELEASE_LIST_PAGES: u32 = 10;
+
+/// Every CLI release in `repo` this CLI may move to, oldest first.
+pub fn cli_releases_from_repo(repo: &str) -> Result<Vec<CliReleaseTag>> {
     let token = get_token();
-    let releases_url = format!(
-        "https://api.github.com/repos/{}/releases?per_page=100",
-        repo
-    );
-
-    let response = get_api_text(&releases_url, token.as_deref(), RELEASE_INFO_TIMEOUT_SECS)
-        .map_err(|e| {
-            anyhow!(
-                "Failed to fetch release list\n  Repo: {}\n  Cause: {}",
-                repo,
-                e
-            )
-        })?;
-
-    if response.status != 200 {
-        return Err(anyhow!(
-            "Failed to fetch release list (HTTP {})\n  Repo: {}\n  Hint: set GITHUB_TOKEN for private repos",
-            response.status,
-            repo
-        ));
+    // Every component releases in this repo, so an old CLI line can sit pages deep.
+    let mut releases = Vec::new();
+    for page in 1..=RELEASE_LIST_PAGES {
+        let releases_url =
+            format!("https://api.github.com/repos/{repo}/releases?per_page=100&page={page}");
+        let response = get_api_text(&releases_url, token.as_deref(), RELEASE_INFO_TIMEOUT_SECS)
+            .map_err(|e| anyhow!("Failed to fetch release list\n  Repo: {repo}\n  Cause: {e}"))?;
+        if response.status != 200 {
+            return Err(anyhow!(
+                "Failed to fetch release list (HTTP {})\n  Repo: {repo}\n  Hint: set GITHUB_TOKEN for private repos",
+                response.status,
+            ));
+        }
+        let batch: Vec<GitHubReleaseSummary> =
+            serde_json::from_str(&response.body).context("Failed to parse release list")?;
+        let last = batch.len() < 100;
+        releases.extend(batch);
+        if last {
+            break;
+        }
     }
 
-    let releases: Vec<GitHubReleaseSummary> =
-        serde_json::from_str(&response.body).context("Failed to parse release list")?;
-
-    select_latest_cli_release(releases)
-        .ok_or_else(|| anyhow!("No valid CLI release found in GitHub release list"))
+    let on_preview = Version::parse(env!("CARGO_PKG_VERSION")).is_ok_and(|v| !v.pre.is_empty());
+    let releases = cli_releases(releases, on_preview);
+    if releases.is_empty() {
+        bail!("No valid CLI release found in GitHub release list");
+    }
+    Ok(releases)
 }
 
-fn select_latest_cli_release(releases: Vec<GitHubReleaseSummary>) -> Option<CliReleaseTag> {
-    releases
+/// A preview CLI also follows previews; a stable one never offers one.
+#[cfg(test)]
+fn select_latest_cli_release(
+    releases: Vec<GitHubReleaseSummary>,
+    include_prerelease: bool,
+) -> Option<CliReleaseTag> {
+    cli_releases(releases, include_prerelease).pop()
+}
+
+/// The CLI releases among `releases`, oldest first; previews only when `include_prerelease`.
+fn cli_releases(
+    releases: Vec<GitHubReleaseSummary>,
+    include_prerelease: bool,
+) -> Vec<CliReleaseTag> {
+    let mut found: Vec<(Version, String)> = releases
         .into_iter()
-        .filter(|release| !release.draft && !release.prerelease)
+        .filter(|release| !release.draft && (include_prerelease || !release.prerelease))
         .filter_map(|release| {
             let version = release.tag_name.strip_prefix("lingxia-cli-v")?;
             let parsed = Version::parse(version).ok()?;
-            Some((parsed, release.tag_name))
+            // A preview tag released without GitHub's prerelease flag is still one.
+            (include_prerelease || parsed.pre.is_empty()).then_some((parsed, release.tag_name))
         })
-        .max_by(|(left, _), (right, _)| left.cmp(right))
+        .collect();
+    found.sort_by(|(left, _), (right, _)| left.cmp(right));
+    found
+        .into_iter()
         .map(|(version, tag)| CliReleaseTag {
             tag,
             version: version.to_string(),
         })
+        .collect()
 }
 
 /// Download from a direct URL (for redirected downloads)
@@ -492,23 +514,26 @@ mod tests {
 
     #[test]
     fn select_latest_cli_release_uses_highest_semver() {
-        let release = select_latest_cli_release(vec![
-            GitHubReleaseSummary {
-                tag_name: "lingxia-cli-v0.4.2".to_string(),
-                draft: false,
-                prerelease: false,
-            },
-            GitHubReleaseSummary {
-                tag_name: "lingxia-cli-v0.4.10".to_string(),
-                draft: false,
-                prerelease: false,
-            },
-            GitHubReleaseSummary {
-                tag_name: "lingxia-cli-v0.4.3".to_string(),
-                draft: false,
-                prerelease: false,
-            },
-        ])
+        let release = select_latest_cli_release(
+            vec![
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-v0.4.2".to_string(),
+                    draft: false,
+                    prerelease: false,
+                },
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-v0.4.10".to_string(),
+                    draft: false,
+                    prerelease: false,
+                },
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-v0.4.3".to_string(),
+                    draft: false,
+                    prerelease: false,
+                },
+            ],
+            false,
+        )
         .expect("expected a valid release");
 
         assert_eq!(release.tag, "lingxia-cli-v0.4.10");
@@ -517,31 +542,62 @@ mod tests {
 
     #[test]
     fn select_latest_cli_release_ignores_invalid_and_prerelease_tags() {
-        let release = select_latest_cli_release(vec![
-            GitHubReleaseSummary {
-                tag_name: "lingxia-cli-v0.5.0-beta.1".to_string(),
-                draft: false,
-                prerelease: true,
-            },
-            GitHubReleaseSummary {
-                tag_name: "lingxia-cli-vnot-a-version".to_string(),
-                draft: false,
-                prerelease: false,
-            },
-            GitHubReleaseSummary {
-                tag_name: "lingxia-sdk-v0.5.0".to_string(),
-                draft: false,
-                prerelease: false,
-            },
-            GitHubReleaseSummary {
-                tag_name: "lingxia-cli-v0.4.9".to_string(),
-                draft: false,
-                prerelease: false,
-            },
-        ])
+        let release = select_latest_cli_release(
+            vec![
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-v0.5.0-beta.1".to_string(),
+                    draft: false,
+                    prerelease: true,
+                },
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-vnot-a-version".to_string(),
+                    draft: false,
+                    prerelease: false,
+                },
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-sdk-v0.5.0".to_string(),
+                    draft: false,
+                    prerelease: false,
+                },
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-v0.4.9".to_string(),
+                    draft: false,
+                    prerelease: false,
+                },
+            ],
+            false,
+        )
         .expect("expected a valid release");
 
         assert_eq!(release.tag, "lingxia-cli-v0.4.9");
         assert_eq!(release.version, "0.4.9");
+    }
+
+    #[test]
+    fn select_latest_cli_release_follows_previews_only_from_a_preview() {
+        let releases = || {
+            vec![
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-v0.30.1".to_string(),
+                    draft: false,
+                    prerelease: false,
+                },
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-v0.31.0-preview.2".to_string(),
+                    draft: false,
+                    prerelease: true,
+                },
+                // Released without the prerelease flag: still a preview.
+                GitHubReleaseSummary {
+                    tag_name: "lingxia-cli-v0.31.0-preview.1".to_string(),
+                    draft: false,
+                    prerelease: false,
+                },
+            ]
+        };
+        let stable = select_latest_cli_release(releases(), false).expect("a stable release");
+        assert_eq!(stable.version, "0.30.1");
+        let preview = select_latest_cli_release(releases(), true).expect("a preview release");
+        assert_eq!(preview.version, "0.31.0-preview.2");
     }
 }

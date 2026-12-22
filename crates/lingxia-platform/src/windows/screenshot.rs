@@ -1,38 +1,34 @@
 use std::ffi::c_void;
-use std::io::Cursor;
 
 use async_trait::async_trait;
 use lingxia_webview::runtime as webview_runtime;
 
 use super::Platform;
-use crate::error::PlatformError;
-use crate::traits::screenshot::{AppScreenshot, WindowInfo};
+use crate::traits::screenshot::{NativeScreenshot, NativeWindowRaise, WindowInfo};
+use lingxia_error::Error;
 
 #[async_trait]
-impl AppScreenshot for Platform {
-    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, PlatformError> {
+impl NativeScreenshot for Platform {
+    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         list_app_windows()
     }
 
-    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, PlatformError> {
+    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error> {
         let hwnd = resolve_screenshot_window(window_id)?;
         capture_window_png(hwnd.0 as usize).await
     }
 
-    async fn resolve_app_window(
-        &self,
-        window_id: Option<&str>,
-    ) -> Result<WindowInfo, PlatformError> {
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
         let hwnd = resolve_screenshot_window(window_id)?;
-        let id = (hwnd.0 as usize).to_string();
+        let id = window_id_of(hwnd.0 as usize);
         list_app_windows()?
             .into_iter()
             .find(|window| window.id == id)
-            .ok_or_else(|| PlatformError::Platform(format!("resolved window {id} disappeared")))
+            .ok_or_else(|| Error::internal(format!("resolved window {id} disappeared")))
     }
 }
 
-fn list_app_windows() -> Result<Vec<WindowInfo>, PlatformError> {
+fn list_app_windows() -> Result<Vec<WindowInfo>, Error> {
     use windows::Win32::Foundation::{HWND, LPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
@@ -73,10 +69,10 @@ fn list_app_windows() -> Result<Vec<WindowInfo>, PlatformError> {
         }
 
         state.windows.push(WindowInfo {
-            id: (hwnd.0 as usize).to_string(),
+            id: window_id_of(hwnd.0 as usize),
             title,
             focused: hwnd == state.foreground,
-            main: hwnd == state.foreground,
+            main: false,
             visible,
             width,
             height,
@@ -96,7 +92,27 @@ fn list_app_windows() -> Result<Vec<WindowInfo>, PlatformError> {
             LPARAM((&mut state as *mut EnumState) as isize),
         )
     }
-    .map_err(|err| PlatformError::Platform(format!("EnumWindows failed: {err}")))?;
+    .map_err(|err| Error::internal(format!("EnumWindows failed: {err}")))?;
+
+    // The main window is the shell's, whether or not it has focus; without a shell, the
+    // largest window presenting content (a parked page parent can be as large), else the
+    // focused one.
+    let primary = lingxia_windows_contract::primary_host_window().map(|id| id as usize);
+    let hosts = webview_host_window_ids();
+    let main = (state.windows.iter())
+        .position(|window| primary.is_some() && window_handle(&window.id).ok() == primary)
+        .or_else(|| {
+            (state.windows.iter().enumerate())
+                .filter(|(_, window)| {
+                    window.visible && window_handle(&window.id).is_ok_and(|id| hosts.contains(&id))
+                })
+                .max_by_key(|(_, window)| u64::from(window.width) * u64::from(window.height))
+                .map(|(index, _)| index)
+        })
+        .or_else(|| state.windows.iter().position(|window| window.focused));
+    if let Some(main) = main {
+        state.windows[main].main = true;
+    }
 
     state.windows.sort_by(|a, b| {
         b.focused
@@ -118,7 +134,7 @@ fn is_automation_window(title: &str, width: u32, height: u32) -> bool {
 
 pub(super) fn resolve_screenshot_window(
     window_id: Option<&str>,
-) -> Result<windows::Win32::Foundation::HWND, PlatformError> {
+) -> Result<windows::Win32::Foundation::HWND, Error> {
     if let Some(window_id) = window_id {
         return hwnd_from_window_id(window_id);
     }
@@ -135,11 +151,7 @@ pub(super) fn resolve_screenshot_window(
             window.visible
                 && window.width > 0
                 && window.height > 0
-                && window
-                    .id
-                    .parse::<usize>()
-                    .map(|id| hosts.contains(&id))
-                    .unwrap_or(false)
+                && window_handle(&window.id).is_ok_and(|id| hosts.contains(&id))
         })
         .or_else(|| {
             windows.iter().find(|window| {
@@ -151,9 +163,7 @@ pub(super) fn resolve_screenshot_window(
                 .iter()
                 .find(|window| window.visible && window.width > 0 && window.height > 0)
         })
-        .ok_or_else(|| {
-            PlatformError::Platform("no visible Windows app window available to screenshot".into())
-        })?;
+        .ok_or_else(|| Error::internal("no visible Windows app window available to screenshot"))?;
     hwnd_from_window_id(&selected.id)
 }
 
@@ -161,7 +171,8 @@ pub(super) fn resolve_screenshot_window(
 /// content windows, as opposed to the device frame's companion windows.
 fn webview_host_window_ids() -> std::collections::HashSet<usize> {
     let mut ids = std::collections::HashSet::new();
-    for webtag in webview_runtime::list_webviews() {
+    // GPU pages present as native content in the same hosts.
+    for webtag in lingxia_webview::platform::windows::list_content_webtags() {
         if let Ok(snapshot) = lingxia_windows_contract::webview_window_snapshot(&webtag)
             && snapshot.visible
             && snapshot.content_width > 0
@@ -173,18 +184,14 @@ fn webview_host_window_ids() -> std::collections::HashSet<usize> {
     ids
 }
 
-fn hwnd_from_window_id(raw: &str) -> Result<windows::Win32::Foundation::HWND, PlatformError> {
+fn hwnd_from_window_id(raw: &str) -> Result<windows::Win32::Foundation::HWND, Error> {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, IsWindow};
 
-    let id = raw.trim().parse::<usize>().map_err(|err| {
-        PlatformError::InvalidParameter(format!(
-            "window id must be a numeric HWND, got {raw}: {err}"
-        ))
-    })?;
+    let id = window_handle(raw.trim())?;
     let hwnd = HWND(id as *mut c_void);
     if hwnd.0.is_null() || !unsafe { IsWindow(Some(hwnd)).as_bool() } {
-        return Err(PlatformError::InvalidParameter(format!(
+        return Err(Error::invalid_arg(format!(
             "window id is not a live HWND: {raw}"
         )));
     }
@@ -194,21 +201,28 @@ fn hwnd_from_window_id(raw: &str) -> Result<windows::Win32::Foundation::HWND, Pl
         GetWindowThreadProcessId(hwnd, Some(&mut owner_pid));
     }
     if owner_pid != std::process::id() {
-        return Err(PlatformError::InvalidParameter(format!(
+        return Err(Error::invalid_arg(format!(
             "window id {raw} does not belong to this process"
         )));
     }
     Ok(hwnd)
 }
 
-async fn capture_window_png(window_id: usize) -> Result<Vec<u8>, PlatformError> {
-    let (width, height, mut image) = capture_window_native_rgba(hwnd_from_usize(window_id))?;
-    for (snapshot, webview_png) in visible_webview_screenshots_for_window(window_id).await {
-        overlay_webview_screenshot(&mut image, &snapshot, &webview_png)?;
-    }
-    overlay_window_screenshots(&mut image, hwnd_from_usize(window_id))?;
-    overlay_surface_captures(&mut image, window_id);
-    encode_rgba_png(width, height, image)
+async fn capture_window_png(window_id: usize) -> Result<Vec<u8>, Error> {
+    let webviews = visible_webview_screenshots_for_window(window_id).await;
+    tokio::task::spawn_blocking(move || -> Result<Vec<u8>, Error> {
+        let hwnd = hwnd_from_usize(window_id);
+        let (width, height, mut image) = capture_window_native_rgba(hwnd)?;
+        for (snapshot, webview_image) in webviews {
+            overlay_webview_screenshot(&mut image, &snapshot, webview_image)?;
+        }
+        overlay_gpu_pages(&mut image, hwnd);
+        overlay_window_screenshots(&mut image, hwnd)?;
+        overlay_surface_captures(&mut image, window_id);
+        encode_rgba_png(width, height, image)
+    })
+    .await
+    .map_err(|err| Error::internal(format!("Windows screenshot worker failed: {err}")))?
 }
 
 /// Paint in the rectangles the compositor owns. `BitBlt` cannot see them, so
@@ -237,13 +251,129 @@ fn overlay_surface_captures(image: &mut image::RgbaImage, window_id: usize) {
     }
 }
 
+/// Paint in the GPU pages: they compose through DirectComposition, with their embedded web
+/// views under them, which only `PrintWindow` renders.
+fn overlay_gpu_pages(image: &mut image::RgbaImage, window: windows::Win32::Foundation::HWND) {
+    use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumChildWindows, GetWindowRect, IsWindowVisible,
+    };
+    use windows::core::BOOL;
+
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let pages = unsafe { &mut *(lparam.0 as *mut Vec<HWND>) };
+        if window_class_name(hwnd) == "LingXiaGpuPage" && unsafe { IsWindowVisible(hwnd) }.as_bool()
+        {
+            pages.push(hwnd);
+        }
+        BOOL(1)
+    }
+
+    let Ok(base) = content_window_rect(window) else {
+        return;
+    };
+    let mut pages: Vec<HWND> = Vec::new();
+    // SAFETY: the callback only reads the windows it is handed.
+    unsafe {
+        let _ = EnumChildWindows(
+            Some(window),
+            Some(collect),
+            LPARAM((&mut pages as *mut Vec<HWND>) as isize),
+        );
+    }
+    // Children come topmost first; paint the lowest first.
+    for page in pages.into_iter().rev() {
+        let mut rect = RECT::default();
+        // SAFETY: reads a live window's rectangle.
+        if unsafe { GetWindowRect(page, &mut rect) }.is_err() {
+            continue;
+        }
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        // A page settling behind a one-pixel region is not on screen yet.
+        if width <= 1 || height <= 1 || page_region_hides(page) {
+            continue;
+        }
+        let Some(pixels) = print_window_bgra(page, width, height) else {
+            continue;
+        };
+        let Ok(page_image) = bgra_top_down_image(width as u32, height as u32, &pixels) else {
+            continue;
+        };
+        image::imageops::replace(
+            image,
+            &page_image,
+            i64::from(rect.left - base.left),
+            i64::from(rect.top - base.top),
+        );
+    }
+}
+
+fn page_region_hides(page: windows::Win32::Foundation::HWND) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetWindowRgnBox, NULLREGION, SIMPLEREGION};
+    let mut region = RECT::default();
+    // SAFETY: reads a live window's region box.
+    let kind = unsafe { GetWindowRgnBox(page, &mut region) };
+    (kind == SIMPLEREGION || kind == NULLREGION)
+        && (region.right - region.left <= 1 || region.bottom - region.top <= 1)
+}
+
+fn print_window_bgra(
+    hwnd: windows::Win32::Foundation::HWND,
+    width: i32,
+    height: i32,
+) -> Option<Vec<u8>> {
+    use windows::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, HGDIOBJ, SelectObject,
+    };
+    use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
+    use windows::Win32::UI::WindowsAndMessaging::PW_RENDERFULLCONTENT;
+
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: a memory DC and DIB made and released here.
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        if dc.is_invalid() {
+            return None;
+        }
+        let mut bits: *mut c_void = std::ptr::null_mut();
+        let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+        else {
+            let _ = DeleteDC(dc);
+            return None;
+        };
+        let old = SelectObject(dc, HGDIOBJ(bitmap.0));
+        let printed = PrintWindow(hwnd, dc, PRINT_WINDOW_FLAGS(PW_RENDERFULLCONTENT)).as_bool();
+        let pixels = (printed && !bits.is_null()).then(|| {
+            std::slice::from_raw_parts(bits.cast::<u8>(), width as usize * height as usize * 4)
+                .to_vec()
+        });
+        let _ = SelectObject(dc, old);
+        let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        let _ = DeleteDC(dc);
+        pixels
+    }
+}
+
 fn hwnd_from_usize(window_id: usize) -> windows::Win32::Foundation::HWND {
     windows::Win32::Foundation::HWND(window_id as *mut c_void)
 }
 
 fn capture_window_native_rgba(
     hwnd: windows::Win32::Foundation::HWND,
-) -> Result<(u32, u32, image::RgbaImage), PlatformError> {
+) -> Result<(u32, u32, image::RgbaImage), Error> {
     use windows::Win32::Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection,
         DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HGDIOBJ, ReleaseDC, SRCCOPY, SelectObject,
@@ -253,7 +383,7 @@ fn capture_window_native_rgba(
     let width = rect.right - rect.left;
     let height = rect.bottom - rect.top;
     if width <= 0 || height <= 0 {
-        return Err(PlatformError::Platform(format!(
+        return Err(Error::internal(format!(
             "window has empty bounds: {width}x{height}"
         )));
     }
@@ -265,15 +395,13 @@ fn capture_window_native_rgba(
     unsafe {
         let window_dc = GetDC(Some(hwnd));
         if window_dc.is_invalid() {
-            return Err(PlatformError::Platform("GetDC failed".to_string()));
+            return Err(Error::internal("GetDC failed".to_string()));
         }
 
         let memory_dc = CreateCompatibleDC(Some(window_dc));
         if memory_dc.is_invalid() {
             let _ = ReleaseDC(Some(hwnd), window_dc);
-            return Err(PlatformError::Platform(
-                "CreateCompatibleDC failed".to_string(),
-            ));
+            return Err(Error::internal("CreateCompatibleDC failed".to_string()));
         }
 
         let bitmap_info = BITMAPINFO {
@@ -304,9 +432,7 @@ fn capture_window_native_rgba(
             Err(err) => {
                 let _ = DeleteDC(memory_dc);
                 let _ = ReleaseDC(Some(hwnd), window_dc);
-                return Err(PlatformError::Platform(format!(
-                    "CreateDIBSection failed: {err}"
-                )));
+                return Err(Error::internal(format!("CreateDIBSection failed: {err}")));
             }
         };
 
@@ -325,7 +451,7 @@ fn capture_window_native_rgba(
         .is_ok();
 
         let result = if !copied || bits_ptr.is_null() {
-            Err(PlatformError::Platform("BitBlt failed".to_string()))
+            Err(Error::internal("BitBlt failed".to_string()))
         } else {
             let byte_len = (width as usize)
                 .saturating_mul(height as usize)
@@ -347,7 +473,7 @@ fn capture_window_native_rgba(
 
 fn visible_window_rect(
     hwnd: windows::Win32::Foundation::HWND,
-) -> Result<windows::Win32::Foundation::RECT, PlatformError> {
+) -> Result<windows::Win32::Foundation::RECT, Error> {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
     use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
@@ -367,7 +493,7 @@ fn visible_window_rect(
             return Ok(rect);
         }
         GetWindowRect(hwnd, &mut rect)
-            .map_err(|err| PlatformError::Platform(format!("GetWindowRect failed: {err}")))?;
+            .map_err(|err| Error::internal(format!("GetWindowRect failed: {err}")))?;
     }
     Ok(rect)
 }
@@ -376,7 +502,7 @@ fn visible_window_rect(
 /// origin are the same coordinates accepted by app mouse messages.
 fn content_window_rect(
     hwnd: windows::Win32::Foundation::HWND,
-) -> Result<windows::Win32::Foundation::RECT, PlatformError> {
+) -> Result<windows::Win32::Foundation::RECT, Error> {
     use windows::Win32::Foundation::{POINT, RECT};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
     use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
@@ -384,14 +510,14 @@ fn content_window_rect(
     let mut client = RECT::default();
     unsafe {
         GetClientRect(hwnd, &mut client)
-            .map_err(|err| PlatformError::Platform(format!("GetClientRect failed: {err}")))?;
+            .map_err(|err| Error::internal(format!("GetClientRect failed: {err}")))?;
     }
     let mut origin = POINT {
         x: client.left,
         y: client.top,
     };
     if !unsafe { ClientToScreen(hwnd, &mut origin).as_bool() } {
-        return Err(PlatformError::Platform("ClientToScreen failed".to_string()));
+        return Err(Error::internal("ClientToScreen failed".to_string()));
     }
     Ok(RECT {
         left: origin.x,
@@ -401,11 +527,16 @@ fn content_window_rect(
     })
 }
 
+enum CapturedWebViewImage {
+    Rgba(image::RgbaImage),
+    Png(Vec<u8>),
+}
+
 async fn visible_webview_screenshots_for_window(
     window_id: usize,
 ) -> Vec<(
     lingxia_windows_contract::WindowsWebViewWindowSnapshot,
-    Vec<u8>,
+    CapturedWebViewImage,
 )> {
     let mut captures = Vec::new();
     for webtag in webview_runtime::list_webviews() {
@@ -429,15 +560,14 @@ async fn visible_webview_screenshots_for_window(
                     .map_err(|err| err.to_string())
                     .and_then(|capture| {
                         bgra_top_down_image(capture.width, capture.height, &capture.bgra)
-                            .and_then(|image| encode_rgba_png(capture.width, capture.height, image))
                             .map_err(|err| err.to_string())
                     })
             })
             .transpose();
 
         match composition_capture {
-            Ok(Some(bytes)) => {
-                captures.push((snapshot, bytes));
+            Ok(Some(image)) => {
+                captures.push((snapshot, CapturedWebViewImage::Rgba(image)));
                 continue;
             }
             Ok(None) => {}
@@ -452,7 +582,7 @@ async fn visible_webview_screenshots_for_window(
             continue;
         };
         match webview.take_screenshot().await {
-            Ok(bytes) => captures.push((snapshot, bytes)),
+            Ok(bytes) => captures.push((snapshot, CapturedWebViewImage::Png(bytes))),
             Err(err) => log::warn!(
                 "failed to capture Windows WebView screenshot for {}: {}",
                 webtag.key(),
@@ -473,8 +603,8 @@ async fn visible_webview_screenshots_for_window(
 fn overlay_webview_screenshot(
     base: &mut image::RgbaImage,
     snapshot: &lingxia_windows_contract::WindowsWebViewWindowSnapshot,
-    webview_png: &[u8],
-) -> Result<(), PlatformError> {
+    webview_image: CapturedWebViewImage,
+) -> Result<(), Error> {
     if snapshot.content_left < 0 || snapshot.content_top < 0 {
         return Ok(());
     }
@@ -489,15 +619,22 @@ fn overlay_webview_screenshot(
         return Ok(());
     }
 
-    let webview = image::load_from_memory(webview_png)
-        .map_err(|err| PlatformError::Platform(format!("failed to decode WebView PNG: {err}")))?
-        .into_rgba8();
-    let mut webview = image::imageops::resize(
-        &webview,
-        width,
-        height,
-        image::imageops::FilterType::Lanczos3,
-    );
+    let webview = match webview_image {
+        CapturedWebViewImage::Rgba(image) => image,
+        CapturedWebViewImage::Png(bytes) => image::load_from_memory(&bytes)
+            .map_err(|err| Error::internal(format!("failed to decode WebView PNG: {err}")))?
+            .into_rgba8(),
+    };
+    let mut webview = if webview.width() == width && webview.height() == height {
+        webview
+    } else {
+        image::imageops::resize(
+            &webview,
+            width,
+            height,
+            image::imageops::FilterType::Lanczos3,
+        )
+    };
     // CapturePreview sees content pre-clip; reproduce the live surface's
     // composition-clip corners so screenshots match the screen.
     mask_corner_alpha(&mut webview, snapshot.content_corner_radii);
@@ -536,7 +673,7 @@ fn mask_corner_alpha(image: &mut image::RgbaImage, radii: [i32; 4]) {
 fn overlay_window_screenshots(
     base: &mut image::RgbaImage,
     hwnd: windows::Win32::Foundation::HWND,
-) -> Result<(), PlatformError> {
+) -> Result<(), Error> {
     let base_rect = content_window_rect(hwnd)?;
     let mut overlays = overlay_windows_for_window(hwnd, base_rect)?;
     overlays.reverse();
@@ -558,7 +695,7 @@ struct OverlayWindow {
 fn overlay_windows_for_window(
     base_window: windows::Win32::Foundation::HWND,
     base_rect: windows::Win32::Foundation::RECT,
-) -> Result<Vec<OverlayWindow>, PlatformError> {
+) -> Result<Vec<OverlayWindow>, Error> {
     use windows::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
@@ -617,13 +754,13 @@ fn overlay_windows_for_window(
             LPARAM((&mut state as *mut EnumState) as isize),
         )
     }
-    .map_err(|err| PlatformError::Platform(format!("EnumWindows failed: {err}")))?;
+    .map_err(|err| Error::internal(format!("EnumWindows failed: {err}")))?;
     Ok(state.overlays)
 }
 
 fn capture_screen_rect_rgba(
     rect: windows::Win32::Foundation::RECT,
-) -> Result<image::RgbaImage, PlatformError> {
+) -> Result<image::RgbaImage, Error> {
     use windows::Win32::Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection,
         DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, HGDIOBJ, ReleaseDC, SRCCOPY, SelectObject,
@@ -632,7 +769,7 @@ fn capture_screen_rect_rgba(
     let width = rect.right - rect.left;
     let height = rect.bottom - rect.top;
     if width <= 0 || height <= 0 {
-        return Err(PlatformError::Platform(format!(
+        return Err(Error::internal(format!(
             "screen rect has empty bounds: {width}x{height}"
         )));
     }
@@ -640,14 +777,12 @@ fn capture_screen_rect_rgba(
     unsafe {
         let screen_dc = GetDC(None);
         if screen_dc.is_invalid() {
-            return Err(PlatformError::Platform("GetDC(None) failed".to_string()));
+            return Err(Error::internal("GetDC(None) failed".to_string()));
         }
         let memory_dc = CreateCompatibleDC(Some(screen_dc));
         if memory_dc.is_invalid() {
             let _ = ReleaseDC(None, screen_dc);
-            return Err(PlatformError::Platform(
-                "CreateCompatibleDC failed".to_string(),
-            ));
+            return Err(Error::internal("CreateCompatibleDC failed".to_string()));
         }
 
         let bitmap_info = BITMAPINFO {
@@ -676,9 +811,7 @@ fn capture_screen_rect_rgba(
             Err(err) => {
                 let _ = DeleteDC(memory_dc);
                 let _ = ReleaseDC(None, screen_dc);
-                return Err(PlatformError::Platform(format!(
-                    "CreateDIBSection failed: {err}"
-                )));
+                return Err(Error::internal(format!("CreateDIBSection failed: {err}")));
             }
         };
         let old_bitmap = SelectObject(memory_dc, HGDIOBJ(bitmap.0));
@@ -696,7 +829,7 @@ fn capture_screen_rect_rgba(
         .is_ok();
 
         let result = if !copied || bits_ptr.is_null() {
-            Err(PlatformError::Platform("BitBlt failed".to_string()))
+            Err(Error::internal("BitBlt failed".to_string()))
         } else {
             let byte_len = (width as usize)
                 .saturating_mul(height as usize)
@@ -750,57 +883,149 @@ fn window_class_name(hwnd: windows::Win32::Foundation::HWND) -> String {
     String::from_utf16_lossy(&buffer[..copied as usize])
 }
 
-fn bgra_top_down_image(
-    width: u32,
-    height: u32,
-    bgra: &[u8],
-) -> Result<image::RgbaImage, PlatformError> {
+fn bgra_top_down_image(width: u32, height: u32, bgra: &[u8]) -> Result<image::RgbaImage, Error> {
     let mut rgba = Vec::with_capacity(bgra.len());
-    for pixel in bgra.chunks_exact(4) {
+    for pixel in bgra.as_chunks::<4>().0 {
         rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
     }
 
     image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(width, height, rgba)
-        .ok_or_else(|| PlatformError::Platform("failed to build screenshot image".to_string()))
+        .ok_or_else(|| Error::internal("failed to build screenshot image".to_string()))
 }
 
-fn encode_rgba_png(
-    width: u32,
-    height: u32,
-    image: image::RgbaImage,
-) -> Result<Vec<u8>, PlatformError> {
+fn encode_rgba_png(width: u32, height: u32, image: image::RgbaImage) -> Result<Vec<u8>, Error> {
+    use image::ImageEncoder as _;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+
     if image.width() != width || image.height() != height {
-        return Err(PlatformError::Platform(format!(
+        return Err(Error::internal(format!(
             "screenshot image dimensions changed during composition: expected {width}x{height}, got {}x{}",
             image.width(),
             image.height()
         )));
     }
-    let mut out = Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(image)
-        .write_to(&mut out, image::ImageFormat::Png)
-        .map_err(|err| PlatformError::Platform(format!("failed to encode PNG: {err}")))?;
-    Ok(out.into_inner())
+    let mut out = Vec::with_capacity((width as usize * height as usize) / 8);
+    PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::Sub)
+        .write_image(
+            image.as_raw(),
+            width,
+            height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|err| Error::internal(format!("failed to encode PNG: {err}")))?;
+    Ok(out)
 }
 
 fn window_title(hwnd: windows::Win32::Foundation::HWND) -> String {
-    use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextLengthW, GetWindowTextW};
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_GETTEXT,
+    };
 
-    let len = unsafe { GetWindowTextLengthW(hwnd) };
-    if len <= 0 {
+    let mut buffer = [0u16; 512];
+    let mut copied = 0usize;
+    let ok = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_GETTEXT,
+            WPARAM(buffer.len()),
+            LPARAM(buffer.as_mut_ptr() as isize),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            150,
+            Some(&mut copied),
+        )
+    };
+    if ok.0 == 0 || copied == 0 {
         return String::new();
     }
-    let mut buffer = vec![0u16; len as usize + 1];
-    let copied = unsafe { GetWindowTextW(hwnd, &mut buffer) };
-    if copied <= 0 {
-        return String::new();
+    let len = copied.min(buffer.len().saturating_sub(1));
+    String::from_utf16_lossy(&buffer[..len])
+}
+
+#[async_trait]
+impl NativeWindowRaise for Platform {
+    async fn bring_app_window_to_front(
+        &self,
+        window_id: Option<&str>,
+        focus: bool,
+    ) -> Result<WindowInfo, Error> {
+        let window = self.resolve_app_window(window_id).await?;
+        raise_window(&window.id, focus)?;
+        list_app_windows()?
+            .into_iter()
+            .find(|listed| listed.id == window.id)
+            .ok_or_else(|| Error::internal(format!("window {} closed", window.id)))
     }
-    String::from_utf16_lossy(&buffer[..copied as usize])
+
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
+
+        let window = self.resolve_app_window(None).await?;
+        let hwnd = window_handle(&window.id)?;
+        let reason = unsafe {
+            if IsIconic(HWND(hwnd as *mut c_void)).as_bool() {
+                "minimized"
+            } else if !IsWindowVisible(HWND(hwnd as *mut c_void)).as_bool() {
+                "hidden"
+            } else {
+                return Ok(None);
+            }
+        };
+        raise_window(&window.id, false)?;
+        Ok(Some(reason))
+    }
+}
+
+/// A window's id as the desktop backend writes it (`0x` and the HWND in hex), so an app's own
+/// window and the same window on the desktop compare equal.
+pub(super) fn window_id_of(hwnd: usize) -> String {
+    format!("0x{hwnd:X}")
+}
+
+fn window_handle(id: &str) -> Result<usize, Error> {
+    id.strip_prefix("0x")
+        .and_then(|hex| usize::from_str_radix(hex, 16).ok())
+        .ok_or_else(|| Error::invalid_arg(format!("not a window id: {id}")))
+}
+
+/// Restore and order the window above others; `focus` also activates it.
+/// Async window calls: the window's own thread may be waiting on this one.
+fn raise_window(id: &str, focus: bool) -> Result<(), Error> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_TOP, IsIconic, SW_RESTORE, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos, ShowWindowAsync,
+    };
+
+    let hwnd = HWND(window_handle(id)? as *mut c_void);
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindowAsync(hwnd, if focus { SW_RESTORE } else { SW_SHOWNOACTIVATE });
+        }
+        let mut flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS;
+        if !focus {
+            flags |= SWP_NOACTIVATE;
+        }
+        SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, flags)
+            .map_err(|error| Error::internal(format!("SetWindowPos failed: {error}")))?;
+        if focus {
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_automation_window;
+    use super::{is_automation_window, window_handle, window_id_of};
+
+    #[test]
+    fn an_app_window_id_is_the_desktop_backends() {
+        assert_eq!(window_id_of(0x1F106CE), "0x1F106CE");
+        assert_eq!(window_handle("0x1F106CE").unwrap(), 0x1F106CE);
+        assert!(window_handle("32573134").is_err());
+    }
 
     #[test]
     fn filters_non_content_helper_windows() {

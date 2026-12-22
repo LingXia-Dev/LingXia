@@ -1,265 +1,194 @@
-import { useLxPage } from '@lingxia/react';
-import '../../tailwind.css';
+import { errorText, format, t, useAction, useLocal } from '@lingxia/view';
+import { Banner } from '@liulidesign/core/Banner';
+import { Button } from '@liulidesign/core/Button';
+import { MetadataList } from '@liulidesign/core/MetadataList';
+import { Section } from '@liulidesign/core/Section';
+import type { View } from './$types';
 
-type ActiveDemo = 'openFile' | 'chooseFile';
+type Progress = { readonly loaded: number; readonly total?: number; readonly fraction?: number };
 
-type PageData = {
-  activeDemo?: ActiveDemo;
-  pdfUrl?: string;
-  officeUrl?: string;
-  officeFileType?: string;
-  showMenu?: boolean;
-  chooseFileDefaultPath?: string;
-  chooseFileStatusText?: string;
-  chooseFileSelectedPath?: string;
-  chooseFileSelectedType?: string;
-  isPdfDownloading?: boolean;
-  pdfDownloadState?: string;
-  pdfProgressKnown?: boolean;
-  pdfDownloadProgress?: number;
-  pdfProgressText?: string;
-  pdfSupportsTransferControl?: boolean;
-  pdfTransferButtonText?: string;
-  isOfficeFetching?: boolean;
-  officeStatusText?: string;
-};
+const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
 
-type PageActions = {
-  onPdfUrlInput(event: any): void;
-  onOfficeUrlInput(event: any): void;
-  onOfficeFileTypeInput(event: any): void;
-  toggleShowMenu(): void;
-  chooseFileFromUserCache(): void;
-  openChosenFile(): void;
-  openPdf(): void;
-  openOffice(): void;
-  togglePdfTransfer(): void;
-};
+const OFFICE_TYPES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'];
+const typeOf = (url: string) => OFFICE_TYPES.find(type => url.toLowerCase().endsWith(`.${type}`));
 
-export default function FilePage() {
-  const { data, actions } = useLxPage<PageData, PageActions>();
-  const {
-    onPdfUrlInput,
-    onOfficeUrlInput,
-    onOfficeFileTypeInput,
-    toggleShowMenu,
-    chooseFileFromUserCache,
-    openChosenFile,
-    openPdf,
-    openOffice,
-    togglePdfTransfer,
-  } = actions;
+function progressText(progress: Progress | null) {
+  if (!progress) return t('file.startingTransfer');
+  const loaded = format.bytes(progress.loaded);
+  if (progress.total === undefined) return t('file.streamed', { downloaded: loaded });
+  return `${Math.round((progress.fraction ?? 0) * 100)}% · ${loaded} / ${format.bytes(progress.total)}`;
+}
 
-  const activeDemo: ActiveDemo = data?.activeDemo || 'openFile';
-  const pdfUrl = data?.pdfUrl || '';
-  const officeUrl = data?.officeUrl || '';
-  const officeFileType = data?.officeFileType || '';
-  const showMenu = Boolean(data?.showMenu);
-  const chooseFileDefaultPath = data?.chooseFileDefaultPath || '';
-  const chooseFileStatusText = data?.chooseFileStatusText || 'Choose a file';
-  const chooseFileSelectedPath = data?.chooseFileSelectedPath || '';
-  const chooseFileSelectedType = data?.chooseFileSelectedType || '';
-  const isPdfDownloading = Boolean(data?.isPdfDownloading);
-  const pdfDownloadState = data?.pdfDownloadState || 'idle';
-  const pdfProgressKnown = Boolean(data?.pdfProgressKnown);
-  const pdfDownloadProgress = data?.pdfDownloadProgress || 0;
-  const pdfProgressText = data?.pdfProgressText || '';
-  const pdfSupportsTransferControl = Boolean(data?.pdfSupportsTransferControl);
-  const pdfTransferButtonText = data?.pdfTransferButtonText || 'Pause Download';
-  const canTogglePdfTransfer =
-    pdfSupportsTransferControl && (isPdfDownloading || pdfDownloadState === 'paused');
-  const showPdfProgress =
-    pdfDownloadState !== 'idle' || Boolean(data?.pdfProgressText);
-  const pdfPrimaryButtonText =
-    pdfDownloadState === 'paused'
-      ? 'Download Paused'
-      : pdfDownloadState === 'opening'
-        ? 'Opening File...'
-      : isPdfDownloading
-        ? 'Downloading...'
-        : 'Download and Preview PDF';
-  const isOfficeFetching = Boolean(data?.isOfficeFetching);
-  const officeStatusText = data?.officeStatusText || '';
-  const officePrimaryButtonText = isOfficeFetching
-    ? 'Fetching and Opening File...'
-    : 'Fetch and Open File';
-
+function UrlField({
+  'data-testid': testId,
+  label,
+  value,
+  placeholder,
+  disabled,
+  onChange,
+}: {
+  'data-testid': string;
+  label: string;
+  value: string;
+  placeholder: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
   return (
-    <div className="min-h-screen bg-surface-100">
-      <div className="px-3 pt-6 pb-12 space-y-3">
-        <div className="bg-surface rounded-lg shadow-sm">
-          <div className="px-4 py-3 border-b border-line-100">
-            <div className="text-base text-gray-900 font-medium">Options</div>
-          </div>
-          <div className="px-4 py-3">
-            <label className="flex items-start cursor-pointer">
-              <input
-                type="checkbox"
-                checked={showMenu}
-                onChange={() => toggleShowMenu()}
-                className="w-5 h-5 text-blue-500 dark:text-blue-400 border-line-300 rounded focus:ring-2 focus:ring-blue-500 mt-0.5"
-              />
-              <div className="ml-3 flex-1">
-                <div className="text-sm text-gray-900 font-medium">Show Share Button</div>
-                <div className="text-xs text-gray-500 mt-1">
-                  Only applies to PDF documents. Office documents always open with system default viewer.
-                </div>
-              </div>
-            </label>
-          </div>
-        </div>
+    <view className="gap-1.5">
+      <text className="text-sm text-muted">{label}</text>
+      <input
+        data-testid={testId}
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        placeholder={placeholder}
+        onChange={onChange}
+        className="px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm"
+      />
+    </view>
+  );
+}
 
-        {activeDemo === 'openFile' ? (
-          <>
-            <div className="bg-surface rounded-lg shadow-sm">
-              <div className="px-4 py-4 border-b border-line-100">
-                <div className="text-base text-gray-900 font-medium">PDF via lx.downloadFile()</div>
-                <div className="text-xs text-gray-500 mt-1">Download to a temporary file with progress and pause/continue, then open with the native PDF viewer.</div>
-              </div>
-              <div className="px-4 py-4 space-y-3">
-                <div>
-                  <div className="text-sm text-gray-600 mb-2">PDF URL:</div>
-                  <input
-                    type="text"
-                    value={pdfUrl}
-                    onChange={(e) => onPdfUrlInput({ detail: { value: e.target.value } })}
-                    placeholder="Enter PDF URL"
-                    className="w-full px-3 py-2 border border-line-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <button
-                  onClick={openPdf}
-                  disabled={isPdfDownloading}
-                  className={`w-full py-3 rounded-lg text-white font-medium ${
-                    isPdfDownloading
-                      ? 'bg-surface-400 cursor-not-allowed'
-                      : 'bg-blue-500 hover:bg-blue-600 active:bg-blue-700'
-                  }`}
-                >
-                  {pdfPrimaryButtonText}
-                </button>
-                {showPdfProgress ? (
-                  <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
-                    <div className="flex items-center justify-between text-xs text-blue-700 dark:text-blue-400">
-                      <span>PDF Transfer</span>
-                      <span>{pdfProgressKnown ? `${Math.round(pdfDownloadProgress)}%` : 'Streaming'}</span>
-                    </div>
-                    {pdfProgressKnown ? (
-                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-blue-100">
-                        <div
-                          className="h-full rounded-full bg-blue-500 transition-all duration-300"
-                          style={{ width: `${pdfDownloadProgress}%` }}
-                        />
-                      </div>
-                    ) : (
-                      <div className="mt-2 flex items-center gap-2 text-[11px] text-blue-700 dark:text-blue-400">
-                        <span className="inline-flex h-2.5 w-2.5 rounded-full bg-blue-500 animate-pulse" />
-                        <span>Waiting for precise progress from runtime…</span>
-                      </div>
+export function render({ data, actions }: View) {
+  const pdfUrl = useLocal('https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf');
+  const officeUrl = useLocal('https://example-files.online-convert.com/document/docx/example.docx');
+  const officeType = useLocal('docx');
+  const progress = useLocal<Progress | null>(null);
+  const paused = useLocal(false);
+  const download = useAction(actions.downloadPdf, { onData: value => progress.set(value) });
+  const choose = useAction(actions.pickFile);
+  const openChosen = useAction(actions.openFile);
+  const office = useAction(actions.openOffice);
+  const streaming = download.pending;
+  const fraction = progress.value?.fraction;
+  const status =
+    download.status === 'done' ? t('file.opened', { path: download.result?.path ?? '' })
+      : download.status === 'failed' ? errorText(download.error, t('file.downloadFailed'))
+        : download.status === 'canceled' ? t('file.downloadCanceled')
+          : paused.value ? t('file.paused')
+            : progressText(progress.value);
+  const pdfLabel = paused.value ? t('file.downloadPaused') : streaming ? t('file.downloading') : t('file.downloadPdf');
+  const chosen = choose.value;
+  const chooseStatus = choose.error
+    ? errorText(choose.error, t('file.pickFailed'))
+    : choose.status === 'done' ? (chosen ? t('file.state.selected') : t('file.state.canceled')) : t('file.state.choose');
+  const officeStatus = office.status === 'failed' ? errorText(office.error, t('file.fetchFailed'))
+    : office.status === 'done' ? t('file.opened', { path: office.result })
+      : office.status === 'streaming' ? t('file.fetchedOpening', { size: format.bytes(office.value) })
+        : office.pending ? t('file.fetchingDocument') : null;
+  const togglePause = async () => {
+    if (paused.value) await actions.resumePdf();
+    else await actions.pausePdf();
+    paused.set(!paused.value);
+  };
+  const setOfficeUrl = (url: string) => {
+    officeUrl.set(url);
+    const type = typeOf(url);
+    if (type) officeType.set(type);
+  };
+  return (
+    <page title={t('title.file')} className="bg-canvas text-text">
+      <scroll data-testid="page-scroll" className="grow basis-0">
+        <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
+          {data.activeDemo === 'pickFile' ? (
+            <Section title={t('file.chooseFile')} description={t('file.openTheHostChooser')}>
+              <MetadataList label={t('file.defaultFolder')} data-testid="file-default" items={[
+                { id: 'path', label: t('file.defaultFolder'), value: shown(data.defaultFolder) },
+              ]} />
+              <Button variant="primary" data-testid="file-choose" disabled={choose.pending} onClick={choose.run} label={t('file.openFileChooser')} />
+              <MetadataList label={t('file.chooseFile')} data-testid="file-selected" items={[
+                { id: 'status', label: t('file.status'), value: shown(chooseStatus) },
+                { id: 'path', label: t('file.selectedPath'), value: chosen?.path || t('file.none') },
+                { id: 'type', label: t('file.detectedType'), value: chosen?.type || t('file.unknownType') },
+              ]} />
+              <Button data-testid="file-open-selected" disabled={!chosen} onClick={() => chosen && openChosen.run(chosen.path)} label={t('file.openSelectedFile')} />
+              <Banner error={openChosen.error} fallback={t('common.requestFailed')} />
+            </Section>
+          ) : (
+            <view className="gap-4">
+              <Section
+                title={t('file.pdfViaLxNetwork')}
+                description={t('file.downloadToATemporary')}
+              >
+                <UrlField
+                  data-testid="file-pdf-url"
+                  label={t('file.pdfUrl')}
+                  value={pdfUrl.value}
+                  placeholder={t('file.enterPdfUrl')}
+                  disabled={streaming}
+                  onChange={pdfUrl.set}
+                />
+                <Button variant="primary"
+                  data-testid="file-pdf-open"
+                  disabled={streaming || !pdfUrl.value.trim()}
+                  onClick={() => {
+                    progress.set(null);
+                    paused.set(false);
+                    download.run(pdfUrl.value);
+                  }}
+                  label={pdfLabel}
+                />
+                {download.status !== 'idle' && (
+                  <view className="p-3 gap-2 rounded-xl border border-accent/20 bg-accent-soft">
+                    <view className="flex-row items-center justify-between">
+                      <text className="text-xs text-accent">{t('file.pdfTransfer')}</text>
+                      <text data-testid="file-pdf-progress" className="text-xs text-accent">
+                        {fraction === undefined ? t('file.streaming') : `${Math.round(fraction * 100)}%`}
+                      </text>
+                    </view>
+                    {fraction !== undefined && (
+                      <view className="flex-row h-2 rounded-full bg-accent-soft">
+                        <view data-testid="file-progress-bar" className="h-2 rounded-full bg-accent" style={{ width: `${fraction * 100}%` }} />
+                      </view>
                     )}
-                    <div className="mt-2 text-xs text-blue-900 dark:text-blue-400">{pdfProgressText}</div>
-                    <button
-                      onClick={togglePdfTransfer}
-                      disabled={!canTogglePdfTransfer}
-                      className={`mt-3 w-full rounded-lg py-2 text-sm font-medium ${
-                        canTogglePdfTransfer
-                          ? 'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800'
-                          : 'bg-blue-100 text-blue-400 cursor-not-allowed'
-                      }`}
-                    >
-                      {pdfTransferButtonText}
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="bg-surface rounded-lg shadow-sm">
-              <div className="px-4 py-4 border-b border-line-100">
-                <div className="text-base text-gray-900 font-medium">Office via fetch()</div>
-                <div className="text-xs text-gray-500 mt-1">Use web-standard fetch in page logic, save into usercache, then open with the native file API.</div>
-              </div>
-              <div className="px-4 py-4 space-y-3">
-                <div>
-                  <div className="text-sm text-gray-600 mb-2">File URL:</div>
-                  <input
-                    type="text"
-                    value={officeUrl}
-                    onChange={(e) => onOfficeUrlInput({ detail: { value: e.target.value } })}
-                    placeholder="Enter file URL"
-                    className="w-full px-3 py-2 border border-line-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <div className="text-sm text-gray-600 mb-2">File Type:</div>
-                  <input
-                    type="text"
-                    value={officeFileType}
-                    onChange={(e) => onOfficeFileTypeInput({ detail: { value: e.target.value } })}
-                    placeholder="e.g., docx, xlsx, pptx"
-                    className="w-full px-3 py-2 border border-line-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                  />
-                  <div className="text-xs text-gray-500 mt-1">Auto-detected from URL or enter manually</div>
-                </div>
-                <button
-                  onClick={openOffice}
-                  disabled={isOfficeFetching}
-                  className={`w-full py-3 rounded-lg text-white font-medium ${
-                    isOfficeFetching
-                      ? 'bg-surface-400 cursor-not-allowed'
-                      : 'bg-blue-500 hover:bg-blue-600 active:bg-blue-700'
-                  }`}
-                >
-                  {officePrimaryButtonText}
-                </button>
-                {officeStatusText ? (
-                  <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs text-blue-900 dark:text-blue-400">
-                    {officeStatusText}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className="bg-surface rounded-lg shadow-sm">
-            <div className="px-4 py-4 border-b border-line-100">
-              <div className="text-base text-gray-900 font-medium">Choose File</div>
-              <div className="text-xs text-gray-500 mt-1">Open the host chooser in a predefined folder instead of the system recent-files picker.</div>
-            </div>
-            <div className="px-4 py-4 space-y-3">
-              <div className="text-sm text-gray-600">Default folder:</div>
-              <div className="rounded-lg bg-surface-50 border border-line-200 px-3 py-2 text-xs text-gray-700 break-all">
-                {chooseFileDefaultPath}
-              </div>
-              <button
-                onClick={chooseFileFromUserCache}
-                className="w-full py-3 rounded-lg bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white font-medium"
+                    <text data-testid="file-pdf-status" className="text-xs">{status}</text>
+                    {streaming && (
+                      <view className="flex-row gap-2">
+                        <Button variant="primary" size="sm" data-testid="file-pdf-transfer" onClick={togglePause} label={paused.value ? t('file.continueDownload') : t('file.pauseDownload')} />
+                        <Button size="sm" data-testid="file-pdf-cancel" onClick={download.cancel} label={t('common.cancel')} />
+                      </view>
+                    )}
+                  </view>
+                )}
+              </Section>
+              <Section
+                title={t('file.officeViaFetch')}
+                description={t('file.useWebStandardFetch')}
               >
-                Open File Chooser
-              </button>
-              <div className="rounded-xl border border-line-200 bg-surface-50 p-3 space-y-2">
-                <div className="text-xs text-gray-500">Status</div>
-                <div className="text-sm text-gray-900">{chooseFileStatusText}</div>
-                <div className="text-xs text-gray-500">Selected Path</div>
-                <div className="text-xs text-gray-700 break-all">{chooseFileSelectedPath || 'None'}</div>
-                <div className="text-xs text-gray-500">Detected Type</div>
-                <div className="text-xs text-gray-700">{chooseFileSelectedType || 'Unknown'}</div>
-              </div>
-              <button
-                onClick={openChosenFile}
-                disabled={!chooseFileSelectedPath}
-                className={`w-full py-3 rounded-lg text-white font-medium ${
-                  chooseFileSelectedPath
-                    ? 'bg-surface-900 hover:bg-black active:bg-surface-800'
-                    : 'bg-surface-400 cursor-not-allowed'
-                }`}
-              >
-                Open Selected File
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+                <UrlField
+                  data-testid="file-office-url"
+                  label={t('file.fileUrl')}
+                  value={officeUrl.value}
+                  placeholder={t('file.enterFileUrl')}
+                  disabled={office.pending}
+                  onChange={setOfficeUrl}
+                />
+                <UrlField
+                  data-testid="file-office-type"
+                  label={t('file.fileType')}
+                  value={officeType.value}
+                  placeholder={t('file.eGDocxXlsx')}
+                  disabled={office.pending}
+                  onChange={officeType.set}
+                />
+                <text className="text-xs text-muted">{t('file.autoDetectedFromUrl')}</text>
+                <Button variant="primary"
+                  data-testid="file-office-open"
+                  disabled={office.pending || !officeUrl.value.trim() || !officeType.value.trim()}
+                  onClick={() => office.run({ url: officeUrl.value.trim(), type: officeType.value.trim() })}
+                  label={office.pending ? t('file.fetching') : t('file.fetchOpen')}
+                />
+                {!!officeStatus && (
+                  <text data-testid="file-office-status" className="p-3 rounded-xl border border-accent/20 bg-accent-soft text-xs">
+                    {officeStatus}
+                  </text>
+                )}
+              </Section>
+            </view>
+          )}
+        </view>
+      </scroll>
+    </page>
   );
 }

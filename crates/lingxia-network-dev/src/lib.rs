@@ -1,5 +1,6 @@
 //! The development and test network layer: interception of an lxapp's
-//! Logic `fetch` and `Rong.SSE` (`NetworkDriver`, mocks, scenarios), and the
+//! Logic `fetch` and `Rong.SSE` and its GPU pages' `fetch` of http(s) URLs
+//! (`NetworkDriver`, mocks, scenarios; the pages' in `view_fetch`), and the
 //! traffic observer behind `lxdev network`. Development hosts and host
 //! automation runs only; a shipped product never links it.
 //!
@@ -23,12 +24,17 @@ mod capture;
 pub mod companion;
 pub mod dev;
 mod mocks;
+mod native;
 pub mod observer;
 mod registry;
 mod scenario;
 mod test_scenario;
+mod view_fetch;
 
+pub use lingxia_control_protocol::mock::MockMode;
+pub use native::NativeMocks;
 pub use test_scenario::{JSMockDriver, JSScenario};
+pub use view_fetch::ViewFetches;
 
 /// What the automation front-end decides for the JS drivers: how a message
 /// becomes its coded error, and whether the calling context may drive an
@@ -58,10 +64,10 @@ pub(crate) fn auto_err(msg: impl AsRef<str>) -> rong::RongJSError {
 pub(crate) fn upgrade_authorized(ctx: &JSContext, weak: &Weak<LxApp>) -> JSResult<Arc<LxApp>> {
     let app = weak
         .upgrade()
-        .ok_or_else(|| auto_err("automation owner LxApp has been released"))?;
-    let policy = POLICY
-        .get()
-        .ok_or_else(|| auto_err("network automation is not installed in this host"))?;
+        .ok_or_else(|| auto_err("E_INVALID_STATE: automation owner LxApp has been released"))?;
+    let policy = POLICY.get().ok_or_else(|| {
+        auto_err("E_NOT_SUPPORTED: network automation is not installed in this host")
+    })?;
     (policy.authorize)(ctx, &app)?;
     Ok(app)
 }
@@ -92,21 +98,47 @@ pub(crate) fn json_to_js(ctx: &JSContext, value: &Value) -> JSResult<JSValue> {
 }
 
 /// Establish the test owner before its first line of JavaScript runs. An
-/// empty owner keeps dev Function rules from answering during the run.
-pub async fn prepare_test_owner(run_id: &str) -> Result<(), String> {
+/// empty owner keeps dev Function rules from answering during the run;
+/// `mock` (`lxdev test --mock`) selects for the run over the session's
+/// selection, on both halves. Without it the run sees the session's.
+pub async fn prepare_test_owner(run_id: &str, mock: Option<MockMode>) -> Result<(), String> {
+    use lingxia_control_protocol::mock::MockOwner;
     let owner = lingxia_control_protocol::scenario::test_owner(run_id);
     test_scenario::clear_functions_checked(&owner)
         .await
         .map_err(|err| format!("could not prepare the test Function owner: {err}"))?;
+    if let Some(mode) = mock {
+        registry::with_registry(|routes| {
+            routes
+                .mocks
+                .select(MockOwner::Run(run_id.to_string()), mode, Vec::new())
+        })?;
+    }
     use lingxia_control_protocol::methods::session::companion as method;
+    let unsupported = |err: companion::UpstreamError, what: &str| {
+        if err.code == method::UNSUPPORTED {
+            Ok(())
+        } else {
+            Err(format!("could not {what}: {}: {}", err.code, err.message))
+        }
+    };
     // `{ reset: false }` (a `shared` companion) still creates the owner.
-    match companion::request(method::MOCK_RESET, serde_json::json!({ "owner": owner })).await {
+    if let Err(err) =
+        companion::request(method::MOCK_RESET, serde_json::json!({ "owner": owner })).await
+    {
+        return unsupported(err, "prepare the test Function mock owner");
+    }
+    let Some(mode) = mock else {
+        return Ok(());
+    };
+    match companion::request(
+        method::MOCK_SET,
+        serde_json::json!({ "owner": owner, "mode": mode }),
+    )
+    .await
+    {
         Ok(_) => Ok(()),
-        Err(err) if err.code == method::UNSUPPORTED => Ok(()),
-        Err(err) => Err(format!(
-            "could not prepare the test Function mock owner: {}: {}",
-            err.code, err.message
-        )),
+        Err(err) => unsupported(err, "select the test run's Function mocks"),
     }
 }
 
@@ -394,17 +426,95 @@ impl JSNetworkDriver {
                 Some(bytes) if bytes >= 1.0 && bytes.fract() == 0.0 => bytes as usize,
                 Some(bytes) => {
                     return Err(auto_err(format!(
-                        "captureResponses maxBodyBytes must be a positive integer, got {bytes}"
+                        "E_INVALID_ARG: captureResponses maxBodyBytes must be a positive integer, got {bytes}"
                     )));
                 }
             },
         };
+        // Each call starts the spec's capture over: an unfinished call from before it no
+        // longer counts as lost, nor does a loss not read yet.
         registry::with_registry(|routes| {
             routes
                 .captures
-                .enable(&scope.run_id, &app.appid, limit, || (scope.live)())
+                .enable(&scope.run_id, &app.appid, limit, || (scope.live)())?;
+            routes.calls.begin_contract(&app.appid);
+            Ok::<_, String>(())
         })
         .map_err(auto_err)
+    }
+
+    /// Wait (bounded) until the app has no `fetch` on the wire for `quietMs`
+    /// running: work an app starts on its own (a relaunch reading its home) then
+    /// lands before a spec installs routes it was never meant to meet. An open
+    /// SSE connection does not count. Never fails on a busy app: resolves
+    /// `{ idle: false, pending }` once `timeoutMs` runs out.
+    #[js_method]
+    async fn idle(&self, ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSValue> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        let (timeout_ms, quiet_ms) = match options.0.and_then(JSValue::into_object) {
+            None => (3000, 200),
+            Some(object) => {
+                let read = |name: &str, default: f64, max: f64| -> JSResult<u64> {
+                    let value = object.get_opt::<_, f64>(name)?.unwrap_or(default);
+                    if !value.is_finite() || value.fract() != 0.0 || !(0.0..=max).contains(&value) {
+                        return Err(auto_err(format!(
+                            "E_INVALID_ARG: idle {name} must be an integer in 0..={max}"
+                        )));
+                    }
+                    Ok(value as u64)
+                };
+                (
+                    read("timeoutMs", 3000.0, 10000.0)?,
+                    read("quietMs", 200.0, 1000.0)?,
+                )
+            }
+        };
+        let started = tokio::time::Instant::now();
+        let deadline = started + std::time::Duration::from_millis(timeout_ms);
+        let quiet = std::time::Duration::from_millis(quiet_ms);
+        let mut quiet_since: Option<tokio::time::Instant> = None;
+        let pending = loop {
+            let pending =
+                registry::with_registry(|routes| routes.calls.pending_fetches(&app.appid));
+            let now = tokio::time::Instant::now();
+            if pending.is_empty() {
+                let since = *quiet_since.get_or_insert(now);
+                if now.duration_since(since) >= quiet {
+                    break pending;
+                }
+            } else {
+                quiet_since = None;
+            }
+            if now >= deadline {
+                break pending;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        };
+        let idle = pending.is_empty();
+        if !idle {
+            let named: Vec<String> = pending
+                .iter()
+                .take(5)
+                .map(|(method, url, age)| format!("{method} {url} ({age} ms)"))
+                .collect();
+            log::warn!(
+                "{} network not idle after {timeout_ms} ms: {}",
+                app.appid,
+                named.join(", ")
+            );
+        }
+        let list: Vec<Value> = pending
+            .into_iter()
+            .map(|(method, url, age)| serde_json::json!({ "method": method, "url": url, "ageMs": age }))
+            .collect();
+        json_to_js(
+            &ctx,
+            &serde_json::json!({
+                "idle": idle,
+                "waitedMs": started.elapsed().as_millis() as u64,
+                "pending": list,
+            }),
+        )
     }
 
     /// Captured responses of the app in this run, oldest first; `{ since }`
@@ -416,7 +526,7 @@ impl JSNetworkDriver {
         let scope = run_scope(&ctx)?;
         if !(scope.live)() {
             return Err(auto_err(
-                "the automation run that owns this driver has ended",
+                "E_INVALID_STATE: the automation run that owns this driver has ended",
             ));
         }
         let (since, wait_ms) = match options.0.and_then(JSValue::into_object) {
@@ -428,7 +538,9 @@ impl JSNetworkDriver {
                     .map_or(0, |since| since as u64);
                 let wait = object.get_opt::<_, f64>("waitMs")?.unwrap_or(0.0);
                 if !wait.is_finite() || wait.fract() != 0.0 || !(0.0..=3000.0).contains(&wait) {
-                    return Err(auto_err("responses waitMs must be an integer in 0..=3000"));
+                    return Err(auto_err(
+                        "E_INVALID_ARG: responses waitMs must be an integer in 0..=3000",
+                    ));
                 }
                 (since, wait as u64)
             }
@@ -491,7 +603,9 @@ impl JSNetworkRoute {
         if scope.run_id == self.run_id {
             Ok(())
         } else {
-            Err(auto_err("this route belongs to another automation run"))
+            Err(auto_err(
+                "E_INVALID_STATE: this route belongs to another automation run",
+            ))
         }
     }
 }
@@ -615,7 +729,7 @@ fn parse_pattern(pattern: JSValue) -> JSResult<ParsedPattern> {
         return Ok((UrlMatcher::glob(&glob).map_err(auto_err)?, None, None));
     }
     let object = pattern.into_object().ok_or_else(|| {
-        auto_err("route pattern must be a URL glob, a RegExp, or { url, method?, times? }")
+        auto_err("E_INVALID_ARG: route pattern must be a URL glob, a RegExp, or { url, method?, times? }")
     })?;
     if !object.has_property("url")? {
         return Ok((parse_url_matcher(object.into_js_value())?, None, None));
@@ -632,7 +746,7 @@ fn parse_pattern(pattern: JSValue) -> JSResult<ParsedPattern> {
         }
         Some(times) => {
             return Err(auto_err(format!(
-                "route times must be a positive integer, got {times}"
+                "E_INVALID_ARG: route times must be a positive integer, got {times}"
             )));
         }
     };
@@ -645,18 +759,22 @@ fn parse_url_matcher(value: JSValue) -> JSResult<UrlMatcher> {
         return UrlMatcher::glob(&glob).map_err(auto_err);
     }
     let Some(object) = value.into_object() else {
-        return Err(auto_err("route url must be a glob string or a RegExp"));
+        return Err(auto_err(
+            "E_INVALID_ARG: route url must be a glob string or a RegExp",
+        ));
     };
     match (
         object.get_opt::<_, String>("source")?,
         object.get_opt::<_, String>("flags")?,
     ) {
         (Some(source), Some(flags)) => UrlMatcher::regex(&source, &flags).map_err(auto_err),
-        _ => Err(auto_err("route url must be a glob string or a RegExp")),
+        _ => Err(auto_err(
+            "E_INVALID_ARG: route url must be a glob string or a RegExp",
+        )),
     }
 }
 
-/// `{ status?, statusText?, headers?, body? | json?, contentType?, delay? }`
+/// `{ status?, statusText?, headers?, body? | json?, contentType?, delayMs? }`
 /// fulfills; `{ abort: 'failed' }` rejects like a network error;
 /// `{ continue: true, patchJson? }` passes the request through, optionally
 /// merge-patching the real JSON response; `{ hang: true }` never answers;
@@ -664,11 +782,16 @@ fn parse_url_matcher(value: JSValue) -> JSResult<UrlMatcher> {
 /// `{ sequence: [...] }` lists such answers, served in call order.
 fn parse_handler(handler: &JSObject) -> JSResult<Vec<RouteAction>> {
     let binary = binary_body(handler)?;
-    let json = handler
-        .to_json_string()
-        .map_err(|err| auto_err(format!("route handler must be JSON-compatible: {err}")))?;
-    let value: Value = serde_json::from_str(&json)
-        .map_err(|err| auto_err(format!("route handler must be JSON-compatible: {err}")))?;
+    let json = handler.to_json_string().map_err(|err| {
+        auto_err(format!(
+            "E_INVALID_ARG: route handler must be JSON-compatible: {err}"
+        ))
+    })?;
+    let value: Value = serde_json::from_str(&json).map_err(|err| {
+        auto_err(format!(
+            "E_INVALID_ARG: route handler must be JSON-compatible: {err}"
+        ))
+    })?;
     parse_answers(&value, binary).map_err(auto_err)
 }
 
@@ -700,7 +823,7 @@ fn binary_body(handler: &JSObject) -> JSResult<Option<Vec<u8>>> {
         return view
             .as_bytes()
             .map(|bytes| Some(bytes.to_vec()))
-            .ok_or_else(|| auto_err("route body buffer is detached"));
+            .ok_or_else(|| auto_err("E_INVALID_ARG: route body buffer is detached"));
     }
     Ok(None)
 }
@@ -712,7 +835,7 @@ const FULFILL_KEYS: [&str; 7] = [
     "body",
     "json",
     "contentType",
-    "delay",
+    "delayMs",
 ];
 
 fn parse_handler_value(value: &Value, binary: Option<Vec<u8>>) -> Result<RouteAction, String> {
@@ -851,7 +974,7 @@ fn parse_fulfill(
             return Err(format!("a {status} response cannot have a body"));
         }
     }
-    let delay_ms = parse_delay(fields.get("delay"), "route delay")?;
+    let delay_ms = parse_delay(fields.get("delayMs"), "route delayMs")?;
     Ok(Fulfill {
         status,
         status_text,
@@ -897,14 +1020,14 @@ fn parse_delay(value: Option<&Value>, what: &str) -> Result<u32, String> {
 /// Items one SSE answer may list.
 const MAX_SSE_ITEMS: usize = 1_000;
 
-/// `{ sse: [...], headers?, delay? }`: a `text/event-stream` answer.
+/// `{ sse: [...], headers?, delayMs? }`: a `text/event-stream` answer.
 fn parse_sse(fields: &serde_json::Map<String, Value>, items: &Value) -> Result<SseAnswer, String> {
     if let Some(other) = fields
         .keys()
-        .find(|key| !["sse", "headers", "delay"].contains(&key.as_str()))
+        .find(|key| !["sse", "headers", "delayMs"].contains(&key.as_str()))
     {
         return Err(format!(
-            "route handler cannot combine sse with '{other}'; an sse answer takes only headers and delay"
+            "route handler cannot combine sse with '{other}'; an sse answer takes only headers and delayMs"
         ));
     }
     let Value::Array(items) = items else {
@@ -945,7 +1068,7 @@ fn parse_sse(fields: &serde_json::Map<String, Value>, items: &Value) -> Result<S
     Ok(SseAnswer {
         headers,
         steps,
-        delay_ms: parse_delay(fields.get("delay"), "route delay")?,
+        delay_ms: parse_delay(fields.get("delayMs"), "route delayMs")?,
         hold: 0,
     })
 }
@@ -1311,8 +1434,17 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
       }, hit.delay);
     });
   };
+  // A routed or mocked failure rejects as the Web's `fetch` does: a `TypeError`, with the
+  // `LxError` behind it as its `cause`.
+  const webFailure = function (error) {
+    return error instanceof Error && error.name === 'LxError' ? new TypeError(error.message, { cause: error }) : error;
+  };
   const fetch = function fetch(input, init) {
+    // Unwatched, the call is the native's own: its promise, untouched.
     if (!active()) return originalFetch.apply(this, arguments);
+    return route.apply(this, arguments).then(undefined, function (error) { throw webFailure(error); });
+  };
+  const route = function (input, init) {
     const self = this;
     const args = arguments;
     let method, url, request;
@@ -1367,13 +1499,15 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
 /// Wraps `Rong.SSE`, the native SSE client of Logic, and returns the
 /// wrapper, which lxapp installs before it freezes `Rong`. With nothing watching
 /// the network it constructs the native client unchanged. Otherwise every
-/// connection attempt goes through `host.decide` like a `fetch` (`GET`,
-/// `accept: text/event-stream`, `last-event-id` on reconnects), and an
-/// answering route is played by a client that follows the native one:
-/// events as `{ type, data, id, origin }`, `retry` and `id` fields, and
-/// reconnects with backoff when the stream ends, unless `reconnect.enabled`
-/// is false or `maxRetries` is spent. A pass-through (no route, `continue`)
-/// hands the connection to the native client, carrying `Last-Event-ID`.
+/// connection attempt goes through `host.decide` like a `fetch` (its method
+/// and body, `accept: text/event-stream` unless the caller set one,
+/// `last-event-id` on reconnects), and an answering route is played by a
+/// client that follows the native one: events as `{ type, data, id, origin }`,
+/// `retry` and `id` fields, reconnects with backoff when the stream ends
+/// unless `reconnect.enabled` is false or `maxRetries` is spent, a `204` that
+/// ends it, and the native errors (`code`, `reason`, and the refused response
+/// as `data`). A pass-through (no route, `continue`) hands the connection to
+/// the native client, carrying `Last-Event-ID`.
 const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
   'use strict';
   const WRAPPED = Symbol.for('lingxia.automation.network.wrapped');
@@ -1389,10 +1523,28 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
   const setTimer = globalThis.setTimeout;
   const clearTimer = globalThis.clearTimeout;
   const HOLD_POLL_MS = 200;
-  const failure = function (message) {
-    const error = new Error(message);
-    error.code = 'E_IO';
+  const bodyLimit = host.bodyLimit;
+  // The native client's errors are `LxError`s; a played one must cross the bridge the same way.
+  const LxError = globalThis[Symbol.for('lingxia.LxError')] || Error;
+  const failure = function (message, reason, data) {
+    const error = new LxError(message);
+    error.code = 'E_NETWORK';
+    error.reason = reason;
+    if (data !== undefined) error.data = data;
     return error;
+  };
+  // The refused answer, as the native client keeps it on `error.data`.
+  const refused = function (hit) {
+    const headers = {};
+    (hit.headers || []).forEach(function (pair) {
+      const name = String(pair[0]).toLowerCase();
+      headers[name] = name in headers ? headers[name] + ', ' + String(pair[1]) : String(pair[1]);
+    });
+    let body = '';
+    if (typeof hit.body === 'string') body = hit.body;
+    else if (hit.body != null && typeof Decoder === 'function') body = new Decoder().decode(new Uint8Array(hit.body));
+    const LIMIT = 64 * 1024;
+    return { status: hit.status, statusText: hit.statusText || '', headers: headers, body: body.slice(0, LIMIT), bodyTruncated: body.length > LIMIT };
   };
   const errorText = function (error) {
     try { return error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error); }
@@ -1473,30 +1625,46 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
     } catch (_) {}
     return errorText(error);
   };
-  const attempt = function (href, pairs, lastId) {
-    const headers = pairs.slice();
-    headers.push(['accept', 'text/event-stream']);
+  // The request body as text, as `fetch`'s observer records it.
+  const sentBody = function (body) {
+    if (body == null) return [null, false];
+    let text = null;
+    if (typeof body === 'string') text = body;
+    else if (typeof Decoder === 'function') {
+      try {
+        if (body instanceof ArrayBuffer) text = new Decoder().decode(new Uint8Array(body));
+        else if (ArrayBuffer.isView(body)) text = new Decoder().decode(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
+      } catch (_) {}
+    }
+    if (text === null) return [null, false];
+    return text.length > bodyLimit ? [text.slice(0, bodyLimit), true] : [text, false];
+  };
+  const attempt = function (request, lastId) {
+    const href = request.href;
+    const headers = request.pairs.filter(function (pair) { return lastId === null || pair[0] !== 'last-event-id'; });
+    if (!headers.some(function (pair) { return pair[0] === 'accept'; })) headers.push(['accept', 'text/event-stream']);
     if (lastId !== null) headers.push(['last-event-id', lastId]);
     let seen = null;
-    try { seen = observe('sse', 'GET', href); } catch (_) {}
+    try { seen = observe('sse', request.method, href); } catch (_) {}
     const call = seen ? seen[0] : 0;
     let hit;
     try {
-      hit = decide('GET', href, JSON.stringify(headers), null, false, call);
+      const body = sentBody(request.body);
+      hit = decide(request.method, href, JSON.stringify(headers), body[0], body[1], call);
     } catch (error) {
       return { kind: 'transport', message: 'sse request failed: ' + errorText(error), call: call, delay: 0 };
     }
     if (hit !== undefined && hit !== null && typeof hit.unhandled === 'string') {
-      return { kind: 'fail', status: 0, message: hit.unhandled, call: call, delay: 0 };
+      return { kind: 'fail', status: 0, message: hit.unhandled, reason: 'connection_failed', call: call, delay: 0 };
     }
     if (hit !== undefined && hit !== null && typeof hit.mock === 'string') {
       // A mocks/ handler answers the connection (a `patchJson` above it
       // does not apply to a stream): settle into one of the kinds below.
       const sent = {};
       headers.forEach(function (pair) { sent[pair[0]] = pair[1]; });
-      const pending = mocks.run(hit.mock, 'GET', href, null, { headers: sent }, call).then(
+      const pending = mocks.run(hit.mock, request.method, href, null, { headers: sent, body: request.body }, call).then(
         function (next) { return fromHit(next, call); },
-        function (error) { return { kind: 'fail', status: 0, message: detailOf(error), call: call, delay: 0 }; },
+        function (error) { return { kind: 'fail', status: 0, message: detailOf(error), reason: 'connection_failed', call: call, delay: 0 }; },
       );
       return { kind: 'mock', pending: pending, call: call };
     }
@@ -1512,18 +1680,19 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
     (hit.headers || []).forEach(function (pair) {
       if (String(pair[0]).toLowerCase() === 'content-type') type = String(pair[1]).toLowerCase();
     });
-    if (hit.status !== 200) {
-      return { kind: 'fail', status: hit.status, message: 'sse server returned status ' + hit.status, call: call, delay: hit.delay || 0 };
+    if (hit.status === 204) return { kind: 'end', call: call, delay: hit.delay || 0 };
+    if (hit.status < 200 || hit.status >= 300) {
+      return { kind: 'fail', status: hit.status, message: 'sse server returned status ' + hit.status, reason: 'http_status', data: refused(hit), call: call, delay: hit.delay || 0 };
     }
     if (type.indexOf('text/event-stream') !== 0) {
-      return { kind: 'fail', status: hit.status, message: 'invalid sse content-type: ' + (type || '<empty>'), call: call, delay: hit.delay || 0 };
+      return { kind: 'fail', status: hit.status, message: 'invalid sse content-type: ' + (type || '<empty>'), reason: 'content_type', data: refused(hit), call: call, delay: hit.delay || 0 };
     }
     let text = '';
     if (typeof hit.body === 'string') text = hit.body;
     else if (hit.body != null && typeof Decoder === 'function') text = new Decoder().decode(new Uint8Array(hit.body));
     return { kind: 'stream', steps: parseBody(text), hold: 0, delay: hit.delay || 0, call: call };
   };
-  const fake = function (url, href, origin, opts, pairs, policy, first) {
+  const fake = function (url, request, origin, opts, policy, first) {
     const self = Object.create(OriginalSSE.prototype);
     const signal = opts.signal;
     const wakers = [];
@@ -1594,7 +1763,7 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
           }
           if (opening.kind === 'real') {
             const headers = {};
-            pairs.forEach(function (pair) { headers[pair[0]] = pair[1]; });
+            request.pairs.forEach(function (pair) { headers[pair[0]] = pair[1]; });
             if (lastId !== null) headers['last-event-id'] = lastId;
             delegate = settleOnOpen(new OriginalSSE(url, Object.assign({}, opts, { headers: headers })), opening.call);
             continue;
@@ -1611,17 +1780,22 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
           }
           if (opening.kind === 'transport' || opening.kind === 'hang') {
             note(opening.call, 0, message);
-            if (!mayRetry()) { close(); throw failure(message); }
+            if (!mayRetry()) { close(); throw failure(message, 'connection_failed'); }
             retries += 1;
             await sleep(backoff());
             if (closed) return done();
-            current = attempt(href, pairs, lastId);
+            current = attempt(request, lastId);
             continue;
           }
           if (opening.kind === 'fail') {
             note(opening.call, opening.status, message);
             close();
-            throw failure(message);
+            throw failure(message, opening.reason, opening.data);
+          }
+          if (opening.kind === 'end') {
+            note(opening.call, 204, null);
+            close();
+            return done();
           }
           note(opening.call, 200, null);
           steps = opening.steps;
@@ -1658,7 +1832,7 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
         retries += 1;
         await sleep(backoff());
         if (closed) return done();
-        current = attempt(href, pairs, lastId);
+        current = attempt(request, lastId);
       }
     };
     const next = function () {
@@ -1691,11 +1865,16 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
       max: Math.max(base, count(reconnect.maxDelayMs, 30000, 1)),
       maxRetries: count(reconnect.maxRetries, null, 0),
     };
-    const pairs = headerPairs(opts.headers);
+    const request = {
+      href: href,
+      method: typeof opts.method === 'string' && opts.method !== '' ? opts.method.toUpperCase() : 'GET',
+      pairs: headerPairs(opts.headers),
+      body: opts.body,
+    };
     const origin = parsed.protocol.slice(0, -1) + '://' + parsed.host;
-    const first = attempt(href, pairs, null);
+    const first = attempt(request, null);
     if (first.kind === 'real') return settleOnOpen(new OriginalSSE(url, options), first.call);
-    return fake(url, href, origin, opts, pairs, policy, first);
+    return fake(url, request, origin, opts, policy, first);
   };
   SSE.prototype = OriginalSSE.prototype;
   Object.defineProperty(SSE, WRAPPED, { value: true });
@@ -1833,7 +2012,12 @@ const MOCK_RUNNER: &str = r#"(function (host) {
       });
     });
   };
-  const runner = Object.freeze({ run: run });
+  // The handler under `key` in the current module instance, for the native mocks.
+  const handler = function (key) {
+    const map = instance();
+    return map !== null && typeof map === 'object' ? map[key] : undefined;
+  };
+  const runner = Object.freeze({ run: run, handler: handler });
   Object.defineProperty(globalThis, SLOT, { value: runner });
   return runner;
 })"#;
@@ -1847,9 +2031,95 @@ pub(crate) struct LogicTarget {
 
 type Resolve = Rc<dyn Fn(&JSContext) -> Option<LogicTarget>>;
 
+/// The route and the mock selection for one request of `appid`, warning the dev session as a
+/// scenario answers or misses: the decision Logic's and GPU pages' `fetch` both follow.
+pub(crate) fn decide_request(
+    appid: &str,
+    allowed: impl Fn(&str) -> bool,
+    method: &str,
+    url: &str,
+    sent: impl FnOnce() -> SentRequest,
+    call: u64,
+) -> (Option<RouteAction>, MockDecision) {
+    let host = url
+        .parse::<http::Uri>()
+        .ok()
+        .and_then(|uri| uri.host().map(str::to_string));
+    let allowed = || host.as_deref().is_some_and(&allowed);
+    let (decision, dev_label, dev_no_match, next) = registry::with_registry(|routes| {
+        let (decision, no_match, next) =
+            routes.decide_call(appid, method, url, sent, allowed, call);
+        let dev_label = decision
+            .as_ref()
+            .filter(|decision| decision.owner == registry::DEV_SESSION_OWNER)
+            .and_then(|_| routes.dev.as_ref().map(dev::label));
+        let dev_no_match = no_match
+            .filter(|no_match| {
+                no_match
+                    .owners
+                    .iter()
+                    .any(|owner| owner == registry::DEV_SESSION_OWNER)
+            })
+            .and_then(|no_match| {
+                routes
+                    .dev
+                    .as_ref()
+                    .map(|dev| format!("dev scenario {}: {}", dev::label(dev), no_match.message))
+            });
+        (decision, dev_label, dev_no_match, next)
+    });
+    if let Some(message) = dev_no_match {
+        dev::warn(appid, message);
+    }
+    if let MockDecision::Unhandled {
+        detail,
+        first: true,
+    } = &next
+    {
+        dev::warn(appid, detail.clone());
+    }
+    let action = decision.map(|decision| decision.action);
+    if let (Some(label), Some(action)) = (dev_label, &action) {
+        dev::warn(
+            appid,
+            format!(
+                "dev scenario {label} answered {method} {} with {}",
+                capture::redact_url(url, capture::REDACTED),
+                dev::describe(action)
+            ),
+        );
+    }
+    (action, next)
+}
+
+/// One Logic context's share of the call log: the calls it made carry its id,
+/// and are settled as abandoned when the context shuts down.
+struct ContextCalls(u64);
+
+impl ContextCalls {
+    /// The context's id, assigned on first use.
+    fn of(ctx: &JSContext) -> u64 {
+        if let Some(calls) = ctx.get_service::<ContextCalls>() {
+            return calls.0;
+        }
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        ctx.set_service(ContextCalls(id));
+        id
+    }
+}
+
+impl rong::JSContextService for ContextCalls {
+    fn on_shutdown(&self) {
+        let context = self.0;
+        registry::with_registry(|routes| routes.calls.abandon_context(context));
+    }
+}
+
 /// The Rust half of the Logic interceptors, as one JS object.
 fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
     let host = JSObject::new(ctx);
+    let context = ContextCalls::of(ctx);
     host.set("active", JSFunc::new(ctx, registry::any_active)?)?;
     host.set("bodyLimit", registry::MAX_REQUEST_BODY_BYTES as f64)?;
     host.set("contractLimit", capture::MAX_CAPTURE_BODY_BYTES as f64)?;
@@ -1869,63 +2139,17 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
                 let Some(target) = decide_target(&ctx) else {
                     return Ok(JSValue::undefined(&ctx));
                 };
-                let host = url
-                    .parse::<http::Uri>()
-                    .ok()
-                    .and_then(|uri| uri.host().map(str::to_string));
-                let allowed = || host.as_deref().is_some_and(|host| (target.allowed)(host));
-                let sent = || {
-                    let headers = serde_json::from_str(&headers).unwrap_or_default();
-                    SentRequest::new(headers, body, overflow)
-                };
-                let (decision, dev_label, dev_no_match, next) = registry::with_registry(|routes| {
-                    let (decision, no_match, next) = routes.decide_call(
-                        &target.appid,
-                        &method,
-                        &url,
-                        sent,
-                        allowed,
-                        call as u64,
-                    );
-                    let dev_label = decision
-                        .as_ref()
-                        .filter(|decision| decision.owner == registry::DEV_SESSION_OWNER)
-                        .and_then(|_| routes.dev.as_ref().map(dev::label));
-                    let dev_no_match = no_match
-                        .filter(|no_match| {
-                            no_match
-                                .owners
-                                .iter()
-                                .any(|owner| owner == registry::DEV_SESSION_OWNER)
-                        })
-                        .and_then(|no_match| {
-                            routes.dev.as_ref().map(|dev| {
-                                format!("dev scenario {}: {}", dev::label(dev), no_match.message)
-                            })
-                        });
-                    (decision, dev_label, dev_no_match, next)
-                });
-                if let Some(message) = dev_no_match {
-                    dev::warn(&target.appid, message);
-                }
-                if let MockDecision::Unhandled {
-                    detail,
-                    first: true,
-                } = &next
-                {
-                    dev::warn(&target.appid, detail.clone());
-                }
-                let action = decision.map(|decision| decision.action);
-                if let (Some(label), Some(action)) = (dev_label, &action) {
-                    dev::warn(
-                        &target.appid,
-                        format!(
-                            "dev scenario {label} answered {method} {} with {}",
-                            capture::redact_url(&url, capture::REDACTED),
-                            dev::describe(action)
-                        ),
-                    );
-                }
+                let (action, next) = decide_request(
+                    &target.appid,
+                    |host| (target.allowed)(host),
+                    &method,
+                    &url,
+                    || {
+                        let headers = serde_json::from_str(&headers).unwrap_or_default();
+                        SentRequest::new(headers, body, overflow)
+                    },
+                    call as u64,
+                );
                 match action {
                     None | Some(RouteAction::Continue) => next_js(&ctx, next, None),
                     Some(RouteAction::Abort(kind)) => Err(fetch_failed(kind)),
@@ -1956,7 +2180,11 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
                 };
                 let kind = if kind == "sse" { "sse" } else { "fetch" };
                 match registry::with_registry(|routes| {
-                    routes.observe(&target.appid, kind, &method, &url)
+                    let observed = routes.observe(&target.appid, kind, &method, &url);
+                    if let Some((id, _)) = observed {
+                        routes.calls.set_context(id, context);
+                    }
+                    observed
                 }) {
                     Some((id, contract)) => json_to_js(&ctx, &serde_json::json!([id, contract])),
                     None => Ok(JSValue::null(&ctx)),
@@ -2141,6 +2369,30 @@ fn mock_instance(ctx: &JSContext, appid: &str, known: u64) -> JSResult<JSValue> 
     Ok(object.into_js_value())
 }
 
+/// A fresh evaluation of the app's `mocks/grants.ts` when the mocks' generation moved past
+/// `known`: grants are a mock, so they start over whenever the handlers do.
+fn mock_grants(ctx: &JSContext, appid: &str, known: u64) -> JSResult<JSValue> {
+    let loaded = registry::with_registry(|routes| {
+        routes
+            .mocks
+            .set(appid)
+            .and_then(|set| set.grants.clone().map(|source| (set.generation, source)))
+    });
+    let Some((generation, source)) = loaded else {
+        return Ok(JSValue::null(ctx));
+    };
+    if generation == known {
+        return Ok(JSValue::undefined(ctx));
+    }
+    let value = ctx
+        .eval::<JSValue>(Source::from_bytes(source.to_string()))
+        .map_err(|err| auto_err(format!("mocks/grants.ts failed to load: {err}")))?;
+    let object = JSObject::new(ctx);
+    object.set("generation", generation as f64)?;
+    object.set("value", value)?;
+    Ok(object.into_js_value())
+}
+
 /// Parse what a handler returned as one route answer and turn it into the
 /// hit the wrapper serves.
 fn mock_answer(
@@ -2222,7 +2474,23 @@ pub(crate) fn install_fetch_interceptor(
     if original.is_undefined() {
         return Ok(());
     }
-    let host = interceptor_host(ctx, Rc::new(resolve))?;
+    let resolve: Resolve = Rc::new(resolve);
+    let grants_target = resolve.clone();
+    // A plugin playground's grants: `{ generation, value }` when they started over since
+    // `known`, `undefined` when not, `null` when this lxapp has none loaded.
+    ctx.global().set(
+        "__lxDevGrants",
+        JSFunc::new(
+            ctx,
+            move |ctx: JSContext, known: f64| -> JSResult<JSValue> {
+                let Some(target) = grants_target(&ctx) else {
+                    return Ok(JSValue::null(&ctx));
+                };
+                mock_grants(&ctx, &target.appid, known as u64)
+            },
+        )?,
+    )?;
+    let host = interceptor_host(ctx, resolve)?;
     let installer = ctx.eval::<JSFunc>(Source::from_bytes(FETCH_INTERCEPTOR))?;
     installer.call::<_, ()>(None, (original, host))
 }
@@ -2256,7 +2524,7 @@ pub(crate) fn install_sse_interceptor(
 }
 
 /// Apply a route's merge patch to a real response body.
-fn apply_patch_json(patch: &str, body: &str) -> Result<String, String> {
+pub(crate) fn apply_patch_json(patch: &str, body: &str) -> Result<String, String> {
     let patch: Value =
         serde_json::from_str(patch).map_err(|err| format!("invalid patch: {err}"))?;
     let mut target: Value = serde_json::from_str(body)
@@ -2348,12 +2616,21 @@ pub fn install_logic_fetch_interceptor(ctx: &JSContext) -> JSResult<()> {
         JSFunc::new(ctx, |ctx: JSContext| {
             let target = logic_target(&ctx).map(|target| target.appid);
             async move {
-                target.ok_or_else(|| auto_err("dev mocks require an lxapp context"))?;
+                target.ok_or_else(|| {
+                    auto_err("E_INVALID_STATE: dev mocks require an lxapp context")
+                })?;
                 dev::wait_for_mocks().await.map_err(auto_err)
             }
         })?,
     )?;
     install_fetch_interceptor(ctx, logic_target)
+}
+
+/// Logic-context hook: the half of native mocks that runs this lxapp's `'native …'`
+/// handlers, in the module instance its `fetch` handlers use.
+pub fn install_logic_native_mocks(ctx: &JSContext) -> JSResult<()> {
+    let host = interceptor_host(ctx, Rc::new(logic_target))?;
+    native::install(ctx, host.get::<_, JSValue>("mocks")?)
 }
 
 /// `Rong.SSE` wrapper registered with lxapp, applied to every Logic context

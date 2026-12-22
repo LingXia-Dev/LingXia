@@ -1,0 +1,5 @@
+{
+  "summary": "Email and password with errors shown after the first try, a failed sign-in explained, and the signed-in state",
+  "packages": ["@liulidesign/core"],
+  "parts": ["FormLayout", "TextInput", "Checkbox", "Button", "Banner", "Card", "Badge"]
+}

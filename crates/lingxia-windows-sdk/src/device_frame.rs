@@ -19,6 +19,9 @@ pub struct WindowsDeviceFrameToolbar {
     pub selector_label: String,
     /// Grouped drop-down entries offered by the selector.
     pub selector_items: Vec<WindowsDeviceFrameSelectorEntry>,
+    /// Optional foldable posture segments rendered right beside the selector
+    /// (matching macOS `SimulatorToolbar`). Empty for rigid devices.
+    pub posture_items: Vec<WindowsAppMenuItem>,
     /// Command id dispatched by the trailing action glyph, when present.
     pub action_command: Option<u32>,
     /// Command id dispatched by the rotate glyph (portrait/landscape toggle),
@@ -77,6 +80,20 @@ pub struct WindowsDeviceFrameCutout {
     pub corner_radius: i32,
 }
 
+/// Optional optical hinge/crease overlay rendered over a simulated foldable screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowsDeviceFrameHinge {
+    /// Hinge rect in screen logical pixels.
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    /// `true` for a vertical crease (side-by-side panes), `false` for horizontal (tabletop).
+    pub vertical: bool,
+    /// `true` when half-opened (tabletop / flex), rendering a slightly stronger dashed crease.
+    pub half_opened: bool,
+}
+
 /// Simulated iOS status bar across the top of the device screen: the time on
 /// the leading edge and the signal/battery glyphs on the trailing edge,
 /// flanking the cutout. The device frame draws it as an overlay above the
@@ -127,6 +144,14 @@ pub enum WindowsDeviceFrameSheetIcon {
     Path(String),
 }
 
+/// A simulated phone host's bottom tab bar: its items' band, and the strip it grows by below
+/// them (an iPhone's home indicator), in screen pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowsDeviceFrameTabBar {
+    pub height: i32,
+    pub growth: i32,
+}
+
 /// Generic info displayed by a device-frame bottom sheet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowsDeviceFrameInfoSheet {
@@ -156,9 +181,13 @@ pub struct WindowsDeviceFrame {
     /// Optional top-centered screen cutout / Dynamic Island. `None` or empty
     /// dimensions leave the screen uninterrupted.
     pub cutout: Option<WindowsDeviceFrameCutout>,
+    /// Optional optical fold hinge/crease drawn over the screen (click-through).
+    pub hinge: Option<WindowsDeviceFrameHinge>,
     /// Optional simulated status bar (time + signal/battery) across the top.
     /// `None` leaves the screen's top edge bare.
     pub status_bar: Option<WindowsDeviceFrameStatusBar>,
+    /// The simulated host's bottom tab bar, as its pages are told it reaches.
+    pub tab_bar: Option<WindowsDeviceFrameTabBar>,
     /// Bezel fill color as `0xRRGGBB`.
     pub bezel_color: u32,
     /// Fill color of the anti-aliased bezel mask outside the rounded screen,
@@ -167,6 +196,9 @@ pub struct WindowsDeviceFrame {
     pub screen_corner_color: u32,
     /// Simulator toolbar floating above the device, when present.
     pub toolbar: Option<WindowsDeviceFrameToolbar>,
+    /// A touch device (phone, foldable, tablet): its pages refresh by pulling down, so the
+    /// navigation bar shows no refresh button.
+    pub touch: bool,
 }
 
 /// Presents or clears a simulated-device frame around the top-level window
@@ -175,11 +207,11 @@ pub fn set_app_window_device_frame(
     appid: &str,
     frame: Option<WindowsDeviceFrame>,
 ) -> Result<(), String> {
-    let webview = current_page_webview(appid)?;
+    let webtag = current_page_webtag(appid)?;
     let host_window = (frame.is_none())
-        .then(|| crate::window_host::find_host_window_for_webview(&webview.webtag()).ok())
+        .then(|| crate::window_host::find_host_window_for_webview(&webtag).ok())
         .flatten();
-    native::set_webview_device_frame(&webview.webtag(), frame)?;
+    native::set_webview_device_frame(&webtag, frame)?;
     if let Some(host_window) = host_window {
         app_menu::refresh_host_window_menu(host_window.window);
     }
@@ -190,10 +222,19 @@ pub fn set_app_window_device_frame(
 /// device frame. Runners use this to restore the frame after a relaunch swaps
 /// the page WebView and its host window.
 pub fn app_window_has_device_frame(appid: &str) -> Result<bool, String> {
-    let webview = current_page_webview(appid)?;
-    let host_window = crate::window_host::find_host_window_for_webview(&webview.webtag())
-        .map_err(|err| err.to_string())?;
+    let webtag = current_page_webtag(appid)?;
+    let host_window =
+        crate::window_host::find_host_window_for_webview(&webtag).map_err(|err| err.to_string())?;
     Ok(native::window_has_frame(host_window.window))
+}
+
+/// Whether the current top-level window for `appid` currently presents a live
+/// device-frame capsule overlay.
+pub fn app_window_has_capsule(appid: &str) -> Result<bool, String> {
+    let webtag = current_page_webtag(appid)?;
+    let host_window =
+        crate::window_host::find_host_window_for_webview(&webtag).map_err(|err| err.to_string())?;
+    Ok(native::window_has_capsule(host_window.window))
 }
 
 /// Applies a simulated-device frame and shell tabbar position as one UI-thread
@@ -205,9 +246,9 @@ pub fn set_app_window_device_frame_and_tabbar_position(
     frame: WindowsDeviceFrame,
     tabbar_position: WindowsShellTabBarPosition,
 ) -> Result<(), String> {
-    let webview = current_page_webview(appid)?;
+    let webtag = current_page_webtag(appid)?;
     native::set_webview_device_frame_and_tabbar_position(
-        &webview.webtag(),
+        &webtag,
         appid.to_string(),
         frame,
         tabbar_position,
@@ -246,6 +287,16 @@ pub(crate) fn set_device_frame_command_handler(handler: WindowsAppMenuCommandHan
 #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
 pub(crate) fn window_has_device_frame(window: isize) -> bool {
     native::window_has_frame(window)
+}
+
+/// The bezel window drawn around `window`.
+pub(crate) fn device_frame_window(window: isize) -> Option<isize> {
+    native::frame_window(window)
+}
+
+/// The bezel around `window` is on screen, not only registered.
+pub(crate) fn device_frame_shown(window: isize) -> bool {
+    native::frame_shown(window)
 }
 
 /// Hide the bezel and companion overlays for a parked page parent so it cannot
@@ -287,6 +338,12 @@ pub(crate) fn device_frame_capsule_page_rect() -> Option<String> {
 /// buttons only then — a framed simulated desktop keeps the standard Windows
 /// min/max/close in the shell chrome.
 #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+/// `window` is framed as a touch device.
+#[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(crate) fn window_device_frame_is_touch(window: isize) -> bool {
+    native::frame_is_touch(window)
+}
+
 pub(crate) fn device_frame_owns_window_controls(window: isize) -> bool {
     native::frame_owns_window_controls(window)
 }
@@ -296,6 +353,16 @@ pub(crate) fn device_frame_owns_window_controls(window: isize) -> bool {
 #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
 pub(crate) fn device_frame_status_bar_height(window: isize) -> i32 {
     native::status_bar_height(window)
+}
+
+/// The simulated screen `window` (a framed content window or its bezel) shows, and its
+/// corner radius: what a full-screen surface of that app should cover.
+pub(crate) fn device_frame_screen(window: isize) -> Option<(isize, i32)> {
+    native::framed_screen(window)
+}
+
+pub(crate) fn device_frame_tab_bar(window: isize) -> Option<WindowsDeviceFrameTabBar> {
+    native::tab_bar(window)
 }
 
 /// Sets the simulated status bar's foreground + background colors for `window`
@@ -314,10 +381,25 @@ pub(crate) fn set_device_frame_status_bar_style(
     );
 }
 
+/// Puts `window`'s device-frame overlays back above the window's other popups.
+#[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+pub(crate) fn raise_device_frame_overlays(window: isize) {
+    native::raise_frame_overlays(window);
+}
+
+/// Paints the framed `window`'s capsule in the active page's capsule colours.
+pub(crate) fn set_device_frame_capsule_colors(window: isize, colors: native::CapsuleColors) {
+    let _ = crate::window_host::post_to_window_thread(
+        window,
+        Box::new(move || native::set_capsule_colors(window, colors)),
+    );
+}
+
 pub(crate) fn set_device_frame_overlays_visible(window: isize, visible: bool) {
     native::set_frame_overlays_visible(window, visible);
 }
 
+pub(crate) use native::CapsuleColors;
 pub(crate) use native::visible_capsule_reserve_width;
 
 /// Shows a generic bottom sheet over the active framed window for `appid`.
@@ -327,9 +409,9 @@ pub fn show_device_frame_info_sheet(
     appid: &str,
     info: WindowsDeviceFrameInfoSheet,
 ) -> Result<(), String> {
-    let webview = current_page_webview(appid)?;
-    let host_window = crate::window_host::find_host_window_for_webview(&webview.webtag())
-        .map_err(|err| err.to_string())?;
+    let webtag = current_page_webtag(appid)?;
+    let host_window =
+        crate::window_host::find_host_window_for_webview(&webtag).map_err(|err| err.to_string())?;
     let window = host_window.window;
     let info = native::DeviceFrameInfoSheet {
         title: info.title,
@@ -362,8 +444,8 @@ pub fn show_device_frame_info_sheet(
 
 /// Opens the WebView2 DevTools window for the current page of `appid`.
 pub fn open_current_page_devtools(appid: &str) -> Result<(), String> {
-    let webview = current_page_webview(appid)?;
-    lingxia_webview::platform::windows::find_webview_handler(&webview.webtag())
+    let webtag = current_page_webtag(appid)?;
+    lingxia_webview::platform::windows::find_webview_handler(&webtag)
         .ok_or_else(|| "page WebView handler is not ready".to_string())?
         .open_devtools()
         .map_err(|err| err.to_string())
@@ -450,20 +532,19 @@ pub fn set_windows_preferred_color_scheme(
     }
 }
 
-fn current_page_webview(appid: &str) -> Result<std::sync::Arc<lingxia_webview::WebView>, String> {
+/// The current page's webtag, which names its window for a GPU page and a WebView alike.
+fn current_page_webtag(appid: &str) -> Result<lingxia_webview::WebTag, String> {
+    use lingxia_webview::platform::windows::{find_webview_handler, list_content_webtags};
     let app = lxapp::try_get(appid).ok_or_else(|| format!("lxapp is not active: {appid}"))?;
+    // A page's WebView or native content can still be on its way; another of the app's pages
+    // shares its window meanwhile.
     if let Ok(page) = app.current_page()
-        && let Some(webview) = page.webview()
+        && find_webview_handler(&page.webtag()).is_some()
     {
-        return Ok(webview);
+        return Ok(page.webtag());
     }
-    for webtag in lingxia_webview::runtime::list_webviews() {
-        if webtag.extract_appid() != appid {
-            continue;
-        }
-        if let Some(webview) = lingxia_webview::runtime::find_webview(&webtag) {
-            return Ok(webview);
-        }
-    }
-    Err("page WebView is not ready".to_string())
+    list_content_webtags()
+        .into_iter()
+        .find(|webtag| webtag.extract_appid() == appid && find_webview_handler(webtag).is_some())
+        .ok_or_else(|| "page WebView is not ready".to_string())
 }

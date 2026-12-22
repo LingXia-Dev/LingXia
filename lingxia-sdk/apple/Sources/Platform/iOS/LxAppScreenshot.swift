@@ -8,7 +8,8 @@ import UIKit
 /// `AVPlayerLayer`. Stamp the current `AVPlayerItem` frame over each player
 /// layer so a playing preview is visible without losing the rest of the UI.
 enum LxAppScreenshot {
-    static func pngData() -> Data? {
+    /// The windows drawn into one image; only this needs the main thread.
+    @MainActor static func image() -> UIImage? {
         let windows = captureWindows()
         guard let first = windows.first else { return nil }
         let bounds = first.windowScene?.coordinateSpace.bounds ?? first.screen.bounds
@@ -21,11 +22,20 @@ enum LxAppScreenshot {
         let image = renderer.image { ctx in
             UIColor.black.setFill()
             ctx.fill(bounds)
-            for window in windows {
+            for (index, window) in windows.enumerated() {
                 let frame = window.convert(window.bounds, to: nil)
                 ctx.cgContext.saveGState()
                 ctx.cgContext.translateBy(x: frame.minX, y: frame.minY)
-                window.layer.render(in: ctx.cgContext)
+                if GpuPages.shows(in: window) {
+                    if index > 0, let root = window.rootViewController?.view, !opaque(root) {
+                        drawOverlay(window, root: root, into: ctx.cgContext)
+                    } else {
+                        // The on-screen snapshot includes Metal drawables, in their z-order.
+                        window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+                    }
+                } else {
+                    window.layer.render(in: ctx.cgContext)
+                }
                 ctx.cgContext.restoreGState()
                 overlayPlayerFrames(
                     from: window.layer,
@@ -35,7 +45,28 @@ enum LxAppScreenshot {
                 )
             }
         }
-        return image.pngData()
+        return image
+    }
+
+    private static func opaque(_ view: UIView) -> Bool {
+        (view.backgroundColor?.cgColor.alpha ?? 0) >= 1
+    }
+
+    /// A window over others (a float) whose snapshot is opaque: paint its scrim, then its
+    /// snapshot only inside its cards, so the windows under it stay visible.
+    private static func drawOverlay(_ window: UIWindow, root: UIView, into context: CGContext) {
+        if let scrim = root.backgroundColor {
+            context.setFillColor(scrim.cgColor)
+            context.fill(window.bounds)
+        }
+        for card in root.subviews where !card.isHidden && card.alpha > 0.01 {
+            let rect = card.convert(card.bounds, to: window)
+            context.saveGState()
+            context.addPath(UIBezierPath(roundedRect: rect, cornerRadius: card.layer.cornerRadius).cgPath)
+            context.clip()
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+            context.restoreGState()
+        }
     }
 
     private static func captureWindows() -> [UIWindow] {
@@ -98,15 +129,13 @@ enum LxAppScreenshot {
 public func lingxia_ios_capture_app_png(
     outLen: UnsafeMutablePointer<Int>
 ) -> UnsafeMutablePointer<UInt8>? {
-    let capture: () -> Data? = {
-        LxAppScreenshot.pngData()
+    let capture: @Sendable () -> UIImage? = {
+        MainActor.assumeIsolated { LxAppScreenshot.image() }
     }
-    let data: Data?
-    if Thread.isMainThread {
-        data = capture()
-    } else {
-        data = DispatchQueue.main.sync(execute: capture)
-    }
+    let image = Thread.isMainThread ? capture() : DispatchQueue.main.sync(execute: capture)
+    // Encoding a full-screen PNG takes about a second on an iPhone 11: off the main thread, the
+    // page keeps presenting frames meanwhile.
+    let data = image?.pngData()
     guard let data, !data.isEmpty else {
         outLen.pointee = 0
         return nil

@@ -23,14 +23,17 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     internal var hostsAside = false
     /// The aside's own navigation bar. The window toolbar shows the main's
     /// page; an aside page gets the same bar sized to the aside, fed this
-    /// app's navigation state. It collapses for `navigationStyle: custom` and
+    /// app's navigation state. It collapses for `navigationBar: 'none'` and
     /// at the root of the stack unless Home is offered.
     private var asideNavigationBar: MacNavigationToolbar?
     /// The app's tabBar inside the aside (asides never enter the sidebar).
     private var asideTabBar: AsideTabBarView?
     nonisolated(unsafe) private var tabBarObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var gpuChromeObserver: NSObjectProtocol?
     private var webViewContainer: NSView!
     private weak var activeWebView: WKWebView?
+    /// The GPU page on screen, when the current page renders natively.
+    private weak var activeGpuView: NSView?
     /// Covers a freshly swapped-in webview until its document paints:
     /// WKWebView's pre-commit frame is white, which reads as a flash.
     private var loadingPlaceholder: NSView?
@@ -56,6 +59,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     deinit {
         closeAppObserver.map(NotificationCenter.default.removeObserver)
         tabBarObserver.map(NotificationCenter.default.removeObserver)
+        gpuChromeObserver.map(NotificationCenter.default.removeObserver)
     }
 
     override func loadView() {
@@ -74,11 +78,29 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        // The page's viewport: in an aside the view also holds the
-        // navigation bar and tabBar above the page.
+        reportSurfaceViewport()
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        reportSurfaceViewport()
+    }
+
+    /// The page's viewport: in an aside the view also holds the navigation
+    /// bar and tabBar above the page.
+    func surfaceViewportSize() -> CGSize? {
+        guard isViewLoaded, view.window != nil else { return nil }
         let size = (webViewContainer ?? view).bounds.size
-        guard size.width > 0, size.height > 0 else { return }
+        return size.width > 0 && size.height > 0 ? size : nil
+    }
+
+    @discardableResult
+    func reportSurfaceViewport() -> Bool {
+        guard let size = surfaceViewportSize() else { return false }
+        // Measured but not reported while another host presents this lxapp.
+        guard SurfaceViewportPresenter.admits(appId: appId, from: view.window) else { return true }
         _ = setSurfaceViewport(appId, Double(size.width), Double(size.height))
+        return true
     }
 
     // MARK: - UI Setup
@@ -149,6 +171,8 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     private func loadWebViewContent() {
         if let webView = findManagedWebView(pageInstanceId: currentPageInstanceId) {
             showWebViewToUser(webView, pageInstanceId: currentPageInstanceId)
+        } else if showGpuPage(pageInstanceId: currentPageInstanceId) {
+            return
         } else {
             // The first mount can race the page's WebView creation; converge
             // like navigate() does instead of silently staying blank.
@@ -233,6 +257,11 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         if let old = activeWebView, old !== webView {
             WebViewManager.detachLxAppWebView(old)
         }
+        GpuPageMount.detachAll(in: webViewContainer)
+        if activeGpuView != nil {
+            activeGpuView = nil
+            applyPageCanvasBackground()
+        }
 
         for subview in webViewContainer.subviews {
             guard let existingWebView = subview as? WKWebView, existingWebView !== webView else {
@@ -249,6 +278,24 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         }
     }
 
+    /// Show the page's GPU view when it renders natively; false for a WebView page.
+    private func showGpuPage(pageInstanceId: String?) -> Bool {
+        guard let view = GpuPageMount.view(appId: appId, sessionId: sessionId, pageInstanceId: pageInstanceId)
+        else { return false }
+        if activeGpuView === view, view.superview === webViewContainer { return true }
+        pageTransition.cancelPendingWait()
+        if let old = activeWebView {
+            WebViewManager.detachLxAppWebView(old)
+            activeWebView = nil
+        }
+        // The GPU page on screen stays until this one has its content.
+        GpuPageMount.attach(view, to: webViewContainer, over: true)
+        activeGpuView = view
+        applyGpuChrome()
+        GpuPageMount.shown(appId: appId, path: currentPath)
+        return true
+    }
+
     /// Whether the window's first responder is `webView` or a view inside it.
     private func responderIsInside(_ webView: WKWebView) -> Bool {
         guard let responder = view.window?.firstResponder else { return false }
@@ -259,6 +306,14 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     /// The ground behind the page. Anything that exposes it — a fade, a seam
     /// during a swap, rubber-band overscroll — should show the page's own
     /// canvas rather than the window chrome colour, which is a different grey.
+    /// A GPU page's palette paints the ground around it; its pull-to-refresh strip reads the
+    /// same canvas through `refreshBackground`.
+    private func applyGpuChrome() {
+        guard let chrome = (activeGpuView as? GpuPageView)?.chrome else { return }
+        view.layer?.backgroundColor = chrome.canvas.cgColor
+        webViewContainer.layer?.backgroundColor = chrome.canvas.cgColor
+    }
+
     private func applyPageCanvasBackground() {
         WebViewManager.configureOpaquePagePlaceholder(view, appId: appId)
     }
@@ -409,6 +464,15 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     // MARK: - Notifications
 
     private func setupNotificationObservers() {
+        gpuChromeObserver = NotificationCenter.default.addObserver(
+            forName: GpuHostChrome.changed, object: nil, queue: .main
+        ) { [weak self] notification in
+            let page = notification.object as? NSView
+            MainActor.assumeIsolated {
+                guard let self, page != nil, page === self.activeGpuView else { return }
+                self.applyGpuChrome()
+            }
+        }
         if hostsAside {
             tabBarObserver = NotificationCenter.default.addObserver(
                 forName: .tabBarStateChanged, object: nil, queue: .main
@@ -456,6 +520,8 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         updateNavigationBar(appId: appId, path: path)
         if let webView = findManagedWebView(pageInstanceId: pageInstanceId) {
             showWebViewToUser(webView, pageInstanceId: pageInstanceId, animation: animationType)
+        } else if showGpuPage(pageInstanceId: pageInstanceId) {
+            // A GPU page has no WebView to wait for.
         } else {
             showWhenWebViewReady(
                 appId: appId,
@@ -490,6 +556,10 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
                   self.sessionId == sessionId,
                   self.currentPath == path,
                   self.currentPageInstanceId == pageInstanceId else { return }
+            if ready, self.findManagedWebView(pageInstanceId: pageInstanceId) == nil,
+               self.showGpuPage(pageInstanceId: pageInstanceId) {
+                return
+            }
             guard ready, let webView = self.findManagedWebView(pageInstanceId: pageInstanceId) else {
                 // The page asked for was replaced (an lxapp that relaunches
                 // from `onLaunch`): follow the runtime's current page.
@@ -517,6 +587,11 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         if value > 0 {
             sessionId = value
         }
+        // The shell calls this each time it shows the lxapp in this view. The
+        // core keeps one viewport per lxapp session, another skin (a phone
+        // frame) may have reported its own since, and a view shown again at
+        // its old size lays nothing out.
+        reportSurfaceViewport()
     }
 
     /// Escape the page did not use: an aside that is maximized goes back to

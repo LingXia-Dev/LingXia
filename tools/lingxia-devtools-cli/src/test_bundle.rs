@@ -2,8 +2,8 @@
 //!
 //! Bundles a `.js`/`.ts` entry and its static ESM import graph into one
 //! ES2020 classic script: an async IIFE whose promise the test runtime
-//! awaits. Unlike the lxapp Logic bundler there are no `Page()`/`App()`
-//! rewrites; dynamic `import()` and Node built-ins are rejected with a source
+//! awaits. Unlike the lxapp Logic bundler there is no app or page
+//! registration; dynamic `import()` and Node built-ins are rejected with a source
 //! diagnostic. Statement rewrites preserve line counts so the inline source
 //! map stays line-accurate against the original files.
 //!
@@ -65,7 +65,7 @@ impl TestBundle {
         self.map
             .get_sources()
             .zip(self.map.get_source_contents())
-            .find_map(|(name, content)| (name == source).then_some(content).flatten())
+            .find_map(|(name, content)| (name == Some(source)).then_some(content).flatten())
     }
 
     /// Replace `<bundle_name>:line:column` occurrences with original
@@ -223,7 +223,8 @@ pub fn bundle_test_files(
     }
 
     let bundle_name = format!("lxdev-test://{}", source_name(identity, &bundler.root));
-    let mut bundle = assemble(bundler.modules, bundle_name, purpose);
+    let pages = declared_pages(identity);
+    let mut bundle = assemble(bundler.modules, bundle_name, purpose, &pages);
     bundle.sources = bundler.sources;
     if bundle.code.len() > MAX_BUNDLE_BYTES {
         bail!(
@@ -232,6 +233,16 @@ pub fn bundle_test_files(
         );
     }
     Ok(bundle)
+}
+
+/// `pages` of `@lingxia/test`: the nearest lxapp's, or `undefined` when there is none to read.
+fn declared_pages(identity: &Path) -> String {
+    identity
+        .ancestors()
+        .find(|dir| dir.join("lxapp.json").is_file())
+        .and_then(|dir| lingxia_control_protocol::pages::read_manifest(dir, "lxapp.json").ok())
+        .and_then(|manifest| manifest.get("pages").cloned())
+        .map_or_else(|| "undefined".to_string(), |pages| pages.to_string())
 }
 
 struct CompiledModule {
@@ -431,7 +442,12 @@ const LINE_PROBE_LINE: u32 = 3;
 /// therefore measures the shift on its first lines, prepends that many empty
 /// lines to the map it installs for `@lingxia/test`, and moves a thrown
 /// error's frames back to bundle lines, which is what lxdev's own map reads.
-fn assemble(modules: Vec<CompiledModule>, bundle_name: String, purpose: Purpose) -> TestBundle {
+fn assemble(
+    modules: Vec<CompiledModule>,
+    bundle_name: String,
+    purpose: Purpose,
+    pages: &str,
+) -> TestBundle {
     let mut code = String::new();
     let mut concat = ConcatSourceMapBuilder::default();
     let mut line = 0u32;
@@ -445,7 +461,7 @@ function __lx_bundle_lines(error) {{ if (__lx_line_offset === 0) return error; c
 function __lx_shift_map(map) {{ if (__lx_line_offset > 0 && typeof map.mappings === \"string\") map.mappings = \";\".repeat(__lx_line_offset) + map.mappings; return map; }}\n\
 try {{\n\
 const __lx_automation_host = globalThis.__LINGXIA_AUTOMATION_HOST__;\n\
-globalThis.__LINGXIA_CLI_VERSION__ = {};\n\
+globalThis.__LINGXIA_CLI_VERSION__ = {}; globalThis.__LINGXIA_TEST_PAGES__ = {pages};\n\
 globalThis.__RONG_TEST_HOST__ = {{\n\
   args: Object.assign({{}}, __lx_automation_host.args, __lx_automation_host.control),\n\
   attach: __lx_automation_host.attach,\n\
@@ -468,10 +484,13 @@ globalThis.__RONG_TEST_HOST__ = {{\n\
         line += 2;
     }
     let map: SourceMap<'static> = concat.into_owned_sourcemap().into();
+    // lxdev remaps stacks from `map` itself, so the bundle carries no source
+    // text: with it, a large suite overran MAX_BUNDLE_BYTES on its map alone.
+    let (shipped_map, checkpoints) = map_without_sources(&map);
     code.push_str(&format!(
-        "globalThis.__LINGXIA_TEST_SOURCE_MAP__ = __lx_shift_map({});\n",
-        source_map_js_literal(&map)
+        "globalThis.__LINGXIA_TEST_SOURCE_MAP__ = __lx_shift_map({shipped_map});\n"
     ));
+    let index_at = code.len();
     code.push_str(
         "const __lx_test_framework = globalThis.__LINGXIA_TEST__ && typeof globalThis.__LINGXIA_TEST__.run === \"function\"\n\
   ? globalThis.__LINGXIA_TEST__\n\
@@ -500,9 +519,21 @@ return await __lx_test_framework.list();\n"
 
     code.push_str(&format!(
         "//# sourceMappingURL=data:application/json;charset=utf-8;base64,{}\n",
-        BASE64.encode(map.to_json_string())
+        BASE64.encode(&shipped_map)
     ));
     code.push_str(&format!("//# sourceURL={bundle_name}\n"));
+
+    // Keep the standard inline source map unchanged and never make a fitting
+    // bundle exceed its wire budget for the optional lookup accelerator.
+    if checkpoints.len() > 1 {
+        let index = format!(
+            "globalThis.__LINGXIA_TEST_SOURCE_MAP__.x_lx = {{stride:{MAP_STRIDE},offset:__lx_line_offset,blocks:{}}};\n",
+            serde_json::json!(checkpoints)
+        );
+        if code.len() + index.len() <= MAX_BUNDLE_BYTES {
+            code.insert_str(index_at, &index);
+        }
+    }
 
     TestBundle {
         code,
@@ -545,7 +576,12 @@ fn collect_imports(
             continue;
         };
 
-        let import_source = import_decl.source.value.as_str().to_string();
+        let import_source = import_decl
+            .source
+            .value
+            .as_str()
+            .ok_or_else(|| invalid_specifier(module_path))?
+            .to_string();
         let bindings = import_decl
             .specifiers
             .as_ref()
@@ -634,7 +670,11 @@ fn collect_export_dependencies(
                 let resolved_local = if has_runtime_specifiers {
                     Some(resolve_import_specifier(
                         module_path,
-                        export_decl.source.value.as_str(),
+                        export_decl
+                            .source
+                            .value
+                            .as_str()
+                            .ok_or_else(|| invalid_specifier(module_path))?,
                         project_root,
                         export_decl.source.span,
                     )?)
@@ -653,7 +693,11 @@ fn collect_export_dependencies(
                 } else {
                     Some(resolve_import_specifier(
                         module_path,
-                        export_decl.source.value.as_str(),
+                        export_decl
+                            .source
+                            .value
+                            .as_str()
+                            .ok_or_else(|| invalid_specifier(module_path))?,
                         project_root,
                         export_decl.source.span,
                     )?)
@@ -966,7 +1010,11 @@ fn collect_binding_names(pattern: &oxc_ast::ast::BindingPattern<'_>, output: &mu
             }
         }
         oxc_ast::ast::BindingPattern::ArrayPattern(pattern) => {
-            for element in pattern.elements.iter().flatten() {
+            for element in pattern
+                .elements
+                .iter()
+                .filter_map(|e| e.as_binding_pattern())
+            {
                 collect_binding_names(element, output);
             }
             if let Some(rest) = &pattern.rest {
@@ -1107,7 +1155,57 @@ Use an ESM package or ESM entrypoint.",
             relative_display(resolution.path(), project_root)
         );
     }
+    stale_package_build(resolution.path())?;
     normalize_path(resolution.path())
+}
+
+/// A workspace package resolved into its `dist/` must not predate its `src/`: a stale build
+/// runs old matchers against the new runtime and fails in confusing ways.
+fn stale_package_build(entry: &Path) -> Result<()> {
+    let Some(root) = entry.ancestors().find(|dir| {
+        dir.file_name().is_some_and(|name| name == "dist")
+            && dir.parent().is_some_and(|root| {
+                root.join("package.json").is_file() && root.join("src").is_dir()
+            })
+    }) else {
+        return Ok(());
+    };
+    let root = root.parent().expect("dist has a parent");
+    // An installed copy is not a build: npm writes its files in order and keeps no
+    // times, so its `src/` can land just after its `dist/`. A linked workspace package
+    // resolves to its own checkout, outside `node_modules`.
+    if root
+        .components()
+        .any(|part| part.as_os_str() == "node_modules")
+    {
+        return Ok(());
+    }
+    let built = fs::metadata(entry).and_then(|meta| meta.modified())?;
+    let mut newest = None;
+    let mut pending = vec![root.join("src")];
+    while let Some(dir) = pending.pop() {
+        for item in fs::read_dir(&dir)?.flatten() {
+            let path = item.path();
+            let meta = item.metadata()?;
+            if meta.is_dir() {
+                pending.push(path);
+            } else if let Ok(modified) = meta.modified() {
+                newest = newest.max(Some(modified));
+            }
+        }
+    }
+    if newest.is_some_and(|newest| newest > built) {
+        let name = fs::read_to_string(root.join("package.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|json| json["name"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| "the package".into());
+        bail!(
+            "E_TEST_PACKAGE_STALE: {name} at {} was built before its src changed; run npm run build there",
+            root.display()
+        );
+    }
+    Ok(())
 }
 
 fn is_node_builtin(specifier: &str) -> bool {
@@ -1205,7 +1303,7 @@ fn transpile_module(
         .map
         .ok_or_else(|| anyhow!("Codegen produced no source map for {}", path.display()))?;
     let display = source_name(path, project_root);
-    map.set_sources([display.as_str()]);
+    map.set_sources([Some(display.as_str())]);
     map.set_source_contents(vec![Some(original_source)]);
     Ok((code, map.into_owned()))
 }
@@ -1225,16 +1323,20 @@ fn local_candidates(base: &Path) -> Vec<PathBuf> {
             candidates.push(base.to_path_buf());
             candidates.push(base.with_extension("mts"));
         }
-        Some(_) => candidates.push(base.to_path_buf()),
-        None => {
-            candidates.push(base.with_extension("ts"));
-            candidates.push(base.with_extension("js"));
-            candidates.push(base.with_extension("mts"));
-            candidates.push(base.with_extension("mjs"));
-            candidates.push(base.join("index.ts"));
-            candidates.push(base.join("index.js"));
-            candidates.push(base.join("index.mts"));
-            candidates.push(base.join("index.mjs"));
+        // A dotted name (`./catalog.generated`) is a file without its extension too.
+        Some(ext) if ["ts", "mts", "json"].contains(&ext) => candidates.push(base.to_path_buf()),
+        other => {
+            if other.is_some() {
+                candidates.push(base.to_path_buf());
+            }
+            for ext in ["ts", "js", "mts", "mjs"] {
+                let mut file = base.as_os_str().to_owned();
+                file.push(format!(".{ext}"));
+                candidates.push(PathBuf::from(file));
+            }
+            for index in ["index.ts", "index.js", "index.mts", "index.mjs"] {
+                candidates.push(base.join(index));
+            }
         }
     }
     candidates
@@ -1250,8 +1352,15 @@ pub(crate) fn module_export_name(name: &ModuleExportName<'_>) -> Option<String> 
         ModuleExportName::IdentifierReference(identifier) => {
             Some(identifier.name.as_str().to_string())
         }
-        ModuleExportName::StringLiteral(literal) => Some(literal.value.as_str().to_string()),
+        ModuleExportName::StringLiteral(literal) => literal.value.as_str().map(str::to_owned),
     }
+}
+
+fn invalid_specifier(module_path: &Path) -> anyhow::Error {
+    anyhow!(
+        "Module specifier with a lone surrogate in {}",
+        module_path.display()
+    )
 }
 
 fn unsupported_name(module_path: &Path) -> anyhow::Error {
@@ -1264,14 +1373,42 @@ fn slice(source: &str, span: Span) -> Result<&str> {
         .ok_or_else(|| anyhow!("Invalid source span"))
 }
 
-fn source_map_js_literal(map: &SourceMap<'_>) -> String {
+const MAP_STRIDE: usize = 16;
+
+// Generated columns reset on each line, but source coordinates are deltas
+// from the last mapped token, even across empty and unmapped lines.
+fn map_checkpoints(map: &SourceMap<'_>, mappings: &str) -> Vec<[u32; 4]> {
+    let mut checkpoints = Vec::new();
+    let mut tokens = map.get_tokens().peekable();
+    let mut previous = [0; 3];
+    let mut offset = 0;
+    for (line, encoded) in mappings.split(';').enumerate() {
+        if line % MAP_STRIDE == 0 {
+            checkpoints.push([offset, previous[0], previous[1], previous[2]]);
+        }
+        offset += encoded.len() as u32 + 1;
+        while let Some(token) = tokens.next_if(|token| token.get_dst_line() as usize == line) {
+            if let Some(id) = token.get_source_id() {
+                previous = [id, token.get_src_line(), token.get_src_col()];
+            }
+        }
+    }
+    checkpoints
+}
+
+fn map_without_sources(map: &SourceMap<'_>) -> (String, Vec<[u32; 4]>) {
     let raw = map.to_json_string();
     match serde_json::from_str::<serde_json::Value>(&raw) {
         Ok(serde_json::Value::Object(mut object)) => {
             object.remove("sourcesContent");
-            serde_json::Value::Object(object).to_string()
+            let checkpoints = object
+                .get("mappings")
+                .and_then(|m| m.as_str())
+                .map(|m| map_checkpoints(map, m))
+                .unwrap_or_default();
+            (serde_json::Value::Object(object).to_string(), checkpoints)
         }
-        _ => raw,
+        _ => (raw, Vec::new()),
     }
 }
 
@@ -1333,15 +1470,116 @@ pub(crate) fn source_name(path: &Path, root: &Path) -> String {
     }
 }
 
+/// A file outside the root (a spec another project shares) is named with
+/// `../` from the root, so reports stay the same on every machine.
 fn relative_display(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root)
-        .map(|relative| relative.display().to_string())
-        .unwrap_or_else(|_| path.display().to_string())
+    if let Ok(relative) = path.strip_prefix(root) {
+        return relative.display().to_string();
+    }
+    if !(path.is_absolute() && root.is_absolute()) {
+        return path.display().to_string();
+    }
+    let path: Vec<_> = path.components().collect();
+    let root: Vec<_> = root.components().collect();
+    let common = path.iter().zip(&root).take_while(|(a, b)| a == b).count();
+    // Only the filesystem root in common: not one tree, keep it absolute.
+    if common <= 1 {
+        return path.iter().collect::<PathBuf>().display().to_string();
+    }
+    let mut relative = PathBuf::new();
+    for _ in common..root.len() {
+        relative.push("..");
+    }
+    relative.extend(&path[common..]);
+    relative.display().to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dotted_module_name_resolves_to_its_typescript_file() {
+        let root = std::env::temp_dir().join(format!("lxdev-dotted-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("tests")).unwrap();
+        std::fs::create_dir_all(root.join("components")).unwrap();
+        std::fs::write(
+            root.join("components/catalog.generated.ts"),
+            "export const a = 1;",
+        )
+        .unwrap();
+        let from = root.join("tests/a.test.ts");
+        let found = resolve_local_import(&from, "../components/catalog.generated", &root).unwrap();
+        assert!(
+            found.ends_with("components/catalog.generated.ts"),
+            "{found:?}"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_outside_the_root_is_named_from_the_root() {
+        let root = Path::new("/w/examples/gpu/lxapp");
+        assert_eq!(
+            source_name(Path::new("/w/examples/gpu/lxapp/tests/a.test.ts"), root),
+            "tests/a.test.ts"
+        );
+        assert_eq!(
+            source_name(
+                Path::new("/w/examples/react/lxapp/tests/pages/b.test.ts"),
+                root
+            ),
+            "../../react/lxapp/tests/pages/b.test.ts"
+        );
+        assert_eq!(
+            source_name(Path::new("/other/c.test.ts"), root),
+            "/other/c.test.ts"
+        );
+    }
+
+    #[test]
+    fn a_package_built_before_its_src_changed_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let package = dir.path().join("pkg");
+        fs::create_dir_all(package.join("src")).unwrap();
+        fs::create_dir_all(package.join("dist")).unwrap();
+        fs::write(package.join("package.json"), r#"{"name":"@lingxia/test"}"#).unwrap();
+        let entry = package.join("dist/index.js");
+        let source = package.join("src/index.ts");
+        let at = |secs| std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        let touch = |path: &Path, secs| {
+            fs::write(path, "").unwrap();
+            fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(at(secs))
+                .unwrap();
+        };
+        touch(&source, 100);
+        touch(&entry, 200);
+        assert!(stale_package_build(&entry).is_ok());
+        touch(&source, 300);
+        let error = stale_package_build(&entry).unwrap_err().to_string();
+        assert!(
+            error.starts_with("E_TEST_PACKAGE_STALE: @lingxia/test at "),
+            "{error}"
+        );
+        assert!(stale_package_build(&source).is_ok());
+
+        let installed = dir.path().join("node_modules/@lingxia/test");
+        fs::create_dir_all(installed.join("src")).unwrap();
+        fs::create_dir_all(installed.join("dist")).unwrap();
+        fs::write(
+            installed.join("package.json"),
+            r#"{"name":"@lingxia/test"}"#,
+        )
+        .unwrap();
+        touch(&installed.join("dist/index.js"), 200);
+        touch(&installed.join("src/index.ts"), 300);
+        assert!(stale_package_build(&installed.join("dist/index.js")).is_ok());
+    }
 
     fn bundle_dir(dir: &Path) -> Result<TestBundle> {
         bundle_test_files(
@@ -1351,6 +1589,18 @@ mod tests {
         )
     }
     use std::fs;
+
+    #[test]
+    fn map_checkpoints_resume_after_empty_lines_and_unmapped_columns() {
+        let mappings = format!("ACGE,C{}ADEF", ";".repeat(MAP_STRIDE));
+        let json = serde_json::json!({
+            "version":3, "names":[], "sources":["a.ts", "b.ts"], "mappings":mappings
+        })
+        .to_string();
+        let map = SourceMap::from_json_string(&json).unwrap();
+        let (_, blocks) = map_without_sources(&map);
+        assert_eq!(blocks, [[0, 0, 0, 0], [22, 1, 3, 2]]);
+    }
 
     fn project() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1400,7 +1650,7 @@ mod tests {
         assert!(!bundle.code.contains("interface"));
         assert!(!bundle.code.contains(": number"));
         // The map carries original names and contents.
-        let sources: Vec<&str> = bundle.map.get_sources().collect();
+        let sources: Vec<&str> = bundle.map.get_sources().flatten().collect();
         assert!(sources.contains(&"flow.ts"));
         assert!(sources.iter().any(|source| source.contains("helpers.ts")));
         assert!(
@@ -1409,6 +1659,16 @@ mod tests {
                 .get_source_contents()
                 .all(|content| content.is_some())
         );
+        // ...but the bundle sent to the app carries none of that source text.
+        let inline = bundle
+            .code
+            .split("base64,")
+            .nth(1)
+            .and_then(|rest| rest.lines().next())
+            .expect("inline map");
+        let inline = String::from_utf8(BASE64.decode(inline).expect("base64")).expect("utf-8");
+        assert!(inline.contains("\"mappings\""));
+        assert!(!inline.contains("sourcesContent"));
     }
 
     #[test]
@@ -1439,7 +1699,13 @@ mod tests {
         );
         // One module, shared by both importers.
         assert_eq!(bundle.code.matches(r#"\"name\":\"outage\""#).count(), 1);
-        assert!(bundle.map.get_sources().any(|s| s.contains("outage.json")));
+        assert!(
+            bundle
+                .map
+                .get_sources()
+                .flatten()
+                .any(|s| s.contains("outage.json"))
+        );
 
         // A `__proto__` key stays data: never an object literal's prototype.
         write(
@@ -1457,6 +1723,35 @@ mod tests {
             bundle
                 .code
                 .contains(r#"JSON.parse("{\"__proto__\":{\"polluted\":true}}")"#),
+            "{}",
+            bundle.code
+        );
+
+        // A JSON import is the file as written: an lxapp.json lists no pages.
+        write(&dir, "lxapp.json", "{ \"appId\": \"demo\" }");
+        write(
+            &dir,
+            "pages/home/index.tsx",
+            "export function render() {}\n",
+        );
+        let app = write(
+            &dir,
+            "app.test.ts",
+            "import app from './lxapp.json';\n(globalThis as any).__app = app;\n",
+        );
+        let bundle = bundle_test_entry(&app).unwrap();
+        assert!(
+            bundle
+                .code
+                .contains(r#"JSON.parse("{\"appId\":\"demo\"}")"#),
+            "{}",
+            bundle.code
+        );
+        // `pages` of @lingxia/test: the lxapp's, discovered.
+        assert!(
+            bundle.code.contains(
+                r#"globalThis.__LINGXIA_TEST_PAGES__ = [{"name":"home","path":"pages/home/index"}];"#
+            ),
             "{}",
             bundle.code
         );
@@ -1515,6 +1810,28 @@ mod tests {
         let entry = write(&dir, "flow.ts", "import './setup';\nconsole.log('ok');\n");
         let bundle = bundle_test_entry(&entry).expect("bundle");
         assert!(bundle.code.contains("void __lx_mod_0;"));
+    }
+
+    #[test]
+    fn a_setup_entry_runs_before_the_imports_of_later_entries() {
+        let dir = project();
+        let setup = write(&dir, "tests/setup.ts", "globalThis.__app = 'gpu';\n");
+        write(
+            &dir,
+            "helpers/app.ts",
+            "export const APP = globalThis.__app ?? 'web';\n",
+        );
+        let spec = write(
+            &dir,
+            "tests/a.test.ts",
+            "import { APP } from '../helpers/app';\nconsole.log(APP);\n",
+        );
+        let bundle =
+            bundle_test_files(&[setup, spec.clone()], &spec, Purpose::Run).expect("bundle");
+        assert!(
+            bundle.code.find("globalThis.__app = \"gpu\"").unwrap()
+                < bundle.code.find("globalThis.__app ?? \"web\"").unwrap()
+        );
     }
 
     #[test]
@@ -1579,6 +1896,7 @@ mod tests {
             bundle
                 .map
                 .get_sources()
+                .flatten()
                 .any(|source| source.ends_with("@rongjs/test/src/runtime.js"))
         );
     }
@@ -1612,7 +1930,13 @@ mod tests {
             "import { value } from './helper.js';\nif (value !== 7) throw new Error('x');\n",
         );
         let bundle = bundle_test_entry(&entry).expect("bundle must resolve .js -> .ts");
-        assert!(bundle.map.get_sources().any(|s| s.contains("helper.ts")));
+        assert!(
+            bundle
+                .map
+                .get_sources()
+                .flatten()
+                .any(|s| s.contains("helper.ts"))
+        );
     }
 
     #[test]

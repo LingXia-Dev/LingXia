@@ -18,13 +18,11 @@ use super::metadata::{self, RegistryRecord};
 use super::metadata::{StoredGrant, StoredPermissions};
 use super::runtime_registry;
 use crate::archive;
-use crate::error::LxAppError;
 use crate::provider::{
     LxAppChannel, LxAppPermissions, LxAppRegistryInfo, LxAppRegistryRequest, LxAppStatus,
     lxapp_registry_provider,
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use rong_rt::download as service_executor;
+use lingxia_platform::traits::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -57,6 +55,9 @@ const REFRESH_RETRY_INTERVAL: Duration = Duration::from_secs(60);
 /// Age past which a leftover download staging file is swept. Cancellation drops
 /// the download future without running its cleanup, so some always leak.
 const STAGING_MAX_AGE: Duration = Duration::from_secs(60 * 60);
+
+/// Largest icon body accepted.
+const ICON_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 const ICONS_DIR: &str = "icons";
 const STAGING_SUFFIX: &str = ".part";
@@ -181,16 +182,20 @@ pub fn set_registry_change_listener(listener: RegistryChangeListener) {
 }
 
 /// Status that blocked an open, when the error came from [`ensure_open_allowed`].
-pub fn registry_unavailable_status(error: &LxAppError) -> Option<LxAppStatus> {
-    let LxAppError::RongJSHost {
-        data: Some(data), ..
-    } = error
-    else {
-        return None;
-    };
-    let code = data.get("code")?.as_str()?;
-    let status = LxAppStatus::from_str_lossy(code);
-    status.blocks_open().then_some(status)
+pub fn registry_unavailable_status(error: &lingxia_error::Error) -> Option<LxAppStatus> {
+    match error.reason()? {
+        "appUnderMaintenance" => Some(LxAppStatus::Maintain),
+        "appSuspended" => Some(LxAppStatus::Suspended),
+        _ => None,
+    }
+}
+
+/// The `reason` a Logic caller reads for a blocking status.
+fn unavailable_reason(status: LxAppStatus) -> &'static str {
+    match status {
+        LxAppStatus::Maintain => "appUnderMaintenance",
+        _ => "appSuspended",
+    }
 }
 
 type OpenBlockedListener = Box<dyn Fn(LxAppStatus) + Send + Sync>;
@@ -209,7 +214,7 @@ pub fn set_open_blocked_listener(listener: OpenBlockedListener) {
 }
 
 /// Tell host chrome a blocked open happened. Logs when nothing is registered.
-pub fn notify_open_blocked(error: &LxAppError) {
+pub fn notify_open_blocked(error: &lingxia_error::Error) {
     if let Some(status) = registry_unavailable_status(error) {
         let guard = open_blocked_listener()
             .lock()
@@ -399,7 +404,7 @@ pub(crate) fn ensure_fresh<S: AsRef<str>>(appids: &[S]) {
 /// re-check when the cached status has aged out. But a check that cannot reach
 /// the registry is not evidence of anything either, and an installed app must
 /// keep opening offline — so only a status we just confirmed can block.
-pub async fn ensure_open_allowed(appid: &str) -> Result<(), LxAppError> {
+pub async fn ensure_open_allowed(appid: &str) -> Result<(), lingxia_error::Error> {
     if lxapp_registry_provider().is_none() {
         return Ok(());
     }
@@ -450,21 +455,16 @@ pub async fn ensure_open_allowed(appid: &str) -> Result<(), LxAppError> {
 
 /// The refusal a blocked open reports, typed so a caller can act on it.
 ///
-/// `maintain` and `suspended` both stop the open and mean opposite things to a
+/// `appUnderMaintenance` and `appSuspended` both stop the open and mean opposite things to a
 /// user — "come back later" against "this is not yours to open" — so the status
-/// travels in `data.code` rather than only inside a sentence. Callers branch on
-/// it the way they branch on a surface error code; the message is a fallback for
-/// a host that shows the raw text.
-fn unavailable_error(appid: &str, status: LxAppStatus) -> LxAppError {
-    LxAppError::RongJSHost {
-        code: "3000".to_string(),
-        message: format!("lxapp {appid} is {status} and cannot be opened"),
-        data: Some(serde_json::json!({
-            "bizCode": 3000,
-            "code": status.as_str(),
-            "appId": appid,
-        })),
-    }
+/// travels as the error's `reason` rather than only inside a sentence; the message
+/// is a fallback for a host that shows the raw text.
+fn unavailable_error(appid: &str, status: LxAppStatus) -> lingxia_error::Error {
+    lingxia_error::Error::permission_denied(format!(
+        "lxapp {appid} is {status} and cannot be opened"
+    ))
+    .with_reason(unavailable_reason(status))
+    .with_data(serde_json::json!({ "appId": appid }))
 }
 
 /// Fetch the registry's answer for one channel and store it. Artwork is *not*
@@ -478,7 +478,7 @@ fn unavailable_error(appid: &str, status: LxAppStatus) -> LxAppError {
 pub(crate) async fn fetch_records(
     appid: &str,
     channel: LxAppChannel,
-) -> Result<Option<LxAppRegistryInfo>, LxAppError> {
+) -> Result<Option<LxAppRegistryInfo>, lingxia_error::Error> {
     let Some(provider) = lxapp_registry_provider() else {
         return Ok(None);
     };
@@ -491,7 +491,7 @@ pub(crate) async fn fetch_records(
         provider.fetch_registry_info(LxAppRegistryRequest::new(appid, channel)),
     )
     .await
-    .map_err(|err| crate::provider::provider_error_to_lxapp_error(&err))?;
+    .map_err(|err| crate::provider::provider_error(&err))?;
     mark_attempted(appid);
 
     let previous = record(appid);
@@ -699,28 +699,25 @@ async fn resolve_icon_file(
         return Some(file.to_string());
     }
 
-    let staging = dir.join(format!(
-        "download-{}{}",
-        uuid::Uuid::new_v4(),
-        STAGING_SUFFIX
-    ));
-    let options = service_executor::DownloadOptions::new(url.to_string(), staging.clone())
-        .with_connect_timeout(Duration::from_secs(10))
-        .with_request_timeout(ICON_REQUEST_TIMEOUT);
-    let receiver = service_executor::spawn_download(options, None)
-        .map_err(|err| crate::warn!("Failed to start icon download: {}", err))
-        .ok()?;
-    match receiver.await {
-        Ok(Ok(())) => {}
-        Ok(Err(err)) => {
-            crate::warn!("Icon download failed for {}: {}", appid, err);
-            let _ = fs::remove_file(&staging);
-            return None;
-        }
-        Err(_) => {
-            let _ = fs::remove_file(&staging);
-            return None;
-        }
+    fetch_icon(&dir, url, extension, appid).await
+}
+
+/// Download `url` into `dir`, named by the bytes' hash; `None` on any failure.
+async fn fetch_icon(dir: &Path, url: &str, extension: &str, appid: &str) -> Option<String> {
+    // Staged as `download-<uuid>.part` (swept if a cancelled fetch leaves it), then named by content.
+    let staging = dir.join(format!("download-{}", uuid::Uuid::new_v4()));
+    // Shared by every app on purpose; the file name is the bytes' own hash.
+    let mut request = lingxia_transfer::store::FetchRequest::new(url, "host:registry");
+    request.max_bytes = ICON_MAX_BYTES;
+    request.timeout = ICON_REQUEST_TIMEOUT;
+    request.connect_timeout = Some(Duration::from_secs(10));
+    // The URL comes from the host's own registry provider.
+    request.allow_http = true;
+    if let Err(err) =
+        lingxia_transfer::store::download_to_path(&request, &staging, false, None).await
+    {
+        crate::warn!("Icon download failed for {}: {}", appid, err);
+        return None;
     }
 
     let digest = archive::sha256_hex(&staging).ok()?;
@@ -861,7 +858,7 @@ pub fn display_icon(appid: &str) -> LxAppIcon {
         return LxAppIcon::File(path);
     }
     let registry = icon_path(appid).filter(|path| !path.trim().is_empty());
-    if lingxia_app_context::home_app_id() == Some(appid) {
+    if lingxia_host_config::home_app_id() == Some(appid) {
         return LxAppIcon::Product { fallback: registry };
     }
     registry.map_or(LxAppIcon::Default, LxAppIcon::File)
@@ -881,6 +878,60 @@ pub fn refresh_registry(appids: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Serves `body` to each of `count` connections and returns the request lines.
+    fn icon_origin(
+        body: &'static [u8],
+        count: usize,
+    ) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            (0..count)
+                .map(|_| {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut request = [0u8; 1024];
+                    let read = stream.read(&mut request).unwrap();
+                    write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .unwrap();
+                    stream.write_all(body).unwrap();
+                    String::from_utf8_lossy(&request[..read])
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .collect()
+        });
+        (origin, server)
+    }
+
+    #[tokio::test]
+    async fn the_same_artwork_through_two_urls_is_one_file_and_no_staging_is_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let (origin, server) = icon_origin(b"icon-bytes", 2);
+        let first = fetch_icon(dir.path(), &format!("{origin}/a.png"), "png", "app")
+            .await
+            .unwrap();
+        let second = fetch_icon(dir.path(), &format!("{origin}/b.png"), "png", "app")
+            .await
+            .unwrap();
+        assert_eq!(first, second);
+        assert_eq!(
+            server.join().unwrap(),
+            ["GET /a.png HTTP/1.1", "GET /b.png HTTP/1.1"]
+        );
+        let names: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names, [first]);
+    }
 
     #[test]
     fn icon_extension_keeps_known_image_types_and_defaults_to_png() {
@@ -1139,14 +1190,11 @@ mod tests {
         for status in [LxAppStatus::Suspended, LxAppStatus::Maintain] {
             let error = unavailable_error("com.example.app", status);
             assert_eq!(registry_unavailable_status(&error), Some(status));
-            let LxAppError::RongJSHost { data, message, .. } = error else {
-                panic!("a blocked open must carry structured data, got a bare error");
-            };
-            let data = data.expect("blocked open carries data");
-            assert_eq!(data["code"], status.as_str());
-            assert_eq!(data["appId"], "com.example.app");
-            // The message stays useful for a host that only shows raw text.
-            assert!(message.contains("com.example.app"));
+            assert_eq!(error.code(), "E_PERMISSION_DENIED");
+            assert_eq!(error.reason(), Some(unavailable_reason(status)));
+            assert_eq!(error.data().unwrap()["appId"], "com.example.app");
+            // The message stays useful for a log.
+            assert!(error.message().contains("com.example.app"));
         }
     }
 

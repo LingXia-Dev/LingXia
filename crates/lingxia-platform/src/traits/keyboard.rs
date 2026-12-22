@@ -1,5 +1,5 @@
-use crate::error::PlatformError;
 use async_trait::async_trait;
+use lingxia_error::Error;
 use serde::{Deserialize, Serialize};
 
 /// Keyboard modifier used by app-level devtool input.
@@ -16,12 +16,17 @@ pub enum AppKeyboardModifier {
 ///
 /// This is app/window-level, not LxApp-level: it drives whatever control
 /// currently holds first responder (a native NSTextField address bar, a
-/// WebView input, etc.), matching [`AppMouse`](super::mouse::AppMouse).
+/// WebView input, etc.), matching [`NativeMouse`](super::mouse::NativeMouse).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AppKeyboardAction {
-    /// Type literal text; drives `insertText:` on the focused control.
-    Type { text: String },
+    /// Type literal text as one key per character, so input methods see keys.
+    /// `raw` sends the whole text as one key event instead.
+    Type {
+        text: String,
+        #[serde(default)]
+        raw: bool,
+    },
     /// Press a named key (e.g. `return`, `tab`, `escape`) with modifiers.
     Press {
         key: String,
@@ -57,17 +62,13 @@ pub struct AppKeyboardResult {
 
 /// Dispatch keyboard input to the host app's focused window.
 ///
-/// Symmetric to [`AppMouse`](super::mouse::AppMouse): app/window-level so it
+/// Symmetric to [`NativeMouse`](super::mouse::NativeMouse): app/window-level so it
 /// can target native chrome, WebViews, and desktop shells consistently.
+#[doc(hidden)]
 #[async_trait]
-pub trait AppKeyboard: Send + Sync {
+pub trait NativeKeyboard: Send + Sync {
     async fn perform_app_keyboard(
         &self,
         request: AppKeyboardRequest,
-    ) -> Result<AppKeyboardResult, PlatformError> {
-        let _ = request;
-        Err(PlatformError::NotSupported(
-            "app keyboard input is not implemented for this platform".to_string(),
-        ))
-    }
+    ) -> Result<AppKeyboardResult, Error>;
 }

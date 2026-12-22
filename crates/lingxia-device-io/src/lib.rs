@@ -5,6 +5,9 @@
 //! session-less: it calls the local OS APIs directly. Every operation returns
 //! typed DTOs ([`model`]) that serialize to the `desktop` command contract's
 //! JSON, and a single [`Error`] taxonomy that maps to stable exit codes.
+//!
+//! The process's own windows never need an OS grant; one is checked only when an
+//! operation reaches another process, and `doctor` reports it as it is.
 
 pub mod error;
 pub mod model;

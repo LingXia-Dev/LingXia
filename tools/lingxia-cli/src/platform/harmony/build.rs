@@ -1,9 +1,8 @@
 use super::{HarmonyPlatform, OHOS_TARGET, deploy::ensure_command};
-use crate::commands::rust::run_cargo_rustc_for_target;
+use crate::cargo::{Artifact, HostBuild};
 use crate::platform::{
     BuildArtifacts, BuildConfig, BuildProfile, artifact_stem, lingxia_workspace_root,
-    native_client_out_for_host_project, project_named_artifact, resolve_cargo_target_dir,
-    resolve_lingxia_target_dir, set_native_client_codegen_env,
+    project_named_artifact, resolve_cargo_target_dir, resolve_lingxia_target_dir,
 };
 use anyhow::{Context, Result, anyhow, bail};
 use colored::Colorize;
@@ -63,24 +62,14 @@ impl HarmonyPlatform {
         // ohpm install) because `rewrite_file_dependencies` only rewrites
         // RELATIVE `file:` deps — an absolute path injected here is left
         // untouched. Inside the workspace the committed oh-package.json5 already
-        // references the local Harmony SDK source.
-        match lingxia_workspace_root(&config.project_root) {
-            // External user projects don't have the SDK in their tree: wire in
-            // the published HAR, whose rawfile icons were generated at release.
-            None => {
-                let har = crate::sdk_cache::ensure_project_sdk(
-                    &config.project_root,
-                    crate::sdk_cache::SdkPlatform::Harmony,
-                )?;
-                inject_harmony_har_dependency(&staging, &har)?;
-            }
-            // In-workspace builds compile the SDK source module in place. Its
-            // `resources/rawfile/icons` are generated (gitignored), so without a
-            // prior release-script run they can be stale or missing. Regenerate
-            // the design icons into the source module before hvigor packages it.
-            Some(workspace_root) => {
-                stage_sdk_design_icons(&workspace_root)?;
-            }
+        // references the local Harmony SDK source, whose generated resources
+        // preflight wrote.
+        if lingxia_workspace_root(&config.project_root).is_none() {
+            let har = crate::sdk_cache::ensure_project_sdk(
+                &config.project_root,
+                crate::sdk_cache::SdkPlatform::Harmony,
+            )?;
+            inject_harmony_har_dependency(&staging, &har)?;
         }
 
         let so_path = self.build_rust_library(&config.project_root, config)?;
@@ -150,7 +139,7 @@ impl HarmonyPlatform {
             ));
         }
 
-        let (crate_name, lib_name) = parse_crate_and_lib_name(&rust_manifest)?;
+        let (crate_name, lib_name) = crate::cargo::crate_and_lib_name(&rust_manifest)?;
 
         let llvm_bin = ndk_path.join("native/llvm/bin");
         let sysroot = ndk_path.join("native/sysroot");
@@ -173,37 +162,23 @@ impl HarmonyPlatform {
         );
 
         let target_dir = resolve_cargo_target_dir(project_root);
-        let native_client_out = native_client_out_for_host_project(project_root, lingxia_config)?;
-        run_cargo_rustc_for_target(
-            &rust_manifest,
-            &rust_lib_dir,
-            &target_dir,
-            OHOS_TARGET,
-            "cdylib",
-            Some(&crate_name),
-            config.profile,
-            |cmd| {
-                if !config.native_default_features {
-                    cmd.arg("--no-default-features");
-                }
-                set_native_client_codegen_env(cmd, native_client_out.as_deref());
-                if !config.native_features.is_empty() {
-                    cmd.arg("--features").arg(config.native_features.join(","));
-                }
+        let lib = Artifact::Lib {
+            crate_type: "cdylib",
+            package: Some(&crate_name),
+        };
+        HostBuild::new(config, "harmony", &rust_manifest, Some(OHOS_TARGET), lib).run(|cmd| {
+            let target_env = OHOS_TARGET.replace('-', "_");
+            let target_upper = OHOS_TARGET.to_uppercase().replace('-', "_");
+            cmd.env(format!("CARGO_TARGET_{}_LINKER", target_upper), &linker);
+            cmd.env(format!("AR_{}", target_env), &ar);
+            cmd.env(format!("CC_{}", target_env), &cc);
+            cmd.env(format!("CXX_{}", target_env), &cxx);
+            cmd.env("CPATH", &cpath);
+            cmd.env("BINDGEN_EXTRA_CLANG_ARGS", &bindgen_args);
 
-                let target_env = OHOS_TARGET.replace('-', "_");
-                let target_upper = OHOS_TARGET.to_uppercase().replace('-', "_");
-                cmd.env(format!("CARGO_TARGET_{}_LINKER", target_upper), &linker);
-                cmd.env(format!("AR_{}", target_env), &ar);
-                cmd.env(format!("CC_{}", target_env), &cc);
-                cmd.env(format!("CXX_{}", target_env), &cxx);
-                cmd.env("CPATH", &cpath);
-                cmd.env("BINDGEN_EXTRA_CLANG_ARGS", &bindgen_args);
-
-                cmd.env_remove("SDKROOT");
-                cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
-            },
-        )?;
+            cmd.env_remove("SDKROOT");
+            cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
+        })?;
 
         let profile_dir = config.profile.as_str();
         let so_file_name = format!("lib{lib_name}.so");
@@ -332,6 +307,14 @@ fn prepare_harmony_staging(source: &Path, config: &BuildConfig) -> Result<PathBu
     rewrite_app_version(&staging, config)?;
     if let Some(app) = config.lingxia_config.as_ref().and_then(|c| c.app.as_ref()) {
         crate::product_i18n::write_harmony_product_name_strings(&staging, app.display_name())?;
+        crate::product_i18n::write_harmony_language_qualifiers(
+            &staging,
+            app.display_name(),
+            &app.product_languages(),
+        )?;
+        if let Some(text) = crate::sdk_text::load(&config.project_root, &app.product_languages())? {
+            text.write_harmony_overlay(&staging)?;
+        }
     }
     if let Err(err) = super::env_icon::badge_staged_icons(&staging, config.resolved_env.version) {
         eprintln!(
@@ -539,37 +522,6 @@ fn inject_harmony_har_dependency(staging: &Path, har: &Path) -> Result<()> {
             .with_context(|| format!("Failed to write {}", pkg_path.display()))?;
     }
     Ok(())
-}
-
-/// Regenerate the SDK source module's HarmonyOS design icons from
-/// `design/icons/svg` into `lingxia-sdk/harmony/lingxia/src/main/resources/
-/// rawfile/icons`. That rawfile tree is gitignored and generated (the release
-/// script does this via `gen icons --harmony-out`), so an in-workspace build
-/// that hasn't run the release script would otherwise package stale/missing
-/// icons. The SDK's `.ets` reference `$rawfile('icons/...')` resolves against
-/// this module's own rawfile, so this is where the shipped icons must live.
-fn stage_sdk_design_icons(workspace_root: &Path) -> Result<()> {
-    let svg_dir = workspace_root.join("design/icons/svg");
-    if !svg_dir.is_dir() {
-        // No design source in this checkout: leave whatever icons are present.
-        return Ok(());
-    }
-    let harmony_icons_dir =
-        workspace_root.join("lingxia-sdk/harmony/lingxia/src/main/resources/rawfile/icons");
-    println!(
-        "  {} Staging SDK design icons → {}",
-        "🎨".dimmed(),
-        harmony_icons_dir.display()
-    );
-    crate::r#gen::icons::run(crate::r#gen::icons::IconsConfig {
-        input: svg_dir,
-        ios_out: None,
-        android_out: None,
-        harmony_out: Some(harmony_icons_dir),
-        windows_out: None,
-        windows_png_size: 64,
-    })
-    .context("Failed to stage SDK HarmonyOS design icons")
 }
 
 /// Insert or replace the `"lingxia"` entry in the `dependencies` object of a
@@ -1014,55 +966,6 @@ fn skip_trivia(bytes: &[u8], mut i: usize) -> usize {
         break;
     }
     i
-}
-
-fn parse_crate_and_lib_name(manifest_path: &Path) -> Result<(String, String)> {
-    let content = std::fs::read_to_string(manifest_path)
-        .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
-
-    let mut section = "";
-    let mut package_name: Option<String> = None;
-    let mut lib_name: Option<String> = None;
-
-    for raw_line in content.lines() {
-        let line = raw_line.split('#').next().unwrap_or("").trim();
-        if line.is_empty() {
-            continue;
-        }
-
-        if line.starts_with('[') && line.ends_with(']') {
-            section = &line[1..line.len() - 1];
-            continue;
-        }
-
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        if key.trim() != "name" {
-            continue;
-        }
-
-        let name = value.trim().trim_matches('"').trim_matches('\'').trim();
-        if name.is_empty() {
-            continue;
-        }
-
-        match section {
-            "package" if package_name.is_none() => package_name = Some(name.to_string()),
-            "lib" if lib_name.is_none() => lib_name = Some(name.to_string()),
-            _ => {}
-        }
-    }
-
-    let package_name = package_name.ok_or_else(|| {
-        anyhow!(
-            "Could not find [package].name in {}",
-            manifest_path.display()
-        )
-    })?;
-    let lib_name = lib_name.unwrap_or_else(|| package_name.replace('-', "_"));
-
-    Ok((package_name, lib_name))
 }
 
 fn pack_harmony_app(

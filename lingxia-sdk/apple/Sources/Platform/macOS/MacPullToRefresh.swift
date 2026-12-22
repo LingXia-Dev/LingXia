@@ -19,7 +19,7 @@ import WebKit
 /// keep firing refreshes.
 ///
 /// Most desktop refreshes have no pull behind them (the context menu, ⌘R,
-/// `lx.startPullDownRefresh()`), so a running refresh always shows the same
+/// `page.refresh()`), so a running refresh always shows the same
 /// way: the page stays where it is and a full-width bar flows along its top
 /// edge, for at least 0.6s before it completes so an instant refresh still
 /// reads as one. A pull fills that same bar as it nears the trigger and,
@@ -29,6 +29,23 @@ import WebKit
 /// does instead: the pull slides the page down over a spoke spinner below the
 /// simulated status bar, and a refresh holds the page open with the spinner
 /// turning until it ends. Trigger, rubber band and entry points are shared.
+/// A page a pull to refresh can move and refresh: a WebView page or a GPU page.
+@MainActor
+protocol PullRefreshPage: NSView {
+    var refreshAppId: String? { get }
+    var refreshPath: String? { get }
+    var refreshWebTag: String? { get }
+    /// What shows behind the page while a mobile pull moves it down.
+    var refreshBackground: NSColor? { get }
+}
+
+extension WKWebView: PullRefreshPage {
+    var refreshAppId: String? { appId }
+    var refreshPath: String? { currentPath }
+    var refreshWebTag: String? { pageWebTag }
+    var refreshBackground: NSColor? { underPageBackgroundColor }
+}
+
 @MainActor
 final class MacPullToRefreshController {
     /// Pull needed to arm a refresh, measured after the rubber band so the
@@ -47,7 +64,7 @@ final class MacPullToRefreshController {
     /// status bar), so the mobile spinner and hold clear it as on a device.
     static var mobileTopInsetProvider: ((NSView) -> CGFloat)?
 
-    private weak var webView: WKWebView?
+    private weak var webView: (NSView & PullRefreshPage)?
     private weak var container: NSView?
     /// Desktop: fills as the page is pulled, and runs along its top while it
     /// refreshes.
@@ -71,7 +88,7 @@ final class MacPullToRefreshController {
     /// are at their top. Mirrored from the page: WebKit owns scrolling, so only
     /// the page can answer this.
     private var atTop = true
-    /// `enablePullDownRefresh` for the page currently loaded, cached: the check
+    /// `pullToRefresh` for the page currently loaded, cached: the check
     /// crosses the FFI and a scroll gesture would ask per event.
     private var enabled = false
     private var pull: CGFloat = 0
@@ -84,7 +101,7 @@ final class MacPullToRefreshController {
     // MARK: - Attachment
 
     @discardableResult
-    static func attachIfNeeded(to webView: WKWebView, in container: NSView)
+    static func attachIfNeeded(to webView: NSView & PullRefreshPage, in container: NSView)
         -> MacPullToRefreshController
     {
         if let existing = webView.lxPullToRefreshController {
@@ -105,12 +122,13 @@ final class MacPullToRefreshController {
     /// The controller for a page, addressed the way the runtime addresses one.
     static func controller(appId: String, webtag: String) -> MacPullToRefreshController? {
         if let known = refreshed.object(forKey: webtag as NSString) { return known }
+        if let gpu = GpuPages.view(appId: appId, webtag: webtag) { return gpu.lxPullToRefreshController }
         guard let page = WebViewManager.page(appId: appId, webtag: webtag) else { return nil }
         return WebViewManager.pageWebView(appId: appId, pageInstanceId: page.pageInstanceId)?
             .lxPullToRefreshController
     }
 
-    private init(webView: WKWebView) {
+    private init(webView: NSView & PullRefreshPage) {
         self.webView = webView
     }
 
@@ -119,6 +137,7 @@ final class MacPullToRefreshController {
         indicator.translatesAutoresizingMaskIntoConstraints = false
         indicator.isHidden = true
         indicator.alphaValue = 0
+        indicator.page = webView
         // Directly behind this page, so a leftover sibling cannot cover it.
         if let webView, webView.superview === container {
             container.addSubview(indicator, positioned: .below, relativeTo: webView)
@@ -201,8 +220,8 @@ final class MacPullToRefreshController {
     /// changes, so the gesture follows navigation without asking per event.
     func refreshEnabledFlag() {
         guard let webView,
-              let appId = webView.appId, !appId.isEmpty,
-              let path = webView.currentPath
+              let appId = webView.refreshAppId, !appId.isEmpty,
+              let path = webView.refreshPath
         else {
             enabled = false
             return
@@ -229,11 +248,21 @@ final class MacPullToRefreshController {
         container != nil && webView?.superview === container
     }
 
-    /// The page declared `enablePullDownRefresh` and is on screen, so a
+    /// The page declared `pullToRefresh` and is on screen, so a
     /// refresh command (⌘R) applies to it.
     var canRefresh: Bool {
         enabled && isMounted
     }
+
+    /// Read-only state for test automation: idle, pulling, armed, refreshing or ending.
+    var indicatorPhase: String {
+        if isRefreshing { return "refreshing" }
+        if isPulling { return Self.rubberBand(pull) >= Self.triggerDistance ? "armed" : "pulling" }
+        return pendingFinish != nil ? "ending" : "idle"
+    }
+
+    /// The pull's travel in points, after the rubber band.
+    var indicatorOffset: CGFloat { isPulling ? Self.rubberBand(pull) : 0 }
 
     /// Mirrored from the page by the native bridge's scroll tracker.
     func setAtTop(_ value: Bool) {
@@ -326,15 +355,15 @@ final class MacPullToRefreshController {
             setPageOffset(travel, animated: false)
             return
         }
-        let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.appId)
+        let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.refreshAppId)
         bar.showPull(
             travel / Self.triggerDistance, in: container,
-            color: WebViewManager.declaredRefreshIndicatorColor(dark: dark))
+            color: WebViewManager.declaredRefreshIndicatorColor(appId: webView?.refreshAppId, dark: dark))
     }
 
     /// Slide the page down to reveal the strip behind it. Both edges move, so
     /// the web view keeps its size and the lxapp keeps its viewport.
-    private func setPageOffset(_ offset: CGFloat, animated: Bool, completion: (() -> Void)? = nil) {
+    private func setPageOffset(_ offset: CGFloat, animated: Bool, completion: (@MainActor () -> Void)? = nil) {
         guard let pageTop, let pageBottom, let container else {
             completion?()
             return
@@ -366,13 +395,13 @@ final class MacPullToRefreshController {
     /// `underPageBackgroundColor` is WebKit's overscroll colour and tracks the
     /// document background.
     private func paintIndicator() {
-        let background = webView?.underPageBackgroundColor ?? .windowBackgroundColor
+        let background = webView?.refreshBackground ?? .windowBackgroundColor
         indicator.wantsLayer = true
         indicator.layer?.backgroundColor = background.cgColor
         indicator.topInset = mobileTopInset
-        let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.appId)
+        let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.refreshAppId)
         indicator.setColor(
-            WebViewManager.declaredRefreshIndicatorColor(dark: dark)
+            WebViewManager.declaredRefreshIndicatorColor(appId: webView?.refreshAppId, dark: dark)
                 ?? Self.contrastingColor(for: background))
     }
 
@@ -418,7 +447,7 @@ final class MacPullToRefreshController {
 
     // MARK: - Refresh state
 
-    /// Also the entry point for `lx.startPullDownRefresh()`, the context menu
+    /// Also the entry point for `page.refresh()`, the context menu
     /// and ⌘R, so every refresh looks the same: the page at rest and the bar
     /// running along its top. A start while the bar finishes the previous
     /// refresh takes it straight back to running.
@@ -449,9 +478,9 @@ final class MacPullToRefreshController {
                 reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             setPageOffset(mobileTopInset + Self.triggerDistance * 0.8, animated: true)
         } else if let container {
-            let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.appId)
+            let dark = WebViewManager.resolvedDarkAppearance(appId: webView?.refreshAppId)
             bar.start(
-                in: container, color: WebViewManager.declaredRefreshIndicatorColor(dark: dark))
+                in: container, color: WebViewManager.declaredRefreshIndicatorColor(appId: webView?.refreshAppId, dark: dark))
         }
         announce("lx_pull_refresh_refreshing")
         reportRefresh()
@@ -459,7 +488,7 @@ final class MacPullToRefreshController {
 
     /// Fire `onPullDownRefresh` for this page, or end a refresh it cannot get.
     private func reportRefresh() {
-        guard let webView, let appId = webView.appId, let webtag = webView.pageWebTag else {
+        guard let webView, let appId = webView.refreshAppId, let webtag = webView.refreshWebTag else {
             finishRefreshing()
             return
         }
@@ -571,7 +600,32 @@ final class MacPullToRefreshController {
     }
 }
 
-extension WKWebView {
+/// Test automation reads the indicator by symbol lookup, so builds without
+/// this SDK still link. Public, so a release build keeps it exported with nothing
+/// calling it. Main thread only; false when the page has no indicator.
+@_cdecl("lx_mac_pull_refresh_state")
+public func lxMacPullRefreshState(
+    _ appId: UnsafePointer<CChar>, _ webtag: UnsafePointer<CChar>,
+    _ phase: UnsafeMutablePointer<CChar>, _ phaseCapacity: Int,
+    _ offset: UnsafeMutablePointer<Double>
+) -> Bool {
+    let appId = String(cString: appId)
+    let webtag = String(cString: webtag)
+    let state: (String, Double)? = MainActor.assumeIsolated {
+        guard let controller = MacPullToRefreshController.controller(appId: appId, webtag: webtag),
+            controller.canRefresh
+        else { return nil }
+        return (controller.indicatorPhase, Double(controller.indicatorOffset))
+    }
+    guard let state else { return false }
+    let bytes = Array(state.0.utf8.prefix(phaseCapacity - 1))
+    for (index, byte) in bytes.enumerated() { phase[index] = CChar(bitPattern: byte) }
+    phase[bytes.count] = 0
+    offset.pointee = state.1
+    return true
+}
+
+extension NSView {
     private static var pullToRefreshKey: UInt8 = 0
 
     var lxPullToRefreshController: MacPullToRefreshController? {

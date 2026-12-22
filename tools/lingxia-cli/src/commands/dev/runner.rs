@@ -18,7 +18,7 @@ const RUNNER_WEB_URL_ENV: &str = "LINGXIA_RUNNER_WEB_URL";
 const RUNNER_DEV_WS_URL_ENV: &str = "LINGXIA_DEV_WS_URL";
 const RUNNER_ENV_ENV: &str = "LINGXIA_RUNNER_ENV";
 /// Cloud server for this launch. `lingxia dev` resolves it from the server
-/// `lingxia auth login lingxia` saved for `--env`.
+/// `lingxia account login lingxia` saved for `--env`.
 const RUNNER_SERVER_ENV: &str = "LINGXIA_RUNNER_SERVER";
 const RUNNER_SERVER_ARG: &str = "--lingxia-server";
 const RUNNER_HEADLESS_ENV: &str = "LINGXIA_RUNNER_HEADLESS";
@@ -57,8 +57,15 @@ pub(super) fn resolve_dev_target(
     target: Option<&str>,
 ) -> Result<Option<RunnerDevTarget>> {
     let Some(raw_target) = target else {
-        return Ok(is_standalone_lxapp_project(working_dir)
-            .then(|| RunnerDevTarget::LxApp(working_dir.to_path_buf())));
+        if is_standalone_lxapp_project(working_dir) {
+            return Ok(Some(RunnerDevTarget::LxApp(working_dir.to_path_buf())));
+        }
+        if is_standalone_lxplugin_project(working_dir) {
+            return Ok(Some(RunnerDevTarget::LxApp(super::playground::prepare(
+                working_dir,
+            )?)));
+        }
+        return Ok(None);
     };
     let target = raw_target.trim();
     if target.is_empty() {
@@ -71,6 +78,11 @@ pub(super) fn resolve_dev_target(
                 "Dev target does not exist: {}",
                 target_path.display()
             ));
+        }
+        if is_standalone_lxplugin_project(&target_path) {
+            return Ok(Some(RunnerDevTarget::LxApp(super::playground::prepare(
+                &target_path,
+            )?)));
         }
         if !is_standalone_lxapp_project(&target_path) {
             return Err(anyhow!(
@@ -97,6 +109,11 @@ pub(super) fn resolve_dev_target(
     let path = working_dir.join(target_path);
     if !path.exists() {
         return Err(anyhow!("Dev target does not exist: {}", path.display()));
+    }
+    if is_standalone_lxplugin_project(&path) {
+        return Ok(Some(RunnerDevTarget::LxApp(super::playground::prepare(
+            &path,
+        )?)));
     }
     if !is_standalone_lxapp_project(&path) {
         return Err(anyhow!(
@@ -145,6 +162,8 @@ pub(super) fn execute_runner_dev(
     }
     let platform_name = "runner";
     take_over_target_session(&session_root, platform_name)?;
+    let runner_slot = RunnerSlot::new(&session_root, broker_instance());
+    runner_slot.refuse_if_owned()?;
 
     println!();
     let mode = match &target {
@@ -174,20 +193,25 @@ pub(super) fn execute_runner_dev(
     let session = server.session().clone();
 
     let run_result = (|| -> Result<()> {
+        // What the Runner loads: this session's build, or a built bundle as it is.
+        let mut runnable = None;
         if let RunnerDevTarget::LxApp(lxapp_path) = &target {
             if crate::lxapp::is_built_bundle_dir(lxapp_path) {
                 println!(
                     "{}",
                     "Step 1/2: Built lxapp bundle detected — build skipped.".bold()
                 );
+                runnable = Some(lxapp_path.clone());
             } else {
                 println!("{}", "Step 1/2: Building lxapp...".bold());
-                let build_args = lxapp_runner_build_args(
+                let build_options = crate::lxapp::BuildOptions::cli(
                     options.release,
+                    false,
                     options.progress.as_deref(),
-                    runner_env,
-                );
-                crate::lxapp::run_in_dir_for_dev(&build_args, lxapp_path)?;
+                )?;
+                let built = server.build_dir(&super::lxapp_watch::read_app_id(lxapp_path)?);
+                crate::lxapp::build_in_dir_for_dev(lxapp_path, build_options, Some(&built))?;
+                runnable = Some(built);
             }
         }
 
@@ -214,17 +238,29 @@ pub(super) fn execute_runner_dev(
         println!();
         println!("{}", "Step 2/2: Launching Runner...".bold());
         let mut runner = match (&runner_host, &target) {
-            (LxAppRunnerHost::MacOs, RunnerDevTarget::LxApp(path)) => {
-                launch_runner_for_lxapp(path, &session_root, &ws_url, runner_env)?
-            }
+            (LxAppRunnerHost::MacOs, RunnerDevTarget::LxApp(path)) => launch_runner_for_lxapp(
+                path,
+                runnable.as_deref().unwrap_or(path),
+                &runner_slot,
+                &ws_url,
+                runner_env,
+            )?,
             (LxAppRunnerHost::Windows, RunnerDevTarget::LxApp(path)) => {
-                launch_windows_runner_for_lxapp(path, &session_root, &ws_url, runner_env)?
+                launch_windows_runner_for_lxapp(
+                    path,
+                    runnable.as_deref().unwrap_or(path),
+                    &session_root,
+                    &runner_slot,
+                    &ws_url,
+                    runner_env,
+                )?
             }
             (LxAppRunnerHost::MacOs, RunnerDevTarget::Web(url)) => {
-                launch_runner_for_web(&session_root, url, &ws_url, options.headless, runner_env)?
+                launch_runner_for_web(&runner_slot, url, &ws_url, options.headless, runner_env)?
             }
             (LxAppRunnerHost::Windows, RunnerDevTarget::Web(url)) => launch_windows_runner_for_web(
                 &session_root,
+                &runner_slot,
                 url,
                 &ws_url,
                 options.headless,
@@ -253,28 +289,14 @@ pub(super) fn execute_runner_dev(
     }
 }
 
-fn lxapp_runner_build_args(
-    release: bool,
-    progress: Option<&str>,
-    runner_env: crate::config::AppEnv,
-) -> Vec<String> {
-    let mut args = vec![
-        "build".to_string(),
-        "--env".to_string(),
-        runner_env.as_str().to_string(),
-    ];
-    if release {
-        args.push("--release".to_string());
-    }
-    if let Some(progress) = progress {
-        args.push("--progress".to_string());
-        args.push(progress.to_string());
-    }
-    args
-}
-
 pub(super) fn is_standalone_lxapp_project(project_root: &Path) -> bool {
     project_root.join("lxapp.json").exists() && !has_host_config(project_root)
+}
+
+pub(super) fn is_standalone_lxplugin_project(project_root: &Path) -> bool {
+    project_root.join("lxplugin.json").exists()
+        && !project_root.join("lxapp.json").exists()
+        && !has_host_config(project_root)
 }
 
 /// Local desktop host that runs the standalone-lxapp dev Runner.
@@ -323,9 +345,11 @@ fn ensure_valid_lxapp_dir(path: &Path) -> Result<()> {
     ))
 }
 
+/// `runnable` is the built lxapp the Runner loads; `lxapp_path` locates its host.
 fn launch_runner_for_lxapp(
     lxapp_path: &Path,
-    session_root: &Path,
+    runnable: &Path,
+    slot: &RunnerSlot,
     ws_url: &str,
     runner_env: crate::config::AppEnv,
 ) -> Result<RunnerProcess> {
@@ -337,10 +361,7 @@ fn launch_runner_for_lxapp(
     let app_path = installed_runner_app_path()?;
     ensure_runner_matches_cli(&app_path)?;
 
-    // Replace only *this* project's prior Runner (a leftover from a crashed
-    // session); Runners started for other projects keep running in parallel.
-    let pid_file = runner_pid_file(session_root);
-    terminate_runner_from_pid_file(&pid_file);
+    let pid_file = slot.claim()?;
 
     let executable_path = app_path
         .join("Contents")
@@ -355,15 +376,19 @@ fn launch_runner_for_lxapp(
 
     let mut command = Command::new(&executable_path);
     command.env(RUNNER_MARKER_ENV, "1");
-    command.env(RUNNER_LXAPP_PATH_ENV, lxapp_path);
+    command.env(RUNNER_LXAPP_PATH_ENV, runnable);
     command.env(RUNNER_DEV_WS_URL_ENV, ws_url);
     command.env(RUNNER_ENV_ENV, runner_env.as_str());
     command.env(RUNNER_PID_FILE_ENV, &pid_file);
-    command.env(RUNNER_INSTANCE_ENV, runner_instance_id(session_root));
+    command.env(RUNNER_INSTANCE_ENV, &slot.data_instance);
+    // A `--background` session keeps the user's front app.
+    if env::var_os(BACKGROUND_CHILD_ENV).is_some() {
+        command.env(LAUNCH_INACTIVE_ENV, "1");
+    }
     if let Some(server) = runner_lingxia_server(runner_env) {
         command.env(RUNNER_SERVER_ENV, server);
     }
-    match read_lxapp_app_id(lxapp_path)
+    match read_lxapp_app_id(runnable)
         .ok()
         .and_then(|app_id| host_home_app_id(lxapp_path, &app_id))
     {
@@ -386,7 +411,12 @@ fn launch_runner_for_lxapp(
         )
     })?;
 
-    println!("{} Launched {}", "[runner]".cyan(), app_path.display());
+    println!(
+        "{} Launched {}{}",
+        "[runner]".cyan(),
+        app_path.display(),
+        profile_note(&app_path)
+    );
     Ok(RunnerProcess::MacOsApp {
         child,
         pid_file,
@@ -396,7 +426,7 @@ fn launch_runner_for_lxapp(
 }
 
 fn launch_runner_for_web(
-    session_root: &Path,
+    slot: &RunnerSlot,
     url: &str,
     ws_url: &str,
     headless: bool,
@@ -406,8 +436,7 @@ fn launch_runner_for_web(
     crate::runner_cache::ensure_matching_runner()?;
     let app_path = installed_runner_app_path()?;
     ensure_runner_matches_cli(&app_path)?;
-    let pid_file = runner_pid_file(session_root);
-    terminate_runner_from_pid_file(&pid_file);
+    let pid_file = slot.claim()?;
     let executable_path = app_path
         .join("Contents")
         .join("MacOS")
@@ -425,7 +454,11 @@ fn launch_runner_for_web(
     command.env(RUNNER_DEV_WS_URL_ENV, ws_url);
     command.env(RUNNER_ENV_ENV, runner_env.as_str());
     command.env(RUNNER_PID_FILE_ENV, &pid_file);
-    command.env(RUNNER_INSTANCE_ENV, runner_instance_id(session_root));
+    command.env(RUNNER_INSTANCE_ENV, &slot.data_instance);
+    // A `--background` session keeps the user's front app.
+    if env::var_os(BACKGROUND_CHILD_ENV).is_some() {
+        command.env(LAUNCH_INACTIVE_ENV, "1");
+    }
     if let Some(server) = runner_lingxia_server(runner_env) {
         command.env(RUNNER_SERVER_ENV, server);
     }
@@ -442,7 +475,12 @@ fn launch_runner_for_web(
             executable_path.display()
         )
     })?;
-    println!("{} Launched {}", "[runner]".cyan(), app_path.display());
+    println!(
+        "{} Launched {}{}",
+        "[runner]".cyan(),
+        app_path.display(),
+        profile_note(&app_path)
+    );
     Ok(RunnerProcess::MacOsApp {
         child,
         pid_file,
@@ -452,8 +490,7 @@ fn launch_runner_for_web(
 }
 
 /// Identity of the lxapp the Windows runner hosts, read from the built
-/// bundle manifest (`dist/lxapp.json` preferred, project `lxapp.json`
-/// otherwise — same resolution as the runtime's dev bundle source).
+/// bundle it loads (its `dist/lxapp.json` when it has one, else its `lxapp.json`).
 struct WindowsRunnerLxAppIdentity {
     app_id: String,
     version: String,
@@ -510,8 +547,8 @@ fn host_root_of(lxapp_path: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// `app_id` when it is the enclosing host's `homeAppId`. Only chrome depends
-/// on it, so an unreadable host config counts as "not the home lxapp".
+/// `app_id` when it is the enclosing host's `controlAppId`. Only chrome depends
+/// on it, so an unreadable host config counts as "not the control lxapp".
 fn host_home_app_id(lxapp_path: &Path, app_id: &str) -> Option<String> {
     let config = LingXiaConfig::load(&host_root_of(lxapp_path)?).ok()?;
     let home = config.app.as_ref()?.home_app_id.as_deref()?.trim();
@@ -537,20 +574,18 @@ fn read_windows_runner_lxapp_identity(lxapp_path: &Path) -> Result<WindowsRunner
     })
 }
 
-/// Prepares the Windows runner's host asset directory under
-/// `.lingxia/runner/windows-assets`: an `app.json` with the lxapp as home
+/// Prepares the Windows runner's host asset directory, `<slot>/windows-assets` (one per project
+/// and instance, so two instances never clear each other's): an `app.json` with the lxapp as home
 /// app and the embedded `bridge-runtime.js`. The lxapp bundle itself is not
-/// copied — the runner serves it live from the project's `dist/` via
+/// copied — the runner serves it live from the session's build via
 /// `LINGXIA_LXAPP_PATH` (same dev bundle source as the macOS Runner).
 fn prepare_windows_runner_assets(
-    session_root: &Path,
+    runner_dir: &Path,
     identity: &WindowsRunnerLxAppIdentity,
     ws_url: &str,
     runner_env: crate::config::AppEnv,
 ) -> Result<PathBuf> {
-    let assets_dir = log_store::dev_dir(session_root)
-        .join("runner")
-        .join("windows-assets");
+    let assets_dir = runner_dir.join("windows-assets");
     if assets_dir.exists() {
         std::fs::remove_dir_all(&assets_dir)
             .with_context(|| format!("Failed to clear {}", assets_dir.display()))?;
@@ -586,7 +621,7 @@ fn prepare_windows_runner_assets(
 }
 
 fn stage_windows_runner_common_assets(assets_dir: &Path) -> Result<()> {
-    let runtime = crate::runtime::embedded_runtime(crate::runtime::RuntimeEcmaTarget::Es2020);
+    let runtime = crate::runtime::embedded_runtime();
     let runtime_path = assets_dir.join("bridge-runtime.js");
     std::fs::write(&runtime_path, runtime.bytes)
         .with_context(|| format!("Failed to write {}", runtime_path.display()))?;
@@ -618,13 +653,12 @@ fn stage_windows_runner_common_assets(assets_dir: &Path) -> Result<()> {
 }
 
 fn prepare_windows_runner_web_assets(
-    session_root: &Path,
+    runner_dir: &Path,
+    slot_app_id: &str,
     ws_url: &str,
     runner_env: crate::config::AppEnv,
 ) -> Result<PathBuf> {
-    let assets_dir = log_store::dev_dir(session_root)
-        .join("runner")
-        .join("windows-assets");
+    let assets_dir = runner_dir.join("windows-assets");
     if assets_dir.exists() {
         std::fs::remove_dir_all(&assets_dir)
             .with_context(|| format!("Failed to clear {}", assets_dir.display()))?;
@@ -635,7 +669,7 @@ fn prepare_windows_runner_web_assets(
         "productName": RUNNER_WINDOWS_PRODUCT_NAME,
         "productVersion": REQUIRED_RUNNER_VERSION,
         "env": runner_env.as_str(),
-        "windowsAppId": format!("{RUNNER_WINDOWS_APP_ID}.{}", runner_instance_id(session_root)),
+        "windowsAppId": format!("{RUNNER_WINDOWS_APP_ID}.{}", slot_app_id),
         "devWsUrl": ws_url,
     });
     let app_json_path = assets_dir.join("app.json");
@@ -664,7 +698,7 @@ fn windows_runner_ui_json(identity: &WindowsRunnerLxAppIdentity) -> serde_json::
 }
 
 fn installed_windows_runner_exe_path() -> Result<PathBuf> {
-    let runner_dir = crate::state_root::lingxia_dir()?
+    let runner_dir = crate::state_root::lingxia_state_dir()?
         .join("runner")
         .join(REQUIRED_RUNNER_VERSION);
     let exe_path = runner_dir.join(format!("{RUNNER_WINDOWS_BIN_NAME}.exe"));
@@ -686,7 +720,9 @@ fn installed_windows_runner_exe_path() -> Result<PathBuf> {
 /// Host identity is generated into `app.json`.
 fn launch_windows_runner_for_lxapp(
     lxapp_path: &Path,
+    runnable: &Path,
     session_root: &Path,
+    slot: &RunnerSlot,
     ws_url: &str,
     runner_env: crate::config::AppEnv,
 ) -> Result<RunnerProcess> {
@@ -694,8 +730,8 @@ fn launch_windows_runner_for_lxapp(
     ensure_valid_lxapp_dir(lxapp_path)?;
     // This CLI's own Runner build (fetched for a release CLI, refused if stale).
     crate::runner_cache::ensure_matching_runner()?;
-    let identity = read_windows_runner_lxapp_identity(lxapp_path)?;
-    let assets_dir = prepare_windows_runner_assets(session_root, &identity, ws_url, runner_env)?;
+    let identity = read_windows_runner_lxapp_identity(runnable)?;
+    let assets_dir = prepare_windows_runner_assets(&slot.dir, &identity, ws_url, runner_env)?;
     let resource_lxapp_paths = windows_runner_resource_lxapp_paths(lxapp_path, &identity)?;
     let exe_path = installed_windows_runner_exe_path()?;
     terminate_existing_windows_runner_processes(&exe_path, ws_url)?;
@@ -705,11 +741,9 @@ fn launch_windows_runner_for_lxapp(
     }
     let lingxia_server = runner_lingxia_server(runner_env);
     let launch_args = windows_runner_launch_args(
-        lxapp_path,
+        runnable,
         &assets_dir,
-        &log_store::dev_dir(session_root)
-            .join("runner")
-            .join("state"),
+        &slot.dir.join("state"),
         ws_url,
         runner_env,
         &resource_lxapp_paths,
@@ -717,14 +751,13 @@ fn launch_windows_runner_for_lxapp(
         lingxia_server.as_deref(),
     )?;
 
+    // Only the Windows spawn paths use the session root.
+    #[cfg(not(target_os = "windows"))]
+    let _ = session_root;
     #[cfg(target_os = "windows")]
     let child = if windows_interactive::is_ssh_session() {
-        let launch = windows_interactive::launch_runner(
-            &exe_path,
-            session_root,
-            &launch_args,
-            &log_store::dev_dir(session_root).join("runner"),
-        )?;
+        let launch =
+            windows_interactive::launch_runner(&exe_path, session_root, &launch_args, &slot.dir)?;
         println!(
             "{} Bootstrapped Runner in the interactive Windows desktop",
             "[runner]".cyan()
@@ -751,12 +784,18 @@ fn launch_windows_runner_for_lxapp(
         })?)
     };
 
-    println!("{} Launched {}", "[runner]".cyan(), exe_path.display());
+    println!(
+        "{} Launched {}{}",
+        "[runner]".cyan(),
+        exe_path.display(),
+        profile_note(&exe_path)
+    );
     Ok(child)
 }
 
 fn launch_windows_runner_for_web(
     session_root: &Path,
+    slot: &RunnerSlot,
     url: &str,
     ws_url: &str,
     headless: bool,
@@ -764,12 +803,11 @@ fn launch_windows_runner_for_web(
 ) -> Result<RunnerProcess> {
     platform::host_support::ensure_supported_host(&PlatformType::Windows)?;
     crate::runner_cache::ensure_matching_runner()?;
-    let assets_dir = prepare_windows_runner_web_assets(session_root, ws_url, runner_env)?;
+    let assets_dir =
+        prepare_windows_runner_web_assets(&slot.dir, &slot.data_instance, ws_url, runner_env)?;
     let exe_path = installed_windows_runner_exe_path()?;
     terminate_existing_windows_runner_processes(&exe_path, ws_url)?;
-    let state_root = log_store::dev_dir(session_root)
-        .join("runner")
-        .join("state");
+    let state_root = slot.dir.join("state");
     let launch_args = windows_web_runner_launch_args(
         url,
         &state_root,
@@ -780,16 +818,14 @@ fn launch_windows_runner_for_web(
         runner_lingxia_server(runner_env).as_deref(),
     );
 
+    #[cfg(not(target_os = "windows"))]
+    let _ = session_root;
     #[cfg(target_os = "windows")]
     let child = if headless {
         spawn_windows_runner_headless(&exe_path, session_root, &launch_args)?
     } else if windows_interactive::is_ssh_session() {
-        let launch = windows_interactive::launch_runner(
-            &exe_path,
-            session_root,
-            &launch_args,
-            &log_store::dev_dir(session_root).join("runner"),
-        )?;
+        let launch =
+            windows_interactive::launch_runner(&exe_path, session_root, &launch_args, &slot.dir)?;
         RunnerProcess::WindowsShell(WindowsShellRunnerProcess { launch })
     } else {
         shell_execute_windows_runner(&exe_path, session_root, &launch_args)?
@@ -810,7 +846,12 @@ fn launch_windows_runner_for_web(
             )
         })?)
     };
-    println!("{} Launched {}", "[runner]".cyan(), exe_path.display());
+    println!(
+        "{} Launched {}{}",
+        "[runner]".cyan(),
+        exe_path.display(),
+        profile_note(&exe_path)
+    );
     Ok(child)
 }
 
@@ -878,7 +919,7 @@ fn windows_runner_launch_args(
     Ok(args)
 }
 
-/// Server saved by `lingxia auth login lingxia` for `env`.
+/// Server saved by `lingxia account login lingxia` for `env`.
 fn runner_lingxia_server(env: crate::config::AppEnv) -> Option<String> {
     crate::cli_config::CliConfig::load()
         .ok()
@@ -994,6 +1035,7 @@ impl RunnerProcess {
                     Some(_) => {
                         if runner_process_running(pid_file) {
                             *seen_running = true;
+                            record_runner_start(pid_file);
                             Ok(None)
                         } else if *seen_running {
                             Ok(Some(RunnerExitStatus {
@@ -1013,6 +1055,7 @@ impl RunnerProcess {
                     // Child still running == Runner running (no hand-off yet).
                     None => {
                         *seen_running = true;
+                        record_runner_start(pid_file);
                         Ok(None)
                     }
                 }
@@ -1029,7 +1072,8 @@ impl RunnerProcess {
                 child, pid_file, ..
             } => {
                 let _ = terminate_child(child, "LingXia Runner");
-                terminate_runner_from_pid_file(pid_file);
+                // This session launched it, so a pid not yet recorded is still its Runner.
+                terminate_runner_from_pid_file(pid_file, true);
                 Ok(())
             }
             #[cfg(target_os = "windows")]
@@ -1158,7 +1202,7 @@ fn shell_execute_windows_runner(
 fn terminate_existing_windows_runner_processes(exe_path: &Path, dev_ws_url: &str) -> Result<()> {
     use sysinfo::{ProcessRefreshKind, UpdateKind};
 
-    let mut system = System::new();
+    let mut system = System::new()?;
     // The default process refresh leaves `cmd()` empty; ask for it explicitly —
     // matching on the command line is what scopes the kill to this session.
     system.refresh_processes_specifics(
@@ -1192,7 +1236,7 @@ fn terminate_existing_windows_runner_processes(exe_path: &Path, dev_ws_url: &str
     }
 
     for pid in pids {
-        let mut system = System::new();
+        let mut system = System::new()?;
         system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
         let Some(process) = system.process(pid) else {
             continue;
@@ -1278,10 +1322,152 @@ fn wait_for_runner_or_interrupt(
     }
 }
 
-/// This project's Runner pid-file. Each Runner writes its own pid here, so the
-/// CLI can act on exactly its own Runner and leave other projects' alone.
-fn runner_pid_file(project_root: &Path) -> PathBuf {
-    log_store::dev_dir(project_root).join("runner.pid")
+/// The broker instance this CLI registers under (`LINGXIA_RUNNER_INSTANCE`), file-safe.
+fn broker_instance() -> Option<String> {
+    env::var(RUNNER_INSTANCE_ENV)
+        .ok()
+        .map(|value| file_safe(value.trim()))
+        .filter(|value| !value.is_empty())
+}
+
+fn file_safe(value: &str) -> String {
+    value
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(64)
+        .collect()
+}
+
+/// One Runner per project and broker instance: its pid file, the session that launched it, and
+/// its data subtree. Sessions under other instances never touch each other's slot.
+struct RunnerSlot {
+    /// Per-launch files of this slot's Runner (Windows assets and state).
+    dir: PathBuf,
+    pid_file: PathBuf,
+    owner_file: PathBuf,
+    data_instance: String,
+}
+
+impl RunnerSlot {
+    fn new(project_root: &Path, instance: Option<String>) -> Self {
+        let dev_dir = log_store::dev_dir(project_root);
+        let stem = match &instance {
+            Some(instance) => format!("runner-{instance}"),
+            None => "runner".to_string(),
+        };
+        let project = runner_instance_id(project_root);
+        Self {
+            dir: dev_dir.join(&stem),
+            pid_file: dev_dir.join(format!("{stem}.pid")),
+            owner_file: dev_dir.join(format!("{stem}.owner")),
+            // The user's instance is kept, after the project id, so two projects under one
+            // instance still get separate data.
+            data_instance: match instance {
+                Some(instance) => format!("{project}-{instance}"),
+                None => project,
+            },
+        }
+    }
+
+    /// Refuses while another live `lingxia dev` owns this slot's Runner; never ends it.
+    fn refuse_if_owned(&self) -> Result<()> {
+        let Some(owner) = read_owner(&self.owner_file) else {
+            return Ok(());
+        };
+        if owner.pid == std::process::id() || !owner_alive(&owner) {
+            return Ok(());
+        }
+        Err(anyhow!(
+            "Session {} (pid {}) is running this project's Runner.\n\
+             Stop it first (`lingxia dev stop`), or start this session beside it under its own \
+             instance: `LINGXIA_RUNNER_INSTANCE=<name> lingxia dev …` (`lxdev --instance <name>` reaches it).",
+            owner.label,
+            owner.pid
+        ))
+    }
+
+    /// Ends this slot's leftover Runner (its session is gone) and records this session as owner.
+    fn claim(&self) -> Result<PathBuf> {
+        self.refuse_if_owned()?;
+        terminate_runner_from_pid_file(&self.pid_file, false);
+        let owner = format!(
+            "{} {} {}",
+            std::process::id(),
+            process_start_time(std::process::id()).unwrap_or(0),
+            log_store::session_label()
+        );
+        if let Some(parent) = self.owner_file.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&self.owner_file, owner)
+            .with_context(|| format!("Failed to write {}", self.owner_file.display()))?;
+        Ok(self.pid_file.clone())
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct RunnerOwner {
+    pid: u32,
+    started_at: u64,
+    label: String,
+}
+
+/// Instances other than this process's whose Runner session of `project_root` is alive.
+pub(super) fn other_live_instances(project_root: &Path) -> Vec<String> {
+    let current = broker_instance();
+    let mut found: Vec<String> = std::fs::read_dir(log_store::dev_dir(project_root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let instance = name.strip_prefix("runner-")?.strip_suffix(".owner")?;
+            (Some(instance) != current.as_deref()
+                && read_owner(&entry.path()).is_some_and(|owner| owner_alive(&owner)))
+            .then(|| instance.to_string())
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+fn read_owner(owner_file: &Path) -> Option<RunnerOwner> {
+    parse_owner(&std::fs::read_to_string(owner_file).ok()?)
+}
+
+fn parse_owner(text: &str) -> Option<RunnerOwner> {
+    let mut parts = text.trim().splitn(3, ' ');
+    let pid = parts.next()?.parse().ok()?;
+    let started_at = parts.next()?.parse().ok()?;
+    let label = parts.next().unwrap_or("").to_string();
+    Some(RunnerOwner {
+        pid,
+        started_at,
+        label,
+    })
+}
+
+/// Same pid and same start time, so a reused pid does not count as the owner.
+fn owner_alive(owner: &RunnerOwner) -> bool {
+    process_start_time(owner.pid).is_some_and(|started| started == owner.started_at)
+}
+
+fn process_start_time(pid: u32) -> Option<u64> {
+    let pid = sysinfo::Pid::from_u32(pid);
+    let Ok(mut system) = sysinfo::System::new() else {
+        return None;
+    };
+    system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+    system
+        .process(pid)
+        .map(|process| process.start_time())
+        .filter(|t| *t > 0)
 }
 
 /// Stable, filesystem-safe id for a project, so its Runner reuses the same
@@ -1342,20 +1528,68 @@ fn runner_process_running(pid_file: &Path) -> bool {
     read_runner_pid(pid_file).map(pid_alive).unwrap_or(false)
 }
 
+/// Where the Runner's start time is kept beside `pid_file`, so a reused pid is not taken for it.
+fn runner_start_file(pid_file: &Path) -> PathBuf {
+    pid_file.with_extension("start")
+}
+
+/// Records the live Runner's start time once, the first time this session sees it.
+fn record_runner_start(pid_file: &Path) {
+    let start_file = runner_start_file(pid_file);
+    if start_file.exists() {
+        return;
+    }
+    if let Some(started) = read_runner_pid(pid_file)
+        .and_then(|pid| u32::try_from(pid).ok())
+        .and_then(process_start_time)
+    {
+        let _ = std::fs::write(start_file, started.to_string());
+    }
+}
+
+/// The pid in `pid_file` when it is still that Runner: its recorded start time matches, or,
+/// with no record, `trust_unrecorded` (the session that launched it).
+fn runner_pid_to_end(pid_file: &Path, trust_unrecorded: bool) -> Option<i32> {
+    let pid = read_runner_pid(pid_file).filter(|pid| pid_alive(*pid))?;
+    let recorded = std::fs::read_to_string(runner_start_file(pid_file))
+        .ok()
+        .and_then(|text| text.trim().parse::<u64>().ok());
+    let same = match recorded {
+        Some(recorded) => u32::try_from(pid)
+            .ok()
+            .and_then(process_start_time)
+            .is_some_and(|started| started == recorded),
+        None => trust_unrecorded,
+    };
+    same.then_some(pid)
+}
+
 /// Terminate the Runner recorded in `pid_file` (if any) and clear the file.
 /// Scoped to one project — never touches Runners started for other projects.
-fn terminate_runner_from_pid_file(pid_file: &Path) {
-    if let Some(_pid) = read_runner_pid(pid_file).filter(|pid| pid_alive(*pid)) {
+fn terminate_runner_from_pid_file(pid_file: &Path, trust_unrecorded: bool) {
+    if let Some(_pid) = runner_pid_to_end(pid_file, trust_unrecorded) {
         #[cfg(unix)]
         unsafe {
             libc::kill(_pid, libc::SIGTERM);
         }
     }
     let _ = std::fs::remove_file(pid_file);
+    let _ = std::fs::remove_file(runner_start_file(pid_file));
+}
+
+/// ` (release build)` for the Runner at `path`, read from the stamp beside it.
+/// A debug Runner is shown loudly: it is many times slower.
+fn profile_note(path: &Path) -> String {
+    let build = path.parent().and_then(crate::runner_cache::installed_build);
+    match build.as_ref().and_then(|build| build.profile()) {
+        Some("debug") => format!(" {}", "(debug build, slow)".yellow()),
+        Some(profile) => format!(" ({profile} build)"),
+        None => " (build profile unrecorded)".to_string(),
+    }
 }
 
 fn installed_runner_app_path() -> Result<PathBuf> {
-    let dir = crate::state_root::lingxia_dir()?
+    let dir = crate::state_root::lingxia_state_dir()?
         .join("runner")
         .join(REQUIRED_RUNNER_VERSION);
     let path = std::fs::read_dir(&dir)
@@ -1406,25 +1640,163 @@ fn installed_runner_version(app_path: &Path) -> Result<Option<String>> {
 
     let info: plist::Dictionary = plist::from_file(&info_path)
         .with_context(|| format!("Failed to parse {}", info_path.display()))?;
-    Ok(info
-        .get("CFBundleShortVersionString")
-        .and_then(|value| value.as_string())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned))
+    let key = |name: &str| {
+        info.get(name)
+            .and_then(|value| value.as_string())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned)
+    };
+    Ok(key("LingXiaProductVersion").or_else(|| key("CFBundleShortVersionString")))
 }
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use super::owner_alive;
     use super::{
-        RunnerDevTarget, WindowsRunnerLxAppIdentity, is_standalone_lxapp_project,
-        lxapp_runner_build_args, prepare_windows_runner_assets, prepare_windows_runner_web_assets,
+        RunnerDevTarget, RunnerOwner, RunnerSlot, WindowsRunnerLxAppIdentity,
+        is_standalone_lxapp_project, log_store, other_live_instances, parse_owner,
+        prepare_windows_runner_assets, prepare_windows_runner_web_assets, process_start_time,
         resolve_dev_target, windows_runner_launch_args, windows_runner_ui_json,
         windows_web_runner_launch_args,
     };
     use crate::config::HOST_CONFIG_FILE;
     use std::fs;
     use tempfile::tempdir;
+
+    #[test]
+    fn another_instances_live_session_is_found_for_stop() {
+        let project = tempdir().unwrap();
+        let dev = log_store::dev_dir(project.path());
+        fs::create_dir_all(&dev).unwrap();
+        let me = std::process::id();
+        let started = process_start_time(me).unwrap();
+        fs::write(
+            dev.join("runner-alive.owner"),
+            format!("{me} {started} demo"),
+        )
+        .unwrap();
+        fs::write(
+            dev.join("runner-gone.owner"),
+            format!("{me} {} demo", started + 1),
+        )
+        .unwrap();
+        fs::write(dev.join("runner.owner"), format!("{me} {started} demo")).unwrap();
+        assert_eq!(
+            other_live_instances(project.path()),
+            vec!["alive".to_string()]
+        );
+    }
+
+    #[test]
+    fn runner_slots_are_per_project_and_instance() {
+        let project = tempdir().unwrap();
+        let default = RunnerSlot::new(project.path(), None);
+        let test = RunnerSlot::new(project.path(), Some("myapp-test".into()));
+        // The default keeps today's Windows assets and state; an instance gets its own.
+        assert_eq!(
+            default.dir,
+            log_store::dev_dir(project.path()).join("runner")
+        );
+        assert_ne!(default.dir, test.dir);
+        assert_ne!(default.pid_file, test.pid_file);
+        assert_ne!(default.owner_file, test.owner_file);
+        assert_eq!(
+            test.data_instance,
+            format!("{}-myapp-test", default.data_instance)
+        );
+        let other = tempdir().unwrap();
+        let other_test = RunnerSlot::new(other.path(), Some("myapp-test".into()));
+        assert_ne!(test.pid_file, other_test.pid_file);
+        assert_ne!(test.data_instance, other_test.data_instance);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_live_owner_blocks_the_claim_and_keeps_its_runner() {
+        let project = tempdir().unwrap();
+        let slot = RunnerSlot::new(project.path(), None);
+        fs::create_dir_all(slot.pid_file.parent().unwrap()).unwrap();
+        // One live process stands in for both the other session and its Runner.
+        let mut other = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let started = super::process_start_time(other.id()).unwrap();
+        fs::write(
+            &slot.owner_file,
+            format!("{} {started} my-app-gpu", other.id()),
+        )
+        .unwrap();
+        fs::write(&slot.pid_file, other.id().to_string()).unwrap();
+        let err = slot.claim().unwrap_err().to_string();
+        assert!(err.contains("Session my-app-gpu"), "{err}");
+        assert!(err.contains("LINGXIA_RUNNER_INSTANCE"), "{err}");
+        assert!(slot.pid_file.exists());
+        assert!(
+            other.try_wait().unwrap().is_none(),
+            "the other session's Runner was ended"
+        );
+
+        // Once that session is gone its Runner is a leftover: the claim ends it and takes the slot.
+        fs::write(
+            &slot.owner_file,
+            format!("{} {} my-app-gpu", other.id(), started + 1),
+        )
+        .unwrap();
+        super::record_runner_start(&slot.pid_file);
+        assert_eq!(slot.claim().unwrap(), slot.pid_file);
+        assert!(
+            other.wait().unwrap().code().is_none(),
+            "the leftover Runner was not ended"
+        );
+        let owner = parse_owner(&fs::read_to_string(&slot.owner_file).unwrap()).unwrap();
+        assert_eq!(owner.pid, std::process::id());
+        assert!(owner_alive(&owner));
+    }
+
+    /// A live process under a pid the Runner once had: the claim must leave it alone.
+    #[cfg(unix)]
+    #[test]
+    fn a_reused_pid_is_not_taken_for_the_leftover_runner() {
+        let project = tempdir().unwrap();
+        let slot = RunnerSlot::new(project.path(), None);
+        fs::create_dir_all(slot.pid_file.parent().unwrap()).unwrap();
+        let mut stranger = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let started = super::process_start_time(stranger.id()).unwrap();
+        fs::write(&slot.owner_file, "1 1 gone-session").unwrap();
+        fs::write(&slot.pid_file, stranger.id().to_string()).unwrap();
+        fs::write(
+            super::runner_start_file(&slot.pid_file),
+            (started + 7).to_string(),
+        )
+        .unwrap();
+        slot.claim().unwrap();
+        assert!(
+            stranger.try_wait().unwrap().is_none(),
+            "a process that only shares the pid was ended"
+        );
+        assert!(!slot.pid_file.exists() && !super::runner_start_file(&slot.pid_file).exists());
+        let _ = stranger.kill();
+        let _ = stranger.wait();
+    }
+
+    #[test]
+    fn owner_records_parse() {
+        assert_eq!(
+            parse_owner("12 34 my-app test"),
+            Some(RunnerOwner {
+                pid: 12,
+                started_at: 34,
+                label: "my-app test".into()
+            })
+        );
+        assert_eq!(parse_owner("garbage"), None);
+    }
 
     #[test]
     fn standalone_lxapp_project_is_detected() {
@@ -1465,16 +1837,6 @@ mod tests {
         assert!(resolve_dev_target(temp.path(), Some("file:///tmp/app")).is_err());
         assert!(resolve_dev_target(temp.path(), Some("http://")).is_err());
         assert!(resolve_dev_target(temp.path(), Some("http://[")).is_err());
-    }
-
-    #[test]
-    fn lxapp_runner_build_args_include_selected_env() {
-        let args = lxapp_runner_build_args(true, Some("plain"), crate::config::AppEnv::Prod);
-
-        assert_eq!(
-            args,
-            vec!["build", "--env", "prod", "--release", "--progress", "plain"]
-        );
     }
 
     #[test]
@@ -1525,6 +1887,7 @@ mod tests {
         let temp = tempdir().unwrap();
         let assets = prepare_windows_runner_web_assets(
             temp.path(),
+            "demo-0123",
             "ws://127.0.0.1:3000",
             crate::config::AppEnv::Dev,
         )
@@ -1592,7 +1955,7 @@ mod tests {
             root.join(HOST_CONFIG_FILE),
             format!(
                 "app:\n  projectName: demo\n  packageId: com.example.demo\n  productName: Demo\n  \
-                 productVersion: 0.0.1\n  platforms: [android, ios]\n  homeAppId: {home_app_id}\nandroid: {{}}\nios: {{}}\n"
+                 productVersion: 0.0.1\n  platforms: [android, ios]\n  controlAppId: {home_app_id}\nandroid: {{}}\nios: {{}}\n"
             ),
         )
         .unwrap();

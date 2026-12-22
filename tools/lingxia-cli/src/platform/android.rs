@@ -1,9 +1,8 @@
 use super::{
     BuildArtifacts, BuildConfig, Device, DeviceType, InstallConfig, Platform, RunConfig,
-    native_client_out_for_host_project, project_named_artifact, resolve_cargo_target_dir,
-    resolve_lingxia_target_dir, set_native_client_codegen_env,
+    project_named_artifact, resolve_cargo_target_dir, resolve_lingxia_target_dir,
 };
-use crate::commands::rust::run_cargo_rustc_for_target;
+use crate::cargo::{Artifact, HostBuild};
 use anyhow::{Context, Result, anyhow};
 use colored::Colorize;
 use indicatif::{ProgressBar, ProgressStyle};
@@ -13,6 +12,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub(crate) mod dialog_operator;
 mod doctor;
 pub use doctor::doctor_checks;
 
@@ -83,16 +83,22 @@ gradle.allprojects { proj ->
                 ext.defaultConfig.versionCode = code.toString().toInteger()
                 proj.logger.lifecycle("[lingxia] versionCode set to ${code}")
             }
+            // Here too, not when the plugin applies: the project's own
+            // `abiFilters += ...` runs after that and would add its ABIs back.
+            def raw = proj.findProperty("lingxia.abis")
+            def abis = raw == null ? [] : raw.toString().split(',').collect { it.trim() }.findAll { it }
+            if (!abis.isEmpty()) {
+                ext.defaultConfig.ndk.abiFilters.clear()
+                ext.defaultConfig.ndk.abiFilters.addAll(abis)
+                proj.logger.lifecycle("[lingxia] abiFilters pinned to ${abis}")
+            }
+            // lingxia.yaml's minSdk also sets the native API level: the two must agree.
+            def minSdk = proj.findProperty("lingxia.minSdk")
+            if (minSdk != null && !minSdk.toString().isEmpty()) {
+                ext.defaultConfig.minSdk = minSdk.toString().toInteger()
+                proj.logger.lifecycle("[lingxia] minSdk set to ${minSdk}")
+            }
         }
-        def raw = proj.findProperty("lingxia.abis")
-        if (raw == null) return
-        def abis = raw.toString().split(',').collect { it.trim() }.findAll { it }
-        if (abis.isEmpty()) return
-        proj.android.defaultConfig.ndk {
-            abiFilters.clear()
-            abiFilters.addAll(abis)
-        }
-        proj.logger.lifecycle("[lingxia] abiFilters pinned to ${abis}")
     }
 }
 "#;
@@ -214,6 +220,18 @@ gradle.settingsEvaluated {{ settings ->
                 rust_manifest.display()
             ));
         }
+        // `android.gpu` decides per ABI; the GPU renderer is built in unless it says otherwise.
+        let gpu = Self::target_to_abi(target).is_some_and(|abi| {
+            lingxia_config
+                .android
+                .as_ref()
+                .and_then(|android| android.gpu.as_ref())
+                .is_none_or(|gpu| gpu.built_for(abi))
+        });
+        println!(
+            "  • {target}: {}",
+            if gpu { "GPU renderer" } else { "CPU only" }
+        );
 
         // Get API level from config or default to 33 for arm64, 21 for armv7
         let default_api_level = if target == "armv7-linux-androideabi" {
@@ -246,7 +264,6 @@ gradle.settingsEvaluated {{ settings ->
         };
 
         let target_dir = resolve_cargo_target_dir(project_root);
-        let native_client_out = native_client_out_for_host_project(project_root, lingxia_config)?;
         let bin_dir = toolchain_base.join("bin");
         let clang = bin_dir.join(if cfg!(windows) { "clang.exe" } else { "clang" });
         let resource_output = Command::new(&clang)
@@ -288,68 +305,63 @@ gradle.settingsEvaluated {{ settings ->
             }
             _ => bindgen_include_args,
         };
-        run_cargo_rustc_for_target(
-            &rust_manifest,
-            &rust_lib_dir,
-            &target_dir,
-            target,
-            "cdylib",
-            None,
-            config.profile,
-            |cmd| {
-                if !config.native_default_features {
-                    cmd.arg("--no-default-features");
-                }
-                set_native_client_codegen_env(cmd, native_client_out.as_deref());
-                if !config.native_features.is_empty() {
-                    cmd.arg("--features").arg(config.native_features.join(","));
-                }
+        let lib = Artifact::Lib {
+            crate_type: "cdylib",
+            package: None,
+        };
+        let build = HostBuild::new(config, "android", &rust_manifest, Some(target), lib);
+        let build = if gpu {
+            build.with_feature("android-gpu")
+        } else {
+            build.cpu_raster()
+        };
+        build.run(|cmd| {
+            // Set Android NDK environment variables
+            cmd.env("ANDROID_NDK_ROOT", ndk_path);
+            cmd.env("ANDROID_API_LEVEL", api_level.to_string());
 
-                // Set Android NDK environment variables
-                cmd.env("ANDROID_NDK_ROOT", ndk_path);
-                cmd.env("ANDROID_API_LEVEL", api_level.to_string());
+            // Clear macOS SDK pollution
+            cmd.env_remove("SDKROOT");
+            cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
 
-                // Clear macOS SDK pollution
-                cmd.env_remove("SDKROOT");
-                cmd.env_remove("MACOSX_DEPLOYMENT_TARGET");
+            // Set target-specific toolchain
+            let ar_path = bin_dir.join("llvm-ar");
+            let cc_path = bin_dir.join(&cc_bin);
+            let cxx_path = bin_dir.join(&cxx_bin);
 
-                // Set target-specific toolchain
-                let ar_path = bin_dir.join("llvm-ar");
-                let cc_path = bin_dir.join(&cc_bin);
-                let cxx_path = bin_dir.join(&cxx_bin);
+            let target_upper = target.to_uppercase().replace('-', "_");
+            let target_env = target.replace('-', "_");
+            cmd.env(format!("AR_{}", target_env), &ar_path);
+            cmd.env(format!("CARGO_TARGET_{}_LINKER", target_upper), &cc_path);
+            cmd.env(format!("CC_{}", target_env), &cc_path);
+            cmd.env(format!("CXX_{}", target_env), &cxx_path);
+            // NDK r28's sysroot omits Clang builtin headers such as
+            // stdbool.h. Bindgen uses the host libclang, so give it both
+            // the NDK resource headers and target sysroot explicitly.
+            // Scope the extra includes to bindgen only: a global CPATH
+            // would also reach every cc invocation in this build and can
+            // reorder NDK header resolution (seen as rong_quickjs_sys
+            // failing on NDK r27 with unknown fixed-width int types).
+            cmd.env("BINDGEN_EXTRA_CLANG_ARGS", &bindgen_extra_clang_args);
+            // Bindgen checks the target-qualified variable first during a
+            // cross-compile. Cargo can provide that variable independently,
+            // so set it explicitly instead of relying on the generic
+            // fallback.
+            cmd.env(
+                format!("BINDGEN_EXTRA_CLANG_ARGS_{}", target_env),
+                &bindgen_extra_clang_args,
+            );
 
-                let target_upper = target.to_uppercase().replace('-', "_");
-                let target_env = target.replace('-', "_");
-                cmd.env(format!("AR_{}", target_env), &ar_path);
-                cmd.env(format!("CARGO_TARGET_{}_LINKER", target_upper), &cc_path);
-                cmd.env(format!("CC_{}", target_env), &cc_path);
-                cmd.env(format!("CXX_{}", target_env), &cxx_path);
-                // NDK r28's sysroot omits Clang builtin headers such as
-                // stdbool.h. Bindgen uses the host libclang, so give it both
-                // the NDK resource headers and target sysroot explicitly.
-                // Scope the extra includes to bindgen only: a global CPATH
-                // would also reach every cc invocation in this build and can
-                // reorder NDK header resolution (seen as rong_quickjs_sys
-                // failing on NDK r27 with unknown fixed-width int types).
-                cmd.env("BINDGEN_EXTRA_CLANG_ARGS", &bindgen_extra_clang_args);
-                // Bindgen checks the target-qualified variable first during a
-                // cross-compile. Cargo can provide that variable independently,
-                // so set it explicitly instead of relying on the generic
-                // fallback.
+            // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH.
+            // Rust's armv7 target disables NEON; enabling it lets LLVM vectorize the
+            // raster's pixel loops. Cores without NEON (Tegra 2 era) cannot load the library.
+            if target == "armv7-linux-androideabi" {
                 cmd.env(
-                    format!("BINDGEN_EXTRA_CLANG_ARGS_{}", target_env),
-                    &bindgen_extra_clang_args,
+                    format!("CARGO_TARGET_{}_RUSTFLAGS", target_upper),
+                    "-C link-arg=-Wl,--hash-style=both -C target-feature=+neon",
                 );
-
-                // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH
-                if target == "armv7-linux-androideabi" {
-                    cmd.env(
-                        format!("CARGO_TARGET_{}_RUSTFLAGS", target_upper),
-                        "-C link-arg=-Wl,--hash-style=both",
-                    );
-                }
-            },
-        )?;
+            }
+        })?;
 
         // Copy .so file to jniLibs directory
         let profile_dir = if matches!(config.profile, super::BuildProfile::Release) {
@@ -357,10 +369,11 @@ gradle.settingsEvaluated {{ settings ->
         } else {
             "debug"
         };
+        let (_, lib_name) = crate::cargo::crate_and_lib_name(&rust_manifest)?;
         let so_path = target_dir
             .join(target)
             .join(profile_dir)
-            .join("liblingxia.so");
+            .join(format!("lib{lib_name}.so"));
 
         if so_path.exists() {
             let abi = match target {
@@ -451,6 +464,20 @@ gradle.settingsEvaluated {{ settings ->
             .arg(application_id_arg)
             .arg(app_name_arg)
             .arg(abis_arg);
+        if let Some(min_sdk) = config
+            .lingxia_config
+            .as_ref()
+            .and_then(|c| c.android.as_ref())
+            .and_then(|android| android.min_sdk)
+        {
+            command.arg(format!("-Plingxia.minSdk={min_sdk}"));
+        }
+        // Without capabilities.webview the app leaves the SDK's WebView module out.
+        let webview = config
+            .lingxia_config
+            .as_ref()
+            .is_some_and(crate::config::LingXiaConfig::webview_enabled);
+        command.arg(format!("-Plingxia.webview={webview}"));
         if let Some(os_version) = &os_version {
             command.arg(format!("-Plingxia.versionName={}", os_version.marketing));
             command.arg(format!("-Plingxia.versionCode={}", os_version.build));
@@ -565,6 +592,13 @@ impl Platform for AndroidPlatform {
                 "[Android]".cyan()
             );
         }
+        let web_credential_hosts = config.resolved_env.web_credential_hosts.as_slice();
+        if sync_android_web_credentials(&android_root, web_credential_hosts)? {
+            println!(
+                "{} Synced Android web credentials to AndroidManifest.xml",
+                "[Android]".cyan()
+            );
+        }
 
         // Build Rust libraries (skipped when the orchestrator already ran
         // Phase 1 via `build_rust_library`).
@@ -590,12 +624,17 @@ impl Platform for AndroidPlatform {
             )?)
         };
 
+        drop_case_stale_asset_intermediates(&android_root)?;
         // Build Gradle project
         let gradle_artifact = self.build_gradle(
             &android_root,
             config,
             &res_overlay,
             sdk_maven_repo.as_deref(),
+        )?;
+        verify_packaged_assets(
+            &android_root.join(super::detector::ANDROID_ASSETS_REL_PATH),
+            &gradle_artifact,
         )?;
         let apk_path = project_named_artifact(
             &gradle_artifact,
@@ -656,7 +695,10 @@ impl Platform for AndroidPlatform {
                 spinner.enable_steady_tick(std::time::Duration::from_millis(80));
                 spinner
             });
-            let package_id = infer_android_package_id_for_uninstall(&config.project_root);
+            let package_id = config
+                .application_id
+                .clone()
+                .or_else(|| infer_android_package_id_for_uninstall(&config.project_root));
             if let Some(package_id) = package_id {
                 if let Some(spinner) = spinner.as_ref() {
                     spinner.set_message(format!("Uninstalling {package_id}..."));
@@ -703,13 +745,17 @@ impl Platform for AndroidPlatform {
         // the *application* id on device — Kotlin/Java class FQCNs stay
         // canonical. Auto-detect which variant is installed so callers don't
         // have to track env state.
-        let installed_id = resolve_installed_app_id(Some(device_id.as_str()), base_id)?
-            .ok_or_else(|| {
-                anyhow!(
-                    "No installed package matching {base_id} (or {base_id}.<env>) on device. \
-                     Run `lingxia install` first."
-                )
-            })?;
+        let installed_id = resolve_installed_app_id(
+            Some(device_id.as_str()),
+            base_id,
+            config.application_id.as_deref(),
+        )?
+        .ok_or_else(|| {
+            anyhow!(
+                "No installed package matching {base_id} (or {base_id}.<env>) on device. \
+                     Run `lingxia device install` first."
+            )
+        })?;
 
         let class_fqcn = config
             .main_activity
@@ -717,11 +763,18 @@ impl Platform for AndroidPlatform {
             .unwrap_or_else(|| format!("{base_id}.MainActivity"));
         let activity = format!("{installed_id}/{class_fqcn}");
 
-        let args = if config.restart {
+        let mut args = if config.restart {
             vec!["am", "start", "-S", "-n", activity.as_str()]
         } else {
             vec!["am", "start", "-n", activity.as_str()]
         };
+        if let Some(token) = config
+            .dev_bootstrap
+            .as_deref()
+            .filter(|t| !t.trim().is_empty())
+        {
+            args.extend(["--es", "lxDevBootstrap", token]);
+        }
 
         run_adb_shell_checked(Some(device_id.as_str()), &args, "adb shell am start")?;
 
@@ -757,22 +810,184 @@ struct LauncherIconNames {
     has_round_icon: bool,
 }
 
-/// Convert an lxapp page path to its adjacent JSON config path using the same
-/// rule as the runtime.
-fn page_config_path(page_path: &str) -> PathBuf {
-    if page_path.is_empty() || page_path == "/" {
-        return PathBuf::from("pages/index/index.json");
+/// Files Gradle leaves out of the package by design: VCS and OS clutter.
+fn ignored_asset(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        ".svn" | ".git" | ".ds_store" | "cvs" | "thumbs.db" | "picasa.ini"
+    ) || lower.ends_with(".scc")
+        || lower.ends_with('~')
+}
+
+/// Every file staged under `assets_dir` must be in the built APK or AAB. Gradle's asset
+/// filter drops paths by name without a word, and an lxapp missing a file fails only on
+/// the device, so a host project with a narrower filter fails here instead.
+fn verify_packaged_assets(assets_dir: &Path, artifact: &Path) -> Result<()> {
+    if !assets_dir.is_dir() {
+        return Ok(());
     }
-    let mut trimmed = page_path.trim_start_matches('/').to_string();
-    if trimmed.is_empty() {
-        return PathBuf::from("pages/index/index.json");
+    let mut staged = Vec::new();
+    collect_asset_files(assets_dir, assets_dir, &mut staged)?;
+    if staged.is_empty() {
+        return Ok(());
     }
-    if let Some(dot) = trimmed.rfind('.')
-        && trimmed.rfind('/').is_none_or(|slash| dot > slash)
+    let prefix = if artifact.extension().is_some_and(|ext| ext == "aab") {
+        "base/assets/"
+    } else {
+        "assets/"
+    };
+    let file = fs::File::open(artifact)
+        .with_context(|| format!("Failed to open {}", artifact.display()))?;
+    let archive = zip::ZipArchive::new(file)
+        .with_context(|| format!("Failed to read {}", artifact.display()))?;
+    let packaged: std::collections::HashSet<String> = archive
+        .file_names()
+        .filter_map(|name| Some(name.ok()?.strip_prefix(prefix)?.to_owned()))
+        .collect();
+    let missing: Vec<&String> = staged
+        .iter()
+        .filter(|path| !packaged.contains(*path))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let shown: Vec<&str> = missing.iter().take(5).map(|path| path.as_str()).collect();
+    Err(anyhow!(
+        "{} staged asset file(s) are missing from {}, e.g. {}. The host app's asset filter dropped them \
+         (Android's default skips `_`-prefixed directories and dotfiles); set \
+         `androidResources.ignoreAssetsPatterns` in app/build.gradle.kts as `lingxia new` generates it",
+        missing.len(),
+        artifact.display(),
+        shown.join(", ")
+    ))
+}
+
+/// AGP's incremental asset outputs keep a directory under the casing it was first written with.
+/// On a case-insensitive file system, a staged path renamed only by case leaves the old casing
+/// there, and the incremental package adds the renamed entry twice ("already contains entry").
+/// Such outputs, and the incremental state built on them, are dropped so the next build merges
+/// and packages the assets whole.
+fn drop_case_stale_asset_intermediates(android_root: &Path) -> Result<bool> {
+    let assets = android_root.join(super::detector::ANDROID_ASSETS_REL_PATH);
+    let intermediates = android_root.join("app/build/intermediates");
+    if !assets.is_dir() || !intermediates.is_dir() {
+        return Ok(false);
+    }
+    // Layout: <kind>/<variant>/<task>/[out/assets]; compressed files carry a `.jar` suffix.
+    let outputs = [
+        ("assets", "", ""),
+        ("compressed_assets", "out/assets", ".jar"),
+    ];
+    let mut stale = false;
+    for (kind, inner, suffix) in outputs {
+        for variant in subdirs(&intermediates.join(kind))? {
+            for task in subdirs(&variant)? {
+                let built = if inner.is_empty() {
+                    task
+                } else {
+                    task.join(inner)
+                };
+                if built.is_dir() && differs_in_case(&assets, &built, suffix)? {
+                    stale = true;
+                }
+            }
+        }
+    }
+    if !stale {
+        return Ok(false);
+    }
+    let mut dropped = vec![
+        intermediates.join("assets"),
+        intermediates.join("compressed_assets"),
+    ];
+    for state in subdirs(&intermediates.join("incremental"))? {
+        let name = state
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if name.starts_with("package") || (name.starts_with("merge") && name.ends_with("Assets")) {
+            dropped.push(state);
+        }
+    }
+    for dir in dropped {
+        if dir.exists() {
+            fs::remove_dir_all(&dir)
+                .with_context(|| format!("Failed to remove {}", dir.display()))?;
+        }
+    }
+    println!(
+        "  {} assets renamed by case: rebuilding Gradle's asset outputs",
+        "✓".green()
+    );
+    Ok(true)
+}
+
+fn subdirs(dir: &Path) -> Result<Vec<PathBuf>> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("Failed to read {}", dir.display()))? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            out.push(entry.path());
+        }
+    }
+    Ok(out)
+}
+
+/// Whether an entry under `built` names a `staged` entry with other casing; built files may
+/// carry `suffix`.
+fn differs_in_case(staged: &Path, built: &Path, suffix: &str) -> Result<bool> {
+    let mut names = std::collections::HashMap::new();
+    for entry in
+        fs::read_dir(staged).with_context(|| format!("Failed to read {}", staged.display()))?
     {
-        trimmed.truncate(dot);
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        names.insert(name.to_lowercase(), name);
     }
-    PathBuf::from(format!("{trimmed}.json"))
+    for entry in
+        fs::read_dir(built).with_context(|| format!("Failed to read {}", built.display()))?
+    {
+        let entry = entry?;
+        let is_dir = entry.file_type()?.is_dir();
+        let raw = entry.file_name().to_string_lossy().into_owned();
+        let name = if is_dir {
+            raw.as_str()
+        } else {
+            raw.strip_suffix(suffix).unwrap_or(&raw)
+        };
+        let Some(exact) = names.get(&name.to_lowercase()) else {
+            continue;
+        };
+        if exact != name {
+            return Ok(true);
+        }
+        let staged_entry = staged.join(exact);
+        if is_dir && staged_entry.is_dir() && differs_in_case(&staged_entry, &entry.path(), suffix)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn collect_asset_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()> {
+    for entry in fs::read_dir(dir).with_context(|| format!("Failed to read {}", dir.display()))? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if ignored_asset(&name.to_string_lossy()) {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            collect_asset_files(root, &path, out)?;
+        } else if let Ok(relative) = path.strip_prefix(root) {
+            out.push(relative.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    Ok(())
 }
 
 /// The `android:screenOrientation` the launcher activity should declare,
@@ -788,7 +1003,7 @@ fn page_config_path(page_path: &str) -> PathBuf {
 /// landscape beat.
 ///
 /// Every failure path lands on "portrait" because that is the runtime's own
-/// page default; a host whose entry page declares `orientation.mode: auto`
+/// page default; a host whose entry page's config sets `orientation: 'auto'`
 /// or `landscape` gets the matching manifest value instead.
 fn launch_orientation(
     project_root: &Path,
@@ -801,25 +1016,24 @@ fn launch_orientation(
     let Some(lxapp_dir) = crate::host_assets::resolve_home_bundle_dir(project_root, config)? else {
         return Ok(DEFAULT);
     };
-    let entry_page_config = fs::read_to_string(lxapp_dir.join("lxapp.json"))
+    // pages[0] is the entry page; its View's config is what the runtime will apply.
+    let entry_page_config = crate::lxapp::read_manifest(&lxapp_dir, "lxapp.json")
         .ok()
-        .and_then(|manifest| serde_json::from_str::<serde_json::Value>(&manifest).ok())
         .and_then(|manifest| {
-            // pages[0] is the lxapp's entry page. Match the runtime's
-            // path-to-config rule exactly: strip a final extension, then add
-            // `.json` to the whole page path.
-            let page_path = manifest.get("pages")?.get(0)?.get("path")?.as_str()?;
-            let config_text =
-                fs::read_to_string(lxapp_dir.join(page_config_path(page_path))).ok()?;
-            serde_json::from_str::<serde_json::Value>(&config_text).ok()
+            let page_path = manifest
+                .get("pages")?
+                .get(0)?
+                .get("path")?
+                .as_str()?
+                .to_owned();
+            crate::lxapp::page_config::read(&lxapp_dir, &page_path)
+                .ok()
+                .flatten()
         });
     Ok(
         match entry_page_config
             .as_ref()
-            .and_then(|page| page.get("pageOrientation")?.as_str())
-            .map(str::trim)
-            .map(str::to_ascii_lowercase)
-            .as_deref()
+            .and_then(|page| page.orientation())
         {
             Some("landscape") => "sensorLandscape",
             Some("auto") => "unspecified",
@@ -867,12 +1081,23 @@ fn prepare_res_overlay(android_root: &Path, config: &BuildConfig) -> Result<ResO
 
     let mut has_splash = false;
     if let Some(splash_config) = splash_config {
-        let resolved = crate::splash::ResolvedSplash::resolve(&config.project_root, splash_config)?;
+        let theme_id = config
+            .lingxia_config
+            .as_ref()
+            .and_then(|c| c.theme.as_ref())
+            .and_then(|t| t.id());
+        let resolved =
+            crate::splash::ResolvedSplash::resolve(&config.project_root, splash_config, theme_id)?;
         crate::splash::stage_android_res(&resolved, &staging_res)?;
         has_splash = true;
     }
 
     crate::product_i18n::write_android_overlay(&staging_res, app.display_name())?;
+    write_asset_statements(&staging_res, &config.resolved_env.web_credential_hosts)?;
+    crate::product_i18n::write_android_locale_config(&staging_res, &app.product_languages())?;
+    if let Some(text) = crate::sdk_text::load(&config.project_root, &app.product_languages())? {
+        text.write_android_overlay(&staging_res)?;
+    }
     Ok(ResOverlay {
         res_overlay_dir: staging_res,
         icons,
@@ -1174,10 +1399,61 @@ fn adb_command(device_id: Option<&str>) -> Command {
     command
 }
 
+/// Whether exactly `application_id` (env suffix included) is installed.
+pub fn app_installed(device_id: Option<&str>, application_id: &str) -> Result<bool> {
+    let output = adb_command(device_id)
+        .arg("shell")
+        .args(["pm", "list", "packages", application_id])
+        .output()
+        .with_context(|| "Failed to execute adb shell pm list packages")?;
+    if !output.status.success() {
+        return Err(anyhow!(
+            "adb shell pm list packages failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let listed = format!("package:{application_id}");
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .any(|line| line.trim() == listed))
+}
+
+/// The installed app's `app.json`, read out of its APK on the device; `None` when the device
+/// cannot show it (no `unzip`, an unreadable APK).
+pub fn installed_app_json(
+    device_id: Option<&str>,
+    application_id: &str,
+) -> Result<Option<serde_json::Value>> {
+    let output = adb_command(device_id)
+        .args(["shell", "pm", "path", application_id])
+        .output()
+        .context("Failed to execute adb shell pm path")?;
+    let paths = String::from_utf8_lossy(&output.stdout);
+    let Some(apk) = paths
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("package:"))
+        .find(|path| path.ends_with("/base.apk"))
+    else {
+        return Ok(None);
+    };
+    let output = adb_command(device_id)
+        .args(["shell", "unzip", "-p", apk, "assets/app.json"])
+        .output()
+        .context("Failed to execute adb shell unzip")?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    Ok(serde_json::from_slice(&output.stdout).ok())
+}
+
 /// Pick the installed application id matching `base_id` (canonical) or
 /// `base_id.<single-segment>` (env-suffixed via Gradle's
-/// `applicationIdSuffix`). When several coexist, prefer the canonical id.
-fn resolve_installed_app_id(device_id: Option<&str>, base_id: &str) -> Result<Option<String>> {
+/// `applicationIdSuffix`): `preferred` when installed, else the canonical id.
+fn resolve_installed_app_id(
+    device_id: Option<&str>,
+    base_id: &str,
+    preferred: Option<&str>,
+) -> Result<Option<String>> {
     let output = adb_command(device_id)
         .arg("shell")
         .args(["pm", "list", "packages"])
@@ -1189,9 +1465,16 @@ fn resolve_installed_app_id(device_id: Option<&str>, base_id: &str) -> Result<Op
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    Ok(pick_installed_app_id(
+        &String::from_utf8_lossy(&output.stdout),
+        base_id,
+        preferred,
+    ))
+}
+
+fn pick_installed_app_id(packages: &str, base_id: &str, preferred: Option<&str>) -> Option<String> {
     let prefix = format!("{base_id}.");
-    let mut matches: Vec<String> = stdout
+    let mut matches: Vec<String> = packages
         .lines()
         .filter_map(|line| line.strip_prefix("package:").map(|s| s.trim().to_string()))
         .filter(|pkg| {
@@ -1202,11 +1485,10 @@ fn resolve_installed_app_id(device_id: Option<&str>, base_id: &str) -> Result<Op
                     .unwrap_or(false)
         })
         .collect();
-    if matches.is_empty() {
-        return Ok(None);
-    }
-    if let Some(idx) = matches.iter().position(|p| p == base_id) {
-        return Ok(Some(matches.swap_remove(idx)));
+    for wanted in preferred.into_iter().chain([base_id]) {
+        if let Some(idx) = matches.iter().position(|p| p == wanted) {
+            return Some(matches.swap_remove(idx));
+        }
     }
     if matches.len() > 1 {
         eprintln!(
@@ -1216,7 +1498,7 @@ fn resolve_installed_app_id(device_id: Option<&str>, base_id: &str) -> Result<Op
             matches[0]
         );
     }
-    Ok(Some(matches.remove(0)))
+    (!matches.is_empty()).then(|| matches.remove(0))
 }
 
 fn run_adb_shell_checked(device_id: Option<&str>, args: &[&str], label: &str) -> Result<()> {
@@ -1389,13 +1671,26 @@ const APPLINKS_BEGIN: &str = "<!-- LingXia AppLinks BEGIN -->";
 const APPLINKS_END: &str = "<!-- LingXia AppLinks END -->";
 
 fn sync_android_app_links(android_root: &Path, hosts: &[String]) -> Result<bool> {
+    sync_android_manifest(android_root, |content| apply_applinks(content, hosts))
+}
+
+fn sync_android_web_credentials(android_root: &Path, hosts: &[String]) -> Result<bool> {
+    sync_android_manifest(android_root, |content| {
+        apply_web_credentials(content, hosts)
+    })
+}
+
+fn sync_android_manifest(
+    android_root: &Path,
+    apply: impl FnOnce(&str) -> Result<String>,
+) -> Result<bool> {
     let manifest_path = android_root.join("app/src/main/AndroidManifest.xml");
     if !manifest_path.exists() {
         return Ok(false);
     }
     let content = fs::read_to_string(&manifest_path)
         .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
-    let updated = apply_applinks(&content, hosts)?;
+    let updated = apply(&content)?;
     if updated == content {
         return Ok(false);
     }
@@ -1404,11 +1699,79 @@ fn sync_android_app_links(android_root: &Path, hosts: &[String]) -> Result<bool>
     Ok(true)
 }
 
+const WEB_CREDENTIALS_BEGIN: &str = "<!-- LingXia WebCredentials BEGIN -->";
+const WEB_CREDENTIALS_END: &str = "<!-- LingXia WebCredentials END -->";
+const ASSET_STATEMENTS_RESOURCE: &str = "lx_asset_statements";
+
+/// The manifest with the `asset_statements` meta-data (none when `hosts` is
+/// empty) as the application's last child; the statements live in the res
+/// overlay.
+fn apply_web_credentials(content: &str, hosts: &[String]) -> Result<String> {
+    let content = remove_managed_block(content, WEB_CREDENTIALS_BEGIN, WEB_CREDENTIALS_END);
+    if hosts.is_empty() {
+        return Ok(content);
+    }
+    let (Some(open), Some(close)) = (
+        content.find("<application"),
+        content.rfind("</application>"),
+    ) else {
+        return Err(anyhow!(
+            "AndroidManifest.xml missing <application> for web credentials insertion"
+        ));
+    };
+    let indent = line_indent(&content, open).to_string();
+    let close_line = line_start(&content, close);
+    let block = format!(
+        "{WEB_CREDENTIALS_BEGIN}\n<meta-data android:name=\"asset_statements\" android:resource=\"@string/{ASSET_STATEMENTS_RESOURCE}\" />\n{WEB_CREDENTIALS_END}"
+    )
+    .lines()
+    .map(|line| format!("{indent}    {line}\n"))
+    .collect::<String>();
+    let (insert_at, keep) = if content[close_line..close].trim().is_empty() {
+        (close_line, String::new())
+    } else {
+        (close, "\n".to_string())
+    };
+    Ok(format!(
+        "{}{keep}{block}{indent}{}",
+        &content[..insert_at],
+        &content[close..]
+    ))
+}
+
+/// `values/lx_asset_statements.xml` in the res overlay: Digital Asset Links
+/// statements that tie the app to each host's `assetlinks.json`.
+fn write_asset_statements(res: &Path, hosts: &[String]) -> Result<()> {
+    if hosts.is_empty() {
+        return Ok(());
+    }
+    let values = res.join("values");
+    fs::create_dir_all(&values)
+        .with_context(|| format!("Failed to create {}", values.display()))?;
+    let path = values.join(format!("{ASSET_STATEMENTS_RESOURCE}.xml"));
+    fs::write(&path, asset_statements_xml(hosts))
+        .with_context(|| format!("Failed to write {}", path.display()))
+}
+
+fn asset_statements_xml(hosts: &[String]) -> String {
+    // Android string resources take a JSON quote as `\"`.
+    let statements = hosts
+        .iter()
+        .map(|host| {
+            format!("{{\\\"include\\\": \\\"https://{host}/.well-known/assetlinks.json\\\"}}")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <string name=\"{ASSET_STATEMENTS_RESOURCE}\" translatable=\"false\">[{statements}]</string>\n</resources>\n"
+    )
+}
+
 /// The manifest with the managed block for `hosts` (none when empty) as the
 /// launcher activity's last children, indented one level inside it, and its
 /// `</activity>` back at the activity's own indentation.
 fn apply_applinks(content: &str, hosts: &[String]) -> Result<String> {
-    let mut content = remove_applink_block(content);
+    let mut content = remove_managed_block(content, APPLINKS_BEGIN, APPLINKS_END);
     if hosts.is_empty() {
         return Ok(content);
     }
@@ -1460,14 +1823,13 @@ fn render_android_applinks_block(hosts: &[String], indent: &str) -> String {
         .collect()
 }
 
-/// The manifest without the managed block's lines.
-fn remove_applink_block(content: &str) -> String {
-    let (Some(begin), Some(end)) = (content.find(APPLINKS_BEGIN), content.find(APPLINKS_END))
-    else {
+/// The manifest without a managed block's lines.
+fn remove_managed_block(content: &str, begin_marker: &str, end_marker: &str) -> String {
+    let (Some(begin), Some(end)) = (content.find(begin_marker), content.find(end_marker)) else {
         return content.to_string();
     };
     let from = line_start(content, begin);
-    let end = end + APPLINKS_END.len();
+    let end = end + end_marker.len();
     let to = content[end..]
         .find('\n')
         .map_or(content.len(), |n| end + n + 1);
@@ -1554,11 +1916,134 @@ fn resolve_android_assets_dir(project_root: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::apply_applinks;
+    fn file(path: std::path::PathBuf) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"x").unwrap();
+    }
+
+    /// An android project whose staged page dir is `staged`, built earlier as `built`.
+    fn built_project(staged: &str, built: &str) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        let android = root.path();
+        file(android.join(format!("app/src/main/assets/app/pages/{staged}/index.js")));
+        let im = android.join("app/build/intermediates");
+        file(im.join(format!(
+            "assets/debug/mergeDebugAssets/app/pages/{staged}/index.js"
+        )));
+        file(im.join(format!(
+            "compressed_assets/debug/compressDebugAssets/out/assets/app/pages/{built}/index.js.jar"
+        )));
+        file(im.join("incremental/packageDebug/tmp/state"));
+        file(im.join("incremental/mergeDebugAssets/merger.xml"));
+        file(im.join("incremental/mergeDebugJniLibFolders/merger.xml"));
+        root
+    }
+
+    #[test]
+    fn a_page_renamed_by_case_drops_the_asset_outputs_built_under_the_old_casing() {
+        let project = built_project("leaveGuard", "leaveguard");
+        let im = project.path().join("app/build/intermediates");
+        assert!(super::drop_case_stale_asset_intermediates(project.path()).unwrap());
+        assert!(!im.join("compressed_assets").exists());
+        assert!(!im.join("assets").exists());
+        assert!(!im.join("incremental/packageDebug").exists());
+        assert!(!im.join("incremental/mergeDebugAssets").exists());
+        // Outputs that hold no asset paths stay incremental.
+        assert!(im.join("incremental/mergeDebugJniLibFolders").exists());
+        assert!(
+            project
+                .path()
+                .join("app/src/main/assets/app/pages/leaveGuard/index.js")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn asset_outputs_in_the_staged_casing_stay() {
+        let project = built_project("leaveGuard", "leaveGuard");
+        let im = project.path().join("app/build/intermediates");
+        assert!(!super::drop_case_stale_asset_intermediates(project.path()).unwrap());
+        assert!(im.join("compressed_assets").exists());
+        assert!(im.join("incremental/packageDebug").exists());
+    }
+
+    fn package(path: &std::path::Path, entries: &[&str]) {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for entry in entries {
+            zip.start_file(*entry, zip::write::SimpleFileOptions::default())
+                .unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn a_staged_asset_the_package_left_out_fails_the_build() {
+        let temp = tempfile::tempdir().unwrap();
+        let assets = temp.path().join("assets");
+        for file in [
+            "home/_view/chunk.js",
+            "home/pages/index.js",
+            "home/.DS_Store",
+        ] {
+            let path = assets.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"x").unwrap();
+        }
+        let apk = temp.path().join("app.apk");
+
+        package(&apk, &["assets/home/pages/index.js"]);
+        let error = super::verify_packaged_assets(&assets, &apk)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("home/_view/chunk.js"), "{error}");
+
+        package(
+            &apk,
+            &["assets/home/pages/index.js", "assets/home/_view/chunk.js"],
+        );
+        super::verify_packaged_assets(&assets, &apk).unwrap();
+
+        let aab = temp.path().join("app.aab");
+        package(
+            &aab,
+            &[
+                "base/assets/home/pages/index.js",
+                "base/assets/home/_view/chunk.js",
+            ],
+        );
+        super::verify_packaged_assets(&assets, &aab).unwrap();
+    }
+
+    #[test]
+    fn launch_picks_the_variant_just_installed() {
+        let packages = "package:com.example.app\npackage:com.example.app.dev\npackage:com.example.app.dev.extra\n";
+        let pick = |preferred| super::pick_installed_app_id(packages, "com.example.app", preferred);
+        assert_eq!(
+            pick(Some("com.example.app.dev")).as_deref(),
+            Some("com.example.app.dev")
+        );
+        assert_eq!(pick(None).as_deref(), Some("com.example.app"));
+        // A preferred id that is not installed falls back to the canonical one.
+        assert_eq!(
+            pick(Some("com.example.app.qa")).as_deref(),
+            Some("com.example.app")
+        );
+        let dev_only = "package:com.example.app.dev\n";
+        assert_eq!(
+            super::pick_installed_app_id(dev_only, "com.example.app", None).as_deref(),
+            Some("com.example.app.dev")
+        );
+        assert_eq!(
+            super::pick_installed_app_id("", "com.example.app", None),
+            None
+        );
+    }
+
     use super::{
         android_env_adaptive_icon_xml, android_env_icon_foreground_xml,
         extract_adaptive_icon_background, extract_adaptive_icon_foreground,
     };
+    use super::{apply_applinks, apply_web_credentials, asset_statements_xml};
 
     const MANIFEST: &str = "<manifest>\n    <application>\n        <activity\n            android:name=\".MainActivity\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n        </activity>\n    </application>\n</manifest>\n";
 
@@ -1590,6 +2075,30 @@ mod tests {
             )
             .replace("END -->\n        </activity>", "END -->\n</activity>");
         assert_eq!(apply_applinks(&broken, &hosts).unwrap(), good);
+    }
+
+    #[test]
+    fn web_credentials_sit_as_the_applications_last_child() {
+        let hosts = vec!["id.example.com".to_string()];
+        let out = apply_web_credentials(MANIFEST, &hosts).unwrap();
+        assert!(
+            out.contains(
+                "        </activity>\n        <!-- LingXia WebCredentials BEGIN -->\n        <meta-data android:name=\"asset_statements\" android:resource=\"@string/lx_asset_statements\" />\n        <!-- LingXia WebCredentials END -->\n    </application>\n"
+            ),
+            "{out}"
+        );
+        assert_eq!(apply_web_credentials(&out, &hosts).unwrap(), out);
+        assert_eq!(apply_web_credentials(&out, &[]).unwrap(), MANIFEST);
+        let both = apply_applinks(&out, &["app.example.com".to_string()]).unwrap();
+        assert_eq!(apply_web_credentials(&both, &hosts).unwrap(), both);
+    }
+
+    #[test]
+    fn asset_statements_include_each_hosts_asset_links() {
+        let xml = asset_statements_xml(&["id.example.com".to_string(), "example.org".to_string()]);
+        assert!(xml.contains(
+            r#"<string name="lx_asset_statements" translatable="false">[{\"include\": \"https://id.example.com/.well-known/assetlinks.json\"}, {\"include\": \"https://example.org/.well-known/assetlinks.json\"}]</string>"#
+        ), "{xml}");
     }
 
     #[test]
@@ -1632,12 +2141,12 @@ mod tests {
         use super::super::launch_orientation;
         use crate::config::LingXiaConfig;
 
-        /// A host project whose bundled home lxapp's entry page carries the
-        /// given config JSON (or no config file at all, for `None`).
+        /// A host project whose bundled home lxapp's entry page View is
+        /// `view` (or absent, for `None`).
         fn project_at(
             page_path: &str,
-            config_path: &str,
-            page_config: Option<&str>,
+            view_path: &str,
+            view: Option<&str>,
         ) -> (tempfile::TempDir, LingXiaConfig) {
             let dir = tempfile::tempdir().unwrap();
             let lxapp = dir.path().join("home");
@@ -1651,8 +2160,8 @@ mod tests {
                 .to_string(),
             )
             .unwrap();
-            if let Some(config) = page_config {
-                std::fs::write(lxapp.join(config_path), config).unwrap();
+            if let Some(view) = view {
+                std::fs::write(lxapp.join(view_path), view).unwrap();
             }
 
             let yaml = r#"
@@ -1662,7 +2171,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [android]
-  homeAppId: demo.home
+  controlAppId: demo.home
 android: {}
 resources:
   bundles:
@@ -1675,15 +2184,22 @@ resources:
             (dir, config)
         }
 
-        fn project(page_config: Option<&str>) -> (tempfile::TempDir, LingXiaConfig) {
-            project_at("pages/home/index.tsx", "pages/home/index.json", page_config)
+        fn project(config: Option<&str>) -> (tempfile::TempDir, LingXiaConfig) {
+            let view = config.map(|config| {
+                format!("export const config = {config};\nexport function render() {{}}\n")
+            });
+            project_at(
+                "pages/home/index.tsx",
+                "pages/home/index.tsx",
+                view.as_deref(),
+            )
         }
 
         /// Portrait is the runtime's own page default, so it is also what an
         /// entry page with no orientation config launches in.
         #[test]
         fn defaults_to_portrait() {
-            let (dir, config) = project(Some(r#"{"navigationStyle":"custom"}"#));
+            let (dir, config) = project(Some("{ navigationBar: 'none' }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
                 "portrait"
@@ -1700,28 +2216,26 @@ resources:
         /// window can only be steered through the manifest.
         #[test]
         fn respects_the_entry_page_config() {
-            let (dir, config) = project(Some(r#"{"pageOrientation":"landscape"}"#));
+            let (dir, config) = project(Some("{ orientation: 'landscape' }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
                 "sensorLandscape"
             );
-            let (dir, config) = project(Some(r#"{"pageOrientation":"auto"}"#));
+            let (dir, config) = project(Some("{ orientation: 'auto' }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
                 "unspecified"
             );
         }
 
-        /// Runtime page lookup does not require the conventional `index`
-        /// basename. The manifest path itself names the adjacent JSON file,
-        /// with or without a view-source extension.
+        /// The manifest path names the View, with or without its extension.
         #[test]
-        fn follows_the_runtime_page_config_path_rule() {
+        fn reads_the_view_the_manifest_path_names() {
             for page_path in ["pages/home/main", "pages/home/main.tsx"] {
                 let (dir, config) = project_at(
                     page_path,
-                    "pages/home/main.json",
-                    Some(r#"{"pageOrientation":"landscape"}"#),
+                    "pages/home/main.tsx",
+                    Some("export const config = { orientation: 'landscape' };\n"),
                 );
                 assert_eq!(
                     launch_orientation(dir.path(), Some(&config)).unwrap(),
@@ -1734,7 +2248,7 @@ resources:
         /// build: the launch orientation is polish, not correctness.
         #[test]
         fn malformed_config_falls_back_to_portrait() {
-            let (dir, config) = project(Some("not json"));
+            let (dir, config) = project(Some("{ orientation: sideways }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
                 "portrait"

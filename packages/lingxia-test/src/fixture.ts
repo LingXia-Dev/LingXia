@@ -12,23 +12,30 @@ import { encodeAttachPayload, remapStack, type ResolvedHost } from "./host.js";
 import type { Redactor } from "./redact.js";
 import { rememberInline } from "./report.js";
 import { NetworkScope, wrapNetwork } from "./network.js";
+import { PluginScope, wrapPlugin } from "./plugin.js";
 import { ScenarioScope, installScenario } from "./mock.js";
 import { ClockScope, wrapClock } from "./clock.js";
+import { Gestures, type GestureScope } from "./gesture.js";
+import { canInject, realPress, type PressScope } from "./press.js";
 import { watchDialogs, wrapDialogs, type DialogWatch } from "./dialogs.js";
 import { activeOpenApi } from "./openapi.js";
-import { ActionDeadline, TimeoutError, asFixtureTimeout } from "./deadline.js";
-import { isTransientTransportError, matchesErrorCode } from "./deadline.js";
+import { ActionDeadline, TimeoutError, asFixtureTimeout, isDriverTimeout } from "./deadline.js";
+import { errorCode, isTransientTransportError, matchesErrorCode } from "./deadline.js";
 import { checkJsonArgs, explainRemoteError, isRetryableRemoteError, functionDetail, logicScript, pageScript, type RemoteTarget } from "./remote.js";
 import { callerLocation, displayLocation, isFrameworkFrame, parseFrames, resolveOrigin } from "./ids.js";
 import {
+  LOCATOR_BRAND,
   PageLocator,
   normalizeText,
   sleep,
   testIdSelector,
+  roleRefine,
+  roleSelector,
   type LocatorResolve,
   type PageLike,
   type QueryMatch,
   type LocatorTarget,
+  type LocatorRefine,
 } from "./locator.js";
 import type {
   ArgOptions,
@@ -42,11 +49,15 @@ import type {
   RetryMatchers,
   SourceLocation,
   TestApp,
-  PageContract,
+  TestSystem,
+  TestMetrics,
+  PageDefinition,
+  JsonPageData,
   PageSelector,
   PageBindOptions,
   TestPage,
   EvalOptions,
+  GestureRecord,
   LogicScope,
   ProfileCheckpoint,
   ProfileFixture,
@@ -54,11 +65,19 @@ import type {
   OpenApiRun,
   TestLogic,
   TestNav,
-  NavBackOptions,
   NavButton,
-  NavOptions,
+  NavGoOptions,
+  NavTarget,
   NavWaitOptions,
   TestView,
+  ViewEnvironment,
+  ViewSettledOptions,
+  ScreenshotOptions,
+  DeviceSetOptions,
+  TestDevice,
+  TestVisual,
+  VisualShot,
+  VisualShotOptions,
   WaitForOptions,
 } from "./types.js";
 import type {
@@ -75,9 +94,19 @@ import {
   MAX_EVAL_BUDGET_MS,
   WEDGED_DEFER_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageTarget } from "@lingxia/types/automation";
+import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageGesture, PageInfo, PageKey, PageRef, SystemDialogAnswer, SystemDialogKind, SystemDocument } from "@lingxia/logic/automation";
 
 export { TimeoutError };
+
+/** Set by the runner from `lxdev test --visual`: each shot captures twice. */
+let visualPairs = false;
+export function shootVisualPairs(on: boolean): void {
+  visualPairs = on;
+}
+
+/** `view.settled()`: how long a page must present no frame. */
+const DEFAULT_SETTLED_QUIET_MS = 500;
+const SETTLED_POLL_MS = 50;
 
 /**
  * Thrown by `t.skip()`. It unwinds the spec like any throw, but the runtime
@@ -92,7 +121,19 @@ export class SkipSignal extends Error {
   }
 }
 
-export type FailurePhase = "beforeEach" | "body" | "defer" | "forensics" | "timeout" | "contract" | "capture";
+/**
+ * Thrown by `t.fail()`: the runtime grades the spec `xfail`, a failure known
+ * at run time. Internal, like `SkipSignal`.
+ */
+export class XfailSignal extends Error {
+  override readonly name = "XfailSignal";
+  readonly code = "E_XFAIL" as const;
+  constructor(readonly reason: string) {
+    super(`expected failure: ${reason}`);
+  }
+}
+
+export type FailurePhase = "beforeEach" | "body" | "defer" | "forensics" | "timeout" | "contract" | "capture" | "page";
 
 export class LiveFixture implements Fixture {
   readonly automation: TestAutomation;
@@ -106,6 +147,22 @@ export class LiveFixture implements Fixture {
   readonly observed = new Set<string>();
   readonly assertions: AssertionRecord[] = [];
   readonly attachments: AttachmentRef[] = [];
+  /** `t.visual.shot` names taken in this attempt, with where. */
+  private readonly shots = new Map<string, string>();
+  /** The spec's last `view.environment()` pin; `null` once cleared. */
+  private viewPin: ViewEnvironment | null = null;
+  /** Acts a GPU page dropped and the locator resent. */
+  actDropped = 0;
+  /** Locator presses injected as real input. */
+  actPressed = 0;
+  /** Locator acts sent to the element without input, where the host cannot inject. */
+  actDispatched = 0;
+  /** Why acts were pressed without the host's receiver check, or dispatched. */
+  readonly dispatchReasons = new Set<string>();
+  /** Page renderers this spec's locators read. */
+  readonly renderers = new Set<string>();
+  /** Gestures this spec injected, with the delivery path of each. */
+  readonly gestures: GestureRecord[] = [];
   readonly defers: Array<() => void | Promise<void>> = [];
   private closed = false;
   aborted = false;
@@ -119,6 +176,8 @@ export class LiveFixture implements Fixture {
   private readonly openActions = new Set<StepRecord>();
   /** Fixture calls that have started and not settled; see `track`. */
   private readonly inFlight = new Set<InFlightCall>();
+  /** When the evals sent so far end at the latest: the host times each out at its budget. */
+  private evalsEndBy = 0;
   cleanupUntil = 0;
   cleanupActive = false;
   /**
@@ -139,6 +198,7 @@ export class LiveFixture implements Fixture {
   remoteTimeoutKind: "Logic eval" | "View eval" | "page action" | undefined;
   /** Set by `t.skip()`; survives a body that catches the signal. */
   skipReason: string | undefined;
+  xfailReason: string | undefined;
   private readonly stepStack: StepRecord[] = [];
   /** An overlap cannot be attributed safely without async-local JS context. */
   stepConflict: Error | undefined;
@@ -159,6 +219,7 @@ export class LiveFixture implements Fixture {
     return { sequence: ++this.eventSequence, at_ms: Math.max(0, now - this.startedAt) };
   }
   private readonly networkScope = new NetworkScope();
+  private readonly pluginScope = new PluginScope();
   /** The scenario this spec installed; removed when it ends. */
   readonly scenarioScope = new ScenarioScope();
   /** Test clocks this spec installed; uninstalled when it ends. */
@@ -198,6 +259,8 @@ export class LiveFixture implements Fixture {
           this.assertRunnable();
           return this.appOf(appId === undefined ? this.pinned : this.refFor(appId));
         }
+        : prop === "lxapps"
+          ? this.followingRestart(Reflect.get(target, prop))
         // Reading a host tier never throws, even on a host without it; each
         // call resolves it and rejects there instead.
         : HOST_TIERS.includes(prop)
@@ -280,9 +343,11 @@ export class LiveFixture implements Fixture {
     return ref.app ??= this.wrapApp(ref);
   }
 
+  // Another app is named by id: each call reaches its live instance, so a
+  // handle read before the app opens, or kept across a reopen, still works.
   private refFor(appid: string): AppRef {
     return this.appRefs.find((ref) => ref.appid === appid) ??
-      this.trackRef({ appid, driver: this.hostAutomation.lxapp(appid) });
+      this.trackRef({ appid, driver: this.liveDriver(appid) });
   }
 
   private trackRef(ref: AppRef): AppRef {
@@ -318,6 +383,47 @@ export class LiveFixture implements Fixture {
         return this.act("profile.drop", id, async () => { await ref.driver.profile.drop(id); });
       },
     };
+  }
+
+  /**
+   * `lxapps.restart` replaces the app instance, which the drivers handed out
+   * so far no longer reach. It resolves before the replacement exists, so the
+   * fixture apps of that lxapp select it again on every access afterwards.
+   */
+  private followingRestart(lxapps: unknown): unknown {
+    // Rong host objects are callable, so `typeof` is "function" on a device.
+    if (!lxapps || (typeof lxapps !== "object" && typeof lxapps !== "function")) return lxapps;
+    return new Proxy(lxapps, {
+      get: (inner, prop) => {
+        const member = Reflect.get(inner, prop, inner);
+        if (prop !== "restart" || typeof member !== "function") return member;
+        return async (options?: { app?: string }) => {
+          const result = await (member as (o?: unknown) => Promise<unknown>).call(inner, options);
+          const appid = options?.app ?? this.pinned.appid;
+          if (appid !== undefined) this.followReplacement(appid);
+          return result;
+        };
+      },
+    });
+  }
+
+  private liveDriver(appid: string): LxAppDriver {
+    const automation = this.hostAutomation;
+    return new Proxy({}, {
+      get: (_, prop) => {
+        const driver = automation.lxapp(appid) as object;
+        const member = Reflect.get(driver, prop, driver);
+        // A getter's callable result is a namespace (`nav`, `page`), not a method.
+        return typeof member === "function" && !isAccessor(driver, prop) ? member.bind(driver) : member;
+      },
+    }) as LxAppDriver;
+  }
+
+  private followReplacement(appid: string): void {
+    const current = this.liveDriver(appid);
+    for (const ref of this.appRefs) {
+      if (ref.appid === appid) ref.driver = current;
+    }
   }
 
   /**
@@ -554,7 +660,7 @@ export class LiveFixture implements Fixture {
             lastError = undefined;
             if (accept(value)) return value;
           } catch (error) {
-            if (error instanceof SkipSignal || this.aborted) throw error;
+            if (error instanceof SkipSignal || error instanceof XfailSignal || this.aborted) throw error;
             if (error instanceof TimeoutError && deadline.expired()) {
               for (const call of this.inFlight) if (!before.has(call)) call.detached = true;
               break;
@@ -595,6 +701,112 @@ export class LiveFixture implements Fixture {
     throw new SkipSignal(text);
   }
 
+  fail(reason: string): never {
+    if (this.cleanupActive) throw new Error("t.fail cannot be called during cleanup (t.defer or afterEach)");
+    const text = typeof reason === "string" && reason.trim().length > 0 ? reason : "failed as expected";
+    this.xfailReason ??= text;
+    throw new XfailSignal(text);
+  }
+
+  get visual(): TestVisual {
+    return { shot: (name: string, options?: VisualShotOptions) => this.visualShot(name, options, callerLocation()) };
+  }
+
+  get device(): TestDevice {
+    return {
+      set: (options: DeviceSetOptions) =>
+        this.act("device.set", summarise(options), async () => {
+          // No fallback: a host that cannot simulate the device fails the step rather than pass on another one.
+          await this.hostAutomation.device.set(options);
+        }),
+    };
+  }
+
+  /** The app and device a shot names, read once per attempt; `null` fields when unreadable. */
+  private visualSubject?: Promise<{ app: string | null; device: Record<string, string | null> | null }>;
+
+  private async visualShot(name: string, options: VisualShotOptions | undefined, at: { file: string; line: number; column: number }): Promise<VisualShot> {
+    if (typeof name !== "string" || !/^[A-Za-z0-9._-]{1,100}$/.test(name)) {
+      throw new TypeError(`t.visual.shot(name) takes 1-100 of [A-Za-z0-9._-], not ${formatValue(name)}`);
+    }
+    const here = displayLocation(at.file, at.line, at.column);
+    const earlier = this.shots.get(name);
+    if (earlier !== undefined) {
+      throw new TypeError(`t.visual.shot("${name}") at ${here} repeats the shot taken at ${earlier}: ` +
+        "a second shot under one name would hide the first page; name each shot");
+    }
+    const settle = options?.settle ?? true;
+    if (typeof settle !== "boolean" && (typeof settle !== "object" || settle === null)) {
+      throw new TypeError("t.visual.shot({ settle }) takes a boolean or view.settled() options");
+    }
+    const masks = options?.mask ?? [];
+    if (!Array.isArray(masks)) throw new TypeError("t.visual.shot({ mask }) takes an array of locators and rects");
+    for (const mask of masks) {
+      const rect = mask as { x?: unknown; y?: unknown; width?: unknown; height?: unknown };
+      const isRect = [rect.x, rect.y, rect.width, rect.height].every((n) => typeof n === "number" && Number.isFinite(n))
+        && (rect.width as number) > 0 && (rect.height as number) > 0;
+      if (!isRect && !(mask as { [LOCATOR_BRAND]?: true })[LOCATOR_BRAND]) {
+        throw new TypeError(`t.visual.shot({ mask }) takes locators and { x, y, width, height } rects, not ${formatValue(mask)}`);
+      }
+    }
+    this.shots.set(name, here);
+    const view = this.app.view;
+    if (settle !== false) await view.settled(settle === true ? undefined : settle);
+    // Masks resolve before the capture: one that finds nothing fails the shot before anything is attached.
+    const located = await Promise.all(masks.map(async (mask) => {
+      if (!(mask as { [LOCATOR_BRAND]?: true })[LOCATOR_BRAND]) return null;
+      return { box: await (mask as Locator).boundingBox(), from: mask instanceof PageLocator ? mask.selector : "locator" };
+    }));
+    const cssWidth = located.some(Boolean) ? (await view.viewport()).width : 0;
+    const shot = await view.screenshot();
+    const width = shot.width;
+    const height = shot.height;
+    // Attached before the twin is taken, so one capture is in flight at a time.
+    const ref = await this.guard(() => this.attachRaw(`visual/${name}.png`, { mimeType: "image/png", base64: shot.base64 }));
+    // A second capture of the unchanged page measures the device's own noise for `lxdev test --visual`.
+    const noise = visualPairs
+      ? await view.screenshot().then((twin) => this.guard(() => this.attachRaw(`visual/${name}.noise.png`, { mimeType: "image/png", base64: twin.base64 })))
+      : undefined;
+    this.visualSubject ??= (async () => ({
+      app: await this.app.info().then((info) => info.appId, () => this.pinned.appid ?? null),
+      device: await this.app.logic.eval(() => {
+        const lx = (globalThis as unknown as { lx: { device: { info: Record<string, string> }; app: { language: { get(): string } } } }).lx;
+        const info = lx.device.info;
+        return { brand: info.brand, model: info.model, marketName: info.marketName ?? null, osName: info.os, osVersion: info.osVersion, language: lx.app.language.get() };
+      }).catch(() => null),
+    }))();
+    const subject = await this.visualSubject;
+    // What moves every pixel without being a regression: shown beside a change, never compared.
+    const facts = await this.pinned.driver.page.environment({ read: true }).catch(() => null);
+    // Locator boxes are page CSS pixels; the screenshot is device pixels of the same page.
+    const scale = cssWidth > 0 ? width / cssWidth : 1;
+    const regions = masks.map((mask, index) => {
+      const hit = located[index];
+      if (!hit) return { ...(mask as { x: number; y: number; width: number; height: number }), from: "rect" };
+      const { box, from } = hit;
+      return { x: Math.floor(box.x * scale), y: Math.floor(box.y * scale), width: Math.ceil(box.width * scale),
+        height: Math.ceil(box.height * scale), from };
+    });
+    const key = `${this.specId.replace(/(\/repeat-\d+)?\/attempt-\d+$/, "")}/${name}`;
+    await this.guard(() => this.attachRaw(`visual/${name}.json`, {
+      key,
+      ...subject,
+      png: ref.path,
+      noise: noise ? noise.path : null,
+      textScale: textScaleSummary(facts?.textScale),
+      language: facts?.language ?? subject?.device?.language ?? null,
+      width,
+      height,
+      at: here,
+      // A reviewer must see an unsettled shot.
+      settled: settle,
+      environment: { pinned: this.viewPin !== null && this.viewPin.appearance != null, appearance: this.viewPin?.appearance ?? null, still: this.viewPin?.still ?? false,
+        ...(this.viewPin?.contrast ? { contrast: this.viewPin.contrast } : {}) },
+      masks: regions,
+    }));
+    return { key, attachment: ref.path, width, height };
+  }
+
   async attach(name: string, data: unknown): Promise<void> {
     await this.guard(async () => {
       await this.attachRaw(name, data);
@@ -611,11 +823,7 @@ export class LiveFixture implements Fixture {
     }
     const path = `attachments/${this.specId}/${name}`;
     await this.host.attach(path, payload);
-    if (payload.mimeType.startsWith("image/")) {
-      rememberInline(this.specId, name, {
-        dataUrl: `data:${payload.mimeType};base64,${payload.base64}`,
-      });
-    } else if (isPreviewable(payload.mimeType)) {
+    if (isPreviewable(payload.mimeType)) {
       rememberInline(this.specId, name, { text: previewText(data, payload) });
     }
     const current = this.stepStack[this.stepStack.length - 1];
@@ -663,10 +871,10 @@ export class LiveFixture implements Fixture {
       try {
         return await op();
       } catch (error) {
-        const code = error && typeof error === "object" ? (error as { code?: unknown }).code : undefined;
-        if (code === "E_EVAL_TIMEOUT" && (name === "logic.eval" || name === "page.data" || name === "view.eval")) {
+        const reason = error && typeof error === "object" ? (error as { reason?: unknown }).reason : undefined;
+        if (isDriverTimeout(error) && reason === "evalTimedOut" && (name === "logic.eval" || name === "page.data" || name === "view.eval")) {
           this.remoteTimeoutKind ??= name === "view.eval" ? "View eval" : "Logic eval";
-        } else if (code === "E_AUTOMATION_TIMEOUT" && name === "page.action") {
+        } else if (name === "page.action" && isDriverTimeout(error)) {
           this.remoteTimeoutKind ??= "page action";
         }
         throw asFixtureTimeout(error);
@@ -729,6 +937,20 @@ export class LiveFixture implements Fixture {
     while (this.inFlight.size > 0 && Date.now() < deadline) await sleep(10);
     this.aborted = false;
     this.abortError = null;
+    return this.inFlight.size === 0;
+  }
+
+  /**
+   * Wait out the evals the spec left running. Each ends by its own deadline,
+   * so the wait is bounded; anything else in flight is not waited for.
+   * Resolves `true` once nothing of the fixture's is in flight.
+   */
+  async outwaitEvals(graceMs: number): Promise<boolean> {
+    if (this.inFlight.size === 0) return true;
+    if (!this.pendingCalls().every((work) => work.kind === "eval")) return false;
+    for (const entry of this.inFlight) entry.promise?.catch(() => {});
+    const until = this.evalsEndBy + graceMs;
+    while (this.inFlight.size > 0 && Date.now() < until) await sleep(20);
     return this.inFlight.size === 0;
   }
 
@@ -970,6 +1192,7 @@ export class LiveFixture implements Fixture {
     const failures: string[] = [];
     const tasks: Array<() => Promise<void>> = [
       () => this.networkScope.reclaim(),
+      () => this.pluginScope.reclaim(),
       () => this.scenarioScope.reclaim(),
       () => this.clockScope.reclaim((phase, message, level) => this.diagnostic(phase, message, level)),
     ];
@@ -1000,18 +1223,94 @@ export class LiveFixture implements Fixture {
     const driver = () => ref.driver;
     const input = lazyDriver(() => ({ owner: driver().page, value: driver().page }), fixture, "window.") as PageDriver;
     return {
-      page: <C extends PageContract>(selector?: PageSelector, options?: PageBindOptions) =>
+      page: <C extends PageDefinition & JsonPageData<C>>(selector?: PageSelector, options?: PageBindOptions) =>
         this.bindPage<C>(driver, selector, options),
-      view: this.wrapView(() => driver().page, undefined),
+      view: this.wrapView(() => driver().page, undefined, {
+        appId: () => ref.appid,
+        current: () => driver().nav.current().then((info) => info.instanceId ?? undefined),
+      }),
+      feedback: (() => {
+        const { testId, getByRole, css, screenshot, settled } =
+          this.wrapView(() => driver().feedback as unknown as PageDriver, undefined,
+            { appId: () => ref.appid, gesture: () => driver().page.gesture, feedback: true });
+        return {
+          view: { testId, getByRole, css, screenshot, settled },
+          state: () => this.act("feedback.state", "", () => driver().feedback.state()),
+        };
+      })(),
+      system: (() => {
+        const sys = () => {
+          const system = driver().system;
+          if (!system) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
+          return system;
+        };
+        const frozen = (doc: SystemDocument): SystemDocument => Object.freeze({ id: doc.id, name: doc.name });
+        // The attempt's finalizer reads what the answers did: clearing them at the end would erase it.
+        return {
+          answer: ((kind: SystemDialogKind, answer: SystemDialogAnswer, options?: { shown?: boolean }) =>
+            this.act("system.answer", kind, async () => {
+              await (sys().answer as (k: string, a: unknown, o?: unknown) => Promise<void>)(kind, answer, options);
+            })) as TestSystem["answer"],
+          requests: (kind, options) => this.act("system.requests", kind ?? "", () => sys().requests(kind, options)),
+          clear: () => this.act("system.clear", "", async () => { await sys().clear(); }),
+          documents: Object.freeze({
+            create: (name: string, text: string) =>
+              this.act("system.documents.create", name, async () => frozen(await sys().documents.create(name, text))),
+            write: (doc: SystemDocument, text: string) =>
+              this.act("system.documents.write", doc?.name ?? "", () => sys().documents.write(doc, text)),
+            remove: (doc: SystemDocument) =>
+              this.act("system.documents.remove", doc?.name ?? "", () => sys().documents.remove(doc)),
+          }),
+        };
+      })(),
       window: {
         get pointer() { return input.pointer; },
-        get key() { return input.key; },
+        // A bare key name is `{ key }`.
+        get key() {
+          const key = input.key;
+          const wrapped: PageKey = {
+            type: (options) => key.type(options),
+            press: (options) => key.press(typeof options === "string" ? { key: options } : options),
+          };
+          return wrapped;
+        },
+        orient: (orientation) => this.act("window.orient", orientation, () =>
+          driver().page.gesture.orientWindow({ orientation })),
       },
+      ...(() => {
+        const gestures = new Gestures(this.gestureScope(() => driver().page, undefined), true);
+        return {
+          gesture: {
+            swipe: (options) => gestures.swipe(options),
+            edgeBack: (options) => gestures.edgeBack(options),
+            tap: (at, options) => gestures.tap(at, options),
+          },
+          chrome: {
+            elements: (options) => gestures.chromeElements(options?.scope),
+            tap: (target, options) => typeof target === "string"
+              ? gestures.chromeTap(target, undefined, options?.timeout)
+              : gestures.chromeTap(target.label, target.scope ? [target.scope] : undefined, options?.timeout),
+            viewport: () => gestures.windowViewport(),
+          },
+          // A desktop shell shows the app's tabs as sidebar rows.
+          tabBar: { tap: (label, options) => gestures.chromeTap(label, ["tabBar", "sidebar"], options?.timeout) },
+        } satisfies Pick<TestApp, "gesture" | "chrome" | "tabBar">;
+      })(),
       logic: this.wrapLogic(driver),
       nav: this.wrapNav(() => driver().nav),
       // Lazy: the driver is read inside each traced call.
       get network() {
         return wrapNetwork(() => driver().network, fixture, fixture.networkScope);
+      },
+      get plugin() {
+        // Native pages open with the run's host authority; the page itself lives in home, which
+        // need not be this app, and is never its current page: its view binds the instance.
+        return wrapPlugin(driver, () => fixture.hostAutomation.plugin, fixture, fixture.pluginScope,
+          (appId, instanceId) => {
+            const home = fixture.hostAutomation.lxapp(appId);
+            fixture.boundPages.add(instanceId);
+            return fixture.wrapView(() => home.page, instanceId, { appId: () => appId });
+          });
       },
       get profile() {
         return fixture.profileFixture(ref);
@@ -1034,6 +1333,43 @@ export class LiveFixture implements Fixture {
       info: () => this.act("app.info", "", () => this.readRetrying(() => driver().info())),
       pages: () => this.act("app.pages", "", () => this.readRetrying(() => driver().pages())),
       surfaceLayout: () => this.act("app.surfaceLayout", "", () => this.readRetrying(() => driver().surfaceLayout())),
+      aside: {
+        collapse: (options?: { slot?: "panel" | "native" }) => {
+          const slot = options?.slot ?? "panel";
+          return this.act("app.aside.collapse", slot, () => driver().setAsideCollapsed(slot, { collapsed: true }));
+        },
+        restore: (options?: { slot?: "panel" | "native" }) => {
+          const slot = options?.slot ?? "panel";
+          return this.act("app.aside.restore", slot, () => driver().setAsideCollapsed(slot, { collapsed: false }));
+        },
+      },
+      metrics: (options?: { page?: string; windowMs?: number }) => this.act("app.metrics", summarise(options), async () => {
+        if (options?.windowMs !== undefined && !(Number.isFinite(options.windowMs) && options.windowMs > 0)) {
+          throw new TypeError("t.app.metrics({ windowMs }) takes a positive number of ms");
+        }
+        // The host binding's options are optional but not nullable.
+        const frame = await this.readRetrying(() => options ? driver().page.uiFrame(options) : driver().page.uiFrame());
+        return {
+          ...frame.pacing,
+          profile: frame.profile,
+          firstPresentAt: frame.firstPresentAt,
+          lastPresentAt: frame.lastPresentAt,
+          framesTotal: frame.frames,
+          nodes: frame.nodes,
+          reveal: { count: frame.pacing.reveals, ...frame.reveal },
+          budget: frame.budget,
+          composite: frame.composite,
+          backdropCache: frame.backdropCache,
+          stagesMs: frame.stagesMs,
+          transition: frame.transition,
+          contentArea: frame.contentArea,
+          webgpu: frame.webgpu,
+        } satisfies TestMetrics;
+      }),
+      hud: (on: boolean, options?: { page?: string }) => this.act("app.hud", String(on), async () => {
+        if (typeof on !== "boolean") throw new TypeError("t.app.hud(on) takes a boolean");
+        await driver().page.hud({ ...options, on });
+      }),
     } as TestApp;
   }
 
@@ -1043,27 +1379,36 @@ export class LiveFixture implements Fixture {
    * reads retry a dropped transport.
    */
   private wrapNav(nav: () => NavDriver): TestNav {
-    const land = (verb: "to" | "redirect" | "switchTab" | "relaunch") => (options: NavOptions) =>
-      this.act(`nav.${verb}`, summarise(options), () => nav()[verb](this.navOptions(options, `t.app.nav.${verb}`)));
+    const land = (verb: "go" | "reset", target: NavTarget, options: NavGoOptions) => {
+      const { replace, ...wait } = options;
+      const driverOptions = this.navOptions(wait, `t.app.nav.${verb}`);
+      return this.act(`nav.${verb}`, summarise({ ...target, ...options }), () => verb === "go"
+        ? nav().go(target, { ...driverOptions, ...(replace === undefined ? {} : { replace }) })
+        : nav().reset(target, driverOptions));
+    };
     const read = <T,>(verb: string, op: () => Promise<T>, detail?: unknown) =>
       this.act(`nav.${verb}`, summarise(detail), () => this.readRetrying(op));
     return {
-      to: land("to"),
-      redirect: land("redirect"),
-      switchTab: land("switchTab"),
-      relaunch: land("relaunch"),
-      back: (options?: NavBackOptions) =>
-        this.act("nav.back", summarise(options), () => nav().back(this.navOptions(options ?? {}, "t.app.nav.back"))),
+      go: (target: NavTarget, options?: NavGoOptions) => land("go", target, options ?? {}),
+      reset: (target: NavTarget, options?: NavWaitOptions) => land("reset", target, options ?? {}),
+      back: (n?: number, options?: NavWaitOptions) =>
+        this.act("nav.back", summarise({ n, ...options }), () => {
+          if (n !== undefined && (!Number.isInteger(n) || n < 1)) {
+            throw new TypeError("t.app.nav.back(n) takes a positive whole number of pages");
+          }
+          const wait = this.navOptions(options ?? {}, "t.app.nav.back");
+          return nav().back(n, wait);
+        }),
       press: (button: NavButton, options?: NavWaitOptions) =>
         this.act("nav.press", summarise({ button, ...options }), () =>
           nav().press(button, this.navOptions(options ?? {}, "t.app.nav.press"))),
       current: () => read("current", () => nav().current()),
-      info: (options?: PageTarget) => read("info", () => nav().info(options), options),
+      info: (options?: PageRef) => read("info", () => nav().info(options), options),
       stack: () => read("stack", () => nav().stack()),
     };
   }
 
-  private bindPage<C extends PageContract>(
+  private bindPage<C extends PageDefinition>(
     driver: () => LxAppDriver,
     selector?: PageSelector,
     options?: PageBindOptions,
@@ -1240,6 +1585,7 @@ export class LiveFixture implements Fixture {
   private withEvalBudget<T extends { timeoutMs?: number }>(options: T, name: string): T {
     const budget = Math.floor(Math.min(options.timeoutMs ?? MAX_EVAL_BUDGET_MS, this.budgetRoom()));
     if (budget < 1) throw new TimeoutError(`${name} was not dispatched: its action budget expired`);
+    this.evalsEndBy = Math.max(this.evalsEndBy, Date.now() + budget);
     return { ...options, timeoutMs: budget };
   }
 
@@ -1276,22 +1622,31 @@ export class LiveFixture implements Fixture {
   }
 
   /** `bound` is the immutable instance id captured by app.page(). */
-  private wrapView(page: () => PageDriver, bound: string | undefined): TestView {
+  private wrapView(page: () => PageDriver, bound: string | undefined, press: ViewPress = {}): TestView {
     const location = () => {
       const frame = callerLocation();
       return { source: frame.file, line: frame.line, column: frame.column };
     };
     // Resolved on each call, like the rest of a fixture app.
+    const counted = <T,>(act: () => Promise<T>) => this.countDropped(act);
     const lazyPage: PageLike = {
-      query: (options) => page().query(options) as Promise<QueryMatch>,
-      click: (options) => page().click(options),
-      fill: (options) => page().fill(options),
-      press: (options) => page().press(options),
-      type: (options) => page().type(options),
+      query: async (options) => this.noteRenderer(await page().query(options) as QueryMatch),
+      click: (options) => counted(() => this.pressed(page, bound, press, options, 1, () => page().click(options))),
+      fill: (options) => counted(() => this.dispatched(() => page().fill(options), "value")),
+      press: (options) => counted(() => page().press(options)),
+      type: (options) => counted(() => page().type(options)),
       eval: (options) => page().eval(options),
+      scrollTo: (options) => counted(() => page().scrollTo(options)),
+      selectOption: (options) => counted(() => this.dispatched(() => page().selectOption(options), "value")),
+      dblclick: (options) => counted(() => this.pressed(page, bound, press, options, 2, () => page().dblclick(options))),
+      blur: (options) => counted(() => page().blur(options)),
+      semanticAction: (options) => counted(() => this.dispatched(() => page().semanticAction(options), "explicit")),
+      hover: (options) => counted(() => hoverPointer(page(), options)),
+      pinState: (options) => counted(() => page().pinState(options)),
     };
     const input = lazyDriver(() => ({ owner: page() as object, value: page() }), this, "page.") as PageDriver;
     const target = bound === undefined ? {} : { page: bound };
+    const gestures = new Gestures(this.gestureScope(page, bound), false);
     const noOptions = (api: string, options: unknown) => {
       if (options !== undefined) {
         throw new TypeError(`${api}() takes no options: bind another page with t.app.page({ name }) and use its view`);
@@ -1302,21 +1657,247 @@ export class LiveFixture implements Fixture {
         noOptions("view.testId", options);
         return this.locator(lazyPage, testIdSelector(id), location(), target);
       },
+      getByRole: (role: string, options?: { name?: string | RegExp; selected?: boolean }) => {
+        return this.locator(lazyPage, roleSelector(role), location(), target, roleRefine(options));
+      },
       css: (selector: string, options?: unknown) => {
         noOptions("view.css", options);
         return this.locator(lazyPage, selector, location(), target);
       },
       eval: ((...args: unknown[]) => this.viewEval(page, args, bound ? "page.view.eval" : "t.app.view.eval", bound)) as TestView["eval"],
-      screenshot: (options?: unknown) => {
-        noOptions("view.screenshot", options);
-        return this.act("page.screenshot", bound ? `#${bound}` : "", () =>
-          this.readRetrying(() => page().screenshot(bound ? target : undefined)));
-      },
+      screenshot: ((options?: ScreenshotOptions) => {
+        if (options !== undefined && (options === null || typeof options !== "object"
+          || Object.keys(options).some((key) => key !== "allowNotReady" && key !== "save")
+          || (options.allowNotReady !== undefined && typeof options.allowNotReady !== "boolean")
+          || (options.save !== undefined && !(typeof options.save === "string" && SHOT_NAME.test(options.save))))) {
+          throw new TypeError("view.screenshot() takes { allowNotReady?: boolean, save?: name of [A-Za-z0-9._-] }");
+        }
+        const allow = options?.allowNotReady ? { allowNotReady: true } : {};
+        const save = options?.save;
+        return this.act("page.screenshot", `${bound ? `#${bound}` : ""}${save ? ` ${save}` : ""}`.trim(), async () => {
+          // The driver's options are optional but not nullable: pass none rather than undefined.
+          const shot = await this.readRetrying(() => page().screenshot({ ...target, ...allow }));
+          if (save === undefined) return shot;
+          const ref = await this.guard(() => this.attachRaw(`screenshots/${save}.png`, { mimeType: "image/png", base64: shot.base64 }));
+          return { ...shot, path: ref.path };
+        });
+      }) as TestView["screenshot"],
+      settled: (options?: ViewSettledOptions) => this.viewSettled(page, target, options),
+      environment: (pin: ViewEnvironment | null) => this.act("page.environment", summarise(pin), async () => {
+        if (pin !== null && typeof pin === "object" && "theme" in pin) {
+          throw new TypeError("view.environment() takes { appearance: 'light' | 'dark' }, not { theme }");
+        }
+        if (pin !== null && (typeof pin !== "object"
+          || (pin.appearance !== undefined && pin.appearance !== null && pin.appearance !== "light" && pin.appearance !== "dark")
+          || (pin.still !== undefined && typeof pin.still !== "boolean")
+          || (pin.textScale !== undefined && pin.textScale !== null && !(typeof pin.textScale === "number" && pin.textScale >= 0.5 && pin.textScale <= 3))
+          || (pin.contrast !== undefined && pin.contrast !== null && pin.contrast !== "standard" && pin.contrast !== "high")
+          || (pin.now !== undefined && pin.now !== null && !(typeof pin.now === "number" && Number.isFinite(pin.now) && pin.now >= 0)))) {
+          throw new TypeError("view.environment() takes { appearance?: 'light' | 'dark' | null, still?: boolean, textScale?: number (0.5 to 3) | null, contrast?: 'standard' | 'high' | null, now?: epoch ms | null } or null");
+        }
+        // The host binding's fields are optional but not nullable: a device fact is an absent one.
+        const options = pin === null ? { clear: true as const }
+          : { ...(pin.appearance ? { appearance: pin.appearance } : {}), still: pin.still ?? false,
+            ...(pin.textScale != null ? { textScale: pin.textScale } : {}), ...(pin.contrast ? { contrast: pin.contrast } : {}),
+            ...(pin.now != null ? { now: pin.now } : {}) };
+        await page().environment({ ...options, ...target });
+        this.viewPin = pin;
+      }),
+      advanceMotion: (ms: number | null) => this.act("page.advanceMotion", ms === null ? "clear" : `${ms}ms`, async () => {
+        if (ms !== null && (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0)) {
+          throw new TypeError("view.advanceMotion() takes a non-negative finite number of milliseconds, or null");
+        }
+        const driver = page();
+        await driver.advanceMotion(ms === null ? { clear: true, ...target } : { ms, ...target });
+      }),
+      advanceFrames: (count: number, deltaMs: number) => this.act("page.advanceFrames", `${count} × ${deltaMs}ms`, async () => {
+        if (!Number.isInteger(count) || count < 1 || count > 600) {
+          throw new TypeError("view.advanceFrames() takes a whole count of 1 to 600");
+        }
+        if (typeof deltaMs !== "number" || !Number.isFinite(deltaMs) || deltaMs < 0 || deltaMs > 1000) {
+          throw new TypeError("view.advanceFrames() takes deltaMs of 0 to 1000");
+        }
+        const driver = page();
+        await driver.advanceFrames({ frames: count, deltaMs, ...target });
+      }),
+      advanceTime: (ms: number) => this.act("page.advanceTime", `${ms}ms`, async () => {
+        if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0 || ms > 600_000) {
+          throw new TypeError("view.advanceTime() takes ms of 0 to 600000");
+        }
+        const driver = page();
+        await driver.advanceTime({ ms, ...target });
+      }),
       scroll: (options) => {
         if (options && "page" in options) {
           throw new TypeError("view.scroll() takes no page option: bind another page with t.app.page({ name }) and use its view");
         }
         return input.scroll({ ...options, ...target });
+      },
+      metrics: (options?: { windowMs?: number }) => this.act("view.metrics", summarise(options), async () => {
+        if (options?.windowMs !== undefined && !(Number.isFinite(options.windowMs) && options.windowMs > 0)) {
+          throw new TypeError("view.metrics({ windowMs }) takes a positive number of ms");
+        }
+        const query = { ...target, ...(options?.windowMs !== undefined ? { windowMs: options.windowMs } : {}) };
+        const frame = await this.readRetrying(() => Object.keys(query).length ? input.uiFrame(query) : input.uiFrame());
+        return {
+          ...frame.pacing,
+          profile: frame.profile,
+          firstPresentAt: frame.firstPresentAt,
+          lastPresentAt: frame.lastPresentAt,
+          framesTotal: frame.frames,
+          nodes: frame.nodes,
+          reveal: { count: frame.pacing.reveals, ...frame.reveal },
+          budget: frame.budget,
+          composite: frame.composite,
+          backdropCache: frame.backdropCache,
+          stagesMs: frame.stagesMs,
+          transition: frame.transition,
+          contentArea: frame.contentArea,
+          webgpu: frame.webgpu,
+        } satisfies TestMetrics;
+      }),
+      hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {
+        await input.hud({ ...target, on });
+      }),
+      loseDevice: (canvas?: Locator) => this.act("view.loseDevice", canvas instanceof PageLocator ? canvas.describe() : "", async () => {
+        if (canvas === undefined) return input.loseDevice({ ...target });
+        if (!(canvas instanceof PageLocator)) throw new TypeError("view.loseDevice() takes a locator from this view");
+        const match = await canvas.resolve(undefined, "loseDevice");
+        if (match.count !== 1) throw new Error(`view.loseDevice: ${canvas.describe()} matches ${match.count} elements, not one`);
+        return input.loseDevice({ ...target, css: canvas.selector, index: match.index });
+      }),
+      refuseWebGPU: (refuse: "adapter" | "device" | null) => this.act("view.refuseWebGPU", String(refuse), async () => {
+        if (refuse !== null && refuse !== "adapter" && refuse !== "device") {
+          throw new TypeError("view.refuseWebGPU() takes 'adapter', 'device' or null");
+        }
+        await input.refuseWebGPU(refuse === null ? {} : { refuse });
+      }),
+      tap: (at, options) => gestures.tap(at, options),
+      swipe: (options) => gestures.swipe(options),
+      drag: (locator, options) => gestures.drag(locator, options),
+      scrub: (locator, options) => gestures.scrub(locator, options),
+      fling: (direction, velocity, options) => gestures.fling(direction, velocity, options),
+      pullToRefresh: (options) => gestures.pullToRefresh(options),
+      pinch: (locator, options) => gestures.pinch(locator, options),
+      wheel: (locator, options) => gestures.wheel(locator, options),
+      touch: (at, options) => gestures.touch(at, options),
+      refreshIndicator: () => gestures.refreshIndicator(),
+      viewport: () => gestures.pageViewport(),
+    };
+  }
+
+  /** `view.settled()`: the GPU page presents no frame for `quietMs`. */
+  private viewSettled(page: () => PageDriver, target: { page?: string }, options?: ViewSettledOptions): Promise<void> {
+    const quietMs = options?.quietMs ?? DEFAULT_SETTLED_QUIET_MS;
+    const timeout = options?.timeout ?? DEFAULT_ACTION_TIMEOUT_MS;
+    if (typeof quietMs !== "number" || !Number.isFinite(quietMs) || quietMs <= 0) {
+      return Promise.reject(new TypeError("view.settled({ quietMs }) takes a positive number of ms"));
+    }
+    if (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout <= quietMs) {
+      return Promise.reject(new TypeError("view.settled({ timeout }) takes a number of ms above quietMs"));
+    }
+    return this.act("page.settled", `quietMs=${quietMs}`, async () => {
+      const deadline = new ActionDeadline(timeout, this.budgetRoom());
+      const read = () => deadline.call("page.uiFrame", () => this.readRetrying(() =>
+        target.page === undefined ? page().uiFrame() : page().uiFrame(target)), () => "waiting for the page to settle");
+      // Quiet counts only once no frame is owed: an environment push or a write not yet drawn
+      // would otherwise read as a settled page.
+      let sample = await read();
+      let frames = sample.frames, owed = sample.owed;
+      let since = Date.now(), first = frames, started = since;
+      for (;;) {
+        if (!owed && Date.now() - since >= quietMs) return;
+        if (deadline.expired()) break;
+        await sleep(Math.min(SETTLED_POLL_MS, Math.max(1, deadline.remaining())));
+        try { sample = await read(); } catch (error) {
+          if (error instanceof TimeoutError && deadline.expired()) break;
+          throw error;
+        }
+        owed = sample.owed;
+        if (sample.frames !== frames || owed) { frames = sample.frames; since = Date.now(); }
+      }
+      const shown = frames - first, over = Date.now() - started;
+      throw new TimeoutError([
+        `Timed out after ${deadline.elapsed()}ms waiting for the page to settle: it presented ${shown} frame${shown === 1 ? "" : "s"} in ${over}ms ` +
+          `and never ${quietMs}ms without one${owed ? "; a frame is still owed (an environment push or a write not yet drawn)" : ""}.`,
+        "An endless animation (a spinner, a playing video, a blinking caret) never settles: freeze it with view.environment({ still: true }) or mask it.",
+        deadline.clampNote(),
+      ].filter(Boolean).join("\n"));
+    });
+  }
+
+  /**
+   * A click as a user's: a real press through the window where the host injects input,
+   * else the element's own dispatch.
+   */
+  private async pressed(
+    page: () => PageDriver,
+    bound: string | undefined,
+    press: ViewPress,
+    options: { css: string; index?: number; force?: boolean },
+    taps: 1 | 2,
+    dispatch: () => Promise<void>,
+  ): Promise<void> {
+    const scope: PressScope = {
+      query: async (q) => this.noteRenderer(await page().query(q) as QueryMatch),
+      hit: (q) => page().hit(q),
+      inputSeq: (q) => page().inputSeq(q),
+      settle: (q) => page().settle(q),
+      gesture: press.gesture ?? (() => page().gesture),
+      appId: press.appId ?? (() => undefined),
+      ...(bound === undefined ? (press.current ? { current: press.current } : {}) : { bound }),
+      feedback: press.feedback === true,
+    };
+    if (!canInject(scope)) return this.dispatched(dispatch);
+    const outcome = await realPress(scope, options.css, options.index ?? 0,
+      { force: options.force === true, taps });
+    this.actPressed += 1;
+    if (outcome.reason) this.dispatchReasons.add(`pressed:${outcome.reason}`);
+  }
+
+  /**
+   * An act sent to the element without input: `explicit` when the spec asked for it so, `value`
+   * for an act that sets a value no press makes (`fill`, `selectOption`).
+   */
+  private async dispatched(
+    act: () => Promise<void>,
+    reason: "receiver_unsupported" | "explicit" | "value" = "receiver_unsupported",
+  ): Promise<void> {
+    await act();
+    this.actDispatched += 1;
+    this.dispatchReasons.add(`dispatched:${reason}`);
+  }
+
+  /** Count acts a GPU page dropped (the locator resends them). */
+  private async countDropped<T>(act: () => Promise<T>): Promise<T> {
+    try {
+      return await act();
+    } catch (error) {
+      if (matchesErrorCode(error, "E_ACT_DROPPED")) this.actDropped += 1;
+      throw error;
+    }
+  }
+
+  private noteRenderer(match: QueryMatch): QueryMatch {
+    const items = Array.isArray(match.items) ? match.items : match.exists ? [match] : [];
+    for (const item of items) this.renderers.add(item.renderer === "gpu" ? "gpu" : "webview");
+    return match;
+  }
+
+  private gestureScope(page: () => PageDriver, bound: string | undefined): GestureScope {
+    return {
+      driver: () => page().gesture,
+      act: (verb, detail, op) => this.act(verb, detail, op),
+      record: (entry) => { this.gestures.push(entry); },
+      target: bound === undefined ? {} : { page: bound },
+      // A WebView page, or a host without frame counters, answers with nothing to read.
+      frames: async () => {
+        try {
+          const frame = await (bound === undefined ? page().uiFrame() : page().uiFrame({ page: bound }));
+          return typeof frame?.frames === "number" ? frame.frames : null;
+        } catch {
+          return null;
+        }
       },
     };
   }
@@ -1326,6 +1907,7 @@ export class LiveFixture implements Fixture {
     selector: string,
     location: SourceLocation,
     options?: LocatorTarget,
+    refine?: LocatorRefine,
   ): Locator {
     this.usedPage = true;
     return new PageLocator(
@@ -1336,6 +1918,7 @@ export class LiveFixture implements Fixture {
       location,
       options,
       () => this.budgetRoom(),
+      refine,
     );
   }
 
@@ -1352,6 +1935,12 @@ export class LiveFixture implements Fixture {
       toBeEnabled: (options?: ExpectOptions) => this.retryLocator(locator, "toBeEnabled", inverted, withMessage(options), true),
       toBeDisabled: (options?: ExpectOptions) => this.retryLocator(locator, "toBeDisabled", inverted, withMessage(options), true),
       toBeEditable: (options?: ExpectOptions) => this.retryLocator(locator, "toBeEditable", inverted, withMessage(options), true),
+      toBeFocused: (options?: ExpectOptions) => this.retryLocator(locator, "toBeFocused", inverted, withMessage(options), true),
+      toBeChecked: (options?: ExpectOptions) => this.retryLocator(locator, "toBeChecked", inverted, withMessage(options), true),
+      toBeSelected: (options?: ExpectOptions) => this.retryLocator(locator, "toBeSelected", inverted, withMessage(options), true),
+      toBeExpanded: (options?: ExpectOptions) => this.retryLocator(locator, "toBeExpanded", inverted, withMessage(options), true),
+      toBePressed: (options?: ExpectOptions) => this.retryLocator(locator, "toBePressed", inverted, withMessage(options), true),
+      toBeBusy: (options?: ExpectOptions) => this.retryLocator(locator, "toBeBusy", inverted, withMessage(options), true),
       toHaveText: (expected: string | RegExp, options?: ExpectOptions) =>
         this.retryLocator(locator, "toHaveText", inverted, withMessage(options), expected),
       toContainText: (expected: string | RegExp, options?: ExpectOptions) =>
@@ -1364,6 +1953,8 @@ export class LiveFixture implements Fixture {
         this.retryLocator(locator, "toHaveCount", inverted, withMessage(options), expected),
       toHaveValue: (expected: string | RegExp, options?: ExpectOptions) =>
         this.retryLocator(locator, "toHaveValue", inverted, withMessage(options), expected),
+      toHaveAccessibleDescription: (expected: string | RegExp, options?: ExpectOptions) =>
+        this.retryLocator(locator, "toHaveAccessibleDescription", inverted, withMessage(options), expected),
     };
     Object.defineProperty(self, "not", {
       get: () => this.locatorMatchers(locator, !inverted, message),
@@ -1391,6 +1982,7 @@ export class LiveFixture implements Fixture {
       toBeFalsy: () => run("toBeFalsy"),
       toBeDefined: () => run("toBeDefined"),
       toBeUndefined: () => run("toBeUndefined"),
+      toBeNull: () => run("toBeNull"),
       toBeInstanceOf: (expected: Function) => run("toBeInstanceOf", expected),
       toHaveLength: (expected: number) => run("toHaveLength", expected),
       toBeGreaterThan: (expected: number) => run("toBeGreaterThan", expected),
@@ -1594,6 +2186,15 @@ export class LiveFixture implements Fixture {
 }
 
 /** An app the fixture reaches, re-selected when a profile switch reopens it. */
+/** How a view's locators press: the app's gestures and identity, and whether it is the feedback layer. */
+interface ViewPress {
+  gesture?: () => PageGesture;
+  appId?: () => string | undefined;
+  /** The current page's instance, which an unbound locator's press must reach. */
+  current?: () => Promise<string | undefined>;
+  feedback?: boolean;
+}
+
 interface AppRef {
   /** Learned at the first profile switch when not known up front. */
   appid: string | undefined;
@@ -1727,12 +2328,25 @@ function locatorActual(matcher: string, resolved: LocatorResolve | undefined, ex
   if (matcher === "toBeEnabled") return resolved.enabled;
   if (matcher === "toBeDisabled") return resolved.enabled === false;
   if (matcher === "toBeEditable") return resolved.editable;
+  if (matcher === "toBeFocused") return resolved.focused === true;
+  const state = stateMatchers[matcher];
+  if (state) return resolved[state] ?? null;
   if (matcher === "toHaveCount") return resolved.count;
   if (matcher === "toHaveText") return resolved.text;
   if (matcher === "toHaveValue") return resolved.value;
+  if (matcher === "toHaveAccessibleDescription") return resolved.description ?? null;
   if (matcher === "toBeVisible") return resolved.kind;
   return resolved.kind;
 }
+
+/** State matchers and the match field each reads. */
+const stateMatchers: Record<string, "checked" | "selected" | "expanded" | "pressed" | "busy"> = {
+  toBeChecked: "checked",
+  toBeSelected: "selected",
+  toBeExpanded: "expanded",
+  toBePressed: "pressed",
+  toBeBusy: "busy",
+};
 
 function matchLocator(
   locator: Locator,
@@ -1741,11 +2355,25 @@ function matchLocator(
   expected: unknown,
   inverted: boolean,
 ): void {
-  if (["toBeHidden", "toBeAttached", "toBeEnabled", "toBeDisabled", "toBeEditable"].includes(matcher)) {
-    if (["toBeEnabled", "toBeDisabled", "toBeEditable"].includes(matcher) && resolved.count !== 1) {
+  if (["toBeHidden", "toBeAttached", "toBeEnabled", "toBeDisabled", "toBeEditable", "toBeFocused"].includes(matcher)) {
+    if (["toBeEnabled", "toBeDisabled", "toBeEditable", "toBeFocused"].includes(matcher) && resolved.count !== 1) {
       throw new Error(`Expected one attached element, received ${resolved.count}`);
     }
     applyMatcher("toBe", locatorActual(matcher, resolved), true, inverted);
+    return;
+  }
+  const state = stateMatchers[matcher];
+  if (state) {
+    if (resolved.count !== 1) throw new Error(`Expected one attached element, received ${resolved.count}`);
+    // `aria-busy` absent is not busy, as for a screen reader.
+    const actual = resolved[state] ?? (state === "busy" ? false : null);
+    // An element without the state is neither: `not.toBeChecked()` on a plain button is a wrong locator.
+    if (actual === null) {
+      const name = inverted ? `not.${matcher}` : matcher;
+      throw new AssertionError(name, null, !inverted,
+        `Expected an element with a ${state} state\nReceived: an element without one`);
+    }
+    applyMatcher("toBe", actual, true, inverted);
     return;
   }
   if (matcher === "toBeVisible") {
@@ -1808,6 +2436,11 @@ function matchLocator(
   if (matcher === "toHaveValue") {
     if (expected instanceof RegExp) applyMatcher("toMatch", resolved.value ?? "", expected, inverted);
     else applyMatcher("toBe", resolved.value, expected, inverted);
+    return;
+  }
+  if (matcher === "toHaveAccessibleDescription") {
+    if (expected instanceof RegExp) applyMatcher("toMatch", resolved.description ?? "", expected, inverted);
+    else applyMatcher("toBe", resolved.description ?? null, typeof expected === "string" ? normalizeText(expected) : expected, inverted);
   }
 }
 
@@ -1816,11 +2449,21 @@ const NAV_READY_TIMEOUT_MS = 15_000;
 
 /** Actions that reach a page of the app. */
 const PAGE_ACTION = /^(?:page|view|nav)\./;
+/** A saved screenshot's name: one file name, no path. */
+const SHOT_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** A nav wait as the driver takes it. */
 interface DriverNavWait {
   waitUntil: "commit" | "ready";
   timeoutMs?: number;
+}
+
+function isAccessor(target: object, prop: PropertyKey): boolean {
+  for (let owner: object | null = target; owner; owner = Object.getPrototypeOf(owner)) {
+    const descriptor = Object.getOwnPropertyDescriptor(owner, prop);
+    if (descriptor) return typeof descriptor.get === "function";
+  }
+  return false;
 }
 
 function guardObject<T extends object>(
@@ -1837,14 +2480,7 @@ function guardObject<T extends object>(
       const value = Reflect.get(obj, prop, obj);
       // Rong native class instances are callable objects too. Getter results
       // are driver namespaces; rebinding them as methods loses their members.
-      let owner: object | null = obj;
-      let accessor = false;
-      while (owner) {
-        const descriptor = Object.getOwnPropertyDescriptor(owner, prop);
-        if (descriptor) { accessor = typeof descriptor.get === "function"; break; }
-        owner = Object.getPrototypeOf(owner);
-      }
-      if (typeof value === "function" && !accessor) {
+      if (typeof value === "function" && !isAccessor(obj, prop)) {
         const name = `${path}${String(prop)}`;
         const bound = IDEMPOTENT_READS.has(name)
           ? (...args: unknown[]) =>
@@ -1917,6 +2553,29 @@ function summarise(input: unknown): string {
   return truncate(formatValue(input), 80);
 }
 
+/** Point sizes a text-scale curve is summarised at in a visual sidecar. */
+const TEXT_SCALE_SAMPLES = [11, 13, 15, 17, 20, 22, 28, 34];
+
+/**
+ * A sidecar notes the device's text scale as context only: null for the
+ * identity curve, else the scaled size at a few body and title sizes.
+ */
+export function textScaleSummary(curve: unknown): Array<[number, number]> | null {
+  if (!Array.isArray(curve) || curve.length === 0) return null;
+  const pairs = curve.filter((pair): pair is [number, number] =>
+    Array.isArray(pair) && typeof pair[0] === "number" && typeof pair[1] === "number");
+  if (pairs.every(([from, to]) => Math.abs(from - to) < 0.01)) return null;
+  const sorted = [...pairs].sort((a, b) => a[0] - b[0]);
+  return TEXT_SCALE_SAMPLES.map((size) => {
+    const above = sorted.findIndex(([from]) => from >= size);
+    if (above === -1) return [size, sorted[sorted.length - 1][1]] as [number, number];
+    const [x1, y1] = sorted[above];
+    if (x1 === size || above === 0) return [size, y1] as [number, number];
+    const [x0, y0] = sorted[above - 1];
+    return [size, Math.round((y0 + (y1 - y0) * (size - x0) / (x1 - x0)) * 100) / 100] as [number, number];
+  });
+}
+
 /** Text and JSON preview in the report; anything else is named, not embedded. */
 function isPreviewable(mimeType: string): boolean {
   return mimeType.startsWith("text/") || mimeType.startsWith("application/json");
@@ -1940,6 +2599,25 @@ function safeJson(data: unknown): string {
     return JSON.stringify(data, null, 2) ?? String(data);
   } catch {
     return String(data);
+  }
+}
+
+const unsupported = (message: string) => Object.assign(new Error(`E_NOT_SUPPORTED: ${message}`), { code: "E_NOT_SUPPORTED" });
+
+/** Rests the app-window pointer on the match's visible center. The host injects the move into
+ *  the app's window, so the system cursor and window order stay as the user left them. */
+async function hoverPointer(driver: PageDriver, options: { css: string; page?: string; index?: number }): Promise<void> {
+  const match = await driver.query({ ...options }) as QueryMatch;
+  const rect = match.visibleRect ?? match.rect;
+  if (!match.exists || !rect || rect.width <= 0 || rect.height <= 0) throw new Error(`Element not interactable: ${options.css} is not visible`);
+  try {
+    await driver.pointer.move({ at: [rect.left + rect.width / 2, rect.top + rect.height / 2] });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (errorCode(error) === "E_NOT_SUPPORTED" || /not (implemented|supported)/i.test(message)) {
+      throw unsupported("hover() needs a mouse (macOS, Windows); hold the state with pin({ hover: true }) instead");
+    }
+    throw error;
   }
 }
 

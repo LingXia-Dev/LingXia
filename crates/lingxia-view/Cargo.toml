@@ -1,0 +1,113 @@
+[package]
+name = "lingxia-view"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+description = "LingXia GPU View UI runtime, layout engine, and renderer"
+
+[features]
+default = []
+gpu = ["dep:vello_gpu", "dep:glifo", "dep:wgpu", "dep:pollster", "dep:objc2", "dep:objc2-metal", "dep:ash"]
+# Web Audio for View pages: the mixer and its decoders.
+audio = ["dep:symphonia"]
+# `lingxia dev` builds: a failed event handler fails the page instead of being logged.
+dev = []
+# Dev sessions only: swap a page module in place, keeping its state.
+hot-swap = ["dev"]
+# macOS only: the budget also terminates running View script through JavaScriptCore's private
+# execution-time-limit SPI. Off by default: App Store review can reject private SPI. No effect on iOS.
+jscore-interrupt = ["dep:rong_jscore"]
+# Windows only: View runs on JavaScriptCore (built from source, which interrupts natively) in
+# place of QuickJS. The host picks it, with Logic's engine.
+windows-jscore = ["rong/jscore"]
+# QuickJS hosts: the Cranelift baseline JIT where the target allows it. Off by default: it
+# measured no faster than the interpreter, and its machine code is never freed.
+quickjs-jit = ["rong/quickjs-jit"]
+
+[dependencies]
+serde = { workspace = true, features = ["rc"] }
+serde_json = { workspace = true }
+lingxia-theme = { workspace = true }
+# The locale data `Intl` reads in View isolates.
+lingxia-i18n = { workspace = true }
+log = { workspace = true }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+# SVG sources: no text, system fonts or raster images, so a source never reaches a file or a font.
+resvg = { version = "0.48.1", default-features = false }
+taffy = { workspace = true }
+skrifa = { workspace = true }
+memmap2 = { workspace = true }
+kurbo = { workspace = true }
+peniko = { workspace = true }
+# Canvas drawings only: their blend modes and filter layers are beyond the page raster.
+vello_cpu = { workspace = true }
+vello_common = { workspace = true }
+vello_gpu = { workspace = true, optional = true, features = ["wgpu", "text", "all_shader_features"] }
+symphonia = { version = "0.5.4", optional = true, default-features = false, features = ["mp3", "ogg", "vorbis", "wav", "pcm", "adpcm", "flac"] }
+# The GPU renderer's glyph runs: synthesized bold and the glyph type it draws.
+glifo = { workspace = true, optional = true, features = ["png"] }
+wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
+pollster = { workspace = true, optional = true }
+rong_core = { workspace = true }
+# setTimeout, setInterval and queueMicrotask, driven by the View host.
+rong_timer = { workspace = true }
+# Web globals: URL, encoding and Blob.
+rong_url = { workspace = true }
+rong_encoding = { workspace = true }
+rong_buffer = { workspace = true }
+sha2 = "0.11"
+
+# The View engine follows the system, as Logic's does. A runaway page is stopped by the
+# checkpoints its compiler inserted; QuickJS can also be preempted natively.
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+rong = { workspace = true, features = ["jscore"] }
+
+# Declared for macOS alone, so `jscore-interrupt` cannot link the SPI into an iOS build.
+[target.'cfg(target_os = "macos")'.dependencies]
+rong_jscore = { workspace = true, optional = true, features = ["interrupt-spi"] }
+
+# JSVM has no `Intl`: rong's, zones from the system tz database.
+[target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]
+rong = { workspace = true, features = ["jsvm", "intl"] }
+
+# `intl`: rong's `Intl`.
+[target.'cfg(not(any(target_os = "ios", target_os = "macos", all(target_os = "linux", target_env = "ohos"))))'.dependencies]
+rong = { workspace = true, features = ["quickjs", "intl"] }
+rong_quickjs_sys = { workspace = true }
+
+# OHOS reports `target_os = "linux"`, where parley's system fonts mean fontconfig, which OHOS
+# lacks; its adapter registers system faces from the OHOS font configuration instead.
+[target.'cfg(not(target_env = "ohos"))'.dependencies]
+parley = { workspace = true, default-features = true, features = ["complex-scripts"] }
+
+[target.'cfg(target_env = "ohos")'.dependencies]
+parley = { workspace = true, features = ["std", "complex-scripts"] }
+
+# Desktop Linux opens fontconfig at run time, so a build needs no fontconfig development package.
+[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
+fontique = { version = "=0.12.0", features = ["fontconfig-dlopen"] }
+
+[target.'cfg(any(target_os = "android", target_env = "ohos"))'.dependencies]
+# Video frames arrive as AHardwareBuffers or OH_NativeBuffers that Vulkan imports in place.
+ash = { version = "0.38", optional = true, default-features = false }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+# Video frames arrive as Metal textures that wgpu adopts in place.
+objc2 = { version = "0.6", optional = true }
+objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MTLTexture", "MTLResource", "MTLAllocation", "MTLDevice"] }
+
+[target.'cfg(windows)'.dependencies]
+# The View JS budget measures the worker thread's CPU time; WebGPU shares canvas slots across D3D12 devices.
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi_Common"] }
+
+[target.'cfg(unix)'.dependencies]
+# The View JS budget measures the worker thread's CPU time.
+libc = { workspace = true }
+
+[dev-dependencies]
+
+# Runs its own main: AVPlayer needs the main run loop.
+[[test]]
+name = "video_memory"
+harness = false

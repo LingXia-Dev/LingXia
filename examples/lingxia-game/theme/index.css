@@ -1,0 +1,9 @@
+@font-face {
+  font-family: "Fredoka";
+  src: url("../public/fonts/fredoka-semibold.ttf") format("truetype");
+  font-weight: 600;
+}
+
+@theme {
+  --font-display: "Fredoka", sans-serif;
+}

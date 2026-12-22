@@ -300,6 +300,7 @@ impl CompositionSurface {
                 bottom: height,
             })
             .map_err(|err| WebViewError::WebView(format!("SetBounds failed: {err}")))?;
+            let _ = base.NotifyParentWindowPositionChanged();
         }
         self.bounds = bounds;
         self.radii = radii;
@@ -323,10 +324,11 @@ impl CompositionSurface {
         unsafe {
             if visible {
                 surface_window::cancel_hide_suspend(self.hwnd);
+                let _ = WindowsAndMessaging::ShowWindow(self.hwnd, WindowsAndMessaging::SW_SHOWNA);
                 let result = base
                     .SetIsVisible(true)
                     .map_err(|err| WebViewError::WebView(format!("SetIsVisible failed: {err}")));
-                let _ = WindowsAndMessaging::ShowWindow(self.hwnd, WindowsAndMessaging::SW_SHOWNA);
+                let _ = base.NotifyParentWindowPositionChanged();
                 result
             } else {
                 let _ = WindowsAndMessaging::ShowWindow(self.hwnd, WindowsAndMessaging::SW_HIDE);
@@ -386,6 +388,7 @@ impl CompositionSurface {
                     | WindowsAndMessaging::SWP_NOSIZE
                     | WindowsAndMessaging::SWP_NOACTIVATE,
             );
+            let _ = base.NotifyParentWindowPositionChanged();
         }
         Ok(())
     }

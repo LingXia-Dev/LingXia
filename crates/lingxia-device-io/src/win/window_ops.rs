@@ -8,10 +8,11 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IsIconic,
-    IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SW_MINIMIZE, SW_RESTORE, SW_SHOW,
-    SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SetForegroundWindow, SetWindowPos, ShowWindow, WM_CLOSE, WS_EX_TOPMOST,
+    GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IsIconic, IsWindow,
+    IsWindowVisible, IsZoomed, PostMessageW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SW_MINIMIZE, SW_RESTORE,
+    SW_SHOW, SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SWP_SHOWWINDOW, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos, ShowWindow, WM_CLOSE,
+    WM_GETTEXT, WS_EX_TOPMOST,
 };
 
 /// Resolve a target to a live HWND.
@@ -52,8 +53,22 @@ pub(crate) fn window_info(hwnd: HWND) -> Result<Window> {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
 
         let mut title_buf = [0u16; 512];
-        let len = GetWindowTextW(hwnd, &mut title_buf);
-        let title = String::from_utf16_lossy(&title_buf[..len.max(0) as usize]);
+        let mut copied = 0usize;
+        let ok = SendMessageTimeoutW(
+            hwnd,
+            WM_GETTEXT,
+            WPARAM(title_buf.len()),
+            LPARAM(title_buf.as_mut_ptr() as isize),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            150,
+            Some(&mut copied),
+        );
+        let len = if ok.0 == 0 {
+            0
+        } else {
+            copied.min(title_buf.len().saturating_sub(1))
+        };
+        let title = String::from_utf16_lossy(&title_buf[..len]);
 
         let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
         let displays = super::displays().unwrap_or_default();

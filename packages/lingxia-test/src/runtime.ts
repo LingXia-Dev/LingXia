@@ -1,8 +1,8 @@
-import { matchesErrorCode } from "./deadline.js";
+import { errorCode, matchesErrorCode } from "./deadline.js";
 import { expect, setExpectScope, setStrayAssertionSink, type LoggedAssertion } from "./expect.js";
-import { LiveFixture, SkipSignal, TimeoutError, toReportError } from "./fixture.js";
+import { LiveFixture, SkipSignal, TimeoutError, XfailSignal, shootVisualPairs, toReportError } from "./fixture.js";
 import { formatValue } from "./format.js";
-import { attachText, resolveHost, warnVersionSkew, type ResolvedHost } from "./host.js";
+import { attachText, bundledSources, resolveHost, warnVersionSkew, type ResolvedHost } from "./host.js";
 import { captureFrames, fileStem, isUnattributed, resolveOrigin, resolveOwner, slugTitle, type StackFrame } from "./ids.js";
 import { renderJUnit } from "./junit.js";
 import { resetMocks } from "./mock.js";
@@ -10,6 +10,7 @@ import { createRedactor } from "./redact.js";
 import { clearInline, countStatuses, renderHtml } from "./report.js";
 import { coverageSummary, parseManifest } from "./coverage.js";
 import { ContractError, ContractLedger, parseOpenApiControl, setActiveOpenApi } from "./openapi.js";
+import { PageEventReader, describeEvent, gradePageHealth, validatePageHealthOptions } from "./page-health.js";
 import { matchesTags, parseTagFilter, tagSummary, validateTags } from "./tags.js";
 import type { TestApi } from "./test-api.js";
 import type { LingxiaTestController } from "./host-types.js";
@@ -17,6 +18,9 @@ import type {
   FailOptions,
   FileOptions,
   Fixture,
+  PageFailureMatch,
+  ErrorLogMatch,
+  PageHealthOptions,
   RejectExpected,
   TestBody,
   TestOptions,
@@ -31,6 +35,7 @@ import type {
   JsonReport,
   ListedSpec,
   FailureNetworkCall,
+  PageHealthSummary,
   ProtocolReport,
   RunSubject,
   SpecStatus,
@@ -45,8 +50,9 @@ import {
   PACKAGE_NAME,
   VERSION,
   WEDGED_DEFER_BUDGET_MS,
+  SYSTEM_DIALOG_CLEANUP_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation, LxAppDriver, ScenarioCall } from "@lingxia/types/automation";
+import type { HostRunAutomation, LxAppDriver, ScenarioCall } from "@lingxia/logic/automation";
 import { cancelTimersOf, describePending, installPendingTracker, pendingOf, restoreRawAuthority, revokeGrant, revokeRawAuthority, runnerClearTimeout, runnerSetTimeout, setPendingOwner, settleCallsOf, trackAutomationRoot, uninstallPendingTracker, type PendingWork } from "./pending.js";
 
 type Annotation = "default" | "skip" | "only" | "fixme" | "fail";
@@ -79,7 +85,12 @@ interface RegisteredSpec {
   /** The `skip` option: skipped with this reason. */
   skip?: string;
   /** Run inputs the spec needs; unmet, it is skipped. */
-  requires: { args: string[]; openapi: boolean };
+  requires: Requirements;
+  expectPageFailure?: PageFailureMatch;
+  pageHealth?: PageHealthOptions;
+  expectErrors?: readonly ErrorLogMatch[];
+  /** Page names whose first state the run holds back during this spec. */
+  holdFirstState: string[];
   /**
    * The options the spec was registered with. The fields above are settled
    * from them and its file's `test.configure()` defaults when the run starts
@@ -91,12 +102,15 @@ interface RegisteredSpec {
   annotation: Annotation;
   body: TestBody;
   frames: StackFrame[];
+  origin?: { file: string; line: number };
   /**
    * 1-based position among the specs of the same file that need a generated
    * id (no `id`, no ASCII slug). Assigned when the run starts: the file is
    * only known once the bundle's source map is installed.
    */
   indexInFile?: number;
+  /** A generated id that another test already holds, made unique by its file. */
+  collisionId?: string;
 }
 
 interface Hook {
@@ -130,6 +144,45 @@ function trackPublicSurface(): void {
   trackSurface = true;
 }
 
+/** File skips a suite declares for this run: the name reports print, the reason, and how it matches a source. */
+const fileSkips = new Map<string, { reason: string; matches: (source: string) => boolean }>();
+/** Skipped files the bundle carries that registered no spec this run. */
+let skipUnused: string[] = [];
+
+/**
+ * Skip every spec of the named files, with the reason, in this run: for a
+ * suite shared by several apps, the files one of them cannot run. Names are
+ * source names as reports print them (`../other/lxapp/tests/pages/x.test.ts`).
+ * A name that registers no spec, or that the run does not carry, is a
+ * warning listed as `skipUnused` in the report; keep the list current with a
+ * commit-time check.
+ *
+ * With `root`, names are relative to that directory, given by its trailing path segments
+ * (`lingxia-test/showcase`, or several for each place a package can sit): a source matches wherever
+ * that directory resolved, so a symlinked or installed package skips the same files.
+ */
+function skipTestFiles(skips: Record<string, string>, options: { root?: string | string[] } = {}): void {
+  const slash = (path: string) => path.split("\\").join("/");
+  const roots = (options.root === undefined ? [] : Array.isArray(options.root) ? options.root : [options.root])
+    .map((root) => slash(root).replace(/^\/+|\/+$/g, ""));
+  if (roots.some((root) => root.length === 0 || root.split("/").includes(".."))) {
+    throw new TypeError("skipTestFiles: root names a directory by its trailing segments, without ..");
+  }
+  for (const [file, reason] of Object.entries(skips)) {
+    if (typeof reason !== "string" || reason.trim().length === 0) {
+      throw new TypeError(`skipTestFiles: ${file} needs a reason`);
+    }
+    const name = slash(file);
+    const tails = roots.map((root) => `${root}/${name}`);
+    fileSkips.set(roots.length ? `${roots[0]}/${name}` : name, {
+      reason: reason.trim(),
+      matches: roots.length
+        ? (source) => tails.some((tail) => source === tail || source.endsWith(`/${tail}`))
+        : (source) => source === name,
+    });
+  }
+}
+
 function parseArgs(
   optionsOrBody: TestOptions | TestBody,
   maybeBody?: TestBody,
@@ -153,15 +206,37 @@ function restoreProfileKeep(option: TestOptions["restoreProfile"]): string[] | u
   return [...keep];
 }
 
-function validateRequires(requires: unknown, where: string): { args: string[]; openapi: boolean } {
-  if (requires === undefined) return { args: [], openapi: false };
+const GESTURE_INPUTS = ["touch", "mouse", "trackpad"];
+
+const HOST_CAPABILITIES = ["chrome", "refreshIndicator", "hostInput"] as const;
+type HostCapabilityKey = typeof HOST_CAPABILITIES[number];
+const CAPABILITY_NEEDS: Record<HostCapabilityKey, string> = {
+  chrome: "readable host chrome",
+  refreshIndicator: "a readable pull-to-refresh indicator",
+  hostInput: "input that reaches the host's own views",
+};
+
+const POINTERS = ["fine", "coarse"];
+
+function validateRequires(requires: unknown, where: string): Requirements {
+  if (requires === undefined) return { args: [], openapi: false, input: [], capabilities: [], pointer: undefined, systemDialogs: false };
   if (!requires || typeof requires !== "object") throw new TypeError(`${where} requires must be an object`);
-  const { args, openapi } = requires as TestRequirements;
+  const { args, openapi, input, pointer, systemDialogs } = requires as TestRequirements;
+  for (const key of HOST_CAPABILITIES) {
+    const value = (requires as TestRequirements)[key];
+    if (value !== undefined && typeof value !== "boolean") throw new TypeError(`${where} requires.${key} must be a boolean`);
+  }
+  const capabilities = HOST_CAPABILITIES.filter((key) => (requires as TestRequirements)[key] === true);
   if (args !== undefined && (!Array.isArray(args) || args.some((key) => typeof key !== "string" || key.length === 0))) {
     throw new TypeError(`${where} requires.args must be an array of non-empty --arg keys`);
   }
   if (openapi !== undefined && typeof openapi !== "boolean") throw new TypeError(`${where} requires.openapi must be a boolean`);
-  return { args: [...new Set(args ?? [])], openapi: openapi === true };
+  if (input !== undefined && (!Array.isArray(input) || input.some((kind) => !GESTURE_INPUTS.includes(kind)))) {
+    throw new TypeError(`${where} requires.input must be an array of ${GESTURE_INPUTS.join(" | ")}`);
+  }
+  if (pointer !== undefined && !POINTERS.includes(pointer)) throw new TypeError(`${where} requires.pointer must be ${POINTERS.join(" | ")}`);
+  if (systemDialogs !== undefined && typeof systemDialogs !== "boolean") throw new TypeError(`${where} requires.systemDialogs must be a boolean`);
+  return { args: [...new Set(args ?? [])], openapi: openapi === true, input: [...new Set(input ?? [])], capabilities, pointer, systemDialogs: systemDialogs === true };
 }
 
 /** Checks what `test()` and `test.configure()` accept alike; throws on the first problem. */
@@ -170,10 +245,10 @@ function validateOptions(options: FileOptions, where: string): void {
   const start = options.start;
   if (start !== undefined) {
     if (!start || typeof start !== "object" || typeof start.page !== "string" || start.page.length === 0) {
-      throw new TypeError(`${where} start must be { page, query? } with a configured page name`);
+      throw new TypeError(`${where} start must be { page, params? } with a configured page name`);
     }
-    if (start.query !== undefined && (!start.query || typeof start.query !== "object" || Array.isArray(start.query))) {
-      throw new TypeError(`${where} start.query must be an object`);
+    if (start.params !== undefined && (!start.params || typeof start.params !== "object" || Array.isArray(start.params))) {
+      throw new TypeError(`${where} start.params must be an object`);
     }
   }
   for (const [name, value] of Object.entries({ timeout: options.timeout, timeoutCleanup: options.timeoutCleanup })) {
@@ -184,6 +259,8 @@ function validateOptions(options: FileOptions, where: string): void {
   }
   validateTags(options.tags, where);
   validateRequires(options.requires, where);
+  validatePageHealthOptions(options.expectPageFailure, options.pageHealth, options.expectErrors, where);
+  heldPages(options.holdFirstState, where);
   if (options.covers !== undefined && (!Array.isArray(options.covers) || options.covers.some((id) => typeof id !== "string"))) {
     throw new TypeError(`${where} covers must be an array of strings`);
   }
@@ -211,10 +288,28 @@ function settle(item: RegisteredSpec, file: FileOptions | undefined): void {
   item.forensics = pick("forensics") !== false;
   item.skip = pick("skip");
   item.reason = item.skip ?? pick("reason");
+  item.expectPageFailure = pick("expectPageFailure");
+  item.pageHealth = pick("pageHealth");
+  item.expectErrors = pick("expectErrors");
+  item.holdFirstState = heldPages(pick("holdFirstState"), `test ${JSON.stringify(item.title)}`);
   item.requires = {
     args: [...new Set([...fileRequires.args, ...ownRequires.args])],
     openapi: fileRequires.openapi || ownRequires.openapi,
+    input: [...new Set([...fileRequires.input, ...ownRequires.input])],
+    capabilities: [...new Set([...fileRequires.capabilities, ...ownRequires.capabilities])],
+    pointer: ownRequires.pointer ?? fileRequires.pointer,
+    systemDialogs: fileRequires.systemDialogs || ownRequires.systemDialogs,
   };
+}
+
+/** `holdFirstState` as a list of page names; throws on anything else. */
+function heldPages(value: string | readonly string[] | undefined, where: string): string[] {
+  if (value === undefined) return [];
+  const pages = typeof value === "string" ? [value] : Array.isArray(value) ? [...value] : undefined;
+  if (!pages || pages.some((page) => typeof page !== "string" || page.length === 0)) {
+    throw new TypeError(`${where} holdFirstState must be a page name or a list of them`);
+  }
+  return pages;
 }
 
 /** `test.skip`, `test.fixme`, or the `skip` option: registered, never run. */
@@ -227,6 +322,9 @@ function unmetRequirements(
   item: RegisteredSpec,
   args: Readonly<Record<string, string | undefined>>,
   openapi: boolean,
+  inputs: readonly string[],
+  capabilities: readonly string[],
+  pointer: string | undefined,
 ): string | undefined {
   const missing = item.requires.args.filter((key) => args[key] === undefined);
   const needs: string[] = [];
@@ -234,6 +332,17 @@ function unmetRequirements(
     needs.push(missing.map((key) => `--arg ${key}=<value>`).join(", ") + " (or --secret-arg)");
   }
   if (item.requires.openapi && !openapi) needs.push("--openapi <document>");
+  if (item.requires.input.length > 0 && !item.requires.input.some((kind) => inputs.includes(kind))) {
+    needs.push(`${item.requires.input.join(" or ")} input (this host has ${inputs.length > 0 ? inputs.join(", ") : "no gesture input"})`);
+  }
+  const lacking = item.requires.capabilities.filter((key) => !capabilities.includes(key));
+  if (lacking.length > 0) {
+    needs.push(`${lacking.map((key) => CAPABILITY_NEEDS[key]).join(" and ")} (this host has ${capabilities.length > 0 ? capabilities.join(", ") : "no host capabilities"})`);
+  }
+  if (item.requires.pointer !== undefined && pointer === undefined) return "Not run: this host does not report its pointer.";
+  if (item.requires.pointer !== undefined && pointer !== item.requires.pointer) {
+    needs.push(`a ${item.requires.pointer} pointer (this host's is ${pointer})`);
+  }
   return needs.length === 0 ? undefined : `Not run: requires ${needs.join(" and ")}.`;
 }
 
@@ -264,7 +373,8 @@ function register(annotation: Annotation, title: string, optionsOrBody: TestOpti
     timeout: DEFAULT_TEST_TIMEOUT_MS,
     restoreProfile: false,
     forensics: true,
-    requires: { args: [], openapi: false },
+    requires: { args: [], openapi: false, input: [], capabilities: [], pointer: undefined, systemDialogs: false },
+    holdFirstState: [],
     own: { ...options },
     expected,
     annotation,
@@ -325,15 +435,20 @@ function mergeFileOptions(previous: FileOptions | undefined, next: FileOptions):
   merged.tags = [...new Set([...(previous.tags ?? []), ...(next.tags ?? [])])];
   merged.covers = [...new Set([...(previous.covers ?? []), ...(next.covers ?? [])])];
   merged.requires = {
+    ...previous.requires,
+    ...next.requires,
     args: [...new Set([...(previous.requires?.args ?? []), ...(next.requires?.args ?? [])])],
     openapi: previous.requires?.openapi === true || next.requires?.openapi === true,
+    input: [...new Set([...(previous.requires?.input ?? []), ...(next.requires?.input ?? [])])],
+    systemDialogs: previous.requires?.systemDialogs === true || next.requires?.systemDialogs === true,
   };
   return merged;
 }
 
 function sourceOf(item: RegisteredSpec): { file: string; line: number } {
-  const origin = resolveOrigin(item.frames);
-  return { file: origin.file, line: origin.line };
+  if (item.origin) return item.origin;
+  const { file, line } = resolveOrigin(item.frames);
+  return { file, line };
 }
 
 /**
@@ -345,6 +460,7 @@ function assertAttributed(): void {
   const lost: string[] = [];
   for (const item of specs) {
     const origin = resolveOrigin(item.frames);
+    item.origin = { file: origin.file, line: origin.line };
     if (isUnattributed(origin.file)) lost.push(`test ${JSON.stringify(item.title)} (${origin.file}:${origin.line})`);
   }
   const specFiles = new Set(specs.map((item) => sourceOf(item).file));
@@ -381,6 +497,7 @@ function assignFileIndexes(): void {
 
 function resolvedId(item: RegisteredSpec): string {
   if (item.id && item.id.length > 0) return item.id;
+  if (item.collisionId) return item.collisionId;
   const slug = slugTitle(item.title);
   if (slug) return slug;
   if (item.indexInFile === undefined) assignFileIndexes();
@@ -418,6 +535,35 @@ function unfenceGlobalAutomation(): void {
   if (!hostAutomation) return;
   try { hostAutomation.lx.automation = hostAutomation.automation; } catch { /* the context is going away */ }
   hostAutomation = undefined;
+}
+
+interface Requirements { args: string[]; openapi: boolean; input: string[]; capabilities: HostCapabilityKey[]; pointer: TestRequirements["pointer"]; systemDialogs: boolean }
+
+/** What this host's gestures can imitate. */
+function gestureInputs(): readonly string[] {
+  try {
+    return pinApp().page.gesture.inputs();
+  } catch {
+    return [];
+  }
+}
+
+/** Host automation beyond page gestures (`chrome`, `refreshIndicator`, `hostInput`). */
+function hostCapabilities(): readonly string[] {
+  try {
+    return pinApp().page.gesture.capabilities();
+  } catch {
+    return [];
+  }
+}
+
+/** The current page's pointer environment from its frame report; `undefined` on a host or page that reports none. */
+async function pagePointer(): Promise<TestRequirements["pointer"]> {
+  try {
+    return (await pinApp().page.uiFrame()).pointer ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function automationRoot(): HostRunAutomation {
@@ -488,7 +634,7 @@ async function reopenAppUnderTest(appId: string | undefined): Promise<{ appId: s
 
 /** How long recovering the app under test may take before the run stops. */
 const RECOVERY_BUDGET_MS = 20_000;
-const RECOVER_COMMAND = "lxdev lxapp restart";
+const RECOVER_COMMAND = "lxdev app restart";
 
 /**
  * After a spec left work pending: the same recovery a spec start and the run
@@ -507,15 +653,105 @@ async function recoverAppUnderTest(appId: string | undefined): Promise<string | 
   }
 }
 
+/**
+ * Bring the app a spec drives (the one it names, else the run's subject) in
+ * front when another lxapp covers it: its pages are never shown, so a start
+ * there would wait out its timeout. Resolves the
+ * lxapp it was brought over, or `undefined` when nothing moved.
+ */
+async function bringForward(appId: string): Promise<string | undefined> {
+  let root: HostRunAutomation;
+  try { root = automationRoot(); } catch { return undefined; }
+  let front: string | undefined;
+  try { front = (await root.lxapps.current()).appId; } catch { return undefined; }
+  if (!front || front === appId) return undefined;
+  await root.lxapps.open({ appId });
+  return front;
+}
+
+/** The host's lxapps and their status, or `undefined` when it cannot list them. */
+async function runningApps(): Promise<{ appId: string; status: string }[] | undefined> {
+  try {
+    const apps = await automationRoot().lxapps.list();
+    return Array.isArray(apps) ? apps : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The lxapps specs name that were not running when the run began. One stays
+ * only for the specs that name it: on a desktop it would stay a second main,
+ * and a spec after it would find it in front. `undefined` when the host cannot
+ * list its lxapps.
+ */
+async function visitingApps(specs: RegisteredSpec[], subject: string | undefined): Promise<Set<string> | undefined> {
+  const running = await runningApps();
+  if (!running) return undefined;
+  const atStart = new Set(running.filter((app) => app.status !== "closed").map((app) => app.appId));
+  return new Set(specs.map((spec) => spec.app).filter((app): app is string => !!app && app !== subject && !atStart.has(app)));
+}
+
+/** Close the visiting lxapps other than `keep` that are open now; resolves the ones closed. */
+async function closeVisitors(visiting: Set<string> | undefined, keep: string | undefined): Promise<string[]> {
+  if (!visiting?.size) return [];
+  const running = await runningApps();
+  if (!running) return [];
+  const root = automationRoot();
+  const closed: string[] = [];
+  for (const app of running) {
+    if (app.appId === keep || !visiting.has(app.appId) || app.status === "closed" || app.status === "closing") continue;
+    try {
+      await root.lxapps.close({ app: app.appId });
+      closed.push(app.appId);
+    } catch {
+      // One that will not close is covered: the spec's own app is brought forward next.
+    }
+  }
+  return closed;
+}
+
+/** A spec's start page waits inside the spec's own budget, at most this, past the driver's
+ * 15 s: a software renderer draws a heavy page's first frame later than that. */
+const START_READY_TIMEOUT_MS = 45_000;
+
+/**
+ * Wait out the reads a relaunched app starts on its own (its home's), so they
+ * land before the spec installs routes they were never meant to meet: a read
+ * still on the wire then is answered by the real server, and a page the spec
+ * opens next may share it. Bounded; a host without `network.idle` is not
+ * waited for. Resolves what was still running, or `undefined` when quiet.
+ */
+async function settleNetwork(app: LxAppDriver, timeoutMs: number): Promise<string | undefined> {
+  // An older host has no `idle`, a test host maybe no `network` at all.
+  if (typeof (app.network as Partial<typeof app.network> | undefined)?.idle !== "function") return undefined;
+  let result;
+  try {
+    result = await app.network.idle({ timeoutMs });
+  } catch (error) {
+    if ((error as { code?: unknown })?.code === "E_NOT_SUPPORTED") return undefined;
+    return `could not wait for the relaunched app's reads: ${String((error as Error)?.message ?? error)}`;
+  }
+  if (result.idle) return undefined;
+  const named = result.pending.slice(0, 5).map((call) => `${call.method} ${call.url} (${call.ageMs} ms)`);
+  return `the relaunched app still had reads on the wire after ${result.waitedMs} ms; the spec's routes may miss them: ${named.join(", ")}`;
+}
+
+/** How long a relaunched app's own start-up reads may take before the spec runs anyway. */
+const SETTLE_NETWORK_MS = 10_000;
+
 /** Relaunch on the spec's `start` page, or the app's home page. */
-async function relaunchHome(app: LxAppDriver, start?: TestStart): Promise<void> {
+async function relaunchHome(app: LxAppDriver, start?: TestStart, timeoutMs?: number): Promise<void> {
   const page = start?.page ?? (await app.pages())[0]?.name ?? "home";
   try {
-    await app.nav.relaunch({ page, ...(start?.query ? { query: start.query } : {}), waitUntil: "ready" });
+    await app.nav.reset({ page, ...(start?.params ? { params: start.params } : {}) }, { waitUntil: "ready", ...(timeoutMs ? { timeoutMs } : {}) });
   } catch (error) {
     // The home page may hand off to another page itself (a gate, a login
     // redirect); that is the app's own start, not a failed relaunch.
-    if (!/was disposed before runtime became ready/.test(String((error as Error)?.message ?? error))) throw error;
+    if (/was disposed before runtime became ready/.test(String((error as Error)?.message ?? error))) return;
+    // A start page on its recovery panel has landed: page health grades the failure.
+    if ((error as { code?: unknown })?.code === "E_PAGE_FAILED") return;
+    throw error;
   }
 }
 
@@ -535,8 +771,8 @@ interface Planned {
 /**
  * The run budget lxdev asked for: a fixed `budgetMs`, or scaled to the
  * planned executions — `max(budgetMinMs, planned × budgetPerSpecMs)`, capped
- * at `budgetMaxMs`. `undefined` when lxdev sent neither (an older lxdev: the
- * host's own deadline is the only budget).
+ * at `budgetMaxMs`. `undefined` when neither was sent: the host's own
+ * deadline is the only budget.
  */
 export function runBudget(control: Record<string, string>, planned: number): { ms: number; auto: boolean } | undefined {
   const fixed = Number(control.budgetMs);
@@ -606,17 +842,60 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   const started = Date.now();
   clearInline();
   contractSeq = 0;
+  pageEvents.reset();
+  const pageOutside: PageHealthSummary["outside"] = [];
+  // Page events outside any test fail the run, naming the test before them.
+  const notePageEventsOutside = async (after: string | undefined, before: string) => {
+    let read;
+    try { read = await pageEvents.read(automationRoot); }
+    catch (readError) {
+      await host.emit({ type: "diagnostic", phase: "page_health", level: "warn",
+        message: `Page events could not be read ${before}: ${readError instanceof Error ? readError.message : String(readError)}` });
+      return;
+    }
+    if (!read || (read.events.length === 0 && read.dropped === 0)) return;
+    // Ignore frame_gap events buffered during a dev rebuild before the first test runs.
+    const events = after === undefined
+      ? read.events.filter((event) => event.kind !== "frame_gap")
+      : read.events;
+    if (events.length === 0 && read.dropped === 0) return;
+    const graded = gradePageHealth({ ...read, events }, undefined, undefined).record;
+    for (const event of graded.events) pageOutside.push({ ...(after !== undefined ? { after } : {}), event });
+    const where = after !== undefined ? `after "${after}" finished, ${before}` : before;
+    const list = (picked: typeof graded.events) => {
+      const lines = picked.slice(0, 5).map((event) => `  ${describeEvent(event)}`);
+      if (picked.length > 5) lines.push(`  …and ${picked.length - 5} more`);
+      return lines;
+    };
+    // An error no test owns belongs to no case, so it fails the run: nothing could declare it.
+    const errors = graded.events.filter((event) => event.kind === "error_log");
+    if (errors.length > 0) {
+      await host.emit({ type: "diagnostic", phase: "error_log",
+        message: `The host logged ${errors.length === 1 ? "an error" : `${errors.length} errors`} ${where}; the run cannot pass:\n${list(errors).join("\n")}` });
+    }
+    const failures = graded.events.filter((event) => event.kind !== "error_log");
+    if (failures.length === 0 && graded.dropped === 0) return;
+    const lines = list(failures);
+    if (graded.dropped > 0) lines.push(`  ${graded.dropped} more were lost to the host's bound`);
+    await host.emit({ type: "diagnostic", phase: "page_health",
+      message: `A page failed ${where}; the run cannot pass:\n${lines.join("\n")}` });
+  };
 
   assertAttributed();
   assignFileIndexes();
-  const ids = new Map<string, string>();
+  const ids = new Map<string, RegisteredSpec>();
+  const named = (item: RegisteredSpec) => `${JSON.stringify(item.title)} (${suiteOf(sourceOf(item).file)})`;
   for (const item of specs) {
     const id = resolvedId(item);
     const previous = ids.get(id);
-    if (previous) {
-      throw new Error(`Duplicate test id ${JSON.stringify(id)} (${previous} and ${item.title})`);
+    if (previous && needsGeneratedId(item)) {
+      item.collisionId = `${id}-${stableHash(sourceOf(item).file).toString(16).padStart(8, "0").slice(0, 6)}`;
+      await host.emit({ type: "diagnostic", phase: "collect", level: "warn",
+        message: `Generated test id ${JSON.stringify(id)} is taken by ${named(previous)}; ${named(item)} runs as ${item.collisionId}. Give one of them { id: '…' } for an id that stays put.` });
+    } else if (previous) {
+      throw new Error(`Duplicate test id ${JSON.stringify(id)}: ${named(previous)} and ${named(item)}. Give one of them its own { id: '…' } or title.`);
     }
-    ids.set(id, item.title);
+    ids.set(resolvedId(item), item);
   }
 
   const grep = control.grep;
@@ -646,6 +925,22 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     fileOptions.set(file, mergeFileOptions(fileOptions.get(file), config.options));
   }
   for (const item of specs) settle(item, fileOptions.get(sourceOf(item).file));
+  skipUnused = [];
+  for (const [file, { reason, matches }] of fileSkips) {
+    if (![...specFiles].some(matches)) {
+      skipUnused.push(file);
+      const why = bundledSources()?.some(matches) ? "registered no spec" : "is not part of this run";
+      await host.emit({ type: "diagnostic", phase: "collect", level: "warn",
+        message: `skipTestFiles names ${file}, which ${why}` });
+      continue;
+    }
+    for (const item of specs) {
+      if (matches(sourceOf(item).file) && item.skip === undefined) {
+        item.skip = reason;
+        item.reason = reason;
+      }
+    }
+  }
   const tagsOf = (item: RegisteredSpec) => item.tags;
 
   const retries = Number(control.retries ?? 0);
@@ -672,6 +967,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   if (selected.length === 0 && control.passWithNoTests !== "1") {
     throw new Error("No tests matched this selection. Check the entry and filters, or use --pass-with-no-tests.");
   }
+  shootVisualPairs(control.visual === "compare" || control.visual === "accept");
   const repeatEach = Number(control.repeatEach ?? 1);
   if (!Number.isInteger(repeatEach) || repeatEach < 1 || repeatEach > 100) throw new Error("repeatEach must be between 1 and 100");
   const shuffleSeed = control.shuffle === undefined ? undefined : Number(control.shuffle);
@@ -679,6 +975,12 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   const repeated: Planned[] = selected.flatMap((item) =>
     Array.from({ length: repeatEach }, (_, index) => ({ item, repeat: index + 1 })));
   const plan = shuffleSeed === undefined ? repeated : shuffleWithSeed(repeated, shuffleSeed);
+  let inputs: readonly string[] | undefined;
+  let capabilities: readonly string[] | undefined;
+  let pointer: string | undefined;
+  let systemDialogs: SystemDialogsPrepared | undefined;
+  /** Why locator acts went without the host's receiver check, across the run. */
+  const dispatchReasons = new Set<string>();
   const budget = runBudget(control, plan.length);
   const fullName = (item: RegisteredSpec, repeat: number) =>
     (item.id ? `${item.id} | ${item.title}` : item.title) + (repeatEach > 1 ? ` [repeat ${repeat}/${repeatEach}]` : "");
@@ -688,6 +990,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     cases: plan.map(({ item, repeat }) => ({ id: resolvedId(item), title: item.title, name: item.title,
       full_name: fullName(item, repeat), ...sourceOf(item), ...(repeatEach > 1 ? { repeat } : {}),
       suite: suiteOf(sourceOf(item).file), timeout_ms: item.timeout, covers: item.covers, tags: tagsOf(item) })) });
+  await notePageEventsOutside(undefined, "before the first test");
   if (manifest) {
     const known = new Set(manifest.map((entry) => entry.id));
     const stray = [...new Set(specs.flatMap((item) => item.covers).filter((id) => !known.has(id)))];
@@ -719,7 +1022,9 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       }
     }
   }
-  const subject = await describeSubject();
+  // `control.app`: lxdev ran from an lxapp attached to the session; otherwise the app in front.
+  const subject = await describeSubject(control.app);
+  const visiting = await visitingApps(selected, subject?.appid);
   const cases: CaseRecord[] = [];
   forceRelaunchNext = false;
   // Set only when the run cannot go on safely: recovering the app after a
@@ -738,9 +1043,12 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   const attempts = new Map<string, CaseRecord[]>();
   const executionKey = (id: string, repeat: number) => `${id}#${repeat}`;
   let budgetExhausted: { after: number } | undefined;
+  // Operator preparation is off the run's budget, as the runtime keeps it off its deadline.
+  let preparedMs = 0;
   // Set once, when a spec is about to start on a locked screen: every page is
   // hidden until someone unlocks it, which the run cannot do.
   let screenLocked: { after: number } | undefined;
+  let lastAndroidPortraitFile: string | undefined;
   const executed = () => new Set(cases.map((done) => executionKey(done.id, done.repeat ?? 1))).size;
   for (const planned of queue) {
     const { item, repeat } = planned;
@@ -749,7 +1057,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     const timeout = item.timeout;
     const source = sourceOf(item);
     // Checked between specs: a spec already running keeps its own timeout.
-    if (!budgetExhausted && budget && Date.now() - started >= budget.ms) {
+    if (!budgetExhausted && budget && Date.now() - started - preparedMs >= budget.ms) {
       budgetExhausted = { after: executed() };
       await host.emit({ type: "diagnostic", phase: "budget",
         message: `Run budget of ${Math.round(budget.ms / 1000)}s exhausted after ${budgetExhausted.after}/${plan.length} tests; the rest are reported as not run. Raise --timeout-secs, or split the suite with --shard.` });
@@ -779,19 +1087,35 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       attempt: attempts.get(key)?.length ?? 0,
       reason: item.reason,
     };
+    const unmetBeforeStart = notRun(item) ? undefined : unmetRequirements(item, args, openapi !== undefined, item.requires.input.length > 0 ? (inputs ??= gestureInputs()) : [],
+      item.requires.capabilities.length > 0 ? (capabilities ??= hostCapabilities()) : [],
+      item.requires.pointer !== undefined ? (pointer ??= await pagePointer()) : undefined);
+    // Prepared before the case starts, so preparing takes nothing from its timeout.
+    if (item.requires.systemDialogs && unmetBeforeStart === undefined && systemDialogs === undefined &&
+      !notRun(item) && !budgetExhausted && !contaminated && !screenLocked) {
+      const preparing = Date.now();
+      systemDialogs = await prepareSystemDialogs(host);
+      preparedMs += Date.now() - preparing;
+    }
     await host.emit({
       type: "case_started",
       id, file: source.file, line: source.line,
       name: record.name,
       full_name: record.full_name,
       timeout_ms: timeout,
-      watchdog_timeout_ms: timeout + (item.timeoutCleanup ?? MAX_DEFER_BUDGET_MS) + FORENSICS_BUDGET_MS + WEDGED_DEFER_BUDGET_MS,
+      watchdog_timeout_ms: timeout + (item.timeoutCleanup ?? MAX_DEFER_BUDGET_MS) + FORENSICS_BUDGET_MS + WEDGED_DEFER_BUDGET_MS +
+        (item.requires.systemDialogs ? SYSTEM_DIALOG_CLEANUP_BUDGET_MS : 0),
       covers: record.covers,
       tags: record.tags,
     });
 
     const caseStarted = Date.now();
-    const unmet = notRun(item) ? undefined : unmetRequirements(item, args, openapi !== undefined);
+    const unmet = unmetBeforeStart ?? (item.requires.systemDialogs ? systemDialogs?.skip : undefined);
+    if (systemDialogs?.error !== undefined && !contaminated) {
+      contaminated = true;
+      contaminationReason = `Not run: ${systemDialogs.error}`;
+      await host.emit({ type: "diagnostic", phase: "run_stopped", message: `${systemDialogs.error} The remaining tests are not run.` });
+    }
     if (budgetExhausted || contaminated || screenLocked || unmet !== undefined || notRun(item)) {
       if (contaminated) record.reason = contaminationReason ?? `Not run: an earlier test left the run unable to continue. Recover: ${RECOVER_COMMAND}`;
       else if (budgetExhausted && budget) record.reason = `Not run: the run budget of ${Math.round(budget.ms / 1000)}s was exhausted after ${budgetExhausted.after}/${plan.length} tests.`;
@@ -802,6 +1126,19 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       cases.push(record);
       await finishCase(host, record);
       continue;
+    }
+
+    // SystemUI on foldables occasionally resets `accelerometer_rotation` mid-session;
+    // re-assert portrait lock before each spec file when the Android device fixture is present.
+    const androidDeviceUrl = args.androidDevice;
+    if (androidDeviceUrl && source.file !== lastAndroidPortraitFile) {
+      lastAndroidPortraitFile = source.file;
+      await fetch(`${androidDeviceUrl}/rotate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ orientation: "portrait" }),
+        signal: AbortSignal.timeout(5_000),
+      }).catch(() => undefined);
     }
 
     // One spec that leaves the app under test closed (a crash, a dev reload,
@@ -815,6 +1152,13 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
           (previous ? `; it stopped during or after "${previous.title}" (${previous.status})` : "") +
           `. Reopened it on its home page${reopened.error ? `, which failed: ${reopened.error}` : ""}.` });
     }
+
+    // A native plugin page left open (by the app, a playground or an earlier spec) would cover
+    // this spec's app and refuse its own `openNative` of that plugin.
+    try { automationRoot().plugin.closeAllNative(); } catch { /* a host without plugin pages */ }
+
+    const ranBefore = [...cases].reverse().find((entry) => entry.status !== "skipped");
+    if (ranBefore) await notePageEventsOutside(ranBefore.full_name, `before "${record.full_name}" started`);
 
     // What the spec installs from here on — routes, a mock scenario, test
     // clocks — belongs to this attempt; the host removes it when the
@@ -878,6 +1222,15 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       stuck ??= { what, work, spec: true };
       revokeGrant(grant, `"${record.full_name}" was abandoned (${what})`);
     };
+    // A body that returned with only fixture evals still running is waited
+    // out, not abandoned: each eval ends by its own deadline, after which
+    // nothing of the spec runs, so only this spec fails and the run goes on.
+    const outwaitEvals = async (): Promise<boolean> => {
+      if (pendingOf(record.full_name).length > 0) return false;
+      if (!await fixture.outwaitEvals(WEDGED_DEFER_BUDGET_MS)) return false;
+      forceRelaunchNext = true;
+      return true;
+    };
     const bodyPromise = (async () => {
       // Each spec starts with fresh mock handler state, before its hooks.
       phase = "beforeEach";
@@ -890,6 +1243,11 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       const mockNote = await resetMocks(fixture.raw, mockResetReasons).catch((error: unknown) =>
         `mock handler state was not reset: ${String((error as Error)?.message ?? error)}`);
       if (mockNote) await host.emit({ type: "diagnostic", phase: "mock", message: mockNote });
+      if (item.holdFirstState.length) {
+        const events = automationRoot().pageEvents;
+        await events.holdFirstState(item.holdFirstState);
+        fixture.defer(() => events.holdFirstState([]));
+      }
       phase = "body";
       if (item.restoreProfile) {
         phase = "beforeEach";
@@ -905,7 +1263,24 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         });
         phase = "body";
       }
-      if (shouldRelaunch) await relaunchHome(fixture.raw, item.start);
+      // The run's subject too: a spec before may have left another lxapp in front.
+      const named = item.app ?? subject?.appid;
+      const closed = await closeVisitors(visiting, named);
+      if (closed.length) await fixture.diagnostic("app", `closed ${closed.join(", ")}, left open by a spec before`);
+      if (named) {
+        const over = await bringForward(named);
+        if (over) await fixture.diagnostic("app", `brought ${named} forward over ${over}`);
+      }
+      if (shouldRelaunch) {
+        // No longer than the spec has left: the host's wait outlives an abandoned body, and
+        // the cleanup after a timeout would queue behind it past the run's hang watchdog.
+        const left = timeout - (Date.now() - caseStarted);
+        await relaunchHome(fixture.raw, item.start, Math.max(1_000, Math.min(START_READY_TIMEOUT_MS, left)));
+        // Inside the spec's time too, leaving it a second for its own work.
+        const settle = timeout - (Date.now() - caseStarted) - 1_000;
+        const busy = await settleNetwork(fixture.raw, Math.max(0, Math.min(SETTLE_NETWORK_MS, settle)));
+        if (busy) await fixture.diagnostic("network", busy);
+      }
       phase = "beforeEach";
       for (const hook of resetHooks) { if (hookFiles.get(hook) === source.file) await hook.fn(fixture); }
       for (const hook of hooks) {
@@ -964,7 +1339,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         // The first error wins; calls the body left running are stopped
         // before cleanup all the same.
         if (fixture.unsettledCalls().length > 0 && !timedOut && !fixture.aborted &&
-            !await fixture.stopUnsettled(winner.err instanceof Error ? winner.err : new Error(String(winner.err)), WEDGED_DEFER_BUDGET_MS)) {
+            !await fixture.stopUnsettled(winner.err instanceof Error ? winner.err : new Error(String(winner.err)), WEDGED_DEFER_BUDGET_MS) &&
+            !await outwaitEvals()) {
           abandon("fixture calls its body did not await", stuckWork());
         }
         if (timedOut || fixture.aborted) {
@@ -974,6 +1350,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
           forceRelaunchNext = true;
         } else if (winner.err instanceof SkipSignal) {
           status = "skipped";
+        } else if (winner.err instanceof XfailSignal) {
+          status = "xfail";
         } else {
           status = "failed";
           error = winner.err;
@@ -982,6 +1360,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       } else if (fixture.skipReason !== undefined) {
         // The body caught the signal; the skip was still requested.
         status = "skipped";
+      } else if (fixture.xfailReason !== undefined) {
+        status = "xfail";
       } else {
         // A call the body did not await would turn a failure into a pass.
         const unsettled = fixture.unsettledCalls();
@@ -989,7 +1369,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
           status = "failed";
           error = new Error(unawaitedMessage(item.title, unsettled));
           fixture.failurePhase = "body";
-          if (!await fixture.stopUnsettled(error as Error, WEDGED_DEFER_BUDGET_MS)) {
+          if (!await fixture.stopUnsettled(error as Error, WEDGED_DEFER_BUDGET_MS) && !await outwaitEvals()) {
             abandon("fixture calls its body did not await", stuckWork());
           }
         }
@@ -1089,6 +1469,22 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         dialogCleanupError = `dialog observation could not finish: ${String(error)}`;
       }
     }
+    // Native, so it runs for a stuck body too. What the answers did fails the
+    // spec like an unused answer; what could not be removed stops the run.
+    const systemCleanup: string[] = [];
+    // Kept apart from the body's verdict: a broad `test.fail` must not absorb it.
+    let systemFailure: (Error & { code: string }) | undefined;
+    if (attempt !== undefined && host.systemAnswersEnd) {
+      try {
+        const ended = await within(host.systemAnswersEnd(attempt), SYSTEM_DIALOG_CLEANUP_BUDGET_MS,
+          `ending the test's system dialog answers did not finish within ${SYSTEM_DIALOG_CLEANUP_BUDGET_MS}ms`);
+        const failed = [...ended.unused, ...ended.incomplete, ...ended.mismatched, ...ended.errors];
+        if (failed.length > 0) systemFailure = Object.assign(new Error(`${JSON.stringify(item.title)}: ${failed.join("; ")}.`), { code: "E_SYSTEM_DIALOG" });
+        systemCleanup.push(...ended.cleanup.map((failure) => `system dialog cleanup: ${failure}`));
+      } catch (endError) {
+        systemCleanup.push(errorMessage(endError));
+      }
+    }
     if (unusedAnswers !== undefined) {
       if (status === "passed") {
         status = "failed";
@@ -1102,7 +1498,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     // Framework cleanup is not the spec's: it runs whether or not the body
     // settled, and a resource it cannot remove fails the spec and stops the
     // run — a later spec would run against it.
-    const reclaimFailures: string[] = dialogCleanupError ? [dialogCleanupError] : [];
+    const reclaimFailures: string[] = [...(dialogCleanupError ? [dialogCleanupError] : []), ...systemCleanup];
     if (recordingNetwork) {
       const recordingError = await saveNetworkRecording(host, fixture, record.title);
       if (recordingError !== undefined) reclaimFailures.push(`the network recording could not be completed: ${recordingError}`);
@@ -1208,6 +1604,54 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       }
     }
 
+    // A system dialog answer that did not do what the test said is the declared
+    // failure only for a `test.fail` whose `expected` names it.
+    if (systemFailure !== undefined && status !== "skipped") {
+      const declared = item.annotation === "fail" && item.expected !== undefined &&
+        expectedMismatch(Object.assign(new Error(systemFailure.message), { code: systemFailure.code }), item.expected) === undefined;
+      if (declared && (status === "xpass" || status === "xfail")) {
+        status = "xfail";
+        error = systemFailure;
+      } else if (!declared) {
+        if (status === "failed" || status === "timeout") {
+          if (error instanceof Error) error.message += `\nAlso: ${systemFailure.message}`;
+          else error = systemFailure;
+        } else {
+          status = "failed";
+          error = systemFailure;
+          fixture.failurePhase = "body";
+        }
+      }
+    }
+
+    // A page failure or a logged error is never the one `test.fail` declared:
+    // they have their own declarations, `expectPageFailure` and `expectErrors`.
+    if (status !== "skipped") {
+      let pageRead;
+      try { pageRead = await pageEvents.read(automationRoot); }
+      catch (readError) {
+        await host.emit({ type: "diagnostic", phase: "page_health", level: "warn",
+          message: `"${record.full_name}": page events could not be read: ${readError instanceof Error ? readError.message : String(readError)}` });
+      }
+      if (pageEvents.available) {
+        const graded = gradePageHealth(pageRead, item.expectPageFailure, item.pageHealth, item.expectErrors);
+        if (graded.record.events.length > 0 || graded.record.opted_out.length > 0 || graded.record.unavailable) {
+          record.page_health = graded.record;
+        }
+        for (const found of [graded.error, graded.errorLog]) {
+          if (!found) continue;
+          if (status === "failed" || status === "timeout") {
+            if (error instanceof Error) error.message += `\n${found.message}`;
+            else error = found;
+          } else {
+            status = "failed";
+            error = found;
+            fixture.failurePhase = "page";
+          }
+        }
+      }
+    }
+
     if (deferErrors.length > 0) {
       // A spec that hung is reported as a timeout; cleanup that could not
       // finish afterwards is a consequence of the hang, not a different
@@ -1259,6 +1703,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
 
     if (status !== "passed" && status !== "skipped") await collectEvidence();
     if (status === "skipped") record.reason = fixture.skipReason ?? record.reason;
+    if (status === "xfail" && fixture.xfailReason !== undefined) record.reason = fixture.xfailReason;
     fixture.close();
     record.status = status;
     record.duration_ms = Date.now() - caseStarted;
@@ -1286,6 +1731,15 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       };
     }
     if (fixture.observed.size > 0) record.observed = [...fixture.observed].sort();
+    if (fixture.renderers.size > 0) record.renderers = [...fixture.renderers].sort();
+    if (fixture.actDropped > 0) record.act_dropped = fixture.actDropped;
+    if (fixture.actPressed > 0) record.act_pressed = fixture.actPressed;
+    if (fixture.actDispatched > 0) record.act_dispatched = fixture.actDispatched;
+    for (const reason of fixture.dispatchReasons) dispatchReasons.add(reason);
+    if (fixture.gestures.length > 0) {
+      record.gestures = fixture.gestures.map(({ api, input, delivered, events, durationMs, reason }) =>
+        ({ api, input, delivered, events, duration_ms: Math.round(durationMs), ...(reason ? { reason } : {}) }));
+    }
     record.attachments = [...fixture.attachments];
     setExpectScope();
     if (error) record.error = toReportError(error, fixture.currentStepPath());
@@ -1373,11 +1827,19 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   uninstallPendingTracker();
   unfenceGlobalAutomation();
   setStrayAssertionSink();
+  const ranLast = [...cases].reverse().find((entry) => entry.status !== "skipped");
+  if (ranLast) await notePageEventsOutside(ranLast.full_name, "before the run ended");
 
   // The run ends as each spec starts: with the app under test running, so
-  // what comes next (a rerun, `lxdev lxapp`, a developer) does not meet a
+  // what comes next (a rerun, `lxdev app`, a developer) does not meet a
   // closed app. Not after pending async work, which reopening could race.
   if (!contaminated && cases.length > 0) {
+    // A visitor the run opened goes with it: left open, the next run counts it as the
+    // person's own, never closes it, and its specs find it in front.
+    const closed = await closeVisitors(visiting, undefined);
+    if (closed.length) {
+      await host.emit({ type: "diagnostic", phase: "app", message: `closed ${closed.join(", ")}, opened by this run` });
+    }
     const reopened = await reopenAppUnderTest(subject?.appid);
     if (reopened) {
       await host.emit({ type: "diagnostic", phase: reopened.error ? "recovery_failed" : "recovery",
@@ -1386,6 +1848,13 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     }
   }
 
+  const dispatchedTests = cases.filter((entry) => (entry.act_dispatched ?? 0) > 0).length;
+  if (dispatchedTests > 0 || dispatchReasons.size > 0) {
+    const pressedTests = cases.filter((entry) => (entry.act_pressed ?? 0) > 0).length;
+    await host.emit({ type: "diagnostic", phase: "input_dispatch",
+      message: `${dispatchedTests} test${dispatchedTests === 1 ? "" : "s"} dispatched, not pressed; ` +
+        `${pressedTests} pressed; reasons: ${[...dispatchReasons].sort().join(", ") || "none"}` });
+  }
   const counts = countStatuses(cases);
   const duration_ms = Date.now() - started;
   const reportedControl: Record<string, string> = { ...control };
@@ -1421,6 +1890,9 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       specs.map((item) => ({ id: resolvedId(item), title: item.title, covers: item.covers })));
   }
   if (ledger) json.openapi = redact.deep(ledger.summary);
+  const pageSummary = pageHealthSummary(json.cases, pageOutside);
+  if (pageSummary) json.page_health = redact.deep(pageSummary);
+  if (skipUnused.length > 0) json.skipUnused = [...skipUnused];
 
   await attachText(host, "report.json", JSON.stringify(json, null, 2), "application/json");
   await attachText(host, "report.html", renderHtml(json), "text/html; charset=utf-8");
@@ -1492,12 +1964,12 @@ const SUBJECT_WAIT_MS = 15_000;
  * opens an app the host names but has not opened. Best-effort: a run
  * against an unreachable app still reports its cases.
  */
-async function describeSubject(): Promise<RunSubject | undefined> {
+async function describeSubject(appId?: string): Promise<RunSubject | undefined> {
   const deadline = Date.now() + SUBJECT_WAIT_MS;
   let opened: string | undefined;
   for (;;) {
     try {
-      const info = (await pinApp().info()) as unknown as Record<string, unknown>;
+      const info = (await pinApp(appId).info()) as unknown as Record<string, unknown>;
       return {
         appid: asText(info.appId),
         app_name: asText(info.appName),
@@ -1646,6 +2118,38 @@ async function saveNetworkRecording(host: ResolvedHost, fixture: LiveFixture, ti
 /** How long removing one spec's routes, scenario and clocks may take. */
 const RECLAIM_BUDGET_MS = 10_000;
 
+/** The run's dialog operator: ready, a reason its tests are skipped, or a run error. */
+interface SystemDialogsPrepared { skip?: string; error?: string }
+
+/**
+ * Prepare the dialog operator once, before the first test that needs it. No
+ * operator for this platform skips those tests; one that will not start, or
+ * that another client holds, stops the run.
+ */
+async function prepareSystemDialogs(host: ResolvedHost): Promise<SystemDialogsPrepared> {
+  if (!host.systemDialogs) return { skip: "Not run: this host cannot show system dialog answers (a dev build run by `lingxia dev` can)." };
+  const started = Date.now();
+  // Between `preparing` and `prepared` no case runs: the CLI watchdog and the run's deadlines wait.
+  await host.emit({ type: "diagnostic", phase: "preparing", level: "info", message: "Preparing the dialog operator." });
+  let prepared = "The dialog operator is not used.";
+  try {
+    const doctor = await host.systemDialogs("doctor");
+    if (doctor.state === "unavailable") {
+      return { skip: `Not run: no dialog operator on ${doctor.platform}${doctor.detail ? `: ${doctor.detail}` : ""}.` };
+    }
+    const ready = await host.systemDialogs("ensure");
+    prepared = `The dialog operator is ready on ${doctor.platform} (${ready.backend ?? "no backend"}, ${Date.now() - started}ms).`;
+    return {};
+  } catch (error) {
+    if (errorCode(error) === "E_NOT_SUPPORTED") return { skip: `Not run: ${errorMessage(error)}.` };
+    const message = `The dialog operator could not be prepared: ${errorMessage(error)}.`;
+    await host.emit({ type: "diagnostic", phase: "system_dialogs", message });
+    return { error: message };
+  } finally {
+    await host.emit({ type: "diagnostic", phase: "prepared", level: "info", message: prepared });
+  }
+}
+
 function errorMessage(error: unknown): string {
   return String((error as Error)?.message ?? error);
 }
@@ -1705,7 +2209,7 @@ function strayAssertionSink(host: ResolvedHost, abandoned: () => string | undefi
 }
 
 /** Locator actions and one-shot reads, as the trace names them: `page.<verb> [#instance] selector`. */
-const LOCATOR_ACTION = /^page\.(?:click|fill|type|press|waitFor|count|isVisible|textContent|inputValue|getAttribute)(?: #(\S+))?/;
+const LOCATOR_ACTION = /^page\.(?:click|fill|type|press|waitFor|count|isVisible|isEnabled|textContent|inputValue|getAttribute)(?: #(\S+))?/;
 
 /**
  * Whether the page looked hidden explains a failure only when a locator
@@ -1729,7 +2233,8 @@ function uiFailureNote(page: FailurePage, report: ReportError, error: unknown, f
 /** Attach failure evidence; resolves to the page that was current, if known. */
 async function captureForensics(fixture: LiveFixture): Promise<FailurePage | undefined> {
   try {
-    const shot = await fixture.raw.page.screenshot();
+    // Evidence takes the page as it is, a web view still loading included.
+    const shot = await fixture.raw.page.screenshot({ allowNotReady: true });
     const payload = encodeScreenshot(shot);
     if (payload) {
       await fixture.attachRaw("failure.png", payload, "failure_evidence");
@@ -1794,6 +2299,8 @@ function reset(): void {
   afterHooks.length = 0;
   resetHooks.length = 0;
   trackSurface = false;
+  fileSkips.clear();
+  skipUnused = [];
   forceRelaunchNext = false;
   uninstallPendingTracker();
   unfenceGlobalAutomation();
@@ -1819,11 +2326,25 @@ if (!globalThis.__LINGXIA_TEST__) {
   });
 }
 
-export { test, expect, run, list, reset, resolvedId, trackPublicSurface };
+export { test, expect, run, list, reset, resolvedId, trackPublicSurface, skipTestFiles };
 export type { TestOptions, TestBody, Fixture };
 
 /** Bound on the capture driver calls a contract check makes. */
 const CONTRACT_CALL_MS = 5_000;
+
+const pageEvents = new PageEventReader();
+
+function pageHealthSummary(cases: readonly CaseRecord[], outside: PageHealthSummary["outside"]): PageHealthSummary | undefined {
+  let events = 0;
+  let failed = 0;
+  for (const entry of cases) {
+    const graded = entry.page_health?.events.filter((event) => !event.expected && !event.opted_out).length ?? 0;
+    events += graded;
+    if (entry.error?.code === "E_PAGE_HEALTH" || entry.error?.code === "E_UNEXPECTED_ERROR" || (graded > 0 && entry.status === "failed")) failed += 1;
+  }
+  if (events === 0 && outside.length === 0) return undefined;
+  return { events, cases: failed, outside };
+}
 /** Newest captured response already checked, per run. */
 let contractSeq = 0;
 

@@ -5,7 +5,7 @@ use super::ios;
 use super::locate_templates_dir;
 use super::macos;
 use super::template::process_template_dir;
-use super::types::{AppServiceMode, Platform, ProjectConfig};
+use super::types::{Platform, ProjectConfig};
 use super::windows;
 use crate::versions::LingXiaVersions;
 use anyhow::{Result, anyhow};
@@ -135,7 +135,6 @@ fn create_root_gitignore(config: &ProjectConfig) -> Result<()> {
 pub(super) fn create_rust_library(
     config: &ProjectConfig,
     _versions: &LingXiaVersions,
-    app_service: AppServiceMode,
 ) -> Result<()> {
     let project_root = &config.target_dir;
     // Directory and Cargo package name are both `native`: named by layer, not
@@ -166,96 +165,9 @@ pub(super) fn create_rust_library(
     vars.insert("PROJECT_NAME".to_string(), package_name.clone());
     vars.insert("PACKAGE_ID".to_string(), config.package_id.clone());
 
-    // Convert package ID to underscore format for JNI function names
-    // e.g., com.example.mouke -> com_example_mouke
-    let package_id_underscore = config.package_id.replace('.', "_");
-    vars.insert("PACKAGE_ID_UNDERSCORE".to_string(), package_id_underscore);
-
     vars.insert(
         "LINGXIA_VERSION".to_string(),
         crate::versions::cargo_compat_req(),
-    );
-    vars.insert(
-        "HOST_DEFAULT_FEATURES".to_string(),
-        match app_service {
-            AppServiceMode::Enabled => "[\"standard\"]".to_string(),
-            AppServiceMode::Disabled => "[]".to_string(),
-        },
-    );
-    vars.insert("LINGXIA_DEP_FEATURES".to_string(), "[]".to_string());
-    vars.insert(
-        "APPLE_REEXPORT".to_string(),
-        if config.platforms.contains(&Platform::Ios)
-            || config.platforms.contains(&Platform::Macos)
-            || config.platforms.contains(&Platform::Windows)
-        {
-            let mut reexports = Vec::new();
-            if config.platforms.contains(&Platform::Ios)
-                || config.platforms.contains(&Platform::Macos)
-            {
-                reexports.push(
-                    "#[cfg(any(target_os = \"ios\", target_os = \"macos\"))]\npub use lingxia::apple::*;",
-                );
-            }
-            if config.platforms.contains(&Platform::Windows) {
-                reexports.push("#[cfg(target_os = \"windows\")]\npub use lingxia::windows::*;");
-            }
-            reexports.join("\n")
-        } else {
-            String::new()
-        },
-    );
-    vars.insert(
-        "HARMONY_REEXPORT".to_string(),
-        if config.platforms.contains(&Platform::Harmony) {
-            "#[cfg(target_env = \"ohos\")]\npub use lingxia::harmony::*;".to_string()
-        } else {
-            String::new()
-        },
-    );
-    vars.insert(
-        "ANDROID_EXPORT_BLOCK".to_string(),
-        if config.platforms.contains(&Platform::Android) {
-            format!(
-                "// Android: JNI export\n#[cfg(target_os = \"android\")]\nmod android {{\n    use jni::EnvUnowned;\n    use jni::objects::JClass;\n\n    #[unsafe(no_mangle)]\n    pub extern \"system\" fn Java_{}_MainActivity_nativeRegisterHostAddon(\n        _env: EnvUnowned,\n        _class: JClass,\n    ) {{\n        super::register_host_addons();\n    }}\n}}",
-                config.package_id.replace('.', "_")
-            )
-        } else {
-            String::new()
-        },
-    );
-    vars.insert(
-        "HARMONY_EXPORT_BLOCK".to_string(),
-        if config.platforms.contains(&Platform::Harmony) {
-            "// Harmony: NAPI export\n#[cfg(target_env = \"ohos\")]\n#[napi_derive_ohos::napi]\npub fn lingxia_register_host_addon() {\n    register_host_addons();\n}".to_string()
-        } else {
-            String::new()
-        },
-    );
-    vars.insert(
-        "APPLE_EXPORT_BLOCK".to_string(),
-        if config.platforms.contains(&Platform::Ios) || config.platforms.contains(&Platform::Macos)
-        {
-            "// iOS/macOS: C export\n#[cfg(any(target_os = \"ios\", target_os = \"macos\"))]\n#[unsafe(no_mangle)]\npub extern \"C\" fn lingxia_register_host_addon() {\n    register_host_addons();\n}".to_string()
-        } else {
-            String::new()
-        },
-    );
-    vars.insert(
-        "WINDOWS_EXPORT_BLOCK".to_string(),
-        if config.platforms.contains(&Platform::Windows) {
-            "// Windows: Rust host export\n#[cfg(target_os = \"windows\")]\npub fn lingxia_register_host_addon() {\n    register_host_addons();\n}".to_string()
-        } else {
-            String::new()
-        },
-    );
-    vars.insert(
-        "ANDROID_DEPS_BLOCK".to_string(),
-        if config.platforms.contains(&Platform::Android) {
-            "[target.'cfg(target_os = \"android\")'.dependencies]\njni = \"0.22.4\"".to_string()
-        } else {
-            String::new()
-        },
     );
     vars.insert(
         "HARMONY_DEPS_BLOCK".to_string(),
@@ -324,6 +236,7 @@ mod tests {
                 },
                 package_id: "com.example.demo".into(),
                 app_link_hosts: Vec::new(),
+                languages: Vec::new(),
                 target_dir: root.clone(),
             };
             create_cargo_workspace(&config).unwrap();
@@ -336,15 +249,6 @@ name = "native"
 version = "0.1.0"
 edition = "2024"
 [features]
-standard = []
-browser-shell = []
-terminal-runtime = []
-process = []
-control = []
-computer-use = []
-browser-use = []
-devtools = []
-webview-input = []
 cloud = []
 "#,
             )
@@ -354,8 +258,8 @@ cloud = []
                 toml::from_str(&fs::read_to_string(root.join("Cargo.toml")).unwrap()).unwrap();
             assert_eq!(manifest["profile"]["release"]["lto"].as_bool(), Some(true));
             assert_eq!(
-                manifest["profile"]["dev"]["strip"].as_str(),
-                Some("debuginfo")
+                manifest["profile"]["dev"]["debug"].as_str(),
+                Some("line-tables-only")
             );
             if windows {
                 fs::create_dir_all(root.join("windows/src")).unwrap();
@@ -365,7 +269,14 @@ cloud = []
                         .replace("{{WINDOWS_CRATE_NAME}}", "demo-windows")
                         .replace("{{WINDOWS_EXECUTABLE_NAME}}", "demo");
                 fs::write(root.join("windows/Cargo.toml"), windows_manifest).unwrap();
-                for name in ["lingxia-windows-sdk", "lingxia-windows-build", "tinyvec"] {
+                for name in [
+                    "lingxia",
+                    "lingxia-control-runtime",
+                    "lingxia-device-io",
+                    "lingxia-windows-sdk",
+                    "lingxia-windows-build",
+                    "tinyvec",
+                ] {
                     let stub = tmp.path().join(name);
                     fs::create_dir_all(stub.join("src")).unwrap();
                     let version = if name == "tinyvec" {
@@ -409,12 +320,14 @@ cloud = []
                 if windows { 2 } else { 1 }
             );
             assert_eq!(
-                Path::new(metadata["workspace_root"].as_str().unwrap()),
+                Path::new(metadata["workspace_root"].as_str().unwrap())
+                    .canonicalize()
+                    .unwrap(),
                 root.canonicalize().unwrap()
             );
             assert_eq!(
                 Path::new(metadata["target_directory"].as_str().unwrap()),
-                root.canonicalize().unwrap().join("target")
+                Path::new(metadata["workspace_root"].as_str().unwrap()).join("target")
             );
             if windows {
                 let package = metadata["packages"]
@@ -453,6 +366,7 @@ cloud = []
             platforms: vec![Platform::Ios, Platform::Macos],
             package_id: "com.example.demo".to_string(),
             app_link_hosts: Vec::new(),
+            languages: Vec::new(),
             target_dir: dir.path().to_path_buf(),
         };
         create_root_gitignore(&config).unwrap();
@@ -500,54 +414,53 @@ cloud = []
         }
     }
 
+    /// LingXia's features belong to the CLI: the host declares only its own, and no
+    /// framework `#[cfg]` that would be always false.
     #[test]
-    fn control_template_declares_its_logging_dependency() {
+    fn host_template_declares_no_framework_features() {
         let manifest = include_str!("../../../templates/native/Cargo.toml.template");
         let source = include_str!("../../../templates/native/src/lib.rs");
-
-        let control = manifest
-            .lines()
-            .find(|line| line.starts_with("control = "))
-            .expect("native template must define its control feature");
-        assert!(control.contains("dep:log"));
-        assert!(manifest.contains("log = { version = \"0.4\", optional = true }"));
-        assert!(source.contains("log::warn!"));
+        let table: toml::Table =
+            toml::from_str(&manifest.replace("{{HARMONY_DEPS_BLOCK}}", "")).unwrap();
+        let features: Vec<&String> = table["features"].as_table().unwrap().keys().collect();
+        assert_eq!(features, ["cloud"]);
+        let deps = table["dependencies"].as_table().unwrap();
+        for krate in ["lingxia", "lingxia-control-runtime"] {
+            assert!(
+                deps[krate].get("optional").is_none(),
+                "{krate} is always a dependency"
+            );
+        }
+        assert!(!source.contains("cfg(feature"));
     }
 
     #[test]
-    fn native_template_registers_the_host_once_before_product_cli_parsing() {
+    fn native_template_registers_everything_through_host_macro() {
         let source = include_str!("../../../templates/native/src/lib.rs");
-        assert!(source.contains("static REGISTER: std::sync::Once"));
-
-        let wrapper = source
-            .split("pub fn run_cli_if_invoked() -> Option<i32>")
-            .nth(1)
-            .expect("native template must expose the Windows CLI wrapper");
-        let register = wrapper
-            .find("register_host_addons();")
-            .expect("CLI wrapper must register the host addon");
-        let parse = wrapper
-            .find("lingxia::product_cli::run_if_invoked()")
-            .expect("CLI wrapper must classify the invocation");
-        assert!(register < parse);
+        assert!(source.contains("lingxia::host!(AppHostAddon);"));
+        assert!(!source.contains("register_host_entry") && !source.contains("include!"));
+        let build = include_str!("../../../templates/native/build.rs");
+        assert!(build.contains("lingxia_native_codegen::build();"));
     }
 
-    /// One declared capability must not need two SDK features kept in sync by
-    /// hand: forgetting the second builds a host whose `computer` commands work
-    /// while `lx.automation().desktop` throws at the first call.
+    /// The scaffold is a worked example: a route, and a home page that calls it.
     #[test]
-    fn computer_use_template_takes_one_sdk_feature_and_the_host_provider() {
+    fn host_template_calls_its_own_route() {
+        let source = include_str!("../../../templates/native/src/lib.rs");
         let manifest = include_str!("../../../templates/native/Cargo.toml.template");
-        let computer_use = manifest
-            .lines()
-            .find(|line| line.starts_with("computer-use = "))
-            .expect("native template must define its computer-use feature");
-
-        assert!(computer_use.contains("lingxia/computer-use"));
-        assert!(computer_use.contains("lingxia-control-runtime/computer-use"));
-        assert!(
-            !computer_use.contains("desktop-automation"),
-            "lingxia/computer-use already implies it; naming both invites one to drift"
-        );
+        assert!(source.contains("lingxia::route_defaults!(prefix = \"hello\");"));
+        assert!(source.contains("#[lingxia::native]\nfn greet("));
+        // Its test calls the route the way the page does.
+        assert!(source.contains("lingxia::test_host!()") && source.contains("\"hello.greet\""));
+        assert!(manifest.contains("lingxia = { workspace = true, features = [\"testing\"] }"));
+        assert!(manifest.contains("serde = { version = \"1\", features = [\"derive\"] }"));
+        // `host!` starts the dev session; the addon carries only product services.
+        assert!(!source.contains("start_dev_session_bridge_from_env"));
+        for page in [
+            include_str!("../../../templates/lxapp-create/hosted/pages/home/index.ts"),
+            include_str!("../../../templates/lxapp-create/hosted/gpu/pages/home/index.ts"),
+        ] {
+            assert!(page.contains("native.hello.greet({ name, count })"));
+        }
     }
 }

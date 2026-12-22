@@ -1,0 +1,262 @@
+# Breaking commits of the GPU line that shipped without a Release-Note trailer,
+# before scripts/ci/check-release-notes.mjs held them to one. Never add to this list.
+
+e61bd4847892dcbb814ed54cf23c4ad5ee2b1e5c drop the preview's presented signal and item changes
+689b452baa0436c66c40d725047e4afbd097986e lx.media.preview resolves with how the preview closed
+73d3540fc1ba6d8c563632f801a1da518e7bbb28 route GPU pages' fetch like Logic's, and refuse what it does not send
+a5eeb214a79e7229c08ae7b279483697062f67e6 refuse plain http and ws outside a dev session
+5276742a0477c7a489ae9ba05dc77278b05740b5 run the CLI line a project pins, and update only within a line
+2cc75b6e77d3c970f312f1dae2375479cb7b95e8 drop LINGXIA_SKIP_COMPAT
+9ca36cf2b4ae538010f749bba3706880fae0da0f ship the compiler engine in @lingxia/view and run the project's
+b103ee0f702a3bf768a04b75cc6f13803166161d give a WebGPU canvas a useElement ref
+6ef7cd1805afab9a15b5caf785e0867c69cdaecb give an untyped View no actions
+47a5b7929a776dbf980f205fca89cffaa955a4af require the Node versions the compiler's Rolldown supports
+bec85c195463f2a56c0c6217cedb8efce0365650 tell a channel, a stream and a call apart in the View's types
+2f3657aedb0a03af91d380a6a3876da564109bde type a stream's return as the null it arrives as
+30263b2b67c36ffb7c88b6cc7b153b9f504baddd hand each page action an AbortSignal the View's cancel aborts
+ad0d033c8d0e8297aaf35e40a50050d8b9207dc7 export PageConfig from the View packages, not @lingxia/logic
+8bbbf40a9c6b97833e221bad44025f3395e1246e serve a test channel as (params, channel), as Logic takes it
+293b5410cdd695d8cf7117d1ed2821bb2d3ba7b7 add refresh, getVersion and saveAs
+ddbe663d5fe1abcbfd205f8c9668bcfedf79cb85 resolve settings conflicts as outcome
+73b4df13441ba76898ccf665d6cfdddf8fdbe5ff rename defaultPath to startIn
+f31e4ba53cacedb8706ad65b019306fd37ebaa81 drop GLES on Android and HarmonyOS; a blocked or missing Vulkan draws on the CPU
+a2b79c4bf1a139a6ccc03530cb46716aae5dfdec remove dead block-element machinery and harden view contract
+e70eac6cc033d79e90d03625c013fe004e49987c split the source by actor and tighten the editor and builders
+f38b48bcd6470a58d56e682698a5efdc3e261f26 one meaning has one canonical form, and a table cell is an object
+b11f4cbaf4ce3bcf3141dfd58ecbcef5385badba page and app targets have no path field
+910e33dd5e2eb80adf126b0ed0a8e1c17437895e drop the old-spelling hints and the stored-key alias
+41056c06a5a78c7bbb1356d56dc32cbd6ac6e31f <List> moves from a handler with useList().scrollToIndex
+aa1fd93674b20de11b2fd013edc9a643d8bd5dd1 FrameStats names how a reveal showed
+8f30e1ce86e8734fa5d01f502609d185a9515767 the lx surface inventory moves to @lingxia/test/runner
+ba32a84c537109823519162d37e2a3c882683d3a a leave guard answers with leave() and stay()
+58bfdf8f5a03cb89bc66da9dd554acc854f59e0a trim the public surface before release
+b5e946f12ab7af7c3d6eaf362240ba3ba3554b41 surface edges are start, end, top or bottom
+210ef5c3071737284da1180fbda3f933ff616e5f lx.app.update.pending and onError(LxFailure)
+a2e84cde2bcf6bad3e6255f255eac75be2351a38 an upload's result is a real Response
+e2d9137d181fdaa98dcdc7bd324789a0c5fea3c8 lx.control.terminal.open returns its handle at once
+7f12a433366074b8464a7894f03eab6de1c112cd <image> and <webview> errors are LxErrors
+79adb2d616fe559fe6b85a23417d64de1b0fe628 Dialog and WebView take closedBy with HTML's values
+61cef391ee3092fbbf82598493d67a4be0fc2349 name the lxdev.json results root test.outputRoot
+6c210b25d0f27b0d119ae2893b07510362bf560b one name per platform, store and option, from flags to credentials
+22a2884afdf87a03e66f275a214740c80a0e69b6 keep class recipes private, add buttonClasses
+8065d7e0aabcde953f77ec71c8762dcd129a4b20 name tab bar items label and icon in lxapp.json
+83a12d4628612a6c05687f9cddfeafbbf0a1ec71 reject unknown keys in every lingxia.yaml section
+2b4b9cd167684f42428899981af67fa67c7b8a9a move the View to wgpu 31, vello 0.5 and glifo 0.6
+651a80116eff36c23ac632b3d5f0dd2f9b8b7e04 augment every Logic registry through the @lingxia/logic module
+ab1186c4affe9f3e0081c4fccfb2bb1c103b4e5d drop the tracked visual baseline for captures a person reviews
+3b309519d707c091b79682e77a9cced34fa64496 refuse a granted extension unless the registry names it
+953aac51212993b7bf33da478f88517b8cf2157a one checked rule set for View and Liuli
+511031fcafc1284ed720bff9c941e5c26d47c3c6 hot swap keeps hook state in the page's isolate
+255d4edfe45fa0600d90eff6bd4996b760ee985e name waits …Ms, scrollEdgeAction and reorder indexes
+eaec60ce36e3de9fee7f4ed77d984791db8ce3e6 name durations …Ms and bounds min/max
+38ec32e720d9543d86e45717b09d60d5d71739b8 drop positionTry; name the text-scale cap maxTextScale
+c3c00ab39f41a72792f0fe4f96069525e1f9892f name gesture movement as View names it
+a13a48530c26f1cfb86ea1b8b467752d88275ab9 @lingxia/view/testing speaks roles and authored names; wire tools move to ./testing/wire
+464a6b6f734262f9177cce12782118737875bc76 editor commands live on useEditor(), not on the text cell
+844db9644857b77da33766118f2dec9aafef771a an editor's keys take the key unless the handler prevents it
+ac3a8c26f53c71fd7e4deaeffb6ccba7738c06c1 named event types with Web field names; onClick hears modifiers, count and source
+cf020c4f31c6ce0ae6c33eaad998ab51ea55709c one way to each hook: useEnv, useRead, haptics(kind), stable hook objects
+87d17b85d398ba6ca38cdc06ae18a26067f72665 conformance tests and spec pages are their own lxapp
+8b22b7927d0dac97e1f657e78f56b6e06c11f6cf `page snapshot` with refs replaces `page tree` and `page find`
+c05a609ea79a4b233995223723b10285b5c6c1ad a bundle runs only on a host of its exact View contract
+d48e8661cd6f984032eb8c2ffc23cabbf1c391ee keep the Node test hooks off the root entry
+eae1ec5c237d60adcbeb4dacefa7c8a10ad5b18a keep the catalogue internal and createLxMock in testing
+7ae13afeac588044f174f245a70d900e17c4aa71 fold E_AUTOMATION into framework codes and reasons
+75d7f6c4ee8b21386172b5cbb27322cdc7c29686 order Task generics as View's Stream and make cancel a request
+85e97a59b307af1df2a3096e9e5525c7d2c8ebf7 make upload results, key codes and headers read like the Web
+fccdb228c68e2057c63dbb528e847fa6e4832f2c call a page's params PageParams everywhere
+b4f5acfc1538a415a2e8d17b03d1c4431b192b04 let defineApp take the lifecycle hooks and nothing else
+30f1a16ab8115410a89c724a54a0b94f41315289 settle the small API inconsistencies
+21b79ebf225b2ab5a7bc08309986421dfea4c52c name a category `kind`, keeping `type` for MIME types
+4484f0fc323832e54fbab765c179290d1511ad99 settle lx.app.moreActions.replace as a promise
+4b8c7289e48d48ecbbe74d3cead6f9e5d2911074 hold the ready update and the screen as Live values, and report Wi-Fi changes with onChange
+a361944d83bddcfbcdeb35b06efa9447c6d1564a play a selection tick from lx.device.haptics by default
+67ecb9ba554d59d9ba5832350d35e6d971403fcd fold the eval-timeout, desktop and webview-not-ready codes into framework codes
+8b02416fc25ffe9cb8c2cd1a6538a049313cff5e end a page channel with `closed`, and hand each payload to every handler
+f01bf85c5248ec9488a33707736367830a908e0f end a channel with `closed`, as the View does
+40a129d858e2f57734958be941e5de6de11d2912 end a channel with `closed`, and fail its `for await` on a failure
+5bb6551dc8c1bd7e1b6a40a92d5a951f8571a23b hand out read-only arrays
+da55bc75b64136fe123b60e90b380d95ba6b25f3 name driver records and options by the house rules
+11ab1a67da79c550a438a6f04bae0b1191e14024 settle tray changes and openFile as promises, and keep only reasoned checker exceptions
+4e9198e8f13c3a9ee6a1efaffb867a90daeb4b1a name lx.control.update's types for where they live
+895832130a4bae63745eee1ffc361f0fc0c54f28 read a bridge stream with for await and result, as the View does
+bc8419ec941955461f211090c2e6414f9f20e93d reject with framework codes where the framework has one
+503c5bdf8b2391162c6a7fb063d4050eca3f671d hold the API to its own house rules before the checker enforces them
+26620ae59ef793a83d4a15cc66527880cf26819c subscribe to a channel with onData and onClose, and name its failure LxFailure
+87145f2a02e741185d7eab20c10b04fbe3afe6d4 name lx.control types for where they live
+32c32cce764c2ada42b7594bd90dafb302a8ab6b take a dialog's title and a preview's sources first, options after
+cd1b69c8a57b9f4f27cf0fb68bd43ef855adf683 spell every string literal lxapp code reads in camelCase
+520e4f61191498951260a2d5900d075cff3b3730 name a WebView LxError as Logic does and pin its guard to Logic's
+411249ca8e127e774986f7e3d563efdfe0cf2cdb give a View LxError the name Logic gives it
+3f2343e6ef7f031c76e0982379af09953d4d3bc7 keep a person's dismissal off the wire
+633e98047a1dc7046f6c989d326b4918e2148f47 preview and plugin flows settle like the other handles
+44685fefc4187c7f589c6a84810088931dd55f36 one close-reason vocabulary
+6b96ce37dc4b8766082698cd9f84d8287afccce4 surface handles tell their close by `closed`
+b026542c8c6ce7bbee2b66ee22b091daef555aab give lx.nav its final go/open shape
+e695feb87012130627fe9bd05c6b991522f9ba2e root every feature key at the member it guards
+944d2c5b150d4ce35af8764600b3c3592aa397ab keep terminal settings out of the public lx
+a809a7815abc5b5a81bff8023fdb5c488fe4056a give the Control app its own lx.control namespace
+a77533a41fb7f3c3e865f11bc8f0c6b6b0d39a73 rename lingxia.yaml app.homeAppId to app.controlAppId
+76209de543484a8aef4e104876ca1029836fd899 import automation() instead of reading it off lx
+328268ef60ad36498a8e091beb3a14c24fdb8f6d keep E_ codes for the framework and give app codes their own namespace
+aded1e490058aa6c7a21a6143c169838e8104f48 drive <video> through its player and report framework error codes
+8ff0011773e2b0cddc757ce8735673a2e390b11d one <video> player for files and streams pushed from Rust
+d188b0f52c630f0052c97c126805de180d6b39da JinshuEditor toolbar static replaces inline
+01fc06d2df5b51e0bfb4e1952e49c76e028610a7 JinshuView contentWidth replaces fullWidth
+7ab1a88dda85806e6da1faf8043eedf0323cfb4e onFileClick(src, details) replaces onFileAction
+dc5010ab3a0d0145e17812d2b010b6768446adf8 no older-host tolerance in @lingxia/test; refuse an unstamped Runner
+cba2af9df5c68db6cded24d1e8753d9b4d16426b lxapp.json refuses unknown top-level keys
+dfee6632b9c69b6ba39a471be3b59628a73e4bdd drop the remaining compatibility paths
+764f8f4a8ac8c4b1cb4242886576a1edfc568b8f no hints for removed commands, flags and forms
+52b375d7253e8a073aaf7a1730c70267c90e333b drop the compatibility paths in the dev session, CLI and lxapp config
+422751f4f63968b1a12a9c341ad2b50ceff20166 the build writes theme tokens; theme/index.css reaches every GPU page
+2bfae6dc29f7fa94a2a719618e7e214486cb3939 a page's config lives in its View
+ffb34e56e4184324f323e2dd2620b81e47300dff hold a page's first state with the `holdFirstState` test option
+535a0ff76a6dadfaa81925f92f05638c8e9f5475 type AudioPlayer's onRepeatChange with AudioPlayerRepeat
+a9f217831dca59ff61d202d466cfa7c9646c7969 name Spinner's quiet tone neutral
+2d274475510b14b1d5f5ca6580513bf509631895 size a grid Thumbnail with the width word full
+2cd9343f286e3caa693e9cf202fa8104f71734ce name legend and label placement props *Placement
+e5b1595cbbf12095937b7736d6f4e1906288b23d refuse unknown keys and newer documents
+8f459b255139fce9a32af040aa02727e6a42e945 let a checkbox or radio menu row close the menu
+384197866475791257b4d77d4585a249b69c2ca5 name ClickableCardGroup's choice prop selection
+5b2301e4e3dfc947067ce037a60a1eb2d9adfe3a name Tabs' tab width prop width
+20807fd9787ccced3fbf02fe0bec417ed9549d71 drop extension migrate hooks; loadDocument repairs ids
+c0a302821ddd4f3369d7fcc40dfc849b230d8e47 let every *Action callback return void or a promise
+da32fa9ed9910fa827f0791c85dc464c95c9a3a2 name the rise hue prop risingColor
+f184737ee90f2b09bde9b0de8c3754f2467993e0 name public props by the naming rule
+70632f5d5526ba8911f480d0e67d9df607a8e0b7 name slots that take data render<Part>
+ea800d690e1e32edd42d7d121eb25ee5bbe90e06 on* returns void; a callback the component waits on is an action
+fe10fd076ea05d7ed2dc01d672b69a861ab86873 pass a link's and a copy's block in a details object
+896a3fa7d4a3160a66ae78782d88b42fc552722b size SegmentedControl and Tabs with the fill/content width words
+67cc575b76f40af7ea203805ef7b6d7e13286aca place toasts with ToastRegion placement, in kebab-case
+cfec1cd36eb421b3509964a8974fc49389c141d0 choose a day or a span with Calendar selection
+34afbb8a8a772ac602631fe82a0407774a316410 place the editor's bars with toolbar: 'sticky' | 'inline'
+146ecbfdafdc295dd6ce0712e8b29e72d44fdee2 fold Popover hasAutoFocus into initialFocus={false}
+d7a89d957363e91c97f91419f75961fab3411d2b say whether text selects with userSelect: 'text' | 'none'
+6fdd86346672285b9409cf284cb8b31cb62d6392 keep a menu open with keepOpen, on the menu or a row
+fc2bf3fbbd24519757e8854d31fed2a3a4cd2372 Composer triggers take bind, so a suggestion lands at the caret
+30d241c8421d112dde262ee128e9b1fb03591530 VideoPlayer takes its player as player, WebView its session as webView
+13fda27e1074ee1e92dfae311c7fee5f5c8cf5ef chart fields say whether they hold a category or a number
+871d230468baf0207216e36b1d816b26601d1223 follow a List's newest row by key
+88530b4d437c3b2dc7a74996c5a7f1081537e064 name an item's label by its index, and say when a page is counted from 0
+5b881ed374c6c0901b8c86a59e4ff2fe6be7726c Table types refuse load-more without a height and two kinds of expansion
+50724432aafabf6b0aed6658ae67502273a3b738 an AlertDialog with one button needs no action
+06172b706a3190b9d876e33d2e8c98b221edc39b follow the View contract's handles, bindings and links
+3aa69c54ed5668d79ef38dd0f09a52161444fb05 bump the View wire ABI to 5
+5e87a9fd6e6213dff4ed57bdd94f5b81fb5c7663 navigate from a block with <button to>; a <link> is only a run in text
+ca0b24c4d56103f3196c53bf172a2fdb3b7601ae read an element's box from its handle, on every element with a box
+48f8b0dc2f76e22731ba191429ce7aa8158264be let a manual popover take close requests with closedBy="closerequest"
+cfec2264e1bb57ef93b6aa087196693e0113b05a one binding shape for controls and overlays
+69f70bd1d4d9dee145d7f01370156566b0f37395 refuse a close request or a paste with preventDefault, and say why a close was asked
+8973c33e2c89751bd0fc8881107a2e8e4d23e506 give pointer and context-menu events page coordinates
+e40d4e73b14554dd9c00ee85a30cf6be0f1a1983 `browser wait` takes the URL and navigation conditions too
+fbba3b15a985cd6ab9e96184289926b44e1a4b19 `status` lists sessions and `status --check` probes one; `simulate` sets the simulated device
+de75c1ffa9179817722a103809c0f62c9713c6aa `lingxia account` holds developer credentials and lists their resources
+15bd6c4c0169d7b4e993a0630002f5059adea3f6 typed app error codes from actions to the page
+3d9516bd58f0ef7a9d234957335a042c3dbe32b3 LxError and isLxError for every call a GPU page makes
+55a320504bab54d74a2d92b549e5a04d502a6537 one LxError for every call a page makes
+3b983a78f91768e94fd66b0f6eee71322119aa29 fold @lingxia/bridge into @lingxia/webview
+561032e231543825816cee5b71f61328c3322901 merge @lingxia/react, @lingxia/html and @lingxia/page-runtime into @lingxia/webview
+64f0caf8fa9d2f237120d78ae859c1aede132a03 merge @lingxia/types into @lingxia/logic
+75494c33e061087b39a2355b5d79e581f6419a8c one --preset for a device size or a device id
+912585b7690d9d2fc7b8428bc3b5baf13ce13870 align automation JS API DX (PageRef, AsideSlot, HostWindowTarget)
+1566c202e56df7007934d8930300999216e203a8 reorganize CLI with zero aliases, top-level page, unified output and exit codes
+bc85e8b66d271e16d2ec2fc2f9a74b893c7b8548 unify host pointer/key/gesture/feedback/aside, output flags, and guard env
+95ca2c675f67036713e00e70b96a181624b4d592 leave the machine to Logic
+747f87ade9e32a8175a422407b7c594afc4455e6 drop lingxia::js from the facade
+7eceb6043e15446c462ce02679eea7f9e004dd43 let lx.openExternal say whether an app took the link
+c7d3d62c3dbc96a908ab1e8836f3dbd7fc605b12 name lx-navigator's placement attribute placement
+92ed9265227c3e739d2af48bb98b75726958100d make every placement explicit and strict
+fd428779461a0fc27f73bafd60698838a8756ff9 remove lx.surface and move placement to domain APIs
+ec74de9d32af1f153dd5e922bca78ca1ee204fed enable strictClasses by default for AI-first static class checking
+de3de6333d2457eb4dffce99e267e766c21f9032 align form controls, split <popover>, rename snapBind/closedBy, and polish hooks
+f7a0fdebcef1565dff81549f900324060c26c4e6 move the View wire to ABI 2
+1df7d1f8f88e3827ab7d97685564c723945d230e take rong a71aec6 with engine-neutral Intl and the JSVM backend
+3fb8a91978fe19ca6c4540a90515e92015a5e92f replace global App() with defineApp()
+780363d398ca22e8839680b841ce4c0cb3b34748 open any surface with lx.surface.open(target, options?)
+8e4bf4c9a921f451f6a305d0287e09712e593b5e take every chrome colour from theme roles
+237cf562f2f770754e3346ffa18052c680ef51b0 bind the text fields to a text cell
+3294ed5841c0c313b9eabe190107a3e6429eea1a remove the React ListDetail, Split and TopBar
+ff6fa8aff2fa6ecdd257f660d2594930e0af4669 draw no title on Split's sheet; the companion's own heading is the one shown
+20fb28086507e66355486ee6489cdcbf4a2e0469 show a ListDetail record's title once, in its own content
+e0a6b13b2a02705cc56dd21fe5ddbcdadc0cb362 remove SplitView, now that ListDetail does its job
+dd983d218225adad8328295e6b7fdc1a0b14c223 give TopBar the reference's prop names, a heading and three regions
+a5d3fabb7968e59f0c63006d15b8ba6fae90640b name Split's panes, and hold its sheet with bind or isOpen
+4dcc9f31ed00666b5cff9f22798342cb2ea705a8 let ListDetail scroll its panes, cap its detail and keep actions in view
+bd3163de148725d41b0c86e3b5de6c3fff45b6f8 name an Item's look `variant`, as Button and the menus do
+c5e2436a74c6606d6f5a481cf9cebf25620a6762 group service env, app display and permissions as get/set namespaces
+73471f7b5c0fae00e1ef1b407a133c167b7f0f8f say every sub-reason as a top-level LxError reason
+802e09f003a9557c8478dca369f8bb002cea2aad one name for each testing and file type
+a68d93b4e37f3138172286da1d83cfb6462305a8 fail unmount when a page leaves a timer running
+cec7f7fd6a05b75e633fe8c3acb32d3508496d17 make mount and LxError behave as the runtime does
+5caa99f60952e5362986762f2c11b251ecef7142 refuse wrong arguments where they are, and name ConPTY
+e62a0fb74e430c78283fde36da5bc2e7cfe80009 settle the default words: a close button by its own prop, app names required, examples on the defaults
+9022b860cb8d3304c8f4ca980ecf5e70d1c24581 move to rong 0.8.0 and make every lx error an LxError
+7888acc197e0f1e72fa169e923f5bb08e47e1ba7 make lx.storage a property and move the orientation lock to the page
+f649741b3ebf85bc88e3b179181bb8798ba17283 lx.host.badge.set and clear replace lx.host.setBadge
+e1d0eeffa4d903cb31419e43a069e4d628a0d598 lxapps, the View and SDK strings speak the product's languages
+b3061223e989c3cefd6e7c2d2d602645a9b82caf one Live<T> shape for changing values, and reshape lx.pick
+384537605c808e3e724d006a5b075bceb3105618 resolve useAction run with its outcome
+78552b068370bb676ff917f15ab0e785b8f3b263 make a <link> outside text a block link
+e57b28990d6d486d2b3e5406ae2c289996abb6f9 one lower-case OS vocabulary for WebView pages
+0c3233b33c97f683d9c0a59594ba1414746af8d2 one member shape, one error union, signal on network waits
+d3c2291ca786afff63faa56ee058067f16982ade release the orientation lock with `unlock()`
+6b9f17bc5624704357f89e0690c92c18a5a3e0f8 name results and hooks for what they hold
+230b21ba2b62e73fb608f0c67b54bc74a3a93498 give every transfer task one shape: a progress stream that returns its result
+2f0430b1639c61c2fa772dcb974bbb6214ab7914 let `lx.device.orientation.set` beat a page's `pageOrientation`
+cf9db4e8da53144b87683507087eacbccda794f2 give every lx member one argument shape: subject, then options
+8ec804c6cbc3d97c8e79dd2ac6f6f1bf1ae9ea66 make `lx.ui.toast` take the message first and return its handle at once
+1890c67a09290afc2b538d2e72fef1afac6ea881 take the media file first and name outputs path
+44b3949a894dcc001a72b91067a247a3d6d9b060 import lx from @lingxia/logic and branch on errors with isLxError
+3448216cba0a62e31991ef9dfeaae009d8d6d538 correct misleading API docs, units and defaults
+84ac0a14ce7b928e3e39aecaf8a44320cd750978 keep page actions in their own map, called with `this` undefined
+3527b690a4acef4ce0e299a10f9930e8e5291866 every subscription takes `{ signal }`; `watch` delivers the current value
+f8f3d872caa2587f9f68bbc335c478c9d454bed0 point LxNavigator at one to target
+6a15590a6e8f466f96522d0db5933b170f3076b4 take the URL first in download and upload
+f34b77640699bac696db282ded521f40376018e1 keep capability members present and refuse at the call
+ed655c496af8f5e20518173dfef047a7c1e96c74 remove getApp, globalData and getCurrentPages
+2fa6aa0464a0958da1d3bc62b95a494673f272d7 read the size class from page.env, and point banner actions at a target
+35b3b06fe96b7063f93b2b2d8bd18dda9f9e8fbc open apps and declared surfaces with lx.surface, and look one up with lx.surface.get
+fa2fed08ca98a4d6670f503a2089c76051987b22 move navigation bar, refresh and video onto the page
+a7dd930fe88ec68f04134d8533b7a57f595c5d97 open storage with lx.storage(), and put the file roots on lx.fs
+114964ef10d311d4d0cc9fe0e01cdd5465589880 move tray and terminal under lx.host, and drop lx.host.control
+c8e0b272dfa3f479b291f9ec0c962d265ae822ea move app calls to lx.app
+bf03ce3232ed67bd47dcb503892e2e3842ed7d87 start a spec with params, and port the unit tests to nav go/reset
+ac0370e5121930d0429e1f7cf3733c9918e49d02 move device calls to lx.device
+a296ff0f3ac620c4c76db846b80f5bb9cc17b013 move network calls to lx.network
+c5678423695e38b803993703444d362c6c29a911 move media calls to lx.media
+3e86770a58cfdf67388210f79075b1d483db9fbe pick files, media, directories and codes with lx.pick
+aeae5c5ad14b29f6d4d472dcc9389465b0227ea6 drive navigation with t.app.nav go, reset and back
+bce1514d41bee4b126eb870d85efe4be3f39c1a1 reject an unknown lx.nav target key
+bc394c27138925143ff91612b7b56f368bc69d41 rename postMessage to send
+6cce0f2589479638b463e98b63668eca3a6e3234 replace page navigation with lx.nav
+2b0ccddaf18429c5d8555c4ca6ca9f5d02173c53 move feedback calls to lx.ui
+ac157ef735f0d525d616f76cf916cbe6cf45ef94 take icon props as icon names
+573afe0a6e3c700f05095d63bbdb67c1b8f04446 choose by value and onChange, and take rows
+0ff51f5bfabaf4e3dfe379b77f10ca95c6d7636a change a value by value and onChange, and list items as items
+31d6c2335c187273a02cb0cc3adc954852e42341 hide a label by isLabelHidden and name it by label
+21f77372ffd67b4c15a8285d9d94dae4612978da name every starting open state isDefaultOpen
+09bfd1bfa899ac7c037e0aa5e93433184b9efd79 give WebView Liuli's names and a bundled example page
+2c81707d8b95cd9fe7050ad90064cb92c0964539 make <view> and Tailwind the only layout vocabulary
+480f7c37fbe47a83891cb2e7dc3796840aed9631 connect the GPU View without handshake frames or frame text
+f2b7fa308eef05f3e83e26a3d5c6b8c273260d81 carry GPU page state as typed in-process writes
+85881e2910213b004b84f5e8e8b5fe60c4a8c60d the View crates and package are named view
+96360da61cf5eb4802912041ddd35142fe37608e an lxapp declares one renderer in lxapp.json
+5ee11e9b693c4a65df8685852ada0a6b2ee05faa the View's own overlays are dialogs and popovers
+cbbfd1090ef1f83a5ffe7b4ae793ed7f8850262e a `flex` view lays out a row, as in CSS
+e2cfc7b98cf76d2fe49e4d8b205040d7b730db2f hosts drop their native date, time and select pickers
+69c9d68f4cf5c7c770adb97dccda8aa4897ff27b a button is unstyled by default
+d3bfb045e69d99e33ec8f9cfc989ffde00610a32 lists are `<List>`; the public reference keeps author-facing limits
+3f4f099a1fdfd4720c73548a42af4e2bb9b2e749 row items never shrink below their min-content width
+b56a50bd93d67d93384db1c4370cc18b65681876 search fields are `<input type="search">`
+da4a6837d3d05708c7467c932213d228a2adddd7 editors take type and inputMode
+76e980c8123f99bde7d04be26439302ac527059d links take onClick
+9dcb606a7b63a8ca6fe88606072bfaaae52a2593 DOM-named aria props
+b262da43c9a1746889a84480789aa95ed1b3b420 `data-testid` is the one test id; the `testId` prop is gone
+d2e4854b248f3c0faa564a37e690196f0fb7efbc one media key rule across video and lx.audio, and remote keys always reach the page
+1fa830c440a519afc6645698945832c244c23225 remove lx.device.onKeyDown and onKeyUp
+b3a010ee89d4aad84f8163216feed5a950c48171 remove device orientation reads and watchers
+71dcd62a7ecf0e75744b0cb04682b5eebcbd9276 prevent writable local widening and guard nullable choice bindings
+00fa5ba0938c96a90f9cf1bda986cc7f01cc075d reserve the second page action argument for cancellation options
+bef568842965140b0bcac9dfe70b5f733634b9c0 require page action references for GPU resource hooks
+dba12bd820e12d7deff83ffe5d5acbd89cfce98e require explicit deletion of optional page data keys

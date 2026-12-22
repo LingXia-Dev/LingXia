@@ -14,9 +14,9 @@ use crate::traits::{
     WebViewCookieSameSite, WebViewCookieSetRequest,
 };
 use crate::webview::{
-    EffectiveWebViewCreateOptions, SecurityProfile, WebTag, WebViewCreateSender,
-    WebViewCreateStage, WebViewDataMode, find_webview, find_webview_by_native_view_id,
-    register_webview, web_message_utf16_units_within_limit,
+    EffectiveWebViewCreateOptions, WebTag, WebViewCreateSender, WebViewCreateStage,
+    WebViewDataMode, find_webview, find_webview_by_native_view_id, register_webview,
+    web_message_utf16_units_within_limit,
 };
 use crate::{
     ClearSiteDataOptions, ClearSiteDataResult, UserAgentOverride, WebResourceBody,
@@ -79,9 +79,12 @@ pub use composition::{
 };
 pub use environment::set_windows_context_menu_refresh_provider;
 pub use native_view::{
-    ParentRetirement, ParkOutcome, WindowsWebViewHandler, WindowsWebViewNativeView,
-    WindowsWebViewNativeViewHost, find_webview_handler, set_webview_devtools_enabled,
-    set_webview_native_view_host, set_webview_user_data_dir,
+    ParentRetirement, ParkOutcome, WindowsNativeContent, WindowsWebViewHandler,
+    WindowsWebViewNativeView, WindowsWebViewNativeViewHost, create_native_content_parent,
+    destroy_native_content_parent, find_webview_handler, list_content_webtags,
+    preferred_color_scheme_for, register_native_content, retire_native_content_parent,
+    set_webview_devtools_enabled, set_webview_native_view_host, set_webview_user_data_dir,
+    unregister_native_content,
 };
 pub use ui_thread::{is_webview_ui_thread, run_on_webview_ui_thread};
 

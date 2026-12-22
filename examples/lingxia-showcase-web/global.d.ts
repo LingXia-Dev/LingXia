@@ -1,0 +1,1 @@
+/// <reference types="@lingxia/logic" />

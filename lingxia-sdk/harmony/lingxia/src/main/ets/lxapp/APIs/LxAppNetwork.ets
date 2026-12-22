@@ -6,11 +6,16 @@ import liblingxia from 'liblingxia.so';
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.Network';
 
+interface WifiNetworkInfo {
+  ipv4: string | null;
+}
+
 interface NetworkInfo {
   isConnected: boolean;
   networkType: string;
   ipv4: string[];
   ipv6: string[];
+  wifi: WifiNetworkInfo | null;
 }
 
 interface CurrentNetworkStatus {
@@ -106,6 +111,7 @@ export class LxAppNetwork {
         networkType: 'none',
         ipv4: [],
         ipv6: [],
+        wifi: null,
       };
       liblingxia.onCallback(callbackId, true, JSON.stringify(fallback));
     });
@@ -131,7 +137,8 @@ export class LxAppNetwork {
   }
 
   private static buildSignature(info: NetworkInfo): string {
-    return `${info.isConnected}:${info.networkType}:${info.ipv4.join(',')}:${info.ipv6.join(',')}`;
+    const wifiSig = info.wifi === null ? 'none' : (info.wifi.ipv4 ?? '');
+    return `${info.isConnected}:${info.networkType}:${info.ipv4.join(',')}:${info.ipv6.join(',')}:${wifiSig}`;
   }
 
   private static async queryCurrentStatus(): Promise<CurrentNetworkStatus> {
@@ -174,10 +181,39 @@ export class LxAppNetwork {
     }
   }
 
+  private static async queryWifiInfo(): Promise<WifiNetworkInfo | null> {
+    try {
+      const nets = await connection.getAllNets();
+      const WIFI = Number(connection.NetBearType.BEARER_WIFI);
+      for (const net of nets) {
+        const caps = await connection.getNetCapabilities(net);
+        const bearers = Array.isArray(caps?.bearerTypes) ? caps.bearerTypes.map((v) => Number(v)) : [];
+        if (!bearers.includes(WIFI)) {
+          continue;
+        }
+        const props = await connection.getConnectionProperties(net);
+        const addrs = props?.linkAddresses ?? [];
+        let ipv4: string | null = null;
+        for (const item of addrs) {
+          const addr = item?.address?.address?.trim() ?? '';
+          if (/^\d{1,3}(\.\d{1,3}){3}$/.test(addr) && !addr.startsWith('127.') && addr !== '0.0.0.0') {
+            ipv4 = addr;
+            break;
+          }
+        }
+        const info: WifiNetworkInfo = { ipv4 };
+        return info;
+      }
+    } catch (_) {
+    }
+    return null;
+  }
+
   private static async queryNetworkInfo(): Promise<NetworkInfo> {
     const status = await LxAppNetwork.queryCurrentStatus();
+    const wifi = await LxAppNetwork.queryWifiInfo();
     if (!status.isConnected) {
-      return { isConnected: false, networkType: 'none', ipv4: [], ipv6: [] };
+      return { isConnected: false, networkType: 'none', ipv4: [], ipv6: [], wifi };
     }
 
     const ips = await LxAppNetwork.queryLocalIPAddresses();
@@ -186,6 +222,7 @@ export class LxAppNetwork {
       networkType: status.networkType,
       ipv4: ips.ipv4,
       ipv6: ips.ipv6,
+      wifi,
     };
   }
 

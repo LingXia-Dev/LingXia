@@ -4,7 +4,6 @@ use dashmap::mapref::entry::Entry as DashEntry;
 use http::Request as HttpRequest;
 use http::header;
 use http_body_util::{BodyExt, Full};
-use lingxia_webview::DownloadRequest;
 use ring::digest::{SHA256, digest};
 use rong_rt::http::{self as host_http, HttpBody, RequestOptions};
 use serde::{Deserialize, Serialize};
@@ -29,6 +28,8 @@ const DOWNLOAD_DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(750);
 const DOWNLOAD_MAX_RETRY_DELAY: Duration = Duration::from_secs(5);
 pub(crate) const DOWNLOAD_CANCELED_ERROR: &str = "Download canceled";
 pub(crate) const DOWNLOAD_PAUSED_ERROR: &str = "Download paused";
+const DOWNLOAD_TOO_LARGE_ERROR: &str = "download exceeds byte limit";
+const DOWNLOAD_STORAGE_FULL_ERROR: &str = "no space left on the device";
 static USER_CACHE_DOWNLOADS: OnceLock<DashMap<String, SharedDownloadRegistration>> =
     OnceLock::new();
 static TARGET_PATH_DOWNLOADS: OnceLock<DashMap<String, SharedTargetPathDownload>> = OnceLock::new();
@@ -39,10 +40,26 @@ const BROWSER_DOWNLOAD_EVENT_COMPLETED: &str = "BrowserDownloadCompleted";
 const BROWSER_DOWNLOAD_EVENT_FAILED: &str = "BrowserDownloadFailed";
 const BROWSER_DOWNLOAD_EVENT_PAUSED: &str = "BrowserDownloadPaused";
 
+/// What the platform reported about a download it hands over.
+#[derive(Debug, Clone, Default)]
+pub struct DownloadSource {
+    pub url: String,
+    pub user_agent: Option<String>,
+    /// `Content-Disposition` response header, if exposed.
+    pub content_disposition: Option<String>,
+    pub mime_type: Option<String>,
+    pub content_length: Option<u64>,
+    pub suggested_filename: Option<String>,
+    /// The page that started the download, if known.
+    pub source_page_url: Option<String>,
+    /// Cookie header for `url`, if available.
+    pub cookie: Option<String>,
+}
+
 /// A single HTTP(S) download job with resumable semantics.
 #[derive(Debug, Clone)]
 pub struct DownloadTask {
-    request: DownloadRequest,
+    request: DownloadSource,
     root_dir: PathBuf,
     fallback_user_agent: Option<String>,
     request_headers: Vec<(String, String)>,
@@ -65,6 +82,8 @@ pub struct DownloadTask {
 /// one, so the total attempt count is `1 + max_retries`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DownloadBehavior {
+    /// Bound persisted bytes, including resumed data; None keeps ordinary downloads unlimited.
+    pub max_bytes: Option<u64>,
     pub request_timeout: Duration,
     pub connect_timeout: Option<Duration>,
     pub max_retries: u32,
@@ -74,6 +93,7 @@ pub struct DownloadBehavior {
 impl Default for DownloadBehavior {
     fn default() -> Self {
         Self {
+            max_bytes: None,
             request_timeout: DOWNLOAD_DEFAULT_REQUEST_TIMEOUT,
             connect_timeout: None,
             max_retries: DOWNLOAD_DEFAULT_MAX_RETRIES,
@@ -86,7 +106,6 @@ impl Default for DownloadBehavior {
 #[serde(rename_all = "snake_case")]
 pub enum DownloadOwnerKind {
     #[default]
-    #[serde(alias = "unknown")]
     Browser,
     LxApp,
 }
@@ -183,6 +202,10 @@ pub enum DownloadFailureKind {
     Connection,
     AccessDenied,
     Canceled,
+    /// The body is, or grew, larger than `DownloadBehavior::max_bytes`.
+    TooLarge,
+    /// The device ran out of space; the part file is kept for a resume.
+    StorageFull,
     Internal,
 }
 
@@ -196,6 +219,13 @@ pub struct DownloadFailure {
 }
 
 impl DownloadFailure {
+    /// The HTTP status the server answered with, for a `Server` failure.
+    pub fn http_status(&self) -> Option<u16> {
+        (self.kind == DownloadFailureKind::Server)
+            .then(|| crate::http_status_in(&self.error))
+            .flatten()
+    }
+
     fn new(
         kind: DownloadFailureKind,
         url: impl Into<String>,
@@ -239,12 +269,15 @@ enum SharedDownloadState {
 #[derive(Debug, Clone)]
 struct SharedDownloadRegistration {
     signature: String,
+    /// Every leader, persistent or not, publishes its outcome here before it
+    /// leaves; only a dropped leader closes it, which is what elects a takeover.
     tx: watch::Sender<SharedDownloadState>,
 }
 
 #[derive(Debug, Clone)]
 struct SharedTargetPathDownload {
     signature: String,
+    /// Published as in `SharedDownloadRegistration`.
     tx: watch::Sender<SharedDownloadState>,
 }
 
@@ -275,7 +308,33 @@ struct DownloadAttemptFailure {
     retryable: bool,
 }
 
+/// A write refused for lack of space: a full device, or an OS quota on the app.
+pub fn is_storage_full(error: &std::io::Error) -> bool {
+    if matches!(
+        error.kind(),
+        std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded
+    ) {
+        return true;
+    }
+    // ENOSPC wrapped where its kind was lost.
+    cfg!(unix) && error.raw_os_error() == Some(28)
+}
+
+/// A local IO failure: a full device is `StorageFull`, anything else internal.
+fn io_failure_kind(error: &std::io::Error) -> DownloadFailureKind {
+    if is_storage_full(error) {
+        DownloadFailureKind::StorageFull
+    } else {
+        DownloadFailureKind::Internal
+    }
+}
+
 fn classify_transport_download_failure(error: &str) -> DownloadFailureKind {
+    match error {
+        DOWNLOAD_TOO_LARGE_ERROR => return DownloadFailureKind::TooLarge,
+        DOWNLOAD_STORAGE_FULL_ERROR => return DownloadFailureKind::StorageFull,
+        _ => {}
+    }
     let lower = error.trim().to_ascii_lowercase();
     if lower == DOWNLOAD_CANCELED_ERROR.to_ascii_lowercase()
         || lower == DOWNLOAD_PAUSED_ERROR.to_ascii_lowercase()
@@ -311,77 +370,13 @@ fn classify_transport_download_failure(error: &str) -> DownloadFailureKind {
     DownloadFailureKind::Internal
 }
 
-fn resolve_download_root(app_data_dir: &Path, default_root: impl Into<PathBuf>) -> PathBuf {
-    lingxia_settings::get_download_dir(app_data_dir)
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| default_root.into())
-}
-
-fn default_download_root(app_data_dir: &Path) -> PathBuf {
-    system_downloads_dir().unwrap_or_else(|| app_data_dir.join("downloads"))
-}
-
-/// Browser "Save files to" default: the user's system Downloads folder.
-/// macOS is `~/Downloads`. Windows is Explorer's Downloads known folder
-/// (`FOLDERID_Downloads`), not `%USERPROFILE%\Downloads` and not app data.
-fn system_downloads_dir() -> Option<PathBuf> {
-    #[cfg(target_os = "macos")]
-    {
-        std::env::var_os("HOME")
-            .filter(|home| !home.is_empty())
-            .map(|home| PathBuf::from(home).join("Downloads"))
-    }
-    #[cfg(windows)]
-    {
-        windows_known_downloads_dir().or_else(windows_profile_downloads_dir)
-    }
-    #[cfg(not(any(target_os = "macos", windows)))]
-    {
-        None
-    }
-}
-
-#[cfg(windows)]
-fn windows_known_downloads_dir() -> Option<PathBuf> {
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{FOLDERID_Downloads, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
-    use windows::core::PWSTR;
-
-    unsafe {
-        let pwstr: PWSTR = SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).ok()?;
-        let path = pwstr
-            .to_string()
-            .ok()
-            .map(PathBuf::from)
-            .filter(|path| !path.as_os_str().is_empty());
-        CoTaskMemFree(Some(pwstr.0.cast()));
-        path
-    }
-}
-
-#[cfg(windows)]
-fn windows_profile_downloads_dir() -> Option<PathBuf> {
-    std::env::var_os("USERPROFILE")
-        .filter(|profile| !profile.is_empty())
-        .map(|profile| PathBuf::from(profile).join("Downloads"))
-}
-
-pub(crate) fn download_root(app_data_dir: &Path) -> PathBuf {
-    resolve_download_root(app_data_dir, default_download_root(app_data_dir))
-}
-
-pub fn browser_download_root(app_data_dir: &Path) -> PathBuf {
-    download_root(app_data_dir)
-}
-
 fn user_cache_download_root(user_cache_dir: &Path) -> PathBuf {
     user_cache_dir.to_path_buf()
 }
 
 impl DownloadTask {
     pub fn for_browser(
-        request: DownloadRequest,
+        request: DownloadSource,
         root_dir: PathBuf,
         fallback_user_agent: Option<String>,
     ) -> Self {
@@ -670,7 +665,7 @@ fn filename_from_url(url: &str) -> Option<String> {
     Some(sanitize_filename(last))
 }
 
-fn suggest_filename(request: &DownloadRequest) -> String {
+fn suggest_filename(request: &DownloadSource) -> String {
     if let Some(name) = request
         .suggested_filename
         .as_ref()
@@ -741,14 +736,15 @@ fn shared_download_signature(
     let mut material = user_cache_download_key(request);
     material.push('\n');
     material.push_str(&format!(
-        "rt={};ct={};mr={};rd={}",
+        "rt={};ct={};mr={};rd={};mb={:?}",
         behavior.request_timeout.as_millis(),
         behavior
             .connect_timeout
             .map(|value| value.as_millis().to_string())
             .unwrap_or_else(|| "none".to_string()),
         behavior.max_retries,
-        behavior.retry_delay.as_millis()
+        behavior.retry_delay.as_millis(),
+        behavior.max_bytes
     ));
     material
 }
@@ -757,8 +753,8 @@ pub fn download_request_task_id(request: &UserCacheDownloadRequest) -> String {
     user_cache_download_key(request)
 }
 
-fn build_user_cache_download_request(url: String) -> DownloadRequest {
-    DownloadRequest {
+fn build_user_cache_download_request(url: String) -> DownloadSource {
+    DownloadSource {
         url,
         user_agent: None,
         content_disposition: None,
@@ -834,7 +830,8 @@ async fn reserve_unique_download_path(root: &Path, filename: &str) -> std::io::R
     }
 }
 
-fn part_path_for(target: &Path) -> PathBuf {
+/// Where a download to `target` keeps its bytes until it completes.
+pub fn part_path_for(target: &Path) -> PathBuf {
     target.with_extension("part")
 }
 
@@ -856,15 +853,6 @@ impl Drop for EmptyPartReservation {
     }
 }
 
-fn link_part_file_no_overwrite(part_path: &Path, target_path: &Path) -> std::io::Result<()> {
-    std::fs::hard_link(part_path, target_path)?;
-    if let Err(err) = std::fs::remove_file(part_path) {
-        let _ = std::fs::remove_file(target_path);
-        return Err(err);
-    }
-    Ok(())
-}
-
 async fn commit_part_file(
     part_path: &Path,
     target_path: &Path,
@@ -876,7 +864,7 @@ async fn commit_part_file(
         if overwrite_existing_target {
             std::fs::rename(part_path, target_path)
         } else {
-            link_part_file_no_overwrite(&part_path, &target_path)
+            crate::fs::rename_no_replace(&part_path, &target_path)
         }
     })
     .await
@@ -1099,9 +1087,20 @@ async fn write_chunk(
     url: &str,
     on_event: &mut impl FnMut(DownloadEvent),
 ) -> Result<(), String> {
-    file.write_all(chunk)
-        .await
-        .map_err(|e| format!("write chunk failed: {}", e))?;
+    if task
+        .behavior
+        .max_bytes
+        .is_some_and(|limit| progress.downloaded.saturating_add(chunk.len() as u64) > limit)
+    {
+        return Err(DOWNLOAD_TOO_LARGE_ERROR.into());
+    }
+    file.write_all(chunk).await.map_err(|e| {
+        if is_storage_full(&e) {
+            DOWNLOAD_STORAGE_FULL_ERROR.to_string()
+        } else {
+            format!("write chunk failed: {}", e)
+        }
+    })?;
     progress.downloaded += chunk.len() as u64;
     resume_meta.downloaded = progress.downloaded;
 
@@ -1167,7 +1166,13 @@ async fn run_download_attempt(
         .unwrap_or(0);
 
     let has_resume_validator = resume_meta.etag.is_some() || resume_meta.last_modified.is_some();
-    if resume_offset > 0 && !has_resume_validator {
+    // The key shared by the part file ignores max_bytes, so a part left by an
+    // unbounded run may already exceed this run's limit.
+    let part_over_limit = task
+        .behavior
+        .max_bytes
+        .is_some_and(|limit| resume_offset > limit);
+    if resume_offset > 0 && (!has_resume_validator || part_over_limit) {
         let _ = fs::remove_file(part_path).await;
         resume_offset = 0;
         resume_meta = ResumeMetadata::default();
@@ -1247,7 +1252,11 @@ async fn run_download_attempt(
         }
     };
 
-    let pending_response = send_download_request(task, request_obj);
+    // The runtime pumps HTTP bodies independently. Keep cancellation alive through
+    // body consumption, and abort that pump even when this entire future is dropped.
+    let (abort_tx, abort_rx) = tokio::sync::oneshot::channel();
+    let _abort_on_drop = DownloadAbortOnDrop(Some(abort_tx));
+    let pending_response = send_download_request(task, request_obj, Some(abort_rx));
     tokio::pin!(pending_response);
     let response_result = if let Some(cancel) = cancel_rx.as_mut() {
         loop {
@@ -1311,26 +1320,6 @@ async fn run_download_attempt(
         resume_offset = 0;
     }
 
-    let mut file = match OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(!append_mode)
-        .append(append_mode)
-        .open(part_path)
-        .await
-    {
-        Ok(file) => file,
-        Err(e) => {
-            return Err(DownloadAttemptFailure {
-                kind: DownloadFailureKind::Internal,
-                error: format!("open temp file failed: {}", e),
-                downloaded_bytes: resume_offset,
-                total_bytes: None,
-                retryable: false,
-            });
-        }
-    };
-
     let content_range_total = header_to_string(&response.headers, header::CONTENT_RANGE)
         .and_then(|value| parse_content_range_total(&value));
     let content_len_header = header_to_string(&response.headers, header::CONTENT_LENGTH)
@@ -1344,6 +1333,38 @@ async fn run_download_attempt(
             }
         })
     });
+    // A declared size over the bound fails before any body byte is read.
+    if let Some(total) = total_bytes
+        && task.behavior.max_bytes.is_some_and(|limit| total > limit)
+    {
+        return Err(DownloadAttemptFailure {
+            kind: DownloadFailureKind::TooLarge,
+            error: DOWNLOAD_TOO_LARGE_ERROR.into(),
+            downloaded_bytes: resume_offset,
+            total_bytes,
+            retryable: false,
+        });
+    }
+
+    let mut file = match OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(!append_mode)
+        .append(append_mode)
+        .open(part_path)
+        .await
+    {
+        Ok(file) => file,
+        Err(e) => {
+            return Err(DownloadAttemptFailure {
+                kind: io_failure_kind(&e),
+                error: format!("open temp file failed: {}", e),
+                downloaded_bytes: resume_offset,
+                total_bytes: None,
+                retryable: false,
+            });
+        }
+    };
     let etag = header_to_string(&response.headers, header::ETAG);
     let last_modified = header_to_string(&response.headers, header::LAST_MODIFIED);
 
@@ -1498,6 +1519,8 @@ async fn run_download_attempt(
             kind: classify_transport_download_failure(&error),
             retryable: error != DOWNLOAD_CANCELED_ERROR
                 && error != DOWNLOAD_PAUSED_ERROR
+                && error != DOWNLOAD_TOO_LARGE_ERROR
+                && error != DOWNLOAD_STORAGE_FULL_ERROR
                 && is_retryable_transport_error(&error),
             error,
             downloaded_bytes: progress.downloaded,
@@ -1507,9 +1530,20 @@ async fn run_download_attempt(
 
     if let Err(e) = file.flush().await {
         save_resume_metadata(task, &resume_meta).await;
+        let (kind, error) = if is_storage_full(&e) {
+            (
+                DownloadFailureKind::StorageFull,
+                DOWNLOAD_STORAGE_FULL_ERROR.to_string(),
+            )
+        } else {
+            (
+                DownloadFailureKind::Internal,
+                format!("flush failed: {}", e),
+            )
+        };
         return Err(DownloadAttemptFailure {
-            kind: DownloadFailureKind::Internal,
-            error: format!("flush failed: {}", e),
+            kind,
+            error,
             downloaded_bytes: progress.downloaded,
             total_bytes,
             retryable: false,
@@ -1517,22 +1551,28 @@ async fn run_download_attempt(
     }
     drop(file);
 
-    if !task.reuse_existing_target
-        && task.overwrite_existing_target
-        && fs::try_exists(target_path).await.unwrap_or(false)
-        && let Err(e) = fs::remove_file(target_path).await
-        && e.kind() != std::io::ErrorKind::NotFound
+    let part_len = fs::metadata(part_path)
+        .await
+        .map(|meta| meta.len())
+        .unwrap_or(progress.downloaded);
+    if task
+        .behavior
+        .max_bytes
+        .is_some_and(|limit| part_len > limit)
     {
-        save_resume_metadata(task, &resume_meta).await;
+        let _ = fs::remove_file(part_path).await;
+        clear_resume_metadata(task).await;
         return Err(DownloadAttemptFailure {
-            kind: DownloadFailureKind::Internal,
-            error: format!("remove existing target failed: {}", e),
-            downloaded_bytes: progress.downloaded,
+            kind: DownloadFailureKind::TooLarge,
+            error: DOWNLOAD_TOO_LARGE_ERROR.into(),
+            downloaded_bytes: part_len,
             total_bytes,
             retryable: false,
         });
     }
 
+    // Overwrite commits by a single rename, which replaces the target
+    // atomically; removing it first would leave a window with no file.
     if let Err(e) = commit_part_file(part_path, target_path, task.overwrite_existing_target).await {
         let error = if !task.overwrite_existing_target && e.kind() == ErrorKind::AlreadyExists {
             "target already exists".to_string()
@@ -1578,7 +1618,7 @@ async fn run_download_task(
     if let Err(e) = fs::create_dir_all(&task.root_dir).await {
         return Err(emit_failed(
             &mut on_event,
-            DownloadFailureKind::Internal,
+            io_failure_kind(&e),
             url,
             format!("create download dir failed: {}", e),
             0,
@@ -1733,7 +1773,7 @@ async fn run_download_task(
 fn map_browser_download_event(
     task_id: &str,
     tab_id: &str,
-    request: &DownloadRequest,
+    request: &DownloadSource,
     behavior: DownloadBehavior,
     event: DownloadEvent,
 ) -> (&'static str, serde_json::Value) {
@@ -1953,6 +1993,39 @@ pub async fn download_to_user_cache_with_behavior(
     behavior: DownloadBehavior,
     mut on_event: impl FnMut(DownloadEvent) + Send,
 ) -> Result<UserCacheDownloadResult, DownloadFailure> {
+    // A canceled leader owns no authority over its still-live subscribers.
+    // Reenter admission to elect a new leader; bound churn independently of
+    // transport retries and keep the caller's network-access scope intact.
+    for takeover in 0..3 {
+        let result = download_to_user_cache_attempt(
+            persistence.clone(),
+            user_cache_dir,
+            user_request.clone(),
+            fallback_user_agent.clone(),
+            behavior,
+            &mut on_event,
+        )
+        .await;
+        let interrupted = persistence.is_none()
+            && result.as_ref().is_err_and(|error| {
+                error.kind == DownloadFailureKind::Conflict
+                    && error.error == "download channel closed unexpectedly"
+            });
+        if !interrupted || takeover == 2 {
+            return result;
+        }
+    }
+    unreachable!()
+}
+
+async fn download_to_user_cache_attempt(
+    persistence: Option<DownloadPersistence>,
+    user_cache_dir: &Path,
+    user_request: UserCacheDownloadRequest,
+    fallback_user_agent: Option<String>,
+    behavior: DownloadBehavior,
+    mut on_event: impl FnMut(DownloadEvent) + Send,
+) -> Result<UserCacheDownloadResult, DownloadFailure> {
     let url = user_request.url.trim().to_string();
     if url.is_empty() {
         return Err(DownloadFailure::new(
@@ -1978,6 +2051,15 @@ pub async fn download_to_user_cache_with_behavior(
             .ok()
             .map(|meta| meta.len())
             .unwrap_or(0);
+        if behavior.max_bytes.is_some_and(|limit| size > limit) {
+            return Err(DownloadFailure::new(
+                DownloadFailureKind::TooLarge,
+                url,
+                DOWNLOAD_TOO_LARGE_ERROR,
+                size,
+                Some(size),
+            ));
+        }
         return Ok(UserCacheDownloadResult {
             temp_path: target_path,
             file_name,
@@ -1992,6 +2074,7 @@ pub async fn download_to_user_cache_with_behavior(
     let mut leader = false;
     let rx = match tracker.entry(key.clone()) {
         DashEntry::Occupied(entry) => {
+            // A persistent caller owns its task record, so it never rides on another's.
             if !should_share {
                 return Err(DownloadFailure::new(
                     DownloadFailureKind::Conflict,
@@ -2060,15 +2143,14 @@ pub async fn download_to_user_cache_with_behavior(
         crate::download::unregister_active_download(task_id);
     }
 
-    if should_share && let Some(entry) = tracker.get(&key) {
+    if let Some(entry) = tracker.get(&key) {
+        let tx = &entry.tx;
         match &result {
             Ok(success) => {
-                let _ = entry
-                    .tx
-                    .send(SharedDownloadState::Completed(success.clone()));
+                let _ = tx.send(SharedDownloadState::Completed(success.clone()));
             }
             Err(failure) => {
-                let _ = entry.tx.send(SharedDownloadState::Failed(failure.clone()));
+                let _ = tx.send(SharedDownloadState::Failed(failure.clone()));
             }
         }
     }
@@ -2186,15 +2268,14 @@ pub async fn download_to_path_with_behavior(
         crate::download::unregister_active_download(task_id);
     }
 
-    if should_share && let Some(entry) = tracker.get(&path_key) {
+    if let Some(entry) = tracker.get(&path_key) {
+        let tx = &entry.tx;
         match &result {
             Ok(success) => {
-                let _ = entry
-                    .tx
-                    .send(SharedDownloadState::Completed(success.clone()));
+                let _ = tx.send(SharedDownloadState::Completed(success.clone()));
             }
             Err(failure) => {
-                let _ = entry.tx.send(SharedDownloadState::Failed(failure.clone()));
+                let _ = tx.send(SharedDownloadState::Failed(failure.clone()));
             }
         }
     }
@@ -2213,9 +2294,20 @@ pub async fn download_to_path_with_behavior(
 
 // Keep browser transport choices local to a task. A global HTTP override could
 // proxy app control requests (or the proxy engine itself) recursively.
+struct DownloadAbortOnDrop(Option<tokio::sync::oneshot::Sender<()>>);
+
+impl Drop for DownloadAbortOnDrop {
+    fn drop(&mut self) {
+        if let Some(sender) = self.0.take() {
+            let _ = sender.send(());
+        }
+    }
+}
+
 async fn send_download_request(
     task: &DownloadTask,
     mut request: HttpRequest<http_body_util::combinators::BoxBody<Bytes, IoError>>,
+    abort_rx: Option<tokio::sync::oneshot::Receiver<()>>,
 ) -> Result<host_http::HttpResponse, host_http::HttpError> {
     crate::tag_network_kind(&mut request, crate::TransferKind::Download);
     #[cfg(feature = "http-proxy")]
@@ -2225,7 +2317,7 @@ async fn send_download_request(
     host_http::send_with_small_body_limit(
         request,
         DOWNLOAD_SMALL_BODY_LIMIT,
-        download_request_options(task.behavior),
+        download_request_options(task.behavior).with_abort_opt(abort_rx),
     )
     .await
 }
@@ -2239,20 +2331,12 @@ async fn send_with_explicit_proxy(
     use futures_util::StreamExt;
     // No whole-request deadline: `request_timeout` bounds the wait for
     // response headers, as on the runtime transport; the body may run long.
-    let mut builder = reqwest::Client::builder()
-        .no_proxy()
-        .read_timeout(DOWNLOAD_PROXY_READ_TIMEOUT);
-    if let Some(timeout) = task.behavior.connect_timeout {
-        builder = builder.connect_timeout(timeout);
-    }
-    if let Some(url) = proxy {
-        builder = builder.proxy(
-            reqwest::Proxy::all(url).map_err(|e| host_http::HttpError::from(e.to_string()))?,
-        );
-    }
-    let client = builder
-        .build()
-        .map_err(|e| host_http::HttpError::from(e.to_string()))?;
+    let client = crate::network::explicit_proxy_client(
+        proxy,
+        task.behavior.connect_timeout,
+        DOWNLOAD_PROXY_READ_TIMEOUT,
+    )
+    .map_err(host_http::HttpError::from)?;
     let pending = client
         .get(request.uri().to_string())
         .headers(request.headers().clone())
@@ -2332,57 +2416,6 @@ mod tests {
     }
 
     #[test]
-    fn no_overwrite_commit_preserves_existing_target() {
-        let root = test_temp_dir("no-overwrite-existing");
-        std::fs::create_dir_all(&root).expect("create test dir");
-        let part = root.join("report.part");
-        let target = root.join("report.pdf");
-        std::fs::write(&part, b"partial").expect("write part");
-        std::fs::write(&target, b"existing").expect("write target");
-
-        let error = link_part_file_no_overwrite(&part, &target).expect_err("target exists");
-
-        assert_eq!(error.kind(), ErrorKind::AlreadyExists);
-        assert_eq!(std::fs::read(&target).expect("target remains"), b"existing");
-        assert_eq!(std::fs::read(&part).expect("part remains"), b"partial");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn no_overwrite_commit_moves_part_to_missing_target() {
-        let root = test_temp_dir("no-overwrite-missing");
-        std::fs::create_dir_all(&root).expect("create test dir");
-        let part = root.join("report.part");
-        let target = root.join("report.pdf");
-        std::fs::write(&part, b"partial").expect("write part");
-
-        link_part_file_no_overwrite(&part, &target).expect("commit part");
-
-        assert_eq!(std::fs::read(&target).expect("target written"), b"partial");
-        assert!(!part.exists());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[tokio::test]
-    async fn unique_path_reservation_avoids_existing_part_files() {
-        let root = test_temp_dir("unique-reservation");
-        std::fs::create_dir_all(&root).expect("create test dir");
-
-        let first = reserve_unique_download_path(&root, "report.pdf")
-            .await
-            .expect("reserve first path");
-        let second = reserve_unique_download_path(&root, "report.pdf")
-            .await
-            .expect("reserve second path");
-
-        assert_eq!(first, root.join("report.pdf"));
-        assert_eq!(second, root.join("report (1).pdf"));
-        assert!(part_path_for(&first).exists());
-        assert!(part_path_for(&second).exists());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
     fn empty_part_reservation_only_removes_empty_files() {
         let root = test_temp_dir("reservation-cleanup");
         std::fs::create_dir_all(&root).expect("create test dir");
@@ -2454,6 +2487,361 @@ mod tests {
         assert!(!is_retryable_http_status(404));
     }
 
+    #[tokio::test]
+    async fn dropping_cache_download_closes_transport() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for send_body in [false, true] {
+            let root = test_temp_dir("cancel-transport");
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let request = UserCacheDownloadRequest {
+                url: format!("http://{}/image", listener.local_addr().unwrap()),
+                headers: vec![],
+            };
+            let started = std::sync::Arc::new(tokio::sync::Notify::new());
+            let download_started = started.clone();
+            let download = tokio::spawn(async move {
+                download_to_user_cache_with_behavior(
+                    None,
+                    &root,
+                    request,
+                    None,
+                    DownloadBehavior::default(),
+                    |event| {
+                        if matches!(event, DownloadEvent::Started { .. }) {
+                            download_started.notify_one();
+                        }
+                    },
+                )
+                .await
+            });
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = [0; 4096];
+            assert!(
+                socket.read(&mut bytes).await.unwrap() > 0,
+                "request headers"
+            );
+            if send_body {
+                socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\npartial").await.unwrap();
+                tokio::time::timeout(Duration::from_secs(3), started.notified())
+                    .await
+                    .expect("download must consume response headers before cancellation");
+            }
+            download.abort();
+            assert!(download.await.unwrap_err().is_cancelled());
+            let closed = tokio::time::timeout(Duration::from_secs(3), socket.read(&mut bytes))
+                .await
+                .expect("canceled HTTP connection must close");
+            assert!(
+                matches!(closed, Ok(0) | Err(_)),
+                "unexpected response from client"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn live_cache_subscriber_takes_over_after_its_leader_is_dropped() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let root = test_temp_dir("cache-leader-takeover");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let request = UserCacheDownloadRequest {
+            url: format!("http://{}/image", listener.local_addr().unwrap()),
+            headers: vec![],
+        };
+        let behavior = DownloadBehavior {
+            max_retries: 0,
+            ..Default::default()
+        };
+        let key = user_cache_download_key(&request);
+        let (tx, rx) = watch::channel(SharedDownloadState::InProgress);
+        drop(rx);
+        user_cache_downloads().insert(
+            key.clone(),
+            SharedDownloadRegistration {
+                signature: shared_download_signature(&request, behavior),
+                tx,
+            },
+        );
+        let leader = SharedDownloadLeaderGuard::new(key.clone());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = [0; 4096];
+            assert!(
+                socket.read(&mut bytes).await.unwrap() > 0,
+                "request headers"
+            );
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc")
+                .await
+                .unwrap();
+        });
+        let subscriber = tokio::spawn(async move {
+            download_to_user_cache_with_behavior(None, &root, request, None, behavior, |_| {}).await
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while user_cache_downloads()
+                .get(&key)
+                .unwrap()
+                .tx
+                .receiver_count()
+                == 0
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        drop(leader);
+        let result = tokio::time::timeout(Duration::from_secs(5), subscriber)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(fs::read(result.temp_path).await.unwrap(), b"abc");
+        assert!(!user_cache_downloads().contains_key(&key));
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_caller_joining_a_persistent_leader_gets_its_file() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let root = test_temp_dir("persistent-leader-joiner");
+        std::fs::create_dir_all(&root).expect("create test dir");
+        let target = root.join("file.bin");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let request = UserCacheDownloadRequest {
+            url: format!("http://{}/file.bin", listener.local_addr().unwrap()),
+            headers: vec![],
+        };
+        let behavior = DownloadBehavior {
+            max_retries: 0,
+            ..Default::default()
+        };
+        let (open_gate, gate) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = [0; 4096];
+            assert!(
+                socket.read(&mut bytes).await.unwrap() > 0,
+                "request headers"
+            );
+            gate.await.unwrap();
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc")
+                .await
+                .unwrap();
+        });
+        let leader = tokio::spawn({
+            let (root, target, request) = (root.clone(), target.clone(), request.clone());
+            async move {
+                download_to_path_with_behavior(
+                    Some(DownloadPersistence::new(
+                        root,
+                        "persistent-leader-task",
+                        DownloadOwner::default(),
+                        false,
+                    )),
+                    target,
+                    request,
+                    None,
+                    behavior,
+                    |_| {},
+                )
+                .await
+            }
+        });
+        let path_key = target.to_string_lossy().into_owned();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !target_path_downloads().contains_key(&path_key) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let joiner = tokio::spawn({
+            let target = target.clone();
+            async move {
+                download_to_path_with_behavior(None, target, request, None, behavior, |_| {}).await
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while target_path_downloads()
+                .get(&path_key)
+                .is_some_and(|entry| entry.tx.receiver_count() == 0)
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        open_gate.send(()).unwrap();
+
+        let led = tokio::time::timeout(Duration::from_secs(5), leader)
+            .await
+            .unwrap()
+            .unwrap()
+            .expect("leader downloads");
+        let joined = tokio::time::timeout(Duration::from_secs(5), joiner)
+            .await
+            .unwrap()
+            .unwrap()
+            .expect("joiner receives the leader's outcome");
+        assert_eq!(joined.temp_path, led.temp_path);
+        assert_eq!(fs::read(&joined.temp_path).await.unwrap(), b"abc");
+        server.await.unwrap();
+        let _ = fs::remove_dir_all(&root).await;
+    }
+
+    #[tokio::test]
+    async fn oversized_part_is_discarded_instead_of_resumed() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let root = test_temp_dir("oversized-part");
+        std::fs::create_dir_all(&root).expect("create test dir");
+        let target = root.join("file.bin");
+        let task_id = "oversized-part-task";
+        std::fs::write(part_path_for(&target), b"123456").expect("write part");
+        crate::download::save_resume_metadata(
+            &root,
+            task_id,
+            ResumeMetadata {
+                etag: Some("\"v1\"".to_string()),
+                last_modified: None,
+                downloaded: 6,
+                total: Some(6),
+            },
+        )
+        .expect("save resume metadata");
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/file.bin", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = [0; 4096];
+            let read = socket.read(&mut bytes).await.unwrap();
+            let head = String::from_utf8_lossy(&bytes[..read]).to_ascii_lowercase();
+            // A resumed request would publish the 6-byte part as-is.
+            let response: &[u8] = if head.contains("\r\nrange:") {
+                b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 6-5/6\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else {
+                b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc"
+            };
+            socket.write_all(response).await.unwrap();
+        });
+
+        let result = download_to_path_with_behavior(
+            Some(DownloadPersistence::new(
+                root.clone(),
+                task_id,
+                DownloadOwner::default(),
+                false,
+            )),
+            target.clone(),
+            UserCacheDownloadRequest {
+                url,
+                headers: vec![],
+            },
+            None,
+            DownloadBehavior {
+                max_bytes: Some(4),
+                max_retries: 0,
+                ..Default::default()
+            },
+            |_| {},
+        )
+        .await
+        .expect("restarted download fits the limit");
+        server.await.unwrap();
+        assert_eq!(fs::read(&result.temp_path).await.unwrap(), b"abc");
+        let _ = fs::remove_dir_all(&root).await;
+    }
+
+    #[tokio::test]
+    async fn image_download_limit_applies_to_streams_and_cached_files() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for chunked in [false, true] {
+            let root = test_temp_dir(if chunked {
+                "image-chunked"
+            } else {
+                "image-fixed"
+            });
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/image.png", listener.local_addr().unwrap());
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = [0; 4096];
+                assert!(
+                    socket.read(&mut request).await.unwrap() > 0,
+                    "request headers"
+                );
+                let response: &[u8] = if chunked {
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\n12345\r\n0\r\n\r\n"
+                } else {
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\n12345"
+                };
+                socket.write_all(response).await.unwrap();
+            });
+            let request = UserCacheDownloadRequest {
+                url,
+                headers: vec![],
+            };
+            let behavior = DownloadBehavior {
+                max_bytes: Some(4),
+                max_retries: 0,
+                ..Default::default()
+            };
+            let failure = download_to_user_cache_with_behavior(
+                None,
+                &root,
+                request.clone(),
+                None,
+                behavior,
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(failure.kind, DownloadFailureKind::TooLarge);
+            server.await.unwrap();
+            let cache_root = user_cache_download_root(&root);
+            let target = stable_target_path_for_key(
+                &cache_root,
+                &user_cache_download_key(&request),
+                "image.png",
+            );
+            assert!(
+                !target.exists(),
+                "oversized transfer must not publish a cache hit"
+            );
+            let _ = fs::remove_file(part_path_for(&target)).await;
+            fs::write(&target, b"12345").await.unwrap();
+            let failure = download_to_user_cache_with_behavior(
+                None,
+                &root,
+                request.clone(),
+                None,
+                behavior,
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(failure.kind, DownloadFailureKind::TooLarge);
+            // Server is gone: this must use the existing URL cache, without a request.
+            let hit = download_to_user_cache_with_behavior(
+                None,
+                &root,
+                request,
+                None,
+                DownloadBehavior {
+                    max_bytes: Some(5),
+                    ..behavior
+                },
+                |_| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(fs::read(hit.temp_path).await.unwrap(), b"12345");
+            fs::remove_dir_all(&root).await.unwrap();
+        }
+    }
+
     #[test]
     fn download_task_with_behavior_overrides_defaults() {
         let request = build_user_cache_download_request("https://example.com/file".to_string());
@@ -2461,6 +2849,7 @@ mod tests {
         assert_eq!(task.behavior, DownloadBehavior::default());
 
         let custom = DownloadBehavior {
+            max_bytes: None,
             request_timeout: Duration::from_secs(30),
             connect_timeout: Some(Duration::from_secs(5)),
             max_retries: 0,
@@ -2499,7 +2888,7 @@ mod browser_proxy_tests {
 
     fn task(url: String, proxy: String) -> DownloadTask {
         DownloadTask::for_browser(
-            DownloadRequest {
+            DownloadSource {
                 url,
                 user_agent: None,
                 content_disposition: None,
@@ -2543,7 +2932,7 @@ mod browser_proxy_tests {
                 .unwrap();
         });
         let task = task("http://download.invalid/file".into(), proxy_url);
-        let response = send_download_request(&task, request(&task.request.url))
+        let response = send_download_request(&task, request(&task.request.url), None)
             .await
             .unwrap();
         assert_eq!(response.status.as_u16(), 200);
@@ -2578,7 +2967,7 @@ mod browser_proxy_tests {
                 ..DownloadBehavior::default()
             },
         );
-        let response = send_download_request(&task, request(&task.request.url))
+        let response = send_download_request(&task, request(&task.request.url), None)
             .await
             .unwrap();
         let HttpBody::Stream(mut body) = response.body else {
@@ -2636,7 +3025,7 @@ mod browser_proxy_tests {
             proxy_url,
         );
         assert!(
-            send_download_request(&task, request(&task.request.url))
+            send_download_request(&task, request(&task.request.url), None)
                 .await
                 .is_err()
         );

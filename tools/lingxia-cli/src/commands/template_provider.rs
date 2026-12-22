@@ -49,6 +49,18 @@ pub struct TemplateManifest {
     pub companion: Option<TemplateLifecycle>,
     #[serde(default)]
     pub defaults: TemplateDefaults,
+    /// The host the template's apps run in, as `lingxia dev` stands in for it.
+    #[serde(default)]
+    pub host: TemplateHost,
+}
+
+/// What a template says about the host its apps run in. Development only: a
+/// build never reads it, so a shipped app follows whichever host runs it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TemplateHost {
+    /// The host's theme, which the Runner takes as its own under `lingxia dev`.
+    pub theme: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -82,6 +94,14 @@ fn default_framework() -> String {
 
 pub fn execute_add(source: &str) -> Result<()> {
     let home = require_home()?;
+    // Adding what is already installed brings it up to date, so one command
+    // serves both a first install and every later one.
+    if let Some(slug) = installed_from(&home, source)? {
+        let before = read_state(&home, &slug)?;
+        let after = update_from(&home, &slug)?;
+        report_update(&slug, &before.commit, &after.commit);
+        return Ok(());
+    }
     let installed = add_from(&home, source)?;
     println!(
         "{}",
@@ -133,19 +153,43 @@ pub fn execute_update(name: Option<&str>) -> Result<()> {
     for name in names {
         let before = read_state(&home, &slug_for_name(&name)?)?;
         let after = update_from(&home, &name)?;
-        if before.commit == after.commit {
-            println!("  {} {} is current", "✓".green(), name);
-        } else {
-            println!(
-                "  {} {} {} → {}",
-                "✓".green(),
-                name,
-                short_commit(&before.commit),
-                short_commit(&after.commit)
-            );
-        }
+        report_update(&name, &before.commit, &after.commit);
     }
     Ok(())
+}
+
+fn report_update(name: &str, before: &str, after: &str) {
+    if before == after {
+        println!("  {} {} is current", "✓".green(), name);
+    } else {
+        println!(
+            "  {} {} {} → {}",
+            "✓".green(),
+            name,
+            short_commit(before),
+            short_commit(after)
+        );
+    }
+}
+
+/// The installed template recorded with `source`, if any.
+fn installed_from(home: &Path, source: &str) -> Result<Option<String>> {
+    let source = normalize_source(source)?;
+    let root = templates_root(home);
+    if !root.is_dir() {
+        return Ok(None);
+    }
+    for entry in fs::read_dir(&root)? {
+        let entry = entry?;
+        let slug = entry.file_name().to_string_lossy().into_owned();
+        if slug.starts_with('.') || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        if read_state(home, &slug).is_ok_and(|state| state.source == source) {
+            return Ok(Some(slug));
+        }
+    }
+    Ok(None)
 }
 
 pub fn execute_remove(name: &str) -> Result<()> {
@@ -415,6 +459,25 @@ fn resolve_project_from(home: &Path, project_root: &Path) -> Result<Option<Insta
         .map(Some)
 }
 
+/// The host theme of the template `project_root` was created from, checked;
+/// `None` when the project names no template or its template no host theme.
+pub fn project_host_theme(project_root: &Path) -> Result<Option<lingxia_theme::Pack>> {
+    match resolve_project(project_root)? {
+        Some(template) => host_theme_of(&template),
+        None => Ok(None),
+    }
+}
+
+fn host_theme_of(template: &InstalledTemplate) -> Result<Option<lingxia_theme::Pack>> {
+    let Some(theme) = &template.manifest.host.theme else {
+        return Ok(None);
+    };
+    let path = resolve_owned_path(&template.root, theme, "host theme")?;
+    crate::theme::load(Some(&path))
+        .with_context(|| format!("Host theme of template `{}`", template.slug))
+        .map(Some)
+}
+
 /// The project's only LingXia file: lifecycles are read from the installed
 /// template at build and dev time, never copied into the project.
 pub fn write_project_lock(template: &InstalledTemplate, project_root: &Path) -> Result<()> {
@@ -444,7 +507,9 @@ fn require_home() -> Result<PathBuf> {
 /// is ignored there to keep them hermetic.
 fn lingxia_state_root(home: &Path) -> PathBuf {
     #[cfg(not(test))]
-    if let Some(root) = crate::state_root::lingxia_home_override() {
+    if let Some(root) = crate::state_root::lingxia_state_home_override()
+        .or_else(crate::state_root::lingxia_home_override)
+    {
         return root;
     }
     home.join(".lingxia")
@@ -475,7 +540,12 @@ fn add_from(home: &Path, source: &str) -> Result<InstalledTemplate> {
     let slug = slug_for_name(&manifest.name)?;
     let target = templates.join(&slug);
     if target.exists() {
-        bail!("Template `{slug}` is already installed");
+        let installed = read_state(home, &slug)
+            .map(|state| format!(" from {}", state.source))
+            .unwrap_or_default();
+        bail!(
+            "Template `{slug}` is already installed{installed}; run `lingxia template remove {slug}` to add it from {source}"
+        );
     }
     let commit = git_commit(&checkout)?;
     fs::rename(&checkout, &target).with_context(|| {
@@ -525,8 +595,8 @@ fn list_from(home: &Path) -> Result<Vec<InstalledTemplate>> {
         .collect())
 }
 
-/// Every installed checkout, including ones this CLI cannot load (such as an
-/// older manifest format), so they can still be listed, updated and removed.
+/// Every installed checkout, including ones this CLI cannot load (such as a
+/// broken manifest), so they can still be listed, updated and removed.
 fn scan_installed(home: &Path) -> Result<Vec<(String, Result<InstalledTemplate>)>> {
     let root = templates_root(home);
     if !root.exists() {
@@ -739,8 +809,8 @@ fn load_manifest(root: &Path) -> Result<TemplateManifest> {
 
 fn validate_manifest(root: &Path, manifest: &TemplateManifest) -> Result<()> {
     slug_for_name(&manifest.name)?;
-    if !matches!(manifest.framework.as_str(), "react" | "html") {
-        bail!("Template framework must be react or html");
+    if !matches!(manifest.framework.as_str(), "react" | "html" | "gpu") {
+        bail!("Template framework must be react, html, or gpu");
     }
     let template = resolve_owned_path(root, &manifest.template, "template directory")?;
     if !template.is_dir() {
@@ -778,6 +848,11 @@ fn validate_manifest(root: &Path, manifest: &TemplateManifest) -> Result<()> {
                 skill.join("SKILL.md").display()
             );
         }
+    }
+    if let Some(theme) = &manifest.host.theme {
+        let path = resolve_owned_path(root, theme, "host theme")?;
+        crate::theme::load(Some(&path))
+            .with_context(|| format!("Template host theme {}", path.display()))?;
     }
     if let Some(app_id) = &manifest.defaults.app_id
         && !app_id.contains("{{PROJECT_NAME}}")
@@ -1536,6 +1611,57 @@ mod tests {
         .unwrap();
     }
 
+    fn installed(root: &Path) -> InstalledTemplate {
+        InstalledTemplate {
+            slug: "example-kit".to_string(),
+            root: root.to_path_buf(),
+            manifest: load_manifest(root).unwrap(),
+            source: root.display().to_string(),
+            commit: String::new(),
+        }
+    }
+
+    fn write_host_manifest(root: &Path, theme: &str) {
+        write_manifest(root);
+        fs::create_dir_all(root.join("host")).unwrap();
+        fs::write(root.join("host/theme.json"), theme).unwrap();
+        fs::write(
+            root.join(MANIFEST_FILE),
+            r#"{
+  "name": "Example Kit",
+  "template": "template",
+  "host": { "theme": "host/theme.json" }
+}"#,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_template_names_the_host_theme_its_apps_run_under() {
+        let root = tempdir().unwrap();
+        write_host_manifest(
+            root.path(),
+            r##"{"name":"harbor","version":1,"accent":{"seed":"#0067DF","derive":true}}"##,
+        );
+        let pack = host_theme_of(&installed(root.path())).unwrap().unwrap();
+        assert_eq!(pack.name, "harbor");
+
+        let root = tempdir().unwrap();
+        write_manifest(root.path());
+        assert!(host_theme_of(&installed(root.path())).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_host_theme_that_fails_its_checks_is_refused_with_the_template() {
+        let root = tempdir().unwrap();
+        write_host_manifest(
+            root.path(),
+            r##"{"name":"faint","version":1,"appearance":{"light":{"text":"#f0f0f0"}}}"##,
+        );
+        let error = load_manifest(root.path()).unwrap_err();
+        assert!(format!("{error:#}").contains("host theme"), "{error:#}");
+    }
+
     #[test]
     fn validates_minimal_manifest() {
         let root = tempdir().unwrap();
@@ -1544,6 +1670,21 @@ mod tests {
         assert_eq!(manifest.name, "Example Kit");
         assert_eq!(manifest.framework, "react");
         assert_eq!(slug_for_name(&manifest.name).unwrap(), "example-kit");
+    }
+
+    #[test]
+    fn validates_gpu_framework_manifest() {
+        let root = tempdir().unwrap();
+        fs::create_dir_all(root.path().join("template")).unwrap();
+        fs::write(root.path().join("template/package.json"), "{}").unwrap();
+        fs::write(root.path().join("template/lxapp.json"), "{}").unwrap();
+        fs::write(
+            root.path().join(MANIFEST_FILE),
+            r#"{"name":"GPU Kit","template":"template","framework":"gpu"}"#,
+        )
+        .unwrap();
+        let manifest = load_manifest(root.path()).unwrap();
+        assert_eq!(manifest.framework, "gpu");
     }
 
     #[test]
@@ -1559,6 +1700,7 @@ mod tests {
             create: None,
             companion: None,
             defaults: TemplateDefaults::default(),
+            host: TemplateHost::default(),
         };
         assert!(validate_manifest(root.path(), &manifest).is_err());
     }
@@ -1725,7 +1867,10 @@ mod tests {
                 && fs::canonicalize(path).unwrap() == fs::canonicalize(&user_skill).unwrap()
         };
         assert!(linked(&legacy));
-        fs::remove_file(&legacy).unwrap();
+        // A directory link on Windows is removed as a directory.
+        fs::remove_file(&legacy)
+            .or_else(|_| fs::remove_dir(&legacy))
+            .unwrap();
         fs::create_dir_all(&legacy).unwrap();
         fs::write(legacy.join(SKILL_OWNER_FILE), &template.slug).unwrap();
         sync_assets(home.path(), &template, None).unwrap();
@@ -1793,6 +1938,38 @@ mod tests {
     }
 
     #[test]
+    fn adding_an_installed_template_again_finds_it_and_another_source_names_remove() {
+        let source = tempdir().unwrap();
+        write_manifest(source.path());
+        git(source.path(), &["init", "-q", "-b", "main"]);
+        git(source.path(), &["config", "user.email", "test@example.com"]);
+        git(source.path(), &["config", "user.name", "Test"]);
+        git(source.path(), &["add", "."]);
+        git(source.path(), &["commit", "-q", "-m", "initial"]);
+        let home = tempdir().unwrap();
+        let source_path = source.path().to_str().unwrap();
+        assert!(installed_from(home.path(), source_path).unwrap().is_none());
+        add_from(home.path(), source_path).unwrap();
+        assert_eq!(
+            installed_from(home.path(), source_path).unwrap().as_deref(),
+            Some("example-kit")
+        );
+
+        let other = tempdir().unwrap();
+        git(
+            other.path(),
+            &["clone", "-q", source_path, other.path().to_str().unwrap()],
+        );
+        let other_path = other.path().to_str().unwrap();
+        assert!(installed_from(home.path(), other_path).unwrap().is_none());
+        let error = add_from(home.path(), other_path).unwrap_err().to_string();
+        assert!(
+            error.contains("lingxia template remove example-kit"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn a_project_without_a_lock_has_no_template_and_a_missing_one_names_its_source() {
         let home = tempdir().unwrap();
         let project = tempdir().unwrap();
@@ -1827,7 +2004,7 @@ mod tests {
         git(source.path(), &["commit", "-q", "-m", "initial"]);
         let home = tempdir().unwrap();
         add_from(home.path(), source.path().to_str().unwrap()).unwrap();
-        // An older CLI installed it with a lifecycle shape this one rejects.
+        // An installed manifest whose lifecycle shape this CLI rejects.
         let installed = templates_root(home.path()).join("example-kit");
         fs::write(
             installed.join(MANIFEST_FILE),

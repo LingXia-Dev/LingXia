@@ -2,27 +2,54 @@
 name = "lingxia"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "LingXia - Cross-platform LxApp (lightweight application) framework for Android, iOS, macOS, HarmonyOS, and Windows"
 license = "MIT"
 repository.workspace = true
 keywords = ["lingxia", "lxapp", "cross-platform", "webview"]
 categories = ["web-programming", "api-bindings"]
+# Cargo allows one package per `links` value: two `lingxia` crates in one graph fail to resolve
+# instead of linking two runtimes with two route registries.
+links = "lingxia"
 
 [features]
-default = ["standard"]
-standard = ["lxapp/standard", "dep:lingxia-logic"]
-automation = ["dep:lingxia-automation"]
+default = ["standard", "webview"]
+# WebView pages, URL surfaces, the View `<webview>` element and their platform entry points.
+# Without it a WebView page or `<webview>` reports not-supported, and no WebView backend is
+# linked except on Windows, where it also hosts GPU page windows.
+webview = ["dep:lingxia-webview", "lxapp/webview", "lingxia-automation?/webview"]
+# Route and store tests (`lingxia::test_host!`, `test_store!`): a dev-dependency feature;
+# `lingxia build` refuses it. They run on the recording fake platform.
+testing = ["lxapp/testing", "lingxia-platform/testing", "lingxia-platform/fake"]
+standard = ["lxapp/standard", "lxapp/rejection-tracking", "dep:lingxia-logic"]
+# Android: the GPU renderer (wgpu + vello). Without it every page draws on the CPU and the
+# library carries no GPU code. Host native crates forward it as `android-gpu`, which the CLI
+# enables per ABI from `android.gpu` in lingxia.yaml.
+android-gpu = ["lingxia-view-android/gpu"]
+automation = ["dep:lingxia-automation", "dep:base64"]
 # Sessionless local-OS automation is an explicit host capability; the base JS
 # automation facade does not pull native input, AX, clipboard, or snapshot code.
 desktop-automation = ["automation", "lingxia-automation/desktop"]
 automation-runtime = ["automation", "lingxia-automation/runtime"]
-devtool = ["lxapp/automation", "lxapp/dev-bundles"]
+# On Apple, dev builds also report unhandled promise rejections through JavaScriptCore's private
+# SPI, so App.onError and tests hear them; release builds never link it.
+devtool = ["dep:lingxia-control-protocol", "lxapp/automation", "lxapp/dev", "lingxia-logic?/dev", "lingxia-view-android/hot-swap", "lingxia-view-apple/hot-swap", "lingxia-view-harmony/hot-swap", "lingxia-view-windows/hot-swap", "dep:rong_jscore"]
+# Chinese and Japanese word breaks for `Intl.Segmenter` in Logic and View on QuickJS and JSVM
+# (Android, HarmonyOS, Windows): embeds ICU4X's 2 MB dictionary. Without it, Han and kana split
+# one character a word. Apple's JavaScriptCore has its own.
+intl-cjdict = ["lxapp/intl-cjdict"]
 # Low-level managed browser tabs. Advanced hosts may provide their own native
 # browser UI/chrome on top of this.
-browser-runtime = ["dep:lingxia-browser"]
+# macOS only: a runaway View script is terminated in place through JavaScriptCore's private SPI
+# instead of only at its checkpoints. Off by default, as App Store review can reject private SPI.
+jscore-interrupt = ["lingxia-view-apple/jscore-interrupt"]
+# Windows only: Logic and View run on JavaScriptCore, built from source (it interrupts natively),
+# in place of QuickJS with its JIT. Off by default.
+windows-jscore = ["rong/jscore", "rong/primary-jscore", "rong_modules/jscore", "lingxia-view-windows/windows-jscore"]
+browser-runtime = ["webview", "dep:lingxia-browser"]
 browser-core = ["browser-runtime"]
-# Product browser shell: browser core + browser shell webui/settings/downloads/address
-# bar support.
+# Product browser shell: browser core + settings/downloads/address bar support and the
+# routes behind a host's `browser.webui` system pages.
 browser-shell = ["browser-runtime", "dep:lingxia-browser-shell"]
 proxy = ["browser-shell", "lingxia-browser-shell/proxy"]
 terminal-runtime = [
@@ -48,29 +75,34 @@ realtime-capture = ["lingxia-media/capture"]
 android-capture = ["realtime-capture", "lingxia-platform/android-capture-provider"]
 apple-capture = ["realtime-capture", "lingxia-platform/apple-capture-provider"]
 harmony-capture = ["realtime-capture", "lingxia-platform/harmony-capture-provider"]
-webview-input = ["lingxia-webview/webview-input"]
+webview-input = ["webview", "lingxia-webview?/webview-input"]
 
 [dependencies]
+anyhow = "1.0"
+lingxia-error = { workspace = true }
 rong_rt = { workspace = true, default-features = false }
 lxapp = { workspace = true, default-features = false }
 lingxia-log = { workspace = true }
+lingxia-theme = { workspace = true }
 lingxia-provider = { workspace = true }
 lingxia-update = { workspace = true }
-lingxia-app-context = { workspace = true }
+lingxia-host-config = { workspace = true }
 lingxia-media = { workspace = true }
 lingxia-service = { workspace = true }
 lingxia-transfer = { workspace = true }
 lingxia-terminal = { workspace = true, optional = true }
 lingxia-control-commands = { workspace = true, optional = true }
+lingxia-control-protocol = { workspace = true, optional = true, features = ["dev-pairing"] }
 lingxia-terminal-config = { workspace = true, optional = true }
 lingxia-browser = { workspace = true, optional = true }
 lingxia-logic = { workspace = true, optional = true }
 lingxia-automation = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
 lingxia-browser-shell = { workspace = true, optional = true }
 lingxia-platform = { workspace = true }
 lingxia-shell = { workspace = true }
 lingxia-surface = { workspace = true }
-lingxia-webview = { workspace = true }
+lingxia-webview = { workspace = true, optional = true }
 lingxia-windows-contract = { workspace = true }
 lingxia-messaging = { workspace = true }
 lingxia-native-macros = { workspace = true }
@@ -78,27 +110,81 @@ futures-core = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Dev bundles arrive as one archive.
+tar = "0.4.46"
 thiserror = { workspace = true }
 tokio = { workspace = true }
+zstd = "0.14"
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
 android_logger = "0.15.1"
+lingxia-view-android = { workspace = true }
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+rong_jscore = { workspace = true, optional = true, features = ["rejection-spi"] }
+# JavaScriptCore stays rong's primary engine (Logic) when QuickJS is linked for View isolates.
+rong = { workspace = true, features = ["jscore", "primary-jscore"] }
+lingxia-view-apple = { workspace = true, features = ["gpu"] }
+base64 = { workspace = true }
 swift-bridge = "0.1.59"
 oslog = "0.2.0"
 
+[target.'cfg(windows)'.dependencies]
+lingxia-view-windows = { workspace = true }
+# Hosts GPU page windows too, so Windows links it with or without `webview`.
+lingxia-webview = { workspace = true }
+# Named only for `windows-jscore`, which picks Logic's engine through them.
+rong = { workspace = true }
+rong_modules = { workspace = true, default-features = false }
+base64 = { workspace = true }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+] }
+
 [target.'cfg(target_env = "ohos")'.dependencies]
+# JSVM stays rong's primary engine (Logic) when QuickJS is linked for View isolates.
+rong = { workspace = true, features = ["jsvm", "primary-jsvm"] }
+lingxia-view-harmony = { workspace = true }
 ohos_hilog = "0.1.3"
 napi-ohos = { workspace = true }
 napi-derive-ohos = { workspace = true }
 base64 = { workspace = true }
 
 [build-dependencies]
+lingxia-native-codegen = { workspace = true }
 swift-bridge-build = "0.1.59"
 napi-build-ohos = "1.2.0"
 
+[target.'cfg(target_vendor = "apple")'.dev-dependencies]
+lingxia-platform = { workspace = true, features = ["testing"] }
+
+[[test]]
+name = "test_host"
+required-features = ["testing"]
+
+[[test]]
+name = "service_env_routes"
+required-features = ["testing"]
+
+[[test]]
+name = "logic_call"
+required-features = ["testing", "standard"]
+
+[[test]]
+name = "logic_launcher_scope"
+required-features = ["testing", "standard"]
+
 [dev-dependencies]
+# Tests run the runtime against the recording fake, on every host.
+lingxia-platform = { workspace = true, features = ["fake"] }
+futures = { workspace = true }
 lxapp = { workspace = true, default-features = false, features = ["test-utils"] }
 tempfile = "3"
+# `LogicFunction::hold` from a Logic context, as a first-party extension does.
+rong = { workspace = true }

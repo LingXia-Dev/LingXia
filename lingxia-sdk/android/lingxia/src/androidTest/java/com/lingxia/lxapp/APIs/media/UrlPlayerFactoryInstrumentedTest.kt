@@ -11,7 +11,6 @@ import com.lingxia.app.media.UrlPlayerEngine
 import com.lingxia.app.media.UrlPlayerEngineFactory
 import com.lingxia.app.media.UrlPlayerEngineRequest
 import com.lingxia.app.media.UrlPlayerOutputKind
-import com.lingxia.app.media.UrlPlayerSurfaceKind
 import com.lingxia.lxapp.APIs.media.player.RecordingUrlPlayerEngine
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,70 +44,9 @@ class UrlPlayerFactoryInstrumentedTest {
     }
 
     @Test
-    fun inlineFeedOnlyDoesNotCreateHostEngine() {
-        val factory = CountingFactory { RecordingUrlPlayerEngine() }
-        runOnMain { Lingxia.setUrlPlayerEngineFactory(factory) }
-        lateinit var player: LxMediaPlayer
-        runOnMain {
-            player = LxMediaPlayer(
-                context,
-                eventSink = {},
-                componentId = "feed-only",
-                urlSurfaceKind = UrlPlayerSurfaceKind.INLINE,
-            )
-            player.acquireStreamTextureView()
-            player.detach()
-        }
-        assertEquals(0, factory.createCount)
-    }
-
-    @Test
-    fun previewHostInlineNullKeepsInlineOnDefaultEngine() {
-        assumeTrue(Build.VERSION.SDK_INT >= 24)
-        val previewEngine = RecordingUrlPlayerEngine()
+    fun surfaceViewNullCreateFallsBackToTextureView() {
         val factory = object : UrlPlayerEngineFactory {
-            override fun preferredOutput(kind: UrlPlayerSurfaceKind) =
-                if (kind == UrlPlayerSurfaceKind.PREVIEW) {
-                    UrlPlayerOutputKind.SURFACE_VIEW
-                } else {
-                    UrlPlayerOutputKind.TEXTURE_VIEW
-                }
-
-            override fun create(request: UrlPlayerEngineRequest): UrlPlayerEngine? =
-                if (request.surfaceKind == UrlPlayerSurfaceKind.PREVIEW) previewEngine else null
-        }
-        runOnMain { Lingxia.setUrlPlayerEngineFactory(factory) }
-        lateinit var inline: LxMediaPlayer
-        lateinit var preview: LxMediaPlayer
-        runOnMain {
-            inline = LxMediaPlayer(
-                context,
-                eventSink = {},
-                urlSurfaceKind = UrlPlayerSurfaceKind.INLINE,
-            )
-            inline.update(LxMediaPlayerConfig(src = "https://example.com/a.mp4"))
-            preview = LxMediaPlayer(
-                context,
-                eventSink = {},
-                urlSurfaceKind = UrlPlayerSurfaceKind.PREVIEW,
-            )
-        }
-        try {
-            assertTrue(inline.urlOutputViewForTest() is TextureView)
-            assertTrue(preview.urlOutputViewForTest() is SurfaceView)
-            assertTrue(preview.pendingUrlEngineForTest() === previewEngine)
-        } finally {
-            runOnMain {
-                inline.detach()
-                preview.detach()
-            }
-        }
-    }
-
-    @Test
-    fun previewSurfaceViewNullCreateFallsBackToTextureView() {
-        val factory = object : UrlPlayerEngineFactory {
-            override fun preferredOutput(kind: UrlPlayerSurfaceKind) =
+            override fun preferredOutput() =
                 UrlPlayerOutputKind.SURFACE_VIEW
 
             override fun create(request: UrlPlayerEngineRequest): UrlPlayerEngine? = null
@@ -116,11 +54,7 @@ class UrlPlayerFactoryInstrumentedTest {
         runOnMain { Lingxia.setUrlPlayerEngineFactory(factory) }
         lateinit var player: LxMediaPlayer
         runOnMain {
-            player = LxMediaPlayer(
-                context,
-                eventSink = {},
-                urlSurfaceKind = UrlPlayerSurfaceKind.PREVIEW,
-            )
+            player = LxMediaPlayer(context, eventSink = {})
         }
         try {
             assertTrue(player.urlOutputViewForTest() is TextureView)
@@ -130,11 +64,11 @@ class UrlPlayerFactoryInstrumentedTest {
     }
 
     @Test
-    fun previewSurfaceViewEagerPendingIsReleasedWithoutDetach() {
+    fun surfaceViewEagerPendingIsReleasedWithoutDetach() {
         assumeTrue(Build.VERSION.SDK_INT >= 24)
         val engine = RecordingUrlPlayerEngine()
         val factory = object : UrlPlayerEngineFactory {
-            override fun preferredOutput(kind: UrlPlayerSurfaceKind) =
+            override fun preferredOutput() =
                 UrlPlayerOutputKind.SURFACE_VIEW
 
             override fun create(request: UrlPlayerEngineRequest): UrlPlayerEngine = engine
@@ -142,11 +76,7 @@ class UrlPlayerFactoryInstrumentedTest {
         runOnMain { Lingxia.setUrlPlayerEngineFactory(factory) }
         lateinit var player: LxMediaPlayer
         runOnMain {
-            player = LxMediaPlayer(
-                context,
-                eventSink = {},
-                urlSurfaceKind = UrlPlayerSurfaceKind.PREVIEW,
-            )
+            player = LxMediaPlayer(context, eventSink = {})
             assertTrue(player.urlOutputViewForTest() is SurfaceView)
             player.detach()
         }
@@ -161,15 +91,9 @@ class UrlPlayerFactoryInstrumentedTest {
         runOnMain { Lingxia.setUrlPlayerEngineFactory(first) }
         lateinit var player: LxMediaPlayer
         runOnMain {
-            player = LxMediaPlayer(
-                context,
-                eventSink = {},
-                urlSurfaceKind = UrlPlayerSurfaceKind.INLINE,
-            )
+            player = LxMediaPlayer(context, eventSink = {})
             Lingxia.setUrlPlayerEngineFactory(second)
-            player.update(
-                LxMediaPlayerConfig(src = "https://example.com/a.mp4")
-            )
+            player.applyPlaylist(listOf(LxMediaPlaylistItem("https://example.com/a.mp4")))
             player.detach()
         }
         assertEquals(1, first.createCount)
@@ -177,10 +101,10 @@ class UrlPlayerFactoryInstrumentedTest {
     }
 
     @Test
-    fun previewSurfaceViewHasDefaultZOrder() {
+    fun surfaceViewHasDefaultZOrder() {
         assumeTrue(Build.VERSION.SDK_INT >= 24)
         val factory = object : UrlPlayerEngineFactory {
-            override fun preferredOutput(kind: UrlPlayerSurfaceKind) =
+            override fun preferredOutput() =
                 UrlPlayerOutputKind.SURFACE_VIEW
 
             override fun create(request: UrlPlayerEngineRequest): UrlPlayerEngine =
@@ -189,11 +113,7 @@ class UrlPlayerFactoryInstrumentedTest {
         runOnMain { Lingxia.setUrlPlayerEngineFactory(factory) }
         lateinit var player: LxMediaPlayer
         runOnMain {
-            player = LxMediaPlayer(
-                context,
-                eventSink = {},
-                urlSurfaceKind = UrlPlayerSurfaceKind.PREVIEW,
-            )
+            player = LxMediaPlayer(context, eventSink = {})
         }
         try {
             assertTrue(player.urlOutputViewForTest() is SurfaceView)

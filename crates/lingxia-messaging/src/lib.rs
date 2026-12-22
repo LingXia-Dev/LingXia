@@ -4,6 +4,9 @@
 //! 1. A flexible callback registry that supports oneshot, stream, and handler callbacks.
 //! 2. A publish-subscribe system for system-wide events.
 
+#[cfg(any(all(target_os = "linux", target_env = "ohos"), test))]
+pub mod arkts;
+
 use std::collections::HashMap;
 use std::panic;
 use std::sync::atomic::{AtomicU64, Ordering};

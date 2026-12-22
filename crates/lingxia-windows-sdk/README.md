@@ -19,8 +19,7 @@ Rust Windows host:
 - generated `app.json` host identity loading (`productName`, `windowsAppId`),
   plus derived state directories, locale, bundled icon, and initial
   window-size configuration
-- registration of embedded native components such as text input and video
-  overlays
+- registration of embedded native components such as text input overlays
 - optional default shell UI: window chrome, sidebar/tabbar layout, address bar
   behavior, and panel activators
 - optional app-window device frame and app menu hooks exposed to host

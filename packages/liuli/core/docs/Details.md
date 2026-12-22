@@ -1,0 +1,188 @@
+<!-- Generated from the doc file by scripts/generate.mjs; do not edit. -->
+
+# Details
+
+A summary row that shows and hides the content under it. Status: preview.
+
+```ts
+import { Details, DetailsGroup } from '@liulidesign/core/Details';
+```
+
+Details hides secondary content behind a row the person opens when they need it: an answer, advanced settings, the fine print. DetailsGroup stacks rows in one bordered list, and can keep a single row open as an accordion.
+
+## Examples
+
+### One row
+
+```tsx
+import { Details } from '@liulidesign/core/Details';
+
+const surface = 'gap-1 rounded-container border border-line bg-surface px-5 pt-4 pb-1';
+
+/** One disclosure under the text it qualifies: the summary opens and closes the content under it. */
+export function Single() {
+  return (
+    <view className={surface}>
+      <text className="text-body text-text">Team is €8 a month for each active member.</text>
+      <Details label="What counts as an active member?" data-testid="active">
+        <text className="text-body text-muted">Anyone who opened a shared notebook in the last 30 days. Guests with view access are free.</text>
+      </Details>
+    </view>
+  );
+}
+```
+
+### An accordion
+
+```tsx
+import { Details, DetailsGroup } from '@liulidesign/core/Details';
+
+/** An accordion: opening one row closes the one that was open. */
+export function Accordion() {
+  return (
+    <DetailsGroup exclusive defaultValue="refunds" data-testid="faq">
+      <Details value="refunds" label="Can I get a refund?" data-testid="refunds">
+        <text className="text-body text-muted">Within 14 days of a payment, in full, from Billing.</text>
+      </Details>
+      <Details value="export" label="How do I export my notes?" data-testid="export">
+        <text className="text-body text-muted">Settings, then Export: Markdown files in one archive, with attachments.</text>
+      </Details>
+      <Details value="delete" label="What happens when I delete my account?" data-testid="delete">
+        <text className="text-body text-muted">Your notes are removed from every device after 30 days. Shared notebooks pass to their next member.</text>
+      </Details>
+    </DetailsGroup>
+  );
+}
+```
+
+### Rows that open on their own
+
+```tsx
+import { Details, DetailsGroup } from '@liulidesign/core/Details';
+
+/** Several rows open at once. */
+export function Independent() {
+  return (
+    <DetailsGroup>
+      <Details label="Shipping" defaultOpen>
+        <text className="text-body text-muted">Free over €40. Two to four working days.</text>
+      </Details>
+      <Details label="Returns" defaultOpen>
+        <text className="text-body text-muted">30 days, in the original packaging.</text>
+      </Details>
+    </DetailsGroup>
+  );
+}
+```
+
+### Sections with an icon and a second line
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Details, DetailsGroup } from '@liulidesign/core/Details';
+
+/** Sections of a settings page: an icon and a second line say what is inside; one cannot be opened. */
+export function Sections() {
+  const open = useLocal<string | null>('notifications');
+  return (
+    <DetailsGroup exclusive label="Settings" bind={open} data-testid="sections">
+      <Details value="notifications" label="Notifications" description="Mentions and the weekly digest" icon="notifications" data-testid="section-notifications">
+        <text className="text-body text-muted">You are told about mentions at once and get a digest on Mondays.</text>
+      </Details>
+      <Details value="privacy" label="Privacy" description="Who can see your profile" icon="lock" data-testid="section-privacy">
+        <text className="text-body text-muted">Only members of your workspace can see your profile.</text>
+      </Details>
+      <Details value="billing" label="Billing" description="Managed by your workspace owner" icon="payment" disabled data-testid="section-billing">
+        <text className="text-body text-muted">Ask the owner for an invoice.</text>
+      </Details>
+    </DetailsGroup>
+  );
+}
+```
+
+### A field inside a row
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { TextInput } from '@liulidesign/core/TextInput';
+import { Details } from '@liulidesign/core/Details';
+
+/** A row with a field inside: what is typed is kept while the row is closed, and a closed row's field is out of reach. */
+export function WithForm() {
+  const name = useLocal('');
+  return (
+    <Details label="Add a nickname" description={name.value === '' ? 'None yet' : name.value} data-testid="form">
+      <TextInput bind={name} label="Nickname" placeholder="Shown beside your name" data-testid="form-name" />
+    </Details>
+  );
+}
+```
+
+## Props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `label` (required) | `string` |  | The summary row's text; also what the toggle is named. |
+| `description` | `string` |  | A second, quieter line under the label: what is inside. |
+| `icon` | `IconRef` |  | An icon before the label, by name or as a definition; not read. |
+| `children` (required) | `Child` |  | The body, which exists only while open. |
+| `value` | `string` |  | Identifies the row in an exclusive `DetailsGroup`. |
+| `defaultOpen` | `boolean` | `false` | Open on first render, uncontrolled. |
+| `open` | `boolean` |  | Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. |
+| `onOpenChange` | `((open: boolean) => void)` |  |  |
+| `bind` | `Local<boolean>` |  | A View-local cell the row reads and writes its open state in, instead of `open` with `onOpenChange`. |
+| `disabled` | `boolean` | `false` | Cannot be opened or closed. |
+| `className` | `string` |  |  |
+| `data-testid` | `string` |  | On the disclosure. |
+
+## Anatomy
+
+| Part | Element | Required | Description |
+| --- | --- | --- | --- |
+| group | `<view>` | no | DetailsGroup: rows in one bordered list, divided by hairlines. |
+| summary | `<button>` | yes | The toggle: a button named by `label` that announces whether it is expanded. |
+| icon | `<vector>` | no | `icon`, before the label; not read. |
+| description | `<text>` | no | A second line under the label, read with it. |
+| chevron | `<vector>` | yes | Turns over as the row opens. |
+| box | `<view>` | no | The clip around the body; mounted only while open. |
+| body | `<view>` | no | The content; mounted only while open so large lists of closed rows do not inflate the node tree. |
+
+## What an app may override
+
+- `className`: classes merged after the component's own, so they win.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--radius-control`, `--radius-container`.
+- Color roles it paints with, set by the theme pack: `focus`, `line`, `surface`, `surface-overlay`, `text`, `text-muted`.
+
+## Accessibility
+
+- Pattern: button.
+- Name: label.
+- Description: none.
+- States: expanded (from open, defaultOpen, or the group's open row).
+- Enter, Space: Opens or closes the row..
+- Press target: lg 48 px.
+- Closed content is not mounted: focus, a press and a screen reader reach it only once it is open.
+- Hold form state above the row if it needs to survive closing.
+- In a group the rows below move as a row opens or closes; what follows a row on its own jumps unless it takes `transition-layout`.
+- In an exclusive group, closing the open row leaves none open.
+
+| Contrast | Pair | Minimum | Light | Dark |
+| --- | --- | --- | --- | --- |
+| summary text | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |
+
+Ratios are computed from @lingxia/view/theme and rounded down.
+
+## Guidance
+
+- Do: Write the summary as the question or the name of what is inside.
+- Do: Use an exclusive group when the rows are alternatives, such as answers in an FAQ.
+- Don't: Hide what most people need; show it.
+- Don't: Put a form someone must fill in behind a closed row.
+
+## Not yet
+
+| Missing | Needs | Meanwhile |
+| --- | --- | --- |
+| Liuli on the Details primitive. | a `<Summary>` that can drop or move its start marker, and whose inner row stretches to the button's width | Liuli builds the same button with aria-expanded, so the chevron can sit at the end. |
+
+Related: Item, Card.

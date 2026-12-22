@@ -12,8 +12,8 @@ afterEach(() => {
 
 function logicWorld(pages = []) {
   const world = createWorld();
-  const lx = { env: { USER_DATA_PATH: "lx://userdata" } };
-  world.useLogic({ lx, getApp: () => ({ name: "demo" }), getCurrentPages: () => pages });
+  const lx = { fs: { userData: "lx://userdata" } };
+  world.useLogic({ lx, __lxAppInstance: () => ({ name: "demo" }), __lxPageStack: () => pages });
   return world;
 }
 
@@ -29,10 +29,10 @@ test("function eval runs in Logic with the scope and JSON args", async () => {
   const seen = [];
 
   const result = await runOne(async (t) => {
-    seen.push(await t.app.logic.eval(({ lx, getApp, getCurrentPages }, extra, label) => ({
-      path: lx.env.USER_DATA_PATH,
-      app: getApp().name,
-      count: getCurrentPages()[0].data.count + extra.add,
+    seen.push(await t.app.logic.eval(({ lx, appInstance, pageStack }, extra, label) => ({
+      path: lx.fs.userData,
+      app: appInstance().name,
+      count: pageStack()[0].data.count + extra.add,
       label,
     }), { add: 3 }, "x \"y"));
     // A leading comment, which the string form's statement detection misses.
@@ -50,7 +50,7 @@ test("function eval runs in Logic with the scope and JSON args", async () => {
     undefined,
   ]);
   const action = result.steps.find((step) => step.name === "logic.eval");
-  assert.match(action.detail, /^\(\{ lx, getApp, getCurrentPages \}, extra, label\) =>/);
+  assert.match(action.detail, /^\(\{ lx, appInstance, pageStack \}, extra, label\) =>/);
   // The script sent is one call expression, not a statement body.
   assert.match(world.evaluated[0], /^\(\(__lxFn, __lxArgs, __lxResult\) => Promise\.resolve\(__lxFn\(/);
 });
@@ -176,7 +176,7 @@ test("view eval takes only { timeout }: `page` is a TypeError; a bound page's vi
   const messages = [];
   let surfaceId;
   const result = await runOne(async (t) => {
-    await t.app.nav.to({ page: "surface" });
+    await t.app.nav.go({ page: "surface" });
     const surface = await t.app.page({ name: "surface" });
     surfaceId = surface.instanceId;
     values.push(await surface.view.eval(({ document }, suffix) => document.title + suffix, "!"));
@@ -205,7 +205,7 @@ test("an eval's own timeout is sent, clamped to the spec budget", async () => {
     await t.app.logic.eval(() => 1);
     await t.app.logic.eval({ timeout: 20_000 }, (_, n) => n, 2);
     await t.app.logic.eval({ timeout: 600_000 }, () => 3);
-    await t.app.nav.to({ page: "surface" });
+    await t.app.nav.go({ page: "surface" });
     const surface = await t.app.page({ name: "surface" });
     await surface.view.eval({ timeout: 15_000 }, ({ document }) => document.title);
     await surface.view.eval(({ document }) => document.title);
@@ -268,12 +268,12 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
   world.setAction("refresh", (payload) => ({ refreshed: payload === undefined }));
   world.setAction("broken", () => { throw new ReferenceError("helper is not defined"); });
   world.setAction("quota", () => { throw Object.assign(new Error("over quota"), { code: "E_QUOTA" }); });
-  world.setAction("slow", () => { throw Object.assign(new Error("action did not settle"), { code: "E_AUTOMATION_TIMEOUT" }); });
+  world.setAction("slow", () => { throw Object.assign(new Error("action did not settle"), { code: "E_TIMEOUT", reason: "automationWaitTimedOut" }); });
   installFakeHost(world);
   const seen = {};
   const result = await runOne(async (t) => {
     const home = await t.app.page();
-    await t.app.nav.to({ page: "devices" });
+    await t.app.nav.go({ page: "devices" });
     const current = await t.app.page();
     const byName = await t.app.page({ name: "home" });
     const byId = await t.app.page({ instanceId: current.instanceId });
@@ -307,7 +307,7 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
   // The app's own code reaches the spec; a driver timeout is E_TIMEOUT with the driver's code as its cause.
   assert.equal(seen.quota.message, "over quota");
   assert.equal(seen.slow.name, "TimeoutError");
-  assert.equal(seen.slow.cause.code, "E_AUTOMATION_TIMEOUT");
+  assert.equal(seen.slow.cause.code, "E_TIMEOUT");
   // A failure inside the app's action is the app's: no "closes over the spec" advice.
   assert.equal(seen.broken.message, "page action broken rejected: ReferenceError: helper is not defined");
   assert.equal(seen.broken.name, "Error");
@@ -329,7 +329,7 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
 test("a caught View eval driver timeout fails its case and relaunches the next", async () => {
   const world = createWorld();
   world.app.page.eval = async () => {
-    throw Object.assign(new Error("page eval did not settle"), { code: "E_EVAL_TIMEOUT" });
+    throw Object.assign(new Error("page eval did not settle"), { code: "E_TIMEOUT", reason: "evalTimedOut" });
   };
   installFakeHost(world);
   lxTest("catches eval", { forensics: false }, async (t) => {
@@ -345,7 +345,7 @@ test("a caught View eval driver timeout fails its case and relaunches the next",
 test("a caught page.data Logic timeout fails its case and relaunches the next", async () => {
   const world = createWorld();
   world.app.eval = async () => {
-    throw Object.assign(new Error("Logic eval did not settle"), { code: "E_EVAL_TIMEOUT" });
+    throw Object.assign(new Error("Logic eval did not settle"), { code: "E_TIMEOUT", reason: "evalTimedOut" });
   };
   installFakeHost(world);
   lxTest("catches page data", { forensics: false }, async (t) => {
@@ -651,7 +651,8 @@ test("page handles keep the selected identity; their view takes no page option",
     assert.equal(await page.actions.rename({ title: 'After' }), true);
     assert.throws(() => page.view.css('button', { page: 'other' }), /view\.css\(\) takes no options: bind another page with t\.app\.page\(\{ name \}\)/);
     assert.throws(() => page.view.testId('save', {}), /view\.testId\(\) takes no options/);
-    assert.throws(() => page.view.screenshot({ page: 'other' }), /view\.screenshot\(\) takes no options/);
+    assert.throws(() => page.view.screenshot({ page: 'other' }), /view\.screenshot\(\) takes \{ allowNotReady\?: boolean, save\?: name of/);
+    assert.throws(() => page.view.screenshot({ allowNotReady: 'yes' }), /view\.screenshot\(\) takes \{ allowNotReady\?: boolean, save\?: name of/);
     assert.equal(await page.view.eval(({ document }) => document.title), 'Editor');
   });
   assert.equal(result.status, 'passed', JSON.stringify(result.error));
@@ -666,7 +667,7 @@ test("page data uses View JSON serialization instead of the eval validator", asy
   const page = { route: "pages/home/index", data };
   const world = logicWorld([page]);
   world.app.nav.current = async () => ({ path: page.route, instanceId: "home:1" });
-  world.useLogic({ lx: {}, getCurrentPages: () => [page], __lxGetPage: () => page });
+  world.useLogic({ lx: {}, __lxPageStack: () => [page], __lxGetPage: () => page });
   installFakeHost(world);
   const result = await runOne(async t => {
     const expected = { at: "2026-01-01T00:00:00.000Z", record: { count: 2 }, items: [null, 1] };

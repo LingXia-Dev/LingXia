@@ -2,6 +2,8 @@
 
 A campaign screen of your own, shown after the fixed launch face
 ([`splash`](../app/project.md#splash)), with a countdown the user can skip.
+Android, iOS, and HarmonyOS only: desktop hosts have no launch face, so
+`select_campaign` is not called there.
 
 ```rust
 impl lingxia::HostAddon for AppHostAddon {
@@ -18,9 +20,7 @@ impl lingxia::HostAddon for AppHostAddon {
             }
         });
 
-        // Decide this launch, from files already on disk only.
-        // `launch.is_dark()` is the appearance the launch face is showing —
-        // match it rather than re-reading system settings.
+        // `is_dark()` is what the launch face shows; match it, not system settings.
         if launch.is_dark() && launch.cached("night").is_some() {
             return splash::CampaignChoice::cached("night").duration_ms(3000);
         }
@@ -40,8 +40,8 @@ impl lingxia::HostAddon for AppHostAddon {
 - **Acquisition prepares future launches.** Download in `lingxia::spawn` and
   save with `splash::store(key, bytes)`, which writes atomically. Keys are 1–128
   ASCII letters, digits, `-`, or `_`.
-- **`splash::retain([...])` is the cleanup**: unlisted keys are deleted. It and
-  `store` work from anywhere. The store is app data, so art survives offline.
+- **`splash::retain([...])` is the cleanup**: unlisted keys are deleted. It
+  works from any phase. The store is app data, so art survives offline.
 
 Ship packaged art as host [`assets`](../app/project.md#assets), not bytes in the
-native library. The background colour is fixed at build time.
+native library. The ground is the art's edge colour (else the theme's `canvas`), fixed at build time.

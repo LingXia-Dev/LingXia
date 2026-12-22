@@ -7,6 +7,8 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import com.lingxia.app.Lingxia
+import com.lingxia.lxapp.R
 
 /**
  * Capsule button component with menu and close buttons.
@@ -39,10 +41,14 @@ internal class CapsuleButton(
             0
         )
 
-        menuButton = createButton()
+        menuButton = createButton().apply {
+            contentDescription = Lingxia.localizedString(context, R.string.lx_capsule_more)
+        }
         divider = createDivider()
 
-        closeButton = createButton()
+        closeButton = createButton().apply {
+            contentDescription = Lingxia.localizedString(context, R.string.lx_common_close)
+        }
 
         addView(menuButton)
         addView(divider)
@@ -64,13 +70,10 @@ internal class CapsuleButton(
         val density = resources.displayMetrics.density
         val dividerWidth = (LxAppTheme.Metrics.CAPSULE_DIVIDER_WIDTH_DP * density).toInt().coerceAtLeast(1)
         val dividerHeight = (LxAppTheme.Metrics.CAPSULE_DIVIDER_HEIGHT_DP * density).toInt()
-        val horizontalMargin = (LxAppTheme.Metrics.CAPSULE_PADDING_HORIZONTAL_DP * density).toInt()
 
         return View(context).apply {
             layoutParams = LayoutParams(dividerWidth, dividerHeight).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                marginStart = horizontalMargin
-                marginEnd = horizontalMargin
             }
         }
     }

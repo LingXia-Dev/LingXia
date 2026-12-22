@@ -1,3 +1,4 @@
+use crate::lxapp::host_class::HostClass;
 use crate::lxapp::page_chrome::AppearancePreference;
 use crate::lxapp::tabbar::TabBar;
 use crate::lxapp::version::Version;
@@ -18,41 +19,86 @@ pub struct LxAppInfo {
     pub release_type: String,
 }
 
+/// One `nativeExtensions` entry: `"1.2"` for every host, or
+/// `{ "version": "1.2", "on": ["desktop"] }` for an extension only those hosts must link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(
+    untagged,
+    expecting = r#"a "nativeExtensions" entry: "major.minor", or { "version": "major.minor", "on": ["mobile" | "desktop", ...] }"#
+)]
+pub(crate) enum ExtensionNeed {
+    Line(String),
+    Scoped(ScopedExtensionNeed),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ScopedExtensionNeed {
+    /// The lowest `major.minor` this lxapp needs.
+    version: String,
+    /// The host classes that must link the extension.
+    on: Vec<HostClass>,
+}
+
+impl ExtensionNeed {
+    pub(crate) fn line(&self) -> &str {
+        match self {
+            Self::Line(line) => line,
+            Self::Scoped(scoped) => &scoped.version,
+        }
+    }
+
+    /// Whether a host of `class` must link the extension.
+    pub(crate) fn applies_on(&self, class: HostClass) -> bool {
+        match self {
+            Self::Line(_) => true,
+            Self::Scoped(scoped) => scoped.on.contains(&class),
+        }
+    }
+}
+
 /// Plugin definition embedded in `lxapp.json`.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub(crate) struct LxPlugin {
     /// Plugin unique identifier - must match the plugin's lxPluginId.
     #[serde(default, rename = "lxPluginId")]
     pub lx_plugin_id: String,
-    /// Plugin version.
+    /// Plugin version requirement (`"^major.minor.patch"` or `"major.minor.patch"`).
     #[serde(default)]
     pub version: String,
-    /// Plugin logic entry JS filename inside the plugin package directory.
-    ///
-    /// If empty, defaults to `logic.js`.
-    #[serde(default)]
-    pub main: String,
-    /// PageInstance alias mapping: { "alias": "pages/path" }
-    /// e.g., { "home": "pages/home/index" }
-    #[serde(default)]
-    pub pages: BTreeMap<String, String>,
+}
+
+impl LxPlugin {
+    pub fn version_req(
+        &self,
+    ) -> Result<lingxia_update::PluginVersionReq, lingxia_update::VersionError> {
+        lingxia_update::PluginVersionReq::parse(&self.version)
+    }
 }
 
 /// App config from lxapp.json
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
 pub(crate) enum LxAppLogicEntry {
     Enabled(bool),
     Entry(String),
 }
 
+/// A page route. Whether it renders natively is its page config's `renderer`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LxAppPageEntry {
     pub name: String,
     pub path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 #[allow(non_snake_case)]
 pub(crate) struct LxAppConfig {
     /// LingXia App ID
@@ -60,7 +106,7 @@ pub(crate) struct LxAppConfig {
     pub appId: String,
 
     /// LingXia App name
-    #[serde(default, alias = "name")]
+    #[serde(default)]
     pub appName: String,
 
     /// LingXia App version
@@ -71,10 +117,17 @@ pub(crate) struct LxAppConfig {
     #[serde(default)]
     pub minRuntime: Option<String>,
 
+    /// The native extensions this lxapp calls, by id, each with the lowest version it needs as
+    /// `major.minor`: the host must link one of that major at that minor or later. An entry
+    /// with `on` binds only those host classes; elsewhere the lxapp installs and its calls
+    /// fail `E_NOT_FOUND`. A compatibility requirement checked at install, never a grant.
+    #[serde(default)]
+    pub(crate) nativeExtensions: BTreeMap<String, ExtensionNeed>,
+
     /// Logic entry configuration.
     ///
     /// - omitted => defaults to `logic.js`
-    /// - false => disable logic/appservice entirely, and ignore page.json config
+    /// - false => disable logic/appservice entirely; page presentation config still applies
     /// - true => use default `logic.js`
     /// - "path/to/entry.js" => use a custom entry inside the lxapp package
     #[serde(default)]
@@ -82,6 +135,8 @@ pub(crate) struct LxAppConfig {
 
     /// List of page paths (relative to app root)
     #[serde(default)]
+    // The build writes `pages` and `renderer`; the schema describes the file an author writes.
+    #[cfg_attr(feature = "schema", schemars(skip))]
     pub(crate) pages: Vec<LxAppPageEntry>,
 
     /// Tab bar configuration
@@ -95,7 +150,49 @@ pub(crate) struct LxAppConfig {
     /// Plugin definitions.
     #[serde(default)]
     pub(crate) plugins: BTreeMap<String, LxPlugin>,
+
+    /// How every page of the lxapp renders: `webview` (default) or `gpu`.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(skip))]
+    pub(crate) renderer: crate::page::config::PageRenderer,
+
+    /// The languages the lxapp's text is written in, the first being its fallback.
+    #[serde(default)]
+    pub(crate) languages: Vec<String>,
+
+    /// The largest factor the system text size may scale this lxapp's GPU text by, `1.0`–`3.0`.
+    #[serde(default)]
+    pub(crate) maxTextScale: Option<f64>,
+
+    /// How a downloaded update of this lxapp reaches the user.
+    #[serde(default)]
+    pub(crate) update: LxAppUpdateConfig,
 }
+
+/// lxapp.json `update`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LxAppUpdateConfig {
+    /// Whether LingXia asks the user to restart into a ready update when the lxapp registers
+    /// no `lx.app.update.pending.watch`. `false` leaves the update for the next start.
+    #[serde(default = "prompt_by_default")]
+    pub(crate) prompt: bool,
+}
+
+fn prompt_by_default() -> bool {
+    true
+}
+
+impl Default for LxAppUpdateConfig {
+    fn default() -> Self {
+        Self { prompt: true }
+    }
+}
+
+/// The text scale an lxapp that names none is held to.
+pub(crate) const DEFAULT_MAX_TEXT_SCALE: f64 = 2.0;
+pub(crate) const TEXT_SCALE_LIMITS: std::ops::RangeInclusive<f64> = 1.0..=3.0;
 
 impl LxAppConfig {
     /// Business code 6002 when `runtime_version` is below `minRuntime`.
@@ -103,23 +200,77 @@ impl LxAppConfig {
         &self,
         appid: &str,
         runtime_version: &str,
-    ) -> Result<(), crate::error::LxAppError> {
+    ) -> Result<(), lingxia_error::Error> {
         let Some(required) = self.minRuntime.as_deref() else {
             return Ok(());
         };
         lingxia_update::ensure_runtime_satisfies(required, runtime_version, appid, &self.version)
-            .map_err(|error| crate::error::LxAppError::requires_runtime_upgrade(error.to_string()))
+            .map_err(|error| crate::error::requires_runtime_upgrade(error.to_string()))
+    }
+
+    /// Whether the package names extension `id` in `nativeExtensions`: the only extensions whose
+    /// routes it may call.
+    pub(crate) fn declares_extension(&self, id: &str) -> bool {
+        self.nativeExtensions.contains_key(id)
+    }
+
+    /// Business code 6002, naming the extension, when this host does not link a native extension
+    /// the package needs at the line it needs.
+    pub(crate) fn ensure_extensions_linked(&self, appid: &str) -> Result<(), lingxia_error::Error> {
+        match self.unmet_extension(
+            crate::lxapp::host_class::host_class(),
+            crate::host::linked_extension_version,
+        ) {
+            Some(unmet) => Err(crate::error::requires_runtime_upgrade(format!(
+                "{appid}@{} {unmet}; update the host app",
+                self.version
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// The first requirement binding a `class` host that `linked` (an id's linked version) does
+    /// not meet, described.
+    fn unmet_extension(
+        &self,
+        class: HostClass,
+        linked: impl Fn(&str) -> Option<&'static str>,
+    ) -> Option<String> {
+        self.nativeExtensions.iter().find_map(|(id, need)| {
+            if !need.applies_on(class) {
+                return None;
+            }
+            let (major, minor) = extension_line(need.line())?;
+            let Some(have) = linked(id) else {
+                return Some(format!(
+                    "needs native extension {id} {major}.{minor}, which this host does not link"
+                ));
+            };
+            // Under 0 every minor may break, as Cargo reads it.
+            let meets = Version::parse(have).is_ok_and(|have| {
+                have.major == major
+                    && if major == 0 {
+                        have.minor == minor
+                    } else {
+                        have.minor >= minor
+                    }
+            });
+            (!meets).then(|| {
+                let accepted = if major == 0 {
+                    format!("{major}.{minor}.x")
+                } else {
+                    format!("{major}.{minor} or a later {major}.x")
+                };
+                format!("needs native extension {id} {accepted}, and this host links {have}")
+            })
+        })
     }
 
     /// Create AppConfig from serde_json::Value
     pub fn from_value(value: Value) -> Result<Self, serde_json::Error> {
         if let Some(object) = value.as_object() {
-            if object.contains_key("appService") {
-                return Err(serde_json::Error::custom(
-                    r#""appService" is no longer supported; use "logic" instead"#,
-                ));
-            }
-            validate_removed_tabbar_fields(object)?;
+            validate_tabbar_colors(object)?;
+            validate_plugin_declarations(object)?;
         }
 
         let mut config: Self = serde_json::from_value(value)?;
@@ -143,11 +294,36 @@ impl LxAppConfig {
         self.pages.clone()
     }
 
+    /// The configured name of the page at `path`, with or without the
+    /// renderer's file extension.
+    pub fn page_name_by_path(&self, path: &str) -> Option<String> {
+        fn stem(path: &str) -> &str {
+            let file_start = path.rfind('/').map_or(0, |slash| slash + 1);
+            match path[file_start..].rfind('.') {
+                Some(dot) => &path[..file_start + dot],
+                None => path,
+            }
+        }
+        let path = stem(path);
+        self.pages
+            .iter()
+            .find(|page| stem(&page.path) == path)
+            .map(|page| page.name.clone())
+    }
+
     pub fn page_path_by_name(&self, name: &str) -> Option<String> {
         self.pages
             .iter()
             .find(|page| page.name == name)
             .map(|page| page.path.clone())
+    }
+
+    pub(crate) fn max_text_scale(&self) -> f64 {
+        self.maxTextScale.unwrap_or(DEFAULT_MAX_TEXT_SCALE)
+    }
+
+    pub(crate) fn update_prompt(&self) -> bool {
+        self.update.prompt
     }
 
     pub fn logic_entry(&self) -> Option<String> {
@@ -169,6 +345,14 @@ impl LxAppConfig {
     }
 
     fn validate(&mut self) -> Result<(), serde_json::Error> {
+        if self
+            .maxTextScale
+            .is_some_and(|max| !TEXT_SCALE_LIMITS.contains(&max))
+        {
+            return Err(serde_json::Error::custom(
+                r#""maxTextScale" must be between 1.0 and 3.0"#,
+            ));
+        }
         if self.version.trim().is_empty() {
             return Err(serde_json::Error::custom(r#""version" must not be empty"#));
         }
@@ -188,6 +372,25 @@ impl LxAppConfig {
                     )
                 })?;
                 *min_runtime = trimmed.to_string();
+            }
+        }
+
+        for (id, need) in &self.nativeExtensions {
+            if !is_extension_id(id) {
+                return Err(serde_json::Error::custom(format!(
+                    r#""nativeExtensions" key {id:?} must be an extension id such as "com.example.scanner""#
+                )));
+            }
+            if matches!(need, ExtensionNeed::Scoped(scoped) if scoped.on.is_empty()) {
+                return Err(serde_json::Error::custom(format!(
+                    r#""nativeExtensions" {id:?} "on" must name at least one of "mobile" and "desktop""#
+                )));
+            }
+            let wanted = need.line();
+            if extension_line(wanted).is_none() {
+                return Err(serde_json::Error::custom(format!(
+                    r#""nativeExtensions" {id:?} needs a version as "major.minor", not {wanted:?}"#
+                )));
             }
         }
 
@@ -231,6 +434,19 @@ impl LxAppConfig {
                     page.path
                 )));
             }
+            if !lingxia_surface::WebTag::is_page_path(&page.path) {
+                return Err(serde_json::Error::custom(format!(
+                    r#""pages" entry path must not contain {:?}: {:?}"#,
+                    lingxia_surface::WebTag::CHILD_MARKER,
+                    page.path
+                )));
+            }
+            if is_reserved_plugin_prefix(&page.name) || is_reserved_plugin_prefix(&page.path) {
+                return Err(serde_json::Error::custom(format!(
+                    r#""pages" entry must not use the reserved "lxplugin/" prefix: {:?} ({:?})"#,
+                    page.name, page.path
+                )));
+            }
         }
 
         for (plugin_name, plugin) in &mut self.plugins {
@@ -240,13 +456,22 @@ impl LxAppConfig {
                     plugin_name
                 )));
             }
-            let version = plugin.version.trim();
-            if !is_safe_plugin_component(version) {
+            let plugin_id = plugin.lx_plugin_id.trim();
+            if !is_safe_plugin_component(plugin_id) {
                 return Err(serde_json::Error::custom(format!(
-                    r#""plugins.{}.version" must be a safe path component: {:?}"#,
-                    plugin_name, plugin.version
+                    r#""plugins.{}.lxPluginId" must be a non-empty safe path component: {:?}"#,
+                    plugin_name, plugin.lx_plugin_id
                 )));
             }
+            plugin.lx_plugin_id = plugin_id.to_string();
+
+            let version = plugin.version.trim();
+            lingxia_update::PluginVersionReq::parse(version).map_err(|_| {
+                serde_json::Error::custom(format!(
+                    r#""plugins.{}.version" must be "major.minor.patch" or "^major.minor.patch": {:?}"#,
+                    plugin_name, plugin.version
+                ))
+            })?;
             plugin.version = version.to_string();
         }
 
@@ -263,34 +488,23 @@ impl LxAppConfig {
     }
 }
 
-fn validate_removed_tabbar_fields(
+fn validate_tabbar_colors(
     object: &serde_json::Map<String, Value>,
 ) -> Result<(), serde_json::Error> {
     let Some(tabbar) = object.get("tabBar").and_then(Value::as_object) else {
         return Ok(());
     };
-    for (field, replacement) in [
-        ("list", "tabBar.items"),
-        ("color", "tabBar.style.foregroundColor"),
-        ("selectedColor", "tabBar.style.selectedForegroundColor"),
-        ("backgroundColor", "tabBar.style.backgroundColor"),
-        ("borderStyle", "tabBar.style.dividerColor"),
-        ("position", "remove it; the host owns tabbar placement"),
-        ("dimension", "remove it; the host owns tabbar size"),
+    for field in [
+        "style",
+        "color",
+        "selectedColor",
+        "backgroundColor",
+        "borderStyle",
     ] {
         if tabbar.contains_key(field) {
             return Err(serde_json::Error::custom(format!(
-                "tabBar.{field}: removed; use {replacement}"
+                "tabBar.{field}: colours come from the theme (the lxapp's theme.json, else the host's)"
             )));
-        }
-    }
-    if let Some(items) = tabbar.get("items").and_then(Value::as_array) {
-        for (index, item) in items.iter().enumerate() {
-            if item.get("pagePath").is_some() {
-                return Err(serde_json::Error::custom(format!(
-                    "tabBar.items[{index}].pagePath: removed; use page (the configured page name from pages[].name)"
-                )));
-            }
         }
     }
     Ok(())
@@ -324,7 +538,40 @@ fn is_safe_logic_entry(entry: &str) -> bool {
         .all(|component| matches!(component, Component::Normal(_)))
 }
 
-fn is_safe_plugin_component(value: &str) -> bool {
+fn validate_plugin_declarations(
+    object: &serde_json::Map<String, Value>,
+) -> Result<(), serde_json::Error> {
+    let Some(plugins_val) = object.get("plugins") else {
+        return Ok(());
+    };
+    let Some(plugins) = plugins_val.as_object() else {
+        return Err(serde_json::Error::custom(
+            r#""plugins" must be an object mapping alias to { lxPluginId, version }"#,
+        ));
+    };
+    for (alias, entry_val) in plugins {
+        let Some(entry) = entry_val.as_object() else {
+            return Err(serde_json::Error::custom(format!(
+                r#"plugins.{alias}: expected an object with "lxPluginId" and "version""#
+            )));
+        };
+        for key in entry.keys() {
+            if key != "lxPluginId" && key != "version" {
+                return Err(serde_json::Error::custom(format!(
+                    r#"plugins.{alias}.{key}: unknown field; only "lxPluginId" and "version" are allowed"#
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn is_reserved_plugin_prefix(value: &str) -> bool {
+    let trimmed = value.trim().trim_start_matches('/');
+    trimmed == "lxplugin" || trimmed.starts_with("lxplugin/")
+}
+
+pub(crate) fn is_safe_plugin_component(value: &str) -> bool {
     !value.is_empty()
         && !value.contains('/')
         && !value.contains('\\')
@@ -334,9 +581,63 @@ fn is_safe_plugin_component(value: &str) -> bool {
             .all(|component| matches!(component, Component::Normal(_)))
 }
 
+/// `major.minor`, or `major.minor.patch` with the patch ignored: patches never gate.
+fn extension_line(version: &str) -> Option<(u32, u32)> {
+    let mut parts = version.trim().split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    match (parts.next(), parts.next()) {
+        (None, _) => Some((major, minor)),
+        (Some(patch), None) if patch.parse::<u32>().is_ok() => Some((major, minor)),
+        _ => None,
+    }
+}
+
+/// Reverse-DNS: two or more dot-separated labels of `[a-z][a-z0-9-]*`.
+fn is_extension_id(id: &str) -> bool {
+    let labels: Vec<&str> = id.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|label| {
+            label.starts_with(|c: char| c.is_ascii_lowercase())
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::LxAppConfig;
+    use super::{HostClass, LxAppConfig};
+
+    #[test]
+    fn page_entries_carry_no_renderer_metadata() {
+        let manifest = serde_json::json!({
+            "appId":"gpu", "version":"1.0.0", "logic":false,
+            "pages":[{"name":"home", "path":"pages/home/index.js", "renderer":"gpu"}]
+        });
+        assert!(
+            LxAppConfig::from_value(manifest).is_err(),
+            "renderer belongs to the manifest, not a page entry"
+        );
+        let gpu = serde_json::json!({
+            "appId":"gpu", "version":"1.0.0", "logic":false, "renderer":"gpu",
+            "pages":[{"name":"home", "path":"pages/home/index.js"}]
+        });
+        assert_eq!(
+            LxAppConfig::from_value(gpu).unwrap().renderer,
+            crate::page::config::PageRenderer::Gpu
+        );
+        let mut outside = serde_json::json!({
+            "appId":"gpu", "version":"1.0.0", "logic":false,
+            "pages":[{"name":"home", "path":"pages/home/index.js"}]
+        });
+        assert!(LxAppConfig::from_value(outside.clone()).is_ok());
+        outside["pages"][0]["path"] = serde_json::json!("../outside.js");
+        assert!(LxAppConfig::from_value(outside.clone()).is_err());
+        // Reserved for the WebViews a page owns.
+        outside["pages"][0]["path"] = serde_json::json!("pages/~child~/index.js");
+        assert!(LxAppConfig::from_value(outside).is_err());
+    }
 
     #[test]
     fn initial_route_is_empty_when_pages_are_empty() {
@@ -345,62 +646,16 @@ mod tests {
     }
 
     #[test]
-    fn accepts_omitted_security_config() {
-        let config = LxAppConfig::from_value(serde_json::json!({
-            "appId": "demo",
-            "appName": "Demo",
-            "version": "1.0.0",
-            "pages": [{"name":"home","path":"pages/home/index"}]
-        }))
-        .unwrap();
-
-        let value = serde_json::to_value(&config).unwrap();
-        assert!(value.get("security").is_none());
-    }
-
-    #[test]
-    fn a_leftover_security_key_is_ignored() {
-        // Permissions live in the registry record. A package that still carries
-        // the old key must keep loading — an unopenable installed app is worse
-        // than a field that no longer does anything.
-        let config = LxAppConfig::from_value(serde_json::json!({
-            "appId": "demo",
-            "appName": "Demo",
-            "version": "1.0.0",
-            "security": { "network": { "trustedDomains": ["api.example.com"] } },
-            "pages": [{"name":"home","path":"pages/home/index"}]
-        }))
-        .unwrap();
-
-        assert_eq!(config.get_initial_route(), "pages/home/index");
-        let value = serde_json::to_value(&config).unwrap();
-        assert!(value.get("security").is_none());
-    }
-
-    #[test]
-    fn rejects_removed_tab_item_page_path() {
+    fn an_unknown_top_level_key_is_an_error_naming_it() {
         let err = LxAppConfig::from_value(serde_json::json!({
             "appId": "demo",
-            "appName": "Demo",
             "version": "1.0.0",
-            "pages": [
-                {"name":"home","path":"pages/home/index"},
-                {"name":"profile","path":"pages/profile/index"}
-            ],
-            "tabBar": {
-                "items": [
-                    {"pagePath":"pages/home/index"},
-                    {"pagePath":"pages/profile/index"}
-                ]
-            }
+            "pages": [{"name":"home","path":"pages/home/index"}],
+            "appid": "typo"
         }))
-        .unwrap_err();
-
-        assert!(
-            err.to_string()
-                .contains("tabBar.items[0].pagePath: removed; use page"),
-            "{err}"
-        );
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("unknown field `appid`"), "{err}");
     }
 
     fn tabbar_config(pages: serde_json::Value, items: serde_json::Value) -> serde_json::Value {
@@ -446,6 +701,56 @@ mod tests {
             !err.contains("pages[].name, not path"),
             "path hint is CLI-only: {err}"
         );
+    }
+
+    #[test]
+    fn the_update_prompt_is_on_unless_update_prompt_is_false() {
+        let config = |update: Option<serde_json::Value>| {
+            let mut value = serde_json::json!({
+                "appId": "demo",
+                "version": "1.0.0",
+                "pages": [{"name":"home","path":"pages/home/index"}]
+            });
+            if let Some(update) = update {
+                value["update"] = update;
+            }
+            LxAppConfig::from_value(value)
+        };
+        assert!(config(None).unwrap().update_prompt());
+        assert!(config(Some(serde_json::json!({}))).unwrap().update_prompt());
+        assert!(
+            !config(Some(serde_json::json!({ "prompt": false })))
+                .unwrap()
+                .update_prompt()
+        );
+        assert!(config(Some(serde_json::json!({ "prompt": "no" }))).is_err());
+        assert!(config(Some(serde_json::json!({ "promt": false }))).is_err());
+    }
+
+    #[test]
+    fn max_text_scale_defaults_to_two_and_stays_between_one_and_three() {
+        let config = |max: serde_json::Value| {
+            let mut value = serde_json::json!({
+                "appId": "demo",
+                "version": "1.0.0",
+                "pages": [{"name":"home","path":"pages/home/index"}]
+            });
+            if !max.is_null() {
+                value["maxTextScale"] = max;
+            }
+            LxAppConfig::from_value(value)
+        };
+        assert_eq!(
+            config(serde_json::Value::Null).unwrap().max_text_scale(),
+            2.0
+        );
+        assert_eq!(
+            config(serde_json::json!(1.3)).unwrap().max_text_scale(),
+            1.3
+        );
+        for out in [0.9, 3.1] {
+            assert!(config(serde_json::json!(out)).is_err());
+        }
     }
 
     #[test]
@@ -506,25 +811,232 @@ mod tests {
         let error = config(Some("0.18.0"))
             .ensure_runtime_satisfies("demo", "0.17.2")
             .unwrap_err();
-        assert!(error.is_requires_runtime_upgrade(), "{error}");
+        assert!(crate::error::is_requires_runtime_upgrade(&error), "{error}");
     }
 
     #[test]
-    fn rejects_plugin_name_or_version_that_escapes_storage() {
+    fn rejects_plugin_name_id_or_version_violations() {
         for plugins in [
-            serde_json::json!({ "../evil": { "version": "1.0.0" } }),
-            serde_json::json!({ "evil": { "version": "C:\\Users\\victim" } }),
+            serde_json::json!({ "../evil": { "lxPluginId": "com.example.pay", "version": "1.0.0" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "../evil", "version": "1.0.0" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "", "version": "1.0.0" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "com.example.pay", "version": "~1.0.0" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "com.example.pay", "version": "C:\\Users\\victim" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "com.example.pay", "version": "^1.0.0", "main": "a.js" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "com.example.pay", "version": "^1.0.0", "pages": {} } }),
         ] {
-            let err = LxAppConfig::from_value(serde_json::json!({
-                "appId": "demo",
-                "appName": "Demo",
-                "version": "1.0.0",
-                "pages": [{"name":"home","path":"pages/home/index"}],
-                "plugins": plugins
-            }))
-            .unwrap_err();
-
-            assert!(err.to_string().contains("safe path component"));
+            assert!(
+                LxAppConfig::from_value(serde_json::json!({
+                    "appId": "demo",
+                    "appName": "Demo",
+                    "version": "1.0.0",
+                    "pages": [{"name":"home","path":"pages/home/index"}],
+                    "plugins": plugins
+                }))
+                .is_err(),
+                "expected {plugins} to be rejected"
+            );
         }
+
+        let valid = LxAppConfig::from_value(serde_json::json!({
+            "appId": "demo",
+            "appName": "Demo",
+            "version": "1.0.0",
+            "pages": [{"name":"home","path":"pages/home/index"}],
+            "plugins": {
+                "pay": { "lxPluginId": "com.example.pay", "version": "^1.2.0" },
+                "auth": { "lxPluginId": "com.example.auth", "version": "2.0.1" }
+            }
+        }))
+        .unwrap();
+        assert_eq!(valid.plugins["pay"].lx_plugin_id, "com.example.pay");
+        assert_eq!(valid.plugins["pay"].version, "^1.2.0");
+
+        let reserved_page = LxAppConfig::from_value(serde_json::json!({
+            "appId": "demo",
+            "version": "1.0.0",
+            "pages": [{"name":"home","path":"lxplugin/com.example.pay/index"}]
+        }));
+        assert!(reserved_page.is_err());
+    }
+
+    fn with_extensions(extensions: serde_json::Value) -> Result<LxAppConfig, serde_json::Error> {
+        LxAppConfig::from_value(serde_json::json!({
+            "appId": "demo",
+            "version": "1.0.0",
+            "pages": [{ "name": "home", "path": "pages/home/index.html" }],
+            "nativeExtensions": extensions,
+        }))
+    }
+
+    #[test]
+    fn a_refused_native_extension_names_what_is_wrong() {
+        for (extensions, named) in [
+            (
+                serde_json::json!({ "com.Foo.scanner": "1.2" }),
+                "com.Foo.scanner",
+            ),
+            (
+                serde_json::json!({ "com.foo.scanner": "1.2.beta" }),
+                "1.2.beta",
+            ),
+        ] {
+            let err = with_extensions(extensions).unwrap_err().to_string();
+            assert!(
+                err.contains("nativeExtensions") && err.contains(named),
+                "{err}"
+            );
+        }
+    }
+
+    /// The rule the build tools share, row by row.
+    #[test]
+    fn the_shared_requirement_table_holds() {
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../contracts/native-extensions/requirements.json"
+        ))
+        .unwrap();
+        let rows = |path: &str| table.pointer(path).unwrap().as_array().unwrap().clone();
+        let accepts =
+            |id: &str, line: &str| with_extensions(serde_json::json!({ id: line })).is_ok();
+        for id in rows("/ids/valid") {
+            assert!(accepts(id.as_str().unwrap(), "1.0"), "{id}");
+        }
+        for id in rows("/ids/invalid") {
+            assert!(!accepts(id.as_str().unwrap(), "1.0"), "{id}");
+        }
+        for row in rows("/lines/valid") {
+            let line = row[0].as_str().unwrap();
+            let expected = (
+                row[1].as_u64().unwrap() as u32,
+                row[2].as_u64().unwrap() as u32,
+            );
+            assert!(accepts("com.foo.x", line), "{line:?}");
+            assert_eq!(super::extension_line(line), Some(expected), "{line:?}");
+        }
+        for line in rows("/lines/invalid") {
+            assert!(!accepts("com.foo.x", line.as_str().unwrap()), "{line}");
+        }
+        for row in rows("/meets") {
+            let linked: &'static str = row[0].as_str().unwrap().to_string().leak();
+            let config = with_extensions(serde_json::json!({ "com.foo.x": row[1] })).unwrap();
+            let met = config
+                .unmet_extension(HostClass::Desktop, |_| Some(linked))
+                .is_none();
+            assert_eq!(met, row[2].as_bool().unwrap(), "{linked} for {}", row[1]);
+        }
+    }
+
+    #[test]
+    fn an_unmet_requirement_says_what_this_host_links() {
+        let config = with_extensions(serde_json::json!({ "com.foo.scanner": "1.2.9" })).unwrap();
+        let against =
+            |linked: Option<&'static str>| config.unmet_extension(HostClass::Desktop, |_| linked);
+        let older = against(Some("1.1.9")).expect("an older minor");
+        assert!(
+            older.contains("com.foo.scanner 1.2") && older.contains("links 1.1.9"),
+            "{older}"
+        );
+        let zero = with_extensions(serde_json::json!({ "com.foo.scanner": "0.3" })).unwrap();
+        let broke = zero
+            .unmet_extension(HostClass::Desktop, |_| Some("0.9.0"))
+            .expect("a 0.x minor may break");
+        assert!(broke.contains("0.3.x"), "{broke}");
+        let missing = against(None).expect("not linked");
+        assert!(missing.contains("does not link"), "{missing}");
+    }
+
+    #[test]
+    fn a_requirement_on_some_hosts_binds_only_those() {
+        let config = with_extensions(serde_json::json!({
+            "com.foo.indexer": { "version": "1.2", "on": ["desktop"] },
+            "com.foo.scanner": "0.4",
+        }))
+        .unwrap();
+        let unmet = |class| {
+            config.unmet_extension(class, |id| (id == "com.foo.scanner").then_some("0.4.1"))
+        };
+        assert_eq!(
+            unmet(HostClass::Mobile),
+            None,
+            "a phone need not link the indexer"
+        );
+        let desktop = unmet(HostClass::Desktop).expect("a desktop must link the indexer");
+        assert!(desktop.contains("com.foo.indexer"), "{desktop}");
+        assert!(config.nativeExtensions["com.foo.scanner"].applies_on(HostClass::Mobile));
+
+        for (entry, named) in [
+            (serde_json::json!({ "version": "1.2", "on": [] }), "\"on\""),
+            (
+                serde_json::json!({ "version": "1.x", "on": ["mobile"] }),
+                "1.x",
+            ),
+            (
+                serde_json::json!({ "version": "1.2", "on": ["tv"] }),
+                "nativeExtensions",
+            ),
+            (
+                serde_json::json!({ "version": "1.2", "platforms": ["macos"] }),
+                "nativeExtensions",
+            ),
+            (serde_json::json!(12), "nativeExtensions"),
+        ] {
+            let err = with_extensions(serde_json::json!({ "com.foo.indexer": entry }))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(named), "{err}");
+        }
+    }
+}
+
+#[cfg(all(test, feature = "schema"))]
+mod schema {
+    /// The committed schema matches the types; `scripts/schemas.sh` rewrites it.
+    #[test]
+    fn lxapp_json_schema_is_current() {
+        let mut schema = schemars::schema_for!(super::LxAppConfig);
+        schema.insert("title".into(), "lxapp.json".into());
+        // The runtime defaults both so its own errors name them; an author must write them.
+        schema.insert("required".into(), serde_json::json!(["appId", "version"]));
+        // Fields only the build reads, which the runtime's type never sees.
+        let properties = schema
+            .get_mut("properties")
+            .and_then(serde_json::Value::as_object_mut)
+            .unwrap();
+        properties.insert(
+            "$schema".into(),
+            serde_json::json!({
+                "description": "The schema an editor checks this file against.",
+                "type": "string"
+            }),
+        );
+        properties.insert(
+            "entry".into(),
+            serde_json::json!({
+                "description": "The page the lxapp opens first, by name; else the first tab, else `home`.",
+                "type": "string"
+            }),
+        );
+        properties.insert(
+            "framework".into(),
+            serde_json::json!({
+                "description": "How the WebView pages are written. Omitted, the build tells from the pages.",
+                "enum": ["react", "html"]
+            }),
+        );
+        let text = serde_json::to_string_pretty(&schema).unwrap() + "\n";
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/lingxia-logic/schemas/lxapp.schema.json");
+        if std::env::var_os("LINGXIA_WRITE_SCHEMAS").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+            return;
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            committed == text,
+            "{} is out of date: run scripts/schemas.sh",
+            path.display()
+        );
     }
 }

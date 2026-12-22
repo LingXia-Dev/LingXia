@@ -609,8 +609,12 @@ fn dispatch(name: &str, params: Option<Value>) -> Answer {
             ))
         }
         method::ax::HIT_TEST => {
-            let args: device_io::wire::Point = decode(params)?;
-            report(device_io::ax::hit_test(args.x, args.y))
+            let args: device_io::wire::AxHitTest = decode(params)?;
+            report(device_io::ax::hit_test(
+                args.x,
+                args.y,
+                args.window_id.as_deref(),
+            ))
         }
         method::ax::QUERY => {
             let args: device_io::wire::AxSearch = decode(params)?;

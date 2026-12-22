@@ -4,7 +4,7 @@ use super::context;
 use super::profile::{Quarantine, SpawnFn, TeardownFn};
 use super::protocol::*;
 use super::run::RunShared;
-use log::{error, warn};
+use log::{error, info, warn};
 use rong::{JSContextService as _, JSRuntime, JSValue, Rong, RongJS, Source};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak, mpsc};
@@ -26,6 +26,8 @@ struct RunRequest {
     source_name: String,
     args: HashMap<String, String>,
     control: HashMap<String, String>,
+    /// `lxdev test --mock`: the run's own selection over the session's.
+    mock: Option<crate::network::MockMode>,
 }
 
 struct RuntimeState {
@@ -139,6 +141,19 @@ impl AutomationRuntime {
             .quarantine
             .admit(self.inner.teardown, self.inner.spawn)?;
 
+        let locale = args
+            .control
+            .get("locale")
+            .map(|locale| crate::language::parse(locale))
+            .transpose()?;
+        let mock = args
+            .control
+            .get("mock")
+            .map(|mode| {
+                crate::network::MockMode::parse(mode)
+                    .ok_or_else(|| format!("E_INVALID_ARG: mock '{mode}' is not all or none"))
+            })
+            .transpose()?;
         let profile = match args.profile.take() {
             Some(profile) => Some(profile),
             None => prepare()?,
@@ -164,8 +179,13 @@ impl AutomationRuntime {
                 .unwrap_or_else(|| "lingxia-automation".to_string()),
             args: args.args,
             control: args.control,
+            mock,
         };
+        if let Some(locale) = locale {
+            crate::language::begin_run(&shared.run_id, locale);
+        }
         if self.inner.sender.send(request).is_err() {
+            crate::language::clear_run(&shared.run_id);
             if let Some(profile) = profile {
                 rollback(profile);
             }
@@ -318,21 +338,47 @@ fn executor_main(runtime: Weak<RuntimeInner>, receiver: mpsc::Receiver<RunReques
     }
 }
 
-/// A fully covered window pauses its page's animation frames as a sleeping
-/// display does. Bring the app's window over other apps' at the start of the
-/// run, without taking keyboard focus from the terminal or editor that started
-/// it; the app orders its own window, so no Accessibility permission is
-/// involved. Nothing public keeps it there if the user covers it again.
+/// GPU pages are driven through the in-process semantics tree and keep completing
+/// frames while their window is covered, so a run of GPU lxapps leaves the window
+/// where the user put it. WebKit pauses a covered page's animation frames and
+/// timers: with a WebView lxapp open, a minimized or fully covered window is
+/// ordered in front of other apps' windows, never activated or made key, and
+/// the run says why.
 async fn raise_app_window() {
-    use lingxia_platform::error::PlatformError;
-    use lingxia_platform::traits::screenshot::AppScreenshot;
+    use lingxia_platform::traits::host::{RaiseMode, Raised};
+    use lingxia_platform::traits::prelude::*;
+    if !webview_lxapp_open() {
+        return;
+    }
     let Some(platform) = lxapp::get_platform() else {
         return;
     };
-    match platform.bring_app_window_to_front(None, false).await {
-        Ok(_) | Err(PlatformError::NotSupported(_)) => {}
+    let Some(desktop) = platform.desktop() else {
+        return;
+    };
+    match desktop.raise_window(None, RaiseMode::IfHidden).await {
+        Ok(Raised::FromHidden { was: reason }) => {
+            info!("automation run: raised the app window for its WebView pages ({reason})")
+        }
+        Ok(_) => {}
+        Err(err) if err.is(lingxia_error::code::NOT_SUPPORTED) => {
+            match desktop.raise_window(None, RaiseMode::Front).await {
+                Ok(_) => {}
+                Err(err) if err.is(lingxia_error::code::NOT_SUPPORTED) => {}
+                Err(err) => warn!("could not raise the app window for the run: {err}"),
+            }
+        }
         Err(err) => warn!("could not raise the app window for the run: {err}"),
     }
+}
+
+/// Whether an lxapp on the navigation stack renders with WebViews.
+fn webview_lxapp_open() -> bool {
+    lxapp::list_lxapps()
+        .iter()
+        .filter(|info| info.in_stack)
+        .filter_map(|info| lxapp::try_get(&info.appid))
+        .any(|app| app.renderer() == lxapp::PageRenderer::Webview)
 }
 
 async fn execute_run(
@@ -341,16 +387,10 @@ async fn execute_run(
     request: RunRequest,
 ) {
     let shared = request.shared.clone();
-    // Specs drive WebViews: WebKit pauses animation frames on a sleeping
-    // display, so an rAF- or transition-driven sheet would never slide in.
-    // Wakes a display that is already asleep and holds it on for the run,
-    // so `lxdev test` needs no `caffeinate -u`.
-    #[cfg(target_os = "macos")]
+    // A sleeping display stops animation frames (macOS) and page building (HarmonyOS), so
+    // the run wakes it and holds it on; `lxdev test` needs no `caffeinate -u`.
     let _display_awake =
-        lingxia_webview::platform::apple::keep_display_awake("LingXia automation run");
-    // HarmonyOS stops building pages on an off screen: hold it on for the run.
-    #[cfg(all(target_os = "linux", target_env = "ohos"))]
-    let _display_awake = lingxia_webview::platform::harmony::keep_display_awake();
+        lingxia_platform::screen_session::keep_display_awake("LingXia automation run");
     raise_app_window().await;
     let pool = match rong {
         Some(pool) => pool,
@@ -512,7 +552,7 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
         }
         result = tokio::time::timeout(
             shared.remaining(),
-            crate::network::prepare_test_owner(&shared.run_id),
+            crate::network::prepare_test_owner(&shared.run_id, request.mock),
         ) => result,
     };
     match prepared {
@@ -538,6 +578,17 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
     if let Err(err) =
         context::init_automation_context(&ctx, &shared, &request.args, &request.control)
     {
+        // Interrupted by a cancel (a lost controller among them): the cancel is the outcome.
+        if shared.cancel_requested() {
+            shared.finalize(
+                AutomationRunState::Cancelled,
+                shared.take_cancel_error(),
+                None,
+            );
+            teardown(&ctx).await;
+            note_worker_recovered(&runtime);
+            return;
+        }
         shared.finalize(
             AutomationRunState::InternalError,
             Some(internal_error(format!(
@@ -556,10 +607,10 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
         _ = cancel_rx.wait_for(|cancelled| *cancelled) => {
             (AutomationRunState::Cancelled, shared.take_cancel_error(), None)
         },
-        result = tokio::time::timeout(shared.remaining(), ctx.eval_async::<JSValue>(source)) => {
+        () = deadline_passed(&shared) => (AutomationRunState::TimedOut, None, None),
+        result = ctx.eval_async::<JSValue>(source) => {
             match result {
-                Err(_) => (AutomationRunState::TimedOut, None, None),
-                Ok(Ok(value)) => match js_value_to_json(value) {
+                Ok(value) => match js_value_to_json(value) {
                     Ok(output) => (AutomationRunState::Succeeded, None, output),
                     Err(message) => (
                         AutomationRunState::Failed,
@@ -572,7 +623,7 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
                         None,
                     ),
                 },
-                Ok(Err(err)) => {
+                Err(err) => {
                     if shared.preemption_requested() {
                         if shared.cancel_requested() {
                             (AutomationRunState::Cancelled, shared.take_cancel_error(), None)
@@ -595,6 +646,14 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
     drop(ctx);
     shared.finalize(outcome.0, outcome.1, outcome.2);
     note_worker_recovered(&runtime);
+}
+
+/// Resolves once the run's deadline passed. The deadline is read again each
+/// time it falls due: a paused run moved it out meanwhile.
+async fn deadline_passed(shared: &RunShared) {
+    while !shared.remaining().is_zero() {
+        tokio::time::sleep(shared.remaining()).await;
+    }
 }
 
 fn js_value_to_json(value: JSValue) -> Result<Option<serde_json::Value>, String> {
@@ -749,14 +808,14 @@ mod tests {
         let source = r#"
 (async () => {
   const locked = globalThis.__LINGXIA_AUTOMATION_HOST__.screenLocked();
-  return locked === undefined ? "unknown" : typeof locked;
+  return locked === null ? "unknown" : typeof locked;
 })()
 "#;
         let started = start(&runtime, source, 5_000);
         let response = wait_for_terminal(&runtime, &started.run_id);
         assert_eq!(response.state, AutomationRunState::Succeeded);
         let answer = response.result.expect("terminal result").output;
-        if cfg!(target_os = "macos") {
+        if cfg!(any(target_os = "macos", target_os = "windows")) {
             // A test process may have no window-server session to ask.
             assert!(
                 matches!(
@@ -768,6 +827,26 @@ mod tests {
         } else {
             assert_eq!(answer, Some(serde_json::json!("unknown")));
         }
+    }
+
+    #[test]
+    fn a_run_formats_with_intl_on_every_engine() {
+        let runtime = AutomationRuntime::new().expect("automation runtime");
+        let source = r#"
+(async () => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', hourCycle: 'h23' })
+  .format(new Date(Date.UTC(2026, 0, 2, 15))))()
+"#;
+        let started = start(&runtime, source, 5_000);
+        let response = wait_for_terminal(&runtime, &started.run_id);
+        assert_eq!(
+            response.state,
+            AutomationRunState::Succeeded,
+            "{response:?}"
+        );
+        assert_eq!(
+            response.result.expect("terminal result").output,
+            Some(serde_json::json!("15"))
+        );
     }
 
     #[test]
@@ -1268,7 +1347,7 @@ mod tests {
         assert_eq!(output["first"], 1);
         assert_eq!(output["second"], 2);
         assert!(output["twice"].as_str().unwrap().contains("still open"));
-        let none = serde_json::json!({ "routes": 0, "scenarios": 0, "clocks": 0, "droppedTimers": 0, "dialogs": 0 });
+        let none = serde_json::json!({ "routes": 0, "scenarios": 0, "clocks": 0, "droppedTimers": 0, "dialogs": 0, "environments": 0, "systemAnswers": 0 });
         assert_eq!(output["swept"], none);
         assert!(output["again"].as_str().unwrap().contains("is not open"));
         assert_eq!(output["revoked"], none);
@@ -1278,6 +1357,118 @@ mod tests {
                 .unwrap()
                 .contains("revoked: abandoned")
         );
+    }
+
+    #[test]
+    fn an_attempt_end_clears_the_page_environment_it_pinned() {
+        use crate::view_env::tests::{DARK, pin, sent, serial};
+        let _serial = serial();
+        let runtime = AutomationRuntime::new().expect("automation runtime");
+        let source = r#"
+(async () => {
+  const host = globalThis.__LINGXIA_AUTOMATION_HOST__;
+  const attempt = host.beginAttempt();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  return await host.endAttempt(attempt);
+})()
+"#;
+        let started = start(&runtime, source, 5_000);
+        let page = pin(&started.run_id, Some(1), "env-manager-attempt");
+        let response = wait_for_terminal(&runtime, &started.run_id);
+        let swept = response.result.expect("result").output.expect("output");
+        assert_eq!(swept["environments"], 1, "{swept}");
+        assert_eq!(sent(&page), vec![Some(DARK), None]);
+    }
+
+    #[test]
+    fn a_mock_control_other_than_all_or_none_is_refused() {
+        let runtime = AutomationRuntime::new().expect("automation runtime");
+        let refused = runtime
+            .start(AutomationStartArgs {
+                source: SLOW_PROGRAM.to_string(),
+                source_name: Some("fixture.ts".to_string()),
+                timeout_ms: Some(30_000),
+                args: HashMap::new(),
+                control: HashMap::from([("mock".to_string(), "some".to_string())]),
+                profile: None,
+            })
+            .expect_err("an unknown mock mode is refused");
+        assert_eq!(refused, "E_INVALID_ARG: mock 'some' is not all or none");
+    }
+
+    #[test]
+    fn a_run_shows_its_locale_and_a_cancelled_run_puts_the_saved_preference_back() {
+        let runtime = AutomationRuntime::new().expect("automation runtime");
+        let saved = lxapp::display_language_state().preference;
+        let mut args = AutomationStartArgs {
+            source: SLOW_PROGRAM.to_string(),
+            source_name: Some("fixture.ts".to_string()),
+            timeout_ms: Some(30_000),
+            args: HashMap::new(),
+            control: HashMap::from([("locale".to_string(), "not a tag!".to_string())]),
+            profile: None,
+        };
+        let refused = runtime
+            .start(args.clone())
+            .expect_err("a bad locale is refused");
+        assert!(refused.starts_with("E_INVALID_ARG: locale"), "{refused}");
+
+        args.control
+            .insert("locale".to_string(), "ja-JP".to_string());
+        let started = runtime.start(args).expect("start automation run");
+        let during = lxapp::display_language_state();
+        assert_eq!(during.preference.as_str(), "ja-JP");
+        assert_eq!(during.effective.as_str(), "ja-JP");
+        runtime
+            .cancel(AutomationCancelArgs {
+                run_id: started.run_id.clone(),
+                reason: Some("interrupted by test".to_string()),
+            })
+            .expect("cancel run");
+        assert_eq!(
+            wait_for_terminal(&runtime, &started.run_id).state,
+            AutomationRunState::Cancelled
+        );
+        assert_eq!(lxapp::display_language_state().preference, saved);
+    }
+
+    #[test]
+    fn an_aborted_run_clears_the_page_environments_it_pinned() {
+        use crate::view_env::tests::{pin, serial, wait_cleared};
+        let _serial = serial();
+        let runtime = AutomationRuntime::new().expect("automation runtime");
+        let started = start(&runtime, SLOW_PROGRAM, 30_000);
+        let page = pin(&started.run_id, None, "env-manager-abort");
+        runtime
+            .cancel(AutomationCancelArgs {
+                run_id: started.run_id.clone(),
+                reason: Some("aborted by test".to_string()),
+            })
+            .expect("cancel run");
+        assert_eq!(
+            wait_for_terminal(&runtime, &started.run_id).state,
+            AutomationRunState::Cancelled
+        );
+        wait_cleared(&page);
+    }
+
+    #[test]
+    fn a_lost_controller_clears_the_page_environments_its_run_pinned() {
+        use crate::view_env::tests::{DARK, pin, sent, serial, wait_cleared};
+        let _serial = serial();
+        let runtime =
+            AutomationRuntime::with_controller_lease(Duration::from_millis(500)).expect("runtime");
+        let started = start(&runtime, SLOW_PROGRAM, 30_000);
+        let page = pin(&started.run_id, Some(3), "env-manager-lost");
+        assert_eq!(sent(&page), vec![Some(DARK)]);
+        std::thread::sleep(Duration::from_millis(1_500));
+        let error = poll_once(&runtime, &started.run_id)
+            .result
+            .expect("terminal result")
+            .error
+            .expect("lease error");
+        assert_eq!(error.name, "ControllerLost");
+        wait_cleared(&page);
     }
 
     #[test]

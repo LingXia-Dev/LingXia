@@ -101,6 +101,83 @@ internal object LxAppNotification {
         return if (granted || notificationsEnabled(context)) "granted" else "denied"
     }
 
+    private fun devicePermissionSpec(name: String): Pair<PermissionFeature, Array<String>>? = when (name) {
+        "location" -> PermissionFeature.LOCATION to arrayOf(
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        "camera" -> PermissionFeature.CAMERA to arrayOf(android.Manifest.permission.CAMERA)
+        "photos" -> PermissionFeature.MEDIA_LIBRARY to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                android.Manifest.permission.READ_MEDIA_IMAGES,
+                android.Manifest.permission.READ_MEDIA_VIDEO
+            )
+        } else {
+            arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        else -> null
+    }
+
+    private fun hasDevicePermission(context: Context, name: String, perms: Array<String>): Boolean {
+        val granted = PackageManager.PERMISSION_GRANTED
+        if (name == "photos" && Build.VERSION.SDK_INT >= 34) {
+            if (ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                ) == granted
+            ) {
+                return true
+            }
+        }
+        return perms.any {
+            ContextCompat.checkSelfPermission(context, it) == granted
+        }
+    }
+
+    /** `granted` / `denied` / `default`, never prompting. */
+    @JvmStatic
+    fun devicePermission(name: String): String {
+        val context = appContext() ?: return "denied"
+        val (_, perms) = devicePermissionSpec(name) ?: return "denied"
+        if (hasDevicePermission(context, name, perms)) return "granted"
+        val asked = prefs(context).getBoolean("perm_asked_$name", false)
+        if (!asked) return "default"
+        val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
+        if (activity != null && perms.any {
+                androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+            }
+        ) {
+            return "default"
+        }
+        return "denied"
+    }
+
+    /** `granted` / `denied`; empty when the prompt was left unanswered. */
+    @JvmStatic
+    fun deviceRequestPermission(name: String): String {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return "denied"
+        }
+        val context = appContext() ?: return "denied"
+        val (feature, perms) = devicePermissionSpec(name) ?: return "denied"
+        if (hasDevicePermission(context, name, perms)) return "granted"
+        val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
+            ?: return "denied"
+        if (activity.isFinishing || activity.isDestroyed) return "denied"
+        val latch = CountDownLatch(1)
+        var granted = false
+        PermissionManager.ensurePermissions(activity, feature, perms) { ok ->
+            granted = ok
+            latch.countDown()
+        }
+        if (!latch.await(PROMPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            lastError = "$name permission prompt was not answered"
+            return ""
+        }
+        prefs(context).edit().putBoolean("perm_asked_$name", true).apply()
+        return if (granted || hasDevicePermission(context, name, perms)) "granted" else "denied"
+    }
+
     /** `posted` / `scheduled` / `suppressed`; empty on failure. */
     @JvmStatic
     fun show(
@@ -109,7 +186,8 @@ internal object LxAppNotification {
         body: String,
         activationToken: String,
         deliverAtMs: Long,
-        silent: Boolean
+        silent: Boolean,
+        postWhenFrontmost: Boolean
     ): String {
         val context = appContext()
         if (context == null) {
@@ -117,7 +195,7 @@ internal object LxAppNotification {
             return ""
         }
         val scheduled = deliverAtMs > System.currentTimeMillis() + 500L
-        if (!scheduled && isFrontmost()) {
+        if (!scheduled && !postWhenFrontmost && isFrontmost()) {
             // Still an upsert: whatever the id held must not outlive this call.
             cancel(id)
             return "suppressed"

@@ -1,0 +1,53 @@
+{
+  "name": "@liulidesign/jinshu",
+  "version": "0.1.0-preview.1",
+  "license": "MIT",
+  "description": "Jinshu (锦书): AI-native structured block document model, renderer, source, and editor for LingXia GPU pages.",
+  "type": "module",
+  "sideEffects": false,
+  "bin": {
+    "jinshu": "./bin/jinshu.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "!src/**/*.test.mjs",
+    "!src/**/*.doc.ts",
+    "!src/**/*.examples.tsx",
+    "!src/testing",
+    "!src/example.tsx",
+    "messages",
+    "tokens.css",
+    "docs",
+    "catalog.json"
+  ],
+  "lingxia": {
+    "catalog": "./catalog.json",
+    "messages": "./messages/en.json",
+    "tokens": "./tokens.css"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./JinshuView": "./src/JinshuView/JinshuView.tsx",
+    "./JinshuDiff": "./src/JinshuDiff/JinshuDiff.tsx",
+    "./JinshuEditor": "./src/JinshuEditor/JinshuEditor.tsx",
+    "./schema": "./src/schema/index.ts",
+    "./source": "./src/source/index.ts",
+    "./catalog.json": "./catalog.json",
+    "./tokens.css": "./tokens.css",
+    "./package.json": "./package.json",
+    "./docs/*": "./docs/*"
+  },
+  "scripts": {
+    "test": "node --import ./scripts/ts-resolve.mjs --test \"src/**/*.test.mjs\"",
+    "check": "node ../core/scripts/check.mjs . && node ../core/scripts/generate.mjs . --check && lingxia gen i18n --package . --check && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs --check && tsc --noEmit -p tsconfig.json && npm run check:names",
+    "check:names": "node ../scripts/check-prop-names.mjs",
+    "generate": "lingxia gen i18n --package . && node ../core/scripts/generate.mjs . && node --import ./scripts/ts-resolve.mjs scripts/format-doc.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@lingxia/logic": ">=0.32.0 <0.33.0",
+    "@lingxia/view": ">=0.32.0 <0.33.0",
+    "@liulidesign/core": "~0.1.0-preview.1"
+  }
+}

@@ -2,8 +2,9 @@
 //! routing chooser requests through the host file dialogs.
 
 use crate::BUILTIN_BROWSER_APPID;
+use lingxia_platform::traits::UserChoice;
 use lingxia_platform::traits::file::{
-    FileDialogFilter, FileService, PickDirectoryRequest, PickFileRequest,
+    FileDialogFilter, Files, PickDirectory, PickFiles, PickedPath,
 };
 use lingxia_webview::{FileChooserFile, FileChooserRequest, FileChooserResponse};
 use lxapp::{LxApp, publish_app_event};
@@ -96,34 +97,37 @@ fn publish_browser_file_chooser_failed_event(request: &FileChooserRequest, error
     );
 }
 
+/// The chooser's dialog, scoped to the app that owns the browser: only its bookings answer it.
+async fn presented<U, F: std::future::Future<Output = Result<U, lingxia_error::Error>>>(
+    owner: &LxApp,
+    kind: &'static str,
+    call: impl FnOnce() -> F,
+) -> Result<U, lingxia_error::Error> {
+    lingxia_platform::dialog_scope::presented(
+        &owner.appid,
+        kind,
+        serde_json::Value::default,
+        |_| lingxia_platform::dialog_scope::DialogOutcome::Dismissed,
+        call,
+    )
+    .await
+}
+
 pub(crate) async fn browser_choose_files(
     owner: Arc<LxApp>,
     request: FileChooserRequest,
 ) -> FileChooserResponse {
     if request.allow_directories {
-        return match owner
-            .runtime
-            .pick_directory(PickDirectoryRequest {
+        let picked = || {
+            owner.platform.pick_directory(PickDirectory {
                 title: Some("Choose folder".to_string()),
-                default_path: None,
+                start_in: None,
                 owner: owner.dialog_owner(),
             })
-            .await
-        {
-            Ok(result) if !result.canceled && !result.entries.is_empty() => {
-                FileChooserResponse::Files(
-                    result
-                        .entries
-                        .into_iter()
-                        .map(|entry| entry.path)
-                        .map(|value| FileChooserFile {
-                            path: (!value.contains("://")).then_some(value.clone()),
-                            uri: value.contains("://").then_some(value),
-                        })
-                        .collect(),
-                )
-            }
-            Ok(_) => FileChooserResponse::Cancel,
+        };
+        return match presented(&owner, "pick.directory", picked).await {
+            Ok(UserChoice::Chosen(entry)) => chosen_files(vec![entry]),
+            Ok(UserChoice::Dismissed) => FileChooserResponse::Cancel,
             Err(err) => {
                 publish_browser_file_chooser_failed_event(&request, &err.to_string());
                 lxapp::warn!(
@@ -135,35 +139,41 @@ pub(crate) async fn browser_choose_files(
         };
     }
 
-    match owner
-        .runtime
-        .pick_file(PickFileRequest {
+    let picked = || {
+        owner.platform.pick_files(PickFiles {
             multiple: request.allow_multiple,
             filters: file_filters_from_accept_types(&request.accept_types),
             title: Some("Choose file".to_string()),
-            default_path: None,
+            start_in: None,
             owner: owner.dialog_owner(),
         })
-        .await
-    {
-        Ok(result) if !result.canceled && !result.entries.is_empty() => FileChooserResponse::Files(
-            result
-                .entries
-                .into_iter()
-                .map(|entry| entry.path)
-                .map(|value| FileChooserFile {
-                    path: (!value.contains("://")).then_some(value.clone()),
-                    uri: value.contains("://").then_some(value),
-                })
-                .collect(),
-        ),
-        Ok(_) => FileChooserResponse::Cancel,
+    };
+    match presented(&owner, "pick.file", picked).await {
+        Ok(UserChoice::Chosen(entries)) => chosen_files(entries),
+        Ok(UserChoice::Dismissed) => FileChooserResponse::Cancel,
         Err(err) => {
             publish_browser_file_chooser_failed_event(&request, &err.to_string());
             lxapp::warn!("[InternalBrowser] file chooser request failed: {}", err);
             FileChooserResponse::Error(err.to_string())
         }
     }
+}
+
+/// No entries is answered as a dismissal, as the page expects some file or none.
+fn chosen_files(entries: Vec<PickedPath>) -> FileChooserResponse {
+    if entries.is_empty() {
+        return FileChooserResponse::Cancel;
+    }
+    FileChooserResponse::Files(
+        entries
+            .into_iter()
+            .map(|entry| entry.path)
+            .map(|value| FileChooserFile {
+                path: (!value.contains("://")).then_some(value.clone()),
+                uri: value.contains("://").then_some(value),
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]

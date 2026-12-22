@@ -1,10 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-// AtomicU64 backs browser tab-sync/presentation generations and shell-created
-// terminal workspace identities.
-#[cfg(any(feature = "browser-runtime", feature = "terminal-runtime"))]
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::{
@@ -17,13 +13,12 @@ use super::{
 use lingxia_browser::BrowserTabInfo;
 #[cfg(feature = "browser-runtime")]
 use lingxia_browser_shell::{
-    BrowserAddressInputContext, BrowserAddressInputRequest, BrowserAddressInputTrigger,
-    resolve_input,
+    BrowserAddressAction, BrowserAddressInputContext, BrowserAddressInputRequest,
+    BrowserAddressInputTrigger, resolve_input,
 };
-use lingxia_platform::error::PlatformError;
-use lingxia_platform::traits::app_runtime::{
-    AppRuntime, LxAppOpenMode, OpenUrlRequest, OpenUrlTarget,
-};
+use lingxia_error::Error;
+use lingxia_platform::traits::app_runtime::{LxAppOpenMode, OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::{ManagedSurfaceCompletion, ManagedSurfaceFuture};
 use lingxia_shell::{
     MAX_HEADER_SIDEBAR_ACTIONS, ResolvedShellSidebarAction, ShellPin, ShellPinTarget,
@@ -31,7 +26,7 @@ use lingxia_shell::{
 };
 use lingxia_surface::{
     Edge, LayoutPresentationPlan, SizeClass, SlotKind, SurfaceIcon, SurfaceSwitcherItem,
-    SurfaceSwitcherSnapshot, SwitcherContentKind,
+    SurfaceSwitcherSnapshot, SwitcherContentKind, SwitcherForm,
 };
 use lingxia_webview::WebTag;
 #[cfg(feature = "browser-runtime")]
@@ -58,9 +53,8 @@ const SIDEBAR_RAIL_THRESHOLD: i32 = 128;
 /// The width of an in-progress edge drag, in 96-DPI units; the persisted
 /// width takes over once the drag ends.
 static SIDEBAR_DRAG_WIDTH: Mutex<Option<i32>> = Mutex::new(None);
-/// Bottom tab bar height (icons + labels). The strip sits just above the
-/// content area's bottom, which is already inset for the home-indicator safe
-/// area, so no extra height is reserved here.
+/// Bottom tab bar height (icons + labels) outside a simulated phone, whose
+/// host's bar comes from its device frame.
 const BOTTOM_TABBAR_CONTENT_HEIGHT: i32 = 49;
 
 /// How many times to retry presenting a freshly opened browser tab whose
@@ -87,7 +81,7 @@ const DEFAULT_LIVE_BROWSER_TABS: usize = 8;
 struct PresentationCompletion(Option<ManagedSurfaceCompletion>);
 
 impl PresentationCompletion {
-    fn finish(&mut self, result: Result<(), PlatformError>) {
+    fn finish(&mut self, result: Result<(), Error>) {
         if let Some(completion) = self.0.take() {
             completion(result);
         }
@@ -96,14 +90,14 @@ impl PresentationCompletion {
 
 impl Drop for PresentationCompletion {
     fn drop(&mut self) {
-        self.finish(Err(PlatformError::CallbackDropped));
+        self.finish(Err(Error::internal("platform callback dropped")));
     }
 }
 
 fn accept_managed_request(
     completion: ManagedSurfaceCompletion,
     start: impl FnOnce(ManagedSurfaceCompletion) -> bool,
-    rejected: PlatformError,
+    rejected: Error,
 ) -> bool {
     let completion = Arc::new(Mutex::new(PresentationCompletion(Some(completion))));
     let completion_for_result = completion.clone();
@@ -153,6 +147,16 @@ static SUPPRESSED_BROWSER_TAB_SYNCS: OnceLock<Mutex<u32>> = OnceLock::new();
 static BROWSER_TAB_SYNC_EPOCH: AtomicU64 = AtomicU64::new(0);
 #[cfg(feature = "browser-runtime")]
 static BROWSER_PRESENT_EPOCH: AtomicU64 = AtomicU64::new(0);
+/// The browser presentation in flight and the requests for its tab that joined it.
+#[cfg(feature = "browser-runtime")]
+struct BrowserPresentation {
+    epoch: u64,
+    tab_id: String,
+    surface_id: Option<String>,
+    joined: Vec<PresentationCompletion>,
+}
+#[cfg(feature = "browser-runtime")]
+static BROWSER_PRESENTATION: Mutex<Option<BrowserPresentation>> = Mutex::new(None);
 #[cfg(feature = "browser-runtime")]
 static SELF_BROWSER_HOST: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "browser-runtime")]
@@ -166,9 +170,6 @@ static LIVE_BROWSER_TAB_LIMIT: OnceLock<usize> = OnceLock::new();
 static DEFAULT_TABBAR_POSITION: OnceLock<Mutex<WindowsShellTabBarPosition>> = OnceLock::new();
 static TABBAR_POSITION_OVERRIDES: OnceLock<Mutex<HashMap<String, WindowsShellTabBarPosition>>> =
     OnceLock::new();
-/// Stable shared order of main lxapp and browser tabs. The currently selected
-/// lxapp expands in place instead of jumping above every web tab.
-static MAIN_TAB_ORDER: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 /// The main-area rows the sidebar last laid out, in order: the close family
 /// of any row counts them all.
 static MAIN_AREA_ROWS: OnceLock<Mutex<Vec<MainAreaRow>>> = OnceLock::new();
@@ -200,7 +201,7 @@ struct BrowserTabMemoryState {
 
 const AUX_LXAPP_PREFIX: &str = "lxapp:";
 const AUX_PINNED_LXAPP_PREFIX: &str = "pin:lxapp:";
-const AUX_BOOKMARK_PREFIX: &str = "bookmark:";
+const AUX_SITE_PIN_PREFIX: &str = "site:";
 const AUX_SURFACE_PREFIX: &str = "surface:";
 const SHELL_TERMINAL_SURFACE_ID: &str = "shell:terminal";
 
@@ -233,7 +234,7 @@ fn main_workspace_add_target(switcher: &SurfaceSwitcherSnapshot) -> Option<MainW
     main_workspace_add_target_for_capabilities(
         switcher,
         browser_runtime_enabled(),
-        cfg!(feature = "terminal-runtime") && lingxia_app_context::terminal_enabled(),
+        cfg!(feature = "terminal-runtime") && lingxia_host_config::terminal_enabled(),
     )
 }
 
@@ -285,6 +286,185 @@ fn browser_tab_summary_from_info(info: BrowserTabInfo) -> BrowserTabSummary {
         can_go_back: info.can_go_back,
         can_go_forward: info.can_go_forward,
     }
+}
+
+/// The web UI's start page, shown over the presented tab while that tab is at its start.
+#[cfg(feature = "browser-runtime")]
+#[derive(Clone)]
+struct StartPage {
+    appid: String,
+    page_instance_id: String,
+    webtag: String,
+    icon_path: String,
+}
+
+#[cfg(feature = "browser-runtime")]
+struct StartPageState {
+    page: Option<StartPage>,
+    /// Since when a tab at its start has waited for the page's view.
+    waiting: Option<std::time::Instant>,
+    /// The tab that fell back to its blank page; it keeps it until it is presented anew.
+    gave_up: Option<String>,
+    /// The fallback was logged; a new instance logs again.
+    logged: bool,
+    retry_pending: bool,
+}
+
+#[cfg(feature = "browser-runtime")]
+static START_PAGE: Mutex<StartPageState> = Mutex::new(StartPageState {
+    page: None,
+    waiting: None,
+    gave_up: None,
+    logged: false,
+    retry_pending: false,
+});
+
+/// How long a start page's view may take to appear before the tab falls back.
+#[cfg(feature = "browser-runtime")]
+const START_VIEW_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+
+#[cfg(feature = "browser-runtime")]
+fn start_page_state() -> std::sync::MutexGuard<'static, StartPageState> {
+    START_PAGE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `tab_id` shows its blank page for this presentation.
+#[cfg(feature = "browser-runtime")]
+fn give_up_start_page(state: &mut StartPageState, tab_id: &str, why: &str) {
+    state.gave_up = Some(tab_id.to_string());
+    state.waiting = None;
+    if !std::mem::replace(&mut state.logged, true) {
+        log::warn!("a tab at its start shows a blank page: {why}");
+    }
+}
+
+/// The live start page: made on first use, and again once the web UI's session restarted,
+/// which leaves the old instance dead. None when its entry page is not a GPU page.
+#[cfg(feature = "browser-runtime")]
+fn live_start_page() -> Result<Option<StartPage>, String> {
+    let held = start_page_state().page.clone();
+    if let Some(page) = held {
+        if lingxia::windows::browser_start_page_alive(&page.appid, &page.page_instance_id) {
+            return Ok(Some(page));
+        }
+        {
+            let mut state = start_page_state();
+            if state
+                .page
+                .as_ref()
+                .is_some_and(|held| held.page_instance_id == page.page_instance_id)
+            {
+                state.page = None;
+                state.waiting = None;
+            }
+        }
+        let _ = lxapp::dispose_page_instance_by_id(
+            &page.page_instance_id,
+            lxapp::CloseReason::Programmatic,
+        );
+    }
+    match lingxia::windows::create_browser_start_page() {
+        Ok(Some(page)) => {
+            let page = StartPage {
+                appid: page.appid,
+                page_instance_id: page.page_instance_id,
+                webtag: page.webtag,
+                icon_path: page.icon_path,
+            };
+            let mut state = start_page_state();
+            state.logged = false;
+            state.page = Some(page.clone());
+            Ok(Some(page))
+        }
+        Ok(None) => Ok(None),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+/// The start page's title and icon for a tab at its start.
+#[cfg(feature = "browser-runtime")]
+fn start_page_label(tab: &BrowserTabSummary) -> Option<(String, String)> {
+    if !lingxia::windows::browser_tab_at_start(&tab.tab_id) {
+        return None;
+    }
+    let page = start_page_state().page.clone()?;
+    let title = lingxia::windows::browser_start_page_title(&page.appid, &page.page_instance_id)
+        .filter(|title| !title.trim().is_empty())?;
+    Some((title, page.icon_path))
+}
+
+/// Level-triggered from every layout pass: the start page stands in for the presented tab
+/// while that tab is at its start, and parks otherwise.
+#[cfg(feature = "browser-runtime")]
+fn start_page_stand_in(main_key: &str) -> Option<(String, bool)> {
+    let tab_id = presented_browser_tab()?;
+    let tab = browser_tab_summary(&tab_id)?;
+    let main = WebTag::new(
+        lingxia_browser::BUILTIN_BROWSER_APPID,
+        &tab.path,
+        Some(tab.session_id),
+    );
+    if main.key() != main_key {
+        return None;
+    }
+    if !lingxia::windows::browser_tab_at_start(&tab_id) {
+        start_page_state().gave_up = None;
+        return None;
+    }
+    {
+        let mut state = start_page_state();
+        match &state.gave_up {
+            Some(gave_up) if *gave_up == tab_id => return None,
+            Some(_) => state.gave_up = None,
+            None => {}
+        }
+    }
+    let page = match live_start_page() {
+        Ok(page) => page?,
+        Err(err) => {
+            give_up_start_page(&mut start_page_state(), &tab_id, &err);
+            return None;
+        }
+    };
+    if find_webview_handler(&WebTag::from(page.webtag.as_str())).is_none() {
+        await_start_view(&tab_id);
+        return None;
+    }
+    start_page_state().waiting = None;
+    Some((
+        page.webtag,
+        lingxia::windows::take_browser_start_focus(&tab_id),
+    ))
+}
+
+/// The view comes with the page's thread; the blank WebView shows until then, and for this
+/// presentation past the wait.
+#[cfg(feature = "browser-runtime")]
+fn await_start_view(tab_id: &str) {
+    let mut state = start_page_state();
+    let waiting = *state.waiting.get_or_insert_with(std::time::Instant::now);
+    if waiting.elapsed() > START_VIEW_WAIT {
+        give_up_start_page(
+            &mut state,
+            tab_id,
+            &format!("the start page has no view after {START_VIEW_WAIT:?}"),
+        );
+        return;
+    }
+    if std::mem::replace(&mut state.retry_pending, true) {
+        return;
+    }
+    drop(state);
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        start_page_state().retry_pending = false;
+        crate::window_host::sync_active_host_layout();
+    });
+}
+
+#[cfg(feature = "browser-runtime")]
+pub(crate) fn install_start_page() {
+    crate::window_host::set_main_stand_in(start_page_stand_in);
 }
 
 #[cfg(feature = "browser-runtime")]
@@ -446,7 +626,7 @@ fn enforce_browser_tab_memory_limit(recent_tab_id: Option<&str>) {
 }
 
 #[cfg(feature = "browser-runtime")]
-fn reactivate_browser_tab_if_needed(tab_id: &str) -> Result<(), lxapp::LxAppError> {
+fn reactivate_browser_tab_if_needed(tab_id: &str) -> lingxia::Result<()> {
     lingxia_browser::reactivate(tab_id)?;
     if let Ok(mut state) = BROWSER_TAB_MEMORY_STATE
         .get_or_init(|| Mutex::new(BrowserTabMemoryState::default()))
@@ -501,7 +681,7 @@ fn is_builtin_browser_appid(_appid: &str) -> bool {
 }
 
 #[cfg(feature = "browser-runtime")]
-fn navigate_browser_tab(tab_id: &str, url: &str) -> Result<(), lxapp::LxAppError> {
+fn navigate_browser_tab(tab_id: &str, url: &str) -> lingxia::Result<()> {
     lingxia_browser::open(url, Some(tab_id)).map(|_| ())
 }
 
@@ -548,7 +728,7 @@ mod chrome_command {
     pub(super) const BROWSER_NAV_FORWARD: &str = "browser.nav.forward";
     pub(super) const BROWSER_NAV_RELOAD: &str = "browser.nav.reload";
     pub(super) const BROWSER_ADDRESS_BAR: &str = "browser.address-bar";
-    pub(super) const BROWSER_BOOKMARK_TOGGLE: &str = "browser.bookmark.toggle";
+    pub(super) const BROWSER_ADDRESS_ACTION: &str = "browser.address-action";
     pub(super) const BROWSER_PIN_TOGGLE: &str = "browser.pin.toggle";
     pub(super) const BROWSER_PAGE_MENU: &str = "browser.page-menu";
     pub(super) const BROWSER_CLOSE: &str = "browser.close";
@@ -568,9 +748,9 @@ struct SidebarUiState {
     collapsed: bool,
     /// Sidebar shown as an icon-only rail (the macOS first-collapse state).
     icon_rail: bool,
-    /// Explicit reveal while the adaptive medium projection would otherwise
-    /// cap the sidebar at an icon rail. Reset on the next size-class crossing.
-    medium_expanded: bool,
+    /// Explicit reveal while the 820 DIP budget would otherwise cap the
+    /// sidebar at an icon rail. Reset on the next size-class crossing.
+    rail_overridden: bool,
     items_collapsed: bool,
     main_scroll_offset: i32,
     footer_action_scroll_row: usize,
@@ -584,7 +764,7 @@ static SIDEBAR_UI_STATE: OnceLock<Mutex<HashMap<String, SidebarUiState>>> = Once
 
 /// The group's live state, seeded from what the user last settled on.
 ///
-/// Only their own rail choice is restored; `medium_expanded` and the scroll
+/// Only their own rail choice is restored; `rail_overridden` and the scroll
 /// offsets are per-session, and the adaptive rail is re-derived from the window
 /// every launch. Startup writes to this state before the shell store is open —
 /// the size-class reset among others — so an entry can exist before it can be
@@ -649,7 +829,7 @@ pub(crate) fn set_sidebar_drag_width(width: i32, done: bool) {
     let clamped = logical.clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
     update_sidebar_ui_state(&group, |state| {
         state.collapsed = false;
-        state.medium_expanded = !rail;
+        state.rail_overridden = true;
         state.icon_rail = rail;
         state.seeded = true;
     });
@@ -729,7 +909,7 @@ pub(crate) fn open_home_app_with_target(
 ) -> Result<(), String> {
     set_shell_owner_appid(appid);
     #[cfg(feature = "terminal-runtime")]
-    if lingxia_app_context::terminal_enabled() {
+    if lingxia_host_config::terminal_enabled() {
         super::terminal_panel::ensure_configuration_loaded();
     }
     let options = LxAppStartupOptions::for_page(page, query)?;
@@ -807,7 +987,7 @@ pub(crate) fn open_declared_browser(
         );
         return Ok(());
     }
-    let tab_id = lingxia_browser::open_for_app(owner_appid, owner.session_id(), url, None)
+    let tab_id = lingxia_browser::open_declared_main(owner_appid, owner.session_id(), url, None)
         .map_err(|error| error.to_string())?;
     if let Ok(mut tabs) = DECLARED_BROWSER_TABS
         .get_or_init(|| Mutex::new(HashMap::new()))
@@ -841,6 +1021,7 @@ pub(crate) fn open_declared_terminal(owner_appid: &str, surface_id: &str) -> Res
         WindowsPanelPosition::Bottom,
     )?;
     crate::window_host::set_host_panel_zoom_control_visible(surface_id, false);
+    super::terminal_panel::set_terminal_panel_presentation(surface_id, true);
     if !lingxia_windows_contract::set_host_panel_maximized(surface_id, true) {
         super::terminal_panel::destroy_windows_terminal_panel(surface_id);
         return Err(format!(
@@ -874,19 +1055,78 @@ fn resolved_shell_size_class(fallback: Option<&LxApp>) -> SizeClass {
         .and_then(|owner| owner.surface_derived_layout())
         .or_else(|| fallback.and_then(LxApp::surface_derived_layout))
         .map(|plan| plan.size_class)
-        .unwrap_or(SizeClass::Expanded)
+        .unwrap_or(SizeClass::Regular)
+}
+
+/// The window's last logical (DIP) content width, as f64 bits; 0 until the first `WM_SIZE`.
+static SHELL_LOGICAL_WIDTH: AtomicU64 = AtomicU64::new(0);
+
+/// Last `chrome_scale` (in thousandths) used to build shell chrome layouts; 0 before first `WM_SIZE`.
+static SHELL_CHROME_SCALE_MILLI: AtomicU32 = AtomicU32::new(0);
+
+/// The window is clearly taller than wide (at least 6:5): only then does a touch
+/// host float its tabs at the bottom. A near-square open foldable is held like a
+/// book, by its sides, so it takes the edge column as a landscape screen does.
+static SHELL_PORTRAIT: AtomicBool = AtomicBool::new(false);
+
+/// Records the window's shape, re-laying the shell out when it flips.
+pub(crate) fn update_surface_portrait(portrait: bool) {
+    if SHELL_PORTRAIT.swap(portrait, Ordering::AcqRel) != portrait
+        && let Some(appid) = shell_owner_appid()
+    {
+        sync_shell_layout(&appid);
+    }
+}
+
+fn resolved_shell_budget_requires_rail(fallback: Option<&LxApp>) -> bool {
+    shell_owner_appid()
+        .and_then(|appid| lxapp::try_get(&appid))
+        .and_then(|owner| owner.surface_derived_layout())
+        .or_else(|| fallback.and_then(LxApp::surface_derived_layout))
+        .is_some_and(|plan| sidebar_budget_requires_rail(&plan))
+}
+
+/// The core reports a switcher form only with several mains, but this sidebar also carries
+/// tabBar items and shell entries, so the 820 DIP budget is checked here too: the window
+/// minus its docked side asides.
+fn sidebar_budget_requires_rail(plan: &LayoutPresentationPlan) -> bool {
+    if plan.switcher_form == SwitcherForm::Rail {
+        return true;
+    }
+    let width = f64::from_bits(SHELL_LOGICAL_WIDTH.load(Ordering::Acquire));
+    if width <= 0.0 {
+        return false;
+    }
+    let docked: f64 = plan
+        .aside_slots
+        .iter()
+        .filter(|slot| slot.visible && !slot.overlay && !slot.collapsed)
+        .filter(|slot| !matches!(slot.edge, Some(Edge::Top | Edge::Bottom)))
+        .map(|_| f64::from(super::chrome::ATTACHED_PANEL_WIDTH_DIP))
+        .sum();
+    width - docked < lingxia_surface::SIDEBAR_EXPAND_MIN_FREE_WIDTH
 }
 
 /// Push the host window's logical (DIP) content width into the shell-owner
 /// app's adaptive surface graph so the size class - and therefore the aside
-/// projection (Compact overlay / Medium 1 / Expanded 3) - tracks the real window. Without
-/// this the graph stays at its seed width (permanently Medium), so a second
-/// aside evicts the first even on a wide window. Called from the host's
+/// projection (compact overlay / regular docked) - tracks the real window. Without
+/// this the graph stays at its seed width, so a second aside evicts the first
+/// even on a wide window. Called from the host's
 /// `WM_SIZE`.
+fn record_shell_chrome_scale(slot: &AtomicU32, scale: f64) -> bool {
+    let milli = (scale * 1000.0).round().max(1.0) as u32;
+    let previous = slot.swap(milli, Ordering::AcqRel);
+    previous != 0 && previous != milli
+}
+
 pub(crate) fn update_surface_width(logical_width: f64) {
     if logical_width <= 0.0 {
         return;
     }
+    let previous_budget = resolved_shell_budget_requires_rail(None);
+    let scale_changed =
+        record_shell_chrome_scale(&SHELL_CHROME_SCALE_MILLI, crate::dpi::chrome_scale());
+    SHELL_LOGICAL_WIDTH.store(logical_width.to_bits(), Ordering::Release);
     if let Some(appid) = shell_owner_appid() {
         let group_appid = preferred_sidebar_group_appid(
             shell_owner_appid(),
@@ -903,9 +1143,12 @@ pub(crate) fn update_surface_width(logical_width: f64) {
         let resolved_size_class = lxapp::try_get(&appid)
             .and_then(|app| app.surface_derived_layout())
             .map(|plan| plan.size_class);
-        if previous_size_class != resolved_size_class {
+        let budget_changed = resolved_shell_budget_requires_rail(None) != previous_budget;
+        // An expand the user made on the other side of a breakpoint or the rail budget does
+        // not carry over: the window's width decides again.
+        if previous_size_class != resolved_size_class || budget_changed {
             update_sidebar_ui_state(&group_appid, |state| {
-                state.medium_expanded = false;
+                state.rail_overridden = false;
             });
         }
 
@@ -922,7 +1165,10 @@ pub(crate) fn update_surface_width(logical_width: f64) {
         // the width crossed a breakpoint, rebuild its cached chrome first;
         // otherwise that pass combines the new surface projection with the
         // previous size class's sidebar/phone bar until another shell event.
-        if size_class_changed {
+        if size_class_changed
+            || scale_changed
+            || resolved_shell_budget_requires_rail(None) != previous_budget
+        {
             sync_shell_layout(&appid);
         }
     }
@@ -990,7 +1236,8 @@ pub(super) fn terminal_surface_is_protected_root(panel_id: &str) -> bool {
 pub(super) fn terminal_surface_presentation(panel_id: &str) -> &'static str {
     let is_main = shell_owner_appid()
         .and_then(|appid| lxapp::try_get(&appid))
-        .is_some_and(|owner| owner.main_surface_content(panel_id).is_some());
+        .is_some_and(|owner| owner.main_surface_content(panel_id).is_some())
+        || super::terminal_panel::terminal_panel_is_main(panel_id);
     if is_main { "main" } else { "aside" }
 }
 
@@ -1036,7 +1283,7 @@ fn set_presented_browser_tab(tab_id: Option<String>) {
     }
 }
 
-fn request_lxapp_main_activation(appid: &str) {
+pub(crate) fn request_lxapp_main_activation(appid: &str) {
     if let Ok(mut requested) = REQUESTED_LXAPP_MAIN_ACTIVATION
         .get_or_init(|| Mutex::new(None))
         .lock()
@@ -1045,7 +1292,7 @@ fn request_lxapp_main_activation(appid: &str) {
     }
 }
 
-fn take_lxapp_main_activation(appid: &str) -> bool {
+pub(crate) fn take_lxapp_main_activation(appid: &str) -> bool {
     let Some(mut requested) = REQUESTED_LXAPP_MAIN_ACTIVATION
         .get_or_init(|| Mutex::new(None))
         .lock()
@@ -1124,7 +1371,7 @@ fn consume_suppressed_browser_tab_sync() -> bool {
 struct TerminalPanelRequest {
     panel_id: String,
     label: String,
-    position: lingxia_app_context::PanelPosition,
+    position: lingxia_host_config::PanelPosition,
 }
 
 enum PanelTarget {
@@ -1133,12 +1380,12 @@ enum PanelTarget {
         path: String,
         page: Option<String>,
         query: Option<serde_json::Value>,
-        position: lingxia_app_context::PanelPosition,
+        position: lingxia_host_config::PanelPosition,
     },
     Terminal(TerminalPanelRequest),
 }
 
-fn apply_windows_host_color_mode() {
+pub(crate) fn apply_windows_host_color_mode() {
     let scheme = match lxapp::host_appearance_state().preference {
         lxapp::page_chrome::AppearancePreference::Auto => {
             lingxia_webview::platform::windows::WindowsPreferredColorScheme::Auto
@@ -1151,11 +1398,11 @@ fn apply_windows_host_color_mode() {
         }
     };
     lingxia_webview::platform::windows::set_windows_preferred_color_scheme_for_new_webviews(scheme);
-    // Posted, not awaited. This runs inside `app.setAppearancePreference`,
+    // Posted, not awaited. This runs inside `lx.control.preferences.appearance.set`,
     // and a hidden WebView can hold the reply for the whole command timeout
     // after the preference is already on disk. The settings page then reports
     // a failed save for a choice that did take effect.
-    for webtag in lingxia_webview::runtime::list_webviews() {
+    for webtag in lingxia_webview::platform::windows::list_content_webtags() {
         if let Some(handler) = lingxia_webview::platform::windows::find_webview_handler(&webtag) {
             handler.post_preferred_color_scheme(scheme);
         }
@@ -1166,30 +1413,8 @@ fn apply_windows_host_color_mode() {
 }
 
 pub(super) fn install() {
-    lingxia_platform::set_windows_ui_update_handler(Arc::new(|appid| {
-        request_related_shell_sync(&appid);
-    }));
-    // The product's light/dark setting moved. Chrome paints from
-    // `host_appearance_dark()`; WebViews and the terminal must be told too.
-    lingxia_platform::set_windows_host_color_mode_handler(Arc::new(|| {
-        apply_windows_host_color_mode();
-    }));
-    // Awaited `lx.tabBar.update()` calls: run the layout sync off
-    // the caller's thread and complete the callback once it has applied.
-    lingxia_platform::set_windows_ui_update_async_handler(Arc::new(|appid, done| {
-        std::mem::drop(lingxia::task::spawn(async move {
-            sync_related_shell_layouts(&appid);
-            done(true);
-        }));
-    }));
-    // Page Chrome capsule measurement: a framed simulated phone answers with
-    // its floating pill's page-space rect, so a custom-navigation page lays
-    // out around the capsule the way it does on iOS. Hosts without a device
-    // frame keep answering None.
-    #[cfg(feature = "device-frame")]
-    lingxia_platform::set_windows_capsule_rect_provider(Arc::new(|_appid| {
-        crate::device_frame::device_frame_capsule_page_rect()
-    }));
+    // The shell's parts answer from here on: chrome, switcher, managed surfaces.
+    crate::host_shell::enable_shell_chrome();
     // A trimmed lxapp page that opted into pull-down refresh gets an app-level
     // "Refresh" right-click entry (mirrors the macOS lxapp menu). The webview
     // layer that builds the menu sits below lxapp / i18n / pull-refresh, so it
@@ -1218,11 +1443,23 @@ pub(super) fn install() {
         schedule_browser_tabs_changed_sync();
     }));
     #[cfg(feature = "browser-shell")]
-    lingxia_browser_shell::set_bookmarks_change_listener(Box::new(|| {
-        if let Some(appid) = shell_owner_appid() {
-            sync_shell_layout(&appid);
-        }
-    }));
+    {
+        lingxia_shell::add_pins_change_listener(Arc::new(|| {
+            if let Some(appid) = shell_owner_appid() {
+                sync_shell_layout(&appid);
+            }
+        }));
+        lingxia_browser_shell::set_site_favicon_change_listener(Box::new(|| {
+            if let Some(appid) = shell_owner_appid() {
+                sync_shell_layout(&appid);
+            }
+        }));
+        lingxia_browser_shell::set_address_actions_change_listener(Box::new(|| {
+            if let Some(appid) = shell_owner_appid() {
+                sync_shell_layout(&appid);
+            }
+        }));
+    }
     // Re-render chrome labels when the user changes the display language:
     // `lingxia_logic::i18n::t` resolves through `lxapp::display_language`,
     // so a layout re-sync is all a language switch needs.
@@ -1246,111 +1483,16 @@ pub(super) fn install() {
         };
         present_browser_tab_when_ready(&owner_appid, tab_id.to_string());
     }));
-    // Keep in-app open-url targets (new-window requests from browser tabs,
-    // lxapp openURL with self/new_browser_tab) inside the app as browser
-    // tabs; unhandled requests fall back to the OS shell handler.
-    lingxia_platform::set_windows_open_url_handler(Arc::new(handle_open_url_request));
-    lingxia_platform::set_windows_close_browser_tab_handler(Arc::new(handle_close_browser_tab));
-    lingxia_platform::set_windows_activate_browser_tab_handler(Arc::new(
-        handle_activate_browser_tab,
-    ));
-    lingxia_platform::set_windows_managed_surface_visible_handler(Arc::new(
-        set_managed_surface_visible_for_api,
-    ));
-    lingxia_platform::set_windows_managed_surface_close_handler(Arc::new(
-        close_managed_surface_for_api,
-    ));
-    lingxia_platform::set_windows_managed_native_surface_open_handler(Arc::new(
-        open_managed_native_surface_for_api,
-    ));
-    lingxia_platform::set_windows_sidebar_actions_handler(Arc::new(set_runtime_sidebar_actions));
-    lingxia_platform::set_windows_builtin_browser_downloads_handler(Arc::new(
-        open_builtin_browser_downloads,
-    ));
-    lingxia_platform::set_windows_shell_pins_handler(Arc::new(set_runtime_shell_pins));
     lxapp::set_lxapp_open_blocked_listener(Box::new(|status| {
         show_lxapp_unavailable_notice(status);
     }));
-    lingxia_platform::set_windows_lxapp_main_activation_handler(Arc::new(
-        request_lxapp_main_activation,
-    ));
-    lingxia_platform::set_windows_lxapp_region_move_handler(Arc::new(move_lxapp_region_for_api));
-    // hide_lxapp on Windows is synchronous (HWND hide only). Apple/Android/
-    // Harmony ack close from the native container; without this, restart
-    // always waits out the 1.5s Closed timeout and logs `forcing recreate`.
-    lingxia_platform::set_windows_lxapp_hidden_handler(Arc::new(|appid, session_id| {
-        if take_lxapp_main_activation(appid) {
-            log::debug!("dropped lxapp main activation for hidden {appid}");
-        }
-        if let Some(app) = lxapp::try_get(appid) {
-            app.on_lxapp_closed(session_id);
-        }
-    }));
-    lingxia_platform::set_windows_layout_plan_handler(Arc::new(apply_windows_layout_plan));
-    lingxia_platform::set_windows_managed_aside_event_handler(Arc::new(handle_managed_aside_event));
     if lingxia_shell::manager().is_ok_and(|manager| manager.snapshot().sidebar_actions.declared()) {
         let _ = lingxia_shell::apply_current_sidebar_actions();
     }
     let _ = lingxia_shell::apply_current_pins();
-
-    // Deliver lx.surface closes (user window-close or programmatic) back to the
-    // logic layer, mirroring the apple/android/harmony FFI bridges: drop the
-    // graph node first (recommitting the layout plan), then resolve the JS
-    // Surface handle so onClose fires. Without the forget, the closed aside
-    // stays in the graph and its next open merges into a zombie node.
-    lingxia_platform::set_windows_surface_closed_handler(Arc::new(|id, reason| {
-        let (appid, _, _) = lxapp::get_current_lxapp();
-        if let Some(app) = lxapp::try_get(&appid) {
-            let _ = app.forget_surface(id);
-        }
-        lingxia_logic::notify_surface_closed(id, reason);
-    }));
-
-    // Report surface page visibility to lxapp so a presented surface fires
-    // onShow and is not reclaimed by the page-instance dispose timer (which
-    // would close the surface window), mirroring the Apple/Harmony FFI
-    // notify_page_instance_visible bridges.
-    lingxia_platform::set_windows_page_visibility_handler(Arc::new(|page_instance_id, visible| {
-        let event = if visible {
-            lxapp::PageInstanceEvent::Visible
-        } else {
-            lxapp::PageInstanceEvent::Hidden {
-                reason: lxapp::CloseReason::Unknown,
-            }
-        };
-        match lxapp::notify_page_instance_by_id(page_instance_id, event) {
-            Ok(()) => true,
-            Err(err) => {
-                log::debug!(
-                    "Windows surface page visibility deferred for {} visible={}: {}",
-                    page_instance_id,
-                    visible,
-                    err
-                );
-                false
-            }
-        }
-    }));
-
-    // Dispose a surface's content page instance when the surface closes (native
-    // close button or programmatic). Disposing detaches and destroys the page's
-    // webview, which is what actually closes the surface window/overlay; the
-    // page instance otherwise keeps the webview alive so a bare destroy cannot.
-    // Mirrors the dispose_page_instance FFI bridges on the mobile platforms.
-    lingxia_platform::set_windows_surface_dispose_handler(Arc::new(|page_instance_id, reason| {
-        let reason = match reason.trim().to_ascii_lowercase().as_str() {
-            "user" => lxapp::CloseReason::User,
-            "owner_closed" => lxapp::CloseReason::OwnerClosed,
-            "app_closed" => lxapp::CloseReason::AppClosed,
-            "programmatic" => lxapp::CloseReason::Programmatic,
-            "reclaimed" => lxapp::CloseReason::Reclaimed,
-            _ => lxapp::CloseReason::Unknown,
-        };
-        let _ = lxapp::dispose_page_instance_by_id(page_instance_id, reason);
-    }));
 }
 
-fn sync_related_shell_layouts(appid: &str) {
+pub(crate) fn sync_related_shell_layouts(appid: &str) {
     for appid in related_shell_appids(&[appid.to_string()]) {
         sync_app_shell_layout(&appid);
     }
@@ -1359,8 +1501,8 @@ fn sync_related_shell_layouts(appid: &str) {
 /// The app, the shell owner, the visible main, and the stack-top app.
 ///
 /// Chrome lives on the *visible* webtag. `get_current_lxapp` is the navigation
-/// stack top, which can lag the on-screen main (a later `navigateToApp`, a
-/// presented browser tab), so the visible main is added separately; without
+/// stack top, which can lag the on-screen main (a later `lx.nav.go({ app })`,
+/// a presented browser tab), so the visible main is added separately; without
 /// it, toggling that guest rebuilds home's hidden webtag and the last-opened
 /// guest, never the one the user is looking at.
 fn related_shell_appids(requested: &[String]) -> Vec<String> {
@@ -1404,7 +1546,7 @@ static SHELL_SYNC_SCHEDULED: AtomicBool = AtomicBool::new(false);
 /// the swap. Collect them and run one pass off the caller, after the
 /// presentation that triggered them. Present paths still push their own
 /// layout synchronously, so nothing on screen waits for this.
-fn request_related_shell_sync(appid: &str) {
+pub(crate) fn request_related_shell_sync(appid: &str) {
     {
         let mut pending = PENDING_SHELL_SYNC
             .get_or_init(|| Mutex::new(Vec::new()))
@@ -1492,6 +1634,8 @@ fn current_sidebar_width(group_appid: &str) -> f64 {
     let owner = shell_owner_app_for(&app);
     let shell_app = owner.as_deref().unwrap_or(&app);
     let footer_actions = build_footer_actions(shell_app);
+    let scale = crate::dpi::chrome_scale();
+    let scale = if scale > 0.0 { scale } else { 1.0 };
     build_tab_bar_layout(&app, &footer_actions)
         .filter(|tabbar| {
             matches!(
@@ -1499,16 +1643,17 @@ fn current_sidebar_width(group_appid: &str) -> f64 {
                 WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
             )
         })
-        .map(|tabbar| super::chrome::sidebar_column_width(&tabbar) as f64)
+        .map(|tabbar| f64::from(super::chrome::sidebar_column_width(&tabbar)) / scale)
         .unwrap_or(0.0)
 }
 
 /// Routes `open_url` requests with in-app targets into the internal
 /// browser. Returns `None` (let the platform open the system handler)
 /// for explicit external targets or when no shell/browser is available.
-fn handle_open_url_request(
+/// Runs on the executor, so the tab is created here and named.
+pub(crate) fn handle_open_url_request(
     req: &OpenUrlRequest,
-) -> Result<Option<lingxia_platform::traits::app_runtime::OpenUrlResult>, PlatformError> {
+) -> Result<Option<lingxia_platform::traits::app_runtime::Opened>, Error> {
     match req.target {
         OpenUrlTarget::External => Ok(None),
         // In-app targets are routed into the internal browser; without the
@@ -1532,51 +1677,36 @@ fn handle_open_url_request(
             // in-app browser (no address bar while the tab is active).
             let aside = req.target == OpenUrlTarget::AsideBrowser;
             let url = req.url.clone();
-            if req.want_tab_id {
-                let owner_session_id = lxapp::try_get(&owner_appid)
-                    .map(|owner| owner.session_id())
-                    .ok_or_else(|| {
-                        PlatformError::Platform(format!(
-                            "shell owner app is not active: {owner_appid}"
-                        ))
-                    })?;
-                // JS is waiting for an identity; create on this thread (the
-                // Logic executor, not a WebView UI thread) so close() can
-                // address the tab immediately.
-                let opened = if aside {
-                    lingxia_browser::open_aside_for_app(&owner_appid, owner_session_id, &url, None)
-                } else {
-                    lingxia_browser::open_for_app(&owner_appid, owner_session_id, &url, None)
-                };
-                return match opened {
-                    Ok(tab_id) => {
-                        if present {
-                            present_browser_tab_when_ready(&owner_appid, tab_id.clone());
-                        } else {
-                            sync_shell_layout(&owner_appid);
-                        }
-                        Ok(Some(lingxia_platform::traits::app_runtime::OpenUrlResult {
-                            tab_id: Some(tab_id),
-                        }))
+            let owner_session_id = lxapp::try_get(&owner_appid)
+                .map(|owner| owner.session_id())
+                .ok_or_else(|| {
+                    Error::internal(format!("shell owner app is not active: {owner_appid}"))
+                })?;
+            let opened = if aside {
+                lingxia_browser::open_aside_for_app(&owner_appid, owner_session_id, &url, None)
+            } else {
+                lingxia_browser::open_for_app(&owner_appid, owner_session_id, &url, None)
+            };
+            match opened {
+                Ok(tab_id) => {
+                    if present {
+                        present_browser_tab_when_ready(&owner_appid, tab_id.clone());
+                    } else {
+                        sync_shell_layout(&owner_appid);
                     }
-                    Err(err) => Err(PlatformError::Platform(format!(
-                        "failed to open browser tab for {url}: {err}"
-                    ))),
-                };
+                    Ok(Some(lingxia_platform::traits::app_runtime::Opened::InApp {
+                        tab: Some(tab_id),
+                    }))
+                }
+                Err(err) => Err(Error::internal(format!(
+                    "failed to open browser tab for {url}: {err}"
+                ))),
             }
-            // May be called on a webview UI thread (NewWindowRequested);
-            // hop onto the executor before touching tab/window state.
-            std::mem::drop(lingxia::task::spawn(async move {
-                open_browser_tab_for_open_url(&owner_appid, &url, present, aside);
-            }));
-            Ok(Some(lingxia_platform::traits::app_runtime::OpenUrlResult {
-                tab_id: None,
-            }))
         }
     }
 }
 
-fn handle_close_browser_tab(tab_id: &str) -> bool {
+pub(crate) fn handle_close_browser_tab(tab_id: &str) -> bool {
     let Some(owner_appid) = shell_owner_appid() else {
         return false;
     };
@@ -1596,10 +1726,10 @@ fn handle_close_browser_tab(tab_id: &str) -> bool {
     }
 }
 
-fn handle_activate_browser_tab(tab_id: String) -> ManagedSurfaceFuture {
+pub(crate) fn handle_activate_browser_tab(tab_id: String) -> ManagedSurfaceFuture {
     Box::pin(async move {
-        let owner_appid = shell_owner_appid()
-            .ok_or_else(|| PlatformError::NotSupported("browser tab".to_string()))?;
+        let owner_appid =
+            shell_owner_appid().ok_or_else(|| Error::not_supported("browser tab".to_string()))?;
         #[cfg(feature = "browser-runtime")]
         {
             let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -1613,14 +1743,14 @@ fn handle_activate_browser_tab(tab_id: String) -> ManagedSurfaceFuture {
                 None,
                 Some(completion),
             );
-            receiver.await.map_err(|_| {
-                PlatformError::Platform("browser presentation was cancelled".to_string())
-            })?
+            receiver
+                .await
+                .map_err(|_| Error::internal("browser presentation was cancelled".to_string()))?
         }
         #[cfg(not(feature = "browser-runtime"))]
         {
             let _ = (owner_appid, tab_id);
-            Err(PlatformError::NotSupported("browser tab".to_string()))
+            Err(Error::not_supported("browser tab".to_string()))
         }
     })
 }
@@ -1628,24 +1758,6 @@ fn handle_activate_browser_tab(tab_id: String) -> ManagedSurfaceFuture {
 /// Opens `url` as a new in-app browser tab owned by the shell app and, when
 /// `present` is set, shows it over the main content card (same flow as the
 /// sidebar rows). The tabs-changed observer keeps the sidebar in sync.
-#[cfg(feature = "browser-runtime")]
-fn open_browser_tab_for_open_url(owner_appid: &str, url: &str, present: bool, aside: bool) {
-    let Some(app) = lxapp::try_get(owner_appid) else {
-        log::warn!("no shell owner app for in-app open-url of {url}");
-        return;
-    };
-    let opened = if aside {
-        lingxia_browser::open_aside_for_app(owner_appid, app.session_id(), url, None)
-    } else {
-        lingxia_browser::open_for_app(owner_appid, app.session_id(), url, None)
-    };
-    match opened {
-        Ok(tab_id) if present => present_browser_tab_when_ready(owner_appid, tab_id),
-        Ok(_) => sync_shell_layout(owner_appid),
-        Err(err) => log::error!("failed to open browser tab for {url}: {err}"),
-    }
-}
-
 #[cfg(feature = "browser-runtime")]
 fn schedule_browser_tabs_changed_sync() {
     if let Some(owner) = presented_browser_window_handle()
@@ -1688,9 +1800,22 @@ fn on_browser_tabs_changed() {
     let recent_tab = lingxia_browser::current_tab().map(|tab| tab.tab_id);
     enforce_browser_tab_memory_limit(recent_tab.as_deref());
     reconcile_declared_browser_surfaces();
+    drop_closed_browser_presentation();
+    refresh_aside_panel_nav_state();
+    if consume_suppressed_browser_tab_sync() {
+        return;
+    }
+    if let Some(appid) = shell_owner_appid() {
+        sync_shell_layout(&appid);
+    }
+}
+
+/// Replaces a presented tab that is gone with what should show in its place.
+#[cfg(feature = "browser-runtime")]
+fn drop_closed_browser_presentation() {
     if !SELF_BROWSER_HOST.load(Ordering::Acquire) && !has_browser_main_tabs() {
         if clear_browser_presentation() {
-            restore_lxapp_main_after_browser(shell_owner_appid().as_deref());
+            present_graph_lxapp_main();
         }
     } else if let Some(presented) = presented_browser_tab()
         && browser_tab_summary(&presented).is_none()
@@ -1714,16 +1839,60 @@ fn on_browser_tabs_changed() {
                 present_browser_tab_when_ready(lingxia_browser::BUILTIN_BROWSER_APPID, successor);
             }
         } else {
-            restore_lxapp_main_after_browser(shell_owner_appid().as_deref());
+            present_graph_lxapp_main();
         }
     }
-    refresh_aside_panel_nav_state();
-    if consume_suppressed_browser_tab_sync() {
+}
+
+/// `tab_id` closed while its presentation was landing. Its close already restored the main, which
+/// this commit then covered, so restore again; a newer presentation shows itself instead.
+#[cfg(feature = "browser-runtime")]
+fn undo_closed_tab_presentation(owner_appid: &str, tab_id: &str, epoch: u64) {
+    let newer_running = BROWSER_PRESENTATION
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|running| running.epoch != epoch);
+    if newer_running {
         return;
     }
-    if let Some(appid) = shell_owner_appid() {
-        sync_shell_layout(&appid);
+    if let Some(live) = presented_browser_tab()
+        .filter(|presented| presented != tab_id && browser_tab_summary(presented).is_some())
+    {
+        present_browser_tab_when_ready(owner_appid, live);
+        return;
     }
+    set_presented_browser_tab(Some(tab_id.to_string()));
+    drop_closed_browser_presentation();
+    sync_shell_layout(owner_appid);
+}
+
+/// Whether the window's graph lists a main other than the active one.
+fn graph_has_inactive_main() -> bool {
+    shell_owner_appid()
+        .and_then(|appid| lxapp::try_get(&appid))
+        .is_some_and(|owner| {
+            owner
+                .surface_switcher_snapshot()
+                .items
+                .iter()
+                .any(|item| !item.active)
+        })
+}
+
+/// Whether the window's graph lists `tab_id` as a main of its own.
+#[cfg(feature = "browser-runtime")]
+fn has_window_main(tab_id: &str) -> bool {
+    let surface_id = lxapp::browser_main_surface_id(tab_id);
+    shell_owner_appid()
+        .and_then(|appid| lxapp::try_get(&appid))
+        .is_some_and(|owner| {
+            owner
+                .surface_switcher_snapshot()
+                .items
+                .iter()
+                .any(|item| item.surface_id == surface_id)
+        })
 }
 
 #[cfg(feature = "browser-runtime")]
@@ -1809,8 +1978,12 @@ fn sync_app_shell_layout(appid: &str) {
         // color); a plain page keeps the chrome-colored strip with contrasting text.
         if is_active_content && let Some(window) = owner_window_handle(appid) {
             let navbar = app.get_navbar_state(&path);
-            let immersive = navbar.is_custom_navigation();
-            let (foreground, background) = if immersive {
+            let band = layout.top_inset > 0 && status_band_in(&layout);
+            let immersive = !band && navbar.native_bar_hidden();
+            let (foreground, background) = if band {
+                let sidebar = super::style::shell_palette().sidebar_background;
+                (contrasting_text_color(sidebar), sidebar)
+            } else if immersive {
                 let foreground = app
                     .resolved_navigation_bar_style(&path)
                     .foreground_color
@@ -1827,6 +2000,13 @@ fn sync_app_shell_layout(appid: &str) {
                 }
             };
             set_device_frame_status_bar_style(window, foreground, background, immersive);
+            let capsule = app.resolved_capsule_style(&path);
+            set_device_frame_capsule_colors(
+                window,
+                capsule.background_color.argb(),
+                capsule.foreground_color.rgba() >> 8,
+                capsule.divider_color.rgba() >> 8,
+            );
         }
 
         if let Err(err) = set_webview_window_layout(&webtag, WindowsWindowLayout::new(layout)) {
@@ -2018,26 +2198,23 @@ fn build_window_layout_with_visible_main(
     // floats the clock/indicators over the page.
     // A presented browser tab is never immersive: its address row must sit
     // below the status-bar strip, not under the floating clock/cutout.
-    let immersive = address_bar.is_none() && app.get_navbar_state(path).is_custom_navigation();
-    let top_inset = if immersive {
-        0
-    } else {
-        owner_window
-            .map(device_frame_status_bar_height)
-            .unwrap_or(0)
-    };
+    let status_bar_height = owner_window
+        .map(device_frame_status_bar_height)
+        .unwrap_or(0);
     // A presented browser tab covers the phone tab bar, matching the macOS
     // runner's full-screen browser surface; side tab bars (sidebar) stay.
     // Tab pages follow the visible main, not the shell owner. Owner-first
     // lookup kept drawing home's (possibly collapsed) group after a switch.
     let tab_bar_app = tab_bar_owner_for_layout(app, owner_app.as_deref(), visible_main);
-    let tab_bar = build_tab_bar_layout(tab_bar_app, &footer_actions).filter(|tabbar| {
+    let (tab_bar, touch_tab_bar) = build_tab_bars(tab_bar_app, &footer_actions);
+    let tab_bar = tab_bar.filter(|tabbar| {
         address_bar.is_none() || !matches!(tabbar.position, WindowsShellTabBarPosition::Bottom)
     });
+    let touch_tab_bar = touch_tab_bar.filter(|_| address_bar.is_none());
     // The rail has no header row, so header actions (Settings, Downloads)
     // lead its action stack instead of vanishing (macOS parity).
     if let Some(tabbar) = tab_bar.as_ref().filter(|tabbar| {
-        (tabbar.collapsed || tabbar.icon_rail)
+        tabbar.narrow_column()
             && matches!(
                 tabbar.position,
                 WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
@@ -2062,15 +2239,42 @@ fn build_window_layout_with_visible_main(
     let compact_browser_chrome = address_bar.is_some()
         && suppress_window_controls
         && resolved_shell_size_class(Some(shell_app)) == SizeClass::Compact;
+    let immersive = address_bar.is_none()
+        && app.get_navbar_state(path).native_bar_hidden()
+        && !tab_bar.as_ref().is_some_and(status_band_beside)
+        && !touch_tab_bar.as_ref().is_some_and(status_band_beside);
+    let top_inset = if immersive { 0 } else { status_bar_height };
     WindowsShellWindowLayout {
         navigation_bar,
         address_bar,
         tab_bar,
+        touch_tab_bar,
         footer_actions,
         compact_browser_chrome,
         top_inset,
+        sidebar_top_inset: status_bar_height,
         suppress_window_controls,
     }
+}
+
+/// A visible side column under a simulated status bar: the status bar becomes
+/// one neutral band over the column and the content, instead of taking the
+/// content's navigation-bar color across the whole width.
+fn status_band_in(layout: &WindowsShellWindowLayout) -> bool {
+    layout.tab_bar.as_ref().is_some_and(status_band_beside)
+        || layout
+            .touch_tab_bar
+            .as_ref()
+            .is_some_and(status_band_beside)
+}
+
+fn status_band_beside(tabbar: &WindowsShellTabBarLayout) -> bool {
+    tabbar.visible
+        && !tabbar.collapsed
+        && matches!(
+            tabbar.position,
+            WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
+        )
 }
 
 /// Shell chrome for a browser/native main owned by a control lxapp without a
@@ -2094,7 +2298,7 @@ fn build_self_browser_window_layout(webtag: &WebTag) -> WindowsShellWindowLayout
     let mut address_bar = build_address_bar_layout();
     if let Some(address_bar) = address_bar.as_mut() {
         address_bar.dismissible = false;
-        address_bar.show_bookmark = false;
+        address_bar.actions.clear();
         address_bar.show_pin = false;
         address_bar.show_page_menu = false;
     }
@@ -2108,6 +2312,7 @@ fn build_self_browser_window_layout(webtag: &WebTag) -> WindowsShellWindowLayout
             && resolved_shell_size_class(None) == SizeClass::Compact,
         suppress_window_controls,
         top_inset: window.map(device_frame_status_bar_height).unwrap_or(0),
+        sidebar_top_inset: window.map(device_frame_status_bar_height).unwrap_or(0),
         ..Default::default()
     }
 }
@@ -2137,6 +2342,7 @@ fn build_self_browser_tab_bar_layout() -> Option<WindowsShellTabBarLayout> {
         visible: true,
         position,
         dimension: MIN_SIDEBAR_WIDTH,
+        item_offset: 0,
         app_name: root
             .map(browser_tab_display_title)
             .unwrap_or_else(|| "New Tab".to_string()),
@@ -2161,6 +2367,8 @@ fn build_self_browser_tab_bar_layout() -> Option<WindowsShellTabBarLayout> {
         collapsed: ui_state.collapsed,
         icon_rail: ui_state.icon_rail,
         rail_expand_disabled: resolved_shell_size_class(None) == SizeClass::Compact,
+        tab_rail: false,
+        floating: false,
         items_api_hidden: false,
         items_collapsed: false,
         footer_action_height: 0,
@@ -2198,7 +2406,7 @@ fn tab_bar_owner_for_layout<'a>(
     visible_main: Option<&'a LxApp>,
 ) -> &'a LxApp {
     // The visible lxapp owns the tab pages the user is looking at. Desktop
-    // used to keep drawing the shell owner's items after `navigateToApp`, so
+    // used to keep drawing the shell owner's items after `lx.nav.go({ app })`, so
     // sidebar clicks SwitchTab'd a background home app (macOS had the same
     // hole). Present-time callers pass the incoming app here so the first
     // chrome pass does not wait for a later switcher snapshot. Sidebar
@@ -2279,24 +2487,31 @@ fn build_address_bar_layout() -> Option<WindowsShellAddressBarLayout> {
     #[cfg(not(feature = "browser-runtime"))]
     let aside = false;
     #[cfg(feature = "browser-shell")]
-    let bookmarked = tab
-        .current_url
-        .as_deref()
-        .is_some_and(lingxia_browser_shell::is_bookmarked);
-    #[cfg(not(feature = "browser-shell"))]
-    let bookmarked = false;
-    #[cfg(feature = "browser-shell")]
     let pinned = tab
         .current_url
         .as_deref()
-        .and_then(pinned_bookmark_for_url)
-        .is_some();
+        .is_some_and(|url| lingxia_shell::is_site_url_pinned(url).unwrap_or(false));
     #[cfg(not(feature = "browser-shell"))]
     let pinned = false;
     let web = tab
         .current_url
         .as_deref()
         .is_some_and(|url| url.starts_with("http://") || url.starts_with("https://"));
+    #[cfg(feature = "browser-shell")]
+    let actions = match tab.current_url.as_deref() {
+        Some(url) if web && !aside => lingxia_browser_shell::address_bar_actions(&presented, url)
+            .into_iter()
+            .map(|action| super::chrome::WindowsShellAddressAction {
+                id: action.id,
+                icon_path: action.icon,
+                label: action.label,
+                selected: action.selected,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    #[cfg(not(feature = "browser-shell"))]
+    let actions = Vec::new();
     #[cfg(feature = "browser-runtime")]
     let tab_count = browser_tabs()
         .into_iter()
@@ -2306,15 +2521,14 @@ fn build_address_bar_layout() -> Option<WindowsShellAddressBarLayout> {
     let tab_count = browser_tabs().len();
     Some(WindowsShellAddressBarLayout {
         visible: true,
-        dismissible: true,
+        // A main tab's close is offered only while the graph has another main to show.
+        dismissible: aside || graph_has_inactive_main(),
         url_text: browser_tab_display_url(&tab),
         aside,
         can_go_back: tab.can_go_back,
         can_go_forward: tab.can_go_forward,
-        bookmarked,
         pinned,
-        show_bookmark: cfg!(feature = "browser-shell")
-            && lingxia_app_context::browser_bookmarks_enabled(),
+        actions,
         show_pin: cfg!(feature = "browser-shell"),
         show_page_menu: cfg!(feature = "browser-shell"),
         web,
@@ -2382,16 +2596,12 @@ fn browser_tab_display_url(tab: &BrowserTabSummary) -> String {
     url
 }
 
-/// Blank start pages show an empty address field (macOS parity). WebView2
-/// reports host-only URLs with a trailing slash (`lingxia://newtab/`), and a
-/// start page may carry a query, so compare the bare page identity.
+/// Blank start pages show an empty address field (macOS parity). A start page
+/// may carry a query or a trailing slash, so compare the bare page identity.
 fn browser_url_is_hidden(url: &str) -> bool {
     let url = url.trim().to_ascii_lowercase();
     let page = url.split(['?', '#']).next().unwrap_or_default();
-    matches!(
-        page.trim_end_matches('/'),
-        "about:blank" | "lingxia://newtab" | "lingxia:"
-    )
+    matches!(page.trim_end_matches('/'), "about:blank")
 }
 
 fn build_navigation_bar_layout(app: &LxApp, path: &str) -> WindowsShellNavigationBarLayout {
@@ -2406,7 +2616,10 @@ fn build_navigation_bar_layout(app: &LxApp, path: &str) -> WindowsShellNavigatio
         text_color,
         show_back_button: navbar.show_back_button,
         show_home_button: navbar.home_button_visible(),
-        show_refresh_button: navbar.show_navbar && app.is_pull_down_refresh_enabled(path),
+        // A touch device refreshes by pulling the page down; only a desktop gets the button.
+        show_refresh_button: navbar.show_navbar
+            && app.is_pull_down_refresh_enabled(path)
+            && !owner_window_handle(&app.appid).is_some_and(window_device_frame_is_touch),
         height: crate::dpi::px(DEFAULT_NAV_BAR_HEIGHT),
     }
 }
@@ -2437,8 +2650,41 @@ fn build_tab_bar_layout(
     app: &LxApp,
     footer_actions: &[WindowsShellFooterActionLayout],
 ) -> Option<WindowsShellTabBarLayout> {
+    build_tab_bars(app, footer_actions).0
+}
+
+/// Most tabs a floating bar holds: five 60 dp cells clear a fold's crease
+/// beside the app rail. Longer lists stand in the tab column.
+const FLOATING_TAB_BAR_MAX_ITEMS: usize = 5;
+
+/// Height of the strip a floating tab bar keeps clear: its pill and margins.
+const FLOATING_TAB_STRIP_MIN_HEIGHT: i32 = 84;
+
+/// Width of a touch host's tab column (Material's navigation rail).
+const TAB_COLUMN_WIDTH: i32 = 80;
+
+/// An aside docks beside the main, so the main's own edge is its far side.
+fn docked_aside_present(app: &LxApp) -> bool {
+    app.surface_derived_layout().is_some_and(|plan| {
+        plan.aside_slots.iter().any(|slot| {
+            slot.visible
+                && !slot.overlay
+                && !slot.collapsed
+                && !matches!(slot.edge, Some(Edge::Top | Edge::Bottom))
+        })
+    })
+}
+
+/// The shell's side or bottom bar, and the visible main's touch tab bar.
+fn build_tab_bars(
+    app: &LxApp,
+    footer_actions: &[WindowsShellFooterActionLayout],
+) -> (
+    Option<WindowsShellTabBarLayout>,
+    Option<WindowsShellTabBarLayout>,
+) {
     if lxapp::open_region(&app.appid) == Some(lxapp::LxAppOpenRegion::Aside) {
-        return None;
+        return (None, None);
     }
     let tabbar = app.get_tabbar();
     // The tab matching the page currently shown, if any. Standard mini-app
@@ -2522,7 +2768,8 @@ fn build_tab_bar_layout(
     let group_target_id = this_item
         .map(|item| format!("{AUX_SURFACE_PREFIX}{}", item.surface_id))
         .unwrap_or_else(|| format!("{AUX_LXAPP_PREFIX}{}", app.appid));
-    let mut main_rows = build_surface_switcher_items(switcher_app, &switcher, &group_target_id);
+    let (mut main_rows, group_order_index) =
+        build_surface_switcher_items(switcher_app, &switcher, &group_target_id, &browser_tabs);
     main_rows.extend(
         build_open_lxapp_items(&app.appid)
             .into_iter()
@@ -2530,8 +2777,14 @@ fn build_tab_bar_layout(
                 auxiliary_lxapp_id(&row.id).is_none_or(|appid| !declared_lxapps.contains(appid))
             }),
     );
+    // Tabs without a main of their own (a window with no mains yet) trail the graph's rows.
+    browser_tabs.retain(|tab| {
+        !switcher
+            .items
+            .iter()
+            .any(|item| lxapp::browser_main_tab_id(&item.surface_id) == Some(tab.tab_id.as_str()))
+    });
     main_rows.extend(build_browser_tab_items(browser_tabs));
-    let (group_order_index, main_rows) = order_main_tab_rows(&group_target_id, main_rows);
     record_main_area_rows(
         &main_rows,
         group_order_index,
@@ -2559,14 +2812,14 @@ fn build_tab_bar_layout(
         show_auxiliary_add,
     );
     if !sidebar_has_content {
-        return None;
+        return (None, None);
     }
     // Last-resort chrome mark when the host has no launcher icon yet. Draw
     // time prefers `current_app_icon_path` so Downloads/Settings and About/Exit
     // show the running product, not the framework glyph.
     super::chrome::set_default_icon_path(
         switcher_app
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("lingxia.png")
@@ -2577,11 +2830,13 @@ fn build_tab_bar_layout(
     // guest's own tabBar position — a mobile lxapp must not collapse the
     // desktop sidebar into a phone strip.
     let requested_position = tabbar_position(&switcher_app.appid);
+    let budget_requires_rail = resolved_shell_budget_requires_rail(Some(switcher_app));
     let (position, force_icon_rail, show_shell_entries) = adaptive_tabbar_projection(
         requested_position,
         size_class,
         device_framed && frame_status_bar_height > 0,
-        ui_state.medium_expanded,
+        budget_requires_rail,
+        ui_state.rail_overridden,
     );
     if !show_shell_entries {
         // Compact projects only the active lxapp's own tabbar at the bottom.
@@ -2599,15 +2854,17 @@ fn build_tab_bar_layout(
         && current_tab_index.is_none()
         && items.is_empty()
     {
-        return None;
+        return (None, None);
     }
     // `dimension` is the bar's cross-axis size: a sidebar's width, but a bottom
     // bar's *height*. A bottom bar is a compact icon+label strip, so it must not
-    // borrow the (much taller) sidebar minimum width. The content area is already
-    // inset by the home-indicator safe area, so the strip sits just above it and
-    // must not re-reserve that height (which would float it up by that much).
+    // borrow the (much taller) sidebar minimum width.
+    // A simulated phone's bar is its host's: the page is told it reaches that far.
+    let frame_tab_bar = owner_window.and_then(device_frame_tab_bar);
     let dimension = match position {
-        WindowsShellTabBarPosition::Bottom => crate::dpi::px(BOTTOM_TABBAR_CONTENT_HEIGHT),
+        WindowsShellTabBarPosition::Bottom => frame_tab_bar
+            .map(|(band, growth)| band + growth)
+            .unwrap_or_else(|| crate::dpi::px(BOTTOM_TABBAR_CONTENT_HEIGHT)),
         WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right => {
             persisted_expanded_sidebar_width()
         }
@@ -2616,11 +2873,28 @@ fn build_tab_bar_layout(
         position,
         WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
     );
-    // Desktop sidebar never takes tabBar.style.backgroundColor (mobile-only);
-    // yaml `windowBackgroundColor` shows through. Color/selectedColor still
-    // apply on light host when the app declared them.
+    // A touch host's tabs leave the sidebar: they float at the bottom, where
+    // the phone had them, and an app rail switches between several mains.
+    let touch_host = owner_window
+        .map(device_frame_owns_window_controls)
+        .unwrap_or(false);
+    let single_main = auxiliary_items.is_empty() && !show_auxiliary_add;
+    let floating =
+        desktop_sidebar && touch_host && size_class == SizeClass::Regular && !items.is_empty();
+    // Unless the screen is clearly portrait, or past what the bar holds, the tabs
+    // stand in a column at the screen's edge (Apple's iPhone Duo bar
+    // placement). It keeps that edge whatever the language, and yields it to
+    // a docked aside by moving to the main's other side.
+    let tab_column =
+        !SHELL_PORTRAIT.load(Ordering::Acquire) || items.len() > FLOATING_TAB_BAR_MAX_ITEMS;
+    let column_position = if docked_aside_present(switcher_app) {
+        WindowsShellTabBarPosition::Left
+    } else {
+        WindowsShellTabBarPosition::Right
+    };
+    // The desktop sidebar is product chrome on the shell palette; the mobile bar takes the
+    // roles of the lxapp's theme.
     let resolved_style = app.resolved_tabbar_style();
-    let declared_mask = app.tabbar_declared_color_mask();
     let tabbar_background_transparent = tabbar.as_ref().is_some_and(|tabbar| {
         tabbar.presentation == lxapp::page_chrome::TabBarPresentation::Immersive
     });
@@ -2628,20 +2902,23 @@ fn build_tab_bar_layout(
         && tabbar.as_ref().is_some_and(|tabbar| {
             tabbar.visibility == lxapp::page_chrome::TabBarVisibilityPreference::Hidden
         });
-    Some(WindowsShellTabBarLayout {
+    let layout = WindowsShellTabBarLayout {
         // Mobile navigation may flip `is_visible` on detail pages. Desktop
         // sidebar chrome is stable; only an explicit API hide affects its
         // child rows, never the sidebar or the parent lxapp tab itself.
         visible: if desktop_sidebar {
             true
         } else {
-            tabbar
-                .as_ref()
-                .map(|tabbar| tabbar.is_effectively_visible())
-                .unwrap_or(true)
+            tabbar.is_none() || app.tabbar_visible_now()
         },
         position,
         dimension,
+        item_offset: match (position, frame_tab_bar) {
+            (WindowsShellTabBarPosition::Bottom, Some((band, _))) => {
+                ((band - crate::dpi::px(BOTTOM_TABBAR_CONTENT_HEIGHT)) / 2).max(0)
+            }
+            _ => 0,
+        },
         app_name: this_item.map(surface_switcher_title).unwrap_or_else(|| {
             lxapp::lxapp_display_name(&app.appid).unwrap_or(runtime_info.app_name)
         }),
@@ -2666,9 +2943,11 @@ fn build_tab_bar_layout(
             .map(|item| item.closable)
             .unwrap_or_else(|| main_lxapp_closable(&app.appid)),
         group_order_index,
-        collapsed: ui_state.collapsed,
-        icon_rail: ui_state.icon_rail || force_icon_rail,
+        collapsed: ui_state.collapsed && !floating,
+        icon_rail: ui_state.icon_rail || force_icon_rail || floating,
         rail_expand_disabled: size_class == SizeClass::Compact,
+        tab_rail: false,
+        floating: false,
         items_api_hidden,
         items_collapsed: items_api_hidden || items_ui_state.items_collapsed,
         footer_action_height: if desktop_sidebar {
@@ -2678,14 +2957,14 @@ fn build_tab_bar_layout(
         },
         main_scroll_offset: ui_state.main_scroll_offset,
         footer_action_scroll_row: ui_state.footer_action_scroll_row,
-        color: if desktop_sidebar && declared_mask & 0b0001 == 0 {
+        color: if desktop_sidebar {
             super::style::shell_palette().text_muted
         } else {
             resolved_style
                 .map(|style| style.foreground_color.rgba() >> 8)
                 .unwrap_or(0x666666)
         },
-        selected_color: if desktop_sidebar && declared_mask & 0b0010 == 0 {
+        selected_color: if desktop_sidebar {
             super::style::shell_palette().accent
         } else {
             resolved_style
@@ -2698,9 +2977,7 @@ fn build_tab_bar_layout(
             .and_then(|style| style.background_color)
             .map(|color| color.rgba() >> 8)
             .unwrap_or(0),
-        // Desktop mask already drops `backgroundColor`; keep the guard so a
-        // stale caller cannot paint a mobile white card on the sidebar.
-        paint_items_background: desktop_sidebar && declared_mask & 0b0100 != 0,
+        paint_items_background: false,
         background_transparent: tabbar_background_transparent,
         border_color: resolved_style
             .and_then(|style| style.divider_color)
@@ -2717,7 +2994,54 @@ fn build_tab_bar_layout(
         auxiliary_items,
         show_auxiliary_add,
         header_actions,
-    })
+    };
+    if !floating {
+        return (Some(layout), None);
+    }
+    let palette = super::style::shell_palette();
+    let floating_bar = WindowsShellTabBarLayout {
+        // Shown where the phone shows its bar: on a tab page of the presented main.
+        visible: group_active && current_tab_index.is_some() && app.tabbar_visible_now(),
+        position: if tab_column {
+            column_position
+        } else {
+            WindowsShellTabBarPosition::Bottom
+        },
+        dimension: if tab_column {
+            crate::dpi::px(TAB_COLUMN_WIDTH)
+        } else {
+            frame_tab_bar
+                .map(|(band, growth)| band + growth)
+                .unwrap_or(0)
+                .max(crate::dpi::px(FLOATING_TAB_STRIP_MIN_HEIGHT))
+        },
+        item_offset: 0,
+        color: resolved_style
+            .map(|style| style.foreground_color.rgba() >> 8)
+            .unwrap_or(palette.text_muted),
+        selected_color: resolved_style
+            .map(|style| style.selected_foreground_color.rgba() >> 8)
+            .unwrap_or(palette.accent),
+        paint_items_background: false,
+        overflow_start_index: -1,
+        collapsed: false,
+        icon_rail: false,
+        tab_rail: tab_column,
+        floating: !tab_column,
+        items_api_hidden: false,
+        items_collapsed: false,
+        footer_action_height: 0,
+        auxiliary_items: Vec::new(),
+        show_auxiliary_add: false,
+        header_actions: Vec::new(),
+        ..layout.clone()
+    };
+    // The rail lists apps only: its own group's pages are already in the bar.
+    let rail = (!single_main).then(|| WindowsShellTabBarLayout {
+        items: Vec::new(),
+        ..layout
+    });
+    (rail, Some(floating_bar))
 }
 
 fn sidebar_content_available(
@@ -2738,7 +3062,8 @@ fn adaptive_tabbar_projection(
     requested: WindowsShellTabBarPosition,
     size_class: SizeClass,
     device_framed: bool,
-    medium_expanded: bool,
+    budget_requires_rail: bool,
+    budget_expanded_by_user: bool,
 ) -> (WindowsShellTabBarPosition, bool, bool) {
     match size_class {
         SizeClass::Compact
@@ -2751,9 +3076,10 @@ fn adaptive_tabbar_projection(
             (requested, true, true)
         }
         SizeClass::Compact => (WindowsShellTabBarPosition::Bottom, false, false),
-        SizeClass::Medium
-            if !device_framed
-                && !medium_expanded
+        // A simulated fold or tablet is held to the same width budget as a desktop window.
+        SizeClass::Regular
+            if budget_requires_rail
+                && !budget_expanded_by_user
                 && matches!(
                     requested,
                     WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
@@ -2761,37 +3087,39 @@ fn adaptive_tabbar_projection(
         {
             (requested, true, true)
         }
-        SizeClass::Medium | SizeClass::Expanded => (requested, false, true),
+        SizeClass::Regular => (requested, false, true),
     }
 }
 
 /// User toggle is two-state: expanded <-> icon rail. Fully hidden sidebars are
 /// controlled by content-driven auto-hide only.
 fn toggle_sidebar(appid: &str) {
-    let size_class = shell_owner_appid()
+    let (size_class, budget_requires_rail) = shell_owner_appid()
         .and_then(|owner| lxapp::try_get(&owner))
         .and_then(|app| app.surface_derived_layout())
-        .map(|plan| plan.size_class)
-        .unwrap_or(SizeClass::Expanded);
+        .map(|plan| (plan.size_class, sidebar_budget_requires_rail(&plan)))
+        .unwrap_or((SizeClass::Regular, false));
     update_sidebar_ui_state(appid, |state| {
-        toggle_sidebar_projection(state, size_class);
+        toggle_sidebar_projection(state, size_class, budget_requires_rail);
     });
     sync_shell_layout(appid);
 }
 
-fn toggle_sidebar_projection(state: &mut SidebarUiState, size_class: SizeClass) {
+fn toggle_sidebar_projection(
+    state: &mut SidebarUiState,
+    size_class: SizeClass,
+    budget_requires_rail: bool,
+) {
     if size_class == SizeClass::Compact {
         return;
     }
     state.collapsed = false;
-    if size_class == SizeClass::Medium {
-        // Medium is already projected as a rail, so the toggle reveals the full
-        // sidebar for this session rather than choosing a width to remember.
-        let currently_expanded = state.medium_expanded && !state.icon_rail;
-        state.medium_expanded = !currently_expanded;
+    if budget_requires_rail {
+        let currently_expanded = state.rail_overridden && !state.icon_rail;
+        state.rail_overridden = !currently_expanded;
         state.icon_rail = false;
     } else {
-        state.medium_expanded = false;
+        state.rail_overridden = false;
         state.icon_rail = !state.icon_rail;
         // The user has now chosen, so nothing may seed over it later.
         state.seeded = true;
@@ -2877,38 +3205,58 @@ fn build_pinned_items(tabs: &[BrowserTabSummary]) -> Vec<WindowsShellAuxiliaryIt
                     tabs: None,
                 })
             }
-            ShellPinTarget::Bookmark { key } => build_pinned_bookmark_item(&key, tabs),
+            ShellPinTarget::Site { id, url, title } => {
+                build_pinned_site_item(&id, &url, &title, tabs)
+            }
         })
         .collect()
 }
 
+/// The switcher's rows in graph order, and where the expanded group sits among them (the
+/// end when the graph does not list it). A main browser tab is its browser row, so tabs and
+/// lxapp groups interleave as the graph lists them.
 fn build_surface_switcher_items(
     owner: &LxApp,
     snapshot: &lingxia_surface::SurfaceSwitcherSnapshot,
     expanded_group_id: &str,
-) -> Vec<WindowsShellAuxiliaryItemLayout> {
-    snapshot
-        .items
-        .iter()
-        .filter(|item| {
-            // The expanded group occupies one switcher slot. Include the
-            // root when a guest main is expanded, otherwise home vanishes.
-            format!("{AUX_SURFACE_PREFIX}{}", item.surface_id) != expanded_group_id
-        })
-        .map(|item| WindowsShellAuxiliaryItemLayout {
-            id: format!("{AUX_SURFACE_PREFIX}{}", item.surface_id),
-            title: surface_switcher_title(item),
-            active: item.active,
-            pinned: false,
-            closable: item.closable,
-            icon_png: None,
-            icon_path: surface_switcher_icon_path(owner, item),
-            tabs: match &item.content {
-                SwitcherContentKind::Lxapp { app_id } => lxapp_rail_tabs(app_id),
-                _ => None,
-            },
-        })
-        .collect()
+    browser_tabs: &[BrowserTabSummary],
+) -> (Vec<WindowsShellAuxiliaryItemLayout>, usize) {
+    let mut rows = Vec::with_capacity(snapshot.items.len());
+    let mut group_index = None;
+    for item in &snapshot.items {
+        // The expanded group occupies one switcher slot. Include the
+        // root when a guest main is expanded, otherwise home vanishes.
+        if format!("{AUX_SURFACE_PREFIX}{}", item.surface_id) == expanded_group_id {
+            group_index = Some(rows.len());
+            continue;
+        }
+        match lxapp::browser_main_tab_id(&item.surface_id) {
+            None => rows.push(switcher_row(owner, item)),
+            Some(tab_id) => {
+                if let Some(tab) = browser_tabs.iter().find(|tab| tab.tab_id == tab_id) {
+                    rows.push(browser_tab_row(tab.clone(), item.active));
+                }
+            }
+        }
+    }
+    let group_index = group_index.unwrap_or(rows.len());
+    (rows, group_index)
+}
+
+fn switcher_row(owner: &LxApp, item: &SurfaceSwitcherItem) -> WindowsShellAuxiliaryItemLayout {
+    WindowsShellAuxiliaryItemLayout {
+        id: format!("{AUX_SURFACE_PREFIX}{}", item.surface_id),
+        title: surface_switcher_title(item),
+        active: item.active,
+        pinned: false,
+        closable: item.closable,
+        icon_png: None,
+        icon_path: surface_switcher_icon_path(owner, item),
+        tabs: match &item.content {
+            SwitcherContentKind::Lxapp { app_id } => lxapp_rail_tabs(app_id),
+            _ => None,
+        },
+    }
 }
 
 fn surface_switcher_title(item: &SurfaceSwitcherItem) -> String {
@@ -2933,7 +3281,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             if path.is_absolute() {
                 uri.clone()
             } else {
-                resolve_asset_path(owner.runtime.asset_dir(), uri)
+                resolve_asset_path(owner.platform.asset_dir(), uri)
                     .map(|path| path.to_string_lossy().into_owned())
                     .unwrap_or_default()
             }
@@ -2942,7 +3290,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             lxapp_auxiliary_icon_path(key)
         }
         Some(SurfaceIcon::BuiltIn { name }) if name == "terminal" => owner
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("design")
@@ -2950,7 +3298,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             .to_string_lossy()
             .into_owned(),
         Some(SurfaceIcon::BuiltIn { name }) if name == "browser" => owner
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("design")
@@ -3077,40 +3425,6 @@ fn close_main_area_rows(appid: &str, menu_id: &str, below: bool) {
     }
 }
 
-fn order_main_tab_rows(
-    group_id: &str,
-    rows: Vec<WindowsShellAuxiliaryItemLayout>,
-) -> (usize, Vec<WindowsShellAuxiliaryItemLayout>) {
-    let group_id = group_id.to_string();
-    let mut live = HashSet::with_capacity(rows.len() + 1);
-    live.insert(group_id.clone());
-    live.extend(rows.iter().map(|row| row.id.clone()));
-    let order = MAIN_TAB_ORDER.get_or_init(|| Mutex::new(Vec::new()));
-    let Ok(mut order) = order.lock() else {
-        return (0, rows);
-    };
-    order.retain(|id| live.contains(id));
-    for id in std::iter::once(&group_id).chain(rows.iter().map(|row| &row.id)) {
-        if !order.contains(id) {
-            order.push(id.clone());
-        }
-    }
-    let positions: HashMap<&str, usize> = order
-        .iter()
-        .enumerate()
-        .map(|(index, id)| (id.as_str(), index))
-        .collect();
-    let group_order_index = positions.get(group_id.as_str()).copied().unwrap_or(0);
-    let mut rows = rows;
-    rows.sort_by_key(|row| {
-        positions
-            .get(row.id.as_str())
-            .copied()
-            .unwrap_or(usize::MAX)
-    });
-    (group_order_index, rows)
-}
-
 fn build_sidebar_header_actions(app: &LxApp) -> Vec<WindowsShellHeaderActionLayout> {
     if owner_window_handle(&app.appid).is_some_and(window_has_device_frame)
         || tabbar_position(&app.appid) == WindowsShellTabBarPosition::Bottom
@@ -3154,7 +3468,7 @@ fn build_sidebar_header_actions(app: &LxApp) -> Vec<WindowsShellHeaderActionLayo
                 id: crate::static_settings::STATIC_SETTINGS_ACTION_ID.to_string(),
                 label: lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserSettings),
                 icon_path: app
-                    .runtime
+                    .platform
                     .asset_dir()
                     .join("icons")
                     .join("design")
@@ -3177,51 +3491,61 @@ fn build_browser_tab_items(tabs: Vec<BrowserTabSummary>) -> Vec<WindowsShellAuxi
     tabs.into_iter()
         .map(|tab| {
             let active = presented.as_deref() == Some(tab.tab_id.as_str());
-            let title = browser_tab_display_title(&tab);
-            let icon_png = tab.favicon_png.clone();
-            WindowsShellAuxiliaryItemLayout {
-                id: tab.tab_id,
-                title,
-                active,
-                pinned: false,
-                closable: true,
-                icon_png,
-                icon_path: String::new(),
-                tabs: None,
-            }
+            browser_tab_row(tab, active)
         })
         .collect()
 }
 
+fn browser_tab_row(tab: BrowserTabSummary, active: bool) -> WindowsShellAuxiliaryItemLayout {
+    let title = browser_tab_display_title(&tab);
+    #[cfg(feature = "browser-runtime")]
+    let start_icon = start_page_label(&tab).map(|(_, icon)| icon);
+    #[cfg(not(feature = "browser-runtime"))]
+    let start_icon: Option<String> = None;
+    let icon_png = if start_icon.is_some() {
+        None
+    } else {
+        tab.favicon_png.clone()
+    };
+    WindowsShellAuxiliaryItemLayout {
+        id: tab.tab_id,
+        title,
+        active,
+        pinned: false,
+        closable: true,
+        icon_png,
+        icon_path: start_icon.unwrap_or_default(),
+        tabs: None,
+    }
+}
+
 #[cfg(feature = "browser-shell")]
-fn build_pinned_bookmark_item(
-    bookmark_id: &str,
+fn build_pinned_site_item(
+    site_id: &str,
+    site_url: &str,
+    site_title: &str,
     tabs: &[BrowserTabSummary],
 ) -> Option<WindowsShellAuxiliaryItemLayout> {
     let active_url = presented_browser_tab()
         .and_then(|tab_id| browser_tab_summary(&tab_id))
         .and_then(|tab| tab.current_url)
-        .map(|url| lingxia_browser_shell::normalize_bookmark_url(&url));
-    let entry = lingxia_browser_shell::bookmarks_snapshot()?
-        .entries
-        .into_iter()
-        .find(|entry| entry.id == bookmark_id)?;
-    let normalized = lingxia_browser_shell::normalize_bookmark_url(&entry.url);
+        .map(|url| lingxia_shell::normalize_site_url(&url));
+    let normalized = lingxia_shell::normalize_site_url(site_url);
     let icon_png = tabs.iter().find_map(|tab| {
         tab.current_url
             .as_deref()
-            .is_some_and(|url| lingxia_browser_shell::normalize_bookmark_url(url) == normalized)
+            .is_some_and(|url| lingxia_shell::normalize_site_url(url) == normalized)
             .then(|| tab.favicon_png.clone())
             .flatten()
     });
-    let title = if entry.title.trim().is_empty() {
-        entry.url.clone()
+    let title = if site_title.trim().is_empty() {
+        site_url.to_string()
     } else {
-        entry.title
+        site_title.to_string()
     };
     Some(WindowsShellAuxiliaryItemLayout {
-        icon_path: lingxia_browser_shell::bookmark_favicon_path(&entry.url).unwrap_or_default(),
-        id: format!("{AUX_BOOKMARK_PREFIX}{}", entry.id),
+        icon_path: lingxia_browser_shell::site_favicon_path(site_url).unwrap_or_default(),
+        id: format!("{AUX_SITE_PIN_PREFIX}{site_id}"),
         title,
         active: active_url.as_deref() == Some(normalized.as_str()),
         pinned: true,
@@ -3232,8 +3556,10 @@ fn build_pinned_bookmark_item(
 }
 
 #[cfg(not(feature = "browser-shell"))]
-fn build_pinned_bookmark_item(
-    _bookmark_id: &str,
+fn build_pinned_site_item(
+    _site_id: &str,
+    _site_url: &str,
+    _site_title: &str,
     _tabs: &[BrowserTabSummary],
 ) -> Option<WindowsShellAuxiliaryItemLayout> {
     None
@@ -3346,7 +3672,7 @@ fn lxapp_auxiliary_icon_path(appid: &str) -> String {
     if let Some(icon) = lxapp_icon_path(appid) {
         return icon;
     }
-    let panel_icon = lingxia_app_context::app_config()
+    let panel_icon = lingxia_host_config::app_config()
         .and_then(|config| config.panels.as_ref().cloned())
         .and_then(|panels| {
             panels.items.into_iter().find_map(|item| {
@@ -3361,7 +3687,7 @@ fn lxapp_auxiliary_icon_path(appid: &str) -> String {
     };
     shell_owner_appid()
         .and_then(|owner_appid| lxapp::try_get(&owner_appid))
-        .and_then(|owner| resolve_asset_path(owner.runtime.asset_dir(), &panel_icon))
+        .and_then(|owner| resolve_asset_path(owner.platform.asset_dir(), &panel_icon))
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or(panel_icon)
 }
@@ -3403,7 +3729,7 @@ fn set_lxapp_pin_with_limit(owner_appid: &str, appid: &str, pinned: bool) -> boo
 }
 
 fn is_home_lxapp(appid: &str) -> bool {
-    lingxia_app_context::home_app_id().is_some_and(|home| home == appid)
+    lingxia_host_config::home_app_id().is_some_and(|home| home == appid)
         || lxapp::try_get(appid).is_some_and(|app| app.runtime_info().is_home)
 }
 
@@ -3436,46 +3762,32 @@ fn show_lxapp_unavailable_notice(status: lxapp::LxAppStatus) {
         }
         _ => return,
     };
-    let window = lingxia_app_context::home_app_id().and_then(owner_window_handle);
+    let window = lingxia_host_config::home_app_id().and_then(owner_window_handle);
     if let Some(window) = window {
         crate::window_host::show_shell_notice(window, title, message);
     }
 }
 
 #[cfg(feature = "browser-shell")]
-fn auxiliary_bookmark(raw: &str) -> Option<lingxia_browser_shell::BookmarkEntry> {
+fn auxiliary_site_pin(raw: &str) -> Option<(String, String, String)> {
     let id = raw
-        .strip_prefix(AUX_BOOKMARK_PREFIX)
+        .strip_prefix(AUX_SITE_PIN_PREFIX)
         .map(str::trim)
         .filter(|id| !id.is_empty())?;
-    lingxia_browser_shell::bookmarks_snapshot()?
-        .entries
-        .into_iter()
-        .find(|entry| entry.id == id)
-}
-
-#[cfg(feature = "browser-shell")]
-fn pinned_bookmark_for_url(url: &str) -> Option<lingxia_browser_shell::BookmarkEntry> {
-    let normalized = lingxia_browser_shell::normalize_bookmark_url(url);
-    let pinned_ids = runtime_shell_pins()
-        .into_iter()
-        .filter_map(|pin| match pin.0 {
-            ShellPinTarget::Bookmark { key } => Some(key),
-            ShellPinTarget::Lxapp { .. } => None,
-        })
-        .collect::<HashSet<_>>();
-    lingxia_browser_shell::bookmarks_snapshot()?
-        .entries
-        .into_iter()
-        .find(|entry| {
-            pinned_ids.contains(&entry.id)
-                && lingxia_browser_shell::normalize_bookmark_url(&entry.url) == normalized
-        })
+    let pin = lingxia_shell::site_pin_for_id(id).ok()??;
+    match pin.0 {
+        ShellPinTarget::Site { id, url, title } => Some((id, url, title)),
+        ShellPinTarget::Lxapp { .. } => None,
+    }
 }
 
 /// Sidebar row title for a browser tab: page title, else the URL host,
 /// else localized "New Tab".
 fn browser_tab_display_title(tab: &BrowserTabSummary) -> String {
+    #[cfg(feature = "browser-runtime")]
+    if let Some((title, _)) = start_page_label(tab) {
+        return title;
+    }
     if let Some(title) = tab
         .title
         .as_deref()
@@ -3501,7 +3813,7 @@ fn url_host(url: &str) -> Option<String> {
     }
 }
 
-fn set_runtime_sidebar_actions(items: &[ResolvedShellSidebarAction]) -> bool {
+pub(crate) fn set_runtime_sidebar_actions(items: &[ResolvedShellSidebarAction]) -> bool {
     let state = RUNTIME_SIDEBAR_ACTIONS.get_or_init(|| Mutex::new(None));
     if let Ok(mut state) = state.lock() {
         *state = Some(items.to_vec());
@@ -3512,23 +3824,6 @@ fn set_runtime_sidebar_actions(items: &[ResolvedShellSidebarAction]) -> bool {
         sync_shell_layout(&owner_appid);
     }
     true
-}
-
-fn open_builtin_browser_downloads() -> bool {
-    #[cfg(not(feature = "browser-runtime"))]
-    {
-        false
-    }
-    #[cfg(feature = "browser-runtime")]
-    {
-        let Some(appid) = shell_owner_appid() else {
-            return false;
-        };
-        let Some(app) = lxapp::try_get(&appid) else {
-            return false;
-        };
-        open_or_present_trusted_browser_page(&appid, app.session_id(), "lingxia://downloads")
-    }
 }
 
 fn runtime_sidebar_actions() -> Option<Vec<ResolvedShellSidebarAction>> {
@@ -3572,7 +3867,7 @@ static STATIC_SETTINGS_SOURCE: OnceLock<
 static HOST_RUNTIME: OnceLock<lingxia::RuntimeInfo> = OnceLock::new();
 
 pub(crate) fn configure_static_settings_source(
-    destination: Option<&lingxia_app_context::SettingsDestination>,
+    destination: Option<&lingxia_host_config::SettingsDestination>,
     runtime: &lingxia::RuntimeInfo,
 ) {
     let _ = HOST_RUNTIME.set(runtime.clone());
@@ -3605,16 +3900,8 @@ fn activate_static_settings(item_id: &str) -> bool {
     })
 }
 
-fn present_static_settings_resolution(resolution: lingxia::SettingsDestinationResolution) {
-    #[cfg(feature = "browser-runtime")]
-    if let lingxia::SettingsDestinationResolution::BrowserControlPage { tab_id, .. } = resolution {
-        let owner_appid = shell_owner_appid()
-            .unwrap_or_else(|| lingxia_browser::BUILTIN_BROWSER_APPID.to_string());
-        present_browser_tab_when_ready(&owner_appid, tab_id);
-    }
-    #[cfg(not(feature = "browser-runtime"))]
-    let _ = resolution;
-}
+/// Every resolved destination is already open, the browser one as its control surface.
+fn present_static_settings_resolution(_resolution: lingxia::SettingsDestinationResolution) {}
 
 fn resolved_sidebar_actions_for_placement(
     _app: &LxApp,
@@ -3636,12 +3923,12 @@ fn resolved_sidebar_action_icon_path(app: &LxApp, icon: Option<&str>) -> String 
     let Some(icon) = icon else {
         return String::new();
     };
-    resolve_asset_path(app.runtime.asset_dir(), icon)
+    resolve_asset_path(app.platform.asset_dir(), icon)
         .map(|path| path.to_string_lossy().to_string())
         .unwrap_or_else(|| icon.to_string())
 }
 
-fn set_runtime_shell_pins(items: &[ShellPin]) -> bool {
+pub(crate) fn set_runtime_shell_pins(items: &[ShellPin]) -> bool {
     let state = RUNTIME_SHELL_PINS.get_or_init(|| Mutex::new(Vec::new()));
     let Ok(mut state) = state.lock() else {
         return false;
@@ -3691,7 +3978,7 @@ fn shell_surface_in_graph(surface_id: &str) -> bool {
 /// two-phase handoff: the incoming provider becomes paintable before the old
 /// native main is hidden. Hiding mains from this plan callback would expose an
 /// empty content card while a WebView is still becoming ready.
-fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
+pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     reconcile_lxapp_main_from_layout(plan);
     sync_lxapp_aside_navigation();
 
@@ -3707,7 +3994,7 @@ fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     let edge = native_slot.and_then(|slot| slot.edge);
     let overlay = native_slot.is_some_and(|slot| slot.visible && slot.overlay);
 
-    let mut native_panels = lingxia_app_context::app_config()
+    let mut native_panels = lingxia_host_config::app_config()
         .and_then(|config| config.panels.as_ref().cloned())
         .map(|panels| {
             panels
@@ -3717,13 +4004,13 @@ fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
                     (!item.content.kind.is_lxapp()).then_some(TerminalPanelRequest {
                         panel_id: item.id,
                         label: item.label,
-                        position: item.position,
+                        position: item.edge.position(lxapp::display_right_to_left()),
                     })
                 })
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    if lingxia_app_context::terminal_enabled()
+    if lingxia_host_config::terminal_enabled()
         && !native_panels
             .iter()
             .any(|request| request.panel_id == SHELL_TERMINAL_SURFACE_ID)
@@ -3731,7 +4018,7 @@ fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
         native_panels.push(TerminalPanelRequest {
             panel_id: SHELL_TERMINAL_SURFACE_ID.to_string(),
             label: "Terminal".to_string(),
-            position: lingxia_app_context::PanelPosition::Bottom,
+            position: lingxia_host_config::PanelPosition::Bottom,
         });
     }
     if let Some(slot) = native_slot {
@@ -3740,7 +4027,7 @@ fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
         let position = slot
             .edge
             .map(panel_position_from_edge)
-            .unwrap_or(lingxia_app_context::PanelPosition::Bottom);
+            .unwrap_or(lingxia_host_config::PanelPosition::Bottom);
         let label = lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalTitle);
         for panel_id in &slot.children {
             if !native_panels
@@ -3792,6 +4079,17 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
     let Some(active_id) = plan.active_main_id.as_deref() else {
         return;
     };
+    // A main browser tab is shown because the graph made it active, never on the shell's own.
+    #[cfg(feature = "browser-runtime")]
+    if let Some(tab_id) = lxapp::browser_main_tab_id(active_id) {
+        drop_lxapp_main_activation_unless(None);
+        if presented_browser_tab().as_deref() != Some(tab_id) {
+            let owner = shell_owner_appid()
+                .unwrap_or_else(|| lingxia_browser::BUILTIN_BROWSER_APPID.to_string());
+            present_browser_tab_when_ready(&owner, tab_id.to_string());
+        }
+        return;
+    }
     let Some(app_id) = plan
         .main_switcher
         .items
@@ -3829,8 +4127,13 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         .and_then(|key| key.split_once(':').map(|(appid, _)| appid.to_string()))
         .as_deref()
         == Some(app_id);
+    // A web host's browser is its own main area, outside the graph's mains.
     #[cfg(feature = "browser-runtime")]
     let browser_covering = presented_browser_tab().is_some();
+    #[cfg(feature = "browser-runtime")]
+    if browser_covering && SELF_BROWSER_HOST.load(Ordering::Acquire) {
+        return;
+    }
     #[cfg(not(feature = "browser-runtime"))]
     let browser_covering = false;
     let LxappMainFocus::Focus { present } =
@@ -3838,9 +4141,8 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
     else {
         return;
     };
-    // A browser tab intentionally covers the graph's lxapp main until its own
-    // close/back action restores it. An explicit lxapp activation is the one
-    // exception: it replaces that cover; resize/aside commits preserve it.
+    // Every main browser tab has a main of its own: with an lxapp main active,
+    // a browser still on screen is stale.
     #[cfg(feature = "browser-runtime")]
     if browser_covering {
         clear_browser_presentation();
@@ -3849,7 +4151,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         log::warn!("failed to reconcile Windows lxapp main from layout: {app_id}");
         return;
     }
-    // `lx.shell.openApp` has no sidebar click to activate the host or repaint
+    // `lx.control.workspace.open({ app }, { placement })` has no sidebar click to activate the host or repaint
     // the switcher. A matching physical webtag used to return before either.
     if explicitly_requested {
         if let Some(owner_appid) = shell_owner_appid() {
@@ -3871,10 +4173,7 @@ fn lxapp_main_focus_action(
     explicitly_requested: bool,
     browser_covering: bool,
 ) -> LxappMainFocus {
-    if browser_covering && !explicitly_requested {
-        return LxappMainFocus::Skip;
-    }
-    if physical_matches && !explicitly_requested {
+    if physical_matches && !browser_covering && !explicitly_requested {
         return LxappMainFocus::Skip;
     }
     LxappMainFocus::Focus {
@@ -3901,6 +4200,8 @@ fn present_terminal_from_layout(request: TerminalPanelRequest, overlay: bool) {
         position,
     ) {
         Ok(true) => {
+            #[cfg(feature = "terminal-runtime")]
+            super::terminal_panel::set_terminal_panel_presentation(&request.panel_id, false);
             super::terminal_panel::set_terminal_panel_maximized(&request.panel_id, overlay);
             return;
         }
@@ -3921,20 +4222,22 @@ fn present_terminal_from_layout(request: TerminalPanelRequest, overlay: bool) {
             request.panel_id
         );
     } else {
+        #[cfg(feature = "terminal-runtime")]
+        super::terminal_panel::set_terminal_panel_presentation(&request.panel_id, false);
         super::terminal_panel::set_terminal_panel_maximized(&request.panel_id, overlay);
     }
 }
 
-fn panel_position_from_edge(edge: Edge) -> lingxia_app_context::PanelPosition {
+fn panel_position_from_edge(edge: Edge) -> lingxia_host_config::PanelPosition {
     match edge {
-        Edge::Left => lingxia_app_context::PanelPosition::Left,
-        Edge::Right => lingxia_app_context::PanelPosition::Right,
-        Edge::Top => lingxia_app_context::PanelPosition::Top,
-        Edge::Bottom => lingxia_app_context::PanelPosition::Bottom,
+        Edge::Left => lingxia_host_config::PanelPosition::Left,
+        Edge::Right => lingxia_host_config::PanelPosition::Right,
+        Edge::Top => lingxia_host_config::PanelPosition::Top,
+        Edge::Bottom => lingxia_host_config::PanelPosition::Bottom,
     }
 }
 
-fn handle_managed_aside_event(event: WindowsAsidePanelEvent) {
+pub(crate) fn handle_managed_aside_event(event: WindowsAsidePanelEvent) {
     match event {
         WindowsAsidePanelEvent::TabClick { surface_id, .. } => {
             if let Some(owner_appid) = shell_owner_appid()
@@ -4153,7 +4456,7 @@ fn show_lxapp_aside_tabbar_menu(panel_id: &str, screen_x: i32, screen_y: i32) {
 /// which an aside never enters.
 fn lxapp_aside_tabbar(app: &LxApp) -> Option<lingxia_windows_contract::WindowsAsidePanelTabBar> {
     let tabbar = app.get_tabbar()?;
-    if !tabbar.is_effectively_visible() {
+    if !app.tabbar_visible_now() {
         return None;
     }
     // An item without `text` (icon only) still needs a label in a text-only
@@ -4176,21 +4479,12 @@ fn lxapp_aside_tabbar(app: &LxApp) -> Option<lingxia_windows_contract::WindowsAs
         .iter()
         .position(|item| normalize_tab_path(&item.page_path) == target)
         .map_or(-1, |index| index as i32);
-    // Only what the app declared, as the sidebar: the resolved values carry
-    // mobile defaults designed for a light bar.
-    let style = app.resolved_tabbar_style();
-    let declared = app.tabbar_declared_color_mask();
+    // As the sidebar: product chrome on the shell palette.
     Some(lingxia_windows_contract::WindowsAsidePanelTabBar {
         items,
         selected_index,
-        color: style
-            .as_ref()
-            .filter(|_| declared & 0b0001 != 0)
-            .map(|style| style.foreground_color.rgba() >> 8),
-        selected_color: style
-            .as_ref()
-            .filter(|_| declared & 0b0010 != 0)
-            .map(|style| style.selected_foreground_color.rgba() >> 8),
+        color: None,
+        selected_color: None,
     })
 }
 
@@ -4315,6 +4609,7 @@ fn show_aside_tab_context_menu(panel_id: &str, surface_id: &str, screen_x: i32, 
                 checked: false,
                 separator: false,
                 icon: None,
+                icon_svg: None,
             },
             None,
         )
@@ -4327,6 +4622,7 @@ fn show_aside_tab_context_menu(panel_id: &str, surface_id: &str, screen_x: i32, 
                 checked: false,
                 separator: false,
                 icon: None,
+                icon_svg: None,
             },
             Some(action),
         )
@@ -4403,7 +4699,7 @@ fn show_aside_tab_context_menu(panel_id: &str, surface_id: &str, screen_x: i32, 
                 entries.push(separator());
                 #[cfg(feature = "browser-shell")]
                 {
-                    let pinned = pinned_bookmark_for_url(&url).is_some();
+                    let pinned = lingxia_shell::is_site_url_pinned(&url).unwrap_or(false);
                     entries.push((
                         ContextMenuEntry::item(
                             t(if pinned {
@@ -4606,9 +4902,9 @@ pub(crate) fn demote_lxapp_main(appid: &str) -> bool {
     demote_lxapp_main_at(appid, "")
 }
 
-/// `lx.shell.openApp` asking a live app to change role: the same moves as a
+/// `lx.control.workspace.open({ app }, { placement })` asking a live app to change role: the same moves as a
 /// sidebar drag.
-fn move_lxapp_region_for_api(appid: &str, to_main: bool, edge: &str) -> bool {
+pub(crate) fn move_lxapp_region_for_api(appid: &str, to_main: bool, edge: &str) -> bool {
     if to_main {
         let surface_id = lxapp::try_get(appid)
             .and_then(|app| app.open_panel_id())
@@ -4772,8 +5068,10 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
         // The device-framed browser's close button: dismiss the presented tab
         // back to the lxapp (tabs stay alive, like the macOS phone browser).
         chrome_command::BROWSER_CLOSE => {
-            return_to_lxapp_from_browser(appid);
-            sync_shell_layout(appid);
+            match presented_browser_tab() {
+                Some(tab_id) => handle_browser_tab_close(appid, &tab_id),
+                None => sync_shell_layout(appid),
+            }
             return;
         }
         chrome_command::FOOTER_ACTION_CLICK => {
@@ -4845,8 +5143,8 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
                 return;
             }
             #[cfg(feature = "browser-shell")]
-            if let Some(bookmark) = auxiliary_bookmark(&tab_id) {
-                open_or_present_browser_page(appid, app.session_id(), &bookmark.url);
+            if let Some((_, url, _)) = auxiliary_site_pin(&tab_id) {
+                open_or_present_browser_page(appid, app.session_id(), &url);
                 return;
             }
             if payload_bool(&event, "compact_group") {
@@ -4869,7 +5167,7 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
                 return;
             }
             #[cfg(feature = "browser-shell")]
-            if auxiliary_bookmark(&tab_id).is_some() {
+            if auxiliary_site_pin(&tab_id).is_some() {
                 return;
             }
             if payload_bool(&event, "compact_group") {
@@ -4913,8 +5211,8 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
                         screen_y,
                     );
                 }
-            } else if tab_id.starts_with(AUX_BOOKMARK_PREFIX) {
-                show_pinned_bookmark_context_menu(appid, &tab_id, screen_x, screen_y);
+            } else if tab_id.starts_with(AUX_SITE_PIN_PREFIX) {
+                show_pinned_site_context_menu(appid, &tab_id, screen_x, screen_y);
             } else {
                 show_browser_tab_context_menu(appid, &tab_id, screen_x, screen_y);
             }
@@ -5206,8 +5504,10 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
             begin_presented_tab_address_edit(&app);
             return;
         }
-        chrome_command::BROWSER_BOOKMARK_TOGGLE => {
-            toggle_presented_tab_bookmark(appid);
+        chrome_command::BROWSER_ADDRESS_ACTION => {
+            if let Some(id) = payload_string(&event, "id") {
+                press_presented_address_action(&id);
+            }
             return;
         }
         chrome_command::BROWSER_PIN_TOGGLE => {
@@ -5435,47 +5735,25 @@ fn browser_tab_id_for_webtag_key(_webtag_key: &str) -> Option<String> {
     None
 }
 
-/// Ends a browser-tab presentation (if any), restoring the lxapp webview
-/// as the main surface. Safe to call when nothing is presented.
-fn return_to_lxapp_from_browser(appid: &str) {
-    if !clear_browser_presentation() {
-        return;
+/// Ends a browser-tab presentation (if any) and shows the graph's active lxapp main.
+fn return_to_lxapp_from_browser() {
+    if clear_browser_presentation() {
+        present_graph_lxapp_main();
     }
-    restore_lxapp_main_after_browser(Some(appid));
 }
 
-/// Restores the graph's current lxapp main before consulting the physical
-/// cover stack. Browser tab-close notifications are debounced, so their saved
-/// target may have closed or stopped being active before this callback runs.
-fn restore_lxapp_main_after_browser(fallback_appid: Option<&str>) {
+/// Shows the graph's active main when it is an lxapp; a browser or native main is the
+/// layout pass's to show.
+fn present_graph_lxapp_main() {
     let active_appid = active_main_lxapp_id();
-    if active_appid
+    if !active_appid
         .as_deref()
         .and_then(lxapp::try_get)
         .as_deref()
         .is_some_and(present_current_lxapp_main)
     {
-        return;
+        log::debug!("browser exit left no lxapp main to show (active={active_appid:?})");
     }
-
-    match crate::window_host::try_restore_presented_group_main() {
-        Ok(true) => return,
-        Ok(false) => {}
-        Err(err) => log::warn!("failed to restore covered main after browser exit: {err}"),
-    }
-
-    let fallback = fallback_appid.filter(|appid| Some(*appid) != active_appid.as_deref());
-    if fallback
-        .and_then(lxapp::try_get)
-        .as_deref()
-        .is_some_and(present_current_lxapp_main)
-    {
-        return;
-    }
-
-    log::warn!(
-        "browser exit had no live lxapp main to restore (active={active_appid:?}, fallback={fallback_appid:?})"
-    );
 }
 
 /// Clears only the browser chrome-selection state. Callers that immediately
@@ -5551,56 +5829,25 @@ fn present_current_lxapp_main(app: &LxApp) -> bool {
     }
 }
 
-/// Opens a new browser tab at `lingxia://newtab` owned by the shell app
+/// Opens a new blank browser tab owned by the shell app
 /// and presents it once its webview is ready.
 #[cfg(feature = "browser-runtime")]
 fn handle_browser_new_tab(appid: &str, session_id: u64) {
-    // Without the browser webui there is no `lingxia://newtab` start page;
-    // a new tab is a blank page, like the macOS runner.
-    #[cfg(feature = "browser-shell")]
-    const NEW_TAB_URL: &str = "lingxia://newtab";
-    #[cfg(not(feature = "browser-shell"))]
-    const NEW_TAB_URL: &str = "about:blank";
-    let trusted_runtime = HOST_RUNTIME.get();
+    // Made before the tab shows, so the start page opens drawn.
+    let _ = live_start_page();
     if SELF_BROWSER_HOST.load(Ordering::Acquire) {
-        let opened = if NEW_TAB_URL.starts_with("lingxia://") {
-            trusted_runtime
-                .ok_or_else(|| {
-                    lxapp::LxAppError::UnsupportedOperation(
-                        "native browser runtime authority is not initialized".to_string(),
-                    )
-                })
-                .and_then(|runtime| runtime.open_trusted_browser_page(NEW_TAB_URL, None))
-        } else {
-            lingxia_browser::open(NEW_TAB_URL, None)
-        };
-        match opened {
+        match lingxia::windows::open_user_browser_tab(None) {
             Ok(tab_id) => present_browser_tab_when_ready_with_policy(
                 lingxia_browser::BUILTIN_BROWSER_APPID,
                 tab_id,
-                NEW_TAB_URL == "about:blank",
+                true,
             ),
             Err(err) => log::error!("failed to open browser-only tab: {err}"),
         }
         return;
     }
-    let opened = if NEW_TAB_URL.starts_with("lingxia://") {
-        trusted_runtime
-            .ok_or_else(|| {
-                lxapp::LxAppError::UnsupportedOperation(
-                    "native browser runtime authority is not initialized".to_string(),
-                )
-            })
-            .and_then(|runtime| {
-                runtime.open_trusted_browser_page_for_app(appid, session_id, NEW_TAB_URL, None)
-            })
-    } else {
-        lingxia_browser::open_for_app(appid, session_id, NEW_TAB_URL, None)
-    };
-    match opened {
-        Ok(tab_id) => {
-            present_browser_tab_when_ready_with_policy(appid, tab_id, NEW_TAB_URL == "about:blank")
-        }
+    match lingxia::windows::open_user_browser_tab(Some((appid, session_id))) {
+        Ok(tab_id) => present_browser_tab_when_ready_with_policy(appid, tab_id, true),
         Err(err) => log::error!("failed to open new browser tab for {appid}: {err}"),
     }
 }
@@ -5756,6 +6003,15 @@ fn handle_browser_tab_close(appid: &str, tab_id: &str) {
         sync_shell_layout(appid);
         return;
     }
+    // A tab with a main of its own leaves the graph with its close; the layout pass shows
+    // the main the graph picks next.
+    if has_window_main(tab_id) {
+        if let Err(err) = lingxia_browser::close(tab_id) {
+            log::error!("failed to close browser tab {tab_id}: {err}");
+        }
+        sync_shell_layout(appid);
+        return;
+    }
     let was_presented = presented_browser_tab().as_deref() == Some(tab_id);
     let successor = was_presented
         .then(|| adjacent_main_tab(tab_id, &HashSet::from([tab_id])))
@@ -5767,10 +6023,8 @@ fn handle_browser_tab_close(appid: &str, tab_id: &str) {
         activate_main_tab(appid, successor.as_deref());
     } else if !has_browser_main_tabs() {
         // Closing tabs in quick succession can remove the successor before
-        // its asynchronous presentation updates PRESENTED_BROWSER_TAB. The
-        // last close must still restore the lxapp that the physical browser
-        // controller covers, even though the state marker names an older tab.
-        return_to_lxapp_from_browser(appid);
+        // its asynchronous presentation updates PRESENTED_BROWSER_TAB.
+        return_to_lxapp_from_browser();
     }
     // The tabs-changed observer re-syncs as well; sync directly so the row
     // disappears even if no observer is installed.
@@ -5922,22 +6176,19 @@ fn move_browser_tab_to_side_panel(appid: &str, tab_id: &str) {
 }
 
 #[cfg(feature = "browser-shell")]
-fn show_pinned_bookmark_context_menu(appid: &str, row_id: &str, screen_x: i32, screen_y: i32) {
-    let Some(bookmark) = auxiliary_bookmark(row_id) else {
+fn show_pinned_site_context_menu(appid: &str, row_id: &str, screen_x: i32, screen_y: i32) {
+    let Some((site_id, _, _)) = auxiliary_site_pin(row_id) else {
         return;
     };
     let Some(window) = owner_window_handle(appid) else {
         return;
     };
-    let items = vec![
-        lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserUnpin),
-        lingxia_logic::i18n::t(if lingxia_app_context::browser_bookmarks_enabled() {
-            lingxia_logic::I18nKey::BrowserManageBookmarks
-        } else {
-            lingxia_logic::I18nKey::BrowserManagePinnedSites
-        }),
-    ];
-    let appid = appid.to_string();
+    let mut items = vec![lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserUnpin)];
+    if lingxia_host_config::browser_system_pages_enabled() {
+        items.push(lingxia_logic::i18n::t(
+            lingxia_logic::I18nKey::BrowserBookmarks,
+        ));
+    }
     super::context_menu::show_context_menu_checked(
         window,
         (screen_x, screen_y),
@@ -5945,21 +6196,10 @@ fn show_pinned_bookmark_context_menu(appid: &str, row_id: &str, screen_x: i32, s
         Vec::new(),
         Arc::new(move |index| match index {
             0 => {
-                let command = serde_json::json!({
-                    "op": "setPinned",
-                    "id": bookmark.id,
-                    "pinned": false,
-                });
-                let _ = lingxia_browser_shell::bookmarks_command_json(&command.to_string());
+                let _ = lingxia_shell::unpin_site_id(&site_id);
             }
             1 => {
-                if let Some(app) = lxapp::try_get(&appid) {
-                    open_or_present_trusted_browser_page(
-                        &appid,
-                        app.session_id(),
-                        "lingxia://bookmarks",
-                    );
-                }
+                open_browser_system_page("bookmarks", None);
             }
             _ => {}
         }),
@@ -5967,7 +6207,7 @@ fn show_pinned_bookmark_context_menu(appid: &str, row_id: &str, screen_x: i32, s
 }
 
 #[cfg(not(feature = "browser-shell"))]
-fn show_pinned_bookmark_context_menu(_appid: &str, _row_id: &str, _screen_x: i32, _screen_y: i32) {}
+fn show_pinned_site_context_menu(_appid: &str, _row_id: &str, _screen_x: i32, _screen_y: i32) {}
 
 /// The main surface showing `target_appid`, if it has one.
 fn lxapp_main_surface_id(owner_appid: &str, target_appid: &str) -> Option<String> {
@@ -6203,6 +6443,9 @@ fn surface_menu_entry(
             ),
         },
         SurfaceMenuAction::Switcher { action } => match action {
+            SurfaceMenuBuiltinAction::MoveToAside => {
+                (lingxia_logic::i18n::t(I18nKey::SurfaceMoveToAside), None)
+            }
             SurfaceMenuBuiltinAction::Rename => {
                 (lingxia_logic::i18n::t(I18nKey::SurfaceRename), None)
             }
@@ -6233,6 +6476,7 @@ fn surface_menu_entry(
         checked: false,
         separator: false,
         icon,
+        icon_svg: None,
     }
 }
 
@@ -6483,7 +6727,7 @@ fn present_main_surface_inner(
             result
                 .as_ref()
                 .map(|_| ())
-                .map_err(|error| PlatformError::Platform(error.clone())),
+                .map_err(|error| Error::internal(error.clone())),
         );
     }
     result
@@ -6597,7 +6841,9 @@ enum LxappShortcutAction {
 fn lxapp_shortcut_action(current: Option<lxapp::LxAppOpenRegion>) -> LxappShortcutAction {
     match current {
         None => LxappShortcutAction::Open,
-        Some(lxapp::LxAppOpenRegion::Main) => LxappShortcutAction::Focus,
+        Some(lxapp::LxAppOpenRegion::Main | lxapp::LxAppOpenRegion::Sheet) => {
+            LxappShortcutAction::Focus
+        }
         Some(lxapp::LxAppOpenRegion::Aside) => LxappShortcutAction::PromoteAside,
     }
 }
@@ -6677,12 +6923,9 @@ fn focus_existing_main_lxapp(appid: &str) {
     }
 }
 
+/// Main-area row ids in the order the sidebar last laid them out: the graph's.
 fn ordered_main_tabs() -> Vec<String> {
-    MAIN_TAB_ORDER
-        .get()
-        .and_then(|order| order.lock().ok())
-        .map(|order| order.clone())
-        .unwrap_or_default()
+    main_area_rows().into_iter().map(|row| row.row_id).collect()
 }
 
 fn adjacent_main_tab(current: &str, excluded: &HashSet<&str>) -> Option<String> {
@@ -6721,7 +6964,7 @@ fn activate_main_tab(owner_appid: &str, tab_id: Option<&str>) {
             focus_or_open_lxapp(owner_appid, auxiliary_lxapp_id(tab_id).unwrap());
         }
         Some(tab_id) => handle_browser_tab_click(owner_appid, tab_id),
-        None => return_to_lxapp_from_browser(owner_appid),
+        None => return_to_lxapp_from_browser(),
     }
 }
 
@@ -6730,14 +6973,13 @@ fn panel_startup_options(
     path: &str,
     page: Option<&str>,
     query: Option<&serde_json::Value>,
-) -> Result<LxAppStartupOptions, lxapp::LxAppError> {
+) -> lingxia::Result<LxAppStartupOptions> {
     if let Some(current) = lxapp::try_get(target_appid).and_then(|panel| panel.peek_current_page())
     {
         return Ok(LxAppStartupOptions::new(&current));
     }
     if page.is_some() || query.is_some() {
-        return LxAppStartupOptions::for_page(page, query)
-            .map_err(lxapp::LxAppError::InvalidParameter);
+        return LxAppStartupOptions::for_page(page, query).map_err(lingxia::Error::invalid_arg);
     }
     Ok(LxAppStartupOptions::new(path))
 }
@@ -6895,6 +7137,7 @@ fn show_lxapp_auxiliary_context_menu(
                     checked: false,
                     separator: false,
                     icon: None,
+                    icon_svg: None,
                 }
             }
         })
@@ -6947,6 +7190,16 @@ fn window_has_device_frame(_window: isize) -> bool {
     false
 }
 
+#[cfg(feature = "device-frame")]
+fn window_device_frame_is_touch(window: isize) -> bool {
+    crate::device_frame::window_device_frame_is_touch(window)
+}
+
+#[cfg(not(feature = "device-frame"))]
+fn window_device_frame_is_touch(_window: isize) -> bool {
+    false
+}
+
 /// Whether `window`'s device frame owns the window controls (toolbar dots),
 /// which is what suppresses the shell's own caption buttons.
 #[cfg(feature = "device-frame")]
@@ -6966,6 +7219,17 @@ fn device_frame_owns_window_controls(_window: isize) -> bool {
 #[cfg(feature = "device-frame")]
 fn device_frame_status_bar_height(window: isize) -> i32 {
     crate::device_frame::device_frame_status_bar_height(window)
+}
+
+#[cfg(feature = "device-frame")]
+/// The simulated host's tab bar: its items' band and the strip below them.
+fn device_frame_tab_bar(window: isize) -> Option<(i32, i32)> {
+    crate::device_frame::device_frame_tab_bar(window).map(|bar| (bar.height, bar.growth))
+}
+
+#[cfg(not(feature = "device-frame"))]
+fn device_frame_tab_bar(_window: isize) -> Option<(i32, i32)> {
+    None
 }
 
 #[cfg(not(feature = "device-frame"))]
@@ -6994,6 +7258,27 @@ fn set_device_frame_status_bar_style(
     _foreground: u32,
     _background: u32,
     _transparent: bool,
+) {
+}
+
+#[cfg(feature = "device-frame")]
+fn set_device_frame_capsule_colors(window: isize, background: u32, foreground: u32, divider: u32) {
+    crate::device_frame::set_device_frame_capsule_colors(
+        window,
+        crate::device_frame::CapsuleColors {
+            background,
+            foreground,
+            divider,
+        },
+    );
+}
+
+#[cfg(not(feature = "device-frame"))]
+fn set_device_frame_capsule_colors(
+    _window: isize,
+    _background: u32,
+    _foreground: u32,
+    _divider: u32,
 ) {
 }
 
@@ -7080,30 +7365,69 @@ fn present_browser_tab_when_ready_inner(
     activate_surface_id: Option<String>,
     completion: Option<ManagedSurfaceCompletion>,
 ) {
+    // Made when the browser first shows, so the start page opens drawn.
+    let _ = live_start_page();
     let mut completion = PresentationCompletion(completion);
     if let Err(err) = reactivate_browser_tab_if_needed(&tab_id) {
         log::warn!("failed to reactivate browser tab {tab_id}: {err}");
-        completion.finish(Err(PlatformError::Platform(err.to_string())));
+        completion.finish(Err(Error::internal(err.to_string())));
         return;
     }
     let owner_appid = appid.to_string();
+    // A second request for the tab already being presented, with no surface of its own to
+    // activate, joins that presentation: superseding it would fail the caller waiting on it.
+    {
+        let mut running = BROWSER_PRESENTATION
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(running) = running.as_mut().filter(|running| {
+            running.tab_id == tab_id
+                && BROWSER_PRESENT_EPOCH.load(Ordering::Relaxed) == running.epoch
+                && (activate_surface_id.is_none() || activate_surface_id == running.surface_id)
+        }) {
+            running.joined.push(completion);
+            return;
+        }
+    }
     let epoch = BROWSER_PRESENT_EPOCH.fetch_add(1, Ordering::Relaxed) + 1;
+    let superseded = BROWSER_PRESENTATION
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .replace(BrowserPresentation {
+            epoch,
+            tab_id: tab_id.clone(),
+            surface_id: activate_surface_id.clone(),
+            joined: Vec::new(),
+        });
+    for mut joined in superseded.into_iter().flat_map(|running| running.joined) {
+        joined.finish(Err(Error::internal(
+            "browser presentation was superseded".to_string(),
+        )));
+    }
     std::mem::drop(lingxia::task::spawn(async move {
         let mut completion = completion;
         let previous_tab = presented_browser_tab();
         let previous_group = presented_browser_group_appid();
         for attempt in 0..PRESENT_BROWSER_TAB_MAX_RETRY {
             if BROWSER_PRESENT_EPOCH.load(Ordering::Relaxed) != epoch {
-                completion.finish(Err(PlatformError::Platform(
-                    "browser presentation was superseded".to_string(),
-                )));
+                finish_browser_presentation(
+                    epoch,
+                    &mut completion,
+                    Err(Error::internal(
+                        "browser presentation was superseded".to_string(),
+                    )),
+                );
                 return;
             }
             let Some(tab) = browser_tab_summary(&tab_id) else {
                 // Tab was closed while waiting.
-                completion.finish(Err(PlatformError::AssetNotFound(format!(
-                    "browser tab closed before presentation: {tab_id}"
-                ))));
+                finish_browser_presentation(
+                    epoch,
+                    &mut completion,
+                    Err(Error::not_found(format!(
+                        "browser tab closed before presentation: {tab_id}"
+                    ))),
+                );
                 return;
             };
             let webtag = WebTag::new(
@@ -7121,9 +7445,13 @@ fn present_browser_tab_when_ready_inner(
             if find_webview_handler(&webtag).is_none() {
                 if attempt + 1 == PRESENT_BROWSER_TAB_MAX_RETRY {
                     log::error!("failed to present browser tab {tab_id}: WebView not ready");
-                    completion.finish(Err(PlatformError::Platform(format!(
-                        "browser WebView was not ready: {tab_id}"
-                    ))));
+                    finish_browser_presentation(
+                        epoch,
+                        &mut completion,
+                        Err(Error::internal(format!(
+                            "browser WebView was not ready: {tab_id}"
+                        ))),
+                    );
                     return;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(
@@ -7146,9 +7474,13 @@ fn present_browser_tab_when_ready_inner(
                 true
             };
             if BROWSER_PRESENT_EPOCH.load(Ordering::Relaxed) != epoch {
-                completion.finish(Err(PlatformError::Platform(
-                    "browser presentation was superseded".to_string(),
-                )));
+                finish_browser_presentation(
+                    epoch,
+                    &mut completion,
+                    Err(Error::internal(
+                        "browser presentation was superseded".to_string(),
+                    )),
+                );
                 return;
             }
             if !content_ready && attempt + 1 < PRESENT_BROWSER_TAB_MAX_RETRY {
@@ -7176,9 +7508,13 @@ fn present_browser_tab_when_ready_inner(
                 set_presented_browser_tab(previous_tab.clone());
                 set_presented_browser_group_appid(previous_group.clone());
                 log::error!("failed to prime shell layout for browser tab {tab_id}");
-                completion.finish(Err(PlatformError::Platform(format!(
-                    "failed to prime browser shell layout: {tab_id}"
-                ))));
+                finish_browser_presentation(
+                    epoch,
+                    &mut completion,
+                    Err(Error::internal(format!(
+                        "failed to prime browser shell layout: {tab_id}"
+                    ))),
+                );
                 return;
             }
 
@@ -7192,11 +7528,26 @@ fn present_browser_tab_when_ready_inner(
             };
             match result {
                 Ok(()) => {
+                    if browser_tab_summary(&tab_id).is_none() {
+                        undo_closed_tab_presentation(&owner_appid, &tab_id, epoch);
+                        finish_browser_presentation(
+                            epoch,
+                            &mut completion,
+                            Err(Error::not_found(format!(
+                                "browser tab closed during presentation: {tab_id}"
+                            ))),
+                        );
+                        return;
+                    }
                     if let Some(surface_id) = activate_surface_id.as_deref() {
                         let Some(owner) = lxapp::try_get(&owner_appid) else {
-                            completion.finish(Err(PlatformError::AssetNotFound(format!(
-                                "surface owner closed before presentation: {owner_appid}"
-                            ))));
+                            finish_browser_presentation(
+                                epoch,
+                                &mut completion,
+                                Err(Error::not_found(format!(
+                                    "surface owner closed before presentation: {owner_appid}"
+                                ))),
+                            );
                             return;
                         };
                         if !owner.set_active_main_surface(surface_id) {
@@ -7213,9 +7564,13 @@ fn present_browser_tab_when_ready_inner(
                                     "failed to restore previous main after browser activation race: {error}"
                                 );
                             }
-                            completion.finish(Err(PlatformError::InvalidParameter(format!(
-                                "unknown declared browser surface: {surface_id}"
-                            ))));
+                            finish_browser_presentation(
+                                epoch,
+                                &mut completion,
+                                Err(Error::invalid_arg(format!(
+                                    "unknown declared browser surface: {surface_id}"
+                                ))),
+                            );
                             return;
                         }
                         hide_inactive_native_main_panels(&owner, surface_id);
@@ -7224,7 +7579,7 @@ fn present_browser_tab_when_ready_inner(
                     // pass only mirrors that state to hidden lxapp webtags and
                     // refreshes chrome data that changed while it was loading.
                     sync_shell_layout(&owner_appid);
-                    completion.finish(Ok(()));
+                    finish_browser_presentation(epoch, &mut completion, Ok(()));
                     return;
                 }
                 Err(err) => {
@@ -7233,9 +7588,13 @@ fn present_browser_tab_when_ready_inner(
                     sync_shell_layout(&owner_appid);
                     if attempt + 1 == PRESENT_BROWSER_TAB_MAX_RETRY {
                         log::error!("failed to present browser tab {tab_id}: {err}");
-                        completion.finish(Err(PlatformError::Platform(format!(
-                            "failed to present browser tab {tab_id}: {err}"
-                        ))));
+                        finish_browser_presentation(
+                            epoch,
+                            &mut completion,
+                            Err(Error::internal(format!(
+                                "failed to present browser tab {tab_id}: {err}"
+                            ))),
+                        );
                         return;
                     }
                 }
@@ -7246,6 +7605,31 @@ fn present_browser_tab_when_ready_inner(
             .await;
         }
     }));
+}
+
+/// Ends presentation `epoch` for its caller and every request that joined it.
+#[cfg(feature = "browser-runtime")]
+fn finish_browser_presentation(
+    epoch: u64,
+    completion: &mut PresentationCompletion,
+    result: Result<(), Error>,
+) {
+    let joined = {
+        let mut running = BROWSER_PRESENTATION
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        match running.take() {
+            Some(current) if current.epoch == epoch => current.joined,
+            other => {
+                *running = other;
+                Vec::new()
+            }
+        }
+    };
+    for mut joined in joined {
+        joined.finish(result.clone());
+    }
+    completion.finish(result);
 }
 
 #[cfg(feature = "browser-runtime")]
@@ -7318,159 +7702,28 @@ async fn browser_tab_first_content_ready(tab_id: &str, allow_intentional_blank: 
 
 #[cfg(feature = "browser-shell")]
 fn browser_page_urls_match(current: &str, target: &str) -> bool {
-    if let (Some(current_route), Some(target_route)) = (
-        browser_internal_page_key(current),
-        browser_internal_page_key(target),
-    ) {
-        return current_route == target_route;
-    }
     if target.starts_with("http://") || target.starts_with("https://") {
-        lingxia_browser_shell::normalize_bookmark_url(current)
-            == lingxia_browser_shell::normalize_bookmark_url(target)
+        lingxia_shell::normalize_site_url(current) == lingxia_shell::normalize_site_url(target)
     } else {
         current == target
     }
 }
 
-#[cfg(any(feature = "browser-shell", feature = "browser-runtime", test))]
-fn browser_internal_page_key(url: &str) -> Option<&'static str> {
-    let normalized = url.trim().to_ascii_lowercase();
-    let route = normalized
-        .strip_prefix("lingxia://")?
-        .split(['/', '?', '#'])
-        .next()?;
-    match route {
-        "settings" => Some("settings"),
-        "bookmarks" => Some("bookmarks"),
-        "history" => Some("history"),
-        "downloads" => Some("downloads"),
-        _ => None,
-    }
-}
-
-#[cfg(not(feature = "browser-shell"))]
-fn browser_page_urls_match(current: &str, target: &str) -> bool {
-    current == target
-}
-
 /// Presents `url` as a browser page: when a tab already shows it, that tab
 /// is activated and presented; otherwise a new tab opens at `url` (same
 /// flow as the sidebar "New Tab" row, just with a target URL).
-///
-/// Internal `lingxia://` pages match by route, so re-opening Settings finds
-/// the existing tab whatever query/fragment it carries. A bare re-open only
-/// presents it (keeping scroll and dialog state); a deep link (query or
-/// fragment on the target) navigates the tab so hash routing fires.
 #[cfg(feature = "browser-shell")]
 fn open_or_present_browser_page(appid: &str, session_id: u64, url: &str) -> bool {
-    open_or_present_browser_page_with_authority(
-        appid,
-        session_id,
-        url,
-        BrowserPageOpenAuthority::AppSession,
-    )
-}
-
-#[cfg(feature = "browser-runtime")]
-fn open_or_present_trusted_browser_page(appid: &str, session_id: u64, url: &str) -> bool {
-    open_or_present_browser_page_with_authority(
-        appid,
-        session_id,
-        url,
-        BrowserPageOpenAuthority::NativeControl,
-    )
-}
-
-#[cfg(feature = "browser-runtime")]
-#[derive(Clone, Copy)]
-enum BrowserPageOpenAuthority {
-    #[cfg(feature = "browser-shell")]
-    AppSession,
-    NativeControl,
-}
-
-#[cfg(feature = "browser-runtime")]
-#[derive(Debug, PartialEq, Eq)]
-enum NativeControlTabTarget<'a> {
-    ExistingRuntimeId(&'a str),
-    NewOwnerScoped,
-}
-
-#[cfg(feature = "browser-runtime")]
-fn native_control_tab_target(tab_id: Option<&str>) -> NativeControlTabTarget<'_> {
-    match tab_id {
-        Some(tab_id) => NativeControlTabTarget::ExistingRuntimeId(tab_id),
-        None => NativeControlTabTarget::NewOwnerScoped,
-    }
-}
-
-#[cfg(feature = "browser-runtime")]
-fn open_browser_page_with_authority(
-    appid: &str,
-    session_id: u64,
-    url: &str,
-    tab_id: Option<&str>,
-    authority: BrowserPageOpenAuthority,
-) -> Result<String, lxapp::LxAppError> {
-    match authority {
-        #[cfg(feature = "browser-shell")]
-        BrowserPageOpenAuthority::AppSession => {
-            lingxia_browser::open_for_app(appid, session_id, url, tab_id)
-        }
-        BrowserPageOpenAuthority::NativeControl => {
-            let runtime = HOST_RUNTIME.get().ok_or_else(|| {
-                lxapp::LxAppError::UnsupportedOperation(
-                    "native browser runtime authority is not initialized".to_string(),
-                )
-            })?;
-            match native_control_tab_target(tab_id) {
-                // `browser_tabs()` returns runtime ids, not owner-stable keys.
-                // Navigating it through `open_*_for_app` would scope it again
-                // and create a hidden sibling instead of updating this tab.
-                NativeControlTabTarget::ExistingRuntimeId(tab_id) => {
-                    runtime.open_trusted_browser_page(url, Some(tab_id))
-                }
-                NativeControlTabTarget::NewOwnerScoped
-                    if !SELF_BROWSER_HOST.load(Ordering::Acquire) =>
-                {
-                    runtime.open_trusted_browser_page_for_app(appid, session_id, url, None)
-                }
-                NativeControlTabTarget::NewOwnerScoped => {
-                    runtime.open_trusted_browser_page(url, None)
-                }
-            }
-        }
-    }
-}
-
-#[cfg(feature = "browser-runtime")]
-fn open_or_present_browser_page_with_authority(
-    appid: &str,
-    session_id: u64,
-    url: &str,
-    authority: BrowserPageOpenAuthority,
-) -> bool {
     let existing = browser_tabs().into_iter().find(|tab| {
         tab.current_url
             .as_deref()
             .is_some_and(|current| browser_page_urls_match(current, url))
     });
     if let Some(existing) = existing {
-        if browser_internal_page_deep_link(url)
-            && let Err(err) = open_browser_page_with_authority(
-                appid,
-                session_id,
-                url,
-                Some(&existing.tab_id),
-                authority,
-            )
-        {
-            log::error!("failed to navigate browser page {url}: {err}");
-        }
         handle_browser_tab_click(appid, &existing.tab_id);
         return true;
     }
-    match open_browser_page_with_authority(appid, session_id, url, None, authority) {
+    match lingxia_browser::open_for_app(appid, session_id, url, None) {
         Ok(tab_id) => {
             present_browser_tab_when_ready(appid, tab_id);
             true
@@ -7482,20 +7735,20 @@ fn open_or_present_browser_page_with_authority(
     }
 }
 
+/// Opens a browser system page (`app.lingxia.browser`) as its control surface.
 #[cfg(feature = "browser-shell")]
-fn open_or_present_browser_local_page(
-    appid: &str,
-    session_id: u64,
-    navigation: crate::browser_local_navigation::BrowserLocalNavigation<'_>,
-) -> bool {
-    open_or_present_trusted_browser_page(appid, session_id, &navigation.url())
-}
-
-/// An internal page target that carries a query or fragment, e.g.
-/// `lingxia://settings#clear-site-data?tabId=t1`.
-#[cfg(any(feature = "browser-shell", feature = "browser-runtime", test))]
-fn browser_internal_page_deep_link(url: &str) -> bool {
-    browser_internal_page_key(url).is_some() && url.contains(['?', '#'])
+fn open_browser_system_page(page: &str, query: Option<&serde_json::Value>) -> bool {
+    let Some(runtime) = HOST_RUNTIME.get() else {
+        log::error!("native browser runtime authority is not initialized");
+        return false;
+    };
+    match runtime.open_browser_system_page(page, query) {
+        Ok(()) => true,
+        Err(err) => {
+            log::error!("failed to open browser system page '{page}': {err}");
+            false
+        }
+    }
 }
 
 /// Opens the app-menu popup under the top-bar app icon. The product shell adds
@@ -7522,11 +7775,11 @@ fn show_app_menu(appid: &str, app: &LxApp, screen_x: i32, screen_y: i32) {
         // lxapp's name/version/icon. Falls back to the lxapp's values only when
         // the app config is unavailable.
         let lxapp_info = app.get_lxapp_info();
-        let app_name = non_empty(lingxia_app_context::product_name())
+        let app_name = non_empty(lingxia_host_config::product_name())
             .or_else(|| lxapp::lxapp_display_name(&app.appid))
             .unwrap_or(lxapp_info.app_name);
         let version =
-            non_empty(lingxia_app_context::product_version()).unwrap_or(lxapp_info.version);
+            non_empty(lingxia_host_config::product_version()).unwrap_or(lxapp_info.version);
         let icon_path = crate::app_icon::current_app_icon_path()
             .map(|path| path.to_string_lossy().into_owned())
             .filter(|path| !path.is_empty())
@@ -7759,6 +8012,8 @@ fn begin_presented_tab_address_edit(app: &LxApp) {
         return;
     };
 
+    // A start page that has not claimed the focus yet leaves it here.
+    lingxia::windows::browser_address_bar_focused();
     let owner_appid = app.appid.clone();
     // Keep internal blank-page URLs out of the native edit control too. The
     // painted capsule already presents them as an empty, fresh address field.
@@ -7777,25 +8032,34 @@ fn begin_presented_tab_address_edit(app: &LxApp) {
     );
 }
 
+/// Reports a press of the presented tab's action `id`; the web UI answers by sending the
+/// actions again.
 #[cfg(feature = "browser-shell")]
-fn toggle_presented_tab_bookmark(appid: &str) {
+fn press_presented_address_action(id: &str) -> bool {
     let Some(tab_id) = presented_browser_tab() else {
-        return;
+        return false;
     };
-    let Some(tab) = browser_tab_summary(&tab_id) else {
-        return;
+    let Some(url) = browser_tab_summary(&tab_id).and_then(|tab| tab.current_url) else {
+        return false;
     };
-    let Some(url) = tab
-        .current_url
-        .as_deref()
-        .map(str::trim)
-        .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-    else {
-        return;
+    lingxia_browser_shell::press_address_bar_action(&tab_id, id, &url)
+}
+
+/// Ctrl plus an address-bar action's key presses it on the presented main tab.
+#[cfg(feature = "browser-shell")]
+pub(crate) fn press_presented_address_action_key(key: char) -> bool {
+    let Some(tab_id) = presented_browser_tab() else {
+        return false;
     };
-    let title = browser_tab_display_title(&tab);
-    let _ = lingxia_browser_shell::toggle_bookmark(url, &title);
-    sync_shell_layout(appid);
+    let Some(url) = browser_tab_summary(&tab_id).and_then(|tab| tab.current_url) else {
+        return false;
+    };
+    lingxia_browser_shell::address_bar_actions(&tab_id, &url)
+        .into_iter()
+        .find(|action| action.key == Some(key))
+        .is_some_and(|action| {
+            lingxia_browser_shell::press_address_bar_action(&tab_id, &action.id, &url)
+        })
 }
 
 #[cfg(feature = "browser-shell")]
@@ -7819,23 +8083,17 @@ fn toggle_browser_tab_pin(appid: &str, tab: &BrowserTabSummary) {
     else {
         return;
     };
-    if let Some(entry) = pinned_bookmark_for_url(url) {
-        let command = serde_json::json!({
-            "op": "setPinned",
-            "id": entry.id,
-            "pinned": false,
-        });
-        let _ = lingxia_browser_shell::bookmarks_command_json(&command.to_string());
+    if lingxia_shell::is_site_url_pinned(url).unwrap_or(false) {
+        let _ = lingxia_shell::unpin_site_url(url);
     } else {
         let title = browser_tab_display_title(tab);
-        let pinned = lingxia_browser_shell::pin_bookmark_url_with_favicon(
-            url,
-            &title,
-            tab.favicon_png.as_deref().map(Vec::as_slice),
-        );
-        if !pinned
-            && lingxia_shell::pins().is_ok_and(|pins| pins.len() >= lingxia_shell::MAX_SHELL_PINS)
-        {
+        if let Some(bytes) = tab.favicon_png.as_deref() {
+            let _ = lingxia_browser_shell::store_site_favicon(url, bytes);
+        }
+        if matches!(
+            lingxia_shell::pin_site(url, Some(&title)),
+            Err(lingxia_shell::ShellError::LimitReached { .. })
+        ) {
             show_pin_limit_message(appid);
         }
     }
@@ -7846,17 +8104,20 @@ fn toggle_browser_tab_pin(appid: &str, tab: &BrowserTabSummary) {
 fn toggle_presented_tab_pin(_appid: &str) {}
 
 #[cfg(not(feature = "browser-shell"))]
-fn toggle_presented_tab_bookmark(_appid: &str) {}
+fn press_presented_address_action(_id: &str) -> bool {
+    false
+}
 
 #[cfg(feature = "browser-shell")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum BrowserPageMenuAction {
-    ToggleBookmark,
+    /// The browser web UI's address-bar action of this id.
+    AddressAction(String),
     TogglePin,
     CopyLink,
     OpenExternal,
     Separator,
-    ManageBookmarks,
+    Bookmarks,
     History,
     Settings,
     ClearSiteData,
@@ -7864,8 +8125,18 @@ enum BrowserPageMenuAction {
 
 #[cfg(feature = "browser-shell")]
 impl BrowserPageMenuAction {
-    fn is_visible(self, bookmarks_enabled: bool) -> bool {
-        bookmarks_enabled || !matches!(self, Self::ToggleBookmark | Self::ManageBookmarks)
+    /// Bookmarks, History, Settings and site data open the browser's system pages, which only a
+    /// host with `browser.webui` has; their separators go with them.
+    fn is_visible(&self, system_pages: bool) -> bool {
+        system_pages
+            || !matches!(
+                self,
+                Self::Separator
+                    | Self::Bookmarks
+                    | Self::History
+                    | Self::Settings
+                    | Self::ClearSiteData
+            )
     }
 }
 
@@ -7882,38 +8153,39 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
     };
     let url = tab.current_url.clone().unwrap_or_default();
     let is_web_url = url.starts_with("http://") || url.starts_with("https://");
-    let bookmarked = is_web_url && lingxia_browser_shell::is_bookmarked(&url);
-    let pinned_id = pinned_bookmark_for_url(&url).map(|entry| entry.id);
+    let pinned = is_web_url && lingxia_shell::is_site_url_pinned(&url).unwrap_or(false);
     use super::context_menu::ContextMenuEntry;
     use crate::WindowsDesignIcon;
     let page_actionable = !url.trim().is_empty() && !lingxia_browser_shell::should_hide_url(&url);
-    let items = vec![
-        (
-            BrowserPageMenuAction::ToggleBookmark,
-            ContextMenuEntry::item(
-                lingxia_logic::i18n::t(if bookmarked {
-                    lingxia_logic::I18nKey::BrowserRemoveBookmark
-                } else {
-                    lingxia_logic::I18nKey::BrowserAddBookmark
-                }),
-                is_web_url,
-                if bookmarked {
-                    WindowsDesignIcon::BookmarkFilled
-                } else {
-                    WindowsDesignIcon::Bookmark
-                },
-            ),
-        ),
+    let address_actions = if is_web_url && !lingxia_browser::tab_is_aside(&tab_id) {
+        lingxia_browser_shell::address_bar_actions(&tab_id, &url)
+    } else {
+        Vec::new()
+    };
+    let mut items: Vec<_> = address_actions
+        .into_iter()
+        .map(|action| {
+            let label = match action.key {
+                Some(key) => format!("{}\tCtrl+{}", action.label, key.to_ascii_uppercase()),
+                None => action.label,
+            };
+            (
+                BrowserPageMenuAction::AddressAction(action.id),
+                ContextMenuEntry::svg_item(label, true, action.icon),
+            )
+        })
+        .collect();
+    items.extend([
         (
             BrowserPageMenuAction::TogglePin,
             ContextMenuEntry::item(
-                lingxia_logic::i18n::t(if pinned_id.is_some() {
+                lingxia_logic::i18n::t(if pinned {
                     lingxia_logic::I18nKey::BrowserUnpin
                 } else {
                     lingxia_logic::I18nKey::BrowserPinToSidebar
                 }),
                 is_web_url,
-                if pinned_id.is_some() {
+                if pinned {
                     WindowsDesignIcon::Unpin
                 } else {
                     WindowsDesignIcon::Pin
@@ -7941,9 +8213,9 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
             ContextMenuEntry::separator(),
         ),
         (
-            BrowserPageMenuAction::ManageBookmarks,
+            BrowserPageMenuAction::Bookmarks,
             ContextMenuEntry::item(
-                lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserManageBookmarks),
+                lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserBookmarks),
                 true,
                 WindowsDesignIcon::Bookmarks,
             ),
@@ -7976,21 +8248,20 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
                 WindowsDesignIcon::ClearData,
             ),
         ),
-    ];
-    let bookmarks_enabled = lingxia_app_context::browser_bookmarks_enabled();
+    ]);
+    let system_pages = lingxia_host_config::browser_system_pages_enabled();
     let (actions, items): (Vec<_>, Vec<_>) = items
         .into_iter()
-        .filter(|(action, _)| action.is_visible(bookmarks_enabled))
+        .filter(|(action, _)| action.is_visible(system_pages))
         .unzip();
     let appid = appid.to_string();
-    let title = browser_tab_display_title(&tab);
     super::context_menu::show_context_menu_entries(
         window,
         (screen_x, screen_y),
         items,
-        Arc::new(move |index| match actions[index] {
-            BrowserPageMenuAction::ToggleBookmark if is_web_url => {
-                let _ = lingxia_browser_shell::toggle_bookmark(&url, &title);
+        Arc::new(move |index| match &actions[index] {
+            BrowserPageMenuAction::AddressAction(id) => {
+                lingxia_browser_shell::press_address_bar_action(&tab_id, id, &url);
             }
             BrowserPageMenuAction::TogglePin if is_web_url => {
                 toggle_browser_tab_pin(&appid, &tab);
@@ -8000,55 +8271,35 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
             }
             BrowserPageMenuAction::OpenExternal if is_web_url => {
                 if let Some(app) = lxapp::try_get(&appid) {
-                    let _ = app.runtime.open_url(OpenUrlRequest {
-                        owner_appid: appid.clone(),
-                        owner_session_id: app.session_id(),
-                        url: url.clone(),
-                        target: OpenUrlTarget::External,
-                        want_tab_id: false,
-                    });
-                }
-            }
-            BrowserPageMenuAction::ManageBookmarks => {
-                if let Some(app) = lxapp::try_get(&appid) {
-                    open_or_present_trusted_browser_page(
-                        &appid,
-                        app.session_id(),
-                        "lingxia://bookmarks",
-                    );
-                }
-            }
-            BrowserPageMenuAction::History => {
-                if let Some(app) = lxapp::try_get(&appid) {
-                    open_or_present_trusted_browser_page(
-                        &appid,
-                        app.session_id(),
-                        "lingxia://history",
-                    );
-                }
-            }
-            BrowserPageMenuAction::Settings => {
-                if let Some(app) = lxapp::try_get(&appid) {
-                    open_or_present_browser_local_page(
-                        &appid,
-                        app.session_id(),
-                        crate::browser_local_navigation::BrowserLocalNavigation::Settings,
-                    );
-                }
-            }
-            BrowserPageMenuAction::ClearSiteData if is_web_url => {
-                if let Some(app) = lxapp::try_get(&appid) {
-                    open_or_present_browser_local_page(
-                        &appid,
-                        app.session_id(),
-                        crate::browser_local_navigation::BrowserLocalNavigation::ClearSiteData {
-                            tab_id: &tab_id,
+                    lingxia_platform::traits::links::open_url_detached(
+                        app.platform.clone(),
+                        OpenUrlRequest {
+                            owner_appid: appid.clone(),
+                            owner_session_id: app.session_id(),
+                            url: url.clone(),
+                            target: OpenUrlTarget::External,
                         },
                     );
                 }
             }
-            BrowserPageMenuAction::ToggleBookmark
-            | BrowserPageMenuAction::TogglePin
+            BrowserPageMenuAction::Bookmarks => {
+                open_browser_system_page("bookmarks", None);
+            }
+            BrowserPageMenuAction::History => {
+                open_browser_system_page("history", None);
+            }
+            BrowserPageMenuAction::Settings => {
+                let navigation = crate::browser_local_navigation::BrowserLocalNavigation::Settings;
+                open_browser_system_page(navigation.page(), navigation.query().as_ref());
+            }
+            BrowserPageMenuAction::ClearSiteData if is_web_url => {
+                let navigation =
+                    crate::browser_local_navigation::BrowserLocalNavigation::ClearSiteData {
+                        tab_id: &tab_id,
+                    };
+                open_browser_system_page(navigation.page(), navigation.query().as_ref());
+            }
+            BrowserPageMenuAction::TogglePin
             | BrowserPageMenuAction::CopyLink
             | BrowserPageMenuAction::OpenExternal
             | BrowserPageMenuAction::ClearSiteData
@@ -8078,8 +8329,15 @@ fn commit_address_input(appid: &str, tab_id: &str, raw_input: &str) {
     let response = resolve_input(BrowserAddressInputRequest {
         raw_input: raw_input.to_string(),
         trigger: BrowserAddressInputTrigger::Submit,
-        context: BrowserAddressInputContext::default(),
+        context: BrowserAddressInputContext {
+            tab_id: Some(tab_id.to_string()),
+            ..Default::default()
+        },
     });
+    // The web UI took the words and loads their results in the tab.
+    if response.action == BrowserAddressAction::Search {
+        return;
+    }
     let Some(navigation) = response.navigation else {
         log::info!(
             "address input did not resolve to a navigation: {}",
@@ -8103,7 +8361,7 @@ fn commit_address_input(appid: &str, tab_id: &str, raw_input: &str) {
     }));
 }
 
-fn set_managed_surface_visible_for_api(
+pub(crate) fn set_managed_surface_visible_for_api(
     panel_id: &str,
     visible: bool,
     role: &str,
@@ -8115,7 +8373,7 @@ fn set_managed_surface_visible_for_api(
         |completion| {
             set_managed_surface_visible_inner(panel_id, visible, role, edge, Some(completion))
         },
-        PlatformError::AssetNotFound(format!("managed surface request rejected: {panel_id}")),
+        Error::not_found(format!("managed surface request rejected: {panel_id}")),
     )
 }
 
@@ -8124,7 +8382,7 @@ fn set_managed_surface_visible(panel_id: &str, visible: bool, role: &str, edge: 
     set_managed_surface_visible_inner(panel_id, visible, role, edge, None)
 }
 
-fn close_managed_surface_for_api(panel_id: &str, capability: &str, role: &str) -> bool {
+pub(crate) fn close_managed_surface_for_api(panel_id: &str, capability: &str, role: &str) -> bool {
     if !role.is_empty() && !matches!(role, "main" | "aside" | "float") {
         return false;
     }
@@ -8135,7 +8393,7 @@ fn close_managed_surface_for_api(panel_id: &str, capability: &str, role: &str) -
         PanelTarget::Terminal(TerminalPanelRequest {
             panel_id: panel_id.to_string(),
             label: String::new(),
-            position: lingxia_app_context::PanelPosition::Bottom,
+            position: lingxia_host_config::PanelPosition::Bottom,
         })
     } else if capability.is_empty() {
         let Some(target) = panel_target_for_id(panel_id) else {
@@ -8205,7 +8463,7 @@ fn set_managed_surface_visible_inner(
             completion.finish(if closed {
                 Ok(())
             } else {
-                Err(PlatformError::Platform(format!(
+                Err(Error::internal(format!(
                     "failed to close managed main surface '{panel_id}'"
                 )))
             });
@@ -8241,7 +8499,7 @@ fn set_managed_surface_visible_inner(
             result
                 .as_ref()
                 .map(|_| ())
-                .map_err(|error| PlatformError::Platform(error.clone())),
+                .map_err(|error| Error::internal(error.clone())),
         );
         return result.is_ok();
     }
@@ -8269,7 +8527,7 @@ fn set_managed_surface_visible_inner(
     )
 }
 
-fn open_managed_native_surface_for_api(
+pub(crate) fn open_managed_native_surface_for_api(
     surface_id: &str,
     capability: &str,
     instance_key: Option<&str>,
@@ -8287,7 +8545,7 @@ fn open_managed_native_surface_for_api(
             }
             opened
         },
-        PlatformError::AssetNotFound(format!("unsupported managed native surface: {capability}")),
+        Error::not_found(format!("unsupported managed native surface: {capability}")),
     )
 }
 
@@ -8306,7 +8564,7 @@ fn open_managed_native_surface(
         return false;
     };
     let position = match parse_panel_position_override(edge) {
-        Ok(position) => position.unwrap_or(lingxia_app_context::PanelPosition::Bottom),
+        Ok(position) => position.unwrap_or(lingxia_host_config::PanelPosition::Bottom),
         Err(()) => return false,
     };
     if role == "main" && crate::window_host::primary_host_window_handle().is_none() {
@@ -8360,6 +8618,7 @@ fn commit_terminal_surface_handoff(
                 clear_browser_presentation();
             }
             crate::window_host::set_host_panel_zoom_control_visible(surface_id, role != "main");
+            super::terminal_panel::set_terminal_panel_presentation(surface_id, role == "main");
             super::terminal_panel::set_terminal_panel_maximized(surface_id, role == "main");
             if role == "main"
                 && let Some(owner) = lxapp::try_get(owner_appid)
@@ -8479,7 +8738,7 @@ fn show_panel_target(
     appid: &str,
     panel_id: &str,
     target: PanelTarget,
-    position_override: Option<lingxia_app_context::PanelPosition>,
+    position_override: Option<lingxia_host_config::PanelPosition>,
 ) {
     let _ = show_panel_target_inner(appid, panel_id, target, position_override, None);
 }
@@ -8488,7 +8747,7 @@ fn show_panel_target_inner(
     appid: &str,
     panel_id: &str,
     target: PanelTarget,
-    position_override: Option<lingxia_app_context::PanelPosition>,
+    position_override: Option<lingxia_host_config::PanelPosition>,
     completion: Option<ManagedSurfaceCompletion>,
 ) -> bool {
     match target {
@@ -8519,7 +8778,7 @@ fn show_panel_target_inner(
                     result
                         .as_ref()
                         .map(|_| ())
-                        .map_err(|error| PlatformError::Platform(error.clone())),
+                        .map_err(|error| Error::internal(error.clone())),
                 );
             }
             result.is_ok()
@@ -8536,7 +8795,7 @@ fn hide_panel_target(appid: &str, panel_id: &str, target: PanelTarget) -> Result
         } => {
             if let Some(panel) = lxapp::try_get(&panel_appid)
                 && let Err(err) = panel
-                    .runtime
+                    .platform
                     .hide_lxapp(panel_appid.clone(), panel.session_id())
             {
                 log::error!("failed to close Windows panel lxapp {panel_appid}: {err}");
@@ -8566,7 +8825,7 @@ fn show_lxapp_panel(
     path: &str,
     page: Option<&str>,
     query: Option<&serde_json::Value>,
-    position: lingxia_app_context::PanelPosition,
+    position: lingxia_host_config::PanelPosition,
     has_position_override: bool,
     completion: Option<ManagedSurfaceCompletion>,
 ) -> bool {
@@ -8634,7 +8893,7 @@ fn show_lxapp_panel(
                 result
                     .as_ref()
                     .map(|_| ())
-                    .map_err(|error| PlatformError::Platform(error.to_string())),
+                    .map_err(|error| Error::internal(error.to_string())),
             );
         }
         if let Err(err) = result {
@@ -8649,24 +8908,25 @@ fn show_lxapp_panel(
 }
 
 fn panel_target_for_id(panel_id: &str) -> Option<PanelTarget> {
-    let configured = lingxia_app_context::app_config()
+    let configured = lingxia_host_config::app_config()
         .and_then(|config| config.panels.as_ref().cloned())
         .and_then(|panels| panels.items.into_iter().find(|item| item.id == panel_id));
 
     if let Some(item) = configured {
+        let position = item.edge.position(lxapp::display_right_to_left());
         return if item.content.kind.is_lxapp() {
             Some(PanelTarget::LxApp {
                 appid: item.content.app_id,
                 path: item.content.path.unwrap_or_default(),
                 page: item.content.page,
                 query: item.content.query,
-                position: item.position,
+                position,
             })
         } else {
             Some(PanelTarget::Terminal(TerminalPanelRequest {
                 panel_id: item.id,
                 label: item.label,
-                position: item.position,
+                position,
             }))
         };
     }
@@ -8680,22 +8940,23 @@ fn panel_target_for_id(panel_id: &str) -> Option<PanelTarget> {
                 path: String::new(),
                 page: None,
                 query: None,
-                position: lingxia_app_context::PanelPosition::Right,
+                position: lingxia_host_config::PanelEdge::End
+                    .position(lxapp::display_right_to_left()),
             })
     })
 }
 
 fn panel_item_for_lxapp(
     appid: &str,
-) -> Option<(String, String, lingxia_app_context::PanelPosition)> {
-    lingxia_app_context::app_config()
+) -> Option<(String, String, lingxia_host_config::PanelPosition)> {
+    lingxia_host_config::app_config()
         .and_then(|config| config.panels.as_ref().cloned())
         .and_then(|panels| {
             panels.items.into_iter().find_map(|item| {
                 (item.content.kind.is_lxapp() && item.content.app_id == appid).then_some((
                     item.id,
                     item.content.path.unwrap_or_default(),
-                    item.position,
+                    item.edge.position(lxapp::display_right_to_left()),
                 ))
             })
         })
@@ -8748,7 +9009,7 @@ fn sync_shell_owner_host_layout(appid: &str) {
 fn register_managed_aside(
     appid: &str,
     panel_id: &str,
-    position: lingxia_app_context::PanelPosition,
+    position: lingxia_host_config::PanelPosition,
 ) {
     if let Some(app) = lxapp::try_get(appid) {
         app.register_host_aside(panel_id, panel_edge(position));
@@ -8758,7 +9019,7 @@ fn register_managed_aside(
 fn register_managed_native_aside(
     appid: &str,
     panel_id: &str,
-    position: lingxia_app_context::PanelPosition,
+    position: lingxia_host_config::PanelPosition,
 ) {
     if let Some(app) = lxapp::try_get(appid) {
         app.register_host_aside_content(panel_id, "terminal", panel_edge(position));
@@ -8773,26 +9034,26 @@ fn unregister_managed_aside(appid: &str, panel_id: &str) {
 
 fn parse_panel_position_override(
     edge: &str,
-) -> Result<Option<lingxia_app_context::PanelPosition>, ()> {
+) -> Result<Option<lingxia_host_config::PanelPosition>, ()> {
     let edge = edge.trim();
     if edge.is_empty() {
         return Ok(None);
     }
     match edge {
-        "left" => Ok(Some(lingxia_app_context::PanelPosition::Left)),
-        "right" => Ok(Some(lingxia_app_context::PanelPosition::Right)),
-        "top" => Ok(Some(lingxia_app_context::PanelPosition::Top)),
-        "bottom" => Ok(Some(lingxia_app_context::PanelPosition::Bottom)),
+        "left" => Ok(Some(lingxia_host_config::PanelPosition::Left)),
+        "right" => Ok(Some(lingxia_host_config::PanelPosition::Right)),
+        "top" => Ok(Some(lingxia_host_config::PanelPosition::Top)),
+        "bottom" => Ok(Some(lingxia_host_config::PanelPosition::Bottom)),
         _ => Err(()),
     }
 }
 
-fn panel_edge(position: lingxia_app_context::PanelPosition) -> &'static str {
+fn panel_edge(position: lingxia_host_config::PanelPosition) -> &'static str {
     match position {
-        lingxia_app_context::PanelPosition::Left => "left",
-        lingxia_app_context::PanelPosition::Right => "right",
-        lingxia_app_context::PanelPosition::Top => "top",
-        lingxia_app_context::PanelPosition::Bottom => "bottom",
+        lingxia_host_config::PanelPosition::Left => "left",
+        lingxia_host_config::PanelPosition::Right => "right",
+        lingxia_host_config::PanelPosition::Top => "top",
+        lingxia_host_config::PanelPosition::Bottom => "bottom",
     }
 }
 
@@ -8802,7 +9063,7 @@ async fn open_panel_lxapp(
     path: &str,
     page: Option<&str>,
     query: Option<&serde_json::Value>,
-) -> Result<(), lxapp::LxAppError> {
+) -> lingxia::Result<()> {
     let channel = lxapp::resolve_open_channel(appid, None);
     lxapp::prepare_lxapp_open(appid, channel).await?;
     let options = panel_startup_options(appid, path, page, query)?;
@@ -8817,12 +9078,12 @@ async fn open_panel_lxapp(
     Ok(())
 }
 
-fn panel_position(position: lingxia_app_context::PanelPosition) -> WindowsPanelPosition {
+fn panel_position(position: lingxia_host_config::PanelPosition) -> WindowsPanelPosition {
     match position {
-        lingxia_app_context::PanelPosition::Left => WindowsPanelPosition::Left,
-        lingxia_app_context::PanelPosition::Right => WindowsPanelPosition::Right,
-        lingxia_app_context::PanelPosition::Top => WindowsPanelPosition::Top,
-        lingxia_app_context::PanelPosition::Bottom => WindowsPanelPosition::Bottom,
+        lingxia_host_config::PanelPosition::Left => WindowsPanelPosition::Left,
+        lingxia_host_config::PanelPosition::Right => WindowsPanelPosition::Right,
+        lingxia_host_config::PanelPosition::Top => WindowsPanelPosition::Top,
+        lingxia_host_config::PanelPosition::Bottom => WindowsPanelPosition::Bottom,
     }
 }
 
@@ -8844,18 +9105,18 @@ mod tests {
     use super::{
         LxappContextMenuAction, LxappMainFocus, LxappShortcutAction, MainWorkspaceAddTarget,
         PresentationCompletion, SidebarUiState, adaptive_tabbar_projection, auxiliary_lxapp_id,
-        browser_internal_page_deep_link, browser_internal_page_key, browser_url_is_hidden,
-        build_lxapp_context_menu, chrome_command, chrome_command_is_page_scoped,
-        lxapp_main_focus_action, lxapp_shortcut_action, main_workspace_add_target_for_capabilities,
-        merge_related_shell_appids, preferred_sidebar_group_appid, sidebar_content_available,
-        toggle_sidebar_projection,
+        browser_url_is_hidden, build_lxapp_context_menu, chrome_command,
+        chrome_command_is_page_scoped, lxapp_main_focus_action, lxapp_shortcut_action,
+        main_workspace_add_target_for_capabilities, merge_related_shell_appids,
+        preferred_sidebar_group_appid, sidebar_content_available, toggle_sidebar_projection,
     };
     #[cfg(feature = "browser-runtime")]
     use super::{
-        NativeControlTabTarget, browser_tab_discard_candidates, is_browser_root_group_entry,
-        live_browser_tab_limit_for_memory, native_control_tab_target, touch_browser_tab_recency,
+        browser_tab_discard_candidates, is_browser_root_group_entry,
+        live_browser_tab_limit_for_memory, touch_browser_tab_recency,
     };
     use crate::shell::WindowsShellTabBarPosition;
+    use lingxia_error::Error;
     use lingxia_surface::{Role, SizeClass, Surface, SurfaceManager};
     #[cfg(feature = "browser-runtime")]
     use std::collections::HashSet;
@@ -8869,9 +9130,41 @@ mod tests {
             calls_for_callback.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         })));
         completion.finish(Ok(()));
-        completion.finish(Err(lingxia_platform::error::PlatformError::CallbackDropped));
+        completion.finish(Err(Error::internal("platform callback dropped")));
         drop(completion);
         assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+
+    #[cfg(feature = "browser-shell")]
+    #[test]
+    fn page_menu_hides_system_pages_a_host_does_not_bundle() {
+        use super::BrowserPageMenuAction as Action;
+        let visible = |system_pages| {
+            [
+                Action::AddressAction("bookmark".to_string()),
+                Action::TogglePin,
+                Action::CopyLink,
+                Action::OpenExternal,
+                Action::Separator,
+                Action::Bookmarks,
+                Action::History,
+                Action::Settings,
+                Action::ClearSiteData,
+            ]
+            .into_iter()
+            .filter(|action| action.is_visible(system_pages))
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(visible(true).len(), 9);
+        assert_eq!(
+            visible(false),
+            [
+                Action::AddressAction("bookmark".to_string()),
+                Action::TogglePin,
+                Action::CopyLink,
+                Action::OpenExternal
+            ]
+        );
     }
 
     #[test]
@@ -8880,10 +9173,7 @@ mod tests {
         let cancelled_for_callback = cancelled.clone();
         drop(PresentationCompletion(Some(Box::new(move |result| {
             cancelled_for_callback.store(
-                matches!(
-                    result,
-                    Err(lingxia_platform::error::PlatformError::CallbackDropped)
-                ),
+                matches!(&result, Err(error) if error.message() == "platform callback dropped"),
                 std::sync::atomic::Ordering::Relaxed,
             );
         }))));
@@ -8917,7 +9207,11 @@ mod tests {
         );
         assert_eq!(
             lxapp_main_focus_action(false, false, true),
-            LxappMainFocus::Skip
+            LxappMainFocus::Focus { present: true }
+        );
+        assert_eq!(
+            lxapp_main_focus_action(true, false, true),
+            LxappMainFocus::Focus { present: true }
         );
     }
 
@@ -8926,46 +9220,55 @@ mod tests {
         use WindowsShellTabBarPosition::{Bottom, Left, Right};
 
         assert_eq!(
-            adaptive_tabbar_projection(Left, SizeClass::Expanded, false, false),
+            adaptive_tabbar_projection(Left, SizeClass::Regular, false, false, false),
             (Left, false, true)
         );
         assert_eq!(
-            adaptive_tabbar_projection(Right, SizeClass::Medium, false, false),
+            adaptive_tabbar_projection(Right, SizeClass::Regular, false, true, false),
             (Right, true, true)
         );
         assert_eq!(
-            adaptive_tabbar_projection(Left, SizeClass::Compact, false, false),
+            adaptive_tabbar_projection(Left, SizeClass::Regular, false, true, true),
+            (Left, false, true)
+        );
+        assert_eq!(
+            adaptive_tabbar_projection(Left, SizeClass::Compact, false, false, false),
             (Left, true, true)
         );
         assert_eq!(
-            adaptive_tabbar_projection(Left, SizeClass::Compact, true, false),
+            adaptive_tabbar_projection(Left, SizeClass::Compact, true, false, false),
             (Bottom, false, false)
         );
         assert_eq!(
-            adaptive_tabbar_projection(Bottom, SizeClass::Medium, true, false),
+            adaptive_tabbar_projection(Bottom, SizeClass::Regular, true, true, false),
             (Bottom, false, true)
         );
         assert_eq!(
-            adaptive_tabbar_projection(Left, SizeClass::Medium, false, true),
-            (Left, false, true)
+            adaptive_tabbar_projection(Left, SizeClass::Regular, true, true, false),
+            (Left, true, true)
         );
 
         let mut state = SidebarUiState::default();
-        toggle_sidebar_projection(&mut state, SizeClass::Medium);
-        assert!(state.medium_expanded);
+        toggle_sidebar_projection(&mut state, SizeClass::Regular, false);
+        assert!(state.icon_rail);
+        toggle_sidebar_projection(&mut state, SizeClass::Regular, false);
         assert!(!state.icon_rail);
-        toggle_sidebar_projection(&mut state, SizeClass::Medium);
-        assert!(!state.medium_expanded);
-        assert!(!state.icon_rail);
+
+        let mut budgeted = SidebarUiState::default();
+        toggle_sidebar_projection(&mut budgeted, SizeClass::Regular, true);
+        assert!(budgeted.rail_overridden);
+        assert!(!budgeted.icon_rail);
+        toggle_sidebar_projection(&mut budgeted, SizeClass::Regular, true);
+        assert!(!budgeted.rail_overridden);
 
         let mut compact = SidebarUiState {
             icon_rail: true,
             seeded: true,
             ..SidebarUiState::default()
         };
-        toggle_sidebar_projection(&mut compact, SizeClass::Compact);
+        toggle_sidebar_projection(&mut compact, SizeClass::Compact, false);
         assert!(compact.icon_rail);
-        assert!(!compact.medium_expanded);
+        assert!(!compact.rail_overridden);
     }
 
     #[test]
@@ -9024,54 +9327,9 @@ mod tests {
     }
 
     #[test]
-    fn internal_page_key_ignores_url_decoration() {
-        assert_eq!(
-            browser_internal_page_key("lingxia://settings"),
-            Some("settings")
-        );
-        assert_eq!(
-            browser_internal_page_key("lingxia://settings/#privacy"),
-            Some("settings")
-        );
-        assert_eq!(
-            browser_internal_page_key("LINGXIA://BOOKMARKS/?q=rust#top"),
-            Some("bookmarks")
-        );
-        assert_eq!(browser_internal_page_key("lingxia://newtab"), None);
-        assert_eq!(browser_internal_page_key("https://example.com"), None);
-    }
-
-    #[test]
-    fn deep_link_requires_query_or_fragment() {
-        assert!(browser_internal_page_deep_link(
-            "lingxia://settings#clear-site-data?tabId=t1"
-        ));
-        assert!(!browser_internal_page_deep_link("lingxia://settings"));
-        assert!(!browser_internal_page_deep_link("lingxia://settings/"));
-        assert!(!browser_internal_page_deep_link("https://example.com/?q=1"));
-    }
-
-    #[cfg(feature = "browser-runtime")]
-    #[test]
-    fn existing_native_control_tab_ids_are_not_owner_scoped_again() {
-        assert_eq!(
-            native_control_tab_target(Some("downloads-ownerhash")),
-            NativeControlTabTarget::ExistingRuntimeId("downloads-ownerhash")
-        );
-        assert_eq!(
-            native_control_tab_target(None),
-            NativeControlTabTarget::NewOwnerScoped
-        );
-    }
-
-    #[test]
     fn blank_new_tab_urls_stay_out_of_the_address_editor() {
         assert!(browser_url_is_hidden("about:blank"));
-        assert!(browser_url_is_hidden(" LINGXIA://NEWTAB "));
-        assert!(browser_url_is_hidden("lingxia://"));
-        assert!(browser_url_is_hidden("lingxia://newtab/"));
-        assert!(browser_url_is_hidden("lingxia://newtab/?from=shortcut"));
-        assert!(!browser_url_is_hidden("lingxia://settings/"));
+        assert!(browser_url_is_hidden(" ABOUT:BLANK/ "));
         assert!(!browser_url_is_hidden("https://example.com"));
     }
 
@@ -9191,6 +9449,16 @@ mod tests {
             browser_tab_discard_candidates(&live, &recency, &discarded, &protected, 3),
             vec!["old".to_string()]
         );
+    }
+
+    #[test]
+    fn shell_chrome_scale_change_triggers_only_after_initial_seed() {
+        let slot = std::sync::atomic::AtomicU32::new(0);
+        assert!(!super::record_shell_chrome_scale(&slot, 1.0));
+        assert!(!super::record_shell_chrome_scale(&slot, 1.0));
+        assert!(super::record_shell_chrome_scale(&slot, 1.5));
+        assert!(!super::record_shell_chrome_scale(&slot, 1.5));
+        assert!(super::record_shell_chrome_scale(&slot, 1.0));
     }
 
     #[cfg(feature = "browser-runtime")]

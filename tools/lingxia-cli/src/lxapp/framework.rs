@@ -3,7 +3,6 @@ mod react;
 
 use anyhow::{Result, anyhow};
 use serde_json::Value;
-use std::fs;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,18 +50,25 @@ impl ProjectFramework {
 }
 
 /// `wait_for_state`: the page has Logic, so its View mounts only once the
-/// page's first state has arrived (`mountPage` in `@lingxia/react/entry`).
+/// page's first state has arrived (`mountPage` in `@lingxia/webview/react/entry`).
+/// `messages_import`: the compiled `i18n/` index, which the entry registers
+/// before the first render.
 pub fn scaffold(
     framework: ProjectFramework,
     page_title: &str,
     app_import: &str,
     page_bridge_import: &str,
+    messages_import: Option<&str>,
     wait_for_state: bool,
 ) -> FrameworkScaffold {
     match framework {
-        ProjectFramework::React => {
-            react::scaffold(page_title, app_import, page_bridge_import, wait_for_state)
-        }
+        ProjectFramework::React => react::scaffold(
+            page_title,
+            app_import,
+            page_bridge_import,
+            messages_import,
+            wait_for_state,
+        ),
         ProjectFramework::Html => html::scaffold(page_title, app_import, page_bridge_import),
     }
 }
@@ -77,6 +83,14 @@ pub fn resolve_page_path(
     page_path: &str,
     framework: ProjectFramework,
 ) -> Option<String> {
+    if is_gpu_page(project_root, page_path) {
+        // `.ts`/`.js` beside a page is its Logic; a GPU View is TSX or JSX.
+        let base = page_base(page_path);
+        return ["tsx", "jsx"]
+            .iter()
+            .map(|ext| format!("{base}.{ext}"))
+            .find(|candidate| project_root.join(candidate).is_file());
+    }
     let page_path = Path::new(page_path);
     if page_path.extension().is_some() {
         let full_path = project_root.join(page_path);
@@ -105,6 +119,36 @@ pub fn resolve_page_path(
     None
 }
 
+/// First line of every compiled GPU View; the native loader reads it before running the module.
+pub(crate) const VIEW_MODULE_HEADER: &str = "// LingXia View module; ";
+
+/// Every page of an lxapp renders natively exactly when its pages export `render`.
+pub(crate) fn is_gpu_page(project_root: &Path, _page: &str) -> bool {
+    is_gpu_lxapp(project_root)
+}
+
+/// A disagreement between pages is reported by `Project::discover`; here it reads as WebView.
+pub(crate) fn is_gpu_lxapp(project_root: &Path) -> bool {
+    crate::lxapp::renderer::lxapp_renderer(project_root)
+        .is_ok_and(|renderer| renderer == crate::lxapp::renderer::Renderer::Gpu)
+}
+
+pub(crate) fn page_base(path: &str) -> String {
+    Path::new(path)
+        .with_extension("")
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// The packaged path of a page: GPU Views compile to `<base>.js`.
+pub(crate) fn compiled_page_path(project_root: &Path, path: &str) -> String {
+    if is_gpu_page(project_root, path) {
+        format!("{}.js", page_base(path))
+    } else {
+        path.to_owned()
+    }
+}
+
 fn detect_framework_from_manifest(project_root: &Path) -> Result<Option<ProjectFramework>> {
     for manifest_name in ["lxapp.json", "lxplugin.json"] {
         let manifest_path = project_root.join(manifest_name);
@@ -112,16 +156,37 @@ fn detect_framework_from_manifest(project_root: &Path) -> Result<Option<ProjectF
             continue;
         }
 
-        let content = fs::read_to_string(&manifest_path)?;
-        let manifest: Value = serde_json::from_str(&content)?;
+        let manifest = crate::lxapp::project::read_manifest(project_root, manifest_name)?;
         if let Some(framework) = manifest.get("framework").and_then(Value::as_str) {
             return Ok(Some(parse_framework(framework)?));
         }
-        let Some(page_path) = extract_first_manifest_page_entry(&manifest)? else {
-            continue;
-        };
-        if let Some(framework) = detect_framework_for_page_path(project_root, page_path)? {
-            return Ok(Some(framework));
+        // GPU pages do not select the WebView framework for their siblings.
+        extract_first_manifest_page_entry(&manifest)?;
+        let mut gpu = false;
+        if let Some(pages) = manifest.get("pages").and_then(Value::as_array) {
+            for page in pages {
+                let Some(path) = page.get("path").and_then(Value::as_str) else {
+                    continue;
+                };
+                if is_gpu_page(project_root, path) {
+                    gpu = true;
+                    continue;
+                }
+                if let Some(framework) = detect_framework_for_page_path(project_root, path)? {
+                    return Ok(Some(framework));
+                }
+            }
+        }
+        if gpu {
+            return Ok(Some(ProjectFramework::Html));
+        }
+        if manifest_name == "lxplugin.json"
+            && manifest
+                .get("pages")
+                .and_then(Value::as_array)
+                .is_some_and(|pages| pages.is_empty())
+        {
+            return Ok(Some(ProjectFramework::Html));
         }
     }
 
@@ -132,9 +197,6 @@ fn parse_framework(value: &str) -> Result<ProjectFramework> {
     match value {
         "react" => Ok(ProjectFramework::React),
         "html" => Ok(ProjectFramework::Html),
-        "vue" => Err(anyhow!(
-            "Vue is no longer a LingXia view framework. Use react or html."
-        )),
         _ => Err(anyhow!("Unsupported LingXia framework: {value}")),
     }
 }
@@ -222,6 +284,42 @@ fn normalize_relative_path(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    #[test]
+    fn a_gpu_lxapp_resolves_every_page_to_its_view_module() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("lxapp.json"),
+            r#"{"pages":[{"name":"native","path":"native"},{"name":"other","path":"other"}]}"#,
+        )
+        .unwrap();
+        for file in ["native.tsx", "other.tsx"] {
+            fs::write(dir.path().join(file), "export function render() {}").unwrap();
+        }
+        fs::write(dir.path().join("native.ts"), "").unwrap();
+        assert_eq!(
+            detect_project_framework(dir.path()).unwrap(),
+            ProjectFramework::Html
+        );
+        assert_eq!(
+            resolve_page_path(dir.path(), "native", ProjectFramework::Html).as_deref(),
+            Some("native.tsx")
+        );
+        assert_eq!(page_base("pages/home/index.tsx"), "pages/home/index");
+        assert_eq!(compiled_page_path(dir.path(), "native.tsx"), "native.js");
+        fs::write(
+            dir.path().join("lxapp.json"),
+            r#"{"pages":[{"name":"native","path":"native.tsx"}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("native.tsx"),
+            "export default function Page() {}",
+        )
+        .unwrap();
+        assert_eq!(compiled_page_path(dir.path(), "native.tsx"), "native.tsx");
+    }
 
     #[test]
     fn ambiguity_error_lists_only_actual_candidates() {

@@ -500,7 +500,7 @@ pub enum PointerAction {
         at: String,
         #[arg(long, value_enum, default_value = "left")]
         button: CliButton,
-        #[arg(long, default_value_t = 1)]
+        #[arg(long = "click-count", default_value_t = 1)]
         count: u32,
         #[arg(long)]
         json: bool,
@@ -846,10 +846,27 @@ fn run_ax(backend: &Backend, action: AxAction) -> i32 {
         AxAction::SetValue { sel, value } => {
             ax_act(sel, move |w, q| backend.ax_set_value(w, q, &value))
         }
-        AxAction::HitTest { at, json, .. } => {
-            // Read-only: no gate. Window scope is advisory (ElementFromPoint is
-            // screen-global).
-            let result = parse_pair(&at).and_then(|(x, y)| backend.ax_hit_test(x, y));
+        AxAction::HitTest {
+            at,
+            window,
+            window_match,
+            json,
+        } => {
+            let resolved = match (window, window_match) {
+                (Some(_), Some(_)) => Err(device_io::Error::Usage(
+                    "pass either --window or --window-match, not both".into(),
+                )),
+                (Some(w), None) => Ok(Some(w)),
+                (None, Some(m)) => backend
+                    .window_status(&device_io::WindowTarget::Match(
+                        device_io::WindowQuery::parse(&m),
+                    ))
+                    .map(|w| Some(w.id)),
+                (None, None) => Ok(None),
+            };
+            let result = resolved.and_then(|wid| {
+                parse_pair(&at).and_then(|(x, y)| backend.ax_hit_test(x, y, wid.as_deref()))
+            });
             finish(json, result, |n| print_ax_tree(n, 0))
         }
     }
@@ -945,13 +962,22 @@ fn wait_window_hidden(
 }
 
 fn print_ax_node_line(n: &device_io::AxNode) {
+    println!("{}", ax_node_line(n));
+}
+
+fn ax_node_line(n: &device_io::AxNode) -> String {
     let value = n
         .value
         .as_deref()
         .map(|v| format!("  =\"{v}\""))
         .unwrap_or_default();
-    println!(
-        "{}  [{}] {:?}{}  ({},{} {}x{}){}",
+    let actions = if n.actions.is_empty() {
+        String::new()
+    } else {
+        format!("  actions: {}", n.actions.join(", "))
+    };
+    format!(
+        "{}  [{}] {:?}{}  ({},{} {}x{}){}{}",
         n.id,
         n.role,
         n.name,
@@ -961,7 +987,8 @@ fn print_ax_node_line(n: &device_io::AxNode) {
         n.rect.w,
         n.rect.h,
         if n.enabled { "" } else { "  (disabled)" },
-    );
+        actions,
+    )
 }
 
 fn print_ax_tree(n: &device_io::AxNode, indent: usize) {
@@ -1495,6 +1522,35 @@ mod tests {
     struct Cli {
         #[command(subcommand)]
         command: DesktopCommand,
+    }
+
+    #[test]
+    fn an_ax_line_lists_the_node_actions() {
+        let mut node = device_io::AxNode {
+            id: "ax:0/1".into(),
+            role: "button".into(),
+            name: "Save".into(),
+            value: None,
+            enabled: true,
+            focused: false,
+            rect: device_io::Rect {
+                x: 1,
+                y: 2,
+                w: 30,
+                h: 20,
+            },
+            actions: vec!["press".into(), "showmenu".into()],
+            children: Vec::new(),
+        };
+        assert_eq!(
+            ax_node_line(&node),
+            "ax:0/1  [button] \"Save\"  (1,2 30x20)  actions: press, showmenu"
+        );
+        node.actions.clear();
+        assert_eq!(
+            ax_node_line(&node),
+            "ax:0/1  [button] \"Save\"  (1,2 30x20)"
+        );
     }
 
     #[test]

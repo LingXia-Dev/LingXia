@@ -16,8 +16,9 @@
 //! - `reset` restores the startup selection, no
 //!   scenario, fresh handler state.
 //!
-//! All of it is live and session-scoped, affects later calls only, and
-//! stands aside while a test run is active.
+//! All of it is live and session-scoped and affects later calls only. A
+//! test run sees the selection (unless `lxdev test --mock` picks its own);
+//! the scenario stands aside while one is active.
 
 use crate::client::{self, CommandError};
 use crate::network;
@@ -46,11 +47,11 @@ const WATCH_INTERVAL: Duration = Duration::from_millis(300);
 
 /// The hint when nothing reached an installed scenario.
 pub(crate) const IDLE_HINT: &str = "no request reached this scenario yet — the app may serve its \
-     own cache; reload the page or `lxdev lxapp restart`";
+     own cache; reload the page or `lxdev app restart`";
 
 /// The hint after every change: it applies to later calls only.
 pub(crate) const RELOAD_HINT: &str =
-    "pages already loaded keep their data; `lxdev lxapp restart` reloads them";
+    "pages already loaded keep their data; `lxdev app restart` reloads them";
 
 /// `lxdev mock --help`.
 pub(crate) const LONG_ABOUT: &str = "\
@@ -801,14 +802,16 @@ pub(crate) fn function_half(
     }
 }
 
-/// Split targets into HTTP targets and Function names; an invalid one
+/// Split targets into the host's (HTTP and native) and Function names; an invalid one
 /// fails the whole command.
 pub(crate) fn split_targets(targets: &[String]) -> Result<(Vec<String>, Vec<String>)> {
     let mut http = Vec::new();
     let mut functions = Vec::new();
     for target in targets {
         match mock::parse_target(target).map_err(|err| anyhow!(err))? {
-            mock::MockTarget::Http { .. } => http.push(target.trim().to_string()),
+            mock::MockTarget::Http { .. } | mock::MockTarget::Native { .. } => {
+                http.push(target.trim().to_string())
+            }
             mock::MockTarget::Function { name } => functions.push(name),
         }
     }
@@ -1074,9 +1077,9 @@ pub(crate) fn status_lines(status: &Value, functions: Option<&str>) -> Vec<Strin
             app["fresh"]["reason"].as_str().unwrap_or("load")
         ));
     }
-    if mock["suspended"] == true || status["suspended"] == true {
+    if status["suspended"] == true {
         lines.push(
-            "(live changes stand aside while a test run is active; they answer again when it ends)"
+            "(the live scenario stands aside while a test run is active; it answers again when the run ends)"
                 .to_string(),
         );
     }
@@ -1562,7 +1565,7 @@ mod tests {
         assert!(err.contains("line 2"), "{err}");
         std::fs::write(&file, r#"{ "http": { "routes": [] } }"#).unwrap();
         let err = read_file(&file).unwrap_err().to_string();
-        assert!(err.contains("'http' is the old scenario format"), "{err}");
+        assert!(err.contains("unknown scenario field 'http'"), "{err}");
     }
 
     const WIFI: &str = r#"{
@@ -1681,8 +1684,10 @@ mod tests {
             executable: String::new(),
             ws_url: "ws://127.0.0.1:1".into(),
             log_file: String::new(),
+            output: None,
             name: None,
             build: None,
+            attached: Vec::new(),
             extra: Default::default(),
         };
         assert_eq!(
@@ -2073,14 +2078,15 @@ mod tests {
     }
 
     #[test]
-    fn targets_split_into_http_and_function_names() {
-        let (http, functions) = split_targets(&[
+    fn targets_split_into_host_and_function_names() {
+        let (host, functions) = split_targets(&[
             "GET **/qoe/*".to_string(),
             "orders.submit".to_string(),
+            "native notes.*".to_string(),
             "* **/x".to_string(),
         ])
         .unwrap();
-        assert_eq!(http, ["GET **/qoe/*", "* **/x"]);
+        assert_eq!(host, ["GET **/qoe/*", "native notes.*", "* **/x"]);
         assert_eq!(functions, ["orders.submit"]);
         let err = split_targets(&["**/qoe/*".to_string()])
             .unwrap_err()
@@ -2088,7 +2094,8 @@ mod tests {
         assert_eq!(
             err,
             "'**/qoe/*' is not a target: an HTTP target is 'METHOD url-glob' (use '*' for any \
-             method), a Function target is a name like orders.submit"
+             method), a native target is 'native notes.list', a Function target is a name like \
+             orders.submit"
         );
     }
 

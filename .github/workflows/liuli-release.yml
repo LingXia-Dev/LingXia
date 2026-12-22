@@ -1,0 +1,64 @@
+# Liuli (@liulidesign/core, charts, jinshu) releases on its own version line,
+# apart from the LingXia workspace release. Publish the @lingxia/view its peer
+# range names first. Versions already on npm are skipped.
+name: Release / Liuli npm
+run-name: Liuli v${{ inputs.version }}${{ inputs.dry_run && ' (dry run)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Liuli version in packages/liuli/*/package.json (e.g. 0.1.0)"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run (skip actual publish)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish Liuli
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      # Trusted publishing needs npm >= 11.5.1.
+      - name: Use npm 11
+        run: npm install -g npm@11
+
+      - name: Verify version matches package.json
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          for package in core charts jinshu; do
+            actual="$(node -p "require('./packages/liuli/$package/package.json').version")"
+            if [[ "$actual" != "$VERSION" ]]; then
+              echo "Version mismatch: expected $VERSION, found $actual in packages/liuli/$package/package.json" >&2
+              exit 1
+            fi
+          done
+
+      - name: Publish (dry run)
+        if: inputs.dry_run
+        run: bash scripts/release/npm.sh --package liuli --dry-run
+
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        run: bash scripts/release/npm.sh --package liuli --publish

@@ -81,6 +81,7 @@ object Lingxia {
     /** Set by the notification tap activity on a cold-start entry Intent. */
     const val NOTIFICATION_TOKEN_EXTRA = "com.lingxia.app.NOTIFICATION_TOKEN"
     private const val NOTIFICATION_CONSUMED_EXTRA = "com.lingxia.app.NOTIFICATION_CONSUMED"
+    private const val HIGH_TEXT_CONTRAST_ENABLED = "high_text_contrast_enabled"
 
     @Volatile
     private var appLinkDeliveryEnabled: Boolean = true
@@ -94,26 +95,21 @@ object Lingxia {
     private var startedActivities: Int = 0
 
     /**
-     * Product-app entry point. Initializes the runtime and opens the home LxApp.
-     *
-     * The SDK loads liblingxia before invoking [registerHostAddon], so host apps do not need to
-     * call System.loadLibrary themselves.
+     * Product-app entry point. Loads liblingxia, registers the host crate's addon and routes
+     * (its `lingxia::host!`), initializes the runtime and opens the home LxApp.
      *
      * Pass `deliverAppLinks = false` to take inbound links over natively: the SDK then hands no
      * https Intent to the runtime and leaves the Intent untouched for the host to read.
-     *
-     * [registerHostAddon] stays last so it can be passed as a trailing lambda.
      */
     @JvmStatic
     @JvmOverloads
     fun quickStart(
         activity: AppCompatActivity,
         deliverAppLinks: Boolean = true,
-        registerHostAddon: (() -> Unit)? = null,
     ) {
         appLinkDeliveryEnabled = deliverAppLinks
         if (LxApp.homeAppId != null) {
-            // Warm relaunch: the runtime is up, go straight home.
+            // Warm relaunch: the runtime is up; resume the live app, else open home.
             openHomeFrom(activity)
             return
         }
@@ -128,17 +124,31 @@ object Lingxia {
             if (!NativeApi.ensureLoaded()) {
                 throw IllegalStateException("Failed to load native library 'lingxia'")
             }
-            if (registerHostAddon != null && hostAddonInstalled.compareAndSet(false, true)) {
+            if (hostAddonInstalled.compareAndSet(false, true)) {
                 try {
-                    registerHostAddon()
+                    NativeApi.registerHostAddon()
                 } catch (error: Throwable) {
                     hostAddonInstalled.set(false)
                     throw error
                 }
             }
             SplashOverlay.markLaunchFace(activity)
-            initializeRuntime(activity)
-            openHomeFrom(activity)
+            // A dev session's bundle comes over the network; fetch it off the main
+            // thread so the cover keeps drawing and input is never held.
+            val ctx = activity.applicationContext
+            com.lingxia.lxapp.DevPairingManager.bootstrapBeforePrefetch(ctx, activity.intent)
+            Thread({
+                try {
+                    NativeApi.prepareDevBundles(ctx.filesDir.absolutePath, ctx.cacheDir.absolutePath, ctx.assets, ctx, getPreferredLanguages())
+                } catch (error: Throwable) {
+                    Log.w(TAG, "Dev bundle prefetch failed; init pulls it", error)
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    initializeRuntime(activity)
+                    com.lingxia.lxapp.DevPairingManager.startBrowsing(ctx)
+                    openHomeFrom(activity)
+                }
+            }, "lingxia-dev-bundles").start()
         }, 32L)
     }
 
@@ -160,7 +170,8 @@ object Lingxia {
         val existingLxAppActivity = LxApp.getCurrentActivity()?.takeUnless {
             it.isFinishing || it.isDestroyed
         }
-        LxApp.openHome()
+        val appLinkDelivered = activity.intent?.getBooleanExtra(APPLINK_CONSUMED_EXTRA, false) == true
+        if (bootstrapOpensHome(existingLxAppActivity?.taskId, appLinkDelivered)) LxApp.openHome()
         if (SplashOverlay.launchActive()) {
             // Keep the bootstrap-to-home handoff still while the launch
             // cover or theme starting window is waiting for content.
@@ -224,18 +235,27 @@ object Lingxia {
                 }
             }
 
-            com.lingxia.webview.LingXiaWebView.setApplicationContext(ctx)
+            com.lingxia.lxapp.WebViews.module()?.initialize(ctx) { perms, done ->
+                val hostActivity = LxApp.getCurrentActivity()?.takeUnless { it.isFinishing || it.isDestroyed }
+                    ?: lastResumedActivity?.takeUnless { it.isFinishing || it.isDestroyed }
+                if (hostActivity == null) {
+                    done(false)
+                } else {
+                    PermissionManager.ensureWebPermissions(hostActivity, perms, done)
+                }
+            }
 
             // Same tablet breakpoint as NavigationBar. Set before init so the
             // first tab-bar snapshot already uses the pad strip capacity.
             NativeApi.setPad(ctx.resources.configuration.smallestScreenWidthDp >= 600)
+            pushHostHighContrast(ctx)
 
             val initResultString = NativeApi.lingxiaInit(
                 ctx.filesDir.absolutePath,
                 ctx.cacheDir.absolutePath,
                 ctx.assets,
                 ctx,
-                getSystemLocale()
+                getPreferredLanguages()
             )
 
             if (initResultString != null) {
@@ -264,7 +284,7 @@ object Lingxia {
 
     @JvmStatic
     fun enableWebViewDebugging() {
-        com.lingxia.lxapp.WebView.enableDebugging()
+        com.lingxia.lxapp.WebViews.module()?.enableDebugging()
     }
 
     @JvmStatic
@@ -281,6 +301,7 @@ object Lingxia {
      * language is a LingXia preference that can disagree with it.
      */
     @JvmStatic
+    @JvmName("localizedString")
     internal fun localizedString(context: Context, @StringRes id: Int): String {
         val locale = localeForDisplayLanguage(getDisplayLanguage())
         val config = Configuration(context.resources.configuration)
@@ -288,9 +309,17 @@ object Lingxia {
         return context.createConfigurationContext(config).getString(id)
     }
 
-    private fun localeForDisplayLanguage(tag: String): Locale {
-        val primary = tag.replace('_', '-').substringBefore('-').lowercase(Locale.ROOT)
-        return if (primary == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH
+    // The host has narrowed it to a product language; resource lookup picks the nearest values-*.
+    private fun localeForDisplayLanguage(tag: String): Locale =
+        Locale.forLanguageTag(tag.replace('_', '-'))
+
+    /** The user's preferred languages, `,`-joined, most preferred first. */
+    private fun getPreferredLanguages(): String {
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            val list = android.os.LocaleList.getDefault().toLanguageTags()
+            if (list.isNotEmpty()) return list
+        }
+        return getSystemLocale()
     }
 
     private fun getSystemLocale(): String {
@@ -318,7 +347,7 @@ object Lingxia {
     @JvmStatic
     fun getLastResumedActivity(): Activity? = lastResumedActivity
 
-    /** JNI entry: terminate the host process. Called from Rust via lx.host.exit. */
+    /** JNI entry: terminate the host process. Called from Rust via lx.control.exit. */
     @JvmStatic
     fun exitApp(): Boolean {
         val activity = LxApp.getCurrentActivity() ?: (appContext as? Activity)
@@ -344,6 +373,24 @@ object Lingxia {
             activity.runOnUiThread { doExit() }
         }
         return true
+    }
+
+    /**
+     * JNI entry for `lx.openExternal`: answers [callbackId] once the system has taken [uri],
+     * or with business code 1006 when no app on this device opens it.
+     */
+    @JvmStatic
+    fun openExternal(uri: String, callbackId: Long) {
+        val activity = LxApp.getCurrentActivity()
+        val context: Context = activity ?: appContext ?: run {
+            NativeApi.onCallback(callbackId, false, "1000")
+            return
+        }
+        val open = {
+            val opened = launchExternalUrl(context, uri, 0)
+            NativeApi.onCallback(callbackId, opened, if (opened) "" else "1006")
+        }
+        if (activity != null) activity.runOnUiThread { open() } else open()
     }
 
     /** JNI entry: open an arbitrary URI. Returns the in-app tab id when one was named. */
@@ -519,6 +566,7 @@ object Lingxia {
      */
     @JvmStatic
     fun handleAppLink(intent: Intent?) {
+        com.lingxia.lxapp.DevPairingManager.handleIntent(intent)
         if (!appLinkDeliveryEnabled) return
         val data = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || data.scheme != "https") return
@@ -576,7 +624,11 @@ object Lingxia {
             override fun onActivityDestroyed(activity: Activity) {
                 com.lingxia.lxapp.DevServiceMark.detach(activity)
                 if (lastResumedActivity === activity) lastResumedActivity = null
-                if (activity is LxAppActivity) LxApp.clearCurrentActivity(activity)
+                if (activity is LxAppActivity) {
+                    // Overlay panels leave its window before the window goes.
+                    com.lingxia.lxapp.GpuOverlays.activityDestroyed(activity)
+                    LxApp.clearCurrentActivity(activity)
+                }
             }
             // Process-level foreground for lingxia::app::is_foreground. A
             // configuration change stops and restarts the activity; that is
@@ -606,9 +658,17 @@ object Lingxia {
         // by that override.
         var nightBit = application.resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        application.registerComponentCallbacks(object : android.content.ComponentCallbacks {
+        application.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                // UI_HIDDEN only reports that the app went to the background.
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+                    level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                    NativeApi.onMemoryPressure()
+                }
+            }
             override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-                NativeApi.onHostLocaleChanged(getSystemLocale())
+                NativeApi.onHostLocaleChanged(getPreferredLanguages())
+                pushHostRegion(application)
                 val newNightBit = newConfig.uiMode and
                     android.content.res.Configuration.UI_MODE_NIGHT_MASK
                 if (newNightBit != nightBit) {
@@ -616,8 +676,54 @@ object Lingxia {
                     NativeApi.onHostAppearanceChanged()
                 }
             }
-            override fun onLowMemory() {}
+            override fun onLowMemory() { NativeApi.onMemoryPressure() }
         })
+        pushHostRegion(application)
+        pushHostHighContrast(application)
+        runCatching {
+            application.contentResolver.registerContentObserver(
+                android.provider.Settings.Secure.getUriFor(HIGH_TEXT_CONTRAST_ENABLED),
+                false,
+                object : android.database.ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        pushHostHighContrast(application)
+                    }
+                },
+            )
+        }
+        val regionFilter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(android.content.Intent.ACTION_TIME_CHANGED)
+            addAction(android.content.Intent.ACTION_DATE_CHANGED)
+            addAction(android.content.Intent.ACTION_LOCALE_CHANGED)
+        }
+        val regionReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: android.content.Intent) {
+                if (intent.action == android.content.Intent.ACTION_LOCALE_CHANGED) {
+                    NativeApi.onHostLocaleChanged(getPreferredLanguages())
+                }
+                pushHostRegion(application)
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            application.registerReceiver(regionReceiver, regionFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            application.registerReceiver(regionReceiver, regionFilter)
+        }
         return true
+    }
+
+    private fun pushHostRegion(context: Context) {
+        val timeZone = java.util.TimeZone.getDefault().id
+        val hourCycle = if (android.text.format.DateFormat.is24HourFormat(context)) "h23" else "h12"
+        val firstWeekday = java.util.Calendar.getInstance().firstDayOfWeek
+        NativeApi.onHostRegionChanged(timeZone, hourCycle, firstWeekday)
+    }
+
+    private fun pushHostHighContrast(context: Context) {
+        val highContrast = runCatching {
+            android.provider.Settings.Secure.getInt(context.contentResolver, HIGH_TEXT_CONTRAST_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        NativeApi.onHostHighContrastChanged(highContrast)
     }
 }

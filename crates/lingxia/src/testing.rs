@@ -1,0 +1,517 @@
+//! Route tests on plain `cargo test`: no platform, no WebView.
+//!
+//! ```ignore
+//! let host = lingxia::test_host!();
+//! let note: Note = host.call("notes.add", json!({ "title": "a" })).await?;
+//! ```
+
+use crate::host::{
+    self, ChannelContext, HostOutput, HostStream, HostStreamItem, JsonValue, LogicChannelInbound,
+    LogicChannelOutbound,
+};
+use crate::provider::LxAppPermissions;
+use crate::{AppSessionClass, HostAddon, LxApp};
+use lxapp::host::testing::TestSession;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use std::any::Any;
+use std::future::Future;
+use std::marker::PhantomData;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use tokio::sync::{mpsc, oneshot};
+
+/// A [`TestHost`] with the calling crate's routes installed: `lingxia::test_host!()` in a
+/// crate's own tests, `lingxia::test_host!(my_lib)` from an integration test or for a
+/// library crate's routes.
+// `crate::` is the caller's crate on purpose: its `host!` defines the routes.
+#[allow(clippy::crate_in_macro_def)]
+#[macro_export]
+macro_rules! test_host {
+    () => {
+        $crate::testing::TestHost::__new(crate::__lingxia_install_routes)
+    };
+    ($krate:ident) => {
+        $crate::testing::TestHost::__new(::$krate::__lingxia_install_routes)
+    };
+}
+
+/// A [`TestStore`] whose apps reach the calling crate's routes, or `my_host`'s: a host crate's
+/// routes include those of the native extensions it links.
+#[cfg(feature = "standard")]
+#[doc(hidden)]
+#[allow(clippy::crate_in_macro_def)]
+#[macro_export]
+macro_rules! test_store {
+    () => {
+        $crate::testing::TestStore::__new(crate::__lingxia_install_routes)
+    };
+    ($krate:ident) => {
+        $crate::testing::TestStore::__new(::$krate::__lingxia_install_routes)
+    };
+}
+
+/// One lxapp session calling routes the way its pages do. Each one starts with fresh
+/// `LxAppState<T>` values.
+pub struct TestHost {
+    session: TestSession,
+    addons: Vec<Arc<dyn Any + Send + Sync>>,
+    class: AppSessionClass,
+    permissions: Option<LxAppPermissions>,
+}
+
+impl TestHost {
+    #[doc(hidden)]
+    pub fn __new(install_routes: fn()) -> Self {
+        install_routes();
+        Self::session(AppSessionClass::StandardApp, Vec::new(), None)
+    }
+
+    fn session(
+        class: AppSessionClass,
+        addons: Vec<Arc<dyn Any + Send + Sync>>,
+        permissions: Option<LxAppPermissions>,
+    ) -> Self {
+        let session =
+            TestSession::new(class, permissions.clone()).expect("create the test lxapp session");
+        for addon in &addons {
+            session.provide(Arc::clone(addon));
+        }
+        Self {
+            session,
+            addons,
+            class,
+            permissions,
+        }
+    }
+
+    /// The addon a route's `lingxia::Host<A>` gets in this session.
+    pub fn with_addon<A: HostAddon + 'static>(self, addon: A) -> Self {
+        let addon: Arc<dyn Any + Send + Sync> = Arc::new(addon);
+        self.session.provide(Arc::clone(&addon));
+        let mut addons = self.addons.clone();
+        addons.push(addon);
+        Self { addons, ..self }
+    }
+
+    /// Calls routes as this session class, so audiences apply as they do for a real lxapp.
+    /// A new session: earlier `LxAppState<T>` values are gone.
+    pub fn as_class(self, class: AppSessionClass) -> Self {
+        Self::session(class, self.addons, self.permissions)
+    }
+
+    /// Calls routes as an lxapp the app registry grants `permissions`, so a native extension's
+    /// routes need its id among the privileges. A new session, as with [`Self::as_class`].
+    pub fn with_permissions(self, permissions: LxAppPermissions) -> Self {
+        Self::session(self.class, self.addons, Some(permissions))
+    }
+
+    /// The test lxapp, for a route that takes `Arc<LxApp>` directly.
+    pub fn lxapp(&self) -> Arc<LxApp> {
+        self.session.lxapp()
+    }
+
+    /// Calls a route and decodes its result. An unknown route, one this session's class may
+    /// not call, and a route's own error all arrive as the error.
+    pub async fn call<T: DeserializeOwned>(
+        &self,
+        route: &str,
+        input: impl Serialize,
+    ) -> crate::Result<T> {
+        let payload = encode(&input)?;
+        let invocation = self.session.invocation();
+        let Some(handler) = host::lookup_host_for_caller(route, invocation.caller()) else {
+            return match host::dispatch_host_call_sync(route, invocation, payload)? {
+                HostOutput::Json(json) => decode(route, &json),
+                HostOutput::Stream(_) => Err(crate::Error::internal(format!(
+                    "native route '{route}' returned a stream"
+                ))),
+            };
+        };
+        let (_keep, cancel) = oneshot::channel();
+        let output =
+            host::__native::spawn(async move { handler.call(invocation, payload, cancel).await })
+                .await
+                .map_err(|err| {
+                    crate::Error::internal(format!("native route '{route}' did not finish: {err}"))
+                })??;
+        match output {
+            HostOutput::Json(json) => decode(route, &json),
+            HostOutput::Stream(_) => Err(crate::Error::internal(format!(
+                "native route '{route}' is a stream; call it with TestHost::stream"
+            ))),
+        }
+    }
+
+    /// Like [`call`](Self::call), with the route's own error enum (which also derives
+    /// `Deserialize`) told apart from framework errors.
+    pub async fn call_as<T: DeserializeOwned, E: DeserializeOwned>(
+        &self,
+        route: &str,
+        input: impl Serialize,
+    ) -> Result<T, RouteError<E>> {
+        self.call(route, input)
+            .await
+            .map_err(RouteError::from_error)
+    }
+
+    /// Opens a channel route: [`TestChannel::send`] is what the page sends. Dropping the
+    /// channel closes it, as leaving a page does.
+    pub fn channel<S: Serialize, R: DeserializeOwned>(
+        &self,
+        route: &str,
+        input: impl Serialize,
+    ) -> crate::Result<TestChannel<S, R>> {
+        let payload = encode(&input)?;
+        let invocation = self.session.invocation();
+        let handler =
+            host::lookup_channel_for_caller(route, invocation.caller()).ok_or_else(|| {
+                crate::Error::not_found(format!(
+                    "native channel route '{route}' is not registered or not authorized"
+                ))
+            })?;
+        let (ctx, inbound, outbound) =
+            ChannelContext::<JsonValue, JsonValue>::for_logic(format!("test-{route}"));
+        handler.on_open(invocation, ctx, payload);
+        Ok(TestChannel {
+            route: route.to_string(),
+            inbound,
+            outbound,
+            closed: false,
+            _types: PhantomData,
+        })
+    }
+
+    /// Opens a stream route. Dropping the stream cancels it, as leaving a page does.
+    pub fn stream<E: DeserializeOwned, R: DeserializeOwned>(
+        &self,
+        route: &str,
+        input: impl Serialize,
+    ) -> TestStream<E, R> {
+        let route = route.to_string();
+        let invocation = self.session.invocation();
+        let (keep, cancel) = oneshot::channel();
+        let state = match encode(&input) {
+            Err(err) => State::Failed(Some(err)),
+            Ok(payload) => {
+                let handler = host::lookup_host_for_caller(&route, invocation.caller());
+                let name = route.clone();
+                State::Opening(Box::pin(async move {
+                    let handler = handler.ok_or_else(|| {
+                        crate::Error::not_found(format!(
+                            "native stream route '{name}' is not registered or not authorized"
+                        ))
+                    })?;
+                    match handler.call(invocation, payload, cancel).await? {
+                        HostOutput::Stream(stream) => Ok(stream),
+                        HostOutput::Json(_) => Err(crate::Error::internal(format!(
+                            "native route '{name}' is not a stream; call it with TestHost::call"
+                        ))),
+                    }
+                }))
+            }
+        };
+        TestStream {
+            route,
+            state,
+            result: None,
+            _keep: keep,
+            _types: PhantomData,
+        }
+    }
+}
+
+/// A route's error as [`TestHost::call_as`] reports it.
+#[derive(Debug)]
+pub enum RouteError<E> {
+    /// The route's own error enum.
+    Route(E),
+    /// A framework error: an unknown or unauthorized route, bad input, `E_INTERNAL`.
+    Framework(crate::Error),
+}
+
+impl<E: DeserializeOwned> RouteError<E> {
+    /// The enum's `code` tag and `data` fields, as `#[derive(NativeError)]` sent them.
+    fn from_error(error: crate::Error) -> Self {
+        let mut fields = match error.data() {
+            None => serde_json::Map::new(),
+            Some(serde_json::Value::Object(fields)) => fields.clone(),
+            Some(_) => return Self::Framework(error),
+        };
+        fields.insert("code".into(), error.code().into());
+        match serde_json::from_value(serde_json::Value::Object(fields)) {
+            Ok(route) => Self::Route(route),
+            Err(_) => Self::Framework(error),
+        }
+    }
+}
+
+/// A channel route seen from the page.
+pub struct TestChannel<S, R> {
+    route: String,
+    inbound: LogicChannelInbound,
+    outbound: mpsc::UnboundedReceiver<LogicChannelOutbound>,
+    closed: bool,
+    _types: PhantomData<fn(S) -> R>,
+}
+
+impl<S: Serialize, R: DeserializeOwned> TestChannel<S, R> {
+    /// Sends a message to the route.
+    pub fn send(&self, message: S) -> crate::Result<()> {
+        let json = serde_json::to_string(&message)
+            .map_err(|err| crate::Error::invalid_arg(format!("channel message: {err}")))?;
+        self.inbound.send_data(json);
+        Ok(())
+    }
+
+    /// The route's next message; `None` once it closed the channel. A route that failed
+    /// reports its error once, then `None`.
+    pub async fn recv(&mut self) -> Option<crate::Result<R>> {
+        if self.closed {
+            return None;
+        }
+        match self.outbound.recv().await {
+            Some(LogicChannelOutbound::Data(json)) => Some(decode(&self.route, &json)),
+            Some(LogicChannelOutbound::Close { error }) => {
+                self.closed = true;
+                error.map(Err)
+            }
+            None => {
+                self.closed = true;
+                None
+            }
+        }
+    }
+
+    /// Closes the channel from the page; the route's `recv` sees the close.
+    pub fn close(self) {}
+}
+
+impl<S, R> Drop for TestChannel<S, R> {
+    fn drop(&mut self) {
+        self.inbound.send_close(None);
+    }
+}
+
+fn encode(input: &impl Serialize) -> crate::Result<Option<String>> {
+    let value = serde_json::to_value(input)
+        .map_err(|err| crate::Error::invalid_arg(format!("route input: {err}")))?;
+    Ok((!value.is_null()).then(|| value.to_string()))
+}
+
+fn decode<T: DeserializeOwned>(route: &str, json: &str) -> crate::Result<T> {
+    serde_json::from_str(json).map_err(|err| {
+        crate::Error::internal(format!("native route '{route}' result: {err}: {json}"))
+    })
+}
+
+type Opening = Pin<Box<dyn Future<Output = crate::Result<HostStream>> + Send>>;
+
+enum State {
+    Opening(Opening),
+    Open(HostStream),
+    Failed(Option<crate::Error>),
+    Done,
+}
+
+/// A stream route's events, then its result.
+pub struct TestStream<E, R> {
+    route: String,
+    state: State,
+    result: Option<crate::Result<String>>,
+    /// Held until the stream drops: dropping it cancels the route.
+    _keep: oneshot::Sender<()>,
+    _types: PhantomData<fn() -> (E, R)>,
+}
+
+impl<E: DeserializeOwned, R: DeserializeOwned> TestStream<E, R> {
+    /// The next event; `None` once the route has returned or failed.
+    pub async fn next(&mut self) -> Option<crate::Result<E>> {
+        std::future::poll_fn(|cx| self.poll_event(cx)).await
+    }
+
+    /// Skips any remaining events and returns the route's result.
+    pub async fn result(mut self) -> crate::Result<R> {
+        while let Some(event) = self.next().await {
+            event?;
+        }
+        match self.result.take() {
+            Some(Ok(json)) => decode(&self.route, &json),
+            Some(Err(err)) => Err(err),
+            None => Err(crate::Error::internal(format!(
+                "native stream route '{}' ended without a result",
+                self.route
+            ))),
+        }
+    }
+
+    fn poll_event(&mut self, cx: &mut Context<'_>) -> Poll<Option<crate::Result<E>>> {
+        loop {
+            match &mut self.state {
+                State::Opening(opening) => match opening.as_mut().poll(cx) {
+                    Poll::Pending => return Poll::Pending,
+                    Poll::Ready(Ok(stream)) => self.state = State::Open(stream),
+                    Poll::Ready(Err(err)) => self.state = State::Failed(Some(err)),
+                },
+                State::Open(stream) => match stream.as_mut().poll_next(cx) {
+                    Poll::Pending => return Poll::Pending,
+                    Poll::Ready(Some(Ok(HostStreamItem::Event(json)))) => {
+                        return Poll::Ready(Some(decode(&self.route, &json)));
+                    }
+                    Poll::Ready(Some(Ok(HostStreamItem::Return(json)))) => {
+                        self.result = Some(Ok(json));
+                        self.state = State::Done;
+                    }
+                    Poll::Ready(Some(Err(err))) => self.state = State::Failed(Some(err)),
+                    Poll::Ready(None) => self.state = State::Done,
+                },
+                State::Failed(err) => {
+                    if let Some(err) = err.take() {
+                        self.result = Some(Err(err));
+                    }
+                    self.state = State::Done;
+                }
+                State::Done => return Poll::Ready(None),
+            }
+        }
+    }
+}
+
+#[cfg(feature = "standard")]
+mod store {
+    use super::*;
+
+    /// A host's installed lxapps, from [`test_store!`](crate::test_store): [`TestStore::install`]
+    /// takes a package through the install path
+    /// a downloaded update takes and opens it with its Logic running, so a test drives the app as
+    /// the device would.
+    #[doc(hidden)]
+    pub struct TestStore(lxapp::host::testing::TestStore);
+
+    impl TestStore {
+        #[doc(hidden)]
+        pub fn __new(install_routes: fn()) -> Self {
+            static LOGIC: std::sync::Once = std::sync::Once::new();
+            LOGIC.call_once(lingxia_logic::register_logic_runtime);
+            install_routes();
+            let store = Self(lxapp::host::testing::TestStore::new().expect("test store"));
+            // As at init: each registered addon gets its launcher once the runtime is up.
+            crate::host_addon::run_install_logic_launchers();
+            store
+        }
+
+        /// Makes `appid` the host's home app, which reaches its extensions without a registry
+        /// grant. Once per process: a different home later panics.
+        pub fn home(self, appid: &str) -> Self {
+            let config = serde_json::json!({
+                "productName": "Test",
+                "productVersion": "1.0.0",
+                "homeAppId": appid,
+                "homeAppVersion": "1.0.0",
+            });
+            lingxia_host_config::AppConfig::parse_and_validate(&config.to_string())
+                .and_then(lingxia_host_config::set_app_config)
+                .expect("one home app per test process");
+            self
+        }
+
+        /// Answers each app's privileges from `provider`, as the host's registry would. Once
+        /// per process.
+        pub fn registry(
+            self,
+            provider: impl crate::provider::LxAppRegistryProvider + 'static,
+        ) -> Self {
+            crate::provider::register_lxapp_registry_provider(Box::new(provider));
+            self
+        }
+
+        /// Installs `package`, an lxapp build's output directory. A refused update keeps the
+        /// installed version open, as on a device; a refused first install is the error.
+        pub fn install(&self, package: impl AsRef<std::path::Path>) -> crate::Result<TestApp> {
+            self.0.install(package.as_ref()).map(|app| TestApp { app })
+        }
+
+        /// Closes the app's session, as leaving it does.
+        pub fn close(&self, app: TestApp) -> crate::Result<()> {
+            self.0.close(&app.app.appid)
+        }
+
+        /// Puts `package` where its app's next session starts from, without starting one.
+        pub fn stage(&self, package: impl AsRef<std::path::Path>) -> crate::Result<String> {
+            self.0.stage(package.as_ref())
+        }
+
+        /// Starts `package`'s app as a host control surface, as the native bootstrap does.
+        pub fn control_surface(
+            &self,
+            package: impl AsRef<std::path::Path>,
+        ) -> crate::Result<String> {
+            Ok(self.0.control_surface(package.as_ref())?.appid.clone())
+        }
+
+        /// Opens `appid` as a sheet whose opener is already gone, so the open is refused.
+        pub fn open_refused(&self, appid: &str) -> crate::Error {
+            self.0.open_refused(appid)
+        }
+
+        /// Starts `appid`'s Logic with no page, as the host starts home's at launch.
+        pub fn start_logic(&self, appid: &str) -> crate::Result<()> {
+            self.0.start_logic(appid).map(|_| ())
+        }
+
+        /// Moves `appid` to opening, as an open does once it holds the presentation lock.
+        pub fn begin_open(&self, appid: &str) -> bool {
+            self.0.begin_open(appid)
+        }
+
+        /// Ends `appid` for a user open's worker if it may be; whether it did.
+        #[cfg(feature = "standard")]
+        pub fn preempt(&self, appid: &str) -> bool {
+            self.0.preempt(appid)
+        }
+
+        /// When `appid`'s pending destroy fires, if one is pending.
+        pub fn pending_destroy_deadline(&self, appid: &str) -> Option<std::time::Instant> {
+            self.0.pending_destroy_deadline(appid)
+        }
+
+        /// The platform the store's apps run on; the recording fake in tests.
+        pub fn platform(&self) -> std::sync::Arc<lingxia_platform::Platform> {
+            self.0.platform()
+        }
+
+        /// `appid`'s next Logic context fails to start in its worker, as a failed init does.
+        pub fn fail_next_logic_start(&self, appid: &str) {
+            self.0.fail_next_logic_start(appid);
+        }
+
+        /// The delay of `appid`'s pending destroy, if one is pending.
+        pub fn pending_destroy(&self, appid: &str) -> Option<std::time::Duration> {
+            self.0.pending_destroy(appid)
+        }
+    }
+
+    /// An installed lxapp, open with its Logic running.
+    #[doc(hidden)]
+    pub struct TestApp {
+        app: Arc<LxApp>,
+    }
+
+    impl TestApp {
+        pub fn version(&self) -> String {
+            self.app.current_version()
+        }
+
+        /// Evaluates `script` in the app's Logic and awaits it; a throw keeps its code.
+        pub async fn eval<T: DeserializeOwned>(&self, script: &str) -> crate::Result<T> {
+            let value = self.app.eval_logic(script.to_string()).await.map_err(
+                |(lxapp::EvalError::Thrown(err) | lxapp::EvalError::Unavailable(err))| err,
+            )?;
+            serde_json::from_value(value).map_err(|err| crate::Error::invalid_data(err.to_string()))
+        }
+    }
+}
+#[cfg(feature = "standard")]
+#[doc(hidden)]
+pub use store::{TestApp, TestStore};

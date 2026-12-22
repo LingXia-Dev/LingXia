@@ -10,11 +10,11 @@ use async_trait::async_trait;
 
 use super::Platform;
 use super::screenshot::resolve_screenshot_window;
-use crate::error::PlatformError;
 use crate::traits::mouse::{
-    AppMouse, AppMouseAction, AppMouseButton, AppMouseRequest, AppMouseResult,
+    AppMouseAction, AppMouseButton, AppMouseRequest, AppMouseResult, NativeMouse,
 };
 
+use lingxia_error::Error;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     self, CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx,
@@ -22,15 +22,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 #[async_trait]
-impl AppMouse for Platform {
-    async fn perform_app_mouse(
-        &self,
-        request: AppMouseRequest,
-    ) -> Result<AppMouseResult, PlatformError> {
+impl NativeMouse for Platform {
+    async fn perform_app_mouse(&self, request: AppMouseRequest) -> Result<AppMouseResult, Error> {
         let hwnd = resolve_screenshot_window(request.window_id.as_deref())?;
         // HWND is not Send; carry the raw handle across awaits instead.
         let window = hwnd.0 as isize;
-        let window_id = window.to_string();
+        let window_id = super::screenshot::window_id_of(window as usize);
         let action_kind = request.action.kind().to_string();
         dispatch_action(window, &request.action).await?;
         Ok(AppMouseResult {
@@ -40,7 +37,7 @@ impl AppMouse for Platform {
     }
 }
 
-async fn dispatch_action(window: isize, action: &AppMouseAction) -> Result<(), PlatformError> {
+async fn dispatch_action(window: isize, action: &AppMouseAction) -> Result<(), Error> {
     match *action {
         AppMouseAction::Move { x, y } => {
             post_mouse_message(window, (x, y), WindowsAndMessaging::WM_MOUSEMOVE, 0)
@@ -128,13 +125,13 @@ fn post_mouse_message(
     point: (f64, f64),
     message: u32,
     extra_mk: usize,
-) -> Result<(), PlatformError> {
+) -> Result<(), Error> {
     let marked_keys = extra_mk | lingxia_webview::platform::windows::SYNTHETIC_MOUSE_WPARAM_MARKER;
     let (target, client) = deepest_child_at(window, point);
     let lparam = LPARAM(((client.y as isize) << 16) | (client.x as isize & 0xFFFF));
     unsafe {
         WindowsAndMessaging::PostMessageW(Some(target), message, WPARAM(marked_keys), lparam)
-            .map_err(|err| PlatformError::Platform(format!("PostMessageW failed: {err}")))
+            .map_err(|err| Error::internal(format!("PostMessageW failed: {err}")))
     }
 }
 
@@ -145,7 +142,7 @@ fn post_wheel_message(
     point: (f64, f64),
     message: u32,
     amount: f64,
-) -> Result<(), PlatformError> {
+) -> Result<(), Error> {
     use windows::Win32::Graphics::Gdi::ClientToScreen;
 
     let (target, client) = deepest_child_at(window, point);
@@ -158,14 +155,14 @@ fn post_wheel_message(
     let lparam = LPARAM(((screen.y as isize) << 16) | (screen.x as isize & 0xFFFF));
     unsafe {
         WindowsAndMessaging::PostMessageW(Some(target), message, wparam, lparam)
-            .map_err(|err| PlatformError::Platform(format!("PostMessageW failed: {err}")))
+            .map_err(|err| Error::internal(format!("PostMessageW failed: {err}")))
     }
 }
 
 /// Walks `ChildWindowFromPointEx` down from `window` to the deepest child
 /// containing `point`; returns that window and the point translated into
 /// its client coordinates.
-fn deepest_child_at(window: isize, point: (f64, f64)) -> (HWND, POINT) {
+pub(super) fn deepest_child_at(window: isize, point: (f64, f64)) -> (HWND, POINT) {
     use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 
     let mut target = HWND(window as *mut core::ffi::c_void);
@@ -181,7 +178,14 @@ fn deepest_child_at(window: isize, point: (f64, f64)) -> (HWND, POINT) {
                 CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT,
             )
         };
-        if child.is_invalid() || child == target {
+        // A child rounded by its window region does not hit at its corners; posted input
+        // still goes to the topmost visible child whose rectangle holds the point.
+        let child = if child.is_invalid() || child == target {
+            child_rect_at(target, client).unwrap_or(target)
+        } else {
+            child
+        };
+        if child == target {
             break;
         }
         let mut translated = client;
@@ -193,6 +197,41 @@ fn deepest_child_at(window: isize, point: (f64, f64)) -> (HWND, POINT) {
         client = translated;
     }
     (target, client)
+}
+
+/// The topmost visible, enabled, hit-testable child of `parent` whose rectangle holds client
+/// point `at`.
+fn child_rect_at(parent: HWND, at: POINT) -> Option<HWND> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+    let mut screen = at;
+    // SAFETY: reads of live windows; the walk follows z-order from the top child down.
+    unsafe {
+        let _ = ClientToScreen(parent, &mut screen);
+        let mut child = WindowsAndMessaging::GetWindow(parent, WindowsAndMessaging::GW_CHILD).ok();
+        while let Some(current) = child {
+            let mut rect = RECT::default();
+            let transparent =
+                WindowsAndMessaging::GetWindowLongPtrW(current, WindowsAndMessaging::GWL_EXSTYLE)
+                    as u32
+                    & WindowsAndMessaging::WS_EX_TRANSPARENT.0
+                    != 0;
+            if WindowsAndMessaging::IsWindowVisible(current).as_bool()
+                && IsWindowEnabled(current).as_bool()
+                && !transparent
+                && WindowsAndMessaging::GetWindowRect(current, &mut rect).is_ok()
+                && screen.x >= rect.left
+                && screen.x < rect.right
+                && screen.y >= rect.top
+                && screen.y < rect.bottom
+            {
+                return Some(current);
+            }
+            child = WindowsAndMessaging::GetWindow(current, WindowsAndMessaging::GW_HWNDNEXT).ok();
+        }
+    }
+    None
 }
 
 fn button_message(button: AppMouseButton, down: bool) -> u32 {

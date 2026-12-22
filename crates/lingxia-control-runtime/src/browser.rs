@@ -496,11 +496,11 @@ struct OpenPlacement {
 }
 
 /// Open `url` as a page of the side panel, owned by `owner`, the way
-/// `lx.surface.openUrl(url, { as: 'aside' })` does, and report the browser
+/// `lx.nav.open({ url }, { placement: 'aside' })` does, and report the browser
 /// tab behind it (for the page tools) and where the core put it.
 #[cfg(feature = "browser")]
 fn open_side_panel_page(url: &str, owner: Option<&str>) -> Result<Value, String> {
-    use lingxia_platform::traits::app_runtime::{AppRuntime, OpenUrlRequest, OpenUrlTarget};
+    use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget, Opened};
     let url = url.trim();
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(format!(
@@ -510,26 +510,27 @@ fn open_side_panel_page(url: &str, owner: Option<&str>) -> Result<Value, String>
     let owner = owner
         .map(str::trim)
         .filter(|owner| !owner.is_empty())
-        .or_else(|| lingxia_app_context::home_app_id())
+        .or_else(|| lingxia_host_config::home_app_id())
         .and_then(lxapp::try_get)
         .ok_or_else(|| "no running lxapp to own the side-panel page".to_string())?;
     if owner.aside_browser_is_compact() {
         // A compact window has no side panel: the page opens in the compact
         // aside browser over the main, as the Logic API does.
-        let opened = owner
-            .runtime
-            .open_url(OpenUrlRequest {
-                owner_appid: owner.appid.clone(),
-                owner_session_id: owner.session_id(),
-                url: url.to_string(),
-                target: OpenUrlTarget::AsideBrowser,
-                want_tab_id: true,
-            })
-            .map_err(|err| err.to_string())?;
-        let tab_id = opened
-            .tab_id
-            .filter(|id| !id.is_empty())
-            .ok_or_else(|| "the compact browser did not name its tab".to_string())?;
+        let opened = run_async(async {
+            owner
+                .platform
+                .open_url(OpenUrlRequest {
+                    owner_appid: owner.appid.clone(),
+                    owner_session_id: owner.session_id(),
+                    url: url.to_string(),
+                    target: OpenUrlTarget::AsideBrowser,
+                })
+                .await
+                .map_err(|err| err.to_string())
+        })?;
+        let Opened::InApp { tab: Some(tab_id) } = opened else {
+            return Err("the compact browser did not name its tab".to_string());
+        };
         return Ok(json!({
             "tab_id": tab_id,
             "surface": { "id": null, "region": "aside", "presentation": "overlay" },

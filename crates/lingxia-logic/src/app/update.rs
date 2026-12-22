@@ -9,7 +9,7 @@ use lingxia_service::update::{
     UpdatePackageInfo,
 };
 use lxapp::LxApp;
-use rong::{IntoJSObject, JSContext, JSFunc, JSObject, JSResult, Promise};
+use rong::{IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, Promise};
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use tokio::sync::{Mutex, watch};
@@ -35,7 +35,7 @@ struct JSAppUpdateIteratorStep {
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
 struct JSAppUpdateResult {
-    state: String,
+    outcome: String,
 }
 
 enum AppUpdateCompletion {
@@ -64,43 +64,75 @@ impl AppUpdateIteratorState {
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
-    register_api(ctx)
+    register_api(ctx)?;
+    register_update_api(ctx)
+}
+
+fn update_namespace(ctx: &JSContext) -> JSResult<JSObject> {
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "update")
 }
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace HostAppApi = ctx.global().get::<_, rong::JSObject>("lx")?.get::<_, rong::JSObject>("host")?;
-        fn checkUpdate(ts_return = "Promise<HostAppUpdateCheckResult>") = check_app_update;
-        fn claimCustomUpdate(ts_return = "void") = claim_custom_update;
+        namespace ControlApi = crate::namespace::control(ctx)?;
+        const update: "ControlUpdateApi" = update_namespace(ctx)?;
     }
 }
 
-/// Query whether the host app has an update.
+rong::js_api! {
+    fn register_update_api(ctx) {
+        namespace ControlUpdateApi = update_namespace(ctx)?;
+        fn check(
+            ts_params = "options?: SignalOptions",
+            ts_return = "Promise<ControlUpdateInfo | null>"
+        ) = check_app_update;
+        fn claim(ts_return = "void") = claim_custom_update;
+    }
+}
+
+/// The newer published host app version, or `null` when there is none.
 ///
-/// This host-level capability is restricted to the Control app. A successful
-/// check does **not** take over the built-in auto-flow — that is
-/// `claimCustomUpdate()` or `update.apply()`. Permission denial or a failed
+/// A successful check does **not** take over the built-in auto-flow — that is
+/// `claim()` or the result's `apply()`. Abort `signal` to stop waiting. Permission denial or a failed
 /// check claims nothing. Incompatible updates are hidden as
-/// `hasUpdate: false`. Store-channel hosts still surface a newer feed version;
+/// `null`. Store-channel hosts still surface a newer feed version;
 /// `apply()` opens the store listing instead of downloading.
-async fn check_app_update(ctx: JSContext) -> JSResult<JSObject> {
+///
+/// @throws {E_ABORT} `signal` was aborted.
+/// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
+/// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
+/// @throws {E_NETWORK} The update feed could not be fetched or read.
+async fn check_app_update(
+    ctx: JSContext,
+    options: rong::function::Optional<crate::task_object::SignalOptions>,
+) -> JSResult<JSValue> {
     let invocation = authorization::require(&ctx, LogicRoute::AppCheckUpdate)?;
     let lxapp = invocation.lxapp();
+    let signal = options.0.and_then(|options| options.signal);
 
-    let update = host_update_service_from(&lxapp)
-        .check()
-        .await
-        .map_err(js_error_from_update_error)?;
+    let check = async {
+        host_update_service_from(&lxapp)
+            .check()
+            .await
+            .map_err(|error| match error {
+                // The feed is remote; whatever stopped the check, the caller retries later.
+                UpdateError::Io(detail) | UpdateError::Runtime(detail) => {
+                    js_error_from_business_code_with_detail(5000, detail)
+                }
+                error => js_error_from_update_error(error),
+            })
+    };
+    let update = crate::task_object::abortable(&ctx, signal, check).await?;
     let Some(update) = update else {
-        return create_check_result(&ctx, None, false);
+        return Ok(JSValue::null(&ctx));
     };
     if let Err(error) = update.ensure_runtime_compatible(lxapp::SDK_RUNTIME_VERSION, "host app") {
         log::warn!("Host app update is hidden from JS because runtime is incompatible: {error}");
-        return create_check_result(&ctx, None, false);
+        return Ok(JSValue::null(&ctx));
     }
 
     let store_channel = !host_update_service_from(&lxapp).self_update_supported();
-    create_check_result(&ctx, Some(update), store_channel)
+    Ok(create_update_object(&ctx, update, store_channel)?.into_js_value())
 }
 
 /// Claim the process-lifetime custom host-update flow.
@@ -109,27 +141,9 @@ async fn check_app_update(ctx: JSContext) -> JSResult<JSObject> {
 /// including after the calling page unloads. Does not cancel an already-started
 /// update task. Later failed checks do not undo a claim already made.
 fn claim_custom_update(ctx: JSContext) -> JSResult<()> {
-    authorization::require(&ctx, LogicRoute::AppCheckUpdate)?;
+    authorization::require(&ctx, LogicRoute::AppClaimUpdate)?;
     lingxia_service::update::claim_custom_host_update();
     Ok(())
-}
-
-fn create_check_result(
-    ctx: &JSContext,
-    update: Option<UpdatePackageInfo>,
-    store_channel: bool,
-) -> JSResult<JSObject> {
-    let result = JSObject::new(ctx);
-    match update {
-        Some(update) => {
-            result.set("hasUpdate", true)?;
-            result.set("update", create_update_object(ctx, update, store_channel)?)?;
-        }
-        None => {
-            result.set("hasUpdate", false)?;
-        }
-    }
-    Ok(result)
 }
 
 fn create_update_object(
@@ -141,7 +155,7 @@ fn create_update_object(
     obj.set("version", update.version.clone())?;
     obj.set("size", update.size)?;
     obj.set("releaseNotes", update.release_notes.clone())?;
-    obj.set("channel", if store_channel { "store" } else { "direct" })?;
+    obj.set("via", if store_channel { "store" } else { "direct" })?;
 
     let package = Arc::new(StdMutex::new(Some(update)));
     obj.set(
@@ -167,6 +181,7 @@ fn create_apply_task(
     package: UpdatePackageInfo,
 ) -> JSResult<JSObject> {
     let service = host_update_service_from(&lxapp);
+    let size = package.size;
     let apply = service.apply(package);
     let (tx, rx) = watch::channel::<Option<AppUpdateEvent>>(None);
     let (completion_tx, completion_rx) = oneshot::channel::<AppUpdateCompletion>();
@@ -214,7 +229,21 @@ fn create_apply_task(
         })?,
     )?;
 
-    crate::task_object::create_task(ctx, iterator, final_promise, &[])
+    let downloading: crate::task_object::ProgressMap = std::rc::Rc::new(move |event| {
+        if event.get::<_, String>("state").ok().as_deref() != Some("downloading") {
+            return Ok(None);
+        }
+        let loaded = event
+            .get::<_, Option<f64>>("downloadedBytes")
+            .ok()
+            .flatten()
+            .unwrap_or(0.0);
+        Ok(Some(crate::task_object::TransferProgress::bytes(
+            loaded as u64,
+            size,
+        )))
+    });
+    crate::task_object::create_task(ctx, iterator, final_promise, &[], downloading, None)
 }
 
 async fn app_update_next_step(
@@ -301,11 +330,11 @@ fn completion_from_event(event: &AppUpdateEvent) -> AppUpdateCompletion {
     match event {
         AppUpdateEvent::InstallRequested { .. } => {
             AppUpdateCompletion::Success(JSAppUpdateResult {
-                state: "installRequested".to_string(),
+                outcome: "installRequested".to_string(),
             })
         }
         AppUpdateEvent::StoreOpened { .. } => AppUpdateCompletion::Success(JSAppUpdateResult {
-            state: "storeOpened".to_string(),
+            outcome: "storeOpened".to_string(),
         }),
         AppUpdateEvent::Failed { stage, error } => AppUpdateCompletion::Failed {
             stage: *stage,
@@ -316,7 +345,7 @@ fn completion_from_event(event: &AppUpdateEvent) -> AppUpdateCompletion {
 }
 
 fn host_update_service_from(lxapp: &LxApp) -> HostAppUpdateService {
-    HostAppUpdateService::new(lxapp.runtime.clone(), lxapp::provider::update_provider())
+    HostAppUpdateService::new(lxapp.platform.clone(), lxapp::provider::update_provider())
 }
 
 fn is_terminal_event(event: &AppUpdateEvent) -> bool {
@@ -397,7 +426,14 @@ fn js_error_from_update_error(error: UpdateError) -> rong::RongJSError {
         UpdateError::RequiresRuntimeUpgrade(detail) => {
             js_error_from_business_code_with_detail(6002, detail)
         }
+        UpdateError::Incompatible(detail) => crate::i18n::host_error(&lingxia_error::Error::from(
+            UpdateError::Incompatible(detail),
+        ))
+        .into(),
         UpdateError::ResourceNotFound(detail) => js_resource_not_found_error(detail),
+        error @ (UpdateError::StorageFull(_) | UpdateError::NotInstalled(_)) => {
+            crate::i18n::host_error(&lingxia_error::Error::from(error)).into()
+        }
         UpdateError::Io(detail) | UpdateError::Runtime(detail) => js_internal_error(detail),
     }
 }

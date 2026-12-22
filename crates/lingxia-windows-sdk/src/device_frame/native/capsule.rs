@@ -23,18 +23,45 @@ const NAV_BAR_ROW_HEIGHT: i32 = 32;
 /// (toward the status bar) without reaching the status bar's signal/battery.
 const CAPSULE_NAV_LIFT: i32 = 6;
 const CAPSULE_RADIUS: f32 = 15.0;
-/// Pill fill: white at ~95% (straight alpha, premultiplied below).
-const CAPSULE_FILL_ALPHA: f32 = 0.95;
-/// Icon + divider tint (iOS secondary-label gray).
-const CAPSULE_ICON_TINT_LIGHT: u32 = 0x3C3C43;
-const CAPSULE_ICON_TINT_DARK: u32 = 0xE5E5EA;
+/// The page's capsule colours: `background` 0xAARRGGBB, `foreground` and `divider` 0xRRGGBB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CapsuleColors {
+    pub background: u32,
+    pub foreground: u32,
+    pub divider: u32,
+}
 
-fn capsule_icon_tint() -> u32 {
-    if super::overlay_is_dark() {
-        CAPSULE_ICON_TINT_DARK
-    } else {
-        CAPSULE_ICON_TINT_LIGHT
+impl CapsuleColors {
+    /// Before a page supplies its own: the simulated host scheme's.
+    fn host() -> Self {
+        if super::overlay_is_dark() {
+            Self {
+                background: 0xF21C1C1E,
+                foreground: 0xE5E5EA,
+                divider: 0x48484A,
+            }
+        } else {
+            Self {
+                background: 0xF2FFFFFF,
+                foreground: 0x3C3C43,
+                divider: 0xD1D1D6,
+            }
+        }
     }
+
+    fn of(content: isize) -> Self {
+        frame_state(content, |state| state.capsule_colors)
+            .flatten()
+            .unwrap_or_else(Self::host)
+    }
+}
+
+fn channels(rgb: u32) -> (f32, f32, f32) {
+    (
+        ((rgb >> 16) & 0xff) as f32,
+        ((rgb >> 8) & 0xff) as f32,
+        (rgb & 0xff) as f32,
+    )
 }
 
 /// Pixel geometry of the capsule window (origin at the window's top-left,
@@ -221,19 +248,19 @@ pub(super) fn create_capsule_window(
             return None;
         }
     };
-    paint_capsule(capsule, &geometry);
+    paint_capsule(capsule, &geometry, CapsuleColors::of(hwnd_handle(content)));
     Some(hwnd_handle(capsule))
 }
 
 /// Renders the pill (rounded rect + soft shadow + divider) and composites
 /// the two design icons, then uploads via `UpdateLayeredWindow`.
-fn paint_capsule(capsule: HWND, geometry: &CapsuleGeometry) {
-    let mut pixels = capsule_pixels(geometry);
+fn paint_capsule(capsule: HWND, geometry: &CapsuleGeometry, colors: CapsuleColors) {
+    let mut pixels = capsule_pixels(geometry, colors);
     let icon_size = geometry.left_icon.right - geometry.left_icon.left;
     if let Some(menu) = design_icon_argb_premultiplied(
         WindowsDesignIcon::CapsuleMenu,
         icon_size as u32,
-        Some(capsule_icon_tint()),
+        Some(colors.foreground),
     ) {
         blit_premultiplied(
             &mut pixels,
@@ -246,7 +273,7 @@ fn paint_capsule(capsule: HWND, geometry: &CapsuleGeometry) {
     if let Some(close) = design_icon_argb_premultiplied(
         WindowsDesignIcon::CapsuleClose,
         icon_size as u32,
-        Some(capsule_icon_tint()),
+        Some(colors.foreground),
     ) {
         blit_premultiplied(
             &mut pixels,
@@ -315,12 +342,18 @@ fn paint_capsule(capsule: HWND, geometry: &CapsuleGeometry) {
     }
 }
 
-/// Premultiplied ARGB for the pill: rounded rect, soft shadow, and a
-/// 1px divider between the two halves. Fill follows the simulated host scheme.
-fn capsule_pixels(geometry: &CapsuleGeometry) -> Vec<u32> {
+/// Premultiplied ARGB for the pill: rounded rect, soft shadow, a 1px outline and a
+/// 1px divider between the two halves, in the page's capsule colours.
+fn capsule_pixels(geometry: &CapsuleGeometry, colors: CapsuleColors) -> Vec<u32> {
+    let fill_alpha = ((colors.background >> 24) & 0xff) as f32 / 255.0;
+    let (fr, fg, fb) = channels(colors.background);
+    let (dr, dg, db) = channels(colors.divider);
+    // A 0.5pt stroke and a light 1pt-down shadow, as the Apple capsule draws them.
+    let outline = 0.5 * geometry.scale as f32;
+    let shadow_size = 2.0 * geometry.scale as f32;
+    let shadow_offset = geometry.scale as f32;
     let pill = geometry.pill;
     let radius = CAPSULE_RADIUS * geometry.scale as f32;
-    let shadow_size = (CAPSULE_SHADOW as f64 * geometry.scale) as f32;
     let cx = (pill.left + pill.right) as f32 / 2.0;
     let cy = (pill.top + pill.bottom) as f32 / 2.0;
     let half_x = (pill.right - pill.left) as f32 / 2.0 - radius;
@@ -337,35 +370,28 @@ fn capsule_pixels(geometry: &CapsuleGeometry) -> Vec<u32> {
             let px = x as f32 + 0.5;
             let py = y as f32 + 0.5;
             let dist = rounded_distance(px, py);
-            let fill = (0.5 - dist).clamp(0.0, 1.0) * CAPSULE_FILL_ALPHA;
-            // Soft drop shadow, biased slightly downward.
-            let shadow_d = rounded_distance(px, py - 1.0).max(0.0);
-            let shadow = (1.0 - shadow_d / shadow_size).clamp(0.0, 1.0);
-            let shadow_a = 0.18 * shadow * shadow;
-            let mut alpha = fill + (1.0 - fill) * shadow_a;
-            let (fr, fg, fb) = if super::overlay_is_dark() {
-                (28.0, 28.0, 30.0)
+            // Pill coverage, and the share of it the stroke ring takes, both anti-aliased.
+            let coverage = (0.5 - dist).clamp(0.0, 1.0);
+            let inner = (0.5 - (dist + outline)).clamp(0.0, 1.0);
+            let ring = if coverage > 0.0 {
+                (coverage - inner) / coverage
             } else {
-                (255.0, 255.0, 255.0)
+                0.0
             };
-            let mut r = fr * fill;
-            let mut g = fg * fill;
-            let mut b = fb * fill;
-            // Divider line inside the pill.
-            if x == geometry.divider_x
+            let on_divider = x == geometry.divider_x
                 && py > pill.top as f32 + 7.0 * geometry.scale as f32
-                && py < pill.bottom as f32 - 7.0 * geometry.scale as f32
-            {
-                let tint = capsule_icon_tint();
-                let dr = ((tint >> 16) & 0xff) as f32;
-                let dg = ((tint >> 8) & 0xff) as f32;
-                let db = (tint & 0xff) as f32;
-                let da = 0.25;
-                r = r * (1.0 - da) + dr * da;
-                g = g * (1.0 - da) + dg * da;
-                b = b * (1.0 - da) + db * da;
-                alpha = alpha.max(da);
-            }
+                && py < pill.bottom as f32 - 7.0 * geometry.scale as f32;
+            let line = if on_divider { 1.0 } else { ring };
+            let mix = |fill: f32, divider: f32| fill * (1.0 - line) + divider * line;
+            let pill_a = coverage * (fill_alpha * (1.0 - line) + line);
+            let shadow_d = rounded_distance(px, py - shadow_offset).max(0.0);
+            let shadow = (1.0 - shadow_d / shadow_size).clamp(0.0, 1.0);
+            let shadow_a = 0.1 * shadow * shadow;
+            let alpha = pill_a + (1.0 - pill_a) * shadow_a;
+            // Premultiplied: the shadow is black, so only the pill adds colour.
+            let r = mix(fr, dr) * pill_a;
+            let g = mix(fg, dg) * pill_a;
+            let b = mix(fb, db) * pill_a;
             let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u32;
             pixels.push(
                 (a << 24)
@@ -460,7 +486,25 @@ pub(super) fn reposition_capsule(content: HWND) {
                 | WindowsAndMessaging::SWP_SHOWWINDOW,
         );
     }
-    paint_capsule(capsule, &geometry);
+    paint_capsule(capsule, &geometry, CapsuleColors::of(handle));
+}
+
+/// Repaints `content`'s capsule in `colors`, the active page's, when they changed.
+pub(crate) fn set_capsule_colors(content: isize, colors: CapsuleColors) {
+    let changed = DEVICE_FRAMES
+        .get()
+        .and_then(|frames| frames.lock().ok())
+        .is_some_and(|mut frames| {
+            frames
+                .get_mut(&content)
+                .is_some_and(|state| state.capsule_colors.replace(colors) != Some(colors))
+        });
+    if changed && is_window_handle_valid(content) {
+        let content = hwnd_from_handle(content);
+        if unsafe { WindowsAndMessaging::IsWindowVisible(content).as_bool() } {
+            reposition_capsule(content);
+        }
+    }
 }
 
 pub(super) fn hide_capsule(content: HWND) {

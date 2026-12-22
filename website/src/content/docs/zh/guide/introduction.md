@@ -1,31 +1,31 @@
 ---
 title: LingXia 是什么？
-description: 由 Rust 驱动的跨平台应用运行时，用于页面式 lxapp 与原生宿主应用。
+description: 由 Rust 驱动的跨平台应用运行时，页面在 Android、iOS、macOS、HarmonyOS 与 Windows 上原生渲染。
 sidebar:
   order: 1
   label: LingXia 是什么？
 ---
 
-LingXia（灵匣，意为"承光之器"）是一个**由 Rust 驱动的跨平台应用运行时**。用一套代码构建页面式 **lxapp** 和**原生宿主应用**，交付到 Android、iOS、macOS、Windows 与 HarmonyOS。
+LingXia（灵匣，意为“承光之器”）是一个**由 Rust 驱动的跨平台应用运行时**。用一套代码构建页面式 **lxapp**，以及承载它们的**原生宿主应用**，交付到 Android、iOS、macOS、HarmonyOS 与 Windows。Linux 支持在规划中，暂无具体时间表。
 
-它的核心理念是**渲染**与**逻辑**的干净分离：
+每个页面都分成两半：
 
-- **视图（View）** 负责渲染——React 或纯 HTML，运行于 WebView。
-- **逻辑（Logic）** 掌管状态与平台 API——运行于 JS 运行时，或用 Rust 获得原生能力。
-- **Rust 桥** 在两者之间传递数据与事件。
+- **视图（View）** 负责绘制页面。默认是 **GPU View**：用 TSX 编写，构建时编译，由 LingXia 的原生渲染器完成布局、文字排版与绘制，不经过任何浏览器引擎。已有的 Web 代码也可以用 React 或 HTML 跑在 WebView 里。
+- **逻辑（Logic）** 掌管状态、网络和 `lx.*` 平台 API——运行在 JavaScript 运行时中，需要原生能力时用 Rust。
+- **桥（bridge）** 把状态从逻辑送到视图，再把 action 送回逻辑。
 
-界面工作不会与业务工作纠缠，同一项目即可面向所有平台。
+同一个页面在五个平台上布局一致、渲染器相同、无障碍树一致；文字使用各系统自己的字体，导航栏、文字输入、读屏等仍由宿主以各平台原生的方式提供。
 
 ## 适合谁
 
-- 需要把一个产品交付到多个原生平台、又不想维护多套并行代码的团队。
-- 想要 Web 框架的开发体验、底层又要原生能力的开发者。
-- 想用一流命令行（`new`、`dev`、`doctor`、`build`、`publish`）、而非手工拼接工具链的人。
+- 需要把一个产品交付到多个原生平台、又不想维护多套代码的团队。
+- 想用类似 React 的写法（TSX、hooks、Tailwind 类名），底层又要原生渲染与原生输入的开发者。
+- 想用一个命令行完成创建、运行、测试、发布（`lingxia`），再用一个命令行驱动和检查运行中的应用（`lxdev`）的人。
 
 ## 下一步
 
-- [快速开始](../getting-started/) —— 安装命令行并创建第一个项目。
-- [架构](../architecture/) —— 视图 / 桥 / 逻辑 分离详解。
-- [构建形态](../what-you-build/) —— 独立 lxapp、原生宿主应用，以及 Rust 扩展所在的位置。
-- [开发工作流](../development-workflow/) —— 运行、重载、自动化并验证实时会话。
+- [快速开始](../getting-started/) —— 安装命令行并运行第一个 lxapp。
+- [架构](../architecture/) —— 视图/桥/逻辑的分工。
+- [LxApp 页面](../lxapp-pages/) —— 写一个页面。
+- [View 语言](../../../view/) —— 完整的 GPU View 指南（英文）。
 - [CLI](../cli/) —— `lingxia` 与 `lxdev` 各自负责什么。

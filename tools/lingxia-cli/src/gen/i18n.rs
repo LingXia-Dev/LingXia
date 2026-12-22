@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use clap::Args;
 use inflector::Inflector;
 use jsonschema::{Draft, Validator};
@@ -53,27 +53,49 @@ pub struct I18nConfig {
     #[arg(long, conflicts_with = "harmony_out")]
     pub no_harmony: bool,
 
-    /// Override TypeScript-keys output directory. Defaults to the workspace
-    /// path used by `lingxia-types`. Pass `--no-ts` to skip.
+    /// Override the View words module generated from `<input>/view/`. Pass
+    /// `--no-view` to skip.
     #[arg(long)]
-    pub ts_out: Option<PathBuf>,
+    pub view_out: Option<PathBuf>,
 
-    #[arg(long, conflicts_with = "ts_out")]
-    pub no_ts: bool,
+    #[arg(long, conflicts_with = "view_out")]
+    pub no_view: bool,
+
+    /// Override the Liuli words module generated from `<input>/liuli/`.
+    #[arg(long)]
+    pub liuli_out: Option<PathBuf>,
+
+    #[arg(long, conflicts_with = "liuli_out")]
+    pub no_liuli: bool,
 
     /// Path to JSON Schema directory (defaults to <input>/schema).
     #[arg(long)]
     pub schema_dir: Option<PathBuf>,
+
+    /// Generate a component package's words instead of LingXia's: read
+    /// `<dir>/messages/<language>.json` (`en` is the source, every key under one
+    /// `@namespace.`) and write `<dir>/src/i18n/words.ts`. With `--check`, fail on drift.
+    #[arg(long, conflicts_with_all = ["rust_out", "android_out", "ios_out", "harmony_out", "view_out", "liuli_out"])]
+    pub package: Option<PathBuf>,
 }
 
 /// Workspace-relative defaults so the bare command
 /// `cargo run -p lingxia-cli -- gen i18n` regenerates every target in place
 /// without 6 separate `--*-out` flags.
 const RUST_DEFAULT_OUT: &str = "crates/lingxia-logic/src/i18n_generated.rs";
-const TS_DEFAULT_OUT: &str = "packages/lingxia-types/src/generated";
 const ANDROID_DEFAULT_OUT: &str = "lingxia-sdk/android/lingxia/src/main/res";
 const APPLE_DEFAULT_OUT: &str = "lingxia-sdk/apple/Sources/Resources";
 const HARMONY_DEFAULT_OUT: &str = "lingxia-sdk/harmony/lingxia/src/main/resources";
+const VIEW_DEFAULT_OUT: &str = "packages/lingxia-view/src/generated/words.js";
+const LIULI_DEFAULT_OUT: &str = "packages/liuli/core/src/i18n/words.ts";
+/// The source catalogue each package ships and names in `lingxia.messages`, so an app's
+/// overrides are checked against the version it installed.
+const VIEW_MESSAGES_OUT: &str = "packages/lingxia-view/messages/en.json";
+const LIULI_MESSAGES_OUT: &str = "packages/liuli/core/messages/en.json";
+/// The View's and Liuli's own words, in the lxapp catalogue format; `en` is the source.
+const VIEW_DIR: &str = "view";
+const LIULI_DIR: &str = "liuli";
+const PACKAGE_SOURCE: &str = "en";
 
 /// Resolved generation plan for a single target.
 struct OutputPlan {
@@ -167,8 +189,8 @@ fn diff_against_expected(plan: &OutputPlan, drift: &mut Vec<String>) -> Result<(
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct TranslationValue {
-    default: String,
+pub(crate) struct TranslationValue {
+    pub(crate) default: String,
     android: Option<String>,
     apple: Option<String>,
     ios: Option<String>,
@@ -210,7 +232,123 @@ impl TranslationValue {
 }
 
 // Use BTreeMap to ensure keys are sorted for deterministic output
-type Translations = BTreeMap<String, TranslationValue>;
+impl TranslationValue {
+    fn map(&self, f: impl Fn(&str) -> Result<String>) -> Result<Self> {
+        let opt = |v: &Option<String>| v.as_deref().map(&f).transpose();
+        Ok(Self {
+            default: f(&self.default)?,
+            android: opt(&self.android)?,
+            apple: opt(&self.apple)?,
+            ios: opt(&self.ios)?,
+            harmony: opt(&self.harmony)?,
+            rust: opt(&self.rust)?,
+        })
+    }
+}
+
+/// How a platform writes an ICU argument: Rust keeps `{name}`, the native resources take positional
+/// printf (`%1$s`, Apple `%1$@`), numbered in the source message's order so a translation may move them.
+#[derive(Clone, Copy)]
+pub(crate) enum ArgForm {
+    Icu,
+    Printf(&'static str),
+}
+
+/// Every value in the platform's form, each translation checked to keep its source's arguments.
+fn platform_form(map: &I18nMap, form: ArgForm) -> Result<I18nMap> {
+    let source = map.get(SOURCE_LOCALE);
+    let mut out = I18nMap::new();
+    let mut problems = Vec::new();
+    for (locale, translations) in map {
+        let mut converted = Translations::new();
+        for (key, value) in translations {
+            let order = source
+                .and_then(|source| source.get(key))
+                .map(|source| argument_order(&source.default))
+                .transpose()
+                .with_context(|| format!("{SOURCE_LOCALE} {key}"))?
+                .unwrap_or_default();
+            if let Some(source) = source.and_then(|source| source.get(key))
+                && locale != SOURCE_LOCALE
+            {
+                let signature = |text: &str| {
+                    lingxia_i18n::parse(text)
+                        .map_err(|e| e.to_string())
+                        .and_then(|m| m.signature())
+                };
+                match (signature(&source.default), signature(&value.default)) {
+                    (Ok(want), Ok(got)) => {
+                        for drift in lingxia_i18n::signature_drift(&want, &got) {
+                            problems.push(format!("{locale} {key}: {drift}"));
+                        }
+                    }
+                    (_, Err(error)) | (Err(error), _) => {
+                        problems.push(format!("{locale} {key}: {error}"))
+                    }
+                }
+            }
+            let value = value
+                .map(|text| render(text, &order, form))
+                .with_context(|| format!("{locale} {key}"))?;
+            converted.insert(key.clone(), value);
+        }
+        out.insert(locale.clone(), converted);
+    }
+    if !problems.is_empty() {
+        bail!(
+            "SDK strings do not keep their source's arguments:
+  {}",
+            problems.join(
+                "
+  "
+            )
+        );
+    }
+    Ok(out)
+}
+
+pub(crate) const SOURCE_LOCALE: &str = "en-US";
+
+pub(crate) fn argument_order(text: &str) -> Result<Vec<String>> {
+    let message = lingxia_i18n::parse(text).map_err(|e| anyhow!("{e}"))?;
+    let mut order = Vec::new();
+    for part in &message.parts {
+        if let lingxia_i18n::Part::Arg(lingxia_i18n::Arg::Text(name)) = part
+            && !order.contains(name)
+        {
+            order.push(name.clone());
+        }
+    }
+    Ok(order)
+}
+
+pub(crate) fn render(text: &str, order: &[String], form: ArgForm) -> Result<String> {
+    use lingxia_i18n::{Arg, Part};
+    let message = lingxia_i18n::parse(text).map_err(|e| anyhow!("{e}"))?;
+    let mut out = String::new();
+    for part in &message.parts {
+        match part {
+            Part::Text(text) => match form {
+                // A literal `%` beside printf arguments would read as one.
+                ArgForm::Printf(_) if !order.is_empty() => out.push_str(&text.replace('%', "%%")),
+                _ => out.push_str(text),
+            },
+            Part::Arg(Arg::Text(name)) => match form {
+                ArgForm::Icu => out.push_str(&format!("{{{name}}}")),
+                ArgForm::Printf(conversion) => {
+                    let n = order.iter().position(|o| o == name).ok_or_else(|| {
+                        anyhow!("`{{{name}}}` is not an argument of the source message")
+                    })? + 1;
+                    out.push_str(&format!("%{n}${conversion}"));
+                }
+            },
+            _ => bail!("SDK strings take plain `{{name}}` arguments only"),
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) type Translations = BTreeMap<String, TranslationValue>;
 type I18nMap = BTreeMap<String, Translations>;
 // Scope -> locale -> flat translations.
 type ScopedI18nMap = BTreeMap<Scope, I18nMap>;
@@ -374,6 +512,9 @@ fn translations_for_target(scoped: &ScopedI18nMap, target: Target) -> I18nMap {
 }
 
 pub fn run(config: I18nConfig) -> Result<()> {
+    if let Some(dir) = &config.package {
+        return generate_package_words(dir, config.check);
+    }
     println!("Scanning for i18n files in: {:?}", config.input);
 
     let schema_dir = config
@@ -549,14 +690,6 @@ pub fn run(config: I18nConfig) -> Result<()> {
         temp_path,
         true,
     );
-    let ts_plan = resolve_output_plan(
-        config.ts_out.as_deref(),
-        config.no_ts,
-        TS_DEFAULT_OUT,
-        "ts",
-        temp_path,
-        true,
-    );
     let android_plan = resolve_output_plan(
         config.android_out.as_deref(),
         config.no_android,
@@ -582,11 +715,50 @@ pub fn run(config: I18nConfig) -> Result<()> {
         false,
     );
 
-    // 5. Share the (combined, keys) computation between Rust and TS — they
-    // pull from the same scope set, so the data is identical.
-    let rust_ts_active = rust_plan.is_some() || ts_plan.is_some();
-    let rust_ts_combined = rust_ts_active.then(|| translations_for_target(&scoped, Target::Rust));
-    let rust_ts_keys = rust_ts_combined.as_ref().map(|c| {
+    let view_plan = resolve_output_plan(
+        config.view_out.as_deref(),
+        config.no_view || !config.input.join(VIEW_DIR).is_dir(),
+        VIEW_DEFAULT_OUT,
+        "view/words.js",
+        temp_path,
+        true,
+    );
+    let liuli_plan = resolve_output_plan(
+        config.liuli_out.as_deref(),
+        config.no_liuli || !config.input.join(LIULI_DIR).is_dir(),
+        LIULI_DEFAULT_OUT,
+        "liuli/words.ts",
+        temp_path,
+        true,
+    );
+    let view_messages_plan = resolve_output_plan(
+        None,
+        config.no_view || config.view_out.is_some() || !config.input.join(VIEW_DIR).is_dir(),
+        VIEW_MESSAGES_OUT,
+        "view/messages/en.json",
+        temp_path,
+        true,
+    );
+    let liuli_messages_plan = resolve_output_plan(
+        None,
+        config.no_liuli || config.liuli_out.is_some() || !config.input.join(LIULI_DIR).is_dir(),
+        LIULI_MESSAGES_OUT,
+        "liuli/messages/en.json",
+        temp_path,
+        true,
+    );
+
+    // 5. The Rust target's combined translations and key set.
+    let rust_combined = rust_plan
+        .is_some()
+        .then(|| {
+            platform_form(
+                &translations_for_target(&scoped, Target::Rust),
+                ArgForm::Icu,
+            )
+        })
+        .transpose()?;
+    let rust_keys = rust_combined.as_ref().map(|c| {
         c.values()
             .flat_map(|t| t.keys().cloned().map(|k| (k, ())))
             .collect::<BTreeMap<String, ()>>()
@@ -596,29 +768,56 @@ pub fn run(config: I18nConfig) -> Result<()> {
     if let Some(plan) = &rust_plan {
         generate_rust(
             &plan.write_to,
-            rust_ts_combined.as_ref().expect("rust_ts_combined"),
-            rust_ts_keys.as_ref().expect("rust_ts_keys"),
+            rust_combined.as_ref().expect("rust_combined"),
+            rust_keys.as_ref().expect("rust_keys"),
             &err_code_keys,
         )?;
+        let view = config.input.join(VIEW_DIR);
+        if view.is_dir() {
+            let mut generated = fs::read_to_string(&plan.write_to)?;
+            generated.push_str(&view_error_words_rust(&view)?);
+            fs::write(&plan.write_to, generated)?;
+        }
     }
     if let Some(plan) = &android_plan {
-        let combined = translations_for_target(&scoped, Target::Android);
+        let combined = platform_form(
+            &translations_for_target(&scoped, Target::Android),
+            ArgForm::Printf("s"),
+        )?;
         generate_android(&plan.write_to, &combined)?;
     }
     if let Some(plan) = &ios_plan {
-        let combined = translations_for_target(&scoped, Target::Apple);
+        let combined = platform_form(
+            &translations_for_target(&scoped, Target::Apple),
+            ArgForm::Printf("@"),
+        )?;
         generate_ios(&plan.write_to, &combined)?;
     }
     if let Some(plan) = &harmony_plan {
-        let combined = translations_for_target(&scoped, Target::Harmony);
+        let combined = platform_form(
+            &translations_for_target(&scoped, Target::Harmony),
+            ArgForm::Printf("s"),
+        )?;
         generate_harmony(&plan.write_to, &combined)?;
     }
-    if let Some(plan) = &ts_plan {
-        generate_typescript(
-            &plan.write_to,
-            rust_ts_keys.as_ref().expect("rust_ts_keys"),
-            &err_code_keys,
-        )?;
+
+    if let Some(plan) = &view_plan {
+        generate_view_words(&config.input.join(VIEW_DIR), &plan.write_to)?;
+    }
+    if let Some(plan) = &liuli_plan {
+        generate_liuli_words(&config.input.join(LIULI_DIR), &plan.write_to)?;
+    }
+    for (plan, dir) in [
+        (&view_messages_plan, VIEW_DIR),
+        (&liuli_messages_plan, LIULI_DIR),
+    ] {
+        if let Some(plan) = plan {
+            let source = config
+                .input
+                .join(dir)
+                .join(format!("{PACKAGE_SOURCE}.json"));
+            write_module(&plan.write_to, fs::read_to_string(&source)?)?;
+        }
     }
 
     // 7. Verify mode: diff generated tempdir against checked-in expected.
@@ -626,10 +825,13 @@ pub fn run(config: I18nConfig) -> Result<()> {
         let mut drift = Vec::new();
         for plan in [
             &rust_plan,
-            &ts_plan,
             &android_plan,
             &ios_plan,
             &harmony_plan,
+            &view_plan,
+            &liuli_plan,
+            &view_messages_plan,
+            &liuli_messages_plan,
         ]
         .into_iter()
         .flatten()
@@ -652,6 +854,193 @@ pub fn run(config: I18nConfig) -> Result<()> {
         }
     }
 
+    Ok(())
+}
+
+/// `<dir>/<language>.json`, every key under `prefix`, each translation true to the `en` source.
+/// A missing word falls back to English at run time.
+fn package_catalogues(
+    dir: &Path,
+    prefix: &str,
+) -> Result<BTreeMap<String, lingxia_i18n::Catalogue>> {
+    let problems = |problems: Vec<lingxia_i18n::Problem>| {
+        problems
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let mut languages = BTreeMap::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        let Some(tag) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        let catalogue =
+            lingxia_i18n::Catalogue::parse(&fs::read_to_string(&path)?, tag == PACKAGE_SOURCE)
+                .map_err(|found| anyhow!("{}: {}", path.display(), problems(found)))?;
+        languages.insert(tag.to_string(), catalogue);
+    }
+    let source = languages
+        .get(PACKAGE_SOURCE)
+        .ok_or_else(|| anyhow!("{}: no {PACKAGE_SOURCE}.json source", dir.display()))?;
+    for (tag, catalogue) in &languages {
+        if let Some(key) = catalogue
+            .entries
+            .keys()
+            .find(|key| !key.starts_with(prefix))
+        {
+            bail!(
+                "{}/{tag}.json: '{key}' is not a {prefix} key",
+                dir.display()
+            );
+        }
+        let (found, missing) = lingxia_i18n::check(source, catalogue);
+        if !found.is_empty() {
+            bail!("{}/{tag}.json: {}", dir.display(), problems(found));
+        }
+        // A language LingXia ships is complete; an app fills a gap of its own in its catalogue.
+        if !missing.is_empty() {
+            bail!(
+                "{}/{tag}.json: untranslated: {}",
+                dir.display(),
+                missing.join(", ")
+            );
+        }
+    }
+    Ok(languages)
+}
+
+fn language_objects(languages: &BTreeMap<String, lingxia_i18n::Catalogue>) -> String {
+    let mut out = String::new();
+    for (tag, catalogue) in languages {
+        let object = lingxia_i18n::js::module(catalogue);
+        let object = object
+            .strip_prefix("export default ")
+            .and_then(|rest| rest.strip_suffix(";\n"))
+            .expect("js::module is one default export");
+        out.push_str(&format!("{tag:?}: {object},\n"));
+    }
+    out
+}
+
+fn write_module(out: &Path, module: String) -> Result<()> {
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(out, module)?;
+    Ok(())
+}
+
+/// The View runtime's words (`@view.*`); they take no arguments, so no formatter.
+fn generate_view_words(dir: &Path, out: &Path) -> Result<()> {
+    let languages = package_catalogues(dir, "@view.")?;
+    for (lang, catalogue) in &languages {
+        for (key, entry) in &catalogue.entries {
+            if !entry.signature.is_empty() {
+                bail!(
+                    "i18n/view/{lang}.json: `{key}` must not take arguments (View words run without a formatter)"
+                );
+            }
+        }
+    }
+    write_module(
+        out,
+        format!(
+            "// Generated by `lingxia gen i18n` from i18n/view/. Do not edit.\n\n\
+             export const source = {PACKAGE_SOURCE:?};\nexport const words = {{\n{}}};\n",
+            language_objects(&languages)
+        ),
+    )
+}
+
+/// `view_error_word`: the View's `@view.error.*` words for Logic's `lx.ui.toast(e)` and `lx.ui.alert(e)`, so both
+/// layers say a failure the same way from one catalogue.
+fn view_error_words_rust(dir: &Path) -> Result<String> {
+    let languages = package_catalogues(dir, "@view.")?;
+    let mut out = String::from(
+        "\n#[rustfmt::skip]\n\
+         /// A `@view.error.*` word (`network`, `failed`, …) in `language`'s base tag; `None` for a\n\
+         /// language LingXia does not translate.\n\
+         pub fn view_error_word(word: &str, language: &str) -> Option<&'static str> {\n    \
+         let lang = language.split(['-', '_']).next().unwrap_or(language).to_ascii_lowercase();\n    \
+         Some(match (word, lang.as_str()) {\n",
+    );
+    for (tag, catalogue) in &languages {
+        for (key, entry) in &catalogue.entries {
+            let Some(word) = key.strip_prefix("@view.error.") else {
+                continue;
+            };
+            let text = lingxia_i18n::format::format(&entry.message, tag, &serde_json::Value::Null);
+            out.push_str(&format!(
+                "        ({word:?}, {tag:?}) => \"{}\",\n",
+                escape_rust_string(&text)
+            ));
+        }
+    }
+    out.push_str("        _ => return None,\n    })\n}\n");
+    Ok(out)
+}
+
+/// A package's `PackageWords` module, which `packageText` reads; `from` names its input.
+fn package_words_module(
+    languages: &BTreeMap<String, lingxia_i18n::Catalogue>,
+    from: &str,
+) -> String {
+    format!(
+        "// Generated by `lingxia gen i18n` from {from}. Do not edit.\n// @ts-nocheck\n\n\
+         const languages = {{\n{}}};\n{}\n\
+         export default {{ source: {PACKAGE_SOURCE:?}, languages, formatter }};\n",
+        language_objects(languages),
+        lingxia_i18n::js::formatter(&languages.keys().map(String::as_str).collect::<Vec<_>>())
+            .replacen("export function formatter", "function formatter", 1)
+    )
+}
+
+/// Liuli's words (`@liuli.*`).
+fn generate_liuli_words(dir: &Path, out: &Path) -> Result<()> {
+    let languages = package_catalogues(dir, "@liuli.")?;
+    write_module(out, package_words_module(&languages, "i18n/liuli/"))
+}
+
+/// `--package <dir>`: `<dir>/messages/` to `<dir>/src/i18n/words.ts`, under the source's namespace.
+fn generate_package_words(dir: &Path, check: bool) -> Result<()> {
+    let messages = dir.join("messages");
+    let source = messages.join(format!("{PACKAGE_SOURCE}.json"));
+    let keys: serde_json::Map<String, serde_json::Value> = serde_json::from_str(
+        &fs::read_to_string(&source).with_context(|| format!("read {}", source.display()))?,
+    )
+    .with_context(|| format!("{} is not a JSON object", source.display()))?;
+    let prefix = keys
+        .keys()
+        .next()
+        .and_then(|key| key.strip_prefix('@'))
+        .and_then(|key| key.split_once('.'))
+        .map(|(namespace, _)| format!("@{namespace}."))
+        .ok_or_else(|| {
+            anyhow!(
+                "{}: a package's keys start with its `@namespace.`",
+                source.display()
+            )
+        })?;
+    let module = package_words_module(&package_catalogues(&messages, &prefix)?, "messages/");
+    let out = dir.join("src/i18n/words.ts");
+    if !check {
+        write_module(&out, module)?;
+        println!("Wrote {}", out.display());
+        return Ok(());
+    }
+    if fs::read_to_string(&out).ok().as_deref() != Some(module.as_str()) {
+        bail!(
+            "{} is stale; run `lingxia gen i18n --package {}`",
+            out.display(),
+            dir.display()
+        );
+    }
     Ok(())
 }
 
@@ -909,7 +1298,7 @@ fn validate_permission_key_sets(permission_cli_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn flatten_yaml(value: &serde_yaml_ng::Value, prefix: Option<String>) -> Translations {
+pub(crate) fn flatten_yaml(value: &serde_yaml_ng::Value, prefix: Option<String>) -> Translations {
     let mut map = Translations::new();
 
     match value {
@@ -1058,6 +1447,18 @@ fn generate_rust(
 
     content.push_str("#[rustfmt::skip]\n");
     content.push_str("impl I18nKey {\n");
+    content.push_str("    /// The key as `i18n/` names it, flat: `file_chooser_filter_label`.\n");
+    content.push_str("    pub fn name(&self) -> &'static str {\n        match self {\n");
+    for key in all_keys.keys() {
+        content.push_str(&format!(
+            "            I18nKey::{} => \"{key}\",\n",
+            key.to_pascal_case()
+        ));
+    }
+    content.push_str("        }\n    }\n}\n\n");
+
+    content.push_str("#[rustfmt::skip]\n");
+    content.push_str("impl I18nKey {\n");
     content.push_str("    pub fn get(&self, locale: &str) -> &'static str {\n");
     content.push_str(
         "        let lang = locale.split('-').next().unwrap_or(locale).to_ascii_lowercase();\n",
@@ -1147,71 +1548,12 @@ fn generate_rust(
     Ok(())
 }
 
-fn escape_ts_string(val: &str) -> String {
-    val.replace('\\', "\\\\").replace('"', "\\\"")
-}
-
-fn generate_typescript(
-    out_dir: &PathBuf,
-    all_keys: &BTreeMap<String, ()>,
-    err_code_keys: &BTreeMap<u32, String>,
-) -> Result<()> {
-    fs::create_dir_all(out_dir).with_context(|| {
-        format!(
-            "Failed to create TypeScript output dir {}",
-            out_dir.display()
-        )
-    })?;
-
-    let mut i18n_content = String::from(GEN_HEADER_RUST);
-    i18n_content.push_str("export const I18N_KEYS = [\n");
-    for key in all_keys.keys() {
-        i18n_content.push_str(&format!("  \"{}\",\n", escape_ts_string(key)));
-    }
-    i18n_content.push_str("] as const;\n\n");
-    i18n_content.push_str("export type I18nKey = (typeof I18N_KEYS)[number];\n");
-
-    let i18n_file = out_dir.join("i18n.ts");
-    fs::write(&i18n_file, i18n_content)
-        .with_context(|| format!("Failed to write {}", i18n_file.display()))?;
-    println!("Generated TypeScript: {:?}", i18n_file);
-
-    let mut error_content = String::from(GEN_HEADER_RUST);
-    error_content.push_str("import type { I18nKey } from \"./i18n.js\";\n\n");
-    error_content.push_str("export const ERR_CODE_INFO_BY_CODE = {\n");
-    for (code, key) in err_code_keys {
-        error_content.push_str(&format!(
-            "  {}: {{ code: {}, key: \"{}\" }},\n",
-            code,
-            code,
-            escape_ts_string(key)
-        ));
-    }
-    error_content.push_str("} as const;\n\n");
-    error_content.push_str(
-        "export type LxErrorCode = (typeof ERR_CODE_INFO_BY_CODE)[keyof typeof ERR_CODE_INFO_BY_CODE][\"code\"];\n",
-    );
-    error_content.push_str("export interface LxErrorCodeInfo {\n");
-    error_content.push_str("  readonly code: LxErrorCode;\n");
-    error_content.push_str("  readonly key: I18nKey;\n");
-    error_content.push_str("}\n\n");
-
-    let error_file = out_dir.join("error.ts");
-    fs::write(&error_file, error_content)
-        .with_context(|| format!("Failed to write {}", error_file.display()))?;
-    println!("Generated TypeScript: {:?}", error_file);
-
-    Ok(())
-}
-
 fn generate_android(base_res_dir: &Path, i18n_map: &I18nMap) -> Result<()> {
     for (lang, translations) in i18n_map {
         let dirname = if lang == "en-US" {
             "values".to_string()
-        } else if lang == "zh-CN" {
-            "values-zh-rCN".to_string()
         } else {
-            format!("values-{}", lang)
+            crate::product_i18n::android_values_dir(lang)
         };
 
         let dir_path = base_res_dir.join(dirname);
@@ -1318,6 +1660,24 @@ mod tests {
     use std::path::Path;
     use tempfile::TempDir;
 
+    #[test]
+    fn printf_arguments_are_numbered_in_the_source_order_and_must_survive_translation() {
+        let map = |zh: &str| -> I18nMap {
+            let one = |text: &str| {
+                Translations::from([("k".to_string(), TranslationValue::from_string(text.into()))])
+            };
+            I18nMap::from([
+                ("en-US".to_string(), one("{app} {version} 100%")),
+                ("zh-CN".to_string(), one(zh)),
+            ])
+        };
+        let apple = platform_form(&map("{version} 的 {app}"), ArgForm::Printf("@")).unwrap();
+        assert_eq!(apple["en-US"]["k"].default, "%1$@ %2$@ 100%%");
+        assert_eq!(apple["zh-CN"]["k"].default, "%2$@ 的 %1$@");
+        let error = platform_form(&map("{app}"), ArgForm::Printf("s")).unwrap_err();
+        assert!(format!("{error:#}").contains("zh-CN k"), "{error:#}");
+    }
+
     fn write_file(dir: &Path, rel: &str, content: &str) {
         let path = dir.join(rel);
         if let Some(parent) = path.parent() {
@@ -1334,7 +1694,6 @@ mod tests {
             no_android: true,
             no_ios: true,
             no_harmony: true,
-            no_ts: true,
             ..I18nConfig::default()
         }
     }
@@ -1468,6 +1827,45 @@ mod tests {
     }
 
     #[test]
+    fn a_package_generates_its_words_under_its_namespace_and_checks_for_drift() {
+        let temp = TempDir::new().expect("temp dir");
+        let dir = temp.path();
+        write_file(
+            dir,
+            "messages/en.json",
+            r#"{"@demo.hello":{"defaultMessage":"Hello {name}","description":"A greeting."}}"#,
+        );
+        write_file(
+            dir,
+            "messages/zh.json",
+            r#"{"@demo.hello":{"defaultMessage":"你好{name}"}}"#,
+        );
+        let out = dir.join("src/i18n/words.ts");
+        assert!(
+            generate_package_words(dir, true).is_err(),
+            "nothing generated yet"
+        );
+        generate_package_words(dir, false).expect("generate");
+        let words = fs::read_to_string(&out).unwrap();
+        assert!(words.starts_with("// Generated by `lingxia gen i18n` from messages/."));
+        assert!(words.contains("\"@demo.hello\"") && words.contains("\"zh\""));
+        generate_package_words(dir, true).expect("in step");
+        fs::write(&out, format!("{words}// edited\n")).unwrap();
+        let stale = generate_package_words(dir, true).expect_err("drift");
+        assert!(stale.to_string().contains("is stale"), "{stale}");
+        write_file(
+            dir,
+            "messages/zh.json",
+            r#"{"@other.hello":{"defaultMessage":"你好"}}"#,
+        );
+        let foreign = generate_package_words(dir, false).expect_err("foreign key");
+        assert!(
+            foreign.to_string().contains("is not a @demo. key"),
+            "{foreign}"
+        );
+    }
+
+    #[test]
     fn fails_when_locale_keys_mismatch() {
         let temp = TempDir::new().expect("temp dir");
         let root = temp.path();
@@ -1573,6 +1971,26 @@ mod tests {
 
         let error = run(base_config(root)).expect_err("expected shared boundary failure");
         assert!(error.to_string().contains("must not define [err_code]"));
+    }
+
+    /// The repository's own `i18n/` generates for every target and matches the committed Rust
+    /// output: a merge that puts one key in two scopes fails here, not on a
+    /// fresh checkout's first host build.
+    #[test]
+    fn the_repository_strings_generate_for_every_target() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        run(I18nConfig {
+            input: root.join("i18n"),
+            check: true,
+            rust_out: Some(root.join(RUST_DEFAULT_OUT)),
+            android_out: Some(root.join(ANDROID_DEFAULT_OUT)),
+            ios_out: Some(root.join(APPLE_DEFAULT_OUT)),
+            harmony_out: Some(root.join(HARMONY_DEFAULT_OUT)),
+            view_out: Some(root.join(VIEW_DEFAULT_OUT)),
+            liuli_out: Some(root.join(LIULI_DEFAULT_OUT)),
+            ..I18nConfig::default()
+        })
+        .expect("i18n/ must generate cleanly; run `lingxia gen i18n` and read its error");
     }
 
     #[test]

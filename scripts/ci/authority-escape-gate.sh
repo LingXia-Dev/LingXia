@@ -13,11 +13,12 @@ BASE_EXPECTATIONS=(
   'E0425|let _ = lxapp::host::__install_app_resource_grant_resolver;'
   'E0425|let _ = lxapp::host::__install_devtools_resource_grant_resolver;'
   'E0599|let _ = lxapp::host::AuthenticatedCaller::LxAppSession;'
-  'E0599|let _ = lxapp::host::AuthenticatedCaller::BrowserDocument;'
   'E0425|let _ = lxapp::add_global_page_script;'
   'E0599|let _ = lxapp::LxApp::add_page_script;'
   'E0425|let _ = lingxia::__init_with_native_authority;'
   'E0425|let _ = lingxia::resolve_settings_destination;'
+  'E0425|let _ = lxapp::launch_lxapp_logic;'
+  'E0451|let _ = lingxia::LogicLauncher { _sealed: () };'
 )
 APPLE_EXPECTATION='E0603|let _ = lingxia::apple::resolve_settings_destination_for_host;'
 
@@ -118,6 +119,7 @@ run_gate() {
     cargo check \
       --manifest-path "$FIXTURE_MANIFEST" \
       --all-features \
+      --keep-going \
       --color never >"$output" 2>&1
   status=$?
   set -e

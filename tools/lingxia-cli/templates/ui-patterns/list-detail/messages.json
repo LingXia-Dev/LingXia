@@ -1,0 +1,19 @@
+{
+  "__KEY__.title": { "defaultMessage": "Requests", "description": "Title of the page and accessible name of its list." },
+  "__KEY__.search": { "defaultMessage": "Search requests", "description": "Search field over the list." },
+  "__KEY__.results": { "defaultMessage": "{shown} of {total} requests", "description": "How many rows the search leaves, read aloud. shown = rows shown, total = all rows." },
+  "__KEY__.noMatch": { "defaultMessage": "No requests match", "description": "Shown when the search leaves no rows." },
+  "__KEY__.noMatchHelp": { "defaultMessage": "Try a name or a word from the subject.", "description": "Help under No requests match." },
+  "__KEY__.noneOpen": { "defaultMessage": "No request selected", "description": "Detail pane before a row is chosen." },
+  "__KEY__.noneOpenHelp": { "defaultMessage": "Choose a request from the list.", "description": "Help in the empty detail pane." },
+  "__KEY__.statusSubmitted": { "defaultMessage": "Submitted", "description": "Request status." },
+  "__KEY__.statusReview": { "defaultMessage": "In review", "description": "Request status." },
+  "__KEY__.statusApproved": { "defaultMessage": "Approved", "description": "Request status." },
+  "__KEY__.approve": { "defaultMessage": "Approve", "description": "Button that approves the open request." },
+  "__KEY__.askQuestion": { "defaultMessage": "Ask a question", "description": "Button that moves the open request into review." },
+  "__KEY__.details": { "defaultMessage": "Request details", "description": "Accessible name of the request's facts." },
+  "__KEY__.reference": { "defaultMessage": "Reference", "description": "Label: the request's id." },
+  "__KEY__.received": { "defaultMessage": "Received", "description": "Label: when the request arrived." },
+  "__KEY__.amount": { "defaultMessage": "Amount", "description": "Label: the money asked for." },
+  "__KEY__.money": { "defaultMessage": "€{amount}", "description": "An amount of money. amount = the number, already formatted." }
+}

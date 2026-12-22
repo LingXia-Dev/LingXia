@@ -459,16 +459,9 @@ pub fn clear(project_root: &Path) -> Result<()> {
 /// Put the lock's commit at `.lingxia/lingxia-src`, where the manifest's
 /// managed path patches point, unless a local source stands in for it.
 pub fn prepare_source(project_root: &Path) -> Result<()> {
-    if overrides::source(project_root)?.is_some() {
-        return Ok(());
-    }
-    let Some(lock) = read(project_root)? else {
+    let Some(pinned) = patched_pin(project_root)? else {
         return Ok(());
     };
-    let pinned = lock.lingxia;
-    if pinned.is_official_release() {
-        return Ok(());
-    }
     ensure_source(
         project_root,
         &pinned.git,
@@ -478,8 +471,25 @@ pub fn prepare_source(project_root: &Path) -> Result<()> {
     .map(|_| ())
 }
 
+/// The lock's commit when the build takes it through the root manifest's managed patches: not
+/// an official release (crates.io serves that) and no local source standing in for it. Refuses
+/// a layout whose cargo would never read those patches.
+pub fn patched_pin(project_root: &Path) -> Result<Option<Pin>> {
+    if overrides::source(project_root)?.is_some() {
+        return Ok(None);
+    }
+    let Some(lock) = read(project_root)? else {
+        return Ok(None);
+    };
+    if lock.lingxia.is_official_release() {
+        return Ok(None);
+    }
+    require_root_workspace(project_root, LayoutUse::Build)?;
+    Ok(Some(lock.lingxia))
+}
+
 /// The pin covers native code only: crates and platform SDKs. Page JS
-/// (`@lingxia/bridge`, `@lingxia/polyfills`) is embedded in the CLI and npm
+/// (the bridge runtime in `@lingxia/webview`) is embedded in the CLI and npm
 /// packages come from the registry, both on the release line. A pinned
 /// commit whose page JS differs from this CLI's would build an app whose
 /// pages run another bridge than its native side expects, so builds stop.
@@ -505,7 +515,7 @@ pub fn ensure_js_matches_cli(project_root: &Path) -> Result<()> {
         .with_context(|| format!("read the page JS in {}", packages.display()))?;
     if pinned != env!("LINGXIA_EMBEDDED_JS_DIGEST") {
         bail!(
-            "the pinned LingXia source changes the page bridge or polyfills (packages/lingxia-bridge, packages/lingxia-polyfills), which this CLI embeds from its own release.\n  A pin covers native code (crates, SDKs); page JS changes ship in a release. Use the CLI release that carries them, or pin a commit whose bridge matches this CLI."
+            "the pinned LingXia source changes the page bridge (packages/lingxia-webview/src/bridge), which this CLI embeds from its own release.\n  A pin covers native code (crates, SDKs); page JS changes ship in a release. Use the CLI release that carries them, or pin a commit whose bridge matches this CLI."
         );
     }
     Ok(())
@@ -539,6 +549,83 @@ pub fn sync_project_skill_if_pinned() {
     }
 }
 
+/// How to reach the layout `lingxia new` writes, which is the only one pins patch.
+const ROOT_WORKSPACE_FIX: &str = "make the project root the workspace, as `lingxia new` does: a root Cargo.toml with `[workspace]`, `members = [\"native\"]` (with \"windows\" too for a Windows host), `default-members = [\"native\"]` and `resolver = \"3\"`, then remove native/Cargo.toml's `[workspace]` and move its `[profile.*]` sections up to the root Cargo.toml";
+
+/// Who needs the root workspace: `lingxia pin` writing its patches, or a build of a pinned commit.
+#[derive(Clone, Copy)]
+pub enum LayoutUse {
+    Pin,
+    Build,
+}
+
+/// A project's native crate must be a member of a root `Cargo.toml` workspace: a pin's managed
+/// patches live in that manifest, and cargo reads patches only from the workspace root. Any
+/// other layout is refused, naming what was found and the fix; a project without
+/// `native/Cargo.toml` has no crate to patch.
+pub fn require_root_workspace(root: &Path, use_: LayoutUse) -> Result<()> {
+    let native = root.join("native").join("Cargo.toml");
+    if !native.is_file() {
+        return Ok(());
+    }
+    let table = |path: &Path| -> Result<Option<toml::Table>> {
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+        toml::from_str(&text)
+            .map(Some)
+            .with_context(|| format!("parse {}", path.display()))
+    };
+    let own_workspace = table(&native)?.is_some_and(|t| t.contains_key("workspace"));
+    let manifest = table(&root.join("Cargo.toml"))?;
+    let takes_native = manifest
+        .as_ref()
+        .and_then(|t| t.get("workspace"))
+        .and_then(|w| w.get("members"))
+        .and_then(toml::Value::as_array)
+        .is_some_and(|members| {
+            members
+                .iter()
+                .filter_map(toml::Value::as_str)
+                .any(|member| {
+                    let member = member.trim_start_matches("./").trim_end_matches('/');
+                    member == "native" || member == "*"
+                })
+        });
+    if !own_workspace && takes_native {
+        return Ok(());
+    }
+    let found = match (own_workspace, &manifest) {
+        (true, None) => match use_ {
+            LayoutUse::Pin => {
+                "native/Cargo.toml is its own workspace, so pin has no root Cargo.toml to patch"
+            }
+            LayoutUse::Build => {
+                "native/Cargo.toml is its own workspace, so there is no root Cargo.toml holding the pinned LingXia's patches"
+            }
+        },
+        (true, Some(_)) => {
+            "native/Cargo.toml is its own workspace, so cargo never reads the root Cargo.toml's patches"
+        }
+        (false, None) => match use_ {
+            LayoutUse::Pin => {
+                "native/Cargo.toml has no root Cargo.toml workspace, so pin has nothing to patch"
+            }
+            LayoutUse::Build => {
+                "native/Cargo.toml has no root Cargo.toml workspace, so nothing holds the pinned LingXia's patches"
+            }
+        },
+        (false, Some(_)) => {
+            "the root Cargo.toml's `[workspace] members` does not take native, so cargo never reads its patches for it"
+        }
+    };
+    match use_ {
+        LayoutUse::Pin => bail!("{found}; {ROOT_WORKSPACE_FIX}"),
+        LayoutUse::Build => bail!("{found}; {ROOT_WORKSPACE_FIX}, and run `lingxia pin` again"),
+    }
+}
+
 /// `[workspace.package] version` (or `[package] version`) of a manifest.
 pub fn manifest_version(manifest: &Path) -> Result<String> {
     let text =
@@ -558,6 +645,83 @@ pub fn manifest_version(manifest: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn project(native: &str, root_manifest: Option<&str>) -> tempfile::TempDir {
+        let temp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(temp.path().join("native")).unwrap();
+        fs::write(temp.path().join("native/Cargo.toml"), native).unwrap();
+        if let Some(manifest) = root_manifest {
+            fs::write(temp.path().join("Cargo.toml"), manifest).unwrap();
+        }
+        temp
+    }
+
+    const NATIVE: &str = "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+
+    #[test]
+    fn only_a_native_crate_in_a_root_workspace_takes_a_pin() {
+        let current = project(NATIVE, Some("[workspace]\nmembers = [\"native\"]\n"));
+        require_root_workspace(current.path(), LayoutUse::Pin).unwrap();
+        let refused = [
+            (
+                format!("{NATIVE}[workspace]\n"),
+                None,
+                "native/Cargo.toml is its own workspace, so pin has no root Cargo.toml to patch",
+            ),
+            (
+                format!("{NATIVE}[workspace]\n"),
+                Some("[workspace]\nmembers = [\"native\"]\n"),
+                "native/Cargo.toml is its own workspace, so cargo never reads the root Cargo.toml's patches",
+            ),
+            (
+                NATIVE.to_string(),
+                None,
+                "native/Cargo.toml has no root Cargo.toml workspace, so pin has nothing to patch",
+            ),
+            (
+                NATIVE.to_string(),
+                Some("[workspace]\nmembers = [\"tools\"]\n"),
+                "the root Cargo.toml's `[workspace] members` does not take native",
+            ),
+        ];
+        for (native, root_manifest, found) in refused {
+            let temp = project(&native, root_manifest);
+            let error = require_root_workspace(temp.path(), LayoutUse::Pin)
+                .unwrap_err()
+                .to_string();
+            assert!(error.starts_with(found), "{error}");
+            assert!(error.ends_with(ROOT_WORKSPACE_FIX), "{error}");
+        }
+        let lxapp_only = tempfile::tempdir().unwrap();
+        require_root_workspace(lxapp_only.path(), LayoutUse::Pin).unwrap();
+    }
+
+    #[test]
+    fn a_build_of_a_pinned_commit_refuses_the_old_layout_and_a_release_pin_builds_on() {
+        let temp = project(&format!("{NATIVE}[workspace]\n"), None);
+        let pin = |reference: &str, git: &str| Pin {
+            git: git.into(),
+            reference: reference.into(),
+            commit: "0123456789abcdef0123456789abcdef01234567".into(),
+            workspace_version: "0.32.0".into(),
+            cli_version: "0.32.0".into(),
+            pinned_at: "2026-12-19T00:00:00Z".into(),
+        };
+        write(temp.path(), pin("main", OFFICIAL_GIT)).unwrap();
+        let error = prepare_source(temp.path()).unwrap_err().to_string();
+        assert_eq!(
+            error,
+            format!(
+                "native/Cargo.toml is its own workspace, so there is no root Cargo.toml holding the pinned LingXia's patches; {ROOT_WORKSPACE_FIX}, and run `lingxia pin` again"
+            )
+        );
+        assert!(
+            !source_dir(temp.path()).exists(),
+            "nothing is fetched first"
+        );
+        write(temp.path(), pin("lingxia-crates-v0.32.0", OFFICIAL_GIT)).unwrap();
+        assert!(patched_pin(temp.path()).unwrap().is_none());
+    }
 
     #[test]
     fn peeled_tags_win_over_annotated_tag_objects() {

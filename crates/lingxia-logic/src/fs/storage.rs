@@ -1,10 +1,13 @@
-use crate::i18n::js_error_from_business_code_with_detail;
+use crate::i18n::{js_error, js_internal_error};
 pub(crate) use lingxia_service::storage::{
-    StorageQuotaError, ensure_app_storage_quota, ensure_app_storage_quota_preserving_many,
-    ensure_temp_quota, ensure_usercache_quota, ensure_usercache_quota_preserving,
-    ensure_userdata_quota, ensure_userdata_quota_with_removed, path_size,
+    Quota, StorageQuotaError, StorageShort, TEMP_MAX_BYTES, app_storage_room, disk_room,
+    ensure_app_storage_quota, ensure_app_storage_quota_preserving_many,
+    ensure_temp_quota_from_staging, ensure_usercache_quota, ensure_usercache_quota_preserving,
+    ensure_userdata_quota, ensure_userdata_quota_with_removed, path_size, same_volume,
+    userdata_room,
 };
-use lingxia_service::storage::{cleanup_cache_to_free_bytes, is_enospc};
+use lingxia_service::storage::{Room, is_storage_full, make_room};
+use lingxia_transfer::fs::rename_no_replace;
 use rong::RongJSError;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,16 +17,31 @@ use std::time::{SystemTime, UNIX_EPOCH};
 static ATOMIC_WRITE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) fn quota_error_to_js(err: StorageQuotaError) -> RongJSError {
-    js_error_from_business_code_with_detail(1002, err.detail())
+    js_error(err.to_error())
 }
 
-/// Run a write operation; if it fails with ENOSPC, free up usercache LRU
-/// across all LxApps and retry once. `preserve` lists usercache paths the
-/// recovery pass must not delete: typically the source (so a read-in-flight
-/// op can complete) and the destination (so the prior version of an
-/// overwrite isn't wiped before the retry succeeds).
+pub(crate) fn storage_full_to_js(short: StorageShort) -> RongJSError {
+    js_error(lingxia_error::Error::from(short))
+}
+
+/// A failed write: a full disk is `storageFull` (with `bytesToFree` when making
+/// room measured it), anything else internal.
+pub(crate) fn write_error_to_js(err: io::Error, context: &str) -> RongJSError {
+    if is_storage_full(&err) {
+        storage_full_to_js(StorageShort::of(&err).unwrap_or_else(StorageShort::unknown))
+    } else {
+        js_internal_error(format!("{context}: {err}"))
+    }
+}
+
+/// Run a write operation; if the device is full, make room for it on `target`'s
+/// volume and retry once. Room comes from caches only when they can supply all of
+/// it, so a write that cannot fit deletes nothing and fails carrying what the user
+/// must free. `preserve` lists usercache paths that must survive: typically the
+/// source (so a read-in-flight op can complete) and the destination (so the prior
+/// version of an overwrite isn't wiped before the retry succeeds).
 pub(crate) fn with_disk_pressure_recovery<T, F>(
-    user_cache_dir: &Path,
+    target: &Path,
     incoming_bytes: u64,
     preserve: &[&Path],
     mut op: F,
@@ -32,13 +50,11 @@ where
     F: FnMut() -> io::Result<T>,
 {
     match op() {
-        Err(err) if is_enospc(&err) => {
-            let cache_parent = user_cache_dir.parent().unwrap_or(user_cache_dir);
-            let target = incoming_bytes
-                .saturating_add(incoming_bytes / 4)
-                .max(1 << 20);
-            cleanup_cache_to_free_bytes(cache_parent, target, preserve);
-            op()
+        Err(err) if is_storage_full(&err) => {
+            match make_room(target, incoming_bytes, Room::AfterFull, preserve) {
+                Ok(()) => op(),
+                Err(short) => Err(short.into_io()),
+            }
         }
         other => other,
     }
@@ -110,17 +126,14 @@ pub(crate) fn move_file_atomic_with_overwrite(
             "destination already exists",
         ));
     }
-    if path_exists_no_follow(destination) {
-        let temp_path = sibling_temp_path(destination);
-        let cleanup = TempCleanup::new(temp_path.clone());
-        std::fs::copy(source, &temp_path)?;
-        replace_with_temp(&temp_path, destination, true)?;
-        cleanup.disarm();
-        let _ = std::fs::remove_file(source);
-        return Ok(());
-    }
-    match std::fs::rename(source, destination) {
+    let renamed = if overwrite {
+        std::fs::rename(source, destination)
+    } else {
+        rename_no_replace(source, destination)
+    };
+    match renamed {
         Ok(()) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Err(already_exists()),
         Err(rename_err) => {
             let temp_path = sibling_temp_path(destination);
             let cleanup = TempCleanup::new(temp_path.clone());
@@ -217,30 +230,21 @@ fn replace_with_temp(temp_path: &Path, destination: &Path, overwrite: bool) -> i
             "destination is a directory",
         ));
     }
-    if path_exists_no_follow(destination) && !overwrite {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "destination already exists",
-        ));
-    }
-    if !path_exists_no_follow(destination) {
+    if overwrite {
+        // rename replaces an existing file atomically on every platform we ship.
         return std::fs::rename(temp_path, destination);
     }
+    rename_no_replace(temp_path, destination).map_err(|err| {
+        if err.kind() == io::ErrorKind::AlreadyExists {
+            already_exists()
+        } else {
+            err
+        }
+    })
+}
 
-    let backup_path = sibling_temp_path(destination);
-    let backup = TempCleanup::new(backup_path.clone());
-    std::fs::rename(destination, &backup_path)?;
-    match std::fs::rename(temp_path, destination) {
-        Ok(()) => {
-            let _ = std::fs::remove_file(&backup_path);
-            backup.disarm();
-            Ok(())
-        }
-        Err(err) => {
-            let _ = std::fs::rename(&backup_path, destination);
-            Err(err)
-        }
-    }
+fn already_exists() -> io::Error {
+    io::Error::new(io::ErrorKind::AlreadyExists, "destination already exists")
 }
 
 #[cfg(test)]

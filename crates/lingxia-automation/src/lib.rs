@@ -15,17 +15,25 @@ mod clock;
 mod desktop;
 // Dialogs are watched for a spec of a host run; without the runtime the
 // driver exists but every call rejects.
+#[cfg(feature = "webview")]
 mod browser;
+#[cfg(feature = "webview")]
+mod browser_driver;
 #[cfg(feature = "runtime")]
 mod dialogs;
 #[cfg(not(feature = "runtime"))]
 #[path = "dialogs/unavailable.rs"]
 mod dialogs;
 mod error;
+pub use error::set_app_foreground;
+mod gesture;
+pub mod gpu;
 mod host;
 mod info;
 mod input;
 mod js_payload;
+#[cfg(feature = "runtime")]
+mod language;
 mod nav;
 // Test network routes need a host run to own them; without the runtime the
 // driver exists but every call rejects.
@@ -35,6 +43,8 @@ use lingxia_network_dev as network;
 #[path = "network/unavailable.rs"]
 mod network;
 mod page;
+mod page_events;
+mod plugin;
 // Profile rollback needs a host run that owns an isolated profile; without
 // the runtime the driver exists but every call rejects.
 #[cfg(feature = "runtime")]
@@ -46,7 +56,12 @@ mod resolve;
 #[cfg(feature = "runtime")]
 pub mod runtime;
 mod shell;
+pub(crate) mod system;
+#[cfg(feature = "system-answer")]
+pub use system::book_dev;
 mod terminal;
+#[cfg(feature = "runtime")]
+mod view_env;
 
 use lxapp::host::AppResourceGrant;
 use lxapp::{LxApp, lx};
@@ -72,7 +87,11 @@ fn require_privilege(app: &LxApp, id: &str) -> JSResult<()> {
     let grant = match id {
         PRIV_AUTOMATION => AppResourceGrant::Automation,
         PRIV_HOST => AppResourceGrant::AutomationHost,
-        _ => return Err(auto_err(format!("unknown automation privilege: {id}"))),
+        _ => {
+            return Err(crate::error::internal(format!(
+                "unknown automation privilege: {id}"
+            )));
+        }
     };
     if app.has_resource_grant(grant) {
         Ok(())
@@ -186,7 +205,9 @@ impl JSAutomation {
 
     fn owner(&self) -> JSResult<Arc<LxApp>> {
         if self.host_runtime {
-            return Err(auto_err("a host automation run has no calling lxapp"));
+            return Err(crate::error::invalid_state(
+                "a host automation run has no calling lxapp",
+            ));
         }
         resolve::upgrade(&self.lxapp)
     }
@@ -240,7 +261,16 @@ impl JSAutomation {
 
     #[js_method(getter, enumerable)]
     fn browser(&self, ctx: JSContext) -> JSResult<JSObject> {
-        Ok(Class::lookup::<host::JSBrowserDriver>(&ctx)?.instance(host::JSBrowserDriver::new()))
+        #[cfg(feature = "webview")]
+        {
+            Ok(Class::lookup::<browser_driver::JSBrowserDriver>(&ctx)?
+                .instance(browser_driver::JSBrowserDriver::new()))
+        }
+        #[cfg(not(feature = "webview"))]
+        {
+            let _ = ctx;
+            Err(auto_err("E_NOT_SUPPORTED: host was built without WebView"))
+        }
     }
 
     /// Persisted host-shell shortcuts. This is automation setup/inspection,
@@ -263,7 +293,9 @@ impl JSAutomation {
         #[cfg(not(feature = "desktop"))]
         {
             let _ = ctx;
-            Err(auto_err("desktop automation is not built into this host"))
+            Err(crate::error::not_supported(
+                "desktop automation is not built into this host",
+            ))
         }
     }
 
@@ -280,13 +312,29 @@ impl JSAutomation {
     fn device(&self, ctx: JSContext) -> JSResult<JSObject> {
         Ok(Class::lookup::<host::JSDeviceDriver>(&ctx)?.instance(host::JSDeviceDriver::new()))
     }
+
+    /// Pages of the home lxapp's plugins, opened as host native code opens them. Home's own
+    /// Logic needs `automation`, any other lxapp `host`.
+    #[js_method(getter, enumerable)]
+    fn plugin(&self, ctx: JSContext) -> JSResult<JSObject> {
+        Ok(Class::lookup::<plugin::JSPluginDriver>(&ctx)?.instance(plugin::JSPluginDriver::new()))
+    }
+
+    /// Page failures recorded during a host test run; every call rejects outside one.
+    #[js_method(getter, enumerable, rename = "pageEvents")]
+    fn page_events(&self, ctx: JSContext) -> JSResult<JSObject> {
+        Ok(Class::lookup::<page_events::JSPageEventDriver>(&ctx)?
+            .instance(page_events::JSPageEventDriver::new()))
+    }
 }
 
 /// `lx.automation()` has one shape in Logic and host automation contexts. The
 /// factory itself grants nothing; selectors enforce their own privileges.
 fn make_automation(ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSObject> {
     if options.0.is_some() {
-        return Err(auto_err("lx.automation() takes no options"));
+        return Err(crate::error::invalid_arg(
+            "lx.automation() takes no options",
+        ));
     }
 
     if let Ok(lxapp) = LxApp::from_ctx(&ctx) {
@@ -298,7 +346,7 @@ fn make_automation(ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSObj
         return Ok(Class::lookup::<JSAutomation>(&ctx)?.instance(JSAutomation::host_runtime()));
     }
 
-    Err(auto_err(
+    Err(crate::error::invalid_state(
         "lx.automation() requires an lxapp logic context or trusted host automation context",
     ))
 }
@@ -315,8 +363,12 @@ pub fn init_automation_context(ctx: &JSContext) -> JSResult<()> {
     });
     ctx.register_hidden_class::<JSAutomation>()?;
     ctx.register_hidden_class::<page::JSPageDriver>()?;
+    ctx.register_hidden_class::<page::JSFeedbackDriver>()?;
+    ctx.register_hidden_class::<system::JSSystemDriver>()?;
+    ctx.register_hidden_class::<system::JSSystemDocuments>()?;
     ctx.register_hidden_class::<input::JSPagePointer>()?;
     ctx.register_hidden_class::<input::JSPageKey>()?;
+    ctx.register_hidden_class::<gesture::JSPageGesture>()?;
     ctx.register_hidden_class::<nav::JSNavDriver>()?;
     ctx.register_hidden_class::<network::JSNetworkDriver>()?;
     ctx.register_hidden_class::<network::JSMockDriver>()?;
@@ -330,10 +382,16 @@ pub fn init_automation_context(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<info::JSLxAppDriver>()?;
     ctx.register_hidden_class::<host::JSLxAppManager>()?;
     ctx.register_hidden_class::<host::JSDeviceDriver>()?;
-    ctx.register_hidden_class::<host::JSBrowserDriver>()?;
-    ctx.register_hidden_class::<host::JSBrowserCookies>()?;
-    ctx.register_hidden_class::<host::JSBrowserConsole>()?;
+    #[cfg(feature = "webview")]
+    {
+        ctx.register_hidden_class::<browser_driver::JSBrowserDriver>()?;
+        ctx.register_hidden_class::<browser_driver::JSBrowserCookies>()?;
+        ctx.register_hidden_class::<browser_driver::JSBrowserConsole>()?;
+    }
     ctx.register_hidden_class::<shell::JSShellDriver>()?;
+    ctx.register_hidden_class::<page_events::JSPageEventDriver>()?;
+    ctx.register_hidden_class::<plugin::JSPluginDriver>()?;
+    ctx.register_hidden_class::<plugin::JSNativePluginPageHandle>()?;
     ctx.register_hidden_class::<terminal::JSTerminalDriver>()?;
     #[cfg(feature = "desktop")]
     {
@@ -362,6 +420,10 @@ impl lx::LxLogicExtension for AutomationExtension {
             log::warn!("test network routing unavailable in this Logic context: {err}");
         }
         #[cfg(feature = "runtime")]
+        if let Err(err) = network::install_logic_native_mocks(ctx) {
+            log::warn!("native mocks unavailable in this Logic context: {err}");
+        }
+        #[cfg(feature = "runtime")]
         if let Err(err) = clock::install_logic_clock(ctx) {
             log::warn!("test clock unavailable in this Logic context: {err}");
         }
@@ -375,9 +437,17 @@ pub fn register_automation_runtime() {
     lx::register_logic_extension(Box::new(AutomationExtension));
     #[cfg(feature = "runtime")]
     dialogs::register_hook();
+    #[cfg(feature = "system-answer")]
+    system::shown::register_presenter();
     // Installed at bootstrap so host traffic before the first recording shows too.
     #[cfg(feature = "runtime")]
     network::observer::install();
+    // Every native call then passes the lxapp's mocks before its host route.
+    #[cfg(feature = "runtime")]
+    lxapp::host::register_native_mock_hook(Box::new(network::NativeMocks));
+    // And every GPU page `fetch` of an http(s) URL its routes and mocks, before the HTTP store.
+    #[cfg(feature = "runtime")]
+    lxapp::host::register_view_fetch_hook(Box::new(network::ViewFetches));
     // `Rong.SSE` can only be wrapped before lxapp freezes `Rong`.
     #[cfg(feature = "runtime")]
     lx::register_rong_member_wrapper("SSE", network::wrap_logic_sse);

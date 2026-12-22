@@ -2,11 +2,13 @@
 name = "lingxia-surface"
 version.workspace = true
 edition.workspace = true
-description = "Core surface presentation primitives (roles, kinds, positions) for the LingXia framework"
+rust-version.workspace = true
+description = "Core surface presentation primitives (roles, kinds, positions) and view tags for the LingXia framework"
 license = "MIT"
 repository.workspace = true
 
 [dependencies]
+log = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 

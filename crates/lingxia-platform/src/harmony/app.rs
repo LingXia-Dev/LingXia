@@ -1,10 +1,9 @@
 use crate::AssetFileEntry;
-use crate::error::PlatformError;
-use crate::traits::app_runtime::AppRuntime;
+use crate::traits::app_runtime::NativeHost;
 use crate::traits::app_runtime::ShowLxApp;
 use crate::traits::media_interaction::MediaKind;
-use crate::traits::media_runtime::MediaRuntime;
 use libc::free;
+use lingxia_error::Error;
 use log::warn;
 use napi_ohos::JsValue;
 use napi_ohos::bindgen_prelude::{Env, Object};
@@ -25,7 +24,7 @@ use std::time::Duration;
 /// According to HarmonyOS documentation:
 /// - The NativeResourceManager is owned by the JS layer
 /// - `OH_ResourceManager_InitNativeResourceManager` only creates a native wrapper
-/// around the existing JS ResourceManager object
+///   around the existing JS ResourceManager object
 /// - There is NO corresponding `OH_ResourceManager_Release` function
 /// - The JS garbage collector handles the actual cleanup
 ///
@@ -34,93 +33,67 @@ use std::time::Duration;
 pub struct Platform {
     pub data_dir: String,
     pub cache_dir: String,
-    pub locale: String,
+    /// Preferred languages, `,`-joined, most preferred first.
+    pub languages: String,
     /// Pointer to HarmonyOS NativeResourceManager (owned by JS layer, do not free)
     resource_manager: Option<*mut NativeResourceManager>,
 }
 
-impl crate::traits::update::UpdateService for Platform {
-    fn open_update_store(&self, info_json: &str) -> Result<bool, PlatformError> {
-        open_harmony_store(self, info_json)
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        open_harmony_store(self, update).await
     }
 
-    fn present_store_update(&self, info_json: &str) -> Result<bool, PlatformError> {
-        let platform = self.clone();
-        let info_json = info_json.to_string();
-        // `show_modal` resolves only when the user taps, so it cannot run on
-        // the caller's thread; AppGallery opens from the confirm branch.
-        let _ = crate::rt::spawn(async move {
-            let options = crate::traits::ui::ModalOptions {
-                title: crate::i18n::text("update.store_title", "Update available"),
-                content: store_update_message(&info_json),
-                show_cancel: true,
-                cancel_text: crate::i18n::text("common.cancel", "Cancel"),
-                cancel_color: None,
-                confirm_text: crate::i18n::text("update.open_store", "Open store"),
-                confirm_color: None,
-            };
-            match crate::traits::ui::UserFeedback::show_modal(&platform, options).await {
-                Ok(result) if modal_confirmed(&result) => {
-                    if let Err(error) = open_harmony_store(&platform, &info_json) {
-                        warn!("[lingxia] failed to open AppGallery listing: {error}");
-                    }
-                }
-                Ok(_) => {}
-                Err(error) => warn!("[lingxia] store update prompt failed: {error}"),
-            }
-        });
-        Ok(true)
+    // AppGallery has no in-app prompt to raise.
+    async fn present_store_prompt(
+        &self,
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        Ok(crate::traits::update::StorePrompt::UseRuntimeDialog)
     }
 }
 
-fn modal_confirmed(result_json: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(result_json)
-        .ok()
-        .and_then(|value| value.get("confirm").and_then(serde_json::Value::as_bool))
-        .unwrap_or(false)
+impl crate::traits::update::NativeUpdate for Platform {
+    // AppGallery delivers updates.
+    fn self_update_supported(&self) -> bool {
+        false
+    }
+
+    // Moot: without self-update every install takes the store path.
+    fn installed_from_store(&self) -> bool {
+        false
+    }
 }
 
-fn store_update_message(info_json: &str) -> String {
-    let notes = serde_json::from_str::<serde_json::Value>(info_json)
-        .ok()
-        .and_then(|value| {
-            let notes: Vec<String> = value
-                .get("releaseNotes")?
-                .as_array()?
-                .iter()
-                .filter_map(|note| note.as_str())
-                .map(str::trim)
-                .filter(|note| !note.is_empty())
-                .map(str::to_string)
-                .collect();
-            (!notes.is_empty()).then(|| notes.join("\n"))
-        });
-    notes.unwrap_or_else(|| {
-        crate::i18n::text(
-            "update.store_message",
-            "A new version is available. Update it from the store?",
-        )
-    })
-}
-
-fn open_harmony_store(platform: &Platform, info_json: &str) -> Result<bool, PlatformError> {
-    let Some(url) = harmony_store_open_url(platform, info_json) else {
-        return Ok(false);
+async fn open_harmony_store(
+    platform: &Platform,
+    update: &crate::traits::update::StoreUpdateInfo,
+) -> Result<(), Error> {
+    use crate::traits::links::Links;
+    let Some(url) = harmony_store_open_url(platform, update) else {
+        return Err(Error::internal("the store listing has no URL"));
     };
-    platform.open_url(crate::traits::app_runtime::OpenUrlRequest {
-        owner_appid: String::new(),
-        owner_session_id: 0,
-        url,
-        target: crate::traits::app_runtime::OpenUrlTarget::External,
-        want_tab_id: false,
-    })?;
-    Ok(true)
+    platform
+        .open_url(crate::traits::links::OpenUrlRequest {
+            owner_appid: String::new(),
+            owner_session_id: 0,
+            url,
+            target: crate::traits::links::OpenUrlTarget::External,
+        })
+        .await?;
+    Ok(())
 }
 
-/// `open_url` is fire-and-forget, so only one URL can be tried: the caller's
-/// `storeUrl` already carries the bundle-name `appmarket://` scheme.
-fn harmony_store_open_url(platform: &Platform, info_json: &str) -> Option<String> {
-    crate::traits::update::store_url_in_update_info(info_json).or_else(|| {
+/// The caller's `storeUrl` already carries the bundle-name `appmarket://`
+/// scheme; otherwise the bundle's AppGallery listing.
+fn harmony_store_open_url(
+    platform: &Platform,
+    update: &crate::traits::update::StoreUpdateInfo,
+) -> Option<String> {
+    update.listing_url().or_else(|| {
         let bundle = platform.get_app_identifier().ok()?;
         let bundle = bundle.trim();
         (!bundle.is_empty()).then(|| format!("appmarket://details?id={bundle}"))
@@ -138,7 +111,7 @@ impl Clone for Platform {
         Platform {
             data_dir: self.data_dir.clone(),
             cache_dir: self.cache_dir.clone(),
-            locale: self.locale.clone(),
+            languages: self.languages.clone(),
             resource_manager: self.resource_manager,
         }
     }
@@ -246,8 +219,8 @@ impl Platform {
         cache_dir: String,
         env: Env,
         resource_manager: Option<Object>,
-        locale: String,
-    ) -> Result<Self, PlatformError> {
+        languages: String,
+    ) -> Result<Self, Error> {
         let resource_manager_ptr = if let Some(resource_manager) = resource_manager {
             // Extract the native ResourceManager pointer from the JS object once during
             // NAPI initialization. Reinitializing it from cloned Platform values can crash
@@ -257,7 +230,7 @@ impl Platform {
             };
 
             if native_mgr.is_null() {
-                return Err(PlatformError::Platform(
+                return Err(Error::internal(
                     "Failed to initialize NativeResourceManager".to_string(),
                 ));
             }
@@ -270,7 +243,7 @@ impl Platform {
         Ok(Platform {
             data_dir,
             cache_dir,
-            locale,
+            languages,
             resource_manager: resource_manager_ptr,
         })
     }
@@ -279,14 +252,14 @@ impl Platform {
     fn collect_files_recursively<'a>(
         &'a self,
         dir_path: &str,
-    ) -> Vec<Result<AssetFileEntry<'a>, PlatformError>> {
+    ) -> Vec<Result<AssetFileEntry<'a>, Error>> {
         let mut all_files = Vec::new();
 
         if let Some(resource_manager) = self.resource_manager {
             // Use ResourceManager to list rawfile directory
             self.collect_files_from_rawfile(resource_manager, dir_path, &mut all_files);
         } else {
-            all_files.push(Err(PlatformError::AssetNotFound(
+            all_files.push(Err(Error::not_found(
                 "ResourceManager not available".to_string(),
             )));
         }
@@ -299,7 +272,7 @@ impl Platform {
         &'a self,
         resource_manager: *mut NativeResourceManager,
         dir_path: &str,
-        all_files: &mut Vec<Result<AssetFileEntry<'a>, PlatformError>>,
+        all_files: &mut Vec<Result<AssetFileEntry<'a>, Error>>,
     ) {
         let mut dirs_to_process = vec![dir_path.to_string()];
 
@@ -393,20 +366,20 @@ impl Platform {
         uri: &str,
         dest_path: &Path,
         kind: MediaKind,
-    ) -> Result<(), PlatformError> {
+    ) -> Result<(), Error> {
         if uri.is_empty() {
-            return Err(PlatformError::Platform("URI must not be empty".to_string()));
+            return Err(Error::internal("URI must not be empty".to_string()));
         }
 
         if dest_path.as_os_str().is_empty() {
-            return Err(PlatformError::Platform(
+            return Err(Error::internal(
                 "Destination path must not be empty".to_string(),
             ));
         }
 
         if let Some(parent) = dest_path.parent() {
             fs::create_dir_all(parent).map_err(|e| {
-                PlatformError::Platform(format!(
+                Error::internal(format!(
                     "Failed to create destination directory {}: {}",
                     parent.display(),
                     e
@@ -416,7 +389,7 @@ impl Platform {
 
         let manager_ptr = unsafe { ffi::OH_MediaAssetManager_Create() };
         if manager_ptr.is_null() {
-            return Err(PlatformError::Platform(
+            return Err(Error::internal(
                 "Failed to create OH_MediaAssetManager".to_string(),
             ));
         }
@@ -424,10 +397,10 @@ impl Platform {
         let manager = ManagerGuard(manager_ptr);
 
         let uri_cstr = CString::new(uri)
-            .map_err(|_| PlatformError::Platform("URI contains interior null byte".to_string()))?;
+            .map_err(|_| Error::internal("URI contains interior null byte".to_string()))?;
         let dest_string = dest_path.to_string_lossy();
         let dest_cstr = CString::new(dest_string.as_bytes()).map_err(|_| {
-            PlatformError::Platform("Destination path contains interior null byte".to_string())
+            Error::internal("Destination path contains interior null byte".to_string())
         })?;
 
         let request_options = ffi::MediaLibrary_RequestOptions {
@@ -457,9 +430,7 @@ impl Platform {
 
         let request_key = request_id_to_string(&request_id);
         if request_key.is_empty() || request_key == ZERO_REQUEST_ID {
-            return Err(PlatformError::Platform(
-                "Media request failed to start".to_string(),
-            ));
+            return Err(Error::internal("Media request failed to start".to_string()));
         }
 
         insert_request_channel(&request_key, tx.clone());
@@ -468,7 +439,7 @@ impl Platform {
             Ok(code) => code,
             Err(_) => {
                 cleanup_request_channel(&request_key);
-                return Err(PlatformError::Platform(
+                return Err(Error::internal(
                     "Timed out waiting for media request".to_string(),
                 ));
             }
@@ -476,7 +447,7 @@ impl Platform {
 
         if result_code != ffi::MEDIA_LIBRARY_OK {
             cleanup_request_channel(&request_key);
-            return Err(PlatformError::Platform(format!(
+            return Err(Error::internal(format!(
                 "Media request failed with code {}",
                 result_code
             )));
@@ -485,7 +456,7 @@ impl Platform {
         cleanup_request_channel(&request_key);
 
         if !dest_path.exists() {
-            return Err(PlatformError::Platform(
+            return Err(Error::internal(
                 "Destination file was not created".to_string(),
             ));
         }
@@ -494,14 +465,14 @@ impl Platform {
     }
 }
 
-impl AppRuntime for Platform {
-    fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, PlatformError> {
+impl NativeHost for Platform {
+    fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         if let Some(raw_file) = self.open_raw_file(path) {
             let file_size = unsafe { OH_ResourceManager_GetRawFileSize(raw_file) };
 
             if file_size <= 0 {
                 unsafe { OH_ResourceManager_CloseRawFile(raw_file) };
-                return Err(PlatformError::AssetNotFound(format!(
+                return Err(Error::not_found(format!(
                     "Asset '{}' is empty or not found",
                     path
                 )));
@@ -521,7 +492,7 @@ impl AppRuntime for Platform {
             unsafe { OH_ResourceManager_CloseRawFile(raw_file) };
 
             if bytes_read != file_size as i32 {
-                return Err(PlatformError::AssetNotFound(format!(
+                return Err(Error::not_found(format!(
                     "Failed to read complete asset '{}': expected {} bytes, got {} bytes",
                     path, file_size, bytes_read
                 )));
@@ -531,7 +502,7 @@ impl AppRuntime for Platform {
             buffer.truncate(bytes_read as usize);
             Ok(Box::new(Cursor::new(buffer)))
         } else {
-            Err(PlatformError::AssetNotFound(format!(
+            Err(Error::not_found(format!(
                 "Asset '{}' not found or ResourceManager not available",
                 path
             )))
@@ -541,7 +512,7 @@ impl AppRuntime for Platform {
     fn asset_dir_iter<'a>(
         &'a self,
         asset_dir: &str,
-    ) -> Box<dyn Iterator<Item = Result<AssetFileEntry<'a>, PlatformError>> + 'a> {
+    ) -> Box<dyn Iterator<Item = Result<AssetFileEntry<'a>, Error>> + 'a> {
         // Collect all files recursively from the directory
         let files = self.collect_files_recursively(asset_dir);
         Box::new(files.into_iter())
@@ -555,7 +526,7 @@ impl AppRuntime for Platform {
         PathBuf::from(&self.cache_dir)
     }
 
-    fn get_app_identifier(&self) -> Result<String, PlatformError> {
+    fn get_app_identifier(&self) -> Result<String, Error> {
         unsafe {
             let element = ffi::OH_NativeBundle_GetMainElementName();
 
@@ -565,7 +536,7 @@ impl AppRuntime for Platform {
 
             // Copy out the bundle name first.
             let identifier_res = if bundle_ptr.is_null() {
-                Err(PlatformError::Platform(
+                Err(Error::internal(
                     "Failed to get main element name: bundleName is null".to_string(),
                 ))
             } else {
@@ -587,78 +558,110 @@ impl AppRuntime for Platform {
         }
     }
 
-    fn copy_album_media_to_file(
-        &self,
-        uri: &str,
-        dest_path: &Path,
-        kind: MediaKind,
-    ) -> Result<(), PlatformError> {
-        MediaRuntime::copy_album_media_to_file(self, uri, dest_path, kind)
-    }
-
     fn get_system_locale(&self) -> &str {
-        &self.locale
+        crate::traits::app_runtime::first_language(&self.languages)
     }
 
-    fn show_lxapp(&self, request: ShowLxApp) -> Result<(), PlatformError> {
+    fn preferred_languages(&self) -> Vec<String> {
+        crate::traits::app_runtime::split_languages(&self.languages)
+    }
+
+    fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {
         let session = request.session_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
+        let open_mode = (request.open_mode as i32).to_string();
+        let mode_payload = if request.open_mode == crate::traits::app_runtime::LxAppOpenMode::Sheet
+        {
+            request.sheet.unwrap_or_default().to_wire_json()
+        } else {
+            request.panel_id.clone()
+        };
+        lingxia_messaging::arkts::call_arkts(
             "openLxApp",
-            &[&request.appid, &request.webtag, &session],
+            &[
+                &request.appid,
+                &request.webtag,
+                &session,
+                &open_mode,
+                &mode_payload,
+            ],
         )
-        .map_err(|e| PlatformError::Platform(format!("Failed to show lxapp: {}", e)))
+        .map_err(|e| Error::internal(format!("Failed to show lxapp: {}", e)))
     }
 
-    fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), PlatformError> {
+    // A live lxapp cannot move between main and the side panel yet.
+    // `presentLayout` places asides from the plan, as on Android.
+    fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
+        crate::traits::app_runtime::LxAppRegionMoves::FromPlan
+    }
+
+    // A sheet rises after `show_lxapp` returns; the host reports when it is up.
+    fn reports_sheet_presented(&self) -> bool {
+        true
+    }
+
+    // The plan alone drives presentation here; there is no cover to replace.
+    fn request_lxapp_main_activation(&self, _appid: &str) {}
+
+    // Not called: region moves here are never `Shell`.
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
+    }
+
+    fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
         let session = session_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts("closeLxApp", &[&appid, &session])
-            .map_err(|e| PlatformError::Platform(format!("Failed to hide lxapp: {}", e)))
+        lingxia_messaging::arkts::call_arkts("closeLxApp", &[&appid, &session])
+            .map_err(|e| Error::internal(format!("Failed to hide lxapp: {}", e)))
     }
 
-    fn exit(&self) -> Result<(), PlatformError> {
-        lingxia_webview::platform::harmony::tsfn::call_arkts("exitApp", &[])
-            .map_err(|e| PlatformError::Platform(format!("Failed to exit app: {}", e)))
+    fn exit(&self) -> Result<(), Error> {
+        lingxia_messaging::arkts::call_arkts("exitApp", &[])
+            .map_err(|e| Error::internal(format!("Failed to exit app: {}", e)))
     }
 
-    fn notification_permission(&self) -> Result<String, PlatformError> {
-        notification_call("notificationPermission", &[])
-    }
-
-    fn notification_request_permission(&self) -> Result<String, PlatformError> {
-        notification_call("notificationRequestPermission", &[])
-    }
-
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
-    ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, PlatformError> {
-        let deliver_at = request.deliver_at_ms.unwrap_or(0).to_string();
-        // `silent` has no counterpart here: the slot decides sound.
-        let status = notification_call(
-            "notificationShow",
-            &[
-                &request.id,
-                &request.title,
-                &request.body,
-                &request.activation_token,
-                &deliver_at,
-            ],
-        )?;
-        crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
-            .ok_or_else(|| PlatformError::Platform(format!("unexpected show status: {status}")))
+    ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
+        let request = request.clone();
+        crate::rt::blocking(move || {
+            let deliver_at = request.deliver_at_ms.unwrap_or(0).to_string();
+            // `silent` has no counterpart here: the slot decides sound.
+            let status = notification_call(
+                "notificationShow",
+                &[
+                    &request.id,
+                    &request.title,
+                    &request.body,
+                    &request.activation_token,
+                    &deliver_at,
+                ],
+            )?;
+            crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
+                .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        })
+        .await
     }
 
-    fn set_app_badge(&self, text: &str) -> Result<bool, PlatformError> {
+    fn set_app_badge(&self, text: &str) -> Result<bool, Error> {
         // The home-screen badge takes a count; Logic rejected anything else.
         notification_call("setAppBadge", &[text]).map(|_| true)
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), PlatformError> {
-        notification_call("notificationCancel", &[id]).map(|_| ())
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let id = id.to_string();
+        crate::rt::blocking(move || notification_call("notificationCancel", &[&id]).map(|_| ()))
+            .await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), PlatformError> {
-        notification_call("notificationCancelAll", &[]).map(|_| ())
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        crate::rt::blocking(move || notification_call("notificationCancelAll", &[]).map(|_| ()))
+            .await
     }
 
     fn navigate(
@@ -666,71 +669,129 @@ impl AppRuntime for Platform {
         appid: String,
         webtag: String,
         animation_type: crate::traits::app_runtime::AnimationType,
-    ) -> Result<(), PlatformError> {
+    ) -> Result<(), Error> {
         let anim_type_int = animation_type as i32;
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
+        lingxia_messaging::arkts::call_arkts(
             "navigate",
             &[&appid, &webtag, &anim_type_int.to_string()],
         )
         .map_err(|_| {
-            PlatformError::Platform(format!(
+            Error::internal(format!(
                 "Failed to navigate: webtag={}, animation_type={:?}",
                 webtag, animation_type
             ))
         })
     }
+}
 
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            crate::rt::native_call(|callback_id| {
-                let callback_id = callback_id.to_string();
-                lingxia_webview::platform::harmony::tsfn::call_arkts(
-                    "activateBrowserTab",
-                    &[&tab_id, &callback_id],
-                )
-                .map_err(|e| {
-                    PlatformError::Platform(format!("Failed to activate browser tab: {e}"))
-                })
-            })
-            .await?;
-            Ok(())
-        })
+impl crate::traits::host::Host for Platform {
+    type Desktop = crate::traits::host::Absent;
+    type Handheld = Platform;
+    type Installer = crate::traits::host::Absent;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        None
     }
 
-    fn open_url(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> Result<crate::traits::app_runtime::OpenUrlResult, PlatformError> {
-        let target_str = match req.target {
-            crate::traits::app_runtime::OpenUrlTarget::SelfTarget => "self",
-            crate::traits::app_runtime::OpenUrlTarget::NewBrowserTab => "new_browser_tab",
-            crate::traits::app_runtime::OpenUrlTarget::AsideBrowser => "aside",
-            _ => "external",
-        };
-        let owner_session = req.owner_session_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
-            "launchWithUrl",
-            &[&req.url, target_str, &req.owner_appid, &owner_session],
-        )
-        .map_err(|e| PlatformError::Platform(format!("Failed to open url: {}", e)))?;
-        // ArkTS `call_arkts` is fire-and-forget for the return value, so this
-        // host cannot name the tab. The JS handle reports `scope: 'group'`.
-        Ok(crate::traits::app_runtime::OpenUrlResult { tab_id: None })
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        Some(self)
+    }
+
+    fn installer(&self) -> Option<&Self::Installer> {
+        None
     }
 }
 
-impl crate::traits::share::ShareService for Platform {
+impl crate::traits::links::Links for Platform {
+    async fn open_url(
+        &self,
+        req: crate::traits::links::OpenUrlRequest,
+    ) -> Result<crate::traits::links::Opened, Error> {
+        use crate::traits::links::{OpenUrlTarget, Opened};
+        let target_str = match req.target {
+            OpenUrlTarget::External => {
+                #[cfg(feature = "dev")]
+                if let Some(result) = crate::system_answer::try_open_external(&req) {
+                    return result.map(|()| Opened::External);
+                }
+                let url = req.url;
+                crate::rt::native_call(|callback_id| {
+                    lingxia_messaging::arkts::call_arkts(
+                        "openExternal",
+                        &[&url, &callback_id.to_string()],
+                    )
+                    .map_err(|e| Error::internal(format!("Failed to open url: {e}")))
+                })
+                .await?;
+                return Ok(Opened::External);
+            }
+            OpenUrlTarget::SelfTarget => "self",
+            OpenUrlTarget::NewBrowserTab => "new_browser_tab",
+            OpenUrlTarget::AsideBrowser => "aside",
+        };
+        let owner_session = req.owner_session_id.to_string();
+        let tab = crate::rt::native_call(|callback_id| {
+            lingxia_messaging::arkts::call_arkts(
+                "launchWithUrl",
+                &[
+                    &req.url,
+                    target_str,
+                    &req.owner_appid,
+                    &owner_session,
+                    &callback_id.to_string(),
+                ],
+            )
+            .map_err(|e| Error::internal(format!("Failed to open url: {}", e)))
+        })
+        .await?;
+        // An empty answer: the browser is off and the URL went to the OS.
+        Ok(if tab.is_empty() {
+            Opened::External
+        } else {
+            Opened::InApp { tab: Some(tab) }
+        })
+    }
+
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
+        let tab_id = tab_id.to_string();
+        crate::rt::native_call(|callback_id| {
+            lingxia_messaging::arkts::call_arkts(
+                "closeBrowserTab",
+                &[&tab_id, &callback_id.to_string()],
+            )
+            .map_err(|e| Error::internal(format!("Failed to close browser tab: {e}")))
+        })
+        .await
+        .map(drop)
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        let tab_id = tab_id.to_string();
+        crate::rt::native_call(|callback_id| {
+            let callback_id = callback_id.to_string();
+            lingxia_messaging::arkts::call_arkts("activateBrowserTab", &[&tab_id, &callback_id])
+                .map_err(|e| Error::internal(format!("Failed to activate browser tab: {e}")))
+        })
+        .await
+        .map(drop)
+    }
+}
+
+impl crate::traits::share::Share for Platform {
     async fn share(
         &self,
         request: crate::traits::share::ShareRequest,
-    ) -> Result<crate::traits::share::ShareResult, PlatformError> {
-        let files_json = serde_json::to_string(&request.files).map_err(|e| {
-            PlatformError::Platform(format!("Failed to serialize share files: {e}"))
-        })?;
+    ) -> Result<crate::traits::share::ShareOutcome, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_share(&request) {
+            return result;
+        }
+        let files_json = serde_json::to_string(&request.files)
+            .map_err(|e| Error::internal(format!("Failed to serialize share files: {e}")))?;
 
         let payload = crate::rt::native_call(|callback_id| {
             let callback_id = callback_id.to_string();
-            lingxia_webview::platform::harmony::tsfn::call_arkts(
+            lingxia_messaging::arkts::call_arkts(
                 "share",
                 &[
                     request.title.as_deref().unwrap_or_default(),
@@ -740,14 +801,14 @@ impl crate::traits::share::ShareService for Platform {
                     &callback_id,
                 ],
             )
-            .map_err(|e| PlatformError::Platform(format!("Failed to share: {e}")))
+            .map_err(|e| Error::internal(format!("Failed to share: {e}")))
         })
         .await?;
         if payload.trim().is_empty() {
-            return Ok(crate::traits::share::ShareResult { completed: None });
+            return Ok(crate::traits::share::ShareOutcome::Unknown);
         }
-        serde_json::from_str(&payload)
-            .map_err(|e| PlatformError::Platform(format!("Failed to parse share result: {e}")))
+        crate::traits::share::ShareOutcome::from_native(&payload)
+            .map_err(|e| Error::internal(format!("Failed to parse share result: {e}")))
     }
 }
 
@@ -824,21 +885,90 @@ pub(super) mod ffi {
 /// ArkTS answers through the callback once the system has: a word,
 /// `unsupported:<why>`, or `error:<why>`. Returning before that would report
 /// work that never happened.
-fn notification_call(name: &'static str, args: &[&str]) -> Result<String, PlatformError> {
+fn notification_call(name: &'static str, args: &[&str]) -> Result<String, Error> {
     let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
     let word =
         tokio::runtime::Handle::current().block_on(crate::rt::native_call(move |callback_id| {
             let callback_id = callback_id.to_string();
             let mut call: Vec<&str> = vec![&callback_id];
             call.extend(args.iter().map(String::as_str));
-            lingxia_webview::platform::harmony::tsfn::call_arkts(name, &call)
-                .map_err(|e| PlatformError::Platform(format!("{name} failed: {e}")))
+            lingxia_messaging::arkts::call_arkts(name, &call)
+                .map_err(|e| Error::internal(format!("{name} failed: {e}")))
         }))?;
     if let Some(why) = word.strip_prefix("unsupported:") {
-        return Err(PlatformError::NotSupported(why.to_string()));
+        return Err(Error::not_supported(why.to_string()));
     }
     match word.strip_prefix("error:") {
-        Some(why) => Err(PlatformError::Platform(why.to_string())),
+        Some(why) => Err(Error::internal(why.to_string())),
         None => Ok(word),
+    }
+}
+
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, HandheldCapabilities, HostCapabilities, Os, PermissionKinds,
+    PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Harmony,
+            desktop: None,
+            handheld: Some(HandheldCapabilities {
+                haptics: true,
+                save_to_photo_library: true,
+                immersive_tabbar_inset: 72.0,
+            }),
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: false,
+                tray: false,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            // No system folder picker.
+            pickers: PickerCapabilities {
+                directory: false,
+                camera: true,
+            },
+            tabs: crate::traits::capabilities::TabControl::Named,
+            presentation: crate::traits::capabilities::PresentationContract::default(),
+            pseudo_console: false,
+        }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("notificationPermission", &[])).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("notificationRequestPermission", &[]))
+                .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("devicePermission", &[kind.as_str()]))
+                .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || {
+            notification_call("deviceRequestPermission", &[kind.as_str()])
+        })
+        .await?;
+        PermissionState::from_native(&word)
     }
 }

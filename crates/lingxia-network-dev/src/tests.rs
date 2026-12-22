@@ -65,16 +65,16 @@ fn handler_binary_body_replaces_the_json_view() {
 
 #[test]
 fn handler_delay_is_bounded() {
-    assert_eq!(fulfilled(json!({ "delay": 250 })).delay_ms, 250);
+    assert_eq!(fulfilled(json!({ "delayMs": 250 })).delay_ms, 250);
     assert_eq!(
-        fulfilled(json!({ "delay": MAX_DELAY_MS })).delay_ms,
+        fulfilled(json!({ "delayMs": MAX_DELAY_MS })).delay_ms,
         MAX_DELAY_MS
     );
     for bad in [
-        json!({ "delay": MAX_DELAY_MS + 1 }),
-        json!({ "delay": -1 }),
-        json!({ "delay": 1.5 }),
-        json!({ "delay": "10" }),
+        json!({ "delayMs": MAX_DELAY_MS + 1 }),
+        json!({ "delayMs": -1 }),
+        json!({ "delayMs": 1.5 }),
+        json!({ "delayMs": "10" }),
     ] {
         assert!(handler(bad.clone()).is_err(), "{bad} should be rejected");
     }
@@ -106,7 +106,7 @@ fn handler_patch_and_hang() {
         json!({ "patchJson": {} }),
         json!({ "continue": true, "patchJson": {}, "status": 200 }),
         json!({ "hang": true, "continue": true }),
-        json!({ "hang": true, "delay": 10 }),
+        json!({ "hang": true, "delayMs": 10 }),
         json!({ "hang": true, "abort": "failed" }),
         json!({ "hang": false }),
         json!({ "hang": 1 }),
@@ -135,8 +135,11 @@ fn patch_applies_to_json_bodies_only() {
 fn handler_kinds_are_exclusive() {
     let err = handler(json!({ "status": 500, "abort": "failed" })).unwrap_err();
     assert!(err.contains("abort") && err.contains("'status'"), "{err}");
-    let err = handler(json!({ "continue": true, "delay": 5 })).unwrap_err();
-    assert!(err.contains("continue") && err.contains("'delay'"), "{err}");
+    let err = handler(json!({ "continue": true, "delayMs": 5 })).unwrap_err();
+    assert!(
+        err.contains("continue") && err.contains("'delayMs'"),
+        "{err}"
+    );
     let err = handler(json!({ "abort": "failed", "continue": true })).unwrap_err();
     assert!(err.contains("choose one"), "{err}");
 }
@@ -305,6 +308,11 @@ mod interceptor {
                         },
                     )?;
                     ctx.global().set("__mockLoad", mock_load)?;
+                    // The bridge a GPU page's mocked `fetch` runs in Logic.
+                    let bridge: JSFunc = ctx.eval(Source::from_bytes(
+                        super::super::view_fetch::VIEW_MOCK_BRIDGE,
+                    ))?;
+                    ctx.global().set("__viewMockBridge", bridge)?;
                     let mock_reset = JSFunc::new(&ctx, move || {
                         registry::with_registry(|routes| {
                             routes.release_mock_holds(Some(appid));
@@ -314,6 +322,13 @@ mod interceptor {
                         });
                     })?;
                     ctx.global().set("__mockReset", mock_reset)?;
+                    // `__mockGrants(source)` gives the loaded set a `mocks/grants.ts`.
+                    let mock_grants = JSFunc::new(&ctx, move |source: String| {
+                        registry::with_registry(|routes| {
+                            routes.mocks.set_grants(appid, Some(&source));
+                        });
+                    })?;
+                    ctx.global().set("__mockGrants", mock_grants)?;
                     super::super::observer::install();
                     rong_http::set_network_owner(
                         &ctx,
@@ -343,6 +358,7 @@ mod interceptor {
 
     #[test]
     fn routes_fulfill_abort_and_expire_in_logic_fetch() {
+        let _serial = serial();
         install(
             "https://api.test/v1/devices/*",
             Some("PATCH"),
@@ -452,6 +468,7 @@ mod interceptor {
 
     #[test]
     fn patches_the_real_response_and_holds_a_hang_until_released() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-patch";
         const OWNER: &str = "network-interceptor-patch-run";
         let base = json_server(r#"{"devices":[{"id":"d1"}],"total":1,"cursor":"x"}"#, 2);
@@ -519,6 +536,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn records_request_and_serves_binary_and_delayed_responses() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-record";
         const OWNER: &str = "network-interceptor-record-run";
         let out = eval_with_interceptor(
@@ -526,10 +544,10 @@ ${{error && error.stack}}` }});
             OWNER,
             r#"(async () => { try {
               const out = {};
-              __route('https://api.test/echo', { status: 201, delay: 60 });
+              __route('https://api.test/echo', { status: 201, delayMs: 60 });
               __route('https://api.test/bytes', { body: new Uint8Array([0, 1, 255]) });
               __route('https://api.test/buffer', { body: new Uint8Array([7, 8]).buffer });
-              __route('https://api.test/slow', { delay: 5000 });
+              __route('https://api.test/slow', { delayMs: 5000 });
               try {
                 __route('https://api.test/x', { status: 500, abort: 'failed' });
                 out.mixed = 'accepted';
@@ -638,6 +656,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn sse_routes_stream_to_fetch_and_hold_open_without_drop() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-sse-fetch";
         const OWNER: &str = "network-interceptor-sse-fetch-run";
         let out = eval_with_interceptor(
@@ -747,6 +766,111 @@ ${{error && error.stack}}` }});
             assert!(routes.mocks.set(APP).unwrap().errors.is_empty());
         });
         clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+        });
+    }
+
+    #[test]
+    fn a_pages_mocked_fetch_runs_the_logic_handler_and_carries_its_answer_back() {
+        let _serial = serial();
+        const APP: &str = "network-view-mocks";
+        const OWNER: &str = "network-view-mocks-run";
+        let out = eval_with_interceptor(
+            APP,
+            OWNER,
+            r#"(async () => {
+          const keys = ['GET **/levels', 'GET **/down', 'GET **/real', 'GET **/held', 'GET **/broken'];
+          __mockLoad(`({
+            'GET **/levels': () => ({ json: { level: 3 } }),
+            'GET **/down': () => ({ status: 500, body: 'down', delayMs: 5 }),
+            'GET **/real': () => ({ continue: true }),
+            'GET **/held': () => ({ hang: true }),
+            'GET **/broken': () => { throw new Error('nope'); },
+          })`, keys, JSON.stringify({ mock: 'all' }));
+          const ask = (key, url) => new Promise(resolve => __viewMockBridge(key, 'GET', url, 0,
+            (kind, detail, status, type, body) => resolve({
+              kind, detail, status, type,
+              text: body ? new TextDecoder().decode(new Uint8Array(body)) : null,
+            })));
+          const out = {};
+          out.levels = await ask(keys[0], 'https://api.test/levels');
+          out.down = await ask(keys[1], 'https://api.test/down');
+          out.real = (await ask(keys[2], 'https://api.test/real')).kind;
+          out.held = await ask(keys[3], 'https://api.test/held');
+          out.broken = await ask(keys[4], 'https://api.test/broken');
+          __mockReset();
+          return JSON.stringify(out);
+        })()"#,
+        );
+        let out: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(out["levels"]["kind"], "answer");
+        assert_eq!(out["levels"]["status"], 200);
+        assert_eq!(out["levels"]["type"], "application/json");
+        assert_eq!(out["levels"]["text"], r#"{"level":3}"#);
+        assert_eq!(
+            (&out["down"]["status"], &out["down"]["text"]),
+            (&serde_json::json!(500), &serde_json::json!("down"))
+        );
+        assert_eq!(out["real"], "real");
+        assert_eq!(out["held"]["kind"], "failed");
+        assert!(
+            out["held"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("reads whole")
+        );
+        assert_eq!(out["broken"]["kind"], "failed");
+        assert!(
+            out["broken"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("threw: nope")
+        );
+        clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+        });
+    }
+
+    #[test]
+    fn grants_start_over_with_the_handlers() {
+        let _serial = serial();
+        const APP: &str = "network-interceptor-grants";
+        const OWNER: &str = "network-interceptor-grants-run";
+        let script = r#"(async () => {
+          const out = {};
+          out.none = __lxDevGrants(0);
+          __mockLoad('({})', [], JSON.stringify({ mock: 'all' }));
+          out.withoutGrants = __lxDevGrants(0);
+          // A session a grant caches, as a host's sign-in client does.
+          __mockGrants(`(function () {
+            let session = null;
+            return { auth: { signIn: { session() { return session ??= 'session-' + Math.random(); } } } };
+          })()`);
+          const first = __lxDevGrants(0);
+          const cached = first.value.auth.signIn.session();
+          out.cachedTwice = first.value.auth.signIn.session() === cached;
+          out.unchanged = __lxDevGrants(first.generation);
+          // The next run's reset: its grants start over with the handlers.
+          __mockReset();
+          const second = __lxDevGrants(first.generation);
+          out.moved = second.generation > first.generation;
+          out.freshSession = second.value.auth.signIn.session() !== cached;
+          return JSON.stringify(out);
+        })()"#;
+        let out = eval_with_interceptor(APP, OWNER, script);
+        let out: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            out,
+            serde_json::json!({
+                "none": null, "withoutGrants": null, "cachedTwice": true,
+                "moved": true, "freshSession": true,
+            })
+        );
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+        });
     }
 
     #[test]
@@ -884,7 +1008,7 @@ ${{error && error.stack}}` }});
         assert_eq!(out["sse"], serde_json::json!([["ready", "one", "m1"]]));
         assert_eq!(out["sseThrows"], "mock handler 'GET **/throws' threw: boom");
 
-        let status = registry::with_registry(|routes| routes.mocks.status(false));
+        let status = registry::with_registry(|routes| routes.mocks.status());
         let app = status["apps"]
             .as_array()
             .unwrap()
@@ -924,6 +1048,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn rong_sse_is_routed_and_reconnects_with_last_event_id() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-rong-sse";
         const OWNER: &str = "network-interceptor-rong-sse-run";
         let real = sse_server("id: r1\ndata: from the server\n\n");
@@ -1026,6 +1151,74 @@ ${{error && error.stack}}` }});
         assert_eq!(header(stream[0], "last-event-id"), None);
         assert_eq!(header(stream[1], "last-event-id").as_deref(), Some("e2"));
         assert_eq!(stream[1].status, Some(503));
+        clear_run(OWNER);
+    }
+
+    #[test]
+    fn a_routed_sse_sees_method_and_body_and_fails_as_the_native_client() {
+        let _serial = serial();
+        const APP: &str = "network-interceptor-sse-post";
+        const OWNER: &str = "network-interceptor-sse-post-run";
+        let out = eval_with_interceptor(
+            APP,
+            OWNER,
+            r#"(async () => { try {
+              const out = {};
+              __route('https://api.test/chat', { sse: [{ data: 'hi' }, { drop: true }] });
+              __route('https://api.test/refused', { status: 401, json: { error: 'expired' }, headers: { 'x-a': 'b' } });
+              __route('https://api.test/page', { status: 200, body: '<p>' , headers: { 'content-type': 'text/html' } });
+              __route('https://api.test/gone', { status: 204 });
+              const chat = new Rong.SSE('https://api.test/chat', {
+                method: 'post', body: '{"q":1}', headers: { Accept: 'application/x-ndjson, text/event-stream' },
+                reconnect: { enabled: false },
+              });
+              out.chat = [];
+              for await (const event of chat) out.chat.push(event.data);
+              const failure = async (url) => {
+                try { await new Rong.SSE(url, { reconnect: { enabled: false } }).next(); return 'resolved'; }
+                catch (error) { return { code: error.code, reason: error.reason, data: error.data }; }
+              };
+              out.refused = await failure('https://api.test/refused');
+              out.page = await failure('https://api.test/page');
+              out.gone = (await new Rong.SSE('https://api.test/gone').next()).done;
+              return JSON.stringify(out);
+            } catch (error) {
+              return JSON.stringify({ fatal: `${error}\n${error && error.stack}` });
+            } })()"#,
+        );
+        let out: Value = serde_json::from_str(&out).unwrap();
+        assert!(out.get("fatal").is_none(), "{out}");
+        assert_eq!(out["chat"], serde_json::json!(["hi"]));
+        assert_eq!(
+            out["refused"],
+            serde_json::json!({
+                "code": "E_NETWORK", "reason": "http_status",
+                "data": {
+                    "status": 401, "statusText": "", "bodyTruncated": false,
+                    "headers": { "content-type": "application/json", "x-a": "b" },
+                    "body": "{\"error\":\"expired\"}",
+                },
+            })
+        );
+        assert_eq!(out["page"]["reason"], "content_type");
+        assert_eq!(out["page"]["data"]["body"], "<p>");
+        assert_eq!(out["gone"], true);
+
+        let log = registry::with_registry(|routes| routes.requests(OWNER, APP));
+        let chat = log
+            .iter()
+            .find(|entry| entry.url == "https://api.test/chat")
+            .unwrap();
+        assert_eq!(chat.method, "POST");
+        assert_eq!(chat.request.body.as_deref(), Some(r#"{"q":1}"#));
+        let accepts: Vec<_> = chat
+            .request
+            .headers
+            .iter()
+            .filter(|(name, _)| name == "accept")
+            .map(|(_, value)| value.as_str())
+            .collect();
+        assert_eq!(accepts, ["application/x-ndjson, text/event-stream"]);
         clear_run(OWNER);
     }
 
@@ -1265,7 +1458,55 @@ ${{error && error.stack}}` }});
     }
 
     #[test]
+    fn a_shut_down_context_leaves_none_of_its_fetches_pending() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let out = rt.block_on(async {
+            let pool = Rong::<RongJS>::builder()
+                .shared()
+                .workers(1)
+                .build()
+                .unwrap();
+            let worker = pool.worker(0).unwrap();
+            let handle = worker
+                .spawn(
+                    async move |js_runtime, _receiver| -> JSResult<(bool, usize, usize)> {
+                        let ctx = js_runtime.context();
+                        let id = ContextCalls::of(&ctx);
+                        let same = ContextCalls::of(&ctx) == id;
+                        let app = "context.shutdown.app";
+                        crate::registry::with_registry(|routes| {
+                            let call =
+                                routes
+                                    .calls
+                                    .begin(app, "fetch", "get", "https://a.test/x", false);
+                            routes.calls.set_context(call, id);
+                        });
+                        let pending = || {
+                            crate::registry::with_registry(|routes| {
+                                routes.calls.pending_fetches(app).len()
+                            })
+                        };
+                        let before = pending();
+                        ctx.shutdown_services();
+                        Ok((same, before, pending()))
+                    },
+                )
+                .await
+                .unwrap();
+            handle.join().await.unwrap()
+        });
+        let (same, before, after) = out;
+        assert!(same, "one id per context");
+        assert_eq!((before, after), (1, 0));
+    }
+
+    #[test]
     fn unwatched_calls_reach_the_natives_and_wrapping_is_idempotent() {
+        // Another test's run turns interception on process-wide.
+        let _serial = serial();
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -1341,6 +1582,62 @@ mod scenarios {
 
     fn decide(registry: &mut Registry, method: &str, url: &str) -> Option<RouteAction> {
         registry.decide("app", method, url, SentRequest::default, || true)
+    }
+
+    #[test]
+    fn native_rules_answer_by_route_input_and_order() {
+        use super::super::registry::NativeDecision;
+        let file = json!({
+            "name": "notes",
+            "rules": [
+                { "native": "notes.delete", "match": { "input": { "id": 7 } },
+                  "error": { "code": "LOCKED", "data": { "id": 7 } } },
+                { "native": "notes.import", "events": [{ "done": 1 }], "result": { "imported": 1 } },
+                { "native": "notes.*", "sequence": [{ "result": [] }, { "result": ["{{nowMs}}"] }], "times": 2 },
+            ]
+        });
+        let scenario = parse_scenario(&file, None).unwrap();
+        let slot = super::super::dev::installed(&scenario, None);
+        let mut registry = Registry::default();
+        let dev = registry
+            .install_scenario(DEV_SESSION_OWNER, "app", slot, scenario.http, || true)
+            .unwrap();
+        registry.dev = Some(dev);
+        let mut answer =
+            |route: &str, input: Option<&str>| match registry.decide_native("app", route, input) {
+                NativeDecision::Rule(answer) => Some(answer),
+                NativeDecision::Select(_) => None,
+            };
+
+        let locked = answer("notes.delete", Some(r#"{"id":7}"#)).unwrap();
+        assert_eq!(
+            locked.outcome,
+            Err(json!({ "code": "LOCKED", "data": { "id": 7 } }))
+        );
+        let import = answer("notes.import", None).unwrap();
+        assert_eq!(import.events, [json!({ "done": 1 })]);
+        assert_eq!(import.outcome, Ok(json!({ "imported": 1 })));
+        // Another input passes the first rule to the glob; its sequence then retires it.
+        assert_eq!(
+            answer("notes.delete", Some(r#"{"id":8}"#)).unwrap().outcome,
+            Ok(json!([]))
+        );
+        let rendered = answer("notes.list", None).unwrap().outcome.unwrap();
+        assert!(
+            rendered[0].as_str().unwrap().parse::<u64>().is_ok(),
+            "{rendered}"
+        );
+        assert!(
+            answer("notes.list", None).is_none(),
+            "times: 2 retired the glob"
+        );
+        assert!(answer("tags.list", None).is_none());
+
+        let dev = registry.dev.as_ref().unwrap();
+        let hits: Vec<u64> = dev.rules.iter().map(|slot| slot.hits).collect();
+        assert_eq!(hits, [1, 1, 2]);
+        assert_eq!(dev.calls.len(), 4);
+        assert_eq!(dev.calls[0].answered_by.as_deref(), Some("rule 1 (notes)"));
     }
 
     #[test]
@@ -1525,10 +1822,7 @@ mod scenarios {
         let cases = [
             (json!([]), "JSON object"),
             (json!({ "rules": [] }), "non-empty rules array"),
-            (
-                json!({ "routes": [] }),
-                "'routes' is the old scenario format",
-            ),
+            (json!({ "routes": [] }), "unknown scenario field 'routes'"),
             (
                 rules(json!([{ "status": 200 }])),
                 "rules[0]: a rule needs a target",
@@ -2083,6 +2377,68 @@ mod scenarios {
         assert_eq!(recent[0]["status"], 200);
     }
 
+    #[test]
+    fn only_unfinished_fetches_of_the_app_keep_its_network_busy() {
+        let mut calls = capture::CallLog::new();
+        let done = calls.begin("app", "fetch", "get", "https://api.test/done", false);
+        calls.settle(done, &Settled::default());
+        calls.begin("app", "sse", "get", "https://api.test/stream", false);
+        calls.begin("other", "fetch", "get", "https://api.test/theirs", false);
+        calls.begin(
+            "app",
+            "fetch",
+            "get",
+            "https://api.test/me?token=abc",
+            false,
+        );
+        let pending = calls.pending_fetches("app");
+        assert_eq!(
+            pending.len(),
+            1,
+            "settled, SSE and another app's calls do not count"
+        );
+        assert_eq!(pending[0].0, "GET");
+        assert_eq!(pending[0].1, "https://api.test/me?token=***");
+    }
+
+    #[test]
+    fn a_closed_context_leaves_none_of_its_calls_pending() {
+        let mut calls = capture::CallLog::new();
+        let closed = calls.begin("app", "fetch", "get", "https://api.test/old", false);
+        calls.set_context(closed, 7);
+        let live = calls.begin("app", "fetch", "get", "https://api.test/new", false);
+        calls.set_context(live, 8);
+        calls.abandon_context(7);
+        let pending = calls.pending_fetches("app");
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].1, "https://api.test/new");
+        let recent = calls.recent(0, 20, &[]);
+        assert_eq!(recent[0]["error"], "abandoned: its Logic context closed");
+    }
+
+    #[test]
+    fn only_an_unfinished_call_of_the_capture_now_reads_as_lost() {
+        let mut calls = capture::CallLog::new();
+        calls.begin_contract("app");
+        // Left unfinished by an earlier spec: its page dropped it.
+        calls.begin("app", "fetch", "get", "https://api.test/left", true);
+        calls.begin_contract("app");
+        for _ in 0..capture::MAX_CALLS {
+            calls.begin("app", "fetch", "get", "https://api.test/ok", false);
+        }
+        assert!(
+            !calls.take_incomplete_contract("app"),
+            "a later spec is not failed for a call an earlier one left"
+        );
+
+        // One of this spec's own, evicted before it settled, still does.
+        calls.begin("app", "fetch", "get", "https://api.test/mine", true);
+        for _ in 0..capture::MAX_CALLS {
+            calls.begin("app", "fetch", "get", "https://api.test/ok", false);
+        }
+        assert!(calls.take_incomplete_contract("app"));
+    }
+
     fn exchange(recording: &mut Recording, method: &str, url: &str, settled: Settled) {
         recording.push(Exchange {
             method: method.to_string(),
@@ -2596,5 +2952,129 @@ mod reclaim {
         );
         assert!(!pending(run_id));
         registry::with_registry(|routes| routes.clear_run(run_id));
+    }
+}
+
+/// GPU pages' `fetch` under the same routes as Logic's, steered in Rust.
+mod view_fetch_steering {
+    use super::super::view_fetch::{Owner, steer};
+    use super::super::*;
+    use lxapp::host::{ViewFetchResponse, ViewFetchStep};
+    use serde_json::{Value, json};
+
+    const APPID: &str = "view-fetch-test";
+    const RUN: &str = "view-fetch-run";
+
+    struct Page;
+
+    impl Owner for Page {
+        fn appid(&self) -> &str {
+            APPID
+        }
+        fn allows(&self, host: &str) -> bool {
+            host != "blocked.test"
+        }
+        fn run_in_logic(
+            &self,
+            _job: Box<dyn FnOnce(JSContext) + Send>,
+        ) -> Result<(), lingxia_error::Error> {
+            Err(lingxia_error::Error::internal("no Logic here"))
+        }
+    }
+
+    fn route(pattern: &str, action: Value) {
+        let spec = RouteSpec::new(
+            UrlMatcher::glob(pattern).unwrap(),
+            None,
+            None,
+            parse_answers(&action, None).unwrap(),
+        );
+        registry::with_registry(|routes| routes.install(RUN, APPID, spec, || true)).unwrap();
+    }
+
+    fn fetch(url: &str) -> ViewFetchStep {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(steer(Arc::new(Page), "GET".into(), url.into()))
+    }
+
+    fn real(body: &str) -> ViewFetchResponse {
+        ViewFetchResponse {
+            status: 200,
+            content_type: Some("application/json".into()),
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_route_answers_a_pages_fetch_before_the_network_and_the_run_logs_it() {
+        let _serial = super::interceptor::serial();
+        route(
+            "https://cdn.test/levels/*",
+            json!({ "status": 503, "json": { "busy": true } }),
+        );
+        route("https://cdn.test/gone", json!({ "abort": "failed" }));
+
+        let ViewFetchStep::Answer(Ok(busy)) = fetch("https://cdn.test/levels/1") else {
+            panic!("a fulfill route answers without the network");
+        };
+        assert_eq!(busy.status, 503);
+        assert_eq!(busy.content_type.as_deref(), Some("application/json"));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&busy.body).unwrap(),
+            json!({ "busy": true })
+        );
+        let ViewFetchStep::Answer(Err(gone)) = fetch("https://cdn.test/gone") else {
+            panic!("an abort route rejects");
+        };
+        assert!(gone.message().contains("aborted by test route"), "{gone}");
+        // Nothing routes it: the network answers, and the page gets what it brought.
+        let ViewFetchStep::Network(then) = fetch("https://cdn.test/model.json") else {
+            panic!("an unrouted request reaches the network");
+        };
+        assert_eq!(then(Ok(real("{}"))).unwrap(), real("{}"));
+        // A route never answers a host the app's policy refuses.
+        route(
+            "https://blocked.test/**",
+            json!({ "status": 200, "body": "no" }),
+        );
+        assert!(matches!(
+            fetch("https://blocked.test/x"),
+            ViewFetchStep::Network(_)
+        ));
+
+        let actions: Vec<_> = registry::with_registry(|routes| routes.requests(RUN, APPID))
+            .iter()
+            .map(|entry| (entry.method.clone(), entry.action))
+            .collect();
+        assert_eq!(
+            &actions[..3],
+            [
+                ("GET".to_string(), "fulfill"),
+                ("GET".to_string(), "abort"),
+                ("GET".to_string(), "continue"),
+            ]
+        );
+        clear_run(RUN);
+    }
+
+    #[test]
+    fn a_patch_route_rewrites_what_the_network_brought() {
+        let _serial = super::interceptor::serial();
+        route(
+            "https://cdn.test/config.json",
+            json!({ "continue": true, "patchJson": { "level": 9 } }),
+        );
+        let ViewFetchStep::Network(then) = fetch("https://cdn.test/config.json") else {
+            panic!("a patch reaches the network first");
+        };
+        let patched = then(Ok(real(r#"{"level":1,"name":"a"}"#))).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&patched.body).unwrap(),
+            json!({ "level": 9, "name": "a" })
+        );
+        clear_run(RUN);
     }
 }

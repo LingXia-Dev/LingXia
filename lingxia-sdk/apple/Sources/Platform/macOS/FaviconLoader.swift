@@ -21,7 +21,7 @@ enum FaviconLoader {
         // Shared cache first — pins, tab rows, and the docked browser all
         // read (and fill) the same store.
         if let pageURL {
-            let cached = browserBookmarkFaviconPath(pageURL.absoluteString).toString()
+            let cached = browserSiteFaviconPath(pageURL.absoluteString).toString()
             if !cached.isEmpty, let image = NSImage(contentsOfFile: cached), image.isValid {
                 return image
             }

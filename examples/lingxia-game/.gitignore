@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+.lingxia/*
+!.lingxia/template.json
+*.tar.zst
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.local
+
+# Tests: run output, and secret args for `lxdev test --secrets-file .env.test`
+test-results/
+.env.test
+*.lxstate
+# Skills from npm dependencies
+.agents/skills/liuli/
+.claude/skills/liuli

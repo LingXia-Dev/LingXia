@@ -5,7 +5,7 @@ import type {
   NetworkRoutePattern,
   NetworkRouteRequest,
   ScenarioCall,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 import { ActionDeadline, TimeoutError } from "./deadline.js";
 import { truncate } from "./format.js";
 import { callerLocation, displayLocation } from "./ids.js";
@@ -106,6 +106,10 @@ export function scenarioCall(call: ScenarioCall): NetworkCall {
     out.function = call.function;
     if (call.args !== undefined) out.body = call.args;
     if (call.outcome !== undefined) out.outcome = call.outcome;
+  } else if (call.kind === "native") {
+    out.route = call.route;
+    if (call.input !== undefined) out.body = call.input;
+    if (call.outcome !== undefined) out.outcome = call.outcome;
   } else {
     out.method = call.method;
     out.url = call.url;
@@ -185,11 +189,18 @@ export function waitForNextCall(
       for (;;) {
         if (deadline.expired()) break;
         let window: CallWindowRead;
+        let readStarted: number | undefined;
         try {
-          window = await deadline.call(`${verb} reading calls`, () => read(cursor.after), () => at);
+          window = await deadline.call(`${verb} reading calls`, () => {
+            readStarted = Date.now();
+            return read(cursor.after);
+          }, () => at);
         } catch (error) {
           if (!(error instanceof TimeoutError) || !deadline.expired()) throw error;
-          stalled = true;
+          // Only a read given a full poll interval before the deadline shows the driver stuck;
+          // one started in the last moment was just cut off. Measured against the deadline's
+          // own end, so a late timer does not change the verdict.
+          stalled = readStarted !== undefined && deadline.started + deadline.timeout - readStarted >= interval;
           break;
         }
         // A read that came back after the deadline does not count.
@@ -295,6 +306,8 @@ export function wrapNetwork(resolve: () => NetworkDriver, host: NetworkHost, sco
         (await driver().requests())
           .filter((entry: NetworkRouteRequest) => scope.routes.has(entry.routeId))
           .map(routeCall)),
+    idle: (options?: { timeoutMs?: number; quietMs?: number }) =>
+      host.act("network.idle", "", () => driver().idle(options)),
   };
 }
 
@@ -312,7 +325,7 @@ function describeHandler(handler: NetworkRouteHandler): string {
   if (handler.hang !== undefined) return "hang";
   if (handler.continue !== undefined) return handler.patchJson !== undefined ? "continue + patchJson" : "continue";
   const status = String(handler.status ?? 200);
-  return handler.delay ? `${status} after ${handler.delay}ms` : status;
+  return handler.delayMs ? `${status} after ${handler.delayMs}ms` : status;
 }
 
 function describeRoute(pattern: NetworkRoutePattern, handler: NetworkRouteHandler): string {

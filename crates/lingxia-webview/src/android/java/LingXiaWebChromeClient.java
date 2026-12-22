@@ -33,10 +33,9 @@ public class LingXiaWebChromeClient extends WebChromeClient {
     @Override
     public boolean onConsoleMessage(ConsoleMessage message) {
         LingXiaWebView webView = webViewRef.get();
-        // BrowserRelaxed may be displaying hostile external content. Its
-        // trusted control document forwards console only through the bound V3
-        // document port; direct WebChromeClient delivery would bypass it.
-        if (webView != null && webView.usesStrictSecurityProfile()) {
+        // Profiles that may show hostile external content keep its console
+        // out of the host log.
+        if (webView != null && webView.reportsNativeConsole()) {
             int level = getLogLevel(message.messageLevel());
             webView.onConsoleMessage(
                 webView.getAppId() != null ? webView.getAppId() : "",
@@ -213,6 +212,53 @@ public class LingXiaWebChromeClient extends WebChromeClient {
             return false;
         }
         return webView.openFileChooser(filePathCallback, fileChooserParams);
+    }
+
+    @Override
+    public void onShowCustomView(android.view.View view, CustomViewCallback callback) {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null && webView.supportsEmbedFeatures()) {
+            webView.handleShowCustomView(view, callback);
+            return;
+        }
+        super.onShowCustomView(view, callback);
+    }
+
+    @Override
+    public void onHideCustomView() {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null && webView.supportsEmbedFeatures()) {
+            webView.handleHideCustomView();
+            return;
+        }
+        super.onHideCustomView();
+    }
+
+    @Override
+    public void onGeolocationPermissionsShowPrompt(
+        String origin,
+        android.webkit.GeolocationPermissions.Callback callback
+    ) {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null && webView.supportsEmbedFeatures()) {
+            webView.handleGeolocationPermission(origin, callback);
+            return;
+        }
+        if (callback != null) {
+            callback.invoke(origin, false, false);
+        }
+    }
+
+    @Override
+    public void onPermissionRequest(android.webkit.PermissionRequest request) {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null && webView.supportsEmbedFeatures()) {
+            webView.handleMediaPermission(request);
+            return;
+        }
+        if (request != null) {
+            request.deny();
+        }
     }
 
     private static boolean isUsableNewWindowUrl(String rawUrl) {

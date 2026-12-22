@@ -17,13 +17,9 @@ use jni::sys::{jboolean, jint, jlong};
 use jni::{Env, EnvUnowned, errors::ThrowRuntimeExAndDefault, jni_sig, jni_str};
 use std::fs;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 // Import from webview.rs
 use crate::android::webview::{WebViewInner, complete_pending_eval_request};
-
-static BROWSER_CONTROL_API_BELOW_23: AtomicU64 = AtomicU64::new(0);
-static BROWSER_CONTROL_MESSAGE_PORT_UNAVAILABLE: AtomicU64 = AtomicU64::new(0);
 
 fn native_view_id_from_jni(native_view_id: jlong, callback: &str) -> Option<NativeWebViewId> {
     (native_view_id > 0)
@@ -179,36 +175,6 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_dispatchDocumentM
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onBrowserControlBridgeDegraded(
-    mut env: EnvUnowned,
-    _this: JObject,
-    reason: JString,
-) {
-    env.with_env(|env| -> Result<(), jni::errors::Error> {
-        let reason: String = reason.try_to_string(env)?;
-        let count = match reason.as_str() {
-            "android_api_below_23" => {
-                BROWSER_CONTROL_API_BELOW_23.fetch_add(1, Ordering::Relaxed) + 1
-            }
-            "android_message_port_unavailable" => {
-                BROWSER_CONTROL_MESSAGE_PORT_UNAVAILABLE.fetch_add(1, Ordering::Relaxed) + 1
-            }
-            _ => {
-                log::warn!("Unknown Android BrowserControl degradation reason: {reason}");
-                return Ok(());
-            }
-        };
-        log::warn!(
-            "metric=browser_control_bridge_degraded reason={} count={}",
-            reason,
-            count
-        );
-        Ok(())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
 /// Java-sampled observable WebView state (URL/title/back-forward), pushed on
 /// visited-history, title, and page-finished callbacks. Empty strings mean
 /// "no sample" and are skipped.
@@ -338,19 +304,7 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onPageStarted(
         } else {
             url
         };
-        let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) else {
-            return Ok(0);
-        };
-        if let Some(intent) = webview.inner.trusted_load.take(load_token as u64) {
-            if !normalizer::start_trusted_navigation(
-                &webtag,
-                native_view_id,
-                intent,
-                load_token as u64,
-                url,
-            ) {
-                normalizer::revoke_trusted_load(&webtag, native_view_id, intent);
-            }
+        if find_webview_by_native_view_id(&webtag, native_view_id).is_none() {
             return Ok(0);
         }
         normalizer::submit(
@@ -399,44 +353,6 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onPageCommitVisib
                 .map(|generation| generation.get() as jlong)
                 .unwrap_or_default(),
         )
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onDocumentRestored(
-    mut env: EnvUnowned,
-    _this: JObject,
-    appid: JString,
-    path: JString,
-    session_id: jlong,
-    native_view_id: jlong,
-    url: JString,
-) {
-    env.with_env(|env| -> Result<(), jni::errors::Error> {
-        let appid: String = appid.try_to_string(env)?;
-        let path: String = path.try_to_string(env)?;
-        let url: String = url.try_to_string(env)?;
-        let session_id = (session_id > 0).then_some(session_id as u64);
-        let Some(native_view_id) = native_view_id_from_jni(native_view_id, "document-restored")
-        else {
-            return Ok(());
-        };
-        let webtag = WebTag::new(&appid, &path, session_id);
-        let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) else {
-            return Ok(());
-        };
-        if !normalizer::invalidate_restored_document(&webtag, native_view_id) {
-            return Ok(());
-        }
-
-        // Close the shared generation/outbound gate before asking the browser
-        // owner to replace the restored document with a fresh trusted load.
-        if let Some(delegate) = webview.get_delegate() {
-            let url = if url.is_empty() { "about:blank" } else { &url };
-            delegate.on_document_restored(native_view_id, url);
-        }
-        Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -836,8 +752,8 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onFileChooserRequ
 
         let request = FileChooserRequest {
             accept_types: accepted,
-            allow_multiple: allow_multiple,
-            allow_directories: allow_directories,
+            allow_multiple,
+            allow_directories,
             capture,
             source_page_url: (!source_url.trim().is_empty()).then_some(source_url),
         };
@@ -863,7 +779,6 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onFileChooserRequ
                 );
             }
         } else {
-            let request_id = request_id as i64;
             let selected_paths = JObject::null();
             let _ = env.call_method(
                 &this,
@@ -919,8 +834,8 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleRequest<'a>
                         if i + 1 < array_len {
                             // Get key and value from array
                             if let (Ok(key_obj), Ok(value_obj)) = (
-                                headers_array.get_element(env, i as usize),
-                                headers_array.get_element(env, (i + 1) as usize),
+                                headers_array.get_element(env, i),
+                                headers_array.get_element(env, i + 1),
                             ) {
                                 let key_jstring = key_obj;
                                 let value_jstring = value_obj;
@@ -928,13 +843,11 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleRequest<'a>
                                 if let (Ok(key_str), Ok(value_str)) = (
                                     key_jstring.try_to_string(env),
                                     value_jstring.try_to_string(env),
+                                ) && let (Ok(name), Ok(val)) = (
+                                    HeaderName::from_bytes(key_str.as_bytes()),
+                                    HeaderValue::from_str(&value_str),
                                 ) {
-                                    if let (Ok(name), Ok(val)) = (
-                                        HeaderName::from_bytes(key_str.as_bytes()),
-                                        HeaderValue::from_str(&value_str),
-                                    ) {
-                                        http_headers.insert(name, val);
-                                    }
+                                    http_headers.insert(name, val);
                                 }
                             }
                         }
@@ -1192,6 +1105,88 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNewWindowPo
         }
 
         Ok(0)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onEmbedMessage(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+    origin: JString,
+    wire: JString,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let origin: String = origin.try_to_string(env)?;
+        let wire: String = wire.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        let Some(native_view_id) = native_view_id_from_jni(native_view_id, "embed message") else {
+            return Ok(());
+        };
+        let webtag = WebTag::new(&appid, &path, session_id);
+        if let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) {
+            webview.dispatch_embed_wire(&wire, &origin);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onWebFullscreenChanged(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+    fullscreen: jboolean,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        let Some(native_view_id) = native_view_id_from_jni(native_view_id, "web fullscreen") else {
+            return Ok(());
+        };
+        let webtag = WebTag::new(&appid, &path, session_id);
+        if let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) {
+            webview.handle_fullscreen_change(fullscreen);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_checkWebPermissionPolicy(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+    origin: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let origin: String = origin.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        let Some(native_view_id) = native_view_id_from_jni(native_view_id, "web permission") else {
+            return Ok(false);
+        };
+        let webtag = WebTag::new(&appid, &path, session_id);
+        if let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) {
+            return Ok(webview.check_permission_origin(&origin, None));
+        }
+        Ok(false)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

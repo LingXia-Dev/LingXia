@@ -31,11 +31,27 @@ impl HarmonyPlatform {
         if !hap_path.exists() {
             return Err(anyhow!("HAP not found at: {}", hap_path.display()));
         }
+        let artifact = hap_path.clone();
 
         let target_udids = ensure_device_connected(config.device_id.as_deref())?;
 
+        // An AppGallery `.app` carries release-signed HAPs a device will not take: unpack
+        // them and sign each for the device like a plain `.hap`. The temp dir must outlive
+        // the install.
+        let unpacked = tempfile::tempdir().context("Failed to create a temp dir for the .app")?;
+        let sources = if is_app_package(&hap_path) {
+            unpack_app_haps(&hap_path, unpacked.path())?
+        } else {
+            vec![hap_path]
+        };
+
         // Install path is strict: always sign first, then install.
-        let hap_path = self.sign_before_install(&hap_path, &config.project_root, &target_udids)?;
+        let haps = sources
+            .iter()
+            .map(|hap| self.sign_before_install(hap, &config.project_root, &target_udids))
+            .collect::<Result<Vec<_>>>()?;
+        // The entry module names the bundle.
+        let hap_path = haps[0].clone();
 
         if config.reinstall {
             let package_id = read_hap_bundle_name(&hap_path)
@@ -62,9 +78,9 @@ impl HarmonyPlatform {
         if let Some(ref device_id) = config.device_id {
             cmd.arg("-t").arg(device_id);
         }
-        cmd.arg("install").arg("-r").arg(&hap_path);
+        cmd.arg("install").arg("-r").args(&haps);
 
-        let install_progress = harmony_install_progress(&hap_path, config.quiet)?;
+        let install_progress = harmony_install_progress(&artifact, config.quiet)?;
         let output = cmd.output().context("Failed to execute hdc install")?;
         finish_harmony_install_progress(install_progress);
 
@@ -109,7 +125,7 @@ impl HarmonyPlatform {
     pub(super) fn run_impl(&self, config: &RunConfig) -> Result<()> {
         if config.restart {
             bail!(
-                "Restart is not supported for HarmonyOS yet. Use 'lingxia uninstall' + 'lingxia launch', or plain 'lingxia launch'."
+                "Restart is not supported for HarmonyOS yet. Use 'lingxia device uninstall' + 'lingxia device launch', or plain 'lingxia device launch'."
             );
         }
 
@@ -133,7 +149,7 @@ impl HarmonyPlatform {
             Ok(None) => {
                 return Err(anyhow!(
                     "No installed Harmony bundle matching {} (or {}.<env>) on device. \
-                     Run `lingxia install` first.",
+                     Run `lingxia device install` first.",
                     config.package_id,
                     config.package_id
                 ));
@@ -155,6 +171,13 @@ impl HarmonyPlatform {
             .arg(ability)
             .arg("-b")
             .arg(&package_id);
+        if let Some(token) = config
+            .dev_bootstrap
+            .as_deref()
+            .filter(|t| !t.trim().is_empty())
+        {
+            cmd.arg("--ps").arg("lxDevBootstrap").arg(token);
+        }
 
         let output = cmd
             .output()
@@ -216,18 +239,17 @@ impl HarmonyPlatform {
         project_root: &Path,
         target_udids: &[String],
     ) -> Result<PathBuf> {
-        let source = preferred_resign_source(hap_path);
-        let mut output_path = install_signed_output_path(&source);
+        let mut output_path = install_signed_output_path(hap_path);
 
-        if output_path == source {
-            output_path = source.with_file_name(format!(
+        if output_path == hap_path {
+            output_path = hap_path.with_file_name(format!(
                 "{}-resigned.hap",
-                source.file_stem().unwrap_or_default().to_string_lossy()
+                hap_path.file_stem().unwrap_or_default().to_string_lossy()
             ));
         }
 
         self.sign_hap_with_project_config_at(
-            &source,
+            hap_path,
             project_root,
             output_path,
             BuildProfile::Debug,
@@ -270,23 +292,49 @@ impl HarmonyPlatform {
             .extension()
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| ext.eq_ignore_ascii_case("app"));
-        let aligned_hap = if is_app {
-            None
+        // Every HAP is re-laid out before signing, whatever its name and whether it is already
+        // signed: an unaligned stored .abc cannot be mapped and the app dies at launch.
+        let aligned_dir = tempfile::tempdir().context("Failed to create a temp dir for the HAP")?;
+        let signing_input = if is_app {
+            input_hap.to_path_buf()
         } else {
-            align_unsigned_hap_for_mmap(input_hap)?
+            let aligned = aligned_dir.path().join("aligned.hap");
+            align_hap_entries(input_hap, &aligned)?;
+            aligned
         };
-        let signing_input = aligned_hap.as_deref().unwrap_or(input_hap);
+        let signing_input = signing_input.as_path();
         println!(
             "  {} Signing Harmony package `{}` (Rust native signer)...",
             "→".dimmed(),
             bundle_name
         );
-        signer
-            .sign_hap(&signing, signing_input, &output_path)
-            .context("HAP signing failed")?;
-        signer
-            .verify_hap(&output_path)
-            .context("Signed HAP verification failed")?;
+        let staging_path = output_path.with_extension(format!(
+            "{}.signing",
+            output_path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or("hap")
+        ));
+        let _ = std::fs::remove_file(&staging_path);
+        if let Err(err) = signer
+            .sign_hap(&signing, signing_input, &staging_path)
+            .context("HAP signing failed")
+            .and_then(|()| {
+                signer
+                    .verify_hap(&staging_path)
+                    .context("Signed HAP verification failed")
+            })
+        {
+            let _ = std::fs::remove_file(&staging_path);
+            return Err(err);
+        }
+        std::fs::rename(&staging_path, &output_path).with_context(|| {
+            let _ = std::fs::remove_file(&staging_path);
+            format!(
+                "Failed to move verified HAP into place at {}",
+                output_path.display()
+            )
+        })?;
 
         println!(
             "  {} Signed package created: {}",
@@ -392,7 +440,7 @@ pub(super) fn ensure_command(name: &str) -> Result<PathBuf> {
     })
 }
 
-pub(super) fn resolve_command_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn resolve_command_path(name: &str) -> Option<PathBuf> {
     if let Ok(path) = which::which(name) {
         return Some(path);
     }
@@ -530,7 +578,66 @@ fn finish_harmony_install_progress(progress: Option<ProgressBar>) {
     }
 }
 
-fn read_hap_bundle_name(hap_path: &Path) -> Result<String> {
+/// An AppGallery `.app`: a zip of signed HAPs. An iOS `.app` is a directory.
+fn is_app_package(path: &Path) -> bool {
+    path.is_file()
+        && path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+}
+
+/// Unpack the HAPs of an AppGallery `.app` into `dir`, entry module first.
+fn unpack_app_haps(app: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
+    let file = File::open(app).with_context(|| format!("Failed to open {}", app.display()))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .with_context(|| format!("{} is not an AppGallery .app (not a zip)", app.display()))?;
+    let mut haps = Vec::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index)?;
+        let Some(name) = entry.enclosed_name() else {
+            continue;
+        };
+        let extension = name
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase);
+        match extension.as_deref() {
+            Some("hap") => {}
+            Some("hsp") => bail!(
+                "{} carries a shared package ({}); `lingxia device install` installs HAPs only",
+                app.display(),
+                name.display()
+            ),
+            _ => continue,
+        }
+        let Some(file_name) = name.file_name() else {
+            continue;
+        };
+        let dest = dir.join(file_name);
+        let mut out =
+            File::create(&dest).with_context(|| format!("Failed to unpack {}", dest.display()))?;
+        std::io::copy(&mut entry, &mut out).with_context(|| {
+            format!("Failed to unpack {} from {}", name.display(), app.display())
+        })?;
+        haps.push(dest);
+    }
+    if haps.is_empty() {
+        bail!("{} carries no .hap", app.display());
+    }
+    haps.sort_by_key(|hap| !is_entry_hap(hap));
+    Ok(haps)
+}
+
+fn is_entry_hap(hap_path: &Path) -> bool {
+    read_hap_module_json(hap_path).is_ok_and(|root| {
+        root.get("module")
+            .and_then(|module| module.get("type"))
+            .and_then(serde_json::Value::as_str)
+            == Some("entry")
+    })
+}
+
+fn read_hap_module_json(hap_path: &Path) -> Result<serde_json::Value> {
     let file = File::open(hap_path)
         .with_context(|| format!("Failed to open HAP {}", hap_path.display()))?;
     let mut archive = zip::ZipArchive::new(file)
@@ -542,8 +649,12 @@ fn read_hap_bundle_name(hap_path: &Path) -> Result<String> {
     module
         .read_to_string(&mut content)
         .with_context(|| format!("Failed to read module.json from {}", hap_path.display()))?;
-    let root: serde_json::Value = serde_json::from_str(&content)
-        .with_context(|| format!("Failed to parse module.json from {}", hap_path.display()))?;
+    serde_json::from_str(&content)
+        .with_context(|| format!("Failed to parse module.json from {}", hap_path.display()))
+}
+
+fn read_hap_bundle_name(hap_path: &Path) -> Result<String> {
+    let root = read_hap_module_json(hap_path)?;
     root.get("app")
         .and_then(|app| app.get("bundleName"))
         .and_then(serde_json::Value::as_str)
@@ -563,6 +674,14 @@ fn resolve_installed_harmony_bundle(
 ) -> Result<Option<String>> {
     let installed = list_installed_harmony_bundles(hdc, device_id)?;
     Ok(pick_installed_package_variant(base_id, &installed))
+}
+
+/// Whether exactly `bundle_name` (env suffix included) is installed.
+pub fn bundle_installed(device_id: Option<&str>, bundle_name: &str) -> Result<bool> {
+    let hdc = ensure_command("hdc")?;
+    Ok(list_installed_harmony_bundles(&hdc, device_id)?
+        .iter()
+        .any(|installed| installed == bundle_name))
 }
 
 fn list_installed_harmony_bundles(hdc: &Path, device_id: Option<&str>) -> Result<Vec<String>> {
@@ -735,22 +854,15 @@ fn fetch_harmony_udid(target: &str) -> Result<String> {
 }
 
 fn auto_detect_hap(project_root: &Path, harmony_dir: &Path) -> Result<PathBuf> {
-    // Current builds mirror the Harmony project into
-    // `target/lingxia/harmony/build/<env>/` and emit the hap there. Older builds
-    // used `<harmony>/.lingxia/build/<env>/`, and standalone paths may leave
-    // artifacts directly under the source tree. Scan staging first, fall back
-    // to source, and pick the newest by mtime.
+    // Builds emit the hap under `target/lingxia/harmony/build/<env>/`; a
+    // DevEco build leaves it in the source tree. The newest wins.
     let mut candidates: Vec<PathBuf> = Vec::new();
-    for staging_root in [
-        resolve_lingxia_target_dir(project_root)
-            .join("harmony")
-            .join("build"),
-        harmony_dir.join(".lingxia").join("build"),
-    ] {
-        if let Ok(entries) = std::fs::read_dir(&staging_root) {
-            for entry in entries.flatten() {
-                collect_hap_candidates(&entry.path(), &mut candidates);
-            }
+    let staging_root = resolve_lingxia_target_dir(project_root)
+        .join("harmony")
+        .join("build");
+    if let Ok(entries) = std::fs::read_dir(&staging_root) {
+        for entry in entries.flatten() {
+            collect_hap_candidates(&entry.path(), &mut candidates);
         }
     }
     collect_hap_candidates(harmony_dir, &mut candidates);
@@ -807,43 +919,6 @@ fn install_signed_output_path(input_hap: &Path) -> PathBuf {
         .trim_end_matches("-signed")
         .trim_end_matches("-install-signed");
     input_hap.with_file_name(format!("{normalized}-install-signed.hap"))
-}
-
-fn preferred_resign_source(path: &Path) -> PathBuf {
-    if let Some(unsigned) = sibling_unsigned_hap(path)
-        && unsigned.exists()
-    {
-        return unsigned;
-    }
-    path.to_path_buf()
-}
-
-fn sibling_unsigned_hap(path: &Path) -> Option<PathBuf> {
-    let file_name = path.file_name()?.to_string_lossy();
-    if file_name.contains("unsigned") {
-        return Some(path.to_path_buf());
-    }
-    if file_name.contains("install-signed") {
-        return Some(path.with_file_name(file_name.replace("install-signed", "unsigned")));
-    }
-    if file_name.contains("signed") {
-        return Some(path.with_file_name(file_name.replace("signed", "unsigned")));
-    }
-    None
-}
-
-fn align_unsigned_hap_for_mmap(input_hap: &Path) -> Result<Option<PathBuf>> {
-    let file_name = input_hap
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    if !file_name.contains("unsigned") {
-        return Ok(None);
-    }
-
-    let aligned = input_hap.with_file_name(file_name.replace("unsigned", "aligned"));
-    align_hap_entries(input_hap, &aligned)?;
-    Ok(Some(aligned))
 }
 
 #[derive(Debug)]
@@ -1096,41 +1171,134 @@ fn hdc_command_failed(stdout: &str, stderr: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        hdc_install_failed, parse_harmony_bundle_names, pick_installed_package_variant,
-        preferred_resign_source, read_hap_bundle_name, sibling_unsigned_hap, signing_bundle_name,
+        align_hap_entries, hdc_install_failed, parse_harmony_bundle_names,
+        pick_installed_package_variant, read_hap_bundle_name, signing_bundle_name, unpack_app_haps,
     };
     use std::fs;
     use std::io::Write;
     use tempfile::tempdir;
 
-    #[test]
-    fn preferred_resign_source_uses_unsigned_sibling_for_signed_hap() {
-        let temp = tempdir().unwrap();
-        let signed = temp.path().join("entry-default-signed.hap");
-        let unsigned = temp.path().join("entry-default-unsigned.hap");
-        fs::write(&signed, b"signed").unwrap();
-        fs::write(&unsigned, b"unsigned").unwrap();
-
-        assert_eq!(preferred_resign_source(&signed), unsigned);
+    fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, bytes) in entries {
+            writer
+                .start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
     }
 
-    #[test]
-    fn preferred_resign_source_keeps_signed_when_unsigned_missing() {
-        let temp = tempdir().unwrap();
-        let signed = temp.path().join("entry-default-signed.hap");
-        fs::write(&signed, b"signed").unwrap();
-
-        assert_eq!(preferred_resign_source(&signed), signed);
-    }
-
-    #[test]
-    fn sibling_unsigned_hap_maps_install_signed_to_unsigned() {
-        let path = std::path::Path::new("/tmp/entry-default-install-signed.hap");
-
-        assert_eq!(
-            sibling_unsigned_hap(path).unwrap(),
-            std::path::Path::new("/tmp/entry-default-unsigned.hap")
+    fn hap(module_type: &str) -> Vec<u8> {
+        let module = format!(
+            r#"{{"app":{{"bundleName":"com.example.demo"}},"module":{{"type":"{module_type}"}}}}"#
         );
+        zip_bytes(&[("module.json", module.as_bytes())])
+    }
+
+    #[test]
+    fn an_app_unpacks_its_haps_entry_first() {
+        let temp = tempdir().unwrap();
+        let app = temp.path().join("demo.app");
+        let feature = hap("feature");
+        let entry = hap("entry");
+        fs::write(
+            &app,
+            zip_bytes(&[
+                ("pack.info", b"{}"),
+                ("demo-feature-default-signed.hap", &feature),
+                ("demo-entry-default-signed.hap", &entry),
+            ]),
+        )
+        .unwrap();
+        let out = temp.path().join("out");
+        fs::create_dir(&out).unwrap();
+
+        let haps = unpack_app_haps(&app, &out).unwrap();
+
+        let names: Vec<_> = haps
+            .iter()
+            .map(|hap| hap.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "demo-entry-default-signed.hap",
+                "demo-feature-default-signed.hap"
+            ]
+        );
+        assert_eq!(read_hap_bundle_name(&haps[0]).unwrap(), "com.example.demo");
+    }
+
+    #[test]
+    fn an_app_with_a_shared_package_or_no_hap_is_refused() {
+        let temp = tempdir().unwrap();
+        let out = temp.path().join("out");
+        fs::create_dir(&out).unwrap();
+        let shared = temp.path().join("shared.app");
+        fs::write(&shared, zip_bytes(&[("lib.hsp", b"hsp")])).unwrap();
+        let empty = temp.path().join("empty.app");
+        fs::write(&empty, zip_bytes(&[("pack.info", b"{}")])).unwrap();
+
+        let err = unpack_app_haps(&shared, &out).unwrap_err().to_string();
+        assert!(err.contains("shared package"), "{err}");
+        let err = unpack_app_haps(&empty, &out).unwrap_err().to_string();
+        assert!(err.contains("carries no .hap"), "{err}");
+    }
+
+    /// Offsets of each entry's data, by name, read from the local headers.
+    fn data_offsets(bytes: &[u8]) -> Vec<(String, usize)> {
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        (0..archive.len())
+            .map(|i| {
+                let file = archive.by_index(i).unwrap();
+                (
+                    file.name().unwrap().to_string(),
+                    file.data_start().unwrap() as usize,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_hap_is_aligned_for_mapping_whatever_its_name_and_signature() {
+        let temp = tempdir().unwrap();
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        writer.start_file("module.json", stored).unwrap();
+        writer.write_all(b"{}").unwrap();
+        writer.start_file("ets/modules.abc", stored).unwrap();
+        writer.write_all(&[7u8; 5000]).unwrap();
+        let plain = writer.finish().unwrap().into_inner();
+        // A signed HAP carries its signing block between the entries and the central directory.
+        let eocd = plain.len() - 22;
+        let cd_offset =
+            u32::from_le_bytes(plain[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+        let block = vec![0xAB; 333];
+        let mut signed = plain[..cd_offset].to_vec();
+        signed.extend_from_slice(&block);
+        signed.extend_from_slice(&plain[cd_offset..]);
+        let new_eocd = signed.len() - 22;
+        signed[new_eocd + 16..new_eocd + 20]
+            .copy_from_slice(&((cd_offset + block.len()) as u32).to_le_bytes());
+        assert!(data_offsets(&signed).iter().any(|(_, at)| at % 4096 != 0));
+
+        let input = temp.path().join("showcase.hap");
+        fs::write(&input, &signed).unwrap();
+        let output = temp.path().join("out.hap");
+        align_hap_entries(&input, &output).unwrap();
+
+        let aligned = fs::read(&output).unwrap();
+        for (name, at) in data_offsets(&aligned) {
+            assert_eq!(at % 4096, 0, "{name} starts at {at}");
+        }
+        assert!(!aligned.windows(block.len()).any(|w| w == block.as_slice()));
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(aligned)).unwrap();
+        let mut abc = Vec::new();
+        std::io::Read::read_to_end(&mut archive.by_name("ets/modules.abc").unwrap(), &mut abc)
+            .unwrap();
+        assert_eq!(abc, vec![7u8; 5000]);
     }
 
     #[test]

@@ -7,24 +7,27 @@ use crate::tabs::{
     browser_tab_exists, browser_tab_info, ensure_browser_lxapp, normalize_optional_string,
     normalize_runtime_tab_id,
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_transfer as transfer;
+use lingxia_transfer::network::BrowserNetwork;
 use lingxia_webview::DownloadRequest;
-use lxapp::{LxApp, LxAppError, publish_app_event};
+use lxapp::{LxApp, publish_app_event};
 use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum DownloadNetwork {
-    Runtime,
-    Blocked,
-    Explicit(Option<String>),
-}
-fn download_network() -> &'static std::sync::Mutex<DownloadNetwork> {
-    static NETWORK: std::sync::OnceLock<std::sync::Mutex<DownloadNetwork>> =
+fn download_network() -> &'static std::sync::Mutex<BrowserNetwork> {
+    static NETWORK: std::sync::OnceLock<std::sync::Mutex<BrowserNetwork>> =
         std::sync::OnceLock::new();
-    NETWORK.get_or_init(|| std::sync::Mutex::new(DownloadNetwork::Runtime))
+    NETWORK.get_or_init(|| std::sync::Mutex::new(BrowserNetwork::Runtime))
+}
+
+/// The browser's current network decision, for anything else it fetches for its pages.
+pub(crate) fn network() -> BrowserNetwork {
+    download_network()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 fn active_browser_downloads() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
     static ACTIVE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
@@ -38,7 +41,7 @@ fn unregister_browser_download(id: &str) {
         .remove(id);
     transfer::runtime::unregister_active_download(id);
 }
-fn set_download_network(next: DownloadNetwork) {
+fn set_download_network(next: BrowserNetwork) {
     let mut current = download_network().lock().unwrap_or_else(|e| e.into_inner());
     if *current == next {
         return;
@@ -51,32 +54,32 @@ fn set_download_network(next: DownloadNetwork) {
             .unwrap_or_else(|e| e.into_inner())
             .iter()
         {
-            let _ = transfer::pause(&owner.runtime.app_data_dir(), id);
+            let _ = transfer::pause(&owner.platform.app_data_dir(), id);
         }
     }
     *current = next;
 }
 pub(crate) fn require_proxy() {
-    set_download_network(DownloadNetwork::Blocked);
+    set_download_network(BrowserNetwork::Blocked);
 }
 pub(crate) fn configure_proxy(proxy: Option<String>) {
-    set_download_network(DownloadNetwork::Explicit(proxy));
+    set_download_network(BrowserNetwork::Explicit(proxy));
 }
 fn task_network(
     task: transfer::runtime::DownloadTask,
     id: &str,
 ) -> transfer::Result<transfer::runtime::DownloadTask> {
     let network = download_network().lock().unwrap_or_else(|e| e.into_inner());
-    if !matches!(*network, DownloadNetwork::Blocked) {
+    if !matches!(*network, BrowserNetwork::Blocked) {
         active_browser_downloads()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(id.into());
     }
     match network.clone() {
-        DownloadNetwork::Runtime => Ok(task),
-        DownloadNetwork::Explicit(proxy) => Ok(task.with_http_proxy(proxy)),
-        DownloadNetwork::Blocked => Err(transfer::DownloadsError::UnsupportedOperation(
+        BrowserNetwork::Runtime => Ok(task),
+        BrowserNetwork::Explicit(proxy) => Ok(task.with_http_proxy(proxy)),
+        BrowserNetwork::Blocked => Err(transfer::DownloadsError::UnsupportedOperation(
             "browser proxy is disconnected; reconnect before downloading".into(),
         )),
     }
@@ -85,6 +88,20 @@ fn task_network(
 fn publish_browser_download_event(event_name: &str, payload: serde_json::Value) {
     let payload_str = Some(payload.to_string());
     let _ = publish_app_event(BUILTIN_BROWSER_APPID, event_name, payload_str);
+}
+
+/// The platform's report of a download, as transfer takes it.
+fn source(request: DownloadRequest) -> transfer::runtime::DownloadSource {
+    transfer::runtime::DownloadSource {
+        url: request.url,
+        user_agent: request.user_agent,
+        content_disposition: request.content_disposition,
+        mime_type: request.mime_type,
+        content_length: request.content_length,
+        suggested_filename: request.suggested_filename,
+        source_page_url: request.source_page_url,
+        cookie: request.cookie,
+    }
 }
 
 pub(crate) async fn browser_download_resource(
@@ -96,11 +113,11 @@ pub(crate) async fn browser_download_resource(
     let url = request.url.clone();
     let cancel_rx = transfer::runtime::register_active_download(&task_id);
     let task = transfer::runtime::DownloadTask::for_browser(
-        request,
-        transfer::runtime::browser_download_root(&owner.runtime.app_data_dir()),
+        source(request),
+        lingxia_service::downloads::dir(&owner.platform.app_data_dir()),
         Some(rong::get_user_agent()),
     )
-    .with_browser_persistence(owner.runtime.app_data_dir(), task_id.clone());
+    .with_browser_persistence(owner.platform.app_data_dir(), task_id.clone());
     let task = match task_network(task, &task_id) {
         Ok(task) => task,
         Err(error) => {
@@ -125,7 +142,7 @@ pub(crate) async fn browser_download_resource(
         cancel_rx,
         |event_name, payload| {
             if let Err(err) = transfer::runtime::record_bridge_event(
-                &owner.runtime.app_data_dir(),
+                &owner.platform.app_data_dir(),
                 event_name,
                 &payload,
             ) {
@@ -154,36 +171,25 @@ pub(crate) async fn browser_download_resource(
     }
 }
 
-fn map_lxapp_error_to_downloads(err: LxAppError) -> transfer::DownloadsError {
-    match err {
-        LxAppError::InvalidParameter(message) | LxAppError::SurfaceConflict(message) => {
+fn map_lxapp_error_to_downloads(err: impl Into<lingxia_error::Error>) -> transfer::DownloadsError {
+    use lingxia_error::code;
+    let err = err.into();
+    let message = err.message().to_string();
+    match (err.code(), err.reason()) {
+        (code::INVALID_ARG, _) | (code::INVALID_STATE, Some("appOpenInOtherRole")) => {
             transfer::DownloadsError::InvalidParameter(message)
         }
-        LxAppError::ResourceNotFound(message) => {
-            transfer::DownloadsError::ResourceNotFound(message)
-        }
-        LxAppError::UnsupportedOperation(message) | LxAppError::SurfaceRoleLocked(message) => {
+        (code::NOT_FOUND, _) => transfer::DownloadsError::ResourceNotFound(message),
+        (code::NOT_SUPPORTED, _) | (code::INVALID_STATE, Some("rootSurfaceLocked")) => {
             transfer::DownloadsError::UnsupportedOperation(message)
         }
-        LxAppError::IoError(message)
-        | LxAppError::Runtime(message)
-        | LxAppError::ChannelError(message)
-        | LxAppError::ResourceExhausted(message)
-        | LxAppError::Bridge(message)
-        | LxAppError::RongJS(message)
-        | LxAppError::PluginNotConfigured(message)
-        | LxAppError::PluginDownloadFailed(message)
-        | LxAppError::InvalidJsonFile(message)
-        | LxAppError::WebView(message) => transfer::DownloadsError::Runtime(message),
-        LxAppError::RongJSHost { code, message, .. } => {
-            transfer::DownloadsError::Runtime(format!("{code}: {message}"))
-        }
+        _ => transfer::DownloadsError::Runtime(message),
     }
 }
 
 pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()> {
     let owner = ensure_browser_lxapp().map_err(map_lxapp_error_to_downloads)?;
-    let app_data_dir = owner.runtime.app_data_dir();
+    let app_data_dir = owner.platform.app_data_dir();
     let record = transfer::runtime::get_record(&app_data_dir, task_id)?.ok_or_else(|| {
         transfer::DownloadsError::ResourceNotFound(format!("download not found: {task_id}"))
     })?;
@@ -263,7 +269,7 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
         return Ok(());
     }
 
-    let request = DownloadRequest {
+    let request = transfer::runtime::DownloadSource {
         url: record.url.clone(),
         user_agent: request_context.user_agent.clone(),
         content_disposition: None,
@@ -279,7 +285,7 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
     let cancel_rx = transfer::runtime::register_active_download(task_id);
     let task = transfer::runtime::DownloadTask::for_browser(
         request,
-        transfer::runtime::browser_download_root(&app_data_dir),
+        lingxia_service::downloads::dir(&app_data_dir),
         Some(rong::get_user_agent()),
     )
     .with_target_path(PathBuf::from(&record.target_path))
@@ -304,7 +310,7 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
             cancel_rx,
             |event_name, payload| {
                 if let Err(err) = transfer::runtime::record_bridge_event(
-                    &owner_clone.runtime.app_data_dir(),
+                    &owner_clone.platform.app_data_dir(),
                     event_name,
                     &payload,
                 ) {
@@ -343,20 +349,24 @@ pub(crate) fn start_native_browser_download(
     suggested_filename: Option<&str>,
     source_page_url: Option<&str>,
     cookie: Option<&str>,
-) -> Result<(), LxAppError> {
+) -> Result<(), lingxia_error::Error> {
     let normalized_tab_id = normalize_runtime_tab_id(tab_id).ok_or_else(|| {
-        LxAppError::InvalidParameter("tab_id must be a valid runtime browser tab id".to_string())
+        lingxia_error::Error::invalid_arg(
+            "tab_id must be a valid runtime browser tab id".to_string(),
+        )
     })?;
 
     let normalized_url = url.trim();
     if normalized_url.is_empty() {
-        return Err(LxAppError::InvalidParameter("url is required".to_string()));
+        return Err(lingxia_error::Error::invalid_arg(
+            "url is required".to_string(),
+        ));
     }
     if !matches!(
         extract_url_scheme(normalized_url).as_deref(),
         Some("http" | "https")
     ) {
-        return Err(LxAppError::InvalidParameter(
+        return Err(lingxia_error::Error::invalid_arg(
             "browser download url must be http(s)".to_string(),
         ));
     }
@@ -364,7 +374,7 @@ pub(crate) fn start_native_browser_download(
     let source_page_url = normalize_optional_string(source_page_url)
         .or_else(|| browser_tab_info(&normalized_tab_id).and_then(|info| info.current_url));
     if !browser_tab_exists(&normalized_tab_id) {
-        return Err(LxAppError::ResourceNotFound(format!(
+        return Err(lingxia_error::Error::not_found(format!(
             "browser tab not found: {}",
             normalized_tab_id
         )));

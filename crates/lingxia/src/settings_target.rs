@@ -1,5 +1,5 @@
-use lingxia_app_context::{AppConfig, SettingsDestination};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_host_config::{AppConfig, SettingsDestination};
+use lingxia_platform::traits::prelude::*;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
@@ -177,13 +177,13 @@ trait StaticAssetReader {
 }
 
 struct PlatformAssetReader<'a> {
-    runtime: &'a lingxia_platform::Platform,
+    platform: &'a lingxia_platform::Platform,
 }
 
 impl StaticAssetReader for PlatformAssetReader<'_> {
     fn read_text(&self, path: &str) -> Result<String, String> {
         let mut reader = self
-            .runtime
+            .platform
             .read_asset(path)
             .map_err(|error| error.to_string())?;
         let mut content = String::new();
@@ -194,7 +194,7 @@ impl StaticAssetReader for PlatformAssetReader<'_> {
     }
 
     fn asset_exists(&self, path: &str) -> Result<(), String> {
-        self.runtime
+        self.platform
             .read_asset(path)
             .map(|_| ())
             .map_err(|error| error.to_string())
@@ -223,7 +223,7 @@ pub(crate) fn validate_for_startup(
     validate_with_inventory(
         app_config,
         catalog,
-        &PlatformAssetReader { runtime },
+        &PlatformAssetReader { platform: runtime },
         lxapp::host::route_policy,
         cfg!(feature = "browser-shell"),
     )
@@ -265,11 +265,8 @@ fn validate_with_inventory(
                     &routes,
                     &route_policy,
                     |audience| {
-                        matches!(
-                            audience,
-                            lxapp::host::RouteAudience::ControlAppOnly
-                                | lxapp::host::RouteAudience::ControlAppOrBrowserOnly
-                        )
+                        audience != lxapp::host::RouteAudience::AppSessionOnly
+                            && audience.admits_control_app()
                     },
                 )?;
             }
@@ -292,11 +289,8 @@ fn validate_with_inventory(
                     routes,
                     &route_policy,
                     |audience| {
-                        matches!(
-                            audience,
-                            lxapp::host::RouteAudience::BrowserControlOnly
-                                | lxapp::host::RouteAudience::ControlAppOrBrowserOnly
-                        )
+                        audience != lxapp::host::RouteAudience::AppSessionOnly
+                            && audience.admits_control_surface_app(BROWSER_APP_ID)
                     },
                 )?;
             }
@@ -509,7 +503,7 @@ pub fn static_settings_destination() -> Option<&'static SettingsDestination> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lingxia_app_context::{AppEnv, CapabilitiesConfig};
+    use lingxia_host_config::{AppEnv, CapabilitiesConfig};
     use std::cell::Cell;
     use std::sync::Arc;
 
@@ -555,6 +549,8 @@ mod tests {
         AppConfig {
             product_name: "Settings Test".to_string(),
             product_names: Default::default(),
+            languages: Vec::new(),
+            sdk_text: Default::default(),
             product_version: "1.0.0".to_string(),
             lingxia_id: None,
             lingxia_server: None,
@@ -562,11 +558,10 @@ mod tests {
             env: AppEnv::Prod,
             home_app_id: "control".to_string(),
             home_app_version: "1.0.0".to_string(),
-            cache_max_size_mb: 1024,
-            storage: None,
             splash: None,
             dev_ws_url: None,
             dev_bundle_base_url: None,
+            dev_pairing: None,
             app_links: None,
             theme: None,
             settings_destination: destination,
@@ -576,11 +571,13 @@ mod tests {
                 ..CapabilitiesConfig::default()
             }),
             panels: None,
+            guest_surfaces: Vec::new(),
             update_trusted_public_keys: Vec::new(),
             update_channel: None,
             update_channels: Default::default(),
             update_check_interval_secs: None,
             store_listing_ids: Default::default(),
+            guest_network: Default::default(),
         }
     }
 
@@ -605,9 +602,6 @@ mod tests {
                 "privacy.clearSiteData",
                 "privacy.getSiteDataContext",
                 "privacy.getUsage",
-                "app.getDisplayLanguagePreference",
-                "app.setDisplayLanguagePreference",
-                "app.watchDisplayLanguagePreference",
             ],
         );
         catalog
@@ -654,7 +648,7 @@ mod tests {
         _: &str,
     ) -> Result<Option<lxapp::host::EffectiveRoutePolicy>, lxapp::host::RoutePolicyConflict> {
         Ok(Some(lxapp::host::EffectiveRoutePolicy::new(
-            lxapp::host::RouteAudience::BrowserControlOnly,
+            lxapp::host::RouteAudience::ControlSurfaceOnly,
         )))
     }
 
@@ -931,7 +925,7 @@ mod tests {
                 &control_assets(),
                 |_| {
                     Ok(Some(lxapp::host::EffectiveRoutePolicy::new(
-                        lxapp::host::RouteAudience::BrowserControlOnly,
+                        lxapp::host::RouteAudience::ControlSurfaceOnly,
                     )))
                 },
                 false,
@@ -959,12 +953,12 @@ mod tests {
             &browser_assets(),
             |_| {
                 Ok(Some(lxapp::host::EffectiveRoutePolicy::new(
-                    lxapp::host::RouteAudience::ControlAppOrBrowserOnly,
+                    lxapp::host::RouteAudience::ControlAppOrSurface,
                 )))
             },
             true,
         )
-        .expect("ControlAppOrBrowserOnly is compatible with both control target classes");
+        .expect("ControlAppOrSurface is compatible with both control target classes");
     }
 
     #[test]
@@ -995,7 +989,7 @@ mod tests {
             lxapp::host::register_host_route(
                 "settings_target_policy_test",
                 "save",
-                lxapp::host::RouteAudience::BrowserControlOnly,
+                lxapp::host::RouteAudience::ControlSurfaceOnly,
                 Arc::new(TestHostHandler),
             );
         });

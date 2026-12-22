@@ -1,0 +1,81 @@
+[
+  {
+    "case": "each directory with a View is a page named by it; home leads; groups and a page's own folders are not pages",
+    "files": ["pages/about/index.tsx", "pages/home/index.tsx", "pages/home/index.ts", "pages/home/parts/index.tsx", "pages/spec/flex/index.tsx", "pages/legacy/index.html", "pages/notes/README.md"],
+    "manifest": {},
+    "pages": [["home", "pages/home/index"], ["about", "pages/about/index"], ["legacy", "pages/legacy/index"], ["flex", "pages/spec/flex/index"]]
+  },
+  {
+    "case": "entry names the first page",
+    "files": ["pages/a/index.tsx", "pages/b/index.tsx", "pages/home/index.tsx"],
+    "manifest": { "entry": "b", "tabBar": { "items": [{ "page": "a" }, { "page": "home" }] } },
+    "pages": [["b", "pages/b/index"], ["a", "pages/a/index"], ["home", "pages/home/index"]]
+  },
+  {
+    "case": "without entry the first tab every form shows leads",
+    "files": ["pages/a/index.tsx", "pages/b/index.tsx", "pages/home/index.tsx"],
+    "manifest": { "tabBar": { "items": [{ "page": "a", "showOn": ["desktop"] }, { "page": "b" }] } },
+    "pages": [["b", "pages/b/index"], ["a", "pages/a/index"], ["home", "pages/home/index"]]
+  },
+  {
+    "case": "a single page needs no entry",
+    "files": ["pages/only/index.tsx"],
+    "manifest": {},
+    "pages": [["only", "pages/only/index"]]
+  },
+  {
+    "case": "a headless lxplugin has no pages",
+    "manifestName": "lxplugin.json",
+    "files": [],
+    "manifest": {},
+    "pages": []
+  },
+  {
+    "case": "several pages and nothing naming the first",
+    "files": ["pages/a/index.tsx", "pages/b/index.tsx"],
+    "manifest": {},
+    "error": "lxapp.json: name the first page with \"entry\" (or give it a tabBar, or a page named home)"
+  },
+  {
+    "case": "entry naming no page",
+    "files": ["pages/home/index.tsx"],
+    "manifest": { "entry": "gone" },
+    "error": "lxapp.json entry: \"gone\" is not a page (no pages/**/gone/index.tsx)"
+  },
+  {
+    "case": "a manifest that still lists its pages",
+    "files": ["pages/home/index.tsx"],
+    "manifest": { "pages": [] },
+    "error": "lxapp.json pages: remove it; every directory under pages/ with an index.tsx or index.html is a page, named by the directory"
+  },
+  {
+    "case": "an lxapp without pages",
+    "files": [],
+    "manifest": {},
+    "error": "lxapp.json: no pages; add pages/<name>/index.tsx (or index.html)"
+  },
+  {
+    "case": "two pages of one name, in any case",
+    "files": ["pages/Home/index.tsx", "pages/spec/home/index.tsx"],
+    "manifest": {},
+    "error": "pages/Home and pages/spec/home are both named \"home\": a page is named by its directory, so rename one"
+  },
+  {
+    "case": "Logic without a View",
+    "files": ["pages/home/index.tsx", "pages/cart/index.ts"],
+    "manifest": {},
+    "error": "pages/cart: index.ts is a page's Logic, but the page has no index.tsx or index.html"
+  },
+  {
+    "case": "a page inside a page",
+    "files": ["pages/spec/index.tsx", "pages/spec/flex/index.tsx", "pages/spec/flex/index.ts"],
+    "manifest": {},
+    "error": "pages/spec/flex looks like a page inside the page pages/spec; move it beside it, or remove pages/spec/index.tsx so pages/spec only groups"
+  },
+  {
+    "case": "a directory name that is not a page name",
+    "files": ["pages/my page/index.tsx"],
+    "manifest": {},
+    "error": "pages/my page: a page is named by its directory, which must use letters, numbers, '_' or '-'"
+  }
+]

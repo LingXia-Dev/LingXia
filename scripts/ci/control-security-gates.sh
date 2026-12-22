@@ -16,19 +16,20 @@ verify_inputs() {
     crates/lingxia-browser/Cargo.toml
     crates/lingxia-lxapp/Cargo.toml
     crates/lingxia-logic/Cargo.toml
-    crates/lingxia-app-context/Cargo.toml
+    crates/lingxia-host-config/Cargo.toml
     crates/lingxia-settings/Cargo.toml
     crates/lingxia-transfer/Cargo.toml
     crates/lingxia/Cargo.toml
     crates/lingxia/tests/fixtures/authority-escape/Cargo.toml
     crates/lingxia/tests/fixtures/authority-escape/src/main.rs
-    packages/lingxia-bridge/package.json
+    crates/lingxia/tests/fixtures/authority-escape/src/bin/sealed.rs
+    packages/lingxia-webview/package.json
     scripts/ci/authority-escape-gate.sh
     lingxia-sdk/android/gradlew
-    lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/AndroidDocumentBridgeStateTest.java
-    lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/DocumentCommitCallbackPolicyTest.java
-    lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/NativeViewIdBindingTest.java
-    lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/WebMessageSizePolicyTest.java
+    lingxia-sdk/android/lingxia-webview/src/test/java/com/lingxia/webview/AndroidDocumentBridgeStateTest.java
+    lingxia-sdk/android/lingxia-webview/src/test/java/com/lingxia/webview/DocumentCommitCallbackPolicyTest.java
+    lingxia-sdk/android/lingxia-webview/src/test/java/com/lingxia/webview/NativeViewIdBindingTest.java
+    lingxia-sdk/android/lingxia-webview/src/test/java/com/lingxia/webview/WebMessageSizePolicyTest.java
     lingxia-sdk/apple/Package.swift
     lingxia-sdk/apple/Tests/LingxiaTests/NativeComponentMessageAdmissionTests.swift
     lingxia-sdk/apple/Tests/LingxiaTests/StaticSettingsSourceTests.swift
@@ -52,10 +53,12 @@ case "$profile" in
       -p lingxia-webview \
       -p lingxia-lxapp \
       -p lingxia-logic \
-      -p lingxia-app-context \
+      -p lingxia-host-config \
       -p lingxia-settings \
       -p lingxia-update \
       --lib
+    # Boots the whole `lx` surface; empty on macOS without the Swift-bridge stubs.
+    "$ROOT_DIR/scripts/ci/cargo-test-required.sh" -p lingxia-logic --test lx_surface
     # Update signing decides what code a device will execute, so its publish
     # side belongs on this gate too.
     cargo test -p lingxia-cli --bins -- signed_multipart update_public_key
@@ -64,20 +67,20 @@ case "$profile" in
     cargo test -p lingxia-browser --lib
     cargo test -p lingxia-transfer --lib download::manager::tests
     cargo test -p lingxia --lib host_addon::tests
-    cargo test -p lingxia --lib display_language_host::tests
+    cargo test -p lingxia-logic --lib authorization::tests
     bash scripts/ci/authority-escape-gate.sh run
     ;;
   bridge)
     verify_inputs
     cd "$ROOT_DIR/packages"
-    npm test --workspace @lingxia/bridge
+    npm test --workspace @lingxia/webview
     ;;
   android)
     verify_inputs
     cd "$ROOT_DIR"
     ./lingxia-sdk/android/gradlew \
       -p lingxia-sdk/android \
-      :lingxia-core:testDebugUnitTest \
+      :lingxia-webview:testDebugUnitTest \
       --tests 'com.lingxia.webview.*' \
       --no-daemon
     ;;

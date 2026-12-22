@@ -52,4 +52,4 @@ button:disabled { opacity: 0.5; }
   cursor: pointer;
 }
 .greeting { margin-top: 20px; color: #166534; }
-.link { display: inline-block; margin-top: 20px; color: #007aff; text-decoration: none; }
+.link { display: inline-block; margin-top: 20px; padding: 0; border: 0; background: none; font: inherit; color: #007aff; cursor: pointer; }

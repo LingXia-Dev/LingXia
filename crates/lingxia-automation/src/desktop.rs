@@ -4,9 +4,9 @@
 //!
 //! The backend's serde DTOs are the command contract's JSON, so results match
 //! the CLI `--json` envelopes exactly, and its error taxonomy surfaces here as
-//! stable `E_DESKTOP_<CODE>` JS error codes. Backend calls are blocking OS
-//! calls; every method hops through `spawn_blocking` to keep the single JS
-//! logic thread responsive.
+//! framework codes, with a reason where the code alone does not say. Backend
+//! calls are blocking OS calls; every method hops through `spawn_blocking` to
+//! keep the single JS logic thread responsive.
 
 use crate::require_host_context;
 use crate::resolve::json_to_js;
@@ -26,21 +26,37 @@ fn illegal_ctor() -> rong::RongJSError {
     .into()
 }
 
-/// Map the backend error taxonomy to stable JS error codes
-/// (`E_DESKTOP_NOT_FOUND`, `E_DESKTOP_TIMEOUT`, ...).
+/// The backend's error taxonomy as framework codes, with a reason where the code does not say.
 fn desktop_err(err: device_io::Error) -> rong::RongJSError {
-    let code = match err.code() {
-        device_io::ErrorCode::Usage => "E_DESKTOP_USAGE",
-        device_io::ErrorCode::NotFound => "E_DESKTOP_NOT_FOUND",
-        device_io::ErrorCode::Ambiguous => "E_DESKTOP_AMBIGUOUS",
-        device_io::ErrorCode::Timeout => "E_DESKTOP_TIMEOUT",
-        device_io::ErrorCode::Permission => "E_DESKTOP_PERMISSION",
-        device_io::ErrorCode::Unsupported => "E_DESKTOP_UNSUPPORTED",
-        device_io::ErrorCode::Unavailable => "E_DESKTOP_UNAVAILABLE",
-        device_io::ErrorCode::Stale => "E_DESKTOP_STALE",
-        device_io::ErrorCode::Failed => "E_DESKTOP_FAILED",
+    use crate::error::{
+        AMBIGUOUS_TARGET, AUTOMATION_WAIT_TIMED_OUT, DESKTOP_UNAVAILABLE, STALE_TARGET,
     };
-    HostError::new(code, err.to_string()).into()
+    use lingxia_error::code;
+    let (code, reason) = match err.code() {
+        device_io::ErrorCode::Usage => (code::INVALID_ARG, None),
+        device_io::ErrorCode::NotFound => (code::NOT_FOUND, None),
+        device_io::ErrorCode::Ambiguous => (code::INVALID_ARG, Some(AMBIGUOUS_TARGET)),
+        device_io::ErrorCode::Timeout => (code::TIMEOUT, Some(AUTOMATION_WAIT_TIMED_OUT)),
+        device_io::ErrorCode::Permission => (code::PERMISSION_DENIED, None),
+        device_io::ErrorCode::Unsupported => (code::NOT_SUPPORTED, None),
+        device_io::ErrorCode::Unavailable => (code::INVALID_STATE, Some(DESKTOP_UNAVAILABLE)),
+        device_io::ErrorCode::Stale => (code::NOT_FOUND, Some(STALE_TARGET)),
+        // An OS call that failed on a resolved target: an event, a capture, an AX action.
+        device_io::ErrorCode::Failed => (code::IO, None),
+    };
+    let mut error = HostError::new(code, err.to_string());
+    if code == code::TIMEOUT {
+        error = error.with_name("TimeoutError");
+    }
+    if let Some(reason) = reason {
+        error = error.with_reason(reason);
+    }
+    error.into()
+}
+
+/// A failure of this binding itself, not of the desktop.
+fn internal(message: impl Into<String>) -> rong::RongJSError {
+    HostError::new(rong::error::E_INTERNAL, message).into()
 }
 
 fn usage(msg: impl Into<String>) -> rong::RongJSError {
@@ -55,14 +71,13 @@ where
 {
     tokio::task::spawn_blocking(f)
         .await
-        .map_err(|err| desktop_err(device_io::Error::Failed(err.to_string())))?
+        .map_err(|err| internal(err.to_string()))?
         .map_err(desktop_err)
 }
 
 fn to_js<T: serde::Serialize>(ctx: &JSContext, value: &T) -> JSResult<JSValue> {
-    let json = serde_json::to_value(value)
-        .map_err(|err| desktop_err(device_io::Error::Failed(err.to_string())))?;
-    json_to_js(ctx, &json)
+    let json = serde_json::to_value(value).map_err(|err| internal(err.to_string()))?;
+    json_to_js(ctx, &crate::resolve::camel_keys(json))
 }
 
 /// Parse the `at: [x, y]` coordinate form (backend-native desktop pixels).
@@ -140,7 +155,7 @@ fn pointer_click_count(count: Option<u32>) -> JSResult<u32> {
     let count = count.unwrap_or(1);
     if !(1..=POINTER_CLICK_MAX_COUNT).contains(&count) {
         return Err(usage(format!(
-            "count must be between 1 and {POINTER_CLICK_MAX_COUNT}"
+            "clickCount must be between 1 and {POINTER_CLICK_MAX_COUNT}"
         )));
     }
     Ok(count)
@@ -196,6 +211,13 @@ struct ScreenshotOpt {
 #[derive(FromJSObject)]
 struct AtOpt {
     at: Vec<f64>,
+}
+
+#[derive(FromJSObject)]
+struct HitTestOpt {
+    at: Vec<f64>,
+    /// Optional window id to scope the hit test to that window's accessibility tree.
+    window: Option<String>,
 }
 
 #[derive(FromJSObject)]
@@ -591,6 +613,7 @@ struct DesktopPointerButton {
 struct DesktopPointerClick {
     at: Vec<f64>,
     button: Option<String>,
+    #[js_name = "clickCount"]
     count: Option<u32>,
     window: Option<String>,
     pid: Option<u32>,
@@ -759,8 +782,19 @@ impl JSDesktopKey {
 
     /// Press a named key with optional `ctrl | shift | alt | meta` modifiers.
     #[js_method]
-    async fn press(&self, ctx: JSContext, o: DesktopKeyPress) -> JSResult<JSValue> {
+    async fn press(&self, ctx: JSContext, o: JSValue) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
+        // A bare key name is the options object with only `key`.
+        let o = if o.is_string() {
+            DesktopKeyPress {
+                key: o.to_rust::<String>()?,
+                modifiers: None,
+                window: None,
+                pid: None,
+            }
+        } else {
+            o.to_rust::<DesktopKeyPress>()?
+        };
         let mods = modifiers(&o.modifiers)?;
         let ack = blocking(move || {
             let target = input_target(o.pid, o.window)?;
@@ -978,12 +1012,13 @@ impl JSDesktopAx {
         to_js(&ctx, &ack)
     }
 
-    /// The accessible element at a screen point (read-only).
+    /// The accessible element at a screen point (read-only), optionally scoped to a window.
     #[js_method(rename = "hitTest")]
-    async fn hit_test(&self, ctx: JSContext, options: AtOpt) -> JSResult<JSValue> {
+    async fn hit_test(&self, ctx: JSContext, options: HitTestOpt) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
         let (x, y) = point(&options.at, "at")?;
-        let node = blocking(move || device_io::ax::hit_test(x, y)).await?;
+        let window = options.window;
+        let node = blocking(move || device_io::ax::hit_test(x, y, window.as_deref())).await?;
         to_js(&ctx, &node)
     }
 }

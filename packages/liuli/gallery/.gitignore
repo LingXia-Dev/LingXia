@@ -1,0 +1,8 @@
+dist/
+node_modules/
+.lingxia/
+.visual/
+*.tsbuildinfo
+# Skills from npm dependencies
+.agents/skills/liuli/
+.claude/skills/liuli

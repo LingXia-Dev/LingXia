@@ -1,29 +1,15 @@
+use lingxia_error::Error;
 use std::future::Future;
 
-use crate::error::PlatformError;
+/// The native half of [`super::connectivity::Connectivity`]: each platform's
+/// callback-id calls. Callers use `Connectivity`.
+#[doc(hidden)]
+pub trait NativeNetwork: Send + Sync + 'static {
+    fn get_network_info(&self) -> impl Future<Output = Result<String, Error>> + Send;
 
-pub trait Network: Send + Sync + 'static {
-    fn get_network_info(&self) -> impl Future<Output = Result<String, PlatformError>> + Send {
-        async {
-            Err(PlatformError::NotSupported(
-                "get_network_info not implemented".to_string(),
-            ))
-        }
-    }
+    /// Start reporting network changes to `callback_id`.
+    fn add_network_change_listener(&self, callback_id: u64) -> Result<(), Error>;
 
-    /// Add listener for network changes. Keeps callback_id for stream callbacks.
-    fn add_network_change_listener(&self, callback_id: u64) -> Result<(), PlatformError> {
-        let _ = callback_id;
-        Err(PlatformError::NotSupported(
-            "add_network_change_listener not implemented".to_string(),
-        ))
-    }
-
-    /// Remove a previously registered network change listener.
-    fn remove_network_change_listener(&self, callback_id: u64) -> Result<(), PlatformError> {
-        let _ = callback_id;
-        Err(PlatformError::NotSupported(
-            "remove_network_change_listener not implemented".to_string(),
-        ))
-    }
+    /// Stop reporting to `callback_id`.
+    fn remove_network_change_listener(callback_id: u64) -> Result<(), Error>;
 }

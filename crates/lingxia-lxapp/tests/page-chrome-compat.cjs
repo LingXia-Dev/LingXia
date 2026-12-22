@@ -1,21 +1,12 @@
 // cargo test supplies the actual Rust-generated scripts over stdin.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
-const { createRequire } = require('node:module');
-const path = require('node:path');
 const vm = require('node:vm');
 
 const input = JSON.parse(readFileSync(0, 'utf8'));
 const mode = process.argv[2];
 
-if (mode === 'syntax') {
-  const workspaceRequire = createRequire(path.resolve(__dirname, '../../../packages/package.json'));
-  const { parse } = workspaceRequire('acorn');
-  const scripts = [input.bootstrap, input.publication, input.stale, ...Object.values(input.pushes)];
-  for (const script of scripts) {
-    parse(script, { ecmaVersion: 5, sourceType: 'script' });
-  }
-} else if (mode === 'runtime') {
+if (mode === 'runtime') {
   const styles = {};
   const attributes = {};
   const events = [];
@@ -27,10 +18,8 @@ if (mode === 'syntax') {
       },
     },
   });
-  // Delete the binding rather than assigning undefined: unguarded reads must throw.
   vm.runInContext(`
     this.window = this;
-    delete this.globalThis;
     this.CustomEvent = function (type, options) {
       this.type = type;
       this.detail = options.detail;
@@ -42,8 +31,6 @@ if (mode === 'syntax') {
     assert.equal(styles['--lx-page-chrome-top-inset'], event.detail.topInset + 'px');
     events.push(event);
   };
-  assert.equal(vm.runInContext("'globalThis' in window", context), false);
-  assert.throws(() => vm.runInContext('globalThis', context), { name: 'ReferenceError' });
 
   const run = (name) => vm.runInContext(input[name], context, { filename: name + '.js', timeout: 1000 });
   const check = (expected, theme) => {

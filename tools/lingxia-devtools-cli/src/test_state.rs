@@ -112,9 +112,17 @@ fn resolve(value: &str, project_root: &Path) -> Result<PathBuf> {
         .join(format!("{value}.{STATE_EXT}")))
 }
 
-/// `~/.lingxia/test-state`: outside every project, so a snapshot (which
+/// `$LINGXIA_STATE_HOME/test-state` (falling back to `$LINGXIA_HOME/test-state`,
+/// then `~/.lingxia/test-state`): outside every project, so a snapshot (which
 /// can hold sign-in tokens) is never committed by accident.
 fn state_home() -> Result<PathBuf> {
+    for var in ["LINGXIA_STATE_HOME", "LINGXIA_HOME"] {
+        if let Some(value) = std::env::var_os(var)
+            && !value.is_empty()
+        {
+            return Ok(PathBuf::from(value).join("test-state"));
+        }
+    }
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .ok_or_else(|| anyhow!("cannot locate the home directory for saved test state"))?;
@@ -260,7 +268,7 @@ pub fn prepare(
         }
     };
 
-    let capabilities = require_profile_capability(ws_url)?;
+    let capabilities = profile_capability(ws_url)?;
     let mut control = vec![("profile".to_string(), "isolated".to_string())];
     let mut seed_state_id = None;
     if let Some(seed) = &seed {
@@ -359,14 +367,10 @@ fn set_aside(path: &Path) -> Result<PathBuf> {
     Ok(aside)
 }
 
-/// A host without isolation would ignore the start field and run on the
-/// developer's real data. Refuse instead.
-fn require_profile_capability(ws_url: &str) -> Result<ProfileCapability> {
+fn profile_capability(ws_url: &str) -> Result<ProfileCapability> {
     let capabilities: TestCapabilities =
         execute_typed(ws_url, methods::session::test::CAPABILITIES, &json!({}))?;
-    capabilities
-        .profile
-        .ok_or_else(|| anyhow!("this host does not support isolated test runs"))
+    Ok(capabilities.profile)
 }
 
 fn age(path: &Path) -> Option<Duration> {
@@ -906,16 +910,5 @@ mod tests {
         assert!(!path.exists());
         assert_eq!(std::fs::read(&aside).unwrap(), b"old again");
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn isolation_is_refused_on_a_host_without_the_capability() {
-        let (url, server) = one_shot_server(json!({}));
-        let error = require_profile_capability(&url).unwrap_err();
-        assert!(error.to_string().contains("does not support isolated"));
-        assert_eq!(
-            server.join().unwrap().0,
-            methods::session::test::CAPABILITIES
-        );
     }
 }

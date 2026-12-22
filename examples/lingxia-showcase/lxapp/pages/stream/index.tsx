@@ -1,384 +1,156 @@
-import React, { useState, useRef, useEffect } from 'react';
-import * as echarts from 'echarts';
-import { useLxPage, useLxStream } from '@lingxia/react';
-import type { LxStream } from '@lingxia/bridge';
-import type { Message, ChatChunk, ChartData } from './index';
-import {
-  chartAxisColors,
-  getResolvedTheme,
-  subscribeTheme,
-  type ChartAxisColors,
-  type ResolvedTheme,
-} from '../../shared/lib/theme';
-import '../../tailwind.css';
+import { cx, t, List, useLocal, useRead, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
+import { Chart } from '../../components/chart';
+import type { ChartData } from '../../shared/stream-types';
+import { Banner } from '@liulidesign/core/Banner';
+import { EmptyState } from '@liulidesign/core/EmptyState';
+import { Icon } from '@liulidesign/core/Icon';
+import type { View } from './$types';
 
-const PALETTE = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4'];
+const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.action'] as const;
 
-// ECharts paints into SVG it owns, so the theme is passed in as resolved values.
-function buildOption(data: ChartData, axis: ChartAxisColors): echarts.EChartsOption {
-  const labels = data.series.map((s) => s.label);
-  const values = data.series.map((s) => s.value);
+function Bubble({ id, content, user, chart }: { id: string; content: string; user: boolean; chart?: ReadonlyData<ChartData> | null }) {
+  return (
+    <view className={cx('flex-row px-4 py-1.5', user ? 'justify-end' : 'justify-start gap-2 items-start')}>
+      {!user && (
+        <view className="w-7 h-7 shrink-0 rounded-full bg-linear-to-br from-chart-4 to-accent items-center justify-center">
+          <Icon name="sparkles" size="sm" className="text-on-accent" />
+        </view>
+      )}
+      <view
+        className={cx(
+          'min-w-0 px-4 py-2.5 rounded-3xl',
+          user ? 'shrink max-w-4/5 rounded-br-md bg-accent text-on-accent' : 'max-w-[90%] rounded-bl-md border border-line bg-surface shadow-sm',
+          !user && (chart ? 'grow basis-0' : 'shrink'),
+        )}
+      >
+        <text
+          data-testid={id}
+          className={cx('text-sm leading-relaxed break-words', { 'italic text-muted': !content })}
+        >
+          {content || '...'}
+        </text>
+        {chart && <Chart data={chart} />}
+      </view>
+    </view>
+  );
+}
 
-  if (data.kind === 'pie') {
-    return {
-      color: PALETTE,
-      tooltip: { trigger: 'item', formatter: '{b}: {d}%' },
-      legend: {
-        bottom: 0,
-        textStyle: { fontSize: 11, color: axis.label },
-        icon: 'circle',
-        itemWidth: 8,
-        itemHeight: 8,
-        itemGap: 12,
-      },
-      series: [
-        {
-          type: 'pie',
-          radius: ['40%', '68%'],
-          center: ['50%', '44%'],
-          data: data.series.map((s) => ({ name: s.label, value: s.value })),
-          label: { show: false },
-          emphasis: {
-            label: { show: true, fontSize: 13, fontWeight: 'bold' as const },
-            scale: true,
-            scaleSize: 5,
-          },
-          animationType: 'scale',
-          animationEasing: 'elasticOut' as const,
-        },
-      ],
-    };
-  }
+/** Length and a 32-bit checksum: what automation compares, since an attribute is short. */
+function digest(text: string) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}:${(hash >>> 0).toString(16)}`;
+}
 
-  const isLine = data.kind === 'line';
-  return {
-    color: PALETTE,
-    grid: { top: 10, right: 10, bottom: 24, left: 10, containLabel: true },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    xAxis: {
-      type: 'category',
-      data: labels,
-      axisLine: { lineStyle: { color: axis.line } },
-      axisTick: { show: false },
-      axisLabel: { fontSize: 11, color: axis.label },
+export function render({ data, actions }: View) {
+  const draft = useLocal('');
+  const tokens = useLocal('');
+  const artifact = useLocal<ChartData | null>(null);
+  const stream = useAction(actions.onSend, {
+    onData(chunk) {
+      if (chunk.type === 'token') tokens.set(tokens.value + chunk.token);
+      else artifact.set(chunk.chart);
     },
-    yAxis: {
-      type: 'value',
-      splitLine: { lineStyle: { color: axis.split, type: 'dashed' } },
-      axisLabel: { fontSize: 11, color: axis.label },
-      axisLine: { show: false },
-      axisTick: { show: false },
-    },
-    series: [
-      {
-        type: isLine ? 'line' : 'bar',
-        data: values,
-        smooth: isLine ? 0.4 : false,
-        symbolSize: isLine ? 6 : undefined,
-        areaStyle: isLine
-          ? {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: 'rgba(59,130,246,0.22)' },
-                { offset: 1, color: 'rgba(59,130,246,0)' },
-              ]),
-            }
-          : undefined,
-        lineStyle: isLine ? { width: 2.5 } : undefined,
-        itemStyle: { borderRadius: isLine ? undefined : [4, 4, 0, 0] },
-        barMaxWidth: 36,
-      },
-    ],
+  });
+  const conversation = useRead(actions.onConversation);
+  const pending = stream.pending;
+  const busy = pending || !!data.isStreaming;
+  const send = () => {
+    if (busy || !draft.value.trim()) return;
+    tokens.set('');
+    artifact.set(null);
+    stream.run({ text: draft.value.trim(), chartKind: 'auto' });
+    draft.set('');
   };
-}
-
-function ChartCard({ data }: { data: ChartData }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [theme, setTheme] = useState<ResolvedTheme>(getResolvedTheme);
-
-  useEffect(() => subscribeTheme(setTheme), []);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-    const chart = echarts.init(containerRef.current, null, { renderer: 'svg' });
-    chart.setOption(buildOption(data, chartAxisColors()));
-    return () => chart.dispose();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme]);
-
-  const height = data.kind === 'pie' ? 210 : 180;
-
+  const messages = data.messages;
+  const keys = messages.map(message => `stream-message-${message.id}`);
+  if (pending) keys.push('stream-live');
+  const empty = !messages.length && !pending;
   return (
-    <div className="mt-3 rounded-2xl overflow-hidden bg-surface-50 border border-line-200 shadow-sm animate-chart-in">
-      <p className="text-[10px] font-semibold tracking-widest uppercase text-gray-400 px-3.5 pt-3 pb-0.5">
-        {data.title}
-      </p>
-      <div ref={containerRef} style={{ width: '100%', height }} />
-    </div>
-  );
-}
-
-interface StreamState {
-  text: string;
-  chart?: ChartData;
-}
-
-const HINTS = [
-  'Tell me about LingXia streaming',
-  'Show me some data',
-  'How does the bridge protocol work?',
-];
-
-function EmptyState() {
-  return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-3 px-8 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-surface shadow flex items-center justify-center">
-        <svg viewBox="0 0 24 24" fill="none" className="w-8 h-8 text-blue-600 dark:text-blue-400" stroke="currentColor" strokeWidth="1.5">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z"
-          />
-        </svg>
-      </div>
-      <div>
-        <p className="text-base font-semibold text-gray-800">Stream Demo</p>
-        <p className="text-sm text-gray-500 mt-1">
-          Async generator streaming &mdash; text &amp; chart artifacts via LingXia bridge.
-        </p>
-      </div>
-      <div className="flex flex-col gap-2 w-full mt-2">
-        {HINTS.map((hint) => (
-          <div
-            key={hint}
-            className="text-sm text-blue-600 dark:text-blue-400 bg-blue-50 rounded-xl px-4 py-2.5 text-left"
-          >
-            {hint}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function AIAvatar() {
-  return (
-    <div className="w-7 h-7 rounded-full bg-linear-to-br from-violet-500 to-blue-600 shrink-0 flex items-center justify-center mt-0.5">
-      <svg viewBox="0 0 24 24" fill="white" className="w-3.5 h-3.5">
-        <path d="M12 2a10 10 0 110 20A10 10 0 0112 2zm0 2a8 8 0 100 16A8 8 0 0012 4zm-1 5h2v2h-2V9zm0 4h2v6h-2v-6z" />
-      </svg>
-    </div>
-  );
-}
-
-function MessageBubble({ message }: { message: Message }) {
-  if (message.role === 'user') {
-    return (
-      <div className="flex justify-end" data-testid="stream-message" data-role="user">
-        <div
-          className="max-w-[78%] px-4 py-2.5 rounded-3xl rounded-br-md bg-blue-600 text-white text-sm leading-relaxed"
-          style={{ wordBreak: 'break-word' }}
-        >
-          {message.content}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex justify-start" data-testid="stream-message" data-role="assistant">
-      <div className="flex items-start gap-2 max-w-[90%]">
-        <AIAvatar />
-        <div
-          className="px-4 py-2.5 rounded-3xl rounded-bl-md bg-surface border border-line-200 text-gray-800 text-sm leading-relaxed shadow-sm"
-          style={{ wordBreak: 'break-word' }}
-        >
-          {message.content || <span className="text-gray-400 italic">...</span>}
-          {message.chart && <ChartCard data={message.chart} />}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StreamingBubble({ state }: { state: StreamState }) {
-  const showCursor = !state.chart;
-
-  return (
-    <div className="flex justify-start" data-testid="stream-live">
-      <div className="flex items-start gap-2 max-w-[90%]">
-        <AIAvatar />
-        <div
-          className="px-4 py-2.5 rounded-3xl rounded-bl-md bg-surface border border-line-200 text-gray-800 text-sm leading-relaxed shadow-sm"
-          style={{ wordBreak: 'break-word' }}
-        >
-          {state.text ? (
-            <>
-              {state.text}
-              {showCursor && (
-                <span className="inline-block w-0.5 h-[1.1em] bg-blue-500 ml-0.5 align-middle animate-blink" />
-              )}
-            </>
-          ) : (
-            <span className="text-gray-400 italic">
-              ...
-              <span className="inline-block w-0.5 h-[1.1em] bg-blue-400 ml-0.5 align-middle animate-blink" />
-            </span>
-          )}
-          {state.chart && <ChartCard data={state.chart} />}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function InputBar({
-  value,
-  onChange,
-  onSend,
-  onStop,
-  streaming,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onSend: () => void;
-  onStop: () => void;
-  streaming: boolean;
-}) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  const autoResize = () => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      onSend();
-    }
-  };
-
-  return (
-    <div
-      className="bg-surface border-t border-line-200 px-3 py-3 flex items-end gap-2"
-      style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+    <page
+      title={t('title.stream')}
+      data-testid="stream-page"
+      data-first-call={conversation.value ? `answered:${conversation.value.messages}` : conversation.error ? 'failed' : 'waiting'}
+      data-streamed={digest(tokens.value)}
+      className="bg-canvas text-text"
     >
-      <div className="flex-1 bg-surface-100 rounded-2xl px-3.5 py-2.5 flex items-end gap-2">
+      {messages.length > 0 && !pending && (
+        <view className="flex-row justify-end px-4 pt-3">
+          <button data-testid="stream-clear" onClick={actions.onClear} className="px-3 py-1 rounded-full bg-surface text-xs text-accent shadow-sm">
+            {t('stream.clear')}
+          </button>
+        </view>
+      )}
+      {empty ? (
+        <scroll data-testid="page-scroll" className="grow basis-0">
+          <view className="min-h-full px-8 py-4 items-center justify-center gap-3">
+            <EmptyState
+              data-testid="stream-empty"
+              media={<Icon name="message" size="lg" className="text-muted" />}
+              title={t('stream.streamDemo')}
+              description={t('stream.asyncGeneratorStreamingText')}
+            />
+            <view className="w-full gap-2">
+              {hints.map(hint => (
+                <text key={hint} data-testid={`stream-hint-${hint}`} className="px-4 py-2.5 rounded-xl bg-accent-soft text-sm text-accent">
+                  {t(hint)}
+                </text>
+              ))}
+            </view>
+          </view>
+        </scroll>
+      ) : (
+        <List
+          data-testid="page-scroll"
+          className="grow basis-0 min-h-0 pt-3 pb-4"
+          items={keys}
+          getKey={key => key}
+          // At its end it follows new messages and the growing reply; scrolled up, it stays put.
+          anchor="end"
+          renderItem={(_, index) =>
+            index < messages.length ? (
+              <Bubble id={keys[index]} content={messages[index].content} user={messages[index].role === 'user'} chart={messages[index].chart} />
+            ) : (
+              <Bubble id={keys[index]} content={tokens.value} user={false} chart={artifact.value} />
+            )
+          }
+        />
+      )}
+      <view className="px-4">
+        <Banner error={stream.error} data-testid="stream-error" />
+      </view>
+      <view className="flex-row items-end gap-2 px-3 py-3 border-t border-line bg-surface">
         <textarea
           data-testid="stream-input"
-          data-controlled-value={value}
-          ref={textareaRef}
-          value={value}
-          onChange={(e) => { onChange(e.target.value); autoResize(); }}
-          onKeyDown={handleKeyDown}
-          placeholder="Message..."
-          rows={1}
-          disabled={streaming}
-          className="flex-1 bg-transparent text-sm text-gray-800 placeholder:text-gray-400 outline-hidden resize-none leading-relaxed"
-          style={{ maxHeight: '120px', minHeight: '22px' }}
+          aria-label={t('stream.message')}
+          bind={draft}
+          enterKeyHint="send"
+          onSubmit={send}
+          disabled={busy}
+          placeholder={t('stream.message2')}
+          className="grow basis-0 min-w-0 h-auto min-h-10 max-h-30 px-3.5 py-2.5 rounded-2xl bg-surface-sunken text-sm leading-relaxed placeholder:text-muted"
         />
-      </div>
-
-      {streaming ? (
-        <button
-          data-testid="stream-stop"
-          onClick={onStop}
-          className="w-9 h-9 shrink-0 rounded-full bg-surface-800 flex items-center justify-center active:opacity-70"
-        >
-          <div className="w-3 h-3 bg-surface rounded-sm" />
-        </button>
-      ) : (
-        <button
-          data-testid="stream-send"
-          onClick={onSend}
-          disabled={!value.trim()}
-          className="w-9 h-9 shrink-0 rounded-full bg-blue-600 flex items-center justify-center active:opacity-70 disabled:opacity-30 disabled:cursor-not-allowed"
-        >
-          <svg viewBox="0 0 24 24" fill="white" className="w-4 h-4" style={{ marginBottom: '1px' }}>
-            <path d="M12 4l8 8H14v8h-4v-8H4l8-8z" />
-          </svg>
-        </button>
-      )}
-    </div>
-  );
-}
-
-export default function StreamPage() {
-  const { data, actions } = useLxPage<
-    { messages: Message[] },
-    {
-      onSend: (params: { text: string }) => LxStream<ChatChunk, void>;
-      onClear: () => void;
-    }
-  >();
-
-  const messages = data?.messages ?? [];
-  const [inputText, setInputText] = useState('');
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  const chat = useLxStream<typeof actions.onSend, StreamState>(
-    actions.onSend,
-    {
-      params: () => ({ text: inputText }),
-      manual: true,
-      initial: { text: '' },
-      reduce: (acc, chunk) => {
-        if (chunk.type === 'token')    return { ...acc, text: acc.text + chunk.token };
-        if (chunk.type === 'artifact') return { ...acc, chart: chunk.chart };
-        return acc;
-      },
-    },
-  );
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, chat.data]);
-
-  const handleSend = () => {
-    const text = inputText.trim();
-    if (!text || chat.streaming) return;
-    setInputText('');
-    chat.start();
-  };
-
-  const streamState = chat.data ?? { text: '' };
-
-  return (
-    <div className="flex flex-col bg-surface-100" style={{ height: '100vh' }} data-testid="stream-page">
-      {messages.length > 0 && !chat.streaming && (
-        <div className="absolute top-3 right-4 z-10">
+        {busy ? (
           <button
-            onClick={() => actions.onClear()}
-            className="text-xs text-blue-600 dark:text-blue-400 px-3 py-1 bg-surface rounded-full shadow-sm active:opacity-70"
+            data-testid="stream-stop"
+            aria-label={t('stream.stopResponse')}
+            onClick={() => stream.cancel()}
+            className="w-9 h-9 rounded-full bg-text/90 items-center justify-center"
           >
-            Clear
+            <view className="w-3 h-3 rounded-sm bg-surface" />
           </button>
-        </div>
-      )}
-
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
-        {messages.length === 0 && !chat.streaming ? (
-          <EmptyState />
         ) : (
-          <div className="flex flex-col gap-3">
-            {messages.map((msg) => (
-              <MessageBubble key={msg.id} message={msg} />
-            ))}
-            {chat.streaming && <StreamingBubble state={streamState} />}
-          </div>
+          <button
+            data-testid="stream-send"
+            aria-label={t('stream.sendMessage')}
+            disabled={!draft.value.trim()}
+            onClick={send}
+            className="w-9 h-9 rounded-full bg-accent-solid items-center justify-center disabled:opacity-30"
+          >
+            <Icon name="send" size="sm" className="text-on-accent-solid" />
+          </button>
         )}
-      </div>
-
-      <InputBar
-        value={inputText}
-        onChange={setInputText}
-        onSend={handleSend}
-        onStop={() => chat.cancel()}
-        streaming={chat.streaming}
-      />
-    </div>
+      </view>
+    </page>
   );
 }

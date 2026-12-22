@@ -5,16 +5,15 @@ import { image } from '@kit.ImageKit';
 import { LxLog } from '../app/LxLog';
 import { Lingxia } from '../app/Lingxia';
 import { LxApp } from './LxApp';
-import { LxAppContainer } from './LxAppContainer';
+import { LxAppContainer, RunOnFrame } from './LxAppContainer';
+import { HostOverlays } from './HostOverlays';
+import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
-import { onLxappOpened, onLxappClosed, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace } from 'liblingxia.so';
-import { ToastManager } from './APIs/LxAppToast';
-import { ModalManager } from './APIs/LxAppModal';
-import { PickerManager } from './APIs/LxAppPicker';
-import { DatePickerManager } from './APIs/LxAppDatePicker';
-import { ActionSheetManager } from './APIs/LxAppActionSheet';
+import { onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
+import { AnimatorResult, window } from '@kit.ArkUI';
 import { LxAppSurface, SurfaceManager } from './APIs/LxAppSurface';
+import { AsidePart, AsideRegion, AsideRegionModel, AsideState, NO_TOUCH } from './AsideRegion';
 import { MediaPreviewOverlay, MediaPreviewOverlayManager } from './APIs/media/MediaPreviewOverlay';
 import { CameraCaptureOverlay, CameraCaptureOverlayManager } from './APIs/media/CameraCaptureOverlay';
 import { PdfSinglePageViewerOverlay, PdfSingleViewerOverlayManager } from './APIs/document/PdfSinglePageViewerOverlay';
@@ -23,6 +22,73 @@ import { LxAppBrowser, LxAppBrowserManager } from './LxAppBrowser';
 
 const DOMAIN = 0xA000;
 const TAG = 'LingXia.Navigation';
+// Far enough below any phone screen that a sheet translated by it is out of view.
+const SHEET_OFFSCREEN_VP: number = 1200;
+// Sheet geometry and motion shared with Android, iOS and the Runner.
+const SHEET_CORNER_VP: number = 16;
+const SHEET_GRABBER_WIDTH_VP: number = 36;
+const SHEET_GRABBER_HEIGHT_VP: number = 5;
+const SHEET_GRABBER_TOP_VP: number = 5;
+// A gap above the expanded sheet, so the opener still shows there.
+const SHEET_EXPANDED_TOP_GAP_VP: number = 10;
+const SHEET_MIN_HEIGHT_VP: number = 240;
+// Only this band at the sheet's top drags it, so page content keeps its own scrolling.
+const SHEET_DRAG_BAND_VP: number = 48;
+// How far ahead a release's speed carries the sheet when it picks a detent.
+const SHEET_FLING_PROJECTION_S: number = 0.2;
+const SHEET_ENTER_MS: number = 300;
+const SHEET_EXIT_MS: number = 220;
+const SHEET_MIN_EXIT_MS: number = 80;
+const SHEET_SETTLE_MS: number = 260;
+const SHEET_MIN_SETTLE_MS: number = 120;
+// Material's emphasized decelerate and accelerate curves, as Android uses.
+const SHEET_EASE_DECELERATE: string = 'cubic-bezier(0.05, 0.7, 0.1, 1.0)';
+const SHEET_EASE_ACCELERATE: string = 'cubic-bezier(0.3, 0.0, 0.8, 0.15)';
+const SHEET_SCRIM_LIGHT: string = '#66000000';
+const SHEET_SCRIM_DARK: string = '#99000000';
+const SHEET_SURFACE_LIGHT: string = '#FFFFFFFF';
+const SHEET_SURFACE_DARK: string = '#FF1C1C1E';
+const SHEET_GRABBER_LIGHT: string = '#4D3C3C43';
+const SHEET_GRABBER_DARK: string = '#4DEBEBF5';
+
+function rubberBand(distance: number): number {
+  return distance / (1 + distance / 120);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+/** One guest slot: which lxapp it holds and how it draws. Replaced, never mutated. */
+class GuestSlot {
+  readonly appId: string;
+  readonly webTag: string;
+  readonly visible: boolean;
+  readonly sheet: boolean;
+  /** A sheet sliding out after its close: still drawn, no longer the sheet. */
+  readonly closing: boolean;
+
+  constructor(appId: string = '', webTag: string = '', visible: boolean = false, sheet: boolean = false,
+    closing: boolean = false) {
+    this.appId = appId;
+    this.webTag = webTag;
+    this.visible = visible;
+    this.sheet = sheet;
+    this.closing = closing;
+  }
+
+  with(visible: boolean): GuestSlot {
+    return new GuestSlot(this.appId, this.webTag, visible, this.sheet);
+  }
+
+  exiting(): GuestSlot {
+    return new GuestSlot(this.appId, this.webTag, this.visible, this.sheet, true);
+  }
+
+  at(webTag: string): GuestSlot {
+    return new GuestSlot(this.appId, webTag, this.visible, this.sheet, this.closing);
+  }
+}
 
 // Back handling
 /// Clears the status bar the launch layer draws under, so the skip control
@@ -32,10 +98,16 @@ const TAG = 'LingXia.Navigation';
 const SPLASH_SKIP_TOP: number = 44 + 12;
 const KEYCODE_BACK: number = 2;
 const BACK_PRESS_THROTTLE_MS: number = 200;
+// A system Back this soon after our edge swipe popped is the same gesture: the system
+// recognises the swipe at its end, ours mid-move.
+const SYSTEM_BACK_AFTER_EDGE_SWIPE_MS: number = 500;
+const EDGE_SWIPE_MAX_HOLD_MS: number = 3000;
 
 // Edge-swipe back gesture area (system gesture-back is disabled in LingxiaBaseAbility).
 // Exported: each lxapp container lays the same strip over its own Web.
 export const EDGE_BACK_SWIPE_ZONE_WIDTH_VP: number = 40;
+// Within the system's own edge zone back always wins; past it a page scroll under the finger does.
+const EDGE_BACK_SYSTEM_ZONE_VP: number = 16;
 const EDGE_BACK_SWIPE_TRIGGER_DISTANCE_VP: number = 18;
 const EDGE_BACK_SWIPE_MAX_VERTICAL_DRIFT_VP: number = 200;
 const EDGE_BACK_SWIPE_VERTICAL_CANCEL_MARGIN_VP: number = 8;
@@ -64,6 +136,9 @@ export struct LxAppNavigation {
   @State homeWebTag: string = ''
   @State errorMessage: string = ''
 
+  // The touch areas of the full-window layers above the app containers.
+  @StorageProp('lxAsideState') private asideState: AsideState = AsideRegionModel.emptyState()
+  @StorageProp('lxSurfaceTouchArea') private surfaceTouchArea: Rectangle[] = NO_TOUCH
   // Splash: the launch face. Rendered as this component's very first frame —
   // before the runtime boots — so the OS start window exits straight onto
   // the cover.
@@ -89,10 +164,50 @@ export struct LxAppNavigation {
     LxAppNavigation.current?.handleEdgeBackSwipeTouch(event);
   }
 
-  // Current modal LxApp state (only one modal app can be shown at a time)
-  @State private currentModalAppId: string = ''
-  @State private currentModalWebTag: string = ''
-  @State private modalAppVisible: boolean = false
+  /// System Back from the entry page's `onBackPress`: true when the app handled it.
+  static handleSystemBack(): boolean {
+    const navigation = LxAppNavigation.current;
+    return navigation !== null && navigation.handleEntryBackPress();
+  }
+
+  // One slot per opened guest lxapp over home. An lxapp keeps its own slot
+  // (one container, so one owner of its WebViews) for as long as it is mounted;
+  // full screen or sheet is only how the slot draws. Unmounting a container
+  // destroys its ArkWeb instances while Rust still holds their webtags, so
+  // closed guests stay hidden in their own slot instead of being overwritten.
+  @State private guests: GuestSlot[] = []
+  @State private sheetExpanded: boolean = false
+  @State private sheetHeightRatio: number = 0.7
+  @State private sheetExpandable: boolean = true
+  @State private sheetDismissible: boolean = true
+  /** Per guest slot: reports its sheet presented once its rise ends or is cut short. */
+  private sheetPresentedReports: Map<number, () => void> = new Map()
+  // Each slot's sheet offset, so one sliding out never moves the next.
+  @State private drags: number[] = []
+  // Each slot's sheet height while a drag, settle or exit overrides its detent, else -1.
+  @State private sheetHeights: number[] = []
+  // Per slot, set while the sheet's height moves: its app reads the size once it rests.
+  @State private sheetMovings: boolean[] = []
+  // Height of the area a guest slot fills, in vp; 0 until measured.
+  @State private slotHeight: number = 0
+  // Top system-bar/cutout inset in vp; the window lays out full screen, so the
+  // expanded sheet has to clear it itself.
+  @State private sheetTopInset: number = 0
+  private avoidAreaWindow: window.Window | null = null
+  private onAvoidAreaChange: ((options: window.AvoidAreaOptions) => void) | null = null
+  // The scheme of the lxapp on screen, the sheet's while one is up.
+  @StorageProp('lxAppearanceDark') private appearanceDark: boolean = false
+  private sheetDragStartTop: number = Number.NaN
+  // Where the current touch went down, in the card's coordinates; -1 when unknown.
+  private sheetTouchDownY: number = -1
+  private sheetAnimators: (AnimatorResult | null)[] = []
+  // The downward speed of the drag that dismissed the sheet, for its slide-out.
+  private sheetReleaseVelocity: number = 0
+  private keyboardWindow: window.Window | null = null
+  private onKeyboardHeight: ((height: number) => void) | null = null
+  // Per slot, bumped by each show and hide, so an exit animation that finishes
+  // after the slot's next open does not hide it.
+  private closeTokens: number[] = []
 
   // Navigation state for triggering path changes
   @State private navigationTrigger: number = 0
@@ -101,6 +216,9 @@ export struct LxAppNavigation {
   private lastBackHandledAt: number = 0
 
   private edgeBackSwipeTracking: boolean = false
+  private edgeBackSwipeHeld: boolean = false
+  private edgeBackSwipePoppedAt: number = 0
+  private edgeBackSwipeEndedAt: number = 0
   private edgeBackSwipeTriggered: boolean = false
   private edgeBackSwipeFingerId: number = -1
   private edgeBackSwipeStartX: number = 0
@@ -115,6 +233,7 @@ export struct LxAppNavigation {
     hilog.info(DOMAIN, TAG, 'LxAppNavigation starting with WebView preservation');
     LxApp.setNavigationInstance(this);
     LxAppNavigation.current = this;
+    this.readSheetAvoidArea();
 
     if (LxApp.getInstance().getHomeAppId() !== null) {
       this.initializeLxApp();
@@ -193,8 +312,25 @@ export struct LxAppNavigation {
       LxLog.e(TAG, `Error closing overlay LxAppSurface: ${error}`);
     }
 
+    // A side panel over the main is put away whole; its children stay open.
+    if (AsideRegionModel.isOverlay()) {
+      hilog.info(DOMAIN, TAG, 'BackPress: collapsing the side panel');
+      AsideRegionModel.collapse();
+      return true;
+    }
+
 	    return false;
 	  }
+
+  private handleEntryBackPress(): boolean {
+    const now = Date.now();
+    const held = this.edgeBackSwipeHeld && (now - this.edgeBackSwipePoppedAt) < EDGE_SWIPE_MAX_HOLD_MS;
+    if (held || (now - this.edgeBackSwipeEndedAt) < SYSTEM_BACK_AFTER_EDGE_SWIPE_MS) {
+      hilog.info(DOMAIN, TAG, 'BackPress: taken by the edge swipe that just popped');
+      return true;
+    }
+    return this.handleSystemBackPress();
+  }
 
   private handleSystemBackPress(): boolean {
     const now = Date.now();
@@ -202,21 +338,29 @@ export struct LxAppNavigation {
       return true;
     }
 
-    // Overlays should be closed before forwarding BackPress into the LxApp stack.
-    if (this.closeActiveOverlayIfAny()) {
+    if ((now - this.lastBackHandledAt) < BACK_PRESS_THROTTLE_MS) {
       return true;
     }
 
-    if ((now - this.lastBackHandledAt) < BACK_PRESS_THROTTLE_MS) {
+    // Overlays should be closed before forwarding BackPress into the LxApp stack.
+    if (this.closeActiveOverlayIfAny()) {
+      this.lastBackHandledAt = now;
       return true;
     }
 
     this.isBackHandling = true;
     try {
-      const current: CurrentLxApp = getCurrentLxapp();
-      if (current && current.appid && current.appid.length > 0) {
-        hilog.info(DOMAIN, TAG, `Forwarding system back press to ${current.appid}`);
-        const handled: boolean = onLxappEvent(current.appid, UiEventType.BackPress, '');
+      // A sheet is off the lxapp stack but on top of its opener, so Back is its first.
+      const sheetAppId: string = this.sheetAppId();
+      const appId: string = sheetAppId.length > 0 ? sheetAppId : (getCurrentLxapp()?.appid ?? '');
+      if (appId.length > 0) {
+        if (LxAppContainer.closeGpuTopLayer(appId)) {
+          hilog.info(DOMAIN, TAG, 'BackPress: closing the GPU page top layer');
+          this.lastBackHandledAt = now;
+          return true;
+        }
+        hilog.info(DOMAIN, TAG, `Forwarding system back press to ${appId}`);
+        const handled: boolean = onLxappEvent(appId, UiEventType.BackPress, '');
         if (handled) {
           this.lastBackHandledAt = now;
         }
@@ -262,9 +406,20 @@ export struct LxAppNavigation {
     return null;
   }
 
+  private gpuPageScrollsRightAt(touch: TouchObject): boolean {
+    const sheetAppId: string = this.sheetAppId();
+    const appId: string = sheetAppId.length > 0 ? sheetAppId : (getCurrentLxapp()?.appid ?? '');
+    return appId.length > 0 && LxAppContainer.gpuScrollsRightAt(appId, touch.displayX, touch.displayY);
+  }
+
   private handleEdgeBackSwipeTouch(event: TouchEvent): void {
     if (!event) {
       return;
+    }
+
+    if ((event.type === TouchType.Up || event.type === TouchType.Cancel) && this.edgeBackSwipeHeld) {
+      this.edgeBackSwipeHeld = false;
+      this.edgeBackSwipeEndedAt = Date.now();
     }
 
     if (event.type === TouchType.Cancel) {
@@ -279,6 +434,10 @@ export struct LxAppNavigation {
     const firstTouch: TouchObject = event.changedTouches[0];
 
     if (event.type === TouchType.Down) {
+      if (firstTouch.windowX >= EDGE_BACK_SYSTEM_ZONE_VP && this.gpuPageScrollsRightAt(firstTouch)) {
+        this.resetEdgeBackSwipe();
+        return;
+      }
       this.updateEdgeBackSwipeMetrics();
       this.edgeBackSwipeTracking = true;
       this.edgeBackSwipeTriggered = false;
@@ -323,7 +482,10 @@ export struct LxAppNavigation {
       ) {
         this.edgeBackSwipeTriggered = true;
         event.stopPropagation();
-        this.handleSystemBackPress();
+        if (this.handleSystemBackPress()) {
+          this.edgeBackSwipeHeld = true;
+          this.edgeBackSwipePoppedAt = Date.now();
+        }
         this.resetEdgeBackSwipe();
       }
       return;
@@ -336,11 +498,11 @@ export struct LxAppNavigation {
     }
   }
 
-  private handleKeyEventDispatch(event: KeyEvent): boolean {
-    if (event && event.keyCode === KEYCODE_BACK && event.type === KeyType.Down) {
-      return this.handleSystemBackPress();
+  // Bubbles up from the focused page, so every other key reaches the page first.
+  private handleKeyEvent(event: KeyEvent): void {
+    if (event && event.keyCode === KEYCODE_BACK && event.type === KeyType.Down && this.handleSystemBackPress()) {
+      event.stopPropagation();
     }
-    return false;
   }
 
   @Builder
@@ -369,7 +531,10 @@ export struct LxAppNavigation {
         this.isReady = true;
         hilog.info(DOMAIN, TAG, `LxApp Navigation ready: ${this.homeAppId}`);
 
-        // Auto-open home app now that navigation instance is ready.
+        // A launch link opens in place of home, so home is not stacked under it.
+        if (Lingxia.openLaunchLink()) {
+          return;
+        }
         hilog.info(DOMAIN, TAG, 'Auto-opening home app');
         const sessionId: number = LxApp.getRuntimeSessionId(homeAppId);
         if (!Number.isFinite(sessionId) || sessionId <= 0) {
@@ -402,13 +567,216 @@ export struct LxAppNavigation {
   }
 
   /** Show an lxapp presenting the page instance the runtime named by `webtag`. */
-  public showLxApp(appId: string, webtag: string, sessionId: number): void {
+  public showLxApp(
+    appId: string,
+    webtag: string,
+    sessionId: number,
+    openMode: number = 0,
+    modePayload: string = ''
+  ): void {
     const route: string = extractWebTag(webtag)?.path ?? '';
     if (route.length === 0) {
       LxLog.e(TAG, `showLxApp requires a page webtag for ${appId}: ${webtag}`);
       return;
     }
-    this.openAndPresent(appId, route, sessionId, webtag);
+    this.openAndPresent(appId, route, sessionId, webtag, openMode, modePayload);
+  }
+
+  /** `reopening`: the sheet showing is opened again and keeps its detent where it can. */
+  private applySheetOptions(modePayload: string, reopening: boolean): void {
+    let ratio: number = 0.7;
+    let expandable: boolean = true;
+    let dismissible: boolean = true;
+    if (modePayload.length > 0) {
+      try {
+        const parsed: Record<string, Object> = JSON.parse(modePayload) as Record<string, Object>;
+        const rawRatio = parsed['heightRatio'];
+        if (typeof rawRatio === 'number' && Number.isFinite(rawRatio)) {
+          ratio = Math.min(Math.max(rawRatio, 0.4), 0.9);
+        }
+        if (typeof parsed['expandable'] === 'boolean') {
+          expandable = parsed['expandable'] as boolean;
+        }
+        if (typeof parsed['dismissible'] === 'boolean') {
+          dismissible = parsed['dismissible'] as boolean;
+        }
+      } catch (_err) {
+        // Fall back to default 70% sheet configuration.
+      }
+    }
+    if (!reopening || !expandable) {
+      this.sheetExpanded = false;
+    }
+    this.sheetHeightRatio = ratio;
+    this.sheetExpandable = expandable;
+    this.sheetDismissible = dismissible;
+  }
+
+  private guest(index: number): GuestSlot {
+    return this.guests[index];
+  }
+
+  private setGuest(index: number, slot: GuestSlot): void {
+    this.guests[index] = slot;
+  }
+
+  private drag(index: number): number {
+    return this.drags[index] ?? 0;
+  }
+
+  private setDrag(index: number, value: number): void {
+    this.drags[index] = value;
+  }
+
+  private sheetHeightOverride(index: number): number {
+    return this.sheetHeights[index] ?? -1;
+  }
+
+  private setSheetHeightOverride(index: number, value: number): void {
+    this.sheetHeights[index] = value;
+  }
+
+  private sheetMoving(index: number): boolean {
+    return this.sheetMovings[index] ?? false;
+  }
+
+  private setSheetMoving(index: number, moving: boolean): void {
+    this.sheetMovings[index] = moving;
+  }
+
+  private guestIndexOf(appId: string): number {
+    return this.guests.findIndex((slot: GuestSlot) => slot.appId === appId);
+  }
+
+  /** The lxapp shown as the sheet, or ''. */
+  private sheetAppId(): string {
+    for (const slot of this.guests) {
+      if (slot.visible && slot.sheet && !slot.closing) {
+        return slot.appId;
+      }
+    }
+    return '';
+  }
+
+  private fullGuestVisible(): boolean {
+    return this.guests.some((slot: GuestSlot) => slot.visible && !slot.sheet);
+  }
+
+  /** Return `appId`'s dedicated slot, allocating a new one so no hidden guest's WebViews are torn down. */
+  private ensureGuestSlot(appId: string): number {
+    const own: number = this.guestIndexOf(appId);
+    if (own >= 0) {
+      return own;
+    }
+    this.drags.push(0);
+    this.sheetHeights.push(-1);
+    this.sheetMovings.push(false);
+    this.sheetAnimators.push(null);
+    this.closeTokens.push(0);
+    this.guests.push(new GuestSlot(appId));
+    return this.guests.length - 1;
+  }
+
+  private showGuest(appId: string, webtag: string, sheet: boolean, sessionId: number = 0): void {
+    const index: number = this.ensureGuestSlot(appId);
+    for (let other = 0; other < this.guests.length; other++) {
+      if (other === index) {
+        continue;
+      }
+      const under: GuestSlot = this.guests[other];
+      if (under.visible && (under.closing || (!sheet && !under.sheet) || (sheet && under.sheet))) {
+        // One full-screen guest and one sheet at a time; hidden guests keep their WebViews.
+        // A sheet still sliding out goes at once rather than over what replaces it.
+        this.closeTokens[other]++;
+        this.stopSheetAnimation(other);
+        this.setGuest(other, under.with(false));
+        this.setDrag(other, 0);
+        this.setSheetHeightOverride(other, -1);
+        this.setSheetMoving(other, false);
+      }
+    }
+    const current: GuestSlot = this.guest(index);
+    const alreadyShown: boolean =
+      current.appId === appId && current.visible && current.sheet === sheet && !current.closing;
+    this.closeTokens[index]++;
+    this.setGuest(index, new GuestSlot(appId, webtag, true, sheet));
+    // `opened` settles on this: the sheet laid out and done rising, not the open taken.
+    const presented = (): void => this.afterLayout(() => {
+      if (sheet && sessionId > 0) {
+        onLxappSheetPresented(appId, sessionId);
+      }
+    });
+    if (sheet && alreadyShown) {
+      presented();
+      return;
+    }
+    this.stopSheetAnimation(index);
+    this.setSheetHeightOverride(index, -1);
+    this.setSheetMoving(index, false);
+    if (!sheet) {
+      this.setDrag(index, 0);
+      return;
+    }
+    this.watchKeyboard();
+    if (this.slotHeight <= 0) {
+      this.setDrag(index, SHEET_OFFSCREEN_VP);
+      animateTo({ duration: SHEET_ENTER_MS, curve: Curve.EaseOut, onFinish: presented }, () => {
+        this.setDrag(index, 0);
+      });
+      return;
+    }
+    // Rise from below the bottom edge with the scrim.
+    const compactTop: number = this.slotHeight - this.sheetCompactHeight();
+    this.placeSheetTop(index, this.slotHeight);
+    this.animateSheet(index, this.slotHeight, compactTop, SHEET_ENTER_MS, SHEET_EASE_DECELERATE, (top: number) => {
+      this.placeSheetTop(index, top);
+    }, () => {
+      this.setSheetHeightOverride(index, -1);
+      this.setDrag(index, 0);
+      this.reportSheetPresented(index);
+    });
+    this.sheetPresentedReports.set(index, presented);
+  }
+
+  private hideGuest(index: number): void {
+    const slot: GuestSlot = this.guest(index);
+    if (!slot.sheet) {
+      this.setGuest(index, slot.with(false));
+      return;
+    }
+    this.sheetDragStartTop = Number.NaN;
+    const velocity: number = this.sheetReleaseVelocity;
+    this.sheetReleaseVelocity = 0;
+    const token: number = ++this.closeTokens[index];
+    this.setGuest(index, slot.exiting());
+    this.setSheetMoving(index, false);
+    const finish = (): void => {
+      if (token === this.closeTokens[index] && this.guest(index).appId === slot.appId) {
+        this.setGuest(index, this.guest(index).with(false));
+        this.setDrag(index, 0);
+        this.setSheetHeightOverride(index, -1);
+      }
+    };
+    if (this.slotHeight <= 0) {
+      this.stopSheetAnimation(index);
+      animateTo({ duration: SHEET_EXIT_MS, curve: Curve.EaseIn, onFinish: finish }, () => {
+        this.setDrag(index, SHEET_OFFSCREEN_VP);
+      });
+      return;
+    }
+    // The whole card slides out at the height it has now, from wherever a drag left it.
+    const height: number = this.sheetCardHeight(index);
+    this.setSheetHeightOverride(index, height);
+    const from: number = this.drag(index);
+    const remaining: number = Math.max(height - from, 0);
+    let duration: number = SHEET_EXIT_MS * remaining / Math.max(height, 1);
+    if (velocity > 0) {
+      duration = Math.min(duration, remaining / velocity * 1000);
+    }
+    duration = clamp(duration, SHEET_MIN_EXIT_MS, SHEET_EXIT_MS);
+    // A flung sheet keeps the finger's pace; one let go of or closed accelerates out.
+    this.animateSheet(index, from, height, duration, velocity > 0 ? 'linear' : SHEET_EASE_ACCELERATE,
+      (drag: number) => this.setDrag(index, drag), finish);
   }
 
   /**
@@ -416,12 +784,19 @@ export struct LxAppNavigation {
    * empty the open came from this side by route, and the runtime says which
    * page instance that route landed on.
    */
-  private openAndPresent(appId: string, path: string, sessionId: number, namedWebTag: string): void {
+  private openAndPresent(
+    appId: string,
+    path: string,
+    sessionId: number,
+    namedWebTag: string,
+    openMode: number = 0,
+    modePayload: string = ''
+  ): void {
     if (!Number.isFinite(sessionId) || sessionId <= 0) {
       LxLog.e(TAG, `Opening an lxapp requires a valid sessionId for ${appId}`);
       return;
     }
-    hilog.info(DOMAIN, TAG, `Opening lxapp: ${appId}:${path} (session=${sessionId})`);
+    hilog.info(DOMAIN, TAG, `Opening lxapp: ${appId}:${path} (session=${sessionId}, openMode=${openMode})`);
 
     try {
       const openedWebTag: string = onLxappOpened(appId, path, sessionId);
@@ -431,19 +806,34 @@ export struct LxAppNavigation {
       }
       const webtag: string = namedWebTag.length > 0 ? namedWebTag : openedWebTag;
 
-      // UI layer distinction: Home LxApp vs Modal LxApp
+      if (openMode === 2) {
+        hilog.info(DOMAIN, TAG, `Showing sheet LxApp page: ${webtag}`);
+        // Opened again while it shows: it moves from where it is to the new presentation.
+        const shown: number = this.sheetAppId() === appId ? this.guestIndexOf(appId) : -1;
+        const fromTop: number = shown >= 0 && this.slotHeight > 0 ? this.sheetTop(shown) : Number.NaN;
+        this.applySheetOptions(modePayload, shown >= 0);
+        this.showGuest(appId, webtag, true, sessionId);
+        if (shown >= 0 && !Number.isNaN(fromTop)) {
+          this.sheetDragStartTop = Number.NaN;
+          this.placeSheetTop(shown, fromTop);
+          this.settleSheet(shown, this.sheetExpanded, 0);
+        }
+        return;
+      }
+
       if (appId === this.homeAppId) {
         hilog.info(DOMAIN, TAG, `Showing home app page: ${webtag}`);
-        this.modalAppVisible = false;
+        for (let index = 0; index < this.guests.length; index++) {
+          if (this.guests[index].visible && !this.guests[index].sheet) {
+            this.setGuest(index, this.guests[index].with(false));
+          }
+        }
         this.presentHomePage(webtag);
         return;
       }
 
-      // For modal apps, show modal over home
       hilog.info(DOMAIN, TAG, `Showing modal LxApp page: ${webtag}`);
-      this.currentModalAppId = appId;
-      this.currentModalWebTag = webtag;
-      this.modalAppVisible = true;
+      this.showGuest(appId, webtag, false);
     } catch (error) {
       LxLog.e(TAG, `Failed to open LxApp ${appId}: ${error}`);
     }
@@ -451,10 +841,11 @@ export struct LxAppNavigation {
 
   /** Point the home container at `webtag`; the trigger re-presents a page it already targets. */
   private presentHomePage(webtag: string): void {
-    if (this.homeWebTag === webtag) {
-      this.navigationTrigger++;
-    } else {
+    const presented: boolean = this.homeAppId.length > 0 && LxAppContainer.present(this.homeAppId, webtag);
+    if (this.homeWebTag !== webtag) {
       this.homeWebTag = webtag;
+    } else if (!presented) {
+      this.navigationTrigger++;
     }
   }
 
@@ -477,20 +868,26 @@ export struct LxAppNavigation {
         hilog.warn(DOMAIN, TAG, `Ignoring stale close callback: ${appId} (session=${sessionId})`);
         return;
       }
+      // A programmatic panel close forgot its panel first, so this is the user's close.
+      LxAppSurface.releaseDeclaredPanel(appId);
 
       // Pause native components (video players, etc.) after close is accepted.
       pauseAllComponentsByAppId(appId);
-
-      // UI cleanup: hide the closed app
+      const index: number = this.guestIndexOf(appId);
+      // A sheet never took its opener off screen, so nothing reopens under it.
+      if (index >= 0 && this.guest(index).visible && this.guest(index).sheet) {
+        hilog.info(DOMAIN, TAG, `Closing sheet LxApp: ${appId}`);
+        this.hideGuest(index);
+        return;
+      }
       if (appId === this.homeAppId) {
         hilog.info(DOMAIN, TAG, `Hiding home app: ${appId}`);
         // Home app should never be closed, but if it happens, don't hide the container
-      } else if (appId === this.currentModalAppId) {
-        // For modal apps, only hide the container so that the underlying WebViews
-        // remain attached (hidden) and can be reused on the next open. Actual
-        // WebView destruction is driven by Rust via destroyWebViewController.
+      } else if (index >= 0) {
+        // Only hide: the WebViews stay attached for the next open. Rust
+        // destroys them via destroyWebViewController.
         hilog.info(DOMAIN, TAG, `Closing modal LxApp and hiding container: ${appId}`);
-        this.modalAppVisible = false;
+        this.hideGuest(index);
         if (this.homeAppId) {
           LxAppContainer.notifyForeground(this.homeAppId);
         }
@@ -499,11 +896,9 @@ export struct LxAppNavigation {
       // Get next LxApp from Rust stack and open it
       const currentLxApp: CurrentLxApp = getCurrentLxapp();
       if (currentLxApp.appid && currentLxApp.appid.length > 0) {
-        this.openLxAppWithSession(currentLxApp.appid, currentLxApp.path, currentLxApp.session_id);
+        this.openLxAppWithSession(currentLxApp.appid, currentLxApp.path, currentLxApp.sessionId);
       } else {
         hilog.info(DOMAIN, TAG, `No more LxApps in Rust stack - showing empty state`);
-        // No apps left in stack - hide modal but keep home visible
-        this.modalAppVisible = false;
         if (this.homeAppId) {
           LxAppContainer.notifyForeground(this.homeAppId);
         }
@@ -581,12 +976,11 @@ export struct LxAppNavigation {
       return true;
     }
 
-    // For modal apps, check if it's the current modal app
-    if (appId === this.currentModalAppId && this.modalAppVisible) {
-      hilog.info(DOMAIN, TAG, `Navigating page in modal app to ${webtag} with type: ${AnimationType[animationType]}`);
-      // Pass animation type to container for animation control
+    const index: number = this.guestIndexOf(appId);
+    if (index >= 0 && this.guest(index).visible) {
+      hilog.info(DOMAIN, TAG, `Navigating page in guest app to ${webtag} with type: ${AnimationType[animationType]}`);
       LxAppContainer.setAnimationType(appId, animationType);
-      this.currentModalWebTag = webtag;
+      this.setGuest(index, this.guest(index).at(webtag));
       return true;
     }
 
@@ -595,26 +989,412 @@ export struct LxAppNavigation {
   }
 
   /**
-   * Build modal LxApp container with common styling
+   * A guest slot. Its tree never changes shape between full screen and sheet,
+   * so moving an lxapp between the two keeps its container and WebViews.
    */
   @Builder
-  buildModalLxApp(): void {
-    LxAppContainer({
-      appId: this.currentModalAppId,
-      targetWebTag: this.currentModalWebTag,
-      navigationMode: true,
-      closeCallback: 'navigation',
-      navigationTrigger: 0
-    })
+  buildGuestSlot(index: number): void {
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(this.appearanceDark ? SHEET_SCRIM_DARK : SHEET_SCRIM_LIGHT)
+        .opacity(this.sheetScrimOpacity(index))
+        .visibility(this.guest(index).sheet ? Visibility.Visible : Visibility.None)
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .onClick(() => {
+          const slot: GuestSlot = this.guest(index);
+          if (this.sheetDismissible && slot.visible && slot.sheet && !slot.closing) {
+            this.closeLxApp(slot.appId);
+          }
+        })
+
+      Stack({ alignContent: Alignment.Top }) {
+        // Keyed by app: a slot handed to another lxapp gets a fresh container.
+        ForEach([this.guest(index).appId], (appId: string) => {
+          LxAppContainer({
+            appId: appId,
+            targetWebTag: this.guest(index).webTag,
+            navigationMode: true,
+            closeCallback: 'navigation',
+            navigationTrigger: 0,
+            hidden: !this.guest(index).visible,
+            holdsSurfaceReports: this.sheetMoving(index)
+          })
+          .width('100%')
+          .height('100%')
+        }, (appId: string) => appId)
+
+        // The grabber only marks the drag band; touches pass to the bar under it.
+        Column()
+          .width(SHEET_GRABBER_WIDTH_VP)
+          .height(SHEET_GRABBER_HEIGHT_VP)
+          .borderRadius(SHEET_GRABBER_HEIGHT_VP / 2)
+          .backgroundColor(this.appearanceDark ? SHEET_GRABBER_DARK : SHEET_GRABBER_LIGHT)
+          .margin({ top: SHEET_GRABBER_TOP_VP })
+          .hitTestBehavior(HitTestMode.Transparent)
+          .visibility(this.guest(index).sheet ? Visibility.Visible : Visibility.None)
+      }
+      .width('100%')
+      .height(this.slotCardHeight(index))
+      .backgroundColor(this.guest(index).sheet
+        ? (this.appearanceDark ? SHEET_SURFACE_DARK : SHEET_SURFACE_LIGHT) : Color.White)
+      .borderRadius(this.guest(index).sheet ? { topLeft: SHEET_CORNER_VP, topRight: SHEET_CORNER_VP } : 0)
+      .clip(true)
+      .expandSafeArea(
+        [SafeAreaType.SYSTEM],
+        this.guest(index).sheet ? [SafeAreaEdge.BOTTOM] : [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]
+      )
+      .translate({ y: this.guest(index).sheet ? this.drag(index) : 0 })
+      // A vertical drag from the top band moves the sheet; taps there still reach the bar.
+      .priorityGesture(
+        PanGesture({ direction: PanDirection.Vertical })
+          .onActionStart(() => this.beginSheetDrag(index))
+          .onActionUpdate((event: GestureEvent) => this.dragSheet(index, event.offsetY))
+          .onActionEnd((event: GestureEvent) => this.endSheetDrag(index, event.velocityY))
+          // A drag the system took away carries no intent.
+          .onActionCancel(() => this.endSheetDrag(index, 0))
+      )
+      .onTouch((event: TouchEvent) => this.noteSheetTouch(event))
+      .onGestureJudgeBegin((info: GestureInfo, event: BaseGestureEvent): GestureJudgeResult => {
+        if (info.type !== GestureControl.GestureType.PAN_GESTURE) {
+          return GestureJudgeResult.CONTINUE;
+        }
+        const slot: GuestSlot = this.guest(index);
+        const finger: FingerInfo | undefined = event.fingerList.length > 0 ? event.fingerList[0] : undefined;
+        // Prefer the recorded touch-down point: a pan may be judged before its offset exists.
+        const offsetY: number = (event as PanGestureEvent).offsetY ?? 0;
+        const downY: number = this.sheetTouchDownY >= 0
+          ? this.sheetTouchDownY
+          : (finger !== undefined && Number.isFinite(offsetY) ? finger.localY - offsetY : Number.NaN);
+        const inBand: boolean = Number.isFinite(downY) && downY <= SHEET_DRAG_BAND_VP;
+        return slot.sheet && slot.visible && !slot.closing && inBand && this.slotHeight > 0
+          ? GestureJudgeResult.CONTINUE : GestureJudgeResult.REJECT;
+      })
+    }
     .width('100%')
     .height('100%')
-    .zIndex(1000)
-    .backgroundColor(Color.White)
-    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
-    .visibility(this.modalAppVisible ? Visibility.Visible : Visibility.Hidden)
-    .onAppear(() => {
-      hilog.info(DOMAIN, TAG, `Modal LxApp appeared: ${this.currentModalAppId}`);
+    .zIndex(this.guest(index).sheet ? 1001 : 1000)
+    .visibility(this.guest(index).visible ? Visibility.Visible : Visibility.Hidden)
+    .hitTestBehavior(this.guest(index).visible && !this.guest(index).closing ? HitTestMode.Default : HitTestMode.None)
+    .onAreaChange((_old: Area, area: Area) => {
+      const height: number = Number(area.height);
+      if (height > 0 && height !== this.slotHeight) {
+        this.slotHeight = height;
+      }
     })
+  }
+
+  /** Expanded height: below the top inset with a gap, so the opener still shows above. */
+  private sheetMaxHeight(): number {
+    return Math.max(this.slotHeight - this.sheetTopInset - SHEET_EXPANDED_TOP_GAP_VP, 0);
+  }
+
+  private sheetCompactHeight(): number {
+    const max: number = this.sheetMaxHeight();
+    return Math.min(Math.max(Math.round(max * this.sheetHeightRatio), SHEET_MIN_HEIGHT_VP), max);
+  }
+
+  /** The detent's height, or the height a drag, settle or exit holds the card at. */
+  private sheetCardHeight(index: number): number {
+    const override: number = this.sheetHeightOverride(index);
+    if (override >= 0) {
+      return override;
+    }
+    return this.sheetExpanded ? this.sheetMaxHeight() : this.sheetCompactHeight();
+  }
+
+  private slotCardHeight(index: number): Length {
+    if (!this.guest(index).sheet) {
+      return '100%';
+    }
+    if (this.slotHeight <= 0) {
+      return `${Math.round(this.sheetHeightRatio * 100)}%`;
+    }
+    return this.sheetCardHeight(index);
+  }
+
+  /** The scrim fades with how much of the card is up; growing above compact keeps it full. */
+  private sheetScrimOpacity(index: number): number {
+    const height: number = this.slotHeight > 0 ? this.sheetCardHeight(index) : SHEET_OFFSCREEN_VP / 2;
+    return clamp(1 - this.drag(index) / Math.max(height, 1), 0, 1);
+  }
+
+  private sheetTop(index: number): number {
+    return this.slotHeight - this.sheetCardHeight(index) + this.drag(index);
+  }
+
+  /** Above the compact detent the sheet grows to the bottom edge; below it, it slides down. */
+  private placeSheetTop(index: number, top: number): void {
+    const compact: number = this.sheetCompactHeight();
+    const compactTop: number = this.slotHeight - compact;
+    this.setSheetHeightOverride(index, top < compactTop ? this.slotHeight - top : compact);
+    this.setDrag(index, Math.max(top - compactTop, 0));
+  }
+
+  private stopSheetAnimation(index: number): void {
+    const running: AnimatorResult | null = this.sheetAnimators[index];
+    this.sheetAnimators[index] = null;
+    running?.cancel();
+    // A rise cut short by a drag, a settle or a close still put the sheet up.
+    this.reportSheetPresented(index);
+  }
+
+  /**
+   * Runs `run` once the state set this frame has laid out, after re-measuring the chrome
+   * automation reads: a sheet moving carries its capsule along without an area change.
+   */
+  private afterLayout(run: () => void = () => {}): void {
+    const finish = (): void => {
+      HostOverlays.refresh();
+      run();
+    };
+    try {
+      const ui = this.getUIContext();
+      ui.postFrameCallback(new RunOnFrame(() => ui.postFrameCallback(new RunOnFrame(finish))));
+    } catch (_) {
+      finish();
+    }
+  }
+
+  private reportSheetPresented(index: number): void {
+    const report: (() => void) | undefined = this.sheetPresentedReports.get(index);
+    if (report !== undefined) {
+      this.sheetPresentedReports.delete(index);
+      report();
+    }
+  }
+
+  /**
+   * Drives `apply` from `from` to `to` frame by frame, so a drag that catches the sheet
+   * starts where it is on screen.
+   */
+  private animateSheet(index: number, from: number, to: number, duration: number, easing: string,
+    apply: (value: number) => void, done: () => void): void {
+    this.stopSheetAnimation(index);
+    const result: AnimatorResult = this.getUIContext().createAnimator({
+      duration: Math.max(Math.round(duration), 1),
+      easing: easing,
+      delay: 0,
+      fill: 'forwards',
+      direction: 'normal',
+      iterations: 1,
+      begin: from,
+      end: to
+    });
+    result.onFrame = (value: number) => {
+      if (this.sheetAnimators[index] === result) {
+        apply(value);
+      }
+    };
+    result.onFinish = () => {
+      if (this.sheetAnimators[index] === result) {
+        this.sheetAnimators[index] = null;
+        apply(to);
+        done();
+      }
+    };
+    this.sheetAnimators[index] = result;
+    result.play();
+  }
+
+  /** Records where a touch starts so the drag band is judged from the press, not the pan. */
+  private noteSheetTouch(event: TouchEvent): void {
+    if (event.type === TouchType.Down) {
+      const touch: TouchObject | undefined = event.changedTouches.length > 0
+        ? event.changedTouches[0]
+        : (event.touches.length > 0 ? event.touches[0] : undefined);
+      this.sheetTouchDownY = touch !== undefined ? touch.y : -1;
+    } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      this.sheetTouchDownY = -1;
+    }
+  }
+
+  /** Up and not moving under a finger or sliding out. */
+  private sheetSettledOnScreen(index: number): boolean {
+    const slot: GuestSlot = this.guest(index);
+    return slot.sheet && slot.visible && !slot.closing && this.slotHeight > 0;
+  }
+
+  private beginSheetDrag(index: number): void {
+    if (!this.sheetSettledOnScreen(index)) {
+      return;
+    }
+    this.stopSheetAnimation(index);
+    // The pages under the finger stop following it.
+    try {
+      gpuPagesCancelTouches();
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `gpuPagesCancelTouches failed: ${error}`);
+    }
+    this.sheetDragStartTop = this.sheetTop(index);
+    this.setSheetMoving(index, true);
+  }
+
+  private dragSheet(index: number, offsetY: number): void {
+    if (Number.isNaN(this.sheetDragStartTop) || !this.sheetSettledOnScreen(index)) {
+      return;
+    }
+    const compactTop: number = this.slotHeight - this.sheetCompactHeight();
+    const highest: number = this.slotHeight -
+      (this.sheetExpandable ? this.sheetMaxHeight() : this.sheetCompactHeight());
+    let top: number = this.sheetDragStartTop + offsetY;
+    if (top < highest) {
+      top = highest - rubberBand(highest - top);
+    }
+    if (!this.sheetDismissible && top > compactTop) {
+      top = compactTop + rubberBand(top - compactTop);
+    }
+    this.placeSheetTop(index, top);
+  }
+
+  /** Settles on the detent nearest where the fling would carry the sheet. */
+  private endSheetDrag(index: number, velocityY: number): void {
+    if (Number.isNaN(this.sheetDragStartTop)) {
+      return;
+    }
+    this.sheetDragStartTop = Number.NaN;
+    const slot: GuestSlot = this.guest(index);
+    if (!this.sheetSettledOnScreen(index)) {
+      return;
+    }
+    const projected: number = this.sheetTop(index) + velocityY * SHEET_FLING_PROJECTION_S;
+    const stops: number[] = [this.slotHeight - this.sheetCompactHeight()];
+    if (this.sheetExpandable) {
+      stops.push(this.slotHeight - this.sheetMaxHeight());
+    }
+    if (this.sheetDismissible) {
+      stops.push(this.slotHeight);
+    }
+    let target: number = 0;
+    for (let i = 1; i < stops.length; i++) {
+      if (Math.abs(stops[i] - projected) < Math.abs(stops[target] - projected)) {
+        target = i;
+      }
+    }
+    if (stops[target] === this.slotHeight && this.sheetDismissible) {
+      this.sheetReleaseVelocity = Math.max(velocityY, 0);
+      this.closeLxApp(slot.appId);
+      this.sheetReleaseVelocity = 0;
+      if (!this.sheetSettledOnScreen(index)) {
+        return;
+      }
+      // The close was refused: the sheet goes back up rather than stay where it was let go.
+      target = 0;
+    }
+    this.settleSheet(index, this.sheetExpandable && target === 1, velocityY);
+  }
+
+  /** Moves the sheet from where it is to its detent; a release toward it arrives at its speed. */
+  private settleSheet(index: number, expand: boolean, velocityY: number): void {
+    this.sheetExpanded = expand;
+    const from: number = this.sheetTop(index);
+    const to: number = this.slotHeight -
+      (expand ? this.sheetMaxHeight() : this.sheetCompactHeight());
+    const distance: number = Math.abs(to - from);
+    const towardTarget: number = to > from ? velocityY : -velocityY;
+    const duration: number = towardTarget > 0 && distance > 0
+      ? clamp(2 * distance / towardTarget * 1000, SHEET_MIN_SETTLE_MS, SHEET_SETTLE_MS)
+      : SHEET_SETTLE_MS;
+    this.setSheetMoving(index, true);
+    this.animateSheet(index, from, to, duration, SHEET_EASE_DECELERATE, (top: number) => {
+      this.placeSheetTop(index, top);
+    }, () => {
+      this.setSheetHeightOverride(index, -1);
+      this.setDrag(index, 0);
+      this.setSheetMoving(index, false);
+      this.afterLayout();
+    });
+  }
+
+  private applySheetAvoidArea(win: window.Window): void {
+    const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+    const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+    const top: number = Math.round(this.getUIContext().px2vp(Math.max(system.topRect.height, cutout.topRect.height)));
+    if (top !== this.sheetTopInset) {
+      this.sheetTopInset = top;
+    }
+  }
+
+  private readSheetAvoidArea(): void {
+    try {
+      const win: window.Window | undefined = Lingxia.windowStage?.getMainWindowSync();
+      if (win === undefined) {
+        return;
+      }
+      this.applySheetAvoidArea(win);
+      if (this.avoidAreaWindow !== win || this.onAvoidAreaChange === null) {
+        if (this.avoidAreaWindow !== null && this.onAvoidAreaChange !== null) {
+          try {
+            this.avoidAreaWindow.off('avoidAreaChange', this.onAvoidAreaChange);
+          } catch (_) {
+          }
+        }
+        const onAvoidArea = (_options: window.AvoidAreaOptions): void => {
+          try {
+            this.applySheetAvoidArea(win);
+          } catch (error) {
+            hilog.warn(DOMAIN, TAG, `sheet avoid area failed: ${error}`);
+          }
+        };
+        win.on('avoidAreaChange', onAvoidArea);
+        this.avoidAreaWindow = win;
+        this.onAvoidAreaChange = onAvoidArea;
+      }
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `sheet avoid area unavailable: ${error}`);
+    }
+  }
+
+  /** A field focused in a compact sheet leaves little room above the keyboard. */
+  private watchKeyboard(): void {
+    if (this.onKeyboardHeight !== null) {
+      return;
+    }
+    try {
+      const win: window.Window | undefined = Lingxia.windowStage?.getMainWindowSync();
+      if (win === undefined) {
+        return;
+      }
+      const onKeyboardHeight = (height: number): void => {
+        if (height <= 0 || !this.sheetExpandable || this.sheetExpanded ||
+          !Number.isNaN(this.sheetDragStartTop)) {
+          return;
+        }
+        const appId: string = this.sheetAppId();
+        const index: number = appId.length > 0 ? this.guestIndexOf(appId) : -1;
+        if (index >= 0 && this.sheetSettledOnScreen(index) && this.sheetAnimators[index] === null) {
+          this.settleSheet(index, true, 0);
+        }
+      };
+      win.on('keyboardHeightChange', onKeyboardHeight);
+      this.keyboardWindow = win;
+      this.onKeyboardHeight = onKeyboardHeight;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `keyboardHeightChange unavailable: ${error}`);
+    }
+  }
+
+  aboutToDisappear(): void {
+    for (let index = 0; index < this.sheetAnimators.length; index++) {
+      this.stopSheetAnimation(index);
+    }
+    if (this.keyboardWindow !== null && this.onKeyboardHeight !== null) {
+      try {
+        this.keyboardWindow.off('keyboardHeightChange', this.onKeyboardHeight);
+      } catch (_) {
+      }
+    }
+    this.keyboardWindow = null;
+    this.onKeyboardHeight = null;
+    if (this.avoidAreaWindow !== null && this.onAvoidAreaChange !== null) {
+      try {
+        this.avoidAreaWindow.off('avoidAreaChange', this.onAvoidAreaChange);
+      } catch (_) {
+      }
+    }
+    this.avoidAreaWindow = null;
+    this.onAvoidAreaChange = null;
   }
 
   build() {
@@ -632,41 +1412,41 @@ export struct LxAppNavigation {
           targetWebTag: this.homeWebTag,
           navigationMode: false,
           closeCallback: undefined,
-          navigationTrigger: this.navigationTrigger
+          navigationTrigger: this.navigationTrigger,
+          hidden: this.fullGuestVisible()
         })
         .width('100%')
         .height('100%')
         .zIndex(1)
         // Keep home painted under the guest. Do not hit-test it while covered.
-        .hitTestBehavior(this.modalAppVisible ? HitTestMode.None : HitTestMode.Default)
+        .hitTestBehavior(this.fullGuestVisible() ? HitTestMode.None : HitTestMode.Default)
       } else if (this.errorMessage) {
         this.buildErrorPage()
       } else {
         this.buildLoadingPage()
       }
 
-      // Always show modal LxApp container to preserve WebViews, but hide when not visible
-      if (this.currentModalAppId) {
-        this.buildModalLxApp();
-      }
+      ForEach(this.guests, (slot: GuestSlot, index: number) => {
+        this.buildGuestSlot(index);
+      }, (slot: GuestSlot) => slot.appId)
 
-      ToastManager()
-        .zIndex(10000)
 
-      ModalManager()
-        .zIndex(10001)
-
-      ActionSheetManager()
-        .zIndex(10002)
-
-      PickerManager()
-        .zIndex(10003)
-
-      DatePickerManager()
-        .zIndex(10003)
+      // Surfaces and the side panel sit above the app containers and below toast and dialogs,
+      // so a toast or modal raised from a page in them shows over it. The panel's chrome is
+      // under its children, which render in SurfaceManager; the divider is above them.
+      // Each mount fills the window and blocks every layer under it, so each takes touches
+      // only where it draws something.
+      AsideRegion()
+        .zIndex(9000)
+        .responseRegion(AsideRegionModel.touchArea(this.asideState, AsidePart.Chrome))
 
       SurfaceManager()
-        .zIndex(10004)
+        .zIndex(9001)
+        .responseRegion(this.surfaceTouchArea)
+
+      AsideRegion({ dividerOnly: true })
+        .zIndex(9002)
+        .responseRegion(AsideRegionModel.touchArea(this.asideState, AsidePart.Divider))
 
       // Integrated media preview overlay
       MediaPreviewOverlay()
@@ -686,6 +1466,11 @@ export struct LxAppNavigation {
       // In-app browser
       LxAppBrowser()
         .zIndex(10009)
+
+      // Capsule menu bottom sheet: once at window level so a hidden guest
+      // container never steals the singleton ref or clips the scrim to a sheet.
+      CapsuleMenuBottomSheetComponent()
+        .zIndex(15000)
 
       // Custom edge-swipe back gesture zone
       this.buildEdgeBackSwipeZone()
@@ -758,7 +1543,7 @@ export struct LxAppNavigation {
     .width('100%')
     .height('100%')
     .focusable(true)
-    .onKeyEventDispatch((event: KeyEvent): boolean => this.handleKeyEventDispatch(event))
+    .onKeyEvent((event: KeyEvent): void => this.handleKeyEvent(event))
   }
 
   @Builder
@@ -991,4 +1776,9 @@ export struct LxAppNavigation {
     .width('100%')
     .height('100%')
   }
+}
+
+/** Call from the entry page's `onBackPress()`: pops an lxapp page or closes an overlay; false on the home root, so the app goes to the background. */
+export function handleSystemBack(): boolean {
+  return LxAppNavigation.handleSystemBack();
 }

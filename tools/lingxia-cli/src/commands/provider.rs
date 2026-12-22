@@ -179,9 +179,13 @@ fn patch_git_dependency_source(
 /// a second, older copy of the framework, and the build fails much later at
 /// link time against a symbol that was renamed. Name the cause here instead.
 fn verify_framework_not_duplicated(workspace_dir: &Path) -> Result<()> {
-    let output = Command::new("cargo")
+    let mut command = Command::new("cargo");
+    command
         .args(["metadata", "--format-version", "1"])
-        .current_dir(workspace_dir)
+        .current_dir(workspace_dir);
+    // The graph the build resolves, a `lingxia pin` source included.
+    crate::pin::overrides::apply(&mut command, workspace_dir)?;
+    let output = command
         .output()
         .context("running cargo metadata to check the injected dependency graph")?;
     if !output.status.success() {
@@ -354,6 +358,21 @@ fn resolve_source_dir(name: &str, provider_path: Option<&str>) -> Result<PathBuf
         Source::Git { url, rev, branch } => {
             clone_git(name, &url, rev.as_deref(), branch.as_deref())
         }
+    }
+}
+
+/// Where `name`'s source resolves, without cloning it: two sessions built from different
+/// sources are not the same build.
+pub(crate) fn source_identity(name: &str, provider_path: Option<&str>) -> String {
+    match resolve_source(name, provider_path) {
+        Ok(Source::Path(path)) => {
+            let path = fs::canonicalize(&path).unwrap_or(path);
+            format!("path:{}", path.display())
+        }
+        Ok(Source::Git { url, rev, branch }) => {
+            format!("git:{url}#{}", rev.or(branch).unwrap_or_default())
+        }
+        Err(_) => "unresolved".to_string(),
     }
 }
 

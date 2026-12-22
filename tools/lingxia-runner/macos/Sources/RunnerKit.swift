@@ -58,7 +58,16 @@ private class RunnerKitDelegate: NSObject, NSApplicationDelegate {
                 return .reject(reason: "runner requires appId/path in willOpen payload")
             }
 
-            RunnerApp.shared.openLxApp(appId: appId, path: path)
+            // A sheet's options travel in `panelId` as `{"heightRatio","expandable","dismissible"}`.
+            var sheet: String?
+            if case .string(LxAppOpenPresentation.sheet.rawValue)? = payload["presentation"] {
+                if case .string(let options)? = payload["panelId"] {
+                    sheet = options
+                } else {
+                    sheet = ""
+                }
+            }
+            RunnerApp.shared.openLxApp(appId: appId, path: path, sheet: sheet)
             return .handled
         }
 

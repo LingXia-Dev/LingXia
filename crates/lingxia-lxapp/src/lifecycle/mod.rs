@@ -1,5 +1,3 @@
-pub mod key_events;
-
 use serde::Serialize;
 use std::fmt;
 use std::hash::Hash;
@@ -11,6 +9,7 @@ pub enum AppServiceEvent {
     OnLaunch,
     OnShow,
     OnHide,
+    OnFocusChange,
     OnUserCaptureScreen,
 }
 
@@ -22,7 +21,7 @@ pub enum AppServiceEventSource {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum AppServiceEventReason {
     Foreground,
     Background,
@@ -51,7 +50,8 @@ impl AppServiceEvent {
             AppServiceEvent::OnLaunch => "onLaunch",
             AppServiceEvent::OnShow => "onShow",
             AppServiceEvent::OnHide => "onHide",
-            AppServiceEvent::OnUserCaptureScreen => "onUserCaptureScreen",
+            AppServiceEvent::OnFocusChange => "onFocusChange",
+            AppServiceEvent::OnUserCaptureScreen => "onScreenshot",
         }
     }
 
@@ -60,7 +60,8 @@ impl AppServiceEvent {
             "onLaunch" => Some(AppServiceEvent::OnLaunch),
             "onShow" => Some(AppServiceEvent::OnShow),
             "onHide" => Some(AppServiceEvent::OnHide),
-            "onUserCaptureScreen" => Some(AppServiceEvent::OnUserCaptureScreen),
+            "onFocusChange" => Some(AppServiceEvent::OnFocusChange),
+            "onScreenshot" => Some(AppServiceEvent::OnUserCaptureScreen),
             _ => None,
         }
     }
@@ -85,6 +86,15 @@ pub enum PageLifecycleEvent {
 }
 
 impl PageLifecycleEvent {
+    pub const ALL: [PageLifecycleEvent; 6] = [
+        PageLifecycleEvent::OnLoad,
+        PageLifecycleEvent::OnReady,
+        PageLifecycleEvent::OnShow,
+        PageLifecycleEvent::OnHide,
+        PageLifecycleEvent::OnUnload,
+        PageLifecycleEvent::OnPullDownRefresh,
+    ];
+
     pub fn as_str(&self) -> &'static str {
         match self {
             PageLifecycleEvent::OnLoad => "onLoad",
@@ -92,7 +102,7 @@ impl PageLifecycleEvent {
             PageLifecycleEvent::OnShow => "onShow",
             PageLifecycleEvent::OnHide => "onHide",
             PageLifecycleEvent::OnUnload => "onUnload",
-            PageLifecycleEvent::OnPullDownRefresh => "onPullDownRefresh",
+            PageLifecycleEvent::OnPullDownRefresh => "onRefresh",
         }
     }
 }

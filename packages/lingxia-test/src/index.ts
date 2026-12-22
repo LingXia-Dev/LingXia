@@ -1,7 +1,11 @@
 export { test, expect } from "./runtime.js";
 export { AssertionError } from "./expect.js";
+export type { ShowContentOptions } from "./expect.js";
+export type { PixelRegion } from "./png.js";
 export { TimeoutError } from "./fixture.js";
 export { TEST_ERROR_CODES } from "./errors.js";
+export { pages } from "./pages.js";
+export type { DeclaredPage } from "./pages.js";
 export type {
   ActionOptions,
   AnyLogicPage,
@@ -19,6 +23,7 @@ export type {
   Jsonable,
   Locator,
   LocatorFilterOptions,
+  LocatorRole,
   LocatorMatchers,
   LocatorState,
   LocatorWaitOptions,
@@ -27,13 +32,18 @@ export type {
   LogicPage,
   LogicScope,
   Matchers,
-  NavBackOptions,
   NavButton,
-  NavOptions,
+  NavGoOptions,
+  NavTarget,
   NavWaitOptions,
   NeedsMatcher,
   NetworkCall,
+  NetworkIdle,
   OpenApiRun,
+  PendingRequest,
+  PageFailureMatch,
+  ErrorLogMatch,
+  PageHealthOptions,
   ProfileCheckpoint,
   ProfileFixture,
   ProfileRestoreOptions,
@@ -48,8 +58,10 @@ export type {
   TestStart,
   StepScope,
   TestApp,
+  TestMetrics,
   TestPage,
-  PageContract,
+  PageDefinition,
+  JsonPageData,
   PageSelector,
   PageBindOptions,
   UnaryActionsOnly,
@@ -65,6 +77,9 @@ export type {
   TestScenarios,
   TestNav,
   TestNetwork,
+  TestNativePluginPage,
+  TestPlugin,
+  TestPluginMock,
   TestRoute,
   TestScenario,
   TestView,
@@ -72,6 +87,12 @@ export type {
   ViewElement,
   ViewFunction,
   ViewScope,
+  TestVisual,
+  ViewEnvironment,
+  ViewSettledOptions,
+  ScreenshotOptions,
+  VisualShot,
+  VisualShotOptions,
   ViewWindow,
   WaitForCallOptions,
   WaitForOptions,
@@ -80,9 +101,10 @@ export type {
   ActionSheetAnswer,
   ActionSheetRecord,
   AutomationErrorCode,
+  BrowserFailureKind,
   ClockAdvance,
   ClockState,
   ModalAnswer,
   ModalRecord,
   ToastRecord,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";

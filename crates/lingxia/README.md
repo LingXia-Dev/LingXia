@@ -63,7 +63,6 @@ Business APIs are the stable surface for app-owned Rust code. They are organized
 | `lingxia::task` | Spawn async or blocking work on LingXia's runtime |
 | `lingxia::update` | Host app update check/apply APIs for custom native UI |
 | `lingxia::provider` | Provider traits for cloud, update, media, push, and other integrations |
-| `lingxia::js` | Optional JS AppService extensions when `standard` is enabled |
 
 ### Native Page APIs
 
@@ -119,6 +118,7 @@ Use facade modules instead of platform-specific SDK calls:
 
 ```rust
 let files = lingxia::file::pick_file(&app, request).await?;
+// A dismissed picker is `MediaSelection::Canceled`, not an error.
 let media = lingxia::media::pick(request).await?;
 lingxia::file::review(&app, open_request).await?;
 ```

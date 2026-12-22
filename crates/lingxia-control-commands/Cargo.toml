@@ -2,12 +2,16 @@
 name = "lingxia-control-commands"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Command surface shared by lxdev and shipped LingXia products"
 license = "MIT"
 repository.workspace = true
 
 [features]
 default = []
+# The commands only `lxdev` mounts (`app` focus/feedback/gesture/…, `host system`). A
+# product never enables it, so none of their code or strings is in its binary.
+dev = []
 # The `computer` command table and the DTOs it sends. A product stops here:
 # `Backend::App` forwards every verb to the running host, so the product binary
 # needs the vocabulary, not an implementation it can never reach.

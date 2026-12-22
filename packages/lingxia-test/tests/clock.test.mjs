@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createWorld, installFakeHost } from "./helpers/fake-host.mjs";
 import { registerOtherFileSpec } from "./helpers/other-file.mjs";
+import { registerLanSpec as registerApiLan } from "./helpers/api/lan.mjs";
+import { registerLanSpec as registerFlowsLan } from "./helpers/flows/lan.mjs";
+import { registerLanSpec as registerDashedLan } from "./helpers/api-lan.mjs";
 import { test as lxTest, expect } from "../dist/index.js";
 import { reset, DEFAULT_ACTION_TIMEOUT_MS, DEFAULT_TEST_TIMEOUT_MS } from "../dist/runner.js";
 
@@ -49,7 +52,7 @@ test("nests t.step in report.json and emits covers on case_started", async () =>
   const world = createWorld();
   const { events, attachments } = installFakeHost(world);
 
-  lxTest("tab bar rejects a bad index", { covers: ["lx.tabBar.update"], id: "UI-TABBAR-001" }, async (t) => {
+  lxTest("tab bar rejects a bad index", { covers: ["lx.app.tabBar.update"], id: "UI-TABBAR-001" }, async (t) => {
     await t.step("outer", async (step) => {
       await step.step("inner", async () => {
         expect(1).toBe(1);
@@ -60,7 +63,7 @@ test("nests t.step in report.json and emits covers on case_started", async () =>
   await globalThis.__LINGXIA_TEST__.run();
   const started = events.find((event) => event.type === "case_started");
   assert.ok(started);
-  assert.deepEqual(started.covers, ["lx.tabBar.update"]);
+  assert.deepEqual(started.covers, ["lx.app.tabBar.update"]);
   assert.equal(started.timeout_ms, DEFAULT_TEST_TIMEOUT_MS);
 
   const report = reportJson(attachments);
@@ -70,7 +73,7 @@ test("nests t.step in report.json and emits covers on case_started", async () =>
   assert.equal(steps[0].steps[0].path, "outer > inner");
   assert.equal(steps[0].steps[0].assertions[0].matcher, "toBe");
   assert.equal(steps[0].steps[0].assertions[0].passed, true);
-  assert.deepEqual(report.cases[0].covers, ["lx.tabBar.update"]);
+  assert.deepEqual(report.cases[0].covers, ["lx.app.tabBar.update"]);
   assert.equal(report.cases[0].id, "UI-TABBAR-001");
 });
 
@@ -104,14 +107,38 @@ test("generated ids count per file, so another file's specs never shift them", a
   register(0);
   await globalThis.__LINGXIA_TEST__.run();
   const before = reportJson(attachments).cases.map((item) => item.id);
-  assert.deepEqual(before, ["clock-1", "ascii-title-in-between", "other-file-1", "clock-2"]);
+  assert.deepEqual(before, ["clock-1", "ascii-title-in-between", "helpers-other-file-1", "clock-2"]);
 
   reset();
   register(2);
   await globalThis.__LINGXIA_TEST__.run();
   const after = reportJson(attachments).cases.map((item) => item.id);
   assert.deepEqual(after.filter((id) => id.startsWith("clock-")), ["clock-1", "clock-2"]);
-  assert.deepEqual(after.filter((id) => id.startsWith("other-file-")), ["other-file-1", "other-file-2", "other-file-3"]);
+  assert.deepEqual(after.filter((id) => id.startsWith("helpers-other-file-")), ["helpers-other-file-1", "helpers-other-file-2", "helpers-other-file-3"]);
+});
+
+test("same-named files in two folders get distinct generated ids", async () => {
+  const world = createWorld();
+  const { attachments } = installFakeHost(world);
+  registerApiLan("局域网");
+  registerFlowsLan("局域网");
+  await globalThis.__LINGXIA_TEST__.run();
+  assert.deepEqual(reportJson(attachments).cases.map((item) => item.id), ["helpers-api-lan-1", "helpers-flows-lan-1"]);
+});
+
+test("a generated id that still collides runs under a file-qualified id, with a warning", async () => {
+  const world = createWorld();
+  const { attachments, events } = installFakeHost(world);
+  registerApiLan("局域网");
+  registerDashedLan("局域网");
+  await globalThis.__LINGXIA_TEST__.run();
+  const ids = reportJson(attachments).cases.map((item) => item.id);
+  assert.equal(ids[0], "helpers-api-lan-1");
+  assert.match(ids[1], /^helpers-api-lan-1-[0-9a-f]{6}$/);
+  const warning = events.find((event) => event.type === "diagnostic" && /is taken by/.test(event.message));
+  assert.ok(warning, "the collision is reported");
+  assert.match(warning.message, /helpers\/api\/lan\.mjs/);
+  assert.match(warning.message, /helpers\/api-lan\.mjs/);
 });
 
 test("grep filters by title or id and marks the report filtered", async () => {
@@ -165,11 +192,11 @@ test("a timeout forces the next spec to relaunch home", async () => {
   lxTest("after timeout", async (t) => {
     pages.push((await t.app.nav.current()).name);
   });
-  const original = world.app.nav.relaunch.bind(world.app.nav);
+  const original = world.app.nav.reset.bind(world.app.nav);
   let relaunched = 0;
-  world.app.nav.relaunch = async (options) => {
+  world.app.nav.reset = async (...args) => {
     relaunched += 1;
-    return original(options);
+    return original(...args);
   };
   await globalThis.__LINGXIA_TEST__.run();
   assert.equal(relaunched, 1);

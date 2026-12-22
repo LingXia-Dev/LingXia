@@ -35,7 +35,14 @@ pub(super) fn panel_is_maximized(panel: &WindowsChromePanel) -> bool {
     panel
         .host_content
         .as_ref()
-        .is_some_and(|native| native.maximized)
+        .is_some_and(|native| native.maximized && native.show_maximize)
+}
+
+pub(super) fn panel_is_main_surface(panel: &WindowsChromePanel) -> bool {
+    panel
+        .host_content
+        .as_ref()
+        .is_some_and(|native| native.maximized && !native.show_maximize)
 }
 
 /// Painted as a shell overlay: an expanded native panel covers the app UI,

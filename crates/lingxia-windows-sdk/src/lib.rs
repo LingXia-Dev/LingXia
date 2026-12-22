@@ -58,6 +58,8 @@ mod device_frame;
 pub(crate) mod dpi;
 #[cfg(all(target_os = "windows", feature = "shell-chrome"))]
 mod drag_ghost;
+#[cfg(all(target_os = "windows", feature = "components"))]
+mod host_shell;
 #[cfg(all(
     target_os = "windows",
     any(
@@ -67,8 +69,6 @@ mod drag_ghost;
     )
 ))]
 mod layered_text;
-#[cfg(all(target_os = "windows", feature = "components"))]
-mod media_preview;
 #[cfg(all(target_os = "windows", feature = "components"))]
 mod native_components;
 #[cfg(all(target_os = "windows", feature = "components"))]
@@ -84,10 +84,6 @@ mod static_settings;
 mod terminal_fonts;
 #[cfg(all(target_os = "windows", feature = "runtime"))]
 mod tray_icon;
-#[cfg(all(target_os = "windows", feature = "components"))]
-mod video_controls;
-#[cfg(all(target_os = "windows", feature = "components"))]
-mod video_player;
 #[cfg(all(target_os = "windows", feature = "host-api"))]
 pub mod window_host;
 
@@ -110,15 +106,22 @@ pub use device_frame::set_app_window_device_frame_and_tabbar_position;
 #[cfg(all(target_os = "windows", feature = "device-frame"))]
 pub use device_frame::{
     WindowsBrowserEmulationProfile, WindowsDeviceFrame, WindowsDeviceFrameBadge,
-    WindowsDeviceFrameCutout, WindowsDeviceFrameInfoSheet, WindowsDeviceFrameSelectorEntry,
-    WindowsDeviceFrameSheetAction, WindowsDeviceFrameSheetIcon, WindowsDeviceFrameStatusBar,
-    WindowsDeviceFrameToolbar, WindowsPreferredColorScheme, app_window_has_device_frame,
+    WindowsDeviceFrameCutout, WindowsDeviceFrameHinge, WindowsDeviceFrameInfoSheet,
+    WindowsDeviceFrameSelectorEntry, WindowsDeviceFrameSheetAction, WindowsDeviceFrameSheetIcon,
+    WindowsDeviceFrameStatusBar, WindowsDeviceFrameTabBar, WindowsDeviceFrameToolbar,
+    WindowsPreferredColorScheme, app_window_has_capsule, app_window_has_device_frame,
     open_current_page_devtools, set_app_window_device_frame, set_initial_app_window_device_frame,
     set_windows_browser_emulation_profile, set_windows_preferred_color_scheme,
     set_windows_simulated_host_appearance, show_device_frame_info_sheet,
 };
 #[cfg(feature = "runtime")]
 pub use lingxia::RuntimeInfo;
+/// A native extension's Windows platform side: register each module on the UI thread before
+/// [`start_default_host`] or [`init_runtime`].
+#[cfg(all(target_os = "windows", feature = "runtime"))]
+pub use lingxia_platform::{
+    NativeExtensionModule, NativeExtensionReply, register_native_extension,
+};
 #[cfg(all(target_os = "windows", feature = "shell-chrome"))]
 pub use shell::{
     WindowsShellTabBarPosition, set_windows_default_shell_tabbar_position,
@@ -220,15 +223,11 @@ impl WindowsApp {
 #[derive(Debug, thiserror::Error)]
 #[cfg(feature = "runtime")]
 pub enum WindowsHostError {
-    /// The LingXia platform layer failed to initialize.
-    #[cfg(all(target_os = "windows", feature = "runtime"))]
-    #[error(transparent)]
-    Platform(#[from] lingxia::windows::PlatformError),
     /// The host crate was built for a target other than Windows.
     #[cfg(not(target_os = "windows"))]
     #[error("{0}")]
     Platform(String),
-    /// The shared LingXia runtime failed to initialize.
+    /// The LingXia platform layer or the shared runtime failed to initialize.
     #[error(transparent)]
     Runtime(#[from] lingxia::Error),
     /// A caller that requires an lxapp was started without one.
@@ -263,13 +262,19 @@ pub type Result<T> = std::result::Result<T, WindowsHostError>;
 #[cfg(feature = "runtime")]
 pub struct WindowsHost {
     runtime: RuntimeInfo,
-    #[cfg_attr(not(feature = "device-frame"), allow(dead_code))]
+    #[cfg_attr(
+        not(all(target_os = "windows", feature = "device-frame")),
+        allow(dead_code)
+    )]
     content: Option<MountedContent>,
 }
 
 #[derive(Debug, Clone)]
 #[cfg(feature = "runtime")]
-#[cfg_attr(not(feature = "device-frame"), allow(dead_code))]
+#[cfg_attr(
+    not(all(target_os = "windows", feature = "device-frame")),
+    allow(dead_code)
+)]
 enum MountedContent {
     LxApp(String),
     Browser,
@@ -358,12 +363,24 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
     if let Some((width, height)) = app.window_size {
         lingxia::windows::set_default_window_size(width, height);
     }
+    window_host::set_nav_slide_hold(
+        lingxia::windows::gpu_page_settling,
+        lingxia::windows::gpu_page_settling_canvas,
+        lingxia::windows::gpu_page_shown,
+    );
+    lxapp::set_relaunch_observer(window_host::cover_relaunch);
+    #[cfg(all(feature = "browser-runtime", feature = "shell-chrome"))]
+    shell::install_start_page();
     let platform = app.platform()?;
     // Before any window exists: stamp the process's per-app taskbar identity
     // (AppUserModelID) so two apps hosted by the same exe — e.g. two dev
     // runners for different projects — get separate taskbar buttons.
     platform.install_taskbar_identity();
     let runtime = lingxia::windows::init(platform)?;
+    // This thread pumps the message loop, so native extension modules run on it.
+    if let Err(err) = lingxia_platform::windows::bind_native_extension_thread() {
+        log::error!("native extension modules are unavailable: {err}");
+    }
     #[cfg(feature = "shell-chrome")]
     shell::configure_static_settings_source(lingxia::static_settings_destination(), &runtime);
     #[cfg(feature = "terminal-runtime")]
@@ -376,7 +393,7 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
 }
 
 /// Installs the SDK-managed native component integrations:
-/// input/textarea/video overlays, media preview, and pull-to-refresh support.
+/// input/textarea overlays, media preview, and pull-to-refresh support.
 /// Call this before the first page mounts a component.
 ///
 /// Custom hosts can call this after registering their own
@@ -385,7 +402,7 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
 #[cfg(all(target_os = "windows", feature = "components"))]
 pub fn install_windows_components() {
     native_components::install();
-    pull_to_refresh::install();
+    host_shell::enable_components();
 }
 
 /// Installs the SDK's default Windows host: the built-in WebView parent-window
@@ -399,17 +416,7 @@ pub fn install_windows_components() {
 #[cfg(all(target_os = "windows", feature = "runtime"))]
 pub fn install_default_windows_host() {
     window_host::install_default_windows_backend();
-    lingxia_platform::set_windows_home_first_ready_handler(std::sync::Arc::new(
-        window_host::reveal_initial_home_window,
-    ));
-    lingxia_platform::set_windows_page_webview_awaiter(std::sync::Arc::new(|webtag, done| {
-        lxapp::await_page_webview_then(
-            &webtag.extract_appid(),
-            webtag.session_id().unwrap_or(0),
-            Some(webtag.key()),
-            move |outcome| done(matches!(outcome, lxapp::PageWebViewAwait::Ready(_))),
-        );
-    }));
+    host_shell::enable_default_host();
     install_windows_components();
     #[cfg(feature = "shell-chrome")]
     shell::install();
@@ -444,13 +451,7 @@ fn present_default_host(lxapp_id: Option<&str>, asset_dir: &Path) -> Result<()> 
     window_host::set_hide_from_taskbar(should_hide_taskbar(asset_dir));
     // Tray lives on the host runtime, not the browser shell. Exclusive tray
     // hosts declare `surfaces[].tray` without `capabilities.browser`.
-    lingxia_platform::set_windows_tray_menu_handler(std::sync::Arc::new(tray_icon::set_menu));
-    lingxia_platform::set_windows_tray_click_intercept_handler(std::sync::Arc::new(
-        tray_icon::set_click_intercept,
-    ));
-    lingxia_platform::set_windows_exclusive_update_ready_handler(std::sync::Arc::new(
-        tray_icon::present_update_ready,
-    ));
+    host_shell::enable_tray(asset_dir);
     if let Err(message) = tray_icon::install_from_ui(asset_dir) {
         log::warn!("failed to install Windows tray icon: {message}");
     } else {
@@ -753,10 +754,6 @@ pub fn run_message_loop() -> i32 {
                 return msg.wParam.0 as i32;
             }
             _ => unsafe {
-                #[cfg(feature = "browser-runtime")]
-                if browser_reopen_shortcut(&msg) {
-                    continue;
-                }
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             },
@@ -774,8 +771,6 @@ pub fn run_message_loop() -> i32 {
 
 #[cfg(all(target_os = "windows", feature = "runtime"))]
 fn install_current_thread_exit_handler() {
-    use std::sync::Arc;
-
     use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW};
 
     // Ensure this thread owns a message queue before page code can request
@@ -786,8 +781,8 @@ fn install_current_thread_exit_handler() {
     }
 
     let main_thread_id = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
+    // The SDK shell's `exit` posts WM_QUIT to this thread from here on.
     let _ = HOST_MESSAGE_LOOP_THREAD.set(main_thread_id);
-    lingxia::windows::set_windows_app_exit_handler(Arc::new(request_host_message_loop_exit));
 }
 
 /// Boots the default host from the environment and blocks until the app exits.
@@ -1121,24 +1116,28 @@ fn register_generated_native_asides(asset_dir: &Path, owner_app_id: &str) -> Res
     Ok(())
 }
 
+/// Ctrl+Shift+T reopens a closed tab; Ctrl plus a letter presses the address-bar action
+/// that letter is the key of.
 #[cfg(all(target_os = "windows", feature = "browser-runtime"))]
-fn browser_reopen_shortcut(msg: &windows::Win32::UI::WindowsAndMessaging::MSG) -> bool {
-    msg.message == windows::Win32::UI::WindowsAndMessaging::WM_KEYDOWN
-        && browser_reopen_key(msg.wParam.0 as u32)
-}
-
-#[cfg(all(target_os = "windows", feature = "browser-runtime"))]
-fn browser_reopen_key(key: u32) -> bool {
+fn browser_shortcut_key(key: u32) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-    if key != 0x54 {
-        return false;
-    }
-    let modifiers = unsafe {
-        GetKeyState(VK_CONTROL.0 as i32) < 0
-            && GetKeyState(VK_SHIFT.0 as i32) < 0
-            && GetKeyState(VK_MENU.0 as i32) >= 0
+    let (control, shift, alt) = unsafe {
+        (
+            GetKeyState(VK_CONTROL.0 as i32) < 0,
+            GetKeyState(VK_SHIFT.0 as i32) < 0,
+            GetKeyState(VK_MENU.0 as i32) < 0,
+        )
     };
-    if !modifiers || lingxia_browser::recently_closed().is_empty() {
+    #[cfg(feature = "browser-shell")]
+    if control
+        && !shift
+        && !alt
+        && (0x41..=0x5a).contains(&key)
+        && shell::press_presented_address_action_key(char::from(key as u8).to_ascii_lowercase())
+    {
+        return true;
+    }
+    if key != 0x54 || !(control && shift && !alt) || lingxia_browser::recently_closed().is_empty() {
         return false;
     }
     // WebView2 accelerator callbacks are synchronous; do not create a controller in one.

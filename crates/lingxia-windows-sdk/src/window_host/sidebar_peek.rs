@@ -13,6 +13,8 @@ const TICK_TIMER_ID: usize = 0x5A1C;
 const TICK_MS: u32 = 16;
 const LEAVE_GRACE: Duration = Duration::from_millis(250);
 const SLIDE_DURATION: Duration = Duration::from_millis(160);
+/// A peek automation opened to read tabs closes this long after the last read.
+const AUTOMATION_LINGER: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 struct SidebarPeek {
@@ -38,6 +40,8 @@ struct SidebarPeek {
     /// The button whose press started inside the peek (`true` for right);
     /// a release only activates when it matches.
     pressed: Option<bool>,
+    /// When automation last read the rows of a peek it opened.
+    automation_read_at: Option<Instant>,
 }
 
 static PEEKS: OnceLock<Mutex<HashMap<isize, SidebarPeek>>> = OnceLock::new();
@@ -244,6 +248,7 @@ pub(super) fn open(owner: HWND) -> bool {
         buttons_down: pointer_buttons_down(),
         tooltip_shown: false,
         pressed: None,
+        automation_read_at: None,
     };
     peeks().insert(peek.owner, peek.clone());
     unsafe {
@@ -260,6 +265,26 @@ pub(super) fn open(owner: HWND) -> bool {
     }
     upload(window, &peek);
     true
+}
+
+/// [`open`] for an automation read: no pointer will visit this peek to close it again.
+pub(super) fn open_for_automation(owner: HWND) {
+    if peek_for_owner(owner).is_none()
+        && open(owner)
+        && let Some(peek) = peeks().get_mut(&hwnd_handle(owner))
+    {
+        peek.automation_read_at = Some(Instant::now());
+    }
+}
+
+/// The open peek's tab rows in owner client coordinates, for automation.
+pub(super) fn rows(owner: HWND) -> Option<Vec<crate::shell::ChromeItem>> {
+    let mut peeks = peeks();
+    let peek = peeks.get_mut(&hwnd_handle(owner))?;
+    if let Some(read_at) = &mut peek.automation_read_at {
+        *read_at = Instant::now();
+    }
+    Some(peek.layout.rows())
 }
 
 /// Closes the owner's peek at once. True when there was one.
@@ -785,6 +810,12 @@ fn tick(window: HWND) {
             close(owner);
             return;
         }
+    } else if peek
+        .automation_read_at
+        .is_some_and(|read_at| read_at.elapsed() >= AUTOMATION_LINGER)
+    {
+        close(owner);
+        return;
     }
     store(&peek);
 }

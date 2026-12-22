@@ -12,6 +12,7 @@ enum LxAppAppearanceRegistry {
     private static var schemes: [String: Bool] = [:]
     private static var webViews: [String: NSHashTable<WKWebView>] = [:]
     private static var hostLocaleObserver: NSObjectProtocol?
+    private static var hostRegionObservers: [NSObjectProtocol] = []
     /// Product pin (`light`/`dark`); `nil` follows the system. Overlay chrome
     /// and `hostIsDark()` read this so iOS matches Android's night-mode pin.
     private static var hostPin: Bool?
@@ -44,11 +45,12 @@ enum LxAppAppearanceRegistry {
         // Read once so the effectiveAppearance observer is installed before the
         // assignment that will fire it.
         _ = hostIsDark()
-        guard let dark else {
+        if let dark {
+            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        } else {
             NSApp.appearance = nil
-            return
         }
-        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        onHostAppearanceChanged()
         #else
         applyHostPinToWindows()
         #endif
@@ -71,15 +73,61 @@ enum LxAppAppearanceRegistry {
     }
     #endif
 
+    private static func pushHostRegion() {
+        let tz = TimeZone.current.identifier
+        let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? ""
+        let hourCycle = format.contains("a") ? "h12" : "h23"
+        let firstWeekday = UInt8(Calendar.current.firstWeekday)
+        onHostRegionChanged(tz, hourCycle, firstWeekday)
+    }
+
     static func observeHostLocale() {
         guard hostLocaleObserver == nil else { return }
-        hostLocaleObserver = NotificationCenter.default.addObserver(
+        pushHostRegion()
+        let center = NotificationCenter.default
+        hostLocaleObserver = center.addObserver(
             forName: NSLocale.currentLocaleDidChangeNotification,
             object: nil,
             queue: .main
         ) { _ in
-            Task { @MainActor in onHostLocaleChanged(Locale.current.identifier) }
+            Task { @MainActor in
+                onHostLocaleChanged(Locale.lingxiaPreferredLanguages)
+                pushHostRegion()
+            }
         }
+        hostRegionObservers.append(center.addObserver(
+            forName: .NSSystemTimeZoneDidChange,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                NSTimeZone.resetSystemTimeZone()
+                pushHostRegion()
+            }
+        })
+        #if os(iOS)
+        hostRegionObservers.append(center.addObserver(
+            forName: UIApplication.significantTimeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                NSTimeZone.resetSystemTimeZone()
+                pushHostRegion()
+            }
+        })
+        #elseif os(macOS)
+        hostRegionObservers.append(center.addObserver(
+            forName: .NSSystemClockDidChange,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                NSTimeZone.resetSystemTimeZone()
+                pushHostRegion()
+            }
+        })
+        #endif
     }
 
     /// The lxapp's applied scheme, if one has been resolved yet.
@@ -145,11 +193,18 @@ enum LxAppAppearanceRegistry {
         for webView in webViews[appId]?.allObjects ?? [] {
             apply(dark, to: webView)
         }
+        GpuPages.schemeChanged(appId: appId)
         NotificationCenter.default.post(name: .navBarStateChanged, object: appId)
         NotificationCenter.default.post(name: .tabBarStateChanged, object: appId)
     }
 
-    private static func apply(_ dark: Bool, to webView: WKWebView) {
+    /// Forget an app whose session ended; its next session applies afresh.
+    static func clear(appId: String) {
+        schemes.removeValue(forKey: appId)
+        webViews.removeValue(forKey: appId)
+    }
+
+    static func apply(_ dark: Bool, to webView: WKWebView) {
         #if os(iOS)
         webView.overrideUserInterfaceStyle = dark ? .dark : .light
         // Setup froze light-resolved cgColors on the webview/scroll layers,
