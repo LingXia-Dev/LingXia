@@ -1000,6 +1000,32 @@ impl VtScreen {
         rows
     }
 
+    /// Text between two cells, by absolute line and with an exclusive end column. Rows end in
+    /// CRLF, except where one wraps into the next.
+    pub fn text_in_range(&self, start: (i64, u16), end: (i64, u16)) -> String {
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let history = grid.history_size() as i64;
+        let total_lines = history + grid.screen_lines() as i64;
+        let mut text = String::new();
+        for line in start.0.max(0)..=end.0.min(total_lines - 1) {
+            let row = row_search_text(&grid[Line((line - history) as i32)], line);
+            let from = if line == start.0 { start.1 } else { 0 };
+            let to = if line == end.0 { end.1 } else { u16::MAX };
+            text.extend(
+                row.text
+                    .chars()
+                    .zip(&row.cells)
+                    .filter(|(_, (col, _))| (from..to).contains(col))
+                    .map(|(ch, _)| ch),
+            );
+            if line != end.0 && !row.wraps {
+                text.push_str("\r\n");
+            }
+        }
+        text
+    }
+
     /// Logical lines around `start_line` for an accessibility tree,
     /// with the cursor and the visible range.
     ///
@@ -1971,6 +1997,14 @@ mod tests {
             .find(|cell| cell.text == "w")
             .expect("bold cell present");
         assert_ne!(bold.attrs & ATTR_BOLD, 0);
+    }
+
+    #[test]
+    fn text_in_range_reaches_scrollback_and_joins_wrapped_rows() {
+        let screen = VtScreen::new_with_options(4, 2, None, None, None);
+        screen.feed(b"one\r\nabcdefg\r\nlast");
+        assert_eq!(screen.text_in_range((0, 1), (3, 2)), "ne\r\nabcdefg\r\nla");
+        assert_eq!(screen.text_in_range((3, 1), (3, 3)), "as");
     }
 
     #[test]

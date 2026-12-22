@@ -700,7 +700,6 @@ pub(crate) fn scroll_pane_at(
             return false;
         }
         super::terminal_grid::reveal_scrollbar(session_id);
-        super::terminal_grid::clear_selection(session_id);
         publish_session_frame(panel_id, session_id);
         invalidate_panel(panel_id);
         true
@@ -970,6 +969,89 @@ pub(crate) fn update_terminal_selection(panel_id: &str, client_x: i32, client_y:
         let _ = (panel_id, client_x, client_y);
         false
     }
+}
+
+/// Scrolls towards a selection drag held outside its pane, extending the selection.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn autoscroll_selection(panel_id: &str) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
+
+    let Some(hwnd) = super::terminal_grid::panel_window(panel_id) else {
+        return;
+    };
+    let hwnd = HWND(hwnd as *mut _);
+    let root = unsafe { GetAncestor(hwnd, GA_ROOT) };
+    let _scale = crate::dpi::enter_window_scale(if root.0.is_null() { hwnd } else { root });
+    let Some((session_id, rows, (x, y))) = super::terminal_grid::selection_autoscroll(panel_id)
+    else {
+        return;
+    };
+    // Never the program's wheel: this moves the view of its history.
+    if !lingxia_terminal::terminal_scroll(session_id, rows, 0, 0, false) {
+        return;
+    }
+    super::terminal_grid::reveal_scrollbar(session_id);
+    publish_session_frame(panel_id, session_id);
+    super::terminal_grid::update_selection_at(panel_id, x, y);
+    invalidate_panel(panel_id);
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+static LAST_DOUBLE_CLICK: Mutex<Option<(Instant, (i32, i32))>> = Mutex::new(None);
+
+/// Selects the word under a double click.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn select_terminal_word(panel_id: &str, x: i32, y: i32) -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        *LAST_DOUBLE_CLICK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((Instant::now(), (x, y)));
+        select_terminal_unit(panel_id, x, y, false)
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = (panel_id, x, y);
+        false
+    }
+}
+
+/// Selects the row under a third click, which Windows reports as a plain press.
+#[cfg_attr(
+    not(all(feature = "terminal-runtime", feature = "shell-chrome")),
+    allow(dead_code)
+)]
+pub(crate) fn select_terminal_row_on_triple_click(panel_id: &str, x: i32, y: i32) -> bool {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
+        let last = LAST_DOUBLE_CLICK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        let window = Duration::from_millis(u64::from(unsafe { GetDoubleClickTime() }));
+        last.is_some_and(|(at, (last_x, last_y))| {
+            at.elapsed() <= window && (x - last_x).abs() <= px(4) && (y - last_y).abs() <= px(4)
+        }) && select_terminal_unit(panel_id, x, y, true)
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = (panel_id, x, y);
+        false
+    }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn select_terminal_unit(panel_id: &str, x: i32, y: i32, whole_row: bool) -> bool {
+    let selected = super::terminal_grid::select_unit_at(panel_id, x, y, whole_row);
+    if selected {
+        invalidate_panel(panel_id);
+    }
+    selected
 }
 
 pub(crate) fn end_terminal_selection(panel_id: &str) -> bool {
@@ -2225,6 +2307,8 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             last_housekeeping.is_none_or(|last: Instant| last.elapsed() >= IDLE_INTERVAL);
         if housekeeping {
             last_housekeeping = Some(Instant::now());
+            #[cfg(feature = "shell-chrome")]
+            autoscroll_selection(panel_key);
         }
 
         // `exit` closes the pane; the last pane closes the tab; the last tab

@@ -76,22 +76,50 @@ struct GridSearch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct GridSelection {
-    anchor: GridPoint,
-    focus: GridPoint,
+    anchor: LinePoint,
+    focus: LinePoint,
+}
+
+/// A cell by its absolute line (oldest scrollback line = 0), which scrolling does not move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct LinePoint {
+    line: i64,
+    col: u16,
 }
 
 impl GridSelection {
-    fn normalized(self) -> Option<(GridPoint, GridPoint)> {
-        if self.anchor == self.focus {
+    fn normalized(self) -> Option<(LinePoint, LinePoint)> {
+        (self.anchor != self.focus)
+            .then(|| (self.anchor.min(self.focus), self.anchor.max(self.focus)))
+    }
+
+    /// The part inside a viewport of `rows` lines starting at `top`.
+    fn visible(self, top: i64, cols: u16, rows: u16) -> Option<(GridPoint, GridPoint)> {
+        let (start, end) = self.normalized()?;
+        let last = top + i64::from(rows) - 1;
+        if rows == 0 || end.line < top || start.line > last {
             return None;
         }
-        let anchor_after_focus = self.anchor.row > self.focus.row
-            || (self.anchor.row == self.focus.row && self.anchor.col > self.focus.col);
-        Some(if anchor_after_focus {
-            (self.focus, self.anchor)
+        let start = if start.line < top {
+            GridPoint { row: 0, col: 0 }
         } else {
-            (self.anchor, self.focus)
-        })
+            GridPoint {
+                row: (start.line - top) as u16,
+                col: start.col,
+            }
+        };
+        let end = if end.line > last {
+            GridPoint {
+                row: rows - 1,
+                col: cols,
+            }
+        } else {
+            GridPoint {
+                row: (end.line - top) as u16,
+                col: end.col,
+            }
+        };
+        Some((start, end))
     }
 }
 
@@ -135,6 +163,14 @@ impl SessionGridState {
     fn top_line(&self) -> i64 {
         self.scrollbar.map_or(0, |bar| bar.offset as i64)
     }
+
+    #[cfg(feature = "shell-chrome")]
+    fn line_point(&self, point: GridPoint) -> LinePoint {
+        LinePoint {
+            line: self.top_line() + i64::from(point.row),
+            col: point.col,
+        }
+    }
 }
 
 /// Host window and header tab-title rects recorded at the last paint of a
@@ -156,6 +192,9 @@ struct PanelGridState {
     body: Option<RECT>,
     /// Pane whose selection is currently being dragged.
     selection_session: Option<u64>,
+    /// Where that drag last was, in host client coordinates.
+    #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+    selection_pointer: Option<(i32, i32)>,
 }
 
 static SESSION_GRIDS: OnceLock<Mutex<HashMap<u64, SessionGridState>>> = OnceLock::new();
@@ -185,6 +224,14 @@ pub fn set_session_render(
     let mut grids = session_grids();
     let state = grids.entry(session_id).or_default();
     if let Some(frame) = frame {
+        // Another width wraps the text anew, so the lines selected now hold other text.
+        if state
+            .frame
+            .as_ref()
+            .is_some_and(|last| last.cols != frame.cols)
+        {
+            state.selection = None;
+        }
         state.generation = frame.generation;
         state.frame = Some(frame);
     }
@@ -609,24 +656,28 @@ pub(crate) fn begin_selection_at(panel_id: &str, client_x: i32, client_y: i32) -
         for state in grids.values_mut() {
             state.selection = None;
         }
-        grids.entry(session_id).or_default().selection = Some(GridSelection {
+        let state = grids.entry(session_id).or_default();
+        let point = state.line_point(point);
+        state.selection = Some(GridSelection {
             anchor: point,
             focus: point,
         });
     }
-    panel_grids()
-        .entry(panel_id.to_string())
-        .or_default()
-        .selection_session = Some(session_id);
+    let mut panels = panel_grids();
+    let panel = panels.entry(panel_id.to_string()).or_default();
+    panel.selection_session = Some(session_id);
+    panel.selection_pointer = Some((client_x, client_y));
     true
 }
 
 /// Updates the active drag selection, clamping beyond the pane edges.
 #[cfg(feature = "shell-chrome")]
 pub(crate) fn update_selection_at(panel_id: &str, client_x: i32, client_y: i32) -> bool {
-    let session_id = panel_grids()
-        .get(panel_id)
-        .and_then(|panel| panel.selection_session);
+    let session_id = panel_grids().get_mut(panel_id).and_then(|panel| {
+        panel.selection_session?;
+        panel.selection_pointer = Some((client_x, client_y));
+        panel.selection_session
+    });
     let Some(session_id) = session_id else {
         return false;
     };
@@ -634,14 +685,120 @@ pub(crate) fn update_selection_at(panel_id: &str, client_x: i32, client_y: i32) 
         return false;
     };
     let mut grids = session_grids();
-    let Some(selection) = grids
-        .get_mut(&session_id)
-        .and_then(|state| state.selection.as_mut())
-    else {
+    let Some(state) = grids.get_mut(&session_id) else {
+        return false;
+    };
+    let point = state.line_point(point);
+    let Some(selection) = state.selection.as_mut() else {
         return false;
     };
     selection.focus = point;
     true
+}
+
+/// How far to scroll while a selection is dragged past the top or bottom of its pane, faster
+/// the further out. `None` while the pointer is inside.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn selection_autoscroll(panel_id: &str) -> Option<(u64, i32, (i32, i32))> {
+    let (session_id, pointer, body) = {
+        let panels = panel_grids();
+        let panel = panels.get(panel_id)?;
+        (
+            panel.selection_session?,
+            panel.selection_pointer?,
+            panel.body?,
+        )
+    };
+    let pane = super::terminal_panel::active_pane_frames(panel_id, body)
+        .into_iter()
+        .find(|pane| pane.session_id == session_id)?;
+    let line_height = session_grids().get(&session_id)?.geometry?.line_height;
+    autoscroll_rows(pane.rect.top, pane.rect.bottom, line_height, pointer.1)
+        .map(|rows| (session_id, rows, pointer))
+}
+
+#[cfg(any(feature = "shell-chrome", test))]
+fn autoscroll_rows(top: i32, bottom: i32, line_height: i32, y: i32) -> Option<i32> {
+    const MAX_ROWS: i32 = 8;
+    let outside = if y < top {
+        y - top
+    } else if y >= bottom {
+        y - bottom + 1
+    } else {
+        return None;
+    };
+    let rows = 1 + outside.abs() / line_height.max(1);
+    Some(rows.min(MAX_ROWS) * outside.signum())
+}
+
+/// Selects the word under a point, or the whole row.
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn select_unit_at(
+    panel_id: &str,
+    client_x: i32,
+    client_y: i32,
+    whole_row: bool,
+) -> bool {
+    let Some((session_id, point)) = selection_point(panel_id, None, client_x, client_y) else {
+        return false;
+    };
+    let mut grids = session_grids();
+    for state in grids.values_mut() {
+        state.selection = None;
+    }
+    let Some(state) = grids.get_mut(&session_id) else {
+        return false;
+    };
+    let line = state.line_point(point).line;
+    let Some(frame) = state.frame.as_ref() else {
+        return false;
+    };
+    let span = if whole_row {
+        Some((0, frame.cols))
+    } else {
+        word_span(frame, point)
+    };
+    state.selection = span.map(|(start, end)| GridSelection {
+        anchor: LinePoint { line, col: start },
+        focus: LinePoint { line, col: end },
+    });
+    true
+}
+
+/// Columns of the run of like characters at `point`: a word, or a stretch of punctuation. A
+/// path or address counts as one word.
+#[cfg(any(feature = "shell-chrome", test))]
+fn word_span(frame: &TerminalFrame, point: GridPoint) -> Option<(u16, u16)> {
+    let cols = usize::from(frame.cols);
+    let base = usize::from(point.row) * cols;
+    let mut kinds: Vec<Option<bool>> = vec![None; cols];
+    for col in 0..cols {
+        let Some(cell) = frame.cells.get(base + col) else {
+            break;
+        };
+        let Some(ch) = frame
+            .cell_text(cell)
+            .chars()
+            .next()
+            .filter(|ch| !ch.is_whitespace())
+        else {
+            continue;
+        };
+        let word = ch.is_alphanumeric() || "_-./\\~:?&=%+#@".contains(ch);
+        let end = (col + usize::from(cell.columns.max(1))).min(cols);
+        kinds[col..end].fill(Some(word));
+    }
+    let at = usize::from(point.col).min(cols.checked_sub(1)?);
+    let kind = kinds[at]?;
+    let same = |other: &Option<bool>| *other == Some(kind);
+    let start = at
+        - kinds[..at]
+            .iter()
+            .rev()
+            .take_while(|kind| same(kind))
+            .count();
+    let end = at + kinds[at..].iter().take_while(|kind| same(kind)).count();
+    Some((start as u16, end as u16))
 }
 
 /// Finishes the current drag while preserving a non-empty selection.
@@ -652,6 +809,7 @@ pub(crate) fn end_selection(panel_id: &str) -> bool {
         let Some(panel) = panels.get_mut(panel_id) else {
             return false;
         };
+        panel.selection_pointer = None;
         panel.selection_session.take()
     };
     let Some(session_id) = session_id else {
@@ -750,52 +908,26 @@ fn visible_search_highlights(
     spans
 }
 
-/// Text covered by the current selection, preserving line boundaries.
+/// Text covered by the current selection, preserving line boundaries. It may reach outside the
+/// viewport, so the engine reads it.
 #[cfg(feature = "shell-chrome")]
 pub(crate) fn selected_text(session_id: u64) -> Option<String> {
-    let grids = session_grids();
-    let state = grids.get(&session_id)?;
-    let frame = state.frame.as_ref()?;
-    selected_text_from_frame(frame, state.selection?)
-}
-
-fn selected_text_from_frame(snapshot: &TerminalFrame, selection: GridSelection) -> Option<String> {
+    let selection = session_grids().get(&session_id)?.selection?;
     let (start, end) = selection.normalized()?;
-    let mut lines = Vec::new();
-    for row in start.row..=end.row {
-        let start_col = if row == start.row { start.col } else { 0 };
-        let end_col = if row == end.row {
-            end.col
-        } else {
-            snapshot.cols
-        };
-        lines.push(text_in_row(snapshot, row, start_col, end_col));
-    }
-    let text = lines.join("\r\n");
-    (!text.is_empty()).then_some(text)
+    lingxia_terminal::terminal_text_in_range(
+        session_id,
+        (start.line, start.col),
+        (end.line, end.col),
+    )
+    .filter(|text| !text.is_empty())
 }
 
-fn text_in_row(frame: &TerminalFrame, row: u16, start_col: u16, end_col: u16) -> String {
-    let mut text = String::new();
-    let mut next_col = start_col;
-    let cols = usize::from(frame.cols);
-    let base = usize::from(row) * cols;
-    for col in start_col..end_col.min(frame.cols) {
-        let Some(cell) = frame.cells.get(base + usize::from(col)) else {
-            break;
-        };
-        // A continuation column carries no cluster of its own.
-        let cluster = frame.cell_text(cell);
-        if cluster.is_empty() {
-            continue;
-        }
-        if col > next_col {
-            text.extend(std::iter::repeat_n(' ', usize::from(col - next_col)));
-        }
-        text.push_str(cluster);
-        next_col = col.saturating_add(u16::from(cell.columns.max(1)));
-    }
-    text.trim_end().to_string()
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn has_selection(session_id: u64) -> bool {
+    session_grids()
+        .get(&session_id)
+        .and_then(|state| state.selection?.normalized())
+        .is_some()
 }
 
 /// Records the host window and tab-title rects the chrome painter drew for
@@ -1006,39 +1138,80 @@ mod tests {
         assert_eq!(next_search_index(None, 0, 1), None);
     }
 
-    #[test]
-    fn normalizes_reverse_selection() {
-        let selection = GridSelection {
-            anchor: GridPoint { row: 1, col: 4 },
-            focus: GridPoint { row: 0, col: 2 },
-        };
-        assert_eq!(
-            selection.normalized(),
-            Some((GridPoint { row: 0, col: 2 }, GridPoint { row: 1, col: 4 }))
-        );
+    fn at(line: i64, col: u16) -> LinePoint {
+        LinePoint { line, col }
     }
 
     #[test]
-    fn extracts_selected_cells_with_spaces_and_lines() {
-        let painted = frame(
-            8,
-            2,
-            &[
-                (0, 1, "a"),
-                (0, 2, "b"),
-                (0, 5, "c"),
-                (1, 0, "d"),
-                (1, 1, "e"),
-            ],
+    fn normalizes_reverse_selection() {
+        let selection = GridSelection {
+            anchor: at(1, 4),
+            focus: at(0, 2),
+        };
+        assert_eq!(selection.normalized(), Some((at(0, 2), at(1, 4))));
+    }
+
+    #[test]
+    fn a_selection_ends_when_the_text_wraps_anew() {
+        let session = u64::MAX - 7;
+        let select = || {
+            session_grids().get_mut(&session).unwrap().selection = Some(GridSelection {
+                anchor: at(0, 0),
+                focus: at(0, 2),
+            });
+        };
+        set_session_render(session, Some(frame(10, 3, &[])), None);
+        select();
+        set_session_render(session, Some(frame(10, 5, &[])), None);
+        assert!(has_selection(session), "more rows move no text");
+        set_session_render(session, Some(frame(6, 5, &[])), None);
+        assert!(!has_selection(session));
+        session_grids().remove(&session);
+    }
+
+    #[test]
+    fn selection_is_clipped_to_the_viewport() {
+        let selection = GridSelection {
+            anchor: at(8, 3),
+            focus: at(20, 5),
+        };
+        assert_eq!(
+            selection.visible(10, 80, 5),
+            Some((GridPoint { row: 0, col: 0 }, GridPoint { row: 4, col: 80 }))
         );
-        let text = selected_text_from_frame(
-            &painted,
-            GridSelection {
-                anchor: GridPoint { row: 0, col: 1 },
-                focus: GridPoint { row: 1, col: 2 },
-            },
+        assert_eq!(
+            selection.visible(18, 80, 5),
+            Some((GridPoint { row: 0, col: 0 }, GridPoint { row: 2, col: 5 }))
         );
-        assert_eq!(text.as_deref(), Some("ab  c\r\nde"));
+        assert_eq!(selection.visible(21, 80, 5), None);
+        assert_eq!(selection.visible(0, 80, 5), None);
+    }
+
+    #[test]
+    fn a_double_click_takes_a_word_or_a_path() {
+        let text = "ls src/a.rs (x)";
+        let columns: Vec<String> = text.chars().map(String::from).collect();
+        let placed: Vec<(u16, u16, &str)> = columns
+            .iter()
+            .enumerate()
+            .map(|(col, ch)| (0, col as u16, ch.as_str()))
+            .collect();
+        let painted = frame(20, 1, &placed);
+        let span = |col| word_span(&painted, GridPoint { row: 0, col });
+        assert_eq!(span(0), Some((0, 2)));
+        assert_eq!(span(6), Some((3, 11)));
+        assert_eq!(span(12), Some((12, 13)));
+        assert_eq!(span(2), None);
+        assert_eq!(span(18), None);
+    }
+
+    #[test]
+    fn a_drag_scrolls_faster_further_out() {
+        assert_eq!(autoscroll_rows(100, 500, 20, 100), None);
+        assert_eq!(autoscroll_rows(100, 500, 20, 499), None);
+        assert_eq!(autoscroll_rows(100, 500, 20, 99), Some(-1));
+        assert_eq!(autoscroll_rows(100, 500, 20, 545), Some(3));
+        assert_eq!(autoscroll_rows(100, 500, 20, 5000), Some(8));
     }
 
     #[test]
@@ -1096,7 +1269,10 @@ pub(super) fn with_pane(
         grid_width: (rect.right - rect.left) - 2 * grid_padding(),
         grid_height: (rect.bottom - rect.top) - 2 * grid_padding(),
     });
-    let selection = state.selection.and_then(GridSelection::normalized);
+    let selection = state.selection.and_then(|selection| {
+        let frame = state.frame.as_ref()?;
+        selection.visible(state.top_line(), frame.cols, frame.rows)
+    });
     let view = PaneView {
         scrollbar: state.scrollbar,
         exited: state.exited,

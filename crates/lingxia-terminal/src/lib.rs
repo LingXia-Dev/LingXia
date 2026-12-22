@@ -1036,6 +1036,14 @@ pub fn terminal_scroll(
     session.scroll(delta_rows, col, row, allow_application_input)
 }
 
+/// Text between two cells, each an absolute line (oldest scrollback line = 0) and a column. The
+/// end column is exclusive. Reaches into scrollback, whatever the viewport shows.
+pub fn terminal_text_in_range(id: u64, start: (i64, u16), end: (i64, u16)) -> Option<String> {
+    let session = session(id)?;
+    let session = session.lock().ok()?;
+    Some(session.vt.text_in_range(start, end))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TerminalMouseButton {
     Left,

@@ -10500,6 +10500,10 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                     let _ = SetCapture(hwnd);
                 }
             } else if crate::shell::is_terminal_panel(&id)
+                && crate::shell::select_terminal_row_on_triple_click(&id, point.0, point.1)
+            {
+                // Selected whole: a drag from here would start over.
+            } else if crate::shell::is_terminal_panel(&id)
                 && crate::shell::begin_terminal_selection(&id, point.0, point.1)
             {
                 #[cfg(feature = "terminal-runtime")]
@@ -10675,8 +10679,24 @@ fn handle_chrome_left_up(hwnd: HWND, point: (i32, i32)) -> bool {
 fn handle_chrome_left_double_click(hwnd: HWND, point: (i32, i32)) -> bool {
     // Windows sends the second press of a pair as a double click; a program counts its own.
     #[cfg(feature = "shell-chrome")]
-    if handle_terminal_button_down(hwnd, point, crate::shell::MouseButton::Left) {
-        return true;
+    if let Some(WindowsChromeHit::Focusable { id, .. }) = chrome_hit_for_window(hwnd, point)
+        && crate::shell::is_terminal_panel(&id)
+    {
+        if crate::shell::close_pane_at(&id, point.0, point.1) {
+            focus_host_panel(&id);
+            focus_host_window(hwnd);
+            return true;
+        }
+        if crate::shell::pane_drag_handle_at(&id, point.0, point.1)
+            || crate::shell::divider_orientation_at(&id, point.0, point.1).is_some()
+        {
+            return handle_chrome_left_down(hwnd, point);
+        }
+        if handle_terminal_button_down(hwnd, point, crate::shell::MouseButton::Left)
+            || crate::shell::select_terminal_word(&id, point.0, point.1)
+        {
+            return true;
+        }
     }
     let Some(webtag_key) = active_webtag_key_for_window(hwnd) else {
         return false;

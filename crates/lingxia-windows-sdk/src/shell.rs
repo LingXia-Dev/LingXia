@@ -261,8 +261,9 @@ pub(crate) use terminal_panel::{
     begin_terminal_selection, close_pane_at, divider_orientation_at, end_divider_drag,
     end_pane_drag, end_terminal_mouse, end_terminal_selection, has_terminal_link_at,
     hover_terminal_mouse, is_terminal_panel, open_terminal_link_at, pane_drag_handle_at,
-    pane_hover_rect, scroll_pane_at, terminal_mouse_held, update_divider_drag, update_pane_drag,
-    update_terminal_mouse, update_terminal_selection,
+    pane_hover_rect, scroll_pane_at, select_terminal_row_on_triple_click, select_terminal_word,
+    terminal_mouse_held, update_divider_drag, update_pane_drag, update_terminal_mouse,
+    update_terminal_selection,
 };
 
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
