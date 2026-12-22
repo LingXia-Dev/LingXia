@@ -1132,10 +1132,16 @@ final class LingXiaTerminalMetalRenderer {
         (value * scale).rounded() / scale
     }
 
+    /// The target blends in linear light, which already fattens light-on-dark edges and thins
+    /// dark-on-light ones; the exponent leans the other way (> 1 thins).
     private static func coverageExponent(text: SIMD4<Float>, background: SIMD4<Float>) -> Float {
-        let textLuminance = 0.2126 * text.x + 0.7152 * text.y + 0.0722 * text.z
-        let backgroundLuminance = 0.2126 * background.x + 0.7152 * background.y + 0.0722 * background.z
-        return textLuminance >= backgroundLuminance ? 1 / 1.35 : 1.35
+        luminance(text) >= luminance(background) ? 1.15 : 1 / 1.15
+    }
+
+    /// Of the straight color: dimming scales the premultiplied channels, not the hue's lightness.
+    private static func luminance(_ color: SIMD4<Float>) -> Float {
+        guard color.w > 0 else { return 0 }
+        return (0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z) / color.w
     }
 
     private static func srgbChannelToLinear(_ v: Float) -> Float {
