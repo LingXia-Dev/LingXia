@@ -1457,20 +1457,16 @@ impl VtScreen {
         let hidden = inner.term.mode().contains(TermMode::ALT_SCREEN);
         let mut lines = std::collections::HashMap::new();
         if reflowed && !hidden {
-            let first = inner.evicted;
             let (mut places, mut blocks) = inner.take_marks();
-            // Rows already gone stay before everything else.
+            let mut rows = std::collections::HashSet::new();
             let mut note = |row| {
-                if row > first {
-                    lines
-                        .entry(row)
-                        .or_insert_with(|| inner.lines_above_cursor(row));
-                }
+                rows.insert(row);
                 row
             };
             places.renumber(&mut note);
             blocks.renumber(&mut note);
             (inner.places, inner.blocks) = (places, blocks);
+            lines = inner.lines_above_cursor(rows);
         }
         inner.term.resize(GridSize {
             columns: cols as usize,
@@ -1486,10 +1482,11 @@ impl VtScreen {
         } else {
             if reflowed {
                 let (mut places, mut blocks) = inner.take_marks();
+                let starts = inner.rows_above_cursor(lines.values().copied().max().unwrap_or(0));
                 let moved = |row| {
                     lines
                         .get(&row)
-                        .map_or(row, |&lines| inner.row_above_cursor(lines))
+                        .map_or(row, |&lines| starts[lines.min(starts.len() - 1)])
                 };
                 places.renumber(moved);
                 blocks.renumber(moved);
@@ -1997,29 +1994,48 @@ impl VtInner {
         }
     }
 
-    /// Rows whose text ends there, from `first` up to the one the cursor is on. Unlike the number
-    /// of rows, this survives a change of width.
-    fn lines_above_cursor(&self, first: i64) -> usize {
+    /// For each of `rows`, how many rows from it up to the cursor's end their text. Unlike the
+    /// number of rows, this survives a change of width. Rows already gone are left out: they stay
+    /// before everything else.
+    fn lines_above_cursor(
+        &self,
+        rows: std::collections::HashSet<i64>,
+    ) -> std::collections::HashMap<i64, usize> {
+        let mut lines = std::collections::HashMap::new();
+        let Some(first) = rows.iter().copied().filter(|&row| row > self.evicted).min() else {
+            return lines;
+        };
         let cursor = self.cursor_row_number();
-        (first.max(self.evicted)..cursor)
-            .filter(|&row| !self.row_wraps(row))
-            .count()
+        let mut count = 0;
+        for row in (first..cursor).rev() {
+            count += usize::from(!self.row_wraps(row));
+            if rows.contains(&row) {
+                lines.insert(row, count);
+            }
+        }
+        lines.extend(
+            rows.into_iter()
+                .filter(|&row| row >= cursor)
+                .map(|row| (row, 0)),
+        );
+        lines
     }
 
-    /// The first row of the text that ends `lines` line ends above the cursor's row.
-    fn row_above_cursor(&self, lines: usize) -> i64 {
+    /// The first row of the cursor's text, of the text before that, and so on up to `most` before.
+    fn rows_above_cursor(&self, most: usize) -> Vec<i64> {
+        let mut starts = Vec::new();
         let mut row = self.cursor_row_number();
-        let mut left = lines;
-        while row > self.evicted {
+        while row > self.evicted && starts.len() < most {
             if !self.row_wraps(row - 1) {
-                if left == 0 {
-                    break;
-                }
-                left -= 1;
+                starts.push(row);
             }
             row -= 1;
         }
-        row
+        while row > self.evicted && self.row_wraps(row - 1) {
+            row -= 1;
+        }
+        starts.push(row);
+        starts
     }
 
     fn row_wraps(&self, row: i64) -> bool {
