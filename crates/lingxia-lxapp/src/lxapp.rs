@@ -4950,6 +4950,7 @@ impl LxApp {
                 "cannot cold restart lxapp while {status:?}"
             )));
         }
+        crate::host::notify_app_reset(&self.appid);
         self.executor.restart_app_svc(self.clone_arc())?;
         // Enqueued before the page reload, so the reloaded page's first
         // read of app state observes the fresh state.
@@ -5988,6 +5989,7 @@ impl LxApp {
             return Ok(());
         }
         self.pending_restart_request.store(false, Ordering::SeqCst);
+        crate::host::notify_app_reset(&self.appid);
 
         // Mark the session restart-closing so a premature reopen can't pre-create
         // its pages on the dying worker; the recreated instance starts clean.
