@@ -3485,7 +3485,9 @@ fn shutdown_windows_terminal_panel_state(panel_id: &str) {
     super::terminal_gpu::drop_panel(panel_id);
     #[cfg(feature = "shell-chrome")]
     super::terminal_grid::clear_panel(panel_id);
-    if let Some(panel) = windows_terminal_panels().remove(panel_id) {
+    // Bound first: the lock would otherwise be held while the sessions close.
+    let panel = windows_terminal_panels().remove(panel_id);
+    if let Some(panel) = panel {
         panel.stop.store(true, Ordering::Release);
         for tab in panel.tabs {
             for session_id in tab.sessions() {
