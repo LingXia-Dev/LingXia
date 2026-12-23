@@ -152,25 +152,33 @@ fn strip_userinfo(path: &str) -> String {
 
 /// Replace the value of every secret-named field, at any depth, and mask
 /// credential-shaped text (see [`redact_text`]) in every string.
-pub(crate) fn redact_json(value: &mut Value) {
+pub(crate) fn redact_json(value: &mut Value) -> bool {
+    let mut masked = false;
     match value {
         Value::Object(fields) => {
             for (name, field) in fields.iter_mut() {
                 if is_secret_field(name) && !field.is_null() {
                     *field = Value::String(REDACTED.into());
+                    masked = true;
                 } else {
-                    redact_json(field);
+                    masked |= redact_json(field);
                 }
             }
         }
-        Value::Array(items) => items.iter_mut().for_each(redact_json),
+        Value::Array(items) => {
+            for item in items {
+                masked |= redact_json(item);
+            }
+        }
         Value::String(text) => {
-            if let std::borrow::Cow::Owned(masked) = redact_text(text) {
-                *text = masked;
+            if let std::borrow::Cow::Owned(shown) = redact_text(text) {
+                *text = shown;
+                masked = true;
             }
         }
         _ => {}
     }
+    masked
 }
 
 /// A JSON Web Token: three base64url segments, the first a JSON header.
@@ -236,6 +244,8 @@ pub(crate) struct Call {
     /// asked (a route or rule answered, or the app has no mocks).
     pub selection: Option<&'static str>,
     pub(crate) raw_url: String,
+    /// Sent headers and body preview when captured for the Runner Inspector.
+    pub(crate) sent: Option<super::registry::SentRequest>,
     /// A contract capture keeps the response, and its body when JSON.
     pub(crate) contract: bool,
     /// The Logic context that made the call; `0` when not known.
@@ -378,6 +388,7 @@ impl CallLog {
             unhandled: false,
             selection: None,
             raw_url: url.to_string(),
+            sent: None,
             contract,
             contract_owner: None,
             context: 0,

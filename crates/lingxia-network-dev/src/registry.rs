@@ -824,6 +824,7 @@ impl Registry {
         // A dev scenario is logged too, so `lxdev network status` can say
         // who answered each call.
         if !contract
+            && self.routes.is_empty()
             && self.active_runs.is_empty()
             && self.dev.is_none()
             && self.mocks.sets.is_empty()
