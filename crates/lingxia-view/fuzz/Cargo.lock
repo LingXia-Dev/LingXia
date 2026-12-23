@@ -2011,9 +2011,9 @@ dependencies = [
 
 [[package]]
 name = "rong_core"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d548dedfa4835713c0d1cfc5ee40ba2c0d46f64f2846584d05c16697d180680"
+checksum = "e0f20992fad10a196ed3228bc25f0621f15780d41bbbc9c23727a6a0acbe1457"
 dependencies = [
  "bytes",
  "futures",
@@ -2124,9 +2124,9 @@ dependencies = [
 
 [[package]]
 name = "rong_quickjs"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f00bd54d4bcc11108c243fef70f032d84f50e86e625ea1455ada7f4f0b01797"
+checksum = "967ffce0587637fdf0f502b69751b4dd2159a5b14b28334a0bf97522f0d40afb"
 dependencies = [
  "libc",
  "rong_core",
@@ -2137,9 +2137,9 @@ dependencies = [
 
 [[package]]
 name = "rong_quickjs_sys"
-version = "0.7.3"
+version = "0.7.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73f655048a743a25c36ff2bf77ceb8752e178cc53c4b66412e31e531d0bab5b0"
+checksum = "30684460bc6535f360ef93de07b4a88403fd6a5fe2ee3c71328012b5ba1c2137"
 dependencies = [
  "bindgen",
  "cc",
@@ -2147,9 +2147,9 @@ dependencies = [
 
 [[package]]
 name = "rong_rt"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ca2caed18d74e4102531bfff880d9de5f10c9176a997b2214236be4f53ec6ff"
+checksum = "bf9e9f5dddac188a295ba245d29f8583a4c42565d7a1bcffbaeefb5df1fe79a4"
 dependencies = [
  "bytes",
  "futures",
