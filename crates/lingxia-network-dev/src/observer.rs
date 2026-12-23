@@ -12,7 +12,9 @@
 //! `Content-Encoding` is undone only when a record is shown or replayed.
 
 use super::capture::{self, Exchange, REDACTED, RecordedBody};
-use super::registry::{self, DEV_SESSION_OWNER, UrlMatcher, now_ms};
+use super::registry::{
+    self, DEV_SESSION_OWNER, ResponseBody, RouteAction, SentRequest, UrlMatcher, now_ms,
+};
 use super::scenario;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -40,18 +42,227 @@ const MAX_IN_FLIGHT: usize = 1_024;
 /// Chunk arrivals and stream frames one record keeps.
 const MAX_CHUNK_LOG: usize = 1_000;
 const MAX_FRAMES: usize = 1_000;
+/// Maximum raw image response bytes kept for inline Runner Inspector image previews.
+const MAX_INSPECTOR_IMAGE_BYTES: usize = 2 * 1024 * 1024;
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 /// Finished requests a new live feed starts with.
 const WATCH_BACKLOG: usize = 50;
+
+/// Live event sink for the in-process Runner Inspector.
+pub type InspectorTap = Arc<dyn Fn(Value) + Send + Sync>;
 
 /// A recording or a live feed is active: body chunks are worth queueing.
 static BODIES: AtomicBool = AtomicBool::new(false);
 /// A live feed is active: the bridge has something to drain.
 static WATCHING: AtomicBool = AtomicBool::new(false);
+/// The in-process Runner Inspector is attached: capture bodies and stream live events.
+static INSPECTOR_ACTIVE: AtomicBool = AtomicBool::new(false);
+static INSPECTOR_TAP: Mutex<Option<InspectorTap>> = Mutex::new(None);
+/// High-bit ID space for synthetic mock/route Logic requests so they never collide with `rong_rt::http`.
+const SYNTHETIC_INSPECTOR_ID_BASE: u64 = 1 << 62;
+static NEXT_SYNTHETIC_INSPECTOR_ID: AtomicU64 = AtomicU64::new(SYNTHETIC_INSPECTOR_ID_BASE);
 /// Events the full queue refused.
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 static QUEUE_TX: OnceLock<SyncSender<Message>> = OnceLock::new();
 static STATE: Mutex<State> = Mutex::new(State::new());
+
+pub(crate) fn inspector_active() -> bool {
+    INSPECTOR_ACTIVE.load(Ordering::Relaxed)
+}
+
+fn emit_inspector(event: Value) {
+    if !INSPECTOR_ACTIVE.load(Ordering::Relaxed) {
+        return;
+    }
+    let tap = INSPECTOR_TAP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    if let Some(tap) = tap {
+        tap(event);
+    }
+}
+
+/// A mocked call the Inspector still shows in flight: a `hang`, or a stream not yet over.
+struct OpenMock {
+    call: u64,
+    context: u64,
+    hang: bool,
+    /// The event that ends it, but for its outcome.
+    end: Value,
+}
+
+/// Oldest first. A call log entry can be gone before the stream it names is.
+static OPEN_MOCKS: Mutex<VecDeque<OpenMock>> = Mutex::new(VecDeque::new());
+
+fn open_mocks() -> MutexGuard<'static, VecDeque<OpenMock>> {
+    OPEN_MOCKS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Report a Logic `fetch` or `Rong.SSE` call that a dev scenario, route, or `mocks/index.ts`
+/// handler answered (or failed) in-process, without reaching `rong_rt::http`. A `hang` or a
+/// stream stays in flight until [`mock_settled`], [`mock_ended`] or [`mocks_abandoned`].
+pub(crate) fn emit_mocked(
+    call: &capture::Call,
+    sent: &SentRequest,
+    outcome: Result<&RouteAction, &str>,
+) {
+    if matches!(outcome, Ok(RouteAction::Continue | RouteAction::Patch(_))) {
+        return;
+    }
+    let id = NEXT_SYNTHETIC_INSPECTOR_ID.fetch_add(1, Ordering::Relaxed);
+    let elapsed_ms = now_ms().saturating_sub(call.started_ms) as f64;
+    let mut ev = json!({
+        "type": "end",
+        "origin": "mock",
+        "id": id,
+        "owner": call.appid,
+        "kind": call.kind,
+        "method": call.method,
+        "url": call.url,
+        "time": call.started_ms,
+        "requestHeaders": headers_json(&sent.headers),
+        "requestBytes": sent.body.as_ref().map_or(0, |body| body.len() as u64),
+        "requestBodyTruncated": sent.body_truncated,
+    });
+    if let Some(body) = sent.body.as_ref().filter(|body| !body.is_empty()) {
+        put_body(
+            &mut ev,
+            "requestBody",
+            body.as_bytes(),
+            Record::header(&sent.headers, "content-type"),
+        );
+    }
+
+    match outcome {
+        Ok(RouteAction::Fulfill(fulfill)) => {
+            let dur = elapsed_ms.max(f64::from(fulfill.delay_ms));
+            let res_ct = Record::header(&fulfill.headers, "content-type");
+            ev["status"] = json!(fulfill.status);
+            ev["outcome"] = json!("completed");
+            ev["ttfbMs"] = json!(dur);
+            ev["durationMs"] = json!(dur);
+            ev["responseHeaders"] = headers_json(&fulfill.headers);
+            let bytes = match &fulfill.body {
+                Some(ResponseBody::Text(text)) => text.as_bytes(),
+                Some(ResponseBody::Binary(bytes)) => bytes,
+                None => &[],
+            };
+            ev["responseBytes"] = json!(bytes.len() as u64);
+            if !bytes.is_empty() {
+                put_body(&mut ev, "responseBody", bytes, res_ct);
+            }
+        }
+        Ok(RouteAction::Sse(sse)) => {
+            let mut frames = Vec::new();
+            let mut total_bytes = 0u64;
+            for step in &sse.steps {
+                if let Some(frame) = step.frame() {
+                    total_bytes += frame.len() as u64;
+                    if let Some(parsed) = sse_event(frame.trim_end()) {
+                        frames.push(parsed);
+                    }
+                }
+            }
+            ev["kind"] = json!("sse");
+            ev["status"] = json!(200);
+            ev["ttfbMs"] = json!(elapsed_ms.max(f64::from(sse.delay_ms)));
+            ev["responseHeaders"] = headers_json(&sse.headers);
+            ev["responseBytes"] = json!(total_bytes);
+            if !frames.is_empty() {
+                ev["events"] = Value::Array(frames);
+            }
+        }
+        Ok(RouteAction::Abort(abort_kind)) => {
+            ev["outcome"] = json!("aborted");
+            ev["durationMs"] = json!(elapsed_ms);
+            ev["error"] = json!(format!("aborted by mock/route: {}", abort_kind.as_str()));
+        }
+        Err(detail) => {
+            ev["outcome"] = json!("failed");
+            ev["durationMs"] = json!(elapsed_ms);
+            ev["error"] = json!(capture::redact_text(detail));
+        }
+        Ok(RouteAction::Hang { .. } | RouteAction::Continue | RouteAction::Patch(_)) => {}
+    }
+
+    let hang = matches!(outcome, Ok(RouteAction::Hang { .. }));
+    if hang || matches!(outcome, Ok(RouteAction::Sse(_))) {
+        let mut open = open_mocks();
+        if open.len() >= MAX_IN_FLIGHT {
+            open.pop_front();
+        }
+        open.push_back(OpenMock {
+            call: call.id,
+            context: call.context,
+            hang,
+            end: ev.clone(),
+        });
+        ev["outcome"] = json!("inFlight");
+    }
+    emit_inspector(ev);
+}
+
+fn end_mocks(ends: impl Fn(&OpenMock) -> bool, error: Option<&str>) {
+    let mut ended = Vec::new();
+    open_mocks().retain_mut(|open| {
+        let ends = ends(open);
+        if ends {
+            ended.push((open.hang, open.end.take()));
+        }
+        !ends
+    });
+    for (hang, mut ev) in ended {
+        let started_ms = ev["time"].as_u64().unwrap_or_default();
+        ev["durationMs"] = json!(now_ms().saturating_sub(started_ms) as f64);
+        ev["outcome"] = json!(if hang || error.is_some() {
+            "aborted"
+        } else {
+            "completed"
+        });
+        if let Some(error) = error {
+            ev["error"] = json!(capture::redact_text(error));
+        }
+        emit_inspector(ev);
+    }
+}
+
+/// The app's promise for `call` settled. A stream has only opened then, unless it failed.
+pub(crate) fn mock_settled(call: u64, error: Option<&str>) {
+    end_mocks(
+        |open| open.call == call && (open.hang || error.is_some()),
+        error,
+    );
+}
+
+/// The mocked stream or `hang` of `call` is over: played out, closed, or aborted.
+pub(crate) fn mock_ended(call: u64, error: Option<&str>) {
+    end_mocks(|open| open.call == call, error);
+}
+
+/// The Logic context that held these calls is gone.
+pub(crate) fn mocks_abandoned(context: u64) {
+    end_mocks(
+        |open| open.context == context,
+        Some("abandoned: its Logic context closed"),
+    );
+}
+
+/// Attach or detach the in-process Runner Inspector network tap.
+pub fn set_inspector_tap(tap: Option<InspectorTap>) {
+    let active = tap.is_some();
+    if active {
+        install();
+    }
+    *INSPECTOR_TAP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = tap;
+    INSPECTOR_ACTIVE.store(active, Ordering::Relaxed);
+    let state = state();
+    sync_bodies(&state);
+}
 
 // Events are nearly every message; boxing them would allocate per event.
 #[allow(clippy::large_enum_variant)]
@@ -195,6 +406,8 @@ fn kind_name(kind: NetworkRequestKind) -> &'static str {
 pub(crate) struct Record {
     pub id: u64,
     pub owner: Option<String>,
+    /// A GPU page's `fetch`, which the page itself reports to the Inspector.
+    view_fetch: bool,
     pub kind: &'static str,
     pub method: String,
     pub url: String,
@@ -207,6 +420,12 @@ pub(crate) struct Record {
     pub status: Option<u16>,
     pub version: Option<String>,
     pub response_headers: Vec<(String, String)>,
+    pub dns: Option<Duration>,
+    pub connect: Option<Duration>,
+    pub tls: Option<Duration>,
+    pub connection_reused: bool,
+    pub remote_addr: Option<String>,
+    pub request_sent: Option<Duration>,
     pub ttfb: Option<Duration>,
     /// Wire bytes, before any content decoding, up to `body_limit`.
     pub response_body: Vec<u8>,
@@ -240,12 +459,15 @@ impl Record {
         watched: bool,
         dropped: u64,
     ) -> Self {
+        let (owner, view_fetch) =
+            split_view_fetch_owner(start.owner.as_ref().map(|owner| owner.as_str()));
         Self {
             keep_bodies: recorder.is_some() || watched,
             sse_read: None,
             sse_sent: 0,
             id: start.id.as_u64(),
-            owner: start.owner.map(|owner| owner.as_str().to_string()),
+            owner: owner.map(str::to_string),
+            view_fetch,
             kind: kind_name(start.kind),
             method: start.method.as_str().to_string(),
             url: start.uri.to_string(),
@@ -261,6 +483,12 @@ impl Record {
             status: None,
             version: None,
             response_headers: Vec::new(),
+            dns: None,
+            connect: None,
+            tls: None,
+            connection_reused: false,
+            remote_addr: None,
+            request_sent: None,
             ttfb: None,
             response_body: Vec::new(),
             response_bytes: 0,
@@ -288,8 +516,9 @@ impl Record {
         Self::header(&self.response_headers, "content-type")
     }
 
-    fn request_chunk(&mut self, chunk: &[u8]) {
+    fn request_chunk(&mut self, chunk: &[u8], at: Instant) {
         self.request_bytes += chunk.len() as u64;
+        self.request_sent = Some(at.saturating_duration_since(self.at));
         if self.keep_bodies {
             let room = registry::MAX_REQUEST_BODY_BYTES.saturating_sub(self.request_body.len());
             self.request_body
@@ -301,9 +530,21 @@ impl Record {
         self.status = Some(head.status.as_u16());
         self.version = Some(format!("{:?}", head.version));
         self.response_headers = header_pairs(&head.headers);
+        self.dns = head.dns;
+        self.connect = head.connect;
+        self.tls = head.tls;
+        self.connection_reused = head.connection_reused;
+        self.remote_addr = head.remote_addr.map(|addr| addr.to_string());
         self.ttfb = Some(head.time_to_first_byte);
+        if let Some(sent) = head.request_sent.or(self.request_sent) {
+            self.request_sent = Some(sent.min(head.time_to_first_byte));
+        }
         self.body_limit = if self.content_type().is_some_and(is_textual) {
             capture::MAX_TEXT_BODY_BYTES
+        } else if INSPECTOR_ACTIVE.load(Ordering::Relaxed)
+            && self.content_type().is_some_and(is_image_content_type)
+        {
+            MAX_INSPECTOR_IMAGE_BYTES
         } else {
             capture::MAX_BINARY_BODY_BYTES
         };
@@ -345,6 +586,15 @@ impl Record {
         self.request_body.len() + self.response_body.len()
     }
 
+    /// Cut to what a recording keeps: only the Inspector follows a picture further.
+    fn trim_for_recording(&mut self) {
+        let textual = self.content_type().is_some_and(is_textual);
+        if !textual && self.response_body.len() > capture::MAX_BINARY_BODY_BYTES {
+            self.response_body.truncate(capture::MAX_BINARY_BODY_BYTES);
+            self.response_body.shrink_to_fit();
+        }
+    }
+
     fn drop_bodies(&mut self, why: &str) {
         self.request_body = Vec::new();
         self.response_body = Vec::new();
@@ -380,6 +630,36 @@ impl Record {
 
     /// The report form, bodies included.
     pub(crate) fn to_json(&self) -> Value {
+        self.report(capture::MAX_TEXT_BODY_BYTES)
+    }
+
+    /// The Inspector's `end` event: larger pictures, and the request as it went out.
+    fn inspector_end(&self) -> Value {
+        let mut out = self.report(MAX_INSPECTOR_IMAGE_BYTES);
+        out["type"] = json!("end");
+        if let Some(exact) = self.exact_request() {
+            out["exact"] = exact;
+        }
+        out
+    }
+
+    /// What sending the request again takes, credentials included: only for the Inspector's own
+    /// memory, never for a report. `None` when its body was not kept whole.
+    fn exact_request(&self) -> Option<Value> {
+        let sent = self.request_size.unwrap_or(0).max(self.request_bytes);
+        if self.incomplete || sent != self.request_body.len() as u64 {
+            return None;
+        }
+        let content_type = Self::header(&self.request_headers, "content-type");
+        Some(json!({
+            "url": self.url,
+            "headers": self.request_headers,
+            "body": BASE64.encode(&self.request_body),
+            "bodyMasked": shown_body(&self.request_body, content_type).masked,
+        }))
+    }
+
+    fn report(&self, image_limit: usize) -> Value {
         let mut out = self.summary_json();
         out["startedAt"] = json!(scenario::iso_utc(self.started_ms as i64));
         out["requestHeaders"] = headers_json(&self.request_headers);
@@ -390,7 +670,7 @@ impl Record {
         if self.keep_bodies || !self.request_body.is_empty() {
             let content_type = Self::header(&self.request_headers, "content-type");
             if !self.request_body.is_empty() {
-                out["requestBody"] = body_json(&self.request_body, content_type);
+                put_body(&mut out, "requestBody", &self.request_body, content_type);
             }
             if self.request_bytes > self.request_body.len() as u64 {
                 out["requestBodyTruncated"] = json!(true);
@@ -400,7 +680,12 @@ impl Record {
             return out;
         }
         let content_type = self.content_type().map(str::to_ascii_lowercase);
-        let (body, cut) = self.decoded_body(capture::MAX_TEXT_BODY_BYTES);
+        let decode_limit = if content_type.as_deref().is_some_and(is_image_content_type) {
+            image_limit
+        } else {
+            capture::MAX_TEXT_BODY_BYTES
+        };
+        let (body, cut) = self.decoded_body(decode_limit);
         if let Some(encoding) = Self::header(&self.response_headers, "content-encoding") {
             out["responseDecoded"] = json!(encoding);
             if !cut {
@@ -414,7 +699,7 @@ impl Record {
         // A stream shows as its frames, each redacted on its own; the raw
         // text beside them would carry what the frames mask.
         if !body.is_empty() && !streamed {
-            out["responseBody"] = body_json(&body, content_type.as_deref());
+            put_body(&mut out, "responseBody", &body, content_type.as_deref());
         }
         if streamed || self.kind == "sse" {
             out["chunkLog"] = json!(self.chunk_log);
@@ -454,6 +739,7 @@ impl Record {
             "time": self.started_ms,
             "status": self.status,
             "httpVersion": self.version,
+            "requestSentMs": self.request_sent.map(millis),
             "ttfbMs": self.ttfb.map(millis),
             "durationMs": self.duration.map(millis),
             "outcome": self.outcome.as_ref().map_or("inFlight", Outcome::as_str),
@@ -461,6 +747,21 @@ impl Record {
             "responseBytes": self.response_bytes,
             "chunks": self.chunks,
         });
+        if let Some(dns) = self.dns {
+            out["dnsMs"] = json!(millis(dns));
+        }
+        if let Some(connect) = self.connect {
+            out["connectMs"] = json!(millis(connect));
+        }
+        if let Some(tls) = self.tls {
+            out["tlsMs"] = json!(millis(tls));
+        }
+        if self.connection_reused {
+            out["connectionReused"] = json!(true);
+        }
+        if let Some(remote_addr) = &self.remote_addr {
+            out["remoteAddr"] = json!(remote_addr);
+        }
         if let Some(from) = self.redirected_from {
             out["redirectedFrom"] = json!(from);
         }
@@ -515,14 +816,31 @@ impl Record {
 
     /// A live feed's `response` event: the head, as it arrived.
     fn watch_response_json(&self) -> Value {
-        json!({
+        let mut out = json!({
             "type": "response",
             "id": self.id,
             "status": self.status,
             "httpVersion": self.version,
             "responseHeaders": headers_json(&self.response_headers),
+            "requestSentMs": self.request_sent.map(millis),
             "ttfbMs": self.ttfb.map(millis),
-        })
+        });
+        if let Some(dns) = self.dns {
+            out["dnsMs"] = json!(millis(dns));
+        }
+        if let Some(connect) = self.connect {
+            out["connectMs"] = json!(millis(connect));
+        }
+        if let Some(tls) = self.tls {
+            out["tlsMs"] = json!(millis(tls));
+        }
+        if self.connection_reused {
+            out["connectionReused"] = json!(true);
+        }
+        if let Some(remote_addr) = &self.remote_addr {
+            out["remoteAddr"] = json!(remote_addr);
+        }
+        out
     }
 
     /// The scenario answer for a request (or redirect chain) starting at
@@ -613,6 +931,13 @@ fn inflate(mut reader: impl Read, limit: usize) -> (Vec<u8>, bool) {
     }
 }
 
+fn is_image_content_type(content_type: &str) -> bool {
+    content_type
+        .trim_start()
+        .to_ascii_lowercase()
+        .starts_with("image/")
+}
+
 fn is_textual(content_type: &str) -> bool {
     let content_type = content_type.to_ascii_lowercase();
     content_type.starts_with("text/")
@@ -655,34 +980,71 @@ fn headers_json(headers: &[(String, String)]) -> Value {
 /// A body for display: redacted JSON when it is JSON, a form with secret
 /// values masked, redacted text when textual (or untyped UTF-8), else base64.
 /// Multipart parts carry files and fields no masking can see into: omitted.
-fn body_json(bytes: &[u8], content_type: Option<&str>) -> Value {
+fn shown_body(bytes: &[u8], content_type: Option<&str>) -> ShownBody {
+    let plain = |value| ShownBody {
+        value,
+        masked: false,
+        json: false,
+    };
     let lower = content_type.map(str::to_ascii_lowercase);
     if lower
         .as_deref()
         .is_some_and(|kind| kind.starts_with("multipart/"))
     {
-        return json!({ "omitted": format!("multipart body of {} bytes", bytes.len()) });
+        return plain(json!({ "omitted": format!("multipart body of {} bytes", bytes.len()) }));
     }
     let Ok(text) = std::str::from_utf8(bytes) else {
-        return json!({ "base64": BASE64.encode(bytes) });
+        return plain(json!({ "base64": BASE64.encode(bytes) }));
     };
     // Untyped JSON is redacted by field too.
     let json_shaped = content_type.is_some_and(capture::is_json_type)
         || content_type.is_none() && text.trim_start().starts_with(['{', '[']);
     if json_shaped && let Ok(mut value) = serde_json::from_str::<Value>(text) {
-        capture::redact_json(&mut value);
-        return value;
+        let masked = capture::redact_json(&mut value);
+        return ShownBody {
+            value,
+            masked,
+            json: true,
+        };
     }
     if text.contains('\0') || content_type.is_some_and(|kind| !is_textual(kind)) {
-        return json!({ "base64": BASE64.encode(bytes) });
+        return plain(json!({ "base64": BASE64.encode(bytes) }));
     }
-    if lower
+    let shown = if lower
         .as_deref()
         .is_some_and(|kind| kind.contains("x-www-form-urlencoded"))
     {
-        return json!(capture::redact_text(&capture::redact_form(text, REDACTED)));
+        capture::redact_text(&capture::redact_form(text, REDACTED)).into_owned()
+    } else {
+        capture::redact_text(text).into_owned()
+    };
+    ShownBody {
+        masked: shown != text,
+        value: Value::String(shown),
+        json: false,
     }
-    json!(capture::redact_text(text))
+}
+
+struct ShownBody {
+    value: Value,
+    /// Something was masked: the value is not what was sent.
+    masked: bool,
+    /// The value is the body's own JSON, not a stand-in for bytes.
+    json: bool,
+}
+
+/// `out[field]` is the body for display. `<field>Literal` marks the app's own JSON that looks
+/// like the `{ base64 }` or `{ omitted }` stand-ins.
+fn put_body(out: &mut Value, field: &str, bytes: &[u8], content_type: Option<&str>) {
+    let shown = shown_body(bytes, content_type);
+    let ambiguous = shown.json
+        && shown.value.as_object().is_some_and(|fields| {
+            fields.len() == 1 && (fields.contains_key("base64") || fields.contains_key("omitted"))
+        });
+    if ambiguous {
+        out[format!("{field}Literal")] = json!(true);
+    }
+    out[field] = shown.value;
 }
 
 /// One NDJSON line or SSE `data`: redacted by field when it is JSON.
@@ -827,6 +1189,7 @@ impl Recording {
             self.dropped_followed.extend(record.redirected_from);
             return;
         }
+        record.trim_for_recording();
         let len = record.body_len();
         if self.body_bytes + len > capture::MAX_RECORDED_BYTES {
             record.drop_bodies("the recording's body budget was spent");
@@ -873,6 +1236,16 @@ impl Recording {
             dropped: self.dropped,
             scenario,
         }
+    }
+}
+
+/// The lxapp behind a network owner, and whether the request is its GPU page's `fetch`.
+fn split_view_fetch_owner(owner: Option<&str>) -> (Option<&str>, bool) {
+    match owner
+        .and_then(|owner| owner.strip_prefix(lingxia_transfer::VIEW_FETCH_NETWORK_OWNER_PREFIX))
+    {
+        Some(appid) => (Some(appid), true),
+        None => (owner, false),
     }
 }
 
@@ -955,7 +1328,7 @@ impl State {
         recording
             .filter(|recording| {
                 recording.wants(
-                    start.owner.as_ref().map(|owner| owner.as_str()),
+                    split_view_fetch_owner(start.owner.as_ref().map(|owner| owner.as_str())).0,
                     &start.uri.to_string(),
                 )
             })
@@ -965,43 +1338,64 @@ impl State {
     pub(crate) fn apply(&mut self, event: NetworkEvent, runs_active: bool, dropped: u64) {
         let id = event.id().as_u64();
         self.expire_watch(Instant::now());
+        let inspector = INSPECTOR_ACTIVE.load(Ordering::Relaxed);
         match event {
             NetworkEvent::RequestStart(start) => {
                 let recorder = self.recorder_for(&start, runs_active);
                 if self.in_flight.len() >= MAX_IN_FLIGHT {
                     self.evict();
                 }
-                let record = Record::new(start, recorder, self.watch.is_some(), dropped);
-                if let Some(watch) = self.watch.as_mut() {
-                    watch.push(record.watch_request_json());
+                let record =
+                    Record::new(start, recorder, self.watch.is_some() || inspector, dropped);
+                if self.watch.is_some() || inspector {
+                    let req_json = record.watch_request_json();
+                    if let Some(watch) = self.watch.as_mut() {
+                        watch.push(req_json.clone());
+                    }
+                    if inspector && !record.view_fetch {
+                        emit_inspector(req_json);
+                    }
                 }
                 self.in_flight.insert(id, record);
             }
             NetworkEvent::RequestBodyChunk(chunk) => {
                 if let Some(record) = self.in_flight.get_mut(&id) {
-                    record.request_chunk(&chunk.chunk);
+                    record.request_chunk(&chunk.chunk, chunk.at);
                 }
             }
             NetworkEvent::ResponseHead(head) => {
                 if let Some(record) = self.in_flight.get_mut(&id) {
                     record.head(head);
-                    if let Some(watch) = self.watch.as_mut() {
-                        watch.push(record.watch_response_json());
+                    if self.watch.is_some() || inspector {
+                        let res_json = record.watch_response_json();
+                        if let Some(watch) = self.watch.as_mut() {
+                            watch.push(res_json.clone());
+                        }
+                        if inspector && !record.view_fetch {
+                            emit_inspector(res_json);
+                        }
                     }
                 }
             }
             NetworkEvent::ResponseBodyChunk(chunk) => {
                 if let Some(record) = self.in_flight.get_mut(&id) {
                     record.response_chunk(&chunk.chunk, chunk.at);
-                    if let Some(watch) = self.watch.as_mut() {
+                    if self.watch.is_some() || inspector {
                         let offset = chunk.at.saturating_duration_since(record.at).as_millis();
                         let time = record.started_ms + offset as u64;
-                        watch.push_data(id, chunk.chunk.len(), time);
+                        if let Some(watch) = self.watch.as_mut() {
+                            watch.push_data(id, chunk.chunk.len(), time);
+                        }
                         for mut frame in record.take_sse_frames() {
                             frame["type"] = json!("sse");
                             frame["requestId"] = json!(id);
                             frame["time"] = json!(time);
-                            watch.push(frame);
+                            if let Some(watch) = self.watch.as_mut() {
+                                watch.push(frame.clone());
+                            }
+                            if inspector && !record.view_fetch {
+                                emit_inspector(frame);
+                            }
                         }
                     }
                 }
@@ -1020,6 +1414,9 @@ impl State {
                         if record.keep_bodies {
                             watch.keep_body(id, report);
                         }
+                    }
+                    if inspector && !record.view_fetch {
+                        emit_inspector(record.inspector_end());
                     }
                     self.finish(record);
                 }
@@ -1092,7 +1489,7 @@ impl State {
             .slot(owner)
             .take_if(|recording| recording.owner == owner)?;
         let mut in_flight = Vec::new();
-        let watched = self.watch.is_some();
+        let watched = self.watch.is_some() || INSPECTOR_ACTIVE.load(Ordering::Relaxed);
         for record in self.in_flight.values_mut() {
             if record.recorder.as_deref() == Some(owner) {
                 in_flight.push(record.clone());
@@ -1111,8 +1508,13 @@ impl State {
         self.dev.is_some() || self.run.is_some()
     }
 
-    fn wants_bodies(&self) -> bool {
+    /// A recording or the live feed reads bodies.
+    fn reads_bodies(&self) -> bool {
         self.recording() || self.watch.is_some()
+    }
+
+    fn wants_bodies(&self) -> bool {
+        self.reads_bodies() || INSPECTOR_ACTIVE.load(Ordering::Relaxed)
     }
 
     fn expire_watch(&mut self, now: Instant) {
