@@ -1721,7 +1721,10 @@ impl TerminalSession {
             .filter(|program| !program.trim().is_empty())
             .map(|program| TerminalShell {
                 path: program.clone(),
-                args: spec.args.clone().unwrap_or_default(),
+                args: spec
+                    .args
+                    .clone()
+                    .unwrap_or_else(|| default_shell_args(program)),
             })
             .unwrap_or_else(|| {
                 let shell = resolved_shell();
@@ -2325,16 +2328,12 @@ fn resolve_shell_uncached() -> TerminalShell {
     #[cfg(target_os = "macos")]
     {
         let path = env_non_empty("SHELL").unwrap_or_else(|| "/bin/zsh".to_string());
-        // csh and tcsh take `-l` only on its own.
-        let args: &[&str] = if path.ends_with("csh") {
-            &["-l"]
-        } else {
-            &["-l", "-i"]
+        // Whatever `SHELL` names is a shell.
+        let args = match default_shell_args(&path) {
+            args if args.is_empty() => login_args(&["-l", "-i"]),
+            args => args,
         };
-        TerminalShell {
-            path,
-            args: args.iter().map(ToString::to_string).collect(),
-        }
+        TerminalShell { path, args }
     }
 
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -2344,6 +2343,25 @@ fn resolve_shell_uncached() -> TerminalShell {
             args: vec!["-i".to_string()],
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn login_args(args: &[&str]) -> Vec<String> {
+    args.iter().map(ToString::to_string).collect()
+}
+
+/// The arguments a program named without any gets: a shell is a login shell on macOS, like the
+/// user's own.
+fn default_shell_args(program: &str) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    match process_name_from_path(program).as_str() {
+        "zsh" | "bash" | "fish" | "sh" | "dash" | "ksh" => return login_args(&["-l", "-i"]),
+        // They take `-l` only on its own.
+        "csh" | "tcsh" => return login_args(&["-l"]),
+        _ => {}
+    }
+    let _ = program;
+    Vec::new()
 }
 
 #[cfg(windows)]
