@@ -19,6 +19,7 @@ use std::path::Path;
 
 use super::backend::{SubmitOptions, http};
 use super::creds::GooglePlayCreds;
+use crate::http_client::{ReadJson, SendJson};
 
 const OAUTH_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const SCOPE: &str = "https://www.googleapis.com/auth/androidpublisher";
@@ -248,27 +249,19 @@ fn sign_assertion(client_email: &str, private_key_pem: &str) -> Result<String> {
     Ok(format!("{signing_input}.{}", B64URL.encode(sig)))
 }
 
-/// RS256 = RSASSA-PKCS1-v1.5 over SHA-256. Hash with `sha2`, then sign the
-/// pre-hashed DigestInfo with `rsa` (avoids crossing digest-crate versions).
+/// RS256 = RSASSA-PKCS1-v1.5 over SHA-256.
 fn rs256_sign(private_key_pem: &str, signing_input: &str) -> Result<Vec<u8>> {
-    use rsa::RsaPrivateKey;
+    use rsa::PrivateKey;
+    use rsa::pkcs1v15::SigningKey;
     use rsa::pkcs8::DecodePrivateKey;
-    use sha2::{Digest, Sha256};
+    use rsa::signature::{SignatureEncoding, Signer};
 
-    let key = RsaPrivateKey::from_pkcs8_pem(private_key_pem)
+    let key = PrivateKey::from_pkcs8_pem(private_key_pem)
         .context("parse Google service-account private_key (expected PKCS#8 RSA PEM)")?;
-    let hashed = Sha256::digest(signing_input.as_bytes());
-    // ASN.1 DigestInfo prefix for SHA-256 (RFC 8017, §9.2 / appendix B.1).
-    const SHA256_PREFIX: [u8; 19] = [
-        0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
-        0x05, 0x00, 0x04, 0x20,
-    ];
-    let scheme = rsa::Pkcs1v15Sign {
-        hash_len: Some(hashed.len()),
-        prefix: SHA256_PREFIX.to_vec().into_boxed_slice(),
-    };
-    key.sign(scheme, &hashed)
-        .context("RS256-sign Google service-account JWT")
+    let signature = SigningKey::<sha2::Sha256>::new(key)
+        .try_sign(signing_input.as_bytes())
+        .context("RS256-sign Google service-account JWT")?;
+    Ok(signature.to_vec())
 }
 
 fn expand(path: &str) -> std::path::PathBuf {
@@ -289,4 +282,25 @@ fn urlencode(s: &str) -> String {
             _ => format!("%{b:02X}"),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rs256_sign;
+    use openssl::{hash::MessageDigest, pkey::PKey, rsa::Rsa, sign::Verifier};
+
+    #[test]
+    fn a_service_account_signature_verifies() {
+        let key = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
+        let pem = String::from_utf8(key.private_key_to_pem_pkcs8().unwrap()).unwrap();
+
+        let signature = rs256_sign(&pem, "header.claims").unwrap();
+
+        let mut verifier = Verifier::new(MessageDigest::sha256(), &key).unwrap();
+        assert!(
+            verifier
+                .verify_oneshot(&signature, b"header.claims")
+                .unwrap()
+        );
+    }
 }

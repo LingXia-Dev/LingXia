@@ -205,7 +205,7 @@ fn keychain_importable_private_key_pem(key_pem: &str) -> Result<String> {
         use rsa::pkcs1::EncodeRsaPrivateKey;
         use rsa::pkcs8::DecodePrivateKey;
 
-        let key = rsa::RsaPrivateKey::from_pkcs8_pem(key_pem)
+        let key = rsa::PrivateKey::from_pkcs8_pem(key_pem)
             .context("Failed to parse cached PKCS#8 private key")?;
         let pem = key
             .to_pkcs1_pem(rsa::pkcs1::LineEnding::LF)
