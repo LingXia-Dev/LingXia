@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::keyboard::{KeyboardModes, KeyboardRequest};
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
 use crate::links::{LinkProbe, ProbeChar};
-use crate::osc::{OscProgress, OscSemantic, OscTap, TappedControl, parse_osc};
+use crate::osc::{OscProgress, OscSemantic, OscTap, PartialNotification, TappedControl, parse_osc};
 use crate::places::{Foreground, Place, PlaceLog};
 use crate::queries::{self, Request};
 use crate::search::SearchRow;
@@ -702,6 +702,8 @@ struct VtInner {
     parser: Processor<StdSyncHandler>,
     tap: OscTap,
     graphics: KittyGraphics,
+    /// The OSC 99 notification still arriving.
+    notification: PartialNotification,
     listener: Arc<Listener>,
     replies: Receiver<PendingReply>,
     theme: ThemeColors,
@@ -1016,6 +1018,7 @@ impl VtScreen {
                 parser: Processor::new(),
                 tap: OscTap::default(),
                 graphics: KittyGraphics::default(),
+                notification: PartialNotification::default(),
                 listener,
                 replies,
                 theme: theme.cloned().unwrap_or_else(default_theme),
@@ -2234,11 +2237,24 @@ impl VtInner {
         let Some(semantic) = parse_osc(body) else {
             return;
         };
+        let semantic = match semantic {
+            OscSemantic::NotificationPart {
+                id,
+                title,
+                text,
+                last,
+            } => match self.notification.add(id, title, &text, last) {
+                Some((title, body)) => OscSemantic::Notification { title, body },
+                None => return,
+            },
+            semantic => semantic,
+        };
         let absolute_line = || {
             let grid = self.term.grid();
             grid.history_size() as i64 + i64::from(grid.cursor.point.line.0)
         };
         let kind = match semantic {
+            OscSemantic::NotificationPart { .. } => return,
             OscSemantic::Cwd { path, here } => {
                 self.cwd = here.then(|| std::path::PathBuf::from(&path));
                 self.reports_cwd = true;

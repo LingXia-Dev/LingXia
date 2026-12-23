@@ -369,10 +369,17 @@ pub enum OscSemantic {
     },
     /// OSC 9;4: progress / task state.
     Progress(OscProgress),
-    /// OSC 9 / 99 / 777: user-facing notification.
+    /// OSC 9 / 777: user-facing notification.
     Notification {
         title: Option<String>,
         body: String,
+    },
+    /// OSC 99: a piece of the notification `id`, whose text is not checked yet.
+    NotificationPart {
+        id: String,
+        title: bool,
+        text: Vec<u8>,
+        last: bool,
     },
     /// OSC 133 A/B/C/D shell integration marks.
     PromptStart,
@@ -429,9 +436,33 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
         }
         b"99" => {
             // Kitty notification: OSC 99 ; metadata ; payload.
-            let _metadata = parts.next()?;
-            let body = sanitize_payload(parts.next()?)?;
-            Some(OscSemantic::Notification { title: None, body })
+            let metadata = parts.next()?;
+            let payload = body.get(code.len() + metadata.len() + 2..)?;
+            let field = |key: &[u8]| {
+                metadata
+                    .split(|&b| b == b':')
+                    .find_map(|field| field.strip_prefix(key)?.strip_prefix(b"="))
+            };
+            let title = match field(b"p") {
+                None | Some(b"title") => true,
+                Some(b"body") => false,
+                // Icons, buttons, queries and the like.
+                Some(_) => return None,
+            };
+            let text = if field(b"e") == Some(b"1") {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD_NO_PAD
+                    .decode(payload.trim_ascii_end().split(|&b| b == b'=').next()?)
+                    .ok()?
+            } else {
+                payload.to_vec()
+            };
+            Some(OscSemantic::NotificationPart {
+                id: String::from_utf8_lossy(field(b"i").unwrap_or_default()).into_owned(),
+                title,
+                text,
+                last: field(b"d") != Some(b"0"),
+            })
         }
         b"777" => {
             // OSC 777 ; notify ; title ; body.
@@ -551,6 +582,51 @@ pub fn sanitize_payload(bytes: &[u8]) -> Option<String> {
         .collect();
     let trimmed = filtered.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+/// A notification that arrives in pieces.
+#[derive(Debug, Default)]
+pub struct PartialNotification {
+    id: String,
+    title: Vec<u8>,
+    body: Vec<u8>,
+}
+
+impl PartialNotification {
+    /// Adds a piece, and returns the title and body once it was the last.
+    pub fn add(
+        &mut self,
+        id: String,
+        title: bool,
+        text: &[u8],
+        last: bool,
+    ) -> Option<(Option<String>, String)> {
+        if self.id != id {
+            *self = Self {
+                id,
+                ..Self::default()
+            };
+        }
+        let part = if title {
+            &mut self.title
+        } else {
+            &mut self.body
+        };
+        let room = (NOTIFICATION_PAYLOAD_LIMIT * 4).saturating_sub(part.len());
+        part.extend_from_slice(&text[..text.len().min(room)]);
+        if !last {
+            return None;
+        }
+        let whole = std::mem::take(self);
+        match (
+            sanitize_payload(&whole.title),
+            sanitize_payload(&whole.body),
+        ) {
+            (title, Some(body)) => Some((title, body)),
+            (Some(title), None) => Some((None, title)),
+            (None, None) => None,
+        }
+    }
 }
 
 fn parse_u8(bytes: &[u8]) -> Option<u8> {
@@ -706,6 +782,32 @@ mod tests {
             })
         );
         assert_eq!(parse_osc(b"9;\x01\x02"), None);
+    }
+
+    #[test]
+    fn a_notification_arrives_in_pieces() {
+        let mut partial = PartialNotification::default();
+        let mut add = |body: &[u8]| match parse_osc(body) {
+            Some(OscSemantic::NotificationPart {
+                id,
+                title,
+                text,
+                last,
+            }) => partial.add(id, title, &text, last),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(add(b"99;;Hello"), Some((None, "Hello".to_string())));
+        assert_eq!(add(b"99;i=1:d=0;Build "), None);
+        assert_eq!(add(b"99;i=1:d=0;done"), None);
+        assert_eq!(
+            add(b"99;i=1:p=body:e=1;YTtiCg=="),
+            Some((Some("Build done".to_string()), "a;b".to_string()))
+        );
+        // One that never ended gives way to the next.
+        assert_eq!(add(b"99;i=2:d=0;lost"), None);
+        assert_eq!(add(b"99;i=3;new"), Some((None, "new".to_string())));
+        assert_eq!(parse_osc(b"99;i=1:p=?;"), None);
+        assert_eq!(parse_osc(b"99;i=1:p=icon;x"), None);
     }
 
     #[test]
