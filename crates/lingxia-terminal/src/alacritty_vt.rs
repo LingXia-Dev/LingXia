@@ -689,6 +689,8 @@ struct VtInner {
     color_scheme_reports: bool,
     /// The program wants each new size in the stream.
     size_reports: bool,
+    /// The three above as they were when the running command started.
+    modes_before_command: Option<(KeyboardModes, bool, bool)>,
 }
 
 // ── Renderer frame (damage-tracked, allocation-free cells) ─────────────
@@ -955,6 +957,7 @@ impl VtScreen {
                 keyboard: KeyboardModes::default(),
                 color_scheme_reports: false,
                 size_reports: false,
+                modes_before_command: None,
             }),
         }
     }
@@ -2039,6 +2042,11 @@ impl VtInner {
                 line: absolute_line(),
             },
             OscSemantic::OutputStart => {
+                self.modes_before_command = Some((
+                    self.keyboard.clone(),
+                    self.color_scheme_reports,
+                    self.size_reports,
+                ));
                 // A command starts: indeterminate until it reports its
                 // own progress, and the previous command's OSC 9;4 state
                 // no longer applies.
@@ -2052,6 +2060,10 @@ impl VtInner {
                 }
             }
             OscSemantic::CommandFinished { exit_code } => {
+                // A program that crashed leaves them on, and a shell cannot read such input.
+                if let Some(modes) = self.modes_before_command.take() {
+                    (self.keyboard, self.color_scheme_reports, self.size_reports) = modes;
+                }
                 self.last_exit_code = exit_code;
                 self.progress_reported = false;
                 // Completion outranks any progress the command reported.
@@ -2715,6 +2727,18 @@ mod tests {
         let answers =
             move || String::from_utf8(std::mem::take(&mut *written.lock())).expect("text");
         (screen, answers)
+    }
+
+    #[test]
+    fn a_program_that_crashed_leaves_no_input_modes_to_the_shell() {
+        let (screen, _) = answering_screen();
+        // The shell's own, as fish has at its prompt.
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07\x1b[>1u");
+        screen.feed(b"\x1b]133;C\x07\x1b[>31u\x1b[?2048h");
+        assert_eq!(screen.keyboard_flags(), 31);
+        screen.feed(b"\x1b]133;D;139\x07");
+        assert_eq!(screen.keyboard_flags(), 1);
+        assert!(!screen.inner.lock().size_reports);
     }
 
     #[test]
