@@ -2536,7 +2536,11 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
         #[cfg(feature = "shell-chrome")]
         for &session_id in &all_sessions {
             let in_use = is_session_in_use(panel_key, session_id);
+            let gained = in_use && !lingxia_terminal::terminal_is_focused(session_id);
             lingxia_terminal::terminal_set_focused(session_id, in_use);
+            if gained && let Some(hwnd) = super::terminal_grid::panel_window(panel_key) {
+                super::terminal_uia::focus_changed(hwnd, session_id);
+            }
             handle_terminal_events(panel_key, session_id);
         }
         let housekeeping =
@@ -2681,6 +2685,10 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
                     images.changed.then_some(images),
                 );
                 last_generations.insert(session_id, generations);
+                #[cfg(feature = "shell-chrome")]
+                if let Some(hwnd) = super::terminal_grid::panel_window(panel_key) {
+                    super::terminal_uia::text_changed(hwnd, session_id);
+                }
             }
             any_change |= text_changed;
             #[cfg(feature = "shell-chrome")]
@@ -2746,6 +2754,28 @@ fn handle_terminal_events(panel_id: &str, session_id: u64) {
     if requests.attention {
         request_attention(panel_id);
     }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(super) fn panel_ids() -> Vec<String> {
+    windows_terminal_panels().keys().cloned().collect()
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(super) fn focus_pane(panel_id: &str, session_id: u64) {
+    {
+        let mut panels = windows_terminal_panels();
+        let tab = panels.get_mut(panel_id).and_then(|panel| {
+            let tab = panel.active_tab_mut()?;
+            tab.sessions().contains(&session_id).then_some(tab)
+        });
+        let Some(tab) = tab else {
+            return;
+        };
+        tab.focused = session_id;
+    }
+    crate::window_host::focus_host_panel(panel_id);
+    publish_active_snapshot(panel_id);
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]

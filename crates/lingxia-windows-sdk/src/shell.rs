@@ -60,6 +60,8 @@ pub mod terminal_grid {
 mod terminal_gpu;
 #[cfg(feature = "terminal-runtime")]
 mod terminal_image_preview;
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(crate) mod terminal_uia;
 /// Without the terminal runtime there is no grid to composite, so the panel
 /// painter's call compiles away to "GDI keeps it".
 #[cfg(not(feature = "terminal-runtime"))]

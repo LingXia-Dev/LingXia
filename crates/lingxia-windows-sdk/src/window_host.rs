@@ -8218,7 +8218,7 @@ fn mark_panel_visible(panel_id: &str, visible: bool) {
     }
 }
 
-fn focus_host_panel(panel_id: &str) {
+pub(crate) fn focus_host_panel(panel_id: &str) {
     #[cfg(feature = "shell-chrome")]
     SIDEBAR_PRESSED_LAST.store(false, Ordering::Relaxed);
     let focused = FOCUSED_HOST_PANEL.get_or_init(|| Mutex::new(None));
@@ -13231,10 +13231,18 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+            WindowsAndMessaging::WM_GETOBJECT => {
+                crate::shell::terminal_uia::get_object(hwnd, wparam, lparam).unwrap_or_else(
+                    || unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) },
+                )
+            }
             WindowsAndMessaging::WM_DESTROY => {
                 hand_over_primary_window_frame(hwnd);
                 #[cfg(feature = "shell-chrome")]
                 unwatch_energy_saver(hwnd);
+                #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+                crate::shell::terminal_uia::window_destroyed(hwnd);
                 unsafe {
                     let _ = windows::Win32::System::RemoteDesktop::WTSUnRegisterSessionNotification(
                         hwnd,

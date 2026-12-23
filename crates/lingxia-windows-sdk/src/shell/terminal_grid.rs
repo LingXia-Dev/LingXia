@@ -283,6 +283,12 @@ pub fn session_grid_size(session_id: u64) -> Option<(u16, u16)> {
     Some((frame.cols, frame.rows))
 }
 
+/// Width and height of a cell, once the pane was painted.
+pub(super) fn cell_size(session_id: u64) -> Option<(i32, i32)> {
+    let geometry = session_grids().get(&session_id)?.geometry?;
+    Some((geometry.cell_width, geometry.line_height))
+}
+
 /// The generation the store already holds, so the caller can ask the engine
 /// only for what changed since.
 pub fn session_generation(session_id: u64) -> u64 {
