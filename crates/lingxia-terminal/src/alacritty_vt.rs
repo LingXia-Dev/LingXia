@@ -53,6 +53,12 @@ const HISTORY_SLACK: usize = 512;
 /// Bytes parsed between two such counts, too few to fill the slack with wrapped text.
 const HISTORY_CHECK_BYTES: usize = 4096;
 
+/// Combining characters a cell keeps, far more than any script stacks. `alacritty_terminal` sets
+/// no limit, so output repeating one would grow a cell without end.
+const MAX_COMBINING: usize = 32;
+/// Non-ASCII characters printed between two checks of that limit.
+const COMBINING_CHECK_CHARS: usize = 8192;
+
 /// Cursor shape names shared with the platform renderers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CursorVisualStyle {
@@ -667,6 +673,8 @@ struct VtInner {
     /// Rows that have left the top of the history. Added to a grid line, it gives the row a number
     /// that stays the same for as long as the row exists.
     evicted: i64,
+    /// Non-ASCII characters since cells were last checked for `MAX_COMBINING`.
+    unchecked_chars: usize,
     /// What a resize did to the main screen while the alternate one was up.
     hidden_resize: HiddenResize,
     places: PlaceLog,
@@ -928,6 +936,7 @@ impl VtScreen {
                 history_limit,
                 history: 0,
                 evicted: 0,
+                unchecked_chars: 0,
                 hidden_resize: HiddenResize::None,
                 places: PlaceLog::default(),
                 place: Place::Unknown,
@@ -1677,6 +1686,35 @@ impl VtInner {
         for piece in bytes.chunks(HISTORY_CHECK_BYTES) {
             self.parser.advance(&mut self.term, piece);
             self.settle_history();
+            self.unchecked_chars += piece.iter().filter(|byte| **byte >= 0xc0).count();
+            if self.unchecked_chars >= COMBINING_CHECK_CHARS {
+                self.unchecked_chars = 0;
+                self.trim_combining();
+            }
+        }
+    }
+
+    fn trim_combining(&mut self) {
+        let (rows, cols) = (self.term.screen_lines(), self.term.columns());
+        let grid = self.term.grid_mut();
+        for row in 0..rows {
+            for col in 0..cols {
+                let cell = &mut grid[Line(row as i32)][Column(col)];
+                let Some(marks) = cell
+                    .zerowidth()
+                    .filter(|marks| marks.len() > MAX_COMBINING)
+                    .map(|marks| marks[..MAX_COMBINING].to_vec())
+                else {
+                    continue;
+                };
+                let (underline, link) = (cell.underline_color(), cell.hyperlink());
+                cell.extra = None;
+                for mark in marks {
+                    cell.push_zerowidth(mark);
+                }
+                cell.set_underline_color(underline);
+                cell.set_hyperlink(link);
+            }
         }
     }
 
@@ -3148,6 +3186,21 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         let placement = screen.image_snapshot(0).placements[0].clone();
         let line = placement.line - frame.first_line;
         assert_eq!(screen.text_in_range((line, 0), (line, 20)), "image");
+    }
+
+    #[test]
+    fn a_cell_keeps_a_bounded_number_of_combining_characters() {
+        let screen = VtScreen::new_with_options(10, 2, None, None, None);
+        screen.feed("e\u{301}\u{302} \x1b[4mx".as_bytes());
+        screen.feed("\u{301}".repeat(100_000).as_bytes());
+        let marks = |col| {
+            let inner = screen.inner.lock();
+            inner.term.grid()[Line(0)][Column(col)]
+                .zerowidth()
+                .map_or(0, <[char]>::len)
+        };
+        assert_eq!(marks(0), 2);
+        assert!(marks(2) < COMBINING_CHECK_CHARS + HISTORY_CHECK_BYTES);
     }
 
     #[test]
