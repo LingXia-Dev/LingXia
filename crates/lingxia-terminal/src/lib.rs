@@ -2035,10 +2035,13 @@ impl TerminalSession {
     }
 
     fn drain_bytes(&mut self) -> Vec<u8> {
+        /// Renderers read once per frame, so this times the frame rate is how fast output can pass.
+        const MAX_DRAIN: usize = 1024 * 1024;
+
         let mut bytes = Vec::new();
         while let Ok(chunk) = self.output.try_recv() {
             bytes.extend_from_slice(&chunk);
-            if bytes.len() >= 256 * 1024 {
+            if bytes.len() >= MAX_DRAIN {
                 // The reader may have nothing more to announce, so ask for the rest here.
                 let waker = self.output_waker.lock().ok().and_then(|slot| slot.clone());
                 if let Some(waker) = waker {
