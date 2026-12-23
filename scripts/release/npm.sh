@@ -51,6 +51,7 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
 fi
 
 ALL_TARGETS=("logic" "test" "view" "webview")
+LIULI_TARGETS=("liuli-core" "liuli-charts" "liuli-jinshu")
 
 case "$PACKAGE_SET" in
   webview) targets=("webview") ;;
@@ -58,7 +59,7 @@ case "$PACKAGE_SET" in
   view) targets=("view") ;;
   test) targets=("test") ;;
   all) targets=("${ALL_TARGETS[@]}") ;;
-  liuli) targets=("liuli-core" "liuli-charts" "liuli-jinshu") ;;
+  liuli) targets=("${LIULI_TARGETS[@]}") ;;
   *) echo "Unknown package set: $PACKAGE_SET" >&2; exit 2 ;;
 esac
 
@@ -182,6 +183,20 @@ npm_package_published() {
   npm view "$name@$version" version >/dev/null 2>&1
 }
 
+# npm checks a package's provenance against `repository.url`, and refuses it only at the real
+# publish: a dry run passes without one.
+verify_repository() {
+  local target dir url
+  for target in "${ALL_TARGETS[@]}" "${LIULI_TARGETS[@]}"; do
+    dir="$(pkg_dir "$target")"
+    url="$(node -p "require('$dir/package.json').repository?.url ?? ''")"
+    if [[ "$url" != "https://github.com/LingXia-Dev/LingXia.git" ]]; then
+      echo "$dir/package.json: repository.url is \"$url\", expected https://github.com/LingXia-Dev/LingXia.git" >&2
+      exit 1
+    fi
+  done
+}
+
 verify_internal_lingxia_versions() {
   local dir="$1"
   node - "$dir" <<'NODE'
@@ -246,6 +261,7 @@ NODE
 
 verify_package_inventory
 verify_workflow_inventory
+verify_repository
 
 if [[ "$PACKAGE_SET" == "all" ]]; then
   verify_publish_order
