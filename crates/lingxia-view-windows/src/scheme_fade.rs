@@ -96,10 +96,19 @@ pub(crate) fn shown(page: isize) {
 /// Page window `page` is going: its pictures go with it. One left behind outlives the page's
 /// thread, and its last messages would reach `proc` after this thread's `PICTURES` is gone.
 pub(crate) fn close(page: isize) {
+    close_where(|picture| picture.page == page);
+}
+
+/// The thread's message loop has ended: no picture outlives it, whatever became of its page.
+pub(crate) fn close_all() {
+    close_where(|_| true);
+}
+
+fn close_where(goes: impl Fn(&Picture) -> bool) {
     let pictures: Vec<isize> = PICTURES.with(|p| {
         p.borrow()
             .iter()
-            .filter(|(_, picture)| picture.page == page)
+            .filter(|(_, picture)| goes(picture))
             .map(|(window, _)| *window)
             .collect()
     });
@@ -316,6 +325,7 @@ unsafe extern "system" fn proc(
 #[cfg(test)]
 mod tests {
     use super::{begin, bgra, close, end, fade_alpha, picture_of};
+    use std::cell::Cell;
     use std::time::Duration;
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -339,45 +349,50 @@ mod tests {
         assert_eq!(fade_alpha(Duration::from_millis(200)), None);
     }
 
+    /// A small window of this thread standing for a page, and the picture over it.
+    fn page_with_picture() -> (HWND, isize) {
+        // SAFETY: a plain window of this thread.
+        let page = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                None,
+                WS_POPUP,
+                0,
+                0,
+                8,
+                8,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        let mut rect = RECT::default();
+        // SAFETY: a query on the window just made.
+        unsafe { GetWindowRect(page, &mut rect) }.unwrap();
+        let size = (
+            (rect.right - rect.left) as u32,
+            (rect.bottom - rect.top) as u32,
+        );
+        let key = page.0 as isize;
+        let frame = (size.0, size.1, vec![255; (size.0 * size.1 * 4) as usize]);
+        assert!(begin(key, frame));
+        (page, picture_of(key).unwrap())
+    }
+
     /// A page closed while its picture waits or fades takes the picture along: a picture still
     /// standing when the page's thread ends aborts the process.
     #[test]
     fn a_closing_page_takes_its_picture_along() {
         for fading in [false, true] {
             let picture = std::thread::spawn(move || {
-                // SAFETY: a plain window of this thread, destroyed below.
-                let page = unsafe {
-                    CreateWindowExW(
-                        WINDOW_EX_STYLE(0),
-                        w!("STATIC"),
-                        None,
-                        WS_POPUP,
-                        0,
-                        0,
-                        8,
-                        8,
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                }
-                .unwrap();
-                let mut rect = RECT::default();
-                // SAFETY: a query on the window just made.
-                unsafe { GetWindowRect(page, &mut rect) }.unwrap();
-                let size = (
-                    (rect.right - rect.left) as u32,
-                    (rect.bottom - rect.top) as u32,
-                );
-                let key = page.0 as isize;
-                let frame = (size.0, size.1, vec![255; (size.0 * size.1 * 4) as usize]);
-                assert!(begin(key, frame));
-                let picture = picture_of(key).unwrap();
+                let (page, picture) = page_with_picture();
                 if fading {
                     end(HWND(picture as *mut _), false);
                 }
-                close(key);
+                close(page.0 as isize);
                 // SAFETY: a query, then this thread's window destroyed once.
                 unsafe {
                     assert!(!IsWindow(Some(HWND(picture as *mut _))).as_bool());
@@ -390,5 +405,35 @@ mod tests {
             // SAFETY: a query on a handle that may be gone.
             assert!(!unsafe { IsWindow(Some(HWND(picture as *mut _))) }.as_bool());
         }
+    }
+
+    /// Destroys a window after the thread's other data is gone, as the system may.
+    struct Late(Cell<isize>);
+
+    impl Drop for Late {
+        fn drop(&mut self) {
+            // SAFETY: a window of this thread; one already gone fails harmlessly.
+            let _ = unsafe { DestroyWindow(HWND(self.0.get() as *mut _)) };
+        }
+    }
+
+    thread_local! {
+        static LATE: Late = const { Late(Cell::new(0)) };
+    }
+
+    /// The host may destroy a page's window and the page never close: a picture left then takes
+    /// its last message once `PICTURES` is gone, which aborts the process.
+    #[test]
+    fn no_picture_outlives_the_message_loop() {
+        std::thread::spawn(|| {
+            // Made before `PICTURES`, so dropped after it.
+            LATE.with(|late| late.0.set(0));
+            let (_, picture) = page_with_picture();
+            LATE.with(|late| late.0.set(picture));
+            crate::quit_message_loop();
+            crate::run_message_loop();
+        })
+        .join()
+        .unwrap();
     }
 }

@@ -544,6 +544,7 @@ fn handle(
         }
         // A host that destroys the window holding the page destroys the page's window too.
         WM_DESTROY => {
+            crate::scheme_fade::close(hwnd.0 as isize);
             crate::recovery::forget(hwnd.0 as isize);
             crate::composition::forget(hwnd.0 as isize);
             crate::set_canvas(hwnd.0 as isize, None);

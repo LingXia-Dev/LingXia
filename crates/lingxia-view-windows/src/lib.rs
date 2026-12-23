@@ -207,6 +207,7 @@ pub fn run_message_loop() {
         }
     }
     dispatch::Dispatcher::retire_current();
+    scheme_fade::close_all();
 }
 
 /// End [`run_message_loop`] on the calling thread once the current message returns.
