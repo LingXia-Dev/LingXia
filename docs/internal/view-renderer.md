@@ -390,6 +390,10 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   the page, placed at the picture's device-pixel bounding box, and the frame clears the
   picture's box once the layer shows a frame: opacity, blur, masks and transforms do
   not reach the video's pixels, and a player drawn in two boxes shows in the larger.
+- On Windows the player's own thread draws each frame into a D3D11 texture the renderer's D3D12
+  device shares, since the system call that draws it blocks for milliseconds. Fences order the
+  two; a texture is drawn into again only once the renderer's queue is past it. Without D3D12
+  sharing, frames are copied through memory on the renderer's thread.
 - On software GPU adapters, skip video-only refreshes while the presenter's previous
   video work is pending. Each tick polls without waiting and picks up the newest frames
   once the queue callback runs. Page revisions bypass this check.

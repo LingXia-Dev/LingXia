@@ -1,6 +1,9 @@
 //! The GPU renderer's `<video>` on Windows' own player: `MediaPlayer` in frame-server mode, with an
 //! `AdaptiveMediaSource` for HLS and DASH so the OS fetches segments, adapts and honours a pinned
-//! rendition. Each new frame is copied into a texture of this player's D3D11 device and uploaded.
+//! rendition. [`frames`] hands each new frame to the renderer.
+mod frames;
+
+use frames::Frames;
 use lingxia_view::hls;
 use lingxia_view::renderer::gpu::video::{Player, install as install_opener};
 use lingxia_view::renderer::gpu::wgpu;
@@ -10,7 +13,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Once};
 use windows::Foundation::{IReference, PropertyValue, TimeSpan, TypedEventHandler, Uri};
-use windows::Graphics::DirectX::Direct3D11::IDirect3DSurface;
 use windows::Media::Core::MediaSource;
 use windows::Media::Playback::{
     MediaPlaybackSession, MediaPlaybackState, MediaPlayer, MediaPlayerError,
@@ -21,18 +23,7 @@ use windows::Media::Streaming::Adaptive::{
     AdaptiveMediaSourceDownloadCompletedEventArgs,
     AdaptiveMediaSourcePlaybackBitrateChangedEventArgs, AdaptiveMediaSourceResourceType,
 };
-use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ,
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION,
-    D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice,
-    ID3D11Device, ID3D11DeviceContext, ID3D11Multithread, ID3D11Texture2D,
-};
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
-use windows::Win32::Graphics::Dxgi::IDXGISurface;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
-use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11SurfaceFromDXGISurface;
 use windows::core::{HSTRING, IInspectable, Interface, Ref};
 
 pub(crate) fn install() {
@@ -101,8 +92,7 @@ struct Events {
     ended: AtomicBool,
     waiting: AtomicBool,
     seeking: AtomicBool,
-    /// A frame newer than the last one copied is ready.
-    due: AtomicBool,
+    frames: Frames,
     closed: AtomicBool,
     /// The adaptive source once its manifest is read, and the pin it is to honour.
     adaptive: Mutex<AdaptiveState>,
@@ -145,23 +135,10 @@ fn bound(source: &AdaptiveMediaSource, pin: Option<u32>) -> windows::core::Resul
     Ok(Some(nearest))
 }
 
-/// The texture the player copies a frame into, as the player sees it, and the one the CPU reads.
-struct Target {
-    size: [u32; 2],
-    drawn: ID3D11Texture2D,
-    surface: IDirect3DSurface,
-    read: ID3D11Texture2D,
-}
-
 struct Video {
     player: MediaPlayer,
     session: MediaPlaybackSession,
     events: Arc<Events>,
-    device: ID3D11Device,
-    context: ID3D11DeviceContext,
-    target: Option<Target>,
-    /// Rewritten each frame: wgpu orders the write after draws that read the last one.
-    texture: Option<(wgpu::Texture, [u32; 2])>,
     rate: f32,
     /// The page asked it to play; it reads as playing while it opens or buffers.
     playing: Cell<bool>,
@@ -171,36 +148,17 @@ struct Video {
     master: String,
 }
 
-// SAFETY: the media player is agile and the D3D11 device multithread-protected; the registry
-// calls one player from one thread at a time.
+// SAFETY: the media player is agile and the frames' Direct3D 11 device multithread-protected; the
+// registry calls one player from one thread at a time.
 unsafe impl Send for Video {}
 
 impl Video {
     fn open(url: &str) -> windows::core::Result<Self> {
         join_mta();
-        // SAFETY: plain D3D11 creation; every out-pointer is checked.
-        let (device, context) = unsafe {
-            let (mut device, mut context) = (None, None);
-            D3D11CreateDevice(
-                None,
-                D3D_DRIVER_TYPE_HARDWARE,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
-            )?;
-            let device: ID3D11Device = device.ok_or_else(windows::core::Error::empty)?;
-            let context: ID3D11DeviceContext = context.ok_or_else(windows::core::Error::empty)?;
-            // The player's frame copies and this player's reads share the immediate context.
-            let _ = device
-                .cast::<ID3D11Multithread>()?
-                .SetMultithreadProtected(true);
-            (device, context)
-        };
-        let events = Arc::new(Events::default());
+        let events = Arc::new(Events {
+            frames: Frames::warm(),
+            ..Events::default()
+        });
         let player = MediaPlayer::new()?;
         player.SetIsVideoFrameServerEnabled(true)?;
         // Paused on the first frame until the page's props say play.
@@ -213,7 +171,19 @@ impl Video {
                 Ok(())
             })
         };
-        player.VideoFrameAvailable(&on(|e| e.due.store(true, Ordering::Release)))?;
+        let arrived = events.clone();
+        player.VideoFrameAvailable(&TypedEventHandler::<MediaPlayer, IInspectable>::new(
+            move |sender: Ref<MediaPlayer>, _: Ref<IInspectable>| {
+                if let Some(player) = sender.as_ref()
+                    && !arrived.closed.load(Ordering::Acquire)
+                {
+                    let session = player.PlaybackSession()?;
+                    let size = [session.NaturalVideoWidth()?, session.NaturalVideoHeight()?];
+                    arrived.frames.arrived(player, size);
+                }
+                Ok(())
+            },
+        ))?;
         player.MediaEnded(&on(|e| e.ended.store(true, Ordering::Release)))?;
         let wants_play = events.clone();
         player.MediaOpened(&TypedEventHandler::<MediaPlayer, IInspectable>::new(
@@ -257,7 +227,7 @@ impl Video {
         session.SeekCompleted(&on_session(|e| {
             e.seeking.store(false, Ordering::Release);
             // A paused seek's frame comes with no frame event of its own.
-            e.due.store(true, Ordering::Release);
+            e.frames.set_due();
         }))?;
         if is_adaptive(url) {
             open_adaptive(&player, &events, url)?;
@@ -269,10 +239,6 @@ impl Video {
             player,
             session,
             events,
-            device,
-            context,
-            target: None,
-            texture: None,
             rate: 1.0,
             playing: Cell::new(false),
             looped: Cell::new(false),
@@ -281,51 +247,12 @@ impl Video {
         })
     }
 
-    fn target(&mut self, size: [u32; 2]) -> windows::core::Result<&Target> {
-        if self.target.as_ref().is_none_or(|t| t.size != size) {
-            let mut desc = D3D11_TEXTURE2D_DESC {
-                Width: size[0],
-                Height: size[1],
-                MipLevels: 1,
-                ArraySize: 1,
-                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                SampleDesc: DXGI_SAMPLE_DESC {
-                    Count: 1,
-                    Quality: 0,
-                },
-                Usage: D3D11_USAGE_DEFAULT,
-                BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
-                CPUAccessFlags: 0,
-                MiscFlags: 0,
-            };
-            let (mut drawn, mut read) = (None, None);
-            // SAFETY: descriptions of plain 2D textures on this player's device.
-            let surface = unsafe {
-                self.device.CreateTexture2D(&desc, None, Some(&mut drawn))?;
-                desc.Usage = D3D11_USAGE_STAGING;
-                desc.BindFlags = 0;
-                desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
-                self.device.CreateTexture2D(&desc, None, Some(&mut read))?;
-                let drawn = drawn.as_ref().ok_or_else(windows::core::Error::empty)?;
-                CreateDirect3D11SurfaceFromDXGISurface(&drawn.cast::<IDXGISurface>()?)?
-                    .cast::<IDirect3DSurface>()?
-            };
-            self.target = Some(Target {
-                size,
-                drawn: drawn.ok_or_else(windows::core::Error::empty)?,
-                surface,
-                read: read.ok_or_else(windows::core::Error::empty)?,
-            });
-        }
-        Ok(self.target.as_ref().expect("made above"))
-    }
-
     fn frame(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> windows::core::Result<Option<(wgpu::Texture, [u16; 2])>> {
-        if !self.events.due.swap(false, Ordering::AcqRel) {
+        if !self.events.frames.has_new() {
             return Ok(None);
         }
         let width = self.session.NaturalVideoWidth()?;
@@ -334,73 +261,11 @@ impl Video {
         {
             return Ok(None);
         }
-        let size = [width, height];
-        let player = self.player.clone();
-        let context = self.context.clone();
-        let target = self.target(size)?;
-        let (drawn, read) = (target.drawn.clone(), target.read.clone());
-        if let Err(error) = player.CopyFrameToVideoSurface(&target.surface) {
-            // No frame decoded yet: the next frame event brings one.
-            log::debug!(target: "lingxia_view", "video frame copy: {error}");
-            return Ok(None);
-        }
-        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        // SAFETY: textures of this player's device; the mapping is read before it is released.
-        unsafe {
-            context.CopyResource(&read, &drawn);
-            context.Map(&read, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
-        }
-        let texture = match &self.texture {
-            Some((texture, at)) if *at == size => texture.clone(),
-            _ => {
-                let texture = device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("LingXia video frame"),
-                    size: wgpu::Extent3d {
-                        width,
-                        height,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Bgra8Unorm,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                    view_formats: &[],
-                    texture_binding_view_dimension: None,
-                });
-                self.texture = Some((texture.clone(), size));
-                texture
-            }
-        };
-        // SAFETY: the mapping holds `RowPitch` bytes for each of `height` rows until unmapped.
-        let bytes = unsafe {
-            std::slice::from_raw_parts(
-                mapped.pData.cast::<u8>(),
-                mapped.RowPitch as usize * height as usize,
-            )
-        };
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            bytes,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(mapped.RowPitch),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        // SAFETY: the mapping made above.
-        unsafe { context.Unmap(&read, 0) };
-        Ok(Some((texture, [width as u16, height as u16])))
+        let frame = self
+            .events
+            .frames
+            .take(&self.player, [width, height], device, queue)?;
+        Ok(frame.map(|texture| (texture, [width as u16, height as u16])))
     }
 
     fn ended(&self) -> bool {
@@ -611,7 +476,7 @@ impl Drop for Video {
 
 impl Player for Video {
     fn has_new(&self) -> bool {
-        self.events.due.load(Ordering::Acquire)
+        self.events.frames.has_new()
     }
 
     fn next_frame(
