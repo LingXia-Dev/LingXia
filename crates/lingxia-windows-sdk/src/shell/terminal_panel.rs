@@ -1754,7 +1754,7 @@ fn open_windows_terminal_session_panel(
                 taken
             };
             #[cfg(feature = "shell-chrome")]
-            if event.vk != 0 && !event.release {
+            if event.vk != 0 && !event.release && !alt_gr_types(event.vk) {
                 let action = lingxia::terminal::shortcut(
                     event.vk,
                     event.base,
@@ -1795,6 +1795,8 @@ fn open_windows_terminal_session_panel(
                 ..Default::default()
             };
             let exact = lingxia_terminal::terminal_keyboard_flags(session_id) != 0;
+            // AltGr is Control with Alt, and types.
+            let alt_gr = event.ctrl && event.alt && (event.vk == 0 || chord_types(event.vk));
             if exact {
                 key.super_key = event.meta;
                 key.kind = if event.release {
@@ -1807,8 +1809,7 @@ fn open_windows_terminal_session_panel(
                 key.base = event.base;
                 key.us = us_character(event.vk);
                 // A chord may type nothing, or a control character that several keys share.
-                // AltGr is Control with Alt, and types.
-                let chord = event.ctrl != event.alt || event.meta;
+                let chord = (event.ctrl || event.alt || event.meta) && !alt_gr;
                 let typed = event.character.is_none() && event.base.is_some();
                 if typed && (chord || event.release) {
                     key.character = event.base;
@@ -1818,6 +1819,14 @@ fn open_windows_terminal_session_panel(
                 }
             } else if event.release {
                 return false;
+            } else if event.ctrl
+                && event.alt
+                && !alt_gr
+                && let Some(base @ ('a'..='z' | '[' | '\\' | ']')) = event.base
+            {
+                // Windows types nothing for these.
+                key.character = Some(char::from(base as u8 & 0x1f));
+                key.ctrl = false;
             }
             let encoded = lingxia_terminal::terminal_encode_key(session_id, key);
             if exact && encoded.is_some() && event.vk != 0 && !event.release {
@@ -1864,6 +1873,36 @@ fn open_windows_terminal_session_panel(
 
     thread::spawn(move || run_terminal_panel_poll_loop(&panel_key, &stop));
     Ok(())
+}
+
+/// Whether the key is typed with AltGr, which Windows reports as Control with Alt, and stands for a
+/// character: `]` on a German 9. That is no shortcut, as it is with the left Alt.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn alt_gr_types(vk: u32) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_RMENU};
+    let down = |key: u16| unsafe { GetKeyState(i32::from(key)) < 0 };
+    down(VK_RMENU.0) && down(VK_CONTROL.0) && chord_types(vk)
+}
+
+/// Whether the key types something with the modifiers now down.
+#[cfg(feature = "terminal-runtime")]
+fn chord_types(vk: u32) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardState, MAPVK_VK_TO_VSC, MapVirtualKeyW, ToUnicode,
+    };
+    let mut keys = [0u8; 256];
+    let mut typed = [0u16; 8];
+    unsafe {
+        // Without the third flag bit a dead key would change what the next key types.
+        GetKeyboardState(&mut keys).is_ok()
+            && ToUnicode(
+                vk,
+                MapVirtualKeyW(vk, MAPVK_VK_TO_VSC),
+                Some(&keys),
+                &mut typed,
+                1 << 2,
+            ) != 0
+    }
 }
 
 /// What the key in the same place types without modifiers on a US keyboard.
