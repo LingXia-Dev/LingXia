@@ -233,7 +233,8 @@ pub fn open_session(surface: &str, cols: u16, rows: u16, cwd: Option<PathBuf>) -
     if let Some(hook) = HOOKS.get().and_then(|hooks| hooks.launch.as_ref()) {
         hook(&mut launch);
     }
-    let spec = lingxia_terminal::TerminalSessionSpec {
+    let named = launch.program.clone();
+    let mut spec = lingxia_terminal::TerminalSessionSpec {
         cwd: launch.cwd,
         // Without arguments a known shell still gets its integration.
         args: (!launch.args.is_empty()).then_some(launch.args),
@@ -243,7 +244,22 @@ pub fn open_session(surface: &str, cols: u16, rows: u16, cwd: Option<PathBuf>) -
         shell_integration: true,
         ..Default::default()
     };
-    let id = lingxia_terminal::terminal_create_with_spec(cols, rows, spec);
+    let mut id = lingxia_terminal::terminal_create_with_spec(cols, rows, spec.clone());
+    if id == 0
+        && let Some(program) = named
+    {
+        // An empty pane would say nothing of a shell that was moved or uninstalled.
+        spec.notice = Some(
+            lingxia_platform::i18n::text(
+                "terminal.shell_failed",
+                "Could not start {program}. This is your default shell.",
+            )
+            .replace("{program}", &program),
+        );
+        spec.program = None;
+        spec.args = None;
+        id = lingxia_terminal::terminal_create_with_spec(cols, rows, spec);
+    }
     if id != 0
         && let Ok(mut keys) = KEYS.lock()
     {

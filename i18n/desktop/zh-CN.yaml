@@ -51,6 +51,7 @@ terminal:
   close_running: "{program} 仍在运行。关闭会停止它，未保存的内容可能丢失。"
   label: "终端"
   copy_output: "复制命令输出"
+  shell_failed: "无法启动 {program}，已改用默认 shell。"
   status_working: "进行中"
   status_attention: "有提醒"
   status_done: "已完成"

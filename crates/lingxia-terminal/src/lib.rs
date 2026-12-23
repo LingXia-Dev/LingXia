@@ -165,6 +165,8 @@ pub struct TerminalSessionSpec {
     /// [`terminal_set_default_theme`]. Themes are live-swappable
     /// afterwards via [`terminal_set_theme`].
     pub theme: Option<TerminalTheme>,
+    /// Printed before anything the program says.
+    pub notice: Option<String>,
 }
 
 /// Create a cross-platform terminal engine session.
@@ -1812,6 +1814,10 @@ impl TerminalSession {
         if let Ok(style) = DEFAULT_CURSOR.lock() {
             vt.set_default_cursor(*style);
         }
+        if let Some(notice) = &spec.notice {
+            let notice: String = notice.chars().filter(|ch| !ch.is_control()).collect();
+            vt.feed(format!("{notice}\r\n").as_bytes());
+        }
 
         // Bounded so a consumer that stops polling can't buffer PTY
         // output without limit. When the channel fills the reader
@@ -3150,6 +3156,31 @@ mod tests {
         let found = terminal_search_data(id, "needle", TerminalSearchMode::Plain, 10).unwrap();
         assert_eq!(found.matches[0].start_line, first + line);
         terminal_close(id);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_notice_comes_before_what_the_program_says() {
+        let id = terminal_create_with_spec(
+            80,
+            24,
+            TerminalSessionSpec {
+                program: Some("/bin/echo".to_string()),
+                args: Some(vec!["program".to_string()]),
+                notice: Some("the notice".to_string()),
+                ..Default::default()
+            },
+        );
+        assert_ne!(id, 0);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut text = String::new();
+        while Instant::now() < deadline && !text.contains("program") {
+            std::thread::sleep(Duration::from_millis(25));
+            text = terminal_text_view(id, -1, 50);
+        }
+        terminal_close(id);
+        assert!(text.find("the notice") < text.find("program"), "{text}");
+        assert!(text.contains("the notice"), "{text}");
     }
 
     #[test]
