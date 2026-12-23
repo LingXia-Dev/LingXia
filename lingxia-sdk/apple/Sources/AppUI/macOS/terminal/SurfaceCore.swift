@@ -650,6 +650,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     var onCloseRequested: ((UUID) -> Void)?
     var onPaneMoveRequested: ((UUID, UUID, LingXiaTerminalSplitDirection) -> Bool)?
 
+    /// The shell ended at once. The pane stays, to show what it said, until a key is pressed.
+    private var startFailed = false
+
     private let terminalView = LingXiaTerminalCanvasView()
     private let dragHandle = LingXiaTerminalPaneDragHandleView()
     private let closeButton = LingXiaTerminalPaneCloseButton()
@@ -697,6 +700,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         }
 
         terminalView.onInput = { [weak self] input in
+            if self?.dismissFailedStart() == true { return }
             if let self {
                 lxTerminalLog("pane.textInput pane=\(self.paneID.uuidString) bytes=\(input.utf8.count)")
             }
@@ -709,6 +713,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             self?.session.copy(from: start, to: end)
         }
         terminalView.onKey = { [weak self] key in
+            if key.kind == .press, self?.dismissFailedStart() == true { return }
             self?.session.send(key)
         }
         terminalView.onMousePress = { [weak self] report in
@@ -751,6 +756,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             )
         }
         terminalView.onResetRequested = { [weak self] in
+            self?.startFailed = false
             self?.terminalView.clearImages()
             self?.session.restart()
         }
@@ -822,9 +828,14 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
                 self?.appendOutput("\r\n[terminal error] \(error)\r\n")
             }
         }
-        session.onExit = { [weak self] in
+        session.onExit = { [weak self] atOnce in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                if atOnce {
+                    lxTerminalLog("pane.startFailed pane=\(self.paneID.uuidString)")
+                    self.startFailed = true
+                    return
+                }
                 lxTerminalLog("pane.exit pane=\(self.paneID.uuidString)")
                 self.onExited?(self.paneID)
             }
@@ -900,6 +911,14 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
     func runningProgram() -> String? {
         session.runningProgram()
+    }
+
+    /// Closes the pane if it is only kept to show why its shell failed. Returns whether it was.
+    private func dismissFailedStart() -> Bool {
+        guard startFailed else { return false }
+        startFailed = false
+        onExited?(paneID)
+        return true
     }
 
     func sendInput(_ input: String) {
@@ -2910,8 +2929,11 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     var onConfigChanged: (() -> Void)?
     var onRequests: (@MainActor @Sendable (LingXiaTerminalRequests) -> Void)?
     var onError: ((String) -> Void)?
-    var onExit: (() -> Void)?
+    /// Told whether the shell ended so soon that it cannot have worked.
+    var onExit: ((Bool) -> Void)?
 
+    private static let failedStart: UInt64 = 1_000_000_000
+    private var startedAt = DispatchTime.now()
     private let ioQueue = DispatchQueue(label: "app.lingxia.terminal.pty", qos: .userInitiated)
     /// Of its own: looking for a file can hang on a dead network drive.
     private let linkQueue = DispatchQueue(label: "app.lingxia.terminal.link", qos: .userInitiated)
@@ -2973,6 +2995,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             return
         }
         sessionID = id
+        startedAt = .now()
         started.withLock { startedID = id }
         lxTerminalLogAsync("pty.start created session=\(id)")
         if let size {
@@ -3405,8 +3428,9 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     }
 
     private func emitExit() {
+        let atOnce = DispatchTime.now().uptimeNanoseconds - startedAt.uptimeNanoseconds < Self.failedStart
         DispatchQueue.main.async { [onExit] in
-            onExit?()
+            onExit?(atOnce)
         }
     }
 }
