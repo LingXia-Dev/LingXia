@@ -876,6 +876,48 @@ impl Inputs {
         applied
     }
 
+    /// Replace editor `id`'s text as typing would and answer the input to report. The focus stays
+    /// where it is: a field without it settles as a blur leaves it. `None` when it is gone,
+    /// disabled, or holds `text` already.
+    pub fn fill(
+        &mut self,
+        id: &str,
+        text: String,
+        renderer: &mut Renderer,
+    ) -> Result<Option<String>, String> {
+        let Some(entry) = self.entries.get_mut(id).filter(|entry| entry.enabled) else {
+            return Ok(None);
+        };
+        let edits = [
+            Edit::FinishComposition,
+            Edit::SelectAll,
+            Edit::Replace {
+                text,
+                cursor: 1,
+                composing: false,
+            },
+        ];
+        if self.focused.as_deref() == Some(id) {
+            return self.edit(id, &edits, renderer);
+        }
+        let before = entry.editor.clone();
+        // An editor takes edits only while it is focused; the page's focus does not move.
+        renderer.edit_text(&mut entry.editor, &[Edit::Focus])?;
+        let filled = self.edit(id, &edits, renderer).and_then(|input| {
+            self.commit(id, renderer)?;
+            Ok(input)
+        });
+        if let Some(entry) = self.entries.get_mut(id) {
+            match &filled {
+                Ok(_) => {
+                    renderer.edit_text(&mut entry.editor, &[Edit::Blur])?;
+                }
+                Err(_) => entry.editor = before,
+            }
+        }
+        filled
+    }
+
     /// `edits` on `entry`'s editor, trimmed by its rules; the caller restores it on failure.
     fn apply(
         entry: &mut Entry,
@@ -1298,6 +1340,29 @@ mod tests {
 
     fn text(inputs: &Inputs, id: &str) -> String {
         inputs.entries[id].editor.snapshot().text
+    }
+
+    #[test]
+    fn a_fill_leaves_the_focus_and_its_token_where_they_are() {
+        let (mut inputs, ids, mut renderer) = editors(3, None);
+        inputs.focus(&ids[1], &mut renderer).unwrap();
+        let token = inputs.reply(&ids[1], false).token;
+        for (id, value) in ids.iter().zip(["ada", "secret", "123456"]) {
+            assert_eq!(
+                inputs.fill(id, value.into(), &mut renderer).unwrap(),
+                Some(value.to_owned())
+            );
+            assert!(inputs.valid(&ids[1], token));
+        }
+        assert_eq!(text(&inputs, &ids[1]), "secret");
+        assert!(
+            !inputs.entries[&ids[0]].editor.snapshot().focused,
+            "a filled field is not left editing"
+        );
+        assert_eq!(
+            inputs.fill("gone", "text".into(), &mut renderer).unwrap(),
+            None
+        );
     }
 
     #[test]

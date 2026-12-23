@@ -146,8 +146,8 @@ impl ImeConfig {
 /// The credential an `autoComplete` token names. System password managers fill and save only
 /// the platform's own text inputs, so each platform lays one over every such field: the
 /// focused field's native input takes the keyboard, the core keeps the text. A platform syncs
-/// what the native input holds back as a whole-value edit, sends its return key as a submit,
-/// and on a submit from a secure field asks the password manager to save.
+/// what the native input holds back as a whole-value edit and sends its return key as a submit.
+/// A submit saves nothing: the page may refuse it. See [`autofillable`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Credential {
@@ -183,12 +183,13 @@ pub struct CredentialField {
     pub capitalize: Capitalize,
 }
 
-/// The enabled credential fields among `nodes`, in tree order.
+/// The credential fields among `nodes`, in tree order. A disabled one is there too: a form
+/// disabled while it submits has not left, and taking its native inputs away would offer to save.
 pub fn credential_fields(nodes: &[crate::scene::node::NodeSnapshot]) -> Vec<CredentialField> {
     nodes
         .iter()
         .filter_map(|node| {
-            let input = node.input.as_ref().filter(|i| i.enabled)?;
+            let input = node.input.as_ref()?;
             let kind = Credential::of(input.ime.auto_complete.as_deref())?;
             Some(CredentialField {
                 id: node.identity.to_string(),
@@ -205,6 +206,16 @@ pub fn credential_fields(nodes: &[crate::scene::node::NodeSnapshot]) -> Vec<Cred
             })
         })
         .collect()
+}
+
+/// Whether `nodes` hold a field the system can fill. One that is disabled or scrolled away
+/// counts. Once the last one leaves the page the entry is over, whatever it was for, and the
+/// system may offer to save it.
+pub fn autofillable(nodes: &[crate::scene::node::NodeSnapshot]) -> bool {
+    nodes
+        .iter()
+        .filter_map(|node| node.input.as_ref()?.ime.auto_complete.as_deref())
+        .any(|token| !matches!(token, "on" | "off"))
 }
 
 #[cfg(test)]

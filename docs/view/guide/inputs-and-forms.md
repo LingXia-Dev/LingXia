@@ -98,7 +98,7 @@ editor finishes the composition, so the last composed text is the value.
 | `type` | `input` | `text`, `password` (masked, no learning), `email`, `number` (a keyboard with a decimal point; `inputMode="numeric"` for digits only), `tel`, `search`, `date`, `time` |
 | `inputMode` | `input`, `textarea` | keyboard only: `text`, `numeric` (digits), `decimal` (digits and the locale's separator), `tel`, `email`; with `type="number"` only `numeric`/`decimal`, not with `search`/`date`/`time` |
 | `maxLength` | all | 1–65536 UTF-16 units; insertions are cut, existing text is kept |
-| `autoComplete` | all | HTML autocomplete token for the system autofill and password manager (`username`, `current-password`, `new-password`, `email`, `one-time-code`, …); saved passwords need `webCredentials.hosts` in `lingxia.yaml` |
+| `autoComplete` | all | HTML autocomplete token for the system autofill and password manager (`username`, `current-password`, `new-password`, `email`, `one-time-code`, …); saved passwords need `webCredentials.hosts` in `lingxia.yaml`. The system may offer to save once the last field with a token other than `on`/`off` leaves the page, or the page closes, not on submit: while submitting, disable the fields rather than take them away, and give each step of a multi-step form its own `key` |
 | `enterKeyHint` | all | the label of the keyboard's action key |
 | `autoCapitalize` | all | `none`, `sentences`, `words`, `characters` (`off`/`on` are `none`/`sentences`) |
 | `spellCheck` | all | spelling suggestions on or off |

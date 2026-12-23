@@ -176,6 +176,9 @@ pub trait InputMethod {
     fn reconcile(&self, frame: &FrameSnapshot);
     /// Focus or place the caret in an editor ([`Dispatch::Editor`]).
     fn focus(&self, editor: &Dispatch, frame: &FrameSnapshot);
+    /// The page's last autofillable field left ([`crate::interaction::ime::autofillable`]): the
+    /// system may offer to save what was entered. Runs before that frame's [`Self::reconcile`].
+    fn autofill_ended(&self) {}
     /// A non-editor activation is about to run; end text input.
     fn activation(&self);
     /// The page instance ended; drop the connection without blurring.

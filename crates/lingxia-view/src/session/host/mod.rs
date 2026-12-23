@@ -553,6 +553,8 @@ struct Main<F> {
     act_call: Option<(u64, String)>,
     /// The act in progress is a `fill`: its edit sets an unfocused editor's text in the core.
     act_fill: bool,
+    /// The last reconciled frame held a field the system can fill.
+    autofillable: bool,
     virtual_rows: virtual_rows::VirtualRows,
     snaps: snap::Snaps,
     clock: clock::Clock,
@@ -857,6 +859,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     frame_steps: None,
                     act_call: None,
                     act_fill: false,
+                    autofillable: false,
                     virtual_rows: Default::default(),
                     snaps: Default::default(),
                     clock: Default::default(),
@@ -2826,6 +2829,8 @@ impl<A: PlatformAdapter> Inner<A> {
         log::info!(target: "lingxia_view", "recovery cleared: the page reloads");
         self.adapter.recovery(None);
         self.adapter.reset();
+        // A reload abandons what was entered: nothing to save.
+        self.main().autofillable = false;
         self.adapter.clear_webviews();
         self.deliver(effects);
         for token in cancelled {
