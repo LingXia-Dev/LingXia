@@ -774,6 +774,18 @@ pub struct WindowsHostPanelTab {
     pub id: u64,
     pub title: String,
     pub active: bool,
+    /// Drawn before the title.
+    pub status: Option<WindowsHostPanelTabStatus>,
+}
+
+/// What a tab says of the programs in it, in the order they matter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WindowsHostPanelTabStatus {
+    Working,
+    Attention,
+    Done,
+    Error,
+    Blocked,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -996,7 +1008,13 @@ pub struct WindowsHostPanelKeyEvent {
     pub ctrl: bool,
     pub shift: bool,
     pub alt: bool,
+    /// The Windows key.
+    pub meta: bool,
     pub character: Option<char>,
+    /// What the key types without modifiers.
+    pub base: Option<char>,
+    pub repeat: bool,
+    pub release: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

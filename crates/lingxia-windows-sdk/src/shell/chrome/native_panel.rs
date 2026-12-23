@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::dpi::px;
+use lingxia_windows_contract::WindowsHostPanelTabStatus;
 use windows::Win32::Graphics::Gdi::{RestoreDC, SaveDC};
 
 /// Restores the DC's saved state (clip region included) on drop, so the
@@ -351,12 +352,20 @@ pub(super) fn draw_terminal_panel_content(
                 blend_rgb(chrome.text, chrome.header, 8),
             );
         }
-        let title = native
-            .tabs
-            .iter()
-            .find(|item| item.id == tab.tab_id)
-            .map(|item| item.title.as_str())
-            .unwrap_or_default();
+        let item = native.tabs.iter().find(|item| item.id == tab.tab_id);
+        let title = item.map(|item| item.title.as_str()).unwrap_or_default();
+        let mut title_rect = tab.title;
+        if let Some(status) = item.and_then(|item| item.status) {
+            let (glyph, color) = match status {
+                WindowsHostPanelTabStatus::Working => ("\u{2026}", chrome.text_muted),
+                WindowsHostPanelTabStatus::Attention => ("\u{25cf}", 0x3b82f6),
+                WindowsHostPanelTabStatus::Done => ("\u{2713}", 0x22a55a),
+                WindowsHostPanelTabStatus::Error => ("\u{2715}", 0xd93f3f),
+                WindowsHostPanelTabStatus::Blocked => ("!", 0xe08600),
+            };
+            draw_text_antialiased(hdc, glyph, title_rect, color, DT_LEFT);
+            title_rect.left = (title_rect.left + px(16)).min(title_rect.right);
+        }
         let color = if tab.active {
             chrome.text
         } else {
@@ -364,7 +373,7 @@ pub(super) fn draw_terminal_panel_content(
         };
         // Grayscale AA throughout the header: ClearType subpixel rendering
         // fringes text against a chrome color it knows nothing about.
-        draw_text_antialiased(hdc, title, tab.title, color, DT_LEFT);
+        draw_text_antialiased(hdc, title, title_rect, color, DT_LEFT);
         if let Some(close) = tab.close {
             let close_color = if tab.active {
                 chrome.text_muted

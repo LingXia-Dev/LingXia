@@ -86,9 +86,10 @@ use windows::Win32::UI::Input::Ime::{
     ImmSetCandidateWindow, ImmSetCompositionWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetAsyncKeyState, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture,
-    SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_ESCAPE,
-    VK_F4, VK_F10, VK_LBUTTON, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT,
+    EnableWindow, GetAsyncKeyState, GetKeyState, IsWindowEnabled, MAPVK_VK_TO_CHAR,
+    MAPVK_VSC_TO_VK_EX, MapVirtualKeyW, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE,
+    TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_ESCAPE, VK_F4, VK_F10,
+    VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     self, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
@@ -13332,14 +13333,17 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     return LRESULT(0);
                 }
-                if handle_host_panel_key_message(msg, wparam) {
+                if handle_host_panel_key_message(msg, wparam, lparam) {
                     return LRESULT(0);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
-            #[cfg(feature = "shell-chrome")]
-            WindowsAndMessaging::WM_KEYUP if wparam.0 == usize::from(VK_CONTROL.0) => {
-                refresh_terminal_link(hwnd);
+            WindowsAndMessaging::WM_KEYUP | WindowsAndMessaging::WM_SYSKEYUP => {
+                #[cfg(feature = "shell-chrome")]
+                if wparam.0 == usize::from(VK_CONTROL.0) {
+                    refresh_terminal_link(hwnd);
+                }
+                handle_host_panel_key_message(msg, wparam, lparam);
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_KEYDOWN => {
@@ -13409,7 +13413,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     return LRESULT(0);
                 }
-                if handle_host_panel_key_message(msg, wparam) {
+                if handle_host_panel_key_message(msg, wparam, lparam) {
                     return LRESULT(0);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -13432,7 +13436,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // otherwise takes the release of Alt for a lone press and opens the menu.
                 let vk = wparam.0;
                 if vk != usize::from(VK_F4.0)
-                    && handle_host_panel_key_message(msg, wparam)
+                    && handle_host_panel_key_message(msg, wparam, lparam)
                     && vk == usize::from(VK_F10.0)
                 {
                     return LRESULT(0);
@@ -13779,7 +13783,42 @@ fn utf16_character(unit: u16) -> Utf16Unit {
     .map_or(Utf16Unit::Invalid, Utf16Unit::Character)
 }
 
-fn handle_host_panel_key_message(msg: u32, wparam: WPARAM) -> bool {
+/// The key behind the next `WM_CHAR`, which only carries what it typed.
+#[derive(Clone, Copy, Default)]
+struct PressedKey {
+    base: Option<char>,
+    repeat: bool,
+}
+
+/// What a key types without modifiers.
+fn unmodified_character(vk: u32) -> Option<char> {
+    let code = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) };
+    // The top bit marks a dead key.
+    char::from_u32(code & 0x7fff_ffff)
+        .filter(|ch| *ch != '\0')
+        .and_then(|ch| ch.to_lowercase().next())
+}
+
+/// Shift, Control and Alt arrive without their side.
+fn sided_key(vk: u32, lparam: LPARAM) -> u32 {
+    let extended = lparam.0 & (1 << 24) != 0;
+    match vk {
+        0x10 => {
+            let scan_code = (lparam.0 >> 16) as u32 & 0xff;
+            unsafe { MapVirtualKeyW(scan_code, MAPVK_VSC_TO_VK_EX) }
+        }
+        0x11 => 0xa2 + u32::from(extended),
+        0x12 => 0xa4 + u32::from(extended),
+        _ => vk,
+    }
+}
+
+fn handle_host_panel_key_message(msg: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
+    thread_local! {
+        static PRESSED: std::cell::Cell<PressedKey> = const {
+            std::cell::Cell::new(PressedKey { base: None, repeat: false })
+        };
+    }
     let Some(panel_id) = focused_input_host_panel() else {
         return false;
     };
@@ -13799,19 +13838,40 @@ fn handle_host_panel_key_message(msg: u32, wparam: WPARAM) -> bool {
     } else {
         None
     };
+    let release = matches!(
+        msg,
+        WindowsAndMessaging::WM_KEYUP | WindowsAndMessaging::WM_SYSKEYUP
+    );
+    let pressed = matches!(
+        msg,
+        WindowsAndMessaging::WM_KEYDOWN | WindowsAndMessaging::WM_SYSKEYDOWN
+    );
+    let vk = if pressed || release {
+        sided_key(wparam.0 as u32, lparam)
+    } else {
+        0
+    };
+    let key = if pressed || release {
+        PressedKey {
+            base: unmodified_character(vk),
+            repeat: pressed && lparam.0 & (1 << 30) != 0,
+        }
+    } else {
+        PRESSED.get()
+    };
+    if pressed {
+        PRESSED.set(key);
+    }
     let event = WindowsHostPanelKeyEvent {
-        vk: if matches!(
-            msg,
-            WindowsAndMessaging::WM_KEYDOWN | WindowsAndMessaging::WM_SYSKEYDOWN
-        ) {
-            wparam.0 as u32
-        } else {
-            0
-        },
+        vk,
         ctrl: key_is_down(VK_CONTROL.0 as i32),
         shift: key_is_down(VK_SHIFT.0 as i32),
         alt: key_is_down(VK_MENU.0 as i32),
+        meta: key_is_down(VK_LWIN.0 as i32) || key_is_down(VK_RWIN.0 as i32),
         character,
+        base: key.base,
+        repeat: key.repeat,
+        release,
     };
     let used = handler(event);
     #[cfg(feature = "shell-chrome")]

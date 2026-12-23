@@ -309,6 +309,7 @@ struct TerminalTab {
     zoomed: bool,
     custom_title: Option<String>,
     auto_title: String,
+    status: Option<lingxia_windows_contract::WindowsHostPanelTabStatus>,
 }
 
 #[cfg(feature = "terminal-runtime")]
@@ -322,6 +323,7 @@ impl TerminalTab {
             zoomed: false,
             custom_title: None,
             auto_title: String::new(),
+            status: None,
         }
     }
 
@@ -521,6 +523,9 @@ pub(super) fn close_terminal_tab(panel_id: &str, tab_id: u64) {
             };
             tab.sessions()
         };
+        #[cfg(feature = "shell-chrome")]
+        ask_to_close(panel_id, session_ids);
+        #[cfg(not(feature = "shell-chrome"))]
         close_terminal_tab_by_sessions(panel_id, &session_ids);
     }
     #[cfg(not(feature = "terminal-runtime"))]
@@ -539,7 +544,7 @@ pub(super) fn open_terminal_tab(panel_id: &str) {
         {
             let mut panels = windows_terminal_panels();
             let Some(panel) = panels.get_mut(panel_id) else {
-                lingxia_terminal::terminal_close(session_id);
+                lingxia::terminal::close_session(session_id);
                 return;
             };
             panel.tabs.push(TerminalTab::new(session_id));
@@ -572,7 +577,7 @@ pub(super) fn split_focused_pane(panel_id: &str, dir: SplitDir) -> bool {
                 .get_mut(panel_id)
                 .and_then(|panel| panel.active_tab_mut())
             else {
-                lingxia_terminal::terminal_close(session_id);
+                lingxia::terminal::close_session(session_id);
                 return false;
             };
             let target = tab.focused;
@@ -588,7 +593,7 @@ pub(super) fn split_focused_pane(panel_id: &str, dir: SplitDir) -> bool {
             publish_tab_strip(panel_id);
             publish_active_snapshot(panel_id);
         } else {
-            lingxia_terminal::terminal_close(session_id);
+            lingxia::terminal::close_session(session_id);
         }
         split
     }
@@ -616,7 +621,7 @@ pub(super) fn close_focused_pane(panel_id: &str) {
                 .map(|tab| tab.focused)
         };
         if let Some(focused) = focused {
-            close_pane_session(panel_id, focused);
+            ask_to_close(panel_id, vec![focused]);
         }
     }
     #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
@@ -1069,9 +1074,21 @@ pub(crate) fn select_terminal_row_on_triple_click(panel_id: &str, x: i32, y: i32
 fn select_terminal_unit(panel_id: &str, x: i32, y: i32, whole_row: bool) -> bool {
     let selected = super::terminal_grid::select_unit_at(panel_id, x, y, whole_row);
     if selected {
+        copy_on_select(panel_id);
         invalidate_panel(panel_id);
     }
     selected
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn copy_on_select(panel_id: &str) {
+    if lingxia_terminal_config::runtime::current_config()
+        .selection
+        .copy_on_select
+        && active_session_id(panel_id).is_some_and(super::terminal_grid::has_selection)
+    {
+        copy_panel_screen_to_clipboard(panel_id);
+    }
 }
 
 pub(crate) fn end_terminal_selection(panel_id: &str) -> bool {
@@ -1079,6 +1096,7 @@ pub(crate) fn end_terminal_selection(panel_id: &str) -> bool {
     {
         let ended = super::terminal_grid::end_selection(panel_id);
         if ended {
+            copy_on_select(panel_id);
             invalidate_panel(panel_id);
         }
         ended
@@ -1248,6 +1266,7 @@ pub(super) fn show_terminal_context_menu(
         use lingxia_logic::i18n::t;
         // Item order mirrors the macOS surface context menu.
         let mut items = vec![t(I18nKey::TerminalCopy), t(I18nKey::TerminalPaste)];
+        items.push(t(I18nKey::TerminalCopyOutput));
         items.push(format!("{}\tCtrl+F", t(I18nKey::TerminalSearch)));
         items.push(String::new()); // separator marker
         items.push(t(I18nKey::TerminalSplitRight));
@@ -1316,6 +1335,8 @@ fn handle_context_menu_choice(panel_id: &str, items: &[String], index: usize) {
     let label = label.as_str();
     if label == t(I18nKey::TerminalCopy) {
         copy_panel_screen_to_clipboard(panel_id);
+    } else if label == t(I18nKey::TerminalCopyOutput) {
+        copy_command_output(panel_id);
     } else if label == t(I18nKey::TerminalPaste) {
         paste_clipboard_into_panel(panel_id);
     } else if label == format!("{}\tCtrl+F", t(I18nKey::TerminalSearch)) {
@@ -1454,11 +1475,11 @@ fn reset_focused_pane(panel_id: &str) {
     };
     if replaced {
         super::terminal_grid::clear_session(old);
-        lingxia_terminal::terminal_close(old);
+        lingxia::terminal::close_session(old);
         publish_tab_strip(panel_id);
         publish_active_snapshot(panel_id);
     } else {
-        lingxia_terminal::terminal_close(fresh);
+        lingxia::terminal::close_session(fresh);
     }
 }
 
@@ -1570,6 +1591,50 @@ fn confirm_paste(hwnd: isize, text: &str) -> bool {
     }
 }
 
+/// Closes panes, after asking if that would end a running program.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn ask_to_close(panel_id: &str, sessions: Vec<u64>) {
+    let programs: std::collections::BTreeSet<String> = sessions
+        .iter()
+        .filter_map(|&session| lingxia_terminal::terminal_running_program(session))
+        .collect();
+    let hwnd = super::terminal_grid::panel_window(panel_id);
+    let (false, Some(hwnd)) = (programs.is_empty(), hwnd) else {
+        close_terminal_tab_by_sessions(panel_id, &sessions);
+        return;
+    };
+    let programs = programs.into_iter().collect::<Vec<_>>().join(", ");
+    let panel_id = panel_id.to_string();
+    // Posted: the dialog runs its own message loop, which must not nest in the click handler.
+    lingxia_windows_contract::post_to_window_thread(
+        hwnd,
+        Box::new(move || {
+            if confirm_close(hwnd, &programs) {
+                close_terminal_tab_by_sessions(&panel_id, &sessions);
+            }
+        }),
+    );
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn confirm_close(hwnd: isize, programs: &str) -> bool {
+    use lingxia_logic::I18nKey;
+    use windows::Win32::UI::WindowsAndMessaging::{IDOK, MB_ICONWARNING, MB_OKCANCEL, MessageBoxW};
+    use windows::core::HSTRING;
+
+    let message =
+        lingxia_logic::i18n::t(I18nKey::TerminalCloseRunning).replace("{program}", programs);
+    let title = lingxia_logic::i18n::t(I18nKey::TerminalCloseRunningTitle);
+    unsafe {
+        MessageBoxW(
+            Some(windows::Win32::Foundation::HWND(hwnd as *mut _)),
+            &HSTRING::from(message),
+            &HSTRING::from(title),
+            MB_OKCANCEL | MB_ICONWARNING,
+        ) == IDOK
+    }
+}
+
 /// Rename commit: a non-empty text becomes the tab's custom title; empty
 /// reverts to the automatic (session-reported) title. Only reachable from
 /// the inline rename editor, which needs the shell chrome.
@@ -1596,22 +1661,13 @@ fn set_terminal_tab_custom_title(panel_id: &str, tab_id: u64, text: &str) {
 /// new shell's initial directory.
 #[cfg(feature = "terminal-runtime")]
 fn create_panel_session(panel_id: &str, inherit_from: Option<u64>) -> u64 {
-    let _ = panel_id;
     #[cfg(feature = "shell-chrome")]
     let (cols, rows) = super::terminal_grid::desired_panel_grid_size(panel_id).unwrap_or((100, 24));
     #[cfg(not(feature = "shell-chrome"))]
     let (cols, rows) = (100, 24);
     let cwd = inherit_from.and_then(lingxia_terminal::terminal_current_directory);
     ensure_configuration_loaded();
-    lingxia_terminal::terminal_create_with_spec(
-        cols,
-        rows,
-        lingxia_terminal::TerminalSessionSpec {
-            cwd,
-            shell_integration: true,
-            ..lingxia_terminal::TerminalSessionSpec::default()
-        },
-    )
+    lingxia::terminal::open_session(panel_id, cols, rows, cwd)
 }
 
 /// Load `terminal.json` once and apply the configuration in effect. Later
@@ -1672,7 +1728,7 @@ fn open_windows_terminal_session_panel(
     ) {
         #[cfg(feature = "shell-chrome")]
         super::terminal_gpu::drop_panel(panel_id);
-        lingxia_terminal::terminal_close(session_id);
+        lingxia::terminal::close_session(session_id);
         return Err(err.to_string());
     }
 
@@ -1680,59 +1736,92 @@ fn open_windows_terminal_session_panel(
     // sequence knowledge lives in lingxia-terminal's encoder. Input always
     // routes to the active tab's FOCUSED pane session at event time.
     let input_panel_key = panel_id.to_string();
+    let swallow_char = AtomicBool::new(false);
     lingxia_windows_contract::set_host_panel_input_handler(
         panel_id,
         Arc::new(move |event: WindowsHostPanelKeyEvent| {
-            #[cfg(feature = "shell-chrome")]
-            if event.ctrl && !event.shift && !event.alt && event.vk == 0x46 {
-                begin_terminal_search(&input_panel_key);
+            // TranslateMessage posts WM_CHAR before WM_KEYDOWN is dispatched, so what a key that
+            // was dealt with typed still arrives.
+            if event.vk != 0 && !event.release {
+                swallow_char.store(false, Ordering::Relaxed);
+            } else if event.character.is_some() && swallow_char.load(Ordering::Relaxed) {
                 return true;
             }
+            let taken = |taken: bool| {
+                if taken {
+                    swallow_char.store(true, Ordering::Relaxed);
+                }
+                taken
+            };
             #[cfg(feature = "shell-chrome")]
-            if event.ctrl && event.vk == 0 && matches!(event.character, Some('\u{6}' | 'F' | 'f')) {
-                return true;
+            if event.vk != 0 && !event.release {
+                let action = lingxia::terminal::shortcut(
+                    event.vk,
+                    event.base,
+                    event.meta,
+                    event.ctrl,
+                    event.alt,
+                    event.shift,
+                );
+                if let Some(action) = action {
+                    if !event.repeat || action.repeats() {
+                        perform_terminal_action(&input_panel_key, action);
+                    }
+                    return taken(true);
+                }
             }
             #[cfg(feature = "shell-chrome")]
-            if event.ctrl && event.shift && event.vk == 0x43 {
+            if event.ctrl && event.shift && event.vk == 0x43 && !event.release {
                 copy_panel_screen_to_clipboard(&input_panel_key);
-                return true;
-            }
-            // TranslateMessage posts WM_CHAR before WM_KEYDOWN is dispatched,
-            // so consuming Ctrl+Shift+C/V above does not suppress the trailing
-            // control character. Swallow it or copy would also send ETX and
-            // paste would also send SYN to the foreground process.
-            #[cfg(feature = "shell-chrome")]
-            if event.ctrl
-                && event.shift
-                && event.vk == 0
-                && matches!(
-                    event.character,
-                    Some('\u{3}' | '\u{16}' | 'C' | 'V' | 'c' | 'v')
-                )
-            {
-                return true;
+                return taken(true);
             }
             if is_panel_read_only(&input_panel_key) {
                 return false;
             }
             #[cfg(feature = "shell-chrome")]
-            if event.ctrl && event.shift && event.vk == 0x56 {
+            if event.ctrl && event.shift && event.vk == 0x56 && !event.release {
                 paste_clipboard_into_panel(&input_panel_key);
-                return true;
+                return taken(true);
             }
             let Some(session_id) = active_session_id(&input_panel_key) else {
                 return false;
             };
-            let encoded = lingxia_terminal::terminal_encode_key(
-                session_id,
-                lingxia_terminal::TerminalKeyEvent {
-                    vk: event.vk,
-                    ctrl: event.ctrl,
-                    shift: event.shift,
-                    alt: event.alt,
-                    character: event.character,
-                },
-            );
+            let mut key = lingxia_terminal::TerminalKeyEvent {
+                vk: event.vk,
+                ctrl: event.ctrl,
+                shift: event.shift,
+                alt: event.alt,
+                character: event.character,
+                ..Default::default()
+            };
+            let exact = lingxia_terminal::terminal_keyboard_flags(session_id) != 0;
+            if exact {
+                key.super_key = event.meta;
+                key.kind = if event.release {
+                    lingxia_terminal::TerminalKeyKind::Release
+                } else if event.repeat {
+                    lingxia_terminal::TerminalKeyKind::Repeat
+                } else {
+                    lingxia_terminal::TerminalKeyKind::Press
+                };
+                key.base = event.base;
+                // A chord may type nothing, or a control character that several keys share.
+                // AltGr is Control with Alt, and types.
+                let chord = event.ctrl != event.alt || event.meta;
+                let typed = event.character.is_none() && event.base.is_some();
+                if typed && (chord || event.release) {
+                    key.character = event.base;
+                } else if event.base.is_some_and(char::is_control) && event.character.is_some() {
+                    // Such as Shift+Enter; Control turns Enter into another character.
+                    key.character = event.base;
+                }
+            } else if event.release {
+                return false;
+            }
+            let encoded = lingxia_terminal::terminal_encode_key(session_id, key);
+            if exact && encoded.is_some() && event.vk != 0 && !event.release {
+                swallow_char.store(true, Ordering::Relaxed);
+            }
             match encoded {
                 Some(input) => {
                     if lingxia_terminal::terminal_write(session_id, &input) {
@@ -1774,6 +1863,64 @@ fn open_windows_terminal_session_panel(
 
     thread::spawn(move || run_terminal_panel_poll_loop(&panel_key, &stop));
     Ok(())
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn perform_terminal_action(panel_id: &str, action: lingxia::terminal::TerminalAction) {
+    use lingxia::terminal::TerminalAction;
+
+    let neighbour = |step: usize| {
+        let panels = windows_terminal_panels();
+        let panel = panels.get(panel_id)?;
+        let count = panel.tabs.len();
+        panel
+            .tabs
+            .get((panel.active + step + count) % count.max(1))
+            .map(|tab| (tab.id, count))
+    };
+    let focused = active_session_id(panel_id);
+    match action {
+        TerminalAction::NewTab => open_terminal_tab(panel_id),
+        TerminalAction::ClosePane => {
+            if let Some(session) = focused {
+                ask_to_close(panel_id, vec![session]);
+            }
+        }
+        TerminalAction::NextTab => {
+            if let Some((tab, _)) = neighbour(1) {
+                activate_terminal_tab(panel_id, tab);
+            }
+        }
+        TerminalAction::PreviousTab => {
+            let last = neighbour(0).map_or(0, |(_, count)| count - 1);
+            if let Some((tab, _)) = neighbour(last) {
+                activate_terminal_tab(panel_id, tab);
+            }
+        }
+        TerminalAction::SplitRight => {
+            split_focused_pane(panel_id, SplitDir::Right);
+        }
+        TerminalAction::SplitDown => {
+            split_focused_pane(panel_id, SplitDir::Down);
+        }
+        TerminalAction::Find => begin_terminal_search(panel_id),
+        TerminalAction::PreviousCommand | TerminalAction::NextCommand => {
+            if let Some(session) = focused {
+                let forward = action == TerminalAction::NextCommand;
+                lingxia_terminal::terminal_scroll_to_command(session, forward);
+            }
+        }
+        TerminalAction::CopyCommandOutput => copy_command_output(panel_id),
+    }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn copy_command_output(panel_id: &str) {
+    let output = active_session_id(panel_id)
+        .and_then(|session| lingxia_terminal::terminal_command_output(session, None));
+    if let Some(output) = output {
+        super::clipboard::set_clipboard_text(&output.replace('\n', "\r\n"));
+    }
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
@@ -2035,6 +2182,7 @@ fn automation_tree_json(
                 "kind": "leaf",
                 "pane": {
                     "paneId": session_id.to_string(),
+                    "session": session_id,
                     "active": active && focused == *session_id,
                     "visible": visible
                         && rect.right - rect.left > 1
@@ -2206,6 +2354,30 @@ fn take_automation_command(panel_id: &str) -> Option<u64> {
         open_terminal_tab(panel_id);
         return Some(id);
     }
+    if action == Some("closePane") {
+        let session = match value.pointer("/params/paneId") {
+            Some(serde_json::Value::String(pane)) => pane.parse().ok(),
+            _ => active_session_id(panel_id),
+        };
+        let known = |session: &u64| {
+            windows_terminal_panels()
+                .get(panel_id)
+                .is_some_and(|panel| {
+                    panel
+                        .tabs
+                        .iter()
+                        .any(|tab| tab.sessions().contains(session))
+                })
+        };
+        let Some(session) = session.filter(known) else {
+            terminal_automation_complete_command(id, false, "terminal pane is not available");
+            return None;
+        };
+        // Answered first: with its last pane the surface is gone.
+        terminal_automation_complete_command(id, true, "{}");
+        close_terminal_tab_by_sessions(panel_id, &[session]);
+        return None;
+    }
     if action == Some("setMaximized") {
         let Some(maximized) = value
             .pointer("/params/maximized")
@@ -2363,11 +2535,9 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
         titles.retain(|session_id, _| all_sessions.contains(session_id));
         #[cfg(feature = "shell-chrome")]
         for &session_id in &all_sessions {
+            let in_use = is_session_in_use(panel_key, session_id);
+            lingxia_terminal::terminal_set_focused(session_id, in_use);
             handle_terminal_events(panel_key, session_id);
-            lingxia_terminal::terminal_set_focused(
-                session_id,
-                is_session_in_use(panel_key, session_id),
-            );
         }
         let housekeeping =
             last_housekeeping.is_none_or(|last: Instant| last.elapsed() >= IDLE_INTERVAL);
@@ -2376,6 +2546,7 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             #[cfg(feature = "shell-chrome")]
             autoscroll_selection(panel_key);
         }
+        update_tab_statuses(panel_key);
 
         // `exit` closes the pane; the last pane closes the tab; the last tab
         // closes the whole panel.
@@ -2565,28 +2736,14 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
     }
 }
 
-/// Acts on what a session's program asked of the desktop. Any tab may ask for attention, but only
-/// the pane in use may replace what the user copied.
+/// Acts on what is left to do after a session's events went to the host.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn handle_terminal_events(panel_id: &str, session_id: u64) {
-    use lingxia_terminal::TerminalEventKind;
-
-    let Some(batch) = lingxia_terminal::terminal_events_drain_data(session_id) else {
-        return;
-    };
-    let mut attention = false;
-    for event in batch.events {
-        match event.kind {
-            TerminalEventKind::ClipboardStore { clipboard, text }
-                if clipboard == "clipboard" && is_session_in_use(panel_id, session_id) =>
-            {
-                super::clipboard::set_clipboard_text(&text);
-            }
-            TerminalEventKind::Bell | TerminalEventKind::Notification { .. } => attention = true,
-            _ => {}
-        }
+    let requests = lingxia::terminal::take_requests(session_id);
+    if let Some(text) = requests.clipboard {
+        super::clipboard::set_clipboard_text(&text);
     }
-    if attention {
+    if requests.attention {
         request_attention(panel_id);
     }
 }
@@ -2910,6 +3067,41 @@ fn update_focused_auto_title(
     }
 }
 
+/// Shows on every tab what its programs are doing.
+#[cfg(feature = "terminal-runtime")]
+fn update_tab_statuses(panel_id: &str) {
+    use lingxia_terminal::ProgramState;
+    use lingxia_windows_contract::WindowsHostPanelTabStatus as Status;
+
+    let status = |session| {
+        let (program, attention) = lingxia_terminal::terminal_program_status(session)?;
+        match program.map(|program| program.state) {
+            Some(ProgramState::Blocked) => Some(Status::Blocked),
+            Some(ProgramState::Error) => Some(Status::Error),
+            Some(ProgramState::Done) => Some(Status::Done),
+            _ if attention => Some(Status::Attention),
+            Some(ProgramState::Working) => Some(Status::Working),
+            Some(ProgramState::Idle) | None => None,
+        }
+    };
+    let changed = {
+        let mut panels = windows_terminal_panels();
+        let Some(panel) = panels.get_mut(panel_id) else {
+            return;
+        };
+        let mut changed = false;
+        for tab in &mut panel.tabs {
+            let new = tab.sessions().into_iter().filter_map(status).max();
+            changed |= tab.status != new;
+            tab.status = new;
+        }
+        changed
+    };
+    if changed {
+        publish_tab_strip(panel_id);
+    }
+}
+
 /// Prefer the stable process identity over OSC titles: TUI apps may animate
 /// their OSC title, which would otherwise repaint the tab on every frame.
 #[cfg(feature = "terminal-runtime")]
@@ -2973,10 +3165,10 @@ fn close_pane_session(panel_id: &str, session_id: u64) -> bool {
             })
         };
         if !replaced {
-            lingxia_terminal::terminal_close(replacement);
+            lingxia::terminal::close_session(replacement);
             return false;
         } else {
-            lingxia_terminal::terminal_close(session_id);
+            lingxia::terminal::close_session(session_id);
             #[cfg(feature = "shell-chrome")]
             super::terminal_grid::clear_session(session_id);
             #[cfg(feature = "shell-chrome")]
@@ -2992,7 +3184,7 @@ fn close_pane_session(panel_id: &str, session_id: u64) -> bool {
         }
     }
 
-    lingxia_terminal::terminal_close(session_id);
+    lingxia::terminal::close_session(session_id);
     #[cfg(feature = "shell-chrome")]
     super::terminal_grid::clear_session(session_id);
     #[cfg(feature = "shell-chrome")]
@@ -3103,7 +3295,7 @@ fn shutdown_windows_terminal_panel_state(panel_id: &str) {
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .remove(&session_id);
                 }
-                lingxia_terminal::terminal_close(session_id);
+                lingxia::terminal::close_session(session_id);
             }
         }
     }
@@ -3237,7 +3429,7 @@ pub(crate) fn close_pane_at(panel_id: &str, x: i32, y: i32) -> bool {
     else {
         return false;
     };
-    close_pane_session(panel_id, session_id);
+    ask_to_close(panel_id, vec![session_id]);
     true
 }
 
@@ -3693,6 +3885,7 @@ fn publish_tab_strip(panel_id: &str) {
                 id: tab.id,
                 title: tab.display_title(),
                 active: index == active,
+                status: tab.status,
             })
             .collect();
         if strip == panel.published_tabs {
