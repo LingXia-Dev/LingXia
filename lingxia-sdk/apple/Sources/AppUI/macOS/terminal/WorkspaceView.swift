@@ -1571,6 +1571,9 @@ final class LingXiaTerminalWorkspaceView: NSView {
         }
 
         tab.panes.removeValue(forKey: paneID)
+        let neighbour = (pane.superview as? NSSplitView).flatMap { split in
+            split.arrangedSubviews.first { $0 !== pane }.flatMap(firstPane)
+        }
         if let split = pane.superview as? NSSplitView {
             split.removeArrangedSubview(pane)
             pane.removeFromSuperview()
@@ -1580,7 +1583,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
         }
 
         if tab.activePaneID == paneID {
-            tab.activePaneID = tab.panes.keys.first
+            tab.activePaneID = neighbour?.paneID ?? tab.panes.keys.first
         }
         if tab.zoomedPaneID == paneID {
             tab.zoomedPaneID = nil
@@ -1593,6 +1596,11 @@ final class LingXiaTerminalWorkspaceView: NSView {
         // The pane may have been what the tab's mark was about.
         refreshTabStrip()
         publishAutomationSnapshot()
+    }
+
+    private func firstPane(in view: NSView) -> LingXiaTerminalPaneView? {
+        if let pane = view as? LingXiaTerminalPaneView { return pane }
+        return (view as? NSSplitView)?.arrangedSubviews.lazy.compactMap { self.firstPane(in: $0) }.first
     }
 
     private func collapseSingleChildSplit(_ split: NSSplitView, in root: NSView) {
