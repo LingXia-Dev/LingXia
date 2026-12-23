@@ -199,7 +199,7 @@ pub use surface::{
     browser_main_surface_id, browser_main_tab_id, next_surface_context_revision,
     register_surface_active_main_observer, register_surface_close_observer,
     register_surface_context_observer, register_surface_context_snapshot,
-    register_surface_visibility_observer, someone_looks_on,
+    register_surface_visibility_observer, shell_surface_key, someone_looks_on,
 };
 pub(crate) use surface::{SurfaceRecords, view_surface_context_snapshot};
 pub use surface_retention::release_retained_surfaces;

@@ -33,6 +33,25 @@ pub fn load_for_app(system_is_dark: bool) -> Option<TerminalConfig> {
     ))
 }
 
+/// What this key does to the terminal itself, if anything.
+pub fn shortcut(
+    vk: u32,
+    base: Option<char>,
+    command: bool,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+) -> Option<lingxia_terminal_config::TerminalAction> {
+    let press = lingxia_terminal_config::KeyPress {
+        command,
+        ctrl,
+        alt,
+        shift,
+        ..lingxia_terminal_config::KeyPress::new(vk, base)?
+    };
+    lingxia_terminal_config::runtime::shortcut(&press)
+}
+
 /// Re-resolve a system-following terminal theme for the running product.
 pub fn refresh_appearance_for_app(system_is_dark: bool) {
     if let Some(data_dir) = app_data_dir() {

@@ -1,0 +1,455 @@
+//! What the host decides about its terminals and hears from them.
+
+#[cfg(feature = "terminal-runtime")]
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+#[cfg(feature = "terminal-runtime")]
+use std::sync::{LazyLock, Mutex, OnceLock, mpsc};
+use std::time::Duration;
+
+/// The terminal something is about.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Session {
+    pub id: u64,
+    /// The `key` the terminal was opened with, shared by its tabs and panes.
+    pub key: Option<String>,
+}
+
+/// What a new tab or pane runs, for the host to change.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Launch {
+    /// The `key` the terminal was opened with.
+    pub key: Option<String>,
+    /// The user's shell if `None`. It gets `args` as they are.
+    pub program: Option<String>,
+    pub args: Vec<String>,
+    /// Added to the environment.
+    pub env: Vec<(String, String)>,
+    /// The directory of the pane it was opened from, if any.
+    pub cwd: Option<PathBuf>,
+}
+
+/// A program wants to replace what the user copied (OSC 52).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ClipboardWrite {
+    pub session: Session,
+    pub text: String,
+    /// The user is in this terminal.
+    pub focused: bool,
+}
+
+/// A program sent a notification (OSC 9, 99 or 777).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Notification {
+    pub session: Session,
+    pub title: Option<String>,
+    pub body: String,
+    /// The user is in this terminal.
+    pub focused: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ProgramState {
+    Idle,
+    Working,
+    /// Finished, and the user has not seen the result.
+    Done,
+    /// Cannot go on until the user does something.
+    Blocked,
+    Error,
+}
+
+/// What one program, or one part of its work, says it is doing (OSC 7501).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Program {
+    /// A path such as `build/test`; empty for the program itself.
+    pub id: String,
+    pub state: ProgramState,
+    /// `permission`, `question` or `auth`.
+    pub blocked_on: Option<String>,
+    pub progress: Option<u8>,
+    /// Such as `cargo` or `claude-code`.
+    pub app: Option<String>,
+    pub title: Option<String>,
+    pub message: Option<String>,
+}
+
+/// Everything the programs in a session now say. Empty when they are gone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ProgramStatus {
+    pub session: Session,
+    pub programs: Vec<Program>,
+}
+
+/// A command ended. Only shells with integration report it: bash, zsh, fish and PowerShell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CommandFinished {
+    pub session: Session,
+    pub command: Option<String>,
+    pub cwd: Option<String>,
+    pub exit_code: Option<i32>,
+    pub duration: Option<Duration>,
+}
+
+type Handler<T> = Option<Arc<dyn Fn(T) + Send + Sync>>;
+type Decision<T> = Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>;
+type LaunchHook = Option<Arc<dyn Fn(&mut Launch) + Send + Sync>>;
+
+/// From [`HostAddon::install_terminal_hooks`](crate::HostAddon::install_terminal_hooks).
+///
+/// Everything a program sends is untrusted text. Each hook is set once; setting it twice is an
+/// error. `on_` hooks run one after another on a thread of their own and may block; the others
+/// hold up the terminal and must return at once.
+///
+/// ```
+/// fn hooks(hooks: &mut lingxia::terminal::Hooks) -> Result<(), String> {
+///     hooks.launch(|launch| {
+///         if launch.key.as_deref() == Some("agent") {
+///             launch.program = Some("claude".to_string());
+///         }
+///     })?;
+///     hooks.on_command_finished(|done| println!("{:?} {:?}", done.command, done.exit_code))
+/// }
+/// ```
+#[derive(Default)]
+pub struct Hooks {
+    launch: LaunchHook,
+    clipboard: Decision<ClipboardWrite>,
+    notification: Handler<Notification>,
+    status: Handler<ProgramStatus>,
+    command: Handler<CommandFinished>,
+}
+
+fn set<T>(slot: &mut Option<T>, hook: T, name: &str) -> Result<(), String> {
+    if slot.is_some() {
+        return Err(format!("{name} is already set"));
+    }
+    *slot = Some(hook);
+    Ok(())
+}
+
+impl Hooks {
+    /// Changes what a new tab or pane runs.
+    pub fn launch(
+        &mut self,
+        hook: impl Fn(&mut Launch) + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        set(&mut self.launch, Arc::new(hook), "launch")
+    }
+
+    /// Whether a program may replace what the user copied. Without this hook, only one in the
+    /// terminal the user is in may.
+    pub fn allow_clipboard_write(
+        &mut self,
+        hook: impl Fn(&ClipboardWrite) -> bool + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        set(&mut self.clipboard, Arc::new(hook), "allow_clipboard_write")
+    }
+
+    /// Shows a program's notification. The tab and the Dock or taskbar are marked regardless.
+    pub fn on_notification(
+        &mut self,
+        hook: impl Fn(Notification) + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        set(&mut self.notification, Arc::new(hook), "on_notification")
+    }
+
+    pub fn on_program_status(
+        &mut self,
+        hook: impl Fn(ProgramStatus) + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        set(&mut self.status, Arc::new(hook), "on_program_status")
+    }
+
+    pub fn on_command_finished(
+        &mut self,
+        hook: impl Fn(CommandFinished) + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        set(&mut self.command, Arc::new(hook), "on_command_finished")
+    }
+}
+
+#[cfg(feature = "terminal-runtime")]
+static HOOKS: OnceLock<Hooks> = OnceLock::new();
+
+/// The key of every open session.
+#[cfg(feature = "terminal-runtime")]
+static KEYS: LazyLock<Mutex<HashMap<u64, Option<String>>>> = LazyLock::new(Mutex::default);
+
+#[cfg(feature = "terminal-runtime")]
+pub(crate) fn install() -> crate::Result<()> {
+    let mut hooks = Hooks::default();
+    crate::host_addon::run_install_terminal_hooks(&mut hooks)
+        .map_err(|error| crate::Error::internal(format!("terminal hook: {error}")))?;
+    HOOKS
+        .set(hooks)
+        .map_err(|_| crate::Error::internal("terminal hooks were already installed"))
+}
+
+/// Runs `hook` after the ones before it.
+#[cfg(feature = "terminal-runtime")]
+fn later(hook: impl FnOnce() + Send + 'static) {
+    type Job = Box<dyn FnOnce() + Send>;
+    static QUEUE: LazyLock<Option<mpsc::Sender<Job>>> = LazyLock::new(|| {
+        let (sender, jobs) = mpsc::channel::<Job>();
+        std::thread::Builder::new()
+            .name("lingxia-terminal-hooks".to_string())
+            .spawn(move || {
+                for job in jobs {
+                    // One bad hook must not silence the rest.
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                }
+            })
+            .ok()
+            .map(|_| sender)
+    });
+    if let Some(queue) = &*QUEUE {
+        let _ = queue.send(Box::new(hook));
+    }
+}
+
+/// Opens a session for a tab or pane of `surface` as the user's settings and the host say.
+#[cfg(feature = "terminal-runtime")]
+#[doc(hidden)]
+pub fn open_session(surface: &str, cols: u16, rows: u16, cwd: Option<PathBuf>) -> u64 {
+    let config = lingxia_terminal_config::runtime::current_config();
+    let key = lxapp::shell_surface_key(surface);
+    let mut launch = Launch {
+        key: key.clone(),
+        program: (!config.shell.program.trim().is_empty()).then_some(config.shell.program),
+        args: config.shell.args,
+        env: Vec::new(),
+        cwd,
+    };
+    if let Some(hook) = HOOKS.get().and_then(|hooks| hooks.launch.as_ref()) {
+        hook(&mut launch);
+    }
+    let spec = lingxia_terminal::TerminalSessionSpec {
+        cwd: launch.cwd,
+        // Without arguments a known shell still gets its integration.
+        args: (!launch.args.is_empty()).then_some(launch.args),
+        program: launch.program,
+        env: launch.env,
+        scrollback_limit: Some(config.scrollback.lines as usize),
+        shell_integration: true,
+        ..Default::default()
+    };
+    let id = lingxia_terminal::terminal_create_with_spec(cols, rows, spec);
+    if id != 0
+        && let Ok(mut keys) = KEYS.lock()
+    {
+        keys.insert(id, key);
+    }
+    id
+}
+
+#[cfg(feature = "terminal-runtime")]
+#[doc(hidden)]
+pub fn close_session(id: u64) {
+    lingxia_terminal::terminal_close(id);
+    if let Ok(mut keys) = KEYS.lock() {
+        keys.remove(&id);
+    }
+}
+
+/// What is left for the desktop to do after a session's events.
+#[cfg(feature = "terminal-runtime")]
+#[doc(hidden)]
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Requests {
+    /// To be put on the clipboard.
+    pub clipboard: Option<String>,
+    /// The bell rang or a notification came.
+    pub attention: bool,
+}
+
+/// Passes a session's new events on to the host.
+#[cfg(feature = "terminal-runtime")]
+#[doc(hidden)]
+pub fn take_requests(id: u64) -> Requests {
+    let batch = lingxia_terminal::terminal_events_drain_data(id).unwrap_or_default();
+    if batch.events.is_empty() {
+        return Requests::default();
+    }
+    let key = KEYS.lock().ok().and_then(|keys| keys.get(&id).cloned());
+    let session = Session {
+        id,
+        key: key.flatten(),
+    };
+    let focused = lingxia_terminal::terminal_is_focused(id);
+    let events = batch.events.into_iter().map(|event| event.kind);
+    match HOOKS.get() {
+        Some(hooks) => dispatch(hooks, session, focused, events),
+        None => dispatch(&Hooks::default(), session, focused, events),
+    }
+}
+
+#[cfg(feature = "terminal-runtime")]
+fn dispatch(
+    hooks: &Hooks,
+    session: Session,
+    focused: bool,
+    events: impl Iterator<Item = lingxia_terminal::TerminalEventKind>,
+) -> Requests {
+    use lingxia_terminal::TerminalEventKind;
+
+    let mut requests = Requests::default();
+    for event in events {
+        let session = session.clone();
+        match event {
+            TerminalEventKind::ClipboardStore { clipboard, text } if clipboard == "clipboard" => {
+                let write = ClipboardWrite {
+                    session,
+                    text,
+                    focused,
+                };
+                let allowed = hooks
+                    .clipboard
+                    .as_ref()
+                    .map_or(focused, |hook| hook(&write));
+                if allowed {
+                    requests.clipboard = Some(write.text);
+                }
+            }
+            TerminalEventKind::Bell => requests.attention = true,
+            TerminalEventKind::Notification { title, body } => {
+                requests.attention = true;
+                if let Some(hook) = hooks.notification.clone() {
+                    let notification = Notification {
+                        session,
+                        title,
+                        body,
+                        focused,
+                    };
+                    later(move || hook(notification));
+                }
+            }
+            TerminalEventKind::ProgramStatus { programs } => {
+                if let Some(hook) = hooks.status.clone() {
+                    let programs = programs.into_iter().map(program).collect();
+                    later(move || hook(ProgramStatus { session, programs }));
+                }
+            }
+            TerminalEventKind::CommandFinished {
+                exit_code,
+                command,
+                cwd,
+                duration_ms,
+                ..
+            } => {
+                if let Some(hook) = hooks.command.clone() {
+                    let done = CommandFinished {
+                        session,
+                        command,
+                        cwd,
+                        exit_code,
+                        duration: duration_ms.map(Duration::from_millis),
+                    };
+                    later(move || hook(done));
+                }
+            }
+            _ => {}
+        }
+    }
+    requests
+}
+
+#[cfg(feature = "terminal-runtime")]
+fn program(status: lingxia_terminal::ProgramStatus) -> Program {
+    use lingxia_terminal::{BlockedKind, ProgramState as Engine};
+
+    Program {
+        id: status.id,
+        state: match status.state {
+            Engine::Idle => ProgramState::Idle,
+            Engine::Working => ProgramState::Working,
+            Engine::Done => ProgramState::Done,
+            Engine::Blocked => ProgramState::Blocked,
+            Engine::Error => ProgramState::Error,
+        },
+        blocked_on: status.blocked_on.map(|kind| {
+            match kind {
+                BlockedKind::Permission => "permission",
+                BlockedKind::Question => "question",
+                BlockedKind::Auth => "auth",
+            }
+            .to_string()
+        }),
+        progress: status.progress,
+        app: status.app,
+        title: status.title,
+        message: status.message,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hook_is_set_once() {
+        let mut hooks = Hooks::default();
+        hooks.on_notification(|_| {}).unwrap();
+        assert!(hooks.on_notification(|_| {}).is_err());
+        hooks.launch(|_| {}).unwrap();
+        assert!(hooks.launch(|_| {}).is_err());
+    }
+
+    #[cfg(feature = "terminal-runtime")]
+    #[test]
+    fn a_program_out_of_sight_copies_only_if_the_host_allows_it() {
+        use lingxia_terminal::TerminalEventKind;
+
+        let copy = || {
+            std::iter::once(TerminalEventKind::ClipboardStore {
+                clipboard: "clipboard".to_string(),
+                text: "x".to_string(),
+            })
+        };
+        let copied = |hooks: &Hooks, focused| {
+            dispatch(hooks, Session::default(), focused, copy())
+                .clipboard
+                .is_some()
+        };
+        let none = Hooks::default();
+        assert!(copied(&none, true) && !copied(&none, false));
+        let mut hooks = Hooks::default();
+        hooks
+            .allow_clipboard_write(|write| !write.focused && write.text == "x")
+            .unwrap();
+        assert!(!copied(&hooks, true) && copied(&hooks, false));
+    }
+
+    #[cfg(feature = "terminal-runtime")]
+    #[test]
+    fn events_reach_the_host_in_order() {
+        use lingxia_terminal::TerminalEventKind;
+
+        let (sent, received) = mpsc::channel();
+        let sent = Mutex::new(sent);
+        let mut hooks = Hooks::default();
+        hooks
+            .on_command_finished(move |done| sent.lock().unwrap().send(done.exit_code).unwrap())
+            .unwrap();
+        let events = (0..3).map(|code| TerminalEventKind::CommandFinished {
+            line: 0,
+            exit_code: Some(code),
+            command: None,
+            cwd: None,
+            duration_ms: Some(5),
+        });
+        let requests = dispatch(&hooks, Session::default(), true, events);
+        assert_eq!(requests, Requests::default());
+        let codes: Vec<_> = received.iter().take(3).collect();
+        assert_eq!(codes, [Some(0), Some(1), Some(2)]);
+    }
+}

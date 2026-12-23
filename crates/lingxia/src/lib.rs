@@ -308,6 +308,7 @@ where
     task::spawn_or_defer(future);
 }
 
+mod terminal_hooks;
 mod terminal_links;
 
 /// Terminal links, and backend status and integration helpers.
@@ -319,8 +320,15 @@ pub mod terminal {
     pub use crate::terminal_config_impl::{
         app_data_dir, apply_theme, current_json as config_json, generation as config_generation,
         installed_fonts, load as load_config, load_for_app, refresh_appearance_for_app,
-        set_installed_fonts, visual_generation,
+        set_installed_fonts, shortcut, visual_generation,
     };
+    pub use crate::terminal_hooks::{
+        ClipboardWrite, CommandFinished, Hooks, Launch, Notification, Program, ProgramState,
+        ProgramStatus, Session,
+    };
+    #[cfg(feature = "terminal-runtime")]
+    #[doc(hidden)]
+    pub use crate::terminal_hooks::{Requests, close_session, open_session, take_requests};
     pub use crate::terminal_links::{DirectoryLink, FileLink, Links, UrlLink};
     #[cfg(feature = "terminal-runtime")]
     #[doc(hidden)]
@@ -338,8 +346,8 @@ pub mod terminal {
     };
     #[cfg(feature = "terminal-runtime")]
     pub use lingxia_terminal_config::{
-        FontConfig, InstalledFont, ResolvedFont, TerminalConfig, ThemeConfig, ThemeDetails,
-        ThemeStore, resolve_font,
+        FontConfig, InstalledFont, ResolvedFont, TerminalAction, TerminalConfig, ThemeConfig,
+        ThemeDetails, ThemeStore, resolve_font,
     };
 }
 /// A page of a plugin over every lxapp, opened by native code.
