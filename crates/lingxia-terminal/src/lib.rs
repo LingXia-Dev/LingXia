@@ -19,6 +19,8 @@ mod restore;
 mod search;
 mod shell_integration;
 mod status;
+#[cfg(test)]
+mod stress;
 mod theme;
 
 use alacritty_vt::{CursorVisualStyle, PtyWriteCallback, ThemeColors, VtScreen};
