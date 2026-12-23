@@ -54,6 +54,18 @@ pub enum TappedControl {
         end: usize,
         request: Request,
     },
+    /// The end of a synchronized update (DEC 2026).
+    SyncEnd {
+        start: usize,
+        end: usize,
+    },
+    /// Part of an OSC too long to be meant, to be kept from the emulator, which has no limit of
+    /// its own. `first` is where the emulator must abandon what it has of it.
+    Skipped {
+        start: usize,
+        end: usize,
+        first: bool,
+    },
 }
 
 impl TappedControl {
@@ -65,7 +77,9 @@ impl TappedControl {
             | Self::ClearScreen { start, end, .. }
             | Self::Reset { start, end }
             | Self::Keyboard { start, end, .. }
-            | Self::Request { start, end, .. } => (*start, *end),
+            | Self::Request { start, end, .. }
+            | Self::SyncEnd { start, end }
+            | Self::Skipped { start, end, .. } => (*start, *end),
         }
     }
 }
@@ -78,6 +92,7 @@ enum TapState {
     Csi,
     Osc,
     OscEsc,
+    OscSkipped,
     Apc,
     ApcEsc,
     Dcs,
@@ -103,12 +118,18 @@ pub struct OscTap {
     linefeeds: Vec<usize>,
     cell_size_queries: usize,
     erased_lines: usize,
+    /// Length so far of the OSC being read, kept or not.
+    osc_len: usize,
+    /// Where this call's part of an `OscSkipped` starts, and whether that is its beginning.
+    skipped_from: (usize, bool),
 }
 
 impl OscTap {
     /// Maximum control body retained; oversized sequences are dropped to
     /// bound memory when a peer floods the stream.
     const MAX_OSC_BODY: usize = 256 * 1024;
+    /// Longer than the longest copy (OSC 52) we take, encoded.
+    const MAX_OSC_LENGTH: usize = 8 * 1024 * 1024;
     const MAX_APC_BODY: usize = 96 * 1024 * 1024;
     /// Only short questions are of interest.
     const MAX_DCS_BODY: usize = 4096;
@@ -127,12 +148,19 @@ impl OscTap {
     pub fn feed_controls(&mut self, bytes: &[u8]) -> Vec<TappedControl> {
         let mut tapped = Vec::new();
         self.linefeeds.clear();
+        self.skipped_from = (0, false);
         let mut start = 0_usize;
         for (index, &byte) in bytes.iter().enumerate() {
             if byte == b'\n'
                 && matches!(self.state, TapState::Ground | TapState::Esc | TapState::Csi)
             {
                 self.linefeeds.push(index);
+            }
+            if byte != b'\\' && matches!(self.state, TapState::OscEsc | TapState::ApcEsc) {
+                // Not the end but another sequence, for which the emulator drops this one.
+                self.buffer.clear();
+                start = index.saturating_sub(1);
+                self.state = TapState::Esc;
             }
             match self.state {
                 TapState::Ground => match byte {
@@ -154,6 +182,7 @@ impl OscTap {
                         }
                         b']' => {
                             self.buffer.clear();
+                            self.osc_len = 0;
                             TapState::Osc
                         }
                         b'_' => {
@@ -197,6 +226,8 @@ impl OscTap {
                                 end,
                                 request,
                             });
+                        } else if byte == b'l' && self.csi == b"?2026" {
+                            tapped.push(TappedControl::SyncEnd { start, end });
                         }
                         let mode = match self.csi.as_slice() {
                             b"" | b"0" => 0,
@@ -227,39 +258,44 @@ impl OscTap {
                 }
                 TapState::Osc => match byte {
                     0x07 => {
-                        tapped.push(TappedControl::Osc(TappedOsc {
-                            start,
-                            end: index + 1,
-                            body: std::mem::take(&mut self.buffer),
-                        }));
+                        self.end_osc(&mut tapped, start, index + 1);
                         self.state = TapState::Ground;
                     }
+                    // Cancelled, as in the emulator.
+                    0x18 | 0x1a => self.state = TapState::Ground,
                     0x1b => self.state = TapState::OscEsc,
                     _ => {
-                        if self.buffer.len() >= Self::MAX_OSC_BODY {
-                            self.buffer.clear();
-                            self.state = TapState::String;
-                        } else {
+                        self.osc_len += 1;
+                        if self.osc_len <= Self::MAX_OSC_BODY {
                             self.buffer.push(byte);
+                        } else if self.osc_len > Self::MAX_OSC_LENGTH {
+                            self.skipped_from = (index, true);
+                            self.state = TapState::OscSkipped;
                         }
                     }
                 },
-                TapState::OscEsc => {
-                    if byte == b'\\' {
-                        tapped.push(TappedControl::Osc(TappedOsc {
-                            start,
-                            end: index + 1,
-                            body: std::mem::take(&mut self.buffer),
-                        }));
-                        self.state = TapState::Ground;
+                TapState::OscSkipped => {
+                    let end = match byte {
+                        0x07 | 0x18 | 0x1a => index + 1,
+                        0x1b => index,
+                        _ => continue,
+                    };
+                    let (from, first) = self.skipped_from;
+                    tapped.push(TappedControl::Skipped {
+                        start: from,
+                        end,
+                        first,
+                    });
+                    self.state = if byte == 0x1b {
+                        start = index;
+                        TapState::Esc
                     } else {
-                        self.buffer.clear();
-                        self.state = if byte == 0x1b {
-                            TapState::Esc
-                        } else {
-                            TapState::Ground
-                        };
-                    }
+                        TapState::Ground
+                    };
+                }
+                TapState::OscEsc => {
+                    self.end_osc(&mut tapped, start, index + 1);
+                    self.state = TapState::Ground;
                 }
                 TapState::Apc => match byte {
                     0x1b => self.state = TapState::ApcEsc,
@@ -273,17 +309,8 @@ impl OscTap {
                     }
                 },
                 TapState::ApcEsc => {
-                    if byte == b'\\' {
-                        push_apc(&mut tapped, start, index + 1, &mut self.buffer);
-                        self.state = TapState::Ground;
-                    } else {
-                        self.buffer.clear();
-                        self.state = if byte == 0x1b {
-                            TapState::Esc
-                        } else {
-                            TapState::Ground
-                        };
-                    }
+                    push_apc(&mut tapped, start, index + 1, &mut self.buffer);
+                    self.state = TapState::Ground;
                 }
                 TapState::Dcs => match byte {
                     0x1b => self.state = TapState::DcsEsc,
@@ -326,7 +353,22 @@ impl OscTap {
                 }
             }
         }
+        if self.state == TapState::OscSkipped {
+            let (start, first) = self.skipped_from;
+            tapped.push(TappedControl::Skipped {
+                start,
+                end: bytes.len(),
+                first,
+            });
+        }
         tapped
+    }
+
+    fn end_osc(&mut self, tapped: &mut Vec<TappedControl>, start: usize, end: usize) {
+        let body = std::mem::take(&mut self.buffer);
+        if self.osc_len <= Self::MAX_OSC_BODY {
+            tapped.push(TappedControl::Osc(TappedOsc { start, end, body }));
+        }
     }
 
     pub fn take_linefeeds(&mut self) -> Vec<usize> {
@@ -678,8 +720,11 @@ mod tests {
         let mut bytes = b"\x1b]7;".to_vec();
         bytes.extend(std::iter::repeat_n(b'a', OscTap::MAX_OSC_BODY + 16));
         bytes.push(0x07);
+        bytes.extend_from_slice(b"\x1b]7;file:///tmp\x07");
         let tapped = tap_all(&[&bytes]);
-        assert!(tapped.is_empty());
+        // The one after it counts again.
+        assert_eq!(tapped.len(), 1);
+        assert_eq!(tapped[0].body, b"7;file:///tmp");
     }
 
     #[test]

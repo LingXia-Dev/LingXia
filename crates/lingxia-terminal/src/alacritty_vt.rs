@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
@@ -56,6 +56,12 @@ const HISTORY_SLACK: usize = 512;
 
 /// Bytes parsed between two such counts, too few to fill the slack with wrapped text.
 const HISTORY_CHECK_BYTES: usize = 4096;
+
+/// Makes the emulator abandon the sequence it is in.
+const CANCEL: &[u8] = b"\x18";
+
+/// How long part of a synchronized update may keep the screen as it was, as the emulator has it.
+const MAX_HOLD: Duration = Duration::from_millis(150);
 
 /// Rows an image may scroll the screen by. The program can claim any number for a tiny picture.
 const MAX_IMAGE_SCROLL: u16 = 1024;
@@ -763,6 +769,10 @@ struct VtInner {
     /// The three above as they were when the running command started.
     modes_before_command: Option<(KeyboardModes, bool, bool)>,
     statuses: ProgramStatuses,
+    /// The grid holds part of a synchronized update, applied to place a control in it.
+    mid_update: bool,
+    /// When a renderer was first refused a frame because of that.
+    held_since: Option<Instant>,
 }
 
 // ── Renderer frame (damage-tracked, allocation-free cells) ─────────────
@@ -1063,6 +1073,8 @@ impl VtScreen {
                 size_reports: false,
                 modes_before_command: None,
                 statuses: ProgramStatuses::default(),
+                mid_update: false,
+                held_since: None,
             }),
         }
     }
@@ -1093,24 +1105,41 @@ impl VtScreen {
                 continue;
             }
             inner.advance_grid(&bytes[last..start], &linefeeds, last);
-            let synchronized = inner.parser.sync_timeout().sync_timeout().is_some();
+            last = end;
+            if let TappedControl::Skipped { first, .. } = control {
+                if first {
+                    inner.parser.advance(&mut inner.term, CANCEL);
+                }
+                continue;
+            }
+            let synchronized = inner.synchronized();
             if synchronized {
                 inner.parser.stop_sync(&mut inner.term);
                 inner.settle_history();
+                inner.mid_update = true;
             }
             if !matches!(&control, TappedControl::Request { request, .. } if request.is_ours_alone())
             {
                 inner.advance_grid(&bytes[start..end], &linefeeds, start);
+            } else if bytes[start] != 0x1b {
+                // An earlier read brought its beginning, which the emulator has.
+                inner.parser.advance(&mut inner.term, CANCEL);
+            }
+            if matches!(control, TappedControl::SyncEnd { .. }) {
+                // Shown even if the next update starts in this same read.
+                inner.mid_update = false;
+                inner.publish_update();
+                continue;
             }
             inner.record_control(control);
             if synchronized {
                 inner.parser.advance(&mut inner.term, b"\x1b[?2026h");
             }
-            last = end;
         }
         inner.advance_grid(&bytes[last..], &linefeeds, last);
         inner.answer_pending_replies();
-        if inner.parser.sync_timeout().sync_timeout().is_none() {
+        if !inner.synchronized() {
+            inner.mid_update = false;
             inner.publish_update();
         }
     }
@@ -1538,7 +1567,7 @@ impl VtScreen {
         let inner = &mut *inner;
         inner.flush_expired_sync();
 
-        if inner.parser.sync_timeout().sync_timeout().is_some() {
+        if inner.holds_frame() {
             return FrameUpdate::Unchanged {
                 generation: inner.generation,
             };
@@ -2113,6 +2142,8 @@ impl VtInner {
                 }
             }
             TappedControl::Request { request, .. } => self.answer(request),
+            // `feed` deals with these.
+            TappedControl::SyncEnd { .. } | TappedControl::Skipped { .. } => {}
         }
     }
 
@@ -2406,11 +2437,32 @@ impl VtInner {
     /// An application that enters synchronized output (DEC 2026) and
     /// never leaves keeps bytes buffered inside the parser. Flush once
     /// vte's own deadline passes so the screen can't freeze.
+    fn synchronized(&self) -> bool {
+        self.parser.sync_timeout().sync_timeout().is_some()
+    }
+
+    /// Whether the grid is not fit to be seen yet. Not for longer than an update may take: a program
+    /// that sends without pause would never be seen.
+    fn holds_frame(&mut self) -> bool {
+        if !(self.mid_update && self.synchronized()) {
+            self.held_since = None;
+            return false;
+        }
+        let since = *self.held_since.get_or_insert_with(Instant::now);
+        if since.elapsed() < MAX_HOLD {
+            return true;
+        }
+        self.held_since = None;
+        self.publish_update();
+        false
+    }
+
     fn flush_expired_sync(&mut self) {
         if let Some(deadline) = self.parser.sync_timeout().sync_timeout()
             && Instant::now() >= deadline
         {
             self.parser.stop_sync(&mut self.term);
+            self.mid_update = false;
             self.settle_history();
             self.answer_pending_replies();
             self.publish_update();
@@ -2814,6 +2866,53 @@ mod tests {
             .iter()
             .map(|cell| cell.text.as_str())
             .collect::<String>()
+    }
+
+    #[test]
+    fn an_endless_osc_is_dropped_and_what_follows_is_read() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        screen.feed(b"\x1b]2;");
+        let part = vec![b'a'; 1024 * 1024];
+        for _ in 0..12 {
+            screen.feed(&part);
+        }
+        screen.feed(b"aaa\x07done");
+        assert!(snapshot_text(&screen.snapshot()).starts_with("done"));
+        for _ in 0..12 {
+            screen.feed(b"\x1b]2;");
+        }
+        for _ in 0..12 {
+            screen.feed(&part);
+        }
+        screen.feed(b"\x1b\\again");
+        assert!(snapshot_text(&screen.snapshot()).starts_with("doneagain"));
+    }
+
+    #[test]
+    fn updates_are_seen_though_the_next_one_always_began() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        let mut since = 0;
+        let mut frame = |screen: &VtScreen| match screen.frame(since) {
+            FrameUpdate::Changed(frame) => {
+                since = frame.generation;
+                true
+            }
+            FrameUpdate::Unchanged { .. } => false,
+        };
+        screen.feed(b"\x1b[?2026hone");
+        frame(&screen);
+        for text in ["two", "three", "four"] {
+            screen.feed(format!("\x1b[?2026l\x1b[?2026h{text}").as_bytes());
+            assert!(frame(&screen), "before {text}");
+            assert!(!snapshot_text(&screen.snapshot()).contains(text));
+        }
+        // Its beginning is on the grid because of the control in it, and is not shown...
+        screen.feed(b"\x1b[?2026l\x1b[?2026hpart\x1b]7;file:///tmp\x07");
+        assert!(!frame(&screen));
+        // ...unless the end does not come.
+        std::thread::sleep(MAX_HOLD);
+        screen.feed(b"\x1b]7;file:///usr\x07");
+        assert!(frame(&screen));
     }
 
     #[test]
