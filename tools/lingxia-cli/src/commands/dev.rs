@@ -47,6 +47,11 @@ const RUNNER_DEV_WS_URL_ENV: &str = "LINGXIA_DEV_WS_URL";
 const BACKGROUND_CHILD_ENV: &str = "LINGXIA_DEV_BACKGROUND_CHILD";
 /// Set on a desktop app a `--background` session launches: it shows its window without taking focus.
 const LAUNCH_INACTIVE_ENV: &str = "LINGXIA_LAUNCH_INACTIVE";
+
+/// A `--background` session keeps the user's front app.
+fn launches_inactive() -> bool {
+    env::var_os(BACKGROUND_CHILD_ENV).is_some()
+}
 /// How long `lingxia dev --background` waits for its session to be ready. A
 /// cold host build in CI takes this long; past it the session is stopped.
 const BACKGROUND_START_TIMEOUT: Duration = Duration::from_secs(1800);
@@ -1362,8 +1367,8 @@ fn run_background_owner<T>(
         .stdin(Stdio::null())
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));
-    configure_background_process(&mut command);
-    let mut child = command.spawn().with_context(|| {
+    let spawned = lingxia_control_protocol::dev_session::broker::spawn_detached(&mut command);
+    let mut child = spawned.with_context(|| {
         format!(
             "Failed to start the background dev process (log: {})",
             log_path.display()
@@ -1483,32 +1488,6 @@ fn log_tail(path: &Path, max: usize) -> Vec<String> {
         .filter(|line| !line.trim().is_empty())
         .collect();
     lines[lines.len().saturating_sub(max)..].to_vec()
-}
-
-#[cfg(unix)]
-fn configure_background_process(command: &mut Command) {
-    use std::os::unix::process::CommandExt;
-
-    unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-}
-
-#[cfg(windows)]
-fn configure_background_process(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    // DETACHED_PROCESS can still flash a console when this console-subsystem
-    // child launches build tools. CREATE_NO_WINDOW keeps the background owner
-    // headless while the independent process group preserves stop isolation.
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
 }
 
 fn background_child_args() -> Vec<OsString> {
@@ -1723,7 +1702,7 @@ fn is_owning_dev_process(process: &sysinfo::Process, session: &log_store::Sessio
     } else {
         PathBuf::from(&session.executable)
     };
-    if !process_executable_matches(exe, &expected) {
+    if !lingxia_control_protocol::dev_session::broker::same_executable(exe, &expected) {
         return false;
     }
     let started_at = process.start_time();

@@ -1,5 +1,6 @@
 use crate::github;
 use anyhow::{Context, Result, anyhow};
+use lingxia_control_protocol::dev_session::broker::{set_aside_at, set_aside_name};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -65,8 +66,6 @@ pub fn maybe_auto_update() -> bool {
     if !crate::runner_cache::CliBuild::current().release {
         return false;
     }
-    notify_deferred_update_failure();
-
     let Ok(raw_exe_path) = current_exe_path() else {
         return false;
     };
@@ -104,12 +103,7 @@ pub fn maybe_auto_update() -> bool {
         match install_update(&exe_path, &status, UpdateScope::All) {
             // The binary on disk is now a different release, so its skill is
             // the one that should be installed -- and only it can write it.
-            #[cfg(not(target_os = "windows"))]
-            Ok(SelfReplace::Complete) => {
-                return true;
-            }
-            #[cfg(target_os = "windows")]
-            Ok(SelfReplace::Deferred) => {}
+            Ok(()) => return true,
             Err(err) => {
                 eprintln!("warning: automatic CLI update failed: {err}");
                 eprintln!("Continuing with the current CLI version.");
@@ -166,7 +160,7 @@ pub(crate) fn install_update(
     exe_path: &Path,
     status: &UpdateStatus,
     scope: UpdateScope,
-) -> Result<SelfReplace> {
+) -> Result<()> {
     let asset_name = current_platform_asset_name()?;
     let bytes = github::download_release_asset_from_repo(
         &status.release_repo,
@@ -183,10 +177,10 @@ pub(crate) fn install_update(
     let parent = exe_path
         .parent()
         .ok_or_else(|| anyhow!("Executable path has no parent: {}", exe_path.display()))?;
+    sweep_leftovers(parent);
     let temp_path = parent.join(format!(".lingxia-update-{}", std::process::id()));
 
-    let cache_path = update_cache_path();
-    let install_result = (|| -> Result<BinaryReplace> {
+    let install_result = (|| -> Result<()> {
         fs::write(&temp_path, &bytes)
             .with_context(|| format!("Failed to write temp binary: {}", temp_path.display()))?;
 
@@ -197,49 +191,28 @@ pub(crate) fn install_update(
                 .with_context(|| format!("Failed to chmod {}", temp_path.display()))?;
         }
 
-        replace_current_binary(
-            &temp_path,
-            exe_path,
-            &status.latest_version.to_string(),
-            cache_path.as_deref(),
-        )
+        replace_binary(&temp_path, exe_path, BIN_NAME)
     })();
 
     if install_result.is_err() {
         let _ = fs::remove_file(&temp_path);
     }
-    let replace = install_result?;
+    install_result?;
 
-    let kind = match replace {
-        #[cfg(not(target_os = "windows"))]
-        BinaryReplace::Complete => {
-            update_install_metadata_version(exe_path, &status.latest_version.to_string())?;
-            if let Some(cache_path) = cache_path
-                && cache_path.exists()
-            {
-                let _ = fs::remove_file(cache_path);
-            }
-            println!("Updated LingXia CLI to {}", status.latest_version);
-            SelfReplace::Complete
-        }
-        #[cfg(target_os = "windows")]
-        BinaryReplace::Deferred => {
-            println!(
-                "Staged LingXia CLI update to {}; it will be installed after this command exits.",
-                status.latest_version
-            );
-            if let Some(log_path) = update_error_log_path() {
-                println!(
-                    "If the background update fails, details will be written to {}",
-                    log_path.display()
-                );
-            }
-            SelfReplace::Deferred
-        }
-    };
+    // The new CLI is in place whatever becomes of its record.
+    if let Err(err) = update_install_metadata_version(exe_path, &status.latest_version.to_string())
+    {
+        eprintln!("warning: {err:#}");
+    }
+    if let Some(cache_path) = update_cache_path()
+        && cache_path.exists()
+    {
+        let _ = fs::remove_file(cache_path);
+    }
+    println!("Updated LingXia CLI to {}", status.latest_version);
 
     if scope == UpdateScope::CliOnly {
-        return Ok(kind);
+        return Ok(());
     }
 
     // The CLI, lxdev, and the runner ship from one release, so update them
@@ -255,7 +228,7 @@ pub(crate) fn install_update(
         eprintln!("warning: failed to update the LingXia Runner to {runner_version}: {err}");
         eprintln!("It will be fetched on the next `lingxia dev`.");
     }
-    Ok(kind)
+    Ok(())
 }
 
 /// Best-effort refresh of a sibling release binary (e.g. `lxdev`) next to the
@@ -277,7 +250,7 @@ fn update_sibling_binary(dir: &Path, name: &str, repo: &str, tag: &str) {
     };
     let dest = dir.join(binary_file_name(name));
     let temp_path = dir.join(format!(".{name}-update-{}", std::process::id()));
-    let result = (|| -> Result<BinaryReplace> {
+    let result = (|| -> Result<()> {
         fs::write(&temp_path, &bytes)
             .with_context(|| format!("Failed to write temp binary: {}", temp_path.display()))?;
         #[cfg(unix)]
@@ -286,7 +259,7 @@ fn update_sibling_binary(dir: &Path, name: &str, repo: &str, tag: &str) {
             fs::set_permissions(&temp_path, fs::Permissions::from_mode(0o755))
                 .with_context(|| format!("Failed to chmod {}", temp_path.display()))?;
         }
-        replace_sibling_binary(&temp_path, &dest, name)
+        replace_binary(&temp_path, &dest, name)
     })();
     if let Err(err) = result {
         let _ = fs::remove_file(&temp_path);
@@ -294,193 +267,58 @@ fn update_sibling_binary(dir: &Path, name: &str, repo: &str, tag: &str) {
     }
 }
 
-/// How far a self-replace got. Windows cannot overwrite a running `.exe`, so
-/// the swap is handed to a helper that waits for this process to exit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SelfReplace {
-    #[cfg(not(target_os = "windows"))]
-    Complete,
-    #[cfg(target_os = "windows")]
-    Deferred,
-}
-
-enum BinaryReplace {
-    #[cfg(not(target_os = "windows"))]
-    Complete,
-    #[cfg(target_os = "windows")]
-    Deferred,
-}
-
-#[cfg(not(target_os = "windows"))]
-fn replace_current_binary(
-    temp_path: &Path,
-    exe_path: &Path,
-    _version: &str,
-    _cache_path: Option<&Path>,
-) -> Result<BinaryReplace> {
-    fs::rename(temp_path, exe_path).with_context(|| {
-        format!(
-            "Failed to replace current executable\n  From: {}\n  To: {}",
-            temp_path.display(),
-            exe_path.display()
-        )
-    })?;
-    Ok(BinaryReplace::Complete)
-}
-
-#[cfg(target_os = "windows")]
-fn replace_current_binary(
-    temp_path: &Path,
-    exe_path: &Path,
-    version: &str,
-    cache_path: Option<&Path>,
-) -> Result<BinaryReplace> {
-    use std::os::windows::process::CommandExt;
-
-    // Windows keeps the running .exe locked, so the CLI cannot atomically
-    // overwrite itself in-process. Hand the final swap to a detached helper
-    // that waits for this process to exit. Metadata/cache changes live in the
-    // helper too, after Move-Item succeeds, so a failed deferred swap never
-    // records the old binary as updated.
-    let pid = std::process::id();
-    let metadata_path = exe_path.with_file_name(INSTALL_META_NAME);
-    let cache_cleanup = cache_path
-        .map(|path| {
-            format!(
-                "if (Test-Path -LiteralPath {}) {{ Remove-Item -LiteralPath {} -Force; }}",
-                ps_single_quote(path),
-                ps_single_quote(path),
-            )
-        })
-        .unwrap_or_default();
-    let log_path = update_error_log_path()
-        .unwrap_or_else(|| exe_path.with_file_name(".lingxia-update-error.log"));
-    let script = format!(
-        "$ErrorActionPreference='Stop'; \
-         $log={}; \
-         try {{ \
-           Wait-Process -Id {pid} -ErrorAction SilentlyContinue; \
-           Move-Item -LiteralPath {} -Destination {} -Force; \
-         }} catch {{ \
-           $parent = [System.IO.Path]::GetDirectoryName($log); \
-           if ($parent) {{ New-Item -ItemType Directory -Path $parent -Force | Out-Null; }} \
-           $message = (Get-Date -Format o) + ' LingXia CLI deferred update failed: ' + $_.Exception.Message; \
-           $utf8 = [System.Text.UTF8Encoding]::new($false); \
-           [System.IO.File]::WriteAllText($log, $message, $utf8); \
-           exit 1; \
-         }}; \
-         try {{ \
-           if (Test-Path -LiteralPath {}) {{ \
-             $metadata = Get-Content -Raw -LiteralPath {} | ConvertFrom-Json; \
-             $metadata.version = {}; \
-             $json = $metadata | ConvertTo-Json -Depth 4; \
-             $utf8 = [System.Text.UTF8Encoding]::new($false); \
-             [System.IO.File]::WriteAllText({}, $json, $utf8); \
-           }} \
-         }} catch {{}}; \
-         try {{ {} }} catch {{}}; \
-         try {{ if (Test-Path -LiteralPath $log) {{ Remove-Item -LiteralPath $log -Force; }} }} catch {{}}",
-        ps_single_quote(&log_path),
-        ps_single_quote(temp_path),
-        ps_single_quote(exe_path),
-        ps_single_quote(&metadata_path),
-        ps_single_quote(&metadata_path),
-        ps_single_quote_str(version),
-        ps_single_quote(&metadata_path),
-        cache_cleanup,
-    );
-    const CREATE_NO_WINDOW: u32 = 0x08000000;
-    std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            &script,
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .context("Failed to schedule deferred Windows CLI replacement")?;
-    Ok(BinaryReplace::Deferred)
-}
-
-#[cfg(not(target_os = "windows"))]
-fn replace_sibling_binary(temp_path: &Path, dest: &Path, _name: &str) -> Result<BinaryReplace> {
-    fs::rename(temp_path, dest).with_context(|| format!("Failed to replace {}", dest.display()))?;
-    Ok(BinaryReplace::Complete)
-}
-
-#[cfg(target_os = "windows")]
-fn replace_sibling_binary(temp_path: &Path, dest: &Path, name: &str) -> Result<BinaryReplace> {
-    match fs::rename(temp_path, dest) {
-        Ok(()) => Ok(BinaryReplace::Deferred),
-        Err(rename_err) => {
-            schedule_deferred_sibling_replace(temp_path, dest, name).with_context(|| {
-                format!(
-                    "Failed to replace {} now ({rename_err}); also failed to stage deferred replacement",
-                    dest.display()
-                )
-            })?;
-            eprintln!("warning: {name}.exe is in use; staged update after it exits");
-            Ok(BinaryReplace::Deferred)
-        }
+/// Puts `temp_path` in place of `dest`, which may be running: a dev broker keeps its executable
+/// open for days.
+fn replace_binary(temp_path: &Path, dest: &Path, name: &str) -> Result<()> {
+    let context = || format!("Failed to replace {}", dest.display());
+    let replaced = fs::rename(temp_path, dest);
+    if cfg!(not(windows)) || replaced.is_ok() {
+        return replaced.with_context(context);
     }
-}
-
-#[cfg(target_os = "windows")]
-fn schedule_deferred_sibling_replace(temp_path: &Path, dest: &Path, name: &str) -> Result<()> {
-    use std::os::windows::process::CommandExt;
-
-    let log_path =
-        update_error_log_path().unwrap_or_else(|| dest.with_file_name(".lingxia-update-error.log"));
-    let script = format!(
-        "$ErrorActionPreference='Stop'; \
-         $log={}; \
-         try {{ \
-           Wait-Process -Name {} -ErrorAction SilentlyContinue; \
-           Move-Item -LiteralPath {} -Destination {} -Force; \
-           if (Test-Path -LiteralPath $log) {{ Remove-Item -LiteralPath $log -Force; }} \
-         }} catch {{ \
-           $parent = [System.IO.Path]::GetDirectoryName($log); \
-           if ($parent) {{ New-Item -ItemType Directory -Path $parent -Force | Out-Null; }} \
-           $message = (Get-Date -Format o) + ' LingXia deferred update failed for {}: ' + $_.Exception.Message; \
-           $utf8 = [System.Text.UTF8Encoding]::new($false); \
-           [System.IO.File]::WriteAllText($log, $message, $utf8); \
-           exit 1; \
-         }}",
-        ps_single_quote(&log_path),
-        ps_single_quote_str(name),
-        ps_single_quote(temp_path),
-        ps_single_quote(dest),
-        ps_single_quote_str(name),
-    );
-    const CREATE_NO_WINDOW: u32 = 0x08000000;
-    std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            &script,
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .context("Failed to schedule deferred sibling replacement")?;
+    // Windows does not overwrite a running executable, but it renames one.
+    let aside = dest.with_file_name(set_aside_name(name, current_unix_secs()));
+    fs::rename(dest, &aside).with_context(context)?;
+    if let Err(err) = fs::rename(temp_path, dest) {
+        return match fs::rename(&aside, dest) {
+            Ok(()) => Err(err).with_context(context),
+            Err(undo) => Err(err).with_context(|| {
+                format!(
+                    "Failed to replace {}; the previous one is now {} ({undo})",
+                    dest.display(),
+                    aside.display()
+                )
+            }),
+        };
+    }
+    let _ = fs::remove_file(aside);
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
-fn ps_single_quote(path: &Path) -> String {
-    ps_single_quote_str(&path.display().to_string())
-}
-
-#[cfg(target_os = "windows")]
-fn ps_single_quote_str(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "''"))
+/// Deletes what earlier updates left in `dir`: executables set aside while they ran, and
+/// downloads that never got in place. One still running stays until a later update.
+fn sweep_leftovers(dir: &Path) {
+    // Another update may be under way: writing its download, or about to undo a failed swap.
+    const AGE: Duration = Duration::from_secs(60 * 60);
+    let now = current_unix_secs();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let file_name = entry.file_name();
+        let file_name = file_name.to_string_lossy();
+        let left = [BIN_NAME, "lxdev"].iter().any(|name| {
+            if let Some(at) = set_aside_at(&file_name, name) {
+                return now.saturating_sub(at) > AGE.as_secs();
+            }
+            file_name
+                .strip_prefix(&format!(".{name}-update-"))
+                .is_some_and(|id| id.bytes().all(|byte| byte.is_ascii_digit()))
+                && entry
+                    .metadata()
+                    .and_then(|meta| meta.modified())
+                    .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > AGE))
+        });
+        if left {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// This CLI against the newest release of any line: what `lingxia upgrade` moves to.
@@ -609,29 +447,6 @@ fn update_cache_path() -> Option<PathBuf> {
     )
 }
 
-fn update_error_log_path() -> Option<PathBuf> {
-    Some(
-        crate::state_root::lingxia_dir()
-            .ok()?
-            .join("cli")
-            .join("update-error.log"),
-    )
-}
-
-fn notify_deferred_update_failure() {
-    let Some(path) = update_error_log_path() else {
-        return;
-    };
-    let Ok(message) = fs::read_to_string(&path) else {
-        return;
-    };
-    let message = message.trim();
-    if !message.is_empty() {
-        eprintln!("warning: previous LingXia CLI update failed: {message}");
-    }
-    let _ = fs::remove_file(path);
-}
-
 fn current_unix_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -695,7 +510,6 @@ fn load_install_metadata(exe_path: &Path) -> Option<InstallMetadata> {
     serde_json::from_str(&text).ok()
 }
 
-#[cfg(not(target_os = "windows"))]
 fn update_install_metadata_version(exe_path: &Path, version: &str) -> Result<()> {
     let meta_path = exe_path.with_file_name(INSTALL_META_NAME);
     if !meta_path.exists() {
@@ -782,5 +596,76 @@ mod tests {
         };
         let age = current_unix_secs().saturating_sub(cache.checked_at_unix_secs);
         assert!(age > UPDATE_CHECK_INTERVAL_SECS);
+    }
+
+    /// Run as a process of its own by the test below.
+    #[test]
+    #[ignore]
+    fn runs_until_it_is_killed() {
+        std::thread::sleep(Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_running_executable_is_replaced_and_keeps_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join(binary_file_name(BIN_NAME));
+        fs::copy(std::env::current_exe().unwrap(), &dest).unwrap();
+        let mut running = std::process::Command::new(&dest)
+            .args(["runs_until_it_is_killed", "--ignored"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let download = dir.path().join(".lingxia-update-1");
+        fs::write(&download, "new").unwrap();
+
+        let replaced = replace_binary(&download, &dest, BIN_NAME);
+        let still_runs = running.try_wait().unwrap().is_none();
+        let _ = running.kill();
+        let _ = running.wait();
+
+        replaced.unwrap();
+        assert!(still_runs);
+        assert_eq!(fs::read(&dest).unwrap(), b"new");
+    }
+
+    #[test]
+    fn only_what_an_old_update_left_is_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str| {
+            let path = dir.path().join(name);
+            fs::write(&path, "").unwrap();
+            path
+        };
+        let hours_ago = SystemTime::now() - Duration::from_secs(3 * 60 * 60);
+        for name in [
+            ".lingxia-update-7",
+            ".lxdev-update-8",
+            "lingxia.exe.old",
+            ".other-update-9",
+        ] {
+            let file = fs::File::options().write(true).open(write(name)).unwrap();
+            file.set_modified(hours_ago).unwrap();
+        }
+        write(".lingxia-update-10");
+        write(&set_aside_name("lxdev", current_unix_secs() - 3 * 60 * 60));
+        let fresh = set_aside_name(BIN_NAME, current_unix_secs());
+        write(&fresh);
+
+        sweep_leftovers(dir.path());
+
+        let mut left: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                fresh.as_str(),
+                ".lingxia-update-10",
+                ".other-update-9",
+                "lingxia.exe.old"
+            ]
+        );
     }
 }

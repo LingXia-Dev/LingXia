@@ -109,6 +109,7 @@ impl FrameAnimations<'_> {
                         .keys()
                         .filter(|identity| !visible.contains(*identity)),
                 );
+                visible.extend(moving(&prepared));
                 *inventory = candidate;
                 *frame = Some(Box::new(prepared));
                 Ok((rendered, recomposed))
@@ -212,6 +213,18 @@ fn visible_at_rest(
         })
         .map(|(_, node)| node.identity.clone())
         .collect()
+}
+
+/// The nodes a transition moves or resizes. They run to their end wherever they rest: one that
+/// leaves the screen, or closes to nothing, shows there until then.
+fn moving(frame: &Prepared) -> impl Iterator<Item = crate::scene::node::Identity> + '_ {
+    frame
+        .visuals()
+        .iter()
+        .filter(|(_, visual)| {
+            visual.transition.transform.is_some() || visual.transition.size.is_some()
+        })
+        .map(|(identity, _)| identity.clone())
 }
 
 /// `base` composed with `frame`'s overrides, `keyframed` nodes' keyframes only while they can

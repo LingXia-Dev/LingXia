@@ -136,6 +136,23 @@ fn a_box_grows_and_shrinks_through_the_sizes_between_and_clips_its_children_ther
 }
 
 #[test]
+fn a_box_that_closes_to_nothing_closes_all_the_way() {
+    let module = super::source(
+        "function render(){const open=useLocal(true);return h('page',{style:{backgroundColor:'#ffffff'}},h('button',{'data-testid':'toggle',onClick(){open.set(false)},style:{position:'absolute',left:150,top:0,width:40,height:10}},'T'),h('view',{'data-testid':'panel',style:{width:100,height:open.value?80:0,overflow:'hidden',backgroundColor:'#ff0000',transition:{properties:['size'],durationMs:200,delayMs:0,easing:'linear'}}}))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    page.set_animation_surface(Some(SURFACE), Duration::ZERO)
+        .unwrap();
+    let (shot, _) = present(&mut page, frame_time(0), true);
+    assert_eq!(rows(&shot, 75, 0), 80);
+    toggle(&mut page, &shot);
+    // Nothing else moves, and layout gives it no size from the first frame on.
+    let (frames, _) = run(&mut page, 1);
+    assert_eq!(frames[0].0, 80, "the first frame shows the old size");
+    assert_eq!(frames.last().unwrap().0, 0, "{frames:?}");
+}
+
+#[test]
 fn layout_takes_the_new_size_at_once_and_a_follower_with_layout_motion_keeps_to_the_edge() {
     let mut page =
         page(",transition:{properties:['layout'],durationMs:200,delayMs:0,easing:'linear'}");

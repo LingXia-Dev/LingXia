@@ -1158,7 +1158,9 @@ fn shell_execute_windows_runner(
     use ::windows::Win32::UI::Shell::{
         SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
     };
-    use ::windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, SW_SHOWNORMAL};
+    use ::windows::Win32::UI::WindowsAndMessaging::{
+        AllowSetForegroundWindow, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
+    };
     use ::windows::core::PCWSTR;
     use std::mem::size_of;
 
@@ -1166,6 +1168,11 @@ fn shell_execute_windows_runner(
     // param), so stamp the runner marker on this process. Safe in practice: a
     // single write of a var no other thread reads, done just before launch.
     unsafe { std::env::set_var(RUNNER_MARKER_ENV, "1") };
+    let inactive = launches_inactive();
+    if inactive {
+        // SAFETY: as above.
+        unsafe { std::env::set_var(LAUNCH_INACTIVE_ENV, "1") };
+    }
 
     let params = launch_args
         .iter()
@@ -1189,7 +1196,11 @@ fn shell_execute_windows_runner(
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(parameters.as_ptr()),
         lpDirectory: PCWSTR(directory.as_ptr()),
-        nShow: SW_SHOWNORMAL.0,
+        nShow: if inactive {
+            SW_SHOWNOACTIVATE.0
+        } else {
+            SW_SHOWNORMAL.0
+        },
         ..Default::default()
     };
 
@@ -1205,7 +1216,7 @@ fn shell_execute_windows_runner(
         ));
     }
     let runner_pid = unsafe { GetProcessId(info.hProcess) };
-    if runner_pid != 0 {
+    if runner_pid != 0 && !inactive {
         unsafe {
             let _ = AllowSetForegroundWindow(runner_pid);
         }

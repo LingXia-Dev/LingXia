@@ -20,6 +20,14 @@ use crate::traits::gesture::{ChromeElement, PullRefreshIndicator};
 use crate::traits::ui::{ManagedSurfaceCompletion, SurfaceRequest};
 use lingxia_error::Error;
 
+/// How the wait for a page's WebView ended.
+pub enum PageWebViewOutcome {
+    Ready,
+    /// The page closed first.
+    Gone,
+    Failed(String),
+}
+
 /// What a Windows host that shows lxapps draws, beyond what the platform does itself.
 pub trait WindowsShell: Send + Sync + 'static {
     /// Repaint `appid`'s navbar and tab bar soon; several requests may coalesce.
@@ -36,8 +44,8 @@ pub trait WindowsShell: Send + Sync + 'static {
     fn open_url(&self, request: &OpenUrlRequest) -> Result<Option<Opened>, Error>;
     fn close_tab(&self, tab_id: &str) -> bool;
     fn activate_tab(&self, tab_id: String) -> PlatformFuture;
-    /// Call `done` once the page behind `webtag` has its WebView (false: failed or gone).
-    fn await_page_webview(&self, webtag: WebTag, done: Box<dyn FnOnce(bool) + Send>);
+    /// Call `done` once it is known whether the page behind `webtag` has its WebView.
+    fn await_page_webview(&self, webtag: WebTag, done: Box<dyn FnOnce(PageWebViewOutcome) + Send>);
     /// The product's light/dark setting moved.
     fn color_mode_changed(&self);
     /// The home page's first frame is ready: reveal the window.

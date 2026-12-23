@@ -21,6 +21,7 @@ use lingxia_windows_contract::{
 };
 
 use super::request_windows_app_exit;
+use super::shell::PageWebViewOutcome;
 use crate::traits::app_runtime::{AnimationType, LxAppOpenMode};
 use crate::traits::ui::{
     ManagedSurfaceFuture, ManagedSurfaceProvider, ManagedSurfaceProviderDestroyRequest,
@@ -30,10 +31,24 @@ use crate::traits::ui::{
 use lingxia_error::Error;
 
 /// Without a shell nothing owns the page lifecycle to wait on, so the page shows at once.
-fn await_page_webview(webtag: WebTag, done: Box<dyn FnOnce(bool) + Send>) {
+fn await_page_webview(webtag: WebTag, done: Box<dyn FnOnce(PageWebViewOutcome) + Send>) {
     match super::shell::shell() {
         Some(shell) => shell.await_page_webview(webtag, done),
-        None => done(true),
+        None => done(PageWebViewOutcome::Ready),
+    }
+}
+
+/// Says why a page that is still wanted has no window to show.
+fn log_no_webview(webtag: &WebTag, what: &str, outcome: PageWebViewOutcome) {
+    let page = webtag.key();
+    match outcome {
+        PageWebViewOutcome::Ready => log::error!("No Windows WebView for {what} to {page}"),
+        PageWebViewOutcome::Failed(reason) => {
+            log::error!("The page failed before its {what} showed it: {page}: {reason}")
+        }
+        PageWebViewOutcome::Gone => {
+            log::info!("The page closed before its {what} showed it: {page}")
+        }
     }
 }
 
@@ -84,14 +99,18 @@ pub(super) fn show_webtag_window(
     let tag = webtag.clone();
     await_page_webview(
         webtag,
-        Box::new(move |_ready| {
+        Box::new(move |outcome| {
             if !show_request_is_current(&request_key, request_id) {
                 return;
             }
             // Not every webtag is a page instance the runtime can await
             // (a panel's surface, for one), so the handler decides.
             let Some(handler) = find_webview_handler(&tag) else {
-                log::error!("No Windows WebView for {}", tag.key());
+                if let PageWebViewOutcome::Failed(reason) = outcome {
+                    log::error!("The page failed before it showed: {}: {reason}", tag.key());
+                } else {
+                    log::error!("No Windows WebView for {}", tag.key());
+                }
                 return;
             };
             install_close_handler(&tag, close_action_for_mode(open_mode));
@@ -124,12 +143,12 @@ pub(super) fn navigate_webtag_window(webtag: WebTag, title: String, animation: A
     let tag = webtag.clone();
     await_page_webview(
         webtag,
-        Box::new(move |_ready| {
+        Box::new(move |outcome| {
             if !show_request_is_current(&request_key, request_id) {
                 return;
             }
             let Some(handler) = find_webview_handler(&tag) else {
-                log::error!("No Windows WebView for navigation to {}", tag.key());
+                log_no_webview(&tag, "navigation", outcome);
                 return;
             };
             let wanted = || show_request_is_current(&request_key, request_id);
@@ -198,12 +217,12 @@ fn navigate_runtime_lxapp_aside(
     let tag = webtag.clone();
     await_page_webview(
         webtag,
-        Box::new(move |_ready| {
+        Box::new(move |outcome| {
             if !show_request_is_current(&request_key, request_id) {
                 return;
             }
             let Some(handler) = find_webview_handler(&tag) else {
-                log::error!("No Windows WebView for aside navigation to {}", tag.key());
+                log_no_webview(&tag, "aside navigation", outcome);
                 return;
             };
             install_close_handler(&tag, close_action_for_mode(LxAppOpenMode::Panel));

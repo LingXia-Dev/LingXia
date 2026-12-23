@@ -921,6 +921,9 @@ jobs:
         run: |
           bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia build_prepare::tests
           bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia template_provider::tests::local_git_sources_drop_verbatim
+          # Replacing a running executable, and the handles and jobs a child inherits.
+          bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia update::tests
+          bash scripts/ci/cargo-test-required.sh -p lingxia-control-protocol --features broker --lib a_detached_child
 
       - name: Test Windows distribution and updates
         if: matrix.suite == 'distribution'

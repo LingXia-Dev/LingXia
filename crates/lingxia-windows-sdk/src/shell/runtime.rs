@@ -4182,6 +4182,9 @@ fn lxapp_main_focus_action(
 }
 
 fn foreground_shell_window() {
+    if !crate::window_host::comes_forward() {
+        return;
+    }
     if let Some(handle) = crate::window_host::primary_host_window_handle() {
         crate::window_host::restore_and_focus_host_window(handle);
     }

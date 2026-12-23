@@ -32,13 +32,20 @@ pub(crate) fn page_pull(webtag: &str, pull: PagePull) {
             pulls(|pulls| pulls.remove(webtag));
             crate::window_host::show_page_pull(webtag, None);
         }
+        // The pull stays until the bar runs, which the window's thread does in its turn:
+        // dropped here, the indicator would read idle between the two.
         PagePull::Released => {
-            pulls(|pulls| pulls.remove(webtag));
             if !set_page_refreshing(webtag, true) {
+                pull_ended(webtag);
                 crate::window_host::show_page_pull(webtag, None);
             }
         }
     }
+}
+
+/// The page's released pull has become a refresh, or nothing is left to refresh.
+pub(crate) fn pull_ended(webtag: &str) {
+    pulls(|pulls| pulls.remove(webtag));
 }
 
 /// Where the bar is full: the pages' own trigger, in points.
@@ -52,10 +59,12 @@ pub(crate) fn indicator(webtag: &str) -> Option<PullRefreshIndicator> {
     if !enabled {
         return None;
     }
+    // Read before the bar: a pull ends only once the bar runs, so one of the two is seen.
+    let pull = pulls(|pulls| pulls.get(webtag).copied());
     let (phase, offset) = match crate::refresh_bar::running(webtag) {
         Some(true) => ("refreshing", 0.0),
         Some(false) => ("ending", 0.0),
-        None => match pulls(|pulls| pulls.get(webtag).copied()) {
+        None => match pull {
             Some((travel, true)) => ("armed", travel),
             Some((travel, false)) => ("pulling", travel),
             None => ("idle", 0.0),

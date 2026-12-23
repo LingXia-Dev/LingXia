@@ -49,6 +49,7 @@ mod versions;
 mod wallet;
 
 fn main() {
+    lingxia_control_protocol::dev_session::broker::keep_inherited_handles();
     // clap's derived command tree alone overflows Windows' 1 MiB main-thread
     // stack in a debug build.
     const CLI_STACK_BYTES: usize = 8 * 1024 * 1024;

@@ -143,9 +143,9 @@ keeps the SDK just installed and the one used last before it; installing
 removes the rest, so moving between versions or local trees does not grow it.
 
 Framework workspace checkouts use source paths and are not re-fetched.
-Skipping the project half non-interactively exits non-zero. On Windows,
-CLI self-replacement and the project half are deferred until exit; the command
-returns 10 even with `--yes`. The new binary synchronizes its own skill copy.
+Skipping the project half non-interactively exits non-zero. On Windows, a CLI
+that is running is renamed to `.lingxia-old-<seconds>` beside the new one, and a
+later update deletes it. The new binary synchronizes its own skill copy.
 
 ## CLI and Runner release assets
 

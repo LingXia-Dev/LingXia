@@ -377,7 +377,13 @@ fn session_owner_alive(session: &SessionInfo) -> bool {
         return false;
     };
     process.status() != ProcessStatus::Zombie
-        && (session.executable.is_empty() || process.exe() == Some(Path::new(&session.executable)))
+        && (session.executable.is_empty()
+            || process.exe().is_some_and(|exe| {
+                lingxia_control_protocol::dev_session::broker::same_executable(
+                    exe,
+                    Path::new(&session.executable),
+                )
+            }))
         && (session.started_at == 0 || process.start_time() <= session.started_at / 1000 + 2)
 }
 

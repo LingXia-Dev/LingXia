@@ -195,7 +195,17 @@ try {
         }
 
         $dest = Join-Path $InstallDir $binName
-        Move-Item -Path $assetPath -Destination $dest -Force
+        # Windows does not overwrite a running executable, but it renames one.
+        $aside = Join-Path $InstallDir ".$bin-old-$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
+        if (Test-Path $dest) { Move-Item -Path $dest -Destination $aside }
+        try {
+            Move-Item -Path $assetPath -Destination $dest
+        } catch {
+            if (Test-Path $aside) { Move-Item -Path $aside -Destination $dest }
+            throw
+        }
+        # One still running stays until a later `lingxia upgrade` clears it.
+        Remove-Item -Path $aside -Force -ErrorAction SilentlyContinue
         Write-Info "Installed $binName -> $dest"
     }
 

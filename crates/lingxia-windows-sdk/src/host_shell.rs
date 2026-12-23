@@ -11,8 +11,8 @@ use lingxia_platform::traits::PlatformFuture;
 use lingxia_platform::traits::app_runtime::{OpenUrlRequest, Opened};
 use lingxia_platform::traits::gesture::PullRefreshIndicator;
 use lingxia_platform::windows::{
-    PagePull, WindowsAutomationProbe, WindowsManagedSurfaces, WindowsNativeComponents,
-    WindowsShell, WindowsSwitcher, WindowsTray,
+    PagePull, PageWebViewOutcome, WindowsAutomationProbe, WindowsManagedSurfaces,
+    WindowsNativeComponents, WindowsShell, WindowsSwitcher, WindowsTray,
 };
 use lingxia_surface::LayoutPresentationPlan;
 use lingxia_webview::WebTag;
@@ -156,19 +156,27 @@ impl WindowsShell for SdkShell {
         Box::pin(async { Err(Error::not_supported("browser tab".to_string())) })
     }
 
-    fn await_page_webview(&self, webtag: WebTag, done: Box<dyn FnOnce(bool) + Send>) {
+    fn await_page_webview(&self, webtag: WebTag, done: Box<dyn FnOnce(PageWebViewOutcome) + Send>) {
         #[cfg(feature = "runtime")]
         if self.default_host() {
             lxapp::await_page_webview_then(
                 &webtag.extract_appid(),
                 webtag.session_id().unwrap_or(0),
                 Some(webtag.key()),
-                move |outcome| done(matches!(outcome, lxapp::PageWebViewAwait::Ready(_))),
+                move |outcome| {
+                    done(match outcome {
+                        lxapp::PageWebViewAwait::Ready(_) => PageWebViewOutcome::Ready,
+                        lxapp::PageWebViewAwait::Gone => PageWebViewOutcome::Gone,
+                        lxapp::PageWebViewAwait::Failed(reason) => {
+                            PageWebViewOutcome::Failed(reason)
+                        }
+                    })
+                },
             );
             return;
         }
         let _ = webtag;
-        done(true);
+        done(PageWebViewOutcome::Ready);
     }
 
     // Chrome paints from `host_appearance_dark()`; WebViews and the terminal are told here.

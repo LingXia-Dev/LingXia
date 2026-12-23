@@ -842,6 +842,116 @@ pub fn register_session(
     Registration { shutdown }
 }
 
+/// Starts `command` so that it outlives this process, its terminal and its SSH connection.
+#[cfg(unix)]
+pub fn spawn_detached(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    command.spawn()
+}
+
+/// Starts `command` so that it outlives this process, its terminal and its SSH connection.
+#[cfg(windows)]
+pub fn spawn_detached(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
+    use windows::Win32::System::Threading::{
+        CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
+    };
+
+    // DETACHED_PROCESS can still flash a console when this child launches console tools.
+    let flags = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
+    // OpenSSH runs a connection's processes in a job and ends them all with it.
+    match command
+        .creation_flags((flags | CREATE_BREAKAWAY_FROM_JOB).0)
+        .spawn()
+    {
+        // The job does not let a process leave.
+        Err(err) if err.raw_os_error() == Some(ERROR_ACCESS_DENIED.0 as i32) => {
+            command.creation_flags(flags.0).spawn()
+        }
+        spawned => spawned,
+    }
+}
+
+/// Keeps the handles this process inherited from reaching its own children, which Windows would
+/// otherwise hand them all: a child that outlives this process would hold a caller's pipe open,
+/// and the caller, a shell pipeline or an SSH connection, would wait for its end. Standard
+/// streams still reach a child that asks for them, as copies. Call it first in `main`, while no
+/// other thread starts a process.
+#[cfg(windows)]
+pub fn keep_inherited_handles() {
+    use windows::Win32::Foundation::{
+        GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+
+    // Handle values are multiples of four, and an inherited one keeps its parent's value.
+    const LAST: usize = 1 << 20;
+    // The count is a snapshot: handles opened since use it up, so the scan goes on this far.
+    const BEYOND: usize = 1 << 14;
+    let mut left = 0;
+    let mut end = LAST;
+    // SAFETY: reads this process's own handle table; a value that is no handle only fails.
+    unsafe {
+        if GetProcessHandleCount(GetCurrentProcess(), &mut left).is_err() {
+            return;
+        }
+        for value in (4..LAST).step_by(4) {
+            if value > end {
+                break;
+            }
+            let handle = HANDLE(value as *mut _);
+            let mut flags = 0;
+            if GetHandleInformation(handle, &mut flags).is_ok() {
+                left = left.saturating_sub(1);
+                if left == 0 {
+                    end = value + BEYOND;
+                }
+                if flags & HANDLE_FLAG_INHERIT.0 != 0 {
+                    let _ = SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0));
+                }
+            }
+        }
+    }
+}
+
+/// Unix children get only the descriptors they are given.
+#[cfg(not(windows))]
+pub fn keep_inherited_handles() {}
+
+/// The name an update gives an executable it replaces while it runs, `at` Unix seconds.
+pub fn set_aside_name(name: &str, at: u64) -> String {
+    format!(".{name}-old-{at}")
+}
+
+/// When [`set_aside_name`] made `file_name` for `name`.
+pub fn set_aside_at(file_name: &str, name: &str) -> Option<u64> {
+    file_name
+        .strip_prefix(&format!(".{name}-old-"))?
+        .parse()
+        .ok()
+}
+
+/// Whether a process running `running` was started from `recorded`. Windows reports a process
+/// by its executable's present name, and an update may have set that one aside.
+pub fn same_executable(running: &std::path::Path, recorded: &std::path::Path) -> bool {
+    let real = |path: &std::path::Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let (running, recorded) = (real(running), real(recorded));
+    let set_aside = || {
+        let name = recorded.file_stem()?.to_str()?;
+        set_aside_at(running.file_name()?.to_str()?, name)
+    };
+    running == recorded || (running.parent() == recorded.parent() && set_aside().is_some())
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -1064,5 +1174,56 @@ mod tests {
             windows_broker_name("S-1-5-18"),
             windows_broker_name("S-1-5-21-1-2-3-1001")
         );
+    }
+
+    #[test]
+    fn an_executable_set_aside_by_an_update_is_still_the_recorded_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let recorded = dir.path().join("lingxia.exe");
+        let same = |name: &str| same_executable(&dir.path().join(name), &recorded);
+        assert!(same("lingxia.exe"));
+        assert!(same(&set_aside_name("lingxia", 1_700_000_000)));
+        assert!(!same(&set_aside_name("lxdev", 1_700_000_000)));
+        assert!(!same(".lingxia-old-copy"));
+        let elsewhere = dir.path().join("other").join(set_aside_name("lingxia", 1));
+        assert!(!same_executable(&elsewhere, &recorded));
+    }
+
+    /// Run as a process of its own by the test below: starts a long child, then ends.
+    #[test]
+    #[ignore]
+    #[allow(clippy::zombie_processes)] // The child outlives this process: that is the test.
+    fn starts_a_detached_child_and_ends() {
+        keep_inherited_handles();
+        let mut command = if cfg!(windows) {
+            let mut ping = std::process::Command::new("ping");
+            ping.args(["-n", "20", "127.0.0.1"]);
+            ping
+        } else {
+            let mut sleep = std::process::Command::new("sleep");
+            sleep.arg("20");
+            sleep
+        };
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        spawn_detached(&mut command).unwrap();
+    }
+
+    #[test]
+    fn a_detached_child_does_not_hold_the_callers_output() {
+        let started = std::time::Instant::now();
+        // `output` returns when nobody holds the pipes any more.
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "starts_a_detached_child_and_ends",
+                "--ignored",
+                "--nocapture",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 }

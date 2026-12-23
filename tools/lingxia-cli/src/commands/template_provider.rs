@@ -257,16 +257,8 @@ pub fn refresh_due_in_background() {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // Detached and windowless: the worker outlives this command and must
-        // not flash a console over whatever the user is doing.
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
-    }
-    let _ = command.spawn();
+    // The worker outlives this command.
+    let _ = lingxia_control_protocol::dev_session::broker::spawn_detached(&mut command);
 }
 
 /// The detached worker `refresh_due_in_background` starts, given the templates
