@@ -184,6 +184,10 @@ impl RRectCov {
 #[inline(always)]
 pub(crate) fn ellipse_coverage(dx: f32, dy: f32, rx: f32, ry: f32) -> f32 {
     if (rx - ry).abs() < 1e-3 {
+        #[cfg(all(test, feature = "gpu"))]
+        if super::exact::held() {
+            return super::exact::circle_coverage(dx, dy, rx);
+        }
         return (rx - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
     }
     let (nx, ny) = (dx / rx, dy / ry);

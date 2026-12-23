@@ -1164,7 +1164,12 @@ jobs:
       # The only other run of these tests is the advisory rust-test job. `hot-swap` is a
       # superset: dev sessions ship it, and its tests rot when no gate builds them.
       - name: Test lingxia-view (with hot-swap)
-        run: bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap
+        run: bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu
+
+      # Ignored by default for machines without a GPU, so nothing else runs them.
+      - name: Test the GPU renderer against the CPU's pixels
+        run: |
+          bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu renderer:: -- --ignored --test-threads=1
 
   runner:
     needs: [changes, build-cli-macos, view-unit-tests]

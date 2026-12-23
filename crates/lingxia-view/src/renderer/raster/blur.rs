@@ -40,6 +40,10 @@ pub(crate) fn reduction(sigma: f32) -> usize {
 }
 
 pub(crate) fn box_blur(px: &mut [Px], w: usize, h: usize, sigma: f32, scratch: &mut Vec<Px>) {
+    #[cfg(all(test, feature = "gpu"))]
+    if super::exact::held() {
+        return super::exact::gaussian(px, w, h, sigma);
+    }
     scratch.clear();
     scratch.resize(w * h, [0; 4]);
     for size in boxes(sigma) {

@@ -11,6 +11,14 @@ use vello_gpu::{Scene, TargetInit, TextureBindings, TextureId};
 
 pub use crate::renderer::gpu::surface::{Surface, TextureStats};
 
+/// `clip` flattened finely in device pixels. The renderer's own curve tolerance leaves facets a
+/// small rounded corner shows.
+fn smooth_path(clip: &ClipSnapshot) -> kurbo::BezPath {
+    let mut path = kurbo::BezPath::new();
+    kurbo::flatten(clip.path(), 0.01, |el| path.push(el));
+    path
+}
+
 /// What one composited frame did, for diagnostics: counts, pixels and CPU microseconds.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -718,7 +726,7 @@ where
         origin(&mut pending.scene, extent);
         hold(&mut pending.scene, &self.kept);
         for clip in clips {
-            pending.scene.push_clip_path(&clip.path());
+            pending.scene.push_clip_path(&smooth_path(clip));
         }
         (self.draw)(
             span,
@@ -778,7 +786,7 @@ where
             origin(scene, target_extent);
             hold(scene, &self.kept);
             for clip in clips {
-                scene.push_clip_path(&clip.path());
+                scene.push_clip_path(&smooth_path(clip));
             }
             image_paint(scene, blurred, Default::default(), id);
             scene.set_paint_transform(kurbo::Affine::translate(at) * kurbo::Affine::scale(*scale));
@@ -802,10 +810,10 @@ where
         origin(scene, target_extent);
         hold(scene, &self.kept);
         for clip in clips {
-            scene.push_clip_path(&clip.path());
+            scene.push_clip_path(&smooth_path(clip));
         }
         match layer {
-            Layer::Clip(clip) => scene.push_clip_path(&clip.path()),
+            Layer::Clip(clip) => scene.push_clip_path(&smooth_path(clip)),
             Layer::Opacity(alpha) | Layer::Backdrop { opacity: alpha, .. } => {
                 scene.push_opacity_layer(*alpha)
             }
@@ -875,9 +883,9 @@ where
         origin(scene, target_extent);
         hold(scene, &self.kept);
         for clip in clips {
-            scene.push_clip_path(&clip.path());
+            scene.push_clip_path(&smooth_path(clip));
         }
-        scene.push_clip_path(&clip.path());
+        scene.push_clip_path(&smooth_path(clip));
         image_paint(scene, &filtered, Default::default(), id);
         scene.set_paint_transform(region.placement());
         scene.fill_rect(&region.bounds());
@@ -989,7 +997,7 @@ impl<F> Gpu<'_, F> {
         let started = std::time::Instant::now();
         let mut scene = Scene::new(width, height);
         origin(&mut scene, extent);
-        scene.push_clip_path(&clip.path());
+        scene.push_clip_path(&smooth_path(clip));
         let bindings = image_brush(&mut scene, filtered, Default::default());
         scene.set_paint_transform(region.placement());
         scene.fill_rect(&region.bounds());
