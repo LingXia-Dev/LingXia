@@ -296,6 +296,12 @@ jobs:
               echo "- Executor run: $run_url"
             } >> "$GITHUB_STEP_SUMMARY"
 
+            # A run just dispatched can answer 404 for a few seconds.
+            for _ in {1..30}; do
+              gh run view "$run_id" --json status >/dev/null 2>&1 && break
+              sleep 2
+            done
+
             echo "Watching $label: $run_url"
             set +e
             gh run watch "$run_id" --interval 15 --exit-status
