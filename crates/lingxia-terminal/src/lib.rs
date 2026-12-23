@@ -1529,7 +1529,7 @@ impl TerminalSession {
         // Shell integration rewrites only the engine-default invocation;
         // explicit args mean the caller drives the shell itself.
         let integration_env = if spec.shell_integration && spec.args.is_none() {
-            match shell_integration::plan_for(&shell.path) {
+            match shell_integration::plan_for(&shell.path, shell.is_login()) {
                 Some(plan) => {
                     if let Some(args) = plan.args {
                         shell.args = args;
@@ -2054,6 +2054,12 @@ fn cursor_style_name(style: CursorVisualStyle) -> &'static str {
 struct TerminalShell {
     path: String,
     args: Vec<String>,
+}
+
+impl TerminalShell {
+    fn is_login(&self) -> bool {
+        self.args.iter().any(|arg| arg == "-l")
+    }
 }
 
 #[cfg(windows)]
@@ -2822,6 +2828,66 @@ mod tests {
         }
         terminal_close(id);
         assert_eq!(exit_code, Some(3), "command exit code from OSC 133 D");
+    }
+
+    /// Startup files, history and prompt commands stay the user's under integration.
+    #[test]
+    #[cfg(unix)]
+    fn shell_integration_leaves_the_users_startup_files_alone() {
+        let home = std::env::temp_dir().join(format!("lingxia-shell-home-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let write = |name: &str, text: &str| std::fs::write(home.join(name), text).unwrap();
+        write(".zshenv", "zenv=1\n");
+        write(".zprofile", "zprofile=1\n");
+        write(".zshrc", "zrc=1\n");
+        write(
+            ".bash_profile",
+            "bprofile=1\nPROMPT_COMMAND='seen=$?'\nPS1='$ '\n",
+        );
+        let cases = [
+            (
+                "/bin/zsh",
+                "print -r -- got:$zenv$zprofile$zrc:${ZDOTDIR-none}\n",
+                "got:111:none",
+            ),
+            (
+                "/bin/bash",
+                "(exit 3)\necho got:$bprofile:$seen\n",
+                "got:1:3",
+            ),
+        ];
+        for (shell, input, expected) in cases {
+            if !Path::new(shell).exists() {
+                continue;
+            }
+            let plan = shell_integration::plan_for(shell, true).expect("a plan");
+            let mut env = plan.env;
+            env.push(("HOME".to_string(), home.display().to_string()));
+            let id = terminal_create_with_spec(
+                80,
+                24,
+                TerminalSessionSpec {
+                    program: Some(shell.to_string()),
+                    args: Some(
+                        plan.args
+                            .unwrap_or_else(|| vec!["-l".to_string(), "-i".to_string()]),
+                    ),
+                    env,
+                    ..TerminalSessionSpec::default()
+                },
+            );
+            assert_ne!(id, 0);
+            assert!(terminal_write(id, input));
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let mut text = String::new();
+            while Instant::now() < deadline && !text.contains(expected) {
+                std::thread::sleep(Duration::from_millis(25));
+                text = terminal_snapshot_data(id).expect("live").lines.join("\n");
+            }
+            terminal_close(id);
+            assert!(text.contains(expected), "{shell}: {text}");
+        }
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

@@ -5,8 +5,8 @@
 //! the crate, and never written into user rc files. They are staged
 //! into a per-process temp directory and injected through standard
 //! shell mechanisms (bash `--rcfile`, zsh `ZDOTDIR`, fish `-C`,
-//! PowerShell prompt wrapping), each sourcing the user's own startup
-//! files first. Shells without a plan keep working as plain terminals.
+//! PowerShell prompt wrapping), with the user's own startup files
+//! running as they would without. Shells without a plan keep working as plain terminals.
 
 use std::path::{Path, PathBuf};
 
@@ -19,47 +19,81 @@ pub struct ShellIntegrationPlan {
 }
 
 const BASH_INTEGRATION: &str = r#"# LingXia shell integration for bash.
-# Sourced via --rcfile; the user's own bashrc runs first.
-[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+# Sourced via --rcfile, which a login shell ignores: its startup files run from here.
+if [ -n "$LINGXIA_LOGIN_SHELL" ]; then
+    unset LINGXIA_LOGIN_SHELL
+    [ -f /etc/profile ] && . /etc/profile
+    for __lingxia_profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+        if [ -f "$__lingxia_profile" ]; then
+            . "$__lingxia_profile"
+            break
+        fi
+    done
+    unset __lingxia_profile
+elif [ -f "$HOME/.bashrc" ]; then
+    . "$HOME/.bashrc"
+fi
 __lingxia_prompt_command() {
     local __exit_code=$?
-    printf '\e]133;D;%s\e\\' "$__exit_code"
+    if [ -n "$__lingxia_prompted" ]; then
+        printf '\e]133;D;%s\e\\' "$__exit_code"
+    fi
+    __lingxia_prompted=1
     printf '\e]7;file://localhost%s\e\\' "${PWD//\%/%25}"
     printf '\e]133;A\e\\'
+    # The user's own prompt commands follow, and may show the status.
+    return "$__exit_code"
 }
 if [[ "$PROMPT_COMMAND" != *"__lingxia_prompt_command"* ]]; then
     PROMPT_COMMAND="__lingxia_prompt_command${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
 fi
 # PS0 (bash >= 4.4) marks command output start; harmless on older bash.
-PS0='\e]133;C\e\\'
+PS0="$PS0"'\e]133;C\e\\'
 "#;
 
 const ZSH_INTEGRATION: &str = r#"# LingXia shell integration for zsh.
-# Lives in a staging ZDOTDIR; the user's own zshrc runs first.
-__lingxia_orig_zdotdir="${LINGXIA_ORIGINAL_ZDOTDIR:-$HOME}"
-[ -f "$__lingxia_orig_zdotdir/.zshrc" ] && . "$__lingxia_orig_zdotdir/.zshrc"
-__lingxia_precmd() {
-    local __exit_code=$?
-    printf '\e]133;D;%s\e\\' "$__exit_code"
-    printf '\e]7;file://localhost%s\e\\' "${PWD//\%/%25}"
-    printf '\e]133;A\e\\'
-}
-__lingxia_preexec() {
-    printf '\e]133;C\e\\'
-}
-autoload -Uz add-zsh-hook
-add-zsh-hook precmd __lingxia_precmd
-add-zsh-hook preexec __lingxia_preexec
+# The .zshenv of a staging ZDOTDIR. The user's own is restored at once, so that every startup
+# file, and the history file, is theirs.
+if [[ -n "$LINGXIA_ORIGINAL_ZDOTDIR" ]]; then
+    export ZDOTDIR="$LINGXIA_ORIGINAL_ZDOTDIR"
+else
+    unset ZDOTDIR
+fi
+unset LINGXIA_ORIGINAL_ZDOTDIR
+if [[ -o interactive ]]; then
+    __lingxia_precmd() {
+        local __exit_code=$?
+        if [[ -n "$__lingxia_ran" ]]; then
+            printf '\e]133;D;%s\e\\' "$__exit_code"
+            unset __lingxia_ran
+        fi
+        printf '\e]7;file://localhost%s\e\\' "${PWD//\%/%25}"
+        printf '\e]133;A\e\\'
+    }
+    __lingxia_preexec() {
+        typeset -g __lingxia_ran=1
+        printf '\e]133;C\e\\'
+    }
+    typeset -ga precmd_functions preexec_functions
+    precmd_functions+=(__lingxia_precmd)
+    preexec_functions+=(__lingxia_preexec)
+fi
+[[ -f "${ZDOTDIR:-$HOME}/.zshenv" ]] && . "${ZDOTDIR:-$HOME}/.zshenv"
+true
 "#;
 
 const FISH_INTEGRATION: &str = r#"# LingXia shell integration for fish.
 function __lingxia_prompt_mark --on-event fish_prompt
     set -l __exit_code $status
-    printf '\e]133;D;%s\e\\' "$__exit_code"
+    if set -q __lingxia_ran
+        printf '\e]133;D;%s\e\\' "$__exit_code"
+        set -e __lingxia_ran
+    end
     printf '\e]7;file://localhost%s\e\\' (string replace -a '%' '%25' -- "$PWD")
     printf '\e]133;A\e\\'
 end
 function __lingxia_output_mark --on-event fish_preexec
+    set -g __lingxia_ran 1
     printf '\e]133;C\e\\'
 end
 "#;
@@ -69,20 +103,38 @@ end
 #[cfg(windows)]
 const POWERSHELL_INTEGRATION: &str = r#"
 $global:__LingXiaOriginalPrompt = $function:prompt
+$global:__LingXiaLastCommand = 0
 function global:prompt {
-    $exitCode = 0
-    if ($global:LASTEXITCODE -is [int]) { $exitCode = $global:LASTEXITCODE }
+    # $LASTEXITCODE is of the last program, which may have run long before this command.
+    $exitCode = if ($?) { 0 } elseif ($global:LASTEXITCODE -is [int] -and $global:LASTEXITCODE -ne 0) { $global:LASTEXITCODE } else { 1 }
     $cwd = $executionContext.SessionState.Path.CurrentFileSystemLocation.Path
     try {
         [Environment]::CurrentDirectory = $cwd
     } catch {}
     $esc = [char]27
+    $marks = ''
+    $last = Get-History -Count 1
+    if ($last -and $last.Id -ne $global:__LingXiaLastCommand) {
+        $global:__LingXiaLastCommand = $last.Id
+        $marks = "$esc]133;D;$exitCode$esc\"
+    }
     $encodedCwd = (($cwd -replace '\\', '/') -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
-    $marks = "$esc]133;D;$exitCode$esc\$esc]7;file://localhost/$encodedCwd$esc\$esc]133;A$esc\"
+    $marks += "$esc]7;file://localhost/$encodedCwd$esc\$esc]133;A$esc\"
     if ($global:__LingXiaOriginalPrompt) {
         $marks + (& $global:__LingXiaOriginalPrompt)
     } else {
         $marks + "PS $cwd> "
+    }
+}
+if ($function:PSConsoleHostReadLine) {
+    $global:__LingXiaOriginalReadLine = $function:PSConsoleHostReadLine
+    function global:PSConsoleHostReadLine {
+        $line = & $global:__LingXiaOriginalReadLine
+        if ("$line".Trim()) {
+            $esc = [char]27
+            [Console]::Write("$esc]133;C$esc\")
+        }
+        $line
     }
 }
 "#;
@@ -107,8 +159,9 @@ fn stage_script(dir: &Path, name: &str, contents: &str) -> Option<PathBuf> {
 }
 
 /// Compute the integration plan for a resolved shell path, or `None`
-/// when the shell is unknown or scripts cannot be staged.
-pub fn plan_for(shell_path: &str) -> Option<ShellIntegrationPlan> {
+/// when the shell is unknown or scripts cannot be staged. `login` says
+/// whether it is to be a login shell.
+pub fn plan_for(shell_path: &str, login: bool) -> Option<ShellIntegrationPlan> {
     let name = Path::new(shell_path)
         .file_name()
         .and_then(|name| name.to_str())
@@ -128,13 +181,16 @@ pub fn plan_for(shell_path: &str) -> Option<ShellIntegrationPlan> {
                     script.to_string_lossy().into_owned(),
                     "-i".to_string(),
                 ]),
-                env: Vec::new(),
+                env: login
+                    .then(|| ("LINGXIA_LOGIN_SHELL".to_string(), "1".to_string()))
+                    .into_iter()
+                    .collect(),
             })
         }
         "zsh" => {
             let dir = staging_dir()?.join("zsh");
             std::fs::create_dir_all(&dir).ok()?;
-            stage_script(&dir, ".zshrc", ZSH_INTEGRATION)?;
+            stage_script(&dir, ".zshenv", ZSH_INTEGRATION)?;
             let original = std::env::var("ZDOTDIR").unwrap_or_default();
             Some(ShellIntegrationPlan {
                 args: None,
@@ -150,12 +206,16 @@ pub fn plan_for(shell_path: &str) -> Option<ShellIntegrationPlan> {
                 "lingxia-integration.fish",
                 FISH_INTEGRATION,
             )?;
+            let mut args = vec![
+                "-i".to_string(),
+                "-C".to_string(),
+                format!("source {}", script.to_string_lossy()),
+            ];
+            if login {
+                args.insert(0, "-l".to_string());
+            }
             Some(ShellIntegrationPlan {
-                args: Some(vec![
-                    "-i".to_string(),
-                    "-C".to_string(),
-                    format!("source {}", script.to_string_lossy()),
-                ]),
+                args: Some(args),
                 env: Vec::new(),
             })
         }
@@ -179,7 +239,7 @@ mod tests {
 
     #[test]
     fn plans_for_bash_stage_script_and_rcfile_args() {
-        let plan = plan_for("/bin/bash").expect("bash plan");
+        let plan = plan_for("/bin/bash", false).expect("bash plan");
         let args = plan.args.expect("replacement args");
         assert_eq!(args.first().map(String::as_str), Some("--rcfile"));
         assert_eq!(args.last().map(String::as_str), Some("-i"));
@@ -190,7 +250,7 @@ mod tests {
 
     #[test]
     fn plans_for_zsh_stage_zdotdir_without_touching_args() {
-        let plan = plan_for("/usr/bin/zsh").expect("zsh plan");
+        let plan = plan_for("/usr/bin/zsh", true).expect("zsh plan");
         assert!(plan.args.is_none(), "zsh keeps its default args");
         let zdotdir = plan
             .env
@@ -198,14 +258,14 @@ mod tests {
             .find(|(key, _)| key == "ZDOTDIR")
             .map(|(_, value)| value.clone())
             .expect("ZDOTDIR override");
-        let script = std::fs::read_to_string(Path::new(&zdotdir).join(".zshrc")).unwrap();
-        assert!(script.contains("add-zsh-hook"));
+        let script = std::fs::read_to_string(Path::new(&zdotdir).join(".zshenv")).unwrap();
+        assert!(script.contains("precmd_functions"));
         assert!(script.contains("LINGXIA_ORIGINAL_ZDOTDIR"));
     }
 
     #[test]
     fn plans_for_fish_source_staged_script() {
-        let plan = plan_for("/opt/homebrew/bin/fish").expect("fish plan");
+        let plan = plan_for("/opt/homebrew/bin/fish", false).expect("fish plan");
         let args = plan.args.expect("fish args");
         assert_eq!(args[0], "-i");
         assert_eq!(args[1], "-C");
@@ -216,8 +276,8 @@ mod tests {
 
     #[test]
     fn unknown_shells_have_no_plan() {
-        assert!(plan_for("/bin/sh").is_none());
-        assert!(plan_for("/usr/bin/python3").is_none());
-        assert!(plan_for("").is_none());
+        assert!(plan_for("/bin/sh", true).is_none());
+        assert!(plan_for("/usr/bin/python3", false).is_none());
+        assert!(plan_for("", false).is_none());
     }
 }

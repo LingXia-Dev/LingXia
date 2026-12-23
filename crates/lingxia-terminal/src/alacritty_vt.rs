@@ -451,10 +451,10 @@ impl CommandBlockTracker {
                 self.block_at(line).output_line = Some(line);
             }
             TerminalEventKind::CommandFinished { exit_code, .. } => {
-                let mut block = self.current.take().unwrap_or_else(|| CommandBlock {
-                    prompt_line: line,
-                    ..CommandBlock::default()
-                });
+                // Without an open block there was no command, as before the first prompt.
+                let Some(mut block) = self.current.take() else {
+                    return;
+                };
                 block.end_line = Some(line);
                 block.exit_code = exit_code;
                 self.push_completed(block);
