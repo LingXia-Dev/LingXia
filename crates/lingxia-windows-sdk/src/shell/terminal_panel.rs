@@ -2561,7 +2561,8 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
     }
 }
 
-/// Acts on what a session's program asked of the desktop. A tab in the background may ask too.
+/// Acts on what a session's program asked of the desktop. Any tab may ask for attention, but only
+/// the pane in use may replace what the user copied.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn handle_terminal_events(panel_id: &str, session_id: u64) {
     use lingxia_terminal::TerminalEventKind;
@@ -2572,7 +2573,9 @@ fn handle_terminal_events(panel_id: &str, session_id: u64) {
     let mut attention = false;
     for event in batch.events {
         match event.kind {
-            TerminalEventKind::ClipboardStore { clipboard, text } if clipboard == "clipboard" => {
+            TerminalEventKind::ClipboardStore { clipboard, text }
+                if clipboard == "clipboard" && is_session_in_use(panel_id, session_id) =>
+            {
                 super::clipboard::set_clipboard_text(&text);
             }
             TerminalEventKind::Bell | TerminalEventKind::Notification { .. } => attention = true,
@@ -2582,6 +2585,18 @@ fn handle_terminal_events(panel_id: &str, session_id: u64) {
     if attention {
         request_attention(panel_id);
     }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn is_session_in_use(panel_id: &str, session_id: u64) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow};
+
+    active_session_id(panel_id) == Some(session_id)
+        && super::terminal_grid::panel_window(panel_id).is_some_and(|hwnd| unsafe {
+            let root = GetAncestor(HWND(hwnd as *mut _), GA_ROOT);
+            !root.0.is_null() && GetForegroundWindow() == root
+        })
 }
 
 /// Flashes the taskbar button until the window is next in front. Silent if it already is.
