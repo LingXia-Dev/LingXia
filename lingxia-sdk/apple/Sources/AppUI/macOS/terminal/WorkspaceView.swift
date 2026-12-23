@@ -1470,6 +1470,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
             activateTab(id: tabID, focusPane: false)
         }
         updatePaneHighlight(in: tab)
+        publishAutomationSnapshot()
     }
 
     private func togglePaneZoom(_ paneID: UUID, forTabID tabID: UUID) {
@@ -1483,6 +1484,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
         lxTerminalLog("workspace.toggleZoom surface=\(surfaceID) tab=\(tabID.uuidString) pane=\(paneID.uuidString) zoomed=\(tab.zoomedPaneID != nil)")
         applyZoomState(in: tab)
         updatePaneHighlight(in: tab)
+        publishAutomationSnapshot()
         tab.panes[paneID]?.focusTerminal()
     }
 

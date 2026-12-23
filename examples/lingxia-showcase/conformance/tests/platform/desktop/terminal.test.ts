@@ -284,3 +284,51 @@ test('applies a chosen color scheme to native chrome at once', {
     }
   }
 });
+
+test('runs commands in a chosen pane, reads them back and closes it', {
+  id: 'DESKTOP-TERMINAL-004',
+  timeout: 90_000,
+}, async (t) => {
+  const app = t.automation.lxapp(SHOWCASE_APP_ID);
+  const token = `automation-terminal-run-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  await app.logic.eval({ timeout: 20_000 }, async ({ lx }, token) => {
+    const handle = await lx.control.terminal.open({ key: token, placement: 'main' });
+    (globalThis as unknown as Record<string, unknown>).__terminalRunAutomationHandles = { terminal: handle };
+  }, token);
+  const surface = await terminalSurfaceId(app, token);
+  const terminal = t.automation.terminal;
+  try {
+    const first = leaves(activeTree(await terminal.snapshot({ surface })))[0].paneId;
+    const split = await terminal.split({ surface, direction: 'right' });
+    const second = leaves(activeTree(split)).find((pane) => pane.paneId !== first)!.paneId;
+
+    // The first pane no longer has focus: a pane is addressed, not whichever is active.
+    const echoed = await terminal.run({ surface, paneId: first, command: 'echo from-first' });
+    expect(echoed.output.trim()).toBe('from-first');
+    expect(echoed.exitCode).toBe(0);
+    expect((await terminal.read({ surface, paneId: first })).text).toContain('from-first');
+    expect((await terminal.read({ surface, paneId: second })).text.includes('from-first')).toBe(false);
+
+    // A command that fails is a result, not an error.
+    const missing = await terminal.run({ surface, paneId: second, command: 'lingxia-no-such-command' });
+    expect(missing.exitCode === 0).toBe(false);
+
+    const slow = targetPlatform === 'windows' ? 'Start-Sleep 2' : 'sleep 2';
+    await terminal.input({ surface, paneId: first, text: `${slow}\r` });
+    await waitFor(async () => (
+      (await terminal.read({ surface, paneId: first })).running ? true : undefined
+    ), 'the running command').catch(() => undefined);
+    const waited = await terminal.waitForCommand({ surface, paneId: first, timeoutMs: 20_000 });
+    expect(waited.exitCode).toBe(0);
+
+    const unknown = await terminal.run({ surface, paneId: 'none', command: 'echo' })
+      .then(() => null, (error: { code?: string }) => error.code);
+    expect(unknown).toBe('E_NOT_FOUND');
+
+    await terminal.closePane({ surface, paneId: second });
+    const rest = leaves(activeTree(await terminal.snapshot({ surface })));
+    expect(rest.map((pane) => pane.paneId)).toEqual([first]);
+  } finally {
+    await closeHandles(app, '__terminalRunAutomationHandles');
+  }
+});
