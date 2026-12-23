@@ -421,6 +421,7 @@ pub fn install(
         let _ = fs::remove_dir_all(staging);
     }
     result?;
+    remove_other_versions(app_data_dir);
     Ok(status(app_data_dir))
 }
 
@@ -445,6 +446,19 @@ pub fn set_enabled(
         write_state(app_data_dir, &ConptyState { enabled: false })?;
     }
     Ok(status(app_data_dir))
+}
+
+/// Files a terminal still uses stay until the next install.
+fn remove_other_versions(app_data_dir: &Path) {
+    let Ok(entries) = fs::read_dir(root(app_data_dir)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name() != CONPTY_VERSION && entry.file_type().is_ok_and(|kind| kind.is_dir())
+        {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 fn select_installed_runtime(
@@ -485,6 +499,19 @@ mod tests {
         let directory = tempfile::tempdir().expect("temp directory");
         let error = set_enabled(directory.path(), true).expect_err("missing install");
         assert!(matches!(error, ConptyInstallError::InvalidPackage(_)));
+    }
+
+    #[test]
+    fn an_install_removes_only_other_versions() {
+        let directory = tempfile::tempdir().expect("temp directory");
+        let root = root(directory.path());
+        fs::create_dir_all(root.join("1.0.0").join("x64")).expect("old version");
+        fs::create_dir_all(root.join(CONPTY_VERSION)).expect("this version");
+        write_state(directory.path(), &ConptyState { enabled: true }).expect("state");
+        remove_other_versions(directory.path());
+        assert!(!root.join("1.0.0").exists());
+        assert!(root.join(CONPTY_VERSION).exists());
+        assert!(read_state(directory.path()).enabled);
     }
 
     #[test]
