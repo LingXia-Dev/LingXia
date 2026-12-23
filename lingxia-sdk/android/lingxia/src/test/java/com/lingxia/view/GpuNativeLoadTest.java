@@ -49,6 +49,7 @@ public class GpuNativeLoadTest {
         long host;
         public void frame(long generation, String editor, boolean selection, float scale) { frames.add(GpuView.nativeFrame(host)); }
         public void imeFocus(int node, long commit, boolean touch, float x, float y, boolean word) { }
+        public void autofillEnded() { events.add("autofill-ended"); }
         public void imeActivation() { }
         public void imeReset() { }
         public void inputReply(long callback, String reply) { events.add("reply:" + reply); }

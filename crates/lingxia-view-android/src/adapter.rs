@@ -1014,6 +1014,9 @@ impl InputMethod for AndroidAdapter {
             Ok(())
         })
     }
+    fn autofill_ended(&self) {
+        self.void(jni_str!("autofillEnded"));
+    }
     fn activation(&self) {
         self.void(jni_str!("imeActivation"));
     }

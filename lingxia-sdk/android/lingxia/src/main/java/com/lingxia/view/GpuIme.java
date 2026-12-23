@@ -26,8 +26,6 @@ final class GpuIme {
         default void editorChanged(String identity) { }
         /** The connected editor's text as typed, for autofill. */
         default void editorText(String text) { }
-        /** The connected editor submitted; {@code secure}: it masks its text. */
-        default void editorSubmitted(boolean secure) { }
         /** The whole presented frame, read when an action moves to another editor; null: the one {@link #presented} got. */
         default JSONObject frame() { return null; }
         /**
@@ -155,6 +153,22 @@ final class GpuIme {
         });
         return EDIT_APPLIED;
     }
+    /** What the system filled, by editor identity, as one request: no focus moves, so no field waits for another's. */
+    void fill(java.util.Map<String,String> values) {
+        java.util.List<JSONObject> fields=new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String,String> value : values.entrySet()) {
+            if (!GpuInputConnection.validText(value.getValue())) continue;
+            java.util.Map<String,String> field=new java.util.HashMap<>();
+            field.put("identity",value.getKey()); field.put("text",value.getValue());
+            fields.add(new JSONObject(field));
+        }
+        if (fields.isEmpty()) return;
+        java.util.Map<String,Object> request=new java.util.HashMap<>();
+        request.put("op","fill"); request.put("fields",new JSONArray(fields));
+        // The connected editor takes its text from the reply's frame, as a value the page set.
+        host.request(new JSONObject(request),
+            reply -> host.render(reply != null && needsViewRender(reply)));
+    }
     private boolean replaceAccessibilityText(GpuInputConnection editor,String text) {
         if (!editor.replaceAll(text)) return false;
         // The keyboard may still hold composition from before this external replacement.
@@ -254,7 +268,6 @@ final class GpuIme {
         connection=new GpuInputConnection(view,identity(node),token,state,new GpuInputConnection.Sink() {
             @Override public void send(long revision,JSONArray edits,boolean submit) {
                 final GpuInputConnection current=connection;
-                if (submit) host.editorSubmitted(ime().secure());
                 JSONObject[] batch=new JSONObject[edits.length()];
                 for (int i=0; i<batch.length; i++) batch[i]=edits.optJSONObject(i);
                 JSONObject message=GpuFrame.InputRequest.edit(current.identity,current.token,batch,submit);

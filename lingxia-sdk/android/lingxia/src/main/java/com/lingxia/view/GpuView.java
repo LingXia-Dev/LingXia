@@ -399,7 +399,6 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             }
             @Override public void editorChanged(String identity) { autofillEntered(identity); }
             @Override public void editorText(String text) { autofillValue(text); }
-            @Override public void editorSubmitted(boolean secure) { autofillSubmitted(secure); }
             @Override public JSONObject frame() { return snapshot(); }
             @Override public void importFiles(android.net.Uri[] uris, java.util.function.BiConsumer<JSONObject[], Boolean> done) {
                 GpuView.this.importFiles(uris, null, done);
@@ -1148,11 +1147,37 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private int autofilled = -1;
     /** The last text autofill heard for {@link #autofilled}. */
     private String autofilledText;
-    /** Every virtual id entered while this page lives; hidden together when it goes, so a save can trigger. */
+    /** Every virtual id the service was told of, entered or not; hidden together when the entry ends, so a save can trigger. */
     private final java.util.Set<Integer> autofillSeen = new java.util.HashSet<>();
+    /** The page whose entry is in progress: the activity's pages share one autofill session. */
+    private static java.lang.ref.WeakReference<GpuView> autofillOwner = new java.lang.ref.WeakReference<>(null);
+    /** The owner's entry had a credential, which an ordinary editor elsewhere does not take over. */
+    private static boolean autofillOwnerCredentials;
+    /**
+     * The manager of the activity showing this page, kept for the end of an entry whose page already left it.
+     * Each context has its own, and a service that verifies the user first answers only the activity's:
+     * a session begun on the application's, which a page may be built with, would never be filled.
+     */
+    private java.lang.ref.WeakReference<android.view.autofill.AutofillManager> autofillIn = new java.lang.ref.WeakReference<>(null);
     @androidx.annotation.RequiresApi(26)
-    private android.view.autofill.AutofillManager autofillManager() {
-        return getContext().getSystemService(android.view.autofill.AutofillManager.class);
+    android.view.autofill.AutofillManager autofillManager() {
+        android.app.Activity activity = windowActivity();
+        if (activity != null)
+            autofillIn = new java.lang.ref.WeakReference<>(activity.getSystemService(android.view.autofill.AutofillManager.class));
+        return autofillIn.get();
+    }
+    /** Pages with fields the service was told of. */
+    private static final java.util.Set<GpuView> autofillPages =
+        java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** The page has a field a password manager saves. */
+    private boolean showsCredentials() {
+        GpuFrame.Node[] nodes = !hasFrame() ? null : frameNodes();
+        for (int i = 0; nodes != null && i < nodes.length; i++) {
+            GpuFrame.Ime ime = nodes[i].input() == null ? null : nodes[i].input().ime();
+            String token = ime == null ? null : ime.autoComplete();
+            if (token != null && (token.equals("username") || token.endsWith("-password"))) return true;
+        }
+        return false;
     }
     private void autofillEntered(String identity) {
         if (android.os.Build.VERSION.SDK_INT < 26) return;
@@ -1167,6 +1192,13 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (node == null) return;
         autofilled = surface.autofillId(node);
         autofillSeen.add(autofilled);
+        autofillPages.add(this);
+        GpuView owner = autofillOwner.get();
+        boolean credentials = showsCredentials();
+        if (owner == null || credentials || !autofillOwnerCredentials) {
+            autofillOwnerCredentials = credentials;
+            autofillOwner = new java.lang.ref.WeakReference<>(this);
+        }
         Rect bounds = surface.bounds(node);
         int[] origin = new int[2]; surface.getLocationOnScreen(origin);
         bounds.offset(origin[0], origin[1]);
@@ -1180,18 +1212,30 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         autofilledText = text;
         autofill.notifyValueChanged(surface, autofilled, android.view.autofill.AutofillValue.forText(text));
     }
-    /** Submitting a password field ends the form: the service may offer to save it. */
-    private void autofillSubmitted(boolean secure) {
+    /**
+     * The fields left the page, or the page went. A submit alone ends nothing: the page may refuse
+     * what was entered and keep its fields for another try.
+     */
+    private void endAutofill(boolean closing) {
         if (android.os.Build.VERSION.SDK_INT < 26) return;
         android.view.autofill.AutofillManager autofill = autofillManager();
-        if (autofill != null && secure) autofill.commit();
-    }
-    private void autofillPageGone() {
-        if (android.os.Build.VERSION.SDK_INT < 26) return;
-        android.view.autofill.AutofillManager autofill = autofillManager();
-        if (autofill == null) return;
-        for (int id : autofillSeen) autofill.notifyViewVisibilityChanged(surface, id, false);
+        if (autofill == null || autofillSeen.isEmpty()) return;
+        if (autofilled >= 0) { autofill.notifyViewExited(surface, autofilled); autofilled = -1; }
+        autofilledText = null;
+        java.util.List<Integer> seen = new java.util.ArrayList<>(autofillSeen);
         autofillSeen.clear();
+        autofillPages.remove(this);
+        // Closed over another page's credential fields: the entry goes on there.
+        if (closing && autofillOwner.get() == this) for (GpuView page : autofillPages) {
+            if (page.autofillIn.get() != autofill || !page.showsCredentials()) continue;
+            autofillOwner = new java.lang.ref.WeakReference<>(page);
+            autofillOwnerCredentials = true;
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 27)
+            for (int id : seen) autofill.notifyViewVisibilityChanged(surface, id, false);
+        // Not every service saves when its views go; without a session left this does nothing.
+        if (autofillOwner.get() == this) { autofillOwner.clear(); autofill.commit(); }
     }
     public void dispose() {
         if (destroyed) return;
@@ -1203,7 +1247,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         destroyed = true;
         inputReplies.clear();
         ime.clear(false); surface.stopFling();
-        autofillPageGone();
+        endAutofill(true);
         if (vsyncRequested) Choreographer.getInstance().removeFrameCallback(vsync);
         long released = host;
         host = 0;
@@ -1415,6 +1459,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             if (node == null) return;
             if (touch) ime.touch(node, commit, x, y, word); else ime.focus(node, commit);
         }); }
+        @Override public void autofillEnded() { onMain(() -> { if (!destroyed) endAutofill(false); }); }
         @Override public void imeActivation() { onMain(() -> { if (ime.isActive()) ime.clear(true); }); }
         @Override public void imeReset() { onMain(() -> { ime.reset(); }); }
         @Override public void inputReply(long callback, String reply) { onMain(() -> {
@@ -1672,6 +1717,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 GpuFrame.Input input = new GpuFrame.Node(node).input();
                 android.view.ViewStructure child = structure.newChild(index++);
                 child.setAutofillId(structure.getAutofillId(), autofillId(node));
+                autofillSeen.add(autofillId(node));
+                autofillPages.add(GpuView.this);
                 child.setClassName("android.widget.EditText");
                 child.setAutofillType(View.AUTOFILL_TYPE_TEXT);
                 GpuFrame.Edit edit = input.edit();
@@ -1692,12 +1739,20 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }
         @Override public void autofill(android.util.SparseArray<android.view.autofill.AutofillValue> values) {
             if (android.os.Build.VERSION.SDK_INT < 26 || destroyed || !hasFrame()) return;
+            android.view.autofill.AutofillManager autofill = autofillManager();
+            java.util.Map<String, String> filled = new java.util.LinkedHashMap<>();
             for (int i = 0; i < values.size(); i++) {
                 android.view.autofill.AutofillValue value = values.valueAt(i);
-                JSONObject node = editor(values.keyAt(i));
-                if (node != null && value != null && value.isText())
-                    ime.accessibilityEdit(node, frame().generation(), value.getTextValue().toString(), -1, -1);
+                int id = values.keyAt(i);
+                JSONObject node = editor(id);
+                if (node == null || value == null || !value.isText()) continue;
+                String text = value.getTextValue().toString();
+                filled.put(String.valueOf(new GpuFrame.Node(node).identity()), text);
+                // Only the focused editor reports its text; a save reads the others from here.
+                if (id == autofilled) autofilledText = text;
+                if (autofill != null) autofill.notifyValueChanged(this, id, android.view.autofill.AutofillValue.forText(text));
             }
+            ime.fill(filled);
         }
         Rect bounds(JSONObject node) {
             GpuFrame.Node n = new GpuFrame.Node(node);
