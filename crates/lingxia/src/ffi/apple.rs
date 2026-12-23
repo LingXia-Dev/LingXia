@@ -988,6 +988,15 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionScrollToLine")]
         fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionTextInRange")]
+        fn terminal_session_text_in_range(
+            id: u64,
+            start_line: i64,
+            start_col: u16,
+            end_line: i64,
+            end_col: u16,
+        ) -> String;
+
         #[swift_bridge(swift_name = "terminalSessionScroll")]
         fn terminal_session_scroll(
             id: u64,
@@ -3706,6 +3715,28 @@ pub fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool {
     {
         let _ = (id, line);
         false
+    }
+}
+
+/// Text between two cells, by absolute line; the end column is exclusive.
+pub fn terminal_session_text_in_range(
+    id: u64,
+    start_line: i64,
+    start_col: u16,
+    end_line: i64,
+    end_col: u16,
+) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_text_in_range(id, (start_line, start_col), (end_line, end_col))
+            .map(|text| text.replace("\r\n", "\n"))
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, start_line, start_col, end_line, end_col);
+        String::new()
     }
 }
 

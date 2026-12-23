@@ -1130,13 +1130,17 @@ impl VtScreen {
             let row = row_search_text(&grid[Line((line - history) as i32)], line);
             let from = if line == start.0 { start.1 } else { 0 };
             let to = if line == end.0 { end.1 } else { u16::MAX };
-            text.extend(
-                row.text
-                    .chars()
-                    .zip(&row.cells)
-                    .filter(|(_, (col, _))| (from..to).contains(col))
-                    .map(|(ch, _)| ch),
-            );
+            let mut tab_end = 0;
+            for (ch, &(col, _)) in row.text.chars().zip(&row.cells) {
+                // A tab is kept in its first cell; the blanks up to its stop are not typed text.
+                if !(from..to).contains(&col) || (ch == ' ' && col < tab_end) {
+                    continue;
+                }
+                if ch == '\t' {
+                    tab_end = (col / 8 + 1) * 8;
+                }
+                text.push(ch);
+            }
             if line != end.0 && !row.wraps {
                 text.push_str("\r\n");
             }
@@ -2268,6 +2272,14 @@ mod tests {
             .find(|cell| cell.text == "w")
             .expect("bold cell present");
         assert_ne!(bold.attrs & ATTR_BOLD, 0);
+    }
+
+    #[test]
+    fn text_in_range_copies_a_tab_as_one_character() {
+        let screen = VtScreen::new_with_options(40, 4, None, None, None);
+        screen.feed(b"\ta\tb  c");
+        assert_eq!(screen.text_in_range((0, 0), (0, 40)), "\ta\tb  c");
+        assert_eq!(screen.text_in_range((0, 4), (0, 9)), "    a");
     }
 
     #[test]

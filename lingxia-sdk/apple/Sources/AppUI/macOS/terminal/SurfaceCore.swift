@@ -171,6 +171,16 @@ struct LingXiaTerminalGridPoint: Equatable {
     var col: Int
 }
 
+/// A cell by its absolute line (oldest scrollback line = 0), which scrolling does not move.
+private struct LingXiaTerminalLinePoint: Comparable {
+    var line: Int64
+    var col: Int
+
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        (lhs.line, lhs.col) < (rhs.line, rhs.col)
+    }
+}
+
 private extension NSPasteboard.PasteboardType {
     static let lxTerminalPane = NSPasteboard.PasteboardType("dev.lingxia.terminal-pane")
 }
@@ -566,6 +576,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         }
         terminalView.onPaste = { [weak self] text, confirmed, askFirst in
             self?.session.paste(text, confirmed: confirmed, askFirst: askFirst)
+        }
+        terminalView.onCopy = { [weak self] start, end in
+            self?.session.copy(from: start, to: end)
         }
         terminalView.onActivated = { [weak self] in
             guard let self else { return }
@@ -1111,6 +1124,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onInput: ((String) -> Void)?
     /// Pastes text; unless confirmed, asks first when it would run by itself.
     var onPaste: ((String, Bool, @escaping @MainActor @Sendable () -> Void) -> Void)?
+    /// Copies the text between two cells; it may reach outside the viewport.
+    var onCopy: ((LingXiaTerminalLinePoint, LingXiaTerminalLinePoint) -> Void)?
     var onActivated: (() -> Void)?
     var onSplitRequested: ((LingXiaTerminalSplitDirection) -> Void)?
     var onZoomRequested: (() -> Void)?
@@ -1153,8 +1168,11 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var scrollbarVisibilityToken: UInt64 = 0
     private var charSize = NSSize(width: 7.2, height: 15)
     private var lastSentSize: (cols: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16)?
-    private var selectionAnchor: LingXiaTerminalGridPoint?
-    private var selectionFocus: LingXiaTerminalGridPoint?
+    private var selectionAnchor: LingXiaTerminalLinePoint?
+    private var selectionFocus: LingXiaTerminalLinePoint?
+    /// Where the pointer is while it drags a selection, in view coordinates.
+    private var selectionPointer: NSPoint?
+    private var autoscrollTimer: Timer?
     private var scrollRowRemainder: CGFloat = 0
     private var readOnly = false
     private var markedText = NSMutableAttributedString()
@@ -1267,8 +1285,9 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// Hand the engine's frame to the GPU. Nothing is converted per cell:
     /// the renderer walks the same buffers the engine produced.
     func applyFrame(_ frame: LingXiaTerminalGPUFrame) {
-        // Another width wraps the text anew, so the rows selected now hold other text.
-        if max(1, frame.cols) != cols {
+        // Another width wraps the text anew, so the rows selected now hold other text; the
+        // alternate screen has rows of its own.
+        if max(1, frame.cols) != cols || frame.alternateScreen != alternateScreen {
             selectionAnchor = nil
             selectionFocus = nil
         }
@@ -1290,6 +1309,9 @@ private final class LingXiaTerminalCanvasView: NSView {
             scrollbar = nil
         }
         frame_ = frame
+        if let selectionPointer {
+            selectionFocus = linePoint(for: selectionPointer)
+        }
         // The text under a pointer at rest may be another one now.
         if linkCell != nil {
             updateLink(at: nil, modifiers: NSEvent.modifierFlags)
@@ -1372,15 +1394,16 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// Selection as row spans, the form the renderer draws.
     private func selectionSpans() -> [(row: Int, startCol: Int, endCol: Int)] {
         guard let selection = normalizedSelection() else { return [] }
-        var spans: [(row: Int, startCol: Int, endCol: Int)] = []
-        for row in selection.start.row...selection.end.row where row >= 0 && row < rows {
-            let startCol = row == selection.start.row ? selection.start.col : 0
-            let endCol = row == selection.end.row ? selection.end.col : cols
-            if endCol > startCol {
-                spans.append((row: row, startCol: startCol, endCol: min(endCol, cols)))
-            }
+        let top = topLine
+        let first = max(selection.start.line, top)
+        let last = min(selection.end.line, top + Int64(rows) - 1)
+        guard first <= last else { return [] }
+        return (first...last).compactMap { line in
+            let startCol = line == selection.start.line ? selection.start.col : 0
+            let endCol = line == selection.end.line ? selection.end.col : cols
+            guard endCol > startCol else { return nil }
+            return (row: Int(line - top), startCol: startCol, endCol: min(endCol, cols))
         }
-        return spans
     }
 
     private var topLine: Int64 {
@@ -1760,6 +1783,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         layer?.contentsScale = backingScale
         recalculateGridSize()
         stopLinks()
+        endSelectionDrag()
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         if let window {
@@ -1790,16 +1814,27 @@ private final class LingXiaTerminalCanvasView: NSView {
         onActivated?()
         let localPoint = convert(event.locationInWindow, from: nil)
         pressedImageID = imageID(at: localPoint)
-        let point = gridPoint(for: localPoint)
-        selectionAnchor = point
-        selectionFocus = point
         linkPress = event.modifierFlags.contains(.command) ? linkCell(at: localPoint) : nil
+        switch linkPress == nil ? event.clickCount : 1 {
+        case 2:
+            select(columns: wordColumns(at: gridPoint(for: localPoint)), at: localPoint)
+        case 3...:
+            select(columns: 0..<cols, at: localPoint)
+        default:
+            selectionAnchor = linePoint(for: localPoint)
+            selectionFocus = selectionAnchor
+            selectionPointer = localPoint
+        }
         setNeedsRender()
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard selectionPointer != nil else { return }
         pressedImageID = nil
-        selectionFocus = gridPoint(for: convert(event.locationInWindow, from: nil))
+        let localPoint = convert(event.locationInWindow, from: nil)
+        selectionPointer = localPoint
+        selectionFocus = linePoint(for: localPoint)
+        autoscrollSelection()
         if selectionFocus != selectionAnchor, linkPress != nil {
             linkPress = nil
             clearLink()
@@ -1812,6 +1847,7 @@ private final class LingXiaTerminalCanvasView: NSView {
             pressedImageID = nil
             linkPress = nil
         }
+        endSelectionDrag()
         guard selectionAnchor == selectionFocus else { return }
         selectionAnchor = nil
         selectionFocus = nil
@@ -1843,9 +1879,6 @@ private final class LingXiaTerminalCanvasView: NSView {
         guard wholeRows != 0 else { return }
         scrollRowRemainder -= CGFloat(wholeRows)
         revealScrollbar()
-        selectionAnchor = nil
-        selectionFocus = nil
-        setNeedsRender()
         let point = gridPoint(for: convert(event.locationInWindow, from: nil))
         // gridPoint allows col == cols (selection end-of-line); mouse
         // reports need an in-range column.
@@ -1981,14 +2014,11 @@ private final class LingXiaTerminalCanvasView: NSView {
     }
 
     @objc func copy(_ sender: Any?) {
-        guard let text = selectedText(), !text.isEmpty else {
+        guard let selection = normalizedSelection() else {
             lxTerminalLog("canvas.copy emptySelection")
             return
         }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-        lxTerminalLog("canvas.copy chars=\(text.count)")
+        onCopy?(selection.start, selection.end)
     }
 
     func hasMarkedText() -> Bool {
@@ -2102,10 +2132,10 @@ private final class LingXiaTerminalCanvasView: NSView {
     }
 
     private func splitMenu() -> NSMenu {
-        lxTerminalLog("canvas.splitMenu readOnly=\(readOnly) hasSelection=\(selectedText()?.isEmpty == false)")
+        lxTerminalLog("canvas.splitMenu readOnly=\(readOnly) hasSelection=\(normalizedSelection() != nil)")
         let menu = NSMenu(title: "Terminal")
         let copyItem = menuItem("Copy", action: #selector(copy(_:)))
-        copyItem.isEnabled = selectedText()?.isEmpty == false
+        copyItem.isEnabled = normalizedSelection() != nil
         menu.addItem(copyItem)
         menu.addItem(menuItem("Paste", action: #selector(paste(_:))))
         let searchItem = menuItem("Search…", action: #selector(findFromMenu))
@@ -2206,16 +2236,79 @@ private final class LingXiaTerminalCanvasView: NSView {
         )
     }
 
-    private func normalizedSelection() -> (start: LingXiaTerminalGridPoint, end: LingXiaTerminalGridPoint)? {
-        guard var start = selectionAnchor,
-              var end = selectionFocus,
-              start != end else {
+    private func linePoint(for point: NSPoint) -> LingXiaTerminalLinePoint {
+        let cell = gridPoint(for: point)
+        return LingXiaTerminalLinePoint(line: topLine + Int64(cell.row), col: cell.col)
+    }
+
+    private func normalizedSelection() -> (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)? {
+        guard let anchor = selectionAnchor, let focus = selectionFocus, anchor != focus else {
             return nil
         }
-        if start.row > end.row || (start.row == end.row && start.col > end.col) {
-            swap(&start, &end)
+        return (min(anchor, focus), max(anchor, focus))
+    }
+
+    private func select(columns: Range<Int>?, at point: NSPoint) {
+        let line = linePoint(for: point).line
+        selectionAnchor = columns.map { LingXiaTerminalLinePoint(line: line, col: $0.lowerBound) }
+        selectionFocus = columns.map { LingXiaTerminalLinePoint(line: line, col: $0.upperBound) }
+        endSelectionDrag()
+    }
+
+    /// Columns of the run of like characters at a cell: a word, or a stretch of punctuation. A
+    /// path or address counts as one word.
+    private func wordColumns(at point: LingXiaTerminalGridPoint) -> Range<Int>? {
+        guard let frame = frame_, point.col < frame.cols else { return nil }
+        var kinds = [Bool?](repeating: nil, count: frame.cols)
+        for col in 0..<frame.cols {
+            guard let cell = frame.cell(row: point.row, col: col), cell.textLen > 0,
+                  let character = frame.clusterString(cell).first, !character.isWhitespace else {
+                continue
+            }
+            let word = character.isLetter || character.isNumber || "_-./\\~:?&=%+#@".contains(character)
+            for covered in col..<min(col + max(Int(cell.columns), 1), frame.cols) {
+                kinds[covered] = word
+            }
         }
-        return (start, end)
+        guard let kind = kinds[point.col] else { return nil }
+        let start = kinds[..<point.col].lastIndex { $0 != kind }.map { $0 + 1 } ?? 0
+        let end = kinds[point.col...].firstIndex { $0 != kind } ?? frame.cols
+        return start..<end
+    }
+
+    private func endSelectionDrag() {
+        selectionPointer = nil
+        autoscrollTimer?.invalidate()
+        autoscrollTimer = nil
+    }
+
+    /// Scrolls while a selection is dragged past the top or bottom, faster the further out.
+    private func autoscrollSelection() {
+        guard autoscrollRows() != 0 else {
+            autoscrollTimer?.invalidate()
+            autoscrollTimer = nil
+            return
+        }
+        guard autoscrollTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let rows = self.autoscrollRows()
+                // Never the program's input: only the view moves.
+                self.onScroll?(rows, 0, 0, false)
+                self.revealScrollbar()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        autoscrollTimer = timer
+    }
+
+    private func autoscrollRows() -> Int {
+        guard let point = selectionPointer else { return 0 }
+        let outside = point.y > bounds.height ? bounds.height - point.y : point.y < 0 ? -point.y : 0
+        guard outside != 0 else { return 0 }
+        let rows = min(8, 1 + Int(abs(outside) / max(1, charSize.height)))
+        return outside < 0 ? -rows : rows
     }
 
     private func revealScrollbar() {
@@ -2228,41 +2321,6 @@ private final class LingXiaTerminalCanvasView: NSView {
             self.scrollbarVisible = false
             self.setNeedsRender()
         }
-    }
-
-    private func selectedText() -> String? {
-        guard let selection = normalizedSelection() else { return nil }
-        var selectedLines: [String] = []
-        for row in selection.start.row...selection.end.row {
-            let startCol = row == selection.start.row ? selection.start.col : 0
-            let endCol = row == selection.end.row ? selection.end.col : cols
-            guard endCol > startCol else {
-                selectedLines.append("")
-                continue
-            }
-            selectedLines.append(textInRow(row, startCol: startCol, endCol: endCol))
-        }
-        return selectedLines.joined(separator: "\n")
-    }
-
-    private func textInRow(_ row: Int, startCol: Int, endCol: Int) -> String {
-        // Walk cells, not a flattened line: wide (CJK) glyphs are one
-        // cluster over two columns, so slicing a string by column shears
-        // mixed-width rows.
-        guard let frame = frame_ else { return "" }
-        var text = ""
-        var col = startCol
-        while col < min(endCol, frame.cols) {
-            guard let cell = frame.cell(row: row, col: col) else { break }
-            let span = max(Int(cell.columns), 1)
-            if cell.textLen > 0 {
-                text += frame.clusterString(cell)
-            } else if cell.columns > 0 {
-                text += " "
-            }
-            col += span
-        }
-        return text.trimmingCharacters(in: .whitespaces)
     }
 
     private func recalculateGridSize() {
@@ -2395,6 +2453,25 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             lxTerminalLogAsync("pty.send write session=\(self.sessionID) bytes=\(input.utf8.count) ok=\(ok)")
             if !ok {
                 LXLog.error("terminal write failed session=\(self.sessionID)", category: "MacTerminalPTY")
+            }
+        }
+    }
+
+    func copy(from start: LingXiaTerminalLinePoint, to end: LingXiaTerminalLinePoint) {
+        ioQueue.async { [weak self] in
+            guard let self, self.sessionID != 0 else { return }
+            let text = terminalSessionTextInRange(
+                self.sessionID,
+                start.line,
+                UInt16(clamping: start.col),
+                end.line,
+                UInt16(clamping: end.col)
+            ).toString()
+            guard !text.isEmpty else { return }
+            DispatchQueue.main.async {
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
             }
         }
     }
