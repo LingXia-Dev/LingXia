@@ -1260,6 +1260,9 @@ pub struct TerminalKeyEvent {
     /// The character the key types without modifiers, if the host knows it. Programs that ask for
     /// exact keys are told this one.
     pub base: Option<char>,
+    /// The character the key types without modifiers on a US keyboard, if the host knows it. By it
+    /// a program knows its shortcuts on a keyboard with other letters.
+    pub us: Option<char>,
     /// Command on a Mac, the Windows key elsewhere.
     pub super_key: bool,
     pub kind: TerminalKeyKind,

@@ -1020,6 +1020,7 @@ mod bridge {
             vk: u32,
             character: u32,
             base: u32,
+            us: u32,
             shift: bool,
             alt: bool,
             ctrl: bool,
@@ -3873,6 +3874,7 @@ pub fn terminal_session_key(
     vk: u32,
     character: u32,
     base: u32,
+    us: u32,
     shift: bool,
     alt: bool,
     ctrl: bool,
@@ -3892,6 +3894,7 @@ pub fn terminal_session_key(
             // Control-Space types a NUL, which `base` tells from no character at all.
             character: typed(character).or((vk == 0 && base != 0).then_some('\0')),
             base: typed(base).filter(|_| vk == 0),
+            us: typed(us),
             super_key: command,
             kind: match kind {
                 1 => TerminalKeyKind::Repeat,
@@ -3905,7 +3908,7 @@ pub fn terminal_session_key(
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (id, vk, character, base, shift, alt, ctrl, command, kind);
+        let _ = (id, vk, character, base, us, shift, alt, ctrl, command, kind);
         false
     }
 }

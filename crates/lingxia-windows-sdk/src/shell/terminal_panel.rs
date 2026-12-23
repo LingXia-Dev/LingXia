@@ -1805,6 +1805,7 @@ fn open_windows_terminal_session_panel(
                     lingxia_terminal::TerminalKeyKind::Press
                 };
                 key.base = event.base;
+                key.us = us_character(event.vk);
                 // A chord may type nothing, or a control character that several keys share.
                 // AltGr is Control with Alt, and types.
                 let chord = event.ctrl != event.alt || event.meta;
@@ -1863,6 +1864,22 @@ fn open_windows_terminal_session_panel(
 
     thread::spawn(move || run_terminal_panel_poll_loop(&panel_key, &stop));
     Ok(())
+}
+
+/// What the key in the same place types without modifiers on a US keyboard.
+#[cfg(feature = "terminal-runtime")]
+fn us_character(vk: u32) -> Option<char> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW};
+
+    let row = |start: u32, keys: &str, code: u32| {
+        code.checked_sub(start)
+            .and_then(|index| keys.chars().nth(index as usize))
+    };
+    let code = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) };
+    row(0x02, "1234567890-=", code)
+        .or_else(|| row(0x10, "qwertyuiop[]", code))
+        .or_else(|| row(0x1e, "asdfghjkl;'`", code))
+        .or_else(|| row(0x2b, "\\zxcvbnm,./", code))
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]

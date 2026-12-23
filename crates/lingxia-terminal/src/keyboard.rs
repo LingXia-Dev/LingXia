@@ -241,10 +241,18 @@ pub fn encode(event: TerminalKeyEvent, flags: u8) -> Option<String> {
                 .filter(|ch| has(ALTERNATE_KEYS) && event.shift && !ch.is_control())
                 .map(|ch| ch as u32)
                 .filter(|shifted| *shifted != code);
-            match shifted {
-                Some(shifted) => (format!("{code}:{shifted}"), 'u'),
-                None => (code.to_string(), 'u'),
-            }
+            let us = event
+                .us
+                .filter(|_| has(ALTERNATE_KEYS) && event.base.is_some())
+                .map(|ch| ch as u32)
+                .filter(|us| *us != code);
+            let code = match (shifted, us) {
+                (Some(shifted), Some(us)) => format!("{code}:{shifted}:{us}"),
+                (Some(shifted), None) => format!("{code}:{shifted}"),
+                (None, Some(us)) => format!("{code}::{us}"),
+                (None, None) => code.to_string(),
+            };
+            (code, 'u')
         }
         Key::Letter(last) => ("1".to_string(), last),
         Key::Tilde(code) => (code.to_string(), '~'),
@@ -414,5 +422,27 @@ mod tests {
         assert_eq!(modes.flags(false), 0);
         modes.apply(KeyboardRequest::Set(5, 1), true);
         assert_eq!(modes.flags(true), 5);
+    }
+
+    #[test]
+    fn a_key_of_another_script_is_told_by_its_place() {
+        let key = |character, ctrl, shift| TerminalKeyEvent {
+            us: Some('c'),
+            ctrl,
+            shift,
+            ..typed(character, '\u{441}')
+        };
+        let flags = DISAMBIGUATE | ALTERNATE_KEYS;
+        assert_eq!(sent(key('\u{441}', true, false), flags), "\x1b[1089::99;5u");
+        assert_eq!(
+            sent(key('\u{441}', true, false), DISAMBIGUATE),
+            "\x1b[1089;5u"
+        );
+        let latin = TerminalKeyEvent {
+            us: Some('c'),
+            ctrl: true,
+            ..typed('c', 'c')
+        };
+        assert_eq!(sent(latin, flags), "\x1b[99;5u");
     }
 }

@@ -2944,6 +2944,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
                 key.vk,
                 key.character.value,
                 key.base.value,
+                key.us.value,
                 key.modifiers.contains(.shift),
                 key.modifiers.contains(.option),
                 key.modifiers.contains(.control),

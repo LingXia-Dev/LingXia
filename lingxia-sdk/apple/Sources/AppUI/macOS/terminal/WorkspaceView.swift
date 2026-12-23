@@ -290,6 +290,8 @@ struct LingXiaTerminalKeyInput: Sendable {
     var character: UnicodeScalar = "\0"
     /// What the key types without modifiers.
     var base: UnicodeScalar = "\0"
+    /// What it types without modifiers on a US keyboard.
+    var us: UnicodeScalar = "\0"
     var modifiers: NSEvent.ModifierFlags = []
     var kind = Kind.press
     /// What to send instead, unless the program asked for exact keys.
@@ -306,6 +308,7 @@ enum LingXiaTerminalKeyMapper {
         key.modifiers = modifiers
         key.kind = event.isARepeat ? .again : .press
         key.base = event.characters(byApplyingModifiers: [])?.unicodeScalars.first ?? "\0"
+        key.us = usCharacter(event.keyCode) ?? "\0"
         // Shells bind words to Meta-b and Meta-f, and not to the arrows a full-screen program reads.
         if modifiers == .option, !alternateScreen {
             switch Int(event.keyCode) {
@@ -335,6 +338,7 @@ enum LingXiaTerminalKeyMapper {
         LingXiaTerminalKeyInput(
             character: text.unicodeScalars.first ?? "\0",
             base: event.characters(byApplyingModifiers: [])?.unicodeScalars.first ?? "\0",
+            us: usCharacter(event.keyCode) ?? "\0",
             modifiers: event.modifierFlags.intersection([.control, .shift]),
             kind: event.isARepeat ? .again : .press,
             text: text
@@ -385,6 +389,18 @@ enum LingXiaTerminalKeyMapper {
         case 49: return 0x20
         default: return namedKey(event.keyCode)?.vk ?? 0
         }
+    }
+
+    private static let usCharacters: [UInt16: UnicodeScalar] = [
+        0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b",
+        12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4",
+        22: "6", 23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0", 30: "]", 31: "o",
+        32: "u", 33: "[", 34: "i", 35: "p", 37: "l", 38: "j", 39: "'", 40: "k", 41: ";", 42: "\\",
+        43: ",", 44: "/", 45: "n", 46: "m", 47: ".", 50: "`",
+    ]
+
+    private static func usCharacter(_ keyCode: UInt16) -> UnicodeScalar? {
+        usCharacters[keyCode]
     }
 
     private static func namedKey(_ keyCode: UInt16) -> LingXiaTerminalKeyInput? {
