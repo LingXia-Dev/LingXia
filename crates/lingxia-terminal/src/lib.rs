@@ -18,6 +18,7 @@ mod queries;
 mod restore;
 mod search;
 mod shell_integration;
+mod status;
 mod theme;
 
 use alacritty_vt::{CursorVisualStyle, PtyWriteCallback, ThemeColors, VtScreen};
@@ -50,6 +51,7 @@ pub use search::{
     SearchResults as TerminalSearchResults,
 };
 use serde::Serialize;
+pub use status::{BlockedKind, ProgramState, ProgramStatus};
 use std::collections::{HashMap, VecDeque};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use std::ffi::CStr;
@@ -232,6 +234,9 @@ pub fn terminal_write(id: u64, input: &str) -> bool {
         let Ok(session) = session.lock() else {
             return false;
         };
+        if session.focused == Some(true) {
+            session.vt.acknowledge_statuses();
+        }
         Arc::clone(&session.writer)
     };
     writer.enqueue(input.as_bytes())
@@ -299,6 +304,37 @@ pub fn terminal_command_blocks_data(id: u64) -> Option<Vec<CommandBlock>> {
         session.vt.feed(&bytes);
     }
     Some(session.vt.command_blocks())
+}
+
+/// What the programs in a session say they are doing (OSC 7501).
+pub fn terminal_program_statuses(id: u64) -> Vec<ProgramStatus> {
+    session(id)
+        .and_then(|session| Some(session.lock().ok()?.vt.program_statuses()))
+        .unwrap_or_default()
+}
+
+/// The status to show for a session without looking at its processes, and whether it wanted
+/// attention while the user was elsewhere.
+pub fn terminal_program_status(id: u64) -> Option<(Option<ProgramStatus>, bool)> {
+    let session = session(id)?;
+    let mut session = session.lock().ok()?;
+    let attention = session.vt.attention();
+    if session.focused == Some(true) {
+        session.seen_attention = attention;
+    }
+    Some((
+        session.vt.program_status().0,
+        attention != session.seen_attention,
+    ))
+}
+
+/// Whether the user is in this terminal, as the host last said.
+pub fn terminal_is_focused(id: u64) -> bool {
+    session(id).is_some_and(|session| {
+        session
+            .lock()
+            .is_ok_and(|session| session.focused == Some(true))
+    })
 }
 
 /// The renderer's frame for a session, diffed against the frame the
@@ -508,6 +544,11 @@ pub fn terminal_title_state_data(id: u64) -> Option<TerminalTitleView> {
     let mut session = session.lock().ok()?;
     let foreground_pid = session.note_foreground();
     let alternate_screen = session.vt.is_alternate_screen();
+    let (status, status_generation) = session.vt.program_status();
+    let attention = session.vt.attention();
+    if session.focused == Some(true) {
+        session.seen_attention = attention;
+    }
     Some(TerminalTitleView {
         process_title: session.title_state.title(foreground_pid, alternate_screen),
         title: session
@@ -515,7 +556,9 @@ pub fn terminal_title_state_data(id: u64) -> Option<TerminalTitleView> {
             .osc_title()
             .map(|title| title.trim().to_string())
             .filter(|title| !title.is_empty()),
-        generation: session.title_state.generation(),
+        generation: session.title_state.generation() + status_generation + attention,
+        attention: attention != session.seen_attention,
+        status,
     })
 }
 
@@ -526,6 +569,10 @@ pub fn terminal_title_state_data(id: u64) -> Option<TerminalTitleView> {
 pub struct TerminalTitleView {
     pub process_title: String,
     pub title: Option<String>,
+    /// What the program that needs the user most is doing.
+    pub status: Option<ProgramStatus>,
+    /// It rang the bell or sent a notification while the user was elsewhere.
+    pub attention: bool,
     #[serde(rename = "titleGeneration")]
     pub generation: u64,
 }
@@ -1068,7 +1115,16 @@ pub fn terminal_set_focused(id: u64, focused: bool) {
     let Ok(mut session) = session.lock() else {
         return;
     };
-    if session.focused.replace(focused) == Some(focused) || !session.vt.is_focus_reporting() {
+    let before = session.focused.replace(focused);
+    if before == Some(focused) {
+        return;
+    }
+    if before == Some(true) {
+        // Read before leaving.
+        session.vt.acknowledge_statuses();
+        session.seen_attention = session.vt.attention();
+    }
+    if !session.vt.is_focus_reporting() {
         return;
     }
     session
@@ -1252,6 +1308,8 @@ struct TerminalSession {
     exit_event_sent: bool,
     /// Whether the user is in this terminal, once the host has said.
     focused: Option<bool>,
+    /// Bells and notifications when the user was last here.
+    seen_attention: u64,
     /// Cached child status: `try_wait` reaps the child, so the outcome
     /// is kept here for every later reader. `Some(None)` means exited
     /// with no readable code.
@@ -1686,6 +1744,7 @@ impl TerminalSession {
             foreground: std::cell::Cell::new(None),
             exit_event_sent: false,
             focused: None,
+            seen_attention: 0,
             child_status: None,
             last_frame: None,
             search_cancel: Arc::new(AtomicBool::new(false)),

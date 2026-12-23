@@ -34,6 +34,7 @@ use crate::osc::{OscProgress, OscSemantic, OscTap, TappedControl, parse_osc};
 use crate::places::{Foreground, Place, PlaceLog};
 use crate::queries::{self, Request};
 use crate::search::SearchRow;
+use crate::status::{self, ProgramStatus, ProgramStatuses};
 
 // Attr bits packed into `Cell.attrs` (bit 0 = bold, 1 = italic, 2 =
 // underline, 3 = strike, 4 = inverse, 5 = dim/faint, 6 = hidden).
@@ -334,6 +335,10 @@ pub enum TerminalEventKind {
     Notification {
         title: Option<String>,
         body: String,
+    },
+    /// OSC 7501: what every program in the session now says it is doing.
+    ProgramStatus {
+        programs: Vec<ProgramStatus>,
     },
     /// OSC 52 clipboard write request, decoded and length-capped.
     ClipboardStore {
@@ -691,6 +696,7 @@ struct VtInner {
     size_reports: bool,
     /// The three above as they were when the running command started.
     modes_before_command: Option<(KeyboardModes, bool, bool)>,
+    statuses: ProgramStatuses,
 }
 
 // ── Renderer frame (damage-tracked, allocation-free cells) ─────────────
@@ -958,6 +964,7 @@ impl VtScreen {
                 color_scheme_reports: false,
                 size_reports: false,
                 modes_before_command: None,
+                statuses: ProgramStatuses::default(),
             }),
         }
     }
@@ -1577,6 +1584,30 @@ impl VtScreen {
         self.mode_active(TermMode::FOCUS_IN_OUT)
     }
 
+    /// The program status to show where there is room for one, and a number that changes with them.
+    pub fn program_status(&self) -> (Option<ProgramStatus>, u64) {
+        let inner = self.inner.lock();
+        (inner.statuses.most_urgent(), inner.statuses.generation())
+    }
+
+    pub fn program_statuses(&self) -> Vec<ProgramStatus> {
+        self.inner.lock().statuses.records()
+    }
+
+    /// The user has seen the session: what is finished needs no showing any more.
+    pub fn acknowledge_statuses(&self) {
+        self.inner
+            .lock()
+            .update_statuses(ProgramStatuses::acknowledge);
+    }
+
+    /// Bells and notifications so far.
+    pub fn attention(&self) -> u64 {
+        let inner = self.inner.lock();
+        inner.listener.bells.load(Ordering::Relaxed)
+            + inner.listener.notifications.load(Ordering::Relaxed)
+    }
+
     /// The kitty keyboard modes in use, 0 for none.
     pub fn keyboard_flags(&self) -> u8 {
         let inner = self.inner.lock();
@@ -1888,6 +1919,7 @@ impl VtInner {
                 self.keyboard = KeyboardModes::default();
                 self.color_scheme_reports = false;
                 self.size_reports = false;
+                self.update_statuses(ProgramStatuses::clear);
             }
             TappedControl::Keyboard { request, .. } => {
                 let alternate = self.term.mode().contains(TermMode::ALT_SCREEN);
@@ -1991,10 +2023,39 @@ impl VtInner {
         }
     }
 
+    fn push_statuses(&self) {
+        let programs = self.statuses.records();
+        self.listener
+            .events
+            .lock()
+            .push(TerminalEventKind::ProgramStatus { programs });
+    }
+
+    /// Changes the statuses, and tells the host if that changed any.
+    fn update_statuses(&mut self, change: impl FnOnce(&mut ProgramStatuses)) {
+        let before = self.statuses.generation();
+        change(&mut self.statuses);
+        if self.statuses.generation() != before {
+            self.push_statuses();
+        }
+    }
+
     /// Record the semantics of a tapped OSC sequence, positioned at the
     /// current grid state (the parser has already consumed all
     /// preceding bytes).
     fn record_osc(&mut self, body: &[u8]) {
+        if let Some(report) = body.strip_prefix(b"7501;") {
+            if report.trim_ascii() == b"?" {
+                self.reply(status::SUPPORT_REPLY);
+            } else if let Ok(report) = std::str::from_utf8(report) {
+                let before = self.statuses.generation();
+                self.statuses.report(report);
+                if self.statuses.generation() != before {
+                    self.push_statuses();
+                }
+            }
+            return;
+        }
         let Some(semantic) = parse_osc(body) else {
             return;
         };
@@ -2035,9 +2096,11 @@ impl VtInner {
                 self.listener.notifications.fetch_add(1, Ordering::Relaxed);
                 TerminalEventKind::Notification { title, body }
             }
-            OscSemantic::PromptStart => TerminalEventKind::PromptStart {
-                line: absolute_line(),
-            },
+            OscSemantic::PromptStart => {
+                let line = absolute_line();
+                self.update_statuses(ProgramStatuses::end_running);
+                TerminalEventKind::PromptStart { line }
+            }
             OscSemantic::InputStart => TerminalEventKind::InputStart {
                 line: absolute_line(),
             },
@@ -2765,6 +2828,27 @@ mod tests {
         // Restoring the cursor is another sequence.
         screen.feed(b"\x1b[u");
         assert_eq!(answers(), "");
+    }
+
+    #[test]
+    fn program_statuses_follow_the_shell() {
+        let (screen, answers) = answering_screen();
+        screen.feed(b"\x1b]7501;?\x1b\\\x1b[c");
+        assert!(answers().starts_with("\x1b]7501;?:states=idle,working"));
+        screen.feed(b"\x1b]7501;state=blocked:kind=question:app=claude-code\x07");
+        let (status, _) = screen.program_status();
+        assert_eq!(status.unwrap().app.as_deref(), Some("claude-code"));
+        let events = screen.drain_events().events;
+        assert!(matches!(
+            events.last().map(|event| &event.kind),
+            Some(TerminalEventKind::ProgramStatus { programs }) if programs.len() == 1
+        ));
+        screen.feed(b"\x1b]133;A\x07");
+        assert_eq!(screen.program_status().0, None);
+        screen.feed(b"\x1b]7501;state=done\x07\x1b]133;A\x07");
+        assert!(screen.program_status().0.is_some());
+        screen.acknowledge_statuses();
+        assert_eq!(screen.program_status().0, None);
     }
 
     #[test]
