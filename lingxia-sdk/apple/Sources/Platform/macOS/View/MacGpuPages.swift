@@ -1072,6 +1072,9 @@ public enum GpuPages {
         MainActor.assumeIsolated { views[token]?.showCursor(name) }
     }
 
+    /// AppKit has no fields to save from: the page's editors are the core's own.
+    static func autofillEnded(token: Int64) {}
+
     static func imeActivation(token: Int64) {
         MainActor.assumeIsolated {
             if let ime = views[token]?.ime, ime.isActive { ime.clear(blur: true) }

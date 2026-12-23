@@ -168,12 +168,14 @@ final class GpuOverlayHost: NSObject {
 
     func focus(_ focused: Bool) {
         if focused {
-            previous = UIResponder.lxCurrentFirstResponder()
+            let current = UIResponder.lxCurrentFirstResponder()
+            // A page's text input has no editor to come back to: the page itself takes the keys.
+            previous = (current as? GpuTextInputView)?.page ?? (current as? GpuCredentialFields.Field)?.superview ?? current
             // Taking focus hides the soft keyboard; a hardware keyboard's Escape reaches the page.
-            previous?.resignFirstResponder()
+            current?.resignFirstResponder()
             _ = page.becomeFirstResponder()
         } else {
-            if page.isFirstResponder { _ = page.resignFirstResponder() }
+            page.releaseKeyboard()
             previous?.becomeFirstResponder()
             previous = nil
         }
@@ -182,7 +184,7 @@ final class GpuOverlayHost: NSObject {
     /// Kept out of sight, so the next item shows without a new page.
     func hide() {
         if view.blocking { block(false) }
-        if page.isFirstResponder { focus(false) }
+        if page.holdsKeyboard { focus(false) }
         view.isHidden = true
     }
 
@@ -193,7 +195,7 @@ final class GpuOverlayHost: NSObject {
 
     func close() {
         closed = true
-        if page.isFirstResponder { focus(false) }
+        if page.holdsKeyboard { focus(false) }
         view.host = nil
         view.removeFromSuperview()
         GpuPages.dispose(token: token)

@@ -137,6 +137,8 @@ pub trait Shell: Send + Sync + 'static {
         point: Option<[f32; 2]>,
         word: bool,
     );
+    /// The page's last autofillable field left: the system may offer to save what was entered.
+    fn autofill_ended(&self, token: i64);
     /// A non-editor activation: end text input.
     fn ime_activation(&self, token: i64);
     /// The page instance ended: drop the editor without blurring.

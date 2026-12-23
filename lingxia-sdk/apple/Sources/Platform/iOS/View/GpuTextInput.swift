@@ -17,11 +17,16 @@ final class GpuTextRange: UITextRange {
     override var isEmpty: Bool { range.length == 0 }
 }
 
-/// UIKit text input for a GPU page's focused editor; the text lives in the core.
-extension GpuPageView: GpuImeHost, UITextInput {
+/// A GPU page's editors in UIKit: the focused one takes the keyboard through `textInput`, or
+/// through its own field in `credentials`.
+extension GpuPageView: GpuImeHost {
     // MARK: GpuImeHost
 
     func imeRequest(_ message: GpuFrameInputRequestMessage, reply: @escaping (GpuFrameInputReply?) -> Void) {
+        imeSend(message, reply: reply)
+    }
+
+    func imeSend(_ message: some Encodable, reply: @escaping (GpuFrameInputReply?) -> Void) {
         guard let data = try? JSONEncoder().encode(message), let request = String(data: data, encoding: .utf8)
         else { return reply(nil) }
         nextInputReply += 1
@@ -43,39 +48,31 @@ extension GpuPageView: GpuImeHost, UITextInput {
     }
 
     func imeConnected(_ editor: GpuEditorMirror) {
-        inputDelegate?.textWillChange(self)
-        inputDelegate?.textDidChange(self)
+        textInput.invalidated()
         // A date or time editor takes its value from the View's own picker, never a keyboard.
         if ime.ime?.picker != nil {
-            if isFirstResponder { super.resignFirstResponder() }
+            credentials.handOff { releaseKeyboard() }
             return
         }
         if credentials.connect(editor) { return }
         credentials.handOff {
-            if isFirstResponder {
-                reloadInputViews()
+            if textInput.isFirstResponder {
+                textInput.reloadInputViews()
             } else {
-                becomeFirstResponder()
+                _ = textInput.becomeFirstResponder()
             }
         }
     }
 
     func imeDisconnected(hide: Bool) {
-        inputDelegate?.textWillChange(self)
-        inputDelegate?.textDidChange(self)
+        textInput.invalidated()
         credentials.disconnect(hide: hide)
-        if hide, isFirstResponder { resignFirstResponder() }
+        if hide { releaseKeyboard() }
     }
 
-    /// The core changed the text behind the keyboard's back: it re-reads everything.
-    func imeInvalidated() {
-        inputDelegate?.textWillChange(self)
-        inputDelegate?.textDidChange(self)
-    }
+    func imeInvalidated() { textInput.invalidated() }
 
-    func imeHideKeyboard() {
-        if isFirstResponder { resignFirstResponder() }
-    }
+    func imeHideKeyboard() { releaseKeyboard() }
 
     func imeCaret(eligible: Bool, editor: GpuEditorMirror?) {
         let shown = eligible && UIApplication.shared.applicationState == .active
@@ -86,19 +83,69 @@ extension GpuPageView: GpuImeHost, UITextInput {
 
     // MARK: Responder
 
-    /// An editor takes the keyboard; with a hardware keyboard the page takes key presses too.
-    override var canBecomeFirstResponder: Bool { ime.editor != nil || Self.hardwareKeyboard }
+    /// With a hardware keyboard the page takes key presses while no editor does.
+    override var canBecomeFirstResponder: Bool { Self.hardwareKeyboard }
 
+    /// The page, its text input or one of its credential fields is the first responder.
+    var holdsKeyboard: Bool { isFirstResponder || textInput.isFirstResponder || credentials.focused != nil }
+
+    /// Whichever of them is the first responder stops being it; an editor's view blurs the editor.
+    func releaseKeyboard() {
+        _ = credentials.focused?.resignFirstResponder()
+        if textInput.isFirstResponder { _ = textInput.resignFirstResponder() }
+        if isFirstResponder { _ = resignFirstResponder() }
+    }
+
+    /// Presses the text input or a credential field leaves come here up the responder chain.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let rest = pressesToPage(presses)
         if !rest.isEmpty { super.pressesBegan(rest, with: event) }
     }
+}
+
+/// UIKit text input for a GPU page's focused editor; the text lives in the core. It lies over the
+/// page, in the page's coordinates, and draws nothing.
+///
+/// A view of its own rather than the page: password AutoFill writes only the focused field of a
+/// form that lies inside a text input, and the credential fields lie inside the page.
+final class GpuTextInputView: UIView, UITextInput {
+    /// Gone when the page is: UIKit may hold the last text input for a while after it left.
+    private(set) weak var page: GpuPageView?
+    weak var inputDelegate: UITextInputDelegate?
+    private var textTokenizer: UITextInputTokenizer?
+
+    init(page: GpuPageView) {
+        self.page = page
+        super.init(frame: page.bounds)
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backgroundColor = .clear
+        isOpaque = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+    /// Takes no touches: the page's own gestures focus, place the caret and select.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+
+    /// The text changed behind the keyboard's back: it re-reads everything.
+    func invalidated() {
+        inputDelegate?.textWillChange(self)
+        inputDelegate?.textDidChange(self)
+    }
+
+    // MARK: Responder
+
+    override var canBecomeFirstResponder: Bool { page?.ime.editor != nil }
 
     @discardableResult
     override func resignFirstResponder() -> Bool {
+        let held = isFirstResponder
         let resigned = super.resignFirstResponder()
-        if resigned, ime.isActive, !credentials.handingOff {
-            ime.clear(blur: true, reason: "the text input resigned first responder")
+        if held, resigned, let page, page.ime.isActive, !page.credentials.handingOff {
+            page.ime.clear(blur: true, reason: "the text input resigned first responder")
         }
         return resigned
     }
@@ -107,7 +154,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
 
     var keyboardType: UIKeyboardType {
         get {
-            switch ime.ime.flatMap({ GpuFrameKeyboard(rawValue: $0.keyboard) }) {
+            switch page?.ime.ime.flatMap({ GpuFrameKeyboard(rawValue: $0.keyboard) }) {
             case .number: .numberPad
             case .decimal: .decimalPad
             case .phone: .phonePad
@@ -155,7 +202,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
 
     var returnKeyType: UIReturnKeyType {
         get {
-            switch ime.ime.flatMap({ GpuFrameReturnKey(rawValue: $0.returnKey) }) {
+            switch page?.ime.ime.flatMap({ GpuFrameReturnKey(rawValue: $0.returnKey) }) {
             case .done: .done
             case .go: .go
             case .next: .next
@@ -169,7 +216,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
 
     var autocapitalizationType: UITextAutocapitalizationType {
         get {
-            switch ime.ime.flatMap({ GpuFrameCapitalize(rawValue: $0.capitalize) }) {
+            switch page?.ime.ime.flatMap({ GpuFrameCapitalize(rawValue: $0.capitalize) }) {
             case .sentences: .sentences
             case .words: .words
             case .characters: .allCharacters
@@ -180,23 +227,23 @@ extension GpuPageView: GpuImeHost, UITextInput {
     }
 
     var autocorrectionType: UITextAutocorrectionType {
-        get { ime.ime?.suggestions == false ? .no : .default }
+        get { page?.ime.ime?.suggestions == false ? .no : .default }
         set {}
     }
 
     var spellCheckingType: UITextSpellCheckingType {
-        get { ime.ime?.suggestions == false ? .no : .default }
+        get { page?.ime.ime?.suggestions == false ? .no : .default }
         set {}
     }
 
     var isSecureTextEntry: Bool {
-        get { ime.ime?.secure == true }
+        get { page?.ime.ime?.secure == true }
         set {}
     }
 
     /// The editor's `autoComplete`, so AutoFill offers saved passwords, codes and contact fields.
     var textContentType: UITextContentType! {
-        get { ime.ime?.autoComplete.flatMap(Self.contentType) }
+        get { page?.ime.ime?.autoComplete.flatMap(Self.contentType) }
         set {}
     }
 
@@ -224,10 +271,10 @@ extension GpuPageView: GpuImeHost, UITextInput {
 
     // MARK: UIKeyInput
 
-    var hasText: Bool { (ime.editor?.length ?? 0) > 0 }
+    var hasText: Bool { (page?.ime.editor?.length ?? 0) > 0 }
 
     func insertText(_ text: String) {
-        guard let editor = ime.editor else { return }
+        guard let editor = page?.ime.editor else { return }
         // UIKit sends Return as a newline.
         if text == "\n" {
             if editor.returnInsertsNewline {
@@ -243,7 +290,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
     }
 
     func deleteBackward() {
-        guard let editor = ime.editor else { return }
+        guard let editor = page?.ime.editor else { return }
         if editor.marked != nil {
             editor.replace("", composing: false)
         } else if let range = editor.deletionRange(forward: false) {
@@ -257,26 +304,26 @@ extension GpuPageView: GpuImeHost, UITextInput {
     private func offset(_ position: UITextPosition) -> Int? { (position as? GpuTextPosition)?.offset }
 
     func text(in range: UITextRange) -> String? {
-        guard let editor = ime.editor, let range = self.range(range) else { return nil }
+        guard let editor = page?.ime.editor, let range = self.range(range) else { return nil }
         return editor.substring(range)
     }
 
     func replace(_ range: UITextRange, withText text: String) {
-        guard let editor = ime.editor, let range = self.range(range), editor.beginBatch() else { return }
+        guard let editor = page?.ime.editor, let range = self.range(range), editor.beginBatch() else { return }
         defer { editor.endBatch() }
         editor.select(range.location, range.location + range.length)
         editor.replace(text, composing: false, key: true)
     }
 
     var selectedTextRange: UITextRange? {
-        get { ime.editor.map { GpuTextRange($0.selection) } }
+        get { page?.ime.editor.map { GpuTextRange($0.selection) } }
         set {
-            guard let editor = ime.editor, let newValue, let range = self.range(newValue) else { return }
+            guard let editor = page?.ime.editor, let newValue, let range = self.range(newValue) else { return }
             editor.setSelection(range.location, range.location + range.length)
         }
     }
 
-    var markedTextRange: UITextRange? { ime.editor?.marked.map(GpuTextRange.init) }
+    var markedTextRange: UITextRange? { page?.ime.editor?.marked.map(GpuTextRange.init) }
 
     var markedTextStyle: [NSAttributedString.Key: Any]? {
         get { nil }
@@ -284,7 +331,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
     }
 
     func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
-        guard let editor = ime.editor, editor.beginBatch() else { return }
+        guard let editor = page?.ime.editor, editor.beginBatch() else { return }
         defer { editor.endBatch() }
         let text = markedText ?? ""
         let start = editor.marked?.location ?? editor.selection.location
@@ -296,10 +343,10 @@ extension GpuPageView: GpuImeHost, UITextInput {
         editor.setSelection(caret, min(start + length, caret + selectedRange.length))
     }
 
-    func unmarkText() { ime.editor?.finishComposition() }
+    func unmarkText() { page?.ime.editor?.finishComposition() }
 
     var beginningOfDocument: UITextPosition { GpuTextPosition(0) }
-    var endOfDocument: UITextPosition { GpuTextPosition(ime.editor?.length ?? 0) }
+    var endOfDocument: UITextPosition { GpuTextPosition(page?.ime.editor?.length ?? 0) }
 
     func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
         guard let a = offset(fromPosition), let b = offset(toPosition) else { return nil }
@@ -309,7 +356,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
     func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
         guard let start = self.offset(position) else { return nil }
         let next = start + offset
-        guard next >= 0, next <= (ime.editor?.length ?? 0) else { return nil }
+        guard next >= 0, next <= (page?.ime.editor?.length ?? 0) else { return nil }
         return GpuTextPosition(next)
     }
 
@@ -347,7 +394,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
         guard let at = offset(position) else { return nil }
         switch direction {
         case .left, .up: return GpuTextRange(NSRange(location: 0, length: at))
-        default: return GpuTextRange(NSRange(location: at, length: (ime.editor?.length ?? at) - at))
+        default: return GpuTextRange(NSRange(location: at, length: (page?.ime.editor?.length ?? at) - at))
         }
     }
 
@@ -359,7 +406,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
 
     /// The caret the core drew, in this view's points.
     private var caretRect: CGRect {
-        guard let caret = ime.node?.input?.geometry?.caret, caret.count == 4 else { return .zero }
+        guard let caret = page?.ime.node?.input?.geometry?.caret, caret.count == 4 else { return .zero }
         return CGRect(x: CGFloat(caret[0]), y: CGFloat(caret[1]), width: CGFloat(caret[2]), height: CGFloat(caret[3]))
     }
 
@@ -369,7 +416,7 @@ extension GpuPageView: GpuImeHost, UITextInput {
 
     func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
 
-    func closestPosition(to point: CGPoint) -> UITextPosition? { ime.editor.map { GpuTextPosition($0.focus) } }
+    func closestPosition(to point: CGPoint) -> UITextPosition? { page?.ime.editor.map { GpuTextPosition($0.focus) } }
 
     func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? { range.end }
 

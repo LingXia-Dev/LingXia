@@ -460,6 +460,9 @@ impl InputMethod for AppleAdapter {
                 .ime_focus(self.token, commit.get(), &json, *point, *word);
         }
     }
+    fn autofill_ended(&self) {
+        self.shell.autofill_ended(self.token);
+    }
     fn activation(&self) {
         self.shell.ime_activation(self.token);
     }
