@@ -23,7 +23,8 @@ use super::scene::{
 const SHADER: &str = r#"
 struct FrameUniform {
     viewport: vec2<f32>,
-    _pad: vec2<f32>,
+    // Atlas UVs are relative to its largest size; the texture may be shorter.
+    uv_scale: vec2<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: FrameUniform;
@@ -57,7 +58,7 @@ fn vs_main(instance: Instance, @builtin(vertex_index) vertex: u32) -> Fragment {
         1.0,
     );
     out.color = instance.color;
-    out.uv = mix(instance.uv.xy, instance.uv.zw, corner);
+    out.uv = mix(instance.uv.xy, instance.uv.zw, corner) * frame.uv_scale;
     out.colored = instance.params.x;
     out.coverage_exponent = instance.params.y;
     return out;
@@ -278,6 +279,8 @@ pub struct TerminalPipeline {
     texture_bind_group_layout: wgpu::BindGroupLayout,
     frame_buffer: wgpu::Buffer,
     frame_bind_group: wgpu::BindGroup,
+    atlas_frame_buffer: wgpu::Buffer,
+    atlas_frame_bind_group: wgpu::BindGroup,
     instances: wgpu::Buffer,
     capacity: usize,
     nearest_sampler: wgpu::Sampler,
@@ -519,21 +522,9 @@ impl TerminalPipeline {
             cache: None,
         });
 
-        let frame_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("terminal frame uniform"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        let frame_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terminal frame bind group"),
-            layout: &frame_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: frame_buffer.as_entire_binding(),
-            }],
-        });
+        let (frame_buffer, frame_bind_group) = create_frame(&device, &frame_bind_group_layout);
+        let (atlas_frame_buffer, atlas_frame_bind_group) =
+            create_frame(&device, &frame_bind_group_layout);
 
         let instances = create_instance_buffer(&device, INITIAL_INSTANCE_CAPACITY);
 
@@ -560,39 +551,13 @@ impl TerminalPipeline {
         });
 
         let atlas = GlyphAtlas::new();
-        let atlas_texture = create_texture(
+        let (atlas_texture, atlas_bind_group) = create_atlas_texture(
+            create_texture,
             &device,
-            &wgpu::TextureDescriptor {
-                label: Some("terminal glyph atlas"),
-                size: wgpu::Extent3d {
-                    width: ATLAS_SIDE,
-                    height: ATLAS_SIDE,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Bgra8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            },
+            &texture_bind_group_layout,
+            &nearest_sampler,
+            atlas.rows(),
         );
-        let atlas_view = atlas_texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let atlas_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terminal glyph atlas bind group"),
-            layout: &texture_bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&atlas_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&nearest_sampler),
-                },
-            ],
-        });
 
         Self {
             device,
@@ -602,6 +567,8 @@ impl TerminalPipeline {
             texture_bind_group_layout,
             frame_buffer,
             frame_bind_group,
+            atlas_frame_buffer,
+            atlas_frame_bind_group,
             instances,
             capacity: INITIAL_INSTANCE_CAPACITY,
             nearest_sampler,
@@ -738,6 +705,15 @@ impl TerminalPipeline {
         let Some(rows) = self.atlas.take_dirty_rows() else {
             return;
         };
+        if self.atlas_texture.height() != self.atlas.rows() {
+            (self.atlas_texture, self.atlas_bind_group) = create_atlas_texture(
+                self.create_texture,
+                &self.device,
+                &self.texture_bind_group_layout,
+                &self.nearest_sampler,
+                self.atlas.rows(),
+            );
+        }
         let row_count = rows.end - rows.start;
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -775,9 +751,14 @@ impl TerminalPipeline {
         batches: &[DrawBatch],
     ) {
         self.flush_atlas();
-        let viewport = [width, height, 0.0f32, 0.0f32];
-        self.queue
-            .write_buffer(&self.frame_buffer, 0, slice_as_bytes(&viewport));
+        let atlas_scale = ATLAS_SIDE as f32 / self.atlas.rows() as f32;
+        for (buffer, scale) in [
+            (&self.frame_buffer, 1.0),
+            (&self.atlas_frame_buffer, atlas_scale),
+        ] {
+            let frame = [width, height, 1.0f32, scale];
+            self.queue.write_buffer(buffer, 0, slice_as_bytes(&frame));
+        }
 
         if !quads.is_empty() {
             if quads.len() > self.capacity {
@@ -817,30 +798,95 @@ impl TerminalPipeline {
 
         pass.set_pipeline(&self.pipeline);
         pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
-        pass.set_bind_group(0, &self.frame_bind_group, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
 
         for batch in batches {
             if batch.range.is_empty() {
                 continue;
             }
-            let bind_group = match batch.texture {
+            let (frame, bind_group) = match batch.texture {
                 Some(id) => match self.textures.get(&id) {
                     Some(uploaded) => {
-                        if batch.linear {
+                        let texture = if batch.linear {
                             &uploaded.linear_bind_group
                         } else {
                             &uploaded.nearest_bind_group
-                        }
+                        };
+                        (&self.frame_bind_group, texture)
                     }
                     None => continue,
                 },
-                None => &self.atlas_bind_group,
+                None => (&self.atlas_frame_bind_group, &self.atlas_bind_group),
             };
+            pass.set_bind_group(0, frame, &[]);
             pass.set_bind_group(1, bind_group, &[]);
             pass.draw(0..4, batch.range.start as u32..batch.range.end as u32);
         }
     }
+}
+
+fn create_frame(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+) -> (wgpu::Buffer, wgpu::BindGroup) {
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("terminal frame uniform"),
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("terminal frame bind group"),
+        layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: buffer.as_entire_binding(),
+        }],
+    });
+    (buffer, bind_group)
+}
+
+fn create_atlas_texture(
+    create_texture: CreateTexture,
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    rows: u32,
+) -> (wgpu::Texture, wgpu::BindGroup) {
+    let texture = create_texture(
+        device,
+        &wgpu::TextureDescriptor {
+            label: Some("terminal glyph atlas"),
+            size: wgpu::Extent3d {
+                width: ATLAS_SIDE,
+                height: rows,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Bgra8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        },
+    );
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("terminal glyph atlas bind group"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    });
+    (texture, bind_group)
 }
 
 struct ReadbackTarget {
