@@ -2903,6 +2903,9 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     private var drainScheduled = false
     private var lastDrain = DispatchTime.now()
     private var pendingInput = ""
+    /// What the view last said, for a session that starts later or again.
+    private var size: (cols: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16)?
+    private var focused = false
     private var frameGeneration: UInt64 = 0
     private var imageGeneration: UInt64 = 0
     private var lastTitlePoll = DispatchTime.now()
@@ -2937,8 +2940,9 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     }
 
     private func startOnIOQueue() {
-        lxTerminalLogAsync("pty.start create cols=120 rows=32")
-        let id = terminalSessionCreate(surfaceID, 120, 32, initialDirectory ?? "")
+        let (cols, rows) = (size?.cols ?? 120, size?.rows ?? 32)
+        lxTerminalLogAsync("pty.start create cols=\(cols) rows=\(rows)")
+        let id = terminalSessionCreate(surfaceID, cols, rows, initialDirectory ?? "")
         guard id != 0 else {
             lxTerminalLogAsync("pty.start failed create", type: .error)
             emitError("terminal runtime failed to start")
@@ -2947,6 +2951,12 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         sessionID = id
         started.withLock { startedID = id }
         lxTerminalLogAsync("pty.start created session=\(id)")
+        if let size {
+            _ = terminalSessionResizePixels(id, size.cols, size.rows, size.cellWidth, size.cellHeight)
+        }
+        if focused {
+            terminalSessionSetFocused(id, true)
+        }
         if !pendingInput.isEmpty {
             let pendingBytes = pendingInput.utf8.count
             let ok = terminalSessionWrite(id, pendingInput)
@@ -3080,7 +3090,9 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
 
     func resize(cols: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16) {
         ioQueue.async { [weak self] in
-            guard let self, self.sessionID != 0 else { return }
+            guard let self else { return }
+            self.size = (cols, rows, cellWidth, cellHeight)
+            guard self.sessionID != 0 else { return }
             let ok = terminalSessionResizePixels(self.sessionID, cols, rows, cellWidth, cellHeight)
             self.scheduleDrainOnIOQueue()
             lxTerminalLogAsync("pty.resize session=\(self.sessionID) cols=\(cols) rows=\(rows) cell=\(cellWidth)x\(cellHeight) ok=\(ok)")
@@ -3170,7 +3182,9 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
 
     func setFocused(_ focused: Bool) {
         ioQueue.async { [weak self] in
-            guard let self, self.sessionID != 0 else { return }
+            guard let self else { return }
+            self.focused = focused
+            guard self.sessionID != 0 else { return }
             terminalSessionSetFocused(self.sessionID, focused)
         }
     }
