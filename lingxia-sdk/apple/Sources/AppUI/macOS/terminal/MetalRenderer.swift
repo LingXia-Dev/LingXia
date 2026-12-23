@@ -352,7 +352,7 @@ struct LingXiaTerminalRenderContext {
     var markedText: String?
     var markedTextOrigin = LingXiaTerminalGridPoint(row: 0, col: 0)
     var markedTextColor: NSColor = .lxTerminalForeground
-    var markedTextBackground: NSColor = NSColor.black.withAlphaComponent(0.85)
+    var markedTextBackground: NSColor = .lxTerminalBackground
     var images: [LingXiaTerminalRenderImagePlacement] = []
 }
 
