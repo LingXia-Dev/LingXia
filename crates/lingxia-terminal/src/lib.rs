@@ -1460,9 +1460,10 @@ impl PtyWriterQueue {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // One paste may be larger than the queue; what follows it waits its turn.
         if state.closed
-            || bytes.len() > PTY_WRITE_QUEUE_CAPACITY
-            || state.pending_bytes > PTY_WRITE_QUEUE_CAPACITY - bytes.len()
+            || (state.pending_bytes > 0
+                && state.pending_bytes.saturating_add(bytes.len()) > PTY_WRITE_QUEUE_CAPACITY)
         {
             return false;
         }
@@ -3131,6 +3132,13 @@ mod tests {
         let found = terminal_search_data(id, "needle", TerminalSearchMode::Plain, 10).unwrap();
         assert_eq!(found.matches[0].start_line, first + line);
         terminal_close(id);
+    }
+
+    #[test]
+    fn one_write_may_be_larger_than_the_queue() {
+        let queue = PtyWriterQueue::default();
+        assert!(queue.enqueue(&vec![b'x'; PTY_WRITE_QUEUE_CAPACITY + 1]));
+        assert!(!queue.enqueue(b"y"));
     }
 
     #[test]
