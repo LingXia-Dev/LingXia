@@ -1187,13 +1187,24 @@ final class LingXiaTerminalMetalRenderer {
         guard let marked = context.markedText, !marked.isEmpty else { return }
         let color = Self.linearColor(context.markedTextColor)
         let bg = Self.linearColor(context.markedTextBackground)
+        let cols = Int((context.viewSize.width - 2 * context.inset) / context.cellSize.width)
+        let rows = Int((context.viewSize.height - 2 * context.inset) / context.cellSize.height)
         var col = context.markedTextOrigin.col
-        let row = context.markedTextOrigin.row
-        let thickness = context.stroke(14)
-        for character in marked {
-            let cluster = String(character)
+        var row = context.markedTextOrigin.row
+        let placed = marked.map { character in
             let columns = LingXiaTerminalCellWidth.columns(of: character)
-            let rect = Self.cellRect(row: row, col: col, span: columns, context: context)
+            if col > 0, col + columns > cols {
+                col = 0
+                row += 1
+            }
+            defer { col += columns }
+            return (cluster: String(character), row: row, col: col, columns: columns)
+        }
+        // At the bottom of the screen the text grows upwards, so that its end stays in view.
+        let lift = max(0, row - max(0, rows - 1))
+        let thickness = context.stroke(14)
+        for (cluster, row, col, columns) in placed where row >= lift {
+            let rect = Self.cellRect(row: row - lift, col: col, span: columns, context: context)
             quads.append(solid(rect: rect, color: bg, scale: context.scale))
             appendText(cluster, at: rect, color: color, context: context)
             quads.append(solid(
@@ -1201,7 +1212,6 @@ final class LingXiaTerminalMetalRenderer {
                 color: color,
                 scale: context.scale
             ))
-            col += columns
         }
     }
 
