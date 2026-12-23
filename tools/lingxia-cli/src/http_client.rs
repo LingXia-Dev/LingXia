@@ -1,3 +1,5 @@
+use anyhow::Result;
+use serde::{Serialize, de::DeserializeOwned};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -146,9 +148,39 @@ pub fn send_bytes_with_headers(
     req.send(body)
 }
 
+/// A JSON request body. ureq's own `json` feature would keep its unused cookie store in the lock.
+pub trait SendJson {
+    fn send_json(self, body: impl Serialize) -> Result<ureq::http::Response<ureq::Body>>;
+}
+
+impl SendJson for ureq::RequestBuilder<ureq::typestate::WithBody> {
+    fn send_json(self, body: impl Serialize) -> Result<ureq::http::Response<ureq::Body>> {
+        let typed = self
+            .headers_ref()
+            .is_some_and(|headers| headers.contains_key("content-type"));
+        let request = if typed {
+            self
+        } else {
+            self.header("content-type", "application/json; charset=utf-8")
+        };
+        Ok(request.send(serde_json::to_vec(&body)?)?)
+    }
+}
+
+/// A JSON response body.
+pub trait ReadJson {
+    fn read_json<T: DeserializeOwned>(&mut self) -> Result<T>;
+}
+
+impl ReadJson for ureq::Body {
+    fn read_json<T: DeserializeOwned>(&mut self) -> Result<T> {
+        Ok(serde_json::from_slice(&self.read_to_vec()?)?)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::proxy_from;
+    use super::{ReadJson, SendJson, proxy_from};
     use std::collections::HashMap;
 
     fn proxy(vars: &[(&str, &str)]) -> Option<ureq::Proxy> {
@@ -196,5 +228,62 @@ mod tests {
     fn no_variables_means_no_proxy() {
         assert!(proxy(&[]).is_none());
         assert!(proxy(&[("HTTPS_PROXY", "  ")]).is_none());
+    }
+
+    #[test]
+    fn json_goes_out_typed_and_comes_back_parsed() {
+        use std::io::{BufRead, BufReader, Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            [(); 2].map(|()| {
+                let mut stream = BufReader::new(listener.accept().unwrap().0);
+                let (mut types, mut length) = (Vec::new(), 0);
+                loop {
+                    let mut line = String::new();
+                    stream.read_line(&mut line).unwrap();
+                    let Some((name, value)) = line.trim_end().split_once(": ") else {
+                        if line.trim_end().is_empty() {
+                            break;
+                        }
+                        continue;
+                    };
+                    match name.to_ascii_lowercase().as_str() {
+                        "content-type" => types.push(value.to_string()),
+                        "content-length" => length = value.parse().unwrap(),
+                        _ => {}
+                    }
+                }
+                let mut body = vec![0; length];
+                stream.read_exact(&mut body).unwrap();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                );
+                stream.get_mut().write_all(head.as_bytes()).unwrap();
+                stream.get_mut().write_all(&body).unwrap();
+                types
+            })
+        });
+        let agent = ureq::Agent::config_builder()
+            .proxy(None)
+            .build()
+            .new_agent();
+        let sent = serde_json::json!({ "title": "版本", "count": 2 });
+
+        for request in [
+            agent.post(&url),
+            agent
+                .post(&url)
+                .header("Content-Type", "application/vnd.x+json"),
+        ] {
+            let mut response = request.send_json(&sent).unwrap();
+            let back: serde_json::Value = response.body_mut().read_json().unwrap();
+            assert_eq!(back, sent);
+        }
+
+        let [plain, own] = server.join().unwrap();
+        assert_eq!(plain, ["application/json; charset=utf-8"]);
+        assert_eq!(own, ["application/vnd.x+json"]);
     }
 }

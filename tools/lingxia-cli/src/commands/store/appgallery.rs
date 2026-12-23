@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use super::backend::{SubmitOptions, http};
 use crate::config::AppGalleryConfig;
+use crate::http_client::{ReadJson, SendJson};
 use crate::platform::harmony::AgcApiCredentials;
 
 const API: &str = "https://connect-api.cloud.huawei.com/api";

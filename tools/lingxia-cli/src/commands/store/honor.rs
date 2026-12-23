@@ -17,6 +17,7 @@ use std::path::Path;
 
 use super::backend::{SubmitOptions, http};
 use super::creds::HonorCreds;
+use crate::http_client::{ReadJson, SendJson};
 
 // TODO: verify Honor open-platform API base host/path.
 const API: &str = "https://appmarket-openapi-drcn.cloud.honor.com/openapi/v1";

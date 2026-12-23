@@ -14,6 +14,7 @@ use std::path::Path;
 
 use super::backend::{SubmitOptions, http};
 use super::creds::OppoCreds;
+use crate::http_client::ReadJson;
 
 // TODO: verify OPPO open-platform API base host/path.
 const API: &str = "https://oop-openapi-cn.heytapmobi.com";

@@ -18,6 +18,7 @@ use super::processing::check_http_status;
 use super::backend::{SubmitOptions, http};
 use super::creds::MsStoreCreds;
 use crate::config::MsStoreConfig;
+use crate::http_client::{ReadJson, SendJson};
 
 const RESOURCE: &str = "https://manage.devcenter.microsoft.com";
 const API_BASE: &str = "https://manage.devcenter.microsoft.com/v1.0/my";

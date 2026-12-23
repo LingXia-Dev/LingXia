@@ -336,11 +336,9 @@ pub fn generate_csr(common_name: &str) -> Result<(String, String)> {
     use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair};
     use rsa::pkcs1::EncodeRsaPrivateKey;
     use rsa::pkcs8::EncodePrivateKey;
-    use rsa::rand_core::OsRng;
 
-    // Generate RSA 2048 key pair using OsRng (cryptographically secure)
     let rsa_key =
-        rsa::RsaPrivateKey::new(&mut OsRng, 2048).context("Failed to generate RSA key")?;
+        rsa::PrivateKey::new(&mut rand::rng(), 2048).context("Failed to generate RSA key")?;
 
     // rcgen expects PKCS#8 here, but macOS `security import` accepts the
     // traditional PKCS#1 RSA PEM more reliably when importing the private key.
