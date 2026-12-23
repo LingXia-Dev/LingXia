@@ -39,6 +39,8 @@ interface GpuPlatform {
     /** A frame was presented, before its effects run: its focused editor's node, if any, and whether it shows a text selection. */
     void frame(long generation, String editor, boolean selection, float scale);
     void imeFocus(int node, long commit, boolean touch, float x, float y, boolean word);
+    /** The page's last autofillable field left, before the {@link #frame} without it: a save may be offered. */
+    void autofillEnded();
     void imeActivation();
     void imeReset();
     void inputReply(long callback, String reply);

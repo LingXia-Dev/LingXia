@@ -125,6 +125,28 @@ public class GpuImeTest {
         assertEquals(GpuIme.EDIT_APPLIED,ime.accessibilityEdit(node,12,null,0,1));
         assertEquals("你",ime.create(new EditorInfo()).getSelectedText(0));
     }
+    @Test public void aFillReachesEveryFieldInOneRequestAndKeepsTheConnection() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame(7,""),ime.capture());
+        java.util.Map<String,String> values=new java.util.LinkedHashMap<>();
+        values.put("other","ada"); values.put("editor","secret"); values.put("broken","\ud800");
+        ime.fill(values);
+        assertEquals(1,host.requests.size());
+        assertEquals("fill",host.requests.get(0).getString("op"));
+        JSONArray fields=host.requests.get(0).getJSONArray("fields");
+        assertEquals(2,fields.length());
+        assertEquals("other",fields.getJSONObject(0).getString("identity"));
+        assertEquals("ada",fields.getJSONObject(0).getString("text"));
+        assertEquals("secret",fields.getJSONObject(1).getString("text"));
+        assertTrue(ime.hasFocus());
+        host.replies.get(0).accept(new JSONObject().put("needsViewRender",true));
+        assertTrue(host.rebuild);
+        // The frame that shows the fill brings the connected editor its text; typing goes on from it.
+        ime.presented(frame(7,"secret"),ime.capture());
+        assertEquals("secret",ime.menuText());
+        assertTrue(ime.create(new EditorInfo()).commitText("!",1));
+        assertEquals("secret!",ime.menuText());
+    }
     @Test public void accessibilityReplacementInvalidatesKeyboardComposition() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host);
         ime.presented(frame(7,"old"),ime.capture());

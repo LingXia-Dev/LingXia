@@ -185,6 +185,28 @@ public class GpuViewEnvironmentTest {
         assertFalse("disposal leaves the core inert", view.canScrollVertically(1));
     }
 
+    /** An activity's manager is its own on a device; Robolectric hands every context the same one. */
+    public static class OwnAutofillActivity extends android.app.Activity {
+        private final Object autofill = org.robolectric.shadow.api.Shadow.newInstanceOf(android.view.autofill.AutofillManager.class);
+        @Override public Object getSystemService(String name) {
+            Object service = super.getSystemService(name);
+            return service instanceof android.view.autofill.AutofillManager ? autofill : service;
+        }
+    }
+
+    @Test public void autofillGoesThroughTheActivityShowingThePageAndEndsThereOnceItLeft() {
+        android.app.Activity activity = org.robolectric.Robolectric.buildActivity(OwnAutofillActivity.class).setup().get();
+        android.view.autofill.AutofillManager shown = activity.getSystemService(android.view.autofill.AutofillManager.class);
+        GpuView view = new GpuView(RuntimeEnvironment.getApplication(), "", "test:environment", null);
+        assertNotSame(shown, view.getContext().getSystemService(android.view.autofill.AutofillManager.class));
+        assertNull(view.autofillManager());
+        activity.setContentView(view);
+        assertSame(shown, view.autofillManager());
+        ((android.view.ViewGroup) view.getParent()).removeView(view);
+        assertSame(shown, view.autofillManager());
+        view.dispose();
+    }
+
     @Test public void activityConfigurationSurvivesModuleReloadAndHostPushesStayInTheCore() throws Exception {
         GpuView view = new GpuView(RuntimeEnvironment.getApplication(), "", "test:environment", null);
         Configuration configuration = new Configuration(view.getResources().getConfiguration());
