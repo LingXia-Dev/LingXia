@@ -4,6 +4,6 @@
   "description": "LingXia LxApp HAR module",
   "main": "Index.ets",
   "author": "",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "dependencies": {}
 }
