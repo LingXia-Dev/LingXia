@@ -244,6 +244,18 @@ pub mod file;
 ))]
 mod gpu_page;
 mod host_addon;
+/// Built-in Runner Inspector telemetry hub and GPU page controller (`devtool` only).
+#[cfg(all(
+    feature = "devtool",
+    any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows"
+    )
+))]
+pub mod inspector;
 /// Geolocation APIs.
 pub mod location;
 mod logging;
