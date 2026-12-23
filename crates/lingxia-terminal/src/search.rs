@@ -168,20 +168,20 @@ pub fn search_rows(
 }
 
 enum Matcher {
-    Plain(String),
-    PlainCase(String),
-    WholeWord(String),
-    WholeWordCase(String),
+    Plain(Vec<char>),
+    PlainCase(Vec<char>),
+    WholeWord(Vec<char>),
+    WholeWordCase(Vec<char>),
     Regex(regex::Regex),
 }
 
 impl Matcher {
     fn new(pattern: &str, mode: SearchMode) -> Option<Self> {
         match mode {
-            SearchMode::Plain => Some(Self::Plain(pattern.to_lowercase())),
-            SearchMode::CaseSensitive => Some(Self::PlainCase(pattern.to_string())),
-            SearchMode::WholeWord => Some(Self::WholeWord(pattern.to_lowercase())),
-            SearchMode::CaseSensitiveWholeWord => Some(Self::WholeWordCase(pattern.to_string())),
+            SearchMode::Plain => Some(Self::Plain(folded(pattern))),
+            SearchMode::CaseSensitive => Some(Self::PlainCase(characters(pattern))),
+            SearchMode::WholeWord => Some(Self::WholeWord(folded(pattern))),
+            SearchMode::CaseSensitiveWholeWord => Some(Self::WholeWordCase(characters(pattern))),
             SearchMode::Regex => regex::Regex::new(pattern).ok().map(Self::Regex),
         }
     }
@@ -213,44 +213,52 @@ impl Matcher {
                     })
                     .collect()
             }
-            Matcher::Plain(needle) => find_plain(&line.text.to_lowercase(), needle),
-            Matcher::PlainCase(needle) => find_plain(&line.text, needle),
-            Matcher::WholeWord(needle) => find_plain(&line.text.to_lowercase(), needle)
-                .into_iter()
-                .filter(|&(start, end)| has_word_boundaries(&line.text, start, end))
-                .collect(),
-            Matcher::WholeWordCase(needle) => find_plain(&line.text, needle)
-                .into_iter()
-                .filter(|&(start, end)| has_word_boundaries(&line.text, start, end))
-                .collect(),
+            Matcher::Plain(needle) => find_plain(&folded(&line.text), needle),
+            Matcher::PlainCase(needle) => find_plain(&characters(&line.text), needle),
+            Matcher::WholeWord(needle) => {
+                let text = folded(&line.text);
+                words(&text, find_plain(&text, needle))
+            }
+            Matcher::WholeWordCase(needle) => {
+                let text = characters(&line.text);
+                words(&text, find_plain(&text, needle))
+            }
         }
     }
 }
 
-fn has_word_boundaries(text: &str, start: usize, end: usize) -> bool {
-    let chars: Vec<char> = text.chars().collect();
-    let is_word = |character: char| character.is_alphanumeric() || character == '_';
-    chars
-        .get(start.wrapping_sub(1))
-        .is_none_or(|character| !is_word(*character))
-        && chars.get(end).is_none_or(|character| !is_word(*character))
+fn characters(text: &str) -> Vec<char> {
+    text.chars().collect()
+}
+
+/// Lower case, one character for each, so that offsets stay those of `text`.
+fn folded(text: &str) -> Vec<char> {
+    text.chars()
+        .map(|character| character.to_lowercase().next().unwrap_or(character))
+        .collect()
+}
+
+fn words(text: &[char], mut matches: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+    let in_word = |index: usize| {
+        text.get(index)
+            .is_some_and(|character| character.is_alphanumeric() || *character == '_')
+    };
+    matches.retain(|&(start, end)| !in_word(start.wrapping_sub(1)) && !in_word(end));
+    matches
 }
 
 /// Character-offset matches of `needle` in `haystack` (both already
 /// case-folded by the caller as needed).
-fn find_plain(haystack: &str, needle: &str) -> Vec<(usize, usize)> {
+fn find_plain(haystack: &[char], needle: &[char]) -> Vec<(usize, usize)> {
     let mut matches = Vec::new();
-    let needle_chars = needle.chars().count();
-    if needle_chars == 0 {
+    if needle.is_empty() {
         return matches;
     }
-    let hay: Vec<char> = haystack.chars().collect();
-    let needle_chars_vec: Vec<char> = needle.chars().collect();
     let mut index = 0;
-    while index + needle_chars <= hay.len() {
-        if hay[index..index + needle_chars] == needle_chars_vec[..] {
-            matches.push((index, index + needle_chars));
-            index += needle_chars;
+    while index + needle.len() <= haystack.len() {
+        if haystack[index..index + needle.len()] == *needle {
+            matches.push((index, index + needle.len()));
+            index += needle.len();
         } else {
             index += 1;
         }
@@ -359,5 +367,17 @@ mod tests {
         let results = search(&rows, "y", SearchMode::Plain);
         assert_eq!(results.matches[0].start_col, 3);
         assert_eq!(results.matches[0].end_col, 4);
+    }
+
+    #[test]
+    fn folding_keeps_the_place_of_characters_that_grow() {
+        // The lower case of the first letter is two characters.
+        let rows = vec![row(0, "\u{130}x needle", false)];
+        let results = search(&rows, "NEEDLE", SearchMode::Plain);
+        assert_eq!(results.total, 1);
+        assert_eq!(results.matches[0].start_col, 3);
+        assert_eq!(results.matches[0].end_col, 9);
+        let words = vec![row(0, "cat concat \u{e9}cat cat", false)];
+        assert_eq!(search(&words, "cat", SearchMode::WholeWord).total, 2);
     }
 }
