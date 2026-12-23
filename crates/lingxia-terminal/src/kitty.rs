@@ -177,6 +177,8 @@ struct StoredImage {
     height: u32,
     png: Vec<u8>,
     byte_cost: usize,
+    /// When it was stored or last placed; the oldest go first when room is needed.
+    used: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -258,9 +260,38 @@ pub struct KittyGraphics {
     placements: Vec<TerminalImagePlacement>,
     pending: Option<PendingTransfer>,
     total_bytes: usize,
+    uses: u64,
 }
 
 impl KittyGraphics {
+    /// Drops the longest unused images, those nothing shows first, until `id` may cost `cost`.
+    fn make_room(&mut self, id: u32, cost: usize) {
+        loop {
+            let replaced = self.images.get(&id).map_or(0, |image| image.byte_cost);
+            let count = self.images.len() + usize::from(!self.images.contains_key(&id));
+            if count <= MAX_IMAGES && self.total_bytes - replaced + cost <= MAX_IMAGE_BYTES {
+                return;
+            }
+            let oldest = self
+                .images
+                .iter()
+                .filter(|(other, _)| **other != id)
+                .min_by_key(|(other, image)| {
+                    let shown = self.placements.iter().any(|at| at.image_id == **other);
+                    (shown, image.used)
+                })
+                .map(|(other, _)| *other);
+            let Some(oldest) = oldest else { return };
+            self.remove_image(oldest);
+            self.placements.retain(|at| at.image_id != oldest);
+        }
+    }
+
+    fn next_use(&mut self) -> u64 {
+        self.uses += 1;
+        self.uses
+    }
+
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -422,7 +453,7 @@ impl KittyGraphics {
             },
             Some(_) => return GraphicsResult::reply_for(&command, Err("ENOTSUP:compression")),
         };
-        let image = match decode_image(&command, decoded) {
+        let mut image = match decode_image(&command, decoded) {
             Ok(image) => image,
             Err(error) => return GraphicsResult::reply_for(&command, Err(error)),
         };
@@ -437,21 +468,13 @@ impl KittyGraphics {
             }
             command.image_id = self.allocate_image_id();
         }
-        if self.images.len() >= MAX_IMAGES && !self.images.contains_key(&command.image_id) {
-            return GraphicsResult::reply_for(&command, Err("ENOSPC:image count limit"));
-        }
-        let previous = self
-            .images
-            .get(&command.image_id)
-            .map_or(0, |item| item.byte_cost);
-        let next_total = self
-            .total_bytes
-            .saturating_sub(previous)
-            .saturating_add(image.byte_cost);
-        if next_total > MAX_IMAGE_BYTES {
+        if image.byte_cost > MAX_IMAGE_BYTES {
             return GraphicsResult::reply_for(&command, Err("ENOSPC:image quota"));
         }
-        self.total_bytes = next_total;
+        self.make_room(command.image_id, image.byte_cost);
+        self.remove_image(command.image_id);
+        self.total_bytes += image.byte_cost;
+        image.used = self.next_use();
         self.images.insert(command.image_id, image);
         self.placements
             .retain(|placement| placement.image_id != command.image_id);
@@ -493,11 +516,13 @@ impl KittyGraphics {
         cell_width: u16,
         cell_height: u16,
     ) -> Result<Option<(u16, u16)>, &'static str> {
-        let Some(image) = self.images.get(&command.image_id) else {
+        let used = self.next_use();
+        let Some(image) = self.images.get_mut(&command.image_id) else {
             return Err("ENOENT:image not found");
         };
+        image.used = used;
         if self.placements.len() >= MAX_PLACEMENTS {
-            return Err("ENOSPC:placement count limit");
+            self.placements.remove(0);
         }
         let source_x = command.source_x.min(image.width.saturating_sub(1));
         let source_y = command.source_y.min(image.height.saturating_sub(1));
@@ -752,6 +777,7 @@ fn decode_image(command: &Command, bytes: Vec<u8>) -> Result<StoredImage, &'stat
                 height,
                 png: bytes,
                 byte_cost: decoded_byte_cost(width, height),
+                used: 0,
             })
         }
         24 | 32 => {
@@ -785,6 +811,7 @@ fn decode_image(command: &Command, bytes: Vec<u8>) -> Result<StoredImage, &'stat
                 height: command.height,
                 png,
                 byte_cost: decoded_byte_cost(command.width, command.height),
+                used: 0,
             })
         }
         _ => Err("ENOTSUP:image format"),
@@ -1103,6 +1130,19 @@ mod tests {
             numbered.contains("I=7") && numbered.contains("i="),
             "{numbered}"
         );
+    }
+
+    #[test]
+    fn a_full_store_drops_the_oldest_image_not_shown() {
+        let mut graphics = KittyGraphics::default();
+        let _ = graphics.handle(&rgba("a=T,i=1"), anchor(), 8, 16);
+        for id in 2..=MAX_IMAGES as u32 + 1 {
+            let _ = graphics.handle(&rgba(&format!("a=t,i={id}")), anchor(), 8, 16);
+        }
+        assert_eq!(graphics.images.len(), MAX_IMAGES);
+        assert!(graphics.images.contains_key(&1), "shown");
+        assert!(!graphics.images.contains_key(&2));
+        assert!(graphics.images.contains_key(&(MAX_IMAGES as u32 + 1)));
     }
 
 }
