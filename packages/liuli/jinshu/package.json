@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "license": "MIT",
   "description": "Jinshu (锦书): AI-native structured block document model, renderer, source, and editor for LingXia GPU pages.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LingXia-Dev/LingXia.git",
+    "directory": "packages/liuli/jinshu"
+  },
   "type": "module",
   "sideEffects": false,
   "bin": {
