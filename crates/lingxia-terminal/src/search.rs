@@ -71,6 +71,8 @@ struct LogicalLine {
 
 fn build_logical_lines(rows: &[SearchRow]) -> Vec<LogicalLine> {
     let mut lines: Vec<LogicalLine> = Vec::new();
+    // Characters in the last line, which may be made of very many rows.
+    let mut length = 0;
     let mut previous_wraps = false;
     for row in rows {
         // A row continues the logical line when the previous physical
@@ -82,11 +84,12 @@ fn build_logical_lines(rows: &[SearchRow]) -> Vec<LogicalLine> {
         }
         let char_count = row.text.chars().count();
         if continues && let Some(last) = lines.last_mut() {
-            let offset = last.text.chars().count();
             last.text.push_str(&row.text);
-            last.segments.push((row.line, offset, char_count));
+            last.segments.push((row.line, length, char_count));
+            length += char_count;
             continue;
         }
+        length = char_count;
         lines.push(LogicalLine {
             text: row.text.clone(),
             segments: vec![(row.line, 0, char_count)],
@@ -201,14 +204,8 @@ impl Matcher {
                     .find_iter(&line.text)
                     .map(|m| {
                         (
-                            byte_to_char
-                                .iter()
-                                .position(|&b| b == m.start())
-                                .unwrap_or(0),
-                            byte_to_char
-                                .iter()
-                                .position(|&b| b == m.end())
-                                .unwrap_or(byte_to_char.len() - 1),
+                            byte_to_char.partition_point(|&byte| byte < m.start()),
+                            byte_to_char.partition_point(|&byte| byte < m.end()),
                         )
                     })
                     .collect()
