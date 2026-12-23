@@ -901,6 +901,9 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionWrite")]
         fn terminal_session_write(id: u64, input: &str) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionRequests")]
+        fn terminal_session_requests(id: u64) -> String;
+
         #[swift_bridge(swift_name = "terminalSessionPaste")]
         fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> bool;
 
@@ -3351,6 +3354,42 @@ pub fn terminal_session_write(id: u64, input: &str) -> bool {
     {
         let _ = (id, input);
         false
+    }
+}
+
+/// What the program asked of the desktop since the last call, or empty: `clipboard` is text it
+/// copied, `attention` whether it rang the bell or sent a notification.
+pub fn terminal_session_requests(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        use lingxia_terminal::TerminalEventKind;
+
+        let mut copied = None;
+        let mut attention = false;
+        let batch = lingxia_terminal::terminal_events_drain_data(id).unwrap_or_default();
+        for event in batch.events {
+            match event.kind {
+                TerminalEventKind::ClipboardStore { clipboard, text }
+                    if clipboard == "clipboard" =>
+                {
+                    copied = Some(text);
+                }
+                TerminalEventKind::Bell | TerminalEventKind::Notification { .. } => {
+                    attention = true;
+                }
+                _ => {}
+            }
+        }
+        if copied.is_none() && !attention {
+            return String::new();
+        }
+        serde_json::json!({ "clipboard": copied, "attention": attention }).to_string()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
     }
 }
 

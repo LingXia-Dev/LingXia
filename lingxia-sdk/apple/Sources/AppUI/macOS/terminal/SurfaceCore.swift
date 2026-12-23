@@ -9,6 +9,12 @@ private struct LingXiaTerminalTitleState: Decodable {
     let titleGeneration: UInt64
 }
 
+/// What a program asked of the desktop.
+private struct LingXiaTerminalRequests: Decodable, Sendable {
+    let clipboard: String?
+    let attention: Bool
+}
+
 private struct LingXiaTerminalScrollbar: Decodable {
     let total: UInt64
     let offset: UInt64
@@ -660,6 +666,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             }
             self?.terminalView.applyFrame(frame)
         }
+        session.onRequests = { [weak self] requests in
+            self?.handle(requests)
+        }
         session.onConfigChanged = { [weak self] in
             Task { @MainActor [weak self] in
                 self?.applySettings(LingXiaTerminalSettings.current())
@@ -700,6 +709,20 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
     func setActive(_ active: Bool) {
         layer?.borderWidth = 0
+    }
+
+    private func handle(_ requests: LingXiaTerminalRequests) {
+        // Only the pane in use may replace what the user copied.
+        if let text = requests.clipboard, NSApp.isActive, window?.isKeyWindow == true,
+           ownsFirstResponder(window?.firstResponder) {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+        }
+        if requests.attention {
+            // Does nothing while the app is in front.
+            NSApp.requestUserAttention(.informationalRequest)
+        }
     }
 
     func setZoomed(_ zoomed: Bool) {
@@ -2515,6 +2538,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     ) -> Void)?
     var onTitles: ((String, String?) -> Void)?
     var onConfigChanged: (() -> Void)?
+    var onRequests: (@MainActor @Sendable (LingXiaTerminalRequests) -> Void)?
     var onError: ((String) -> Void)?
     var onExit: (() -> Void)?
 
@@ -2807,6 +2831,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
                 }
             }
             emit(frame, images: images)
+            forwardRequestsOnIOQueue(id)
             if frame.exited {
                 lxTerminalLogAsync("pty.exited session=\(id)")
                 stopOnIOQueue()
@@ -2820,6 +2845,15 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             return
         }
         pollTitlesOnIOQueue(id)
+    }
+
+    private func forwardRequestsOnIOQueue(_ id: UInt64) {
+        let json = terminalSessionRequests(id).toString()
+        guard !json.isEmpty, let data = json.data(using: .utf8),
+              let requests = try? decoder.decode(LingXiaTerminalRequests.self, from: data) else { return }
+        DispatchQueue.main.async { [onRequests] in
+            onRequests?(requests)
+        }
     }
 
     /// Titles resolve the foreground process, which costs syscalls — far too
