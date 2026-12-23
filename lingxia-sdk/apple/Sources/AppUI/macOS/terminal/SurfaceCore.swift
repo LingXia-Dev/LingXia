@@ -1364,6 +1364,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var markedTextSelection = NSRange(location: 0, length: 0)
     private var keyTextAccumulator: [String]?
     private let renderer = LingXiaTerminalMetalRenderer()
+    private var redrawingMissed = false
     private var frame_: LingXiaTerminalGPUFrame?
     private var terminalImages: [UInt32: CGImage] = [:]
     private var imagePlacements: [LingXiaTerminalImagePlacement] = []
@@ -1549,6 +1550,13 @@ private final class LingXiaTerminalCanvasView: NSView {
         let size = bounds.size
         guard size.width > 0, size.height > 0 else { return }
         renderer.render(frame: frame_ ?? LingXiaTerminalGPUFrame(), context: renderContext(), in: metalLayer)
+        // Once: a screen with more glyphs than the atlas holds would never be done.
+        if renderer.missedGlyphs, !redrawingMissed {
+            redrawingMissed = true
+            setNeedsRender()
+        } else {
+            redrawingMissed = false
+        }
     }
 
     private func renderContext() -> LingXiaTerminalRenderContext {

@@ -366,6 +366,8 @@ final class LingXiaTerminalMetalRenderer {
     private var glyphCache: [GlyphCacheKey: CachedGlyph] = [:]
     private var spriteCache: [SpriteCacheKey: TerminalGpuSpriteInfo] = [:]
     private var atlasKey: String = ""
+    /// The atlas was full, so the last frame lacks glyphs that the next one can have.
+    private(set) var missedGlyphs = false
     private var solidUV = SIMD4<Float>(0, 0, 0, 0)
     private var pendingImages: [UInt32: CGImage] = [:]
     private var uploadedImages: [UInt32: UploadedImage] = [:]
@@ -572,6 +574,7 @@ final class LingXiaTerminalMetalRenderer {
         context: LingXiaTerminalRenderContext
     ) -> UInt32 {
         ensureAtlas(context: context)
+        missedGlyphs = false
         quads.removeAll(keepingCapacity: true)
         batches.removeAll(keepingCapacity: true)
 
@@ -877,7 +880,10 @@ final class LingXiaTerminalMetalRenderer {
                 Float(context.cellSize.height * context.scale),
                 Float(context.baselineFromTop * context.scale)
             )
-            guard sprite.status == 1 else { return false }
+            guard sprite.status == 1 else {
+                missedGlyphs = missedGlyphs || sprite.status == 0
+                return false
+            }
             spriteCache[key] = sprite
         }
         appendSprite(
@@ -992,6 +998,7 @@ final class LingXiaTerminalMetalRenderer {
             glyphCache[cacheKey] = .sprite(inserted)
             return inserted
         }
+        missedGlyphs = missedGlyphs || inserted.status == 0
         return nil
     }
 
