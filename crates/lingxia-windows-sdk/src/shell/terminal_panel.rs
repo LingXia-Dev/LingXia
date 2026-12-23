@@ -1667,7 +1667,59 @@ fn create_panel_session(panel_id: &str, inherit_from: Option<u64>) -> u64 {
     let (cols, rows) = (100, 24);
     let cwd = inherit_from.and_then(lingxia_terminal::terminal_current_directory);
     ensure_configuration_loaded();
-    lingxia::terminal::open_session(panel_id, cols, rows, cwd)
+    let session_id = lingxia::terminal::open_session(panel_id, cols, rows, cwd);
+    if session_id != 0 {
+        new_sessions().insert(session_id, NewSession::Started(Instant::now()));
+    }
+    session_id
+}
+
+/// A shell that ends sooner than this did not work.
+#[cfg(feature = "terminal-runtime")]
+const FAILED_START: Duration = Duration::from_secs(1);
+
+#[cfg(feature = "terminal-runtime")]
+enum NewSession {
+    Started(Instant),
+    /// It ended at once. The pane stays, to show what it said, until a key is pressed.
+    Failed,
+}
+
+#[cfg(feature = "terminal-runtime")]
+fn new_sessions() -> std::sync::MutexGuard<'static, HashMap<u64, NewSession>> {
+    static NEW: std::sync::LazyLock<Mutex<HashMap<u64, NewSession>>> =
+        std::sync::LazyLock::new(Mutex::default);
+    NEW.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Whether the pane of a session that ended stays open.
+#[cfg(feature = "terminal-runtime")]
+fn is_kept_after_exit(session_id: u64) -> bool {
+    let mut sessions = new_sessions();
+    match sessions.get(&session_id) {
+        Some(NewSession::Failed) => true,
+        Some(NewSession::Started(started)) if started.elapsed() < FAILED_START => {
+            sessions.insert(session_id, NewSession::Failed);
+            true
+        }
+        Some(NewSession::Started(_)) => {
+            sessions.remove(&session_id);
+            false
+        }
+        None => false,
+    }
+}
+
+/// Lets a pane kept after its session failed close. Returns whether it was one.
+#[cfg(feature = "terminal-runtime")]
+fn dismiss_failed_session(session_id: u64) -> bool {
+    let mut sessions = new_sessions();
+    let failed = matches!(sessions.get(&session_id), Some(NewSession::Failed));
+    if failed {
+        sessions.remove(&session_id);
+    }
+    failed
 }
 
 /// Load `terminal.json` once and apply the configuration in effect. Later
@@ -1786,6 +1838,10 @@ fn open_windows_terminal_session_panel(
             let Some(session_id) = active_session_id(&input_panel_key) else {
                 return false;
             };
+            let modifier = matches!(event.vk, 0x10..=0x12 | 0x5b | 0x5c | 0xa0..=0xa5);
+            if event.vk != 0 && !event.release && !modifier && dismiss_failed_session(session_id) {
+                return taken(true);
+            }
             let mut key = lingxia_terminal::TerminalKeyEvent {
                 vk: event.vk,
                 ctrl: event.ctrl,
@@ -2613,6 +2669,7 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
         let mut panel_closed = false;
         for session_id in all_sessions {
             if lingxia_terminal::terminal_exited(session_id)
+                && !is_kept_after_exit(session_id)
                 && close_pane_session(panel_key, session_id)
             {
                 panel_closed = true;
@@ -2652,7 +2709,7 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
                 }
                 break;
             };
-            if exited {
+            if exited && !is_kept_after_exit(session_id) {
                 if close_pane_session(panel_key, session_id) {
                     panel_closed = true;
                 }
@@ -3241,6 +3298,7 @@ fn pane_count(panel_id: &str) -> usize {
 /// Returns `true` when the whole panel was closed.
 #[cfg(feature = "terminal-runtime")]
 fn close_pane_session(panel_id: &str, session_id: u64) -> bool {
+    new_sessions().remove(&session_id);
     let is_last_session = windows_terminal_panels()
         .get(panel_id)
         .is_some_and(|panel| {
