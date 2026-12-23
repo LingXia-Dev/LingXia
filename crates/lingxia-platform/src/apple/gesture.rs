@@ -471,7 +471,7 @@ mod mac {
                 uptime(),
                 number,
                 None,
-                0,
+                super::super::mouse::INJECTED_EVENT,
                 if matches!(phase, Mouse::Dragged) { 0 } else { clicks },
                 if matches!(phase, Mouse::Up) { 0.0 } else { 1.0 },
             )

@@ -4,7 +4,7 @@ import Foundation
 import CLingXiaRustAPI
 
 /// NSWindow class for LxApp Tab mode
-class LxAppWindow: NSWindow {
+class LxAppWindow: PlacedWindow {
     /// The cluster is what the collapsed rail has to be wide enough to contain,
     /// so it is packed tighter than the system default (7pt inset, 20pt pitch)
     /// rather than aligned to the sidebar's text-icon axis — that alignment cost

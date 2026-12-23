@@ -381,6 +381,12 @@ pub(super) fn content_point_to_window_point(
     }
 }
 
+/// The `eventNumber` of the mouse events made here and in `gesture.rs`. The SDK knows such a
+/// press by it (`AutomationPress.swift`) and leaves the window where it is, where a person's
+/// click brings it in front.
+#[cfg(target_os = "macos")]
+pub(super) const INJECTED_EVENT: isize = 0x4C58;
+
 /// Deliver an event through the target window. Mouse and key events are
 /// created with the window's number and window coordinates; a scroll event,
 /// made from a CGEvent, carries its window point as its location (see
@@ -419,7 +425,7 @@ fn make_mouse_event(
             0.0,
             window_number,
             None,
-            0,
+            INJECTED_EVENT,
             click_count(phase),
             1.0,
         )
