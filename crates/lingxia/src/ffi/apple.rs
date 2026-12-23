@@ -3313,6 +3313,7 @@ pub fn terminal_session_create(cols: u16, rows: u16, cwd: &str) -> u64 {
             rows,
             crate::terminal::TerminalSessionSpec {
                 cwd: cwd.map(std::path::Path::to_path_buf),
+                shell_integration: true,
                 ..crate::terminal::TerminalSessionSpec::default()
             },
         )
