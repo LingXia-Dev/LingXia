@@ -2144,6 +2144,25 @@ fn change_terminal_search(panel_id: &str, query: String, case_sensitive: bool, w
     perform_terminal_search(panel_id, session_id, query, case_sensitive, whole_word);
 }
 
+/// The lines found went to other rows, or another screen took their place.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn search_again(panel_id: &str, session_id: u64) {
+    let search = panel_searches().get(panel_id).cloned();
+    if let Some(search) = search
+        && search.session_id == session_id
+        && !search.query.is_empty()
+    {
+        run_terminal_search(
+            panel_id,
+            session_id,
+            search.query,
+            search.case_sensitive,
+            search.whole_word,
+            false,
+        );
+    }
+}
+
 /// Moves an open search to the pane that now has focus.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn follow_terminal_search(panel_id: &str) {
@@ -2210,6 +2229,25 @@ fn perform_terminal_search(
     case_sensitive: bool,
     whole_word: bool,
 ) {
+    run_terminal_search(
+        panel_id,
+        session_id,
+        query,
+        case_sensitive,
+        whole_word,
+        true,
+    );
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn run_terminal_search(
+    panel_id: &str,
+    session_id: u64,
+    query: String,
+    case_sensitive: bool,
+    whole_word: bool,
+    reveal: bool,
+) {
     let generation = {
         let mut searches = search_generations();
         let generation = searches.get(&session_id).copied().unwrap_or(0) + 1;
@@ -2244,7 +2282,9 @@ fn perform_terminal_search(
         if results.cancelled || search_generations().get(&session_id).copied() != Some(generation) {
             return;
         }
-        if let Some(line) = super::terminal_grid::set_search_results(session_id, results) {
+        if let Some(line) = super::terminal_grid::set_search_results(session_id, results)
+            && reveal
+        {
             lingxia_terminal::terminal_scroll_to_line(session_id, line);
             publish_active_snapshot(&panel_id);
         }
@@ -2792,11 +2832,17 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             let generations = (grid_generation, title.generation, image_generation);
             if last_generations.get(&session_id) != Some(&generations) {
                 text_changed = true;
-                super::terminal_grid::set_session_render(
+                let reflowed = super::terminal_grid::set_session_render(
                     session_id,
                     frame.map(|frame| *frame),
                     images.changed.then_some(images),
                 );
+                #[cfg(feature = "shell-chrome")]
+                if reflowed {
+                    search_again(panel_key, session_id);
+                }
+                #[cfg(not(feature = "shell-chrome"))]
+                let _ = reflowed;
                 last_generations.insert(session_id, generations);
                 #[cfg(feature = "shell-chrome")]
                 if let Some(hwnd) = super::terminal_grid::panel_window(panel_key) {
@@ -4101,7 +4147,7 @@ fn publish_active_snapshot(panel_id: &str) {
 /// Pulls whatever changed since the store's generation. Returns whether the
 /// pane needs repainting.
 #[cfg(feature = "terminal-runtime")]
-fn publish_session_frame(_panel_id: &str, session_id: u64) -> bool {
+fn publish_session_frame(panel_id: &str, session_id: u64) -> bool {
     let since = super::terminal_grid::session_generation(session_id);
     let image_since = super::terminal_grid::session_image_generation(session_id);
     let update = lingxia_terminal::terminal_render_data(session_id, since, image_since);
@@ -4115,11 +4161,17 @@ fn publish_session_frame(_panel_id: &str, session_id: u64) -> bool {
                 lingxia_terminal::TerminalFrameUpdate::Unchanged { .. } => None,
             };
             let changed = frame.is_some() || images.changed;
-            super::terminal_grid::set_session_render(
+            let reflowed = super::terminal_grid::set_session_render(
                 session_id,
                 frame,
                 images.changed.then_some(images),
             );
+            #[cfg(feature = "shell-chrome")]
+            if reflowed {
+                search_again(panel_id, session_id);
+            }
+            #[cfg(not(feature = "shell-chrome"))]
+            let _ = (reflowed, panel_id);
             changed || view_changed
         }
         // The grid is untouched, but the scrollbar or the child's exit still

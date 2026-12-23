@@ -229,7 +229,8 @@ pub fn set_session_render(
     session_id: u64,
     frame: Option<TerminalFrame>,
     images: Option<TerminalImageSnapshot>,
-) {
+) -> bool {
+    let mut reflowed = false;
     let mut grids = session_grids();
     let state = grids.entry(session_id).or_default();
     if let Some(frame) = frame {
@@ -239,6 +240,7 @@ pub fn set_session_render(
             last.cols != frame.cols || last.alternate_screen != frame.alternate_screen
         }) {
             state.selection = None;
+            reflowed = true;
         }
         state.generation = frame.generation;
         state.frame = Some(frame);
@@ -246,6 +248,7 @@ pub fn set_session_render(
     if let Some(images) = images {
         state.images = images;
     }
+    reflowed
 }
 
 /// The parts of a pane that move without the grid changing, so an exit or a
