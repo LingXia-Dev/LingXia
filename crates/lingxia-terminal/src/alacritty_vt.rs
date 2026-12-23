@@ -22,10 +22,11 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{ClipboardType, Config, Term, TermDamage, TermMode};
 use alacritty_terminal::vte::ansi::{
-    Color as AnsiColor, CursorShape, NamedColor, Processor, Rgb as AnsiRgb, StdSyncHandler,
+    Color as AnsiColor, CursorShape, CursorStyle, NamedColor, Processor, Rgb as AnsiRgb,
+    StdSyncHandler,
 };
 use parking_lot::Mutex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::keyboard::{KeyboardModes, KeyboardRequest};
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
@@ -944,7 +945,40 @@ fn default_theme() -> ThemeColors {
     )
 }
 
+/// The shape of the cursor when no program sets it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TerminalCursorStyle {
+    #[default]
+    Block,
+    Bar,
+    Underline,
+}
+
+fn term_config(history_limit: usize, cursor: TerminalCursorStyle) -> Config {
+    Config {
+        scrolling_history: history_limit + HISTORY_SLACK,
+        default_cursor_style: CursorStyle {
+            shape: match cursor {
+                TerminalCursorStyle::Block => CursorShape::Block,
+                TerminalCursorStyle::Bar => CursorShape::Beam,
+                TerminalCursorStyle::Underline => CursorShape::Underline,
+            },
+            blinking: false,
+        },
+        ..Config::default()
+    }
+}
+
 impl VtScreen {
+    pub fn set_default_cursor(&self, cursor: TerminalCursorStyle) {
+        let mut inner = self.inner.lock();
+        let config = term_config(inner.history_limit, cursor);
+        inner.term.set_options(config);
+        inner.damage.mark_full();
+        inner.generation = inner.generation.wrapping_add(1);
+    }
+
     pub fn new_with_options(
         cols: u16,
         rows: u16,
@@ -964,10 +998,7 @@ impl VtScreen {
             notifications: AtomicU64::new(0),
         });
         let history_limit = scrollback_limit.unwrap_or(SCROLLBACK_LINES);
-        let config = Config {
-            scrolling_history: history_limit + HISTORY_SLACK,
-            ..Config::default()
-        };
+        let config = term_config(history_limit, TerminalCursorStyle::Block);
         let size = GridSize {
             columns: cols as usize,
             screen_lines: rows as usize,

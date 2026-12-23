@@ -30,8 +30,9 @@ pub use alacritty_vt::{
 pub use alacritty_vt::{
     CommandBlock, FrameCell, FrameUpdate as TerminalFrameUpdate,
     LogicalLine as TerminalLogicalLine, RowDamage, ScreenRow, ScreenText, TerminalActivity,
-    TerminalEvent, TerminalEventBatch, TerminalEventKind, TerminalFrame, TerminalProgress,
-    TerminalProgressState, TextView as TerminalTextView, UnderlineStyle as TerminalUnderlineStyle,
+    TerminalCursorStyle, TerminalEvent, TerminalEventBatch, TerminalEventKind, TerminalFrame,
+    TerminalProgress, TerminalProgressState, TextView as TerminalTextView,
+    UnderlineStyle as TerminalUnderlineStyle,
 };
 pub use kitty::{
     TerminalImage, TerminalImagePlacement, TerminalImageSnapshot, UnicodePlaceholder,
@@ -67,6 +68,7 @@ pub use theme::{TerminalTheme, TerminalThemeError, parse_hex_rgb};
 #[cfg(windows)]
 use process_windows::{process_cwd, process_name};
 
+static DEFAULT_CURSOR: Mutex<TerminalCursorStyle> = Mutex::new(TerminalCursorStyle::Block);
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Arc<Mutex<TerminalSession>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -656,6 +658,25 @@ pub fn terminal_set_default_theme(theme: &TerminalTheme) -> Result<(), TerminalT
         *default = colors;
     }
     Ok(())
+}
+
+/// The cursor of programs that do not choose one, in open and new sessions.
+pub fn terminal_set_cursor_style_all(style: TerminalCursorStyle) {
+    if let Ok(mut default) = DEFAULT_CURSOR.lock() {
+        if *default == style {
+            return;
+        }
+        *default = style;
+    }
+    let sessions: Vec<_> = SESSIONS
+        .lock()
+        .map(|sessions| sessions.values().cloned().collect())
+        .unwrap_or_default();
+    for session in sessions {
+        if let Ok(session) = session.lock() {
+            session.vt.set_default_cursor(style);
+        }
+    }
 }
 
 /// Swap one session's theme in place.
@@ -1772,6 +1793,9 @@ impl TerminalSession {
             Some(write_pty),
             spec.scrollback_limit,
         );
+        if let Ok(style) = DEFAULT_CURSOR.lock() {
+            vt.set_default_cursor(*style);
+        }
 
         // Bounded so a consumer that stops polling can't buffer PTY
         // output without limit. When the channel fills the reader
