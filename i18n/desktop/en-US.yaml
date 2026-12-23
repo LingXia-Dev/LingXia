@@ -49,6 +49,18 @@ terminal:
   split_up: "Split Up"
   new_tab: "New Tab"
   close_pane: "Close Pane"
+  close: "Close"
+  # Asked before closing a pane or tab whose program is still running. {program} is its name.
+  close_running_title: "Close and stop the running program?"
+  close_running: "{program} is still running. Closing stops it, and unsaved work may be lost."
+  label: "Terminal"
+  copy_output: "Copy Command Output"
+  # What a tab says of the programs in it.
+  status_working: "Working"
+  status_attention: "Wants attention"
+  status_done: "Finished"
+  status_error: "Failed"
+  status_blocked: "Waiting for you"
   change_title: "Change Tab Title…"
   reset: "Reset Terminal"
   read_only: "Terminal Read-only"
