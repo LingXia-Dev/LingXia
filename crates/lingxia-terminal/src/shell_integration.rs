@@ -140,8 +140,9 @@ const POWERSHELL_INTEGRATION: &str = r#"
 $global:__LingXiaOriginalPrompt = $function:prompt
 $global:__LingXiaLastCommand = 0
 function global:prompt {
+    $succeeded = $?
     # $LASTEXITCODE is of the last program, which may have run long before this command.
-    $exitCode = if ($?) { 0 } elseif ($global:LASTEXITCODE -is [int] -and $global:LASTEXITCODE -ne 0) { $global:LASTEXITCODE } else { 1 }
+    $exitCode = if ($succeeded) { 0 } elseif ($global:LASTEXITCODE -is [int] -and $global:LASTEXITCODE -ne 0) { $global:LASTEXITCODE } else { 1 }
     $cwd = $executionContext.SessionState.Path.CurrentFileSystemLocation.Path
     try {
         [Environment]::CurrentDirectory = $cwd
@@ -156,6 +157,8 @@ function global:prompt {
     $encodedCwd = (($cwd -replace '\\', '/') -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
     $marks += "$esc]7;file://localhost/$encodedCwd$esc\$esc]133;A$esc\"
     if ($global:__LingXiaOriginalPrompt) {
+        # The user's prompt may show whether the command failed.
+        if (-not $succeeded) { Write-Error 'failed' -ErrorAction Ignore }
         $marks + (& $global:__LingXiaOriginalPrompt)
     } else {
         $marks + "PS $cwd> "
