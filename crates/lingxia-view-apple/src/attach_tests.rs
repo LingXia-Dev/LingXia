@@ -28,6 +28,7 @@ impl Shell for Quiet {
     fn host_chrome(&self, _: i64, _: &lingxia_view::platform::HostChrome) {}
     fn ime_presented(&self, _: i64, _: u64, _: &str) {}
     fn ime_focus(&self, _: i64, _: u64, _: &str, _: Option<[f32; 2]>, _: bool) {}
+    fn autofill_ended(&self, _: i64) {}
     fn ime_activation(&self, _: i64) {}
     fn ime_reset(&self, _: i64) {}
     fn ime_edit(

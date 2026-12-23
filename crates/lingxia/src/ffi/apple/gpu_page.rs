@@ -417,6 +417,8 @@ mod bridge {
             y: f32,
             word: bool,
         );
+        #[swift_bridge(swift_name = "GpuPages.autofillEnded")]
+        fn gpu_pages_autofill_ended(token: i64);
         #[swift_bridge(swift_name = "GpuPages.imeActivation")]
         fn gpu_pages_ime_activation(token: i64);
         #[swift_bridge(swift_name = "GpuPages.imeReset")]
@@ -1393,6 +1395,9 @@ mod live {
                 y,
                 word,
             );
+        }
+        fn autofill_ended(&self, token: i64) {
+            super::bridge::gpu_pages_autofill_ended(token);
         }
         fn ime_activation(&self, token: i64) {
             super::bridge::gpu_pages_ime_activation(token);

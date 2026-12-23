@@ -13,6 +13,16 @@ struct GpuCredentialField: Decodable {
     let secure: Bool
 }
 
+/// The core's `fill` input request: values for several editors in one step.
+struct GpuFill: Encodable {
+    struct Field: Encodable {
+        let identity: String
+        let text: String
+    }
+    let op = "fill"
+    let fields: [Field]
+}
+
 /// Password AutoFill reads and saves only real UIKit text fields, all of a form at once. Every
 /// credential editor on the page has an invisible `UITextField` over it from the first frame
 /// that shows it: the focused one owns the keyboard and mirrors its text into the core, and a
@@ -24,12 +34,16 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         var identity = ""
         /// The editor's value as the core last presented it; a fill differs from it.
         var core = ""
+        /// A password, current or new, and not a username.
+        var secret = false
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
     }
 
     private unowned let page: GpuPageView
     private var fields: [String: Field] = [:]
-    private var generation: UInt64 = 0
+    /// Fields whose editors left while the entry goes on in another step. UIKit offers to save a
+    /// form when its filled fields leave the window, so they stay until the entry ends.
+    private var left: [Field] = []
     /// The keyboard is moving between the page and a field: neither resign blurs the core.
     private(set) var handingOff = false
 
@@ -61,8 +75,7 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
     var focused: Field? { fields.values.first { $0.isFirstResponder } }
 
     /// After a presented frame: fields follow their editors' rects and the core's text.
-    func presented(generation: UInt64) {
-        self.generation = generation
+    func presented() {
         // AutoFill reads the whole form when a field focuses, so the fields exist beforehand.
         place()
         if let field = focused, let editor = page.ime.editor, editor.identity == field.identity,
@@ -78,8 +91,14 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         var seen = Set<String>()
         for credential in list where credential.rect.count == 4 {
             seen.insert(credential.id)
+            let secret = credential.kind != "username"
+            // The next step's field in the last one's place: that one left.
+            let last = fields[credential.id].flatMap { $0.secret == secret ? nil : $0 }
+            if last != nil { fields.removeValue(forKey: credential.id) }
             let field = fields[credential.id] ?? make(credential.id)
+            if last?.isFirstResponder == true { configure(field) }
             field.isSecureTextEntry = credential.secure
+            field.secret = secret
             field.textContentType = Self.contentType(credential.kind)
             field.frame = CGRect(x: CGFloat(credential.rect[0]), y: CGFloat(credential.rect[1]),
                                  width: CGFloat(credential.rect[2]), height: CGFloat(credential.rect[3]))
@@ -87,12 +106,37 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
                 field.core = credential.value
                 if !field.isFirstResponder { field.text = credential.value }
             }
+            guard let last else { continue }
+            // The core's editor stays connected through the change, and so does the keyboard.
+            if last.isFirstResponder { handOff { _ = field.becomeFirstResponder() } }
+            leave(last)
         }
-        for (identity, field) in fields where !seen.contains(identity) {
-            if field.isFirstResponder { handOff { _ = field.resignFirstResponder() } }
+        for (identity, field) in fields where !seen.contains(identity) { leave(field) }
+        // Another form took their place: what they held was not used. A step that asks for the
+        // other kind, the password after the username, keeps them.
+        let kinds = Set(fields.values.map(\.secret))
+        if left.contains(where: { kinds.contains($0.secret) }) { drop(save: false) }
+    }
+
+    private func leave(_ field: Field) {
+        if field.isFirstResponder { handOff { _ = field.resignFirstResponder() } }
+        if fields[field.identity] === field { fields.removeValue(forKey: field.identity) }
+        field.isUserInteractionEnabled = false
+        left.append(field)
+    }
+
+    /// The page's last autofillable field left: UIKit may offer to save what was entered.
+    func ended() {
+        place()
+        drop(save: true)
+    }
+
+    private func drop(save: Bool) {
+        for field in left {
+            if !save { field.text = nil }
             field.removeFromSuperview()
-            fields.removeValue(forKey: identity)
         }
+        left = []
     }
 
     private static func contentType(_ kind: String) -> UITextContentType? {
@@ -123,24 +167,33 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
 
     /// The focused field takes the connected editor's keyboard as the page would.
     private func configure(_ field: Field) {
-        field.keyboardType = page.keyboardType
-        field.returnKeyType = page.returnKeyType
-        field.autocapitalizationType = page.autocapitalizationType
-        field.autocorrectionType = page.autocorrectionType
-        field.spellCheckingType = page.spellCheckingType
-        field.isSecureTextEntry = page.isSecureTextEntry
-        field.textContentType = page.textContentType
+        field.keyboardType = page.textInput.keyboardType
+        field.returnKeyType = page.textInput.returnKeyType
+        field.autocapitalizationType = page.textInput.autocapitalizationType
+        field.autocorrectionType = page.textInput.autocorrectionType
+        field.spellCheckingType = page.textInput.spellCheckingType
+        field.isSecureTextEntry = page.textInput.isSecureTextEntry
+        field.textContentType = page.textInput.textContentType
     }
 
+    /// The user typed in the connected field, or a fill wrote any of them. UIKit fills a form one
+    /// field after another, so the others may change after the connected one did.
     @objc private func changed(_ field: Field) {
-        guard let editor = page.ime.editor, editor.identity == field.identity else { return }
-        let text = field.text ?? ""
-        if text != editor.text, editor.replaceAll(text) { page.imeInvalidated() }
-        // A fill writes the other fields too; each reaches its own editor.
-        for other in fields.values where other !== field {
-            guard let value = other.text, value != other.core,
-                  let node = page.imeNode(other.identity) else { continue }
-            _ = page.ime.edit(node, generation: generation, text: value, start: -1, end: -1)
+        guard fields[field.identity] === field else { return }
+        let connected = page.ime.editor
+        if let connected, connected.identity == field.identity {
+            let text = field.text ?? ""
+            if text != connected.text, connected.replaceAll(text) { page.imeInvalidated() }
+        }
+        // What a fill wrote in the fields without the keyboard reaches the core with no focus move.
+        let filled = fields.values.compactMap { other -> GpuFill.Field? in
+            guard other.identity != connected?.identity, let value = other.text, value != other.core
+            else { return nil }
+            return GpuFill.Field(identity: other.identity, text: value)
+        }
+        guard !filled.isEmpty else { return }
+        page.imeSend(GpuFill(fields: filled)) { [weak page] reply in
+            page?.imeRender(rebuild: reply?.needsViewRender == true)
         }
     }
 
@@ -156,25 +209,15 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         guard let field = textField as? Field, let editor = page.ime.editor,
               editor.identity == field.identity else { return false }
+        // The page may refuse what was entered: the fields stay until it takes its own away, and
+        // `ended` is what offers to save.
         _ = editor.submit()
-        // A submitted password ends the form: taking its fields away is what offers to save it.
-        if field.isSecureTextEntry { release() }
         return false
     }
 
     func textFieldDidEndEditing(_ textField: UITextField) {
         guard !handingOff, page.ime.isActive else { return }
         page.ime.clear(blur: true, reason: "the credential field resigned first responder")
-    }
-
-    /// Removes every field; with text in them, UIKit offers to save the login.
-    func release() {
-        for field in fields.values {
-            if field.isFirstResponder { handOff { _ = field.resignFirstResponder() } }
-            field.removeFromSuperview()
-        }
-        fields.removeAll()
-        page.ime.clear(blur: true, reason: "the credential form was submitted")
     }
 }
 #endif

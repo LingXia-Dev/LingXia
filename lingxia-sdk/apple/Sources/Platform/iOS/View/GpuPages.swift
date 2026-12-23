@@ -58,9 +58,8 @@ final class GpuPageView: UIView {
     lazy var credentials = GpuCredentialFields(page: self)
     var inputReplies: [UInt64: (GpuFrameInputReply?) -> Void] = [:]
     var nextInputReply: UInt64 = 0
-    /// UIKit's text input plumbing, kept for the connected editor.
-    weak var inputDelegate: UITextInputDelegate?
-    var textTokenizer: UITextInputTokenizer?
+    /// Takes the keyboard for the connected editor.
+    private(set) lazy var textInput = GpuTextInputView(page: self)
     /// The edit menu the core's text menu shows through, and the menu it shows.
     var editMenu: UIEditMenuInteraction?
     var textMenu: GpuFrameTextMenu?
@@ -127,6 +126,7 @@ final class GpuPageView: UIView {
         isOpaque = true
         addSubview(webContainer)
         addSubview(metalView)
+        addSubview(textInput)
         let center = NotificationCenter.default
         // No GPU work in the background: iOS ends an app that submits it.
         center.addObserver(self, selector: #selector(suspend), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -920,7 +920,7 @@ final class GpuPageView: UIView {
         stopGlide()
         if gpuPageInputBlocked(token) { return }
         // A hardware keyboard's keys reach the page once it is touched.
-        if Self.hardwareKeyboard, !isFirstResponder { becomeFirstResponder() }
+        if Self.hardwareKeyboard, !holdsKeyboard { becomeFirstResponder() }
         let modifiers = Self.modifierBits(event?.modifierFlags)
         for touch in touches {
             let key = TouchKey.touch(ObjectIdentifier(touch))
@@ -1373,7 +1373,7 @@ public enum GpuPages {
         MainActor.assumeIsolated {
             guard let view = views[token] else { return }
             view.ime.presented(GpuPageView.decodeNode(node), ticket: view.ime.capture())
-            view.credentials.presented(generation: generation)
+            view.credentials.presented()
             view.updateSelectionHandles()
         }
     }
@@ -1388,6 +1388,10 @@ public enum GpuPages {
                 view.ime.focus(node, generation: generation)
             }
         }
+    }
+
+    static func autofillEnded(token: Int64) {
+        MainActor.assumeIsolated { views[token]?.credentials.ended() }
     }
 
     static func imeActivation(token: Int64) {
