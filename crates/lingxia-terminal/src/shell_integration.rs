@@ -178,6 +178,24 @@ if ($function:PSConsoleHostReadLine) {
 }
 "#;
 
+#[cfg(windows)]
+fn is_windows_own(program: &str) -> bool {
+    let Some(windows) = std::env::var_os("SystemRoot").map(PathBuf::from) else {
+        return false;
+    };
+    let file = Path::new(program).with_extension("exe");
+    let found = if file.components().count() > 1 {
+        Some(file)
+    } else {
+        // `CreateProcess` looks here before the PATH.
+        Some(windows.join("System32").join(&file)).filter(|path| path.is_file())
+    };
+    found.is_some_and(|path| {
+        let lower = |path: &Path| path.to_string_lossy().to_lowercase().replace('/', "\\");
+        lower(&path).starts_with(&format!("{}\\", lower(&windows)))
+    })
+}
+
 fn staging_dir() -> Option<PathBuf> {
     let dir = std::env::temp_dir().join(format!(
         "lingxia-shell-integration-{}-{}",
@@ -206,6 +224,11 @@ pub fn plan_for(shell_path: &str, login: bool) -> Option<ShellIntegrationPlan> {
         .and_then(|name| name.to_str())
         .map(|name| name.to_ascii_lowercase())?;
     let name = name.strip_suffix(".exe").unwrap_or(&name);
+    // The `bash.exe` of Windows itself starts Linux, where the scripts' paths mean nothing.
+    #[cfg(windows)]
+    if name == "bash" && is_windows_own(shell_path) {
+        return None;
+    }
 
     match name {
         "bash" => {
