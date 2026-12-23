@@ -132,6 +132,8 @@ export class GpuPageModel {
   textMenu: GpuFrameTextMenu | null = null;
   handles: GpuSelectionHandles | null = null;
   autofill: GpuAutofillField[] = [];
+  /** Those of `autofill` whose editors left while the entry goes on. */
+  autofillLeft: GpuAutofillField[] = [];
   webViews: GpuWebViewMount[] = [];
   /** Web views being pictured. */
   picturing: Set<string> = new Set();
@@ -158,6 +160,8 @@ export class GpuPageModel {
   /** Moves the window's focus to the proxy of the focused credential field, or off the proxies
    *  when none is; set by the mounted component. */
   autofillFocus: ((id: string | null) => void) | null = null;
+  /** Offers to save what the proxies hold, set by the mounted component. */
+  autofillSave: (() => void) | null = null;
   /** Shows the page's cursor (a `cursor` wire name; empty leaves it), set by the mounted component. */
   cursor: ((name: string) => void) | null = null;
   /** Where the page shows in its window, device pixels; null while it is hidden. A window
@@ -283,6 +287,11 @@ export class GpuPages {
         GpuOverlays.show(token);
         return true;
       case 'dispose':
+        // A page that closes with its fields still on it ends the entry too, unless another page
+        // of the app is in the middle of one: Password Vault saves for the whole window.
+        if (page.autofill.length > 0 && !GpuPages.othersFilling(token, page.appId)) {
+          page.autofillSave?.();
+        }
         GpuPages.pages.delete(token);
         GpuPages.dropRecovery(page);
         GpuPages.disposed.forEach((listener: GpuPageListener) => listener(page));
@@ -319,11 +328,19 @@ export class GpuPages {
         page.handles = payload.length > 0 ? JSON.parse(payload) as GpuSelectionHandles : null;
         break;
       case 'autofill': {
-        page.autofill = JSON.parse(payload) as GpuAutofillField[];
+        page.autofill = GpuPages.withLeft(page, JSON.parse(payload) as GpuAutofillField[]);
         const focused = page.autofill.find((field: GpuAutofillField) => field.focused);
         page.autofillFocus?.(focused?.id ?? null);
         break;
       }
+      case 'autofillEnded':
+        // Without a proxy there is nothing for Password Vault to read.
+        if (page.autofill.length > 0) {
+          page.autofillSave?.();
+          page.autofill = [];
+          page.autofillLeft = [];
+        }
+        break;
       case 'topLayer':
         page.topLayer = payload === 'true';
         break;
@@ -401,6 +418,34 @@ export class GpuPages {
     }
     GpuPages.changed.forEach((listener: GpuPageListener) => listener(page));
     return true;
+  }
+
+  /** `fields` with the page's fields that left while the entry goes on in another step: Password
+   *  Vault saves what is on the page when it ends. Another form with a field for the same thing
+   *  takes their place. */
+  private static withLeft(page: GpuPageModel, fields: GpuAutofillField[]): GpuAutofillField[] {
+    const secret = (field: GpuAutofillField): boolean => field.kind !== 'username';
+    const same = (one: GpuAutofillField, other: GpuAutofillField): boolean => one.id === other.id;
+    page.autofill.forEach((old: GpuAutofillField) => {
+      const kept = page.autofillLeft.some((left: GpuAutofillField) => same(left, old));
+      if (!kept && !fields.some((field: GpuAutofillField) => same(field, old))) {
+        old.focused = false;
+        page.autofillLeft.push(old);
+      }
+    });
+    if (page.autofillLeft.some((left: GpuAutofillField) =>
+      fields.some((field: GpuAutofillField) => same(field, left) || secret(field) === secret(left)))) {
+      page.autofillLeft = [];
+    }
+    return fields.concat(page.autofillLeft);
+  }
+
+  private static othersFilling(token: number, appId: string): boolean {
+    let filling = false;
+    GpuPages.pages.forEach((other: GpuPageModel, id: number) => {
+      filling = filling || (id !== token && other.appId === appId && other.autofill.length > 0);
+    });
+    return filling;
   }
 
   private static clockSubscriber: commonEventManager.CommonEventSubscriber | null = null;

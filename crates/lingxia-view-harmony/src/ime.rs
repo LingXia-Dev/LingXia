@@ -309,7 +309,7 @@ fn connect(mirror: Mirror) {
 }
 
 /// The autofill proxy of editor `identity` holds `text`: what was typed into it, or what Password
-/// Vault filled. A field other than the focused one takes its text and gives the focus back.
+/// Vault filled. A field other than the focused one takes its text with no focus move.
 pub(crate) fn proxy_text(page: i64, identity: &str, text: &str) {
     if FOCUSING.lock().unwrap_or_else(|p| p.into_inner()).is_some() {
         let (identity, text) = (identity.to_owned(), text.to_owned());
@@ -329,8 +329,7 @@ pub(crate) fn proxy_text(page: i64, identity: &str, text: &str) {
     let Some(frame) = pages::with(page, |host| host.snapshot()).flatten() else {
         return;
     };
-    // An echo of the field's own value (the SDK setting its input) changes nothing, and moving
-    // the focus there and back for it would race the focused field's next submit.
+    // An echo of the field's own value (the SDK setting its input) changes nothing.
     let holds = frame.frame.nodes.iter().any(|node| {
         node.identity == identity
             && node.input.as_ref().is_some_and(|input| {
@@ -344,28 +343,14 @@ pub(crate) fn proxy_text(page: i64, identity: &str, text: &str) {
     if holds {
         return;
     }
-    let generation = frame.generation.get();
-    let back = mirror(|m| (m.page == page).then(|| m.identity.clone())).flatten();
-    log::info!(target: "lingxia_view", "autofill: {identity} took a value while {back:?} holds the keyboard");
-    let text = text.to_owned();
-    focus(
-        page,
-        identity,
-        generation,
-        Some(Box::new(move |m: &mut Mirror| {
-            if let Some(back) = back {
-                on_main(move || {
-                    let generation = pages::with(page, |host| host.snapshot())
-                        .flatten()
-                        .map(|frame| frame.generation.get());
-                    if let Some(generation) = generation {
-                        focus(page, &back, generation, None);
-                    }
-                });
-            }
-            replace_all_edits(m, &text)
-        })),
-    );
+    let request = json!({"op": "fill", "fields": [{"identity": identity, "text": text}]});
+    pages::with(page, |host| {
+        host.input(request.to_string(), move |_| {
+            on_main(move || {
+                pages::with(page, |host| host.redraw());
+            });
+        });
+    });
 }
 
 /// The return key in editor `identity`'s autofill proxy.

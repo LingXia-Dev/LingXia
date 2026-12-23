@@ -77,6 +77,10 @@ pub trait Shell: Send + Sync + 'static {
     fn autofill_fields(&self, token: i64, fields: &str) {
         let _ = (token, fields);
     }
+    /// The page's last autofillable field left: offer to save, then drop the proxies.
+    fn autofill_ended(&self, token: i64) {
+        let _ = token;
+    }
     /// Draw press (`ring` false) or focus-ring feedback, or clear it when `shape` is empty:
     /// the node's rounded rect then its clip masks, virtual pixels; `color` is ARGB.
     fn feedback(&self, token: i64, ring: bool, shape: &[f32], color: u32, width: f32);
