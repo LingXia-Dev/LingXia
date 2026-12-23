@@ -241,6 +241,11 @@ pub fn terminal_write(id: u64, input: &str) -> bool {
         if session.focused == Some(true) {
             session.vt.acknowledge_statuses();
         }
+        // Typing shows where the text goes. Not for a program that hears of releases, as those of
+        // a shortcut that scrolled would undo it.
+        if session.vt.keyboard_flags() & keyboard::EVENT_TYPES == 0 {
+            session.vt.scroll_viewport_to_line(i64::MAX);
+        }
         Arc::clone(&session.writer)
     };
     writer.enqueue(input.as_bytes())
@@ -3102,6 +3107,26 @@ mod tests {
             assert!(text.contains(expected), "{shell}: {text}");
         }
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn typing_returns_to_the_bottom() {
+        let id = terminal_create(80, 24);
+        assert_ne!(id, 0);
+        {
+            let session = session(id).unwrap();
+            let session = session.lock().unwrap();
+            session.vt.feed(&b"line\r\n".repeat(100));
+            assert!(session.vt.scroll_viewport_to_line(0));
+            assert_eq!(session.vt.scrollbar().unwrap().offset, 0);
+        }
+        assert!(terminal_write(id, "x"));
+        {
+            let session = session(id).unwrap();
+            let bar = session.lock().unwrap().vt.scrollbar().unwrap();
+            assert_eq!(bar.offset + bar.len, bar.total);
+        }
+        terminal_close(id);
     }
 
     #[test]
