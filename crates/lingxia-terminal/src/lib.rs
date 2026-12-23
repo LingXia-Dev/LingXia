@@ -1175,7 +1175,8 @@ pub fn encode_key_event(event: TerminalKeyEvent, application_cursor: bool) -> Op
             0x20 if event.ctrl && !event.alt => Some("\0".to_string()),
             0x0d => Some("\r".to_string()),
             0x1b => Some("\u{1b}".to_string()),
-            0x01..=0x09 | 0x0b..=0x1a | 0x1c..=0x1f => Some(character.to_string()),
+            // Windows types a line feed for Ctrl+Enter as well as for Ctrl+J.
+            0x01..=0x1f => Some(character.to_string()),
             _ if !character.is_control() => Some(character.to_string()),
             _ => None,
         }?;
@@ -2621,11 +2622,10 @@ mod tests {
             encode_key_event(char_event('\u{3}'), false).as_deref(),
             Some("\u{3}")
         );
-    }
-
-    #[test]
-    fn rejects_unsupported_control_characters() {
-        assert_eq!(encode_key_event(char_event('\n'), false), None);
+        assert_eq!(
+            encode_key_event(char_event('\n'), false).as_deref(),
+            Some("\n")
+        );
     }
 
     #[test]
