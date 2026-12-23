@@ -30,11 +30,7 @@ pub fn build(
 ) -> Result<ViewBuildReport> {
     match project.framework {
         ProjectFramework::React => {
-            super::vite_tooling::ensure_component_view_tooling(
-                project,
-                project.framework,
-                progress.as_ref(),
-            )?;
+            super::vite_tooling::ensure_component_view_tooling(project, progress.as_ref())?;
             fs::create_dir_all(&project.output_dir)?;
             super::vite_assets::copy_static_assets(project, options)?;
 
@@ -42,11 +38,7 @@ pub fn build(
         }
         ProjectFramework::Html => {
             if super::vite_html::html_pages_require_bundling(project)? {
-                super::vite_tooling::ensure_component_view_tooling(
-                    project,
-                    ProjectFramework::Html,
-                    progress.as_ref(),
-                )?;
+                super::vite_tooling::ensure_component_view_tooling(project, progress.as_ref())?;
                 fs::create_dir_all(&project.output_dir)?;
                 super::vite_assets::copy_static_assets(project, options)?;
 
@@ -167,7 +159,7 @@ fn build_component_pages(
     let prepare_duration = prepare_started.elapsed();
 
     let bundle_started = Instant::now();
-    let config_path = write_vite_config(project, &build_root, options, project.framework, &inputs)?;
+    let config_path = write_vite_config(project, &build_root, options, &inputs)?;
     if let Some(progress) = progress.as_ref() {
         progress.bundling_pages(total, project.framework);
     }
@@ -244,7 +236,7 @@ fn build_html_pages(
     let prepare_duration = prepare_started.elapsed();
 
     let bundle_started = Instant::now();
-    let config_path = write_vite_config(project, &build_root, options, project.framework, &inputs)?;
+    let config_path = write_vite_config(project, &build_root, options, &inputs)?;
     if let Some(progress) = progress.as_ref() {
         progress.bundling_pages(total, project.framework);
     }
@@ -366,12 +358,9 @@ fn write_vite_config(
     project: &Project,
     build_dir: &Path,
     options: &BuildOptions,
-    framework: ProjectFramework,
     inputs: &BTreeMap<String, PathBuf>,
 ) -> Result<PathBuf> {
     let config_path = build_dir.join("vite.config.mts");
-
-    let plugin_import = framework_plugin_import(framework);
 
     let lxapp_config_path = project.root.join("lxapp.config.ts");
     let maybe_config_import = if lxapp_config_path.exists() {
@@ -398,7 +387,6 @@ fn write_vite_config(
     };
 
     let config = VITE_CONFIG_TEMPLATE
-        .replace("__PLUGIN_IMPORT__", plugin_import)
         .replace(
             "__VITE_BASE_JSON__",
             &serde_json::to_string(&vite_base).unwrap_or_else(|_| "\"/\"".to_string()),
@@ -491,15 +479,6 @@ fn read_page_inputs(
             (page.page_path.clone(), files)
         })
         .collect())
-}
-
-fn framework_plugin_import(framework: ProjectFramework) -> &'static str {
-    match framework {
-        ProjectFramework::React => {
-            "import react from '@vitejs/plugin-react';\nconst frameworkPlugins = [react()];"
-        }
-        ProjectFramework::Html => "const frameworkPlugins = [];",
-    }
 }
 
 fn relative_import_path(from_dir: &Path, target: &Path) -> Result<String> {

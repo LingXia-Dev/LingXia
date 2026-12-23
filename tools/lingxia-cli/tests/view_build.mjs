@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -28,7 +29,9 @@ function tooling(name, supplied, dependencies) {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   return path.join(dir, 'node_modules');
 }
-const modern = tooling('modern-tooling', modernArg, { vite: '8.3.0', typescript: '5.9.3' });
+const modern = tooling('modern-tooling', modernArg, { vite: '8.4.5', typescript: '5.9.3', acorn: '8.17.0' });
+
+const { parse } = createRequire(path.join(modern, 'noop.js'))('acorn');
 
 function fixture(name, tooling, config) {
   const dir = path.join(root, name);
@@ -101,6 +104,10 @@ try {
     const html = fs.readFileSync(path.join(dist, 'pages/home/index.html'), 'utf8');
     assert(html.includes('type="module"'));
     assert(fs.existsSync(path.join(dist, 'pages/home/view.js')));
+    // The entry's `||=` is newer than pages may ship.
+    for (const file of walk(dist).filter(file => file.endsWith('.js'))) {
+      parse(fs.readFileSync(file, 'utf8'), { ecmaVersion: 2020, sourceType: 'module' });
+    }
   }
   for (const [name, config] of [
     ['es5-target', "export default { view: { target: 'es5' } }"],

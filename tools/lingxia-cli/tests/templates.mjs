@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +75,23 @@ function linkWorkspace(dir) {
   fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
+const { parse } = createRequire(path.join(repo, 'packages/package.json'))('acorn');
+
+// What a React app ships: syntax every supported WebView reads, and React once for all pages.
+function checkReactRelease(lxapp) {
+  run(cli, ['build', '--release', '--progress', 'plain'], lxapp);
+  const dist = path.join(lxapp, 'dist');
+  const scripts = fs.readdirSync(dist, { recursive: true }).filter(file => file.endsWith('.js') && file !== 'logic.js');
+  for (const file of scripts) {
+    try {
+      parse(fs.readFileSync(path.join(dist, file), 'utf8'), { ecmaVersion: 2020, sourceType: 'module' });
+    } catch (error) {
+      assert.fail(`${file} is not ES2020: ${error.message}`);
+    }
+  }
+  assert.equal(scripts.filter(file => path.basename(file).startsWith('react-runtime-')).length, 1, `React is not its own chunk: ${scripts}`);
+}
+
 const selected = only.length ? variants.filter(variant => only.includes(variant.name)) : variants;
 assert.equal(selected.length, only.length || variants.length, `Unknown variant in: ${only.join(', ')}`);
 const failed = [];
@@ -96,6 +114,7 @@ try {
         if (variant.host) run(cli, ['check'], project);
         else run(npm, ['run', 'typecheck'], lxapp);
         run(cli, ['build', '--progress', 'plain'], lxapp);
+        if (variant.name === 'lxapp-react') checkReactRelease(lxapp);
       }
       console.log(`PASS ${variant.name} (${Math.round((Date.now() - started) / 1000)} s)`);
     } catch (error) {

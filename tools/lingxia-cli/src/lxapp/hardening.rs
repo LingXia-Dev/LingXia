@@ -7,6 +7,7 @@ use oxc_minifier::{
 };
 use oxc_parser::Parser;
 use oxc_span::SourceType;
+use oxc_transformer::ESTarget;
 use serde::Serialize;
 use sha2::Digest;
 use std::fs;
@@ -23,7 +24,7 @@ pub(crate) fn harden_release_output(project: &Project) -> Result<()> {
     Ok(())
 }
 
-fn harden_javascript_source(path: &Path, source: &str) -> Result<String> {
+fn harden_javascript_source(path: &Path, source: &str, target: Option<ESTarget>) -> Result<String> {
     // A View script module ships as built: its completion value is an otherwise unused
     // function, and its checkpoints are counted in the manifest. It still has to parse.
     if source
@@ -36,7 +37,7 @@ fn harden_javascript_source(path: &Path, source: &str) -> Result<String> {
         return Ok(source.to_owned());
     }
     let allocator = Allocator::default();
-    minify_javascript_with_source_type(&allocator, path, source, source_type(path)?)
+    minify_javascript_with_source_type(&allocator, path, source, source_type(path)?, target)
 }
 
 /// Oxc can undo the target a plugin View build chose, so that output
@@ -52,12 +53,17 @@ fn source_type(path: &Path) -> Result<SourceType> {
 }
 
 pub(crate) fn harden_logic_bundle(source: &str) -> Result<String> {
+    harden_script(source, None)
+}
+
+fn harden_script(source: &str, target: Option<ESTarget>) -> Result<String> {
     let allocator = Allocator::default();
     minify_javascript_with_source_type(
         &allocator,
-        Path::new("logic.js"),
+        Path::new("script.js"),
         source,
         SourceType::script(),
+        target,
     )
 }
 
@@ -78,6 +84,9 @@ fn parse_javascript<'a>(
     Ok(parse_result.program)
 }
 
+/// What pages run as. The minifier otherwise writes newer syntax than they may use, `||=` for one.
+const PAGE_TARGET: ESTarget = ESTarget::ES2020;
+
 /// Compress passes at most. Dead code goes one layer of references per pass, and without a limit
 /// of ours the minifier's debug build asserts past ten, so a deep unused chain in a bundle
 /// would panic a debug CLI. At the limit it stops with what is left, as its release build does.
@@ -88,6 +97,7 @@ fn minify_javascript_with_source_type<'a>(
     path: &Path,
     source: &'a str,
     source_type: SourceType,
+    target: Option<ESTarget>,
 ) -> Result<String> {
     let mut program = parse_javascript(allocator, path, source, source_type)?;
     let minifier_return = Minifier::new(MinifierOptions {
@@ -95,6 +105,7 @@ fn minify_javascript_with_source_type<'a>(
             drop_console: true,
             drop_debugger: true,
             max_iterations: Some(COMPRESS_PASSES),
+            target: target.map(Into::into).unwrap_or_default(),
             ..CompressOptions::smallest()
         }),
         mangle: Some(MangleOptions {
@@ -130,11 +141,13 @@ fn harden_text_artifacts(project: &Project, preserve_view_js: bool) -> Result<()
             Some("js") | Some("mjs") | Some("cjs") => {
                 let source = fs::read_to_string(&path)
                     .with_context(|| format!("Failed to read {}", path.display()))?;
-                if preserve_view_js && logic_path.as_ref() != Some(&path) {
+                let is_logic = logic_path.as_ref() == Some(&path);
+                if preserve_view_js && !is_logic {
                     check_javascript_source(&path, &source)?;
                     continue;
                 }
-                let hardened = harden_javascript_source(&path, &source)?;
+                let hardened =
+                    harden_javascript_source(&path, &source, (!is_logic).then_some(PAGE_TARGET))?;
                 fs::write(&path, hardened)
                     .with_context(|| format!("Failed to write {}", path.display()))?;
             }
@@ -389,7 +402,7 @@ fn minify_embedded_body(element: &str, body: &str, preserve_js: bool) -> String 
     match element {
         "style" => minify_css(body),
         _ if preserve_js => body.to_string(),
-        _ => harden_logic_bundle(body).unwrap_or_else(|_| body.to_string()),
+        _ => harden_script(body, Some(PAGE_TARGET)).unwrap_or_else(|_| body.to_string()),
     }
 }
 
@@ -535,7 +548,7 @@ mod tests {
     #[test]
     fn hardens_javascript_and_drops_console() {
         let source = "function verboseName(value) { console.log(value); return value + 1; }\nverboseName(1);";
-        let output = harden_javascript_source(Path::new("app.js"), source).unwrap();
+        let output = harden_javascript_source(Path::new("app.js"), source, None).unwrap();
         assert!(!output.contains("verboseName"));
         assert!(!output.contains("console.log"));
         assert!(!output.contains('\n'));
@@ -556,7 +569,7 @@ mod tests {
         let source = format!(
             "{chain}function L20() {{ return 'unreachable-marker'; }}\nL20.__lxid = \"m#L20\";\nfunction h(t, p) {{ return [t, p]; }}\nexport function render() {{ return 'kept-marker'; }}\n"
         );
-        let output = harden_javascript_source(Path::new("page.mjs"), &source).unwrap();
+        let output = harden_javascript_source(Path::new("page.mjs"), &source, None).unwrap();
         assert!(output.contains("kept-marker"), "{output}");
         assert!(!output.contains("unreachable-marker"), "{output}");
     }
@@ -611,10 +624,10 @@ mod tests {
     #[test]
     fn gpu_release_ships_view_script_modules_as_built() {
         let output =
-            harden_javascript_source(Path::new("pages/home/index.js"), VIEW_SCRIPT).unwrap();
+            harden_javascript_source(Path::new("pages/home/index.js"), VIEW_SCRIPT, None).unwrap();
         assert_eq!(output, VIEW_SCRIPT);
         let broken = VIEW_SCRIPT.replace("})\n", "}\n");
-        let error = harden_javascript_source(Path::new("pages/home/index.js"), &broken)
+        let error = harden_javascript_source(Path::new("pages/home/index.js"), &broken, None)
             .unwrap_err()
             .to_string();
         assert!(
@@ -623,7 +636,7 @@ mod tests {
         );
         let plain = "// ordinary comment\nexport const logic = 1;";
         assert!(
-            !harden_javascript_source(Path::new("logic.js"), plain)
+            !harden_javascript_source(Path::new("logic.js"), plain, None)
                 .unwrap()
                 .contains("comment")
         );
@@ -694,14 +707,23 @@ mod tests {
     }
 
     #[test]
-    fn release_without_view_target_keeps_existing_compression() {
+    fn pages_stay_es2020_without_a_view_target() {
         let temp = tempdir().unwrap();
         let project = project(temp.path());
         fs::create_dir_all(&project.output_dir).unwrap();
         fs::write(project.output_dir.join("view.js"), LEGACY_VIEW).unwrap();
+        fs::write(
+            project.output_dir.join("index.html"),
+            format!("<!doctype html><html><body><script>{LEGACY_VIEW}</script></body></html>"),
+        )
+        .unwrap();
         harden_release_output(&project).unwrap();
-        let output = fs::read_to_string(project.output_dir.join("view.js")).unwrap();
-        assert!(output.contains("||="), "{output}");
+        for file in ["view.js", "index.html"] {
+            let output = fs::read_to_string(project.output_dir.join(file)).unwrap();
+            for newer in ["||=", "&&=", "??="] {
+                assert!(!output.contains(newer), "{file}: {output}");
+            }
+        }
     }
 
     #[test]

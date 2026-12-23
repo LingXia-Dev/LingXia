@@ -46,7 +46,6 @@ pub(super) fn run_vite_build(
 /// preflight installed.
 pub(super) fn ensure_component_view_tooling(
     project: &Project,
-    framework: ProjectFramework,
     progress: Option<&ViewProgress>,
 ) -> Result<()> {
     if let Some(progress) = progress {
@@ -58,29 +57,6 @@ pub(super) fn ensure_component_view_tooling(
         return Err(anyhow!(
             "Missing project Vite dependency: {}.\nAdd \"vite\" to devDependencies and run npm install.",
             vite_bin.display()
-        ));
-    }
-
-    let framework_plugin = match framework {
-        ProjectFramework::React => Some((
-            "@vitejs/plugin-react",
-            project
-                .root
-                .join("node_modules")
-                .join("@vitejs")
-                .join("plugin-react")
-                .join("package.json"),
-        )),
-        ProjectFramework::Html => None,
-    };
-
-    if let Some((package_name, package_json)) = framework_plugin
-        && !package_json.exists()
-    {
-        return Err(anyhow!(
-            "Missing project framework plugin: {}.\nAdd \"{}\" to devDependencies and run npm install.",
-            package_json.display(),
-            package_name
         ));
     }
 
@@ -145,7 +121,6 @@ mod tests {
 
         let error = ensure_component_view_tooling(
             &make_project(temp.path(), ProjectFramework::React),
-            ProjectFramework::React,
             None,
         )
         .unwrap_err()
@@ -163,17 +138,8 @@ mod tests {
             "node_modules/vite/bin/vite.js",
             "console.log('vite');",
         );
-        write_file(
-            temp.path(),
-            "node_modules/@vitejs/plugin-react/package.json",
-            r#"{ "name": "@vitejs/plugin-react" }"#,
-        );
 
-        ensure_component_view_tooling(
-            &make_project(temp.path(), ProjectFramework::React),
-            ProjectFramework::React,
-            None,
-        )
-        .unwrap();
+        ensure_component_view_tooling(&make_project(temp.path(), ProjectFramework::React), None)
+            .unwrap();
     }
 }
