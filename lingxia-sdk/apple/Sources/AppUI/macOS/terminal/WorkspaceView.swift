@@ -541,6 +541,8 @@ final class LingXiaTerminalWorkspaceView: NSView {
         var titlePinnedByUser = false
         let rootContainer = NSView()
         var panes: [UUID: LingXiaTerminalPaneView] = [:]
+        /// The last titles of each pane, for when it becomes the active one.
+        var paneTitles: [UUID: (process: String?, detail: String?)] = [:]
         var activePaneID: UUID?
         var zoomedPaneID: UUID?
 
@@ -1525,11 +1527,18 @@ final class LingXiaTerminalWorkspaceView: NSView {
     }
 
     private func updateTitle(processTitle: String?, detailTitle: String?, paneID: UUID, tabID: UUID) {
-        guard let tab = tabs.first(where: { $0.id == tabID }),
-              tab.activePaneID == paneID else {
+        guard let tab = tabs.first(where: { $0.id == tabID }), tab.panes[paneID] != nil else {
             return
         }
-        guard !tab.titlePinnedByUser else {
+        tab.paneTitles[paneID] = (processTitle, detailTitle)
+        guard tab.activePaneID == paneID else { return }
+        showActivePaneTitle(in: tab)
+    }
+
+    private func showActivePaneTitle(in tab: TerminalTab) {
+        guard let paneID = tab.activePaneID,
+              let (processTitle, detailTitle) = tab.paneTitles[paneID],
+              !tab.titlePinnedByUser else {
             return
         }
         let previousTitle = tab.displayTitle
@@ -1571,6 +1580,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
         }
 
         tab.panes.removeValue(forKey: paneID)
+        tab.paneTitles.removeValue(forKey: paneID)
         let neighbour = (pane.superview as? NSSplitView).flatMap { split in
             split.arrangedSubviews.first { $0 !== pane }.flatMap(firstPane)
         }
@@ -1584,6 +1594,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
 
         if tab.activePaneID == paneID {
             tab.activePaneID = neighbour?.paneID ?? tab.panes.keys.first
+            showActivePaneTitle(in: tab)
         }
         if tab.zoomedPaneID == paneID {
             tab.zoomedPaneID = nil
@@ -1650,6 +1661,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
         if activeTabID != tabID {
             activateTab(id: tabID, focusPane: false)
         }
+        showActivePaneTitle(in: tab)
         updatePaneHighlight(in: tab)
         publishAutomationSnapshot()
     }
