@@ -377,11 +377,16 @@ pub enum OscSemantic {
     /// OSC 133 A/B/C/D shell integration marks.
     PromptStart,
     InputStart,
-    OutputStart,
+    OutputStart {
+        command: Option<String>,
+    },
     CommandFinished {
         exit_code: Option<i32>,
     },
 }
+
+/// A longer command line is not kept.
+const COMMAND_LIMIT: usize = 16 * 1024;
 
 /// Maximum bytes kept from a notification payload.
 pub const NOTIFICATION_PAYLOAD_LIMIT: usize = 1024;
@@ -441,7 +446,14 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
         b"133" => match parts.next()? {
             b"A" => Some(OscSemantic::PromptStart),
             b"B" => Some(OscSemantic::InputStart),
-            b"C" => Some(OscSemantic::OutputStart),
+            b"C" => {
+                let command = parts
+                    .find_map(|part| part.strip_prefix(b"cmdline_url="))
+                    .and_then(percent_decode)
+                    .map(|command| command.trim().to_string())
+                    .filter(|command| !command.is_empty() && command.len() <= COMMAND_LIMIT);
+                Some(OscSemantic::OutputStart { command })
+            }
             b"D" => {
                 let exit_code = parts.next().and_then(|raw| {
                     let raw = std::str::from_utf8(raw).ok()?;
@@ -685,7 +697,16 @@ mod tests {
         assert_eq!(parse_osc(b"133;A"), Some(OscSemantic::PromptStart));
         assert_eq!(parse_osc(b"133;A;aid=x"), Some(OscSemantic::PromptStart));
         assert_eq!(parse_osc(b"133;B"), Some(OscSemantic::InputStart));
-        assert_eq!(parse_osc(b"133;C"), Some(OscSemantic::OutputStart));
+        assert_eq!(
+            parse_osc(b"133;C"),
+            Some(OscSemantic::OutputStart { command: None })
+        );
+        assert_eq!(
+            parse_osc(b"133;C;cmdline_url=echo a%3B b"),
+            Some(OscSemantic::OutputStart {
+                command: Some("echo a; b".to_string())
+            })
+        );
         assert_eq!(
             parse_osc(b"133;D;0"),
             Some(OscSemantic::CommandFinished { exit_code: Some(0) })

@@ -306,6 +306,23 @@ pub fn terminal_command_blocks_data(id: u64) -> Option<Vec<CommandBlock>> {
     Some(session.vt.command_blocks())
 }
 
+/// Scrolls to the prompt of the previous or next command. Needs shell integration.
+pub fn terminal_scroll_to_command(id: u64, forward: bool) -> bool {
+    session(id).is_some_and(|session| {
+        session
+            .lock()
+            .is_ok_and(|session| session.vt.scroll_to_command(forward))
+    })
+}
+
+/// What a command printed: the one around `line`, counted from the oldest scrollback line, or the
+/// last one to finish. `None` without shell integration, or if it printed nothing.
+pub fn terminal_command_output(id: u64, line: Option<i64>) -> Option<String> {
+    let session = session(id)?;
+    let session = session.lock().ok()?;
+    session.vt.command_output(line)
+}
+
 /// What the programs in a session say they are doing (OSC 7501).
 pub fn terminal_program_statuses(id: u64) -> Vec<ProgramStatus> {
     session(id)

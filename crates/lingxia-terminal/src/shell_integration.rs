@@ -41,14 +41,29 @@ __lingxia_prompt_command() {
     __lingxia_prompted=1
     printf '\e]7;file://localhost%s\e\\' "${PWD//\%/%25}"
     printf '\e]133;A\e\\'
+    __lingxia_last_history="$(HISTTIMEFORMAT= history 1)"
     # The user's own prompt commands follow, and may show the status.
     return "$__exit_code"
 }
 if [[ "$PROMPT_COMMAND" != *"__lingxia_prompt_command"* ]]; then
     PROMPT_COMMAND="__lingxia_prompt_command${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
 fi
+__lingxia_command_mark() {
+    local HISTTIMEFORMAT= __command
+    __command="$(history 1)"
+    # The shell may keep a command out of its history; then the last entry is an earlier one.
+    if [ "$__command" = "$__lingxia_last_history" ] || [ ${#__command} -gt 4000 ]; then
+        printf '\e]133;C\e\\'
+        return
+    fi
+    __command="${__command#*[0-9][* ] }"
+    __command="${__command//\%/%25}"
+    __command="${__command//;/%3B}"
+    __command="${__command//$'\n'/%0A}"
+    printf '\e]133;C;cmdline_url=%s\e\\' "${__command//[[:cntrl:]]/ }"
+}
 # PS0 (bash >= 4.4) marks command output start; harmless on older bash.
-PS0="$PS0"'\e]133;C\e\\'
+PS0="$PS0"'$(__lingxia_command_mark)'
 "#;
 
 const ZSH_INTEGRATION: &str = r#"# LingXia shell integration for zsh.
@@ -72,7 +87,14 @@ if [[ -o interactive ]]; then
     }
     __lingxia_preexec() {
         typeset -g __lingxia_ran=1
-        printf '\e]133;C\e\\'
+        if (( ${#1} > 4000 )); then
+            printf '\e]133;C\e\\'
+            return
+        fi
+        local __command="${1//\%/%25}"
+        __command="${__command//;/%3B}"
+        __command="${__command//$'\n'/%0A}"
+        printf '\e]133;C;cmdline_url=%s\e\\' "${__command//[[:cntrl:]]/ }"
     }
     typeset -ga precmd_functions preexec_functions
     precmd_functions+=(__lingxia_precmd)
@@ -94,7 +116,12 @@ function __lingxia_prompt_mark --on-event fish_prompt
 end
 function __lingxia_output_mark --on-event fish_preexec
     set -g __lingxia_ran 1
-    printf '\e]133;C\e\\'
+    set -l __command (string escape --style=url -- "$argv[1]" | string join '')
+    if test (string length -- "$__command") -gt 12000
+        printf '\e]133;C\e\\'
+    else
+        printf '\e]133;C;cmdline_url=%s\e\\' "$__command"
+    end
 end
 "#;
 
@@ -132,7 +159,8 @@ if ($function:PSConsoleHostReadLine) {
         $line = & $global:__LingXiaOriginalReadLine
         if ("$line".Trim()) {
             $esc = [char]27
-            [Console]::Write("$esc]133;C$esc\")
+            $command = if ("$line".Length -le 4000) { ";cmdline_url=" + [uri]::EscapeDataString("$line") }
+            [Console]::Write("$esc]133;C$command$esc\")
         }
         $line
     }

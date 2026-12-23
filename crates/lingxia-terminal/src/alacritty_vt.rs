@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
@@ -359,6 +359,10 @@ pub enum TerminalEventKind {
     CommandFinished {
         line: i64,
         exit_code: Option<i32>,
+        /// What was typed, from a shell whose integration says so.
+        command: Option<String>,
+        cwd: Option<String>,
+        duration_ms: Option<u64>,
     },
     /// The session's child process exited.
     Exited {
@@ -409,11 +413,25 @@ const MAX_COMMAND_BLOCKS: usize = 512;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandBlock {
+    /// Counts the blocks of a session, from 1.
+    pub number: u64,
     pub prompt_line: i64,
     pub input_line: Option<i64>,
     pub output_line: Option<i64>,
     pub end_line: Option<i64>,
     pub exit_code: Option<i32>,
+    /// What was typed, from a shell whose integration says so.
+    pub command: Option<String>,
+    /// Where the shell was when the command started.
+    pub cwd: Option<String>,
+    /// Milliseconds since 1970.
+    pub started_at: Option<u64>,
+    pub duration_ms: Option<u64>,
+    #[serde(skip)]
+    running_since: Option<Instant>,
+    /// Columns of output on the last row, which the next prompt may share.
+    #[serde(skip)]
+    end_col: u16,
 }
 
 impl CommandBlock {
@@ -437,6 +455,7 @@ impl CommandBlock {
 struct CommandBlockTracker {
     completed: VecDeque<CommandBlock>,
     current: Option<CommandBlock>,
+    started: u64,
 }
 
 impl CommandBlockTracker {
@@ -446,7 +465,9 @@ impl CommandBlockTracker {
                 if let Some(block) = self.current.take() {
                     self.push_completed(block);
                 }
+                self.started += 1;
                 self.current = Some(CommandBlock {
+                    number: self.started,
                     prompt_line: line,
                     ..CommandBlock::default()
                 });
@@ -457,13 +478,18 @@ impl CommandBlockTracker {
             TerminalEventKind::OutputStart { .. } => {
                 self.block_at(line).output_line = Some(line);
             }
-            TerminalEventKind::CommandFinished { exit_code, .. } => {
+            TerminalEventKind::CommandFinished {
+                exit_code,
+                duration_ms,
+                ..
+            } => {
                 // Without an open block there was no command, as before the first prompt.
                 let Some(mut block) = self.current.take() else {
                     return;
                 };
                 block.end_line = Some(line);
                 block.exit_code = exit_code;
+                block.duration_ms = duration_ms;
                 self.push_completed(block);
             }
             _ => {}
@@ -473,9 +499,13 @@ impl CommandBlockTracker {
     /// The open block, creating a loose one when a mark arrives without
     /// a preceding prompt start (e.g. partial integration).
     fn block_at(&mut self, line: i64) -> &mut CommandBlock {
-        self.current.get_or_insert_with(|| CommandBlock {
-            prompt_line: line,
-            ..CommandBlock::default()
+        self.current.get_or_insert_with(|| {
+            self.started += 1;
+            CommandBlock {
+                number: self.started,
+                prompt_line: line,
+                ..CommandBlock::default()
+            }
         })
     }
 
@@ -1032,6 +1062,38 @@ impl VtScreen {
     pub fn command_blocks(&self) -> Vec<CommandBlock> {
         let inner = self.inner.lock();
         inner.blocks.blocks(inner.evicted)
+    }
+
+    /// Puts the prompt of the command before or after the top of the viewport there.
+    pub fn scroll_to_command(&self, forward: bool) -> bool {
+        let Some(top) = self.scrollbar().map(|bar| bar.offset as i64) else {
+            return false;
+        };
+        let blocks = self.command_blocks();
+        let prompts = blocks.iter().map(|block| block.prompt_line);
+        let target = if forward {
+            prompts.filter(|line| *line > top).min()
+        } else {
+            prompts.filter(|line| *line < top).max()
+        };
+        target.is_some_and(|line| self.scroll_viewport_to_line(line))
+    }
+
+    /// What the command around `line` printed, or the last command to finish.
+    pub fn command_output(&self, line: Option<i64>) -> Option<String> {
+        let blocks = self.command_blocks();
+        let block = blocks.iter().rev().find(|block| match line {
+            Some(line) => block.prompt_line <= line,
+            None => block.end_line.is_some(),
+        })?;
+        let start = block.output_line?;
+        let end = match block.end_line {
+            Some(end) => (end, block.end_col),
+            None => (i64::MAX, u16::MAX),
+        };
+        let text = self.text_in_range((start, 0), end).replace("\r\n", "\n");
+        let text = text.trim_end_matches('\n');
+        (!text.is_empty()).then(|| text.to_string())
     }
 
     /// The title the application set via OSC 0/2, without building a
@@ -2104,7 +2166,7 @@ impl VtInner {
             OscSemantic::InputStart => TerminalEventKind::InputStart {
                 line: absolute_line(),
             },
-            OscSemantic::OutputStart => {
+            OscSemantic::OutputStart { command } => {
                 self.modes_before_command = Some((
                     self.keyboard.clone(),
                     self.color_scheme_reports,
@@ -2118,9 +2180,22 @@ impl VtInner {
                     state: TerminalProgressState::Running,
                     percent: None,
                 };
-                TerminalEventKind::OutputStart {
+                let kind = TerminalEventKind::OutputStart {
                     line: absolute_line(),
+                };
+                self.record_block(&kind);
+                self.listener.events.lock().push(kind);
+                let cwd = self.cwd.as_ref().map(|cwd| cwd.display().to_string());
+                if let Some(block) = &mut self.blocks.current {
+                    block.command = command;
+                    block.cwd = cwd;
+                    block.running_since = Some(Instant::now());
+                    block.started_at = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .ok()
+                        .and_then(|since| since.as_millis().try_into().ok());
                 }
+                return;
             }
             OscSemantic::CommandFinished { exit_code } => {
                 // A program that crashed leaves them on, and a shell cannot read such input.
@@ -2140,9 +2215,29 @@ impl VtInner {
                     },
                     percent: None,
                 };
+                let line = absolute_line();
+                let end_col = self
+                    .term
+                    .grid()
+                    .cursor
+                    .point
+                    .column
+                    .0
+                    .min(u16::MAX as usize) as u16;
+                let block = self.blocks.current.as_mut();
+                let (command, cwd, duration_ms) = block.map_or((None, None, None), |block| {
+                    block.end_col = end_col;
+                    let duration = block
+                        .running_since
+                        .and_then(|since| since.elapsed().as_millis().try_into().ok());
+                    (block.command.clone(), block.cwd.clone(), duration)
+                });
                 TerminalEventKind::CommandFinished {
-                    line: absolute_line(),
+                    line,
                     exit_code,
+                    command,
+                    cwd,
+                    duration_ms,
                 }
             }
         };
@@ -2831,6 +2926,33 @@ mod tests {
     }
 
     #[test]
+    fn a_command_keeps_its_text_and_output() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, None);
+        let (root, cwd) = if cfg!(windows) {
+            ("/C:", "C:/tmp")
+        } else {
+            ("", "/tmp")
+        };
+        for (command, output) in [("ls", "a\r\nb\r\n"), ("echo -n x", "x"), ("true", "")] {
+            screen
+                .feed(format!("\x1b]7;file://localhost{root}/tmp\x07\x1b]133;A\x07$ ").as_bytes());
+            screen.feed(format!("{command}\r\n").as_bytes());
+            screen.feed(format!("\x1b]133;C;cmdline_url={command}\x07{output}").as_bytes());
+            screen.feed(b"\x1b]133;D;0\x07");
+        }
+        let blocks = screen.command_blocks();
+        assert_eq!(blocks[1].command.as_deref(), Some("echo -n x"));
+        assert_eq!(blocks[1].cwd.as_deref(), Some(cwd));
+        assert!(blocks[1].started_at.is_some() && blocks[1].duration_ms.is_some());
+        assert_eq!(screen.command_output(Some(1)).as_deref(), Some("a\nb"));
+        // The next prompt is on the same row, and is not output.
+        assert_eq!(screen.command_output(Some(3)).as_deref(), Some("x"));
+        assert_eq!(screen.command_output(None), None);
+        assert!(screen.scroll_to_command(false));
+        assert!(screen.scroll_to_command(true) || screen.scrollbar().unwrap().offset > 0);
+    }
+
+    #[test]
     fn program_statuses_follow_the_shell() {
         let (screen, answers) = answering_screen();
         screen.feed(b"\x1b]7501;?\x1b\\\x1b[c");
@@ -3344,7 +3466,10 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         assert!(
             kinds.contains(&&TerminalEventKind::CommandFinished {
                 line: 0,
-                exit_code: Some(3)
+                exit_code: Some(3),
+                command: None,
+                cwd: None,
+                duration_ms: None,
             }),
             "command finished with grid line: {kinds:?}"
         );
