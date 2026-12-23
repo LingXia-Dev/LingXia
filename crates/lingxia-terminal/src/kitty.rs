@@ -194,6 +194,8 @@ struct Command {
     more: bool,
     quiet: u8,
     image_id: u32,
+    /// The program's own number for an image whose id it leaves to the terminal.
+    image_number: u32,
     placement_id: u32,
     width: u32,
     height: u32,
@@ -221,6 +223,7 @@ impl Default for Command {
             more: false,
             quiet: 0,
             image_id: 0,
+            image_number: 0,
             placement_id: 0,
             width: 0,
             height: 0,
@@ -338,7 +341,8 @@ impl KittyGraphics {
         let (control, payload) = split_once_byte(body, b';').unwrap_or((body, &[]));
         let command = match parse_command(control) {
             Ok(command) => command,
-            Err(error) => return GraphicsResult::reply(0, 0, 0, Err(error)),
+            // Which image it was about is unknown, and so nobody waits for an answer.
+            Err(_) => return GraphicsResult::default(),
         };
 
         if command.action == b'd' {
@@ -427,6 +431,10 @@ impl KittyGraphics {
         }
 
         if command.image_id == 0 {
+            if command.image_number == 0 {
+                // It named no image, so the answer would be typed into the shell.
+                command.quiet = 2;
+            }
             command.image_id = self.allocate_image_id();
         }
         if self.images.len() >= MAX_IMAGES && !self.images.contains_key(&command.image_id) {
@@ -632,31 +640,25 @@ impl KittyGraphics {
 
 impl GraphicsResult {
     fn reply_for(command: &Command, result: Result<(), &'static str>) -> Self {
-        Self::reply(
-            command.image_id,
-            command.placement_id,
-            command.quiet,
-            result,
-        )
-    }
-
-    fn reply(
-        image_id: u32,
-        placement_id: u32,
-        quiet: u8,
-        result: Result<(), &'static str>,
-    ) -> Self {
         let message = match result {
-            Ok(()) if quiet >= 1 => return Self::default(),
-            Err(_) if quiet >= 2 => return Self::default(),
+            // An answer to a command that named no image would be typed into the shell.
+            _ if command.image_id == 0 && command.image_number == 0 => return Self::default(),
+            Ok(()) if command.quiet >= 1 => return Self::default(),
+            Err(_) if command.quiet >= 2 => return Self::default(),
             Ok(()) => "OK",
             Err(error) => error,
         };
-        let placement = (placement_id != 0).then(|| format!(",p={placement_id}"));
-        let response = format!(
-            "\x1b_Gi={image_id}{};{message}\x1b\\",
-            placement.as_deref().unwrap_or("")
-        );
+        let mut names = Vec::new();
+        for (key, value) in [
+            ('i', command.image_id),
+            ('I', command.image_number),
+            ('p', command.placement_id),
+        ] {
+            if value != 0 {
+                names.push(format!("{key}={value}"));
+            }
+        }
+        let response = format!("\x1b_G{};{message}\x1b\\", names.join(","));
         Self {
             response: Some(response.into_bytes()),
             cursor_move: None,
@@ -702,9 +704,10 @@ fn parse_command(control: &[u8]) -> Result<Command, &'static str> {
             b"C" => command.no_cursor_move = value_number()? == 1,
             b"U" => command.unicode_placeholder = value_number()? == 1,
             b"d" => command.delete = value.first().copied(),
-            // Image number, byte size/offset and usage hints are accepted but
-            // not needed by the direct static-image subset.
-            b"I" | b"S" | b"O" | b"N" => {}
+            b"I" => command.image_number = value_number()?,
+            // Byte size/offset and usage hints are accepted but not needed by
+            // the direct static-image subset.
+            b"S" | b"O" | b"N" => {}
             _ => {}
         }
     }
@@ -1029,11 +1032,8 @@ mod tests {
         assert!(graphics.pending.is_none());
 
         let result = graphics.handle(b"m=0;AA/w==", anchor(), 8, 16);
-        assert!(result.response.as_deref().is_some_and(|response| {
-            response
-                .windows(b"EINVAL".len())
-                .any(|part| part == b"EINVAL")
-        }));
+        assert!(result.response.is_none());
+        assert!(graphics.images.is_empty());
         assert!(graphics.snapshot(0).images.is_empty());
     }
 
@@ -1082,4 +1082,27 @@ mod tests {
         graphics.scroll_alternate_screen(3);
         assert!(graphics.snapshot(0).placements.is_empty());
     }
+
+    fn rgba(control: &str) -> Vec<u8> {
+        format!("{control},f=32,s=1,v=1;/wAA/w==").into_bytes()
+    }
+
+    #[test]
+    fn only_a_named_image_is_answered() {
+        let mut graphics = KittyGraphics::default();
+        let mut answer = |control: &str| {
+            graphics
+                .handle(&rgba(control), anchor(), 8, 16)
+                .response
+                .map(|response| String::from_utf8(response).unwrap())
+        };
+        assert_eq!(answer("a=T,q=0"), None);
+        assert_eq!(answer("a=T,i=4").as_deref(), Some("\x1b_Gi=4;OK\x1b\\"));
+        let numbered = answer("a=T,I=7").expect("an answer names the id given");
+        assert!(
+            numbered.contains("I=7") && numbered.contains("i="),
+            "{numbered}"
+        );
+    }
+
 }
