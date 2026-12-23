@@ -39,6 +39,11 @@ private final class LingXiaTerminalInlineTitleTextView: NSTextView {
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
+        // An input method composing text takes Return and Escape itself.
+        if hasMarkedText() {
+            super.keyDown(with: event)
+            return
+        }
         if event.keyCode == 36 || event.keyCode == 76 {
             onCommit?(string)
             return
