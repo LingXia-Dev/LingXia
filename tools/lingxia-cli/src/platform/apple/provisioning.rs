@@ -857,18 +857,20 @@ Tip: Ensure your login keychain contains an \"Apple Development\" identity for t
         team_id: &str,
         is_free_team: bool,
     ) -> Result<(String, String)> {
-        let new_bundle_id = if is_free_team {
-            // For free accounts, we need to create a unique bundle ID
-            super::signer::generate_new_bundle_id(original_bundle_id, team_id)
+        let team_bundle_id = super::signer::generate_new_bundle_id(original_bundle_id, team_id);
+        // Free accounts always need an identifier of their own.
+        let wanted = if is_free_team {
+            &team_bundle_id
         } else {
-            original_bundle_id.to_string()
+            original_bundle_id
         };
 
         // Check if App ID already exists
         let app_ids = client.list_app_ids()?;
-        if let Some(existing) = app_ids.iter().find(|a| a.identifier == new_bundle_id) {
-            println!("  {} Using existing App ID: {}", "✓".green(), new_bundle_id);
-            return Ok((existing.id.clone(), new_bundle_id));
+        let existing = |id: &str| app_ids.iter().find(|a| a.identifier == id);
+        if let Some(found) = existing(wanted) {
+            println!("  {} Using existing App ID: {}", "✓".green(), wanted);
+            return Ok((found.id.clone(), wanted.to_string()));
         }
 
         // Create new App ID
@@ -876,9 +878,24 @@ Tip: Ensure your login keychain contains an \"Apple Development\" identity for t
             "LingXia {}",
             original_bundle_id.split('.').next_back().unwrap_or("App")
         );
-        let app_id = client.add_app_id(&new_bundle_id, &app_name)?;
-        println!("  {} Created App ID: {}", "✓".green(), new_bundle_id);
-        Ok((app_id.id, new_bundle_id))
+        let (bundle_id, app_id) = match client.add_app_id(wanted, &app_name) {
+            Ok(app_id) => (wanted.to_string(), app_id),
+            // Another team owns it, as with a downloaded dev app: sign under this team's own.
+            Err(err) if !is_free_team && is_identifier_taken(&err) => {
+                println!(
+                    "  {} {wanted} belongs to another team; installing as {team_bundle_id}",
+                    "•".yellow()
+                );
+                if let Some(found) = existing(&team_bundle_id) {
+                    return Ok((found.id.clone(), team_bundle_id));
+                }
+                let app_id = client.add_app_id(&team_bundle_id, &app_name)?;
+                (team_bundle_id, app_id)
+            }
+            Err(err) => return Err(err),
+        };
+        println!("  {} Created App ID: {}", "✓".green(), bundle_id);
+        Ok((app_id.id, bundle_id))
     }
 
     fn create_profile(
@@ -1434,6 +1451,13 @@ Fix options:\n\
 1) Ask a Team Admin to grant this API key access for Certificates/Identifiers/Profiles operations.\n\
 2) Create Bundle ID '{bundle_id}' manually in Apple Developer portal, then retry.\n\
 3) Use 'lingxia account login apple -m password' and run install again."
+                    ));
+                }
+                if is_identifier_taken(&e) {
+                    return Err(anyhow!(
+                        "Bundle ID '{bundle_id}' belongs to another Apple team. To install someone \
+else's app, such as the LingXia dev app, sign in with \
+'lingxia account login apple -m password': it then gets an ID of your own team."
                     ));
                 }
                 return Err(e);
@@ -2097,6 +2121,12 @@ fn is_asc_existing_cert_conflict(err: &anyhow::Error) -> bool {
             || msg.contains("pending certificate request"))
 }
 
+/// Apple's refusal to register an identifier some other team already has.
+fn is_identifier_taken(err: &anyhow::Error) -> bool {
+    let msg = format!("{err:#}");
+    msg.contains("An App ID with Identifier") && msg.contains("is not available")
+}
+
 fn is_asc_bundle_id_create_forbidden(err: &anyhow::Error) -> bool {
     let msg = err.to_string();
     msg.contains("POST /bundleIds")
@@ -2349,6 +2379,18 @@ fn update_permission_cache(platform: PermissionPlatform, app_id: &str, permissio
 mod tests {
     use super::super::keychain::SigningIdentity;
     use super::*;
+
+    #[test]
+    fn an_identifier_of_another_team_is_told_from_other_refusals() {
+        let taken = anyhow!(
+            "An App ID with Identifier 'app.example.dev' is not available. Please enter a different string."
+        )
+        .context("addAppId");
+        assert!(is_identifier_taken(&taken));
+        assert!(!is_identifier_taken(&anyhow!(
+            "Your maximum App ID limit has been reached"
+        )));
+    }
 
     #[test]
     fn an_apple_refusal_falls_back_to_a_cached_profile_but_a_network_failure_does_not() {

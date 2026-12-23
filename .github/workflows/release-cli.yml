@@ -328,8 +328,8 @@ jobs:
           if-no-files-found: error
 
   # Dev-session-capable Android host APK (built with `lingxia dev --release --build-only`,
-  # intentionally without the private cloud client) so developers can install it and
-  # attach with `lingxia dev --installed`.
+  # intentionally without the private cloud client) so developers can install it and run
+  # their own lxapp on it with `lingxia dev -p android`.
   build-android-dev-app:
     name: Android dev app / arm64
     needs: guard
@@ -417,9 +417,60 @@ jobs:
           path: dist/android-dev-app/*.apk
           if-no-files-found: error
 
+  # The same dev host for iPhone. Unsigned: `lingxia device install --artifact` signs it with
+  # the developer's own Apple account.
+  build-ios-dev-app:
+    name: iOS dev app / arm64
+    needs: guard
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+
+      # The iOS media SDK needs Swift 6.2; CI's example-ios pins the same Xcode.
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.0"
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: release-ios-dev-app
+
+      - uses: ./.github/actions/build-web-packages
+
+      - name: Build lingxia CLI
+        run: cargo build -p lingxia-cli --bin lingxia
+
+      - uses: ./.github/actions/bootstrap-apple-sdk
+        with:
+          cli: ./target/debug/lingxia
+
+      - name: Build iOS dev host (--release --build-only)
+        working-directory: examples/lingxia-showcase
+        run: ../../target/debug/lingxia dev --platform ios --release --build-only
+
+      - name: Stage iOS dev-host ipa
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          bash scripts/release/ios-dev-app.sh "${tag#lingxia-cli-v}" dist/ios-dev-app
+
+      - name: Upload iOS dev-host ipa
+        uses: actions/upload-artifact@v6
+        with:
+          name: lingxia-dev-ios-arm64
+          path: dist/ios-dev-app/*.ipa
+          if-no-files-found: error
+
   publish:
     name: Release / Publish CLI assets
-    needs: [build, build-runner, build-runner-windows, build-android-dev-app]
+    needs: [build, build-runner, build-runner-windows, build-android-dev-app, build-ios-dev-app]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -461,6 +512,9 @@ jobs:
 
           # Android dev-host APK (`lingxia dev --release --build-only`, no cloud client).
           cp artifacts/lingxia-dev-android-arm64/*.apk release-assets/
+
+          # iOS dev-host ipa, unsigned.
+          cp artifacts/lingxia-dev-ios-arm64/*.ipa release-assets/
 
           # Combined checksum file over every release asset. `lingxia-*` /
           # `lxdev-*` cover the darwin binaries and the windows `.exe` assets;
