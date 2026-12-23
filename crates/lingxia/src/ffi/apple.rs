@@ -973,6 +973,9 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionImageSnapshot")]
         fn terminal_session_image_snapshot(id: u64, since_generation: u64) -> String;
 
+        #[swift_bridge(swift_name = "terminalSessionSearchCancel")]
+        fn terminal_session_search_cancel(id: u64);
+
         #[swift_bridge(swift_name = "terminalSessionSearch")]
         fn terminal_session_search(
             id: u64,
@@ -3726,6 +3729,14 @@ pub fn terminal_session_search(
         let _ = (id, query, case_sensitive, whole_word);
         "{}".to_string()
     }
+}
+
+pub fn terminal_session_search_cancel(id: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    crate::terminal::terminal_search_cancel(id);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = id;
 }
 
 pub fn terminal_has_links() -> bool {

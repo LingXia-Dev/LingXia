@@ -1256,6 +1256,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
     private func hideSearch() {
         searchBar.isHidden = true
+        session.cancelSearch()
         searchResults = LingXiaTerminalSearchResults(matches: [], total: 0, truncated: false, cancelled: false)
         activeSearchMatch = nil
         terminalView.applySearch(matches: [], active: nil)
@@ -1264,6 +1265,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
     private func performSearch(query: String, caseSensitive: Bool, wholeWord: Bool) {
         guard !query.isEmpty else {
+            session.cancelSearch()
             searchResults = LingXiaTerminalSearchResults(matches: [], total: 0, truncated: false, cancelled: false)
             activeSearchMatch = nil
             terminalView.applySearch(matches: [], active: nil)
@@ -2865,6 +2867,10 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     private let ioQueue = DispatchQueue(label: "app.lingxia.terminal.pty", qos: .userInitiated)
     /// Of its own: looking for a file can hang on a dead network drive.
     private let linkQueue = DispatchQueue(label: "app.lingxia.terminal.link", qos: .userInitiated)
+    /// Of its own: a search of a long history must not hold up typing.
+    private let searchQueue = DispatchQueue(label: "app.lingxia.terminal.search", qos: .userInitiated)
+    private let latestSearch = NSLock()
+    private var searchNumber: UInt64 = 0
     @MainActor private var linkSearching = false
     @MainActor private var nextLinkSearch: (@MainActor () -> Void)?
     private let decoder = JSONDecoder()
@@ -3066,18 +3072,38 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             LingXiaTerminalSearchResults
         ) -> Void
     ) {
-        ioQueue.async { [weak self] in
-            guard let self, self.sessionID != 0 else { return }
-            let json = terminalSessionSearch(self.sessionID, query, caseSensitive, wholeWord).toString()
-            guard let data = json.data(using: .utf8),
-                  let results = try? self.decoder.decode(LingXiaTerminalSearchResults.self, from: data) else {
+        let number = cancelSearch()
+        searchQueue.async { [weak self] in
+            guard let self, self.isLatestSearch(number), case let id = self.startedSession, id != 0 else { return }
+            let json = terminalSessionSearch(id, query, caseSensitive, wholeWord).toString()
+            guard self.isLatestSearch(number), let data = json.data(using: .utf8),
+                  let results = try? JSONDecoder().decode(LingXiaTerminalSearchResults.self, from: data) else {
                 return
             }
             let identity = (query, caseSensitive, wholeWord)
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
+                guard self?.isLatestSearch(number) == true else { return }
                 completion(identity, results)
             }
         }
+    }
+
+    /// Ends the search that runs, and returns the number of the next.
+    @discardableResult
+    func cancelSearch() -> UInt64 {
+        let number = latestSearch.withLock {
+            searchNumber &+= 1
+            return searchNumber
+        }
+        let id = startedSession
+        if id != 0 {
+            terminalSessionSearchCancel(id)
+        }
+        return number
+    }
+
+    private func isLatestSearch(_ number: UInt64) -> Bool {
+        latestSearch.withLock { searchNumber == number }
     }
 
     /// Looks for one link at a time, unless it is to be opened. Asking again meanwhile replaces a
@@ -3223,6 +3249,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             LingXiaTerminalOutputSignals.shared.unwatch(sessionID)
             terminalSessionClose(sessionID)
             sessionID = 0
+            started.withLock { startedID = 0 }
         }
     }
 
