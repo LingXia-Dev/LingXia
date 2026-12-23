@@ -4020,7 +4020,7 @@ fn publish_session_frame(_panel_id: &str, session_id: u64) -> bool {
 
 /// Repaints the panel window (the chrome redraws every active pane).
 #[cfg(feature = "terminal-runtime")]
-fn invalidate_panel(panel_id: &str) {
+pub(super) fn invalidate_panel(panel_id: &str) {
     lingxia_windows_contract::invalidate_host_panel(panel_id);
 }
 

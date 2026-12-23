@@ -12,6 +12,7 @@ use std::ffi::c_void;
 use std::mem::size_of;
 #[cfg(any(windows, target_vendor = "apple"))]
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::atlas::{ATLAS_SIDE, GlyphAtlas};
@@ -97,6 +98,8 @@ const SURFACE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 const INITIAL_INSTANCE_CAPACITY: usize = 4096;
 
 struct DeviceSlot {
+    /// The driver was updated or the adapter removed; nothing made from it works any more.
+    lost: Arc<AtomicBool>,
     adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -105,7 +108,7 @@ struct DeviceSlot {
 /// Process-wide (or caller-owned) `wgpu` instance and device domain shared across
 /// terminal panes and splits.
 pub struct GpuContext {
-    instance: wgpu::Instance,
+    instance: Mutex<wgpu::Instance>,
     device: Mutex<Option<Arc<DeviceSlot>>>,
 }
 
@@ -122,6 +125,13 @@ impl GpuContext {
     }
 
     pub fn new() -> Self {
+        Self {
+            instance: Mutex::new(Self::new_instance()),
+            device: Mutex::new(None),
+        }
+    }
+
+    fn new_instance() -> wgpu::Instance {
         let backends = wgpu::Backends::from_env().unwrap_or_else(|| {
             if cfg!(windows) {
                 wgpu::Backends::DX12
@@ -131,16 +141,30 @@ impl GpuContext {
                 wgpu::Backends::default()
             }
         });
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends,
             flags: wgpu::InstanceFlags::empty().with_env(),
             backend_options: wgpu::BackendOptions::from_env_or_default(),
             ..wgpu::InstanceDescriptor::new_without_display_handle()
-        });
-        Self {
-            instance,
-            device: Mutex::new(None),
+        })
+    }
+
+    /// The instance to create a surface with. A new one after the device was lost: the old one
+    /// still lists the adapters as they were.
+    fn instance(&self) -> wgpu::Instance {
+        let mut slot = self
+            .device
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut instance = self
+            .instance
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if slot.as_ref().is_some_and(|slot| slot.is_lost()) {
+            *slot = None;
+            *instance = Self::new_instance();
         }
+        instance.clone()
     }
 
     fn ensure_device(
@@ -152,12 +176,18 @@ impl GpuContext {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(existing) = slot.as_ref()
+            && !existing.is_lost()
             && compatible_surface.is_none_or(|s| existing.adapter.is_surface_supported(s))
         {
             return Ok(existing.clone());
         }
 
-        let adapter = request_adapter(&self.instance, compatible_surface)?;
+        let instance = self
+            .instance
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let adapter = request_adapter(&instance, compatible_surface)?;
         let available = adapter.limits();
         let required_limits = wgpu::Limits {
             // The default million views is a 61 MB D3D12 descriptor heap committed up front.
@@ -176,13 +206,38 @@ impl GpuContext {
         }))
         .map_err(|error| format!("terminal GPU device unavailable: {error}"))?;
 
+        let lost = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&lost);
+        device.set_device_lost_callback(move |reason, message| {
+            log::warn!("terminal GPU device lost ({reason:?}): {message}");
+            flag.store(true, Ordering::Release);
+        });
+        // By default an error ends the app, and a lost device brings several.
+        device.on_uncaptured_error(Arc::new(|error: wgpu::Error| {
+            log::error!("terminal GPU error: {error}");
+        }));
+
         let created = Arc::new(DeviceSlot {
+            lost,
             adapter,
             device,
             queue,
         });
         *slot = Some(created.clone());
         Ok(created)
+    }
+}
+
+impl DeviceSlot {
+    fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.is_lost() {
+            return Err("terminal GPU device lost".into());
+        }
+        Ok(())
     }
 }
 
@@ -819,7 +874,7 @@ impl GpuSurface {
         height: u32,
     ) -> Result<Self, String> {
         let surface = unsafe {
-            ctx.instance
+            ctx.instance()
                 .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CompositionVisual(
                     visual.as_ptr(),
                 ))
@@ -840,7 +895,7 @@ impl GpuSurface {
         height: u32,
     ) -> Result<Self, String> {
         let surface = unsafe {
-            ctx.instance
+            ctx.instance()
                 .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(
                     layer.as_ptr(),
                 ))
@@ -887,6 +942,7 @@ impl GpuSurface {
             alpha_mode,
             view_formats: vec![TARGET_FORMAT],
         };
+        slot.check()?;
         configure_checked(&surface, &slot.device, &config)?;
         Ok(Self {
             slot,
@@ -907,6 +963,7 @@ impl GpuSurface {
         if self.config.width == width && self.config.height == height {
             return Ok(false);
         }
+        self.slot.check()?;
         self.config.width = width;
         self.config.height = height;
         // Avoid `push_error_scope` + `block_on` on live WM_SIZE resize steps so
@@ -925,11 +982,13 @@ impl GpuSurface {
         quads: &[Quad],
         batches: &[DrawBatch],
     ) -> Result<bool, String> {
+        self.slot.check()?;
         let mut reconfigured = false;
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
             | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
             wgpu::CurrentSurfaceTexture::Outdated => {
+                self.slot.check()?;
                 self.surface.configure(&self.slot.device, &self.config);
                 reconfigured = true;
                 match self.surface.get_current_texture() {
@@ -965,6 +1024,7 @@ impl GpuSurface {
         );
         self.slot.queue.submit(Some(encoder.finish()));
         self.slot.queue.present(frame);
+        self.slot.check()?;
         Ok(reconfigured)
     }
 

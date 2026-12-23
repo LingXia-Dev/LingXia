@@ -64,7 +64,15 @@ pub(super) fn present(
     super::terminal_panel::place_terminal_search(panel_id);
     if let Err(error) = surface.present(parent, panel_id, body, radii, cursor) {
         log::error!("terminal GPU present failed: {error}");
+        let worked = surface.presented;
         registry.surfaces.remove(panel_id);
+        drop(registry);
+        // Such as after a driver update: a new surface gets a new device.
+        if worked {
+            super::terminal_panel::invalidate_panel(panel_id);
+        }
+    } else {
+        surface.presented = true;
     }
 }
 
@@ -252,6 +260,7 @@ struct Surface {
     pipeline: TerminalPipeline,
     fonts_revision: u64,
     parent: HWND,
+    presented: bool,
     visible: bool,
     bounds: RECT,
     radii: [i32; 4],
@@ -307,6 +316,7 @@ impl Surface {
                 pipeline,
                 fonts_revision: u64::MAX,
                 parent,
+                presented: false,
                 visible: false,
                 bounds: RECT::default(),
                 radii: [0; 4],
