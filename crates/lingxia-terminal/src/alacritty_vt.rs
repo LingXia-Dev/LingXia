@@ -832,6 +832,9 @@ pub enum FrameUpdate {
     Changed(Box<TerminalFrame>),
 }
 
+/// A wide character needs two; the emulator panics with less.
+pub const MIN_COLUMNS: u16 = 2;
+
 /// Viewport dimensions handed to `Term::new` / `Term::resize`.
 struct GridSize {
     columns: usize,
@@ -887,7 +890,7 @@ impl VtScreen {
         write_pty: Option<PtyWriteCallback>,
         scrollback_limit: Option<usize>,
     ) -> Self {
-        let cols = cols.max(1);
+        let cols = cols.max(MIN_COLUMNS);
         let rows = rows.max(1);
         let (pending, replies) = channel();
         let listener = Arc::new(Listener {
@@ -1278,7 +1281,7 @@ impl VtScreen {
         cell_width_px: u32,
         cell_height_px: u32,
     ) -> Result<(), String> {
-        let cols = cols.max(1);
+        let cols = cols.max(MIN_COLUMNS);
         let rows = rows.max(1);
         let mut inner = self.inner.lock();
         let grid_changed =

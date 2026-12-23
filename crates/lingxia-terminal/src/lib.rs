@@ -188,7 +188,7 @@ pub fn terminal_create_at(cols: u16, rows: u16, cwd: Option<&Path>) -> u64 {
 ///
 /// Returns `0` on failure, matching [`terminal_create`].
 pub fn terminal_create_with_spec(cols: u16, rows: u16, spec: TerminalSessionSpec) -> u64 {
-    let cols = cols.max(1);
+    let cols = cols.max(alacritty_vt::MIN_COLUMNS);
     let rows = rows.max(1);
     let result = TerminalSession::spawn(cols, rows, &spec).and_then(|session| {
         let mut sessions = SESSIONS
@@ -988,7 +988,7 @@ pub fn terminal_resize_pixels(
     };
     session
         .resize(
-            cols.max(1),
+            cols.max(alacritty_vt::MIN_COLUMNS),
             rows.max(1),
             cell_width.max(1),
             cell_height.max(1),
