@@ -39,9 +39,50 @@ export type TerminalKeyboardSettings = {
    * @platform macOS: the only platform that has the key.
    */
   optionAsAlt: boolean;
+  /**
+   * Keys by action, over the defaults: `newTab`, `closePane`, `nextTab`, `previousTab`,
+   * `splitRight`, `splitDown`, `find`, `previousCommand`, `nextCommand` and `copyCommandOutput`,
+   * each such as `"ctrl+shift+t"`. An empty string turns one off.
+   */
+  shortcuts?: Readonly<Record<string, string>>;
 };
 
-/** A complete set of terminal settings: font, theme and keyboard. */
+/** The cursor of programs that do not choose one. */
+export type TerminalCursorSettings = {
+  /**
+   * What it looks like.
+   * @default 'block'
+   */
+  shape: 'block' | 'bar' | 'underline';
+};
+
+/** How much a terminal keeps above the screen. */
+export type TerminalScrollbackSettings = {
+  /**
+   * Rows, up to 100000, in terminals opened from now on.
+   * @default 10000
+   */
+  lines: number;
+};
+
+/** What terminals opened from now on run. */
+export type TerminalShellSettings = {
+  /** Path of the program; empty for the user's own shell. */
+  program: string;
+  /** Its arguments. */
+  args: readonly string[];
+};
+
+/** Selecting text. */
+export type TerminalSelectionSettings = {
+  /**
+   * Selecting text copies it.
+   * @default false
+   */
+  copyOnSelect: boolean;
+};
+
+/** A complete set of terminal settings. */
 export type TerminalSettingsValue = {
   /** Font settings. */
   font: TerminalFontSettings;
@@ -49,6 +90,14 @@ export type TerminalSettingsValue = {
   theme: TerminalThemeSettings;
   /** Keyboard settings. */
   keyboard: TerminalKeyboardSettings;
+  /** Cursor settings. */
+  cursor: TerminalCursorSettings;
+  /** Scrollback settings. */
+  scrollback: TerminalScrollbackSettings;
+  /** What new terminals run. */
+  shell: TerminalShellSettings;
+  /** Selection settings. */
+  selection: TerminalSelectionSettings;
 };
 
 /** The terminal settings to change; fields left out keep their value. */
@@ -59,6 +108,14 @@ export type TerminalSettingsPatch = {
   theme?: Partial<TerminalThemeSettings>;
   /** Keyboard fields to change; others keep their value. */
   keyboard?: Partial<TerminalKeyboardSettings>;
+  /** Cursor fields to change; others keep their value. */
+  cursor?: Partial<TerminalCursorSettings>;
+  /** Scrollback fields to change; others keep their value. */
+  scrollback?: Partial<TerminalScrollbackSettings>;
+  /** Shell fields to change; others keep their value. */
+  shell?: Partial<TerminalShellSettings>;
+  /** Selection fields to change; others keep their value. */
+  selection?: Partial<TerminalSelectionSettings>;
 };
 
 /** A problem with the user's saved terminal settings, reported instead of thrown. */

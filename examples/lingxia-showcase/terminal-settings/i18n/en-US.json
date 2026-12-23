@@ -155,6 +155,58 @@
     "defaultMessage": "Shape sequences such as != and =>.",
     "description": "Under Ligatures."
   },
+  "behavior.title": {
+    "defaultMessage": "Behavior",
+    "description": "Section title."
+  },
+  "behavior.cursor": {
+    "defaultMessage": "Cursor",
+    "description": "Label of the cursor shape choice."
+  },
+  "behavior.cursorHint": {
+    "defaultMessage": "Programs that set their own keep it.",
+    "description": "Under Cursor."
+  },
+  "behavior.cursorBlock": {
+    "defaultMessage": "Block",
+    "description": "Cursor shape that fills the cell."
+  },
+  "behavior.cursorBar": {
+    "defaultMessage": "Bar",
+    "description": "Cursor shape: a vertical line."
+  },
+  "behavior.cursorUnderline": {
+    "defaultMessage": "Underline",
+    "description": "Cursor shape: a line under the character."
+  },
+  "behavior.scrollback": {
+    "defaultMessage": "Scrollback lines",
+    "description": "How many lines above the screen are kept."
+  },
+  "behavior.scrollbackHint": {
+    "defaultMessage": "For terminals opened from now on.",
+    "description": "Under Scrollback lines."
+  },
+  "behavior.scrollbackFewer": {
+    "defaultMessage": "Fewer lines",
+    "description": "Accessible name of the button that lowers the number."
+  },
+  "behavior.scrollbackMore": {
+    "defaultMessage": "More lines",
+    "description": "Accessible name of the button that raises the number."
+  },
+  "behavior.scrollbackRange": {
+    "defaultMessage": "Enter 0 to 100,000.",
+    "description": "Error under an invalid number of lines."
+  },
+  "behavior.copyOnSelect": {
+    "defaultMessage": "Copy on select",
+    "description": "Switch label."
+  },
+  "behavior.copyOnSelectHint": {
+    "defaultMessage": "Selecting text copies it at once.",
+    "description": "Under Copy on select."
+  },
   "keyboard.title": {
     "defaultMessage": "Keyboard",
     "description": "Heading of the keyboard section."
@@ -212,7 +264,7 @@
     "description": "Title of the reset confirmation dialog."
   },
   "reset.confirmMessage": {
-    "defaultMessage": "Your font, size, line height, ligatures, keyboard and color schemes go back to what this product ships. Imported schemes stay installed.",
+    "defaultMessage": "Every terminal setting goes back to what this product ships. Imported schemes stay installed.",
     "description": "Body of the reset confirmation dialog."
   },
   "reset.confirm": {

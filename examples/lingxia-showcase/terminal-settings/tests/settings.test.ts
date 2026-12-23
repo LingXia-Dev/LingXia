@@ -30,6 +30,10 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
     font: { family: ['JetBrains Mono'], size: 13, lineHeight: 1, ligatures: true },
     theme: { light: 'lingxia-light', dark: 'lingxia-dark' },
     keyboard: { optionAsAlt: false },
+    cursor: { shape: 'block' as const },
+    scrollback: { lines: 10_000 },
+    shell: { program: '', args: [] },
+    selection: { copyOnSelect: false },
   };
   let snapshot: TerminalSettingsSnapshot = {
     revision: 1,
@@ -61,6 +65,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
         }
         calls.update.push(patch);
         const value = {
+          ...snapshot.value,
           font: { ...snapshot.value.font, ...patch.font },
           theme: { ...snapshot.value.theme, ...patch.theme },
           keyboard: { ...snapshot.value.keyboard, ...patch.keyboard },
@@ -166,6 +171,23 @@ test('only a Mac offers Option as Alt, which saves its own field', async () => {
     assert.equal(windows.data.optionKey, false);
   } finally {
     await windows.unmount();
+  }
+});
+
+test('behavior settings are saved one field at a time', async () => {
+  const host = fakeTerminal();
+  const page = await open(host);
+  try {
+    await page.actions.setCursorShape({ shape: 'bar' });
+    await page.actions.setScrollback({ lines: 5000 });
+    await page.actions.setCopyOnSelect({ enabled: true });
+    assert.deepEqual(host.calls.update, [
+      { cursor: { shape: 'bar' } },
+      { scrollback: { lines: 5000 } },
+      { selection: { copyOnSelect: true } },
+    ]);
+  } finally {
+    await page.unmount();
   }
 });
 

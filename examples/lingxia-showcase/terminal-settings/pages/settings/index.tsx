@@ -90,6 +90,7 @@ function Settings({ data, actions }: View) {
         ) : null}
         <Appearance snapshot={snapshot} schemes={data.schemes} actions={actions} />
         <Type snapshot={snapshot} fonts={data.fonts} actions={actions} />
+        <Behavior snapshot={snapshot} actions={actions} />
         {data.optionKey ? <Keyboard snapshot={snapshot} actions={actions} /> : null}
         {data.inlineImages ? <InlineImages data={data} actions={actions} /> : null}
         <Reset actions={actions} />
@@ -335,6 +336,81 @@ function InlineImages({ data, actions }: { data: Data; actions: View['actions'] 
         />
       ) : null}
       {setInlineImages.error ? <text role="alert" className="text-footnote text-danger">{t('windows.failed')}</text> : null}
+    </Section>
+  );
+}
+
+const SCROLLBACK_MAX = 100_000;
+
+function Behavior({ snapshot, actions }: { snapshot: Snapshot; actions: View['actions'] }) {
+  const setCursor = useAction(actions.setCursorShape);
+  const setScrollback = useAction(actions.setScrollback);
+  const setCopyOnSelect = useAction(actions.setCopyOnSelect);
+  // What is typed, until it is saved; a number out of range stays here.
+  const typed = useLocal<{ value: number | null } | null>(null);
+  const lines = typed.value ? typed.value.value : snapshot.value.scrollback.lines;
+  const isValid = lines !== null && lines >= 0 && lines <= SCROLLBACK_MAX;
+  const commitLines = async (next: number | null) => {
+    typed.set({ value: next });
+    if (next === null || next < 0 || next > SCROLLBACK_MAX) return;
+    const result = await setScrollback.run({ lines: next });
+    if (result.ok && typed.value?.value === next) typed.set(null);
+  };
+  const failed = setCursor.error || setScrollback.error || setCopyOnSelect.error;
+  return (
+    <Section title={t('behavior.title')} data-testid="settings-behavior">
+      <ItemList label={t('behavior.title')}>
+        <Item
+          label={t('behavior.cursor')}
+          description={t('behavior.cursorHint')}
+          endContent={(
+            <Select
+              label={t('behavior.cursor')}
+              labelHidden
+              size="sm"
+              value={snapshot.value.cursor.shape}
+              items={[
+                { value: 'block', label: t('behavior.cursorBlock') },
+                { value: 'bar', label: t('behavior.cursorBar') },
+                { value: 'underline', label: t('behavior.cursorUnderline') },
+              ]}
+              onChange={(shape) => { if (shape) void setCursor.run({ shape }); }}
+              className="w-36"
+              data-testid="cursor-shape"
+            />
+          )}
+        />
+        <Item
+          label={t('behavior.scrollback')}
+          description={t('behavior.scrollbackHint')}
+          endContent={(
+            <NumberInput
+              label={t('behavior.scrollback')}
+              labelHidden
+              size="sm"
+              value={lines}
+              min={0}
+              max={SCROLLBACK_MAX}
+              step={1000}
+              decrementLabel={t('behavior.scrollbackFewer')}
+              incrementLabel={t('behavior.scrollbackMore')}
+              status={isValid ? undefined : { type: 'error', message: t('behavior.scrollbackRange') }}
+              onChange={(next) => { void commitLines(next); }}
+              className="w-36"
+              data-testid="scrollback"
+            />
+          )}
+        />
+        <Switch
+          label={t('behavior.copyOnSelect')}
+          description={t('behavior.copyOnSelectHint')}
+          value={snapshot.value.selection.copyOnSelect}
+          onChange={(enabled) => { void setCopyOnSelect.run({ enabled }); }}
+          variant="row"
+          data-testid="copy-on-select"
+        />
+      </ItemList>
+      {failed ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
     </Section>
   );
 }

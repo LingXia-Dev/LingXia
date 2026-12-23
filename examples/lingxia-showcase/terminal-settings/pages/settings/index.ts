@@ -166,6 +166,15 @@ export default definePage({
         async setOptionAsAlt({ enabled }: { enabled: boolean }): Promise<void> {
           await patch({ keyboard: { optionAsAlt: enabled } });
         },
+        async setCursorShape({ shape }: { shape: 'block' | 'bar' | 'underline' }): Promise<void> {
+          await patch({ cursor: { shape } });
+        },
+        async setScrollback({ lines }: { lines: number }): Promise<void> {
+          await patch({ scrollback: { lines } });
+        },
+        async setCopyOnSelect({ enabled }: { enabled: boolean }): Promise<void> {
+          await patch({ selection: { copyOnSelect: enabled } });
+        },
         async resetAll(): Promise<void> {
           await write((baseRevision) => terminal().settings.reset({ baseRevision }));
         },
