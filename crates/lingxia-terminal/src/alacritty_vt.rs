@@ -2080,6 +2080,7 @@ impl VtInner {
                 }
             }
             TappedControl::Reset { .. } => {
+                self.graphics.clear();
                 self.restart_marks();
                 self.keyboard = KeyboardModes::default();
                 self.color_scheme_reports = false;
@@ -2171,6 +2172,7 @@ impl VtInner {
             col: grid.cursor.point.column.0.min(u16::MAX as usize) as u16,
             alternate_screen,
         };
+        self.graphics.forget_above(self.evicted);
         let result = self.graphics.handle(
             body,
             anchor,

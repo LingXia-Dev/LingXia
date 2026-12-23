@@ -264,6 +264,30 @@ pub struct KittyGraphics {
 }
 
 impl KittyGraphics {
+    /// Forgets everything, as a terminal reset does.
+    pub fn clear(&mut self) {
+        if !self.images.is_empty() || !self.placements.is_empty() {
+            self.images.clear();
+            self.placements.clear();
+            self.total_bytes = 0;
+            self.bump_generation();
+        }
+        self.pending = None;
+    }
+
+    /// Drops the placements whose last row left the scrollback, which now starts at `line`.
+    pub fn forget_above(&mut self, line: i64) {
+        let before = self.placements.len();
+        self.placements.retain(|placement| {
+            placement.virtual_placement
+                || placement.alternate_screen
+                || placement.line + i64::from(placement.rows) > line
+        });
+        if self.placements.len() != before {
+            self.bump_generation();
+        }
+    }
+
     /// Drops the longest unused images, those nothing shows first, until `id` may cost `cost`.
     fn make_room(&mut self, id: u32, cost: usize) {
         loop {
@@ -1145,4 +1169,16 @@ mod tests {
         assert!(graphics.images.contains_key(&(MAX_IMAGES as u32 + 1)));
     }
 
+    #[test]
+    fn placements_go_with_their_rows_and_with_a_reset() {
+        let mut graphics = KittyGraphics::default();
+        let _ = graphics.handle(&rgba("a=T,i=1,c=1,r=2"), anchor(), 8, 16);
+        graphics.forget_above(8);
+        assert_eq!(graphics.placements.len(), 1);
+        graphics.forget_above(9);
+        assert!(graphics.placements.is_empty());
+        graphics.clear();
+        assert!(graphics.images.is_empty());
+        assert_eq!(graphics.total_bytes, 0);
+    }
 }
