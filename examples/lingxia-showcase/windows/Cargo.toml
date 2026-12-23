@@ -29,7 +29,7 @@ tinyvec = "1.13.2"
 lingxia-windows-build = { path = "../../../crates/lingxia-windows-build" }
 
 [patch.crates-io]
-portable-pty = { git = "https://github.com/LingXia-Dev/wezterm.git", rev = "59d0fb89c54a77c12afe2561dc6969d8dc55fc4f", package = "portable-pty" }
+portable-pty = { git = "https://github.com/LingXia-Dev/wezterm.git", rev = "54e669d1aca05de27a6bddcf6e1973dc49b1cfe7", package = "portable-pty" }
 lingxia = { path = "../../../crates/lingxia" }
 lingxia-host-config = { path = "../../../crates/lingxia-host-config" }
 lingxia-browser = { path = "../../../crates/lingxia-browser" }

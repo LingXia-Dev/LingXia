@@ -108,7 +108,10 @@ pub fn backend_available() -> bool {
 
 #[cfg(target_os = "windows")]
 pub fn terminal_set_conpty_path(path: PathBuf) -> Result<(), String> {
-    portable_pty::win::set_conpty_path(path).map_err(|error| format!("{error:?}"))
+    /// `PSEUDOCONSOLE_GLYPH_WIDTH_WCSWIDTH`: a character is as wide as the emulator has it.
+    const GLYPH_WIDTH_WCSWIDTH: u32 = 0x10;
+    portable_pty::win::set_conpty_path(&path, GLYPH_WIDTH_WCSWIDTH)
+        .map_err(|error| format!("{error:?}"))
 }
 
 #[cfg(target_os = "windows")]
