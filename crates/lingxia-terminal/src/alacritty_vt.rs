@@ -2240,6 +2240,16 @@ impl VtInner {
                     self.listener.set_title(title);
                 }
             }
+            Request::SoftReset => {
+                let point = self.term.grid().cursor.point;
+                // Setting the scroll region moves the cursor home, which is then what is saved.
+                let reset = format!(
+                    "\x1b[?25h\x1b[4l\x1b[?1l\x1b>\x1b[?6l\x1b[r\x1b[m\x1b(B\x1b)B\x0f\x1b7\x1b[{};{}H",
+                    point.line.0 + 1,
+                    point.column.0 + 1
+                );
+                self.advance_counted(reset.as_bytes());
+            }
         }
     }
 
@@ -2889,6 +2899,26 @@ mod tests {
             .iter()
             .map(|cell| cell.text.as_str())
             .collect::<String>()
+    }
+
+    #[test]
+    fn a_soft_reset_restores_the_modes_and_leaves_the_screen() {
+        let (screen, answers) = answering_screen();
+        screen.feed(b"kept\x1b[5;9r\x1b[?6h\x1b[?25l\x1b[?1h\x1b[4h\x1b[31m\x1b(0\x1b[2;3H\x1b7");
+        screen.feed(b"\x1b[!p\x1b[6n");
+        assert_eq!(answers(), "\x1b[6;3R", "the cursor stays where it was");
+        screen.feed(b"q\x1b[1;1H\x1b[6n");
+        assert_eq!(answers(), "\x1b[1;1R", "no origin mode");
+        screen.feed(b"\x1b[99;1H\x1b[6n\x1b8\x1b[6n");
+        assert_eq!(answers(), "\x1b[24;1R\x1b[1;1R", "no saved cursor");
+        let snapshot = screen.snapshot();
+        assert!(snapshot.cursor.visible);
+        let text: String = snapshot
+            .cells
+            .iter()
+            .map(|cell| cell.text.as_str())
+            .collect();
+        assert!(text.contains("kept") && text.contains('q'), "{text}");
     }
 
     #[test]

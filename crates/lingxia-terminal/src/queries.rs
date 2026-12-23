@@ -28,6 +28,8 @@ pub enum Request {
     PushTitle,
     /// `CSI 23 t`: brings it back.
     PopTitle,
+    /// `CSI ! p`: back to the modes a program expects, with the screen and cursor left alone.
+    SoftReset,
 }
 
 fn own_mode(mode: &[u8]) -> Option<u16> {
@@ -43,6 +45,7 @@ impl Request {
         match (csi, last) {
             (b">" | b">0", b'q') => Some(Self::Version),
             (b"?996", b'n') => Some(Self::ColorScheme),
+            (b"!", b'p') => Some(Self::SoftReset),
             (_, b't') => match csi.split(|&byte| byte == b';').next() {
                 Some(b"22") => Some(Self::PushTitle),
                 Some(b"23") => Some(Self::PopTitle),
@@ -227,6 +230,7 @@ mod tests {
         );
         assert_eq!(csi("?2048$", b'p'), Some(Request::ModeState(SIZE_REPORTS)));
         assert_eq!(csi("?2026$", b'p'), None);
+        assert_eq!(csi("!", b'p'), Some(Request::SoftReset));
         assert_eq!(
             Request::parse_dcs(b"$q q"),
             Some(Request::Setting(" q".to_string()))
