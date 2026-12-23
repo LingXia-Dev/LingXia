@@ -2389,9 +2389,24 @@ fn session_ends_on_runtime_gone(platform: &str) -> bool {
     matches!(platform, "runner" | "windows" | "macos")
 }
 
-pub fn start_server_on_with_stop(
+fn bind(addr: &str) -> Result<TcpListener> {
+    TcpListener::bind(addr).context("Failed to bind dev websocket")
+}
+
+/// The fixed port, or an OS-assigned one when it is taken.
+fn bind_or_any(host: &str, port: u16) -> Result<TcpListener> {
+    bind(&format!("{host}:{port}")).or_else(|err| {
+        eprintln!(
+            "⚠ dev port {port} unavailable ({err:#}); using an OS-assigned port — \
+             reconnection after a client restart may need a re-forward."
+        );
+        bind(&format!("{host}:0"))
+    })
+}
+
+fn start_server_on_with_stop(
     project_root: &Path,
-    bind_addr: &str,
+    listener: TcpListener,
     platform: &str,
     app_env: AppEnv,
     stop_flag: Arc<AtomicBool>,
@@ -2400,7 +2415,7 @@ pub fn start_server_on_with_stop(
     start_server_on_with_roots(
         project_root,
         project_root,
-        bind_addr,
+        listener,
         session_ends_on_runtime_gone(platform),
         app_env,
         stop_flag,
@@ -2420,7 +2435,7 @@ fn session_token(given: Option<String>, addr: SocketAddr) -> Option<String> {
 fn start_server_on_with_roots(
     session_root: &Path,
     content_root: &Path,
-    bind_addr: &str,
+    listener: TcpListener,
     end_on_runtime_gone: bool,
     app_env: AppEnv,
     stop_flag: Arc<AtomicBool>,
@@ -2434,7 +2449,6 @@ fn start_server_on_with_roots(
     report_session_output(&output, &unowned);
     session.output = Some(output.root().to_path_buf());
     let attach_token = write_attach_token(&session.log_file)?;
-    let listener = TcpListener::bind(bind_addr).context("Failed to bind dev websocket")?;
     listener
         .set_nonblocking(true)
         .context("Failed to set dev websocket listener nonblocking")?;
@@ -2445,8 +2459,10 @@ fn start_server_on_with_roots(
     let writer = Arc::new(SessionLogWriter::new(&session)?);
     // The one prepare a dev session runs: before the first build, then the
     // companion keeps generated inputs live and watcher rebuilds skip it.
+    // Dependencies come with it: the mocks bundled below link them.
     for root in super::lxapp_watch::discover_watch_roots(content_root)? {
         crate::build_prepare::prepare(&root.path)?;
+        crate::preflight::lxapp(&root.path, false)?;
     }
     // The companion learns the session's env and decides itself whether a
     // local backend belongs in it.
@@ -2534,7 +2550,7 @@ pub fn start_server_at_with_roots(
     start_server_on_with_roots(
         session_root,
         content_root,
-        &format!("{host}:{port}"),
+        bind(&format!("{host}:{port}"))?,
         false,
         // `listen` takes no `--env`: the session keeps the default env.
         AppEnv::Dev,
@@ -2551,33 +2567,15 @@ pub fn start_server_fixed_with_stop(
     stop_flag: Arc<AtomicBool>,
     auth_token: Option<String>,
 ) -> Result<DevServerHandle> {
-    // The port fallback retries the whole start; prepare only once.
-    let _preparation = crate::build_prepare::Scope::enter();
     let port = dev_port(&project_root.to_string_lossy(), platform);
-    match start_server_on_with_stop(
+    start_server_on_with_stop(
         project_root,
-        &format!("{host}:{port}"),
+        bind_or_any(host, port)?,
         platform,
         app_env,
-        stop_flag.clone(),
-        auth_token.clone(),
-    ) {
-        Ok(handle) => Ok(handle),
-        Err(err) => {
-            eprintln!(
-                "⚠ dev port {port} unavailable ({err:#}); using an OS-assigned port — \
-                 reconnection after a client restart may need a re-forward."
-            );
-            start_server_on_with_stop(
-                project_root,
-                &format!("{host}:0"),
-                platform,
-                app_env,
-                stop_flag,
-                auth_token,
-            )
-        }
-    }
+        stop_flag,
+        auth_token,
+    )
 }
 
 /// `--installed`: the app dials the fixed port it was built with, so a busy port is an error
@@ -2592,20 +2590,20 @@ pub fn start_server_installed(
 ) -> Result<DevServerHandle> {
     let _preparation = crate::build_prepare::Scope::enter();
     let port = dev_port(&project_root.to_string_lossy(), platform);
+    let listener = bind(&format!("{host}:{port}")).with_context(|| {
+        format!(
+            "dev port {port} is busy, and the installed app dials only that port. Stop the \
+             session holding it (`lingxia dev stop`)"
+        )
+    })?;
     start_server_on_with_stop(
         project_root,
-        &format!("{host}:{port}"),
+        listener,
         platform,
         app_env,
         stop_flag,
         auth_token,
     )
-    .with_context(|| {
-        format!(
-            "dev port {port} is busy, and the installed app dials only that port. Stop the \
-             session holding it (`lingxia dev stop`)"
-        )
-    })
 }
 
 pub fn start_server_fixed_with_roots(
@@ -2617,35 +2615,16 @@ pub fn start_server_fixed_with_roots(
     stop_flag: Arc<AtomicBool>,
     auth_token: Option<String>,
 ) -> Result<DevServerHandle> {
-    // The port fallback retries the whole start; prepare only once.
-    let _preparation = crate::build_prepare::Scope::enter();
     let port = dev_port(&session_root.to_string_lossy(), platform);
-    match start_server_on_with_roots(
+    start_server_on_with_roots(
         session_root,
         content_root,
-        &format!("{host}:{port}"),
+        bind_or_any(host, port)?,
         session_ends_on_runtime_gone(platform),
         app_env,
-        stop_flag.clone(),
-        auth_token.clone(),
-    ) {
-        Ok(handle) => Ok(handle),
-        Err(error) => {
-            eprintln!(
-                "⚠ dev port {port} unavailable ({error:#}); using an OS-assigned port — \
-                 reconnection after a client restart may need a re-forward."
-            );
-            start_server_on_with_roots(
-                session_root,
-                content_root,
-                &format!("{host}:0"),
-                session_ends_on_runtime_gone(platform),
-                app_env,
-                stop_flag,
-                auth_token,
-            )
-        }
-    }
+        stop_flag,
+        auth_token,
+    )
 }
 
 /// Where a session keeps its attach secret: beside its log, readable only by
@@ -4657,6 +4636,59 @@ mod tests {
     use std::time::{Duration, Instant};
 
     const GRACE: Duration = Duration::from_millis(200);
+
+    fn new_lxapp(root: &std::path::Path) {
+        for (path, text) in [
+            (
+                "lxapp.json",
+                r#"{ "appId": "demo.app", "appName": "Demo", "version": "1.0.0", "pages": [] }"#,
+            ),
+            (
+                "package.json",
+                r#"{ "private": true, "dependencies": { "demo-mocks": "file:./vendor" } }"#,
+            ),
+            (
+                "vendor/package.json",
+                r#"{ "name": "demo-mocks", "version": "1.0.0", "main": "index.js" }"#,
+            ),
+            ("vendor/index.js", "export const reply = { json: {} };\n"),
+            (
+                "mocks/index.ts",
+                "import { reply } from 'demo-mocks';\nexport default { 'GET **/a': reply };\n",
+            ),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_new_lxapps_dependencies_are_installed_before_its_mocks_are_bundled() {
+        let root = tempfile::tempdir().unwrap();
+        new_lxapp(root.path());
+        let server = super::start_server_fixed_with_roots(
+            root.path(),
+            root.path(),
+            "127.0.0.1",
+            "runner",
+            crate::config::AppEnv::Dev,
+            Arc::new(AtomicBool::new(false)),
+            None,
+        )
+        .unwrap();
+        assert!(root.path().join("node_modules/demo-mocks").exists());
+        assert_eq!(server.state.lock_mocks().len(), 1);
+        server.stop().unwrap();
+    }
+
+    #[test]
+    fn a_taken_dev_port_falls_back_to_a_free_one() {
+        let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let other = super::bind_or_any("127.0.0.1", port).unwrap();
+        assert_ne!(other.local_addr().unwrap().port(), port);
+    }
 
     #[test]
     fn a_background_app_fails_a_call_after_the_grace_not_at_once() {
