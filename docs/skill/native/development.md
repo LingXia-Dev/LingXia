@@ -52,6 +52,7 @@ Every hook has a default; implement only what the product needs:
 | `install_native_settings_actions` | after the targets are checked; sealed before runtime start | the callback for each declared `nativeAction` id |
 | `install_navigation_routes` | sealed before runtime start | `{ kind: 'route' }` targets (native screens) a notification, menu item, or tray may name |
 | `install_terminal_links` | sealed before runtime start (never without the terminal) | what a click on terminal text opens ([Terminal links](#terminal-links)) |
+| `install_terminal_hooks` | sealed before runtime start (never without the terminal) | what new terminals run, and what their programs report ([Terminal hooks](#terminal-hooks)) |
 | `install_logic_extensions` | before Logic starts | JS extensions for Logic |
 | `install_host_apis` | before requests are served | native host APIs, control namespaces |
 | `issue_app_resource_grants` | once per new session | privileged grants; decide from `authority` alone: never prompt, block, or open/close an lxapp ([Permissions](./permissions.md)) |
@@ -89,6 +90,31 @@ fn install_terminal_links(&self, links: &mut lingxia::terminal::Links) -> Result
   startup.
 - Openers run on their own thread and may block. A program chose the text:
   never execute a target.
+
+## Terminal hooks
+
+```rust
+fn install_terminal_hooks(&self, hooks: &mut lingxia::terminal::Hooks) -> Result<(), String> {
+    hooks.launch(|launch| {
+        if launch.key.as_deref() == Some("agent") {
+            launch.program = Some("claude".to_string());
+        }
+    })?;
+    hooks.on_command_finished(|done| record(done.command, done.exit_code, done.duration))?;
+    hooks.on_notification(|note| notify(note.session.key, note.title, note.body))
+}
+```
+
+- `launch` runs for every new tab and pane. `key` is the one given to
+  `lx.control.terminal.open`; `program`, `args`, `env` and `cwd` can be changed.
+- `allow_clipboard_write` decides whether a program may replace the clipboard;
+  without it, only one in the terminal the user is in may.
+- `on_notification`, `on_program_status` and `on_command_finished` run on a
+  thread of their own and may block. The other two must return at once.
+- Commands are reported only by bash, zsh, fish and PowerShell with LingXia's
+  shell integration, which a `launch` with `args` does not get.
+- What a program sends is untrusted text: never execute it.
+- Setting a hook twice, in one addon or two, fails startup.
 
 ## Native routes
 

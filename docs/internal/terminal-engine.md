@@ -49,7 +49,19 @@ flowchart LR
 - **Rows**: selections, images and command blocks are numbered from the session's start. A frame's
   `first_line` converts them to grid rows; it is 0 on the alternate screen.
 - **Program requests**: only the focused pane of the frontmost window may set the clipboard (OSC
-  52). Any pane may ask for attention with a bell or a notification.
+  52), unless the host's `allow_clipboard_write` hook decides otherwise. Any pane may ask for
+  attention with a bell or a notification.
+- **Keyboard**: `keyboard.rs` keeps the Kitty keyboard modes and encodes by them. The emulator's own
+  support stays off: `alacritty_terminal` 0.26 panics once its mode stack is full. Each screen has
+  its own modes, and the end of a command restores those from before it, so a crashed program
+  leaves none to the shell.
+- **Program status** (OSC 7501): a finished status lasts until the user looks at the pane or types
+  in it; a new prompt ends what was still running.
+- **Command text** comes from the shell's own `cmdline_url`, never from the screen. Bash leaves out
+  a command its history does not keep, which is how users hide secrets.
+- **Host hooks**: sessions are opened and closed through `lingxia::terminal::open_session` and
+  `close_session`, not the engine's functions, or the host's hooks do not see them. The surfaces
+  take events through `take_requests` only, which hands them to the hooks first.
 - **Links**: the engine finds the link in a cell and says what it is (`Url` by scheme, `File` by
   extension, `Directory`); what opens it is not its business. `terminal_find_link` reads the
   filesystem on its own thread: never resolve one on a UI thread or under the session lock.

@@ -28,10 +28,19 @@ no selectable terminal backend in `lingxia.yaml`.
   Windows) searches retained scrollback. The search bar supports case matching,
   whole-word matching, previous/next navigation, and visible match highlights.
   Regular expressions remain an engine API and are not exposed in this UI.
-- Understands OSC 8 links and tracks terminal title, working directory,
-  notifications, progress, command boundaries, scrollback, and process exit as
-  structured engine state. Product UI for these signals is added separately;
-  an engine capability does not imply that every signal has visible chrome.
+- Speaks the Kitty keyboard protocol, so a program can tell Shift+Enter from
+  Enter, Ctrl+I from Tab, and a key press from its release.
+- Knows where each command starts and ends in bash, zsh, fish and PowerShell.
+  Shortcuts jump between commands, and the context menu copies the last
+  command's output.
+- Shows on a tab what its programs are doing: working, finished, failed or
+  waiting for the user. Programs say so with OSC 9;4, OSC 7501, a bell or a
+  notification.
+- Asks before closing a pane whose program is still running.
+- Exposes its text to screen readers.
+- Tells the host about notifications, finished commands and program states, and
+  lets it choose what a new terminal runs; see
+  [Terminal hooks](./skill/native/development.md#terminal-hooks).
 - Uses a generation-and-damage frame contract, so an unchanged terminal does
   not repaint and a changed frame identifies the rows that need updating.
 
@@ -96,6 +105,7 @@ screen itself through `terminal.settings` in `lingxia.yaml`, an lxapp with appId
 
 - the color scheme for the product's current light or dark appearance;
 - installed monospaced font family, font size, line height, and ligatures;
+- cursor shape, scrollback length, and whether selecting text copies it;
 - on macOS, whether Option sends Alt instead of typing its characters;
 - color-scheme file import and reset to framework defaults;
 - on Windows, the inline-image console runtime.
@@ -103,6 +113,22 @@ screen itself through `terminal.settings` in `lingxia.yaml`, an lxapp with appId
 The `terminal:` section of `lingxia.yaml` only names the settings lxapp;
 product-level YAML enables and places the surface, while user-facing settings
 live in app state.
+
+### Shortcuts
+
+| Action | macOS | Windows |
+| --- | --- | --- |
+| `newTab` | Cmd+T | Ctrl+Shift+T |
+| `closePane` | Cmd+W | Ctrl+Shift+W |
+| `nextTab` / `previousTab` | Cmd+Shift+] / Cmd+Shift+[ | Ctrl+Tab / Ctrl+Shift+Tab |
+| `splitRight` / `splitDown` | Cmd+D / Cmd+Shift+D | Alt+Shift+= / Alt+Shift+- |
+| `find` | Cmd+F | Ctrl+F |
+| `previousCommand` / `nextCommand` | Cmd+Up / Cmd+Down | Ctrl+Shift+Up / Ctrl+Shift+Down |
+| `copyCommandOutput` | Cmd+Shift+C | Ctrl+Shift+O |
+
+`keyboard.shortcuts` in the settings changes them, such as
+`{ "newTab": "ctrl+t" }`; an empty string turns one off. `shell.program` and
+`shell.args` replace the user's shell in new terminals.
 
 LingXia does not bundle a font. The default candidate order is JetBrains Mono,
 SF Mono, Cascadia Code, Menlo, and Consolas; the first installed monospaced
