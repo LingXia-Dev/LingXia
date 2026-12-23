@@ -61,7 +61,7 @@ use std::ffi::CStr;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, TrySendError};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -1230,8 +1230,15 @@ pub fn terminal_set_focused(id: u64, focused: bool) {
 }
 
 pub fn terminal_close(id: u64) {
-    if let Ok(mut sessions) = SESSIONS.lock() {
-        sessions.remove(&id);
+    let closed = SESSIONS
+        .lock()
+        .ok()
+        .and_then(|mut sessions| sessions.remove(&id));
+    if let Some(session) = closed {
+        // Ending the shell may take seconds. Nothing waits for it: not the registry, not a host's UI.
+        let _ = thread::Builder::new()
+            .name("lingxia-terminal-close".to_string())
+            .spawn(move || drop(session));
     }
 }
 
@@ -1410,7 +1417,8 @@ pub fn encode_key_event(event: TerminalKeyEvent, application_cursor: bool) -> Op
 }
 
 struct TerminalSession {
-    master: Box<dyn MasterPty + Send>,
+    /// Taken only as the session ends.
+    master: Option<Box<dyn MasterPty + Send>>,
     child: Box<dyn Child + Send + Sync>,
     writer: Arc<PtyWriterQueue>,
     output: Receiver<Vec<u8>>,
@@ -1520,6 +1528,36 @@ impl PtyWriterQueue {
         state.pending_bytes = 0;
         self.ready.notify_all();
     }
+}
+
+/// Passes on what the program prints until it ends, or until the session is closed: then the rest
+/// is dropped, read only `to_the_end`.
+fn read_output(
+    mut reader: impl Read,
+    output: SyncSender<Vec<u8>>,
+    wake: impl Fn(),
+    to_the_end: bool,
+) {
+    let mut open = true;
+    let mut buffer = [0_u8; 8192];
+    while let Ok(n @ 1..) = reader.read(&mut buffer) {
+        if !open {
+            continue;
+        }
+        open = match output.try_send(buffer[..n].to_vec()) {
+            Ok(()) => true,
+            Err(TrySendError::Full(chunk)) => {
+                wake();
+                output.send(chunk).is_ok()
+            }
+            Err(TrySendError::Disconnected(_)) => false,
+        };
+        if !open && !to_the_end {
+            break;
+        }
+        wake();
+    }
+    wake();
 }
 
 fn write_pty_chunked(writer: &mut dyn Write, bytes: &[u8]) -> std::io::Result<()> {
@@ -1783,7 +1821,7 @@ impl TerminalSession {
         let shell_pid = child.process_id();
         drop(pair.slave);
 
-        let mut reader = pair
+        let reader = pair
             .master
             .try_clone_reader()
             .map_err(|err| format!("clone pty reader failed: {err}"))?;
@@ -1833,33 +1871,14 @@ impl TerminalSession {
                     waker();
                 }
             };
-            let mut buffer = [0_u8; 8192];
-            loop {
-                match reader.read(&mut buffer) {
-                    Ok(0) => break,
-                    Ok(n) => match tx.try_send(buffer[..n].to_vec()) {
-                        Ok(()) => {}
-                        Err(TrySendError::Full(chunk)) => {
-                            wake();
-                            // Receiver dropped (session closed) makes
-                            // this fail with disconnect, exiting the
-                            // thread.
-                            if tx.send(chunk).is_err() {
-                                break;
-                            }
-                        }
-                        Err(TrySendError::Disconnected(_)) => break,
-                    },
-                    Err(_) => break,
-                }
-                wake();
-            }
-            wake();
+            // Windows before 11 24H2 closes a console only once its output is read to the end.
+            // Elsewhere this reader is what keeps the terminal of a closed session open.
+            read_output(reader, tx, wake, cfg!(windows));
         });
 
         let title_state = TerminalTitleState::new(shell_pid, shell_title.clone());
         Ok(Self {
-            master: pair.master,
+            master: Some(pair.master),
             child,
             writer: writer_queue,
             output: rx,
@@ -1941,6 +1960,8 @@ impl TerminalSession {
         cell_height: u16,
     ) -> Result<(), String> {
         self.master
+            .as_ref()
+            .ok_or("the session is closed")?
             .resize(PtySize {
                 rows,
                 cols,
@@ -2137,6 +2158,7 @@ impl TerminalSession {
         #[cfg(unix)]
         {
             self.master
+                .as_ref()?
                 .process_group_leader()
                 .and_then(|pid| u32::try_from(pid).ok())
         }
@@ -2222,9 +2244,13 @@ fn encode_mouse_wheel(sgr: bool, up: bool, col: u16, row: u16) -> Vec<u8> {
 impl Drop for TerminalSession {
     fn drop(&mut self) {
         self.writer.close();
+        // A full channel holds the reader, which would then never see the end.
+        self.output = mpsc::sync_channel(0).1;
         // Kill, then reap — without the wait the dead child lingers as
         // a zombie until the host process exits.
         let _ = self.child.kill();
+        // On macOS a shell exits only once its output is read or its terminal is gone.
+        self.master = None;
         let _ = self.child.wait();
     }
 }
@@ -2700,6 +2726,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_closed_session_reads_its_output_to_the_end_where_that_is_waited_for() {
+        for to_the_end in [true, false] {
+            let mut output = std::io::Cursor::new(vec![b'x'; 100_000]);
+            let (tx, rx) = mpsc::sync_channel(1);
+            drop(rx);
+            read_output(&mut output, tx, || {}, to_the_end);
+            assert_eq!(output.position() == 100_000, to_the_end);
+        }
+    }
+
     struct BlockingWriter {
         started: Option<mpsc::Sender<()>>,
         release: Arc<(Mutex<bool>, Condvar)>,
@@ -3156,6 +3193,28 @@ mod tests {
         let found = terminal_search_data(id, "needle", TerminalSearchMode::Plain, 10).unwrap();
         assert_eq!(found.matches[0].start_line, first + line);
         terminal_close(id);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn closing_a_busy_session_holds_up_no_other() {
+        let busy = terminal_create_with_spec(
+            80,
+            24,
+            TerminalSessionSpec {
+                program: Some("/usr/bin/yes".to_string()),
+                notice: Some("a notice".to_string()),
+                ..Default::default()
+            },
+        );
+        let other = terminal_create(80, 24);
+        assert!(busy != 0 && other != 0);
+        std::thread::sleep(Duration::from_millis(200));
+        let started = Instant::now();
+        terminal_close(busy);
+        assert!(terminal_write(other, "x"));
+        assert!(started.elapsed() < Duration::from_millis(500));
+        terminal_close(other);
     }
 
     #[test]
