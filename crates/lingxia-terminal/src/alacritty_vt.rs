@@ -57,6 +57,9 @@ const HISTORY_SLACK: usize = 512;
 /// Bytes parsed between two such counts, too few to fill the slack with wrapped text.
 const HISTORY_CHECK_BYTES: usize = 4096;
 
+/// Rows an image may scroll the screen by. The program can claim any number for a tiny picture.
+const MAX_IMAGE_SCROLL: u16 = 1024;
+
 /// Combining characters a cell keeps, far more than any script stacks. `alacritty_terminal` sets
 /// no limit, so output repeating one would grow a cell without end.
 const MAX_COMBINING: usize = 32;
@@ -2185,8 +2188,13 @@ impl VtInner {
             write_pty(&response);
         }
         if let Some((columns, rows)) = result.cursor_move {
-            let movement = format!("\x1b[{columns}C\x1b[{rows}B");
-            self.parser.advance(&mut self.term, movement.as_bytes());
+            if alternate_screen {
+                self.advance_counted(format!("\x1b[{rows}B").as_bytes());
+            } else {
+                // Index, unlike a cursor movement, scrolls to make room for the image.
+                self.advance_counted(&b"\x1bD".repeat(usize::from(rows.min(MAX_IMAGE_SCROLL))));
+            }
+            self.advance_counted(format!("\x1b[{columns}C").as_bytes());
         }
     }
 
@@ -2770,6 +2778,13 @@ mod tests {
             .iter()
             .map(|cell| cell.text.as_str())
             .collect::<String>()
+    }
+
+    #[test]
+    fn a_tiny_image_cannot_push_the_history_out() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        screen.feed(b"first\r\n\x1b_Ga=T,f=32,s=1,v=1,i=1,r=65535;/wAA/w==\x1b\\");
+        assert_eq!(screen.grid_text()[0].text, "first");
     }
 
     #[test]
@@ -3710,6 +3725,19 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         let placement = screen.image_snapshot(0).placements[0].clone();
         let line = placement.line - frame.first_line;
         assert_eq!(screen.text_in_range((line, 0), (line, 20)), "image");
+    }
+
+    #[test]
+    fn an_image_at_the_bottom_scrolls_and_leaves_the_cursor_after_it() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, None);
+        screen.feed(b"1\r\n2\r\n3\r\n\x1b_Ga=T,f=32,s=1,v=1,i=9,c=2,r=3;/wAA/w==\x1b\\x");
+        let snapshot = screen.image_snapshot(0);
+        let first = screen.scrollbar().unwrap().offset as i64;
+        let placement = &snapshot.placements[0];
+        assert!(placement.line >= first, "the whole image is on the screen");
+        assert!(placement.line + i64::from(placement.rows) <= first + 4);
+        screen.feed(b"\x1bc");
+        assert!(screen.image_snapshot(0).placements.is_empty());
     }
 
     #[test]
