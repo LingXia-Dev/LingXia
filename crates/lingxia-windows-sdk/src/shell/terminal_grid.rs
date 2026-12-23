@@ -425,7 +425,7 @@ pub(super) fn panel_snapshot_text(panel_id: &str) -> Option<String> {
 }
 
 /// The host window `panel_id`'s header was last painted into.
-pub(super) fn panel_window(panel_id: &str) -> Option<isize> {
+pub(crate) fn panel_window(panel_id: &str) -> Option<isize> {
     Some(panel_grids().get(panel_id)?.header.as_ref()?.hwnd)
 }
 

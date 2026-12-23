@@ -3867,7 +3867,7 @@ fn sync_window_layout(hwnd: HWND) {
     unsafe {
         let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut client);
     }
-    let mut native_panel_takes_focus = focused_input_host_panel().is_some();
+    let mut native_panel_takes_focus = focused_input_host_panel(hwnd).is_some();
     let mut overlay_webtags = Vec::new();
     // WebViews a maximized docked slot covers. They keep their frame and stay
     // visible to the lifecycle (nothing fires for the main or the covered
@@ -13349,7 +13349,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_GETDLGCODE
-                if !cover::has_cover_up(hwnd) && focused_input_host_panel().is_some() =>
+                if !cover::has_cover_up(hwnd) && focused_input_host_panel(hwnd).is_some() =>
             {
                 LRESULT(WindowsAndMessaging::DLGC_WANTCHARS as isize)
             }
@@ -13360,7 +13360,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     return LRESULT(0);
                 }
-                if handle_host_panel_key_message(msg, wparam, lparam) {
+                if handle_host_panel_key_message(hwnd, msg, wparam, lparam) {
                     return LRESULT(0);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -13370,7 +13370,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 if wparam.0 == usize::from(VK_CONTROL.0) {
                     refresh_terminal_link(hwnd);
                 }
-                handle_host_panel_key_message(msg, wparam, lparam);
+                handle_host_panel_key_message(hwnd, msg, wparam, lparam);
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_KEYDOWN => {
@@ -13402,7 +13402,8 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return LRESULT(0);
                 }
                 #[cfg(feature = "shell-chrome")]
-                if (wparam.0 == usize::from(VK_ESCAPE.0) || focused_input_host_panel().is_none())
+                if (wparam.0 == usize::from(VK_ESCAPE.0)
+                    || focused_input_host_panel(hwnd).is_none())
                     && sidebar_peek::handle_key(hwnd, wparam.0 as u32, lparam.0 & (1 << 30) != 0)
                 {
                     if wparam.0 == usize::from(VK_ESCAPE.0) {
@@ -13411,7 +13412,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return LRESULT(0);
                 }
                 if is_first_escape(msg, wparam, lparam)
-                    && focused_input_host_panel().is_none()
+                    && focused_input_host_panel(hwnd).is_none()
                     && cover::close_front_float(cover::host_of(hwnd))
                 {
                     #[cfg(feature = "shell-chrome")]
@@ -13435,12 +13436,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // terminal keeps its control keys, and a held key counts once.
                 #[cfg(feature = "browser-runtime")]
                 if lparam.0 & (1 << 30) == 0
-                    && focused_input_host_panel().is_none()
+                    && focused_input_host_panel(hwnd).is_none()
                     && crate::browser_shortcut_key(wparam.0 as u32)
                 {
                     return LRESULT(0);
                 }
-                if handle_host_panel_key_message(msg, wparam, lparam) {
+                if handle_host_panel_key_message(hwnd, msg, wparam, lparam) {
                     return LRESULT(0);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -13455,7 +13456,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     return LRESULT(0);
                 }
                 #[cfg(feature = "shell-chrome")]
-                if is_first_alt_left(wparam, lparam) && !host_panel_keeps_back() && go_back(hwnd) {
+                if is_first_alt_left(wparam, lparam)
+                    && !host_panel_keeps_back(hwnd)
+                    && go_back(hwnd)
+                {
                     return LRESULT(0);
                 }
                 // Alt+F4 stays the system's. F10 alone opens the window menu, so a terminal that
@@ -13463,7 +13467,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // otherwise takes the release of Alt for a lone press and opens the menu.
                 let vk = wparam.0;
                 if vk != usize::from(VK_F4.0)
-                    && handle_host_panel_key_message(msg, wparam, lparam)
+                    && handle_host_panel_key_message(hwnd, msg, wparam, lparam)
                     && vk == usize::from(VK_F10.0)
                 {
                     return LRESULT(0);
@@ -13840,13 +13844,13 @@ fn sided_key(vk: u32, lparam: LPARAM) -> u32 {
     }
 }
 
-fn handle_host_panel_key_message(msg: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
+fn handle_host_panel_key_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
     thread_local! {
         static PRESSED: std::cell::Cell<PressedKey> = const {
             std::cell::Cell::new(PressedKey { base: None, repeat: false })
         };
     }
-    let Some(panel_id) = focused_input_host_panel() else {
+    let Some(panel_id) = focused_input_host_panel(hwnd) else {
         return false;
     };
     let Some(handler) = host_panel_input_handler(&panel_id) else {
@@ -13918,7 +13922,7 @@ fn key_is_down(vk: i32) -> bool {
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
 fn sync_terminal_ime_position(hwnd: HWND) -> bool {
     let Some(panel_id) =
-        focused_input_host_panel().filter(|panel_id| crate::shell::is_terminal_panel(panel_id))
+        focused_input_host_panel(hwnd).filter(|panel_id| crate::shell::is_terminal_panel(panel_id))
     else {
         return false;
     };
@@ -13953,23 +13957,39 @@ fn sync_terminal_ime_position(hwnd: HWND) -> bool {
     }
 }
 
-fn focused_input_host_panel() -> Option<String> {
+/// The native panel that gets what is typed into the host window `hwnd`.
+pub(crate) fn focused_input_host_panel(hwnd: HWND) -> Option<String> {
     if let Some(panel_id) = FOCUSED_HOST_PANEL
         .get()
         .and_then(|focused| focused.lock().ok())
         .and_then(|focused| focused.clone())
         && visible_host_panel_accepts_input(&panel_id)
+        && host_panel_is_in(&panel_id, hwnd)
     {
         return Some(panel_id);
     }
-    visible_input_host_panels().into_iter().next()
+    visible_input_host_panels()
+        .into_iter()
+        .find(|panel_id| host_panel_is_in(panel_id, hwnd))
+}
+
+/// Whether the panel is in the host window `hwnd`, or in none yet.
+fn host_panel_is_in(panel_id: &str, hwnd: HWND) -> bool {
+    #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+    return crate::shell::terminal_grid::panel_window(panel_id)
+        .is_none_or(|window| window == hwnd_handle(hwnd));
+    #[cfg(not(all(feature = "shell-chrome", feature = "terminal-runtime")))]
+    {
+        let _ = (panel_id, hwnd);
+        true
+    }
 }
 
 /// Typing reaches a visible terminal from anywhere in the window. Back does so only until the
 /// sidebar is pressed.
 #[cfg(feature = "shell-chrome")]
-fn host_panel_keeps_back() -> bool {
-    !SIDEBAR_PRESSED_LAST.load(Ordering::Relaxed) && focused_input_host_panel().is_some()
+fn host_panel_keeps_back(hwnd: HWND) -> bool {
+    !SIDEBAR_PRESSED_LAST.load(Ordering::Relaxed) && focused_input_host_panel(hwnd).is_some()
 }
 
 fn visible_input_host_panels() -> Vec<String> {
@@ -14995,18 +15015,24 @@ mod tests {
         );
         mark_panel_visible(panel, true);
         focus_host_panel(panel);
-        assert!(host_panel_keeps_back());
+        assert!(host_panel_keeps_back(HWND::default()));
         SIDEBAR_PRESSED_LAST.store(true, Ordering::Relaxed);
-        assert!(!host_panel_keeps_back());
-        let typed =
-            || handle_host_panel_key_message(WindowsAndMessaging::WM_CHAR, WPARAM('a' as usize));
+        assert!(!host_panel_keeps_back(HWND::default()));
+        let typed = || {
+            handle_host_panel_key_message(
+                HWND::default(),
+                WindowsAndMessaging::WM_CHAR,
+                WPARAM('a' as usize),
+                LPARAM(0),
+            )
+        };
         assert!(!typed());
-        assert!(!host_panel_keeps_back());
+        assert!(!host_panel_keeps_back(HWND::default()));
         taken.store(true, Ordering::Relaxed);
         assert!(typed());
-        assert!(host_panel_keeps_back());
+        assert!(host_panel_keeps_back(HWND::default()));
         mark_panel_visible(panel, false);
-        assert!(!host_panel_keeps_back());
+        assert!(!host_panel_keeps_back(HWND::default()));
         HOST_PANELS.get().unwrap().lock().unwrap().remove(panel);
         lingxia_windows_contract::clear_host_panel_input_handler(panel);
     }
