@@ -5094,10 +5094,19 @@ fn demote_lxapp_main_at(appid: &str, edge: &str) -> bool {
     if let Some(owner_appid) = shell_owner_appid()
         && let Some(owner) = lxapp::try_get(&owner_appid)
     {
-        if let Some(active) = owner.surface_switcher_snapshot().active_surface_id
-            && let Err(error) = present_successor_main(&owner, &active)
-        {
-            log::warn!("failed to present successor main surface {active}: {error}");
+        if let Some(active) = owner.surface_switcher_snapshot().active_surface_id {
+            crate::window_host::with_host_layout_batch(|| {
+                let covered = matches!(
+                    owner.main_surface_content(&active),
+                    Some(lingxia_surface::SurfaceContent::Native { .. })
+                );
+                if covered && let Ok(under) = owner.current_page() {
+                    crate::window_host::replace_covered_main(&page.webtag(), &under.webtag());
+                }
+                if let Err(error) = present_successor_main(&owner, &active) {
+                    log::warn!("failed to present successor main surface {active}: {error}");
+                }
+            });
         }
         sync_shell_layout(&owner_appid);
     }

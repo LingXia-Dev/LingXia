@@ -3580,9 +3580,7 @@ fn content_rect_for_window(hwnd: HWND, webtag_key: &str) -> RECT {
     if let Some(active_key) = active_webtag_key_for_window(hwnd)
         && let Some(attached) = attached_layout_for_window(hwnd, &active_key, client)
     {
-        if webtag_key == active_key {
-            return normalize_rect(attached.main);
-        }
+        // Before the main: a page moved to an aside may still be the window's active one.
         if let Some(panel) = attached
             .panels
             .iter()
@@ -3593,6 +3591,9 @@ fn content_rect_for_window(hwnd: HWND, webtag_key: &str) -> RECT {
             let mut rect = panel.rect;
             rect.top = panel_webview_top(&panel.panel_id, panel.rect, panel.header_rect);
             return normalize_rect(rect);
+        }
+        if webtag_key == active_key {
+            return normalize_rect(attached.main);
         }
     }
     let content = normalize_rect(renderer.content_rect(client, &current_window_layout(webtag_key)));
@@ -3640,15 +3641,12 @@ fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], Co
     // header), so the band above it owns the top arcs and the webview the
     // bottom ones.
     if let Some(attached) = attached_layout_for_window(hwnd, &active_key, client) {
-        let card = if webtag_key == active_key {
-            Some(attached.main_region)
-        } else {
-            attached
-                .panels
-                .iter()
-                .find(|panel| panel.webtag_key == webtag_key)
-                .map(|panel| panel.rect)
-        };
+        let card = attached
+            .panels
+            .iter()
+            .find(|panel| panel.webtag_key == webtag_key)
+            .map(|panel| panel.rect)
+            .or_else(|| (webtag_key == active_key).then_some(attached.main_region));
         if let Some(card) = card {
             return (
                 crate::shell::workspace_corner_radii(
@@ -12399,7 +12397,28 @@ fn restore_previous_lxapp_after_hide(host: Option<HWND>, hidden: &WebTag) {
     else {
         return;
     };
-    let Some(restore_handler) = find_webview_handler(&restore) else {
+    give_host_main(host, &restore);
+}
+
+/// Puts `page` under the terminal that covers the main, in place of `moved`, which went to an
+/// aside: a terminal is never a window's active page, so `moved` would be laid out as the main.
+pub(crate) fn replace_covered_main(moved: &WebTag, page: &WebTag) {
+    let host = HOST_ACTIVE_WEBTAG
+        .get()
+        .and_then(|hosts| hosts.lock().ok())
+        .and_then(|hosts| {
+            hosts
+                .iter()
+                .find(|(_, key)| key.as_str() == moved.key())
+                .map(|(host, _)| *host)
+        });
+    if let Some(host) = host {
+        give_host_main(hwnd_from_handle(host), page);
+    }
+}
+
+fn give_host_main(host: HWND, restore: &WebTag) {
+    let Some(restore_handler) = find_webview_handler(restore) else {
         return;
     };
     if webtag_is_visible(restore.key()) {
@@ -12410,7 +12429,7 @@ fn restore_previous_lxapp_after_hide(host: Option<HWND>, hidden: &WebTag) {
     set_primary_host_window(host);
     sync_window_layout(host);
     if restore_handler.set_content_visible(true).is_ok() {
-        mark_active(&restore);
+        mark_active(restore);
         notify_webtag_visibility(restore.key(), true);
         invalidate_window_chrome(host);
     }
