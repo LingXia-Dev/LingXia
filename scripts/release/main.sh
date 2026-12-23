@@ -42,8 +42,11 @@ Runner options:
 
 SDK options:
   --platform <name>   apple/ios, android, harmony, or all
-  --gh-upload         Upload built SDK assets to the GitHub release tag
-  --tag <tag>         Release tag to upload to (default: lingxia-sdk-v<version>)
+  --out <dir>         Output directory
+  --cli <lingxia>     Use this lingxia binary
+  --checksums         Write a checksums file beside the assets
+  CI publishes apple and android. Harmony is built here, then uploaded with
+  `gh release upload lingxia-sdk-v<version> <files>`.
 
 Examples:
   scripts/release/main.sh doctor
@@ -51,7 +54,7 @@ Examples:
   scripts/release/main.sh npm --package all --publish
   scripts/release/main.sh cli --target all --publish
   scripts/release/main.sh runner --publish
-  scripts/release/main.sh sdk --platform all --gh-upload
+  scripts/release/main.sh sdk --platform harmony --out dist/sdk --checksums
 EOF
 }
 
