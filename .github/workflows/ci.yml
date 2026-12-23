@@ -5,9 +5,12 @@ on:
     branches: [main]
     # The site is built and deployed on its own; it links to no workspace code.
     paths-ignore: ['website/**']
+  # A push to a pull request runs the Linux checks (scripts/ci/ci-tier.sh); the merge queue runs
+  # the whole set. No `paths-ignore`: a required check that never reports blocks the merge.
   pull_request:
     branches: [main]
-    paths-ignore: ['website/**']
+    types: [opened, synchronize, reopened, labeled]
+  merge_group:
   workflow_dispatch:
     inputs:
       focus:
@@ -35,6 +38,11 @@ concurrency:
   # rust-cache gets saved (PRs restore it) — a cancelled main run saves none.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
+  # The changed paths of a pull request.
+  pull-requests: read
+
 env:
   CARGO_TERM_COLOR: always
   # Full debuginfo is dead weight in CI: it inflates every target directory
@@ -54,6 +62,7 @@ jobs:
     name: Detect changes
     runs-on: ubuntu-latest
     outputs:
+      full: ${{ steps.compute.outputs.full }}
       rust: ${{ steps.compute.outputs.rust }}
       i18n: ${{ steps.compute.outputs.i18n }}
       ios: ${{ steps.compute.outputs.ios }}
@@ -286,6 +295,7 @@ jobs:
       - name: Test matrix selection
         shell: bash
         run: |
+          bash scripts/ci/test-ci-tier.sh
           bash scripts/ci/test-automation-matrix.sh
           bash scripts/ci/test-cli-matrix.sh
           bash scripts/ci/test-cli-fingerprint.sh
@@ -337,6 +347,8 @@ jobs:
           WINDOWS_GREP: ${{ inputs.focus == 'automation-windows' && inputs.windows_grep || '' }}
           FOCUS: ${{ github.event_name == 'workflow_dispatch' && inputs.focus || 'auto' }}
           IS_MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          EVENT_NAME: ${{ github.event_name }}
           # A release/* PR (from Prepare Release PR) only touches Cargo.toml /
           # install.sh / packages/*, so the path filters would skip sdk/harmony.
           # Force the FULL validate set on release PRs so a maintainer sees every
@@ -464,7 +476,20 @@ jobs:
           if [[ "$rust" == "true" ]]; then
             rust_test=$(any "$rel" "$IS_MAIN_PUSH")
           fi
+          tier=$(bash scripts/ci/ci-tier.sh)
+          if [[ "$tier" == "full=false" ]]; then
+            ios=false
+            macos=false
+            android=false
+            runner=false
+            sdk_apple=false
+            sdk_android=false
+            harmony=false
+            cli_build=false
+            matrix_outputs=$(bash scripts/ci/automation-matrix.sh)
+          fi
           {
+            echo "$tier"
             echo "rust=$rust"
             echo "i18n=$i18n"
             echo "ios=$ios"
@@ -558,7 +583,7 @@ jobs:
 
   build-cli-macos:
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_macos == 'true' }}
+    if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_macos == 'true') }}
     name: Build CLI (macos)
     runs-on: macos-latest
     timeout-minutes: 30
@@ -800,7 +825,7 @@ jobs:
   # job this gives clippy coverage of every host's code paths.
   rust-windows-target:
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
     name: Windows Target / ${{ matrix.suite }}
     runs-on: windows-latest
     # lingxia-cli vendors OpenSSL on Windows (~11 min per profile); the suites
@@ -1058,7 +1083,7 @@ jobs:
   # host backend. Android / Windows backends are covered by the *-target jobs.
   rust-clippy:
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
     name: Clippy
     runs-on: macos-latest
     timeout-minutes: 30
@@ -1102,7 +1127,7 @@ jobs:
   # and clippy stays a fast pure-lint gate.
   view-unit-tests:
     needs: [changes, build-cli-macos]
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
     name: View unit tests
     runs-on: macos-latest
     timeout-minutes: 30
@@ -2200,7 +2225,7 @@ jobs:
   # render or a VIEW_* error. Cost budgets are checked locally; timings are printed for information.
   view-corpus:
     needs: [changes, build-cli-macos]
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true' }}
+    if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true') }}
     name: View corpus
     runs-on: macos-latest
     timeout-minutes: 30
@@ -2415,7 +2440,7 @@ jobs:
             echo "⚠️ A gating job was cancelled"
             exit 1
           fi
-          if [[ "${{ needs.changes.outputs.rust }}" == "true" && "${{ needs.view-unit-tests.result }}" != "success" ]]; then
+          if [[ "${{ needs.changes.outputs.full }}" == "true" && "${{ needs.changes.outputs.rust }}" == "true" && "${{ needs.view-unit-tests.result }}" != "success" ]]; then
             echo "❌ View unit tests did not succeed (result=${{ needs.view-unit-tests.result }})"
             exit 1
           fi
@@ -2426,5 +2451,9 @@ jobs:
           if [[ "${{ needs.changes.outputs.automation_macos }}" == "true" && "${{ needs.showcase-automation.result }}" != "success" ]]; then
             echo "❌ Showcase automation did not succeed (result=${{ needs.showcase-automation.result }})"
             exit 1
+          fi
+          if [[ "${{ needs.changes.outputs.full }}" != "true" ]]; then
+            echo "✅ Linux checks passed; macOS, Windows and the phone builds run in the merge queue, or now with the \`full-ci\` label" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           echo "✅ Gating CI checks passed (skipped jobs are OK)"
