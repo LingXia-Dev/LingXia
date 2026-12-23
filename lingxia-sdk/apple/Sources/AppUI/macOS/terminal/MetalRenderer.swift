@@ -423,6 +423,12 @@ final class LingXiaTerminalMetalRenderer {
         }
     }
 
+    /// Gives back the layer's window-sized buffers. The next `render` makes them again.
+    func releaseBuffers() {
+        guard gpuHandle != 0, !isHeadlessHandle else { return }
+        _ = terminalGpuResize(gpuHandle, 1, 1)
+    }
+
     func image(frame: LingXiaTerminalGPUFrame, context: LingXiaTerminalRenderContext) -> CGImage? {
         let pixelWidth = UInt32(max(1, Int((context.viewSize.width * context.scale).rounded())))
         let pixelHeight = UInt32(max(1, Int((context.viewSize.height * context.scale).rounded())))

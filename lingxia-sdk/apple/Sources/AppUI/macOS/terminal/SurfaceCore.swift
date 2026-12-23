@@ -1583,7 +1583,19 @@ private final class LingXiaTerminalCanvasView: NSView {
         setNeedsRender()
     }
 
+    private var isShown: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
+
+    /// A terminal nobody sees, such as one in another tab, keeps no window-sized buffers.
+    private func releaseBuffersIfHidden() {
+        // A view on its way to another place in the window leaves the window for a moment.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isShown else { return }
+            self.renderer?.releaseBuffers()
+        }
+    }
+
     private func renderGPUFrame() {
+        guard isShown else { return }
         guard let renderer, let metalLayer else { return }
         let scale = backingScale
         metalLayer.contentsScale = scale
@@ -2045,6 +2057,9 @@ private final class LingXiaTerminalCanvasView: NSView {
                 self, selector: #selector(reportFocus),
                 name: NSWindow.didBecomeKeyNotification, object: window
             )
+            setNeedsRender()
+        } else {
+            releaseBuffersIfHidden()
         }
     }
 
@@ -2070,6 +2085,11 @@ private final class LingXiaTerminalCanvasView: NSView {
     override func viewDidUnhide() {
         super.viewDidUnhide()
         setNeedsRender()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        releaseBuffersIfHidden()
     }
 
     override func mouseDown(with event: NSEvent) {
