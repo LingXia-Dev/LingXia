@@ -2798,12 +2798,25 @@ pub(super) fn focus_pane(panel_id: &str, session_id: u64) {
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn is_session_in_use(panel_id: &str, session_id: u64) -> bool {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GA_ROOT, GUITHREADINFO, GetAncestor, GetForegroundWindow, GetGUIThreadInfo,
+        GetWindowThreadProcessId,
+    };
 
     active_session_id(panel_id) == Some(session_id)
         && super::terminal_grid::panel_window(panel_id).is_some_and(|hwnd| unsafe {
-            let root = GetAncestor(HWND(hwnd as *mut _), GA_ROOT);
-            !root.0.is_null() && GetForegroundWindow() == root
+            let hwnd = HWND(hwnd as *mut _);
+            let root = GetAncestor(hwnd, GA_ROOT);
+            let mut thread = GUITHREADINFO {
+                cbSize: size_of::<GUITHREADINFO>() as u32,
+                ..Default::default()
+            };
+            // A page beside the terminal has focus in a window of its own.
+            !root.0.is_null()
+                && GetForegroundWindow() == root
+                && GetGUIThreadInfo(GetWindowThreadProcessId(hwnd, None), &mut thread).is_ok()
+                && thread.hwndFocus == hwnd
+                && crate::window_host::focused_input_host_panel(hwnd).as_deref() == Some(panel_id)
         })
 }
 
