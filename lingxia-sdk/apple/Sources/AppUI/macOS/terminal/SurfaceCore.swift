@@ -591,6 +591,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.onCopy = { [weak self] start, end in
             self?.session.copy(from: start, to: end)
         }
+        terminalView.onKey = { [weak self] vk, character, modifiers in
+            self?.session.send(vk: vk, character: character, modifiers: modifiers)
+        }
         terminalView.onMousePress = { [weak self] report in
             self?.session.press(report) ?? false
         }
@@ -1141,6 +1144,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onInput: ((String) -> Void)?
     /// Pastes text; unless confirmed, asks first when it would run by itself.
     var onPaste: ((String, Bool, @escaping @MainActor @Sendable () -> Void) -> Void)?
+    /// Sends a named key with its modifiers.
+    var onKey: ((UInt32, UnicodeScalar, NSEvent.ModifierFlags) -> Void)?
     /// Gives a press to the program if it tracks the mouse, and answers whether it does.
     var onMousePress: ((LingXiaTerminalMouseReport) -> Bool)?
     /// Reports a release or a movement.
@@ -1182,7 +1187,6 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var cursorCol = 0
     private var cursorVisible = true
     private var cursorStyle = "block"
-    private var applicationCursor = false
     private var alternateScreen = false
     private var scrollbar: LingXiaTerminalScrollbar?
     private var scrollbarVisible = false
@@ -1322,7 +1326,6 @@ private final class LingXiaTerminalCanvasView: NSView {
         cursorCol = frame.cursorCol
         cursorVisible = frame.cursorVisible
         cursorStyle = ["block", "bar", "underline", "block-hollow"][Int(min(frame.cursorStyle, 3))]
-        applicationCursor = frame.applicationCursor
         alternateScreen = frame.alternateScreen
         if frame.scrollbarTotal > 0 {
             scrollbar = LingXiaTerminalScrollbar(
@@ -2074,12 +2077,15 @@ private final class LingXiaTerminalCanvasView: NSView {
     }
 
     private func sendMappedKeyDown(_ event: NSEvent, source: String) -> Bool {
-        guard let input = LingXiaTerminalKeyMapper.input(for: event, applicationCursor: applicationCursor) else {
+        guard let input = LingXiaTerminalKeyMapper.input(for: event, alternateScreen: alternateScreen) else {
             lxTerminalLog("\(source).keyDown pass keyCode=\(event.keyCode)")
             return false
         }
-        lxTerminalLog("\(source).keyDown input keyCode=\(event.keyCode) bytes=\(input.utf8.count) appCursor=\(applicationCursor)")
-        onInput?(input)
+        lxTerminalLog("\(source).keyDown input keyCode=\(event.keyCode)")
+        switch input {
+        case .text(let text): onInput?(text)
+        case .key(let vk, let character): onKey?(vk, character, event.modifierFlags)
+        }
         return true
     }
 
@@ -2568,6 +2574,20 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             if !ok {
                 LXLog.error("terminal write failed session=\(self.sessionID)", category: "MacTerminalPTY")
             }
+        }
+    }
+
+    func send(vk: UInt32, character: UnicodeScalar, modifiers: NSEvent.ModifierFlags) {
+        ioQueue.async { [weak self] in
+            guard let self, self.sessionID != 0 else { return }
+            _ = terminalSessionKey(
+                self.sessionID,
+                vk,
+                character.value,
+                modifiers.contains(.shift),
+                modifiers.contains(.option),
+                modifiers.contains(.control)
+            )
         }
     }
 

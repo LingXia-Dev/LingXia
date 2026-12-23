@@ -1009,6 +1009,16 @@ mod bridge {
             ctrl: bool,
         ) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionKey")]
+        fn terminal_session_key(
+            id: u64,
+            vk: u32,
+            character: u32,
+            shift: bool,
+            alt: bool,
+            ctrl: bool,
+        ) -> bool;
+
         #[swift_bridge(swift_name = "terminalSessionScroll")]
         fn terminal_session_scroll(
             id: u64,
@@ -3797,6 +3807,35 @@ pub fn terminal_session_mouse(
     #[cfg(not(feature = "terminal-runtime"))]
     {
         let _ = (id, action, button, col, row, shift, alt, ctrl);
+        false
+    }
+}
+
+/// Sends a named key: `vk`, a Windows virtual-key code, or else the `character` it types.
+pub fn terminal_session_key(
+    id: u64,
+    vk: u32,
+    character: u32,
+    shift: bool,
+    alt: bool,
+    ctrl: bool,
+) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let event = lingxia_terminal::TerminalKeyEvent {
+            vk,
+            ctrl,
+            shift,
+            alt,
+            character: char::from_u32(character).filter(|character| *character != '\0'),
+        };
+        lingxia_terminal::terminal_encode_key(id, event)
+            .is_some_and(|input| crate::terminal::terminal_write(id, &input))
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, vk, character, shift, alt, ctrl);
         false
     }
 }

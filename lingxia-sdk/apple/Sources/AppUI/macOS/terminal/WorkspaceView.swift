@@ -279,58 +279,69 @@ enum LingXiaTerminalSplitDirection: Equatable {
     case down
 }
 
+/// What a key press sends to the program.
+enum LingXiaTerminalKeyInput: Sendable {
+    case text(String)
+    /// A named key, which the engine encodes: a Windows virtual-key code, or the character it types.
+    case key(vk: UInt32 = 0, character: UnicodeScalar = "\0")
+}
+
 enum LingXiaTerminalKeyMapper {
-    static func input(for event: NSEvent, applicationCursor: Bool = false) -> String? {
-        if event.modifierFlags.contains(.command) {
+    static func input(for event: NSEvent, alternateScreen: Bool) -> LingXiaTerminalKeyInput? {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if modifiers.contains(.command) {
             return nil
         }
-
-        if let sequence = escapeSequence(for: event, applicationCursor: applicationCursor) {
-            return sequence
+        // Shells bind words to Meta-b and Meta-f, and not to the arrows a full-screen program reads.
+        if modifiers == .option, !alternateScreen {
+            switch Int(event.keyCode) {
+            case 123: return .text("\u{1B}b")
+            case 124: return .text("\u{1B}f")
+            default: break
+            }
         }
-
-        if event.modifierFlags.contains(.control),
-           let control = controlSequence(for: event) {
-            return control
+        if let key = namedKey(event.keyCode) {
+            return key
         }
-
-        if let chars = event.characters, !chars.isEmpty {
-            return chars
+        if modifiers.contains(.control), let control = controlSequence(for: event) {
+            return .text(modifiers.contains(.option) ? "\u{1B}" + control : control)
         }
-        if let chars = event.charactersIgnoringModifiers, !chars.isEmpty {
-            return chars
+        guard let text = event.characters, !text.isEmpty,
+              // AppKit's codes for keys that type nothing.
+              !text.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) }) else {
+            return nil
         }
-        return nil
+        return .text(text)
     }
 
-    private static func escapeSequence(for event: NSEvent, applicationCursor: Bool) -> String? {
-        let modifiers = event.modifierFlags
-        switch Int(event.keyCode) {
-        case 123: return applicationCursor ? "\u{1B}OD" : "\u{1B}[D" // left
-        case 124: return applicationCursor ? "\u{1B}OC" : "\u{1B}[C" // right
-        case 125: return applicationCursor ? "\u{1B}OB" : "\u{1B}[B" // down
-        case 126: return applicationCursor ? "\u{1B}OA" : "\u{1B}[A" // up
-        case 48: return modifiers.contains(.shift) ? "\u{1B}[Z" : "\t"
-        case 51: return "\u{7F}"    // delete/backspace
-        case 53: return "\u{1B}"    // escape
-        case 36, 76: return "\r"    // return / keypad enter
-        case 115: return "\u{1B}[H" // home
-        case 119: return "\u{1B}[F" // end
-        case 116: return "\u{1B}[5~" // page up
-        case 121: return "\u{1B}[6~" // page down
-        case 117: return "\u{1B}[3~" // forward delete
-        case 122: return "\u{1B}OP" // F1
-        case 120: return "\u{1B}OQ" // F2
-        case 99: return "\u{1B}OR" // F3
-        case 118: return "\u{1B}OS" // F4
-        case 96: return "\u{1B}[15~" // F5
-        case 97: return "\u{1B}[17~" // F6
-        case 98: return "\u{1B}[18~" // F7
-        case 100: return "\u{1B}[19~" // F8
-        case 101: return "\u{1B}[20~" // F9
-        case 109: return "\u{1B}[21~" // F10
-        case 103: return "\u{1B}[23~" // F11
-        case 111: return "\u{1B}[24~" // F12
+    private static func namedKey(_ keyCode: UInt16) -> LingXiaTerminalKeyInput? {
+        switch Int(keyCode) {
+        case 123: return .key(vk: 0x25) // left
+        case 124: return .key(vk: 0x27) // right
+        case 125: return .key(vk: 0x28) // down
+        case 126: return .key(vk: 0x26) // up
+        case 48: return .key(character: "\t")
+        case 51: return .key(character: "\u{08}") // backspace
+        case 53: return .key(character: "\u{1B}")
+        case 36, 76: return .key(character: "\r") // return, keypad enter
+        case 114: return .key(vk: 0x2D) // help, where a PC keyboard has insert
+        case 115: return .key(vk: 0x24) // home
+        case 119: return .key(vk: 0x23) // end
+        case 116: return .key(vk: 0x21) // page up
+        case 121: return .key(vk: 0x22) // page down
+        case 117: return .key(vk: 0x2E) // forward delete
+        case 122: return .key(vk: 0x70) // F1
+        case 120: return .key(vk: 0x71)
+        case 99: return .key(vk: 0x72)
+        case 118: return .key(vk: 0x73)
+        case 96: return .key(vk: 0x74)
+        case 97: return .key(vk: 0x75)
+        case 98: return .key(vk: 0x76)
+        case 100: return .key(vk: 0x77)
+        case 101: return .key(vk: 0x78)
+        case 109: return .key(vk: 0x79)
+        case 103: return .key(vk: 0x7A)
+        case 111: return .key(vk: 0x7B) // F12
         default: return nil
         }
     }

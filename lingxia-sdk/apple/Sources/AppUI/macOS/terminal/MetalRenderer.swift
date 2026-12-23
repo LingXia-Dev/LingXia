@@ -51,7 +51,6 @@ struct LingXiaTerminalGPUFrame {
     var cursorRow = 0
     var cursorVisible = false
     var cursorStyle: UInt8 = 0
-    var applicationCursor = false
     var alternateScreen = false
     var scrollbarTotal: UInt64 = 0
     var scrollbarOffset: UInt64 = 0
@@ -122,7 +121,6 @@ enum LingXiaTerminalFrameSource {
         frame.cursorRow = Int(handle.cursor_row)
         frame.cursorVisible = handle.cursor_visible
         frame.cursorStyle = handle.cursor_style
-        frame.applicationCursor = handle.application_cursor
         frame.alternateScreen = handle.alternate_screen
         frame.scrollbarTotal = handle.scrollbar_total
         frame.scrollbarOffset = handle.scrollbar_offset
