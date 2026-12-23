@@ -1181,7 +1181,8 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
                 systemStatusBar?.layer?.backgroundColor = NSColor.clear.cgColor
                 updateStatusBarTextColors(textStyle: textStyle)
                 navBar.subviews.forEach { $0.removeFromSuperview() }
-                navBar.isHidden = false
+                // Hidden, not just clear: a clear bar still takes the page's clicks.
+                navBar.isHidden = true
                 viewController?.updateTopMargin(0)
             }
         } else {
@@ -1189,7 +1190,7 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
             systemStatusBar?.layer?.backgroundColor = NSColor.clear.cgColor
             updateStatusBarTextColors(textStyle: "")
             navBar.subviews.forEach { $0.removeFromSuperview() }
-            navBar.isHidden = false
+            navBar.isHidden = true
             viewController?.updateTopMargin(0)
         }
         applyCapsuleChrome(from: config)
