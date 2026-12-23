@@ -528,6 +528,8 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
         fatalError("init(coder:) has not been implemented")
     }
 
+    private var submitted: (query: String, caseSensitive: Bool, wholeWord: Bool)?
+
     var identity: (query: String, caseSensitive: Bool, wholeWord: Bool) {
         (field.stringValue, caseButton.state == .on, wordButton.state == .on)
     }
@@ -588,6 +590,9 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
 
     private func submit() {
         let identity = identity
+        // The field reports a change both as its delegate's and by its action.
+        guard submitted.map({ $0 != identity }) ?? true else { return }
+        submitted = identity
         onSearch?(identity.query, identity.caseSensitive, identity.wholeWord)
     }
 
