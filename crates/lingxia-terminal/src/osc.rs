@@ -7,6 +7,7 @@
 //! those sequences into typed events for hosts.
 
 use crate::keyboard::KeyboardRequest;
+use crate::queries::Request;
 
 /// A completed OSC sequence located in a fed byte range.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +49,11 @@ pub enum TappedControl {
         end: usize,
         request: KeyboardRequest,
     },
+    Request {
+        start: usize,
+        end: usize,
+        request: Request,
+    },
 }
 
 impl TappedControl {
@@ -58,7 +64,8 @@ impl TappedControl {
             Self::KittyGraphics { start, end, .. }
             | Self::ClearScreen { start, end, .. }
             | Self::Reset { start, end }
-            | Self::Keyboard { start, end, .. } => (*start, *end),
+            | Self::Keyboard { start, end, .. }
+            | Self::Request { start, end, .. } => (*start, *end),
         }
     }
 }
@@ -73,6 +80,8 @@ enum TapState {
     OscEsc,
     Apc,
     ApcEsc,
+    Dcs,
+    DcsEsc,
     String,
     StringEsc,
 }
@@ -101,6 +110,8 @@ impl OscTap {
     /// bound memory when a peer floods the stream.
     const MAX_OSC_BODY: usize = 256 * 1024;
     const MAX_APC_BODY: usize = 96 * 1024 * 1024;
+    /// Only short questions are of interest.
+    const MAX_DCS_BODY: usize = 4096;
 
     #[cfg(test)]
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<TappedOsc> {
@@ -149,7 +160,11 @@ impl OscTap {
                             self.buffer.clear();
                             TapState::Apc
                         }
-                        b'P' | b'X' | b'^' => TapState::String,
+                        b'P' => {
+                            self.buffer.clear();
+                            TapState::Dcs
+                        }
+                        b'X' | b'^' => TapState::String,
                         b'c' => {
                             let end = index + 1;
                             tapped.push(TappedControl::Reset { start, end });
@@ -172,6 +187,12 @@ impl OscTap {
                             && let Some(request) = KeyboardRequest::parse(&self.csi)
                         {
                             tapped.push(TappedControl::Keyboard {
+                                start,
+                                end,
+                                request,
+                            });
+                        } else if let Some(request) = Request::parse_csi(&self.csi, byte) {
+                            tapped.push(TappedControl::Request {
                                 start,
                                 end,
                                 request,
@@ -263,6 +284,33 @@ impl OscTap {
                             TapState::Ground
                         };
                     }
+                }
+                TapState::Dcs => match byte {
+                    0x1b => self.state = TapState::DcsEsc,
+                    // Cancelled, as in the emulator.
+                    0x18 | 0x1a => self.state = TapState::Ground,
+                    _ if self.buffer.len() >= Self::MAX_DCS_BODY => {
+                        self.buffer.clear();
+                        self.state = TapState::String;
+                    }
+                    _ => self.buffer.push(byte),
+                },
+                TapState::DcsEsc => {
+                    self.state = match byte {
+                        b'\\' => {
+                            if let Some(request) = Request::parse_dcs(&self.buffer) {
+                                tapped.push(TappedControl::Request {
+                                    start,
+                                    end: index + 1,
+                                    request,
+                                });
+                            }
+                            TapState::Ground
+                        }
+                        0x1b => TapState::DcsEsc,
+                        // What came first is of no interest once an escape is inside.
+                        _ => TapState::String,
+                    };
                 }
                 TapState::String => match byte {
                     0x9c => self.state = TapState::Ground,

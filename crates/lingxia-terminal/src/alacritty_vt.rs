@@ -32,6 +32,7 @@ use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
 use crate::links::{LinkProbe, ProbeChar};
 use crate::osc::{OscProgress, OscSemantic, OscTap, TappedControl, parse_osc};
 use crate::places::{Foreground, Place, PlaceLog};
+use crate::queries::{self, Request};
 use crate::search::SearchRow;
 
 // Attr bits packed into `Cell.attrs` (bit 0 = bold, 1 = italic, 2 =
@@ -684,6 +685,10 @@ struct VtInner {
     /// The shell reports its own directory, which beats looking at its process.
     reports_cwd: bool,
     keyboard: KeyboardModes,
+    /// The program wants to know when the theme turns light or dark.
+    color_scheme_reports: bool,
+    /// The program wants each new size in the stream.
+    size_reports: bool,
 }
 
 // ── Renderer frame (damage-tracked, allocation-free cells) ─────────────
@@ -948,6 +953,8 @@ impl VtScreen {
                 foreground: Foreground::Local,
                 reports_cwd: false,
                 keyboard: KeyboardModes::default(),
+                color_scheme_reports: false,
+                size_reports: false,
             }),
         }
     }
@@ -983,7 +990,10 @@ impl VtScreen {
                 inner.parser.stop_sync(&mut inner.term);
                 inner.settle_history();
             }
-            inner.advance_grid(&bytes[start..end], &linefeeds, start);
+            if !matches!(&control, TappedControl::Request { request, .. } if request.is_ours_alone())
+            {
+                inner.advance_grid(&bytes[start..end], &linefeeds, start);
+            }
             inner.record_control(control);
             if synchronized {
                 inner.parser.advance(&mut inner.term, b"\x1b[?2026h");
@@ -1051,7 +1061,11 @@ impl VtScreen {
     /// change is a repaint and never a reflow.
     pub fn set_theme(&self, theme: ThemeColors) {
         let mut inner = self.inner.lock();
+        let turned = queries::is_dark(inner.theme.bg) != queries::is_dark(theme.bg);
         inner.theme = theme;
+        if turned && inner.color_scheme_reports {
+            inner.reply(&queries::color_scheme_report(inner.theme.bg));
+        }
         // Every resolved color changes, so nothing on screen is reusable.
         inner.damage.mark_full();
         inner.generation = inner.generation.wrapping_add(1);
@@ -1288,6 +1302,7 @@ impl VtScreen {
             inner.graphics.clear_physical_placements();
             inner.published_image_generation = inner.graphics.generation();
         }
+        let pixels = (inner.cell_width_px, inner.cell_height_px);
         let reflowed = inner.term.columns() != cols as usize;
         let hidden = inner.term.mode().contains(TermMode::ALT_SCREEN);
         let mut lines = std::collections::HashMap::new();
@@ -1335,6 +1350,11 @@ impl VtScreen {
         }
         inner.cell_width_px = cell_width_px.clamp(1, u16::MAX as u32) as u16;
         inner.cell_height_px = cell_height_px.clamp(1, u16::MAX as u32) as u16;
+        if inner.size_reports
+            && (grid_changed || pixels != (inner.cell_width_px, inner.cell_height_px))
+        {
+            inner.report_size();
+        }
         inner.damage.mark_full();
         inner.generation = inner.generation.wrapping_add(1);
         Ok(())
@@ -1863,6 +1883,8 @@ impl VtInner {
             TappedControl::Reset { .. } => {
                 self.restart_marks();
                 self.keyboard = KeyboardModes::default();
+                self.color_scheme_reports = false;
+                self.size_reports = false;
             }
             TappedControl::Keyboard { request, .. } => {
                 let alternate = self.term.mode().contains(TermMode::ALT_SCREEN);
@@ -1872,12 +1894,68 @@ impl VtInner {
                     self.reply(&format!("\x1b[?{flags}u"));
                 }
             }
+            TappedControl::Request { request, .. } => self.answer(request),
         }
     }
 
     fn reply(&self, text: &str) {
         if let Some(write_pty) = &self.listener.write_pty {
             write_pty(text.as_bytes());
+        }
+    }
+
+    fn report_size(&self) {
+        let (rows, cols) = (self.term.screen_lines(), self.term.columns());
+        self.reply(&format!(
+            "\x1b[48;{rows};{cols};{};{}t",
+            rows * usize::from(self.cell_height_px),
+            cols * usize::from(self.cell_width_px),
+        ));
+    }
+
+    fn answer(&mut self, request: Request) {
+        match request {
+            Request::Version => self.reply(concat!(
+                "\x1bP>|LingXia ",
+                env!("CARGO_PKG_VERSION"),
+                "\x1b\\"
+            )),
+            Request::ColorScheme => self.reply(&queries::color_scheme_report(self.theme.bg)),
+            Request::SetModes { modes, on } => {
+                for mode in modes {
+                    if mode == queries::COLOR_SCHEME_REPORTS {
+                        self.color_scheme_reports = on;
+                    } else {
+                        self.size_reports = on;
+                        if on {
+                            self.report_size();
+                        }
+                    }
+                }
+            }
+            Request::ModeState(mode) => {
+                let on = if mode == queries::COLOR_SCHEME_REPORTS {
+                    self.color_scheme_reports
+                } else {
+                    self.size_reports
+                };
+                self.reply(&format!("\x1b[?{mode};{}$y", if on { 1 } else { 2 }));
+            }
+            Request::Capabilities(names) => {
+                for name in names {
+                    self.reply(&queries::capability(&name));
+                }
+            }
+            Request::Setting(name) => {
+                let template = &self.term.grid().cursor.template;
+                let pen = queries::Pen {
+                    flags: template.flags,
+                    fg: template.fg,
+                    bg: template.bg,
+                    underline: template.underline_color(),
+                };
+                self.reply(&queries::setting(&name, &pen, self.term.cursor_style()));
+            }
         }
     }
 
@@ -2663,6 +2741,46 @@ mod tests {
         // Restoring the cursor is another sequence.
         screen.feed(b"\x1b[u");
         assert_eq!(answers(), "");
+    }
+
+    #[test]
+    fn capability_questions_are_answered_once() {
+        let (screen, answers) = answering_screen();
+        screen.feed(b"\x1b[>q");
+        assert_eq!(
+            answers(),
+            format!("\x1bP>|LingXia {}\x1b\\", env!("CARGO_PKG_VERSION"))
+        );
+        screen.feed(b"\x1b[?2031$p\x1b[?2031h\x1b[?2031$p");
+        assert_eq!(answers(), "\x1b[?2031;2$y\x1b[?2031;1$y");
+        screen.feed(b"\x1b[1;4:3;38;2;1;2;3;44;58;5;9m\x1bP$qm\x1b\\\x1b[4 q\x1bP$q q\x1b\\");
+        assert_eq!(
+            answers(),
+            "\x1bP1$r0;1;4:3;38:2::1:2:3;44;58:5:9m\x1b\\\x1bP1$r4 q\x1b\\"
+        );
+        screen.feed(b"\x1bP+q436F;7878\x1b\\");
+        assert_eq!(answers(), "\x1bP1+r436F=323536\x1b\\\x1bP0+r7878\x1b\\");
+    }
+
+    #[test]
+    fn a_program_that_asked_learns_of_sizes_and_the_color_scheme() {
+        let (screen, answers) = answering_screen();
+        screen.resize(80, 24, 10, 20).unwrap();
+        assert_eq!(answers(), "");
+        screen.feed(b"\x1b[?2048;2031h");
+        assert_eq!(answers(), "\x1b[48;24;80;480;800t");
+        screen.resize(100, 30, 10, 20).unwrap();
+        screen.resize(100, 30, 10, 20).unwrap();
+        assert_eq!(answers(), "\x1b[48;30;100;600;1000t");
+        let theme = |shade: u8| ThemeColors::from_ansi16([128; 3], [shade; 3], [[0; 3]; 16]);
+        screen.set_theme(theme(255));
+        answers();
+        screen.set_theme(theme(250));
+        assert_eq!(answers(), "");
+        screen.set_theme(theme(0));
+        assert_eq!(answers(), "\x1b[?997;1n");
+        screen.feed(b"\x1b[?996n");
+        assert_eq!(answers(), "\x1b[?997;1n");
     }
 
     #[test]

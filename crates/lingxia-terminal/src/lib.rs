@@ -14,6 +14,7 @@ mod paste;
 mod places;
 #[cfg(windows)]
 mod process_windows;
+mod queries;
 mod restore;
 mod search;
 mod shell_integration;
