@@ -193,6 +193,9 @@ impl ProgramStatuses {
     pub fn report(&mut self, body: &str) {
         match parse(body) {
             Some(Report::Set(record)) => {
+                if self.records.last() == Some(&record) {
+                    return;
+                }
                 self.records.retain(|other| other.id != record.id);
                 if self.records.len() == MAX_RECORDS {
                     self.records.remove(0);

@@ -773,6 +773,8 @@ struct VtInner {
     /// The three above as they were when the running command started.
     modes_before_command: Option<(KeyboardModes, bool, bool)>,
     statuses: ProgramStatuses,
+    /// They changed since events were last drained.
+    statuses_changed: bool,
     /// Titles put aside with `CSI 22 t`.
     titles: Vec<Option<String>>,
     /// The grid holds part of a synchronized update, applied to place a control in it.
@@ -1079,6 +1081,7 @@ impl VtScreen {
                 size_reports: false,
                 modes_before_command: None,
                 statuses: ProgramStatuses::default(),
+                statuses_changed: false,
                 titles: Vec::new(),
                 mid_update: false,
                 held_since: None,
@@ -1159,7 +1162,17 @@ impl VtScreen {
 
     /// Drain all pending semantic events.
     pub fn drain_events(&self) -> TerminalEventBatch {
-        self.inner.lock().listener.events.lock().drain()
+        let mut inner = self.inner.lock();
+        // Once per drain: a report is a few bytes, and what it makes the host hold may be megabytes.
+        if std::mem::take(&mut inner.statuses_changed) {
+            let programs = inner.statuses.records();
+            inner
+                .listener
+                .events
+                .lock()
+                .push(TerminalEventKind::ProgramStatus { programs });
+        }
+        inner.listener.events.lock().drain()
     }
 
     /// Completed command blocks plus the open one, oldest first.
@@ -2263,21 +2276,11 @@ impl VtInner {
         }
     }
 
-    fn push_statuses(&self) {
-        let programs = self.statuses.records();
-        self.listener
-            .events
-            .lock()
-            .push(TerminalEventKind::ProgramStatus { programs });
-    }
-
     /// Changes the statuses, and tells the host if that changed any.
     fn update_statuses(&mut self, change: impl FnOnce(&mut ProgramStatuses)) {
         let before = self.statuses.generation();
         change(&mut self.statuses);
-        if self.statuses.generation() != before {
-            self.push_statuses();
-        }
+        self.statuses_changed |= self.statuses.generation() != before;
     }
 
     /// Record the semantics of a tapped OSC sequence, positioned at the
@@ -2288,11 +2291,7 @@ impl VtInner {
             if report.trim_ascii() == b"?" {
                 self.reply(status::SUPPORT_REPLY);
             } else if let Ok(report) = std::str::from_utf8(report) {
-                let before = self.statuses.generation();
-                self.statuses.report(report);
-                if self.statuses.generation() != before {
-                    self.push_statuses();
-                }
+                self.update_statuses(|statuses| statuses.report(report));
             }
             return;
         }
@@ -2960,6 +2959,18 @@ mod tests {
         std::thread::sleep(MAX_HOLD);
         screen.feed(b"\x1b]7;file:///usr\x07");
         assert!(frame(&screen));
+    }
+
+    #[test]
+    fn a_flood_of_statuses_makes_one_event() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        for id in 0..1000 {
+            screen.feed(format!("\x1b]7501;state=working:id=p{id}\x07").as_bytes());
+        }
+        let events = screen.drain_events().events;
+        assert_eq!(events.len(), 1);
+        screen.feed(b"\x1b]7501;state=working:id=p999\x07");
+        assert!(screen.drain_events().events.is_empty());
     }
 
     #[test]
