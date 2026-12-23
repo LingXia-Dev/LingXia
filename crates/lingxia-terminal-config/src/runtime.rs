@@ -139,6 +139,13 @@ fn current() -> &'static Mutex<TerminalConfig> {
     CURRENT.get_or_init(|| Mutex::new(TerminalConfig::default()))
 }
 
+/// What this key does to the terminal itself, if anything.
+pub fn shortcut(press: &crate::KeyPress) -> Option<crate::TerminalAction> {
+    let current = current().lock().ok()?;
+    let mac = cfg!(target_vendor = "apple");
+    crate::shortcuts::action(&current.keyboard.shortcuts, press, mac)
+}
+
 /// Load `terminal.json` over the framework defaults and apply what the engine
 /// owns. Returns the configuration for the host to consume.
 ///
@@ -508,6 +515,7 @@ fn publish(config: TerminalConfig) -> u64 {
     if *slot == config {
         return generation();
     }
+    lingxia_terminal::terminal_set_cursor_style_all(config.cursor.shape);
     *slot = config;
     GENERATION.fetch_add(1, Ordering::Relaxed) + 1
 }

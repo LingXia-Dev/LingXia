@@ -15,12 +15,15 @@
 
 mod font;
 pub mod runtime;
+mod shortcuts;
 mod theme;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
 pub use font::{FontConfig, InstalledFont, ResolvedFont, resolve as resolve_font};
+use lingxia_terminal::TerminalCursorStyle;
 use serde::{Deserialize, Serialize};
+pub use shortcuts::{KeyPress, Shortcuts, TerminalAction};
 use std::path::{Path, PathBuf};
 pub use theme::{SurfaceChrome, ThemeConfig, ThemeDetails, ThemeSource, ThemeStore, parse_scheme};
 
@@ -29,6 +32,9 @@ pub const SETTINGS_APP_ID: &str = "app.lingxia.terminal-settings";
 
 /// File name inside the app's state directory.
 const CONFIG_FILE: &str = "terminal.json";
+
+/// Rows are 24 bytes a cell; much more than this is gigabytes in a few tabs.
+const MAX_SCROLLBACK: u32 = 100_000;
 
 #[derive(Debug)]
 pub enum ConfigError {
@@ -70,6 +76,46 @@ pub struct TerminalConfig {
     pub font: FontConfig,
     pub theme: ThemeConfig,
     pub keyboard: KeyboardConfig,
+    pub cursor: CursorConfig,
+    pub scrollback: ScrollbackConfig,
+    pub shell: ShellConfig,
+    pub selection: SelectionConfig,
+}
+
+/// The cursor of a program that does not choose one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct CursorConfig {
+    pub shape: TerminalCursorStyle,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ScrollbackConfig {
+    /// Rows kept above the screen, in terminals opened from now on.
+    pub lines: u32,
+}
+
+impl Default for ScrollbackConfig {
+    fn default() -> Self {
+        Self { lines: 10_000 }
+    }
+}
+
+/// What terminals opened from now on run.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ShellConfig {
+    /// Empty for the user's own shell.
+    pub program: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct SelectionConfig {
+    /// Selecting text copies it.
+    pub copy_on_select: bool,
 }
 
 /// How keys reach the program.
@@ -79,6 +125,9 @@ pub struct KeyboardConfig {
     /// On macOS, Option sends Alt, which shells and editors bind, instead of typing the character
     /// on the key's Option level.
     pub option_as_alt: bool,
+    /// Such as `"newTab": "ctrl+shift+t"`; an empty one turns the shortcut off.
+    #[serde(skip_serializing_if = "Shortcuts::is_empty")]
+    pub shortcuts: Shortcuts,
 }
 
 /// The persisted configuration layers, resolved without exposing their
@@ -218,6 +267,13 @@ impl TerminalConfig {
         if self.theme.light.trim().is_empty() || self.theme.dark.trim().is_empty() {
             return Err("theme.light and theme.dark must name a theme".to_string());
         }
+        if self.scrollback.lines > MAX_SCROLLBACK {
+            return Err(format!("scrollback.lines must be at most {MAX_SCROLLBACK}"));
+        }
+        if self.shell.program.trim().is_empty() && !self.shell.args.is_empty() {
+            return Err("shell.args needs shell.program".to_string());
+        }
+        shortcuts::validate(&self.keyboard.shortcuts)?;
         Ok(())
     }
 
