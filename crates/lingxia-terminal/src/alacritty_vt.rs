@@ -284,8 +284,8 @@ pub type PtyWriteCallback = Arc<dyn Fn(&[u8]) + Send + Sync + 'static>;
 /// Maximum queued semantic events per session; oldest are dropped and
 /// counted so hosts can detect the gap.
 const EVENT_QUEUE_CAPACITY: usize = 4096;
-/// Maximum clipboard text surfaced by an OSC 52 store event.
-const CLIPBOARD_EVENT_LIMIT: usize = 64 * 1024;
+/// A program's copy larger than this many bytes is refused: half of it would be worse than none.
+const CLIPBOARD_EVENT_LIMIT: usize = 4 * 1024 * 1024;
 
 /// Progress/task state carried by OSC 9;4, unified with command
 /// completion into one machine:
@@ -655,12 +655,15 @@ impl EventListener for ListenerHandle {
                 self.events.lock().push(TerminalEventKind::Bell);
             }
             Event::ClipboardStore(clipboard, text) => {
+                if text.len() > CLIPBOARD_EVENT_LIMIT {
+                    log::warn!("a program's copy of {} bytes was refused", text.len());
+                    return;
+                }
                 let clipboard = match clipboard {
                     ClipboardType::Clipboard => "clipboard",
                     ClipboardType::Selection => "selection",
                 }
                 .to_string();
-                let text: String = text.chars().take(CLIPBOARD_EVENT_LIMIT).collect();
                 self.events
                     .lock()
                     .push(TerminalEventKind::ClipboardStore { clipboard, text });
