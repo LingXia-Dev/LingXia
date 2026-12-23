@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import Foundation
 
 /// Top-level entry point for the LingXia SDK.
@@ -147,6 +150,15 @@ public enum Lingxia {
         return false
         #endif
     }
+
+    #if os(macOS)
+    /// Return this from `applicationShouldTerminate`: it asks the user first when programs are still
+    /// running in the terminal.
+    @MainActor
+    public static func handleAppTermination() -> NSApplication.TerminateReply {
+        LxAppMacAppUIRuntime.handleAppTermination()
+    }
+    #endif
 
     /// Run the product's command line and exit, when this process was invoked
     /// as one.

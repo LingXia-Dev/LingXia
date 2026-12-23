@@ -89,6 +89,14 @@ impl SdkShell {
     }
 }
 
+fn exit_host() {
+    if crate::HOST_MESSAGE_LOOP_THREAD.get().is_some() {
+        crate::request_host_message_loop_exit();
+    } else {
+        std::process::exit(0);
+    }
+}
+
 impl WindowsShell for SdkShell {
     fn request_chrome_sync(&self, appid: &str) {
         #[cfg(feature = "shell-chrome")]
@@ -233,10 +241,13 @@ impl WindowsShell for SdkShell {
 
     // The host's message loop quits when it owns one; a bare process just ends.
     fn exit(&self) {
-        if crate::HOST_MESSAGE_LOOP_THREAD.get().is_some() {
-            crate::request_host_message_loop_exit();
-        } else {
-            std::process::exit(0);
+        exit_host();
+    }
+
+    #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+    fn request_exit(&self) {
+        if !crate::shell::terminal_panel::ask_to_quit(None, exit_host) {
+            exit_host();
         }
     }
 

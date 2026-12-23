@@ -53,6 +53,9 @@ terminal:
   # Asked before closing a pane or tab whose program is still running. {program} is its name.
   close_running_title: "Close and stop the running program?"
   close_running: "{program} is still running. Closing stops it, and unsaved work may be lost."
+  quit_running_title: "Quit and stop the running program?"
+  quit_running: "{program} is still running in the terminal. Quitting stops it, and unsaved work may be lost."
+  quit: "Quit"
   label: "Terminal"
   copy_output: "Copy Command Output"
   # Printed in a new terminal. {program} is the shell set in terminal.json.

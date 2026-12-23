@@ -1019,24 +1019,57 @@ final class LingXiaTerminalWorkspaceView: NSView {
         }
     }
 
+    /// The programs that closing the whole workspace would end.
+    var runningPrograms: Set<String> {
+        Set(tabs.flatMap { $0.panes.values }.compactMap { $0.runningProgram() })
+    }
+
     /// Runs `close`, after asking if it would end a running program.
     private func askToClose(_ panes: [LingXiaTerminalPaneView], close: @escaping @MainActor () -> Void) {
-        let programs = Set(panes.compactMap { $0.runningProgram() }).sorted()
-        guard !programs.isEmpty, let window else {
+        Self.askToClose(Set(panes.compactMap { $0.runningProgram() }), in: window, close: close)
+    }
+
+    /// Runs `close`, after asking if `programs` run. A terminal closed from the sidebar may be in
+    /// no window.
+    static func askToClose(
+        _ programs: Set<String>,
+        in window: NSWindow?,
+        close: @escaping @MainActor () -> Void
+    ) {
+        guard !programs.isEmpty else {
             close()
             return
         }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = L10n.string("lx_terminal_close_running_title")
-        alert.informativeText = L10n.string("lx_terminal_close_running", programs.joined(separator: ", "))
-        alert.addButton(withTitle: L10n.string("lx_terminal_close"))
-        alert.addButton(withTitle: L10n.string("lx_common_cancel"))
+        let alert = endProgramsAlert(programs, message: "lx_terminal_close_running", button: "lx_terminal_close")
+        guard let window, window.isVisible else {
+            if alert.runModal() == .alertFirstButtonReturn { close() }
+            return
+        }
+        // Already asking.
+        guard window.attachedSheet == nil else { return }
         alert.beginSheetModal(for: window) { response in
             if response == .alertFirstButtonReturn {
                 close()
             }
         }
+    }
+
+    /// Whether to quit, which would end `programs`. Of its own window: the app's may be hidden.
+    static func confirmsQuit(ending programs: Set<String>) -> Bool {
+        guard !programs.isEmpty else { return true }
+        NSApp.activate(ignoringOtherApps: true)
+        return endProgramsAlert(programs, message: "lx_terminal_quit_running", button: "lx_terminal_quit")
+            .runModal() == .alertFirstButtonReturn
+    }
+
+    private static func endProgramsAlert(_ programs: Set<String>, message: String, button: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.string("\(message)_title")
+        alert.informativeText = L10n.string(message, programs.sorted().joined(separator: ", "))
+        alert.addButton(withTitle: L10n.string(button))
+        alert.addButton(withTitle: L10n.string("lx_common_cancel"))
+        return alert
     }
 
     @objc private func didPressSplitLeft() {

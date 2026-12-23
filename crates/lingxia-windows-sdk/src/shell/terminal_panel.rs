@@ -1594,43 +1594,130 @@ fn confirm_paste(hwnd: isize, text: &str) -> bool {
 /// Closes panes, after asking if that would end a running program.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn ask_to_close(panel_id: &str, sessions: Vec<u64>) {
+    let programs = running_programs(&sessions);
+    let hwnd = super::terminal_grid::panel_window(panel_id);
+    let panel_id = panel_id.to_string();
+    ask_to_close_running(programs, hwnd, move || {
+        close_terminal_tab_by_sessions(&panel_id, &sessions);
+    });
+}
+
+/// Runs `close`, which ends every session of the terminals among `surfaces`, after asking if that
+/// would end a running program.
+pub(super) fn ask_to_close_surfaces(surfaces: &[String], close: impl FnOnce() + Send + 'static) {
+    #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+    {
+        let programs = running_programs(&sessions_of(|panel_id| {
+            surfaces.iter().any(|surface| surface == panel_id)
+        }));
+        ask_to_close_running(programs, None, close);
+    }
+    #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
+    {
+        let _ = surfaces;
+        close();
+    }
+}
+
+/// Whether quitting would end a running program. If so the user is asked, and `quit` runs if
+/// they agree.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(crate) fn ask_to_quit(hwnd: Option<isize>, quit: impl FnOnce() + Send + 'static) -> bool {
+    let programs = running_programs(&sessions_of(|_| true));
+    let hwnd = hwnd.or_else(crate::window_host::primary_host_window_handle);
+    match hwnd {
+        Some(hwnd) if !programs.is_empty() => {
+            ask(programs, hwnd, true, quit);
+            true
+        }
+        _ => false,
+    }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn sessions_of(wanted: impl Fn(&str) -> bool) -> Vec<u64> {
+    windows_terminal_panels()
+        .iter()
+        .filter(|(panel_id, _)| wanted(panel_id))
+        .flat_map(|(_, panel)| panel.tabs.iter().flat_map(|tab| tab.sessions()))
+        .collect()
+}
+
+/// The names of the programs, or nothing if none runs.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn running_programs(sessions: &[u64]) -> String {
     let programs: std::collections::BTreeSet<String> = sessions
         .iter()
         .filter_map(|&session| lingxia_terminal::terminal_running_program(session))
         .collect();
-    let hwnd = super::terminal_grid::panel_window(panel_id);
-    let (false, Some(hwnd)) = (programs.is_empty(), hwnd) else {
-        close_terminal_tab_by_sessions(panel_id, &sessions);
-        return;
-    };
-    let programs = programs.into_iter().collect::<Vec<_>>().join(", ");
-    let panel_id = panel_id.to_string();
-    // Posted: the dialog runs its own message loop, which must not nest in the click handler.
-    lingxia_windows_contract::post_to_window_thread(
-        hwnd,
-        Box::new(move || {
-            if confirm_close(hwnd, &programs) {
-                close_terminal_tab_by_sessions(&panel_id, &sessions);
-            }
-        }),
-    );
+    programs.into_iter().collect::<Vec<_>>().join(", ")
+}
+
+/// Runs `close` at once if nothing runs, else if the user agrees.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn ask_to_close_running(
+    programs: String,
+    hwnd: Option<isize>,
+    close: impl FnOnce() + Send + 'static,
+) {
+    match hwnd.or_else(crate::window_host::primary_host_window_handle) {
+        Some(hwnd) if !programs.is_empty() => ask(programs, hwnd, false, close),
+        _ => close(),
+    }
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn confirm_close(hwnd: isize, programs: &str) -> bool {
+fn ask(programs: String, hwnd: isize, quitting: bool, end: impl FnOnce() + Send + 'static) {
+    /// A second click on the close button must not bring a second question.
+    static ASKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    if ASKING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    // Posted: the dialog runs its own message loop, which must not nest in the click handler.
+    let posted = lingxia_windows_contract::post_to_window_thread(
+        hwnd,
+        Box::new(move || {
+            let agreed = confirm_end(hwnd, &programs, quitting);
+            ASKING.store(false, Ordering::Release);
+            if agreed {
+                end();
+            }
+        }),
+    );
+    if !posted {
+        ASKING.store(false, Ordering::Release);
+    }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn confirm_end(hwnd: isize, programs: &str, quitting: bool) -> bool {
     use lingxia_logic::I18nKey;
-    use windows::Win32::UI::WindowsAndMessaging::{IDOK, MB_ICONWARNING, MB_OKCANCEL, MessageBoxW};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        IDOK, MB_ICONWARNING, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW,
+    };
     use windows::core::HSTRING;
 
-    let message =
-        lingxia_logic::i18n::t(I18nKey::TerminalCloseRunning).replace("{program}", programs);
-    let title = lingxia_logic::i18n::t(I18nKey::TerminalCloseRunningTitle);
+    let (title, message) = if quitting {
+        (
+            I18nKey::TerminalQuitRunningTitle,
+            I18nKey::TerminalQuitRunning,
+        )
+    } else {
+        (
+            I18nKey::TerminalCloseRunningTitle,
+            I18nKey::TerminalCloseRunning,
+        )
+    };
+    let message = lingxia_logic::i18n::t(message).replace("{program}", programs);
+    let title = lingxia_logic::i18n::t(title);
     unsafe {
         MessageBoxW(
             Some(windows::Win32::Foundation::HWND(hwnd as *mut _)),
             &HSTRING::from(message),
             &HSTRING::from(title),
-            MB_OKCANCEL | MB_ICONWARNING,
+            // The app may be quit from the tray, with its window hidden.
+            MB_OKCANCEL | MB_ICONWARNING | MB_SETFOREGROUND,
         ) == IDOK
     }
 }

@@ -70,7 +70,7 @@ mod terminal_gpu {
 
     pub(super) fn present(_: HWND, _: &str, _: RECT, _: [i32; 4], _: Option<(i32, i32)>) {}
 }
-mod terminal_panel;
+pub(crate) mod terminal_panel;
 pub mod text_input;
 mod theme;
 

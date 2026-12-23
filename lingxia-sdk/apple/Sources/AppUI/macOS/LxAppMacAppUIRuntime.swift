@@ -154,6 +154,9 @@ final class LxAppMacAppUIRuntime: NSObject {
 
         super.init()
 
+        shell.askBeforeClosingMains = { [weak self] surfaceIDs, close in
+            self?.askToClose(surfaceIDs, close: close)
+        }
         shell.onManagedWindowCloseRequested = { [weak self] in
             self?.handleRootWindowCloseRequest()
         }
@@ -304,6 +307,29 @@ final class LxAppMacAppUIRuntime: NSObject {
             pageInstanceId: pageInstanceId,
             sessionId: sessionId,
             panelId: panelId
+        )
+    }
+
+    private var confirmingQuit = false
+
+    static func handleAppTermination() -> NSApplication.TerminateReply {
+        guard let active else { return .terminateNow }
+        // Asked to quit again while the question is up.
+        guard !active.confirmingQuit else { return .terminateCancel }
+        active.confirmingQuit = true
+        defer { active.confirmingQuit = false }
+        let programs = active.runningPrograms(in: Array(active.terminalWorkspaces.keys))
+        return LingXiaTerminalWorkspaceView.confirmsQuit(ending: programs) ? .terminateNow : .terminateCancel
+    }
+
+    private func runningPrograms(in surfaceIDs: [String]) -> Set<String> {
+        surfaceIDs.reduce(into: []) { $0.formUnion(terminalWorkspaces[$1]?.runningPrograms ?? []) }
+    }
+
+    /// Runs `close`, which ends the terminals among the surfaces, after asking if programs run.
+    private func askToClose(_ surfaceIDs: [String], close: @escaping @MainActor () -> Void) {
+        LingXiaTerminalWorkspaceView.askToClose(
+            runningPrograms(in: surfaceIDs), in: shell.hostWindow, close: close
         )
     }
 
@@ -974,7 +1000,9 @@ final class LxAppMacAppUIRuntime: NSObject {
 
     private func closeAsideSlotChild(surfaceId: String) -> Bool {
         if surfaceId == Self.shellTerminalSurfaceID {
-            closeTerminalWorkspaceSurface(id: surfaceId)
+            askToClose([surfaceId]) { [weak self] in
+                self?.closeTerminalWorkspaceSurface(id: surfaceId)
+            }
             return true
         }
         let appId = surfaceById[surfaceId]?.content.appId
@@ -1744,6 +1772,14 @@ final class LxAppMacAppUIRuntime: NSObject {
         // the shell closes each through its own provider.
         if action.owner == "switcher", action.action == "closeOthers" || action.action == "closeAfter" {
             shell.closeMainAreaRows(around: surfaceId, below: action.action == "closeAfter")
+            return
+        }
+        // The menu's revision may be past by the time the user has answered.
+        if action.owner == "switcher", action.action == "close" || action.action == "closeApp",
+           terminalWorkspaces[surfaceId] != nil {
+            askToClose([surfaceId]) { [weak self] in
+                self?.closeMainSurface(id: surfaceId)
+            }
             return
         }
         // Pin runs here so a full Pin grid can say so.

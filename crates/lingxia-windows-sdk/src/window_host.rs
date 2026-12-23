@@ -12777,6 +12777,13 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     hide_to_tray(hwnd);
                     return LRESULT(0);
                 }
+                let closes_primary_host = primary_host_window_except(None) == Some(hwnd);
+                let closes_last_top_level =
+                    is_top_level_window(hwnd) && !has_visible_top_level_host_window_except(hwnd);
+                #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+                if (closes_primary_host || closes_last_top_level) && asks_before_quit(hwnd) {
+                    return LRESULT(0);
+                }
                 if (is_native_framed_window(hwnd) || is_full_chrome_window(hwnd))
                     && invoke_window_close_handler(hwnd)
                 {
@@ -12786,9 +12793,6 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // same HWND as the application window. Letting that handler
                 // consume the last top-level WM_CLOSE removes the page but
                 // leaves an empty host and its message loop alive.
-                let closes_primary_host = primary_host_window_except(None) == Some(hwnd);
-                let closes_last_top_level =
-                    is_top_level_window(hwnd) && !has_visible_top_level_host_window_except(hwnd);
                 if !closes_primary_host
                     && !closes_last_top_level
                     && invoke_window_close_handler(hwnd)
@@ -13768,6 +13772,28 @@ fn should_hide_window_on_close(hwnd: HWND) -> bool {
     }
     crate::tray_icon::is_installed()
         && (is_exclusive_tray_host() || primary_host_window_except(None) == Some(hwnd))
+}
+
+/// Whether closing `hwnd`, which ends the app, waits for the user's answer about the programs
+/// still running in terminals.
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+fn asks_before_quit(hwnd: HWND) -> bool {
+    static AGREED: AtomicBool = AtomicBool::new(false);
+    if AGREED.swap(false, Ordering::AcqRel) {
+        return false;
+    }
+    let window = hwnd_handle(hwnd);
+    crate::shell::terminal_panel::ask_to_quit(Some(window), move || {
+        AGREED.store(true, Ordering::Release);
+        unsafe {
+            let _ = WindowsAndMessaging::PostMessageW(
+                Some(hwnd_from_handle(window)),
+                WindowsAndMessaging::WM_CLOSE,
+                WPARAM(0),
+                LPARAM(0),
+            );
+        }
+    })
 }
 
 fn invoke_window_close_handler(hwnd: HWND) -> bool {

@@ -3521,6 +3521,18 @@ fn close_main_area_rows(appid: &str, menu_id: &str, below: bool) {
     if targets.is_empty() {
         return;
     }
+    let surfaces: Vec<String> = rows
+        .iter()
+        .filter(|row| targets.iter().any(|target| target == row.menu_id()))
+        .filter_map(|row| auxiliary_surface_id(&row.row_id).map(str::to_string))
+        .collect();
+    let (appid, menu_id) = (appid.to_string(), menu_id.to_string());
+    super::terminal_panel::ask_to_close_surfaces(&surfaces, move || {
+        close_rows(&appid, &menu_id, &rows, &targets);
+    });
+}
+
+fn close_rows(appid: &str, menu_id: &str, rows: &[MainAreaRow], targets: &[String]) {
     let row_id = |menu_id: &str| {
         rows.iter()
             .find(|row| row.menu_id() == menu_id)
@@ -3529,7 +3541,7 @@ fn close_main_area_rows(appid: &str, menu_id: &str, below: bool) {
     let shown = presented_browser_tab().or_else(|| {
         lxapp::try_get(appid).and_then(|owner| owner.surface_switcher_snapshot().active_surface_id)
     });
-    for target in &targets {
+    for target in targets {
         if let Some(target_row) = row_id(target) {
             close_main_area_row(appid, &target_row);
         }
@@ -5327,7 +5339,7 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
                 return;
             };
             if let Some(surface_id) = auxiliary_surface_id(&tab_id) {
-                handle_main_surface_close(appid, surface_id);
+                ask_to_close_main_surface(appid, surface_id);
                 return;
             }
             if let Some(target_appid) = auxiliary_lxapp_id(&tab_id) {
@@ -6438,6 +6450,13 @@ fn handle_main_surface_click(owner_appid: &str, surface_id: &str) {
     }
 }
 
+fn ask_to_close_main_surface(owner_appid: &str, surface_id: &str) {
+    let (appid, surface) = (owner_appid.to_string(), surface_id.to_string());
+    super::terminal_panel::ask_to_close_surfaces(&[surface_id.to_string()], move || {
+        handle_main_surface_close(&appid, &surface);
+    });
+}
+
 fn handle_main_surface_close(owner_appid: &str, surface_id: &str) {
     let Some(owner) = lxapp::try_get(owner_appid) else {
         return;
@@ -6715,6 +6734,12 @@ fn handle_main_surface_menu_action(
             surface_id,
             action == SurfaceMenuBuiltinAction::CloseAfter,
         ),
+        // The menu's revision may be past by the time the user has answered.
+        SurfaceMenuAction::Switcher {
+            action: SurfaceMenuBuiltinAction::Close | SurfaceMenuBuiltinAction::CloseApp,
+        } if is_terminal_main(owner_appid, surface_id) => {
+            ask_to_close_main_surface(owner_appid, surface_id);
+        }
         // Pin runs here so a full Pin grid can say so.
         SurfaceMenuAction::Lxapp {
             action:
@@ -6763,6 +6788,18 @@ fn handle_main_surface_menu_action(
             },
         ),
     }
+}
+
+fn is_terminal_main(owner_appid: &str, surface_id: &str) -> bool {
+    lxapp::try_get(owner_appid)
+        .and_then(|owner| owner.main_surface_content(surface_id))
+        .is_some_and(|content| {
+            matches!(
+                content,
+                lingxia_surface::SurfaceContent::Native { capability, .. }
+                    if capability == "terminal"
+            )
+        })
 }
 
 fn perform_main_surface_menu_intent(owner_appid: &str, intent: lingxia_shell::SurfaceMenuIntent) {
