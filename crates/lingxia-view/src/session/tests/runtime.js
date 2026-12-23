@@ -7471,7 +7471,7 @@ ${compose(hook, seen)}`;}
   function keyCaps(key) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!render.active) throw Error("VIEW_SCOPE: keyCaps outside render");
     check(key);
-    return capsOn(key, useEnv()?.os);
+    return capsOn(key, globalThis.__lingxiaOs);
   }
   function holder() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const entry = {

@@ -110,6 +110,7 @@ impl ViewSession {
         )?;
         self.exchange_isolate(&mut fresh);
         self.set_package_base(self.package_base.clone())?;
+        self.tell_os()?;
         // The new isolate's boxes, scroll visibility and players start unmeasured: report each anew.
         let reported = (
             std::mem::take(&mut self.boxes),
