@@ -1718,8 +1718,10 @@ impl VtScreen {
             if col >= cols as usize {
                 continue;
             }
-            cells[viewport_row as usize * cols as usize + col] =
-                convert_cell(indexed.cell, &resolve, default_fg, default_bg);
+            cells[viewport_row as usize * cols as usize + col] = Cell {
+                hyperlink: indexed.cell.hyperlink().map(|link| link.uri().to_owned()),
+                ..convert_cell(indexed.cell, &resolve, default_fg, default_bg)
+            };
         }
         for row in cells.chunks_mut(cols as usize) {
             join_zwj_clusters(row);
@@ -2713,6 +2715,7 @@ fn join_zwj_frame_cells(row: &mut [FrameCell], text: &str) {
     }
 }
 
+/// All but the link, which may be long and which frames do without.
 fn convert_cell(
     cell: &alacritty_terminal::term::cell::Cell,
     resolve: &ResolveColor<'_>,
@@ -2785,7 +2788,7 @@ fn convert_cell(
             1
         },
         wide: flags.contains(Flags::WIDE_CHAR),
-        hyperlink: cell.hyperlink().map(|link| link.uri().to_owned()),
+        hyperlink: None,
     }
 }
 
@@ -2858,7 +2861,8 @@ fn row_search_text(
         }
         let non_blank = cell.c != ' ' || cell.zerowidth().is_some_and(|extra| !extra.is_empty());
         if non_blank {
-            occupied = text.chars().count();
+            // One cell per character.
+            occupied = cells.len();
         }
     }
     let text: String = text.chars().take(occupied).collect();
