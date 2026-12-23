@@ -925,7 +925,7 @@ fn visible_search_highlights(
     scrollbar: Option<TerminalScrollbar>,
     search: &GridSearch,
 ) -> Vec<SearchHighlight> {
-    let top = scrollbar.map_or(0, |bar| bar.offset as i64);
+    let top = frame.first_line + scrollbar.map_or(0, |bar| bar.offset as i64);
     let bottom = top + i64::from(frame.rows);
     let mut spans = Vec::new();
     for (index, found) in search.matches.iter().enumerate() {
@@ -1139,20 +1139,21 @@ mod tests {
         let painted = TerminalFrame {
             cols: 10,
             rows: 3,
+            first_line: 100,
             ..Default::default()
         };
         let search = GridSearch {
             matches: vec![
                 TerminalSearchMatch {
-                    start_line: 5,
+                    start_line: 105,
                     start_col: 2,
-                    end_line: 6,
+                    end_line: 106,
                     end_col: 4,
                 },
                 TerminalSearchMatch {
-                    start_line: 9,
+                    start_line: 109,
                     start_col: 0,
-                    end_line: 9,
+                    end_line: 109,
                     end_col: 2,
                 },
             ],

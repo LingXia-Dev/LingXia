@@ -1732,7 +1732,7 @@ private final class LingXiaTerminalCanvasView: NSView {
 
     private func searchHighlightSpans() -> [(row: Int, startCol: Int, endCol: Int, active: Bool)] {
         guard let frame = frame_ else { return [] }
-        let top = Int64(clamping: frame.scrollbarOffset)
+        let top = topRow
         let bottom = top + Int64(frame.rows)
         var spans: [(row: Int, startCol: Int, endCol: Int, active: Bool)] = []
         for (index, match) in searchMatches.enumerated() {

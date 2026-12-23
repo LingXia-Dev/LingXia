@@ -1593,12 +1593,13 @@ impl VtScreen {
             default_fg: pack_rgb(default_fg, 0xFF),
             default_bg: pack_rgb(default_bg, 0xFF),
             alternate_screen: content.mode.contains(TermMode::ALT_SCREEN),
-            first_line: if content.mode.contains(TermMode::ALT_SCREEN) {
-                0
-            } else {
-                inner.evicted
-            },
+            first_line: inner.first_line(),
         }))
+    }
+
+    /// The number of the oldest retained line, counted from the start of the session.
+    pub fn first_line(&self) -> i64 {
+        self.inner.lock().first_line()
     }
 
     pub fn snapshot(&self) -> ScreenSnapshot {
@@ -1960,6 +1961,14 @@ impl VtInner {
         }
         self.history = size.min(self.history_limit);
         size >= full
+    }
+
+    fn first_line(&self) -> i64 {
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            0
+        } else {
+            self.evicted
+        }
     }
 
     /// The number of the main-screen row the cursor is on.

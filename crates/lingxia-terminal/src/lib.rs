@@ -841,7 +841,8 @@ pub fn terminal_status_data(id: u64) -> Option<TerminalStatus> {
 /// Search the complete logical scrollback as JSON.
 ///
 /// `mode` is `"plain"` (case-insensitive), `"case"`, or `"regex"`.
-/// Match ranges are absolute (line, cell column) coordinates. The grid
+/// Match ranges are (line, cell column) coordinates, with lines numbered from the start of the
+/// session as in [`TerminalFrame::first_line`], which new output does not move. The grid
 /// is copied under a short session lock and matching happens after it
 /// is released, so search never stalls PTY processing or other
 /// sessions.
@@ -866,22 +867,25 @@ pub fn terminal_search_data(
     max_matches: usize,
 ) -> Option<TerminalSearchResults> {
     let session = session(id)?;
-    let (rows, cancel) = {
+    let (rows, first_line, cancel) = {
         let mut session = session.lock().ok()?;
         let bytes = session.drain_bytes();
         if !bytes.is_empty() {
             session.vt.feed(&bytes);
         }
         session.search_cancel.store(false, Ordering::Relaxed);
-        (session.vt.grid_text(), Arc::clone(&session.search_cancel))
+        (
+            session.vt.grid_text(),
+            session.vt.first_line(),
+            Arc::clone(&session.search_cancel),
+        )
     };
-    Some(search::search_rows(
-        &rows,
-        pattern,
-        mode,
-        max_matches.max(1),
-        &cancel,
-    ))
+    let mut results = search::search_rows(&rows, pattern, mode, max_matches.max(1), &cancel);
+    for found in &mut results.matches {
+        found.start_line += first_line;
+        found.end_line += first_line;
+    }
+    Some(results)
 }
 
 /// Cancel a running search on the session; the search returns promptly
@@ -894,7 +898,7 @@ pub fn terminal_search_cancel(id: u64) {
     }
 }
 
-/// Move the viewport so an absolute retained line is visible.
+/// Move the viewport so a line, numbered from the start of the session, is visible.
 pub fn terminal_scroll_to_line(id: u64, line: i64) -> bool {
     let Some(session) = session(id) else {
         return false;
@@ -906,7 +910,8 @@ pub fn terminal_scroll_to_line(id: u64, line: i64) -> bool {
     if !bytes.is_empty() {
         session.vt.feed(&bytes);
     }
-    session.vt.scroll_viewport_to_line(line)
+    let first_line = session.vt.first_line();
+    session.vt.scroll_viewport_to_line(line - first_line)
 }
 
 /// Return image placements changed after the supplied generation as JSON.
@@ -3107,6 +3112,25 @@ mod tests {
             assert!(text.contains(expected), "{shell}: {text}");
         }
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn matches_keep_their_line_past_the_history_limit() {
+        let id = terminal_create(80, 24);
+        assert_ne!(id, 0);
+        let (first, line) = {
+            let session = session(id).unwrap();
+            let session = session.lock().unwrap();
+            session.vt.feed(&b"filler\r\n".repeat(120_000));
+            session.vt.feed(b"needle here\r\n");
+            let rows = session.vt.grid_text();
+            let row = rows.iter().find(|row| row.text.contains("needle")).unwrap();
+            (session.vt.first_line(), row.line)
+        };
+        assert!(first > 0, "lines left the history");
+        let found = terminal_search_data(id, "needle", TerminalSearchMode::Plain, 10).unwrap();
+        assert_eq!(found.matches[0].start_line, first + line);
+        terminal_close(id);
     }
 
     #[test]
