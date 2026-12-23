@@ -274,14 +274,20 @@ fn from_handle(value: isize) -> HWND {
 /// A refresh is running on the page: started and not yet stopped.
 #[cfg(feature = "components")]
 pub(crate) fn is_refreshing(webtag_key: &str) -> bool {
-    running(webtag_key).unwrap_or(false)
+    with_bar(webtag_key, |bar| {
+        bar.pull.is_none() && bar.stopped.is_none()
+    })
+    .unwrap_or(false)
 }
 
-/// `Some(true)` while a refresh runs, `Some(false)` while its bar finishes; `None` with no
-/// refresh, a pull included.
+/// `Some(true)` while the bar shows a refresh running, [`MIN_VISIBLE_MS`] at least however soon
+/// it stopped, `Some(false)` while it finishes; `None` with no refresh, a pull included.
 pub(crate) fn running(webtag_key: &str) -> Option<bool> {
     with_bar(webtag_key, |bar| {
-        bar.pull.is_none().then_some(bar.stopped.is_none())
+        let stopped_after = bar.stopped.map(|stopped| stopped - bar.started);
+        bar.pull
+            .is_none()
+            .then(|| !is_completing(bar.started.elapsed(), stopped_after))
     })
     .flatten()
 }

@@ -105,6 +105,7 @@ struct StatusOptions {
 }
 
 fn main() {
+    lingxia_control_protocol::dev_session::broker::keep_inherited_handles();
     lingxia_control_commands::with_cli_stack(main_here);
 }
 

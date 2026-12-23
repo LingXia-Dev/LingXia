@@ -50,9 +50,9 @@ pub use notification::{ensure_toast_activator, remove_toast_registration};
 pub use pull_to_refresh::{PagePull, report_windows_page_pull, windows_pull_refresh_indicator};
 pub use session::screen_locked;
 pub use shell::{
-    WindowsAutomationProbe, WindowsManagedSurfaces, WindowsNativeComponents, WindowsRuntimeEvents,
-    WindowsShell, WindowsSwitcher, WindowsTray, install_windows_runtime_events,
-    install_windows_shell,
+    PageWebViewOutcome, WindowsAutomationProbe, WindowsManagedSurfaces, WindowsNativeComponents,
+    WindowsRuntimeEvents, WindowsShell, WindowsSwitcher, WindowsTray,
+    install_windows_runtime_events, install_windows_shell,
 };
 pub use surface::{WindowsUrlSurfaceWebTag, install_windows_aside_panel_bridge};
 pub use surface::{

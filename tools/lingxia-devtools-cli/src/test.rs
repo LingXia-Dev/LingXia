@@ -4939,7 +4939,10 @@ mod lifecycle_tests {
         );
         assert_eq!(
             line(0),
-            format!("lxdev test {}:12 --profile auth", shell_quote(&shown))
+            format!(
+                "lxdev test {} --profile auth",
+                shell_quote(&format!("{shown}:12"))
+            )
         );
         assert_eq!(line(1), "lxdev test tests/ --profile auth --id CART-2");
         // Two specs on one line (a loop): only the id tells them apart.

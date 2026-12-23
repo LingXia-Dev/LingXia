@@ -9,11 +9,10 @@
 //! LingXia line (npm / crate / SDK pins, major.minor) with this CLI. A newer
 //! line is offered as a prompt — never applied silently.
 
-use crate::update::{self, SelfReplace, UpdateScope, UpdateStatus};
+use crate::update::{self, UpdateScope, UpdateStatus};
 use anyhow::{Context, Result};
 use colored::Colorize;
 use semver::Version;
-#[cfg(not(target_os = "windows"))]
 use std::path::{Path, PathBuf};
 
 /// Exit code for `--check` when a newer release exists, so a script can branch
@@ -33,21 +32,15 @@ enum CliStep {
     Available,
     /// The release service could not be queried, so the CLI state is unknown.
     Unavailable,
-    #[cfg(not(target_os = "windows"))]
     Replaced {
         exe: PathBuf,
     },
-    #[cfg(target_os = "windows")]
-    Staged,
     NotReplaceable,
 }
 
 pub fn execute(check: bool, version: Option<String>, yes: bool, cli_only: bool) -> Result<i32> {
     // CLI first, always. The new CLI's baked compatibility line is what the
-    // project half compares against, so a successful self-replace re-execs on
-    // Unix. Windows stages the swap until this process exits — project pins
-    // are compared to *this* CLI's line, and the user re-runs after the new
-    // binary is in place for a newer line.
+    // project half compares against, so a successful self-replace re-execs.
     let project_root = if cli_only {
         None
     } else {
@@ -70,24 +63,10 @@ pub fn execute(check: bool, version: Option<String>, yes: bool, cli_only: bool) 
     }
 
     if let Some(root) = project_root.as_deref() {
-        #[cfg(not(target_os = "windows"))]
         if let CliStep::Replaced { exe } = &cli
             && !check
         {
             return reexec_upgraded_cli(exe);
-        }
-        #[cfg(target_os = "windows")]
-        if should_defer_project_upgrade(&cli, check) {
-            println!();
-            println!(
-                "{} CLI update is staged and installs after this command exits.",
-                "!".yellow()
-            );
-            println!(
-                "  Re-run `{}` once the new CLI is in place so project pins follow that release.",
-                rerun_command(version.as_deref(), yes)
-            );
-            return Ok(deferred_project_exit());
         }
         if blocks_project_upgrade(&cli) {
             return Ok(cli_exit(&cli));
@@ -96,34 +75,7 @@ pub fn execute(check: bool, version: Option<String>, yes: bool, cli_only: bool) 
         return Ok(combine_exit(check, &cli, project));
     }
 
-    #[cfg(target_os = "windows")]
-    if cli_only && matches!(cli, CliStep::Staged) {
-        return Ok(EXIT_UPDATE_AVAILABLE);
-    }
     Ok(cli_exit(&cli))
-}
-
-#[cfg(target_os = "windows")]
-fn should_defer_project_upgrade(cli: &CliStep, check: bool) -> bool {
-    matches!(cli, CliStep::Staged) && !check
-}
-
-#[cfg(any(target_os = "windows", test))]
-fn deferred_project_exit() -> i32 {
-    EXIT_UPDATE_AVAILABLE
-}
-
-#[cfg(any(target_os = "windows", test))]
-fn rerun_command(version: Option<&str>, yes: bool) -> String {
-    let mut command = "lingxia upgrade".to_string();
-    if let Some(version) = version {
-        command.push_str(" --version ");
-        command.push_str(version);
-    }
-    if yes {
-        command.push_str(" --yes");
-    }
-    command
 }
 
 /// Whether this process writes the skill itself. It may only do so when the
@@ -133,13 +85,8 @@ fn should_sync_skill(cli: &CliStep, check: bool) -> bool {
     !check && matches!(cli, CliStep::UpToDate)
 }
 
-/// A new binary is in place (Unix) or staged to replace this one (Windows).
 fn cli_was_replaced(cli: &CliStep) -> bool {
-    #[cfg(not(target_os = "windows"))]
-    let replaced = matches!(cli, CliStep::Replaced { .. });
-    #[cfg(target_os = "windows")]
-    let replaced = matches!(cli, CliStep::Staged);
-    replaced
+    matches!(cli, CliStep::Replaced { .. })
 }
 
 fn blocks_project_upgrade(cli: &CliStep) -> bool {
@@ -215,21 +162,10 @@ fn run_cli_step(
     } else {
         UpdateScope::All
     };
-    let kind = update::install_update(&exe_path, &status, scope)?;
-    println!(
-        "{} LingXia CLI update prepared for {}.",
-        "✓".green(),
-        status.latest_version
-    );
-    match kind {
-        #[cfg(not(target_os = "windows"))]
-        SelfReplace::Complete => Ok(CliStep::Replaced { exe: exe_path }),
-        #[cfg(target_os = "windows")]
-        SelfReplace::Deferred => Ok(CliStep::Staged),
-    }
+    update::install_update(&exe_path, &status, scope)?;
+    Ok(CliStep::Replaced { exe: exe_path })
 }
 
-#[cfg(not(target_os = "windows"))]
 fn reexec_upgraded_cli(exe: &Path) -> Result<i32> {
     let args = crate::cli::args_os();
     println!();
@@ -247,10 +183,7 @@ fn cli_exit(cli: &CliStep) -> i32 {
         CliStep::Unavailable => 1,
         CliStep::NotReplaceable => 1,
         CliStep::UpToDate => 0,
-        #[cfg(not(target_os = "windows"))]
         CliStep::Replaced { .. } => 0,
-        #[cfg(target_os = "windows")]
-        CliStep::Staged => 0,
     }
 }
 
@@ -389,35 +322,11 @@ mod tests {
         assert!(should_sync_skill(&CliStep::UpToDate, false));
         assert!(!should_sync_skill(&CliStep::Unavailable, false));
         // A replaced binary is a different skill; the new executable writes it.
-        #[cfg(not(target_os = "windows"))]
         assert!(!should_sync_skill(
             &CliStep::Replaced {
                 exe: PathBuf::from("lingxia")
             },
             false
         ));
-    }
-
-    #[test]
-    fn rerun_command_preserves_explicit_upgrade_intent() {
-        assert_eq!(
-            rerun_command(Some("0.12.3"), true),
-            "lingxia upgrade --version 0.12.3 --yes"
-        );
-        assert_eq!(rerun_command(None, false), "lingxia upgrade");
-    }
-
-    #[test]
-    fn staged_project_deferral_requires_automation_to_retry() {
-        assert_eq!(deferred_project_exit(), EXIT_UPDATE_AVAILABLE);
-        assert_ne!(deferred_project_exit(), 0);
-    }
-
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn staged_replace_defers_project_upgrade_until_the_new_cli_runs() {
-        assert!(should_defer_project_upgrade(&CliStep::Staged, false));
-        assert!(!should_defer_project_upgrade(&CliStep::Staged, true));
-        assert!(!should_defer_project_upgrade(&CliStep::UpToDate, false));
     }
 }

@@ -50,33 +50,7 @@ fn spawn_broker() -> std::io::Result<()> {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    detach_process(&mut command);
-    command.spawn().map(|_| ())
-}
-
-#[cfg(unix)]
-fn detach_process(command: &mut std::process::Command) {
-    use std::os::unix::process::CommandExt;
-    unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-}
-
-#[cfg(windows)]
-fn detach_process(command: &mut std::process::Command) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    // DETACHED_PROCESS can still flash a console window when the console
-    // subsystem `lingxia.exe` is launched from Windows Terminal/Explorer.
-    // CREATE_NO_WINDOW keeps the broker fully headless while preserving its
-    // independent process group.
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    lingxia_control_protocol::dev_session::broker::spawn_detached(&mut command).map(|_| ())
 }
 
 /// All live sessions for this user, ordered by start time.

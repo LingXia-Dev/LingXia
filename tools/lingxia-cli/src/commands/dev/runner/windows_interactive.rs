@@ -1,4 +1,6 @@
-use super::{process_executable_matches, quote_windows_arg};
+use super::{
+    LAUNCH_INACTIVE_ENV, launches_inactive, process_executable_matches, quote_windows_arg,
+};
 use anyhow::{Context, Result, anyhow};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -330,7 +332,12 @@ fn launch_interactive(
         state_path.clone(),
     );
     let excluded_pids = process_ids_for_exe(exe_path);
-    let excluded_pids_arg = format_excluded_pids(&excluded_pids);
+    let inactive = launches_inactive();
+    let focus_excluding = (!inactive).then(|| format_excluded_pids(&excluded_pids));
+    let mut environment = environment.to_vec();
+    if inactive {
+        environment.push((LAUNCH_INACTIVE_ENV.to_string(), "1".to_string()));
+    }
 
     let cli_exe_path = std::env::current_exe().context("Failed to resolve the LingXia CLI path")?;
     // UTF-16, or WScript reads a non-ASCII path in the system code page.
@@ -339,9 +346,9 @@ fn launch_interactive(
         &render_launch_script(
             exe_path,
             launch_args,
-            &excluded_pids_arg,
+            focus_excluding.as_deref(),
             &cli_exe_path,
-            environment,
+            &environment,
             &output_log,
             &state_path,
         ),
@@ -417,8 +424,12 @@ fn launch_interactive(
         )
     }
     .with_context(|| format!("Failed to open interactive Windows {label} process {pid}"))?;
-    unsafe {
-        let _ = AllowSetForegroundWindow(pid);
+    // It has done its one job; left for the end of the session, a killed CLI would never delete it.
+    cleanup.delete_registered_task();
+    if !inactive {
+        unsafe {
+            let _ = AllowSetForegroundWindow(pid);
+        }
     }
 
     Ok(InteractiveLaunch {
@@ -469,7 +480,7 @@ fn parse_user_sid(output: &str) -> Option<String> {
 fn render_launch_script(
     exe_path: &Path,
     launch_args: &[String],
-    excluded_pids: &str,
+    focus_excluding: Option<&str>,
     cli_exe_path: &Path,
     environment: &[(String, String)],
     output_log: &Path,
@@ -486,8 +497,8 @@ fn render_launch_script(
         "cmd.exe /D /S /C \"(echo started)>{state} & {command} > {} 2>&1 & if exist {state} (echo exited)>{state}\"",
         quote_windows_arg(&output_log.display().to_string())
     );
-    // Keep the redirecting cmd wrapper hidden; dev-focus-window below restores
-    // and activates the GUI app itself after its window exists.
+    // Keep the redirecting cmd wrapper hidden; dev-focus-window below, unless the launch is
+    // inactive, restores and activates the GUI app itself after its window exists.
     let environment_assignments = environment
         .iter()
         .map(|(key, value)| {
@@ -498,12 +509,20 @@ fn render_launch_script(
             )
         })
         .collect::<String>();
-    let focus_command = format!(
-        "{} dev-focus-window {} {} {state}",
-        quote_windows_arg(&cli_exe_path.display().to_string()),
-        quote_windows_arg(&exe_path.display().to_string()),
-        quote_windows_arg(excluded_pids)
-    );
+    let focus = focus_excluding
+        .map(|excluded_pids| {
+            let command = format!(
+                "{} dev-focus-window {} {} {state}",
+                quote_windows_arg(&cli_exe_path.display().to_string()),
+                quote_windows_arg(&exe_path.display().to_string()),
+                quote_windows_arg(excluded_pids)
+            );
+            format!(
+                "focusExitCode = shell.Run({}, 0, True)\r\n",
+                vbscript_literal(&command)
+            )
+        })
+        .unwrap_or_default();
     format!(
         "Option Explicit\r\n\
          Dim shell, environment, focusExitCode, fileSystem\r\n\
@@ -511,14 +530,13 @@ fn render_launch_script(
          Set environment = shell.Environment(\"PROCESS\")\r\n\
          {environment_assignments}\
          shell.Run {}, 0, False\r\n\
-         focusExitCode = shell.Run({}, 0, True)\r\n\
+         {focus}\
          Set fileSystem = CreateObject(\"Scripting.FileSystemObject\")\r\n\
          On Error Resume Next\r\n\
          fileSystem.DeleteFile WScript.ScriptFullName, True\r\n\
          On Error GoTo 0\r\n\
          WScript.Quit focusExitCode\r\n",
-        vbscript_literal(&redirected_command),
-        vbscript_literal(&focus_command)
+        vbscript_literal(&redirected_command)
     )
 }
 
@@ -871,7 +889,7 @@ mod tests {
         let script = render_launch_script(
             Path::new(r"C:\Runner\runner.exe"),
             &[],
-            "",
+            Some(""),
             Path::new(r"C:\Runner\lingxia.exe"),
             &environment,
             Path::new(r"C:\state\interactive.log"),
@@ -899,7 +917,7 @@ mod tests {
         let script = render_launch_script(
             Path::new(r"C:\Program Files\LingXia\runner.exe"),
             &["--dev-ws-url".to_string(), "ws://h/?token=a&b".to_string()],
-            "123,456",
+            Some("123,456"),
             Path::new(r"C:\Program Files\LingXia\lingxia.exe"),
             &[(RUNNER_MARKER_ENV.to_string(), "1".to_string())],
             Path::new(r"D:\state\interactive.log"),
@@ -919,6 +937,23 @@ mod tests {
         assert!(script.contains(", 0, False"));
         assert!(script.contains(", 0, True)"));
         assert!(script.contains("fileSystem.DeleteFile WScript.ScriptFullName"));
+    }
+
+    #[test]
+    fn an_inactive_launch_leaves_the_front_window_alone() {
+        let script = render_launch_script(
+            Path::new(r"C:\runner.exe"),
+            &[],
+            None,
+            Path::new(r"C:\lingxia.exe"),
+            &[],
+            Path::new(r"D:\interactive.log"),
+            Path::new(r"D:\launch-1.state"),
+        );
+        assert!(script.contains("runner.exe"));
+        assert!(!script.contains("dev-focus-window"));
+        // An unset variable quits as 0.
+        assert!(script.contains("WScript.Quit focusExitCode"));
     }
 
     #[test]
@@ -956,7 +991,7 @@ mod tests {
         let script = render_launch_script(
             Path::new(r"D:\Demo\demo.exe"),
             &[],
-            "42",
+            Some("42"),
             Path::new(r"C:\Tools\lingxia.exe"),
             &[
                 (
@@ -1022,7 +1057,7 @@ mod tests {
             let script = render_launch_script(
                 Path::new("cmd.exe"),
                 &args,
-                "",
+                Some(""),
                 Path::new("lingxia.exe"),
                 &[],
                 &log,

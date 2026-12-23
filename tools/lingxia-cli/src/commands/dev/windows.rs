@@ -202,6 +202,9 @@ fn launch_and_wait_windows_app(
 
     let mut command = Command::new(exe_path);
     command.env(RUNNER_DEV_WS_URL_ENV, ws_url);
+    if launches_inactive() {
+        command.env(LAUNCH_INACTIVE_ENV, "1");
+    }
     if let Some(icon) = staged_icon {
         command.env(WINDOWS_APP_ICON_PATH_ENV, icon);
     }

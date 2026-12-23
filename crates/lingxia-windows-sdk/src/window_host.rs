@@ -1365,15 +1365,12 @@ fn present_webview_in_active_group_with_policy(
     Ok(())
 }
 
-/// Shows a host a present needs on screen. Like the macOS shell, it takes the foreground only
-/// when the app has it already or no dev session drives it: a test run must not keep pulling
-/// the window over the user's (and flashing its taskbar button when Windows refuses).
+/// Shows a host a present needs on screen. Like the macOS shell, only the launch's first
+/// window or one of an app already in front takes the foreground in a dev session: a test run
+/// must not keep pulling the window over the user's (and flashing its taskbar button when
+/// Windows refuses).
 fn show_presented_host(host: HWND) {
-    #[cfg(feature = "components")]
-    let driven = lxapp::is_dev_session();
-    #[cfg(not(feature = "components"))]
-    let driven = false;
-    let forward = !driven || app_has_foreground();
+    let forward = shown_window_comes_forward();
     let activate = if forward {
         WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
     } else {
@@ -1396,6 +1393,35 @@ fn show_presented_host(host: HWND) {
             let _ = WindowsAndMessaging::BringWindowToTop(host);
             let _ = WindowsAndMessaging::SetForegroundWindow(host);
         }
+    }
+}
+
+/// Whether a window the app itself raises may take the foreground.
+pub(crate) fn comes_forward() -> bool {
+    #[cfg(feature = "components")]
+    let driven = lxapp::is_dev_session();
+    #[cfg(not(feature = "components"))]
+    let driven = false;
+    !driven || app_has_foreground()
+}
+
+/// [`comes_forward`] for the launch's own first windows: a scripted launch shows them without
+/// taking the foreground, any other brings the app up.
+pub(crate) fn launch_comes_forward() -> bool {
+    std::env::var_os("LINGXIA_LAUNCH_INACTIVE").is_none_or(|value| value != "1")
+        || app_has_foreground()
+}
+
+/// Set once the launch has shown a window.
+static LAUNCH_SHOWN: AtomicBool = AtomicBool::new(false);
+
+/// Whether a window shown to be used may take the foreground: the first by
+/// [`launch_comes_forward`], any later one by [`comes_forward`].
+fn shown_window_comes_forward() -> bool {
+    if LAUNCH_SHOWN.swap(true, Ordering::AcqRel) {
+        comes_forward()
+    } else {
+        launch_comes_forward()
     }
 }
 
@@ -1575,6 +1601,12 @@ pub fn present_webview_as_overlay_anchored(
     let device_edge_clipped = false;
     apply_floating_card_dressing(hwnd, device_edge_clipped);
 
+    let forward = comes_forward();
+    let activate = if forward {
+        WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
+    } else {
+        WindowsAndMessaging::SWP_NOACTIVATE
+    };
     unsafe {
         WindowsAndMessaging::SetWindowPos(
             hwnd,
@@ -1583,11 +1615,13 @@ pub fn present_webview_as_overlay_anchored(
             rect.top,
             rect.right - rect.left,
             rect.bottom - rect.top,
-            WindowsAndMessaging::SWP_SHOWWINDOW | WindowsAndMessaging::SWP_FRAMECHANGED,
+            WindowsAndMessaging::SWP_SHOWWINDOW | WindowsAndMessaging::SWP_FRAMECHANGED | activate,
         )
         .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))?;
-        let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
-        let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
+        if forward {
+            let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
+            let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
+        }
     }
     #[cfg(feature = "runtime")]
     if let Some(owner) = owner {
@@ -2183,6 +2217,12 @@ fn present_webview_fullscreen_drill(
             );
         }
     }
+    let forward = comes_forward();
+    let activate = if forward {
+        WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
+    } else {
+        WindowsAndMessaging::SWP_NOACTIVATE
+    };
     let mut client = RECT::default();
     let mut origin = POINT { x: 0, y: 0 };
     unsafe {
@@ -2195,10 +2235,12 @@ fn present_webview_fullscreen_drill(
             origin.y,
             client.right - client.left,
             client.bottom - client.top,
-            WindowsAndMessaging::SWP_SHOWWINDOW | WindowsAndMessaging::SWP_FRAMECHANGED,
+            WindowsAndMessaging::SWP_SHOWWINDOW | WindowsAndMessaging::SWP_FRAMECHANGED | activate,
         )
         .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))?;
-        let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
+        if forward {
+            let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
+        }
     }
     #[cfg(feature = "runtime")]
     crate::dev_service_mark::raise(owner);
@@ -7563,7 +7605,7 @@ fn focus_active_host_window() {
             true
         }
     });
-    if deferred {
+    if deferred || !comes_forward() {
         return;
     }
     if let Some(hwnd) = active_host_window() {
@@ -8073,8 +8115,11 @@ pub(crate) fn reveal_initial_home_window() {
                                 return;
                             }
                             set_host_family_cloaked(hwnd, false);
-                            let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
-                            let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
+                            LAUNCH_SHOWN.store(true, Ordering::Release);
+                            if launch_comes_forward() {
+                                let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
+                                let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
+                            }
                             if let Some(webtag_key) = active_webtag_key_for_window(hwnd) {
                                 notify_webtag_visibility(&webtag_key, true);
                             }
@@ -10274,6 +10319,8 @@ fn set_webtag_pull_down_refreshing_on_window(webtag_key: &str, refreshing: bool)
         return;
     }
     let Some(hwnd) = window_handle_for_key(webtag_key) else {
+        #[cfg(feature = "components")]
+        crate::pull_to_refresh::pull_ended(webtag_key);
         return;
     };
     // The page never moves for a refresh: the bar is laid over its top edge.
@@ -10287,6 +10334,8 @@ fn set_webtag_pull_down_refreshing_on_window(webtag_key: &str, refreshing: bool)
         let (radii, _) = surface_clip_style(hwnd, webtag_key, rect);
         place_refresh_bar(hwnd, webtag_key, rect, radii);
     }
+    #[cfg(feature = "components")]
+    crate::pull_to_refresh::pull_ended(webtag_key);
 }
 
 /// Shows a pull `share` of the way to the trigger on the page's bar; `None` takes it down.
@@ -10520,6 +10569,7 @@ fn show_webview_window_replacing(
         // The deleted direct-show path unconditionally surfaced and (with
         // activate) foregrounded the window; a re-open of the already-active
         // page must still do both, and still converge stray duplicates.
+        let activate = activate && shown_window_comes_forward();
         if !is_window_visible(target) || activate {
             unsafe {
                 let mut flags = WindowsAndMessaging::SWP_NOMOVE
@@ -10578,6 +10628,7 @@ fn show_webview_window_replacing(
     }
 
     let defer_initial_show = defer_initial_home_window(webtag, target);
+    let activate = activate && !defer_initial_show && shown_window_comes_forward();
     if !defer_initial_show && (!is_window_visible(target) || activate) {
         unsafe {
             let mut flags = WindowsAndMessaging::SWP_NOMOVE
@@ -11609,6 +11660,7 @@ fn release_fullscreen_drill(webtag_key: &str) {
 }
 
 fn show_native_view(view: WindowsWebViewNativeView, title: &str, activate: bool) -> StdResult<()> {
+    let activate = activate && shown_window_comes_forward();
     let title = to_wide(title);
     let hwnd = hwnd_from_handle(view.window);
     unsafe {
@@ -13311,6 +13363,8 @@ fn cleanup_window_state(webtag_key: &str, destroyed_window: HWND) {
     notify_webtag_visibility(webtag_key, false);
     clear_surface_interaction(webtag_key);
     crate::refresh_bar::abort(webtag_key);
+    #[cfg(feature = "components")]
+    crate::pull_to_refresh::pull_ended(webtag_key);
     let removed_panel = cleanup_webview_panel(webtag_key);
     if let Some(hwnd) = window_handle_for_key(webtag_key) {
         clear_chrome_interaction(hwnd);

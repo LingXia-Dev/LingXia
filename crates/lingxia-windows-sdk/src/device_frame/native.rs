@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 #[cfg(feature = "shell-chrome")]
 use crate::shell::WindowsShellTabBarPosition;
 use crate::window_host::{
-    find_host_window_for_webview, post_to_window_thread,
+    comes_forward, find_host_window_for_webview, launch_comes_forward, post_to_window_thread,
     request_host_window_layout_forced as request_sdk_host_window_layout,
 };
 use lingxia_webview::WebTag;
@@ -966,6 +966,7 @@ fn apply_device_frame_inner(
         info_sheet::restyle_info_sheets();
         return;
     }
+    let first = frame_state(handle, |_| ()).is_none();
     // A different device: rebuild the shell window, but keep the originally
     // saved style so repeated device switches don't save the borderless
     // style as the restore target.
@@ -1129,7 +1130,11 @@ fn apply_device_frame_inner(
     // window visible/active before revealing the companion frame. Otherwise the
     // layered frame can appear first, leaving a transparent phone shell until
     // the user clicks the taskbar icon and Windows activates the content window.
-    foreground_framed_content_window(content);
+    if comes_forward() {
+        foreground_framed_content_window(content);
+    }
+    // The new bezel is placed even where the screen has not moved.
+    clear_last_sync_rect(handle);
     if sync_host_layout {
         request_host_window_layout(content);
     }
@@ -1157,7 +1162,7 @@ fn apply_device_frame_inner(
         handle,
         Box::new(move || reposition_capsule(hwnd_from_handle(handle))),
     );
-    schedule_startup_frame_resync(handle);
+    schedule_frame_resync(handle, first);
 }
 
 /// Removes the device frame from `content` (on its UI thread) and restores
@@ -1739,9 +1744,10 @@ fn foreground_content_window(hwnd: HWND) {
     }
 }
 
-fn schedule_startup_frame_resync(handle: isize) {
+/// `first` is the launch's own frame, any other a device switch.
+fn schedule_frame_resync(handle: isize, first: bool) {
     let _ = std::thread::Builder::new()
-        .name("lingxia-device-frame-startup-sync".to_string())
+        .name("lingxia-device-frame-sync".to_string())
         .spawn(move || {
             for delay_ms in [80_u64, 220] {
                 std::thread::sleep(std::time::Duration::from_millis(delay_ms));
@@ -1752,7 +1758,14 @@ fn schedule_startup_frame_resync(handle: isize) {
                         if !is_window_handle_valid(handle) {
                             return;
                         }
-                        foreground_framed_content_window(hwnd);
+                        let forward = if first {
+                            launch_comes_forward()
+                        } else {
+                            comes_forward()
+                        };
+                        if forward {
+                            foreground_framed_content_window(hwnd);
+                        }
                         request_host_window_layout(hwnd);
                         sync_device_frame_for_content(hwnd);
                     }),

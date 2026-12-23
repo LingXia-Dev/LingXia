@@ -169,3 +169,31 @@ fn a_keyed_list_reorder_slides_its_rows() {
         "{centers:?}"
     );
 }
+
+#[test]
+fn a_row_pushed_off_screen_moves_to_where_it_rests() {
+    let module = super::source(
+        "function render(){const pushed=useLocal(false);return h('page',{style:{backgroundColor:'#ffffff'}},h('button',{'data-testid':'toggle',onClick(){pushed.set(true)},style:{position:'absolute',left:150,top:0,width:40,height:20}},'T'),h('view',{style:{width:70,flexShrink:0}},h('view',{style:{height:pushed.value?160:60,flexShrink:0}}),h('view',{'data-testid':'row',style:{height:20,flexShrink:0,backgroundColor:'#ff0000',transition:{properties:['layout'],durationMs:200,delayMs:0,easing:'linear'}}})))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    page.set_animation_surface(Some(SURFACE), Duration::ZERO)
+        .unwrap();
+    let top = |shot: &Shot| {
+        let row = shot.nodes.iter().find(|n| n.test_id == "row").unwrap();
+        row.bounds[1]
+    };
+    let (shot, _) = present(&mut page, frame_time(0), true);
+    assert_eq!(top(&shot), 60.0);
+    toggle(&mut page, &shot);
+    // It rests at 160, below the 100-high surface, and is the only thing that moves.
+    let mut tops = Vec::new();
+    for index in 1..30 {
+        let (shot, wakeup) = present(&mut page, frame_time(index), index == 1);
+        tops.push(top(&shot));
+        if wakeup == Wakeup::None {
+            break;
+        }
+    }
+    assert_eq!(tops[0], 60.0, "the first frame shows the old position");
+    assert_eq!(*tops.last().unwrap(), 160.0, "{tops:?}");
+}
