@@ -2021,7 +2021,7 @@ extension SimulatorWindowController {
     }
 
     private func animateSheet(to frame: NSRect, duration: TimeInterval, timing: CAMediaTimingFunction,
-                              completion: (() -> Void)? = nil) {
+                              completion: (@MainActor @Sendable () -> Void)? = nil) {
         guard let window else { return }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = duration
