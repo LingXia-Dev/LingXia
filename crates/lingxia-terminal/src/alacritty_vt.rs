@@ -623,6 +623,10 @@ enum PendingReply {
     TextAreaSize(Arc<dyn Fn(WindowSize) -> String + Sync + Send>),
 }
 
+/// A title is shown on one line; a program may send megabytes.
+const MAX_TITLE_BYTES: usize = 4096;
+const MAX_TITLE_STACK: usize = 64;
+
 struct Listener {
     write_pty: Option<PtyWriteCallback>,
     title: Mutex<Option<String>>,
@@ -647,6 +651,13 @@ impl std::ops::Deref for ListenerHandle {
     }
 }
 
+impl Listener {
+    fn set_title(&self, title: Option<String>) {
+        *self.title.lock() = title.clone();
+        self.events.lock().push(TerminalEventKind::Title { title });
+    }
+}
+
 impl EventListener for ListenerHandle {
     fn send_event(&self, event: Event) {
         match event {
@@ -655,18 +666,11 @@ impl EventListener for ListenerHandle {
                     write_pty(text.as_bytes());
                 }
             }
-            Event::Title(title) => {
-                *self.title.lock() = Some(title.clone());
-                self.events
-                    .lock()
-                    .push(TerminalEventKind::Title { title: Some(title) });
+            Event::Title(mut title) => {
+                title.truncate(title.floor_char_boundary(MAX_TITLE_BYTES));
+                self.set_title(Some(title));
             }
-            Event::ResetTitle => {
-                *self.title.lock() = None;
-                self.events
-                    .lock()
-                    .push(TerminalEventKind::Title { title: None });
-            }
+            Event::ResetTitle => self.set_title(None),
             Event::Bell => {
                 self.bells.fetch_add(1, Ordering::Relaxed);
                 self.events.lock().push(TerminalEventKind::Bell);
@@ -769,6 +773,8 @@ struct VtInner {
     /// The three above as they were when the running command started.
     modes_before_command: Option<(KeyboardModes, bool, bool)>,
     statuses: ProgramStatuses,
+    /// Titles put aside with `CSI 22 t`.
+    titles: Vec<Option<String>>,
     /// The grid holds part of a synchronized update, applied to place a control in it.
     mid_update: bool,
     /// When a renderer was first refused a frame because of that.
@@ -1073,6 +1079,7 @@ impl VtScreen {
                 size_reports: false,
                 modes_before_command: None,
                 statuses: ProgramStatuses::default(),
+                titles: Vec::new(),
                 mid_update: false,
                 held_since: None,
             }),
@@ -2127,6 +2134,7 @@ impl VtInner {
             }
             TappedControl::Reset { .. } => {
                 self.graphics.clear();
+                self.titles.clear();
                 self.restart_marks();
                 self.keyboard = KeyboardModes::default();
                 self.color_scheme_reports = false;
@@ -2204,6 +2212,18 @@ impl VtInner {
                     underline: template.underline_color(),
                 };
                 self.reply(&queries::setting(&name, &pen, self.term.cursor_style()));
+            }
+            Request::PushTitle => {
+                if self.titles.len() == MAX_TITLE_STACK {
+                    self.titles.remove(0);
+                }
+                let title = self.listener.title.lock().clone();
+                self.titles.push(title);
+            }
+            Request::PopTitle => {
+                if let Some(title) = self.titles.pop() {
+                    self.listener.set_title(title);
+                }
             }
         }
     }
@@ -2866,6 +2886,33 @@ mod tests {
             .iter()
             .map(|cell| cell.text.as_str())
             .collect::<String>()
+    }
+
+    #[test]
+    fn a_title_put_aside_comes_back_even_across_reads() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        screen.feed(b"\x1b]2;shell\x07\x1b[22;0;0");
+        screen.feed(b"t\x1b]2;vim\x07ok");
+        assert_eq!(screen.snapshot().title.as_deref(), Some("vim"));
+        screen.feed(b"\x1b[23;0;0t");
+        let snapshot = screen.snapshot();
+        assert_eq!(snapshot.title.as_deref(), Some("shell"));
+        assert!(snapshot_text(&snapshot).starts_with("ok"));
+
+        let long = "é".repeat(MAX_TITLE_BYTES);
+        screen.feed(format!("\x1b]2;{long}\x07").as_bytes());
+        for _ in 0..MAX_TITLE_STACK * 2 {
+            screen.feed(b"\x1b[22t");
+        }
+        let inner = screen.inner.lock();
+        assert_eq!(inner.titles.len(), MAX_TITLE_STACK);
+        assert!(
+            inner
+                .titles
+                .iter()
+                .flatten()
+                .all(|title| title.len() <= MAX_TITLE_BYTES)
+        );
     }
 
     #[test]

@@ -24,6 +24,10 @@ pub enum Request {
     Capabilities(Vec<String>),
     /// `DCS $ q`: a setting, by the sequence that would set it.
     Setting(String),
+    /// `CSI 22 t`: puts the title aside.
+    PushTitle,
+    /// `CSI 23 t`: brings it back.
+    PopTitle,
 }
 
 fn own_mode(mode: &[u8]) -> Option<u16> {
@@ -39,6 +43,11 @@ impl Request {
         match (csi, last) {
             (b">" | b">0", b'q') => Some(Self::Version),
             (b"?996", b'n') => Some(Self::ColorScheme),
+            (_, b't') => match csi.split(|&byte| byte == b';').next() {
+                Some(b"22") => Some(Self::PushTitle),
+                Some(b"23") => Some(Self::PopTitle),
+                _ => None,
+            },
             (_, b'h' | b'l') => {
                 let modes: Vec<u16> = csi
                     .strip_prefix(b"?")?
@@ -66,9 +75,9 @@ impl Request {
             .map(|setting| Self::Setting(setting.to_owned()))
     }
 
-    /// The emulator would answer this one too, and wrongly.
+    /// The emulator would answer this one too, and wrongly, or keep titles without limit.
     pub fn is_ours_alone(&self) -> bool {
-        matches!(self, Self::ModeState(_))
+        matches!(self, Self::ModeState(_) | Self::PushTitle | Self::PopTitle)
     }
 }
 
