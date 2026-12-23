@@ -419,7 +419,11 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
                 };
                 Some(OscSemantic::Progress(progress))
             } else {
-                let body = sanitize_payload(first)?;
+                // ConEmu's other commands, such as the directory some prompts report by `9;9`.
+                if parts.next().is_some() && parse_u8(first).is_some() {
+                    return None;
+                }
+                let body = sanitize_payload(body.get(2..)?)?;
                 Some(OscSemantic::Notification { title: None, body })
             }
         }
@@ -433,8 +437,10 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
             // OSC 777 ; notify ; title ; body.
             match parts.next()? {
                 b"notify" => {
-                    let title = sanitize_payload(parts.next()?)?;
-                    let body = sanitize_payload(parts.next().unwrap_or_default())?;
+                    let title = parts.next()?;
+                    let rest = body.get(b"777;notify;".len() + title.len() + 1..);
+                    let title = sanitize_payload(title)?;
+                    let body = sanitize_payload(rest.unwrap_or_default())?;
                     Some(OscSemantic::Notification {
                         title: Some(title),
                         body,
@@ -675,12 +681,22 @@ mod tests {
             })
         );
         assert_eq!(
-            parse_osc(b"99;i=1:d=0;kitty note"),
+            parse_osc(b"9;a;b"),
             Some(OscSemantic::Notification {
                 title: None,
-                body: "kitty note".to_string()
+                body: "a;b".to_string()
             })
         );
+        assert_eq!(
+            parse_osc(b"777;notify;title;one;two"),
+            Some(OscSemantic::Notification {
+                title: Some("title".to_string()),
+                body: "one;two".to_string()
+            })
+        );
+        // Not notifications but ConEmu's commands.
+        assert_eq!(parse_osc(b"9;9;C:\\work"), None);
+        assert_eq!(parse_osc(b"9;1;100"), None);
         // Control characters are stripped, empty payloads dropped.
         assert_eq!(
             parse_osc(b"9;a\x07b"),
