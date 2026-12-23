@@ -554,6 +554,12 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
         submit()
     }
 
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(insertNewline(_:)) else { return false }
+        onNavigate?(NSEvent.modifierFlags.contains(.shift) ? -1 : 1)
+        return true
+    }
+
     @objc private func searchChanged() {
         submit()
     }
