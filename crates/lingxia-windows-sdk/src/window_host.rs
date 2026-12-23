@@ -12755,6 +12755,14 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     return LRESULT(0);
                 }
+                // A lone Alt opens the window menu, which would take the next key from a terminal.
+                // Alt+Space comes with its character.
+                if wparam.0 as u32 & 0xfff0 == WindowsAndMessaging::SC_KEYMENU
+                    && lparam.0 == 0
+                    && focused_input_host_panel(hwnd).is_some()
+                {
+                    return LRESULT(0);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_CLOSE => {
