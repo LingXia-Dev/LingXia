@@ -287,6 +287,44 @@ impl ViewSession {
         Ok(true)
     }
 
+    /// The system filled `fields` (identity and text), all in one step: each hears its input
+    /// callback, the focus stays where it is and nothing submits. A field that left, is read-only
+    /// or refuses its text keeps what it holds. False when none changed.
+    pub fn fill_editors(&mut self, fields: Vec<(String, String)>) -> Result<bool, String> {
+        self.check_input_active()?;
+        let mut filled = false;
+        for (identity, text) in fields {
+            if self.read_only(&identity) {
+                continue;
+            }
+            let mut inputs = self.inputs.clone();
+            let input = match inputs.fill(&identity, text, &mut self.renderer) {
+                Ok(Some(input)) => input,
+                Ok(None) => continue,
+                Err(error) => {
+                    log::warn!(target: "lingxia_view", "editor {identity} refused a fill: {error}");
+                    continue;
+                }
+            };
+            if let Some(handle) = inputs.handler(&identity, false)
+                && !self.text_event(self.generation, handle, &input)?
+            {
+                return Err("VIEW_INPUT: unavailable input callback".into());
+            }
+            for (handle, text) in inputs.take_committed() {
+                self.text_event(self.generation, handle, &text)?;
+            }
+            if self.pending_inputs.is_none() {
+                self.pending_inputs = Some(self.inputs.clone());
+            }
+            self.inputs = inputs;
+            self.input_dirty = true;
+            self.input_rebuild = true;
+            filled = true;
+        }
+        Ok(filled)
+    }
+
     /// Submit an editor as its input method action would, focusing it first.
     pub fn submit_editor(
         &mut self,

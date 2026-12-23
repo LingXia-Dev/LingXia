@@ -1125,6 +1125,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 let parsed: serde_json::Value =
                     serde_json::from_str(&request).unwrap_or_default();
                 let edit = parsed["op"] == "edit";
+                let fill = parsed["op"] == "fill";
                 let result = session.input_request(&request);
                 if result.is_err() && edit {
                     // Reject later queued edits against the failed mirror before they run.
@@ -1137,7 +1138,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         .and_then(|reply| reply.get("needsViewRender").and_then(|v| v.as_bool()))
                         .unwrap_or(false)
                 });
-                let update = if edit && needs_view {
+                let update = if (edit || fill) && needs_view {
                     inner.drained(session)?
                 } else {
                     None

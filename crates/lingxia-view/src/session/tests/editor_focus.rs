@@ -254,3 +254,47 @@ fn a_submit_that_clears_a_focused_textarea_repaints_it_empty() {
         .map_or(input.value.as_str(), |edit| edit.text.as_str());
     assert_eq!(shown, "");
 }
+
+#[test]
+fn a_fill_reaches_every_field_and_no_focus_moves() {
+    let mut page = ViewSession::new(&super::source(
+        "function render(){const a=useLocal(''),b=useLocal(''),c=useLocal('kept'),log=useLocal('');const say=s=>()=>log.set(log.value+s);return h('view',{},h('input',{key:'a',bind:a,onFocus:say('a+'),onBlur:say('a-')}),h('input',{key:'b',bind:b,onFocus:say('b+'),onBlur:say('b-')}),h('input',{key:'c',bind:c,readOnly:true}),h('text',{},[a.value,b.value,c.value,log.value].join('|')))}",
+    ))
+    .unwrap();
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    let ids: Vec<String> = (1..4)
+        .map(|i| frame.nodes[i].identity.to_string())
+        .collect();
+    let generation = page.generation();
+    let token = page
+        .focus_input(generation, &ids[1])
+        .unwrap()
+        .unwrap()
+        .token;
+    page.layout(300, 400, 1.0).unwrap();
+    // The focused field in the middle: neither order may lose a value.
+    let fields = [(0, "ada"), (1, "secret"), (2, "changed")];
+    let fields = fields.map(|(i, text)| (ids[i].clone(), text.to_owned()));
+    assert!(page.fill_editors(fields.to_vec()).unwrap());
+    let frame = page.layout(300, 400, 1.0).unwrap();
+    assert_eq!(frame.nodes[4].text, "ada|secret|kept|b+");
+    assert_eq!(
+        frame.nodes[2].input.as_ref().unwrap().edit_token,
+        Some(token)
+    );
+}
+
+#[test]
+fn a_disabled_field_is_still_a_credential_and_still_autofillable() {
+    use crate::interaction::ime::{autofillable, credential_fields};
+    let shown = |attributes: &str| {
+        let source = format!("function render(){{return h('input',{{value:'x',{attributes}}})}}");
+        let mut page = ViewSession::new(&super::source(&source)).unwrap();
+        let nodes = page.layout(300, 400, 1.0).unwrap().nodes.clone();
+        (credential_fields(&nodes).len(), autofillable(&nodes))
+    };
+    assert_eq!(shown("disabled:true,autoComplete:'username'"), (1, true));
+    assert_eq!(shown("autoComplete:'email'"), (0, true));
+    assert_eq!(shown("autoComplete:'off'"), (0, false));
+    assert_eq!(shown("'aria-label':'Plain'"), (0, false));
+}

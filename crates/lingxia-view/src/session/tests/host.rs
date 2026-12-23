@@ -26,6 +26,8 @@ struct Log {
     prepared: Vec<ThreadId>,
     /// The focused editor's identity in each frame the input method reconciled with.
     reconciled: Vec<Option<String>>,
+    /// Times the page's last autofillable field left.
+    autofill_ended: usize,
     /// Display sizes of frames the fake target accepted.
     accepted: Vec<(u16, u16)>,
     presented: Vec<Vec<String>>,
@@ -342,6 +344,9 @@ impl InputMethod for Fake {
             })
             .map(|node| node.identity.to_string());
         self.main().reconciled.push(focused);
+    }
+    fn autofill_ended(&self) {
+        self.main().autofill_ended += 1;
     }
     fn focus(&self, editor: &Dispatch, _: &FrameSnapshot) {
         self.main().editors.push(editor.clone());
@@ -10185,5 +10190,74 @@ fn a_user_tap_that_mounts_or_focuses_an_editor_raises_the_keyboard_after_blur_wh
     assert!(
         b_input.raise_keyboard,
         "a user tap that mounts an autoFocus editor raises the keyboard"
+    );
+}
+
+/// Two steps in one page: a refused submit keeps the fields, `help` swaps them for another
+/// autofillable one, and only a page without any ends the entry.
+const ENTRY: &str = "function render(){const step=useLocal('in'),user=useLocal(''),pass=useLocal(''),busy=useLocal(false);if(step.value==='done')return h('text',{'data-testid':'out'},user.value+'/'+pass.value);return h('page',{},step.value==='in'?h('view',{},h('input',{'data-testid':'user',bind:user,autoComplete:'username'}),h('input',{'data-testid':'pass',type:'password',bind:pass,disabled:busy.value,autoComplete:'current-password',onSubmit(){}})):h('input',{'data-testid':'mail',bind:user,autoComplete:'email'}),h('button',{'data-testid':'busy',onClick(){busy.set(!busy.value)}},'Busy'),h('button',{'data-testid':'help',onClick(){step.set('help')}},'Help'),h('button',{'data-testid':'done',onClick(){step.set('done')}},'Done'))}";
+
+fn entry_ended(host: &ViewHost<Fake>) -> usize {
+    host.adapter().log.lock().unwrap().autofill_ended
+}
+
+#[test]
+fn an_entry_ends_once_when_the_last_autofillable_field_leaves() {
+    let worker = ViewWorker::spawn("test-autofill-ended").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(&worker, &source(ENTRY), false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let identity = |id: &str| {
+        let frame = host.snapshot().unwrap();
+        let node = frame.frame.nodes.iter().find(|n| &*n.test_id == id);
+        node.unwrap().identity.to_string()
+    };
+    let ask = |request: serde_json::Value| -> serde_json::Value {
+        let (tx, rx) = channel();
+        host.input(request.to_string(), move |reply| {
+            let _ = tx.send(reply);
+        });
+        platform.settle(&[&host]);
+        let reply = rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        host.request_frame();
+        platform.settle(&[&host]);
+        run_frames(&platform, &host, 2);
+        serde_json::from_str(&reply).unwrap()
+    };
+    let click = |id: &str| {
+        host.automation_request(
+            &serde_json::json!({"op":"act","css":format!("[data-testid=\"{id}\"]"),"action":{"kind":"click"}}),
+        )
+        .unwrap();
+        platform.settle(&[&host]);
+        run_frames(&platform, &host, 2);
+    };
+    let filled = ask(serde_json::json!({"op": "fill", "fields": [
+        {"identity": identity("pass"), "text": "secret"},
+        {"identity": identity("user"), "text": "ada"},
+        {"identity": "gone", "text": "lost"},
+    ]}));
+    assert_eq!(filled["needsViewRender"], true);
+    let generation = host.snapshot().unwrap().generation.get();
+    let pass = identity("pass");
+    let token = ask(serde_json::json!({"op": "focus", "identity": pass, "generation": generation}))
+        ["token"]
+        .clone();
+    ask(
+        serde_json::json!({"op": "edit", "identity": pass, "token": token, "edits": [], "submit": true}),
+    );
+    assert_eq!(entry_ended(&host), 0, "a submit the page refused");
+    click("busy");
+    click("help");
+    assert_eq!(entry_ended(&host), 0, "another field took their place");
+    click("done");
+    assert_eq!(entry_ended(&host), 1);
+    let frame = host.snapshot().unwrap();
+    let out = frame.frame.nodes.iter().find(|n| &*n.test_id == "out");
+    assert_eq!(
+        out.unwrap().text,
+        "ada/secret",
+        "both values reached the page"
     );
 }

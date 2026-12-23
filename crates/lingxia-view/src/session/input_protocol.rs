@@ -43,6 +43,12 @@ enum Request {
         edits: Vec<HostEdit>,
         submit: bool,
     },
+    /// What the system's autofill put in the page's fields, all at once; no focus moves. Only a
+    /// host and its own core exchange it, so it stays out of `contracts/view/schema.json`: a new
+    /// contract hash would refuse every bundle already built.
+    Fill {
+        fields: Vec<Fill>,
+    },
     /// A paste into an editor with `onPaste`; the core inserts unless the page cancels.
     Paste {
         identity: String,
@@ -58,6 +64,13 @@ enum Request {
         #[serde(default)]
         omitted: Option<Vec<String>>,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Fill {
+    identity: String,
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -137,6 +150,7 @@ impl Request {
             | Self::Blur { token, .. }
             | Self::Edit { token, .. }
             | Self::Paste { token, .. } => token <= MAX,
+            Self::Fill { .. } => true,
         }
     }
 }
@@ -167,6 +181,7 @@ impl ViewSession {
             Request::Focus { .. }
                 | Request::Blur { .. }
                 | Request::Edit { .. }
+                | Request::Fill { .. }
                 | Request::Paste { .. }
         ) {
             self.input_serial += 1;
@@ -217,6 +232,14 @@ impl ViewSession {
                 }
                 let edits: Vec<_> = edits.into_iter().map(Edit::from).collect();
                 self.edit_input(token, &identity, &edits, submit)?
+            }
+            Request::Fill { fields } => {
+                let fields = fields
+                    .into_iter()
+                    .map(|field| (field.identity, field.text))
+                    .collect();
+                let filled = self.fill_editors(fields)?;
+                return Ok(serde_json::json!({ "needsViewRender": filled }).to_string());
             }
             Request::Paste {
                 identity,
