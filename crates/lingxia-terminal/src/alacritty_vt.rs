@@ -483,6 +483,14 @@ impl CommandBlockTracker {
     fn record(&mut self, kind: &TerminalEventKind, line: i64) {
         match *kind {
             TerminalEventKind::PromptStart { .. } => {
+                let again = self.current.as_ref().is_some_and(|block| {
+                    block.prompt_line == line
+                        && block.input_line.is_none()
+                        && block.output_line.is_none()
+                });
+                if again {
+                    return;
+                }
                 if let Some(block) = self.current.take() {
                     self.push_completed(block);
                 }
@@ -704,6 +712,8 @@ struct VtInner {
     graphics: KittyGraphics,
     /// The OSC 99 notification still arriving.
     notification: PartialNotification,
+    /// The last command's end was marked, and nothing since.
+    command_ended: bool,
     listener: Arc<Listener>,
     replies: Receiver<PendingReply>,
     theme: ThemeColors,
@@ -1019,6 +1029,7 @@ impl VtScreen {
                 tap: OscTap::default(),
                 graphics: KittyGraphics::default(),
                 notification: PartialNotification::default(),
+                command_ended: false,
                 listener,
                 replies,
                 theme: theme.cloned().unwrap_or_else(default_theme),
@@ -2247,8 +2258,17 @@ impl VtInner {
                 Some((title, body)) => OscSemantic::Notification { title, body },
                 None => return,
             },
+            // Newer versions of fish mark their commands themselves, as our script does.
+            OscSemantic::CommandFinished { .. } if self.command_ended => return,
             semantic => semantic,
         };
+        match semantic {
+            OscSemantic::CommandFinished { .. } => self.command_ended = true,
+            OscSemantic::PromptStart | OscSemantic::OutputStart { .. } => {
+                self.command_ended = false;
+            }
+            _ => {}
+        }
         let absolute_line = || {
             let grid = self.term.grid();
             grid.history_size() as i64 + i64::from(grid.cursor.point.line.0)
@@ -3754,6 +3774,26 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         assert!(placement.line + i64::from(placement.rows) <= first + 4);
         screen.feed(b"\x1bc");
         assert!(screen.image_snapshot(0).placements.is_empty());
+    }
+
+    #[test]
+    fn a_command_ends_once() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, None);
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;C\x07x\r\n");
+        // Fish's own mark, then the script's.
+        screen.feed(b"\x1b]133;D;3\x07\x1b]133;D;0\x07\x1b]133;A\x07\x1b]133;A\x07$ ");
+        let ended: Vec<_> = screen
+            .drain_events()
+            .events
+            .into_iter()
+            .filter_map(|event| match event.kind {
+                TerminalEventKind::CommandFinished { exit_code, .. } => Some(exit_code),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ended, [Some(3)]);
+        let blocks = screen.command_blocks();
+        assert_eq!(blocks.first().unwrap().exit_code, Some(3));
     }
 
     #[test]
