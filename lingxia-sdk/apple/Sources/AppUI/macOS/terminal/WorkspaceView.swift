@@ -915,6 +915,11 @@ final class LingXiaTerminalWorkspaceView: NSView {
         if pane.ownsFirstResponder(window.firstResponder) {
             return event
         }
+        // A page or a field elsewhere in the window took focus without a click here.
+        if let responder = window.firstResponder, responder !== window,
+           (responder as? NSView)?.isDescendant(of: self) != true {
+            return event
+        }
 
         let responder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
         let consumed = pane.consumeKeyDown(event, source: "workspace.fallback")
