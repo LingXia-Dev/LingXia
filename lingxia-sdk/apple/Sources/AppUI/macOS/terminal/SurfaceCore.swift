@@ -757,6 +757,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             guard let self else { return }
             self.onTitleEditRequested?(self.paneID)
         }
+        terminalView.onReflow = { [weak self] in
+            self?.searchAgain()
+        }
         terminalView.onSearchRequested = { [weak self] in
             self?.showSearch()
         }
@@ -1245,13 +1248,29 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     }
 
     private func showSearch() {
-        searchBar.isHidden = false
+        if searchBar.isHidden {
+            searchBar.isHidden = false
+            // The text of the last search is still there, and its matches are not.
+            searchAgain()
+        }
         // A context menu restores its previous responder while dismissing. Focus
         // on the next run-loop turn so Find consistently owns keyboard input.
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.searchBar.isHidden else { return }
             self.searchBar.focus()
         }
+    }
+
+    /// The lines moved to other rows, or another screen took their place.
+    private func searchAgain() {
+        guard !searchBar.isHidden else { return }
+        let identity = searchBar.identity
+        performSearch(
+            query: identity.query,
+            caseSensitive: identity.caseSensitive,
+            wholeWord: identity.wholeWord,
+            reveal: false
+        )
     }
 
     private func hideSearch() {
@@ -1263,7 +1282,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         focusTerminal()
     }
 
-    private func performSearch(query: String, caseSensitive: Bool, wholeWord: Bool) {
+    private func performSearch(query: String, caseSensitive: Bool, wholeWord: Bool, reveal: Bool = true) {
         guard !query.isEmpty else {
             session.cancelSearch()
             searchResults = LingXiaTerminalSearchResults(matches: [], total: 0, truncated: false, cancelled: false)
@@ -1273,10 +1292,11 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             return
         }
         session.search(query: query, caseSensitive: caseSensitive, wholeWord: wholeWord) { [weak self] identity, results in
-            guard let self, self.searchBar.identity == identity else { return }
+            guard let self, !self.searchBar.isHidden, self.searchBar.identity == identity else { return }
             self.searchResults = results
-            self.activeSearchMatch = results.matches.isEmpty ? nil : 0
-            self.applyActiveSearchMatch()
+            let last = results.matches.count - 1
+            self.activeSearchMatch = last < 0 ? nil : reveal ? 0 : min(self.activeSearchMatch ?? 0, last)
+            self.applyActiveSearchMatch(reveal: reveal)
         }
     }
 
@@ -1287,10 +1307,10 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         applyActiveSearchMatch()
     }
 
-    private func applyActiveSearchMatch() {
+    private func applyActiveSearchMatch(reveal: Bool = true) {
         searchBar.setResult(active: activeSearchMatch, total: searchResults.total)
         terminalView.applySearch(matches: searchResults.matches, active: activeSearchMatch)
-        if let activeSearchMatch {
+        if reveal, let activeSearchMatch {
             session.scroll(toLine: searchResults.matches[activeSearchMatch].startLine)
         }
     }
@@ -1324,6 +1344,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onResetRequested: (() -> Void)?
     var onTitleEditRequested: (() -> Void)?
     var onSearchRequested: (() -> Void)?
+    /// The width or the screen changed, so rows found before are others now.
+    var onReflow: (() -> Void)?
     var onAction: ((String) -> Void)?
     var onScreenText: (() -> LingXiaTerminalScreenText?)?
     var copyOnSelect = false
@@ -1491,6 +1513,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         if max(1, frame.cols) != cols || frame.alternateScreen != alternateScreen {
             selectionAnchor = nil
             selectionFocus = nil
+            onReflow?()
         }
         cols = max(1, frame.cols)
         rows = max(1, frame.rows)
