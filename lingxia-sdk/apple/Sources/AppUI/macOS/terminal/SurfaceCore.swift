@@ -1263,6 +1263,11 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// Hand the engine's frame to the GPU. Nothing is converted per cell:
     /// the renderer walks the same buffers the engine produced.
     func applyFrame(_ frame: LingXiaTerminalGPUFrame) {
+        // Another width wraps the text anew, so the rows selected now hold other text.
+        if max(1, frame.cols) != cols {
+            selectionAnchor = nil
+            selectionFocus = nil
+        }
         cols = max(1, frame.cols)
         rows = max(1, frame.rows)
         cursorRow = frame.cursorRow
