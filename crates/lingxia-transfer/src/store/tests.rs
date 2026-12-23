@@ -914,6 +914,231 @@ async fn head_asks_for_the_headers_alone_and_leaves_the_store_alone() {
         (meta.status, meta.content_type.as_deref(), meta.size),
         (200, Some("model/gltf-binary"), 4096)
     );
+    #[cfg(feature = "network-observer")]
+    assert!(
+        meta.response_headers
+            .iter()
+            .any(|(k, v)| k == "content-type" && v == "model/gltf-binary")
+    );
+}
+
+/// Headers may carry credentials: a shipped app neither reports them nor keeps them on disk.
+#[tokio::test]
+async fn only_a_development_host_keeps_the_answers_headers() {
+    let origin = Origin::start(|_, _| {
+        Some(response(
+            "200 OK",
+            &["Cache-Control: max-age=60", "X-Auth-Token: sesame"],
+            b"ok",
+        ))
+    })
+    .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    let mut asked = request(&origin, "/kept");
+    asked.headers = vec![("accept-language".into(), "en".into())];
+    for source in [Source::Network, Source::Fresh] {
+        let mut sink = Vec::new();
+        let meta = store.fetch_into(asked.clone(), &mut sink).await.unwrap();
+        assert_eq!(meta.source, source);
+        let observed = cfg!(feature = "network-observer");
+        assert_eq!(!meta.request_headers.is_empty(), observed);
+        assert_eq!(!meta.response_headers.is_empty(), observed);
+    }
+    let tx = store.db.begin_read().unwrap();
+    let table = tx.open_table(ENTRIES).unwrap();
+    for row in table.iter().unwrap() {
+        let (_, value) = row.unwrap();
+        let row = String::from_utf8_lossy(value.value()).into_owned();
+        assert_eq!(
+            row.contains("sesame"),
+            cfg!(feature = "network-observer"),
+            "{row}"
+        );
+    }
+}
+
+#[cfg(feature = "network-observer")]
+#[tokio::test]
+async fn fetch_meta_carries_headers_across_network_and_cache_hits() {
+    let origin = Origin::start(|_, _| {
+        Some(response(
+            "200 OK",
+            &[
+                "Content-Type: application/json",
+                "Cache-Control: max-age=60",
+                "X-Custom-Edge: lax-01",
+            ],
+            br#"{"ok":true}"#,
+        ))
+    })
+    .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    let mut first_body = Vec::new();
+    let miss = store
+        .fetch_into(request(&origin, "/meta.json"), &mut first_body)
+        .await
+        .unwrap();
+    assert_eq!(miss.source, Source::Network);
+    assert!(
+        miss.request_headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("user-agent"))
+    );
+    assert!(
+        miss.response_headers
+            .iter()
+            .any(|(k, v)| k == "x-custom-edge" && v == "lax-01")
+    );
+    assert!(
+        miss.response_headers
+            .iter()
+            .any(|(k, v)| k == "x-lingxia-cache" && v == "MISS")
+    );
+
+    let mut second_body = Vec::new();
+    let hit = store
+        .fetch_into(request(&origin, "/meta.json"), &mut second_body)
+        .await
+        .unwrap();
+    assert_eq!(hit.source, Source::Fresh);
+    assert!(
+        hit.response_headers
+            .iter()
+            .any(|(k, v)| k == "x-custom-edge" && v == "lax-01")
+    );
+    assert!(
+        hit.response_headers
+            .iter()
+            .any(|(k, v)| k == "x-lingxia-cache" && v == "HIT (fresh)")
+    );
+}
+
+#[cfg(feature = "network-observer")]
+#[tokio::test]
+async fn revalidated_304_refreshes_stored_headers_while_preserving_content_type() {
+    let origin = Origin::start(|_, headers| {
+        Some(
+            if headers
+                .get(header::IF_NONE_MATCH)
+                .is_some_and(|v| v == "\"v1\"")
+            {
+                response(
+                    "304 Not Modified",
+                    &[
+                        "ETag: \"v1\"",
+                        "Cache-Control: max-age=120",
+                        "X-Custom-Edge: sfo-02",
+                        "Set-Cookie: sid=secret",
+                    ],
+                    b"",
+                )
+            } else {
+                response(
+                    "200 OK",
+                    &[
+                        "Content-Type: application/json",
+                        "ETag: \"v1\"",
+                        "Cache-Control: max-age=0",
+                        "X-Custom-Edge: lax-01",
+                    ],
+                    br#"{"ok":true}"#,
+                )
+            },
+        )
+    })
+    .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    let _ = store
+        .fetch_bytes(request(&origin, "/reval.json"))
+        .await
+        .unwrap();
+
+    let mut sink = Vec::new();
+    let reval = store
+        .fetch_into(request(&origin, "/reval.json"), &mut sink)
+        .await
+        .unwrap();
+    assert_eq!(reval.source, Source::Revalidated);
+    assert!(
+        reval
+            .response_headers
+            .iter()
+            .any(|(k, v)| k == "content-type" && v == "application/json")
+    );
+    assert!(
+        reval
+            .response_headers
+            .iter()
+            .any(|(k, v)| k == "x-custom-edge" && v == "sfo-02")
+    );
+    assert!(
+        reval
+            .response_headers
+            .iter()
+            .any(|(k, v)| k == "x-lingxia-cache" && v == "HIT (304 revalidated)")
+    );
+    assert!(
+        !reval
+            .response_headers
+            .iter()
+            .any(|(k, _)| k == "set-cookie")
+    );
+}
+
+/// What the observer is told of a request names the owner its caller asked for.
+#[cfg(feature = "network-observer")]
+#[tokio::test]
+async fn an_observed_request_carries_its_network_owner() {
+    use rong_rt::http::{NetworkEvent, NetworkObserver, set_network_observer};
+
+    #[derive(Default)]
+    struct Owners(std::sync::Mutex<Vec<(String, Option<String>)>>);
+    impl NetworkObserver for Owners {
+        fn on_event(&self, event: NetworkEvent) {
+            if let NetworkEvent::RequestStart(start) = event {
+                self.0.lock().unwrap().push((
+                    start.uri.to_string(),
+                    start.owner.map(|owner| owner.as_str().to_string()),
+                ));
+            }
+        }
+    }
+
+    let origin = Origin::start(|_, _| Some(response("200 OK", &[], b"ok"))).await;
+    let (_dir, store) = store(1 << 20);
+    let owners = Arc::new(Owners::default());
+    set_network_observer(Some(owners.clone()));
+    let mut asked = request(&origin, "/get");
+    asked.network_owner = Some("host:view-fetch:app".into());
+    store.fetch_bytes(asked).await.unwrap();
+    let mut asked = request(&origin, "/head");
+    asked.network_owner = Some("host:view-fetch:app".into());
+    head(&asked).await.unwrap();
+    store
+        .fetch_bytes(request(&origin, "/default"))
+        .await
+        .unwrap();
+    set_network_observer(None);
+
+    let seen: Vec<_> = owners
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|(url, owner)| {
+            let path = url.strip_prefix(&origin.url)?;
+            Some((path.to_string(), owner.clone()))
+        })
+        .collect();
+    let view = Some("host:view-fetch:app".to_string());
+    assert_eq!(
+        seen,
+        [
+            ("/get".to_string(), view.clone()),
+            ("/head".to_string(), view),
+            ("/default".to_string(), Some("app".to_string())),
+        ]
+    );
 }
 
 #[tokio::test]
