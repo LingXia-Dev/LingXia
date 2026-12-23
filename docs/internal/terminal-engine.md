@@ -40,6 +40,16 @@ flowchart LR
     processes.
 - **Shell integration**: injected only when the caller supplies no explicit shell args; scripts
   are staged in a per-process temp directory and never mutate user rc files.
+  - The user's startup files run as they would without it. zsh restores `ZDOTDIR` in the staged
+    `.zshenv`, before any other file; bash ignores `--rcfile` in a login shell, so the script runs
+    the login files itself.
+  - The user's prompt commands still see the last command's `$?`.
+- **Login shell**: macOS opens one by default, because an app started from the Finder has only the
+  system `PATH`.
+- **Rows**: selections, images and command blocks are numbered from the session's start. A frame's
+  `first_line` converts them to grid rows; it is 0 on the alternate screen.
+- **Program requests**: only the focused pane of the frontmost window may set the clipboard (OSC
+  52). Any pane may ask for attention with a bell or a notification.
 - **Links**: the engine finds the link in a cell and says what it is (`Url` by scheme, `File` by
   extension, `Directory`); what opens it is not its business. `terminal_find_link` reads the
   filesystem on its own thread: never resolve one on a UI thread or under the session lock.
