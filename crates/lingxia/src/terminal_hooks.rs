@@ -217,6 +217,16 @@ fn later(hook: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// Runs a hook on the caller's thread, where a panic would end the app. Returns whether it returned.
+#[cfg(feature = "terminal-runtime")]
+fn guarded(name: &str, hook: impl FnOnce()) -> bool {
+    let returned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(hook)).is_ok();
+    if !returned {
+        log::error!("the terminal's {name} hook panicked");
+    }
+    returned
+}
+
 /// Opens a session for a tab or pane of `surface` as the user's settings and the host say.
 #[cfg(feature = "terminal-runtime")]
 #[doc(hidden)]
@@ -231,7 +241,10 @@ pub fn open_session(surface: &str, cols: u16, rows: u16, cwd: Option<PathBuf>) -
         cwd,
     };
     if let Some(hook) = HOOKS.get().and_then(|hooks| hooks.launch.as_ref()) {
-        hook(&mut launch);
+        let before = launch.clone();
+        if !guarded("launch", || hook(&mut launch)) {
+            launch = before;
+        }
     }
     let named = launch.program.clone();
     let mut spec = lingxia_terminal::TerminalSessionSpec {
@@ -328,10 +341,10 @@ fn dispatch(
                     text,
                     focused,
                 };
-                let allowed = hooks
-                    .clipboard
-                    .as_ref()
-                    .map_or(focused, |hook| hook(&write));
+                let allowed = hooks.clipboard.as_ref().map_or(focused, |hook| {
+                    let mut allowed = false;
+                    guarded("clipboard", || allowed = hook(&write)) && allowed
+                });
                 if allowed {
                     requests.clipboard = Some(write.text);
                 }
