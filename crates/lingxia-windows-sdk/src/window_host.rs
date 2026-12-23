@@ -11370,6 +11370,8 @@ fn show_webview_window_replacing(
         // page must still do both, and still converge stray duplicates.
         let _ = show_replaced_host(webtag, target, activate);
         hide_other_workspace_windows(target);
+        #[cfg(feature = "shell-chrome")]
+        crate::shell::uncover_lxapp_main(webtag);
         return Ok(());
     }
 
@@ -11416,6 +11418,8 @@ fn show_webview_window_replacing(
     // `onShow`.
     notify_webtag_visibility(webtag.key(), true);
     hide_other_workspace_windows(target);
+    #[cfg(feature = "shell-chrome")]
+    crate::shell::uncover_lxapp_main(webtag);
     Ok(())
 }
 

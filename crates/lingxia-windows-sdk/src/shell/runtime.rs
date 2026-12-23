@@ -4191,6 +4191,38 @@ pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     }
 }
 
+fn active_main_lxapp(plan: &LayoutPresentationPlan) -> Option<&str> {
+    let active_id = plan.active_main_id.as_deref()?;
+    let item = plan
+        .main_switcher
+        .items
+        .iter()
+        .find(|item| item.surface_id == active_id)?;
+    match &item.content {
+        SwitcherContentKind::Lxapp { app_id } => Some(app_id),
+        SwitcherContentKind::Page { .. }
+        | SwitcherContentKind::Browser
+        | SwitcherContentKind::Native { .. } => None,
+    }
+}
+
+/// Hides a native main still covering a page that was just presented. A first open commits its
+/// layout before the page exists, and none follows once it does.
+pub(crate) fn uncover_lxapp_main(webtag: &WebTag) {
+    let Some(plan) = shell_owner_appid()
+        .and_then(|appid| lxapp::try_get(&appid))
+        .and_then(|owner| owner.surface_derived_layout())
+    else {
+        return;
+    };
+    // A page of an app behind the terminal may navigate; that covers nothing.
+    if let Some(active_id) = plan.active_main_id.as_deref()
+        && active_main_lxapp(&plan) == Some(webtag.extract_appid().as_str())
+    {
+        hide_native_main_panels_except(&plan.main_switcher, active_id);
+    }
+}
+
 /// Lxapp mains are runtime-owned, so the generic Windows surface presenter
 /// cannot look them up in its page/native provider registry. Reconcile them
 /// from the same authoritative plan here, just as native asides are reconciled
@@ -4211,18 +4243,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         }
         return;
     }
-    let Some(app_id) = plan
-        .main_switcher
-        .items
-        .iter()
-        .find_map(|item| (item.surface_id == active_id).then_some(&item.content))
-        .and_then(|content| match content {
-            SwitcherContentKind::Lxapp { app_id } => Some(app_id.as_str()),
-            SwitcherContentKind::Page { .. }
-            | SwitcherContentKind::Browser
-            | SwitcherContentKind::Native { .. } => None,
-        })
-    else {
+    let Some(app_id) = active_main_lxapp(plan) else {
         return;
     };
     drop_lxapp_main_activation_unless(Some(app_id));
@@ -4257,6 +4278,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
     let LxappMainFocus::Focus { present } =
         lxapp_main_focus_action(physical_matches, explicitly_requested, browser_covering)
     else {
+        hide_native_main_panels_except(&plan.main_switcher, active_id);
         return;
     };
     // Every main browser tab has a main of its own: with an lxapp main active,
@@ -4269,6 +4291,8 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         log::warn!("failed to reconcile Windows lxapp main from layout: {app_id}");
         return;
     }
+    // A native main draws over the page, which may have been the right one all along.
+    hide_native_main_panels_except(&plan.main_switcher, active_id);
     if let Some(raises) = requested {
         answer_lxapp_main_activation(app_id, raises);
     }
@@ -6931,7 +6955,14 @@ fn present_aside_terminal_as_main(
 }
 
 fn hide_inactive_native_main_panels(owner: &LxApp, active_surface_id: &str) {
-    for item in owner.surface_switcher_snapshot().items {
+    hide_native_main_panels_except(&owner.surface_switcher_snapshot(), active_surface_id);
+}
+
+fn hide_native_main_panels_except(
+    switcher: &lingxia_surface::SurfaceSwitcherSnapshot,
+    active_surface_id: &str,
+) {
+    for item in &switcher.items {
         if item.surface_id == active_surface_id
             || !matches!(item.content, SwitcherContentKind::Native { .. })
         {
