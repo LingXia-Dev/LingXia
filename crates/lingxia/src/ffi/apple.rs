@@ -1033,6 +1033,9 @@ mod bridge {
             allow_application_input: bool,
         ) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionSetFocused")]
+        fn terminal_session_set_focused(id: u64, focused: bool);
+
         #[swift_bridge(swift_name = "terminalSessionClose")]
         fn terminal_session_close(id: u64);
 
@@ -3901,6 +3904,15 @@ pub fn terminal_session_scroll(
         let _ = (id, delta_rows, col, row, allow_application_input);
         false
     }
+}
+
+/// Says whether the user is in this terminal; a program that asked is told of changes.
+pub fn terminal_session_set_focused(id: u64, focused: bool) {
+    #[cfg(feature = "terminal-runtime")]
+    lingxia_terminal::terminal_set_focused(id, focused);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = (id, focused);
 }
 
 pub fn terminal_session_close(id: u64) {

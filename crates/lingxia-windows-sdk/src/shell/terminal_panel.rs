@@ -2364,6 +2364,10 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
         #[cfg(feature = "shell-chrome")]
         for &session_id in &all_sessions {
             handle_terminal_events(panel_key, session_id);
+            lingxia_terminal::terminal_set_focused(
+                session_id,
+                is_session_in_use(panel_key, session_id),
+            );
         }
         let housekeeping =
             last_housekeeping.is_none_or(|last: Instant| last.elapsed() >= IDLE_INTERVAL);

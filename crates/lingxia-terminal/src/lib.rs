@@ -1079,6 +1079,23 @@ pub fn terminal_mouse_event(id: u64, event: TerminalMouseEvent) -> bool {
     true
 }
 
+/// Says whether the user is in this terminal. A program that asked (1004) is told of each change,
+/// so a host may call this as often as it likes.
+pub fn terminal_set_focused(id: u64, focused: bool) {
+    let Some(session) = session(id) else {
+        return;
+    };
+    let Ok(mut session) = session.lock() else {
+        return;
+    };
+    if session.focused.replace(focused) == Some(focused) || !session.vt.is_focus_reporting() {
+        return;
+    }
+    session
+        .writer
+        .enqueue(if focused { b"\x1b[I" } else { b"\x1b[O" });
+}
+
 pub fn terminal_close(id: u64) {
     if let Ok(mut sessions) = SESSIONS.lock() {
         sessions.remove(&id);
@@ -1219,6 +1236,8 @@ struct TerminalSession {
     #[cfg(windows)]
     foreground: std::cell::Cell<Option<(Instant, Option<u32>)>>,
     exit_event_sent: bool,
+    /// Whether the user is in this terminal, once the host has said.
+    focused: Option<bool>,
     /// Cached child status: `try_wait` reaps the child, so the outcome
     /// is kept here for every later reader. `Some(None)` means exited
     /// with no readable code.
@@ -1652,6 +1671,7 @@ impl TerminalSession {
             #[cfg(windows)]
             foreground: std::cell::Cell::new(None),
             exit_event_sent: false,
+            focused: None,
             child_status: None,
             last_frame: None,
             search_cancel: Arc::new(AtomicBool::new(false)),
@@ -2905,6 +2925,47 @@ mod tests {
             assert!(text.contains(expected), "{shell}: {text}");
         }
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn focus_changes_reach_only_a_program_that_asked() {
+        let id = terminal_create_with_spec(
+            80,
+            24,
+            TerminalSessionSpec {
+                program: Some("/bin/sh".to_string()),
+                args: Some(vec![
+                    "-c".to_string(),
+                    "stty raw -echo; printf ready; dd bs=1 count=1 >/dev/null 2>&1; \
+                     printf '\\033[?1004hasked'; dd bs=1 count=6 2>/dev/null | od -An -c; sleep 5"
+                        .to_string(),
+                ]),
+                ..TerminalSessionSpec::default()
+            },
+        );
+        assert_ne!(id, 0);
+        let wait_for = |expected: &str| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let text = terminal_snapshot_data(id).expect("live").lines.join("\n");
+                if text.contains(expected) {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "no {expected:?} in {text}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        wait_for("ready");
+        terminal_set_focused(id, true);
+        assert!(terminal_write(id, "x"));
+        wait_for("asked");
+        terminal_set_focused(id, true);
+        terminal_set_focused(id, false);
+        terminal_set_focused(id, false);
+        terminal_set_focused(id, true);
+        wait_for("033   [   O 033   [   I");
+        terminal_close(id);
     }
 
     #[test]

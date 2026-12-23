@@ -607,6 +607,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.onMouse = { [weak self] report in
             self?.session.report(report)
         }
+        terminalView.onFocusChanged = { [weak self] focused in
+            self?.session.setFocused(focused)
+        }
         terminalView.onActivated = { [weak self] in
             guard let self else { return }
             self.onActivated?(self.paneID)
@@ -1177,6 +1180,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onMouse: ((LingXiaTerminalMouseReport) -> Void)?
     /// Copies the text between two cells; it may reach outside the viewport.
     var onCopy: ((LingXiaTerminalLinePoint, LingXiaTerminalLinePoint) -> Void)?
+    var onFocusChanged: ((Bool) -> Void)?
     var onActivated: (() -> Void)?
     var onSplitRequested: ((LingXiaTerminalSplitDirection) -> Void)?
     var onZoomRequested: (() -> Void)?
@@ -1580,8 +1584,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         clearLink()
     }
 
-    // After Command-Tab the release of Command goes to another app.
-    @objc private func clearLink() {
+    private func clearLink() {
         linkCell = nil
         show(link: nil)
     }
@@ -1829,12 +1832,14 @@ private final class LingXiaTerminalCanvasView: NSView {
     override func becomeFirstResponder() -> Bool {
         lxTerminalLog("canvas.becomeFirstResponder bounds=\(String(format: "%.0fx%.0f", bounds.width, bounds.height)) cols=\(cols) rows=\(rows)")
         onActivated?()
+        reportFocus()
         setNeedsRender()
         return true
     }
 
     override func resignFirstResponder() -> Bool {
         lxTerminalLog("canvas.resignFirstResponder")
+        reportFocus()
         setNeedsRender()
         return super.resignFirstResponder()
     }
@@ -1847,16 +1852,36 @@ private final class LingXiaTerminalCanvasView: NSView {
         stopLinks()
         endSelectionDrag()
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        reportFocus()
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         if let window {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(occlusionChanged),
                 name: NSWindow.didChangeOcclusionStateNotification, object: window
             )
             NotificationCenter.default.addObserver(
-                self, selector: #selector(clearLink),
+                self, selector: #selector(windowResignedKey),
                 name: NSWindow.didResignKeyNotification, object: window
             )
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(reportFocus),
+                name: NSWindow.didBecomeKeyNotification, object: window
+            )
+        }
+    }
+
+    @objc private func windowResignedKey() {
+        // After Command-Tab the release of Command goes to another app.
+        clearLink()
+        reportFocus()
+    }
+
+    @objc private func reportFocus() {
+        // The window changes its first responder only after both views have answered.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.onFocusChanged?(self.window?.isKeyWindow == true && self.window?.firstResponder === self)
         }
     }
 
@@ -2766,6 +2791,13 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
                     next?()
                 }
             }
+        }
+    }
+
+    func setFocused(_ focused: Bool) {
+        ioQueue.async { [weak self] in
+            guard let self, self.sessionID != 0 else { return }
+            terminalSessionSetFocused(self.sessionID, focused)
         }
     }
 

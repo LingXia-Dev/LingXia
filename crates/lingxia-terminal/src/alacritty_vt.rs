@@ -1548,6 +1548,11 @@ impl VtScreen {
         self.mode_active(TermMode::ALTERNATE_SCROLL)
     }
 
+    /// Focus reporting (1004): the program is told when the user comes and goes.
+    pub fn is_focus_reporting(&self) -> bool {
+        self.mode_active(TermMode::FOCUS_IN_OUT)
+    }
+
     /// Bracketed-paste mode (2004): paste payloads should be wrapped
     /// in `ESC[200~ … ESC[201~`.
     pub fn is_bracketed_paste(&self) -> bool {
