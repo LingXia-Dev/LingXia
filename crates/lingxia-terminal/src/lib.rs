@@ -6,6 +6,7 @@
 
 mod alacritty_vt;
 pub mod gpu;
+mod keyboard;
 mod kitty;
 mod links;
 mod osc;
@@ -1095,6 +1096,20 @@ pub struct TerminalKeyEvent {
     pub alt: bool,
     /// Translated character for character events.
     pub character: Option<char>,
+    /// The character the key types without modifiers, if the host knows it. Programs that ask for
+    /// exact keys are told this one.
+    pub base: Option<char>,
+    /// Command on a Mac, the Windows key elsewhere.
+    pub super_key: bool,
+    pub kind: TerminalKeyKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TerminalKeyKind {
+    #[default]
+    Press,
+    Repeat,
+    Release,
 }
 
 /// Called on the PTY reader thread, so it must only signal.
@@ -1124,15 +1139,34 @@ pub fn terminal_bracketed_paste(id: u64) -> bool {
     })
 }
 
-/// Encode a host key event for a session, honoring its cursor-key mode.
+/// Encode a host key event for a session, as its program asked for keys.
 /// `None` when the session is gone or the event has no terminal encoding.
 pub fn terminal_encode_key(id: u64, event: TerminalKeyEvent) -> Option<String> {
-    let application_cursor = {
+    let (application_cursor, flags) = {
         let session = session(id)?;
         let session = session.lock().ok()?;
-        session.vt.is_decckm()
+        (session.vt.is_decckm(), session.vt.keyboard_flags())
     };
+    // Without either of these a key press keeps its old form.
+    if flags & (keyboard::DISAMBIGUATE | keyboard::ALL_KEYS) != 0
+        || (flags & keyboard::EVENT_TYPES != 0 && event.kind != TerminalKeyKind::Press)
+    {
+        return keyboard::encode(event, flags);
+    }
+    if event.kind == TerminalKeyKind::Release || event.super_key {
+        return None;
+    }
     encode_key_event(event, application_cursor)
+}
+
+/// The kitty keyboard modes the program turned on, 0 for none. A host that gets keys and text as
+/// separate messages needs to know which of them to send.
+pub fn terminal_keyboard_flags(id: u64) -> u8 {
+    session(id).map_or(0, |session| {
+        session
+            .lock()
+            .map_or(0, |session| session.vt.keyboard_flags())
+    })
 }
 
 /// Encodes a host key event into the string to write to a terminal PTY.

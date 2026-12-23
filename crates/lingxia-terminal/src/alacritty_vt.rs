@@ -27,6 +27,7 @@ use alacritty_terminal::vte::ansi::{
 use parking_lot::Mutex;
 use serde::Serialize;
 
+use crate::keyboard::{KeyboardModes, KeyboardRequest};
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
 use crate::links::{LinkProbe, ProbeChar};
 use crate::osc::{OscProgress, OscSemantic, OscTap, TappedControl, parse_osc};
@@ -682,6 +683,7 @@ struct VtInner {
     foreground: Foreground,
     /// The shell reports its own directory, which beats looking at its process.
     reports_cwd: bool,
+    keyboard: KeyboardModes,
 }
 
 // ── Renderer frame (damage-tracked, allocation-free cells) ─────────────
@@ -945,6 +947,7 @@ impl VtScreen {
                 place: Place::Unknown,
                 foreground: Foreground::Local,
                 reports_cwd: false,
+                keyboard: KeyboardModes::default(),
             }),
         }
     }
@@ -967,12 +970,7 @@ impl VtScreen {
         inner.answer_cell_size_queries(cell_size_queries);
         let mut last = 0;
         for control in tapped {
-            let (start, end) = match &control {
-                TappedControl::Osc(osc) => (osc.start, osc.end),
-                TappedControl::KittyGraphics { start, end, .. } => (*start, *end),
-                TappedControl::ClearScreen { start, end, .. }
-                | TappedControl::Reset { start, end } => (*start, *end),
-            };
+            let (start, end) = control.span();
             if start < last {
                 // The sequence started in an earlier feed call and its
                 // bytes were already parsed; only record its semantics.
@@ -1556,6 +1554,14 @@ impl VtScreen {
         self.mode_active(TermMode::FOCUS_IN_OUT)
     }
 
+    /// The kitty keyboard modes in use, 0 for none.
+    pub fn keyboard_flags(&self) -> u8 {
+        let inner = self.inner.lock();
+        inner
+            .keyboard
+            .flags(inner.term.mode().contains(TermMode::ALT_SCREEN))
+    }
+
     /// Bracketed-paste mode (2004): paste payloads should be wrapped
     /// in `ESC[200~ … ESC[201~`.
     pub fn is_bracketed_paste(&self) -> bool {
@@ -1854,7 +1860,24 @@ impl VtInner {
                     }
                 }
             }
-            TappedControl::Reset { .. } => self.restart_marks(),
+            TappedControl::Reset { .. } => {
+                self.restart_marks();
+                self.keyboard = KeyboardModes::default();
+            }
+            TappedControl::Keyboard { request, .. } => {
+                let alternate = self.term.mode().contains(TermMode::ALT_SCREEN);
+                self.keyboard.apply(request, alternate);
+                if request == KeyboardRequest::Query {
+                    let flags = self.keyboard.flags(alternate);
+                    self.reply(&format!("\x1b[?{flags}u"));
+                }
+            }
+        }
+    }
+
+    fn reply(&self, text: &str) {
+        if let Some(write_pty) = &self.listener.write_pty {
+            write_pty(text.as_bytes());
         }
     }
 
@@ -2603,6 +2626,43 @@ mod tests {
         screen.feed(b"\x1b[6n");
         let response = written.lock().clone();
         assert_eq!(response, b"\x1b[1;1R");
+    }
+
+    fn answering_screen() -> (VtScreen, impl Fn() -> String) {
+        let written: Arc<Mutex<Vec<u8>>> = Arc::default();
+        let sink = Arc::clone(&written);
+        let write_pty: PtyWriteCallback =
+            Arc::new(move |bytes: &[u8]| sink.lock().extend_from_slice(bytes));
+        let screen = VtScreen::new_with_options(80, 24, None, Some(write_pty), None);
+        let answers =
+            move || String::from_utf8(std::mem::take(&mut *written.lock())).expect("text");
+        (screen, answers)
+    }
+
+    #[test]
+    fn keyboard_modes_are_answered_in_order_and_kept_per_screen() {
+        let (screen, answers) = answering_screen();
+        screen.feed(b"\x1b[?u\x1b[c");
+        assert_eq!(answers(), "\x1b[?0u\x1b[?6c");
+        screen.feed(b"\x1b[>1u\x1b[?");
+        screen.feed(b"u");
+        assert_eq!(answers(), "\x1b[?1u");
+        screen.feed(b"\x1b[?1049h");
+        assert_eq!(screen.keyboard_flags(), 0);
+        screen.feed(b"\x1b[>3u");
+        assert_eq!(screen.keyboard_flags(), 3);
+        screen.feed(b"\x1b[?1049l");
+        assert_eq!(screen.keyboard_flags(), 1);
+        screen.feed(b"\x1b[<u");
+        assert_eq!(screen.keyboard_flags(), 0);
+        // More than the emulator's own stack survives.
+        screen.feed(&b"\x1b[>1u".repeat(5000));
+        assert_eq!(screen.keyboard_flags(), 1);
+        screen.feed(b"\x1bc");
+        assert_eq!(screen.keyboard_flags(), 0);
+        // Restoring the cursor is another sequence.
+        screen.feed(b"\x1b[u");
+        assert_eq!(answers(), "");
     }
 
     #[test]

@@ -6,6 +6,8 @@
 //! taps the raw byte stream alongside the parser so the crate can turn
 //! those sequences into typed events for hosts.
 
+use crate::keyboard::KeyboardRequest;
+
 /// A completed OSC sequence located in a fed byte range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TappedOsc {
@@ -41,6 +43,24 @@ pub enum TappedControl {
         start: usize,
         end: usize,
     },
+    Keyboard {
+        start: usize,
+        end: usize,
+        request: KeyboardRequest,
+    },
+}
+
+impl TappedControl {
+    /// Where the sequence is in the bytes of the feed call that completed it.
+    pub fn span(&self) -> (usize, usize) {
+        match self {
+            Self::Osc(osc) => (osc.start, osc.end),
+            Self::KittyGraphics { start, end, .. }
+            | Self::ClearScreen { start, end, .. }
+            | Self::Reset { start, end }
+            | Self::Keyboard { start, end, .. } => (*start, *end),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -88,9 +108,7 @@ impl OscTap {
             .into_iter()
             .filter_map(|control| match control {
                 TappedControl::Osc(osc) => Some(osc),
-                TappedControl::KittyGraphics { .. }
-                | TappedControl::ClearScreen { .. }
-                | TappedControl::Reset { .. } => None,
+                _ => None,
             })
             .collect()
     }
@@ -148,6 +166,16 @@ impl OscTap {
                     } else if (0x40..=0x7e).contains(&byte) {
                         if byte == b't' && self.csi == b"16" {
                             self.cell_size_queries += 1;
+                        }
+                        let end = index + 1;
+                        if byte == b'u'
+                            && let Some(request) = KeyboardRequest::parse(&self.csi)
+                        {
+                            tapped.push(TappedControl::Keyboard {
+                                start,
+                                end,
+                                request,
+                            });
                         }
                         let mode = match self.csi.as_slice() {
                             b"" | b"0" => 0,
