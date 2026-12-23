@@ -299,6 +299,11 @@ test('runs commands in a chosen pane, reads them back and closes it', {
   const terminal = t.automation.terminal;
   try {
     const first = leaves(activeTree(await terminal.snapshot({ surface })))[0].paneId;
+    // The host starts a shell with its terminal's key, which the very first pane has to have.
+    const variable = targetPlatform === 'windows' ? '$env:SHOWCASE_TERMINAL' : '$SHOWCASE_TERMINAL';
+    const keyed = await terminal.run({ surface, paneId: first, command: `echo ${variable}` });
+    expect(keyed.output.replace(/\s/g, '')).toBe(token);
+
     const split = await terminal.split({ surface, direction: 'right' });
     const second = leaves(activeTree(split)).find((pane) => pane.paneId !== first)!.paneId;
 

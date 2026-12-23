@@ -51,6 +51,39 @@ impl lingxia::HostAddon for ExampleHostAddon {
         )
     }
 
+    fn install_terminal_hooks(&self, hooks: &mut lingxia::terminal::Hooks) -> Result<(), String> {
+        hooks.launch(|launch| {
+            if let Some(key) = &launch.key {
+                launch.env.push(("SHOWCASE_TERMINAL".into(), key.clone()));
+            }
+        })?;
+        hooks.on_notification(|shown| {
+            log::info!(
+                target: "lingxia_showcase",
+                "[showcase] terminal notification: {:?} {}",
+                shown.title,
+                shown.body
+            );
+        })?;
+        hooks.on_program_status(|status| {
+            log::info!(
+                target: "lingxia_showcase",
+                "[showcase] terminal programs of {:?}: {:?}",
+                status.session.key,
+                status.programs
+            );
+        })?;
+        hooks.on_command_finished(|done| {
+            log::info!(
+                target: "lingxia_showcase",
+                "[showcase] terminal command {:?}: exit {:?} after {:?}",
+                done.command,
+                done.exit_code,
+                done.duration
+            );
+        })
+    }
+
     /// The terminal has no links of its own. What a file opens in is the product's choice; this
     /// one has no viewer and only says what was clicked.
     fn install_terminal_links(&self, links: &mut lingxia::terminal::Links) -> Result<(), String> {
