@@ -2111,7 +2111,24 @@ fn resolve_shell_uncached() -> TerminalShell {
         }
     }
 
-    #[cfg(not(windows))]
+    // An app started from the Finder has the bare system PATH; the user's is set by the login
+    // startup files, which is why every macOS terminal opens a login shell.
+    #[cfg(target_os = "macos")]
+    {
+        let path = env_non_empty("SHELL").unwrap_or_else(|| "/bin/zsh".to_string());
+        // csh and tcsh take `-l` only on its own.
+        let args: &[&str] = if path.ends_with("csh") {
+            &["-l"]
+        } else {
+            &["-l", "-i"]
+        };
+        TerminalShell {
+            path,
+            args: args.iter().map(ToString::to_string).collect(),
+        }
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         TerminalShell {
             path: env_non_empty("SHELL").unwrap_or_else(|| "/bin/sh".to_string()),
