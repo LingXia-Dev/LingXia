@@ -414,9 +414,13 @@ impl KittyGraphics {
         }
 
         let continuing = self.pending.is_some()
-            && control
-                .split(|byte| *byte == b',')
-                .all(|field| field.is_empty() || field.starts_with(b"m="));
+            && control.split(|byte| *byte == b',').all(|field| {
+                field.is_empty() || field.starts_with(b"m=") || field.starts_with(b"q=")
+            });
+        if !continuing {
+            // The upload before this one was abandoned.
+            self.pending = None;
+        }
         if command.more || continuing {
             if continuing {
                 let Some(pending) = self.pending.as_mut() else {
