@@ -56,6 +56,13 @@ desktop Runner; `lingxia dev -p android|ios|harmony` pushes the lxapp to an
 installed mobile dev host and reloads on save (pairing first if needed);
 `lingxia dev --session <name>` attaches to a running host session.
 
+- No host app of your own: every CLI release at
+  <https://github.com/LingXia-Dev/LingXia/releases> carries the LingXia dev app
+  for arm64 phones. Install the one of your CLI's version once with
+  `lingxia device install --artifact <file>`:
+  `lingxia-dev-<version>-android-arm64.apk`, or on a Mac
+  `lingxia-dev-<version>-ios-arm64.ipa`, which is signed with your own Apple
+  account (`lingxia account login apple -m password`).
 - A busy port fails, naming the session holding it.
 - `--session` refuses an lxapp already in that host's `resources.bundles` (saving
   it already reloads it). It runs `lingxia:prepare` but no companion; build

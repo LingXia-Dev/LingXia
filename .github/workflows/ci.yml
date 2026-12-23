@@ -1736,8 +1736,8 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: example-ios-app
-          path: examples/lingxia-showcase/ios/.lingxia/*.app
-          if-no-files-found: warn
+          path: target/lingxia/ios/*.app
+          if-no-files-found: error
 
   android:
     needs: [changes, build-cli-linux]
