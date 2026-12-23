@@ -34,14 +34,21 @@ elif [ -f "$HOME/.bashrc" ]; then
     . "$HOME/.bashrc"
 fi
 __lingxia_prompt_command() {
-    local __exit_code=$?
-    if [ -n "$__lingxia_prompted" ]; then
+    local __exit_code=$? __history
+    __history="$(HISTTIMEFORMAT= history 1)"
+    # Bash before 4.4 has no PS0 to say that a command starts. Most leave an entry in the history.
+    if [ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -lt 44 ] &&
+        [ "$__history" != "$__lingxia_last_history" ]; then
+        __lingxia_ran=1
+    fi
+    if [ -n "$__lingxia_prompted" ] && [ -n "$__lingxia_ran" ]; then
         printf '\e]133;D;%s\e\\' "$__exit_code"
     fi
+    __lingxia_ran=
     __lingxia_prompted=1
     printf '\e]7;file://localhost%s\e\\' "${PWD//\%/%25}"
     printf '\e]133;A\e\\'
-    __lingxia_last_history="$(HISTTIMEFORMAT= history 1)"
+    __lingxia_last_history="$__history"
     # The user's own prompt commands follow, and may show the status.
     return "$__exit_code"
 }
@@ -62,8 +69,9 @@ __lingxia_command_mark() {
     __command="${__command//$'\n'/%0A}"
     printf '\e]133;C;cmdline_url=%s\e\\' "${__command//[[:cntrl:]]/ }"
 }
-# PS0 (bash >= 4.4) marks command output start; harmless on older bash.
-PS0="$PS0"'$(__lingxia_command_mark)'
+# PS0 (bash >= 4.4) marks command output start; harmless on older bash. Its arithmetic, unlike its
+# command substitution, runs in this shell, and the empty substring around it prints nothing.
+PS0="$PS0"'${__lingxia_prompted:$((__lingxia_ran=1, 0)):0}$(__lingxia_command_mark)'
 "#;
 
 const ZSH_INTEGRATION: &str = r#"# LingXia shell integration for zsh.
