@@ -42,6 +42,9 @@ final class GpuPageView: NSView {
     /// Ordered out but kept (an idle window overlay): the presenter stays bound, paused, so the
     /// next item draws without a new surface.
     var keepsPresenterHidden = false
+    /// Standalone desktop utility window (e.g. Runner Inspector): renders at native Mac DPI
+    /// and ignores simulated mobile pixel ratio, text scale, high contrast, and fold hinge.
+    var ignoresSimulation = false
     /// The text menu on screen, closed when the core takes it away.
     var textMenu: NSMenu?
     /// The cursor the page asks for; `nil` leaves it to AppKit and embedded web views.
@@ -96,7 +99,8 @@ final class GpuPageView: NSView {
     /// Pixels per point the page lays out, reports and takes input in: the simulated device's
     /// ratio, else the window's. Frames draw at `liveScale`.
     var pixelScale: CGFloat {
-        GpuPages.simulatedPixelRatio ?? window?.backingScaleFactor ?? 2
+        if ignoresSimulation { return window?.backingScaleFactor ?? 2 }
+        return GpuPages.simulatedPixelRatio ?? window?.backingScaleFactor ?? 2
     }
 
     /// Pixels per page point on the display the view is on, whole pixels across: a simulated
@@ -416,7 +420,7 @@ final class GpuPageView: NSView {
             : WebViewManager.resolvedDarkAppearance(appId: appId)
         let live = liveScale
         gpuPageRaster(token, live == scale ? 0 : Float(live))
-        gpuPageSetSimulatedHinge(token, localSimulatedHingeJSON(in: window))
+        gpuPageSetSimulatedHinge(token, ignoresSimulation ? "" : localSimulatedHingeJSON(in: window))
         gpuPageMeasured(
             token,
             UInt32((bounds.width * scale).rounded()),
@@ -432,9 +436,9 @@ final class GpuPageView: NSView {
             0,
             Locale.preferredLanguages.first ?? "en",
             NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-            GpuPages.simulatedHighContrast
+            (ignoresSimulation ? nil : GpuPages.simulatedHighContrast)
                 ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast,
-            Self.textScale(),
+            ignoresSimulation ? RustVec<Float>() : Self.textScale(),
             GpuPageView.hourCycle(),
             UInt8(Calendar.current.firstWeekday),
             TimeZone.autoupdatingCurrent.identifier
@@ -948,6 +952,23 @@ public enum GpuPages {
         let view = GpuPageView(token: token)
         views[token] = view
         return view
+    }
+
+    /// Standalone native desktop GPU page view (e.g. Runner Inspector), unaffected by mobile simulation.
+    @_spi(Runner) @MainActor public static func makeStandaloneView(token: Int64) -> NSView {
+        let pageView = view(for: token)
+        pageView.ignoresSimulation = true
+        return pageView
+    }
+
+    /// Open a standalone Runner Inspector GPU page and return its token (0 if unavailable).
+    @_spi(Runner) @MainActor public static func openInspectorToken() -> Int64 {
+        gpuInspectorOpen()
+    }
+
+    /// Close a standalone Runner Inspector GPU page.
+    @_spi(Runner) @MainActor public static func closeInspector(token: Int64) {
+        gpuInspectorClose(token)
     }
 
     static func presentPixels(token: Int64, pixels: UInt, length: UInt, width: UInt32, height: UInt32) -> Bool {

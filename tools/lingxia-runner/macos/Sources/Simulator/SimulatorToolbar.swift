@@ -38,6 +38,9 @@ public class SimulatorToolbar: NSView {
     public var onRotateClicked: (() -> Void)?
 
     private var inspectorHelp: NSPopover?
+    private var isWebBrowserMode: Bool {
+        ProcessInfo.processInfo.environment["LINGXIA_RUNNER_WEB_URL"] != nil
+    }
 
     private var currentDevice: MobileDeviceSize = .defaultDevice
     private var currentPostures: [RunnerDevicePosture] = []
@@ -185,7 +188,8 @@ public class SimulatorToolbar: NSView {
     private func setupInspectButton() {
         inspectButton = NSButton()
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-        let image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Web Inspector")?
+        let label = isWebBrowserMode ? "Web Inspector" : "LingXia Inspector"
+        let image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: label)?
             .withSymbolConfiguration(config)
         inspectButton.image = image
         inspectButton.imagePosition = .imageOnly
@@ -195,7 +199,7 @@ public class SimulatorToolbar: NSView {
         inspectButton.target = self
         inspectButton.action = #selector(inspectClicked)
         inspectButton.contentTintColor = NSColor.white.withAlphaComponent(0.7)
-        inspectButton.toolTip = "Web Inspector"
+        inspectButton.toolTip = isWebBrowserMode ? "Web Inspector" : "LingXia Inspector (⌘⌥I)"
         inspectButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(inspectButton)
 
@@ -297,20 +301,23 @@ public class SimulatorToolbar: NSView {
         RunnerApp.shared.setAppearance(effectiveDark() ? .light : .dark)
     }
 
-    /// How to open the Web Inspector. Lxapp lifecycle lives on the capsule
-    /// sheet; Restart Runner lives in the device selector.
+    /// Open the standalone LingXia Inspector window (or Safari Web Inspector guidance in `--web-url` browser mode).
     @objc private func inspectClicked() {
-        if let shown = inspectorHelp, shown.isShown {
-            shown.close()
+        if isWebBrowserMode {
+            if let shown = inspectorHelp, shown.isShown {
+                shown.close()
+                return
+            }
+            let popover = NSPopover()
+            popover.behavior = .transient
+            let help = InspectorHelpViewController()
+            help.onOpenSafari = { [weak popover] in popover?.close() }
+            popover.contentViewController = help
+            popover.show(relativeTo: inspectButton.bounds, of: inspectButton, preferredEdge: .minY)
+            inspectorHelp = popover
             return
         }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        let help = InspectorHelpViewController()
-        help.onOpenSafari = { [weak popover] in popover?.close() }
-        popover.contentViewController = help
-        popover.show(relativeTo: inspectButton.bounds, of: inspectButton, preferredEdge: .minY)
-        inspectorHelp = popover
+        InspectorWindowController.shared.show()
     }
 
     @objc private func postureSegmentChanged(_ sender: NSSegmentedControl) {
