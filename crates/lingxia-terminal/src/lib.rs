@@ -519,42 +519,20 @@ pub fn terminal_title_state_data(id: u64) -> Option<TerminalTitleView> {
 
 /// What a tab shows for a session, and the generation that says whether it
 /// moved since the caller last looked.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TerminalTitleView {
     pub process_title: String,
     pub title: Option<String>,
+    #[serde(rename = "titleGeneration")]
     pub generation: u64,
 }
 
 /// [`terminal_title_state_data`] as JSON, for hosts reached over FFI.
 pub fn terminal_title_state_json(id: u64) -> String {
-    let Some(session) = session(id) else {
-        return "{}".to_string();
-    };
-    let Ok(mut session) = session.lock() else {
-        return "{}".to_string();
-    };
-    let foreground_pid = session.note_foreground();
-    let alternate_screen = session.vt.is_alternate_screen();
-    let process_title = session.title_state.title(foreground_pid, alternate_screen);
-    let state = TerminalTitleStateJson {
-        process_title,
-        title: session
-            .vt
-            .osc_title()
-            .map(|title| title.trim().to_string())
-            .filter(|title| !title.is_empty()),
-        title_generation: session.title_state.generation(),
-    };
-    serde_json::to_string(&state).unwrap_or_else(|_| "{}".to_string())
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TerminalTitleStateJson {
-    process_title: String,
-    title: Option<String>,
-    title_generation: u64,
+    terminal_title_state_data(id)
+        .and_then(|state| serde_json::to_string(&state).ok())
+        .unwrap_or_else(|| "{}".to_string())
 }
 
 /// Set the theme new sessions inherit when their spec carries none.
