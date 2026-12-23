@@ -1899,12 +1899,12 @@ impl VtScreen {
 
     pub fn image_snapshot(&self, since_generation: u64) -> TerminalImageSnapshot {
         let inner = self.inner.lock();
-        if inner.parser.sync_timeout().sync_timeout().is_some()
-            || since_generation == inner.published_image_generation
+        if since_generation == inner.published_image_generation
+            || inner.graphics.generation() != inner.published_image_generation
         {
             TerminalImageSnapshot {
                 changed: false,
-                generation: inner.published_image_generation,
+                generation: since_generation,
                 ..TerminalImageSnapshot::default()
             }
         } else {

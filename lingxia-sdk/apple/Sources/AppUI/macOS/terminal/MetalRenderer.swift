@@ -304,6 +304,7 @@ private struct LingXiaTerminalDrawBatch {
 
 private struct UploadedImage {
     let textureId: UInt64
+    let source: CGImage
     let width: Int
     let height: Int
 }
@@ -533,11 +534,12 @@ final class LingXiaTerminalMetalRenderer {
     }
 
     private func syncImages() {
-        for (_, old) in uploadedImages {
+        // Most changes only move images, or add one to many.
+        for (id, old) in uploadedImages where pendingImages[id] !== old.source {
             terminalGpuRemoveTexture(gpuHandle, old.textureId)
+            uploadedImages.removeValue(forKey: id)
         }
-        uploadedImages.removeAll(keepingCapacity: true)
-        for (id, cgImage) in pendingImages {
+        for (id, cgImage) in pendingImages where uploadedImages[id] == nil {
             let width = cgImage.width
             let height = cgImage.height
             guard width > 0, height > 0 else { continue }
@@ -562,7 +564,9 @@ final class LingXiaTerminalMetalRenderer {
                 terminalGpuUploadTexture(gpuHandle, UInt32(width), UInt32(height), buf, true)
             }
             if textureId != 0 {
-                uploadedImages[id] = UploadedImage(textureId: textureId, width: width, height: height)
+                uploadedImages[id] = UploadedImage(
+                    textureId: textureId, source: cgImage, width: width, height: height
+                )
             }
         }
     }

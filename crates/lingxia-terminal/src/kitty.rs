@@ -4,6 +4,8 @@
 //! every host observes identical terminal semantics. Renderers consume a
 //! generation-based snapshot separately from the character-cell frame.
 
+use std::sync::Arc;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use flate2::read::ZlibDecoder;
@@ -141,11 +143,39 @@ pub struct TerminalImage {
     pub id: u32,
     pub width: u32,
     pub height: u32,
-    pub png_base64: String,
-    /// Original PNG bytes for in-process renderers. FFI/JSON hosts keep using
-    /// `pngBase64`, so this never expands the serialized contract.
-    #[serde(skip)]
-    pub png: Vec<u8>,
+    /// The snapshot generation that brought these pixels. A renderer that has them from then keeps
+    /// them; another image under the same id has another.
+    pub revision: u64,
+    /// `pngBase64` in JSON, and absent there when the host has it already.
+    #[serde(
+        rename = "pngBase64",
+        serialize_with = "serialize_base64",
+        skip_serializing_if = "is_empty"
+    )]
+    pub png: Arc<Vec<u8>>,
+}
+
+fn serialize_base64<S: serde::Serializer>(
+    png: &Arc<Vec<u8>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&BASE64.encode(png.as_slice()))
+}
+
+fn is_empty(png: &Arc<Vec<u8>>) -> bool {
+    png.is_empty()
+}
+
+impl TerminalImageSnapshot {
+    /// Leaves out the pixels that came with the snapshot of `generation` or before.
+    pub fn without_pixels_since(mut self, generation: u64) -> Self {
+        for image in &mut self.images {
+            if image.revision <= generation {
+                image.png = Arc::default();
+            }
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -175,7 +205,8 @@ pub struct TerminalImagePlacement {
 struct StoredImage {
     width: u32,
     height: u32,
-    png: Vec<u8>,
+    png: Arc<Vec<u8>>,
+    revision: u64,
     byte_cost: usize,
     /// When it was stored or last placed; the oldest go first when room is needed.
     used: u64,
@@ -338,8 +369,8 @@ impl KittyGraphics {
                     id,
                     width: image.width,
                     height: image.height,
-                    png_base64: BASE64.encode(&image.png),
-                    png: image.png.clone(),
+                    revision: image.revision,
+                    png: Arc::clone(&image.png),
                 })
                 .collect(),
             placements: self.placements.clone(),
@@ -503,6 +534,8 @@ impl KittyGraphics {
         self.remove_image(command.image_id);
         self.total_bytes += image.byte_cost;
         image.used = self.next_use();
+        // The one `bump_generation` gives below.
+        image.revision = self.generation.wrapping_add(1);
         self.images.insert(command.image_id, image);
         self.placements
             .retain(|placement| placement.image_id != command.image_id);
@@ -803,8 +836,10 @@ fn decode_image(command: &Command, bytes: Vec<u8>) -> Result<StoredImage, &'stat
             Ok(StoredImage {
                 width,
                 height,
-                png: bytes,
-                byte_cost: decoded_byte_cost(width, height),
+                // A PNG may carry any amount of data besides its pixels.
+                byte_cost: decoded_byte_cost(width, height).max(bytes.len()),
+                png: Arc::new(bytes),
+                revision: 0,
                 used: 0,
             })
         }
@@ -837,7 +872,8 @@ fn decode_image(command: &Command, bytes: Vec<u8>) -> Result<StoredImage, &'stat
             Ok(StoredImage {
                 width: command.width,
                 height: command.height,
-                png,
+                png: Arc::new(png),
+                revision: 0,
                 byte_cost: decoded_byte_cost(command.width, command.height),
                 used: 0,
             })
@@ -1032,6 +1068,27 @@ mod tests {
         let json = serde_json::to_value(snapshot).unwrap();
         assert!(json["images"][0].get("png").is_none());
         assert!(json["images"][0].get("pngBase64").is_some());
+    }
+
+    #[test]
+    fn pixels_are_sent_once() {
+        let mut graphics = KittyGraphics::default();
+        let _ = graphics.handle(b"a=t,f=32,s=1,v=1,i=9;/wAA/w==", anchor(), 8, 16);
+        let first = graphics.snapshot(0).without_pixels_since(0);
+        assert!(!first.images[0].png.is_empty());
+        let _ = graphics.handle(b"a=t,f=32,s=1,v=1,i=10;/wAA/w==", anchor(), 8, 16);
+        let _ = graphics.handle(b"a=p,i=9;", anchor(), 8, 16);
+        let second = graphics.snapshot(first.generation);
+        assert_eq!(second.images[0].revision, first.images[0].revision);
+        let second = second.without_pixels_since(first.generation);
+        let sent: Vec<_> = second.images.iter().map(|it| !it.png.is_empty()).collect();
+        assert_eq!(sent, [false, true]);
+        // The same id again, with another picture.
+        let _ = graphics.handle(b"a=t,f=32,s=1,v=1,i=9;AAD//w==", anchor(), 8, 16);
+        let third = graphics
+            .snapshot(second.generation)
+            .without_pixels_since(second.generation);
+        assert!(!third.images[0].png.is_empty());
     }
 
     #[test]

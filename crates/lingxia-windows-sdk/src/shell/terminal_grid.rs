@@ -694,7 +694,7 @@ pub(crate) fn preview_image(hit: TerminalImageHit) -> Option<TerminalPreviewImag
         .find(|image| image.id == hit.image_id)?;
     Some(TerminalPreviewImage {
         id: image.id,
-        png: image.png.clone(),
+        png: image.png.to_vec(),
     })
 }
 

@@ -136,7 +136,8 @@ private struct LingXiaTerminalImage: Decodable, Sendable {
     let id: UInt32
     let width: UInt32
     let height: UInt32
-    let pngBase64: String
+    /// Absent if it came with an earlier snapshot.
+    let pngBase64: String?
 }
 
 private struct LingXiaTerminalImagePlacement: Decodable, Sendable {
@@ -1549,7 +1550,10 @@ private final class LingXiaTerminalCanvasView: NSView {
     func applyImages(_ snapshot: LingXiaTerminalImageSnapshot) {
         guard snapshot.changed else { return }
         terminalImages = Dictionary(uniqueKeysWithValues: snapshot.images.compactMap { image in
-            guard let data = Data(base64Encoded: image.pngBase64),
+            guard let png = image.pngBase64 else {
+                return terminalImages[image.id].map { (image.id, $0) }
+            }
+            guard let data = Data(base64Encoded: png),
                   let decoded = NSImage(data: data) else { return nil }
             var rect = NSRect(origin: .zero, size: decoded.size)
             guard let cgImage = decoded.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {

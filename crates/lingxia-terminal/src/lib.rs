@@ -928,7 +928,8 @@ pub fn terminal_image_snapshot(id: u64, since_generation: u64) -> String {
     if !bytes.is_empty() {
         session.vt.feed(&bytes);
     }
-    serde_json::to_string(&session.vt.image_snapshot(since_generation))
+    let snapshot = session.vt.image_snapshot(since_generation);
+    serde_json::to_string(&snapshot.without_pixels_since(since_generation))
         .unwrap_or_else(|_| "{}".to_string())
 }
 

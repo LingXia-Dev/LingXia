@@ -237,7 +237,7 @@ fn shared_fonts() -> &'static Mutex<FontsByScale> {
 }
 
 struct CachedImage {
-    generation: u64,
+    revision: u64,
     width: u32,
     height: u32,
     texture: TextureId,
@@ -667,22 +667,29 @@ impl Surface {
         if self.image_generations.get(&session_id) == Some(&snapshot.generation) {
             return;
         }
-        let stale: Vec<TextureId> = self
-            .images
-            .iter()
-            .filter_map(|((session, _), cached)| (*session == session_id).then_some(cached.texture))
-            .collect();
-        for id in stale {
-            self.pipeline.remove_texture(id);
-        }
-        self.images.retain(|(session, _), _| *session != session_id);
+        // Most changes only move images, or add one to many.
+        let pipeline = &mut self.pipeline;
+        self.images.retain(|(session, id), cached| {
+            let kept = *session != session_id
+                || snapshot
+                    .images
+                    .iter()
+                    .any(|image| image.id == *id && image.revision == cached.revision);
+            if !kept {
+                pipeline.remove_texture(cached.texture);
+            }
+            kept
+        });
         for image in &snapshot.images {
+            if self.images.contains_key(&(session_id, image.id)) {
+                continue;
+            }
             match self.pipeline.upload_png_texture(&image.png) {
                 Ok((texture, width, height)) => {
                     self.images.insert(
                         (session_id, image.id),
                         CachedImage {
-                            generation: snapshot.generation,
+                            revision: image.revision,
                             width,
                             height,
                             texture,
@@ -751,7 +758,6 @@ impl Surface {
         let Some(image) = self.images.get(&(session_id, placement.image_id)) else {
             return;
         };
-        debug_assert_eq!(image.generation, self.image_generations[&session_id]);
         let start = self.quads.len();
         self.quads.push(Quad {
             rect: placement.destination,
