@@ -473,9 +473,15 @@ fn select_installed_runtime(
 
 pub fn activate(app_data_dir: &Path) -> Result<(), ConptyInstallError> {
     let architecture = architecture()?;
-    if read_state(app_data_dir).enabled && installed(app_data_dir, &architecture) {
+    let enabled = read_state(app_data_dir).enabled;
+    if enabled && installed(app_data_dir, &architecture) {
         select_installed_runtime(app_data_dir, &architecture)
     } else {
+        if enabled {
+            log::warn!(
+                "inline images are off: ConPTY {CONPTY_VERSION} is needed and not installed"
+            );
+        }
         lingxia_terminal::terminal_clear_conpty_path();
         Ok(())
     }
