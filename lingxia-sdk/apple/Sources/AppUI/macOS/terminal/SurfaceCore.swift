@@ -558,6 +558,11 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        // The field's own Escape only empties it.
+        if selector == #selector(cancelOperation(_:)) {
+            closeSearch()
+            return true
+        }
         guard selector == #selector(insertNewline(_:)) else { return false }
         onNavigate?(NSEvent.modifierFlags.contains(.shift) ? -1 : 1)
         return true
