@@ -249,6 +249,7 @@ fn apply_config_locked(
     let (current, error) = TerminalConfig::load(app_data_dir);
     if let Some(error) = error {
         log::warn!("{error}; applying the update over resolved defaults");
+        keep_malformed(app_data_dir);
     }
     let next = current
         .with_overlay(overlay)
@@ -350,7 +351,10 @@ fn reset_config_locked(
     system_is_dark: bool,
 ) -> Result<TerminalConfig, crate::ConfigError> {
     let defaults = TerminalConfig::default();
-    let (mut next, _) = TerminalConfig::load(app_data_dir);
+    let (mut next, error) = TerminalConfig::load(app_data_dir);
+    if error.is_some() {
+        keep_malformed(app_data_dir);
+    }
     match scope {
         None => next = defaults,
         Some("font") => next.font = defaults.font,
@@ -363,6 +367,16 @@ fn reset_config_locked(
         }
     }
     save_and_publish(app_data_dir, next, system_is_dark)
+}
+
+/// A typo must not cost the user the rest of a file they wrote by hand.
+fn keep_malformed(app_data_dir: &std::path::Path) {
+    let path = TerminalConfig::path(app_data_dir);
+    let copy = path.with_extension("json.invalid");
+    match std::fs::copy(&path, &copy) {
+        Ok(_) => log::warn!("the file as it was is kept as {}", copy.display()),
+        Err(error) => log::warn!("could not keep {}: {error}", path.display()),
+    }
 }
 
 fn save_and_publish(
@@ -671,6 +685,17 @@ mod tests {
         let (saved, load_error) = TerminalConfig::load(dir.path());
         assert!(load_error.is_none());
         assert_eq!(saved.font.size, 15.0);
+    }
+
+    #[test]
+    fn an_update_keeps_a_copy_of_a_malformed_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = TerminalConfig::path(dir.path());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ \"font\": ").unwrap();
+        keep_malformed(dir.path());
+        let copy = path.with_extension("json.invalid");
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), "{ \"font\": ");
     }
 
     #[test]
