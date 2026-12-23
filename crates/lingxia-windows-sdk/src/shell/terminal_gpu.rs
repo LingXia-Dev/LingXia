@@ -285,7 +285,8 @@ impl Surface {
 
     fn new(parent: HWND) -> std::result::Result<Self, String> {
         unsafe {
-            let hwnd = create_surface_window(parent).map_err(|e| e.to_string())?;
+            let window = NewWindow(create_surface_window(parent).map_err(|e| e.to_string())?);
+            let hwnd = window.0;
             let composition: IDCompositionDesktopDevice =
                 DCompositionCreateDevice2(None::<&IUnknown>).map_err(|e| e.to_string())?;
             let target = composition
@@ -305,6 +306,7 @@ impl Surface {
             composition.Commit().map_err(|e| e.to_string())?;
             let pipeline =
                 TerminalPipeline::new(&gpu_surface, lingxia_view::renderer::gpu::create_texture);
+            std::mem::forget(window);
 
             Ok(Self {
                 hwnd,
@@ -793,6 +795,17 @@ impl Surface {
             height,
             pixels,
         })
+    }
+}
+
+/// A window that goes unless its surface gets made.
+struct NewWindow(HWND);
+
+impl Drop for NewWindow {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DestroyWindow(self.0);
+        }
     }
 }
 
