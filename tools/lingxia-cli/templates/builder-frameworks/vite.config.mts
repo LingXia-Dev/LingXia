@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
-__PLUGIN_IMPORT__
 
 const projectRoot = __PROJECT_ROOT_JSON__;
 const buildDir = __BUILD_DIR_JSON__;
@@ -33,14 +32,11 @@ const resolveWorkspaceSourceEntry = (packageName, sourceEntry) => {
   return fs.existsSync(entryPath) ? entryPath : null;
 };
 
-const normalizeModuleId = (id) => id.split('?')[0].replaceAll('\\', '/');
-
-const manualChunks = (rawId) => {
-  const id = normalizeModuleId(rawId);
-  if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/') || id.includes('/node_modules/scheduler/')) return 'react-runtime';
-  if (id.includes('/@lingxia/webview/') || id.includes('/packages/lingxia-webview/')) return 'lingxia-webview';
-  return undefined;
-};
+// A group takes its modules' dependencies along, so React's comes first.
+const chunkGroups = [
+  { name: 'react-runtime', test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/, priority: 2 },
+  { name: 'lingxia-webview', test: /[\\/](?:@lingxia[\\/]webview|packages[\\/]lingxia-webview)[\\/]/, priority: 1 },
+];
 
 __MAYBE_CONFIG_IMPORT__
 
@@ -59,7 +55,7 @@ const css = typeof viewConfig.cssConfig === 'function' ? await viewConfig.cssCon
 const buildTarget =
   typeof viewConfig.target === 'string' && viewConfig.target.length > 0
     ? viewConfig.target
-    : 'esnext';
+    : 'es2020';
 
 const workspaceAliasEntries = [
   ['@lingxia/webview', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/index.ts')],
@@ -162,28 +158,29 @@ export default defineConfig({
   plugins: [
     lingxiaWorkspaceResolver,
     lingxiaMocksGuard,
-    ...frameworkPlugins,
     ...(viewConfig.plugins ?? []),
     lingxiaPageInputs,
   ],
   css,
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: { alias, dedupe: ['react', 'react-dom'] },
   build: {
     target: buildTarget,
-    ...(viewConfig.cssTarget ? { cssTarget: viewConfig.cssTarget } : {}),
+    // The oldest WebView pages run on: a syntax year alone says nothing about CSS.
+    cssTarget: viewConfig.cssTarget ?? 'chrome80',
     outDir: path.join(buildDir, 'dist'),
     emptyOutDir: true,
     sourcemap: __SOURCEMAP__,
     minify: __MINIFY__,
     cssMinify: __CSS_MINIFY__,
     modulePreload: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: inputEntries,
       output: {
         entryFileNames: 'pages/[name]/[name].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
-        manualChunks,
+        codeSplitting: { groups: chunkGroups },
       },
     },
   },

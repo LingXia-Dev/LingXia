@@ -357,7 +357,7 @@ pub(super) fn build_framework_vars(
             "#root",
             ",\n    \"react\": \"^19.0.0\",\n    \"react-dom\": \"^19.0.0\"",
             "\"@types/react\": \"^19.0.0\",\n    \"@types/react-dom\": \"^19.0.0\",\n    ",
-            "\"@vitejs/plugin-react\": \"^6.0.2\",\n    \"rolldown\": \"^1.0.0-rc.15\",\n    \"vite\": \"^8.0.0\",\n    ",
+            "\"vite\": \"^8.4.5\",\n    ",
         ),
         "html" => (
             "HTML",
@@ -1102,8 +1102,6 @@ mod tests {
         assert!(vars["VIEW_INCLUDE"].contains("pages/**/*.tsx"));
         assert!(vars["FRAMEWORK_RUNTIME_DEPS"].contains("react-dom"));
         assert!(vars["FRAMEWORK_DEV_DEPS_PREFIX"].contains("@types/react"));
-        assert!(vars["FRAMEWORK_VITE_DEV_DEPS"].contains("@vitejs/plugin-react"));
-        assert!(vars["FRAMEWORK_VITE_DEV_DEPS"].contains("\"rolldown\""));
         assert!(vars["FRAMEWORK_VITE_DEV_DEPS"].contains("\"vite\""));
     }
 
@@ -1226,11 +1224,6 @@ mod tests {
             "must not reference @lingxia/vue"
         );
         assert!(s.contains("\"vite\""), "must include vite");
-        assert!(s.contains("\"rolldown\""), "must include rolldown");
-        assert!(
-            s.contains("@vitejs/plugin-react"),
-            "must include react vite plugin"
-        );
     }
 
     #[test]
