@@ -199,8 +199,10 @@ pub(crate) fn install() -> crate::Result<()> {
 #[cfg(feature = "terminal-runtime")]
 fn later(hook: impl FnOnce() + Send + 'static) {
     type Job = Box<dyn FnOnce() + Send>;
-    static QUEUE: LazyLock<Option<mpsc::Sender<Job>>> = LazyLock::new(|| {
-        let (sender, jobs) = mpsc::channel::<Job>();
+    /// A hook that hangs must not take the memory with it.
+    const MAX_WAITING: usize = 1024;
+    static QUEUE: LazyLock<Option<mpsc::SyncSender<Job>>> = LazyLock::new(|| {
+        let (sender, jobs) = mpsc::sync_channel::<Job>(MAX_WAITING);
         std::thread::Builder::new()
             .name("lingxia-terminal-hooks".to_string())
             .spawn(move || {
@@ -212,8 +214,14 @@ fn later(hook: impl FnOnce() + Send + 'static) {
             .ok()
             .map(|_| sender)
     });
-    if let Some(queue) = &*QUEUE {
-        let _ = queue.send(Box::new(hook));
+    if let Some(queue) = &*QUEUE
+        && queue.try_send(Box::new(hook)).is_err()
+    {
+        static DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dropped = DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if dropped.is_power_of_two() {
+            log::warn!("the host's terminal hooks are not keeping up; events dropped: {dropped}");
+        }
     }
 }
 
