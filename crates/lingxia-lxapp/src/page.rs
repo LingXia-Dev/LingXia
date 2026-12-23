@@ -2643,50 +2643,208 @@ impl PageInstance {
     /// URL, under the fetch cap; `head` asks a URL for its headers alone. In a dev build a test
     /// route, scenario or mock may answer an http(s) request after the grant, before the store.
     pub async fn load_gpu_fetch(&self, source: &str, head: bool) -> crate::host::ViewFetchResult {
-        use crate::host::{ViewFetchResponse, ViewFetchStep};
+        use crate::host::{
+            ViewFetchObservation, ViewFetchOrigin, ViewFetchResponse, ViewFetchStep,
+        };
+        const MAX_INSPECTOR_BODY: usize = 256 * 1024;
+        const MAX_INSPECTOR_IMAGE_BODY: usize = 2 * 1024 * 1024;
+        let observer = crate::host::view_fetch_observer();
+        let started = observer.map(|_| {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64);
+            (crate::host::next_view_fetch_id(), Instant::now(), now_ms)
+        });
+        let method = if head { "HEAD" } else { "GET" };
+        let report_in_flight = |origin: ViewFetchOrigin| {
+            let (obs, (id, at, started_ms)) = observer.zip(started)?;
+            Some(crate::host::PendingViewFetch::start(
+                obs,
+                ViewFetchObservation {
+                    id,
+                    in_flight: true,
+                    appid: self.appid(),
+                    page_path: self.path(),
+                    method: method.to_string(),
+                    url: source.to_string(),
+                    origin,
+                    started_ms,
+                    ttfb_ms: None,
+                    duration_ms: 0.0,
+                    status: None,
+                    content_type: None,
+                    request_headers: Vec::new(),
+                    response_headers: Vec::new(),
+                    response_bytes: 0,
+                    response_body: Vec::new(),
+                    response_body_truncated: false,
+                    error: None,
+                    cancelled: false,
+                },
+                at,
+            ))
+        };
+        // `failed_status` is the HTTP status behind an `Err`, which itself carries none.
+        let report = |origin: ViewFetchOrigin,
+                      result: &crate::host::ViewFetchResult,
+                      failed_status: Option<u16>| {
+            if let (Some(obs), Some((id, at, started_ms))) = (observer, started) {
+                let duration_ms = (at.elapsed().as_secs_f64() * 10_000.0).round() / 10.0;
+                let (
+                    ttfb_ms,
+                    status,
+                    content_type,
+                    request_headers,
+                    response_headers,
+                    response_bytes,
+                    response_body,
+                    truncated,
+                    error,
+                ) = match result {
+                    Ok(res) => {
+                        let len = res.body.len();
+                        let is_img = res.content_type.as_deref().is_some_and(|ct| {
+                            ct.trim_start().to_ascii_lowercase().starts_with("image/")
+                        }) || looks_like_image_bytes(&res.body);
+                        let limit = if is_img {
+                            MAX_INSPECTOR_IMAGE_BODY
+                        } else {
+                            MAX_INSPECTOR_BODY
+                        };
+                        let cap = len.min(limit);
+                        let ttfb = res.ttfb.map(|d| {
+                            ((d.as_secs_f64() * 10_000.0).round() / 10.0).min(duration_ms)
+                        });
+                        (
+                            ttfb,
+                            Some(res.status),
+                            res.content_type.clone(),
+                            res.request_headers.clone(),
+                            res.headers.clone(),
+                            len as u64,
+                            res.body[..cap].to_vec(),
+                            len > cap,
+                            None,
+                        )
+                    }
+                    Err(err) => (
+                        None,
+                        failed_status,
+                        None,
+                        Vec::new(),
+                        Vec::new(),
+                        0,
+                        Vec::new(),
+                        false,
+                        Some(err.to_string()),
+                    ),
+                };
+                obs(ViewFetchObservation {
+                    id,
+                    in_flight: false,
+                    appid: self.appid(),
+                    page_path: self.path(),
+                    method: method.to_string(),
+                    url: source.to_string(),
+                    origin,
+                    started_ms,
+                    ttfb_ms,
+                    duration_ms,
+                    status,
+                    content_type,
+                    request_headers,
+                    response_headers,
+                    response_bytes,
+                    response_body,
+                    response_body_truncated: truncated,
+                    error,
+                    cancelled: false,
+                });
+            }
+        };
+
         let kind = crate::lxapp::GpuFile::Fetch;
         if !(source.starts_with("https://") || source.starts_with("http://")) {
-            let body = self.gpu_file_bytes(source, kind)?;
-            return Ok(ViewFetchResponse {
-                status: 200,
-                content_type: None,
-                body: if head { Vec::new() } else { body },
-            });
+            let result = self
+                .gpu_file_bytes(source, kind)
+                .map(|body| ViewFetchResponse {
+                    status: 200,
+                    content_type: None,
+                    request_headers: Vec::new(),
+                    headers: Vec::new(),
+                    body: if head { Vec::new() } else { body },
+                    ttfb: None,
+                });
+            report(ViewFetchOrigin::Local, &result, None);
+            return result;
         }
-        let request = self.gpu_remote_request(source, kind)?;
+        let mut request = match self.gpu_remote_request(source, kind) {
+            Ok(req) => req,
+            Err(err) => {
+                let result = Err(err);
+                report(ViewFetchOrigin::Network, &result, None);
+                return result;
+            }
+        };
+        request.network_owner = Some(format!(
+            "{}{}",
+            lingxia_transfer::VIEW_FETCH_NETWORK_OWNER_PREFIX,
+            self.appid()
+        ));
+        let mut pending = report_in_flight(ViewFetchOrigin::Network);
         let app = self.owning_lxapp();
-        let method = if head { "HEAD" } else { "GET" };
         let then = match crate::host::view_fetch_hook()
             .and_then(|hook| hook.intercept(&app, method, source))
         {
             Some(step) => match step.await {
-                ViewFetchStep::Answer(answer) => return answer,
+                ViewFetchStep::Answer(answer) => {
+                    if let Some(pending) = &mut pending {
+                        pending.settle();
+                    }
+                    report(ViewFetchOrigin::Mock, &answer, None);
+                    return answer;
+                }
                 ViewFetchStep::Network(then) => Some(then),
             },
             None => None,
         };
+        let mut failed_status = None;
         let real = if head {
             lingxia_transfer::store::head(&request)
                 .await
                 .map(|meta| ViewFetchResponse {
                     status: meta.status,
                     content_type: meta.content_type,
+                    request_headers: meta.request_headers,
+                    headers: meta.response_headers,
                     body: Vec::new(),
+                    ttfb: meta.ttfb,
                 })
-                .map_err(store_error)
+                .map_err(|error| {
+                    failed_status = http_status(&error);
+                    store_error(error)
+                })
         } else {
-            self.gpu_remote_fetch(request, kind)
+            self.gpu_remote_fetch(request, kind, &mut failed_status)
                 .await
-                .map(|(body, content_type)| ViewFetchResponse {
-                    status: 200,
-                    content_type,
+                .map(|(body, meta)| ViewFetchResponse {
+                    status: meta.status,
+                    content_type: meta.content_type,
+                    request_headers: meta.request_headers,
+                    headers: meta.response_headers,
                     body,
+                    ttfb: meta.ttfb,
                 })
         };
-        match then {
+        let final_result = match then {
             Some(then) => then(real),
             None => real,
+        };
+        if let Some(pending) = &mut pending {
+            pending.settle();
         }
+        report(ViewFetchOrigin::Network, &final_result, failed_status);
+        final_result
     }
 
     fn gpu_file_bytes(
@@ -2726,7 +2884,7 @@ impl PageInstance {
         kind: crate::lxapp::GpuFile,
     ) -> Result<Vec<u8>, lingxia_error::Error> {
         let request = self.gpu_remote_request(source, kind)?;
-        self.gpu_remote_fetch(request, kind)
+        self.gpu_remote_fetch(request, kind, &mut None)
             .await
             .map(|(body, _)| body)
     }
@@ -2773,26 +2931,31 @@ impl PageInstance {
         Ok(request)
     }
 
-    /// The body and its type, through the store.
+    /// The body and its HTTP metadata, through the store. `failed_status` gets the status of an
+    /// answer the store refused.
     async fn gpu_remote_fetch(
         &self,
         request: lingxia_transfer::store::FetchRequest,
         kind: crate::lxapp::GpuFile,
-    ) -> Result<(Vec<u8>, Option<String>), lingxia_error::Error> {
+        failed_status: &mut Option<u16>,
+    ) -> Result<(Vec<u8>, lingxia_transfer::store::FetchMeta), lingxia_error::Error> {
         let store = lingxia_transfer::store::shared()
             .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
         let mut body = Vec::new();
         let meta = store
             .fetch_into(request, &mut body)
             .await
-            .map_err(store_error)?;
+            .map_err(|error| {
+                *failed_status = http_status(&error);
+                store_error(error)
+            })?;
         if self.owning_lxapp().session.is_cancelled() {
             return Err(lingxia_error::Error::internal(format!(
                 "{} owner has closed",
                 kind.name()
             )));
         }
-        Ok((body, meta.content_type))
+        Ok((body, meta))
     }
 
     /// The URL the platform player opens for `<video src>`: a granted http(s) URL as is, a
@@ -3172,10 +3335,11 @@ impl PageInstance {
                     // with its old document, Logic page object, data and no
                     // new onLoad. See `relaunch_retirees`.
                     let retiring = lxapp.relaunch_retirees();
-                    if !retiring.is_empty()
-                        && let Some(observer) = RELAUNCH_OBSERVER.get()
-                    {
-                        observer();
+                    if !retiring.is_empty() {
+                        crate::host::notify_app_reset(&lxapp.appid);
+                        if let Some(observer) = RELAUNCH_OBSERVER.get() {
+                            observer();
+                        }
                     }
                     for page in &retiring {
                         if page.owes_on_unload() {
@@ -3855,6 +4019,22 @@ fn data_image_bytes(source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
     base64::engine::general_purpose::STANDARD_NO_PAD
         .decode(trimmed.unwrap_or(&compact))
         .map_err(|_| invalid())
+}
+
+fn looks_like_image_bytes(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(b"\xFF\xD8\xFF")
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || (bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
+/// The HTTP status a store failure stands for.
+fn http_status(error: &lingxia_transfer::store::FetchError) -> Option<u16> {
+    match error.kind {
+        lingxia_transfer::store::FetchErrorKind::Status(status) => Some(status),
+        _ => None,
+    }
 }
 
 /// A store failure as the error a page's load reports.
