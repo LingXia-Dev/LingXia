@@ -8,6 +8,8 @@ mod clip;
 mod color_glyph;
 mod coverage;
 mod emjc;
+#[cfg(all(test, feature = "gpu"))]
+pub(crate) mod exact;
 mod fill;
 mod glyph;
 mod kept_canvas;
