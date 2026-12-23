@@ -198,6 +198,9 @@ enum LxAppSurface {
     private final class PopupWindow: NSPanel {
         override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { true }
+        override func sendEvent(_ event: NSEvent) {
+            deliverKeepingPlace(event) { super.sendEvent($0) }
+        }
     }
 
     private final class BackdropView: NSView {
@@ -1668,7 +1671,7 @@ enum LxAppSurface {
             popupWindow.becomesKeyOnlyIfNeeded = false
             window = popupWindow
         } else {
-            window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
+            window = PlacedWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
         }
         window.title = ""
         window.isReleasedWhenClosed = false

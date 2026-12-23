@@ -1,4 +1,5 @@
 import AppKit
+@_spi(Runner) import lingxia
 
 /// A sheet's presentation, decoded from the runtime's `{"heightRatio","expandable","dismissible"}`.
 struct RunnerSheetOptions: Equatable {
@@ -67,7 +68,7 @@ enum RunnerSheetDrag {
 }
 
 /// The sheet's own window: borderless, a child of the phone window so it moves with it.
-final class RunnerSheetWindow: NSWindow {
+final class RunnerSheetWindow: PlacedWindow {
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         isOpaque = false

@@ -1,8 +1,9 @@
 import AppKit
+@_spi(Runner) import lingxia
 
 /// Simulator-style window for Runner
 /// Borderless, transparent window like Xcode Simulator
-public class SimulatorWindow: NSWindow {
+class SimulatorWindow: PlacedWindow {
     
     override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool) {
         // Borderless, but miniaturizable so the toolbar's yellow button can

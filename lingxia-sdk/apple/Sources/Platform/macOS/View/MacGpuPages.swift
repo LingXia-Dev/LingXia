@@ -693,7 +693,17 @@ final class GpuPageView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     /// The page takes every press; a drag on it never moves a window that moves by its background (the Runner's).
     override var mouseDownCanMoveWindow: Bool { false }
+    /// Automation's press never raises the window, not even for the moment `deliverKeepingPlace`
+    /// would take to put it back; a person's click does.
+    override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool {
+        event.isInjected || super.shouldDelayWindowOrdering(for: event)
+    }
     override func mouseDown(with event: NSEvent) {
+        if event.isInjected {
+            // This holds back the key status that comes with the press as well.
+            NSApp.preventWindowOrdering()
+            if let window, window.canBecomeKey { window.makeKey() }
+        }
         if gpuPageInputBlocked(token) { return super.mouseDown(with: event) }
         send(0, event)
     }
