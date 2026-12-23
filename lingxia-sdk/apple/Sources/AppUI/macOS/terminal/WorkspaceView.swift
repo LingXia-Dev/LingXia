@@ -944,10 +944,10 @@ final class LingXiaTerminalWorkspaceView: NSView {
 
     private func showSplitMenu(for event: NSEvent) {
         let menu = NSMenu(title: "Terminal")
-        menu.addItem(splitMenuItem("Split Left", action: #selector(splitLeftFromMenu)))
-        menu.addItem(splitMenuItem("Split Right", action: #selector(splitRightFromMenu)))
-        menu.addItem(splitMenuItem("Split Top", action: #selector(splitTopFromMenu)))
-        menu.addItem(splitMenuItem("Split Bottom", action: #selector(splitBottomFromMenu)))
+        menu.addItem(splitMenuItem(L10n.string("lx_terminal_split_left"), action: #selector(splitLeftFromMenu)))
+        menu.addItem(splitMenuItem(L10n.string("lx_terminal_split_right"), action: #selector(splitRightFromMenu)))
+        menu.addItem(splitMenuItem(L10n.string("lx_terminal_split_up"), action: #selector(splitTopFromMenu)))
+        menu.addItem(splitMenuItem(L10n.string("lx_terminal_split_down"), action: #selector(splitBottomFromMenu)))
         let point = convert(event.locationInWindow, from: nil)
         lxTerminalLog("workspace.showSplitMenu surface=\(surfaceID) point=\(point)")
         menu.popUp(positioning: nil, at: point, in: self)

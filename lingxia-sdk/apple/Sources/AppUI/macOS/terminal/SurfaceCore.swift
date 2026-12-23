@@ -2673,23 +2673,23 @@ private final class LingXiaTerminalCanvasView: NSView {
     private func splitMenu() -> NSMenu {
         lxTerminalLog("canvas.splitMenu readOnly=\(readOnly) hasSelection=\(normalizedSelection() != nil)")
         let menu = NSMenu(title: "Terminal")
-        let copyItem = menuItem("Copy", action: #selector(copy(_:)))
+        let copyItem = menuItem(L10n.string("lx_terminal_copy"), action: #selector(copy(_:)))
         copyItem.isEnabled = normalizedSelection() != nil
         menu.addItem(copyItem)
-        menu.addItem(menuItem("Paste", action: #selector(paste(_:))))
+        menu.addItem(menuItem(L10n.string("lx_terminal_paste"), action: #selector(paste(_:))))
         menu.addItem(menuItem(L10n.string("lx_terminal_copy_output"), action: #selector(copyOutputFromMenu)))
-        let searchItem = menuItem("Search…", action: #selector(findFromMenu))
+        let searchItem = menuItem(L10n.string("lx_terminal_search"), action: #selector(findFromMenu))
         searchItem.keyEquivalent = "f"
         menu.addItem(searchItem)
         menu.addItem(.separator())
-        menu.addItem(menuItem("Split Right", action: #selector(splitRightFromMenu)))
-        menu.addItem(menuItem("Split Left", action: #selector(splitLeftFromMenu)))
-        menu.addItem(menuItem("Split Down", action: #selector(splitBottomFromMenu)))
-        menu.addItem(menuItem("Split Up", action: #selector(splitTopFromMenu)))
+        menu.addItem(menuItem(L10n.string("lx_terminal_split_right"), action: #selector(splitRightFromMenu)))
+        menu.addItem(menuItem(L10n.string("lx_terminal_split_left"), action: #selector(splitLeftFromMenu)))
+        menu.addItem(menuItem(L10n.string("lx_terminal_split_down"), action: #selector(splitBottomFromMenu)))
+        menu.addItem(menuItem(L10n.string("lx_terminal_split_up"), action: #selector(splitTopFromMenu)))
         menu.addItem(.separator())
-        menu.addItem(menuItem("Change Tab Title...", action: #selector(changeTabTitleFromMenu)))
-        menu.addItem(menuItem("Reset Terminal", action: #selector(resetTerminalFromMenu)))
-        let readOnlyItem = menuItem("Terminal Read-only", action: #selector(toggleReadOnlyFromMenu))
+        menu.addItem(menuItem(L10n.string("lx_terminal_change_title"), action: #selector(changeTabTitleFromMenu)))
+        menu.addItem(menuItem(L10n.string("lx_terminal_reset"), action: #selector(resetTerminalFromMenu)))
+        let readOnlyItem = menuItem(L10n.string("lx_terminal_read_only"), action: #selector(toggleReadOnlyFromMenu))
         readOnlyItem.state = readOnly ? .on : .off
         menu.addItem(readOnlyItem)
         return menu

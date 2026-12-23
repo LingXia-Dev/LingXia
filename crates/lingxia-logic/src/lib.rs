@@ -181,6 +181,7 @@ fn register_platform_i18n() {
             "file_chooser.choose_images" => I18nKey::FileChooserChooseImages,
             "file_chooser.choose_videos" => I18nKey::FileChooserChooseVideos,
             "file_chooser.choose_media" => I18nKey::FileChooserChooseMedia,
+            "terminal.shell_failed" => I18nKey::TerminalShellFailed,
             "webview.load_error_title" => I18nKey::WebviewLoadErrorTitle,
             "webview.load_error_message" => I18nKey::WebviewLoadErrorMessage,
             "webview.crashed_title" => I18nKey::WebviewCrashedTitle,
