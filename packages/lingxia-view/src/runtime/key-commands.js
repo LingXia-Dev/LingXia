@@ -2,7 +2,7 @@
 // learns the bound set after each commit and sends a bound key back by name, unless a focused
 // editor's `keys` take it.
 import { render, page, outsideRender } from './state.js';
-import { local, cellOf, hookKey, hasLocalUpdates, useEnv } from './hooks.js';
+import { local, cellOf, hookKey, hasLocalUpdates } from './hooks.js';
 import { failHandler, reportHandlerFailure, actionEpochNow, hasActionEpoch } from './actions.js';
 import { hapticTurn, resetHaptic } from './haptic.js';
 import { sited } from './errors.js';
@@ -84,7 +84,8 @@ function check(chord) {
 export function keyCaps(key) {
   if (!render.active) throw Error('VIEW_SCOPE: keyCaps outside render');
   check(key);
-  return capsOn(key, useEnv()?.os);
+  // Pages have no `env.os`; the host tells the runtime alone.
+  return capsOn(key, globalThis.__lingxiaOs);
 }
 
 function holder() {

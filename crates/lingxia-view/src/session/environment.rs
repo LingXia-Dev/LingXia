@@ -76,9 +76,14 @@ impl ViewSession {
         }
         let typed: crate::protocol::env::Environment = serde_json::from_value(value.clone())
             .map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
-        // Which machine this is decides what an lxapp offers, and that is Logic's call.
+        // Which machine this is decides what an lxapp offers, and that is Logic's call: only the
+        // runtime learns it, to write keys as the platform does.
         if let Some(object) = value.as_object_mut() {
             object.remove("os");
+        }
+        if self.os != typed.os {
+            self.os = typed.os;
+            self.tell_os()?;
         }
         // Platforms that cannot report optional facts fall back to contract defaults.
         if value.get("safeArea").is_none() {
@@ -224,6 +229,15 @@ impl ViewSession {
         self.environment = value;
         self.last_environment = None;
         Ok(())
+    }
+
+    /// Gives this isolate's runtime the platform `keyCaps` writes keys for.
+    pub(super) fn tell_os(&self) -> Result<(), String> {
+        self.context
+            .global()
+            .set("__lingxiaOs", self.os.as_str())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 
     /// Synchronously evaluates the active and source-fallback per-language catalogue modules

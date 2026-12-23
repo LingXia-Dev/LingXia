@@ -612,3 +612,32 @@ fn a_reload_keeps_to_image_answering_for_the_new_module() {
     page.eval("if(globalThis.path!=='lx://temp/b')throw Error(String(globalThis.path))")
         .unwrap();
 }
+
+#[test]
+fn a_new_isolate_still_writes_keys_for_the_platform() {
+    let bundled = |gap: &str| {
+        crate::session::tests::source(&format!(
+            "function render(){{return h('text',{{}},keyCaps('Mod+K').keys.join('{gap}'))}}"
+        ))
+    };
+    let mut page = ViewSession::new(&bundled("+")).unwrap();
+    let env = crate::platform::DeviceFacts {
+        width: 200,
+        height: 200,
+        scale: 1.0,
+        os: "macos".into(),
+        locale: "en".into(),
+        ..Default::default()
+    };
+    page.set_environment(env.environment().unwrap().value.to_json())
+        .unwrap();
+    assert_eq!(
+        page.layout(200, 200, 1.0).unwrap().nodes[0].text,
+        "\u{2318}+K"
+    );
+    assert_eq!(page.swap_module(&bundled(" ")).unwrap(), Swapped::Fresh);
+    assert_eq!(
+        page.layout(200, 200, 1.0).unwrap().nodes[0].text,
+        "\u{2318} K"
+    );
+}

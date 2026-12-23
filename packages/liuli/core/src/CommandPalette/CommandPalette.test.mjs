@@ -66,7 +66,8 @@ test('Commands: a row\'s shortcut runs it with the palette closed or open; the a
   assert.equal(screen.getByTestId('palette').props.role, 'dialog');
   screen.command('Mod+Shift+N');
   assert.equal(screen.queryAll(node => node.testId === 'palette').length, 0, 'run from the open palette, it closes');
-  const mac = await renderExample('CommandPalette/CommandPalette', 'Commands', { env: { os: 'macos', sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
+  const mac = await renderExample('CommandPalette/CommandPalette', 'Commands', { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
+  mac.host.__lingxiaOs = 'macos'; // as the host tells the runtime
   mac.command('Mod+K');
   assert.equal(mac.getByTestId('palette-new').props.ariaLabel, 'New note, Command Shift N');
   assert.ok(mac.queryAll(node => textOf(node) === '⌘').length > 0);

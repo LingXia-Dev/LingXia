@@ -96,6 +96,8 @@ pub struct ViewSession {
     chunks: Option<crate::engine::chunks::ChunkLoader>,
     /// The language and clock this page's `Intl` defaults follow.
     intl: crate::engine::intl::Settings,
+    /// The host's platform, which pages do not see.
+    os: crate::protocol::env::Os,
     /// Per-language catalogue specifier prefix (e.g. `lx:view/<hash>`), when split out of the chunk.
     catalogue_chunk: Option<String>,
     /// Source fallback language tag (e.g. `en-US`), preloaded for missing-key fallback.
@@ -643,6 +645,7 @@ impl ViewSession {
             module,
             chunks,
             intl: Default::default(),
+            os: crate::protocol::env::Os::Unknown,
             catalogue_chunk,
             catalogue_source,
             catalogue_languages,

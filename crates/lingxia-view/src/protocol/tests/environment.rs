@@ -75,6 +75,23 @@ fn the_session_fills_the_session_keys() {
 }
 
 #[test]
+fn key_caps_follow_the_platform_the_page_does_not_see() {
+    let source = crate::session::tests::source(
+        "function render(){return h('text',{},keyCaps('Mod+K').keys.join('+'))}",
+    );
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    for (os, caps) in [("macos", "⌘+K"), ("windows", "Ctrl+K")] {
+        let env = DeviceFacts {
+            os: os.into(),
+            ..facts()
+        };
+        page.set_environment(env.environment().unwrap().value.to_json())
+            .unwrap();
+        assert_eq!(page.layout(400, 400, 1.0).unwrap().nodes[0].text, caps);
+    }
+}
+
+#[test]
 fn a_pushed_palette_repaints_roles_and_editors_default_to_line_strong() {
     let source = crate::session::tests::source(
         "function render(){return h('view',{},h('input',{style:{borderWidth:1,width:100,height:30}}))}",

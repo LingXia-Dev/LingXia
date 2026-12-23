@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { h, prepare, commit, reset, useLocal, useKeyCommand, useVideo, keyCaps, takeKeyCommands, keyCommand, dispatch, DIGIT_KEYS } from '../src/internal.js';
 import { decode } from './support/wire.mjs';
 
-const render = (view, env = {}) => { const out = decode(prepare(view, { env })); commit(); return out; };
+// `os` as the host tells the runtime: no part of the page's environment.
+const render = (view, os) => { globalThis.__lingxiaOs = os; const out = decode(prepare(view, { env: {} })); commit(); return out; };
 const taken = () => JSON.parse(takeKeyCommands());
 const bound = () => taken().map(([key]) => key);
 
@@ -43,33 +44,33 @@ test('keyCaps answers a bound chord\'s caps for the platform; useKeyCommand refu
   reset();
   let caps, answered;
   const view = keys => () => { answered = useKeyCommand(keys, () => {}); caps = keyCaps(keys); return h('page', {}); };
-  render(view('Mod+K'), { os: 'macos' });
+  render(view('Mod+K'), 'macos');
   assert.equal(answered, undefined, 'binding answers nothing; caps come from keyCaps');
   assert.deepEqual(caps, { keys: ['⌘', 'K'], label: 'Command K' });
-  render(view('Mod+Shift+/'), { os: 'windows' });
+  render(view('Mod+Shift+/'), 'windows');
   assert.deepEqual(caps, { keys: ['Ctrl', 'Shift', '/'], label: 'Control Shift Slash' });
-  render(() => { caps = keyCaps('Mod+Shift+P'); return h('page', {}); }, { os: 'ios' });
+  render(() => { caps = keyCaps('Mod+Shift+P'); return h('page', {}); }, 'ios');
   assert.deepEqual(caps, { keys: ['⌘', '⇧', 'P'], label: 'Command Shift P' });
   assert.throws(() => keyCaps('Mod+K'), /VIEW_SCOPE/);
-  render(view('Mod+Shift+ArrowUp'), { os: 'macos' });
+  render(view('Mod+Shift+ArrowUp'), 'macos');
   assert.deepEqual(caps, { keys: ['⌘', '⇧', '↑'], label: 'Command Shift Up Arrow' });
-  render(view('Mod+Shift+ArrowDown'), { os: 'windows' });
+  render(view('Mod+Shift+ArrowDown'), 'windows');
   assert.deepEqual(caps, { keys: ['Ctrl', 'Shift', '↓'], label: 'Control Shift Down Arrow' });
-  render(view('Alt+ArrowUp'), { os: 'ios' });
+  render(view('Alt+ArrowUp'), 'ios');
   assert.deepEqual(caps, { keys: ['⌥', '↑'], label: 'Option Up Arrow' });
-  render(view('Alt+ArrowDown'), { os: 'android' });
+  render(view('Alt+ArrowDown'), 'android');
   assert.deepEqual(caps, { keys: ['Alt', '↓'], label: 'Alt Down Arrow' });
-  render(view('Mod+Shift+V'), { os: 'macos' });
+  render(view('Mod+Shift+V'), 'macos');
   assert.deepEqual(caps, { keys: ['⌘', '⇧', 'V'], label: 'Command Shift V' });
-  render(view('Mod+Shift+C'), { os: 'windows' });
+  render(view('Mod+Shift+C'), 'windows');
   assert.deepEqual(caps, { keys: ['Ctrl', 'Shift', 'C'], label: 'Control Shift C' });
-  render(view('Mod+Enter'), { os: 'macos' });
+  render(view('Mod+Enter'), 'macos');
   assert.deepEqual(caps, { keys: ['⌘', '↩'], label: 'Command Return' });
-  render(view('Mod+Shift+Enter'), { os: 'windows' });
+  render(view('Mod+Shift+Enter'), 'windows');
   assert.deepEqual(caps, { keys: ['Ctrl', 'Shift', 'Enter'], label: 'Control Shift Enter' });
-  render(view('ArrowLeft'), { os: 'macos' });
+  render(view('ArrowLeft'), 'macos');
   assert.deepEqual(caps, { keys: ['←'], label: 'Left Arrow' });
-  render(view('ArrowRight'), { os: 'windows' });
+  render(view('ArrowRight'), 'windows');
   assert.deepEqual(caps, { keys: ['→'], label: 'Right Arrow' });
   for (const keys of ['Mod+C', 'Mod+V', 'Mod+Shift+Z', 'Mod+Shift+X', 'Mod+k', 'Ctrl+K', 'Shift+Enter', 'Alt+Enter', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'ArrowUp', 'Shift+ArrowLeft', 'Shift+ArrowUp', 'Mod+Shift+ArrowLeft'])
     assert.throws(() => render(view(keys)), /VIEW_KEY_COMMAND/, keys);
@@ -126,7 +127,7 @@ test('remote keys bind alone, one binding takes a list and hears which key ran, 
   assert.throws(() => render(() => { useKeyCommand(['1', 'Red'], () => {}); return h('page', {}); }), /VIEW_KEY_COMMAND/);
   assert.throws(() => render(() => { useKeyCommand('1', () => {}, { repeat: 1 }); return h('page', {}); }), /VIEW_KEY_COMMAND/);
   let caps;
-  render(() => { caps = [keyCaps('ChannelDown'), keyCaps('MediaPlayPause'), keyCaps('5'), keyCaps('ContextMenu')]; return h('page', {}); }, { os: 'android' });
+  render(() => { caps = [keyCaps('ChannelDown'), keyCaps('MediaPlayPause'), keyCaps('5'), keyCaps('ContextMenu')]; return h('page', {}); }, 'android');
   assert.deepEqual(caps, [{ keys: ['CH−'], label: 'Channel Down' }, { keys: ['Play/Pause'], label: 'Play/Pause' }, { keys: ['5'], label: '5' }, { keys: ['Menu'], label: 'Menu' }]);
 });
 
