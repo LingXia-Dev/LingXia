@@ -171,7 +171,8 @@ struct LingXiaTerminalGridPoint: Equatable, Sendable {
     var col: Int
 }
 
-/// A cell by its absolute line (oldest scrollback line = 0), which scrolling does not move.
+/// A cell by its line numbered from the start of the session, which neither scrolling nor new
+/// output moves.
 private struct LingXiaTerminalLinePoint: Comparable {
     var line: Int64
     var col: Int
@@ -1422,7 +1423,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// Selection as row spans, the form the renderer draws.
     private func selectionSpans() -> [(row: Int, startCol: Int, endCol: Int)] {
         guard let selection = normalizedSelection() else { return [] }
-        let top = topLine
+        let top = topRow
         let first = max(selection.start.line, top)
         let last = min(selection.end.line, top + Int64(rows) - 1)
         guard first <= last else { return [] }
@@ -1434,8 +1435,14 @@ private final class LingXiaTerminalCanvasView: NSView {
         }
     }
 
+    /// The first visible row, counted from the oldest scrollback line.
     private var topLine: Int64 {
         Int64(clamping: frame_?.scrollbarOffset ?? 0)
+    }
+
+    /// The first visible row, numbered from the start of the session.
+    private var topRow: Int64 {
+        topLine + (frame_?.firstLine ?? 0)
     }
 
     private func linkSpans() -> [(row: Int, startCol: Int, endCol: Int)] {
@@ -1593,7 +1600,7 @@ private final class LingXiaTerminalCanvasView: NSView {
 
     private func visibleImagePlacements() -> [LingXiaTerminalRenderImagePlacement] {
         guard let frame = frame_ else { return [] }
-        let top = Int64(clamping: frame.scrollbarOffset)
+        let top = topRow
         let physical = imagePlacements.compactMap { placement -> LingXiaTerminalRenderImagePlacement? in
             guard !placement.virtualPlacement else { return nil }
             let row = placement.line - top
@@ -2138,7 +2145,12 @@ private final class LingXiaTerminalCanvasView: NSView {
             lxTerminalLog("canvas.copy emptySelection")
             return
         }
-        onCopy?(selection.start, selection.end)
+        // The engine counts from the oldest scrollback line.
+        let first = frame_?.firstLine ?? 0
+        onCopy?(
+            LingXiaTerminalLinePoint(line: selection.start.line - first, col: selection.start.col),
+            LingXiaTerminalLinePoint(line: selection.end.line - first, col: selection.end.col)
+        )
     }
 
     func hasMarkedText() -> Bool {
@@ -2358,7 +2370,7 @@ private final class LingXiaTerminalCanvasView: NSView {
 
     private func linePoint(for point: NSPoint) -> LingXiaTerminalLinePoint {
         let cell = gridPoint(for: point)
-        return LingXiaTerminalLinePoint(line: topLine + Int64(cell.row), col: cell.col)
+        return LingXiaTerminalLinePoint(line: topRow + Int64(cell.row), col: cell.col)
     }
 
     private func normalizedSelection() -> (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)? {

@@ -403,6 +403,23 @@ pub struct CommandBlock {
     pub exit_code: Option<i32>,
 }
 
+impl CommandBlock {
+    fn for_each_line(&mut self, mut moved: impl FnMut(i64) -> i64) {
+        self.prompt_line = moved(self.prompt_line);
+        for line in [
+            &mut self.input_line,
+            &mut self.output_line,
+            &mut self.end_line,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            *line = moved(*line);
+        }
+    }
+}
+
+/// Command blocks, by rows numbered from the start of the session.
 #[derive(Default)]
 struct CommandBlockTracker {
     completed: VecDeque<CommandBlock>,
@@ -410,9 +427,9 @@ struct CommandBlockTracker {
 }
 
 impl CommandBlockTracker {
-    fn record(&mut self, kind: &TerminalEventKind) {
+    fn record(&mut self, kind: &TerminalEventKind, line: i64) {
         match *kind {
-            TerminalEventKind::PromptStart { line } => {
+            TerminalEventKind::PromptStart { .. } => {
                 if let Some(block) = self.current.take() {
                     self.push_completed(block);
                 }
@@ -421,13 +438,13 @@ impl CommandBlockTracker {
                     ..CommandBlock::default()
                 });
             }
-            TerminalEventKind::InputStart { line } => {
+            TerminalEventKind::InputStart { .. } => {
                 self.block_at(line).input_line = Some(line);
             }
-            TerminalEventKind::OutputStart { line } => {
+            TerminalEventKind::OutputStart { .. } => {
                 self.block_at(line).output_line = Some(line);
             }
-            TerminalEventKind::CommandFinished { line, exit_code } => {
+            TerminalEventKind::CommandFinished { exit_code, .. } => {
                 let mut block = self.current.take().unwrap_or_else(|| CommandBlock {
                     prompt_line: line,
                     ..CommandBlock::default()
@@ -456,10 +473,45 @@ impl CommandBlockTracker {
         self.completed.push_back(block);
     }
 
-    fn blocks(&self) -> Vec<CommandBlock> {
-        let mut blocks: Vec<CommandBlock> = self.completed.iter().cloned().collect();
-        blocks.extend(self.current.iter().cloned());
-        blocks
+    /// The blocks with something left of them, by lines counted from `first`, the oldest row.
+    fn blocks(&self, first: i64) -> Vec<CommandBlock> {
+        self.completed
+            .iter()
+            .chain(&self.current)
+            .filter(|block| {
+                // The end is where the next prompt goes.
+                block.prompt_line >= first || block.end_line.is_none_or(|end| end > first)
+            })
+            .map(|block| {
+                let mut block = block.clone();
+                block.for_each_line(|line| (line - first).max(0));
+                block
+            })
+            .collect()
+    }
+
+    /// Moves every line to where `moved` says it now is.
+    fn renumber(&mut self, mut moved: impl FnMut(i64) -> i64) {
+        for block in self.completed.iter_mut().chain(&mut self.current) {
+            block.for_each_line(&mut moved);
+        }
+    }
+
+    /// The rows from `row` on are gone.
+    fn erase_from(&mut self, row: i64) {
+        while self
+            .completed
+            .back()
+            .is_some_and(|block| block.prompt_line >= row)
+        {
+            self.completed.pop_back();
+        }
+    }
+
+    /// Forgets which rows are which; the open block starts again at `row`.
+    fn restart(&mut self, row: i64) {
+        self.completed.clear();
+        self.renumber(|_| row);
     }
 }
 
@@ -741,6 +793,9 @@ pub struct TerminalFrame {
     pub default_fg: u32,
     pub default_bg: u32,
     pub alternate_screen: bool,
+    /// Lines that have left the top of the scrollback. Added to an absolute line (oldest
+    /// scrollback line = 0), it numbers that line for good; 0 on the alternate screen.
+    pub first_line: i64,
 }
 
 impl TerminalFrame {
@@ -945,7 +1000,8 @@ impl VtScreen {
 
     /// Completed command blocks plus the open one, oldest first.
     pub fn command_blocks(&self) -> Vec<CommandBlock> {
-        self.inner.lock().blocks.blocks()
+        let inner = self.inner.lock();
+        inner.blocks.blocks(inner.evicted)
     }
 
     /// The title the application set via OSC 0/2, without building a
@@ -1227,15 +1283,19 @@ impl VtScreen {
         let mut lines = std::collections::HashMap::new();
         if reflowed && !hidden {
             let first = inner.evicted;
-            let mut places = std::mem::take(&mut inner.places);
+            let (mut places, mut blocks) = inner.take_marks();
             // Rows already gone stay before everything else.
-            places.renumber(|row| {
+            let mut note = |row| {
                 if row > first {
-                    lines.insert(row, inner.lines_above_cursor(row));
+                    lines
+                        .entry(row)
+                        .or_insert_with(|| inner.lines_above_cursor(row));
                 }
                 row
-            });
-            inner.places = places;
+            };
+            places.renumber(&mut note);
+            blocks.renumber(&mut note);
+            (inner.places, inner.blocks) = (places, blocks);
         }
         inner.term.resize(GridSize {
             columns: cols as usize,
@@ -1250,13 +1310,15 @@ impl VtScreen {
             inner.hidden_resize = inner.hidden_resize.max(change);
         } else {
             if reflowed {
-                let mut places = std::mem::take(&mut inner.places);
-                places.renumber(|row| {
+                let (mut places, mut blocks) = inner.take_marks();
+                let moved = |row| {
                     lines
                         .get(&row)
                         .map_or(row, |&lines| inner.row_above_cursor(lines))
-                });
-                inner.places = places;
+                };
+                places.renumber(moved);
+                blocks.renumber(moved);
+                (inner.places, inner.blocks) = (places, blocks);
             }
             // Rows were numbered again from the cursor, so none lost at the top matter.
             inner.trim_history();
@@ -1354,6 +1416,11 @@ impl VtScreen {
             default_fg: pack_rgb(default_fg, 0xFF),
             default_bg: pack_rgb(default_bg, 0xFF),
             alternate_screen: content.mode.contains(TermMode::ALT_SCREEN),
+            first_line: if content.mode.contains(TermMode::ALT_SCREEN) {
+                0
+            } else {
+                inner.evicted
+            },
         }))
     }
 
@@ -1629,10 +1696,10 @@ impl VtInner {
                 }
             }
             HiddenResize::Rows => {}
-            HiddenResize::Reflow => self.restart_places(),
+            HiddenResize::Reflow => self.restart_marks(),
         }
         if self.trim_history() {
-            self.restart_places();
+            self.restart_marks();
         }
     }
 
@@ -1658,9 +1725,22 @@ impl VtInner {
         self.evicted + grid.history_size() as i64 + i64::from(grid.cursor.point.line.0)
     }
 
-    fn restart_places(&mut self) {
+    fn restart_marks(&mut self) {
         let line = self.cursor_row_number();
         self.places.restart(line);
+        self.blocks.restart(line);
+    }
+
+    fn take_marks(&mut self) -> (PlaceLog, CommandBlockTracker) {
+        (
+            std::mem::take(&mut self.places),
+            std::mem::take(&mut self.blocks),
+        )
+    }
+
+    fn erase_marks_from(&mut self, row: i64) {
+        self.places.erase_from(row);
+        self.blocks.erase_from(row);
     }
 
     fn observe_place(&mut self, place: Place, at_prompt: bool) {
@@ -1721,25 +1801,28 @@ impl VtInner {
                 if !self.term.mode().contains(TermMode::ALT_SCREEN) {
                     let line = self.cursor_row_number();
                     match mode {
-                        0 => self
-                            .places
-                            .erase_from(line + i64::from(cursor.column.0 > 0)),
+                        0 => self.erase_marks_from(line + i64::from(cursor.column.0 > 0)),
                         // What was on the screen is in the history now.
-                        2 => self.places.erase_from(line - i64::from(cursor.line.0)),
+                        2 => self.erase_marks_from(line - i64::from(cursor.line.0)),
                         _ => {}
                     }
                 }
             }
-            TappedControl::Reset { .. } => self.restart_places(),
+            TappedControl::Reset { .. } => self.restart_marks(),
         }
     }
 
     fn record_kitty_graphics(&mut self, body: &[u8]) {
         let grid = self.term.grid();
+        let alternate_screen = self.term.mode().intersects(TermMode::ALT_SCREEN);
         let anchor = GraphicsAnchor {
-            line: grid.history_size() as i64 + grid.cursor.point.line.0 as i64,
+            line: if alternate_screen {
+                i64::from(grid.cursor.point.line.0)
+            } else {
+                self.cursor_row_number()
+            },
             col: grid.cursor.point.column.0.min(u16::MAX as usize) as u16,
-            alternate_screen: self.term.mode().intersects(TermMode::ALT_SCREEN),
+            alternate_screen,
         };
         let result = self.graphics.handle(
             body,
@@ -1841,8 +1924,17 @@ impl VtInner {
                 }
             }
         };
-        self.blocks.record(&kind);
+        self.record_block(&kind);
         self.listener.events.lock().push(kind);
+    }
+
+    fn record_block(&mut self, kind: &TerminalEventKind) {
+        // The alternate screen's rows are not the scrollback's.
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        let row = self.cursor_row_number();
+        self.blocks.record(kind, row);
     }
 
     /// An application that enters synchronized output (DEC 2026) and
@@ -2733,7 +2825,7 @@ HEADER\r\n\r\n[image]\r\n\r\n\x1b[2A\
             })
             .expect("image label row");
         let placement = screen.image_snapshot(0).placements.remove(0);
-        let viewport_top = screen.scrollbar().unwrap().offset as i64;
+        let viewport_top = first_row(&screen);
         assert_eq!(placement.line - viewport_top, image_row as i64);
     }
 
@@ -2792,7 +2884,7 @@ HEADER\r\n\r\n[image]\r\n\r\n\x1b[2A\
             })
             .expect("image label row");
         let placement = screen.image_snapshot(0).placements.remove(0);
-        let viewport_top = screen.scrollbar().unwrap().offset as i64;
+        let viewport_top = first_row(&screen);
         assert_eq!(placement.line - viewport_top, label_row as i64 + 1);
     }
 
@@ -2830,7 +2922,7 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
             })
             .expect("image label row");
         let placement = screen.image_snapshot(0).placements.remove(0);
-        let viewport_top = screen.scrollbar().unwrap().offset as i64;
+        let viewport_top = first_row(&screen);
         assert_eq!(placement.line - viewport_top, label_row as i64 + 1);
     }
 
@@ -2994,6 +3086,68 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
             second.prompt_line >= first.end_line.unwrap_or(0),
             "next prompt follows the completed block: {blocks:?}"
         );
+    }
+
+    /// The first visible row, numbered from the start of the session.
+    fn first_row(screen: &VtScreen) -> i64 {
+        let evicted = screen.inner.lock().evicted;
+        evicted + screen.scrollbar().unwrap().offset as i64
+    }
+
+    /// The text on the row a block's prompt is on.
+    fn prompts(screen: &VtScreen) -> Vec<String> {
+        screen
+            .command_blocks()
+            .iter()
+            .map(|block| {
+                screen.text_in_range((block.prompt_line, 0), (block.prompt_line, u16::MAX))
+            })
+            .collect()
+    }
+
+    fn run_command(screen: &VtScreen, name: &str, rows: usize) {
+        screen.feed(format!("\x1b]133;A\x07$ {name}\r\n\x1b]133;C\x07").as_bytes());
+        for row in 0..rows {
+            screen.feed(format!("{name}-{row}\r\n").as_bytes());
+        }
+        screen.feed(b"\x1b]133;D;0\x07");
+    }
+
+    #[test]
+    fn command_blocks_keep_their_rows_past_the_history_limit() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, Some(30));
+        run_command(&screen, "first", 3);
+        run_command(&screen, "second", 10);
+        run_command(&screen, "third", 21);
+        assert_eq!(prompts(&screen), ["$ second", "$ third"]);
+    }
+
+    #[test]
+    fn command_blocks_follow_a_change_of_width_and_an_erased_history() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, None);
+        screen.feed(b"a line that wraps once the terminal is narrow\r\n");
+        run_command(&screen, "first", 3);
+        run_command(&screen, "second", 3);
+        screen.resize(8, 4, 8, 16).unwrap();
+        assert_eq!(prompts(&screen), ["$ first", "$ second"]);
+        screen.feed(b"\x1b[3J");
+        run_command(&screen, "third", 1);
+        assert_eq!(prompts(&screen).last().unwrap(), "$ third");
+    }
+
+    #[test]
+    fn an_image_keeps_its_row_past_the_history_limit() {
+        let screen = VtScreen::new_with_options(20, 4, None, None, Some(10));
+        for row in 0..30 {
+            screen.feed(format!("{row}\r\n").as_bytes());
+        }
+        screen.feed(b"\x1b_Ga=T,f=32,s=1,v=1,i=9,c=1,r=1,C=1;/wAA/w==\x1b\\image\r\nnext\r\nlast");
+        let FrameUpdate::Changed(frame) = screen.frame(0) else {
+            panic!("a first frame");
+        };
+        let placement = screen.image_snapshot(0).placements[0].clone();
+        let line = placement.line - frame.first_line;
+        assert_eq!(screen.text_in_range((line, 0), (line, 20)), "image");
     }
 
     #[test]

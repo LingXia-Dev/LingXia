@@ -537,9 +537,10 @@ pub fn image_draws(
         (rect.right - padding) as f32,
         (rect.bottom - padding) as f32,
     ];
-    let viewport_top = view
-        .scrollbar
-        .map_or(0, |scrollbar| scrollbar.offset as i64);
+    let viewport_top = frame.first_line
+        + view
+            .scrollbar
+            .map_or(0, |scrollbar| scrollbar.offset as i64);
     let mut draws = Vec::new();
 
     for placement in images.placements.iter().filter(|placement| {

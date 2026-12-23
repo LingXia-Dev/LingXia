@@ -380,6 +380,8 @@ pub struct TerminalFrameView {
     pub scrollbar_total: u64,
     pub scrollbar_offset: u64,
     pub scrollbar_len: u64,
+    /// See [`TerminalFrame::first_line`].
+    pub first_line: i64,
     pub exited: bool,
 }
 
@@ -410,6 +412,7 @@ impl TerminalFrameView {
             scrollbar_total: 0,
             scrollbar_offset: 0,
             scrollbar_len: 0,
+            first_line: 0,
             // A shell that exits without writing leaves the grid
             // untouched, so this has to be answered even when there is
             // no new frame — otherwise the pane never tears down.
@@ -484,6 +487,7 @@ pub fn terminal_frame_view(id: u64, since_generation: u64) -> Option<TerminalFra
                 scrollbar_total: scrollbar.total,
                 scrollbar_offset: scrollbar.offset,
                 scrollbar_len: scrollbar.len,
+                first_line: frame.first_line,
                 exited: session.poll_child().is_some(),
             };
             // Retain the buffers the pointers address; the previous

@@ -81,7 +81,8 @@ struct GridSelection {
     focus: LinePoint,
 }
 
-/// A cell by its absolute line (oldest scrollback line = 0), which scrolling does not move.
+/// A cell by its line numbered from the start of the session, which neither scrolling nor new
+/// output moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct LinePoint {
     line: i64,
@@ -167,10 +168,15 @@ impl SessionGridState {
         self.scrollbar.map_or(0, |bar| bar.offset as i64)
     }
 
+    /// Number of the oldest scrollback line, counted from the start of the session.
+    fn first_line(&self) -> i64 {
+        self.frame.as_ref().map_or(0, |frame| frame.first_line)
+    }
+
     #[cfg(feature = "shell-chrome")]
     fn line_point(&self, point: GridPoint) -> LinePoint {
         LinePoint {
-            line: self.top_line() + i64::from(point.row),
+            line: self.first_line() + self.top_line() + i64::from(point.row),
             col: point.col,
         }
     }
@@ -227,12 +233,11 @@ pub fn set_session_render(
     let mut grids = session_grids();
     let state = grids.entry(session_id).or_default();
     if let Some(frame) = frame {
-        // Another width wraps the text anew, so the lines selected now hold other text.
-        if state
-            .frame
-            .as_ref()
-            .is_some_and(|last| last.cols != frame.cols)
-        {
+        // Another width wraps the text anew, so the lines selected now hold other text; the
+        // alternate screen has lines of its own.
+        if state.frame.as_ref().is_some_and(|last| {
+            last.cols != frame.cols || last.alternate_screen != frame.alternate_screen
+        }) {
             state.selection = None;
         }
         state.generation = frame.generation;
@@ -951,12 +956,16 @@ fn visible_search_highlights(
 /// viewport, so the engine reads it.
 #[cfg(feature = "shell-chrome")]
 pub(crate) fn selected_text(session_id: u64) -> Option<String> {
-    let selection = session_grids().get(&session_id)?.selection?;
+    let (selection, first) = {
+        let grids = session_grids();
+        let state = grids.get(&session_id)?;
+        (state.selection?, state.first_line())
+    };
     let (start, end) = selection.normalized()?;
     lingxia_terminal::terminal_text_in_range(
         session_id,
-        (start.line, start.col),
-        (end.line, end.col),
+        (start.line - first, start.col),
+        (end.line - first, end.col),
     )
     .filter(|text| !text.is_empty())
 }
@@ -1311,7 +1320,8 @@ pub(super) fn with_pane(
     });
     let selection = state.selection.and_then(|selection| {
         let frame = state.frame.as_ref()?;
-        selection.visible(state.top_line(), frame.cols, frame.rows)
+        let top = state.first_line() + state.top_line();
+        selection.visible(top, frame.cols, frame.rows)
     });
     let view = PaneView {
         scrollbar: state.scrollbar,

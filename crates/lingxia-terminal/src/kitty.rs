@@ -153,7 +153,8 @@ pub struct TerminalImage {
 pub struct TerminalImagePlacement {
     pub image_id: u32,
     pub placement_id: u32,
-    /// Absolute terminal line (oldest retained scrollback line = 0).
+    /// The row, numbered from the start of the session, or on the alternate screen from its top.
+    /// `TerminalFrame::first_line` is the number of the oldest scrollback line.
     pub line: i64,
     pub col: u16,
     pub columns: u16,

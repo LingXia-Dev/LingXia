@@ -206,6 +206,8 @@ mod bridge {
         pub scrollbar_total: u64,
         pub scrollbar_offset: u64,
         pub scrollbar_len: u64,
+        // Lines that left the top of the scrollback: with the offset, numbers a row for good.
+        pub first_line: i64,
         pub exited: bool,
     }
 
@@ -3413,6 +3415,7 @@ pub fn terminal_session_frame(id: u64, since_generation: u64) -> bridge::Termina
                 scrollbar_total: view.scrollbar_total,
                 scrollbar_offset: view.scrollbar_offset,
                 scrollbar_len: view.scrollbar_len,
+                first_line: view.first_line,
                 exited: view.exited,
             };
         }
@@ -3448,6 +3451,7 @@ pub fn terminal_session_frame(id: u64, since_generation: u64) -> bridge::Termina
         scrollbar_total: 0,
         scrollbar_offset: 0,
         scrollbar_len: 0,
+        first_line: 0,
         exited: true,
     }
 }

@@ -54,6 +54,8 @@ struct LingXiaTerminalGPUFrame {
     var alternateScreen = false
     var scrollbarTotal: UInt64 = 0
     var scrollbarOffset: UInt64 = 0
+    /// Lines that left the top of the scrollback.
+    var firstLine: Int64 = 0
     var scrollbarLen: UInt64 = 0
     var exited = false
 
@@ -124,6 +126,7 @@ enum LingXiaTerminalFrameSource {
         frame.alternateScreen = handle.alternate_screen
         frame.scrollbarTotal = handle.scrollbar_total
         frame.scrollbarOffset = handle.scrollbar_offset
+        frame.firstLine = handle.first_line
         frame.scrollbarLen = handle.scrollbar_len
         frame.exited = handle.exited
         return frame
