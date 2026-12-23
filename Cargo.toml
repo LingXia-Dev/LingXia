@@ -161,15 +161,15 @@ raw-window-handle = "=0.6.2"
 parley = { version = "=0.12.0", default-features = false }
 taffy = { package = "lingxia-taffy", version = "=0.16.0" }
 pollster = "=0.4.0"
-rong_core = "=0.9.0"
-rong_quickjs_sys = "=0.7.3"
+rong_core = "=0.9.1"
+rong_quickjs_sys = "=0.7.4"
 rong_jscore = { version = "=0.9.1", default-features = false }
 memmap2 = "0.9.11"
 libc = "0.2"
 
 # Rong v0.9 product release
 rong = { version = "0.9.0", default-features = false }
-rong_rt = { version = "0.7.0", default-features = false }
+rong_rt = { version = "0.7.1", default-features = false }
 rong_modules = { version = "0.9.0", default-features = false }
 rong_http = { version = "0.9.0", default-features = false }
 rong_console = "0.9.0"
