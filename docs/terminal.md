@@ -96,6 +96,7 @@ screen itself through `terminal.settings` in `lingxia.yaml`, an lxapp with appId
 
 - the color scheme for the product's current light or dark appearance;
 - installed monospaced font family, font size, line height, and ligatures;
+- on macOS, whether Option sends Alt instead of typing its characters;
 - color-scheme file import and reset to framework defaults;
 - on Windows, the inline-image console runtime.
 

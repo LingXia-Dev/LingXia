@@ -90,6 +90,7 @@ function Settings({ data, actions }: View) {
         ) : null}
         <Appearance snapshot={snapshot} schemes={data.schemes} actions={actions} />
         <Type snapshot={snapshot} fonts={data.fonts} actions={actions} />
+        {data.optionKey ? <Keyboard snapshot={snapshot} actions={actions} /> : null}
         {data.inlineImages ? <InlineImages data={data} actions={actions} /> : null}
         <Reset actions={actions} />
       </view>
@@ -334,6 +335,25 @@ function InlineImages({ data, actions }: { data: Data; actions: View['actions'] 
         />
       ) : null}
       {setInlineImages.error ? <text role="alert" className="text-footnote text-danger">{t('windows.failed')}</text> : null}
+    </Section>
+  );
+}
+
+function Keyboard({ snapshot, actions }: { snapshot: Snapshot; actions: View['actions'] }) {
+  const setOptionAsAlt = useAction(actions.setOptionAsAlt);
+  return (
+    <Section title={t('keyboard.title')} data-testid="settings-keyboard">
+      <ItemList label={t('keyboard.title')}>
+        <Switch
+          label={t('keyboard.optionAsAlt')}
+          description={t('keyboard.optionAsAltHint')}
+          value={snapshot.value.keyboard.optionAsAlt}
+          onChange={(enabled) => { void setOptionAsAlt.run({ enabled }); }}
+          variant="row"
+          data-testid="option-as-alt"
+        />
+      </ItemList>
+      {setOptionAsAlt.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
     </Section>
   );
 }

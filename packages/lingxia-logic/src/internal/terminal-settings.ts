@@ -31,12 +31,24 @@ export type TerminalThemeSettings = {
   dark: string;
 };
 
-/** A complete set of terminal settings: font and theme. */
+/** How keys reach the program. */
+export type TerminalKeyboardSettings = {
+  /**
+   * Option sends Alt instead of typing the character on its level.
+   * @default false
+   * @platform macOS: the only platform that has the key.
+   */
+  optionAsAlt: boolean;
+};
+
+/** A complete set of terminal settings: font, theme and keyboard. */
 export type TerminalSettingsValue = {
   /** Font settings. */
   font: TerminalFontSettings;
   /** Color scheme per appearance. */
   theme: TerminalThemeSettings;
+  /** Keyboard settings. */
+  keyboard: TerminalKeyboardSettings;
 };
 
 /** The terminal settings to change; fields left out keep their value. */
@@ -45,6 +57,8 @@ export type TerminalSettingsPatch = {
   font?: Partial<TerminalFontSettings>;
   /** Scheme names to change; others keep their value. */
   theme?: Partial<TerminalThemeSettings>;
+  /** Keyboard fields to change; others keep their value. */
+  keyboard?: Partial<TerminalKeyboardSettings>;
 };
 
 /** A problem with the user's saved terminal settings, reported instead of thrown. */

@@ -69,6 +69,16 @@ impl From<std::io::Error> for ConfigError {
 pub struct TerminalConfig {
     pub font: FontConfig,
     pub theme: ThemeConfig,
+    pub keyboard: KeyboardConfig,
+}
+
+/// How keys reach the program.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct KeyboardConfig {
+    /// On macOS, Option sends Alt, which shells and editors bind, instead of typing the character
+    /// on the key's Option level.
+    pub option_as_alt: bool,
 }
 
 /// The persisted configuration layers, resolved without exposing their
@@ -326,6 +336,14 @@ mod tests {
             "untouched keys keep the framework default"
         );
         assert_eq!(config.theme.dark, TerminalConfig::default().theme.dark);
+    }
+
+    #[test]
+    fn option_types_its_characters_until_the_user_says_otherwise() {
+        let config = TerminalConfig::default();
+        assert!(!config.keyboard.option_as_alt);
+        let patch = serde_json::json!({ "keyboard": { "optionAsAlt": true } });
+        assert!(config.with_overlay(&patch).unwrap().keyboard.option_as_alt);
     }
 
     #[test]

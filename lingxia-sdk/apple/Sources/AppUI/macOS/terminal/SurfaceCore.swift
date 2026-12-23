@@ -907,6 +907,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.font = font
         terminalView.lineHeightScale = settings.font.lineHeight
         terminalView.ligatures = settings.font.ligatures
+        terminalView.optionAsAlt = settings.keyboard.optionAsAlt
     }
 
     func showContextMenu(fromWindowEvent event: NSEvent) {
@@ -1248,6 +1249,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var linkPress: (line: Int64, col: Int)?
     private var linkTrackingArea: NSTrackingArea?
     nonisolated(unsafe) private var modifierMonitor: Any?
+    /// Option sends Alt instead of typing its characters; comes from configuration.
+    var optionAsAlt = false
     /// Shape runs with the font's ligatures; comes from configuration.
     var ligatures = true {
         didSet { setNeedsRender() }
@@ -2063,6 +2066,10 @@ private final class LingXiaTerminalCanvasView: NSView {
         }
 
         let markedTextBefore = hasMarkedText()
+        if optionAsAlt, !markedTextBefore, let text = LingXiaTerminalKeyMapper.altText(for: event) {
+            onInput?(text)
+            return
+        }
         keyTextAccumulator = []
         interpretKeyEvents([event])
         let committedText = keyTextAccumulator ?? []

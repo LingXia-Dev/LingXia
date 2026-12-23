@@ -17,7 +17,12 @@ struct LingXiaTerminalSettings: Decodable {
         var ligatures: Bool = true
     }
 
+    struct Keyboard: Decodable {
+        var optionAsAlt = false
+    }
+
     var font = Font()
+    var keyboard = Keyboard()
 
     /// Publish the installed families so settings and product-control commands
     /// report what is really available. Enumerating them is platform work the

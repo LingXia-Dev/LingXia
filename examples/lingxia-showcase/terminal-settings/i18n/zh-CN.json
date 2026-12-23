@@ -116,6 +116,15 @@
   "type.ligaturesHint": {
     "defaultMessage": "将 != 和 => 这类序列合并显示。"
   },
+  "keyboard.title": {
+    "defaultMessage": "键盘"
+  },
+  "keyboard.optionAsAlt": {
+    "defaultMessage": "将 Option 用作 Alt"
+  },
+  "keyboard.optionAsAltHint": {
+    "defaultMessage": "命令行和编辑器可使用 Alt 快捷键，Option 不再输入 ø、∑ 等字符。"
+  },
   "windows.title": {
     "defaultMessage": "Windows"
   },
@@ -150,7 +159,7 @@
     "defaultMessage": "重置终端设置？"
   },
   "reset.confirmMessage": {
-    "defaultMessage": "字体、字号、行高、连字和配色方案将恢复为本产品出厂的设置。已导入的配色方案会保留。"
+    "defaultMessage": "字体、字号、行高、连字、键盘和配色方案将恢复为本产品出厂的设置。已导入的配色方案会保留。"
   },
   "reset.confirm": {
     "defaultMessage": "重置"

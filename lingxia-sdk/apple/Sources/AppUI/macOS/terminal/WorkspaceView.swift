@@ -314,6 +314,17 @@ enum LingXiaTerminalKeyMapper {
         return .text(text)
     }
 
+    /// What Alt with a character key sends; nil without Option, or for a named key.
+    static func altText(for event: NSEvent) -> String? {
+        let modifiers = event.modifierFlags
+        guard modifiers.contains(.option), !modifiers.contains(.command), !modifiers.contains(.control),
+              namedKey(event.keyCode) == nil,
+              let text = event.characters(byApplyingModifiers: modifiers.intersection([.shift, .capsLock])),
+              !text.isEmpty, !text.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) })
+        else { return nil }
+        return "\u{1B}" + text
+    }
+
     private static func namedKey(_ keyCode: UInt16) -> LingXiaTerminalKeyInput? {
         switch Int(keyCode) {
         case 123: return .key(vk: 0x25) // left

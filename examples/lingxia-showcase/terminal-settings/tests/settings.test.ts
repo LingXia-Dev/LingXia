@@ -22,13 +22,14 @@ const dark: TerminalColorSchemeDetails = {
 };
 
 /** A host terminal that keeps its settings in memory and checks revisions as the real one does. */
-function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: number } = {}) {
+function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: number; os?: 'macos' | 'windows' } = {}) {
   let conflicts = options.conflicts ?? 0;
   const calls: { update: TerminalSettingsPatch[]; import: string[] } = { update: [], import: [] };
   const schemes = [light, dark];
   const defaults = {
     font: { family: ['JetBrains Mono'], size: 13, lineHeight: 1, ligatures: true },
     theme: { light: 'lingxia-light', dark: 'lingxia-dark' },
+    keyboard: { optionAsAlt: false },
   };
   let snapshot: TerminalSettingsSnapshot = {
     revision: 1,
@@ -51,6 +52,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
     return baseRevision === snapshot.revision;
   };
   const terminal = {
+    conpty: { status: async () => ({ enabled: false, installed: false }) },
     settings: {
       get: async () => structuredClone(snapshot),
       async update({ baseRevision, ...patch }: TerminalSettingsPatch & { baseRevision: number }): Promise<TerminalSettingsWriteResult> {
@@ -61,6 +63,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
         const value = {
           font: { ...snapshot.value.font, ...patch.font },
           theme: { ...snapshot.value.theme, ...patch.theme },
+          keyboard: { ...snapshot.value.keyboard, ...patch.keyboard },
         };
         snapshot = { ...snapshot, revision: snapshot.revision + 1, value };
         return { outcome: 'saved', snapshot: structuredClone(snapshot) };
@@ -100,7 +103,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
     },
   };
   const lx = createLxMock({
-    supports: (feature: string) => feature === 'control.terminal',
+    supports: (feature: string) => feature === 'control.terminal' || (options.os === 'windows' && feature === 'control.terminal.conpty'),
     control: { terminal } as never,
   });
   return { lx, calls, snapshot: () => snapshot };
@@ -144,6 +147,25 @@ test('a font change applies at once as a field-level patch', async () => {
     assert.deepEqual(page.data.snapshot?.value.font.family, ['Menlo']);
   } finally {
     await page.unmount();
+  }
+});
+
+test('only a Mac offers Option as Alt, which saves its own field', async () => {
+  const host = fakeTerminal();
+  const page = await open(host);
+  try {
+    assert.equal(page.data.optionKey, true);
+    await page.actions.setOptionAsAlt({ enabled: true });
+    assert.deepEqual(host.calls.update, [{ keyboard: { optionAsAlt: true } }]);
+    assert.equal(page.data.snapshot?.value.keyboard.optionAsAlt, true);
+  } finally {
+    await page.unmount();
+  }
+  const windows = await open(fakeTerminal({ os: 'windows' }));
+  try {
+    assert.equal(windows.data.optionKey, false);
+  } finally {
+    await windows.unmount();
   }
 });
 

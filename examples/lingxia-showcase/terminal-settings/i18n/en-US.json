@@ -155,6 +155,18 @@
     "defaultMessage": "Shape sequences such as != and =>.",
     "description": "Under Ligatures."
   },
+  "keyboard.title": {
+    "defaultMessage": "Keyboard",
+    "description": "Heading of the keyboard section."
+  },
+  "keyboard.optionAsAlt": {
+    "defaultMessage": "Use Option as Alt",
+    "description": "Label of the Option key switch."
+  },
+  "keyboard.optionAsAltHint": {
+    "defaultMessage": "Shells and editors get their Alt shortcuts. Option no longer types characters such as ø and ∑.",
+    "description": "Under Use Option as Alt."
+  },
   "windows.title": {
     "defaultMessage": "Windows",
     "description": "Heading of the Windows-only section."
@@ -200,7 +212,7 @@
     "description": "Title of the reset confirmation dialog."
   },
   "reset.confirmMessage": {
-    "defaultMessage": "Your font, size, line height, ligatures and color schemes go back to what this product ships. Imported schemes stay installed.",
+    "defaultMessage": "Your font, size, line height, ligatures, keyboard and color schemes go back to what this product ships. Imported schemes stay installed.",
     "description": "Body of the reset confirmation dialog."
   },
   "reset.confirm": {
