@@ -997,6 +997,18 @@ mod bridge {
             end_col: u16,
         ) -> String;
 
+        #[swift_bridge(swift_name = "terminalSessionMouse")]
+        fn terminal_session_mouse(
+            id: u64,
+            action: u8,
+            button: u8,
+            col: u16,
+            row: u16,
+            shift: bool,
+            alt: bool,
+            ctrl: bool,
+        ) -> bool;
+
         #[swift_bridge(swift_name = "terminalSessionScroll")]
         fn terminal_session_scroll(
             id: u64,
@@ -3737,6 +3749,55 @@ pub fn terminal_session_text_in_range(
     {
         let _ = (id, start_line, start_col, end_line, end_col);
         String::new()
+    }
+}
+
+/// Reports a mouse event at a viewport cell to a program that tracks the mouse, and returns
+/// whether one does. `action`: 0 press, 1 release, 2 move; `button`: 0 none, 1 left, 2 middle,
+/// 3 right.
+#[allow(clippy::too_many_arguments)]
+pub fn terminal_session_mouse(
+    id: u64,
+    action: u8,
+    button: u8,
+    col: u16,
+    row: u16,
+    shift: bool,
+    alt: bool,
+    ctrl: bool,
+) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        use lingxia_terminal::{TerminalMouseAction, TerminalMouseButton, TerminalMouseEvent};
+        let button = match button {
+            1 => Some(TerminalMouseButton::Left),
+            2 => Some(TerminalMouseButton::Middle),
+            3 => Some(TerminalMouseButton::Right),
+            _ => None,
+        };
+        let action = match (action, button) {
+            (0, Some(button)) => TerminalMouseAction::Press(button),
+            (1, Some(button)) => TerminalMouseAction::Release(button),
+            (2, button) => TerminalMouseAction::Move(button),
+            _ => return false,
+        };
+        lingxia_terminal::terminal_mouse_event(
+            id,
+            TerminalMouseEvent {
+                action,
+                col,
+                row,
+                shift,
+                alt,
+                ctrl,
+            },
+        )
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, action, button, col, row, shift, alt, ctrl);
+        false
     }
 }
 

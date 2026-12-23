@@ -166,7 +166,7 @@ private final class LingXiaTerminalImagePreviewController: NSWindowController {
     }
 }
 
-struct LingXiaTerminalGridPoint: Equatable {
+struct LingXiaTerminalGridPoint: Equatable, Sendable {
     var row: Int
     var col: Int
 }
@@ -179,6 +179,17 @@ private struct LingXiaTerminalLinePoint: Comparable {
     static func < (lhs: Self, rhs: Self) -> Bool {
         (lhs.line, lhs.col) < (rhs.line, rhs.col)
     }
+}
+
+/// A mouse event for a program that tracks the mouse, at a viewport cell.
+private struct LingXiaTerminalMouseReport: Sendable {
+    enum Action: UInt8 { case press, release, move }
+    enum Button: UInt8 { case none, left, middle, right }
+
+    let action: Action
+    let button: Button
+    let cell: LingXiaTerminalGridPoint
+    let modifiers: NSEvent.ModifierFlags
 }
 
 private extension NSPasteboard.PasteboardType {
@@ -579,6 +590,12 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         }
         terminalView.onCopy = { [weak self] start, end in
             self?.session.copy(from: start, to: end)
+        }
+        terminalView.onMousePress = { [weak self] report in
+            self?.session.press(report) ?? false
+        }
+        terminalView.onMouse = { [weak self] report in
+            self?.session.report(report)
         }
         terminalView.onActivated = { [weak self] in
             guard let self else { return }
@@ -1124,6 +1141,10 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onInput: ((String) -> Void)?
     /// Pastes text; unless confirmed, asks first when it would run by itself.
     var onPaste: ((String, Bool, @escaping @MainActor @Sendable () -> Void) -> Void)?
+    /// Gives a press to the program if it tracks the mouse, and answers whether it does.
+    var onMousePress: ((LingXiaTerminalMouseReport) -> Bool)?
+    /// Reports a release or a movement.
+    var onMouse: ((LingXiaTerminalMouseReport) -> Void)?
     /// Copies the text between two cells; it may reach outside the viewport.
     var onCopy: ((LingXiaTerminalLinePoint, LingXiaTerminalLinePoint) -> Void)?
     var onActivated: (() -> Void)?
@@ -1173,6 +1194,10 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// Where the pointer is while it drags a selection, in view coordinates.
     private var selectionPointer: NSPoint?
     private var autoscrollTimer: Timer?
+    /// Buttons whose press went to the program: their movement and release do too.
+    private var programButtons: [LingXiaTerminalMouseReport.Button] = []
+    /// The cell last reported to the program.
+    private var programCell: LingXiaTerminalGridPoint?
     private var scrollRowRemainder: CGFloat = 0
     private var readOnly = false
     private var markedText = NSMutableAttributedString()
@@ -1504,6 +1529,7 @@ private final class LingXiaTerminalCanvasView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         updateLink(at: convert(event.locationInWindow, from: nil), modifiers: event.modifierFlags)
+        hoverProgram(event)
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -1812,6 +1838,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         lxTerminalLog("canvas.mouseDown keyWindow=\(window?.isKeyWindow ?? false)")
         _ = window?.makeFirstResponder(self)
         onActivated?()
+        if pressProgram(.left, event) { return }
         let localPoint = convert(event.locationInWindow, from: nil)
         pressedImageID = imageID(at: localPoint)
         linkPress = event.modifierFlags.contains(.command) ? linkCell(at: localPoint) : nil
@@ -1829,6 +1856,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if moveProgram(event) { return }
         guard selectionPointer != nil else { return }
         pressedImageID = nil
         let localPoint = convert(event.locationInWindow, from: nil)
@@ -1843,6 +1871,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if releaseProgram(.left, event) { return }
         defer {
             pressedImageID = nil
             linkPress = nil
@@ -1863,10 +1892,95 @@ private final class LingXiaTerminalCanvasView: NSView {
         preview(image: image, imageID: pressedID)
     }
 
+    /// Gives a press to the program if it tracks the mouse. With Shift held the press stays the
+    /// terminal's, for selecting text and the context menu; Command is never the program's.
+    private func pressProgram(_ button: LingXiaTerminalMouseReport.Button, _ event: NSEvent) -> Bool {
+        let reserved = event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)
+        // Another button while one is held is part of the same gesture.
+        guard !programButtons.isEmpty || (!readOnly && !reserved) else { return false }
+        let report = programReport(.press, button, event)
+        guard onMousePress?(report) == true else { return false }
+        if !programButtons.contains(button) {
+            programButtons.append(button)
+        }
+        programCell = report.cell
+        selectionAnchor = nil
+        selectionFocus = nil
+        setNeedsRender()
+        return true
+    }
+
+    /// Reports movement to another cell while the program holds a button.
+    private func moveProgram(_ event: NSEvent) -> Bool {
+        guard let button = programButtons.first else { return false }
+        let report = programReport(.move, button, event)
+        if report.cell != programCell {
+            programCell = report.cell
+            onMouse?(report)
+        }
+        return true
+    }
+
+    private func releaseProgram(_ button: LingXiaTerminalMouseReport.Button, _ event: NSEvent) -> Bool {
+        guard let index = programButtons.firstIndex(of: button) else { return false }
+        programButtons.remove(at: index)
+        onMouse?(programReport(.release, button, event))
+        return true
+    }
+
+    /// Reports movement without a button, which some programs ask for.
+    private func hoverProgram(_ event: NSEvent) {
+        guard !readOnly, !event.modifierFlags.contains(.shift), !event.modifierFlags.contains(.command),
+              linkCell(at: convert(event.locationInWindow, from: nil)) != nil else { return }
+        let report = programReport(.move, .none, event)
+        guard report.cell != programCell else { return }
+        programCell = report.cell
+        onMouse?(report)
+    }
+
+    private func programReport(
+        _ action: LingXiaTerminalMouseReport.Action,
+        _ button: LingXiaTerminalMouseReport.Button,
+        _ event: NSEvent
+    ) -> LingXiaTerminalMouseReport {
+        var cell = gridPoint(for: convert(event.locationInWindow, from: nil))
+        // gridPoint allows col == cols, the end of a selection.
+        cell.col = min(cell.col, max(0, cols - 1))
+        return LingXiaTerminalMouseReport(
+            action: action,
+            button: button,
+            cell: cell,
+            modifiers: event.modifierFlags
+        )
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        _ = moveProgram(event)
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        _ = releaseProgram(.right, event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        guard event.buttonNumber == 2 else { return super.otherMouseDown(with: event) }
+        _ = pressProgram(.middle, event)
+    }
+
+    override func otherMouseDragged(with event: NSEvent) {
+        _ = moveProgram(event)
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        guard event.buttonNumber == 2 else { return super.otherMouseUp(with: event) }
+        _ = releaseProgram(.middle, event)
+    }
+
     override func rightMouseDown(with event: NSEvent) {
-        lxTerminalLog("canvas.rightMouseDown showContextMenu")
         _ = window?.makeFirstResponder(self)
         onActivated?()
+        if pressProgram(.right, event) { return }
+        lxTerminalLog("canvas.rightMouseDown showContextMenu")
         NSMenu.popUpContextMenu(splitMenu(), with: event, for: self)
     }
 
@@ -2455,6 +2569,31 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
                 LXLog.error("terminal write failed session=\(self.sessionID)", category: "MacTerminalPTY")
             }
         }
+    }
+
+    @MainActor
+    func press(_ report: LingXiaTerminalMouseReport) -> Bool {
+        ioQueue.sync { send(report) }
+    }
+
+    func report(_ report: LingXiaTerminalMouseReport) {
+        ioQueue.async { [weak self] in
+            _ = self?.send(report)
+        }
+    }
+
+    private func send(_ report: LingXiaTerminalMouseReport) -> Bool {
+        guard sessionID != 0 else { return false }
+        return terminalSessionMouse(
+            sessionID,
+            report.action.rawValue,
+            report.button.rawValue,
+            UInt16(clamping: report.cell.col),
+            UInt16(clamping: report.cell.row),
+            report.modifiers.contains(.shift),
+            report.modifiers.contains(.option),
+            report.modifiers.contains(.control)
+        )
     }
 
     func copy(from start: LingXiaTerminalLinePoint, to end: LingXiaTerminalLinePoint) {
