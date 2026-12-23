@@ -13,16 +13,16 @@ use std::time::SystemTime;
 
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
-pub const CONPTY_VERSION: &str = "1.24.260710001";
-pub const CONPTY_DOWNLOAD_URL: &str = "https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/1.24.260710001/microsoft.windows.console.conpty.1.24.260710001.nupkg";
+pub const CONPTY_VERSION: &str = "1.25.261218001";
+pub const CONPTY_DOWNLOAD_URL: &str = "https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/1.25.261218001/microsoft.windows.console.conpty.1.25.261218001.nupkg";
 pub const CONPTY_PACKAGE_SHA256: &str =
-    "175640566a3b59c4b132070ee96c2c77e5ab7edd2e92732a5eb3610bbf63d90e";
-pub const CONPTY_PACKAGE_BYTES: u64 = 1_732_296;
+    "86e2d70f26646b6d717471d31d3c66651de9c2d96fd3e893a798e1682c9054ed";
+pub const CONPTY_PACKAGE_BYTES: u64 = 1_758_854;
 
 const STATE_FILE: &str = "conpty.json";
 const NOTICE: &str = "Microsoft Windows Console ConPTY redistributable\n\
-Version: 1.24.260710001\n\
-Source: https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.24.260710001\n\
+Version: 1.25.261218001\n\
+Source: https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY/1.25.261218001\n\
 License: MIT\n\n\
 Copyright (c) Microsoft Corporation\n\n\
 Permission is hereby granted, free of charge, to any person obtaining a copy\n\
@@ -117,8 +117,8 @@ fn architecture() -> Result<Architecture, ConptyInstallError> {
         name: "x64",
         dll_entry: "runtimes/win-x64/native/conpty.dll",
         host_entry: "build/native/runtimes/x64/OpenConsole.exe",
-        dll_sha256: "39fba2713e2495117b1591ae8c32a3b904bea7aa66069cf7815e2844c76d75d8",
-        host_sha256: "b7fd936c2668b87b9ecf7b3366dc6568afc1c6f981874cba3e955a1c35cf8160",
+        dll_sha256: "0942fb3251d93a0da10fdb14a67addd841ed884fa2e3198edebcf11a226d6a12",
+        host_sha256: "df8593637a0609b291633c5652bdf887b3d7375c2e68194f56a6593525744980",
         dll_max_bytes: 256 * 1024,
         host_max_bytes: 2 * 1024 * 1024,
     });
@@ -127,8 +127,8 @@ fn architecture() -> Result<Architecture, ConptyInstallError> {
         name: "x86",
         dll_entry: "runtimes/win-x86/native/conpty.dll",
         host_entry: "build/native/runtimes/x86/OpenConsole.exe",
-        dll_sha256: "11c4d8b3015e593f9f9f6872500bd37a076517cb33092422571c0a28bbd25347",
-        host_sha256: "7c199ea9db18c2f99e2ec2dc339a0fd4d8441adedf4589a0c7508bb492066c65",
+        dll_sha256: "388804c16cfacf1404f18098bf7757a00df79ccb6d9215b3d04fd5b7dbd58b61",
+        host_sha256: "21f879471b2b1f31ebb8759bb1e6f866edefb7394e160e92ab00bf22b73161f9",
         dll_max_bytes: 256 * 1024,
         host_max_bytes: 2 * 1024 * 1024,
     });
@@ -137,8 +137,8 @@ fn architecture() -> Result<Architecture, ConptyInstallError> {
         name: "arm64",
         dll_entry: "runtimes/win-arm64/native/conpty.dll",
         host_entry: "build/native/runtimes/arm64/OpenConsole.exe",
-        dll_sha256: "db3d173640b172bafd42d5b541b638a9aeec1c7d0e40dd636bf02822a32c912c",
-        host_sha256: "ed7622fd0d3bedc9ab9f122f5e58edf0def9e7999224f52dd395ba9f54edbe09",
+        dll_sha256: "d062c80c15ac6ddf588e87ea0a1c7932b2105d59645c3b7459a24ea8d7236eba",
+        host_sha256: "21188193fb0927959b3d52dcb0cf9d45a2ed02a86dab88c8bd807dd9a3f39cad",
         dll_max_bytes: 256 * 1024,
         host_max_bytes: 2 * 1024 * 1024,
     });
