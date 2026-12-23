@@ -317,6 +317,9 @@ impl Shell for Bridge {
     fn autofill_fields(&self, token: i64, fields: &str) {
         arkts(token, "autofill", fields);
     }
+    fn autofill_ended(&self, token: i64) {
+        arkts(token, "autofillEnded", "");
+    }
     fn host_chrome(&self, token: i64, chrome: &HostChrome) {
         let argb = |[r, g, b, a]: [u8; 4]| u32::from_be_bytes([a, r, g, b]);
         let payload = serde_json::json!({

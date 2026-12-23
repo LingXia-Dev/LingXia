@@ -772,6 +772,9 @@ impl InputMethod for HarmonyAdapter {
             ime::focus_editor(self.token, &node.identity, commit.get(), *point, *word);
         }
     }
+    fn autofill_ended(&self) {
+        self.shell.autofill_ended(self.token);
+    }
     fn activation(&self) {
         ime::disconnect(self.token);
     }

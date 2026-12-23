@@ -40,6 +40,8 @@ import {
 /** How an autofill proxy shows over its GPU field. The GPU field draws the text, caret and
  *  selection; the proxy only needs to exist for Password Vault, so it paints nothing. */
 const AUTOFILL_PROXY_OPACITY = 0;
+/** Frames to wait for a proxy to become focusable. */
+const PROXY_FOCUS_TRIES = 10;
 
 function autofillContentType(kind: string): ContentType {
   switch (kind) {
@@ -77,8 +79,10 @@ function autofillKey(token: number, id: string): string {
 /** One credential field's ArkUI input, over the GPU field; see `GpuAutofillField`. */
 @Component
 struct GpuAutofillProxy {
-  @ObjectLink page: GpuPageModel;
-  @Prop @Watch('fieldChanged') field: GpuAutofillField;
+  @ObjectLink @Watch('fieldChanged') page: GpuPageModel;
+  /** The field's identity. `ForEach` does not hand a changed item to a component whose key stays,
+   *  so its current state is read from the page; see `field`. */
+  fieldId: string = '';
   onFocused: () => void = () => {};
   /** What the input shows. While it has the focus, what is typed and filled into it leads: a
    *  frame still showing the field's older value must not overwrite a keystroke. */
@@ -87,13 +91,17 @@ struct GpuAutofillProxy {
   /** The text this component last set itself: its change event is an echo, not an edit. */
   private applied: string | null = null;
 
+  private field(): GpuAutofillField | undefined {
+    return this.page.autofill.find((field: GpuAutofillField) => field.id === this.fieldId);
+  }
+
   aboutToAppear(): void {
-    this.apply(this.field.value);
+    this.apply(this.field()?.value ?? this.text);
   }
 
   fieldChanged(): void {
     if (!this.holds) {
-      this.apply(this.field.value);
+      this.apply(this.field()?.value ?? this.text);
     }
   }
 
@@ -106,18 +114,23 @@ struct GpuAutofillProxy {
 
   build() {
     TextInput({ text: this.text })
-      .id(autofillKey(this.page.token, this.field.id))
-      .type(this.field.secure ? InputType.Password : InputType.Normal)
-      .contentType(autofillContentType(this.field.kind))
+      .id(autofillKey(this.page.token, this.fieldId))
+      .type(this.field()?.secure ?? false ? InputType.Password : InputType.Normal)
+      .contentType(autofillContentType(this.field()?.kind ?? 'username'))
       .enableAutoFill(true)
-      .enterKeyType(autofillEnterKey(this.field.enter))
-      .autoCapitalizationMode(autofillCapitalize(this.field.capitalize))
+      // Its animation writes a password about a second late: a submit meanwhile sent none.
+      .enableAutoFillAnimation(false)
+      // Only the field the core focused: ArkUI passes a lost focus on to the next focusable input,
+      // which would raise the keyboard and make what was entered count as already saved.
+      .focusable(this.field()?.focused ?? false)
+      .enterKeyType(autofillEnterKey(this.field()?.enter ?? ''))
+      .autoCapitalizationMode(autofillCapitalize(this.field()?.capitalize ?? ''))
       .showPasswordIcon(false)
       .selectionMenuHidden(true)
       .opacity(AUTOFILL_PROXY_OPACITY)
-      .position({ x: this.field.rect[0], y: this.field.rect[1] })
-      .width(this.field.rect[2])
-      .height(this.field.rect[3])
+      .position({ x: this.field()?.rect[0] ?? 0, y: this.field()?.rect[1] ?? 0 })
+      .width(this.field()?.rect[2] ?? 0)
+      .height(this.field()?.rect[3] ?? 0)
       .padding(0)
       // Touches reach the GPU field; the core decides focus and the proxy follows it.
       .hitTestBehavior(HitTestMode.None)
@@ -128,11 +141,10 @@ struct GpuAutofillProxy {
       })
       .onBlur(() => {
         this.holds = false;
-        this.apply(this.field.value);
+        this.apply(this.field()?.value ?? this.text);
         // A blur the core asked for has already cleared the field's focus.
-        const still = this.page.autofill.find((f: GpuAutofillField) => f.id === this.field.id);
-        if (still?.focused === true) {
-          gpuPageAutofillBlurred(this.page.token, this.field.id);
+        if (this.field()?.focused === true) {
+          gpuPageAutofillBlurred(this.page.token, this.fieldId);
         }
       })
       .onChange((text: string) => {
@@ -144,21 +156,10 @@ struct GpuAutofillProxy {
         this.text = text;
         // Sent even when it matches `field.value`: that may still be a frame behind, so an edit
         // landing back on it (the last letter deleted) would otherwise never reach the core.
-        gpuPageAutofillText(this.page.token, this.field.id, text);
+        gpuPageAutofillText(this.page.token, this.fieldId, text);
       })
       .onSubmit(() => {
-        gpuPageAutofillSubmit(this.page.token, this.field.id);
-        // A sign-in submits from its password: offer to save what the proxies hold now.
-        if (this.field.secure) {
-          try {
-            autoFillManager.requestAutoSave(this.getUIContext(), {
-              onSuccess: () => hilog.info(0x0000, 'LingXia', 'autofill save request handled'),
-              onFailure: () => hilog.info(0x0000, 'LingXia', 'autofill save request declined'),
-            });
-          } catch (e) {
-            hilog.warn(0x0000, 'LingXia', `autofill save request failed: ${JSON.stringify(e)}`);
-          }
-        }
+        gpuPageAutofillSubmit(this.page.token, this.fieldId);
       })
   }
 }
@@ -479,6 +480,24 @@ export struct GpuPage {
   /** The system's reduce-motion setting changed: the page's `reducedMotion` follows. */
   private onReduceMotion: (reduced: boolean) => void = (_reduced: boolean) => this.remeasure();
 
+  /** Focuses the proxy of field `id`. It mounts, or becomes focusable, in the same update that names
+   *  it focused, and `requestFocus` throws until that is laid out: ask again on the next frames. */
+  private focusProxy(id: string, tries: number): void {
+    const wanted = this.page.autofill.find((field: GpuAutofillField) => field.id === id);
+    if (this.gone || wanted?.focused !== true) {
+      return;
+    }
+    try {
+      this.getUIContext().getFocusController().requestFocus(autofillKey(this.page.token, id));
+    } catch (e) {
+      if (tries < PROXY_FOCUS_TRIES) {
+        setTimeout(() => this.focusProxy(id, tries + 1), 16);
+      } else {
+        hilog.warn(0x0000, 'LingXia', `autofill field cannot take focus: ${JSON.stringify(e)}`);
+      }
+    }
+  }
+
   private autofillFocus: (id: string | null) => void = (id: string | null) => {
     const context = this.getUIContext();
     if (id !== null) {
@@ -488,8 +507,7 @@ export struct GpuPage {
         this.avoidBefore = context.getKeyboardAvoidMode();
         context.setKeyboardAvoidMode(KeyboardAvoidMode.NONE);
       }
-      // The proxy mounts in the same update that names it focused: ask once it is laid out.
-      setTimeout(() => context.getFocusController().requestFocus(autofillKey(this.page.token, id)), 0);
+      setTimeout(() => this.focusProxy(id, 0), 0);
       return;
     }
     if (this.autofillHolds) {
@@ -499,6 +517,18 @@ export struct GpuPage {
     if (this.avoidBefore !== null) {
       context.setKeyboardAvoidMode(this.avoidBefore);
       this.avoidBefore = null;
+    }
+  };
+  /** The fields leave the page, their proxies still mounted: offer to save what those hold. A
+   *  submit does not: the page may refuse what was entered. */
+  private autofillSave: () => void = () => {
+    try {
+      autoFillManager.requestAutoSave(this.getUIContext(), {
+        onSuccess: () => hilog.info(0x0000, 'LingXia', 'autofill save request handled'),
+        onFailure: () => hilog.info(0x0000, 'LingXia', 'autofill save request declined'),
+      });
+    } catch (e) {
+      hilog.warn(0x0000, 'LingXia', `autofill save request failed: ${JSON.stringify(e)}`);
     }
   };
   /** A proxy has the window's focus. */
@@ -511,6 +541,7 @@ export struct GpuPage {
     this.page.keyboardFocus = this.keyboardFocus;
     this.page.cursor = this.cursor;
     this.page.autofillFocus = this.autofillFocus;
+    this.page.autofillSave = this.autofillSave;
     WebViewManager.addUiCallback(this.webViewUiCallback);
     if (!this.page.mounted) {
       this.page.mounted = gpuPageMount(this.page.token, this.page.content);
@@ -608,6 +639,9 @@ export struct GpuPage {
     }
     if (this.page.autofillFocus === this.autofillFocus) {
       this.page.autofillFocus = null;
+    }
+    if (this.page.autofillSave === this.autofillSave) {
+      this.page.autofillSave = null;
     }
     if (this.avoidBefore !== null) {
       this.getUIContext().setKeyboardAvoidMode(this.avoidBefore);
@@ -974,7 +1008,7 @@ export struct GpuPage {
         ContentSlot(this.page.content)
       }
       ForEach(this.page.autofill, (field: GpuAutofillField) => {
-        GpuAutofillProxy({ page: this.page, field: field, onFocused: () => { this.autofillHolds = true; } })
+        GpuAutofillProxy({ page: this.page, fieldId: field.id, onFocused: () => { this.autofillHolds = true; } })
       }, (field: GpuAutofillField) => field.id)
       if (!this.page.revealed || this.page.holdSurface) {
         Column()
