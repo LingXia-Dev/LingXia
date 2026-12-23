@@ -282,11 +282,6 @@ enum LingXiaTerminalSplitDirection: Equatable {
 enum LingXiaTerminalKeyMapper {
     static func input(for event: NSEvent, applicationCursor: Bool = false) -> String? {
         if event.modifierFlags.contains(.command) {
-            if Int(event.keyCode) == 9,
-               let text = NSPasteboard.general.string(forType: .string),
-               !text.isEmpty {
-                return text
-            }
             return nil
         }
 

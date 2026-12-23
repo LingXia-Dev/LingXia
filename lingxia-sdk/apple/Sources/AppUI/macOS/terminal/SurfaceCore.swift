@@ -564,6 +564,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             }
             self?.session.send(input)
         }
+        terminalView.onPaste = { [weak self] text, confirmed, askFirst in
+            self?.session.paste(text, confirmed: confirmed, askFirst: askFirst)
+        }
         terminalView.onActivated = { [weak self] in
             guard let self else { return }
             self.onActivated?(self.paneID)
@@ -1106,6 +1109,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// Padding on every side of the grid, in points.
     static let gridInset: CGFloat = 10
     var onInput: ((String) -> Void)?
+    /// Pastes text; unless confirmed, asks first when it would run by itself.
+    var onPaste: ((String, Bool, @escaping @MainActor @Sendable () -> Void) -> Void)?
     var onActivated: (() -> Void)?
     var onSplitRequested: ((LingXiaTerminalSplitDirection) -> Void)?
     var onZoomRequested: (() -> Void)?
@@ -1142,7 +1147,6 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var cursorVisible = true
     private var cursorStyle = "block"
     private var applicationCursor = false
-    private var bracketedPaste = false
     private var alternateScreen = false
     private var scrollbar: LingXiaTerminalScrollbar?
     private var scrollbarVisible = false
@@ -1275,7 +1279,6 @@ private final class LingXiaTerminalCanvasView: NSView {
         cursorVisible = frame.cursorVisible
         cursorStyle = ["block", "bar", "underline", "block-hollow"][Int(min(frame.cursorStyle, 3))]
         applicationCursor = frame.applicationCursor
-        bracketedPaste = frame.bracketedPaste
         alternateScreen = frame.alternateScreen
         if frame.scrollbarTotal > 0 {
             scrollbar = LingXiaTerminalScrollbar(
@@ -1938,12 +1941,42 @@ private final class LingXiaTerminalCanvasView: NSView {
             lxTerminalLog("canvas.paste ignoredReadOnly")
             return
         }
-        if let text = NSPasteboard.general.string(forType: .string), !text.isEmpty {
-            let payload = pastePayload(for: text)
-            lxTerminalLog("canvas.paste chars=\(text.count) bytes=\(payload.utf8.count) bracketed=\(bracketedPaste) alternate=\(alternateScreen)")
-            onInput?(payload)
-        } else {
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
             lxTerminalLog("canvas.paste empty")
+            return
+        }
+        lxTerminalLog("canvas.paste chars=\(text.count)")
+        onPaste?(text, false) { [weak self] in
+            self?.confirmPaste(text)
+        }
+    }
+
+    private func confirmPaste(_ text: String) {
+        guard let window else { return }
+        let limit = 400
+        // Control characters are drawn: an escape may be the only reason for asking.
+        let shown = text.unicodeScalars.prefix(limit).map { scalar -> Character in
+            switch scalar.value {
+            case 0x09, 0x0A, 0x0D: return Character(scalar)
+            case 0x00...0x1F: return Character(UnicodeScalar(0x2400 + scalar.value) ?? "\u{FFFD}")
+            case 0x7F: return "\u{2421}"
+            case 0x80...0x9F: return "\u{FFFD}"
+            default: return Character(scalar)
+            }
+        }
+        let preview = String(shown) + (text.unicodeScalars.count > limit ? "…" : "")
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.string("lx_terminal_paste")
+        alert.informativeText = L10n.string("lx_terminal_paste_confirm", preview)
+        alert.addButton(withTitle: L10n.string("lx_terminal_paste"))
+        // Return cancels: a stray key press must not run the text.
+        alert.buttons[0].keyEquivalent = ""
+        let cancel = alert.addButton(withTitle: L10n.string("lx_common_cancel"))
+        cancel.keyEquivalent = "\r"
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn, !self.readOnly else { return }
+            self.onPaste?(text, true) {}
         }
     }
 
@@ -2136,17 +2169,6 @@ private final class LingXiaTerminalCanvasView: NSView {
     @objc private func findFromMenu() {
         lxTerminalLog("canvas.menu find")
         onSearchRequested?()
-    }
-
-    private func pastePayload(for text: String) -> String {
-        // Shell line editors often enable bracketed paste, but that also keeps
-        // zle/readline highlighting suspended while the text is inserted. Use
-        // bracketed paste for full-screen terminal apps; let shells repaint
-        // pasted input normally so the visual state does not collapse to white.
-        if bracketedPaste && alternateScreen {
-            return "\u{1B}[200~\(text)\u{1B}[201~"
-        }
-        return text
     }
 
     private func normalizedMarkedTextSelection(_ range: NSRange) -> NSRange {
@@ -2373,6 +2395,20 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             lxTerminalLogAsync("pty.send write session=\(self.sessionID) bytes=\(input.utf8.count) ok=\(ok)")
             if !ok {
                 LXLog.error("terminal write failed session=\(self.sessionID)", category: "MacTerminalPTY")
+            }
+        }
+    }
+
+    /// Pastes text; `askFirst` runs instead when it would run by itself and is not confirmed.
+    func paste(
+        _ text: String,
+        confirmed: Bool,
+        askFirst: @escaping @MainActor @Sendable () -> Void
+    ) {
+        ioQueue.async { [weak self] in
+            guard let self, self.sessionID != 0 else { return }
+            if !terminalSessionPaste(self.sessionID, text, confirmed) {
+                DispatchQueue.main.async(execute: askFirst)
             }
         }
     }

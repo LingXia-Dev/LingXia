@@ -899,6 +899,9 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionWrite")]
         fn terminal_session_write(id: u64, input: &str) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionPaste")]
+        fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> bool;
+
         #[swift_bridge(swift_name = "terminalSessionRead")]
         fn terminal_session_read(id: u64) -> String;
 
@@ -3314,6 +3317,26 @@ pub fn terminal_session_write(id: u64, input: &str) -> bool {
     {
         let _ = (id, input);
         false
+    }
+}
+
+/// Pastes text, unless it would run by itself and the user has not confirmed that: then nothing is
+/// written and the answer is false.
+pub fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let bracketed = lingxia_terminal::terminal_bracketed_paste(id);
+        if !confirmed && !bracketed && lingxia_terminal::classify_paste(text).is_dangerous() {
+            return false;
+        }
+        crate::terminal::terminal_write(id, &lingxia_terminal::paste_payload(text, bracketed));
+        true
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, text, confirmed);
+        true
     }
 }
 
