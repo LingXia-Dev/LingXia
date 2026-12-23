@@ -29,9 +29,9 @@ pub use alacritty_vt::{
 };
 pub use alacritty_vt::{
     CommandBlock, FrameCell, FrameUpdate as TerminalFrameUpdate,
-    LogicalLine as TerminalLogicalLine, RowDamage, TerminalActivity, TerminalEvent,
-    TerminalEventBatch, TerminalEventKind, TerminalFrame, TerminalProgress, TerminalProgressState,
-    TextView as TerminalTextView, UnderlineStyle as TerminalUnderlineStyle,
+    LogicalLine as TerminalLogicalLine, RowDamage, ScreenRow, ScreenText, TerminalActivity,
+    TerminalEvent, TerminalEventBatch, TerminalEventKind, TerminalFrame, TerminalProgress,
+    TerminalProgressState, TextView as TerminalTextView, UnderlineStyle as TerminalUnderlineStyle,
 };
 pub use kitty::{
     TerminalImage, TerminalImagePlacement, TerminalImageSnapshot, UnicodePlaceholder,
@@ -321,6 +321,51 @@ pub fn terminal_command_output(id: u64, line: Option<i64>) -> Option<String> {
     let session = session(id)?;
     let session = session.lock().ok()?;
     session.vt.command_output(line)
+}
+
+/// The rows on screen and the cursor, for a screen reader.
+pub fn terminal_screen_text(id: u64) -> Option<ScreenText> {
+    let session = session(id)?;
+    let session = session.lock().ok()?;
+    Some(session.vt.screen_text())
+}
+
+/// What a pane shows, for automation.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalText {
+    pub text: String,
+    pub cwd: Option<PathBuf>,
+    /// The program in front, unless it is the shell.
+    pub running: Option<String>,
+    pub programs: Vec<ProgramStatus>,
+}
+
+/// The text on screen, or all of it with the scrollback.
+pub fn terminal_read_text(id: u64, scrollback: bool) -> Option<TerminalText> {
+    let mut state = {
+        let session = session(id)?;
+        let mut session = session.lock().ok()?;
+        let bytes = session.drain_bytes();
+        if !bytes.is_empty() {
+            session.vt.feed(&bytes);
+        }
+        let first = match session.vt.scrollbar() {
+            Some(bar) if !scrollback => (bar.offset as i64, bar.len as i64),
+            _ => (0, i64::MAX),
+        };
+        let end = first.0.saturating_add(first.1).saturating_sub(1);
+        let text = session.vt.text_in_range((first.0, 0), (end, u16::MAX));
+        TerminalText {
+            text: text.replace("\r\n", "\n").trim_end().to_string(),
+            cwd: None,
+            running: None,
+            programs: session.vt.program_statuses(),
+        }
+    };
+    state.cwd = terminal_current_directory(id);
+    state.running = terminal_running_program(id);
+    Some(state)
 }
 
 /// What the programs in a session say they are doing (OSC 7501).
@@ -1241,6 +1286,23 @@ pub fn terminal_keyboard_flags(id: u64) -> u8 {
             .lock()
             .map_or(0, |session| session.vt.keyboard_flags())
     })
+}
+
+/// The program running in front of the shell, which closing the session would end.
+pub fn terminal_running_program(id: u64) -> Option<String> {
+    let session = session(id)?;
+    let mut session = session.lock().ok()?;
+    if session.poll_child().is_some() {
+        return None;
+    }
+    let shell = session.title_state.shell_pid;
+    // What was looked up before may have started a program since.
+    #[cfg(windows)]
+    session.foreground.set(None);
+    session
+        .foreground_process_pid()
+        .filter(|pid| Some(*pid) != shell)
+        .and_then(process_name)
 }
 
 /// Encodes a host key event into the string to write to a terminal PTY.
@@ -3014,6 +3076,74 @@ mod tests {
             assert!(text.contains(expected), "{shell}: {text}");
         }
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_running_program_is_named_and_an_idle_shell_is_not() {
+        let id = terminal_create_with_spec(
+            80,
+            24,
+            TerminalSessionSpec {
+                program: Some("/bin/sh".to_string()),
+                args: Some(vec!["-i".to_string()]),
+                ..TerminalSessionSpec::default()
+            },
+        );
+        assert_ne!(id, 0);
+        let wait_for = |expected: Option<&str>| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while terminal_running_program(id).as_deref() != expected {
+                assert!(
+                    Instant::now() < deadline,
+                    "{:?}",
+                    terminal_running_program(id)
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        wait_for(None);
+        assert!(terminal_write(id, "sleep 30\r"));
+        wait_for(Some("sleep"));
+        assert!(terminal_write(id, "\u{3}"));
+        wait_for(None);
+        terminal_close(id);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_program_started_a_moment_ago_is_named() {
+        let spec = TerminalSessionSpec {
+            program: Some("cmd.exe".to_string()),
+            ..TerminalSessionSpec::default()
+        };
+        let id = terminal_create_with_spec(80, 24, spec);
+        assert_ne!(id, 0);
+        assert!(terminal_write(id, "ping -t 127.0.0.1\r"));
+        let pinging = || {
+            let _ = terminal_title_state_data(id);
+            let rows = session(id).unwrap().lock().unwrap().vt.grid_text();
+            rows.iter()
+                .filter(|row| row.text.contains("127.0.0.1"))
+                .count()
+                > 2
+        };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !pinging() {
+            assert!(Instant::now() < deadline, "ping never answered");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // As the tab's title left it just before the program started.
+        let looked_up = Some((Instant::now(), None));
+        session(id)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .foreground
+            .set(looked_up);
+        let program = terminal_running_program(id);
+        terminal_close(id);
+        assert!(program.unwrap().to_lowercase().contains("ping"));
     }
 
     #[test]

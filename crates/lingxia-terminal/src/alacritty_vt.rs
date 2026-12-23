@@ -236,6 +236,23 @@ pub struct LogicalLine {
     pub text: String,
 }
 
+/// One row on screen.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ScreenRow {
+    pub text: String,
+    /// The column of each UTF-16 unit of the text.
+    pub columns: Vec<u16>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenText {
+    pub rows: Vec<ScreenRow>,
+    /// Below the last row while the user looks at the scrollback.
+    pub cursor_row: i32,
+    pub cursor_column: u16,
+}
+
 /// Read-only text view of a session, the shape an accessibility tree
 /// needs: logical lines, where the cursor sits, and what is on screen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -1298,6 +1315,33 @@ impl VtScreen {
             }
         }
         text
+    }
+
+    /// The rows on screen, for a screen reader.
+    pub fn screen_text(&self) -> ScreenText {
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let offset = grid.display_offset() as i32;
+        let rows = (0..grid.screen_lines() as i32).map(|row| {
+            let line = row_search_text(&grid[Line(row - offset)], i64::from(row));
+            // The host counts text in UTF-16.
+            let columns = line
+                .text
+                .chars()
+                .zip(&line.cells)
+                .flat_map(|(ch, &(col, _))| std::iter::repeat_n(col, ch.len_utf16()))
+                .collect();
+            ScreenRow {
+                text: line.text,
+                columns,
+            }
+        });
+        let cursor = grid.cursor.point;
+        ScreenText {
+            rows: rows.collect(),
+            cursor_row: cursor.line.0 + offset,
+            cursor_column: cursor.column.0.min(u16::MAX as usize) as u16,
+        }
     }
 
     /// Logical lines around `start_line` for an accessibility tree,
