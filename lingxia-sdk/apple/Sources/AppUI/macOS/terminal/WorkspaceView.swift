@@ -391,6 +391,18 @@ enum LingXiaTerminalKeyMapper {
         }
     }
 
+    /// The character a shortcut names the key by. A keyboard of another script has none of its own.
+    static func shortcutCharacter(for event: NSEvent) -> String {
+        let own = event.characters(byApplyingModifiers: []) ?? ""
+        guard !own.isEmpty, !own.allSatisfy(\.isASCII) else { return own }
+        // What the menus go by.
+        if let latin = event.characters(byApplyingModifiers: .command), !latin.isEmpty,
+           latin.allSatisfy(\.isASCII) {
+            return latin
+        }
+        return usCharacter(event.keyCode).map { String($0) } ?? own
+    }
+
     private static let usCharacters: [UInt16: UnicodeScalar] = [
         0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b",
         12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4",

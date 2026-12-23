@@ -2314,9 +2314,10 @@ private final class LingXiaTerminalCanvasView: NSView {
 
     private func consumeEditingShortcut(_ event: NSEvent, source: String) -> Bool {
         let modifiers = event.modifierFlags
+        let character = LingXiaTerminalKeyMapper.shortcutCharacter(for: event)
         let action = terminalShortcut(
             LingXiaTerminalKeyMapper.virtualKey(for: event),
-            event.characters(byApplyingModifiers: []) ?? "",
+            character,
             modifiers.contains(.shift),
             modifiers.contains(.option),
             modifiers.contains(.control),
@@ -2328,12 +2329,12 @@ private final class LingXiaTerminalCanvasView: NSView {
             return true
         }
         guard modifiers.intersection([.command, .shift, .option, .control]) == .command else { return false }
-        switch Int(event.keyCode) {
-        case 8:
+        switch character {
+        case "c":
             lxTerminalLog("\(source).keyDown commandCopy")
             copy(nil)
             return true
-        case 9:
+        case "v":
             lxTerminalLog("\(source).keyDown commandPaste")
             paste(nil)
             return true
