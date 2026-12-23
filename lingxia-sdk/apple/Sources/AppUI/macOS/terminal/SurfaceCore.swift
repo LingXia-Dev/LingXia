@@ -7,12 +7,104 @@ private struct LingXiaTerminalTitleState: Decodable {
     let processTitle: String
     let title: String?
     let titleGeneration: UInt64
+    let status: LingXiaTerminalProgramStatus?
+    let attention: Bool
+}
+
+/// What a program says it is doing.
+struct LingXiaTerminalProgramStatus: Decodable, Equatable, Sendable {
+    enum State: String, Decodable, Sendable {
+        case idle, working, done, blocked, error
+    }
+
+    let state: State
+    let progress: Int?
+    let app: String?
+    let title: String?
+    let message: String?
+}
+
+/// The rows on screen, for VoiceOver.
+private struct LingXiaTerminalScreenText: Decodable {
+    struct Row: Decodable {
+        let text: String
+        /// The column of each UTF-16 unit.
+        let columns: [Int]
+    }
+
+    let rows: [Row]
+    let cursorRow: Int
+    let cursorColumn: Int
+
+    var text: String { rows.map(\.text).joined(separator: "\n") }
+
+    /// Where each row starts in `text`.
+    func start(of row: Int) -> Int {
+        rows.prefix(max(0, row)).reduce(0) { $0 + $1.columns.count + 1 }
+    }
+
+    func row(at index: Int) -> Int {
+        var end = 0
+        for (row, content) in rows.enumerated() {
+            end += content.columns.count + 1
+            if index < end { return row }
+        }
+        return max(0, rows.count - 1)
+    }
+
+    func index(row: Int, column: Int) -> Int {
+        guard rows.indices.contains(row) else { return start(of: rows.count) }
+        let columns = rows[row].columns
+        return start(of: row) + (columns.firstIndex { $0 >= column } ?? columns.count)
+    }
+
+    func column(at index: Int, in row: Int) -> Int {
+        guard rows.indices.contains(row) else { return 0 }
+        let columns = rows[row].columns
+        let offset = max(0, index - start(of: row))
+        return offset < columns.count ? columns[offset] : (columns.last ?? -1) + 1
+    }
 }
 
 /// What a program asked of the desktop.
 private struct LingXiaTerminalRequests: Decodable, Sendable {
     let clipboard: String?
     let attention: Bool
+}
+
+/// Passes on that a session has output, once until its owner has read it.
+final class LingXiaTerminalOutputSignals: @unchecked Sendable {
+    static let shared = LingXiaTerminalOutputSignals()
+
+    private struct Watcher {
+        let wake: @Sendable () -> Void
+        var raised = false
+    }
+
+    private let lock = NSLock()
+    private var watchers: [UInt64: Watcher] = [:]
+
+    func watch(_ session: UInt64, wake: @escaping @Sendable () -> Void) {
+        lock.withLock { watchers[session] = Watcher(wake: wake) }
+    }
+
+    func unwatch(_ session: UInt64) {
+        lock.withLock { _ = watchers.removeValue(forKey: session) }
+    }
+
+    func rearm(_ session: UInt64) {
+        lock.withLock { watchers[session]?.raised = false }
+    }
+
+    /// Called on the thread that reads the session.
+    func raise(_ session: UInt64) {
+        let wake: (@Sendable () -> Void)? = lock.withLock {
+            guard let watcher = watchers[session], !watcher.raised else { return nil }
+            watchers[session]?.raised = true
+            return watcher.wake
+        }
+        wake?()
+    }
 }
 
 private struct LingXiaTerminalScrollbar: Decodable {
@@ -534,6 +626,12 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     var onSplitRequested: ((UUID, LingXiaTerminalSplitDirection) -> Void)?
     var onZoomRequested: ((UUID) -> Void)?
     var onTitleChanged: ((UUID, String?, String?) -> Void)?
+    var onStatusChanged: (() -> Void)?
+    /// The shortcut to act on a tab or on the panes.
+    var onAction: ((String) -> Void)?
+    private(set) var status: LingXiaTerminalProgramStatus?
+    /// It rang the bell or sent a notification while the user was elsewhere.
+    private(set) var attention = false
     var onManualTitleChanged: ((UUID, String) -> Void)?
     var onTitleEditRequested: ((UUID) -> Void)?
     var onExited: ((UUID) -> Void)?
@@ -555,8 +653,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     private var paneControlsEnabled = false
     private var paneHovered = false
 
-    init(initialDirectory: String? = nil) {
-        self.session = LingXiaPTYTerminalSession(initialDirectory: initialDirectory)
+    init(surfaceID: String, initialDirectory: String? = nil) {
+        self.session = LingXiaPTYTerminalSession(surfaceID: surfaceID, initialDirectory: initialDirectory)
         super.init(frame: .zero)
         lxTerminalLog("pane.init pane=\(paneID.uuidString)")
         translatesAutoresizingMaskIntoConstraints = false
@@ -598,8 +696,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.onCopy = { [weak self] start, end in
             self?.session.copy(from: start, to: end)
         }
-        terminalView.onKey = { [weak self] vk, character, modifiers in
-            self?.session.send(vk: vk, character: character, modifiers: modifiers)
+        terminalView.onKey = { [weak self] key in
+            self?.session.send(key)
         }
         terminalView.onMousePress = { [weak self] report in
             self?.session.press(report) ?? false
@@ -651,6 +749,19 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.onSearchRequested = { [weak self] in
             self?.showSearch()
         }
+        terminalView.onAction = { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case "find": self.showSearch()
+            case "previousCommand": self.session.scrollToCommand(forward: false)
+            case "nextCommand": self.session.scrollToCommand(forward: true)
+            case "copyCommandOutput": self.session.copyCommandOutput()
+            default: self.onAction?(action)
+            }
+        }
+        terminalView.onScreenText = { [weak self] in
+            self?.session.screenText()
+        }
         terminalView.onFindLink = { [weak self] line, col, toOpen, completion in
             self?.session.findLink(line: line, col: col, toOpen: toOpen, completion: completion)
         }
@@ -677,10 +788,15 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
                 self?.applySettings(LingXiaTerminalSettings.current())
             }
         }
-        session.onTitles = { [weak self] processTitle, title in
+        session.onTitles = { [weak self] state in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.onTitleChanged?(self.paneID, processTitle, title)
+                self.onTitleChanged?(self.paneID, state.processTitle, state.title)
+                if self.status != state.status || self.attention != state.attention {
+                    self.status = state.status
+                    self.attention = state.attention
+                    self.onStatusChanged?()
+                }
             }
         }
         session.onError = { [weak self] error in
@@ -715,9 +831,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     }
 
     private func handle(_ requests: LingXiaTerminalRequests) {
-        // Only the pane in use may replace what the user copied.
-        if let text = requests.clipboard, NSApp.isActive, window?.isKeyWindow == true,
-           ownsFirstResponder(window?.firstResponder) {
+        if let text = requests.clipboard {
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             pasteboard.setString(text, forType: .string)
@@ -767,6 +881,10 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
     func currentWorkingDirectory() -> String? {
         session.currentWorkingDirectory()
+    }
+
+    func runningProgram() -> String? {
+        session.runningProgram()
     }
 
     func sendInput(_ input: String) {
@@ -886,6 +1004,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         let rect = convert(bounds, to: root)
         return [
             "paneId": paneID.uuidString,
+            "session": session.startedSession,
             "active": active,
             "visible": !isHidden && rect.width > 1 && rect.height > 1,
             "frame": [
@@ -911,6 +1030,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.lineHeightScale = settings.font.lineHeight
         terminalView.ligatures = settings.font.ligatures
         terminalView.optionAsAlt = settings.keyboard.optionAsAlt
+        terminalView.copyOnSelect = settings.selection.copyOnSelect
     }
 
     func showContextMenu(fromWindowEvent event: NSEvent) {
@@ -1173,7 +1293,9 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// Pastes text; unless confirmed, asks first when it would run by itself.
     var onPaste: ((String, Bool, @escaping @MainActor @Sendable () -> Void) -> Void)?
     /// Sends a named key with its modifiers.
-    var onKey: ((UInt32, UnicodeScalar, NSEvent.ModifierFlags) -> Void)?
+    var onKey: ((LingXiaTerminalKeyInput) -> Void)?
+    /// Keys down that the program was told of, by key code.
+    private var keysDown: [UInt16: LingXiaTerminalKeyInput] = [:]
     /// Gives a press to the program if it tracks the mouse, and answers whether it does.
     var onMousePress: ((LingXiaTerminalMouseReport) -> Bool)?
     /// Reports a release or a movement.
@@ -1189,6 +1311,11 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onResetRequested: (() -> Void)?
     var onTitleEditRequested: (() -> Void)?
     var onSearchRequested: (() -> Void)?
+    var onAction: ((String) -> Void)?
+    var onScreenText: (() -> LingXiaTerminalScreenText?)?
+    var copyOnSelect = false
+    private var screenText: LingXiaTerminalScreenText?
+    private var textChangeAnnounced = false
     /// Finds the link in a cell (absolute line, column) and answers on the main actor.
     var onFindLink: ((Int64, Int, Bool, @escaping @MainActor @Sendable (LingXiaTerminalLink?) -> Void) -> Void)?
     /// The label of the link under the pointer and where its row is, or nil once there is none.
@@ -1378,6 +1505,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         if hasMarkedText() {
             inputContext?.invalidateCharacterCoordinates()
         }
+        screenTextChanged()
         setNeedsRender()
     }
 
@@ -1839,6 +1967,7 @@ private final class LingXiaTerminalCanvasView: NSView {
 
     override func resignFirstResponder() -> Bool {
         lxTerminalLog("canvas.resignFirstResponder")
+        keysDown = [:]
         reportFocus()
         setNeedsRender()
         return super.resignFirstResponder()
@@ -1938,7 +2067,12 @@ private final class LingXiaTerminalCanvasView: NSView {
             linkPress = nil
         }
         endSelectionDrag()
-        guard selectionAnchor == selectionFocus else { return }
+        guard selectionAnchor == selectionFocus else {
+            if copyOnSelect {
+                copy(nil)
+            }
+            return
+        }
         selectionAnchor = nil
         selectionFocus = nil
         setNeedsRender()
@@ -2091,8 +2225,8 @@ private final class LingXiaTerminalCanvasView: NSView {
         }
 
         let markedTextBefore = hasMarkedText()
-        if optionAsAlt, !markedTextBefore, let text = LingXiaTerminalKeyMapper.altText(for: event) {
-            onInput?(text)
+        if optionAsAlt, !markedTextBefore, let key = LingXiaTerminalKeyMapper.altInput(for: event) {
+            press(key, event)
             return
         }
         keyTextAccumulator = []
@@ -2105,7 +2239,11 @@ private final class LingXiaTerminalCanvasView: NSView {
             for text in committedText where !shouldSuppressComposingControlInput(text, composing: composing) {
                 guard !text.isEmpty else { continue }
                 lxTerminalLog("canvas.ime commit chars=\(text.count) bytes=\(text.utf8.count)")
-                onInput?(text)
+                if !composing, committedText.count == 1, text.unicodeScalars.count == 1 {
+                    press(LingXiaTerminalKeyMapper.typed(text, by: event), event)
+                } else {
+                    onInput?(text)
+                }
             }
             return
         }
@@ -2118,8 +2256,34 @@ private final class LingXiaTerminalCanvasView: NSView {
         }
     }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, window?.firstResponder === self else {
+            return super.performKeyEquivalent(with: event)
+        }
+        // AppKit opens the context menu with this one, but programs use it.
+        if event.keyCode == 36, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control {
+            keyDown(with: event)
+            return true
+        }
+        return consumeEditingShortcut(event, source: "canvas") || super.performKeyEquivalent(with: event)
+    }
+
     private func consumeEditingShortcut(_ event: NSEvent, source: String) -> Bool {
-        guard event.modifierFlags.contains(.command) else { return false }
+        let modifiers = event.modifierFlags
+        let action = terminalShortcut(
+            LingXiaTerminalKeyMapper.virtualKey(for: event),
+            event.characters(byApplyingModifiers: []) ?? "",
+            modifiers.contains(.shift),
+            modifiers.contains(.option),
+            modifiers.contains(.control),
+            modifiers.contains(.command)
+        ).toString()
+        if !action.isEmpty {
+            lxTerminalLog("\(source).keyDown \(action)")
+            onAction?(action)
+            return true
+        }
+        guard modifiers.intersection([.command, .shift, .option, .control]) == .command else { return false }
         switch Int(event.keyCode) {
         case 8:
             lxTerminalLog("\(source).keyDown commandCopy")
@@ -2128,10 +2292,6 @@ private final class LingXiaTerminalCanvasView: NSView {
         case 9:
             lxTerminalLog("\(source).keyDown commandPaste")
             paste(nil)
-            return true
-        case 3:
-            lxTerminalLog("\(source).keyDown commandFind")
-            onSearchRequested?()
             return true
         default:
             return false
@@ -2144,11 +2304,27 @@ private final class LingXiaTerminalCanvasView: NSView {
             return false
         }
         lxTerminalLog("\(source).keyDown input keyCode=\(event.keyCode)")
-        switch input {
-        case .text(let text): onInput?(text)
-        case .key(let vk, let character): onKey?(vk, character, event.modifierFlags)
-        }
+        press(input, event)
         return true
+    }
+
+    private func press(_ key: LingXiaTerminalKeyInput, _ event: NSEvent) {
+        keysDown[event.keyCode] = key
+        onKey?(key)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        guard var key = keysDown.removeValue(forKey: event.keyCode) else { return }
+        key.kind = .release
+        key.modifiers = event.modifierFlags
+        onKey?(key)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        if !readOnly, !hasMarkedText(), let key = LingXiaTerminalKeyMapper.modifierInput(for: event) {
+            onKey?(key)
+        }
+        super.flagsChanged(with: event)
     }
 
     @objc func paste(_ sender: Any?) {
@@ -2308,6 +2484,94 @@ private final class LingXiaTerminalCanvasView: NSView {
         // callback intentionally absorbs AppKit's command to avoid an NSBeep.
     }
 
+    // MARK: Accessibility
+
+    private func screenTextChanged() {
+        screenText = nil
+        guard NSWorkspace.shared.isVoiceOverEnabled, !textChangeAnnounced else { return }
+        // Fast output would otherwise bury VoiceOver.
+        textChangeAnnounced = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self else { return }
+            self.textChangeAnnounced = false
+            NSAccessibility.post(element: self, notification: .valueChanged)
+            NSAccessibility.post(element: self, notification: .selectedTextChanged)
+        }
+    }
+
+    private var accessibleScreen: LingXiaTerminalScreenText? {
+        if screenText == nil {
+            screenText = onScreenText?()
+        }
+        return screenText
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
+    override func accessibilityLabel() -> String? { L10n.string("lx_terminal_label") }
+    override func accessibilityValue() -> Any? { accessibleScreen?.text ?? "" }
+    override func isAccessibilityFocused() -> Bool { window?.firstResponder === self }
+
+    override func setAccessibilityFocused(_ focused: Bool) {
+        if focused {
+            window?.makeFirstResponder(self)
+        }
+    }
+
+    override func accessibilityNumberOfCharacters() -> Int {
+        accessibleScreen?.text.utf16.count ?? 0
+    }
+
+    override func accessibilityVisibleCharacterRange() -> NSRange {
+        NSRange(location: 0, length: accessibilityNumberOfCharacters())
+    }
+
+    override func accessibilitySelectedTextRange() -> NSRange {
+        guard let screen = accessibleScreen else { return NSRange(location: 0, length: 0) }
+        let spans = selectionSpans()
+        if let first = spans.first, let last = spans.last {
+            let start = screen.index(row: first.row, column: first.startCol)
+            return NSRange(location: start, length: max(0, screen.index(row: last.row, column: last.endCol) - start))
+        }
+        return NSRange(location: screen.index(row: screen.cursorRow, column: screen.cursorColumn), length: 0)
+    }
+
+    override func accessibilitySelectedText() -> String? {
+        accessibilityString(for: accessibilitySelectedTextRange())
+    }
+
+    override func accessibilityInsertionPointLineNumber() -> Int {
+        accessibleScreen?.cursorRow ?? 0
+    }
+
+    override func accessibilityString(for range: NSRange) -> String? {
+        guard let text = accessibleScreen?.text as NSString?, NSMaxRange(range) <= text.length else { return nil }
+        return text.substring(with: range)
+    }
+
+    override func accessibilityLine(for index: Int) -> Int {
+        accessibleScreen?.row(at: index) ?? 0
+    }
+
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        guard let screen = accessibleScreen, screen.rows.indices.contains(line) else {
+            return NSRange(location: NSNotFound, length: 0)
+        }
+        return NSRange(location: screen.start(of: line), length: screen.rows[line].columns.count)
+    }
+
+    override func accessibilityFrame(for range: NSRange) -> NSRect {
+        guard let screen = accessibleScreen, let window else { return .zero }
+        let first = screen.row(at: range.location)
+        let last = screen.row(at: max(range.location, NSMaxRange(range) - 1))
+        let one = first == last
+        let startCol = one ? screen.column(at: range.location, in: first) : 0
+        let endCol = one ? screen.column(at: NSMaxRange(range), in: first) : cols
+        let top = rect(of: (row: first, startCol: startCol, endCol: max(endCol, startCol + 1)))
+        let bottom = rect(of: (row: last, startCol: startCol, endCol: max(endCol, startCol + 1)))
+        return window.convertToScreen(convert(top.union(bottom), to: nil))
+    }
+
     func append(_ output: String) {
         guard !output.isEmpty else { return }
         LXLog.error("terminal pane message: \(output.trimmingCharacters(in: .whitespacesAndNewlines))", category: "MacTerminal")
@@ -2325,6 +2589,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         copyItem.isEnabled = normalizedSelection() != nil
         menu.addItem(copyItem)
         menu.addItem(menuItem("Paste", action: #selector(paste(_:))))
+        menu.addItem(menuItem(L10n.string("lx_terminal_copy_output"), action: #selector(copyOutputFromMenu)))
         let searchItem = menuItem("Search…", action: #selector(findFromMenu))
         searchItem.keyEquivalent = "f"
         menu.addItem(searchItem)
@@ -2346,6 +2611,10 @@ private final class LingXiaTerminalCanvasView: NSView {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
         return item
+    }
+
+    @objc private func copyOutputFromMenu() {
+        onAction?("copyCommandOutput")
     }
 
     @objc private func splitLeftFromMenu() {
@@ -2568,7 +2837,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         LingXiaTerminalGPUFrame,
         LingXiaTerminalImageSnapshot?
     ) -> Void)?
-    var onTitles: ((String, String?) -> Void)?
+    var onTitles: ((LingXiaTerminalTitleState) -> Void)?
     var onConfigChanged: (() -> Void)?
     var onRequests: (@MainActor @Sendable (LingXiaTerminalRequests) -> Void)?
     var onError: ((String) -> Void)?
@@ -2582,15 +2851,24 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     private let decoder = JSONDecoder()
     private var sessionID: UInt64 = 0
     private var readTimer: DispatchSourceTimer?
+    private var drainScheduled = false
+    private var lastDrain = DispatchTime.now()
     private var pendingInput = ""
     private var frameGeneration: UInt64 = 0
     private var imageGeneration: UInt64 = 0
     private var lastTitlePoll = DispatchTime.now()
     private var lastTitleState = ""
     private var lastConfigGeneration: UInt64 = 0
+    private let surfaceID: String
     private let initialDirectory: String?
+    private let started = NSLock()
+    private var startedID: UInt64 = 0
 
-    init(initialDirectory: String? = nil) {
+    /// The engine's session, or 0; any thread.
+    var startedSession: UInt64 { started.withLock { startedID } }
+
+    init(surfaceID: String, initialDirectory: String? = nil) {
+        self.surfaceID = surfaceID
         self.initialDirectory = initialDirectory
     }
 
@@ -2611,13 +2889,14 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
 
     private func startOnIOQueue() {
         lxTerminalLogAsync("pty.start create cols=120 rows=32")
-        let id = terminalSessionCreate(120, 32, initialDirectory ?? "")
+        let id = terminalSessionCreate(surfaceID, 120, 32, initialDirectory ?? "")
         guard id != 0 else {
             lxTerminalLogAsync("pty.start failed create", type: .error)
             emitError("terminal runtime failed to start")
             return
         }
         sessionID = id
+        started.withLock { startedID = id }
         lxTerminalLogAsync("pty.start created session=\(id)")
         if !pendingInput.isEmpty {
             let pendingBytes = pendingInput.utf8.count
@@ -2631,31 +2910,55 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     func send(_ input: String) {
         guard !input.isEmpty else { return }
         ioQueue.async { [weak self] in
-            guard let self else { return }
-            guard self.sessionID != 0 else {
-                self.pendingInput += input
-                lxTerminalLogAsync("pty.send queued bytes=\(input.utf8.count) pending=\(self.pendingInput.utf8.count)")
-                return
-            }
-            let ok = terminalSessionWrite(self.sessionID, input)
-            lxTerminalLogAsync("pty.send write session=\(self.sessionID) bytes=\(input.utf8.count) ok=\(ok)")
-            if !ok {
-                LXLog.error("terminal write failed session=\(self.sessionID)", category: "MacTerminalPTY")
-            }
+            self?.sendOnIOQueue(input)
         }
     }
 
-    func send(vk: UInt32, character: UnicodeScalar, modifiers: NSEvent.ModifierFlags) {
+    private func sendOnIOQueue(_ input: String) {
+        guard sessionID != 0 else {
+            pendingInput += input
+            lxTerminalLogAsync("pty.send queued bytes=\(input.utf8.count) pending=\(pendingInput.utf8.count)")
+            return
+        }
+        let ok = terminalSessionWrite(sessionID, input)
+        lxTerminalLogAsync("pty.send write session=\(sessionID) bytes=\(input.utf8.count) ok=\(ok)")
+        if !ok {
+            LXLog.error("terminal write failed session=\(sessionID)", category: "MacTerminalPTY")
+        }
+        // Typing returns to the bottom, which the program's answer may not show.
+        scheduleDrainOnIOQueue()
+    }
+
+    func send(_ key: LingXiaTerminalKeyInput) {
         ioQueue.async { [weak self] in
-            guard let self, self.sessionID != 0 else { return }
+            guard let self else { return }
+            if let text = key.text, self.sessionID == 0 || terminalSessionKeyboardFlags(self.sessionID) == 0 {
+                if key.kind != .release {
+                    self.sendOnIOQueue(text)
+                }
+                return
+            }
+            guard self.sessionID != 0 else { return }
             _ = terminalSessionKey(
                 self.sessionID,
-                vk,
-                character.value,
-                modifiers.contains(.shift),
-                modifiers.contains(.option),
-                modifiers.contains(.control)
+                key.vk,
+                key.character.value,
+                key.base.value,
+                key.modifiers.contains(.shift),
+                key.modifiers.contains(.option),
+                key.modifiers.contains(.control),
+                key.modifiers.contains(.command),
+                key.kind.rawValue
             )
+        }
+    }
+
+    /// The program in front of the shell, which closing would end.
+    func runningProgram() -> String? {
+        ioQueue.sync {
+            guard sessionID != 0 else { return nil }
+            let name = terminalSessionRunningProgram(sessionID).toString()
+            return name.isEmpty ? nil : name
         }
     }
 
@@ -2729,6 +3032,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         ioQueue.async { [weak self] in
             guard let self, self.sessionID != 0 else { return }
             let ok = terminalSessionResizePixels(self.sessionID, cols, rows, cellWidth, cellHeight)
+            self.scheduleDrainOnIOQueue()
             lxTerminalLogAsync("pty.resize session=\(self.sessionID) cols=\(cols) rows=\(rows) cell=\(cellWidth)x\(cellHeight) ok=\(ok)")
         }
     }
@@ -2805,6 +3109,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         ioQueue.async { [weak self] in
             guard let self, self.sessionID != 0 else { return }
             _ = terminalSessionScrollToLine(self.sessionID, line)
+            self.scheduleDrainOnIOQueue()
         }
     }
 
@@ -2814,6 +3119,7 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             guard let self, self.sessionID != 0 else { return }
             let delta = Int32(clamping: rows)
             let ok = terminalSessionScroll(self.sessionID, delta, col, row, allowApplicationInput)
+            self.scheduleDrainOnIOQueue()
             lxTerminalLogAsync("pty.scroll session=\(self.sessionID) rows=\(delta) cell=\(col),\(row) ok=\(ok)")
         }
     }
@@ -2829,14 +3135,60 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         ioQueue.async { self.stopOnIOQueue() }
     }
 
+    func scrollToCommand(forward: Bool) {
+        ioQueue.async { [weak self] in
+            guard let self, self.sessionID != 0,
+                  terminalSessionScrollToCommand(self.sessionID, forward) else { return }
+            self.scheduleDrainOnIOQueue()
+        }
+    }
+
+    func copyCommandOutput() {
+        ioQueue.async { [weak self] in
+            guard let self, self.sessionID != 0 else { return }
+            let text = terminalSessionCommandOutput(self.sessionID).toString()
+            guard !text.isEmpty else { return }
+            DispatchQueue.main.async {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        }
+    }
+
+    @MainActor
+    func screenText() -> LingXiaTerminalScreenText? {
+        let id = startedSession
+        guard id != 0 else { return nil }
+        let json = terminalSessionTextView(id).toString()
+        return try? JSONDecoder().decode(LingXiaTerminalScreenText.self, from: Data(json.utf8))
+    }
+
+    /// Shortest time between two frames; output arriving within it is drawn together.
+    private static let frameInterval: UInt64 = 8_000_000
+
     private func startReadTimerOnIOQueue() {
+        LingXiaTerminalOutputSignals.shared.watch(sessionID) { [weak self] in
+            guard let self else { return }
+            self.ioQueue.async { self.scheduleDrainOnIOQueue() }
+        }
+        terminalSessionWatchOutput(sessionID)
+        // For what does not signal: titles, settings, an exit noticed late.
         let timer = DispatchSource.makeTimerSource(queue: ioQueue)
-        timer.schedule(deadline: .now(), repeating: .milliseconds(16), leeway: .milliseconds(8))
+        timer.schedule(deadline: .now(), repeating: .milliseconds(250), leeway: .milliseconds(50))
         timer.setEventHandler { [weak self] in
             self?.drainOutputOnIOQueue()
         }
         timer.resume()
         readTimer = timer
+    }
+
+    private func scheduleDrainOnIOQueue() {
+        guard !drainScheduled, sessionID != 0 else { return }
+        drainScheduled = true
+        let due = DispatchTime(uptimeNanoseconds: lastDrain.uptimeNanoseconds + Self.frameInterval)
+        ioQueue.asyncAfter(deadline: max(due, .now())) { [weak self] in
+            self?.drainOutputOnIOQueue()
+        }
     }
 
     private func stopOnIOQueue() {
@@ -2848,14 +3200,19 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         lastTitleState = ""
         if sessionID != 0 {
             lxTerminalLogAsync("pty.stop close session=\(sessionID)")
+            LingXiaTerminalOutputSignals.shared.unwatch(sessionID)
             terminalSessionClose(sessionID)
             sessionID = 0
         }
     }
 
     private func drainOutputOnIOQueue() {
+        drainScheduled = false
         guard sessionID != 0 else { return }
+        lastDrain = .now()
         let id = sessionID
+        // Before reading, so that output arriving meanwhile signals again.
+        LingXiaTerminalOutputSignals.shared.rearm(id)
         // Frames come back as pointers into the engine's retained buffers:
         // no JSON, and a quiet poll allocates nothing at all.
         if let frame = LingXiaTerminalFrameSource.poll(sessionID: id, since: frameGeneration) {
@@ -2918,9 +3275,8 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         guard json != lastTitleState, let data = json.data(using: .utf8) else { return }
         lastTitleState = json
         guard let state = try? decoder.decode(LingXiaTerminalTitleState.self, from: data) else { return }
-        let titles = (state.processTitle, state.title)
         DispatchQueue.main.async { [onTitles] in
-            onTitles?(titles.0, titles.1)
+            onTitles?(state)
         }
     }
 

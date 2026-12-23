@@ -893,7 +893,7 @@ mod bridge {
         fn get_terminal_backend_status_json() -> String;
 
         #[swift_bridge(swift_name = "terminalSessionCreate")]
-        fn terminal_session_create(cols: u16, rows: u16, cwd: &str) -> u64;
+        fn terminal_session_create(surface: &str, cols: u16, rows: u16, cwd: &str) -> u64;
 
         #[swift_bridge(swift_name = "terminalSessionCurrentDirectory")]
         fn terminal_session_current_directory(id: u64) -> String;
@@ -1019,10 +1019,41 @@ mod bridge {
             id: u64,
             vk: u32,
             character: u32,
+            base: u32,
             shift: bool,
             alt: bool,
             ctrl: bool,
+            command: bool,
+            kind: u8,
         ) -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionKeyboardFlags")]
+        fn terminal_session_keyboard_flags(id: u64) -> u8;
+
+        #[swift_bridge(swift_name = "terminalSessionRunningProgram")]
+        fn terminal_session_running_program(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionScrollToCommand")]
+        fn terminal_session_scroll_to_command(id: u64, forward: bool) -> bool;
+
+        #[swift_bridge(swift_name = "terminalSessionCommandOutput")]
+        fn terminal_session_command_output(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionTextView")]
+        fn terminal_session_text_view(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalShortcut")]
+        fn terminal_shortcut(
+            vk: u32,
+            base: &str,
+            shift: bool,
+            alt: bool,
+            ctrl: bool,
+            command: bool,
+        ) -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionWatchOutput")]
+        fn terminal_session_watch_output(id: u64);
 
         #[swift_bridge(swift_name = "terminalSessionScroll")]
         fn terminal_session_scroll(
@@ -1147,6 +1178,10 @@ mod bridge {
         // tab). Reconcile native chrome with the authoritative tab registry.
         #[swift_bridge(swift_name = "LxApp.browserTabsChanged")]
         fn browser_tabs_changed();
+
+        // A watched terminal session has output to read. Called on the thread that reads its PTY.
+        #[swift_bridge(swift_name = "LxApp.terminalOutputReady")]
+        fn terminal_output_ready(session: u64);
 
         // Display language changed — host-owned native chrome re-localizes.
         #[swift_bridge(swift_name = "LxApp.displayLanguageChanged")]
@@ -3310,24 +3345,16 @@ pub fn get_terminal_backend_status_json() -> String {
     }
 }
 
-pub fn terminal_session_create(cols: u16, rows: u16, cwd: &str) -> u64 {
+pub fn terminal_session_create(surface: &str, cols: u16, rows: u16, cwd: &str) -> u64 {
     #[cfg(feature = "terminal-runtime")]
     {
-        let cwd = (!cwd.is_empty()).then(|| std::path::Path::new(cwd));
-        crate::terminal::terminal_create_with_spec(
-            cols,
-            rows,
-            crate::terminal::TerminalSessionSpec {
-                cwd: cwd.map(std::path::Path::to_path_buf),
-                shell_integration: true,
-                ..crate::terminal::TerminalSessionSpec::default()
-            },
-        )
+        let cwd = (!cwd.is_empty()).then(|| std::path::PathBuf::from(cwd));
+        crate::terminal::open_session(surface, cols, rows, cwd)
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (cols, rows, cwd);
+        let _ = (surface, cols, rows, cwd);
         0
     }
 }
@@ -3360,33 +3387,15 @@ pub fn terminal_session_write(id: u64, input: &str) -> bool {
     }
 }
 
-/// What the program asked of the desktop since the last call, or empty: `clipboard` is text it
-/// copied, `attention` whether it rang the bell or sent a notification.
+/// What is left for the desktop to do after the session's new events, or empty.
 pub fn terminal_session_requests(id: u64) -> String {
     #[cfg(feature = "terminal-runtime")]
     {
-        use lingxia_terminal::TerminalEventKind;
-
-        let mut copied = None;
-        let mut attention = false;
-        let batch = lingxia_terminal::terminal_events_drain_data(id).unwrap_or_default();
-        for event in batch.events {
-            match event.kind {
-                TerminalEventKind::ClipboardStore { clipboard, text }
-                    if clipboard == "clipboard" =>
-                {
-                    copied = Some(text);
-                }
-                TerminalEventKind::Bell | TerminalEventKind::Notification { .. } => {
-                    attention = true;
-                }
-                _ => {}
-            }
-        }
-        if copied.is_none() && !attention {
+        let requests = crate::terminal::take_requests(id);
+        if requests == Default::default() {
             return String::new();
         }
-        serde_json::json!({ "clipboard": copied, "attention": attention }).to_string()
+        serde_json::to_string(&requests).unwrap_or_default()
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
@@ -3396,8 +3405,6 @@ pub fn terminal_session_requests(id: u64) -> String {
     }
 }
 
-/// Pastes text, unless it would run by itself and the user has not confirmed that: then nothing is
-/// written and the answer is false.
 pub fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> bool {
     #[cfg(feature = "terminal-runtime")]
     {
@@ -3858,23 +3865,39 @@ pub fn terminal_session_mouse(
     }
 }
 
-/// Sends a named key: `vk`, a Windows virtual-key code, or else the `character` it types.
+/// Sends a key: `vk`, a Windows virtual-key code, or else the `character` it types, with `base`,
+/// the one it types without modifiers. `kind`: 0 press, 1 repeat, 2 release.
+#[allow(clippy::too_many_arguments)]
 pub fn terminal_session_key(
     id: u64,
     vk: u32,
     character: u32,
+    base: u32,
     shift: bool,
     alt: bool,
     ctrl: bool,
+    command: bool,
+    kind: u8,
 ) -> bool {
     #[cfg(feature = "terminal-runtime")]
     {
+        use lingxia_terminal::TerminalKeyKind;
+
+        let typed = |character| char::from_u32(character).filter(|character| *character != '\0');
         let event = lingxia_terminal::TerminalKeyEvent {
             vk,
             ctrl,
             shift,
             alt,
-            character: char::from_u32(character).filter(|character| *character != '\0'),
+            // Control-Space types a NUL, which `base` tells from no character at all.
+            character: typed(character).or((vk == 0 && base != 0).then_some('\0')),
+            base: typed(base).filter(|_| vk == 0),
+            super_key: command,
+            kind: match kind {
+                1 => TerminalKeyKind::Repeat,
+                2 => TerminalKeyKind::Release,
+                _ => TerminalKeyKind::Press,
+            },
         };
         lingxia_terminal::terminal_encode_key(id, event)
             .is_some_and(|input| crate::terminal::terminal_write(id, &input))
@@ -3882,9 +3905,111 @@ pub fn terminal_session_key(
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (id, vk, character, shift, alt, ctrl);
+        let _ = (id, vk, character, base, shift, alt, ctrl, command, kind);
         false
     }
+}
+
+/// The exact-key modes the program turned on, 0 for none.
+pub fn terminal_session_keyboard_flags(id: u64) -> u8 {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::terminal_keyboard_flags(id);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        0
+    }
+}
+
+/// The program running in front of the shell, or empty.
+pub fn terminal_session_scroll_to_command(id: u64, forward: bool) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_scroll_to_command(id, forward)
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, forward);
+        false
+    }
+}
+
+/// What the last command to finish printed.
+pub fn terminal_session_command_output(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_command_output(id, None).unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// The rows on screen as text, for VoiceOver.
+pub fn terminal_session_text_view(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_screen_text(id)
+            .and_then(|screen| serde_json::to_string(&screen).ok())
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// The name of what this key does to the terminal itself, or empty.
+pub fn terminal_shortcut(
+    vk: u32,
+    base: &str,
+    shift: bool,
+    alt: bool,
+    ctrl: bool,
+    command: bool,
+) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::shortcut(vk, base.chars().next(), command, ctrl, alt, shift)
+            .map(|action| action.name().to_string())
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (vk, base, shift, alt, ctrl, command);
+        String::new()
+    }
+}
+
+pub fn terminal_session_running_program(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::terminal_running_program(id).unwrap_or_default();
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// Has `LxApp.terminalOutputReady` called whenever the session has output to read.
+pub fn terminal_session_watch_output(id: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    lingxia_terminal::terminal_set_output_waker(
+        id,
+        std::sync::Arc::new(move || self::bridge::terminal_output_ready(id)),
+    );
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = id;
 }
 
 pub fn terminal_session_scroll(
@@ -3918,7 +4043,7 @@ pub fn terminal_session_set_focused(id: u64, focused: bool) {
 pub fn terminal_session_close(id: u64) {
     #[cfg(feature = "terminal-runtime")]
     {
-        crate::terminal::terminal_close(id);
+        crate::terminal::close_session(id);
     }
 
     #[cfg(not(feature = "terminal-runtime"))]

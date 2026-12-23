@@ -21,8 +21,13 @@ struct LingXiaTerminalSettings: Decodable {
         var optionAsAlt = false
     }
 
+    struct Selection: Decodable {
+        var copyOnSelect = false
+    }
+
     var font = Font()
     var keyboard = Keyboard()
+    var selection = Selection()
 
     /// Publish the installed families so settings and product-control commands
     /// report what is really available. Enumerating them is platform work the

@@ -1339,6 +1339,12 @@ extension LxApp {
         #endif
     }
 
+    nonisolated static func terminalOutputReady(session: UInt64) {
+        #if os(macOS)
+        LingXiaTerminalOutputSignals.shared.raise(session)
+        #endif
+    }
+
     nonisolated static func browserSitePinsChanged() {
         #if os(macOS)
         DispatchQueue.main.async {

@@ -279,11 +279,21 @@ enum LingXiaTerminalSplitDirection: Equatable {
     case down
 }
 
-/// What a key press sends to the program.
-enum LingXiaTerminalKeyInput: Sendable {
-    case text(String)
-    /// A named key, which the engine encodes: a Windows virtual-key code, or the character it types.
-    case key(vk: UInt32 = 0, character: UnicodeScalar = "\0")
+/// A key, for the engine to encode as the program asked.
+struct LingXiaTerminalKeyInput: Sendable {
+    enum Kind: UInt8, Sendable {
+        case press, again, release
+    }
+
+    /// A Windows virtual-key code, or 0 for a key that types a character.
+    var vk: UInt32 = 0
+    var character: UnicodeScalar = "\0"
+    /// What the key types without modifiers.
+    var base: UnicodeScalar = "\0"
+    var modifiers: NSEvent.ModifierFlags = []
+    var kind = Kind.press
+    /// What to send instead, unless the program asked for exact keys.
+    var text: String?
 }
 
 enum LingXiaTerminalKeyMapper {
@@ -292,67 +302,119 @@ enum LingXiaTerminalKeyMapper {
         if modifiers.contains(.command) {
             return nil
         }
+        var key = namedKey(event.keyCode) ?? LingXiaTerminalKeyInput()
+        key.modifiers = modifiers
+        key.kind = event.isARepeat ? .again : .press
+        key.base = event.characters(byApplyingModifiers: [])?.unicodeScalars.first ?? "\0"
         // Shells bind words to Meta-b and Meta-f, and not to the arrows a full-screen program reads.
         if modifiers == .option, !alternateScreen {
             switch Int(event.keyCode) {
-            case 123: return .text("\u{1B}b")
-            case 124: return .text("\u{1B}f")
+            case 123: key.text = "\u{1B}b"
+            case 124: key.text = "\u{1B}f"
             default: break
             }
         }
-        if let key = namedKey(event.keyCode) {
+        if namedKey(event.keyCode) != nil {
             return key
         }
         if modifiers.contains(.control), let control = controlSequence(for: event) {
-            return .text(modifiers.contains(.option) ? "\u{1B}" + control : control)
+            key.character = control.unicodeScalars.first ?? "\0"
+            key.text = modifiers.contains(.option) ? "\u{1B}" + control : control
+            return key
         }
         guard let text = event.characters, !text.isEmpty,
               // AppKit's codes for keys that type nothing.
               !text.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) }) else {
             return nil
         }
-        return .text(text)
+        return typed(text, by: event)
     }
 
-    /// What Alt with a character key sends; nil without Option, or for a named key.
-    static func altText(for event: NSEvent) -> String? {
+    /// A key that typed `text`, in which Option has done its part.
+    static func typed(_ text: String, by event: NSEvent) -> LingXiaTerminalKeyInput {
+        LingXiaTerminalKeyInput(
+            character: text.unicodeScalars.first ?? "\0",
+            base: event.characters(byApplyingModifiers: [])?.unicodeScalars.first ?? "\0",
+            modifiers: event.modifierFlags.intersection([.control, .shift]),
+            kind: event.isARepeat ? .again : .press,
+            text: text
+        )
+    }
+
+    /// Alt with a character key; nil without Option, or for a named key.
+    static func altInput(for event: NSEvent) -> LingXiaTerminalKeyInput? {
         let modifiers = event.modifierFlags
         guard modifiers.contains(.option), !modifiers.contains(.command), !modifiers.contains(.control),
               namedKey(event.keyCode) == nil,
               let text = event.characters(byApplyingModifiers: modifiers.intersection([.shift, .capsLock])),
               !text.isEmpty, !text.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) })
         else { return nil }
-        return "\u{1B}" + text
+        var key = typed(text, by: event)
+        key.modifiers.insert(.option)
+        key.text = "\u{1B}" + text
+        return key
+    }
+
+    /// Shift, Control, Option or Command going down or up on its own.
+    static func modifierInput(for event: NSEvent) -> LingXiaTerminalKeyInput? {
+        // Left and right have a bit each, which AppKit does not name.
+        let (vk, bit): (UInt32, UInt) = switch Int(event.keyCode) {
+        case 56: (0xA0, 0x02)
+        case 60: (0xA1, 0x04)
+        case 59: (0xA2, 0x01)
+        case 62: (0xA3, 0x2000)
+        case 58: (0xA4, 0x20)
+        case 61: (0xA5, 0x40)
+        case 55: (0x5B, 0x08)
+        case 54: (0x5C, 0x10)
+        default: (0, 0)
+        }
+        guard vk != 0 else { return nil }
+        return LingXiaTerminalKeyInput(
+            vk: vk,
+            modifiers: event.modifierFlags,
+            kind: event.modifierFlags.rawValue & bit == 0 ? .release : .press
+        )
+    }
+
+    /// For the shortcuts, which also name keys that type something.
+    static func virtualKey(for event: NSEvent) -> UInt32 {
+        switch Int(event.keyCode) {
+        case 48: return 0x09
+        case 36, 76: return 0x0D
+        case 49: return 0x20
+        default: return namedKey(event.keyCode)?.vk ?? 0
+        }
     }
 
     private static func namedKey(_ keyCode: UInt16) -> LingXiaTerminalKeyInput? {
         switch Int(keyCode) {
-        case 123: return .key(vk: 0x25) // left
-        case 124: return .key(vk: 0x27) // right
-        case 125: return .key(vk: 0x28) // down
-        case 126: return .key(vk: 0x26) // up
-        case 48: return .key(character: "\t")
-        case 51: return .key(character: "\u{08}") // backspace
-        case 53: return .key(character: "\u{1B}")
-        case 36, 76: return .key(character: "\r") // return, keypad enter
-        case 114: return .key(vk: 0x2D) // help, where a PC keyboard has insert
-        case 115: return .key(vk: 0x24) // home
-        case 119: return .key(vk: 0x23) // end
-        case 116: return .key(vk: 0x21) // page up
-        case 121: return .key(vk: 0x22) // page down
-        case 117: return .key(vk: 0x2E) // forward delete
-        case 122: return .key(vk: 0x70) // F1
-        case 120: return .key(vk: 0x71)
-        case 99: return .key(vk: 0x72)
-        case 118: return .key(vk: 0x73)
-        case 96: return .key(vk: 0x74)
-        case 97: return .key(vk: 0x75)
-        case 98: return .key(vk: 0x76)
-        case 100: return .key(vk: 0x77)
-        case 101: return .key(vk: 0x78)
-        case 109: return .key(vk: 0x79)
-        case 103: return .key(vk: 0x7A)
-        case 111: return .key(vk: 0x7B) // F12
+        case 123: return LingXiaTerminalKeyInput(vk: 0x25) // left
+        case 124: return LingXiaTerminalKeyInput(vk: 0x27) // right
+        case 125: return LingXiaTerminalKeyInput(vk: 0x28) // down
+        case 126: return LingXiaTerminalKeyInput(vk: 0x26) // up
+        case 48: return LingXiaTerminalKeyInput(character: "\t")
+        case 51: return LingXiaTerminalKeyInput(character: "\u{08}") // backspace
+        case 53: return LingXiaTerminalKeyInput(character: "\u{1B}")
+        case 36, 76: return LingXiaTerminalKeyInput(character: "\r") // return, keypad enter
+        case 114: return LingXiaTerminalKeyInput(vk: 0x2D) // help, where a PC keyboard has insert
+        case 115: return LingXiaTerminalKeyInput(vk: 0x24) // home
+        case 119: return LingXiaTerminalKeyInput(vk: 0x23) // end
+        case 116: return LingXiaTerminalKeyInput(vk: 0x21) // page up
+        case 121: return LingXiaTerminalKeyInput(vk: 0x22) // page down
+        case 117: return LingXiaTerminalKeyInput(vk: 0x2E) // forward delete
+        case 122: return LingXiaTerminalKeyInput(vk: 0x70) // F1
+        case 120: return LingXiaTerminalKeyInput(vk: 0x71)
+        case 99: return LingXiaTerminalKeyInput(vk: 0x72)
+        case 118: return LingXiaTerminalKeyInput(vk: 0x73)
+        case 96: return LingXiaTerminalKeyInput(vk: 0x74)
+        case 97: return LingXiaTerminalKeyInput(vk: 0x75)
+        case 98: return LingXiaTerminalKeyInput(vk: 0x76)
+        case 100: return LingXiaTerminalKeyInput(vk: 0x77)
+        case 101: return LingXiaTerminalKeyInput(vk: 0x78)
+        case 109: return LingXiaTerminalKeyInput(vk: 0x79)
+        case 103: return LingXiaTerminalKeyInput(vk: 0x7A)
+        case 111: return LingXiaTerminalKeyInput(vk: 0x7B) // F12
         default: return nil
         }
     }
@@ -424,6 +486,7 @@ private struct LingXiaTerminalAutomationCommand: Decodable {
         var direction: String?
         var maximized: Bool?
         var text: String?
+        var paneId: String?
     }
 
     let id: UInt64
@@ -463,6 +526,13 @@ final class LingXiaTerminalWorkspaceView: NSView {
         var displayTitle: String {
             let cleaned = (customTitle ?? processTitle).trimmingCharacters(in: .whitespacesAndNewlines)
             return cleaned.isEmpty ? "terminal" : cleaned
+        }
+
+        /// Of the pane that needs the user most.
+        var status: LingXiaTerminalTabStatus? {
+            panes.values
+                .compactMap { LingXiaTerminalTabStatus(program: $0.status, attention: $0.attention) }
+                .max { $0.kind.rawValue < $1.kind.rawValue }
         }
 
         var displaySubtitle: String? {
@@ -682,7 +752,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
             self.tabRailView.beginEditing(tabID: id)
         }
         tabRailView.onClose = { [weak self] id in
-            self?.closeTab(id: id)
+            self?.askToCloseTab(id: id)
         }
         tabRailView.onNewTab = { [weak self] in
             self?.createTabAndActivate()
@@ -886,7 +956,51 @@ final class LingXiaTerminalWorkspaceView: NSView {
 
     @objc private func didPressCloseActiveTab() {
         if let activeTabID {
-            closeTab(id: activeTabID)
+            askToCloseTab(id: activeTabID)
+        }
+    }
+
+    private func perform(_ action: String) {
+        guard let tab = activeTab(), let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        switch action {
+        case "newTab": createTabAndActivate()
+        case "nextTab": activateTab(id: tabs[(index + 1) % tabs.count].id, focusPane: true)
+        case "previousTab": activateTab(id: tabs[(index + tabs.count - 1) % tabs.count].id, focusPane: true)
+        case "splitRight": splitActivePane(direction: .right)
+        case "splitDown": splitActivePane(direction: .down)
+        case "closePane":
+            guard let pane = activePane(in: tab) else { return }
+            askToClose([pane]) { [weak self] in
+                self?.closePane(pane.paneID, forTabID: tab.id)
+            }
+        default: break
+        }
+    }
+
+    private func askToCloseTab(id: UUID) {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        askToClose(Array(tab.panes.values)) { [weak self] in
+            self?.closeTab(id: id)
+        }
+    }
+
+    /// Runs `close`, after asking if it would end a running program.
+    private func askToClose(_ panes: [LingXiaTerminalPaneView], close: @escaping @MainActor () -> Void) {
+        let programs = Set(panes.compactMap { $0.runningProgram() }).sorted()
+        guard !programs.isEmpty, let window else {
+            close()
+            return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.string("lx_terminal_close_running_title")
+        alert.informativeText = L10n.string("lx_terminal_close_running", programs.joined(separator: ", "))
+        alert.addButton(withTitle: L10n.string("lx_terminal_close"))
+        alert.addButton(withTitle: L10n.string("lx_common_cancel"))
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn {
+                close()
+            }
         }
     }
 
@@ -926,7 +1040,8 @@ final class LingXiaTerminalWorkspaceView: NSView {
                 id: $0.id,
                 title: $0.displayTitle,
                 subtitle: $0.displaySubtitle,
-                active: $0.id == activeTabID
+                active: $0.id == activeTabID,
+                status: $0.status
             )
         }
         if let title = activeTitle {
@@ -969,6 +1084,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
         } else {
             refreshTabStrip()
         }
+        publishAutomationSnapshot()
     }
 
     @discardableResult
@@ -1081,6 +1197,18 @@ final class LingXiaTerminalWorkspaceView: NSView {
                 let snapshot = automationSnapshotJSON()
                 _ = terminalAutomationPublishSnapshot(surfaceID, snapshot)
                 _ = terminalAutomationCompleteCommand(command.id, true, snapshot)
+            case "closePane":
+                let tab = command.params.paneId.map { id in
+                    tabs.first { tab in tab.panes.keys.contains { $0.uuidString == id } }
+                } ?? activeTab()
+                let paneID = command.params.paneId.flatMap(UUID.init(uuidString:)) ?? tab?.activePaneID
+                guard let tab, let paneID else {
+                    _ = terminalAutomationCompleteCommand(command.id, false, "terminal pane is not available")
+                    continue
+                }
+                // Answered first: with its last pane the surface is gone.
+                _ = terminalAutomationCompleteCommand(command.id, true, "{}")
+                closePane(paneID, forTabID: tab.id)
             case "input":
                 guard let text = command.params.text else {
                     _ = terminalAutomationCompleteCommand(command.id, false, "input requires text")
@@ -1311,7 +1439,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
         forTabID tabID: UUID,
         initialDirectory: String? = nil
     ) -> LingXiaTerminalPaneView {
-        let pane = LingXiaTerminalPaneView(initialDirectory: initialDirectory)
+        let pane = LingXiaTerminalPaneView(surfaceID: surfaceID, initialDirectory: initialDirectory)
         lxTerminalLog("workspace.makePane surface=\(surfaceID) tab=\(tabID.uuidString) pane=\(pane.paneID.uuidString)")
         pane.onActivated = { [weak self] paneID in
             guard let self else { return }
@@ -1328,6 +1456,12 @@ final class LingXiaTerminalWorkspaceView: NSView {
         pane.onTitleChanged = { [weak self] paneID, processTitle, detailTitle in
             self?.updateTitle(processTitle: processTitle, detailTitle: detailTitle, paneID: paneID, tabID: tabID)
         }
+        pane.onStatusChanged = { [weak self] in
+            self?.refreshTabStrip()
+        }
+        pane.onAction = { [weak self] action in
+            self?.perform(action)
+        }
         pane.onManualTitleChanged = { [weak self] paneID, title in
             let _ = paneID
             self?.updateManualTitle(title, tabID: tabID)
@@ -1340,8 +1474,11 @@ final class LingXiaTerminalWorkspaceView: NSView {
         pane.onExited = { [weak self] paneID in
             self?.closePane(paneID, forTabID: tabID)
         }
-        pane.onCloseRequested = { [weak self] paneID in
-            self?.closePane(paneID, forTabID: tabID)
+        pane.onCloseRequested = { [weak self, weak pane] paneID in
+            guard let self, let pane else { return }
+            self.askToClose([pane]) { [weak self] in
+                self?.closePane(paneID, forTabID: tabID)
+            }
         }
         pane.onPaneMoveRequested = { [weak self] sourceID, targetID, direction in
             self?.movePane(
@@ -1420,6 +1557,9 @@ final class LingXiaTerminalWorkspaceView: NSView {
         if let activePane = activePane(in: tab) {
             activePane.focusTerminal()
         }
+        // The pane may have been what the tab's mark was about.
+        refreshTabStrip()
+        publishAutomationSnapshot()
     }
 
     private func collapseSingleChildSplit(_ split: NSSplitView, in root: NSView) {
