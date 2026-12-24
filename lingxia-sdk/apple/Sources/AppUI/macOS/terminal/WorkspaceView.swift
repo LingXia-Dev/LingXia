@@ -607,6 +607,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
         setupLayout()
         installEventMonitorsIfNeeded()
         createTabAndActivate()
+        startVisualUpdates()
     }
 
     required init?(coder: NSCoder) {
@@ -640,29 +641,25 @@ final class LingXiaTerminalWorkspaceView: NSView {
         super.viewDidMoveToWindow()
         lxTerminalLog("workspace.viewDidMoveToWindow surface=\(surfaceID) hasWindow=\(window != nil)")
         updateEventMonitors()
-        if window == nil {
-            visualTimer?.invalidate()
-            visualTimer = nil
-        } else {
-            startVisualUpdates()
-        }
+        startVisualUpdates()
         focusActiveTerminal()
     }
 
+    /// Out of sight too, though less often: tools can still command the terminal.
     private func startVisualUpdates() {
-        guard visualTimer == nil else { return }
-        let timer = Timer(
-            timeInterval: 0.05,
-            target: self,
-            selector: #selector(refreshVisualIfNeeded),
-            userInfo: nil,
-            repeats: true
-        )
+        visualTimer?.invalidate()
+        let timer = Timer(timeInterval: window == nil ? 0.25 : 0.05, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            MainActor.assumeIsolated { self.refreshVisualIfNeeded() }
+        }
         RunLoop.main.add(timer, forMode: .common)
         visualTimer = timer
     }
 
-    @objc private func refreshVisualIfNeeded() {
+    private func refreshVisualIfNeeded() {
         processAutomationCommands()
         let configGeneration = terminalConfigGeneration()
         let visualGeneration = terminalVisualGeneration()
