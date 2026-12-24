@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Carbon.HIToolbox
 import CLingXiaRustAPI
 import CoreText
 import OSLog
@@ -713,6 +714,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
     nonisolated(unsafe) private var quitObserver: NSObjectProtocol?
     private static let opened = NSHashTable<LingXiaTerminalWorkspaceView>.weakObjects()
     private var layoutNotedAt = DispatchTime.now()
+    private var keysProtected = false
     private var visualTimer: Timer?
     private var lastConfigGeneration = terminalConfigGeneration()
     private var lastVisualGeneration = terminalVisualGeneration()
@@ -760,6 +762,9 @@ final class LingXiaTerminalWorkspaceView: NSView {
     deinit {
         terminalAutomationRemoveWorkspace(surfaceID)
         terminalSetLayout(surfaceID, "")
+        if keysProtected {
+            DisableSecureEventInput()
+        }
         if let quitObserver {
             NotificationCenter.default.removeObserver(quitObserver)
         }
@@ -796,8 +801,23 @@ final class LingXiaTerminalWorkspaceView: NSView {
         visualTimer = timer
     }
 
+    /// Keeps other apps from reading the keys while a password is typed here.
+    private func protectPassword() {
+        let pane = activeTab().flatMap { activePane(in: $0) }
+        let typing = window?.isKeyWindow == true
+            && (window?.firstResponder as? NSView).map { view in pane.map(view.isDescendant(of:)) ?? false } ?? false
+        let protect = typing && terminalSessionReadsPassword(pane?.startedSession ?? 0)
+        guard protect != keysProtected else { return }
+        // The system counts the calls of each app.
+        let status = protect ? EnableSecureEventInput() : DisableSecureEventInput()
+        if status == noErr {
+            keysProtected = protect
+        }
+    }
+
     private func refreshVisualIfNeeded() {
         processAutomationCommands()
+        protectPassword()
         if .now() > layoutNotedAt + .seconds(2) {
             noteLayout()
         }

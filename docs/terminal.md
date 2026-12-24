@@ -47,6 +47,8 @@ no selectable terminal backend in `lingxia.yaml`.
 - Selects text by cells, words or lines, and a block of columns when dragging
   with Option or Alt.
 - Inserts the quoted path of a file dropped on it, or dropped text.
+- On macOS, keeps other apps from reading the keys while a program asks for a
+  password.
 - Asks before closing a pane whose program is still running.
 - Exposes its text to screen readers.
 - Tells the host about notifications, finished commands and program states, and

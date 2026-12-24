@@ -1022,6 +1022,9 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionScrollToLine")]
         fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionReadsPassword")]
+        fn terminal_session_reads_password(id: u64) -> bool;
+
         #[swift_bridge(swift_name = "terminalSessionMarks")]
         fn terminal_session_marks(id: u64) -> Vec<u64>;
 
@@ -3965,6 +3968,18 @@ pub fn terminal_session_text_in_range(
     {
         let _ = (id, start_line, start_col, end_line, end_col);
         String::new()
+    }
+}
+
+/// Whether the program asks for something it does not show, such as a password.
+pub fn terminal_session_reads_password(id: u64) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::terminal_reads_password(id);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        false
     }
 }
 

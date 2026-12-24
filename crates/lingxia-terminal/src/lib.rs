@@ -1568,6 +1568,32 @@ pub fn terminal_quoted_paths(id: u64, paths: &[String]) -> String {
     quoted_paths(paths, shell.and_then(process_name).as_deref())
 }
 
+/// Whether the program reads a line without showing what is typed, as for a password. A shell's own
+/// prompt also turns echo off, but reads each key by itself.
+#[cfg(unix)]
+pub fn terminal_reads_password(id: u64) -> bool {
+    let Some(session) = session(id) else {
+        return false;
+    };
+    let Some(fd) = session
+        .lock()
+        .ok()
+        .and_then(|session| session.master.as_ref()?.as_raw_fd())
+    else {
+        return false;
+    };
+    let mut modes = std::mem::MaybeUninit::<libc::termios>::uninit();
+    // SAFETY: `modes` is read only once the call has filled it. A descriptor closed since the lock
+    // was let go makes it fail.
+    let modes = unsafe {
+        if libc::tcgetattr(fd, modes.as_mut_ptr()) != 0 {
+            return false;
+        }
+        modes.assume_init()
+    };
+    modes.c_lflag & libc::ECHO == 0 && modes.c_lflag & libc::ICANON != 0
+}
+
 /// Encodes a host key event into the string to write to a terminal PTY.
 ///
 /// Character input maps backspace to DEL and passes printable characters
@@ -3553,6 +3579,33 @@ mod tests {
         assert!(!terminal_exited(id));
         assert!(terminal_write(id, "\r"));
         shows("after");
+        terminal_close(id);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_question_without_echo_is_one_for_a_password() {
+        let script = "printf Name; read x; stty -echo; printf Password; read x; stty echo; \
+                      printf Done; read x";
+        let id = terminal_create_with_spec(
+            80,
+            24,
+            TerminalSessionSpec {
+                program: Some("/bin/sh".to_string()),
+                args: Some(vec!["-c".to_string(), script.to_string()]),
+                ..Default::default()
+            },
+        );
+        assert_ne!(id, 0);
+        for (question, secret) in [("Name", false), ("Password", true), ("Done", false)] {
+            let started = Instant::now();
+            while !terminal_read_text(id, false).is_some_and(|view| view.text.contains(question)) {
+                assert!(started.elapsed() < Duration::from_secs(10), "{question}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert_eq!(terminal_reads_password(id), secret, "{question}");
+            assert!(terminal_write(id, "\r"));
+        }
         terminal_close(id);
     }
 
