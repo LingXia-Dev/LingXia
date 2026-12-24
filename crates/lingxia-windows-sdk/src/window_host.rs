@@ -692,6 +692,10 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
         within_reach(hwnd_from_handle(window))
     }
 
+    fn unused_escape(&self, window: isize) {
+        cover::close_front_float(cover::host_of(hwnd_from_handle(window)));
+    }
+
     fn create_webview_parent(&self, webtag: &WebTag) -> StdResult<WindowsWebViewNativeView> {
         create_webview_parent_window(webtag)
     }

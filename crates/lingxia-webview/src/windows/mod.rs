@@ -55,6 +55,7 @@ mod controller;
 pub(crate) mod data_store;
 use crate::windows_document as document;
 mod environment;
+mod escape;
 mod events;
 #[cfg(feature = "webview-input")]
 mod input;
@@ -92,6 +93,7 @@ pub use ui_thread::{is_webview_ui_thread, run_on_webview_ui_thread};
 // prelude) through a single `use super::*;`.
 use composition::*;
 use environment::*;
+use escape::*;
 use events::*;
 use native_view::*;
 use scheme::*;

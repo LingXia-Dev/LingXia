@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 
 pub(crate) const WEBVIEW_SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(4);
 const BROWSER_EMULATION_TIMEOUT: Duration = Duration::from_secs(4);
@@ -484,6 +485,13 @@ fn create_on_ui_thread(
 }
 
 impl WebViewInner {
+    pub(crate) fn parent_window(&self) -> isize {
+        self.parent_window
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .current
+    }
+
     pub(crate) fn has_parent_window(&self, window: isize) -> bool {
         let parent = self
             .parent_window
@@ -1177,20 +1185,31 @@ fn build_ui_state(
             let mut token = 0;
             controller
                 .add_AcceleratorKeyPressed(
-                    &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
-                        if let Some(args) = args {
-                            let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
-                            args.KeyEventKind(&mut kind)?;
-                            if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
-                                let mut key = 0;
-                                args.VirtualKey(&mut key)?;
-                                if handle_host_accelerator(&accelerator_tag, key) {
-                                    args.SetHandled(true)?;
+                    &AcceleratorKeyPressedEventHandler::create(Box::new(
+                        move |controller, args| {
+                            if let Some(args) = args {
+                                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
+                                args.KeyEventKind(&mut kind)?;
+                                if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                                    let mut key = 0;
+                                    args.VirtualKey(&mut key)?;
+                                    let handled = handle_host_accelerator(&accelerator_tag, key);
+                                    if handled {
+                                        args.SetHandled(true)?;
+                                    } else if key == u32::from(VK_ESCAPE.0)
+                                        && let Some(controller) = controller
+                                    {
+                                        ask_about_escape(
+                                            &controller.CoreWebView2()?,
+                                            accelerator_tag.clone(),
+                                            native_view_id,
+                                        );
+                                    }
                                 }
                             }
-                        }
-                        Ok(())
-                    })),
+                            Ok(())
+                        },
+                    )),
                     &mut token,
                 )
                 .map_err(|error| WebViewError::WebView(format!("register accelerator: {error}")))?;
@@ -1205,6 +1224,7 @@ fn build_ui_state(
             let inject_platform_baseline = effective_options.rules().platform_baseline;
             install_document_scripts(&webview, inject_platform_baseline)?;
         }
+        install_escape_recorder(&webview)?;
         if effective_options.rules().embed_mailbox {
             install_embed_mailbox(&webview)?;
         }

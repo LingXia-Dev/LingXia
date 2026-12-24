@@ -68,7 +68,7 @@ fn native_callback_identity_matches(
 /// Resolve a native callback only if its concrete WebView is still the one
 /// registered for this logical tag. A tag can be reused while an old WebView2
 /// controller is still draining callbacks.
-fn current_native_callback_webview(
+pub(super) fn current_native_callback_webview(
     webtag: &WebTag,
     native_view_id: NativeWebViewId,
 ) -> Option<Arc<crate::WebView>> {
