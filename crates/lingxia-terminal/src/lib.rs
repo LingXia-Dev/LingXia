@@ -1237,6 +1237,14 @@ pub fn terminal_text_in_range(id: u64, start: (i64, u16), end: (i64, u16)) -> Op
     Some(text)
 }
 
+/// Text in the columns from `cols.0` up to `cols.1` of whole lines `lines.0` to `lines.1`, a line
+/// each. Lines are numbered as for [`terminal_text_in_range`].
+pub fn terminal_text_in_block(id: u64, lines: (i64, i64), cols: (u16, u16)) -> Option<String> {
+    let session = session(id)?;
+    let session = session.lock().ok()?;
+    Some(session.vt.text_in_block(lines, cols))
+}
+
 /// Where the word or line at a cell starts and ends, for selecting it. Lines are numbered from the
 /// start of the session; the end column is exclusive.
 pub fn terminal_unit_at(

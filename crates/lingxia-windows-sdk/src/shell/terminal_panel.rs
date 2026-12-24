@@ -1063,17 +1063,20 @@ pub(crate) fn end_terminal_mouse(button: Option<MouseButton>) -> bool {
     }
 }
 
-/// `extend` moves the end of the selection there is, as Shift does.
+/// `extend` moves the end of the selection there is, as Shift does. `block` selects the same columns
+/// of every line, as Alt does.
 pub(crate) fn begin_terminal_selection(
     panel_id: &str,
     client_x: i32,
     client_y: i32,
     extend: bool,
+    block: bool,
 ) -> bool {
     #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
     {
-        let started =
-            super::terminal_grid::begin_selection_at(panel_id, client_x, client_y, None, extend);
+        let started = super::terminal_grid::begin_selection_at(
+            panel_id, client_x, client_y, None, extend, block,
+        );
         if started {
             invalidate_panel(panel_id);
         }
@@ -1081,7 +1084,7 @@ pub(crate) fn begin_terminal_selection(
     }
     #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
     {
-        let _ = (panel_id, client_x, client_y, extend);
+        let _ = (panel_id, client_x, client_y, extend, block);
         false
     }
 }
@@ -1181,7 +1184,8 @@ fn select_terminal_unit(panel_id: &str, x: i32, y: i32, whole_line: bool) -> boo
     use lingxia_terminal::TerminalSelectionUnit::{Line, Word};
 
     let unit = if whole_line { Line } else { Word };
-    let selected = super::terminal_grid::begin_selection_at(panel_id, x, y, Some(unit), false);
+    let selected =
+        super::terminal_grid::begin_selection_at(panel_id, x, y, Some(unit), false, false);
     invalidate_panel(panel_id);
     selected
 }

@@ -53,6 +53,34 @@ pub struct GridPoint {
     pub col: u16,
 }
 
+/// From one cell up to another, which is not part of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selection {
+    pub start: GridPoint,
+    pub end: GridPoint,
+    /// The columns between the two in every row, instead of all that is read between them.
+    pub block: bool,
+}
+
+impl Selection {
+    fn columns(self, row: u16, cols: u16) -> Option<(u16, u16)> {
+        if !(self.start.row..=self.end.row).contains(&row) {
+            return None;
+        }
+        let first = if self.block || row == self.start.row {
+            self.start.col
+        } else {
+            0
+        };
+        let last = if self.block || row == self.end.row {
+            self.end.col
+        } else {
+            cols
+        };
+        (first < last).then_some((first, last))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchHighlight {
     pub row: u16,
@@ -131,7 +159,7 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         &mut self,
         frame: &TerminalFrame,
         view: PaneView,
-        selection: Option<(GridPoint, GridPoint)>,
+        selection: Option<Selection>,
         search: &[SearchHighlight],
         rect: Rect,
         dim: bool,
@@ -170,13 +198,11 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
             );
         }
 
-        if let Some((start, end)) = selection {
-            for row in start.row..=end.row {
-                let first = if row == start.row { start.col } else { 0 };
-                let last = if row == end.row { end.col } else { frame.cols };
-                if last <= first {
+        if let Some(selection) = selection {
+            for row in selection.start.row..=selection.end.row {
+                let Some((first, last)) = selection.columns(row, frame.cols) else {
                     continue;
-                }
+                };
                 self.solid(
                     origin.0 + f32::from(first) * self.metrics.cell_width,
                     origin.1 + f32::from(row) * self.metrics.line_height,
@@ -276,7 +302,7 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         origin: (f32, f32),
         background: u32,
         foreground: u32,
-        selection: Option<(GridPoint, GridPoint)>,
+        selection: Option<Selection>,
         dim: bool,
     ) {
         let mut run = String::new();
@@ -804,22 +830,10 @@ fn is_image_placeholder(cluster: &str) -> bool {
     cluster.starts_with('\u{10EEEE}')
 }
 
-fn is_selected(
-    row: u16,
-    col: u16,
-    span: u8,
-    selection: Option<(GridPoint, GridPoint)>,
-    cols: u16,
-) -> bool {
-    let Some((start, end)) = selection else {
-        return false;
-    };
-    if row < start.row || row > end.row {
-        return false;
-    }
-    let first = if row == start.row { start.col } else { 0 };
-    let last = if row == end.row { end.col } else { cols };
-    col < last && col.saturating_add(u16::from(span)) > first
+fn is_selected(row: u16, col: u16, span: u8, selection: Option<Selection>, cols: u16) -> bool {
+    selection
+        .and_then(|selection| selection.columns(row, cols))
+        .is_some_and(|(first, last)| col < last && col.saturating_add(u16::from(span)) > first)
 }
 
 fn resolve_colors(cell: &FrameCell, background: u32, foreground: u32) -> (u32, u32) {

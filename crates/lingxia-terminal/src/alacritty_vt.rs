@@ -1481,6 +1481,29 @@ impl VtScreen {
         text
     }
 
+    /// The columns from `cols.0` up to `cols.1` of each line, without blanks at the end.
+    pub fn text_in_block(&self, lines: (i64, i64), cols: (u16, u16)) -> String {
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let history = grid.history_size() as i64;
+        let last = (history + grid.screen_lines() as i64 - 1).min(lines.1);
+        let rows: Vec<String> = (lines.0.max(0)..=last)
+            .map(|line| {
+                let row = row_search_text(&grid[Line((line - history) as i32)], line);
+                let text: String = row
+                    .text
+                    .chars()
+                    .zip(&row.cells)
+                    .filter(|(_, (col, _))| (cols.0..cols.1).contains(col))
+                    // What follows a tab is blank up to its stop, as it looks.
+                    .map(|(ch, _)| if ch == '\t' { ' ' } else { ch })
+                    .collect();
+                text.trim_end().to_string()
+            })
+            .collect();
+        rows.join("\r\n")
+    }
+
     /// Where the word or line at a cell starts and ends, across the rows it wraps over. Lines are
     /// numbered from the start of the session; the end column is exclusive.
     pub fn unit_at(
@@ -3553,6 +3576,17 @@ mod tests {
         assert_eq!(
             text(screen.main_screen_text()),
             ["one", "two", "three", "four$"]
+        );
+    }
+
+    #[test]
+    fn a_block_has_the_same_columns_of_every_line() {
+        let (screen, _) = answering_screen();
+        screen.feed("one two three\r\n\r\n1\t2\r\nab\u{6f22}cd ef".as_bytes());
+        assert_eq!(screen.text_in_block((0, 3), (4, 7)), "two\r\n\r\n\r\ncd");
+        assert_eq!(
+            screen.text_in_block((2, 3), (0, 9)),
+            "1       2\r\nab\u{6f22}cd ef"
         );
     }
 

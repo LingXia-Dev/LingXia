@@ -44,6 +44,8 @@ no selectable terminal backend in `lingxia.yaml`.
 - Can open with the tabs, panes, directories and plain text it had when the app
   quit. Programs do not go on running. A terminal is recognized by the `key` it
   was opened with; of those without one only the first comes back.
+- Selects text by cells, words or lines, and a block of columns when dragging
+  with Option or Alt.
 - Inserts the quoted path of a file dropped on it, or dropped text.
 - Asks before closing a pane whose program is still running.
 - Exposes its text to screen readers.

@@ -10682,6 +10682,7 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                     point.0,
                     point.1,
                     key_is_down(VK_SHIFT.0 as i32),
+                    key_is_down(VK_MENU.0 as i32),
                 )
             {
                 let link_cell = ctrl

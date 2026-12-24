@@ -1022,6 +1022,15 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionScrollToLine")]
         fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionTextInBlock")]
+        fn terminal_session_text_in_block(
+            id: u64,
+            start_line: i64,
+            start_col: u16,
+            end_line: i64,
+            end_col: u16,
+        ) -> String;
+
         #[swift_bridge(swift_name = "terminalSessionTextInRange")]
         fn terminal_session_text_in_range(
             id: u64,
@@ -3945,6 +3954,29 @@ pub fn terminal_session_text_in_range(
     #[cfg(feature = "terminal-runtime")]
     {
         lingxia_terminal::terminal_text_in_range(id, (start_line, start_col), (end_line, end_col))
+            .map(|text| text.replace("\r\n", "\n"))
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, start_line, start_col, end_line, end_col);
+        String::new()
+    }
+}
+
+/// Text in the columns from `start_col` up to `end_col` of the lines, a line each.
+pub fn terminal_session_text_in_block(
+    id: u64,
+    start_line: i64,
+    start_col: u16,
+    end_line: i64,
+    end_col: u16,
+) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_text_in_block(id, (start_line, end_line), (start_col, end_col))
+            .filter(|text| !text.trim().is_empty())
             .map(|text| text.replace("\r\n", "\n"))
             .unwrap_or_default()
     }

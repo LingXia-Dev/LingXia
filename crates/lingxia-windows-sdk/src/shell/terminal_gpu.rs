@@ -12,8 +12,8 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use lingxia_terminal::gpu::{
     DrawBatch, FontMetrics, GpuContext, GpuSurface, GridPoint as GpuGridPoint, ImageDraw,
     PaneBuilder, PaneChrome, PaneView as GpuPaneView, Quad, Rect,
-    SearchHighlight as GpuSearchHighlight, TerminalPipeline, TextureId, image_draws, solid_quad,
-    srgb_to_linear, srgb_to_linear_alpha,
+    SearchHighlight as GpuSearchHighlight, Selection as GpuSelection, TerminalPipeline, TextureId,
+    image_draws, solid_quad, srgb_to_linear, srgb_to_linear_alpha,
 };
 use lingxia_terminal::{TerminalFrame, TerminalImageSnapshot};
 
@@ -398,17 +398,16 @@ impl Surface {
                     }
                     self.sync_images(pane.session_id, images);
                     let mut pane_quads = Vec::new();
-                    let gpu_selection = selection.map(|(s, e)| {
-                        (
-                            GpuGridPoint {
-                                row: s.row,
-                                col: s.col,
-                            },
-                            GpuGridPoint {
-                                row: e.row,
-                                col: e.col,
-                            },
-                        )
+                    let gpu_selection = selection.map(|(s, e, block)| GpuSelection {
+                        start: GpuGridPoint {
+                            row: s.row,
+                            col: s.col,
+                        },
+                        end: GpuGridPoint {
+                            row: e.row,
+                            col: e.col,
+                        },
+                        block,
                     });
                     let gpu_search: Vec<GpuSearchHighlight> = search
                         .iter()

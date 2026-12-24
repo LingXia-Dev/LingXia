@@ -769,8 +769,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.onFindUnit = { [weak self] point, wholeLine in
             self?.session.unit(at: point, wholeLine: wholeLine)
         }
-        terminalView.onCopy = { [weak self] start, end in
-            self?.session.copy(from: start, to: end)
+        terminalView.onCopy = { [weak self] start, end, block in
+            self?.session.copy(from: start, to: end, block: block)
         }
         terminalView.onKey = { [weak self] key in
             if key.kind == .press, self?.dismissFailedStart() == true { return }
@@ -1433,7 +1433,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// Reports a release or a movement.
     var onMouse: ((LingXiaTerminalMouseReport) -> Void)?
     /// Copies the text between two cells; it may reach outside the viewport.
-    var onCopy: ((LingXiaTerminalLinePoint, LingXiaTerminalLinePoint) -> Void)?
+    var onCopy: ((LingXiaTerminalLinePoint, LingXiaTerminalLinePoint, Bool) -> Void)?
     var onFocusChanged: ((Bool) -> Void)?
     var onActivated: (() -> Void)?
     var onSplitRequested: ((LingXiaTerminalSplitDirection) -> Void)?
@@ -1493,6 +1493,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// The word or line the selection started with.
     private var selectionUnit: (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)?
     private var selectionByLine = false
+    /// The same columns of every line, as Option asks for.
+    private var selectionIsBlock = false
     private var autoscrollTimer: Timer?
     /// Buttons whose press went to the program: their movement and release do too.
     private var programButtons: [LingXiaTerminalMouseReport.Button] = []
@@ -1773,8 +1775,8 @@ private final class LingXiaTerminalCanvasView: NSView {
         let last = min(selection.end.line, top + Int64(rows) - 1)
         guard first <= last else { return [] }
         return (first...last).compactMap { line in
-            let startCol = line == selection.start.line ? selection.start.col : 0
-            let endCol = line == selection.end.line ? selection.end.col : cols
+            let startCol = selectionIsBlock || line == selection.start.line ? selection.start.col : 0
+            let endCol = selectionIsBlock || line == selection.end.line ? selection.end.col : cols
             guard endCol > startCol else { return nil }
             return (row: Int(line - top), startCol: startCol, endCol: min(endCol, cols))
         }
@@ -2234,12 +2236,14 @@ private final class LingXiaTerminalCanvasView: NSView {
         case 1 where event.modifierFlags.contains(.shift) && normalizedSelection() != nil:
             extendSelection(to: point)
         case 2...:
+            selectionIsBlock = false
             selectionByLine = event.clickCount > 2
             selectionUnit = onFindUnit?(point, selectionByLine)
             selectionAnchor = selectionUnit?.start
             selectionFocus = selectionUnit?.end
         default:
             selectionUnit = nil
+            selectionIsBlock = event.modifierFlags.contains(.option)
             selectionAnchor = point
             selectionFocus = point
         }
@@ -2624,7 +2628,8 @@ private final class LingXiaTerminalCanvasView: NSView {
         let first = frame_?.firstLine ?? 0
         onCopy?(
             LingXiaTerminalLinePoint(line: selection.start.line - first, col: selection.start.col),
-            LingXiaTerminalLinePoint(line: selection.end.line - first, col: selection.end.col)
+            LingXiaTerminalLinePoint(line: selection.end.line - first, col: selection.end.col),
+            selectionIsBlock
         )
     }
 
@@ -2964,6 +2969,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         guard let frame = frame_ else { return }
         let rows = max(Int64(frame.scrollbarTotal), Int64(frame.rows))
         selectionUnit = nil
+        selectionIsBlock = false
         selectionAnchor = LingXiaTerminalLinePoint(line: frame.firstLine, col: 0)
         selectionFocus = LingXiaTerminalLinePoint(line: frame.firstLine + rows - 1, col: frame.cols)
         endSelectionDrag()
@@ -2973,6 +2979,13 @@ private final class LingXiaTerminalCanvasView: NSView {
     private func normalizedSelection() -> (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)? {
         guard let anchor = selectionAnchor, let focus = selectionFocus, anchor != focus else {
             return nil
+        }
+        if selectionIsBlock {
+            guard anchor.col != focus.col else { return nil }
+            return (
+                LingXiaTerminalLinePoint(line: min(anchor.line, focus.line), col: min(anchor.col, focus.col)),
+                LingXiaTerminalLinePoint(line: max(anchor.line, focus.line), col: max(anchor.col, focus.col))
+            )
         }
         return (min(anchor, focus), max(anchor, focus))
     }
@@ -3296,10 +3309,11 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         )
     }
 
-    func copy(from start: LingXiaTerminalLinePoint, to end: LingXiaTerminalLinePoint) {
+    func copy(from start: LingXiaTerminalLinePoint, to end: LingXiaTerminalLinePoint, block: Bool) {
         ioQueue.async { [weak self] in
             guard let self, self.sessionID != 0 else { return }
-            let text = terminalSessionTextInRange(
+            let read = block ? terminalSessionTextInBlock : terminalSessionTextInRange
+            let text = read(
                 self.sessionID,
                 start.line,
                 UInt16(clamping: start.col),

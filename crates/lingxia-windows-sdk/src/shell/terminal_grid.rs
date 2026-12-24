@@ -82,6 +82,8 @@ struct GridSearch {
 struct GridSelection {
     anchor: LinePoint,
     focus: LinePoint,
+    /// The same columns of every line.
+    block: bool,
 }
 
 /// A cell by its line numbered from the start of the session, which neither scrolling nor new
@@ -94,6 +96,21 @@ struct LinePoint {
 
 impl GridSelection {
     fn normalized(self) -> Option<(LinePoint, LinePoint)> {
+        if self.block {
+            let (a, b) = (self.anchor, self.focus);
+            return (a.col != b.col).then(|| {
+                (
+                    LinePoint {
+                        line: a.line.min(b.line),
+                        col: a.col.min(b.col),
+                    },
+                    LinePoint {
+                        line: a.line.max(b.line),
+                        col: a.col.max(b.col),
+                    },
+                )
+            });
+        }
         (self.anchor != self.focus)
             .then(|| (self.anchor.min(self.focus), self.anchor.max(self.focus)))
     }
@@ -106,7 +123,10 @@ impl GridSelection {
             return None;
         }
         let start = if start.line < top {
-            GridPoint { row: 0, col: 0 }
+            GridPoint {
+                row: 0,
+                col: if self.block { start.col } else { 0 },
+            }
         } else {
             GridPoint {
                 row: (start.line - top) as u16,
@@ -116,7 +136,7 @@ impl GridSelection {
         let end = if end.line > last {
             GridPoint {
                 row: rows - 1,
-                col: cols,
+                col: if self.block { end.col } else { cols },
             }
         } else {
             GridPoint {
@@ -740,6 +760,7 @@ pub(crate) fn begin_selection_at(
     client_y: i32,
     unit: Option<TerminalSelectionUnit>,
     extend: bool,
+    block: bool,
 ) -> bool {
     let Some((session_id, point)) = selection_point(panel_id, None, client_x, client_y) else {
         return false;
@@ -771,7 +792,11 @@ pub(crate) fn begin_selection_at(
         for state in grids.values_mut() {
             state.selection = None;
         }
-        grids.entry(session_id).or_default().selection = Some(GridSelection { anchor, focus });
+        grids.entry(session_id).or_default().selection = Some(GridSelection {
+            anchor,
+            focus,
+            block,
+        });
     }
     {
         let mut panels = panel_grids();
@@ -845,11 +870,13 @@ fn extend_by_unit(first: (LinePoint, LinePoint), at: (LinePoint, LinePoint)) -> 
         GridSelection {
             anchor: first.1,
             focus: at.0,
+            block: false,
         }
     } else {
         GridSelection {
             anchor: first.0,
             focus: first.1.max(at.1),
+            block: false,
         }
     }
 }
@@ -915,6 +942,7 @@ pub(crate) fn select_all(session_id: u64) {
             line: first + rows - 1,
             col: frame.cols,
         },
+        block: false,
     });
 }
 
@@ -1035,6 +1063,14 @@ pub(crate) fn selected_text(session_id: u64) -> Option<String> {
         (state.selection?, state.first_line())
     };
     let (start, end) = selection.normalized()?;
+    if selection.block {
+        return lingxia_terminal::terminal_text_in_block(
+            session_id,
+            (start.line - first, end.line - first),
+            (start.col, end.col),
+        )
+        .filter(|text| !text.trim().is_empty());
+    }
     lingxia_terminal::terminal_text_in_range(
         session_id,
         (start.line - first, start.col),
@@ -1269,6 +1305,7 @@ mod tests {
         let selection = GridSelection {
             anchor: at(1, 4),
             focus: at(0, 2),
+            block: false,
         };
         assert_eq!(selection.normalized(), Some((at(0, 2), at(1, 4))));
     }
@@ -1280,6 +1317,7 @@ mod tests {
             session_grids().get_mut(&session).unwrap().selection = Some(GridSelection {
                 anchor: at(0, 0),
                 focus: at(0, 2),
+                block: false,
             });
         };
         set_session_render(session, Some(frame(10, 3, &[])), None);
@@ -1296,6 +1334,7 @@ mod tests {
         let selection = GridSelection {
             anchor: at(8, 3),
             focus: at(20, 5),
+            block: false,
         };
         assert_eq!(
             selection.visible(10, 80, 5),
@@ -1304,6 +1343,15 @@ mod tests {
         assert_eq!(
             selection.visible(18, 80, 5),
             Some((GridPoint { row: 0, col: 0 }, GridPoint { row: 2, col: 5 }))
+        );
+        let block = GridSelection {
+            anchor: at(8, 5),
+            focus: at(20, 3),
+            block: true,
+        };
+        assert_eq!(
+            block.visible(10, 80, 5),
+            Some((GridPoint { row: 0, col: 3 }, GridPoint { row: 4, col: 5 }))
         );
         assert_eq!(selection.visible(21, 80, 5), None);
         assert_eq!(selection.visible(0, 80, 5), None);
@@ -1373,7 +1421,7 @@ pub(super) fn with_pane(
         &TerminalFrame,
         &TerminalImageSnapshot,
         PaneView,
-        Option<(GridPoint, GridPoint)>,
+        Option<(GridPoint, GridPoint, bool)>,
         &[SearchHighlight],
         &[LinkUnderline],
     ),
@@ -1389,7 +1437,8 @@ pub(super) fn with_pane(
     let selection = state.selection.and_then(|selection| {
         let frame = state.frame.as_ref()?;
         let top = state.first_line() + state.top_line();
-        selection.visible(top, frame.cols, frame.rows)
+        let (start, end) = selection.visible(top, frame.cols, frame.rows)?;
+        Some((start, end, selection.block))
     });
     let view = PaneView {
         scrollbar: state.scrollbar,
