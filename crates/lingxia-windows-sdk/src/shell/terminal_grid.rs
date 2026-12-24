@@ -1097,6 +1097,23 @@ pub(super) fn set_panel_tab_title_rects(panel_id: &str, hwnd: isize, titles: Vec
         .header = Some(PanelHeaderGeometry { hwnd, titles });
 }
 
+/// The place in the strip for `tab_id` with the pointer at `x`: after the others whose middle is to
+/// the left of it.
+#[cfg(any(all(feature = "terminal-runtime", feature = "shell-chrome"), test))]
+fn place_in_strip(titles: &[(u64, RECT)], tab_id: u64, x: i32) -> usize {
+    titles
+        .iter()
+        .filter(|(id, rect)| *id != tab_id && (rect.left + rect.right) / 2 < x)
+        .count()
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(super) fn tab_place_at(panel_id: &str, tab_id: u64, x: i32) -> Option<usize> {
+    let panels = panel_grids();
+    let titles = &panels.get(panel_id)?.header.as_ref()?.titles;
+    Some(place_in_strip(titles, tab_id, x))
+}
+
 /// Starts an inline rename of `tab_id`'s title in `panel_id`'s header: an
 /// EDIT child (see [`super::text_input`]) is created over the title rect
 /// recorded at the last paint. Safe to call from any thread; the editor
@@ -1367,6 +1384,24 @@ mod tests {
         assert_eq!((before.anchor, before.focus), (first.1, point(5, 2)));
         let same = extend_by_unit(first, first);
         assert_eq!((same.anchor, same.focus), first);
+    }
+
+    #[test]
+    fn a_dragged_tab_goes_past_those_whose_middle_it_passed() {
+        let tab = |id: u64, left: i32| {
+            let rect = RECT {
+                left,
+                top: 0,
+                right: left + 100,
+                bottom: 30,
+            };
+            (id, rect)
+        };
+        let titles = [tab(1, 0), tab(2, 100), tab(3, 200)];
+        assert_eq!(place_in_strip(&titles, 1, 149), 0);
+        assert_eq!(place_in_strip(&titles, 1, 151), 1);
+        assert_eq!(place_in_strip(&titles, 1, 900), 2);
+        assert_eq!(place_in_strip(&titles, 3, -5), 0);
     }
 
     #[test]

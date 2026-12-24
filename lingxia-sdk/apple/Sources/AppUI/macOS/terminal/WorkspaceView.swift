@@ -921,6 +921,13 @@ final class LingXiaTerminalWorkspaceView: NSView {
         tabRailView.onClose = { [weak self] id in
             self?.askToCloseTab(id: id)
         }
+        tabRailView.onMove = { [weak self] id, place in
+            guard let self, let from = self.tabs.firstIndex(where: { $0.id == id }),
+                  self.tabs.indices.contains(place) else { return }
+            self.tabs.insert(self.tabs.remove(at: from), at: place)
+            self.refreshTabStrip()
+            self.publishAutomationSnapshot()
+        }
         tabRailView.onNewTab = { [weak self] in
             self?.createTabAndActivate()
         }

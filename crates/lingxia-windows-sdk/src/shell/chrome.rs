@@ -51,6 +51,7 @@ pub(crate) use floating_tab_bar::{floating_tabbar_overlay_rect, paint_floating_t
 pub(crate) use icons::painting;
 pub(super) use icons::svg_argb_premultiplied;
 pub use layout::*;
+pub(crate) use native_panel::terminal_tab_drag_source;
 use native_panel::*;
 pub(crate) use notice::paint_shell_notice;
 pub(crate) use phone_bar::*;

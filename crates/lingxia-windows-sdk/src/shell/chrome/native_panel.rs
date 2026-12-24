@@ -178,6 +178,16 @@ pub(super) fn terminal_header_rects(
     }
 }
 
+/// The panel and tab a press on `command` lands on.
+pub(crate) fn terminal_tab_drag_source(command: &WindowsChromeCommand) -> Option<(String, u64)> {
+    if command.id != command_id::NATIVE_PANEL_TAB_CLICK {
+        return None;
+    }
+    let panel_id = command.payload.get("panel_id")?.as_str()?;
+    let tab_id = command.payload.get("tab_id")?.as_u64()?;
+    crate::shell::is_terminal_panel(panel_id).then(|| (panel_id.to_string(), tab_id))
+}
+
 /// Maps a point inside a terminal panel's header to its interactive
 /// elements; `None` for the header background and the terminal body.
 pub(super) fn terminal_header_hit_test(

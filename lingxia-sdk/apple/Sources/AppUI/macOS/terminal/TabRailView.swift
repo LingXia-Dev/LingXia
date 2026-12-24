@@ -174,6 +174,7 @@ final class LingXiaTerminalTabRailView: NSView {
 
     var onSelect: ((UUID) -> Void)?
     var onRenameRequest: ((UUID) -> Void)?
+    var onMove: ((UUID, Int) -> Void)?
     var onClose: ((UUID) -> Void)?
     var onNewTab: (() -> Void)?
     var onToggleSurfaceZoom: (() -> Void)?
@@ -196,6 +197,8 @@ final class LingXiaTerminalTabRailView: NSView {
     private let titleEditor = LingXiaTerminalInlineTitleTextView(frame: .zero)
     private var tabViews: [UUID: LingXiaTerminalTabChromeView] = [:]
     private var editingID: UUID?
+    /// The window that a drag cannot move now.
+    private weak var heldWindow: NSWindow?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -322,6 +325,56 @@ final class LingXiaTerminalTabRailView: NSView {
         editingID != nil
     }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        holdWindow(at: event.locationInWindow)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        holdWindow(at: event.locationInWindow)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        releaseWindow()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        releaseWindow()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        releaseWindow()
+    }
+
+    /// The strip lies in the title bar, where the system moves the window with a drag whatever the
+    /// view does with the press. So the window is held from when the pointer comes over a tab.
+    private func holdWindow(at point: NSPoint) {
+        guard tabViews.values.contains(where: { $0.convert($0.bounds, to: nil).contains(point) }) else {
+            releaseWindow()
+            return
+        }
+        guard let window, heldWindow == nil, window.isMovable else { return }
+        window.isMovable = false
+        heldWindow = window
+    }
+
+    private func releaseWindow() {
+        heldWindow?.isMovable = true
+        heldWindow = nil
+    }
+
     private func rebuildTabs() {
         stackView.arrangedSubviews.forEach {
             stackView.removeArrangedSubview($0)
@@ -336,6 +389,9 @@ final class LingXiaTerminalTabRailView: NSView {
             }
             tabView.onRenameRequest = { [weak self] id in
                 self?.onRenameRequest?(id)
+            }
+            tabView.onPress = { [weak self] id, event in
+                self?.trackDrag(of: id, from: event)
             }
             tabView.onClose = { [weak self] id in
                 self?.onClose?(id)
@@ -363,6 +419,30 @@ final class LingXiaTerminalTabRailView: NSView {
             DispatchQueue.main.async { [weak self] in
                 self?.positionTitleEditor(for: editingID)
             }
+        }
+    }
+
+    /// Moves a pressed tab along with the pointer until the button is up. The views are made anew
+    /// for each order, so none of them could follow the drag itself.
+    private func trackDrag(of id: UUID, from press: NSEvent) {
+        let start = press.locationInWindow.x
+        var dragging = false
+        while let event = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]),
+              event.type == .leftMouseDragged {
+            let x = event.locationInWindow.x
+            dragging = dragging || abs(x - start) > 4
+            guard dragging, let from = items.firstIndex(where: { $0.id == id }) else { continue }
+            stackView.layoutSubtreeIfNeeded()
+            // After those whose middle is to the left of the pointer.
+            let place = tabViews.filter { other, view in
+                other != id && view.convert(view.bounds, to: nil).midX < x
+            }.count
+            if place != from {
+                onMove?(id, place)
+            }
+        }
+        if let window {
+            holdWindow(at: window.mouseLocationOutsideOfEventStream)
         }
     }
 
@@ -419,6 +499,7 @@ final class LingXiaTerminalTabRailView: NSView {
 @MainActor
 private final class LingXiaTerminalTabChromeView: NSView {
     var onSelect: ((UUID) -> Void)?
+    var onPress: ((UUID, NSEvent) -> Void)?
     var onRenameRequest: ((UUID) -> Void)?
     var onClose: ((UUID) -> Void)?
 
@@ -516,6 +597,7 @@ private final class LingXiaTerminalTabChromeView: NSView {
             return
         }
         onSelect?(itemID)
+        onPress?(itemID, event)
     }
 
     override func rightMouseDown(with event: NSEvent) {

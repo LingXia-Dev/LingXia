@@ -9898,6 +9898,56 @@ fn finish_aside_tab_drag(hwnd: HWND, point: Option<(i32, i32)>) -> Option<bool> 
     Some(true)
 }
 
+/// A pressed terminal tab, which may be dragged to another place in its strip.
+#[cfg(feature = "shell-chrome")]
+struct TerminalTabDrag {
+    window: isize,
+    panel_id: String,
+    tab_id: u64,
+    start: (i32, i32),
+    dragging: bool,
+}
+
+/// There is one pointer.
+#[cfg(feature = "shell-chrome")]
+fn terminal_tab_drag() -> std::sync::MutexGuard<'static, Option<TerminalTabDrag>> {
+    static DRAG: Mutex<Option<TerminalTabDrag>> = Mutex::new(None);
+    DRAG.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(feature = "shell-chrome")]
+fn update_terminal_tab_drag(hwnd: HWND, point: (i32, i32)) -> bool {
+    let dragged = {
+        let mut drag = terminal_tab_drag();
+        let Some(drag) = drag
+            .as_mut()
+            .filter(|drag| drag.window == hwnd_handle(hwnd))
+        else {
+            return false;
+        };
+        drag.dragging |= (point.0 - drag.start.0).abs() >= PANE_DRAG_THRESHOLD;
+        drag.dragging.then(|| (drag.panel_id.clone(), drag.tab_id))
+    };
+    if let Some((panel_id, tab_id)) = dragged {
+        crate::shell::drag_terminal_tab(&panel_id, tab_id, point.0);
+    }
+    true
+}
+
+/// `true` when the tab was dragged, and the press is no click.
+#[cfg(feature = "shell-chrome")]
+fn finish_terminal_tab_drag(hwnd: HWND) -> bool {
+    let drag = terminal_tab_drag().take_if(|drag| drag.window == hwnd_handle(hwnd));
+    if !drag.is_some_and(|drag| drag.dragging) {
+        return false;
+    }
+    unsafe {
+        let _ = ReleaseCapture();
+    }
+    true
+}
+
 /// A pressed sidebar group header, which may become a drag toward the
 /// main's edge that moves the lxapp into the side panel.
 #[cfg(feature = "shell-chrome")]
@@ -10245,6 +10295,10 @@ fn handle_chrome_mouse_move(hwnd: HWND, point: (i32, i32), from_host: bool) -> b
     if PANE_DRAG.load(Ordering::Acquire) {
         crate::shell::update_pane_drag(point.0, point.1);
         set_pane_drag_cursor();
+        return true;
+    }
+    #[cfg(feature = "shell-chrome")]
+    if update_terminal_tab_drag(hwnd, point) {
         return true;
     }
     #[cfg(feature = "shell-chrome")]
@@ -10702,6 +10756,19 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
         WindowsChromeHit::Command(command)
         | WindowsChromeHit::CommandWithContext { command, .. } => {
             #[cfg(feature = "shell-chrome")]
+            if let Some((panel_id, tab_id)) = crate::shell::terminal_tab_drag_source(&command) {
+                *terminal_tab_drag() = Some(TerminalTabDrag {
+                    window: hwnd_handle(hwnd),
+                    panel_id,
+                    tab_id,
+                    start: point,
+                    dragging: false,
+                });
+                unsafe {
+                    let _ = SetCapture(hwnd);
+                }
+            }
+            #[cfg(feature = "shell-chrome")]
             if let Some((panel_id, surface_id)) = crate::shell::aside_tab_drag_source(&command) {
                 aside_tab_drags().insert(
                     hwnd_handle(hwnd),
@@ -10739,6 +10806,10 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
 }
 
 fn handle_chrome_left_up(hwnd: HWND, point: (i32, i32)) -> bool {
+    #[cfg(feature = "shell-chrome")]
+    if finish_terminal_tab_drag(hwnd) {
+        return true;
+    }
     #[cfg(feature = "shell-chrome")]
     if finish_aside_tab_drag(hwnd, Some(point)) == Some(true) {
         return true;
@@ -13182,6 +13253,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     let _ = crate::shell::end_terminal_mouse(None);
                     let _ = finish_terminal_selection_drag(hwnd, None);
                     let _ = cancel_pane_drag(hwnd, false);
+                    let _ = finish_terminal_tab_drag(hwnd);
                     let _ = finish_aside_tab_drag(hwnd, None);
                     let _ = finish_main_aside_drag(hwnd, None);
                     cancel_sidebar_resize_drag(hwnd);

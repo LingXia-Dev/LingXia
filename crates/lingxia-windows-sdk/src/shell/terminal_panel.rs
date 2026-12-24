@@ -546,6 +546,41 @@ pub(super) fn activate_terminal_tab(panel_id: &str, tab_id: u64) {
     let _ = (panel_id, tab_id);
 }
 
+/// Moves a tab to where the pointer drags it, and shows it.
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn drag_terminal_tab(panel_id: &str, tab_id: u64, x: i32) {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let Some(to) = super::terminal_grid::tab_place_at(panel_id, tab_id, x) else {
+            return;
+        };
+        let shown = {
+            let mut panels = windows_terminal_panels();
+            let Some(panel) = panels.get_mut(panel_id) else {
+                return;
+            };
+            let Some(from) = panel.tabs.iter().position(|tab| tab.id == tab_id) else {
+                return;
+            };
+            let to = to.min(panel.tabs.len() - 1);
+            let shown = panel.active == from;
+            if shown && from == to {
+                return;
+            }
+            let tab = panel.tabs.remove(from);
+            panel.tabs.insert(to, tab);
+            panel.active = to;
+            shown
+        };
+        publish_tab_strip(panel_id);
+        if !shown {
+            publish_active_snapshot(panel_id);
+        }
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = (panel_id, tab_id, x);
+}
+
 /// Closes `tab_id`'s tab (terminating every pane session in it) and
 /// activates a neighbor; closing the last tab closes the whole panel.
 pub(super) fn close_terminal_tab(panel_id: &str, tab_id: u64) {

@@ -104,6 +104,7 @@ pub(crate) use chrome::{
 };
 pub(crate) use chrome::{
     aside_tab_drag_source, set_aside_tab_drop_targeted, sidebar_drop_rect, sidebar_material_rect,
+    terminal_tab_drag_source,
 };
 pub(crate) use chrome::{
     bottom_tabbar_rect, collapsed_sidebar_tabbar_click_command, collapsed_sidebar_tabbar_popup,
@@ -263,12 +264,12 @@ pub(crate) fn windows_shell_frame_colors() -> (u32, u32, bool) {
 pub(crate) use terminal_panel::install_terminal_automation_authority;
 pub(crate) use terminal_panel::{
     MouseButton, begin_divider_drag, begin_pane_drag, begin_terminal_mouse,
-    begin_terminal_selection, close_pane_at, divider_orientation_at, end_divider_drag,
-    end_pane_drag, end_terminal_mouse, end_terminal_selection, hover_terminal_mouse,
-    is_terminal_panel, open_terminal_link_in, pane_drag_handle_at, pane_hover_rect, scroll_pane_at,
-    select_terminal_row_on_triple_click, select_terminal_word, shows_terminal_link_at,
-    terminal_cell_at, terminal_mouse_held, update_divider_drag, update_pane_drag,
-    update_terminal_mouse, update_terminal_selection,
+    begin_terminal_selection, close_pane_at, divider_orientation_at, drag_terminal_tab,
+    end_divider_drag, end_pane_drag, end_terminal_mouse, end_terminal_selection,
+    hover_terminal_mouse, is_terminal_panel, open_terminal_link_in, pane_drag_handle_at,
+    pane_hover_rect, scroll_pane_at, select_terminal_row_on_triple_click, select_terminal_word,
+    shows_terminal_link_at, terminal_cell_at, terminal_mouse_held, update_divider_drag,
+    update_pane_drag, update_terminal_mouse, update_terminal_selection,
 };
 
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]

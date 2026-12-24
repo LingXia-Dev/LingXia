@@ -21,7 +21,7 @@ no selectable terminal backend in `lingxia.yaml`.
   IME, alternate-screen applications, and application-aware wheel input.
 - Supports multiple terminal workspaces. Each workspace has tabs and a
   four-direction split-pane tree; panes can be focused, resized, closed, and
-  tabs can be renamed. An aside terminal can expand to the full content area;
+  tabs can be renamed and dragged to another place. An aside terminal can expand to the full content area;
   one split pane can temporarily fill its tab. When several panes are open,
   the pane drag affordance includes a close action.
 - **Find...** in the terminal context menu (or Command-F on macOS and
