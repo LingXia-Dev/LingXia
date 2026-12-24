@@ -529,13 +529,7 @@ enum LxAppSurface {
             windowContent.addSubview(card)
             contentHost = card
             floatLayout?.card = card
-            // Match the controller host's rounded screen (the Runner's phone
-            // simulator) so the popup's bottom lands inside the device shape.
-            let hostRadius = hostScreenCornerRadius()
-            if hostRadius > 0 {
-                windowContent.layer?.cornerRadius = hostRadius
-                windowContent.layer?.masksToBounds = true
-            }
+            roundCorners(of: windowContent, card: card, in: context, cardFrame: surfaceFrame)
         } else {
             configureContentChrome(windowContent, kind: kind)
             contentHost = windowContent
@@ -725,9 +719,8 @@ enum LxAppSurface {
         let windowContent = NSView(frame: NSRect(origin: .zero, size: context.frame.size))
         windowContent.wantsLayer = true
         windowContent.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        let hostRadius = hostScreenCornerRadius()
-        if hostRadius > 0 {
-            windowContent.layer?.cornerRadius = hostRadius
+        if let radius = phoneDeviceScreenView()?.layer?.cornerRadius {
+            windowContent.layer?.cornerRadius = radius
             windowContent.layer?.masksToBounds = true
         }
 
@@ -1553,7 +1546,8 @@ enum LxAppSurface {
 
     /// Lay every float out again over its lxapp's current host frame, in the host window
     /// that now shows that lxapp. The host calls this after a device, posture or
-    /// orientation change, which resizes the host window or moves the lxapp to another.
+    /// orientation change, which resizes the host window or moves the lxapp to another, and
+    /// the shell when its page card changes shape.
     static func relayoutFloats() {
         for entry in entries.values where entry.floatLayout != nil {
             relayout(entry)
@@ -1593,9 +1587,7 @@ enum LxAppSurface {
         let (context, surfaceFrame) = floatFrames(layout, appId: entry.appId)
         window.setFrame(context.frame, display: window.isVisible)
         layout.card?.frame = surfaceFrame.offsetBy(dx: -context.frame.minX, dy: -context.frame.minY)
-        let radius = hostScreenCornerRadius()
-        window.contentView?.layer?.cornerRadius = radius
-        window.contentView?.layer?.masksToBounds = radius > 0
+        roundCorners(of: window.contentView, card: layout.card, in: context, cardFrame: surfaceFrame)
         follow(entry, anchor: context.anchorView)
         guard let parent = context.parentWindow, parent !== entry.parentWindow else { return }
         let visible = window.isVisible
@@ -1729,20 +1721,35 @@ enum LxAppSurface {
         ]
     }
 
-    /// Rounded-screen corner radius of a controller host (the Runner's phone
-    /// simulator), found by walking up from the lxapp render view. Returns 0 for a
-    /// desktop shell or a square device shape, so the popup is clipped only when the
-    /// host actually has rounded corners.
-    private static func hostScreenCornerRadius() -> CGFloat {
-        guard LxAppActiveHost.activeShell == nil else { return 0 }
-        var view: NSView? = hostAnchorView
+    /// Cuts a float's window to the rounded shape its region lies in: the shell's page card or
+    /// aside panel, or the Runner phone's screen.
+    private static func roundCorners(
+        of content: NSView?,
+        card: NSView?,
+        in context: SurfaceContext,
+        cardFrame: NSRect
+    ) {
+        let clip = roundedClip(from: context.anchorView)
+        let clipFrame = clip.flatMap { view in
+            view.window?.convertToScreen(view.convert(view.bounds, to: nil))
+        }
+        let corners = FloatCorners(region: context.frame, card: cardFrame, clip: clipFrame)
+        content?.layer?.cornerRadius = clip?.layer?.cornerRadius ?? 0
+        content?.layer?.maskedCorners = corners.window
+        content?.layer?.masksToBounds = !corners.window.isEmpty
+        card?.layer?.maskedCorners = corners.card
+    }
+
+    /// The nearest view at or above `view` that clips to rounded corners.
+    private static func roundedClip(from view: NSView?) -> NSView? {
+        var view = view
         while let current = view {
             if let layer = current.layer, layer.masksToBounds, layer.cornerRadius > 0 {
-                return layer.cornerRadius
+                return current
             }
             view = current.superview
         }
-        return 0
+        return nil
     }
 
     /// Frame of the runner's whole device screen — the rounded screen container,
@@ -1755,14 +1762,7 @@ enum LxAppSurface {
 
     /// The Runner phone's rounded screen, the nearest masked ancestor of the lxapp's view.
     private static func phoneDeviceScreenView() -> NSView? {
-        var view: NSView? = hostAnchorView
-        while let current = view {
-            if let layer = current.layer, layer.masksToBounds, layer.cornerRadius > 0 {
-                return current
-            }
-            view = current.superview
-        }
-        return nil
+        roundedClip(from: hostAnchorView)
     }
 
     /// How far a bottom sheet may reach in the phone Runner: down to the device

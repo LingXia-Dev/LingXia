@@ -2337,6 +2337,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     private func applyChromeStyle(_ style: LxAppChromeStyle) {
         contentPanelView?.layer?.cornerRadius = style.cornerRadius
+        LxAppSurface.relayoutFloats()
         updateContentPanelFullscreenAppearance(style: style)
     }
 
