@@ -136,6 +136,9 @@ export function published(schema) {
   return { ...schema, elements, errors, rules: { ...schema.rules, trait: keep(schema.rules?.trait ?? {}) } };
 }
 
+/** The roles a page may name: not one the engine resolves from another, nor one only a host's theme sets. */
+export const pageRoles = schema => schema.roles.filter(role => !role.internal && role.scope !== 'host');
+
 /** An error as its sources raise it: a published error's preview stages included. */
 export const raisedError = entry => entry.preview && entry.preview !== true
   ? { ...entry, stages: [...new Set([...entry.stages, ...(entry.preview.stages ?? [])])] } : entry;

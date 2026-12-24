@@ -28,6 +28,7 @@ pub fn build(
     options: &BuildOptions,
     progress: Option<ViewProgress>,
 ) -> Result<ViewBuildReport> {
+    super::host_roles::check(&project.root, &project.output_dir)?;
     match project.framework {
         ProjectFramework::React => {
             super::vite_tooling::ensure_component_view_tooling(project, progress.as_ref())?;

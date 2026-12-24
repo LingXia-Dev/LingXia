@@ -733,6 +733,9 @@ test('a palette class and a hex style are colors; dark: on a role and a malforme
     };
     await fails('export function render() { return <view className="bg-surface dark:bg-surface-raised" />; }',
       'VIEW_COLOR: dark:bg-surface-raised: roles follow appearance; drop dark:');
+    for (const name of ['bg-shell', 'hover:bg-shell/40', 'border-shell'])
+      await fails(`export function render() { return <button className="${name}">A</button>; }`,
+        `VIEW_COLOR: ${name}: shell belongs to the host's theme; a page paints its floor with 'canvas' and what lies on it with 'surface'`);
     await fails(`export function render() { return <view style={{ backgroundColor: '#12345' }} />; }`,
       'VIEW_COLOR: backgroundColor: ');
     await fails(`export function render() { return <view style={{ backgroundColor: 'rgb(from red r g b)' }} />; }`,
@@ -814,6 +817,7 @@ test('a color or font literal the build sees fails at the literal, naming the fi
   for (const [source, pattern] of [
     [`<view style={{ color: 'reed' }}/>`, /VIEW_COLOR: color: 'reed' is not a color; did you mean 'red'\?/],
     [`<view style={{ backgroundColor: on ? 'surface' : '#ggg' }}/>`, /VIEW_COLOR: backgroundColor: #ggg is not a hex color/],
+    [`<view style={{ backgroundColor: 'shell' }}/>`, /VIEW_COLOR: backgroundColor: shell belongs to the host's theme/],
     [`<view style={{ color: 'rgb(from red r g b)' }}/>`, /VIEW_COLOR: color: relative color syntax .* is valid CSS but not supported/],
     [`<vector paths={[{ d: 'M0 0', fill: '#12' }]}/>`, /VIEW_COLOR: a vector fill: #12 is not a hex color/],
     [`<text style={{ font: 'bold serif' }}>x</text>`, /VIEW_FONT: font: /],

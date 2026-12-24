@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{THEME_PATH, load};
+use super::{THEME_PATH, load_lxapp};
 
 /// Where the build writes the tokens, relative to the lxapp.
 pub const TOKENS_PATH: &str = ".lingxia/theme/tokens.css";
@@ -38,7 +38,7 @@ pub fn write(root: &Path) -> Result<()> {
 pub fn write_changed(root: &Path) -> Result<bool> {
     let theme = root.join(THEME_PATH);
     let theme = theme.is_file().then_some(theme);
-    let pack = load(theme.as_deref())?;
+    let pack = load_lxapp(theme.as_deref())?;
     let names = match &theme {
         Some(theme) => names_of(theme)?,
         None => None,
@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn the_default_theme_writes_scales_and_no_colours() {
-        let css = stylesheet(&load(None).unwrap(), None).unwrap();
+        let css = stylesheet(&load_lxapp(None).unwrap(), None).unwrap();
         assert!(css.contains("  --text-sm: 13px;\n  --text-sm--line-height: 18px;"));
         assert!(css.contains("  --radius: 8px;") && css.contains("  --radius-lg: 10px;"));
         assert!(!css.contains("--color") && !css.contains("--radius-full"));
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_names_map_writes_aliases_of_the_steps_never_lengths() {
-        let css = stylesheet(&load(None).unwrap(), Some(&liuli_names())).unwrap();
+        let css = stylesheet(&load_lxapp(None).unwrap(), Some(&liuli_names())).unwrap();
         for line in [
             "  --text-footnote: var(--text-sm);\n  --text-footnote--line-height: var(--text-sm--line-height);",
             "  --text-display: var(--text-3xl);",

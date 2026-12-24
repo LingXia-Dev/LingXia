@@ -1,6 +1,6 @@
 //! Theme roles for native chrome and WebView pages, from the same resolver View pages use.
 
-use lingxia_theme::{Rgba, Role, ThemeLooks, looks};
+use lingxia_theme::{Rgba, Role, ThemeLooks, looks, lxapp_pack};
 use std::sync::{Arc, Mutex};
 
 type HostThemeListener = Box<dyn Fn() + Send + Sync>;
@@ -48,11 +48,12 @@ pub fn app_role(appid: &str, role: Role, dark: bool) -> Rgba {
     looks.role(role, dark, high_contrast())
 }
 
-/// A role as `#rrggbb` for native chrome: `appid`'s theme, or with an empty `appid` the host's
-/// (`None` without a host theme). `None` for an unknown role name.
+/// A role as `#rrggbb` for native chrome: `appid`'s theme, or with an empty `appid`, and for a role
+/// only a host's theme sets, the host's (`None` without a host theme). `None` for an unknown role
+/// name.
 pub fn theme_role_hex(appid: &str, role: &str, dark: bool) -> Option<String> {
     let role = Role::from_name(role)?;
-    let color = if appid.is_empty() {
+    let color = if appid.is_empty() || role.host_only() {
         host_role(role, dark)?
     } else {
         app_role(appid, role, dark)
@@ -60,12 +61,12 @@ pub fn theme_role_hex(appid: &str, role: &str, dark: bool) -> Option<String> {
     Some(color.hex())
 }
 
-/// `--lx-<role>` for every role and `--lx-app-<name>` for every app colour of one look, as CSS
-/// declarations.
+/// `--lx-<role>` for every role but the host's own and `--lx-app-<name>` for every app colour of
+/// one look, as CSS declarations.
 fn declarations(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> String {
     let palette = looks.palette(dark, high_contrast);
     let mut out = String::new();
-    for role in Role::ALL {
+    for role in Role::ALL.into_iter().filter(|role| !role.host_only()) {
         out.push_str("--lx-");
         out.push_str(role.name());
         out.push(':');
@@ -97,6 +98,8 @@ pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> usize {
     // Past every seeded pack (revision 0), and rising so a View drops an older push.
     static REVISION: AtomicU64 = AtomicU64::new(0);
     let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
+    let own = appid.map(|_| lxapp_pack(pack.to_owned()));
+    let pack = own.as_deref().unwrap_or(pack);
     let apps: Vec<Arc<super::LxApp>> = match appid {
         Some(appid) => super::try_get(appid).into_iter().collect(),
         None => {
@@ -210,6 +213,7 @@ mod tests {
             "{css}"
         );
         assert_eq!(css.matches("--lx-accent:").count(), 1);
+        assert!(!css.contains("--lx-shell"), "the host's own ground: {css}");
         assert_eq!(css.matches('{').count(), 1);
     }
 

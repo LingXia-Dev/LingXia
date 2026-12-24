@@ -110,6 +110,7 @@ LingXia default, never from the host's.
 - `theme.light` / `theme.dark` are errors: colours come only from theme files.
 - Native chrome takes roles: around a page (navigation bar, tab bar, pull-to-refresh, transition
   floor) the roles of that page's theme; product chrome (desktop shell, capsule) the host theme's.
+  `shell` is the ground around pages: only a host theme sets it, and left out it is derived from `canvas`.
   Without a host theme the desktop shell keeps native colours and pages use the LingXia default.
 - `defaultAppearance` applies until the user picks a scheme
   ([product settings](../lxapp/core.md#product-settings)); an lxapp's own

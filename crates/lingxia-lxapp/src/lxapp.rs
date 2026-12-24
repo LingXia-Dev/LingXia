@@ -3676,7 +3676,7 @@ impl LxApp {
                 .with_appid(self.appid.clone());
             return None;
         }
-        String::from_utf8(bytes).ok()
+        String::from_utf8(bytes).ok().map(lingxia_theme::lxapp_pack)
     }
 
     /// The plugin's own bundled `theme.json`, if it declares one.
@@ -3685,7 +3685,7 @@ impl LxApp {
         let internal = crate::plugin::build_plugin_page_path(plugin_id, "theme.json");
         let bytes = self.read_bytes(&internal).ok()?;
         if bytes.len() <= LIMIT {
-            return String::from_utf8(bytes).ok();
+            return String::from_utf8(bytes).ok().map(lingxia_theme::lxapp_pack);
         }
         warn!(
             "{} is over {LIMIT} bytes; falling back to host theme",

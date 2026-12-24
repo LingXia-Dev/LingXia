@@ -377,12 +377,12 @@
         "canvas": {
           "type": "string",
           "minLength": 1,
-          "description": "Window and page floor."
+          "description": "The floor a page stands on, and the native floor under it."
         },
         "surface": {
           "type": "string",
           "minLength": 1,
-          "description": "Cards, cells and sheets."
+          "description": "What lies on the page floor: cards, cells, fields and bars."
         },
         "surface-raised": {
           "type": "string",
@@ -738,6 +738,11 @@
           "type": "string",
           "minLength": 1,
           "description": "`danger` as drawn inside an overlay: the contrast `danger` has on surface, at least 4.5:1, so destructive text reads there. `under` maps by role, so a `danger` fill there takes it too; destructive fills use `danger-solid`."
+        },
+        "shell": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the product draws around pages: window ground, sidebar, rail and gutters. Set by a host theme; a page cannot name it."
         }
       }
     }

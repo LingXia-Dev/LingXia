@@ -3,6 +3,7 @@ mod bundler;
 pub(crate) mod compiler;
 pub(in crate::lxapp) mod engine;
 pub(crate) mod gpu;
+mod host_roles;
 mod react;
 mod vite_assets;
 mod vite_html;

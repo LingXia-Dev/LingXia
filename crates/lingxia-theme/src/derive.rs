@@ -3,7 +3,7 @@
 
 use crate::ALIKE;
 use crate::color::{Oklch, Rgba, contrast, distance, ensure_contrast, over};
-use crate::generated::{ROLE_COUNT, Role};
+use crate::generated::{CONTRAST, ROLE_COUNT, Role};
 
 /// The tinted fills a separator may sit on. `neutral-soft` is left out: under high contrast it is
 /// itself an edge 3:1 off the floors.
@@ -120,6 +120,13 @@ const WARNING_SHARE: [f64; 2] = [0.83, 0.7];
 const WHITE_BIAS: f64 = 1.25;
 /// How far overlays lift off `surface-raised` in dark, where a shadow alone does not separate them.
 const OVERLAY_LIFT: f64 = 0.045;
+/// How far the shell sits below `canvas` in lightness, light then dark.
+const SHELL_STEP: [f64; 2] = [0.035, 0.03];
+/// A dark canvas under this lightness has no room below it, so its shell goes lighter, to at least
+/// this: anything darker still looks black.
+const SHELL_DARKEST: f64 = 0.15;
+/// The shell's tint in light: a little stronger than the canvas's, and enough to be seen.
+const SHELL_TINT: (f64, f64) = (1.15, 0.012);
 /// Hover and pressed fills of each solid. A pack never writes them: a press must always go
 /// past hover from the fill, which an opacity over the page cannot promise.
 pub(crate) const SHADES: [(Role, Role, Role); 2] = [
@@ -424,8 +431,8 @@ fn spread(
     chosen
 }
 
-/// The accent a seed gives before its text is fitted: its own tone, moved to stand `off` the page.
-fn seeded(seed: Rgba, surface: Rgba, canvas: Rgba, off: f64, dark: bool) -> Rgba {
+/// The accent a seed gives before its text is fitted: its own tone, moved to stand `off` each ground.
+fn seeded(seed: Rgba, grounds: &[Rgba], off: f64, dark: bool) -> Rgba {
     let tone = seed.oklch();
     let l = if dark {
         tone.l.max(0.7)
@@ -433,7 +440,9 @@ fn seeded(seed: Rgba, surface: Rgba, canvas: Rgba, off: f64, dark: bool) -> Rgba
         tone.l.min(0.6)
     };
     let start = Oklch { l, ..tone }.rgba(255);
-    ensure_contrast(ensure_contrast(start, surface, off), canvas, off)
+    grounds.iter().fold(start, |accent, &ground| {
+        ensure_contrast(accent, ground, off)
+    })
 }
 
 /// Where overlays float: `raised`, a step lighter in dark.
@@ -447,6 +456,34 @@ pub(crate) fn overlay(raised: Rgba, dark: bool) -> Rgba {
         ..tone
     }
     .rgba(255)
+}
+
+/// The ground around pages: `canvas` a step darker, or lighter where a dark canvas leaves no room,
+/// brought back toward `canvas` until it `holds` what is drawn on it.
+pub(crate) fn shell(canvas: Rgba, dark: bool, holds: impl Fn(Rgba) -> bool) -> Rgba {
+    let floor = canvas.oklch();
+    let (l, c) = if !dark {
+        let (gain, least) = SHELL_TINT;
+        // A gray canvas has no hue to strengthen.
+        let c = (floor.c.max(least) * gain).min(floor.c * 3.0);
+        (floor.l - SHELL_STEP[0], c)
+    } else if floor.l < SHELL_DARKEST {
+        ((floor.l + SHELL_STEP[1]).max(SHELL_DARKEST), floor.c)
+    } else {
+        (floor.l - SHELL_STEP[1], floor.c)
+    };
+    (0..20)
+        .map(|back| {
+            let kept = 1.0 - f64::from(back) / 20.0;
+            Oklch {
+                l: floor.l + (l - floor.l) * kept,
+                c: floor.c + (c - floor.c) * kept,
+                h: floor.h,
+            }
+            .rgba(255)
+        })
+        .find(|&shell| holds(shell))
+        .unwrap_or(canvas)
 }
 
 /// The near-black text of `fill`'s hue that reads on it where white does not.
@@ -561,6 +598,7 @@ impl Build<'_> {
 
     /// Every derived role the pack left out.
     pub(crate) fn run(&mut self, seed: Rgba, sides: &Sides) {
+        self.shell();
         self.accent(seed);
         self.overlay();
         let tint = Tint::Chroma(self.pick(STATUS_TINT));
@@ -611,13 +649,16 @@ impl Build<'_> {
     }
 
     /// Under high contrast each text role reads 7:1 on the tints Liuli draws it on: soft fills, the
-    /// sunken well, the overlay and `text/6`/`text/12` washes. The text moves first; a soft fill
-    /// gives way toward its floor only when the text has reached black or white.
+    /// sunken well, the overlay, `text/6`/`text/12` washes and a hovered row of the shell. The text
+    /// moves first; a soft fill gives way toward its floor only when the text has reached black or
+    /// white.
     fn text_on_tints(&mut self) {
         if !(self.strong && self.movable) {
             return;
         }
-        let (washes, text) = (self.washes(), crate::boosted(4.5));
+        let text = crate::boosted(4.5);
+        let mut washes = self.washes().to_vec();
+        washes.push(self.wash(0x0f, Role::Shell));
         let statuses = [Role::SuccessSoft, Role::WarningSoft, Role::DangerSoft];
         for (role, grounds, washed) in [
             (
@@ -666,13 +707,16 @@ impl Build<'_> {
 
     /// `text/6` over surface and canvas, and `text/12` over surface.
     fn washes(&self) -> [Rgba; 3] {
-        let Rgba([r, g, b, _]) = self.get(Role::Text);
-        let wash = |alpha: u8, floor: Role| over(Rgba([r, g, b, alpha]), self.get(floor));
         [
-            wash(0x0f, Role::Surface),
-            wash(0x0f, Role::Canvas),
-            wash(0x1f, Role::Surface),
+            self.wash(0x0f, Role::Surface),
+            self.wash(0x0f, Role::Canvas),
+            self.wash(0x1f, Role::Surface),
         ]
+    }
+
+    fn wash(&self, alpha: u8, floor: Role) -> Rgba {
+        let Rgba([r, g, b, _]) = self.get(Role::Text);
+        over(Rgba([r, g, b, alpha]), self.get(floor))
     }
 
     /// Holds `role` `need` off each ground. With `moves`, it goes away from them, as far as black or
@@ -733,7 +777,13 @@ impl Build<'_> {
         if !(self.strong && self.movable) || self.is_locked(Role::Line) {
             return;
         }
-        let floors = [Role::Surface, Role::Canvas, Role::SurfaceSunken].map(|role| self.get(role));
+        let floors = [
+            Role::Surface,
+            Role::Canvas,
+            Role::SurfaceSunken,
+            Role::Shell,
+        ]
+        .map(|role| self.get(role));
         let text = self.get(Role::Text);
         let mut grounds: Vec<Rgba> = floors.to_vec();
         for floor in [self.get(Role::Surface), self.get(Role::Canvas)] {
@@ -832,17 +882,38 @@ impl Build<'_> {
         self.put(Role::NeutralSoft, fill(alpha));
     }
 
+    /// The ground around pages, as far off `canvas` as the colors already placed on it allow. The
+    /// accent counts only when written: a derived one is fitted to the shell instead.
+    fn shell(&mut self) {
+        let inks: Vec<(Rgba, f64)> = CONTRAST
+            .iter()
+            .filter(|&&(ink, ground, _)| {
+                ground == Role::Shell && (ink != Role::Accent || self.has(ink))
+            })
+            .map(|&(ink, _, ratio)| (self.get(ink), self.need(ratio)))
+            .collect();
+        let ground = shell(self.get(Role::Canvas), self.dark, |ground| {
+            inks.iter()
+                .all(|&(ink, need)| contrast(over(ink, ground), ground) >= need)
+        });
+        self.put(Role::Shell, ground);
+    }
+
     fn accent(&mut self, seed: Rgba) {
         let tone = seed.oklch();
-        let (surface, canvas) = (self.get(Role::Surface), self.get(Role::Canvas));
-        // Links and text buttons are accent text, so it reads as text on both floors.
+        // Links and text buttons are accent text, so it reads as text on every ground it is held to.
+        let grounds: Vec<Rgba> = CONTRAST
+            .iter()
+            .filter(|(ink, ..)| *ink == Role::Accent)
+            .map(|&(_, ground, _)| self.get(ground))
+            .collect();
         let off = self.need(4.5);
         if self.has(Role::Accent) {
             let (_, on) = self.pair(self.get(Role::Accent), Role::OnAccent, &[], false);
             self.put(Role::OnAccent, on);
         } else {
-            let start = seeded(seed, surface, canvas, off, self.dark);
-            let (accent, on) = self.pair(start, Role::OnAccent, &[surface, canvas], true);
+            let start = seeded(seed, &grounds, off, self.dark);
+            let (accent, on) = self.pair(start, Role::OnAccent, &grounds, true);
             self.put(Role::Accent, accent);
             self.put(Role::OnAccent, on);
         }
@@ -1112,13 +1183,8 @@ impl Build<'_> {
     fn categorical(&mut self, seed: Rgba, sides: &Sides) {
         let (surface, off) = (self.get(Role::Surface), self.need(3.0));
         let accents = [0, 1].map(|side| {
-            seeded(
-                seed,
-                sides.surface[side],
-                sides.canvas[side],
-                4.5,
-                side == 1,
-            )
+            let grounds = [sides.surface[side], sides.canvas[side]];
+            seeded(seed, &grounds, 4.5, side == 1)
         });
         let seed = seed.oklch();
         // The first hue is no stronger than the accent it follows.

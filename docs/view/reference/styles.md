@@ -240,10 +240,13 @@ role-shaped classes and `app.<name>` values beside the roles.
 A pack writes the authored roles. Fixed roles are the same in every pack, and derived roles are computed from the
 authored ones and the accent seed, unless a pack sets them.
 
+`shell`, the ground a product draws around pages, belongs to the host's theme: a page cannot name it, and its
+floor is `canvas`.
+
 | Role | Set by | Minimum contrast | Use |
 | --- | --- | --- | --- |
-| `canvas` | the pack |  | Window and page floor. |
-| `surface` | the pack |  | Cards, cells and sheets. |
+| `canvas` | the pack |  | The floor a page stands on, and the native floor under it. |
+| `surface` | the pack |  | What lies on the page floor: cards, cells, fields and bars. |
 | `surface-raised` | the pack |  | Raised cards and panels that stay in the page. |
 | `surface-sunken` | the pack |  | Inset fields and grouped backgrounds. |
 | `line` | the pack | 1.2:1 on `surface`, 1.1:1 on `canvas`, 1.1:1 on `surface-sunken`, 1.1:1 on `surface-raised` | Decorative separators and card borders; interactive boundaries use line-strong. |

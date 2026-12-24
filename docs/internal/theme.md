@@ -40,13 +40,31 @@ Each role carries a `tier`, generated into Rust and JS:
 | --- | --- | --- |
 | authored | 12 | surfaces, lines, text, `danger`/`success`/`warning`; what a pack writes with an accent seed |
 | fixed | 6 | `scrim`, `shadow`, `media`, `on-media`, `knob`, `media-canvas`; written or taken from the pack's dark canvas / the default |
-| derived | 52 | accent family incl. `*-solid` and its hover/pressed steps, `focus`, status on/soft/solid/mark, info, `hue-1..8` and their soft forms, `chart-1..8`, `selection`, `surface-overlay` |
+| derived | 53 | accent family incl. `*-solid` and its hover/pressed steps, `focus`, status on/soft/solid/mark, info, `hue-1..8` and their soft forms, `chart-1..8`, `selection`, `surface-overlay`, `shell` |
 
 `resolve` computes every derived role a pack does not write, in OKLCH, so each passes its pairs; a
 derived hue avoids the chart colours and yields to a status colour it would read as. A role a pack
 writes explicitly is used as written and held to the same pairs.
 
 Add a role only when a component needs a colour no existing role carries with a passing pair.
+
+### Grounds
+
+`shell` is what the product draws around pages, `canvas` a page's floor and the native floor under
+it, `surface` what lies on the floor, `surface-overlay` everything that floats.
+
+`shell` has `scope: "host"` in the schema: a role only a host's theme sets.
+
+- No page can name it. It is absent from `ColorRole`, the classes, `colors.*.on`, `--lx-<role>` and
+  the palette page tests read; the colour grammar and the WebView build refuse it by name and say
+  what to use. It keeps its slot in the resolved palette, for native code.
+- An lxapp's own theme that writes it fails the build (`check_lxapp`); from an installed lxapp it is
+  dropped before the pack is checked (`lxapp_pack`).
+- Unwritten, it is a step under `canvas`, less where a written colour could not hold its pair on
+  the full step. The accent the engine derives is fitted to the shell instead, so the accent of
+  a page and of the shell around it are one colour.
+- `check` reports its pairs only for a pack that wrote it. A pack with its own `canvas` does not take
+  the `shell` of the pack it is completed from.
 
 ## Resolution and proof
 
@@ -149,8 +167,10 @@ or page config.
 
 Host chrome around a page (navigation bar, tab bar, separator, window floor) takes `surface`,
 `line`, `text`, `text-muted`, `accent` and `canvas` from `theme_for(appid)` in the page's
-appearance, the same way on every host. Product chrome (desktop rows, aside) takes the host pack's
-roles. WebView pages get the same roles as `--lx-<role>`, and the pack's app colours as
+appearance, the same way on every host. Product chrome (the desktop window ground, sidebar, rail,
+gutters, aside) takes the host pack's roles, its ground `shell`, in the host's appearance: a page that pins
+its own look changes the floor, not the shell around it. WebView pages get the roles a page may name as
+`--lx-<role>`, and the pack's app colours as
 `--lx-app-<name>`, from the same resolver before first paint; `@lingxia/webview`'s canvas and
 Tailwind preset read only these variables.
 

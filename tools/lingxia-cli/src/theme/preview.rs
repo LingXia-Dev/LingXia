@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tungstenite::Error as WsError;
 use tungstenite::protocol::Message;
 
-use super::{THEME_PATH, load};
+use super::{THEME_PATH, load_lxapp};
 use crate::commands::dev::attach::{connect_host, send_message};
 
 /// Each look as the Runner sets it: its name, the appearance and the contrast.
@@ -30,7 +30,7 @@ pub fn run() -> Result<()> {
     }
     let theme = Path::new(THEME_PATH);
     // Fail on the theme's own problems before a build reaches them.
-    let pack = load(theme.is_file().then_some(theme))?;
+    let pack = load_lxapp(theme.is_file().then_some(theme))?;
     let mut dev = Command::new(std::env::current_exe()?)
         .arg("dev")
         .stdin(Stdio::null())

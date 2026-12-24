@@ -4,9 +4,9 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Role {
-    /// Window and page floor.
+    /// The floor a page stands on, and the native floor under it.
     Canvas = 0,
-    /// Cards, cells and sheets.
+    /// What lies on the page floor: cards, cells, fields and bars.
     Surface = 1,
     /// Raised cards and panels that stay in the page.
     SurfaceRaised = 2,
@@ -158,9 +158,11 @@ pub enum Role {
     DangerOnRaised = 75,
     /// `danger` as drawn inside an overlay: the contrast `danger` has on surface, at least 4.5:1, so destructive text reads there. `under` maps by role, so a `danger` fill there takes it too; destructive fills use `danger-solid`.
     DangerOnOverlay = 76,
+    /// What the product draws around pages: window ground, sidebar, rail and gutters. Set by a host theme; a page cannot name it.
+    Shell = 77,
 }
 
-pub const ROLE_COUNT: usize = 77;
+pub const ROLE_COUNT: usize = 78;
 
 impl Role {
     pub const ALL: [Role; ROLE_COUNT] = [
@@ -241,6 +243,7 @@ impl Role {
         Role::LineStrongOnOverlay,
         Role::DangerOnRaised,
         Role::DangerOnOverlay,
+        Role::Shell,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -322,6 +325,7 @@ impl Role {
             Role::LineStrongOnOverlay => "line-strong-on-overlay",
             Role::DangerOnRaised => "danger-on-raised",
             Role::DangerOnOverlay => "danger-on-overlay",
+            Role::Shell => "shell",
         }
     }
 
@@ -329,17 +333,23 @@ impl Role {
         Role::ALL.into_iter().find(|role| role.name() == name)
     }
 
-    /// Whether a page may name it; an internal role is only ever resolved from another.
+    /// Whether a page may name it: not an internal role, only ever resolved from another, nor a host's.
     pub const fn authorable(self) -> bool {
-        !matches!(
-            self,
-            Role::LineOnRaised
-                | Role::LineStrongOnRaised
-                | Role::LineOnOverlay
-                | Role::LineStrongOnOverlay
-                | Role::DangerOnRaised
-                | Role::DangerOnOverlay
-        )
+        !self.host_only()
+            && !matches!(
+                self,
+                Role::LineOnRaised
+                    | Role::LineStrongOnRaised
+                    | Role::LineOnOverlay
+                    | Role::LineStrongOnOverlay
+                    | Role::DangerOnRaised
+                    | Role::DangerOnOverlay
+            )
+    }
+
+    /// Whether only a host's theme sets it, for what the product draws around pages.
+    pub const fn host_only(self) -> bool {
+        matches!(self, Role::Shell)
     }
 
     /// The role this one draws as inside `surface`: a line or `danger` keeps its contrast on a lifted surface.
@@ -398,10 +408,12 @@ pub const CONTRAST: &[(Role, Role, f32)] = &[
     (Role::Line, Role::Canvas, 1.1),
     (Role::Line, Role::SurfaceSunken, 1.1),
     (Role::Line, Role::SurfaceRaised, 1.1),
+    (Role::Line, Role::Shell, 1.1),
     (Role::Text, Role::Canvas, 4.5),
     (Role::Text, Role::Surface, 4.5),
     (Role::Text, Role::SurfaceRaised, 4.5),
     (Role::Text, Role::SurfaceSunken, 4.5),
+    (Role::Text, Role::Shell, 4.5),
     (Role::Text, Role::Selection, 4.5),
     (Role::Text, Role::SurfaceOverlay, 4.5),
     (Role::Text, Role::Hue1Soft, 4.5),
@@ -415,10 +427,12 @@ pub const CONTRAST: &[(Role, Role, f32)] = &[
     (Role::TextMuted, Role::Canvas, 4.5),
     (Role::TextMuted, Role::Surface, 4.5),
     (Role::TextMuted, Role::SurfaceOverlay, 4.5),
+    (Role::TextMuted, Role::Shell, 4.5),
     (Role::TextFaint, Role::Surface, 3.0),
     (Role::TextFaint, Role::SurfaceOverlay, 3.0),
     (Role::Accent, Role::Surface, 4.5),
     (Role::Accent, Role::Canvas, 4.5),
+    (Role::Accent, Role::Shell, 4.5),
     (Role::OnAccent, Role::Accent, 4.5),
     (Role::OnAccentSoft, Role::AccentSoft, 4.5),
     (Role::Danger, Role::Surface, 3.0),

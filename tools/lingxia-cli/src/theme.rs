@@ -59,7 +59,8 @@ pub fn run(command: ThemeCommand) -> Result<()> {
                     .with_context(|| format!("no {THEME_PATH} here; name the theme file"))?,
             };
             let pack = match extends.as_deref() {
-                Some(id) => load_from(&file, &base(Some(id))?)?,
+                Some(id) => load_from(&file, base(Some(id))?)?,
+                None if is_lxapps(&file) => load_lxapp(Some(&file))?,
                 None => load(Some(&file))?,
             };
             println!(
@@ -81,21 +82,51 @@ pub fn run(command: ThemeCommand) -> Result<()> {
 pub fn load(path: Option<&Path>) -> Result<Pack> {
     match path {
         Some(path) => {
-            let written = written(path, &mut Vec::new())?;
-            let pack = serde_json::from_value(written)
-                .with_context(|| format!("{} is not a theme", path.display()))?;
+            let pack = parse(written(path, &mut Vec::new())?, path)?;
             checked(lingxia_theme::complete(pack))
         }
         None => checked(lingxia_theme::default_pack()),
     }
 }
 
+/// [`load`] for an lxapp's own theme: it may not write a role only the host's theme sets, and does
+/// without one it would inherit from a theme it extends.
+pub fn load_lxapp(path: Option<&Path>) -> Result<Pack> {
+    let Some(path) = path else {
+        return load(None);
+    };
+    let own = parse(read_value(path)?.0, path)?;
+    let pack = parse(written(path, &mut Vec::new())?, path)?;
+    checked_after(
+        lingxia_theme::complete(lingxia_theme::without_host_roles(pack)),
+        lingxia_theme::check_lxapp(&own),
+    )
+}
+
+/// Whether the theme file at `path` is an lxapp's own, beside its manifest.
+fn is_lxapps(path: &Path) -> bool {
+    ["lxapp.json", "lxplugin.json"]
+        .iter()
+        .any(|manifest| path.with_file_name(manifest).is_file())
+}
+
+fn parse(value: Value, path: &Path) -> Result<Pack> {
+    serde_json::from_value(value).with_context(|| format!("{} is not a theme", path.display()))
+}
+
 /// The theme at `path` completed from `base`, which replaces any `extends` it names.
-pub fn load_from(path: &Path, base: &Pack) -> Result<Pack> {
+pub fn load_from(path: &Path, base: Pack) -> Result<Pack> {
     let (value, _) = read_value(path)?;
-    let explicit: Pack = serde_json::from_value(value.clone())
-        .with_context(|| format!("{} is not a theme", path.display()))?;
-    let mut completed = lingxia_theme::complete_from(explicit.clone(), base);
+    let explicit = parse(value.clone(), path)?;
+    let (base, refused) = if is_lxapps(path) {
+        (
+            lingxia_theme::without_host_roles(base),
+            lingxia_theme::check_lxapp(&explicit),
+        )
+    } else {
+        (base, Vec::new())
+    };
+    let mut completed = lingxia_theme::complete_from(explicit.clone(), &base);
     if let Some(family) = value.get("type").and_then(|t| t.get("family")) {
         if family.get("sans").is_some() {
             completed.typography.family.sans = explicit.typography.family.sans;
@@ -130,7 +161,7 @@ pub fn load_from(path: &Path, base: &Pack) -> Result<Pack> {
             completed.motion.exit = explicit.motion.exit;
         }
     }
-    checked(completed)
+    checked_after(completed, refused)
 }
 
 /// A theme file as written, without `$schema`, and the id it `extends`.
@@ -194,8 +225,32 @@ fn written(path: &Path, chain: &mut Vec<PathBuf>) -> Result<Value> {
         )
     })?;
     let mut base = written(&file, chain)?;
+    drop_shell_under_own_canvas(&mut base, &value);
     overlay(&mut base, value);
     Ok(base)
+}
+
+/// A shell belongs to the canvas it was written round: a look whose canvas `top` writes does not
+/// take the one `base` wrote, as in [`lingxia_theme::complete_from`].
+fn drop_shell_under_own_canvas(base: &mut Value, top: &Value) {
+    let paints = |look: &str| top.pointer(&format!("/appearance/{look}/canvas")).is_some();
+    for (look, strong) in [
+        ("light", "high-contrast-light"),
+        ("dark", "high-contrast-dark"),
+    ] {
+        for (look, own) in [
+            (look, paints(look)),
+            (strong, paints(look) || paints(strong)),
+        ] {
+            if own
+                && let Some(colors) = base
+                    .pointer_mut(&format!("/appearance/{look}"))
+                    .and_then(Value::as_object_mut)
+            {
+                colors.remove("shell");
+            }
+        }
+    }
 }
 
 /// `top` written over `base`: objects merge key by key, anything else replaces.
@@ -315,7 +370,7 @@ fn app_color_pairs(pack: &Pack) -> Vec<String> {
 /// The lxapp theme at `root` in its four looks, as wire colour names to hex, for the page
 /// compiler to measure text on gradients; null without a theme or one that does not parse.
 pub fn project_looks(root: &Path) -> Value {
-    load(Some(&root.join(THEME_PATH))).map_or(Value::Null, |pack| looks(&pack))
+    load_lxapp(Some(&root.join(THEME_PATH))).map_or(Value::Null, |pack| looks(&pack))
 }
 
 /// `pack` resolved for light, dark and both high-contrast looks: each role and `app.<name>`.
@@ -349,7 +404,12 @@ pub fn looks(pack: &Pack) -> Value {
 }
 
 fn checked(pack: Pack) -> Result<Pack> {
-    let problems = lingxia_theme::check(&pack);
+    checked_after(pack, Vec::new())
+}
+
+/// `pack` when neither its checks nor the `problems` already found refuse it.
+fn checked_after(pack: Pack, mut problems: Vec<lingxia_theme::Problem>) -> Result<Pack> {
+    problems.extend(lingxia_theme::check(&pack));
     if !problems.is_empty() {
         let list: Vec<String> = problems.iter().map(|p| format!("  {p}")).collect();
         bail!("theme {} fails its checks:\n{}", pack.name, list.join("\n"));
@@ -401,6 +461,7 @@ fn new(id: &str, seed: Option<&str>, extends: Option<&str>, out: &Path) -> Resul
             .with_context(|| format!("--seed {seed} is not #rrggbb"))?;
     }
     let base_path = extends.map(base_file).transpose()?.flatten();
+    let mut base = base(extends)?;
     // What the extended theme's author wrote, not its completion: the new file keeps only that.
     let mut theme = match &base_path {
         Some(path) => serde_json::from_str::<Value>(
@@ -409,6 +470,10 @@ fn new(id: &str, seed: Option<&str>, extends: Option<&str>, out: &Path) -> Resul
         .with_context(|| format!("{} is not a theme", path.display()))?,
         None => json!({ "version": 1 }),
     };
+    if is_lxapps(out) {
+        drop_host_roles(&mut theme);
+        base = lingxia_theme::without_host_roles(base);
+    }
     let object = theme
         .as_object_mut()
         .context("a theme file is a JSON object")?;
@@ -432,7 +497,6 @@ fn new(id: &str, seed: Option<&str>, extends: Option<&str>, out: &Path) -> Resul
         object.insert("accent".into(), json!({ "seed": seed, "derive": true }));
     }
     let text = serde_json::to_string_pretty(&theme)? + "\n";
-    let base = base(extends)?;
     let mut written = theme.clone();
     if let Some(object) = written.as_object_mut() {
         object.remove("$schema");
@@ -451,6 +515,18 @@ fn new(id: &str, seed: Option<&str>, extends: Option<&str>, out: &Path) -> Resul
         out.display()
     );
     Ok(())
+}
+
+/// An lxapp's theme that starts from a host's leaves the host's own roles behind.
+fn drop_host_roles(theme: &mut Value) {
+    let looks = theme.get_mut("appearance").and_then(Value::as_object_mut);
+    for look in looks.into_iter().flat_map(|looks| looks.values_mut()) {
+        if let Some(colors) = look.as_object_mut() {
+            colors.retain(|name, _| {
+                !lingxia_theme::Role::from_name(name).is_some_and(lingxia_theme::Role::host_only)
+            });
+        }
+    }
 }
 
 /// The theme JSON Schema `@lingxia/view` ships, relative to `dir`, for editor completion.
@@ -590,9 +666,83 @@ mod tests {
     }
 
     #[test]
+    fn the_hosts_theme_may_set_the_shell_and_an_lxapps_may_not() {
+        let dir = scratch("shell");
+        let host = dir.join("ocean.json");
+        fs::write(
+            &host,
+            r##"{ "name": "ocean", "version": 1, "appearance": { "light": { "shell": "#edeff7" } } }"##,
+        )
+        .unwrap();
+        assert!(
+            load(Some(&host))
+                .unwrap()
+                .appearance
+                .light
+                .contains_key("shell")
+        );
+
+        let app = dir.join("app");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(app.join("lxapp.json"), "{}").unwrap();
+        let theme = app.join(THEME_PATH);
+        fs::copy(&host, &theme).unwrap();
+        let error = load_lxapp(Some(&theme)).unwrap_err().to_string();
+        assert!(
+            error.contains(
+                "light: shell belongs to the host's theme; an lxapp paints its page with canvas"
+            ),
+            "{error}"
+        );
+        let checked = run(ThemeCommand::Check {
+            file: Some(theme.clone()),
+            extends: None,
+        });
+        assert!(checked.unwrap_err().to_string().contains("shell belongs"));
+        assert_eq!(project_looks(&app), Value::Null);
+
+        // One it only inherits is left out, and one it is started from is not copied.
+        fs::copy(&host, app.join("ocean.json")).unwrap();
+        fs::write(
+            &theme,
+            r#"{ "name": "app", "version": 1, "extends": "ocean" }"#,
+        )
+        .unwrap();
+        let pack = load_lxapp(Some(&theme)).unwrap();
+        assert!(!pack.appearance.light.contains_key("shell"));
+        fs::remove_file(&theme).unwrap();
+        new("app", None, Some(host.to_str().unwrap()), &theme).unwrap();
+        assert!(!fs::read_to_string(&theme).unwrap().contains("shell"));
+        assert!(load_lxapp(Some(&theme)).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn an_unknown_base_says_where_it_looked() {
         let error = base(Some("nowhere")).unwrap_err().to_string();
         assert!(error.contains("themes/nowhere.json"), "{error}");
+    }
+
+    #[test]
+    fn a_theme_that_repaints_the_canvas_does_not_take_the_shell_of_the_theme_it_extends() {
+        let dir = scratch("extends-shell");
+        let look = |value: &str| lingxia_theme::Rgba::parse(value).unwrap();
+        fs::write(
+            dir.join("host.json"),
+            r##"{ "name": "host", "version": 1, "appearance": {
+                "light": { "shell": "#edeff7" }, "dark": { "shell": "#1e2c43" } } }"##,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("warm.json"),
+            r##"{ "name": "warm", "version": 1, "extends": "host", "appearance": {
+                "light": { "canvas": "#fbf7f0" } } }"##,
+        )
+        .unwrap();
+        let warm = load(Some(&dir.join("warm.json"))).unwrap();
+        assert!(!warm.appearance.light.contains_key("shell"));
+        assert_eq!(warm.appearance.dark["shell"], look("#1e2c43"));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -628,7 +778,7 @@ mod tests {
         .unwrap();
 
         let warm_pack = load(Some(&warm_path)).unwrap();
-        let explicit_reset = load_from(&child_path, &warm_pack).unwrap();
+        let explicit_reset = load_from(&child_path, warm_pack.clone()).unwrap();
         assert_eq!(explicit_reset.space.unit, 4.0);
         assert_eq!(explicit_reset.typography.family.sans, "system");
         assert_eq!(explicit_reset.motion.fast, 150);

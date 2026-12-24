@@ -792,6 +792,11 @@ fn ident_value(cursor: &mut Cursor, token: &Token, word: &str, raw: &str) -> Par
     if let Some(role) = role {
         return Ok(Value::Role(role, alpha_suffix(cursor, token, raw)?));
     }
+    if Role::from_name(word).is_some_and(Role::host_only) {
+        return unsupported(format!(
+            "{word} belongs to the host's theme; a page paints its floor with 'canvas' and what lies on it with 'surface'"
+        ));
+    }
     if let Some((_, hex)) = NAMED.iter().find(|(name, _)| *name == word) {
         let [_, r, g, b] = hex.to_be_bytes();
         return Ok(Value::Fixed(Float::from_rgba(Rgba([r, g, b, 255]))));

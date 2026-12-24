@@ -488,6 +488,9 @@
     {"in":"ActiveBorder","refuse":"unsupported"},
     {"in":"WindowText","refuse":"unsupported"},
     {"in":"device-cmyk(0 0 0 1)","refuse":"unsupported"},
+    {"in":"shell","refuse":"unsupported"},
+    {"in":"Shell/40","refuse":"unsupported"},
+    {"in":"light-dark(shell, canvas)","refuse":"unsupported"},
     {"in":"contrast-color(red)","refuse":"unsupported"}
   ]
 }

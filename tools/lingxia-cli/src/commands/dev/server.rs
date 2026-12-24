@@ -963,7 +963,7 @@ impl DevServerState {
     /// A saved lxapp `theme.json`: checked, shipped in the build so pages opened later read it,
     /// then pushed to the open pages and chrome. A failing theme keeps the last good one.
     pub(crate) fn reload_theme(&self, app_id: &str, root: &Path) {
-        let pack = match crate::theme::load(Some(&root.join(crate::theme::THEME_PATH))) {
+        let pack = match crate::theme::load_lxapp(Some(&root.join(crate::theme::THEME_PATH))) {
             Ok(pack) => pack,
             Err(error) => {
                 eprintln!("  ✗ theme of {app_id}: {error:#}\n  the last good theme stays");

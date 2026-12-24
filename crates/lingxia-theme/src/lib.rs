@@ -6,6 +6,7 @@ mod colorspace;
 mod derive;
 mod generated;
 mod looks;
+mod lxapp;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{LazyLock, Mutex};
@@ -19,6 +20,7 @@ pub use color::{
 pub use colorspace::{ColorSpace, HueMethod, mix_rgba};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
 pub use looks::{ThemeLooks, looks};
+pub use lxapp::{HostRoleUse, check_lxapp, host_role_use, lxapp_pack, without_host_roles};
 
 /// The pack shipped when a host names none.
 pub fn default_pack() -> Pack {
@@ -48,8 +50,9 @@ pub fn app_pack(key: &str) -> Option<Pack> {
 
 /// `pack` with every role, the accent seed and every scale step it leaves out taken from the
 /// default pack, so an lxapp pack may change only its accent. A pack that brings its own accent
-/// takes none of the base's accent-derived roles or knob, and one with its own dark canvas none
-/// of its near-blacks: [`resolve`] computes those from the pack's own colors.
+/// takes none of the base's accent-derived roles or knob, one with its own dark canvas none of
+/// its near-blacks, and one with its own canvas in a look not the base's shell there: [`resolve`]
+/// computes those from the pack's own colors.
 pub fn complete(pack: Pack) -> Pack {
     complete_from(pack, &default_pack())
 }
@@ -83,11 +86,14 @@ pub fn complete_from(mut pack: Pack, base: &Pack) -> Pack {
             &default_ref.appearance.dark,
         ),
     ] {
+        let own_canvas = colors.contains_key(Role::Canvas.name());
         for (role_name, color) in defaults {
             let Some(role) = Role::from_name(role_name) else {
                 continue;
             };
-            let copy = if NEAR_BLACKS.contains(&role) {
+            let copy = if role == Role::Shell {
+                !own_canvas
+            } else if NEAR_BLACKS.contains(&role) {
                 !own_dark_canvas && def_side.get(role_name) != Some(color)
             } else if role == Role::Knob {
                 !replaces_accent && def_side.get(role_name) != Some(color)
@@ -101,6 +107,7 @@ pub fn complete_from(mut pack: Pack, base: &Pack) -> Pack {
             }
         }
     }
+    let canvas = Role::Canvas.name();
     for (hc, base_hc, own_side) in [
         (
             &mut pack.appearance.high_contrast_light,
@@ -116,12 +123,17 @@ pub fn complete_from(mut pack: Pack, base: &Pack) -> Pack {
         let Some(base_colors) = base_hc else {
             continue;
         };
+        let own_canvas = own_side.contains_key(canvas)
+            || hc
+                .as_ref()
+                .is_some_and(|colors| colors.contains_key(canvas));
         let inherited: Colors = base_colors
             .iter()
             .filter(|(role_name, _)| {
                 !own_side.contains_key(*role_name)
                     && Role::from_name(role_name).is_none_or(|role| {
                         !(replaces_accent && (is_accent_derived(role) || role == Role::Knob))
+                            && !(role == Role::Shell && own_canvas)
                     })
             })
             .map(|(k, v)| (k.clone(), *v))
@@ -521,15 +533,23 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
             .map(|accent| accent.seed)
             .ok_or_else(|| format!("THEME: {} has no accent", pack.name))?,
     };
-    // The overlay is in place before the boost, so text is boosted on it too.
-    let overlay = Role::SurfaceOverlay as usize;
+    // The overlay and the shell are in place before the boost, so text is boosted on them too.
+    let dark = prefs.appearance == Appearance::Dark;
     let mut placed = written;
-    if !written[overlay] {
-        palette[overlay] = derive::overlay(
-            palette[Role::SurfaceRaised as usize],
-            prefs.appearance == Appearance::Dark,
-        );
-        placed[overlay] = true;
+    for (role, ground) in [
+        (
+            Role::SurfaceOverlay,
+            derive::overlay(palette[Role::SurfaceRaised as usize], dark),
+        ),
+        (
+            Role::Shell,
+            derive::shell(palette[Role::Canvas as usize], dark, |_| true),
+        ),
+    ] {
+        if !written[role as usize] {
+            palette[role as usize] = ground;
+            placed[role as usize] = true;
+        }
     }
     if prefs.high_contrast {
         for _ in 0..2 {
@@ -563,7 +583,7 @@ pub fn resolve(pack: &Pack, prefs: &Prefs) -> Result<ResolvedTheme, String> {
         palette: &mut palette,
         written,
         locked,
-        dark: prefs.appearance == Appearance::Dark,
+        dark,
         strong: prefs.high_contrast,
         movable: prefs.high_contrast,
     }
@@ -685,12 +705,12 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
             );
         }
         for ground in &color.on {
-            if Role::from_name(ground).is_none() {
-                problem(
-                    "pack",
-                    format!("color {name} is on {ground}, which is not a role"),
-                );
-            }
+            let why = match Role::from_name(ground) {
+                None => "which is not a role",
+                Some(role) if role.host_only() => "which only the host draws on",
+                Some(_) => continue,
+            };
+            problem("pack", format!("color {name} is on {ground}, {why}"));
         }
         if color.on_color.is_some() && color.usage != ColorUse::Fill {
             problem("pack", format!("color {name}: on-color labels a fill only"));
@@ -1012,8 +1032,16 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                 ),
             );
         }
+        // A derived shell gives way to what is drawn on it, so what misses there misses on canvas too.
+        let normal = match appearance {
+            Appearance::Light => &set.light,
+            Appearance::Dark => &set.dark,
+        };
+        let shell_written = [colors, normal]
+            .iter()
+            .any(|look| look.contains_key(Role::Shell.name()));
         for &(foreground, background, ratio) in CONTRAST {
-            if refused.contains(&background) {
+            if refused.contains(&background) || (background == Role::Shell && !shell_written) {
                 continue;
             }
             let needed = if high_contrast && !keeps_base_ratio(foreground, background) {
