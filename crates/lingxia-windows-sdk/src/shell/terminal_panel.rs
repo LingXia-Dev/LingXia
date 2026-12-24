@@ -1285,6 +1285,7 @@ pub(super) fn show_terminal_context_menu(
         }
         items.push(t(I18nKey::TerminalChangeTitle));
         items.push(t(I18nKey::TerminalReset));
+        items.push(t(I18nKey::TerminalRestart));
         let read_only_index = items.len();
         items.push(t(I18nKey::TerminalReadOnly));
         let mut checked = vec![false; items.len()];
@@ -1358,7 +1359,11 @@ fn handle_context_menu_choice(panel_id: &str, items: &[String], index: usize) {
     } else if label == t(I18nKey::TerminalChangeTitle) {
         begin_focused_tab_rename(panel_id);
     } else if label == t(I18nKey::TerminalReset) {
-        reset_focused_pane(panel_id);
+        if let Some(session) = active_session_id(panel_id) {
+            lingxia_terminal::terminal_reset(session);
+        }
+    } else if label == t(I18nKey::TerminalRestart) {
+        ask_to_restart(panel_id);
     } else if label == t(I18nKey::TerminalReadOnly) {
         toggle_read_only(panel_id);
     }
@@ -1418,7 +1423,7 @@ fn begin_focused_tab_rename(panel_id: &str) {
 }
 
 /// Replaces leaf `target` with `replacement` everywhere in the tree,
-/// keeping the pane layout (used by Reset Terminal).
+/// keeping the pane layout (used by Restart Shell).
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn replace_leaf(node: PaneNode, target: u64, replacement: u64) -> PaneNode {
     match node {
@@ -1437,31 +1442,23 @@ fn replace_leaf(node: PaneNode, target: u64, replacement: u64) -> PaneNode {
     }
 }
 
-/// Restarts the focused pane's PTY session in place: the old session is
+/// Restarts a pane's PTY session in place: the old session is
 /// closed and a fresh one takes its leaf, keeping the pane layout.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn reset_focused_pane(panel_id: &str) {
-    let old = {
-        let panels = windows_terminal_panels();
-        panels
-            .get(panel_id)
-            .and_then(|panel| panel.active_tab())
-            .map(|tab| tab.focused)
-    };
-    let Some(old) = old else {
-        return;
-    };
-    let fresh = create_panel_session(panel_id, None);
+fn restart_pane(panel_id: &str, old: u64) {
+    let fresh = create_panel_session(panel_id, Some(old));
     if fresh == 0 {
-        log::warn!("failed to create replacement session resetting pane in {panel_id}");
+        log::warn!("failed to create replacement session restarting pane in {panel_id}");
         return;
     }
     let replaced = {
         let mut panels = windows_terminal_panels();
-        match panels
-            .get_mut(panel_id)
-            .and_then(|panel| panel.active_tab_mut())
-        {
+        match panels.get_mut(panel_id).and_then(|panel| {
+            panel
+                .tabs
+                .iter_mut()
+                .find(|tab| tab.sessions().contains(&old))
+        }) {
             Some(tab) => {
                 let root = std::mem::replace(&mut tab.root, PaneNode::Leaf(0));
                 tab.root = replace_leaf(root, old, fresh);
@@ -1474,6 +1471,7 @@ fn reset_focused_pane(panel_id: &str) {
         }
     };
     if replaced {
+        new_sessions().remove(&old);
         super::terminal_grid::clear_session(old);
         lingxia::terminal::close_session(old);
         publish_tab_strip(panel_id);
@@ -1627,7 +1625,7 @@ pub(crate) fn ask_to_quit(hwnd: Option<isize>, quit: impl FnOnce() + Send + 'sta
     let hwnd = hwnd.or_else(crate::window_host::primary_host_window_handle);
     match hwnd {
         Some(hwnd) if !programs.is_empty() => {
-            ask(programs, hwnd, true, quit);
+            ask(programs, hwnd, Ending::Quit, quit);
             true
         }
         _ => false,
@@ -1660,14 +1658,49 @@ fn ask_to_close_running(
     hwnd: Option<isize>,
     close: impl FnOnce() + Send + 'static,
 ) {
+    ask_if_running(programs, hwnd, Ending::Close, close);
+}
+
+/// Starts the focused pane's shell again, after asking if that would end a running program.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn ask_to_restart(panel_id: &str) {
+    let Some(session) = active_session_id(panel_id) else {
+        return;
+    };
+    let hwnd = super::terminal_grid::panel_window(panel_id);
+    let panel_id = panel_id.to_string();
+    ask_if_running(
+        running_programs(&[session]),
+        hwnd,
+        Ending::Restart,
+        move || restart_pane(&panel_id, session),
+    );
+}
+
+/// What ends the programs.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+#[derive(Clone, Copy)]
+enum Ending {
+    Close,
+    Quit,
+    Restart,
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn ask_if_running(
+    programs: String,
+    hwnd: Option<isize>,
+    ending: Ending,
+    end: impl FnOnce() + Send + 'static,
+) {
     match hwnd.or_else(crate::window_host::primary_host_window_handle) {
-        Some(hwnd) if !programs.is_empty() => ask(programs, hwnd, false, close),
-        _ => close(),
+        Some(hwnd) if !programs.is_empty() => ask(programs, hwnd, ending, end),
+        _ => end(),
     }
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn ask(programs: String, hwnd: isize, quitting: bool, end: impl FnOnce() + Send + 'static) {
+fn ask(programs: String, hwnd: isize, ending: Ending, end: impl FnOnce() + Send + 'static) {
     /// A second click on the close button must not bring a second question.
     static ASKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -1678,7 +1711,7 @@ fn ask(programs: String, hwnd: isize, quitting: bool, end: impl FnOnce() + Send 
     let posted = lingxia_windows_contract::post_to_window_thread(
         hwnd,
         Box::new(move || {
-            let agreed = confirm_end(hwnd, &programs, quitting);
+            let agreed = confirm_end(hwnd, &programs, ending);
             ASKING.store(false, Ordering::Release);
             if agreed {
                 end();
@@ -1691,23 +1724,26 @@ fn ask(programs: String, hwnd: isize, quitting: bool, end: impl FnOnce() + Send 
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn confirm_end(hwnd: isize, programs: &str, quitting: bool) -> bool {
+fn confirm_end(hwnd: isize, programs: &str, ending: Ending) -> bool {
     use lingxia_logic::I18nKey;
     use windows::Win32::UI::WindowsAndMessaging::{
         IDOK, MB_ICONWARNING, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW,
     };
     use windows::core::HSTRING;
 
-    let (title, message) = if quitting {
-        (
-            I18nKey::TerminalQuitRunningTitle,
-            I18nKey::TerminalQuitRunning,
-        )
-    } else {
-        (
+    let (title, message) = match ending {
+        Ending::Close => (
             I18nKey::TerminalCloseRunningTitle,
             I18nKey::TerminalCloseRunning,
-        )
+        ),
+        Ending::Quit => (
+            I18nKey::TerminalQuitRunningTitle,
+            I18nKey::TerminalQuitRunning,
+        ),
+        Ending::Restart => (
+            I18nKey::TerminalRestartRunningTitle,
+            I18nKey::TerminalRestartRunning,
+        ),
     };
     let message = lingxia_logic::i18n::t(message).replace("{program}", programs);
     let title = lingxia_logic::i18n::t(title);

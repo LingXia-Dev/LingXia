@@ -1337,6 +1337,34 @@ pub fn terminal_keyboard_flags(id: u64) -> u8 {
     })
 }
 
+/// Asks a shell to draw its prompt again at the top of the screen.
+const REDRAW_PROMPT: &[u8] = b"\x0c";
+
+/// Puts the terminal back as it started, whatever modes and colors a program left behind, and
+/// forgets its history. The program goes on.
+pub fn terminal_reset(id: u64) -> bool {
+    with_current_screen(id, |session| {
+        let at_prompt = session.vt.at_prompt();
+        session.vt.feed(b"\x1b[?2026l\x1bc");
+        !at_prompt || session.writer.enqueue(REDRAW_PROMPT)
+    })
+}
+
+/// Runs `change` once the screen shows all that was read.
+fn with_current_screen(id: u64, change: impl FnOnce(&mut TerminalSession) -> bool) -> bool {
+    let Some(session) = session(id) else {
+        return false;
+    };
+    let Ok(mut session) = session.lock() else {
+        return false;
+    };
+    let bytes = session.drain_bytes();
+    if !bytes.is_empty() {
+        session.vt.feed(&bytes);
+    }
+    change(&mut session)
+}
+
 /// The program running in front of the shell, which closing the session would end.
 pub fn terminal_running_program(id: u64) -> Option<String> {
     let session = session(id)?;
@@ -3243,6 +3271,41 @@ mod tests {
         assert!(terminal_write(other, "x"));
         assert!(started.elapsed() < Duration::from_millis(500));
         terminal_close(other);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_reset_keeps_the_program_and_forgets_the_rest() {
+        let id = terminal_create_with_spec(
+            40,
+            5,
+            TerminalSessionSpec {
+                program: Some("/bin/sh".to_string()),
+                args: Some(vec![
+                    "-c".to_string(),
+                    r"seq 20; printf '\033[31m\033[?1000h\033[?25lbefore'; read x; echo after"
+                        .to_string(),
+                ]),
+                ..Default::default()
+            },
+        );
+        assert_ne!(id, 0);
+        let shows = |text: &str| {
+            let started = Instant::now();
+            while !terminal_read_text(id, false).is_some_and(|view| view.text.contains(text)) {
+                assert!(started.elapsed() < Duration::from_secs(10), "{text}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        shows("before");
+        assert!(terminal_reset(id));
+        let screen = terminal_snapshot_data(id).unwrap();
+        assert!(!format!("{:?}", terminal_screen_text(id)).contains("before"));
+        assert_eq!(screen.scrollbar.unwrap().total, 5);
+        assert!(!terminal_exited(id));
+        assert!(terminal_write(id, "\r"));
+        shows("after");
+        terminal_close(id);
     }
 
     #[test]

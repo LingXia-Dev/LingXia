@@ -1037,6 +1037,9 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionRunningProgram")]
         fn terminal_session_running_program(id: u64) -> String;
 
+        #[swift_bridge(swift_name = "terminalSessionReset")]
+        fn terminal_session_reset(id: u64) -> bool;
+
         #[swift_bridge(swift_name = "terminalSessionScrollToCommand")]
         fn terminal_session_scroll_to_command(id: u64, forward: bool) -> bool;
 
@@ -3937,6 +3940,19 @@ pub fn terminal_session_keyboard_flags(id: u64) -> u8 {
 }
 
 /// The program running in front of the shell, or empty.
+pub fn terminal_session_reset(id: u64) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::terminal_reset(id)
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        false
+    }
+}
+
 pub fn terminal_session_scroll_to_command(id: u64, forward: bool) -> bool {
     #[cfg(feature = "terminal-runtime")]
     {

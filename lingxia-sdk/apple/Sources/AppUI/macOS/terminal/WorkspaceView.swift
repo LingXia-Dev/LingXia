@@ -1036,20 +1036,34 @@ final class LingXiaTerminalWorkspaceView: NSView {
         in window: NSWindow?,
         close: @escaping @MainActor () -> Void
     ) {
+        ask(before: .close, ending: programs, in: window, then: close)
+    }
+
+    /// What ends the programs, by the name of its messages.
+    private enum Ending: String {
+        case close, quit, restart
+    }
+
+    private static func ask(
+        before ending: Ending,
+        ending programs: Set<String>,
+        in window: NSWindow?,
+        then end: @escaping @MainActor () -> Void
+    ) {
         guard !programs.isEmpty else {
-            close()
+            end()
             return
         }
-        let alert = endProgramsAlert(programs, message: "lx_terminal_close_running", button: "lx_terminal_close")
+        let alert = endProgramsAlert(programs, ending)
         guard let window, window.isVisible else {
-            if alert.runModal() == .alertFirstButtonReturn { close() }
+            if alert.runModal() == .alertFirstButtonReturn { end() }
             return
         }
         // Already asking.
         guard window.attachedSheet == nil else { return }
         alert.beginSheetModal(for: window) { response in
             if response == .alertFirstButtonReturn {
-                close()
+                end()
             }
         }
     }
@@ -1058,16 +1072,16 @@ final class LingXiaTerminalWorkspaceView: NSView {
     static func confirmsQuit(ending programs: Set<String>) -> Bool {
         guard !programs.isEmpty else { return true }
         NSApp.activate(ignoringOtherApps: true)
-        return endProgramsAlert(programs, message: "lx_terminal_quit_running", button: "lx_terminal_quit")
-            .runModal() == .alertFirstButtonReturn
+        return endProgramsAlert(programs, .quit).runModal() == .alertFirstButtonReturn
     }
 
-    private static func endProgramsAlert(_ programs: Set<String>, message: String, button: String) -> NSAlert {
+    private static func endProgramsAlert(_ programs: Set<String>, _ ending: Ending) -> NSAlert {
+        let message = "lx_terminal_\(ending.rawValue)_running"
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L10n.string("\(message)_title")
         alert.informativeText = L10n.string(message, programs.sorted().joined(separator: ", "))
-        alert.addButton(withTitle: L10n.string(button))
+        alert.addButton(withTitle: L10n.string("lx_terminal_\(ending.rawValue)"))
         alert.addButton(withTitle: L10n.string("lx_common_cancel"))
         return alert
     }
@@ -1520,6 +1534,13 @@ final class LingXiaTerminalWorkspaceView: NSView {
         }
         pane.onZoomRequested = { [weak self] paneID in
             self?.togglePaneZoom(paneID, forTabID: tabID)
+        }
+        pane.onRestartRequested = { [weak self, weak pane] _ in
+            guard let self, let pane else { return }
+            let programs = Set([pane.runningProgram()].compactMap { $0 })
+            Self.ask(before: .restart, ending: programs, in: self.window) { [weak pane] in
+                pane?.restartShell()
+            }
         }
         pane.onTitleChanged = { [weak self] paneID, processTitle, detailTitle in
             self?.updateTitle(processTitle: processTitle, detailTitle: detailTitle, paneID: paneID, tabID: tabID)

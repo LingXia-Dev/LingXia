@@ -67,7 +67,12 @@ terminal:
   status_error: "Failed"
   status_blocked: "Waiting for you"
   change_title: "Change Tab Title…"
+  # Clears the screen and what programs changed about it; the running program goes on.
   reset: "Reset Terminal"
+  # Ends the shell and starts a new one in its place.
+  restart: "Restart Shell"
+  restart_running_title: "Restart and stop the running program?"
+  restart_running: "{program} is still running. Restarting the shell stops it, and unsaved work may be lost."
   read_only: "Terminal Read-only"
   rename_hint: "Double-click to rename"
   zoom: "Zoom Terminal to Full Window"

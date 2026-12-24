@@ -1181,6 +1181,14 @@ impl VtScreen {
         inner.blocks.blocks(inner.evicted)
     }
 
+    /// Whether the shell waits for a command. Needs shell integration.
+    pub fn at_prompt(&self) -> bool {
+        let inner = self.inner.lock();
+        let block = inner.blocks.current.as_ref();
+        !inner.term.mode().contains(TermMode::ALT_SCREEN)
+            && block.is_some_and(|block| block.output_line.is_none())
+    }
+
     /// Puts the prompt of the command before or after the top of the viewport there.
     pub fn scroll_to_command(&self, forward: bool) -> bool {
         let Some(top) = self.scrollbar().map(|bar| bar.offset as i64) else {

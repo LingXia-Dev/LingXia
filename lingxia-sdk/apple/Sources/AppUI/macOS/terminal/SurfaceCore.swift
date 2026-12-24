@@ -642,6 +642,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     var onActivated: ((UUID) -> Void)?
     var onSplitRequested: ((UUID, LingXiaTerminalSplitDirection) -> Void)?
     var onZoomRequested: ((UUID) -> Void)?
+    var onRestartRequested: ((UUID) -> Void)?
     var onTitleChanged: ((UUID, String?, String?) -> Void)?
     var onStatusChanged: (() -> Void)?
     /// The shortcut to act on a tab or on the panes.
@@ -761,9 +762,11 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             )
         }
         terminalView.onResetRequested = { [weak self] in
-            self?.startFailed = false
-            self?.terminalView.clearImages()
-            self?.session.restart()
+            self?.session.reset()
+        }
+        terminalView.onRestartRequested = { [weak self] in
+            guard let self else { return }
+            self.onRestartRequested?(self.paneID)
         }
         terminalView.onTitleEditRequested = { [weak self] in
             guard let self else { return }
@@ -916,6 +919,13 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
     func runningProgram() -> String? {
         session.runningProgram()
+    }
+
+    /// Ends the shell and starts another where it was.
+    func restartShell() {
+        startFailed = false
+        terminalView.clearImages()
+        session.restart()
     }
 
     /// Closes the pane if it is only kept to show why its shell failed. Returns whether it was.
@@ -1367,6 +1377,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onResize: ((UInt16, UInt16, UInt16, UInt16) -> Void)?
     var onScroll: ((Int, UInt16, UInt16, Bool) -> Void)?
     var onResetRequested: (() -> Void)?
+    var onRestartRequested: (() -> Void)?
     var onTitleEditRequested: (() -> Void)?
     var onSearchRequested: (() -> Void)?
     /// The width or the screen changed, so rows found before are others now.
@@ -2694,6 +2705,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         menu.addItem(.separator())
         menu.addItem(menuItem(L10n.string("lx_terminal_change_title"), action: #selector(changeTabTitleFromMenu)))
         menu.addItem(menuItem(L10n.string("lx_terminal_reset"), action: #selector(resetTerminalFromMenu)))
+        menu.addItem(menuItem(L10n.string("lx_terminal_restart"), action: #selector(restartShellFromMenu)))
         let readOnlyItem = menuItem(L10n.string("lx_terminal_read_only"), action: #selector(toggleReadOnlyFromMenu))
         readOnlyItem.state = readOnly ? .on : .off
         menu.addItem(readOnlyItem)
@@ -2738,6 +2750,11 @@ private final class LingXiaTerminalCanvasView: NSView {
     @objc private func resetTerminalFromMenu() {
         lxTerminalLog("canvas.menu reset")
         onResetRequested?()
+    }
+
+    @objc private func restartShellFromMenu() {
+        lxTerminalLog("canvas.menu restart")
+        onRestartRequested?()
     }
 
     @objc private func toggleReadOnlyFromMenu() {
@@ -2985,15 +3002,24 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     func restart() {
         ioQueue.async { [weak self] in
             guard let self else { return }
+            let directory = self.directoryOnIOQueue()
             self.stopOnIOQueue()
-            self.startOnIOQueue()
+            self.startOnIOQueue(in: directory)
         }
     }
 
-    private func startOnIOQueue() {
+    /// Puts the screen back as it started. The program goes on.
+    func reset() {
+        ioQueue.async { [weak self] in
+            guard let self, self.sessionID != 0, terminalSessionReset(self.sessionID) else { return }
+            self.scheduleDrainOnIOQueue()
+        }
+    }
+
+    private func startOnIOQueue(in directory: String? = nil) {
         let (cols, rows) = (size?.cols ?? 120, size?.rows ?? 32)
         lxTerminalLogAsync("pty.start create cols=\(cols) rows=\(rows)")
-        let id = terminalSessionCreate(surfaceID, cols, rows, initialDirectory ?? "")
+        let id = terminalSessionCreate(surfaceID, cols, rows, directory ?? initialDirectory ?? "")
         guard id != 0 else {
             lxTerminalLogAsync("pty.start failed create", type: .error)
             emitError("terminal runtime failed to start")
@@ -3133,11 +3159,13 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     }
 
     func currentWorkingDirectory() -> String? {
-        ioQueue.sync {
-            guard sessionID != 0 else { return initialDirectory }
-            let path = terminalSessionCurrentDirectory(sessionID).toString()
-            return path.isEmpty ? initialDirectory : path
-        }
+        ioQueue.sync { directoryOnIOQueue() }
+    }
+
+    private func directoryOnIOQueue() -> String? {
+        guard sessionID != 0 else { return initialDirectory }
+        let path = terminalSessionCurrentDirectory(sessionID).toString()
+        return path.isEmpty ? initialDirectory : path
     }
 
     func resize(cols: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16) {
