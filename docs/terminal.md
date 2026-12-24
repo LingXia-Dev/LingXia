@@ -151,6 +151,7 @@ live in app state.
 | `copyCommandOutput` | Cmd+Shift+C | Ctrl+Shift+O |
 | `selectAll` | Cmd+A | Ctrl+Shift+A |
 | `copyMode` | Cmd+Shift+Space | Ctrl+Shift+Space |
+| `openHistory` | Cmd+Shift+S | Ctrl+Shift+S |
 | `scrollPageUp` / `scrollPageDown` | Cmd+PageUp / Cmd+PageDown | Ctrl+Shift+PageUp / Ctrl+Shift+PageDown |
 | `scrollToTop` / `scrollToBottom` | Cmd+Home / Cmd+End | Ctrl+Shift+Home / Ctrl+Shift+End |
 | `clear` | Cmd+K | Ctrl+Shift+K |
@@ -166,7 +167,7 @@ hidden cursor, and lets the program go on; `restartShell` ends it.
 `w` `b` `e` by words, `0` `^` `$` in the line, `g` `G` `H` `M` `L`, PageUp and
 PageDown, and Ctrl+`u` `d` `b` `f`. `v` or Space starts a selection, `V` one of
 lines, Ctrl+`v` a block, and `o` goes to its other end. `y` or Enter copies it and
-`q` or Escape leaves.
+`q` or Escape leaves. `openHistory` opens all the text in the system's text editor.
 
 `keyboard.shortcuts` in the settings changes them, such as
 `{ "newTab": "ctrl+t" }`; an empty string turns one off. `shell.program` and

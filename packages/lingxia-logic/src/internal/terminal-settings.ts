@@ -51,7 +51,7 @@ export type TerminalKeyboardSettings = {
    * `lastTab`, `moveTabLeft`, `moveTabRight`, `splitRight`, `splitDown`, `focusPaneLeft`,
    * `focusPaneRight`, `focusPaneUp`, `focusPaneDown`, `resizePaneLeft`, `resizePaneRight`,
    * `resizePaneUp`, `resizePaneDown`, `zoomPane`, `find`, `previousCommand`, `nextCommand`,
-   * `copyCommandOutput`, `selectAll`, `copyMode`, `scrollPageUp`,
+   * `copyCommandOutput`, `selectAll`, `copyMode`, `openHistory`, `scrollPageUp`,
    * `scrollPageDown`, `scrollToTop`, `scrollToBottom`, `clear`, `reset`, `restartShell`,
    * `increaseFontSize`, `decreaseFontSize` and `resetFontSize`.
    */

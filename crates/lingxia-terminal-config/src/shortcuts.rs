@@ -61,6 +61,7 @@ actions! {
     CopyCommandOutput, "copyCommandOutput", &["cmd+shift+c"], &["ctrl+shift+o"];
     SelectAll, "selectAll", &["cmd+a"], &["ctrl+shift+a"];
     CopyMode, "copyMode", &["cmd+shift+space"], &["ctrl+shift+space"];
+    OpenHistory, "openHistory", &["cmd+shift+s"], &["ctrl+shift+s"];
     ScrollPageUp, "scrollPageUp", &["cmd+pageup"], &["ctrl+shift+pageup"];
     ScrollPageDown, "scrollPageDown", &["cmd+pagedown"], &["ctrl+shift+pagedown"];
     ScrollToTop, "scrollToTop", &["cmd+home"], &["ctrl+shift+home"];

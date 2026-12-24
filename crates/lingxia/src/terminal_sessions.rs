@@ -321,7 +321,7 @@ fn export(mut layout: Layout) -> Option<Saved> {
 }
 
 /// What a terminal showed may be secret: only the user can read the file.
-fn write(directory: &Path, path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write(directory: &Path, path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write as _;
 
     std::fs::create_dir_all(directory)?;

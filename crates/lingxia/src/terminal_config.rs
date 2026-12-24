@@ -76,6 +76,14 @@ pub fn perform(id: u64, action: lingxia_terminal_config::TerminalAction) -> bool
         TerminalAction::ScrollToBottom => {
             lingxia_terminal::terminal_scroll_to_end(id, false);
         }
+        TerminalAction::OpenHistory => {
+            let opened = std::thread::Builder::new()
+                .name("lingxia-terminal-history".to_string())
+                .spawn(move || open_history(id));
+            if let Err(error) = opened {
+                log::warn!("a terminal's history was not opened: {error}");
+            }
+        }
         TerminalAction::Clear => {
             lingxia_terminal::terminal_clear(id);
         }
@@ -88,6 +96,32 @@ pub fn perform(id: u64, action: lingxia_terminal_config::TerminalAction) -> bool
         _ => return false,
     }
     true
+}
+
+/// Opens the text of a terminal in the app the user has for text files.
+fn open_history(id: u64) {
+    let Some(shown) = lingxia_terminal::terminal_read_text(id, true) else {
+        return;
+    };
+    let directory = std::env::temp_dir().join(format!("lingxia-terminal-{}", std::process::id()));
+    let path = directory.join(format!("history-{id}.txt"));
+    if let Err(error) = crate::terminal_sessions::write(&directory, &path, &shown.text) {
+        log::warn!("a terminal's history was not saved: {error}");
+        return;
+    }
+    std::mem::drop(crate::task::spawn(async move {
+        let Some(platform) = lxapp::get_platform() else {
+            return;
+        };
+        let file = crate::file::OpenFile {
+            path: path.to_string_lossy().into_owned(),
+            mime_type: Some("text/plain".to_string()),
+            show_menu: Some(false),
+        };
+        if let Err(error) = lingxia_service::file::open_in_other_app(&*platform, file).await {
+            log::warn!("a terminal's history was not opened: {error}");
+        }
+    }));
 }
 
 /// Re-resolve a system-following terminal theme for the running product.
