@@ -49,6 +49,7 @@ runtime = [
     "lingxia/webview",
     "dep:lingxia-host-config",
     "dep:lingxia-surface",
+    "dep:lingxia-view",
     "dep:resvg",
     "dep:tiny-skia",
     "dep:thiserror",
@@ -66,6 +67,7 @@ shell-chrome = [
     "runtime",
     "dep:lingxia-host-config",
     "dep:lingxia-logic",
+    "dep:lingxia-view",
     "dep:resvg",
     "dep:tiny-skia",
     "dep:tokio",
@@ -120,6 +122,7 @@ lxapp = { workspace = true, default-features = false, optional = true }
 lingxia-messaging = { workspace = true, optional = true }
 lingxia-platform = { workspace = true, optional = true }
 lingxia-transfer = { workspace = true, optional = true }
+lingxia-view = { workspace = true, optional = true }
 lingxia-webview = { workspace = true, optional = true }
 lingxia-windows-contract = { workspace = true, optional = true }
 # crates.io 0.62.2 is the latest published coordinated `windows` set (the

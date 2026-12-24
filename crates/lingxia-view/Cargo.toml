@@ -37,6 +37,9 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 resvg = { version = "0.48.1", default-features = false }
 # usvg reads its XML with this; before 0.21.2 a small file of nested elements overflows the stack.
 roxmltree = "0.21.3"
+# What usvg reads style sheets and references with.
+simplecss = "0.2.2"
+svgtypes = "0.16.1"
 taffy = { workspace = true }
 skrifa = { workspace = true }
 memmap2 = { workspace = true }

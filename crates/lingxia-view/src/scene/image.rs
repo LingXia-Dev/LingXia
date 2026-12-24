@@ -289,7 +289,7 @@ impl Bitmap {
             },
             ..usvg::Options::default()
         };
-        let tree = usvg::Tree::from_data(bytes, &options).map_err(image_error)?;
+        let tree = crate::svg::parse(bytes, &options)?;
         let size = tree.size();
         let (width, height) = (f64::from(size.width()), f64::from(size.height()));
         if !(width >= 1.0 && height >= 1.0) {

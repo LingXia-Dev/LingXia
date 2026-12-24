@@ -10,7 +10,7 @@ const MAX_PIXELS: u64 = 4096 * 4096;
 
 /// An icon may come from a web site or an lxapp, so no path in it is followed: usvg's own
 /// resolver opens any, and opening a UNC path makes Windows contact that host.
-pub(crate) fn parse(svg: &str) -> Result<Tree, usvg::Error> {
+pub(crate) fn parse(svg: &str) -> Result<Tree, String> {
     let options = Options {
         image_href_resolver: ImageHrefResolver {
             resolve_string: Box::new(|_, _| None),
@@ -18,7 +18,7 @@ pub(crate) fn parse(svg: &str) -> Result<Tree, usvg::Error> {
         },
         ..Options::default()
     };
-    Tree::from_str(svg, &options)
+    Ok(lingxia_view::svg::parse(svg.as_bytes(), &options)?)
 }
 
 /// The picture an icon embeds as `data:`, by its own header and not by what the icon calls it.

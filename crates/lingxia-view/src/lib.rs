@@ -15,6 +15,7 @@ pub mod scene;
 mod sealed;
 pub mod semantics;
 pub mod session;
+pub mod svg;
 pub mod text;
 pub mod theme;
 pub mod webgpu;
