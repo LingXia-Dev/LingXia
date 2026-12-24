@@ -134,7 +134,10 @@ unsafe fn write(
             }
         });
     }
+    // A buffer that did not post never shows: the host draws the frame again.
+    if unsafe { ANativeWindow_unlockAndPost(window) } != 0 {
+        return Present::Refused;
+    }
     kept.hold(key);
-    unsafe { ANativeWindow_unlockAndPost(window) };
     Present::Shown
 }
