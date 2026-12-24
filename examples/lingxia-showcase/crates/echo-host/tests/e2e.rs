@@ -124,4 +124,19 @@ async fn an_lxapp_installs_against_the_linked_extension_and_calls_it_from_logic(
         .unwrap();
     assert_eq!(kept.version(), "1.0.0");
     say(&kept, "still here").await.unwrap();
+
+    // A channel Logic left open ends when that Logic does.
+    let held = echo::open().await.unwrap();
+    let reply: Value = kept.eval("echo.chat('hi')").await.unwrap();
+    assert_eq!(reply, json!({ "text": "hi" }));
+    assert_eq!(held.chats(), 1);
+    store.close(kept).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while held.chats() > 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the channel outlived its Logic"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
 }

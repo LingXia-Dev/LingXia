@@ -82,6 +82,8 @@ Teardown must leave neither dangling JS roots nor wedged workers:
    terminating under one lock, drains timers and context-owned tasks, releases native references to
    JS page/app objects, and performs one final microtask drain **while the context opaque state is
    still alive** (a callback firing after drop aborts across FFI).
+   Native channels Logic opened close here too (`OpenChannels` in `native.rs`): the route
+   receives `Close` with `E_ABORT`, whether or not the engine has collected the channel.
 3. **Network cut-off**: the HTTP access guard is replaced with a deny-all guard before releasing
    the worker so no in-flight JS network work outlives teardown.
 4. **Quarantine on timeout**: if a worker fails to acknowledge termination within the timeout, it

@@ -288,6 +288,9 @@ async fn editor_session(
 }
 ```
 
+End the route on `Close`: it arrives when the caller closes the channel, when
+its page is removed (`page.native`) and when the lxapp's Logic ends.
+
 ## Generated native client
 
 `lingxia build`, `check`, `dev` and `gen types` scan the routes and their DTOs
