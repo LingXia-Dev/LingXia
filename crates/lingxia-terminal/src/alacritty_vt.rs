@@ -1627,8 +1627,7 @@ impl VtScreen {
         let grid_changed =
             inner.term.columns() != cols as usize || inner.term.screen_lines() != rows as usize;
         if grid_changed {
-            inner.graphics.clear_physical_placements();
-            inner.published_image_generation = inner.graphics.generation();
+            inner.graphics.clear_alternate_screen();
         }
         let pixels = (inner.cell_width_px, inner.cell_height_px);
         let reflowed = inner.term.columns() != cols as usize;
@@ -1643,9 +1642,11 @@ impl VtScreen {
             };
             places.renumber(&mut note);
             blocks.renumber(&mut note);
+            inner.graphics.renumber(&mut note);
             (inner.places, inner.blocks) = (places, blocks);
             lines = inner.lines_above_cursor(rows);
         }
+        let cursor = inner.cursor_row_number();
         inner.term.resize(GridSize {
             columns: cols as usize,
             screen_lines: rows as usize,
@@ -1669,6 +1670,14 @@ impl VtScreen {
                 places.renumber(moved);
                 blocks.renumber(moved);
                 (inner.places, inner.blocks) = (places, blocks);
+                let below = inner.cursor_row_number() - cursor;
+                inner.graphics.renumber(|row| {
+                    if row > cursor {
+                        row + below
+                    } else {
+                        moved(row)
+                    }
+                });
             }
             // Rows were numbered again from the cursor, so none lost at the top matter.
             inner.trim_history();
@@ -1679,6 +1688,9 @@ impl VtScreen {
             && (grid_changed || pixels != (inner.cell_width_px, inner.cell_height_px))
         {
             inner.report_size();
+        }
+        if grid_changed {
+            inner.published_image_generation = inner.graphics.generation();
         }
         inner.damage.mark_full();
         inner.generation = inner.generation.wrapping_add(1);
@@ -2143,6 +2155,8 @@ impl VtInner {
     }
 
     fn restart_marks(&mut self) {
+        // Nobody knows where they belong now.
+        self.graphics.clear_physical_placements();
         let line = self.cursor_row_number();
         self.places.restart(line);
         self.blocks.restart(line);
@@ -3805,22 +3819,28 @@ HEADER\r\n\r\n[image]\r\n\r\n\x1b[2A\
     }
 
     #[test]
-    fn resize_does_not_render_a_physical_image_against_a_reflowed_grid() {
+    fn an_image_stays_with_the_text_around_it_when_the_width_changes() {
         let screen = VtScreen::new_with_options(20, 12, None, None, None);
         screen.resize(20, 12, 8, 16).unwrap();
-        screen.feed(
-            b"HEADER\r\n\r\n\r\n\x1b[2A\x1b_Ga=T,f=32,s=1,v=1,i=91,c=3,r=3,C=1,q=2;/wAA/w==\x1b\\\x1b[2B",
-        );
-        let before = screen.image_snapshot(0);
-        assert_eq!(before.placements.len(), 1);
+        screen.feed(b"thirty columns of text, wrapped\r\nimage:\r\n");
+        screen.feed(b"\x1b_Ga=T,f=32,s=1,v=1,i=91,c=3,r=2,q=2;/wAA/w==\x1b\\\r\nafter");
+        let line = |screen: &VtScreen| screen.image_snapshot(0).placements[0].line;
+        assert_eq!(line(&screen), 3);
 
-        // The application redraw follows SIGWINCH asynchronously. Until its
-        // fresh placement arrives, an old pixel rectangle must not be paired
-        // with the newly reflowed character grid.
-        screen.resize(32, 18, 8, 16).unwrap();
-        let resized = screen.image_snapshot(before.generation);
-        assert!(resized.changed);
-        assert!(resized.placements.is_empty());
+        let generation = screen.image_snapshot(0).generation;
+        screen.resize(40, 12, 8, 16).unwrap();
+        assert!(screen.image_snapshot(generation).changed);
+        assert_eq!(line(&screen), 2);
+        screen.resize(10, 12, 8, 16).unwrap();
+        assert_eq!(line(&screen), 5);
+        screen.resize(10, 5, 8, 16).unwrap();
+        assert_eq!(line(&screen), 5);
+
+        // A full-screen program draws anew.
+        screen.feed(b"\x1b[?1049h\x1b_Ga=T,f=32,s=1,v=1,i=92,c=3,r=2,q=2;/wAA/w==\x1b\\");
+        screen.resize(10, 6, 8, 16).unwrap();
+        let placements = screen.image_snapshot(0).placements;
+        assert!(placements.iter().all(|placement| placement.image_id == 91));
     }
 
     #[test]

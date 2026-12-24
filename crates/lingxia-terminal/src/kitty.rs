@@ -405,7 +405,32 @@ impl KittyGraphics {
         }
     }
 
-    /// Drop pixel-positioned placements when the character grid reflows.
+    /// Drop what a full-screen program placed: it draws anew at another size.
+    pub fn clear_alternate_screen(&mut self) {
+        let before = self.placements.len();
+        self.placements
+            .retain(|placement| placement.virtual_placement || !placement.alternate_screen);
+        if self.placements.len() != before {
+            self.bump_generation();
+        }
+    }
+
+    /// Moves the main screen's images to where `row` says their first row is now.
+    pub fn renumber(&mut self, mut row: impl FnMut(i64) -> i64) {
+        let mut moved = false;
+        for placement in &mut self.placements {
+            if !placement.virtual_placement && !placement.alternate_screen {
+                let line = row(placement.line);
+                moved |= line != placement.line;
+                placement.line = line;
+            }
+        }
+        if moved {
+            self.bump_generation();
+        }
+    }
+
+    /// Drop pixel-positioned placements.
     /// Their stored image data remains available for a fresh placement.
     pub fn clear_physical_placements(&mut self) {
         let before = self.placements.len();

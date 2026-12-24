@@ -119,8 +119,9 @@ flowchart LR
 ### Kitty graphics and Unicode placeholders
 - Supports the static-image subset (direct/chunked transmit, place, query, delete; zlib,
   RGBA/RGB/PNG) with hard byte, dimension, image, and placement caps.
-- Image snapshots advance on the same DEC 2026 boundary as cell frames. Resize or full
-  clear-screen clears physical placements while preserving virtual placements and stored images.
+- Image snapshots advance on the same DEC 2026 boundary as cell frames. A full
+  clear-screen clears physical placements while preserving virtual placements and stored images. A
+  resize keeps the main screen's placements by their text and clears the alternate screen's.
 - **Unicode placeholder gotcha (`U+10EEEE`)**: placeholder cells encode `image_id` and
   `placement_id` in `fg`/`underline_color` rather than display colors, so frame conversion must
   preserve those raw IDs instead of resolving them through the theme palette.
