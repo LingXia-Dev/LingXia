@@ -15,6 +15,9 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 
+use crate::inline_file::InlineFile;
+use crate::sixel;
+
 const MAX_TRANSFER_BYTES: usize = 64 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION: u32 = 16_384;
@@ -292,6 +295,8 @@ pub struct KittyGraphics {
     pending: Option<PendingTransfer>,
     total_bytes: usize,
     uses: u64,
+    /// Images that no command can name, and that are of no use once nothing shows them.
+    shown: Vec<u32>,
 }
 
 impl KittyGraphics {
@@ -299,6 +304,7 @@ impl KittyGraphics {
     pub fn clear(&mut self) {
         if !self.images.is_empty() || !self.placements.is_empty() {
             self.images.clear();
+            self.shown.clear();
             self.placements.clear();
             self.total_bytes = 0;
             self.bump_generation();
@@ -579,6 +585,114 @@ impl KittyGraphics {
         result
     }
 
+    /// Shows a picture that came another way than Kitty's, `columns` wide and `rows` high, 0 for
+    /// what its pixels ask. Returns the cells it takes. Those below it that it covers go, since
+    /// nothing else would ever delete them.
+    fn show(
+        &mut self,
+        mut image: StoredImage,
+        (columns, rows): (u16, u16),
+        anchor: GraphicsAnchor,
+        cell: (u16, u16),
+    ) -> Option<(u16, u16)> {
+        if image.byte_cost > MAX_IMAGE_BYTES {
+            return None;
+        }
+        let id = self.allocate_image_id();
+        self.make_room(id, image.byte_cost);
+        self.total_bytes += image.byte_cost;
+        image.used = self.next_use();
+        image.revision = self.generation.wrapping_add(1);
+        self.images.insert(id, image);
+        let command = Command {
+            image_id: id,
+            columns,
+            rows,
+            ..Command::default()
+        };
+        let covered = self.place_inner(&command, anchor, cell.0, cell.1).ok()??;
+        let (right, bottom) = (
+            anchor.col.saturating_add(covered.0),
+            anchor.line + i64::from(covered.1),
+        );
+        self.placements.retain(|other| {
+            other.image_id == id
+                || other.virtual_placement
+                || other.placement_id != 0
+                || other.alternate_screen != anchor.alternate_screen
+                || other.line < anchor.line
+                || other.col < anchor.col
+                || other.line + i64::from(other.rows) > bottom
+                || other.col.saturating_add(other.columns) > right
+        });
+        self.remove_unreferenced(id);
+        Some(covered)
+    }
+
+    pub fn show_sixel(
+        &mut self,
+        body: &[u8],
+        anchor: GraphicsAnchor,
+        cell: (u16, u16),
+    ) -> Option<(u16, u16)> {
+        let picture = sixel::decode(body, MAX_IMAGE_DIMENSION, MAX_TRANSFER_BYTES / 4)?;
+        let command = Command {
+            width: picture.width,
+            height: picture.height,
+            ..Command::default()
+        };
+        let image = decode_image(&command, picture.pixels).ok()?;
+        self.show(image, (0, 0), anchor, cell)
+    }
+
+    /// `screen` is its size in cells.
+    pub fn show_file(
+        &mut self,
+        file: &InlineFile,
+        anchor: GraphicsAnchor,
+        cell: (u16, u16),
+        screen: (u16, u16),
+    ) -> Option<(u16, u16)> {
+        let bytes = file.bytes()?;
+        let format = image::guess_format(&bytes).ok()?;
+        let command = Command {
+            format: 100,
+            ..Command::default()
+        };
+        let bytes = if format == ImageFormat::Png {
+            bytes
+        } else {
+            as_png(&bytes, format)?
+        };
+        let image = decode_image(&command, bytes).ok()?;
+        let mut columns = file.width.cells(cell.0, screen.0);
+        let mut rows = file.height.cells(cell.1, screen.1);
+        let room = screen.0.saturating_sub(anchor.col).max(1);
+        let size = |columns, rows| {
+            placement_cells(
+                columns,
+                rows,
+                image.width,
+                image.height,
+                cell.0.max(1),
+                cell.1.max(1),
+            )
+        };
+        if columns == 0 && rows == 0 {
+            if size(0, 0).0 > room {
+                columns = room;
+            }
+        } else if columns != 0 && rows != 0 && !file.stretch {
+            // The side that is the tighter fit decides.
+            if size(columns, 0).1 > rows {
+                columns = 0;
+            } else {
+                rows = 0;
+            }
+        }
+        self.show(image, (columns, rows), anchor, cell)
+    }
+
     fn place(
         &mut self,
         command: &Command,
@@ -717,6 +831,21 @@ impl KittyGraphics {
         if let Some(image) = self.images.remove(&image_id) {
             self.total_bytes = self.total_bytes.saturating_sub(image.byte_cost);
         }
+    }
+
+    /// Without what only [`Self::show`] knew, which numbers its images above those.
+    fn remove_unreferenced(&mut self, newest: u32) {
+        let unshown: Vec<u32> = self
+            .shown
+            .iter()
+            .copied()
+            .filter(|id| !self.placements.iter().any(|at| at.image_id == *id))
+            .collect();
+        for id in unshown {
+            self.remove_image(id);
+        }
+        self.shown.push(newest);
+        self.shown.retain(|id| self.images.contains_key(id));
     }
 
     fn remove_unreferenced_images(&mut self) {
@@ -895,6 +1024,26 @@ fn decode_image(command: &Command, bytes: Vec<u8>) -> Result<StoredImage, &'stat
         }
         _ => Err("ENOTSUP:image format"),
     }
+}
+
+fn as_png(bytes: &[u8], format: ImageFormat) -> Option<Vec<u8>> {
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
+    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
+    limits.max_alloc = Some(MAX_TRANSFER_BYTES as u64);
+    reader.limits(limits);
+    let picture = reader.decode().ok()?.to_rgba8();
+    let mut png = Vec::new();
+    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub)
+        .write_image(
+            &picture,
+            picture.width(),
+            picture.height(),
+            ColorType::Rgba8.into(),
+        )
+        .ok()?;
+    Some(png)
 }
 
 fn validate_dimensions(width: u32, height: u32) -> Result<(), &'static str> {
@@ -1229,6 +1378,51 @@ mod tests {
         assert!(
             numbered.contains("I=7") && numbered.contains("i="),
             "{numbered}"
+        );
+    }
+
+    #[test]
+    fn pictures_shown_over_one_another_leave_only_the_last() {
+        let mut graphics = KittyGraphics::default();
+        let frame = b"q\"1;1;20;20#1;2;100;0;0~";
+        for _ in 0..3 {
+            assert_eq!(graphics.show_sixel(frame, anchor(), (10, 20)), Some((2, 1)));
+        }
+        assert_eq!(graphics.placements.len(), 1);
+        assert_eq!(graphics.images.len(), 1);
+        let beside = GraphicsAnchor {
+            col: anchor().col + 2,
+            ..anchor()
+        };
+        graphics.show_sixel(frame, beside, (10, 20));
+        assert_eq!(graphics.placements.len(), 2);
+        assert_eq!(graphics.images.len(), 2);
+    }
+
+    #[test]
+    fn a_file_keeps_its_proportions_in_the_room_it_is_given() {
+        let mut pixels = Vec::new();
+        PngEncoder::new(&mut pixels)
+            .write_image(&[0; 40 * 20 * 4], 40, 20, ColorType::Rgba8.into())
+            .unwrap();
+        let encoded = BASE64.encode(&pixels);
+        let mut files = crate::inline_file::InlineFiles::default();
+        let mut cells = |arguments: &str| {
+            let body = format!("1337;File=inline=1;{arguments}:{encoded}");
+            let file = files.take(body.as_bytes()).unwrap();
+            let at = GraphicsAnchor {
+                line: 0,
+                col: 0,
+                alternate_screen: false,
+            };
+            KittyGraphics::default().show_file(&file, at, (10, 10), (30, 30))
+        };
+        assert_eq!(cells(""), Some((4, 2)));
+        assert_eq!(cells("width=10"), Some((10, 5)));
+        assert_eq!(cells("width=10;height=2"), Some((4, 2)));
+        assert_eq!(
+            cells("width=10;height=2;preserveAspectRatio=0"),
+            Some((10, 2))
         );
     }
 

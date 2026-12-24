@@ -57,8 +57,9 @@ no selectable terminal backend in `lingxia.yaml`.
 
 ## Inline images
 
-macOS and Windows support the first static-image subset of the Kitty graphics protocol.
-Terminal applications can transmit direct PNG, RGB, or RGBA payloads (including
+macOS and Windows show static images by the Kitty graphics protocol, Sixel and
+iTerm2's inline images (PNG, JPEG and the first frame of a GIF). By Kitty's,
+terminal applications can transmit direct PNG, RGB, or RGBA payloads (including
 chunked and zlib-compressed payloads), query support, create cell-anchored
 placements, and delete placements or image data. Placements follow the visible
 viewport and alternate-screen state. Clicking a displayed image opens a
@@ -79,12 +80,12 @@ with `lx.downloadFile`, displays transfer progress, and hands the temporary file
 to the restricted native terminal API. The native layer verifies the package
 and selected binaries by SHA-256 before installing them under the host's app
 state directory. Disabling stops selecting that cached runtime without deleting
-it; new tabs and panes pick up either change immediately.
+it; new tabs and panes pick up either change immediately. While it is off,
+terminals skip images: the ConPTY of Windows itself does not carry them.
 
 A pasted or uploaded image is only displayed when the terminal application
-emits Kitty graphics output; the clipboard action itself is not an inline-image
-protocol. Sixel, iTerm2 inline images, animation,
-file/shared-memory transport, negative-z compositing behind terminal text, and
+emits one of these; the clipboard action itself is not an inline-image
+protocol. Animation, file/shared-memory transport, negative-z compositing behind terminal text, and
 persistence into restored scrollback are also not supported in this milestone.
 
 Prompt and TUI icons such as Powerline and Nerd Font symbols do not need an
@@ -104,8 +105,8 @@ The cross-platform implementation path is:
 3. Windows composites the same snapshot through D3D11 without a second protocol
    parser or platform-specific image state; both desktop surfaces own their
    native click preview.
-4. Future iTerm2 and Sixel parsers should be input adapters onto the same image
-   store and placement model.
+4. Sixel and iTerm2 pictures are input adapters onto the same image store and
+   placement model.
 
 ## Settings
 

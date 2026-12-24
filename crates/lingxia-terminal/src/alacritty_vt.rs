@@ -29,6 +29,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::contrast;
+use crate::inline_file::{self, InlineFile, InlineFiles};
 use crate::keyboard::{KeyboardModes, KeyboardRequest};
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
 use crate::links::{LinkProbe, ProbeChar};
@@ -791,6 +792,8 @@ struct VtInner {
     color_scheme_reports: bool,
     /// The program wants each new size in the stream.
     size_reports: bool,
+    files: InlineFiles,
+    pictures: bool,
     /// Text and background have changed places (DECSCNM).
     reversed: bool,
     /// The three above as they were when the running command started.
@@ -1135,6 +1138,8 @@ impl VtScreen {
                 keyboard: KeyboardModes::default(),
                 color_scheme_reports: false,
                 size_reports: false,
+                files: InlineFiles::default(),
+                pictures: true,
                 reversed: false,
                 modes_before_command: None,
                 statuses: ProgramStatuses::default(),
@@ -1144,6 +1149,11 @@ impl VtScreen {
                 held_since: None,
             }),
         }
+    }
+
+    /// Whether to show pictures or to skip them, which leaves the cursor where it is.
+    pub fn set_pictures(&self, pictures: bool) {
+        self.inner.lock().pictures = pictures;
     }
 
     /// Feed bytes from the PTY into the parser.
@@ -2358,7 +2368,16 @@ impl VtInner {
     fn record_control(&mut self, control: TappedControl) {
         match control {
             TappedControl::Osc(osc) => self.record_osc(&osc.body),
+            TappedControl::KittyGraphics { .. } | TappedControl::Sixel { .. } if !self.pictures => {
+            }
             TappedControl::KittyGraphics { body, .. } => self.record_kitty_graphics(&body),
+            TappedControl::Sixel { body, .. } => {
+                let (anchor, cell) = self.graphics_place();
+                if let Some((_, rows)) = self.graphics.show_sixel(&body, anchor, cell) {
+                    // As on a VT340: in the last row of the picture, below where it starts.
+                    self.move_past_picture(rows - 1, 0);
+                }
+            }
             TappedControl::ClearScreen {
                 mode, erased_lines, ..
             } => {
@@ -2454,6 +2473,14 @@ impl VtInner {
 
     fn answer(&mut self, request: Request) {
         match request {
+            // A VT220 with Sixel pictures, colors and a clipboard to write to.
+            Request::Attributes => self.reply("\x1b[?62;4;22;52c"),
+            Request::PictureLimits(1) => self.reply("\x1b[?1;0;1024S"),
+            Request::PictureLimits(_) => self.reply(&format!(
+                "\x1b[?2;0;{};{}S",
+                self.term.columns() * usize::from(self.cell_width_px.max(1)),
+                self.term.screen_lines() * usize::from(self.cell_height_px.max(1)),
+            )),
             Request::Version => self.reply(concat!(
                 "\x1bP>|LingXia ",
                 env!("CARGO_PKG_VERSION"),
@@ -2527,7 +2554,21 @@ impl VtInner {
         }
     }
 
-    fn record_kitty_graphics(&mut self, body: &[u8]) {
+    fn show_file(&mut self, file: &InlineFile) {
+        let (anchor, cell) = self.graphics_place();
+        let screen = (
+            self.term.columns().min(u16::MAX as usize) as u16,
+            self.term.screen_lines().min(u16::MAX as usize) as u16,
+        );
+        if let Some((columns, rows)) = self.graphics.show_file(file, anchor, cell, screen)
+            && !file.keep_cursor
+        {
+            self.move_past_picture(rows - 1, columns);
+        }
+    }
+
+    /// Where a picture goes that comes now, and the size of a cell.
+    fn graphics_place(&mut self) -> (GraphicsAnchor, (u16, u16)) {
         let grid = self.term.grid();
         let alternate_screen = self.term.mode().intersects(TermMode::ALT_SCREEN);
         let anchor = GraphicsAnchor {
@@ -2540,24 +2581,33 @@ impl VtInner {
             alternate_screen,
         };
         self.graphics.forget_above(self.evicted);
-        let result = self.graphics.handle(
-            body,
-            anchor,
-            self.cell_width_px.max(1),
-            self.cell_height_px.max(1),
-        );
+        let cell = (self.cell_width_px.max(1), self.cell_height_px.max(1));
+        (anchor, cell)
+    }
+
+    fn record_kitty_graphics(&mut self, body: &[u8]) {
+        let (anchor, cell) = self.graphics_place();
+        let result = self.graphics.handle(body, anchor, cell.0, cell.1);
         if let Some(response) = result.response
             && let Some(write_pty) = &self.listener.write_pty
         {
             write_pty(&response);
         }
         if let Some((columns, rows)) = result.cursor_move {
-            if alternate_screen {
+            self.move_past_picture(rows, columns);
+        }
+    }
+
+    fn move_past_picture(&mut self, rows: u16, columns: u16) {
+        if rows > 0 {
+            if self.term.mode().intersects(TermMode::ALT_SCREEN) {
                 self.advance_counted(format!("\x1b[{rows}B").as_bytes());
             } else {
                 // Index, unlike a cursor movement, scrolls to make room for the image.
                 self.advance_counted(&b"\x1bD".repeat(usize::from(rows.min(MAX_IMAGE_SCROLL))));
             }
+        }
+        if columns > 0 {
             self.advance_counted(format!("\x1b[{columns}C").as_bytes());
         }
     }
@@ -2578,6 +2628,17 @@ impl VtInner {
                 self.reply(status::SUPPORT_REPLY);
             } else if let Ok(report) = std::str::from_utf8(report) {
                 self.update_statuses(|statuses| statuses.report(report));
+            }
+            return;
+        }
+        if inline_file::PREFIXES
+            .iter()
+            .any(|prefix| body.starts_with(prefix))
+        {
+            if self.pictures
+                && let Some(file) = self.files.take(body)
+            {
+                self.show_file(&file);
             }
             return;
         }
@@ -3231,7 +3292,7 @@ mod tests {
         let answers = answers();
         let places: Vec<_> = [
             "\x1b]11;",
-            "\x1b[?6c",
+            "\x1b[?62;4;22;52c",
             "\x1b[4;",
             "\x1b[6;16;8t",
             "\x1b[0n",
@@ -3618,6 +3679,32 @@ mod tests {
     }
 
     #[test]
+    fn a_sixel_picture_is_shown_and_moves_the_cursor_to_its_last_row() {
+        let (screen, answers) = answering_screen();
+        screen.resize(80, 24, 10, 20).expect("a size");
+        screen.feed(b"\x1b[3;5H\x1bP0;1q\"1;1;30;60#1;2;100;0;0~");
+        screen.feed(b"-~\x1b\\\x1b[6n");
+        assert_eq!(answers(), "\x1b[5;5R");
+        let shown = screen.image_snapshot(0);
+        assert_eq!(shown.placements.len(), 1);
+        let at = &shown.placements[0];
+        assert_eq!((at.line, at.col, at.columns, at.rows), (2, 4, 3, 3));
+        assert_eq!(screen.screen_text().rows[2].text.trim_end(), "");
+    }
+
+    #[test]
+    fn pictures_that_do_not_get_through_leave_the_cursor_alone() {
+        let (screen, answers) = answering_screen();
+        screen.set_pictures(false);
+        screen.feed(b"\x1b[3;5H\x1bPq#1;2;100;0;0~-~\x1b\\");
+        screen.feed(
+            b"\x1b]1337;File=inline=1;height=3:R0lGODlhAQABAAAAACwAAAAAAQABAAACAkQBADs=\x07\x1b[6n",
+        );
+        assert_eq!(answers(), "\x1b[3;5R");
+        assert!(screen.image_snapshot(0).placements.is_empty());
+    }
+
+    #[test]
     fn prompts_are_marked_once_their_command_has_ended() {
         let (screen, _) = answering_screen();
         let marks = || match screen.frame(0) {
@@ -3701,7 +3788,7 @@ mod tests {
     fn keyboard_modes_are_answered_in_order_and_kept_per_screen() {
         let (screen, answers) = answering_screen();
         screen.feed(b"\x1b[?u\x1b[c");
-        assert_eq!(answers(), "\x1b[?0u\x1b[?6c");
+        assert_eq!(answers(), "\x1b[?0u\x1b[?62;4;22;52c");
         screen.feed(b"\x1b[>1u\x1b[?");
         screen.feed(b"u");
         assert_eq!(answers(), "\x1b[?1u");

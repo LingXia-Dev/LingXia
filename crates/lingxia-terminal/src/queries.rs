@@ -18,6 +18,10 @@ pub const SAVED_CURSOR: u16 = 1048;
 /// A sequence the emulator drops, by what stands between `CSI` and its final byte.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
+    /// `CSI c`: what kind of terminal this is.
+    Attributes,
+    /// `CSI ? … ; 1 S`: the limits of Sixel pictures, 1 for colors and 2 for pixels.
+    PictureLimits(u8),
     /// `CSI > q`: name and version.
     Version,
     /// `CSI 16 t`: the size of a cell in pixels.
@@ -90,6 +94,17 @@ fn with_double_underline(csi: &[u8]) -> Option<String> {
 impl Request {
     pub fn parse_csi(csi: &[u8], last: u8) -> Option<Self> {
         match (csi, last) {
+            (b"" | b"0", b'c') => Some(Self::Attributes),
+            (_, b'S') => match csi
+                .strip_prefix(b"?")?
+                .split(|&byte| byte == b';')
+                .collect::<Vec<_>>()[..]
+            {
+                // Read, or read the most there may be.
+                [b"1", b"1" | b"4", ..] => Some(Self::PictureLimits(1)),
+                [b"2", b"1" | b"4", ..] => Some(Self::PictureLimits(2)),
+                _ => None,
+            },
             (b">" | b">0", b'q') => Some(Self::Version),
             (b"?996", b'n') => Some(Self::ColorScheme),
             (b"!", b'p') => Some(Self::SoftReset),
@@ -136,7 +151,7 @@ impl Request {
     pub fn is_ours_alone(&self) -> bool {
         matches!(
             self,
-            Self::ModeState(_) | Self::PushTitle | Self::PopTitle | Self::Pen(_)
+            Self::Attributes | Self::ModeState(_) | Self::PushTitle | Self::PopTitle | Self::Pen(_)
         )
     }
 }

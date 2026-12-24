@@ -110,7 +110,8 @@ flowchart LR
 - **Symbolic colors**: the grid stores symbolic colors and resolves them at frame time against OSC
   overrides and the active theme, making theme switches cheap full-damage repaints with no reflow.
 - **Sideband OSC tap**: raw PTY bytes are tapped alongside VT parsing for OSC 7 (cwd), OSC
-  9/99/777 (notifications), OSC 9;4 (progress), OSC 133 (command blocks), and Kitty APC `G`.
+  9/99/777 (notifications), OSC 9;4 (progress), OSC 133 (command blocks), Kitty APC `G`, Sixel (DCS `q`) and iTerm2 files (OSC 1337). Only bodies of
+  the last three may be long.
 
 ---
 
@@ -125,6 +126,9 @@ flowchart LR
 - **Unicode placeholder gotcha (`U+10EEEE`)**: placeholder cells encode `image_id` and
   `placement_id` in `fg`/`underline_color` rather than display colors, so frame conversion must
   preserve those raw IDs instead of resolving them through the theme palette.
+- **Sixel and iTerm2** pictures become images and placements of the same store, under ids no
+  command can name. One goes once later pictures cover it, as frames of a video do, or it would
+  stay forever.
 
 ### Restore snapshots
 - Stores plain-text scrollback only (clipped from the oldest side; no VT modes or alt-screen) and

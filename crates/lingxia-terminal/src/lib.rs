@@ -7,6 +7,7 @@
 mod alacritty_vt;
 mod contrast;
 pub mod gpu;
+mod inline_file;
 mod keyboard;
 mod kitty;
 mod links;
@@ -20,6 +21,7 @@ mod restore;
 mod search;
 mod shell_integration;
 mod shells;
+mod sixel;
 mod status;
 #[cfg(test)]
 mod stress;
@@ -117,12 +119,27 @@ pub fn terminal_set_conpty_path(path: PathBuf) -> Result<(), String> {
     /// `PSEUDOCONSOLE_GLYPH_WIDTH_WCSWIDTH`: a character is as wide as the emulator has it.
     const GLYPH_WIDTH_WCSWIDTH: u32 = 0x10;
     portable_pty::win::set_conpty_path(&path, GLYPH_WIDTH_WCSWIDTH)
-        .map_err(|error| format!("{error:?}"))
+        .map_err(|error| format!("{error:?}"))?;
+    CONPTY_SELECTED.store(true, Ordering::Relaxed);
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]
 pub fn terminal_clear_conpty_path() {
     portable_pty::win::clear_conpty_path();
+    CONPTY_SELECTED.store(false, Ordering::Relaxed);
+}
+
+#[cfg(target_os = "windows")]
+static CONPTY_SELECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether pictures get through to a terminal opened now. The ConPTY in Windows drops most, and
+/// draws over the others with text it takes to be there.
+fn passes_pictures() -> bool {
+    #[cfg(target_os = "windows")]
+    return CONPTY_SELECTED.load(Ordering::Relaxed);
+    #[cfg(not(target_os = "windows"))]
+    true
 }
 
 #[derive(Serialize)]
@@ -2036,7 +2053,10 @@ impl TerminalSession {
         // Image-capable TUIs commonly use this as the Kitty graphics feature
         // hint instead of probing the protocol. Keep LingXia's own identity in
         // TERM_PROGRAM while allowing those clients to enable inline images.
-        command.env("KITTY_WINDOW_ID", "1");
+        let pictures = passes_pictures();
+        if pictures {
+            command.env("KITTY_WINDOW_ID", "1");
+        }
         if std::env::var_os("LANG").is_none() {
             command.env("LANG", "en_US.UTF-8");
         }
@@ -2079,6 +2099,7 @@ impl TerminalSession {
             Some(write_pty),
             spec.scrollback_limit,
         );
+        vt.set_pictures(pictures);
         if let Ok(cursor) = DEFAULT_CURSOR.lock() {
             vt.set_default_cursor(cursor.0, cursor.1);
         }

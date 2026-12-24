@@ -8,6 +8,7 @@
 
 use crate::keyboard::KeyboardRequest;
 use crate::queries::Request;
+use crate::{inline_file, sixel};
 
 /// A completed OSC sequence located in a fed byte range.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +55,11 @@ pub enum TappedControl {
         end: usize,
         request: Request,
     },
+    Sixel {
+        start: usize,
+        end: usize,
+        body: Vec<u8>,
+    },
     /// The end of a synchronized update (DEC 2026).
     SyncEnd {
         start: usize,
@@ -78,6 +84,7 @@ impl TappedControl {
             | Self::Reset { start, end }
             | Self::Keyboard { start, end, .. }
             | Self::Request { start, end, .. }
+            | Self::Sixel { start, end, .. }
             | Self::SyncEnd { start, end }
             | Self::Skipped { start, end, .. } => (*start, *end),
         }
@@ -130,8 +137,9 @@ impl OscTap {
     /// Longer than the longest copy (OSC 52) we take, encoded.
     const MAX_OSC_LENGTH: usize = 8 * 1024 * 1024;
     const MAX_APC_BODY: usize = 96 * 1024 * 1024;
-    /// Only short questions are of interest.
+    /// Only pictures are longer than questions.
     const MAX_DCS_BODY: usize = 4096;
+    const MAX_SIXEL_BODY: usize = 64 * 1024 * 1024;
 
     #[cfg(test)]
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<TappedOsc> {
@@ -267,7 +275,9 @@ impl OscTap {
                     0x1b => self.state = TapState::OscEsc,
                     _ => {
                         self.osc_len += 1;
-                        if self.osc_len <= Self::MAX_OSC_BODY {
+                        if self.osc_len <= Self::MAX_OSC_BODY
+                            || (self.osc_len <= Self::MAX_OSC_LENGTH && self.brings_file())
+                        {
                             self.buffer.push(byte);
                         } else if self.osc_len > Self::MAX_OSC_LENGTH {
                             self.skipped_from = (index, true);
@@ -317,14 +327,23 @@ impl OscTap {
                     0x1b => self.state = TapState::DcsEsc,
                     // Cancelled, as in the emulator.
                     0x18 | 0x1a => self.state = TapState::Ground,
-                    _ if self.buffer.len() >= Self::MAX_DCS_BODY => {
+                    _ if self.buffer.len() >= Self::MAX_SIXEL_BODY
+                        || (self.buffer.len() == Self::MAX_DCS_BODY
+                            && !sixel::starts(&self.buffer)) =>
+                    {
                         self.buffer.clear();
                         self.state = TapState::String;
                     }
                     _ => self.buffer.push(byte),
                 },
                 TapState::DcsEsc => {
-                    if let Some(request) = Request::parse_dcs(&self.buffer) {
+                    if sixel::starts(&self.buffer) {
+                        tapped.push(TappedControl::Sixel {
+                            start,
+                            end: index + 1,
+                            body: std::mem::take(&mut self.buffer),
+                        });
+                    } else if let Some(request) = Request::parse_dcs(&self.buffer) {
                         tapped.push(TappedControl::Request {
                             start,
                             end: index + 1,
@@ -353,9 +372,15 @@ impl OscTap {
         tapped
     }
 
+    fn brings_file(&self) -> bool {
+        inline_file::PREFIXES
+            .iter()
+            .any(|prefix| self.buffer.starts_with(prefix))
+    }
+
     fn end_osc(&mut self, tapped: &mut Vec<TappedControl>, start: usize, end: usize) {
         let body = std::mem::take(&mut self.buffer);
-        if self.osc_len <= Self::MAX_OSC_BODY {
+        if self.osc_len == body.len() {
             tapped.push(TappedControl::Osc(TappedOsc { start, end, body }));
         }
     }
