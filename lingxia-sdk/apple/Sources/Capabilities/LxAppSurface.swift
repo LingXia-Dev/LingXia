@@ -1831,7 +1831,10 @@ enum LxAppSurface {
         let rectInWindow = view.convert(view.bounds, to: nil)
         var frame = window.convertToScreen(rectInWindow)
         if let screenFrame = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame {
-            frame = frame.intersection(screenFrame)
+            let visible = frame.intersection(screenFrame)
+            // A region dragged off the screen keeps its float; without a frame here it would
+            // cover the whole screen.
+            if !visible.isEmpty { frame = visible }
         }
         guard frame.width > 0, frame.height > 0 else { return nil }
         return SurfaceContext(frame: frame, anchorView: view, parentWindow: window)
