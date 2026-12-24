@@ -4747,6 +4747,10 @@ fn show_sidebar_popup(
     content: SidebarPopupContent,
     control: bool,
 ) {
+    // The tooltip delay can end after the window was closed to the tray.
+    if !unsafe { WindowsAndMessaging::IsWindowVisible(hwnd) }.as_bool() {
+        return;
+    }
     let width = popup_rect.right - popup_rect.left;
     let height = popup_rect.bottom - popup_rect.top;
     // Called per mouse move over the rail anchor; skip when the popup already
@@ -5690,7 +5694,10 @@ fn maybe_destroy_sidebar_tabbar_popup(owner: HWND) {
     };
     let mut cursor = POINT::default();
     unsafe {
-        if WindowsAndMessaging::GetCursorPos(&mut cursor).is_err() {
+        // Hiding a window leaves the popups it owns on screen.
+        if !WindowsAndMessaging::IsWindowVisible(owner).as_bool()
+            || WindowsAndMessaging::GetCursorPos(&mut cursor).is_err()
+        {
             destroy_sidebar_tabbar_popup(owner);
             return;
         }
@@ -13721,6 +13728,63 @@ mod corner_paint_tests {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "shell-chrome")]
+    #[test]
+    fn a_rail_popup_goes_with_the_window_that_hides() {
+        use super::*;
+        let owner = unsafe {
+            WindowsAndMessaging::CreateWindowExW(
+                WindowsAndMessaging::WS_EX_TOOLWINDOW | WindowsAndMessaging::WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                PCWSTR::null(),
+                WS_POPUP,
+                0,
+                0,
+                1,
+                1,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        // The pointer rests on the rail wherever it is.
+        let everywhere = RECT {
+            left: i32::MIN / 2,
+            top: i32::MIN / 2,
+            right: i32::MAX / 2,
+            bottom: i32::MAX / 2,
+        };
+        let place = RECT {
+            left: 0,
+            top: 0,
+            right: 20,
+            bottom: 10,
+        };
+        let show = || {
+            let text = SidebarPopupContent::Tooltip("Files".into());
+            show_sidebar_popup(owner, place, everywhere, text, true);
+        };
+        show();
+        assert!(sidebar_tabbar_popup_for_owner(owner).is_none());
+
+        unsafe {
+            let _ = WindowsAndMessaging::ShowWindow(owner, WindowsAndMessaging::SW_SHOWNA);
+        }
+        show();
+        let popup = sidebar_tabbar_popup_for_owner(owner).unwrap().window;
+        unsafe {
+            let _ = WindowsAndMessaging::ShowWindow(owner, WindowsAndMessaging::SW_HIDE);
+        }
+        maybe_destroy_sidebar_tabbar_popup(owner);
+        assert!(!is_window_handle_valid(popup));
+        assert!(sidebar_tabbar_popup_for_owner(owner).is_none());
+        unsafe {
+            let _ = WindowsAndMessaging::DestroyWindow(owner);
+        }
+    }
+
     #[test]
     fn parked_parent_cannot_report_presented_page_visibility() {
         let parked = super::hwnd_from_handle(901_001);
