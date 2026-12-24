@@ -65,6 +65,9 @@ pub(crate) struct ProfileRules {
     /// Website data defaults to the persistent store browser tabs share.
     /// Otherwise a view's data is discarded with it.
     pub(crate) persistent_data: bool,
+    /// Where ephemeral views share one store (Harmony), an ephemeral view of this profile clears
+    /// it before its first load and once it is gone.
+    pub(crate) clears_shared_data: bool,
     /// DOM storage and web databases are enabled (Android, Harmony).
     pub(crate) site_storage: bool,
     /// The configured proxy applies, and creation fails when it cannot.
@@ -113,6 +116,7 @@ impl SecurityProfile {
                 downloads: false,
                 reports_blocked_downloads: false,
                 persistent_data: false,
+                clears_shared_data: false,
                 site_storage: false,
                 proxy: false,
                 browser_user_agent: false,
@@ -140,6 +144,7 @@ impl SecurityProfile {
                 downloads: true,
                 reports_blocked_downloads: false,
                 persistent_data: true,
+                clears_shared_data: true,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -167,6 +172,7 @@ impl SecurityProfile {
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
+                clears_shared_data: false,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -194,6 +200,7 @@ impl SecurityProfile {
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
+                clears_shared_data: true,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -285,6 +292,7 @@ mod tests {
                 downloads: false,
                 reports_blocked_downloads: false,
                 persistent_data: false,
+                clears_shared_data: false,
                 site_storage: false,
                 proxy: false,
                 browser_user_agent: false,
@@ -319,6 +327,7 @@ mod tests {
                 downloads: true,
                 reports_blocked_downloads: false,
                 persistent_data: true,
+                clears_shared_data: true,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -353,6 +362,7 @@ mod tests {
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
+                clears_shared_data: false,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -374,6 +384,7 @@ mod tests {
                 mutes_dialogs_for_good: true,
                 denies_permissions: true,
                 logs_urls: false,
+                clears_shared_data: true,
                 ..SecurityProfile::Embedded.rules()
             }
         );
@@ -420,6 +431,7 @@ mod tests {
             [
                 "bridge_transport",
                 "browser_user_agent",
+                "clears_shared_data",
                 "default_lx_scheme",
                 "denies_permissions",
                 "downloads",

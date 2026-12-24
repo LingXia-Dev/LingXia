@@ -19,6 +19,7 @@ import { display } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { Lingxia } from '../../../app/Lingxia';
 import { LingXiaWebView } from '../../LingXiaWebView';
+import { endWebDocument, leaveWebDocument, loadWebDocument } from '../../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
 import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlCallbackDispatch, webviewLoadErrorDocument } from 'liblingxia.so';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
@@ -249,6 +250,9 @@ struct LingXiaFloatSurfacePage {
     GpuPages.off(this.gpuCreated);
     removeWebViewUiCallback(this.webViewUiCallback);
     FloatSurfaceWindowManager.removeAppearanceHandler(this.appearanceHandler);
+    // Hiding the window keeps its content, so this is the end of the document too.
+    leaveWebDocument(this.urlController);
+    endWebDocument(this.urlController);
   }
 
   onBackPress(): boolean {
@@ -333,10 +337,19 @@ struct LingXiaFloatSurfacePage {
             })
           } else if (this.layout!.content === FLOAT_CONTENT_URL && !this.layout!.browserTabId) {
             Web({
-              src: this.layout!.url,
+              // A sign-in loads once its view can clear what the last one left.
+              src: this.layout!.ephemeralWebData ? '' : this.layout!.url,
               controller: this.urlController,
               incognitoMode: this.layout!.ephemeralWebData
             })
+              .onControllerAttached(() => {
+                if (!this.layout!.ephemeralWebData) return;
+                try {
+                  loadWebDocument(this.urlController, this.layout!.url);
+                } catch (error) {
+                  LxLog.e(TAG, `failed to load float URL: ${error}`);
+                }
+              })
               .domStorageAccess(true)
               .javaScriptAccess(true)
               .fileAccess(!this.layout!.urlCallback)

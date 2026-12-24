@@ -32,6 +32,7 @@ import {
   WebViewManager
 } from './WebViewBridge';
 import { ProfileRules } from './WebViewCore';
+import { leaveWebDocument } from './WebDocumentData';
 import { OpenWebJsDialog, WebJsDialogContent, WebJsDialogPanel } from './WebJsDialog';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
@@ -252,6 +253,7 @@ export struct LingXiaWebView {
     WebViewManager.clearJsDialogDismisser(this.webTag, this.dismissJsDialogs);
     this.dismissJsDialogs();
     this.cleanupEmbedManager();
+    leaveWebDocument(this.controller);
   }
 
   build() {

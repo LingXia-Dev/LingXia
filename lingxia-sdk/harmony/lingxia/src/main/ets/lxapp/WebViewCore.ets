@@ -1,4 +1,5 @@
 import { NativeDocumentLoad } from './NativeDocumentLoad';
+import { endWebDocument, loadWebDocument } from './WebDocumentData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { webview } from '@kit.ArkWeb';
 import { image } from '@kit.ImageKit';
@@ -56,6 +57,7 @@ export interface ProfileRules {
   newWindowsWithoutHandler: boolean;
   downloads: boolean;
   reportsBlockedDownloads: boolean;
+  clearsSharedData: boolean;
   siteStorage: boolean;
   scrollbars: boolean;
   provenDocumentBinding: boolean;
@@ -118,6 +120,7 @@ interface RawProfileRules {
   new_windows_without_handler?: boolean;
   downloads?: boolean;
   reports_blocked_downloads?: boolean;
+  clears_shared_data?: boolean;
   site_storage?: boolean;
   scrollbars?: boolean;
   proven_document_binding?: boolean;
@@ -214,6 +217,7 @@ function unconfiguredOptions(): EffectiveWebViewCreateOptions {
     newWindowsWithoutHandler: false,
     downloads: false,
     reportsBlockedDownloads: false,
+    clearsSharedData: false,
     siteStorage: false,
     scrollbars: false,
     provenDocumentBinding: false
@@ -241,6 +245,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   const newWindowsWithoutHandler = raw.new_windows_without_handler;
   const downloads = raw.downloads;
   const reportsBlockedDownloads = raw.reports_blocked_downloads;
+  const clearsSharedData = raw.clears_shared_data;
   const siteStorage = raw.site_storage;
   const scrollbars = raw.scrollbars;
   const provenDocumentBinding = raw.proven_document_binding;
@@ -250,6 +255,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
     || typeof newWindowsWithoutHandler !== 'boolean'
     || typeof downloads !== 'boolean'
     || typeof reportsBlockedDownloads !== 'boolean'
+    || typeof clearsSharedData !== 'boolean'
     || typeof siteStorage !== 'boolean'
     || typeof scrollbars !== 'boolean'
     || typeof provenDocumentBinding !== 'boolean') {
@@ -262,6 +268,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
     newWindowsWithoutHandler,
     downloads,
     reportsBlockedDownloads,
+    clearsSharedData,
     siteStorage,
     scrollbars,
     provenDocumentBinding
@@ -483,6 +490,9 @@ export class WebViewManager {
           `Replacing stale WebView generation ${staleGeneration} -> ${generation} for ${logicalTag}`
         );
         const staleInfo = WebViewManager.webViewInfos.get(logicalTag);
+        if (staleInfo) {
+          endWebDocument(staleInfo.controller);
+        }
         WebViewManager.controllers.delete(logicalTag);
         WebViewManager.documentEpochs.delete(logicalTag);
         WebViewManager.documentLoads.delete(logicalTag);
@@ -729,6 +739,7 @@ export class WebViewManager {
       return false;
     }
 
+    endWebDocument(controller);
     WebViewManager.controllers.delete(logicalTag);
     WebViewManager.defaultUserAgents.delete(logicalTag);
     WebViewManager.webViewInfos.delete(logicalTag);
@@ -798,7 +809,12 @@ export class WebViewManager {
     }
 
     try {
-      controller.loadUrl(url);
+      const options = WebViewManager.getEffectiveOptions(logicalTag);
+      if (options.rules.clearsSharedData && options.dataMode === DATA_MODE_EPHEMERAL) {
+        loadWebDocument(controller, url);
+      } else {
+        controller.loadUrl(url);
+      }
       hilog.info(DOMAIN, TAG, `Loaded URL in WebView ${webtag}: ${loggableUrl(webtag, url)}`);
       return true;
     } catch (error) {

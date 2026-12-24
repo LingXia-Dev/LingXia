@@ -5,6 +5,7 @@ import { common } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { LingXiaWebView } from '../LingXiaWebView';
+import { endWebDocument, leaveWebDocument, loadWebDocument } from '../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
 import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlCallbackDispatch, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
@@ -897,6 +898,7 @@ export struct SurfaceManager {
   aboutToDisappear() {
     LxAppSurface.clearManagerRef(this);
     removeWebViewUiCallback(this.webViewUiCallback);
+    this.surfaces.forEach((surface: SurfaceRenderState) => this.endOwnDocument(surface));
     this.surfaces = [];
     this.pageControllers.clear();
     this.webControllers.clear();
@@ -1016,6 +1018,8 @@ export struct SurfaceManager {
       const surface = this.surfaces[i];
       if (this.surfaceKey(surface.id, surface.appId) !== key) {
         next.push(surface);
+      } else {
+        this.endOwnDocument(surface);
       }
     }
     this.surfaces = next;
@@ -1232,28 +1236,22 @@ export struct SurfaceManager {
           const controller = this.getWebController(surface);
           const isEphemeral = surface.ephemeralWebData;
           setTimeout(() => {
+            if (!this.findSurface(surface.id, surface.appId)?.isVisible) {
+              return; // Closed or hidden first.
+            }
             try {
-              if (isEphemeral) {
-                // `incognitoMode` only stops on-disk persistence; the
-                // incognito cookie/storage lives in a shared in-memory
-                // store, so a prior IdP SSO session would carry into the
-                // next lx.auth.add() and re-recognize the last account.
-                // Wipe that store (synchronously, before loadUrl issues
-                // the first request) so every login starts clean.
-                try {
-                  webview.WebCookieManager.clearAllCookiesSync(true);
-                  webview.WebStorage.deleteAllData(true);
-                } catch (clearErr) {
-                  LxLog.e(TAG, `failed to clear incognito web data: ${clearErr}`);
-                }
-              }
               hilog.info(DOMAIN, TAG, `load surface url=${url}`);
-              controller.loadUrl(url);
+              if (isEphemeral) {
+                loadWebDocument(controller, url);
+              } else {
+                controller.loadUrl(url);
+              }
             } catch (error) {
               LxLog.e(TAG, `failed to load surface URL: ${error}`);
             }
           }, 0);
         })
+        .onDisAppear(this.leavesWebDocument(surface))
         .onPageBegin((event) => {
           hilog.info(DOMAIN, TAG, `surface page begin: ${event?.url ?? ''}`);
         })
@@ -1396,6 +1394,20 @@ export struct SurfaceManager {
       this.webControllers.set(key, controller);
     }
     return controller;
+  }
+
+  /** What to run once the surface's view is gone. By then the controller is no longer its own. */
+  private leavesWebDocument(surface: SurfaceRenderState): () => void {
+    const controller = this.getWebController(surface);
+    return () => leaveWebDocument(controller);
+  }
+
+  /** A browser tab's document ends with the tab, and any other with its surface. */
+  private endOwnDocument(surface: SurfaceRenderState): void {
+    const controller = this.webControllers.get(this.surfaceKey(surface.id, surface.appId));
+    if (controller && !surface.browserTabId) {
+      endWebDocument(controller);
+    }
   }
 
   private loadWebSurfaceError(controller: webview.WebviewController, failingUrl: string): void {
