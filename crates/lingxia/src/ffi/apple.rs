@@ -1037,11 +1037,14 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionRunningProgram")]
         fn terminal_session_running_program(id: u64) -> String;
 
-        #[swift_bridge(swift_name = "terminalSessionReset")]
-        fn terminal_session_reset(id: u64) -> bool;
+        #[swift_bridge(swift_name = "terminalSessionPerform")]
+        fn terminal_session_perform(id: u64, action: &str) -> bool;
 
-        #[swift_bridge(swift_name = "terminalSessionScrollToCommand")]
-        fn terminal_session_scroll_to_command(id: u64, forward: bool) -> bool;
+        #[swift_bridge(swift_name = "terminalActionRepeats")]
+        fn terminal_action_repeats(action: &str) -> bool;
+
+        #[swift_bridge(swift_name = "terminalShortcutKeys")]
+        fn terminal_shortcut_keys(action: &str) -> String;
 
         #[swift_bridge(swift_name = "terminalSessionCommandOutput")]
         fn terminal_session_command_output(id: u64) -> String;
@@ -3945,29 +3948,48 @@ pub fn terminal_session_keyboard_flags(id: u64) -> u8 {
 }
 
 /// The program running in front of the shell, or empty.
-pub fn terminal_session_reset(id: u64) -> bool {
+/// Does what needs no window. Returns false if the window has to act.
+pub fn terminal_session_perform(id: u64, action: &str) -> bool {
     #[cfg(feature = "terminal-runtime")]
     {
-        lingxia_terminal::terminal_reset(id)
+        crate::terminal::TerminalAction::named(action)
+            .is_some_and(|action| crate::terminal::perform(id, action))
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = id;
+        let _ = (id, action);
         false
     }
 }
 
-pub fn terminal_session_scroll_to_command(id: u64, forward: bool) -> bool {
+/// Whether a held key does it again.
+pub fn terminal_action_repeats(action: &str) -> bool {
     #[cfg(feature = "terminal-runtime")]
     {
-        lingxia_terminal::terminal_scroll_to_command(id, forward)
+        crate::terminal::TerminalAction::named(action).is_some_and(|action| action.repeats())
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (id, forward);
+        let _ = action;
         false
+    }
+}
+
+/// The keys to show for an action, such as `Cmd+Shift+C`, or empty.
+pub fn terminal_shortcut_keys(action: &str) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::TerminalAction::named(action)
+            .and_then(crate::terminal::shortcut_keys)
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = action;
+        String::new()
     }
 }
 

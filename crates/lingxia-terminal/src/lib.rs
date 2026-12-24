@@ -1151,11 +1151,14 @@ pub fn terminal_scroll(
 }
 
 /// Text between two cells, each an absolute line (oldest scrollback line = 0) and a column. The
-/// end column is exclusive. Reaches into scrollback, whatever the viewport shows.
+/// end column is exclusive. Reaches into scrollback, whatever the viewport shows. Empty rows at the
+/// end are left out.
 pub fn terminal_text_in_range(id: u64, start: (i64, u16), end: (i64, u16)) -> Option<String> {
     let session = session(id)?;
     let session = session.lock().ok()?;
-    Some(session.vt.text_in_range(start, end))
+    let mut text = session.vt.text_in_range(start, end);
+    text.truncate(text.trim_end_matches("\r\n").len());
+    Some(text)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1347,6 +1350,53 @@ pub fn terminal_reset(id: u64) -> bool {
         let at_prompt = session.vt.at_prompt();
         session.vt.feed(b"\x1b[?2026l\x1bc");
         !at_prompt || session.writer.enqueue(REDRAW_PROMPT)
+    })
+}
+
+/// Forgets the history and what is above the prompt.
+pub fn terminal_clear(id: u64) -> bool {
+    with_current_screen(id, |session| {
+        if session.vt.is_alternate_screen() {
+            return false;
+        }
+        if session.vt.at_prompt() {
+            session.vt.feed(b"\x1b[H\x1b[2J\x1b[3J");
+            return session.writer.enqueue(REDRAW_PROMPT);
+        }
+        // ConPTY keeps a screen of its own, which cannot be told that the rows moved.
+        let above = if cfg!(windows) {
+            0
+        } else {
+            session.vt.cursor_row()
+        };
+        if above > 0 {
+            session
+                .vt
+                .feed(format!("\x1b[{above}S\x1b[{above}A").as_bytes());
+        }
+        session.vt.feed(b"\x1b[3J");
+        true
+    })
+}
+
+/// Moves the view of the history by the height of the screen.
+pub fn terminal_scroll_page(id: u64, up: bool) -> bool {
+    with_current_screen(id, |session| {
+        let page = session
+            .vt
+            .scrollbar()
+            .map_or(1, |bar| bar.len.max(1) as isize);
+        session
+            .vt
+            .scroll_viewport_delta(if up { -page } else { page })
+    })
+}
+
+/// Moves the view to the start or the end of the history.
+pub fn terminal_scroll_to_end(id: u64, top: bool) -> bool {
+    with_current_screen(id, |session| {
+        let line = if top { 0 } else { i64::MAX };
+        session.vt.scroll_viewport_to_line(line)
     })
 }
 
@@ -3271,6 +3321,42 @@ mod tests {
         assert!(terminal_write(other, "x"));
         assert!(started.elapsed() < Duration::from_millis(500));
         terminal_close(other);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn clearing_keeps_the_row_being_typed() {
+        let id = terminal_create_with_spec(
+            40,
+            5,
+            TerminalSessionSpec {
+                program: Some("/bin/sh".to_string()),
+                args: Some(vec![
+                    "-c".to_string(),
+                    "seq 20; printf typed; read x; echo after".to_string(),
+                ]),
+                ..Default::default()
+            },
+        );
+        assert_ne!(id, 0);
+        let rows = || {
+            let screen = terminal_snapshot_data(id).unwrap();
+            let text = screen.lines.iter().map(|line| line.trim_end().to_string());
+            (screen.scrollbar.unwrap().total, text.collect::<Vec<_>>())
+        };
+        let started = Instant::now();
+        while !rows().1.iter().any(|row| row == "typed") {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(terminal_scroll_to_end(id, true));
+        assert!(terminal_scroll_page(id, false));
+        assert!(terminal_clear(id));
+        assert_eq!(
+            rows(),
+            (5, ["typed", "", "", "", ""].map(String::from).to_vec())
+        );
+        terminal_close(id);
     }
 
     #[test]

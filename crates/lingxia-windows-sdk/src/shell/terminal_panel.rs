@@ -140,6 +140,41 @@ struct AutomationTabState {
 
 #[cfg(feature = "terminal-runtime")]
 impl PaneNode {
+    /// Moves the divider nearest around `target` towards `dir`. Returns whether there is one.
+    #[cfg(feature = "shell-chrome")]
+    fn move_divider(&mut self, target: u64, dir: SplitDir) -> bool {
+        let Self::Split {
+            orient,
+            ratio,
+            first,
+            second,
+        } = self
+        else {
+            return false;
+        };
+        let mut inside = Vec::new();
+        first.collect(&mut inside);
+        let child = if inside.contains(&target) {
+            first
+        } else {
+            second
+        };
+        if child.move_divider(target, dir) {
+            return true;
+        }
+        let step = match (orient, dir) {
+            (PaneOrientation::Cols, SplitDir::Left) | (PaneOrientation::Rows, SplitDir::Up) => {
+                -0.03
+            }
+            (PaneOrientation::Cols, SplitDir::Right) | (PaneOrientation::Rows, SplitDir::Down) => {
+                0.03
+            }
+            _ => return false,
+        };
+        *ratio = (*ratio + step).clamp(0.05, 0.95);
+        true
+    }
+
     /// Collects every leaf session id, left-to-right / top-to-bottom.
     fn collect(&self, out: &mut Vec<u64>) {
         match self {
@@ -1262,58 +1297,77 @@ pub(super) fn show_terminal_context_menu(
         }
         let panel_key = panel_id.to_string();
         let multi_pane = pane_count(panel_id) > 1;
+        use lingxia::terminal::TerminalAction as Action;
         use lingxia_logic::I18nKey;
         use lingxia_logic::i18n::t;
         // Item order mirrors the macOS surface context menu.
-        let mut items = vec![t(I18nKey::TerminalCopy), t(I18nKey::TerminalPaste)];
-        items.push(t(I18nKey::TerminalCopyOutput));
-        items.push(format!("{}\tCtrl+F", t(I18nKey::TerminalSearch)));
-        items.push(String::new()); // separator marker
-        items.push(t(I18nKey::TerminalSplitRight));
-        items.push(t(I18nKey::TerminalSplitLeft));
-        items.push(t(I18nKey::TerminalSplitDown));
-        items.push(t(I18nKey::TerminalSplitUp));
-        items.push(String::new());
-        items.push(t(I18nKey::TerminalNewTab));
+        let separator = || (String::new(), MenuChoice::None);
+        let action = |label: I18nKey, action: Action| {
+            let keys = lingxia::terminal::shortcut_keys(action);
+            let keys = keys.map(|keys| format!("\t{keys}")).unwrap_or_default();
+            (t(label) + &keys, MenuChoice::Action(action))
+        };
+        let mut items = vec![
+            (
+                t(I18nKey::TerminalCopy) + "\tCtrl+Shift+C",
+                MenuChoice::Copy,
+            ),
+            (
+                t(I18nKey::TerminalPaste) + "\tCtrl+Shift+V",
+                MenuChoice::Paste,
+            ),
+            action(I18nKey::TerminalCopyOutput, Action::CopyCommandOutput),
+            action(I18nKey::TerminalSelectAll, Action::SelectAll),
+            action(I18nKey::TerminalSearch, Action::Find),
+            separator(),
+            action(I18nKey::TerminalSplitRight, Action::SplitRight),
+            (
+                t(I18nKey::TerminalSplitLeft),
+                MenuChoice::Split(SplitDir::Left),
+            ),
+            action(I18nKey::TerminalSplitDown, Action::SplitDown),
+            (t(I18nKey::TerminalSplitUp), MenuChoice::Split(SplitDir::Up)),
+            separator(),
+            action(I18nKey::TerminalNewTab, Action::NewTab),
+        ];
         if multi_pane {
-            items.push(t(if is_pane_zoomed(panel_id) {
+            let zoom = if is_pane_zoomed(panel_id) {
                 I18nKey::TerminalShowAllPanes
             } else {
                 I18nKey::TerminalZoomPane
-            }));
-            items.push(t(I18nKey::TerminalClosePane));
+            };
+            items.push(action(zoom, Action::ZoomPane));
+            items.push(action(I18nKey::TerminalClosePane, Action::ClosePane));
         }
-        items.push(t(I18nKey::TerminalChangeTitle));
-        items.push(t(I18nKey::TerminalReset));
-        items.push(t(I18nKey::TerminalRestart));
-        let read_only_index = items.len();
-        items.push(t(I18nKey::TerminalReadOnly));
-        let mut checked = vec![false; items.len()];
-        checked[read_only_index] = is_panel_read_only(panel_id);
+        items.extend([
+            (t(I18nKey::TerminalChangeTitle), MenuChoice::Rename),
+            action(I18nKey::TerminalClear, Action::Clear),
+            action(I18nKey::TerminalReset, Action::Reset),
+            action(I18nKey::TerminalRestart, Action::RestartShell),
+            (t(I18nKey::TerminalReadOnly), MenuChoice::ReadOnly),
+        ]);
         let can_copy = active_session_id(panel_id).is_some_and(super::terminal_grid::has_selection);
+        let read_only = is_panel_read_only(panel_id);
         let entries = items
             .iter()
-            .zip(checked)
-            .enumerate()
-            .map(
-                |(index, (label, checked))| super::context_menu::ContextMenuEntry {
-                    separator: label.is_empty(),
-                    label: label.clone(),
-                    enabled: index != 0 || can_copy,
-                    checked,
-                    icon: None,
-                    icon_svg: None,
-                },
-            )
+            .map(|(label, choice)| super::context_menu::ContextMenuEntry {
+                separator: label.is_empty(),
+                label: label.clone(),
+                enabled: can_copy || !matches!(choice, MenuChoice::Copy),
+                checked: read_only && matches!(choice, MenuChoice::ReadOnly),
+                icon: None,
+                icon_svg: None,
+            })
             .collect();
+        let choices: Vec<MenuChoice> = items.into_iter().map(|(_, choice)| choice).collect();
         super::context_menu::show_context_menu_entries(
             window,
             (screen_x, screen_y),
             entries,
             Arc::new(move |index| {
-                // Map back through the same label list so the indices stay
-                // in sync with the (locale-dependent) items above.
-                handle_context_menu_choice(&panel_key, &items, index);
+                if let Some(&choice) = choices.get(index) {
+                    handle_context_menu_choice(&panel_key, choice);
+                }
             }),
         );
     }
@@ -1321,51 +1375,30 @@ pub(super) fn show_terminal_context_menu(
     let _ = (owner_appid, panel_id, screen_x, screen_y);
 }
 
-/// Dispatches a context-menu selection by matching the chosen label
-/// against the localized item list (separators are empty strings).
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn handle_context_menu_choice(panel_id: &str, items: &[String], index: usize) {
-    use lingxia_logic::I18nKey;
-    use lingxia_logic::i18n::t;
-    let Some(label) = items.get(index) else {
-        return;
-    };
-    if label.is_empty() {
-        return;
-    }
-    let label = label.as_str();
-    if label == t(I18nKey::TerminalCopy) {
-        copy_panel_screen_to_clipboard(panel_id);
-    } else if label == t(I18nKey::TerminalCopyOutput) {
-        copy_command_output(panel_id);
-    } else if label == t(I18nKey::TerminalPaste) {
-        paste_clipboard_into_panel(panel_id);
-    } else if label == format!("{}\tCtrl+F", t(I18nKey::TerminalSearch)) {
-        begin_terminal_search(panel_id);
-    } else if label == t(I18nKey::TerminalSplitRight) {
-        split_focused_pane(panel_id, SplitDir::Right);
-    } else if label == t(I18nKey::TerminalSplitLeft) {
-        split_focused_pane(panel_id, SplitDir::Left);
-    } else if label == t(I18nKey::TerminalSplitDown) {
-        split_focused_pane(panel_id, SplitDir::Down);
-    } else if label == t(I18nKey::TerminalSplitUp) {
-        split_focused_pane(panel_id, SplitDir::Up);
-    } else if label == t(I18nKey::TerminalNewTab) {
-        open_terminal_tab(panel_id);
-    } else if label == t(I18nKey::TerminalZoomPane) || label == t(I18nKey::TerminalShowAllPanes) {
-        toggle_pane_zoom(panel_id);
-    } else if label == t(I18nKey::TerminalClosePane) {
-        close_focused_pane(panel_id);
-    } else if label == t(I18nKey::TerminalChangeTitle) {
-        begin_focused_tab_rename(panel_id);
-    } else if label == t(I18nKey::TerminalReset) {
-        if let Some(session) = active_session_id(panel_id) {
-            lingxia_terminal::terminal_reset(session);
+#[derive(Clone, Copy)]
+enum MenuChoice {
+    None,
+    Copy,
+    Paste,
+    Split(SplitDir),
+    Rename,
+    ReadOnly,
+    Action(lingxia::terminal::TerminalAction),
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn handle_context_menu_choice(panel_id: &str, choice: MenuChoice) {
+    match choice {
+        MenuChoice::None => {}
+        MenuChoice::Copy => copy_panel_screen_to_clipboard(panel_id),
+        MenuChoice::Paste => paste_clipboard_into_panel(panel_id),
+        MenuChoice::Split(dir) => {
+            split_focused_pane(panel_id, dir);
         }
-    } else if label == t(I18nKey::TerminalRestart) {
-        ask_to_restart(panel_id);
-    } else if label == t(I18nKey::TerminalReadOnly) {
-        toggle_read_only(panel_id);
+        MenuChoice::Rename => begin_focused_tab_rename(panel_id),
+        MenuChoice::ReadOnly => toggle_read_only(panel_id),
+        MenuChoice::Action(action) => perform_terminal_action(panel_id, action),
     }
 }
 
@@ -2132,49 +2165,134 @@ fn us_character(vk: u32) -> Option<char> {
 fn perform_terminal_action(panel_id: &str, action: lingxia::terminal::TerminalAction) {
     use lingxia::terminal::TerminalAction;
 
-    let neighbour = |step: usize| {
-        let panels = windows_terminal_panels();
-        let panel = panels.get(panel_id)?;
-        let count = panel.tabs.len();
-        panel
-            .tabs
-            .get((panel.active + step + count) % count.max(1))
-            .map(|tab| (tab.id, count))
-    };
     let focused = active_session_id(panel_id);
+    if lingxia::terminal::perform(focused.unwrap_or(0), action) {
+        invalidate_panel(panel_id);
+        return;
+    }
+    let go_to_tab = |pick: &dyn Fn(usize, usize) -> usize| {
+        let tab = {
+            let panels = windows_terminal_panels();
+            panels.get(panel_id).and_then(|panel| {
+                let index = pick(panel.active, panel.tabs.len());
+                panel.tabs.get(index).map(|tab| tab.id)
+            })
+        };
+        if let Some(tab) = tab {
+            activate_terminal_tab(panel_id, tab);
+        }
+    };
     match action {
         TerminalAction::NewTab => open_terminal_tab(panel_id),
-        TerminalAction::ClosePane => {
-            if let Some(session) = focused {
-                ask_to_close(panel_id, vec![session]);
-            }
-        }
-        TerminalAction::NextTab => {
-            if let Some((tab, _)) = neighbour(1) {
-                activate_terminal_tab(panel_id, tab);
-            }
-        }
+        TerminalAction::ClosePane => close_focused_pane(panel_id),
+        TerminalAction::NextTab => go_to_tab(&|active, count| (active + 1) % count.max(1)),
         TerminalAction::PreviousTab => {
-            let last = neighbour(0).map_or(0, |(_, count)| count - 1);
-            if let Some((tab, _)) = neighbour(last) {
-                activate_terminal_tab(panel_id, tab);
-            }
+            go_to_tab(&|active, count| (active + count).saturating_sub(1) % count.max(1))
         }
+        TerminalAction::LastTab => go_to_tab(&|_, count| count.saturating_sub(1)),
+        TerminalAction::MoveTabLeft => move_active_tab(panel_id, -1),
+        TerminalAction::MoveTabRight => move_active_tab(panel_id, 1),
         TerminalAction::SplitRight => {
             split_focused_pane(panel_id, SplitDir::Right);
         }
         TerminalAction::SplitDown => {
             split_focused_pane(panel_id, SplitDir::Down);
         }
+        TerminalAction::FocusPaneLeft => focus_pane_beside(panel_id, SplitDir::Left),
+        TerminalAction::FocusPaneRight => focus_pane_beside(panel_id, SplitDir::Right),
+        TerminalAction::FocusPaneUp => focus_pane_beside(panel_id, SplitDir::Up),
+        TerminalAction::FocusPaneDown => focus_pane_beside(panel_id, SplitDir::Down),
+        TerminalAction::ResizePaneLeft => resize_focused_pane(panel_id, SplitDir::Left),
+        TerminalAction::ResizePaneRight => resize_focused_pane(panel_id, SplitDir::Right),
+        TerminalAction::ResizePaneUp => resize_focused_pane(panel_id, SplitDir::Up),
+        TerminalAction::ResizePaneDown => resize_focused_pane(panel_id, SplitDir::Down),
+        TerminalAction::ZoomPane => toggle_pane_zoom(panel_id),
         TerminalAction::Find => begin_terminal_search(panel_id),
-        TerminalAction::PreviousCommand | TerminalAction::NextCommand => {
+        TerminalAction::CopyCommandOutput => copy_command_output(panel_id),
+        TerminalAction::SelectAll => {
             if let Some(session) = focused {
-                let forward = action == TerminalAction::NextCommand;
-                lingxia_terminal::terminal_scroll_to_command(session, forward);
+                super::terminal_grid::select_all(session);
+                invalidate_panel(panel_id);
             }
         }
-        TerminalAction::CopyCommandOutput => copy_command_output(panel_id),
+        TerminalAction::RestartShell => ask_to_restart(panel_id),
+        _ => {
+            if let Some(index) = action.tab() {
+                go_to_tab(&|_, _| index);
+            }
+        }
     }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn move_active_tab(panel_id: &str, step: isize) {
+    {
+        let mut panels = windows_terminal_panels();
+        let Some(panel) = panels.get_mut(panel_id) else {
+            return;
+        };
+        let Some(to) = panel
+            .active
+            .checked_add_signed(step)
+            .filter(|to| *to < panel.tabs.len())
+        else {
+            return;
+        };
+        panel.tabs.swap(panel.active, to);
+        panel.active = to;
+    }
+    publish_tab_strip(panel_id);
+}
+
+/// Goes to the nearest pane on that side, the one with most of its edge along this one.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn focus_pane_beside(panel_id: &str, dir: SplitDir) {
+    let Some(body) = super::terminal_grid::panel_body_rect(panel_id) else {
+        return;
+    };
+    let beside = windows_terminal_panels()
+        .get(panel_id)
+        .and_then(|panel| panel.active_tab())
+        .and_then(|tab| pane_beside(&tab.layout(body), tab.focused, dir));
+    if let Some(session) = beside {
+        focus_pane(panel_id, session);
+        invalidate_panel(panel_id);
+    }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn pane_beside(frames: &[(u64, RECT)], from: u64, dir: SplitDir) -> Option<u64> {
+    let own = frames.iter().find(|(session, _)| *session == from)?.1;
+    frames
+        .iter()
+        .filter(|(session, _)| *session != from)
+        .filter_map(|&(session, other)| {
+            let across = own.right.min(other.right) - own.left.max(other.left);
+            let along = own.bottom.min(other.bottom) - own.top.max(other.top);
+            let (gap, shared) = match dir {
+                SplitDir::Left => (own.left - other.right, along),
+                SplitDir::Right => (other.left - own.right, along),
+                SplitDir::Up => (own.top - other.bottom, across),
+                SplitDir::Down => (other.top - own.bottom, across),
+            };
+            (gap >= 0 && shared > 0).then_some(((gap, -shared), session))
+        })
+        .min()
+        .map(|(_, session)| session)
+}
+
+/// Moves the divider nearest around the focused pane towards that side.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn resize_focused_pane(panel_id: &str, dir: SplitDir) {
+    if let Some(tab) = windows_terminal_panels()
+        .get_mut(panel_id)
+        .and_then(|panel| panel.active_tab_mut())
+        && tab.zoomed_pane().is_none()
+    {
+        let focused = tab.focused;
+        tab.root.move_divider(focused, dir);
+    }
+    invalidate_panel(panel_id);
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
@@ -4467,6 +4585,41 @@ mod tests {
     }
 
     #[cfg(feature = "shell-chrome")]
+    #[cfg(feature = "shell-chrome")]
+    #[test]
+    fn keys_go_to_the_pane_beside_and_move_the_divider_around_it() {
+        use super::{layout_node, pane_beside};
+
+        // 1 | 2 over 3
+        let mut root = PaneNode::Leaf(1);
+        assert!(root.split(1, 2, SplitDir::Right));
+        assert!(root.split(2, 3, SplitDir::Down));
+        let body = RECT {
+            left: 0,
+            top: 0,
+            right: 1000,
+            bottom: 600,
+        };
+        let mut frames = Vec::new();
+        layout_node(&root, body, &mut frames);
+        assert_eq!(pane_beside(&frames, 3, SplitDir::Up), Some(2));
+        assert_eq!(pane_beside(&frames, 3, SplitDir::Left), Some(1));
+        assert_eq!(pane_beside(&frames, 1, SplitDir::Left), None);
+        assert!(matches!(
+            pane_beside(&frames, 1, SplitDir::Right),
+            Some(2 | 3)
+        ));
+
+        let ratio = |node: &PaneNode| match node {
+            PaneNode::Split { ratio, .. } => *ratio,
+            PaneNode::Leaf(_) => 0.0,
+        };
+        let before = ratio(&root);
+        assert!(root.move_divider(3, SplitDir::Left));
+        assert!(ratio(&root) < before);
+        assert!(!root.move_divider(1, SplitDir::Up));
+    }
+
     #[test]
     fn pane_drop_direction_is_normalized_and_has_a_center_dead_zone() {
         let wide = RECT {

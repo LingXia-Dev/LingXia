@@ -186,6 +186,14 @@ final class LingXiaTerminalSplitView: NSSplitView {
         return true
     }
 
+    func moveDivider(by step: CGFloat) {
+        guard arrangedSubviews.count == 2 else { return }
+        let first = arrangedSubviews[0].frame
+        let total = isVertical ? bounds.width : bounds.height
+        let position = (isVertical ? first.width : first.height) + step
+        setPosition(min(max(position, 40), max(total - dividerThickness - 40, 40)), ofDividerAt: 0)
+    }
+
     private func equalizeIfReady() {
         guard !didEqualize,
               arrangedSubviews.count == 2,
@@ -388,6 +396,36 @@ enum LingXiaTerminalKeyMapper {
         case 36, 76: return 0x0D
         case 49: return 0x20
         default: return namedKey(event.keyCode)?.vk ?? 0
+        }
+    }
+
+    /// Shows keys as the engine names them, such as `Cmd+Shift+C`, on a menu item.
+    static func show(_ keys: String, on item: NSMenuItem) {
+        var parts = keys.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+        guard var key = parts.popLast(), !keys.isEmpty else { return }
+        if key.isEmpty {
+            // The key is a plus.
+            key = "+"
+            parts.removeLast()
+        }
+        let named: [String: Int] = [
+            "Up": NSUpArrowFunctionKey, "Down": NSDownArrowFunctionKey,
+            "Left": NSLeftArrowFunctionKey, "Right": NSRightArrowFunctionKey,
+            "Pageup": NSPageUpFunctionKey, "Pagedown": NSPageDownFunctionKey,
+            "Home": NSHomeFunctionKey, "End": NSEndFunctionKey,
+            "Enter": 0x0D, "Tab": 0x09, "Space": 0x20,
+        ]
+        let function = key.first == "F" ? Int(key.dropFirst()).map { NSF1FunctionKey + $0 - 1 } : nil
+        if let code = named[key] ?? function, let scalar = UnicodeScalar(code) {
+            item.keyEquivalent = String(Character(scalar))
+        } else {
+            item.keyEquivalent = key.lowercased()
+        }
+        let modifiers: [String: NSEvent.ModifierFlags] = [
+            "Cmd": .command, "Ctrl": .control, "Alt": .option, "Shift": .shift,
+        ]
+        item.keyEquivalentModifierMask = parts.reduce(into: []) { mask, part in
+            mask.formUnion(modifiers[part] ?? [])
         }
     }
 
@@ -1000,12 +1038,73 @@ final class LingXiaTerminalWorkspaceView: NSView {
         case "previousTab": activateTab(id: tabs[(index + tabs.count - 1) % tabs.count].id, focusPane: true)
         case "splitRight": splitActivePane(direction: .right)
         case "splitDown": splitActivePane(direction: .down)
+        case "lastTab": activateTab(id: tabs[tabs.count - 1].id, focusPane: true)
+        case "moveTabLeft": moveTab(at: index, by: -1)
+        case "moveTabRight": moveTab(at: index, by: 1)
+        case "focusPaneLeft": focusPane(.left, in: tab)
+        case "focusPaneRight": focusPane(.right, in: tab)
+        case "focusPaneUp": focusPane(.up, in: tab)
+        case "focusPaneDown": focusPane(.down, in: tab)
+        case "resizePaneLeft": resizePane(.left, in: tab)
+        case "resizePaneRight": resizePane(.right, in: tab)
+        case "resizePaneUp": resizePane(.up, in: tab)
+        case "resizePaneDown": resizePane(.down, in: tab)
         case "closePane":
             guard let pane = activePane(in: tab) else { return }
             askToClose([pane]) { [weak self] in
                 self?.closePane(pane.paneID, forTabID: tab.id)
             }
-        default: break
+        default:
+            if action.hasPrefix("tab"), let number = Int(action.dropFirst(3)), tabs.indices.contains(number - 1) {
+                activateTab(id: tabs[number - 1].id, focusPane: true)
+            }
+        }
+    }
+
+    private func moveTab(at index: Int, by step: Int) {
+        guard tabs.indices.contains(index + step) else { return }
+        tabs.swapAt(index, index + step)
+        refreshTabStrip()
+        publishAutomationSnapshot()
+    }
+
+    /// Goes to the nearest pane on that side, the one with most of its edge along this one.
+    private func focusPane(_ direction: LingXiaTerminalSplitDirection, in tab: TerminalTab) {
+        guard tab.zoomedPaneID == nil, let from = activePane(in: tab) else { return }
+        // Neither coordinate space is flipped the same way, so all are compared in the window's.
+        let own = from.convert(from.bounds, to: nil)
+        func place(_ pane: LingXiaTerminalPaneView) -> (gap: CGFloat, shared: CGFloat) {
+            let other = pane.convert(pane.bounds, to: nil)
+            let across = min(own.maxX, other.maxX) - max(own.minX, other.minX)
+            let along = min(own.maxY, other.maxY) - max(own.minY, other.minY)
+            switch direction {
+            case .left: return (own.minX - other.maxX, along)
+            case .right: return (other.minX - own.maxX, along)
+            case .up: return (other.minY - own.maxY, across)
+            case .down: return (own.minY - other.maxY, across)
+            }
+        }
+        let beside = tab.panes.values
+            .filter { $0 !== from }
+            .map { (pane: $0, place: place($0)) }
+            .filter { $0.place.gap >= -1 && $0.place.shared > 0 }
+        let nearest = beside.min {
+            ($0.place.gap.rounded(), -$0.place.shared) < ($1.place.gap.rounded(), -$1.place.shared)
+        }
+        nearest?.pane.focusTerminal()
+    }
+
+    /// Moves the divider nearest around the active pane towards that side.
+    private func resizePane(_ direction: LingXiaTerminalSplitDirection, in tab: TerminalTab) {
+        guard tab.zoomedPaneID == nil, let pane = activePane(in: tab) else { return }
+        let sideBySide = direction == .left || direction == .right
+        var view: NSView? = pane
+        while let current = view, current !== tab.rootContainer {
+            if let split = current as? LingXiaTerminalSplitView, split.isVertical == sideBySide {
+                split.moveDivider(by: direction == .left || direction == .up ? -20 : 20)
+                return
+            }
+            view = current.superview
         }
     }
 

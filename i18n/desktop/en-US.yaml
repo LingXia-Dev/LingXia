@@ -59,6 +59,9 @@ terminal:
   quit: "Quit"
   label: "Terminal"
   copy_output: "Copy Command Output"
+  select_all: "Select All"
+  # Clears the history and all above the prompt.
+  clear: "Clear"
   # Printed in a new terminal. {program} is the shell set in terminal.json.
   shell_failed: "Could not start {program}. This is your default shell."
   # What a tab says of the programs in it.

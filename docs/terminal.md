@@ -22,10 +22,10 @@ no selectable terminal backend in `lingxia.yaml`.
 - Supports multiple terminal workspaces. Each workspace has tabs and a
   four-direction split-pane tree; panes can be focused, resized, closed, and
   tabs can be renamed. An aside terminal can expand to the full content area;
-  macOS can also temporarily zoom one split pane. When several panes are open,
+  one split pane can temporarily fill its tab. When several panes are open,
   the pane drag affordance includes a close action.
-- **Find...** in the terminal context menu (or Command-F on macOS and Ctrl-F on
-  Windows) searches retained scrollback. The search bar supports case matching,
+- **Find...** in the terminal context menu (or Command-F on macOS and
+  Ctrl-Shift-F on Windows) searches retained scrollback. The search bar supports case matching,
   whole-word matching, previous/next navigation, and visible match highlights.
   Regular expressions remain an engine API and are not exposed in this UI.
 - Speaks the Kitty keyboard protocol, so a program can tell Shift+Enter from
@@ -121,10 +121,26 @@ live in app state.
 | `newTab` | Cmd+T | Ctrl+Shift+T |
 | `closePane` | Cmd+W | Ctrl+Shift+W |
 | `nextTab` / `previousTab` | Cmd+Shift+] / Cmd+Shift+[ | Ctrl+Tab / Ctrl+Shift+Tab |
+| `tab1` … `tab8` / `lastTab` | Cmd+1 … Cmd+8 / Cmd+9 | Ctrl+Alt+1 … Ctrl+Alt+8 / Ctrl+Alt+9 |
+| `moveTabLeft` / `moveTabRight` | Cmd+Shift+Left / Cmd+Shift+Right | |
 | `splitRight` / `splitDown` | Cmd+D / Cmd+Shift+D | Alt+Shift+= / Alt+Shift+- |
-| `find` | Cmd+F | Ctrl+F |
+| `focusPaneLeft`, `…Right`, `…Up`, `…Down` | Cmd+Alt+arrow | Ctrl+Alt+arrow |
+| `resizePaneLeft`, `…Right`, `…Up`, `…Down` | Cmd+Ctrl+arrow | Alt+Shift+arrow |
+| `zoomPane` | Cmd+Shift+Enter | Ctrl+Shift+Enter |
+| `find` | Cmd+F | Ctrl+Shift+F |
 | `previousCommand` / `nextCommand` | Cmd+Up / Cmd+Down | Ctrl+Shift+Up / Ctrl+Shift+Down |
 | `copyCommandOutput` | Cmd+Shift+C | Ctrl+Shift+O |
+| `selectAll` | Cmd+A | Ctrl+Shift+A |
+| `scrollPageUp` / `scrollPageDown` | Cmd+PageUp / Cmd+PageDown | Ctrl+Shift+PageUp / Ctrl+Shift+PageDown |
+| `scrollToTop` / `scrollToBottom` | Cmd+Home / Cmd+End | Ctrl+Shift+Home / Ctrl+Shift+End |
+| `clear` | Cmd+K | Ctrl+Shift+K |
+| `increaseFontSize` / `decreaseFontSize` / `resetFontSize` | Cmd+= / Cmd+- / Cmd+0 | Ctrl+= / Ctrl+- / Ctrl+0 |
+| `reset`, `restartShell` | | |
+
+The size keys change the text of every terminal until the app quits; the
+configured size stays as it is. `clear` drops the history and all above the
+prompt. `reset` also undoes what a program left behind, such as colors or a
+hidden cursor, and lets the program go on; `restartShell` ends it.
 
 `keyboard.shortcuts` in the settings changes them, such as
 `{ "newTab": "ctrl+t" }`; an empty string turns one off. `shell.program` and

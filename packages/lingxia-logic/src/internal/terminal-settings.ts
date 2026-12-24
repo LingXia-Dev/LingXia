@@ -40,9 +40,14 @@ export type TerminalKeyboardSettings = {
    */
   optionAsAlt: boolean;
   /**
-   * Keys by action, over the defaults: `newTab`, `closePane`, `nextTab`, `previousTab`,
-   * `splitRight`, `splitDown`, `find`, `previousCommand`, `nextCommand` and `copyCommandOutput`,
-   * each such as `"ctrl+shift+t"`. An empty string turns one off.
+   * Keys by action, over the defaults, each such as `"ctrl+shift+t"`. An empty string turns one
+   * off. The actions: `newTab`, `closePane`, `nextTab`, `previousTab`, `tab1` to `tab8`,
+   * `lastTab`, `moveTabLeft`, `moveTabRight`, `splitRight`, `splitDown`, `focusPaneLeft`,
+   * `focusPaneRight`, `focusPaneUp`, `focusPaneDown`, `resizePaneLeft`, `resizePaneRight`,
+   * `resizePaneUp`, `resizePaneDown`, `zoomPane`, `find`, `previousCommand`, `nextCommand`,
+   * `copyCommandOutput`, `selectAll`, `scrollPageUp`, `scrollPageDown`, `scrollToTop`,
+   * `scrollToBottom`, `clear`, `reset`, `restartShell`, `increaseFontSize`, `decreaseFontSize` and
+   * `resetFontSize`.
    */
   shortcuts?: Readonly<Record<string, string>>;
 };

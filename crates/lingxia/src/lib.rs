@@ -322,6 +322,9 @@ pub mod terminal {
         installed_fonts, load as load_config, load_for_app, refresh_appearance_for_app,
         set_installed_fonts, shortcut, visual_generation,
     };
+    #[cfg(feature = "terminal-runtime")]
+    #[doc(hidden)]
+    pub use crate::terminal_config_impl::{perform, shortcut_keys};
     pub use crate::terminal_hooks::{
         ClipboardWrite, CommandFinished, Hooks, Launch, Notification, Program, ProgramState,
         ProgramStatus, Session,

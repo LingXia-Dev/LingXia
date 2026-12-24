@@ -1,87 +1,114 @@
 //! Keys that act on the terminal itself instead of reaching the program.
 
-use serde::Serialize;
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TerminalAction {
-    NewTab,
-    ClosePane,
-    NextTab,
-    PreviousTab,
-    SplitRight,
-    SplitDown,
-    Find,
-    PreviousCommand,
-    NextCommand,
-    CopyCommandOutput,
+macro_rules! actions {
+    ($($action:ident, $name:literal, $mac:expr, $other:expr;)*) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum TerminalAction {
+            $($action,)*
+        }
+
+        impl TerminalAction {
+            const ALL: &[Self] = &[$(Self::$action,)*];
+
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Self::$action => $name,)*
+                }
+            }
+
+            fn default_keys(self, mac: bool) -> &'static [&'static str] {
+                match self {
+                    $(Self::$action => if mac { $mac } else { $other },)*
+                }
+            }
+        }
+    };
+}
+
+// The name in the settings, and the default keys on macOS and elsewhere, the usual ones first.
+actions! {
+    NewTab, "newTab", &["cmd+t"], &["ctrl+shift+t"];
+    ClosePane, "closePane", &["cmd+w"], &["ctrl+shift+w"];
+    NextTab, "nextTab", &["cmd+shift+]"], &["ctrl+tab"];
+    PreviousTab, "previousTab", &["cmd+shift+["], &["ctrl+shift+tab"];
+    Tab1, "tab1", &["cmd+1"], &["ctrl+alt+1"];
+    Tab2, "tab2", &["cmd+2"], &["ctrl+alt+2"];
+    Tab3, "tab3", &["cmd+3"], &["ctrl+alt+3"];
+    Tab4, "tab4", &["cmd+4"], &["ctrl+alt+4"];
+    Tab5, "tab5", &["cmd+5"], &["ctrl+alt+5"];
+    Tab6, "tab6", &["cmd+6"], &["ctrl+alt+6"];
+    Tab7, "tab7", &["cmd+7"], &["ctrl+alt+7"];
+    Tab8, "tab8", &["cmd+8"], &["ctrl+alt+8"];
+    LastTab, "lastTab", &["cmd+9"], &["ctrl+alt+9"];
+    MoveTabLeft, "moveTabLeft", &["cmd+shift+left"], &[];
+    MoveTabRight, "moveTabRight", &["cmd+shift+right"], &[];
+    SplitRight, "splitRight", &["cmd+d"], &["alt+shift+="];
+    SplitDown, "splitDown", &["cmd+shift+d"], &["alt+shift+-"];
+    FocusPaneLeft, "focusPaneLeft", &["cmd+alt+left"], &["ctrl+alt+left"];
+    FocusPaneRight, "focusPaneRight", &["cmd+alt+right"], &["ctrl+alt+right"];
+    FocusPaneUp, "focusPaneUp", &["cmd+alt+up"], &["ctrl+alt+up"];
+    FocusPaneDown, "focusPaneDown", &["cmd+alt+down"], &["ctrl+alt+down"];
+    ResizePaneLeft, "resizePaneLeft", &["cmd+ctrl+left"], &["alt+shift+left"];
+    ResizePaneRight, "resizePaneRight", &["cmd+ctrl+right"], &["alt+shift+right"];
+    ResizePaneUp, "resizePaneUp", &["cmd+ctrl+up"], &["alt+shift+up"];
+    ResizePaneDown, "resizePaneDown", &["cmd+ctrl+down"], &["alt+shift+down"];
+    ZoomPane, "zoomPane", &["cmd+shift+enter"], &["ctrl+shift+enter"];
+    Find, "find", &["cmd+f"], &["ctrl+shift+f"];
+    PreviousCommand, "previousCommand", &["cmd+up"], &["ctrl+shift+up"];
+    NextCommand, "nextCommand", &["cmd+down"], &["ctrl+shift+down"];
+    CopyCommandOutput, "copyCommandOutput", &["cmd+shift+c"], &["ctrl+shift+o"];
+    SelectAll, "selectAll", &["cmd+a"], &["ctrl+shift+a"];
+    ScrollPageUp, "scrollPageUp", &["cmd+pageup"], &["ctrl+shift+pageup"];
+    ScrollPageDown, "scrollPageDown", &["cmd+pagedown"], &["ctrl+shift+pagedown"];
+    ScrollToTop, "scrollToTop", &["cmd+home"], &["ctrl+shift+home"];
+    ScrollToBottom, "scrollToBottom", &["cmd+end"], &["ctrl+shift+end"];
+    Clear, "clear", &["cmd+k"], &["ctrl+shift+k"];
+    Reset, "reset", &[], &[];
+    RestartShell, "restartShell", &[], &[];
+    IncreaseFontSize, "increaseFontSize", &["cmd+=", "cmd+shift+="], &["ctrl+=", "ctrl+shift+="];
+    DecreaseFontSize, "decreaseFontSize", &["cmd+-"], &["ctrl+-"];
+    ResetFontSize, "resetFontSize", &["cmd+0"], &["ctrl+0"];
 }
 
 impl TerminalAction {
-    const ALL: [Self; 10] = [
-        Self::NewTab,
-        Self::ClosePane,
-        Self::NextTab,
-        Self::PreviousTab,
-        Self::SplitRight,
-        Self::SplitDown,
-        Self::Find,
-        Self::PreviousCommand,
-        Self::NextCommand,
-        Self::CopyCommandOutput,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::NewTab => "newTab",
-            Self::ClosePane => "closePane",
-            Self::NextTab => "nextTab",
-            Self::PreviousTab => "previousTab",
-            Self::SplitRight => "splitRight",
-            Self::SplitDown => "splitDown",
-            Self::Find => "find",
-            Self::PreviousCommand => "previousCommand",
-            Self::NextCommand => "nextCommand",
-            Self::CopyCommandOutput => "copyCommandOutput",
-        }
-    }
-
     /// Whether a held key does it again.
     pub fn repeats(self) -> bool {
         matches!(
             self,
-            Self::NextTab | Self::PreviousTab | Self::PreviousCommand | Self::NextCommand
+            Self::NextTab
+                | Self::PreviousTab
+                | Self::MoveTabLeft
+                | Self::MoveTabRight
+                | Self::FocusPaneLeft
+                | Self::FocusPaneRight
+                | Self::FocusPaneUp
+                | Self::FocusPaneDown
+                | Self::ResizePaneLeft
+                | Self::ResizePaneRight
+                | Self::ResizePaneUp
+                | Self::ResizePaneDown
+                | Self::PreviousCommand
+                | Self::NextCommand
+                | Self::ScrollPageUp
+                | Self::ScrollPageDown
+                | Self::IncreaseFontSize
+                | Self::DecreaseFontSize
         )
     }
 
-    fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|action| action.name() == name)
+    /// The tab a digit goes to, counted from zero.
+    pub fn tab(self) -> Option<usize> {
+        let digit = self.name().strip_prefix("tab")?;
+        digit.parse::<usize>().ok()?.checked_sub(1)
     }
 
-    fn default_keys(self, mac: bool) -> &'static str {
-        match (self, mac) {
-            (Self::NewTab, true) => "cmd+t",
-            (Self::NewTab, false) => "ctrl+shift+t",
-            (Self::ClosePane, true) => "cmd+w",
-            (Self::ClosePane, false) => "ctrl+shift+w",
-            (Self::NextTab, true) => "cmd+shift+]",
-            (Self::NextTab, false) => "ctrl+tab",
-            (Self::PreviousTab, true) => "cmd+shift+[",
-            (Self::PreviousTab, false) => "ctrl+shift+tab",
-            (Self::SplitRight, true) => "cmd+d",
-            (Self::SplitRight, false) => "alt+shift+=",
-            (Self::SplitDown, true) => "cmd+shift+d",
-            (Self::SplitDown, false) => "alt+shift+-",
-            (Self::Find, true) => "cmd+f",
-            (Self::Find, false) => "ctrl+f",
-            (Self::PreviousCommand, true) => "cmd+up",
-            (Self::PreviousCommand, false) => "ctrl+shift+up",
-            (Self::NextCommand, true) => "cmd+down",
-            (Self::NextCommand, false) => "ctrl+shift+down",
-            (Self::CopyCommandOutput, true) => "cmd+shift+c",
-            (Self::CopyCommandOutput, false) => "ctrl+shift+o",
-        }
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|action| action.name() == name)
     }
 }
 
@@ -167,7 +194,9 @@ impl KeyPress {
             return Err(error());
         }
         // Typing must stay possible.
-        if !function && !press.command && !press.ctrl && !press.alt {
+        let types = !named || matches!(press.key.as_str(), "tab" | "enter" | "space");
+        let free = function || (press.shift && !types);
+        if !free && !press.command && !press.ctrl && !press.alt {
             return Err(format!("the shortcut '{text}' needs cmd, ctrl or alt"));
         }
         Ok(press)
@@ -191,16 +220,45 @@ pub fn validate(shortcuts: &Shortcuts) -> Result<(), String> {
 
 pub fn action(shortcuts: &Shortcuts, press: &KeyPress, mac: bool) -> Option<TerminalAction> {
     let is = |keys: &str| KeyPress::parse(keys).is_ok_and(|shortcut| shortcut == *press);
-    let set = |action: &TerminalAction| shortcuts.get(action.name());
+    let set = |action: TerminalAction| shortcuts.get(action.name());
+    let mut all = TerminalAction::ALL.iter().copied();
     // What the user chose wins over another action's default.
-    let chosen = TerminalAction::ALL
-        .into_iter()
-        .find(|action| set(action).is_some_and(|keys| is(keys)));
+    let chosen = all
+        .clone()
+        .find(|&action| set(action).is_some_and(|keys| is(keys)));
     chosen.or_else(|| {
-        TerminalAction::ALL
-            .into_iter()
-            .find(|action| set(action).is_none() && is(action.default_keys(mac)))
+        all.find(|&action| {
+            set(action).is_none() && action.default_keys(mac).iter().any(|keys| is(keys))
+        })
     })
+}
+
+/// The keys to show for an action, such as `Ctrl+Shift+F`, if it has any.
+pub fn keys(shortcuts: &Shortcuts, wanted: TerminalAction, mac: bool) -> Option<String> {
+    let keys = match shortcuts.get(wanted.name()) {
+        Some(keys) => keys.as_str(),
+        None => wanted.default_keys(mac).first()?,
+    };
+    let press = KeyPress::parse(keys).ok()?;
+    // Another action may have been given them.
+    if action(shortcuts, &press, mac) != Some(wanted) {
+        return None;
+    }
+    let mut key = press.key.chars();
+    let key: String = key
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(key)
+        .collect();
+    let held = [
+        (press.command, if mac { "Cmd" } else { "Win" }),
+        (press.ctrl, "Ctrl"),
+        (press.alt, "Alt"),
+        (press.shift, "Shift"),
+    ];
+    let held = held.iter().filter(|(held, _)| *held);
+    Some(held.map(|(_, name)| format!("{name}+")).collect::<String>() + &key)
 }
 
 #[cfg(test)]
@@ -214,9 +272,11 @@ mod tests {
     #[test]
     fn every_default_can_be_pressed_and_none_is_taken_twice() {
         for mac in [true, false] {
-            for wanted in TerminalAction::ALL {
-                let press = press(wanted.default_keys(mac));
-                assert_eq!(action(&Shortcuts::new(), &press, mac), Some(wanted));
+            for &wanted in TerminalAction::ALL {
+                for keys in wanted.default_keys(mac) {
+                    let press = press(keys);
+                    assert_eq!(action(&Shortcuts::new(), &press, mac), Some(wanted));
+                }
             }
         }
     }
@@ -242,8 +302,31 @@ mod tests {
             assert!(KeyPress::parse(keys).is_err(), "{keys}");
         }
         assert_eq!(press("ctrl++").key, "+");
+        assert_eq!(press("shift+pageup").key, "pageup");
         let unknown = Shortcuts::from([("fly".to_string(), "cmd+y".to_string())]);
         assert!(validate(&unknown).is_err());
+    }
+
+    #[test]
+    fn a_menu_shows_the_keys_in_effect() {
+        let mut set = Shortcuts::new();
+        let find = TerminalAction::Find;
+        assert_eq!(keys(&set, find, false).as_deref(), Some("Ctrl+Shift+F"));
+        assert_eq!(keys(&set, find, true).as_deref(), Some("Cmd+F"));
+        assert_eq!(keys(&set, TerminalAction::Reset, true), None);
+        set.insert("newTab".to_string(), "cmd+f".to_string());
+        assert_eq!(keys(&set, find, true), None);
+        set.insert("find".to_string(), "alt+pageup".to_string());
+        assert_eq!(keys(&set, find, true).as_deref(), Some("Alt+Pageup"));
+        set.insert("find".to_string(), String::new());
+        assert_eq!(keys(&set, find, true), None);
+    }
+
+    #[test]
+    fn only_the_tab_digits_name_a_tab() {
+        assert_eq!(TerminalAction::Tab3.tab(), Some(2));
+        assert_eq!(TerminalAction::NewTab.tab(), None);
+        assert_eq!(TerminalAction::LastTab.tab(), None);
     }
 
     #[test]

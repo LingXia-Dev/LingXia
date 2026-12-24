@@ -13,7 +13,7 @@ use crate::{
 use lingxia_terminal::TerminalTheme;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// The configuration in effect, so hosts can read it after startup without
@@ -97,9 +97,14 @@ pub struct SettingsSnapshot {
     pub warning: Option<ConfigError>,
 }
 
-/// The generation of the configuration in effect.
-pub fn generation() -> u64 {
+/// The revision of the saved settings.
+pub fn revision() -> u64 {
     GENERATION.load(Ordering::Relaxed)
+}
+
+/// The generation of the configuration in effect, the temporary text size included.
+pub fn generation() -> u64 {
+    revision() + FONT_ZOOM_CHANGES.load(Ordering::Relaxed)
 }
 
 /// The generation of the palette and surface chrome in effect.
@@ -146,6 +151,43 @@ pub fn shortcut(press: &crate::KeyPress) -> Option<crate::TerminalAction> {
     crate::shortcuts::action(&current.keyboard.shortcuts, press, mac)
 }
 
+/// The keys to show for an action, if it has any.
+pub fn shortcut_keys(action: crate::TerminalAction) -> Option<String> {
+    let current = current().lock().ok()?;
+    let mac = cfg!(target_vendor = "apple");
+    crate::shortcuts::keys(&current.keyboard.shortcuts, action, mac)
+}
+
+/// Points on top of the configured font size, until the app quits.
+static FONT_ZOOM: AtomicI32 = AtomicI32::new(0);
+static FONT_ZOOM_CHANGES: AtomicU64 = AtomicU64::new(0);
+
+/// Makes the text of every terminal larger or smaller by `points`, or as configured for `None`.
+pub fn zoom_font(points: Option<i32>) {
+    let Ok(config) = current().lock() else {
+        return;
+    };
+    let before = FONT_ZOOM.load(Ordering::Relaxed);
+    let after = points.map_or(0, |points| before + points);
+    let size = zoomed_size(config.font.size, before);
+    if after != before && (after == 0 || zoomed_size(config.font.size, after) != size) {
+        FONT_ZOOM.store(after, Ordering::Relaxed);
+        FONT_ZOOM_CHANGES.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+fn zoomed_size(size: f32, zoom: i32) -> f32 {
+    if zoom == 0 {
+        return size;
+    }
+    (size + zoom as f32).clamp(6.0, 72.0)
+}
+
+fn zoomed(mut config: TerminalConfig) -> TerminalConfig {
+    config.font.size = zoomed_size(config.font.size, FONT_ZOOM.load(Ordering::Relaxed));
+    config
+}
+
 /// Load `terminal.json` over the framework defaults and apply what the engine
 /// owns. Returns the configuration for the host to consume.
 ///
@@ -177,14 +219,14 @@ fn load_locked(app_data_dir: PathBuf, system_is_dark: bool) -> TerminalConfig {
         config.theme.light,
         config.theme.dark
     );
-    let before = generation();
+    let before = revision();
     let revision = publish(config.clone());
     if !INITIALIZED.swap(true, Ordering::Relaxed) || revision != before {
         apply_theme_locked(&app_data_dir, &config, system_is_dark);
     } else {
         refresh_appearance_locked(&app_data_dir, system_is_dark);
     }
-    config
+    zoomed(config)
 }
 
 /// Read the persisted layers needed by a settings client.
@@ -204,7 +246,7 @@ fn settings_snapshot_locked(
         log::warn!("{error}; continuing on defaults");
     }
     SettingsSnapshot {
-        revision: generation(),
+        revision: revision(),
         defaults: layers.defaults,
         overrides: layers.overrides,
         value: layers.value,
@@ -237,7 +279,7 @@ pub fn apply_config_at_base_revision(
     let config = apply_config_locked(app_data_dir, overlay, system_is_dark)?;
     Ok(MutationResult {
         config,
-        revision: generation(),
+        revision: revision(),
     })
 }
 
@@ -341,7 +383,7 @@ pub fn reset_config_at_base_revision(
     let config = reset_config_locked(app_data_dir, scope, system_is_dark)?;
     Ok(MutationResult {
         config,
-        revision: generation(),
+        revision: revision(),
     })
 }
 
@@ -391,7 +433,7 @@ fn save_and_publish(
 }
 
 fn require_revision(expected: u64) -> Result<(), MutationError> {
-    let actual = generation();
+    let actual = revision();
     if expected == actual {
         Ok(())
     } else {
@@ -524,10 +566,10 @@ fn refresh_appearance_locked(app_data_dir: &std::path::Path, system_is_dark: boo
 /// font four times a second, forever.
 fn publish(config: TerminalConfig) -> u64 {
     let Ok(mut slot) = current().lock() else {
-        return generation();
+        return revision();
     };
     if *slot == config {
-        return generation();
+        return revision();
     }
     lingxia_terminal::terminal_set_cursor_style_all(config.cursor.shape);
     *slot = config;
@@ -632,22 +674,18 @@ pub fn current_chrome_json() -> String {
 pub fn current_config() -> TerminalConfig {
     current()
         .lock()
-        .map(|config| config.clone())
+        .map(|config| zoomed(config.clone()))
         .unwrap_or_default()
 }
 
 pub fn current_snapshot() -> (TerminalConfig, u64) {
     let slot = current().lock().unwrap_or_else(|error| error.into_inner());
-    (slot.clone(), generation())
+    (zoomed(slot.clone()), generation())
 }
 
 /// The configuration in effect, as JSON for hosts crossing an FFI boundary.
 pub fn current_json() -> String {
-    current()
-        .lock()
-        .ok()
-        .and_then(|config| serde_json::to_string(&*config).ok())
-        .unwrap_or_else(|| "{}".to_string())
+    serde_json::to_string(&current_config()).unwrap_or_else(|_| "{}".to_string())
 }
 
 #[cfg(test)]
@@ -658,7 +696,11 @@ mod tests {
     fn stale_revision_cannot_overwrite_a_newer_update() {
         let dir = tempfile::tempdir().expect("temp dir");
         let _ = load(dir.path().to_path_buf(), false);
-        let before = generation();
+        let (before, shown) = (revision(), generation());
+        // Text made larger for now changes what is shown and nothing that is saved.
+        zoom_font(Some(1));
+        zoom_font(None);
+        assert_eq!((revision(), generation()), (before, shown + 2));
 
         let committed = apply_config_at_base_revision(
             dir.path(),
@@ -685,6 +727,15 @@ mod tests {
         let (saved, load_error) = TerminalConfig::load(dir.path());
         assert!(load_error.is_none());
         assert_eq!(saved.font.size, 15.0);
+    }
+
+    #[test]
+    fn zoom_stays_within_what_can_be_read() {
+        assert_eq!(zoomed_size(13.5, 0), 13.5);
+        assert_eq!(zoomed_size(13.5, 2), 15.5);
+        assert_eq!(zoomed_size(13.0, -20), 6.0);
+        assert_eq!(zoomed_size(13.0, 90), 72.0);
+        assert_eq!(zoomed_size(4.0, 0), 4.0);
     }
 
     #[test]

@@ -1181,6 +1181,11 @@ impl VtScreen {
         inner.blocks.blocks(inner.evicted)
     }
 
+    /// The cursor's row on the screen, from zero.
+    pub fn cursor_row(&self) -> i32 {
+        self.inner.lock().term.grid().cursor.point.line.0
+    }
+
     /// Whether the shell waits for a command. Needs shell integration.
     pub fn at_prompt(&self) -> bool {
         let inner = self.inner.lock();

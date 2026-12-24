@@ -10,7 +10,7 @@ use lingxia_terminal_config::TerminalConfig;
 
 pub use lingxia_terminal_config::runtime::{
     apply_theme, current_json, generation, installed_fonts, load, set_installed_fonts,
-    visual_generation,
+    shortcut_keys, visual_generation,
 };
 
 /// Where this app keeps its data, as the configuration layer wants it.
@@ -50,6 +50,44 @@ pub fn shortcut(
         ..lingxia_terminal_config::KeyPress::new(vk, base)?
     };
     lingxia_terminal_config::runtime::shortcut(&press)
+}
+
+/// Does what needs no window. Returns false if the window has to act.
+pub fn perform(id: u64, action: lingxia_terminal_config::TerminalAction) -> bool {
+    use lingxia_terminal_config::TerminalAction;
+    use lingxia_terminal_config::runtime::zoom_font;
+
+    match action {
+        TerminalAction::PreviousCommand => {
+            lingxia_terminal::terminal_scroll_to_command(id, false);
+        }
+        TerminalAction::NextCommand => {
+            lingxia_terminal::terminal_scroll_to_command(id, true);
+        }
+        TerminalAction::ScrollPageUp => {
+            lingxia_terminal::terminal_scroll_page(id, true);
+        }
+        TerminalAction::ScrollPageDown => {
+            lingxia_terminal::terminal_scroll_page(id, false);
+        }
+        TerminalAction::ScrollToTop => {
+            lingxia_terminal::terminal_scroll_to_end(id, true);
+        }
+        TerminalAction::ScrollToBottom => {
+            lingxia_terminal::terminal_scroll_to_end(id, false);
+        }
+        TerminalAction::Clear => {
+            lingxia_terminal::terminal_clear(id);
+        }
+        TerminalAction::Reset => {
+            lingxia_terminal::terminal_reset(id);
+        }
+        TerminalAction::IncreaseFontSize => zoom_font(Some(1)),
+        TerminalAction::DecreaseFontSize => zoom_font(Some(-1)),
+        TerminalAction::ResetFontSize => zoom_font(None),
+        _ => return false,
+    }
+    true
 }
 
 /// Re-resolve a system-following terminal theme for the running product.

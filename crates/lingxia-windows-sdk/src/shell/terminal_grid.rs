@@ -784,6 +784,35 @@ fn autoscroll_rows(top: i32, bottom: i32, line_height: i32, y: i32) -> Option<i3
     Some(rows.min(MAX_ROWS) * outside.signum())
 }
 
+/// Selects the history and the screen.
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn select_all(session_id: u64) {
+    let mut grids = session_grids();
+    for state in grids.values_mut() {
+        state.selection = None;
+    }
+    let Some(state) = grids.get_mut(&session_id) else {
+        return;
+    };
+    let Some(frame) = state.frame.as_ref() else {
+        return;
+    };
+    let rows = state
+        .scrollbar
+        .map_or(i64::from(frame.rows), |bar| bar.total as i64);
+    let first = frame.first_line;
+    state.selection = Some(GridSelection {
+        anchor: LinePoint {
+            line: first,
+            col: 0,
+        },
+        focus: LinePoint {
+            line: first + rows - 1,
+            col: frame.cols,
+        },
+    });
+}
+
 /// Selects the word under a point, or the whole row.
 #[cfg(feature = "shell-chrome")]
 pub(crate) fn select_unit_at(

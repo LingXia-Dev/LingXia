@@ -740,11 +740,6 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             self.onActivated?(self.paneID)
             self.onSplitRequested?(self.paneID, direction)
         }
-        terminalView.onZoomRequested = { [weak self] in
-            guard let self else { return }
-            self.onActivated?(self.paneID)
-            self.onZoomRequested?(self.paneID)
-        }
         terminalView.onResize = { [weak self] cols, rows, cellWidth, cellHeight in
             self?.session.resize(
                 cols: cols,
@@ -761,13 +756,6 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
                 allowApplicationInput: allowApplicationInput
             )
         }
-        terminalView.onResetRequested = { [weak self] in
-            self?.session.reset()
-        }
-        terminalView.onRestartRequested = { [weak self] in
-            guard let self else { return }
-            self.onRestartRequested?(self.paneID)
-        }
         terminalView.onTitleEditRequested = { [weak self] in
             guard let self else { return }
             self.onTitleEditRequested?(self.paneID)
@@ -775,16 +763,13 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.onReflow = { [weak self] in
             self?.searchAgain()
         }
-        terminalView.onSearchRequested = { [weak self] in
-            self?.showSearch()
-        }
         terminalView.onAction = { [weak self] action in
-            guard let self else { return }
+            guard let self, !self.session.perform(action) else { return }
             switch action {
             case "find": self.showSearch()
-            case "previousCommand": self.session.scrollToCommand(forward: false)
-            case "nextCommand": self.session.scrollToCommand(forward: true)
             case "copyCommandOutput": self.session.copyCommandOutput()
+            case "zoomPane": self.onZoomRequested?(self.paneID)
+            case "restartShell": self.onRestartRequested?(self.paneID)
             default: self.onAction?(action)
             }
         }
@@ -883,6 +868,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     func setPaneDragEnabled(_ enabled: Bool) {
         paneControlsEnabled = enabled
         dragHandle.dragEnabled = enabled
+        terminalView.hasSiblings = enabled
         updatePaneControlsVisibility()
     }
 
@@ -1373,13 +1359,9 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onFocusChanged: ((Bool) -> Void)?
     var onActivated: (() -> Void)?
     var onSplitRequested: ((LingXiaTerminalSplitDirection) -> Void)?
-    var onZoomRequested: (() -> Void)?
     var onResize: ((UInt16, UInt16, UInt16, UInt16) -> Void)?
     var onScroll: ((Int, UInt16, UInt16, Bool) -> Void)?
-    var onResetRequested: (() -> Void)?
-    var onRestartRequested: (() -> Void)?
     var onTitleEditRequested: (() -> Void)?
-    var onSearchRequested: (() -> Void)?
     /// The width or the screen changed, so rows found before are others now.
     var onReflow: (() -> Void)?
     var onAction: ((String) -> Void)?
@@ -1392,6 +1374,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// The label of the link under the pointer and where its row is, or nil once there is none.
     var onLinkShown: ((String?, NSRect) -> Void)?
     var zoomed = false
+    /// The tab has other panes.
+    var hasSiblings = false
 
     var font = LingXiaTerminalFont.regular() {
         didSet {
@@ -2384,7 +2368,9 @@ private final class LingXiaTerminalCanvasView: NSView {
         ).toString()
         if !action.isEmpty {
             lxTerminalLog("\(source).keyDown \(action)")
-            onAction?(action)
+            if !event.isARepeat || terminalActionRepeats(action) {
+                perform(action)
+            }
             return true
         }
         guard modifiers.intersection([.command, .shift, .option, .control]) == .command else { return false }
@@ -2710,19 +2696,22 @@ private final class LingXiaTerminalCanvasView: NSView {
         copyItem.isEnabled = normalizedSelection() != nil
         menu.addItem(copyItem)
         menu.addItem(menuItem(L10n.string("lx_terminal_paste"), action: #selector(paste(_:))))
-        menu.addItem(menuItem(L10n.string("lx_terminal_copy_output"), action: #selector(copyOutputFromMenu)))
-        let searchItem = menuItem(L10n.string("lx_terminal_search"), action: #selector(findFromMenu))
-        searchItem.keyEquivalent = "f"
-        menu.addItem(searchItem)
+        menu.addItem(actionItem("lx_terminal_copy_output", "copyCommandOutput"))
+        menu.addItem(actionItem("lx_terminal_select_all", "selectAll"))
+        menu.addItem(actionItem("lx_terminal_search", "find"))
         menu.addItem(.separator())
-        menu.addItem(menuItem(L10n.string("lx_terminal_split_right"), action: #selector(splitRightFromMenu)))
+        menu.addItem(actionItem("lx_terminal_split_right", "splitRight"))
         menu.addItem(menuItem(L10n.string("lx_terminal_split_left"), action: #selector(splitLeftFromMenu)))
-        menu.addItem(menuItem(L10n.string("lx_terminal_split_down"), action: #selector(splitBottomFromMenu)))
+        menu.addItem(actionItem("lx_terminal_split_down", "splitDown"))
         menu.addItem(menuItem(L10n.string("lx_terminal_split_up"), action: #selector(splitTopFromMenu)))
+        if zoomed || hasSiblings {
+            menu.addItem(actionItem(zoomed ? "lx_terminal_show_all_panes" : "lx_terminal_zoom_pane", "zoomPane"))
+        }
         menu.addItem(.separator())
         menu.addItem(menuItem(L10n.string("lx_terminal_change_title"), action: #selector(changeTabTitleFromMenu)))
-        menu.addItem(menuItem(L10n.string("lx_terminal_reset"), action: #selector(resetTerminalFromMenu)))
-        menu.addItem(menuItem(L10n.string("lx_terminal_restart"), action: #selector(restartShellFromMenu)))
+        menu.addItem(actionItem("lx_terminal_clear", "clear"))
+        menu.addItem(actionItem("lx_terminal_reset", "reset"))
+        menu.addItem(actionItem("lx_terminal_restart", "restartShell"))
         let readOnlyItem = menuItem(L10n.string("lx_terminal_read_only"), action: #selector(toggleReadOnlyFromMenu))
         readOnlyItem.state = readOnly ? .on : .off
         menu.addItem(readOnlyItem)
@@ -2735,8 +2724,26 @@ private final class LingXiaTerminalCanvasView: NSView {
         return item
     }
 
-    @objc private func copyOutputFromMenu() {
-        onAction?("copyCommandOutput")
+    /// An item that does what a shortcut does, and shows its keys.
+    private func actionItem(_ title: String, _ action: String) -> NSMenuItem {
+        let item = menuItem(L10n.string(title), action: #selector(performFromMenu(_:)))
+        item.representedObject = action
+        LingXiaTerminalKeyMapper.show(terminalShortcutKeys(action).toString(), on: item)
+        return item
+    }
+
+    @objc private func performFromMenu(_ item: NSMenuItem) {
+        guard let action = item.representedObject as? String else { return }
+        lxTerminalLog("canvas.menu \(action)")
+        perform(action)
+    }
+
+    private func perform(_ action: String) {
+        if action == "selectAll" {
+            selectAll(nil)
+        } else {
+            onAction?(action)
+        }
     }
 
     @objc private func splitLeftFromMenu() {
@@ -2744,19 +2751,9 @@ private final class LingXiaTerminalCanvasView: NSView {
         onSplitRequested?(.left)
     }
 
-    @objc private func splitRightFromMenu() {
-        lxTerminalLog("canvas.menu splitRight")
-        onSplitRequested?(.right)
-    }
-
     @objc private func splitTopFromMenu() {
         lxTerminalLog("canvas.menu splitTop")
         onSplitRequested?(.up)
-    }
-
-    @objc private func splitBottomFromMenu() {
-        lxTerminalLog("canvas.menu splitBottom")
-        onSplitRequested?(.down)
     }
 
     @objc private func changeTabTitleFromMenu() {
@@ -2764,24 +2761,9 @@ private final class LingXiaTerminalCanvasView: NSView {
         onTitleEditRequested?()
     }
 
-    @objc private func resetTerminalFromMenu() {
-        lxTerminalLog("canvas.menu reset")
-        onResetRequested?()
-    }
-
-    @objc private func restartShellFromMenu() {
-        lxTerminalLog("canvas.menu restart")
-        onRestartRequested?()
-    }
-
     @objc private func toggleReadOnlyFromMenu() {
         readOnly.toggle()
         lxTerminalLog("canvas.menu toggleReadOnly readOnly=\(readOnly)")
-    }
-
-    @objc private func findFromMenu() {
-        lxTerminalLog("canvas.menu find")
-        onSearchRequested?()
     }
 
     private func normalizedMarkedTextSelection(_ range: NSRange) -> NSRange {
@@ -2822,6 +2804,15 @@ private final class LingXiaTerminalCanvasView: NSView {
     private func linePoint(for point: NSPoint) -> LingXiaTerminalLinePoint {
         let cell = gridPoint(for: point)
         return LingXiaTerminalLinePoint(line: topRow + Int64(cell.row), col: cell.col)
+    }
+
+    override func selectAll(_ sender: Any?) {
+        guard let frame = frame_ else { return }
+        let rows = max(Int64(frame.scrollbarTotal), Int64(frame.rows))
+        selectionAnchor = LingXiaTerminalLinePoint(line: frame.firstLine, col: 0)
+        selectionFocus = LingXiaTerminalLinePoint(line: frame.firstLine + rows - 1, col: frame.cols)
+        endSelectionDrag()
+        setNeedsRender()
     }
 
     private func normalizedSelection() -> (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)? {
@@ -3025,11 +3016,13 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         }
     }
 
-    /// Puts the screen back as it started. The program goes on.
-    func reset() {
-        ioQueue.async { [weak self] in
-            guard let self, self.sessionID != 0, terminalSessionReset(self.sessionID) else { return }
-            self.scheduleDrainOnIOQueue()
+    /// Does what needs no window. Returns false if the window has to act.
+    @MainActor
+    func perform(_ action: String) -> Bool {
+        ioQueue.sync {
+            guard terminalSessionPerform(sessionID, action) else { return false }
+            scheduleDrainOnIOQueue()
+            return true
         }
     }
 
@@ -3320,14 +3313,6 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     func stop() {
         // Called from the pane's deinit. Keep the session alive until its PTY is closed.
         ioQueue.async { self.stopOnIOQueue() }
-    }
-
-    func scrollToCommand(forward: Bool) {
-        ioQueue.async { [weak self] in
-            guard let self, self.sessionID != 0,
-                  terminalSessionScrollToCommand(self.sessionID, forward) else { return }
-            self.scheduleDrainOnIOQueue()
-        }
     }
 
     func copyCommandOutput() {

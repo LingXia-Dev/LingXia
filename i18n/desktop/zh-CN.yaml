@@ -55,6 +55,8 @@ terminal:
   quit: "退出"
   label: "终端"
   copy_output: "复制命令输出"
+  select_all: "全选"
+  clear: "清屏"
   shell_failed: "无法启动 {program}，已改用默认 shell。"
   status_working: "进行中"
   status_attention: "有提醒"
