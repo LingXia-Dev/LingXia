@@ -13,16 +13,14 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BeginPaint,
-    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, EndPaint, GetDC,
-    HGDIOBJ, PAINTSTRUCT, ReleaseDC, SelectObject,
+    CreateCompatibleDC, CreateDIBSection, CreateRectRgn, DIB_RGB_COLORS, DeleteDC, DeleteObject,
+    EndPaint, GetDC, HGDIOBJ, PAINTSTRUCT, ReleaseDC, SelectObject, SetWindowRgn, ValidateRect,
 };
 use windows::Win32::System::LibraryLoader;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    self, GW_OWNER, WNDCLASSW, WS_CHILD, WS_POPUP, WS_VISIBLE,
-};
+use windows::Win32::UI::WindowsAndMessaging::{self, GW_OWNER, WNDCLASSW, WS_CHILD, WS_POPUP};
 use windows::core::{PCWSTR, w};
 
 #[derive(Clone, Copy)]
@@ -327,7 +325,7 @@ fn create_ax_button(host: HWND, button: WindowsFrameButton) -> HWND {
             WindowsAndMessaging::WS_EX_NOACTIVATE | WindowsAndMessaging::WS_EX_TRANSPARENT,
             w!("BUTTON"),
             PCWSTR(name.as_ptr()),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0),
+            WS_CHILD,
             0,
             0,
             1,
@@ -353,6 +351,8 @@ fn create_ax_button(host: HWND, button: WindowsFrameButton) -> HWND {
             ax_button_proc as *const () as usize as isize,
         );
         let _ = AX_BUTTON_PREV.compare_exchange(0, prev, Ordering::Relaxed, Ordering::Relaxed);
+        // For a screen reader only: beside a drawer the strip it lies in is in sight.
+        let _ = SetWindowRgn(hwnd, Some(CreateRectRgn(0, 0, 0, 0)), false);
     }
     hwnd
 }
@@ -374,6 +374,22 @@ unsafe extern "system" fn ax_button_proc(
             }
         }
         return LRESULT(0);
+    }
+    // The class paints a new text, a focus or a state at once, into the parent and past the empty
+    // region. It answers what makes this a button, and is never asked to paint.
+    match msg {
+        WindowsAndMessaging::WM_ERASEBKGND => return LRESULT(1),
+        WindowsAndMessaging::WM_PAINT => {
+            unsafe {
+                let _ = ValidateRect(Some(hwnd), None);
+            }
+            return LRESULT(0);
+        }
+        WindowsAndMessaging::WM_GETOBJECT
+        | WindowsAndMessaging::WM_GETDLGCODE
+        | WindowsAndMessaging::BM_GETSTATE
+        | WindowsAndMessaging::WM_NCDESTROY => {}
+        _ => return unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
     let prev = AX_BUTTON_PREV.load(Ordering::Relaxed);
     if prev != 0 {
@@ -452,15 +468,20 @@ unsafe extern "system" fn overlay_proc(
                 if let Some(hit) = resize_hit_test(host, (point.x, point.y)) {
                     return hit;
                 }
-                let mut point = lparam_screen_point(lparam);
+                let on_screen = lparam_screen_point(lparam);
+                let mut point = on_screen;
                 unsafe {
                     let _ = ScreenToClient(hwnd, &mut point);
                 }
-                // Windows 11 opens its snap layouts over this answer only.
-                if button_at(overlay_client(hwnd), (point.x, point.y))
-                    == Some(WindowsFrameButton::Maximize)
-                {
-                    return LRESULT(WindowsAndMessaging::HTMAXBUTTON as isize);
+                match button_at(overlay_client(hwnd), (point.x, point.y)) {
+                    // Windows 11 opens its snap layouts over this answer only.
+                    Some(WindowsFrameButton::Maximize) => {
+                        return LRESULT(WindowsAndMessaging::HTMAXBUTTON as isize);
+                    }
+                    None if !cover::strip_moves_host(host, on_screen.x) => {
+                        return LRESULT(WindowsAndMessaging::HTTRANSPARENT as isize);
+                    }
+                    _ => {}
                 }
             }
             LRESULT(WindowsAndMessaging::HTCLIENT as isize)
@@ -826,6 +847,75 @@ mod tests {
         );
         assert_eq!(button_at(client, (460, 28)), None);
         assert_eq!(button_at(client, (80, 12)), None);
+    }
+
+    /// They lie in the strip that shows beside a drawer, and get their names again at every layout.
+    #[test]
+    fn the_buttons_of_a_screen_reader_leave_the_window_as_it_is() {
+        use windows::Win32::Graphics::Gdi::{BLACKNESS, CLR_INVALID, GetPixel, PatBlt};
+        let (width, height) = (420, 42);
+        let strip = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        };
+        unsafe {
+            let host = WindowsAndMessaging::CreateWindowExW(
+                WindowsAndMessaging::WS_EX_NOACTIVATE | WindowsAndMessaging::WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                PCWSTR::null(),
+                WS_POPUP | WindowsAndMessaging::WS_VISIBLE,
+                0,
+                0,
+                width,
+                height,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let pump = || {
+                let mut msg = WindowsAndMessaging::MSG::default();
+                while WindowsAndMessaging::PeekMessageW(
+                    &mut msg,
+                    None,
+                    0,
+                    0,
+                    WindowsAndMessaging::PM_REMOVE,
+                )
+                .as_bool()
+                {
+                    WindowsAndMessaging::DispatchMessageW(&msg);
+                }
+            };
+            pump();
+            let dc = GetDC(Some(host));
+            assert!(PatBlt(dc, 0, 0, width, height, BLACKNESS).as_bool());
+            if GetPixel(dc, 9, 9).0 == CLR_INVALID {
+                eprintln!("no screen to look at");
+                return;
+            }
+            let buttons = sync_ax_buttons(host, strip);
+            for handle in buttons {
+                let button = hwnd_from_handle(handle);
+                assert!(WindowsAndMessaging::SetWindowTextW(button, w!("Restore")).is_ok());
+                let mut name = [0u16; 16];
+                let length = WindowsAndMessaging::GetWindowTextW(button, &mut name);
+                assert_eq!(
+                    String::from_utf16_lossy(&name[..length as usize]),
+                    "Restore"
+                );
+            }
+            pump();
+            let seen = (0..width)
+                .step_by(3)
+                .find(|x| GetPixel(dc, *x, height / 2).0 != 0);
+            ReleaseDC(Some(host), dc);
+            let _ = WindowsAndMessaging::DestroyWindow(host);
+            assert_eq!(seen, None, "a button painted into its window");
+        }
     }
 
     #[test]

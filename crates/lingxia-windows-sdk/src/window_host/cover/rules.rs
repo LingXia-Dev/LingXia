@@ -8,6 +8,8 @@ pub(super) struct Float {
     pub(super) cover: bool,
     /// Not shown yet: it is behind nothing and nothing is behind it.
     pub(super) waiting: bool,
+    /// A press beside it closes it.
+    pub(super) dismiss: bool,
     /// Who had the keyboard when a cover opened; it may be a dialog, which is no float.
     pub(super) before: Option<isize>,
 }
@@ -31,6 +33,15 @@ pub(super) fn is_behind(floats: &[Float], host: isize, window: isize) -> bool {
                 .iter()
                 .any(|float| float.cover && float.before == Some(window))
     })
+}
+
+/// Whether `other` is the cover the float `window` lies over, or a float between them.
+pub(super) fn lies_below(floats: &[Float], window: isize, other: isize) -> bool {
+    let at = |window| floats.iter().position(|float| float.window == window);
+    matches!(
+        (top_cover(floats), at(other), at(window)),
+        (Some(top), Some(other), Some(window)) if top <= other && other < window
+    )
 }
 
 /// Whether `window` is laid out over the host's whole window: a cover, and a float over one.
@@ -65,6 +76,13 @@ pub(super) fn front(floats: &[Float]) -> Option<isize> {
         .rev()
         .find(|float| !float.waiting)
         .map(|float| float.window)
+}
+
+/// The float Escape closes when nothing in front had a use for it: the one in front, and only
+/// when a press beside it closes it too.
+pub(super) fn closed_by_escape(floats: &[Float]) -> Option<isize> {
+    let front = floats.iter().rfind(|float| !float.waiting)?;
+    front.dismiss.then_some(front.window)
 }
 
 /// The window a modal `window` keeps the user from: the cover it lies over, else the host.
@@ -126,6 +144,7 @@ mod tests {
             window,
             cover: false,
             waiting: false,
+            dismiss: false,
             before: None,
         }
     }
@@ -197,6 +216,30 @@ mod tests {
         assert_eq!(front(&[cover(3), float(4)]), Some(4));
         assert_eq!(front(&[cover(3), float(4), cover(5)]), Some(5));
         assert_eq!(front(&[float(2)]), None);
+    }
+
+    #[test]
+    fn escape_closes_the_float_in_front_that_a_press_beside_it_closes() {
+        let closing = |float| Float {
+            dismiss: true,
+            ..float
+        };
+        assert_eq!(closed_by_escape(&[closing(float(2))]), Some(2));
+        assert_eq!(closed_by_escape(&[cover(3), closing(cover(4))]), Some(4));
+        assert_eq!(closed_by_escape(&[closing(float(2)), cover(3)]), None);
+        let not_shown = waiting(cover(3));
+        assert_eq!(closed_by_escape(&[closing(float(2)), not_shown]), Some(2));
+        assert_eq!(closed_by_escape(&[]), None);
+    }
+
+    #[test]
+    fn a_press_on_a_cover_is_beside_what_lies_over_it() {
+        let floats = [float(2), cover(3), float(4), float(5)];
+        assert!(lies_below(&floats, 5, 3));
+        assert!(lies_below(&floats, 5, 4));
+        assert!(!lies_below(&floats, 4, 5));
+        assert!(!lies_below(&floats, 4, 9));
+        assert!(!lies_below(&[float(2), float(4)], 4, 2));
     }
 
     #[test]

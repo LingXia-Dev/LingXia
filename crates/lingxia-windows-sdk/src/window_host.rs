@@ -1,6 +1,7 @@
 //! Windows host-window implementation owned by the Windows SDK layer.
 
 mod cover;
+mod drawer;
 mod first_window;
 #[cfg(feature = "runtime")]
 pub(crate) use first_window::reveal as reveal_initial_home_window;
@@ -314,7 +315,7 @@ const WM_DWMCOLORIZATIONCOLORCHANGED: u32 = 0x0320;
 /// `WM_MOUSELEAVE` (winuser.h) - not surfaced by the pinned `windows` rev.
 const WM_MOUSELEAVE: u32 = 0x02a3;
 fn overlay_min_width() -> i32 {
-    crate::dpi::px(280)
+    crate::dpi::px(240)
 }
 fn overlay_min_height() -> i32 {
     crate::dpi::px(220)
@@ -833,6 +834,10 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         within_reach(hwnd_from_handle(window))
     }
 
+    fn close_front_float(&self, window: isize) -> bool {
+        cover::close_front_float(cover::host_of(hwnd_from_handle(window)))
+    }
+
     fn present_webview_as_group_main(&self, webtag: &WebTag, group_key: String) -> StdResult<()> {
         present_webview_as_group_main(webtag, group_key)
     }
@@ -870,8 +875,27 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         )
     }
 
-    fn present_webview_as_cover(&self, webtag: &WebTag) -> StdResult<()> {
-        present_webview_as_cover(webtag)
+    fn present_webview_over_window(
+        &self,
+        webtag: &WebTag,
+        width: f64,
+        height: f64,
+        width_ratio: f64,
+        height_ratio: f64,
+        position: u8,
+    ) -> StdResult<()> {
+        present_over_window(
+            webtag,
+            FloatingOverlayLayout {
+                width,
+                height,
+                width_ratio,
+                height_ratio,
+                position,
+                anchor_webtag_key: None,
+                cover: cover::takes_whole_window(),
+            },
+        )
     }
 
     fn focus_webview_content(&self, webtag: &WebTag) {
@@ -1589,24 +1613,12 @@ pub fn present_webview_as_overlay_anchored(
     )
 }
 
-/// A plugin's cover: over the host's whole window, sidebar and title bar included, on a desktop
-/// host; over the lxapp's area in a phone frame.
-pub fn present_webview_as_cover(webtag: &WebTag) -> StdResult<()> {
-    if cover::takes_whole_window() && cover::wait_for_host(webtag) {
+/// A plugin's cover or drawer, see [`cover`].
+fn present_over_window(webtag: &WebTag, layout: FloatingOverlayLayout) -> StdResult<()> {
+    if layout.cover && cover::wait_for_host(webtag, &layout) {
         return Ok(());
     }
-    present_floating_overlay(
-        webtag,
-        FloatingOverlayLayout {
-            width: 0.0,
-            height: 0.0,
-            width_ratio: 1.0,
-            height_ratio: 1.0,
-            position: 0,
-            anchor_webtag_key: None,
-            cover: cover::takes_whole_window(),
-        },
-    )
+    present_floating_overlay(webtag, layout)
 }
 
 fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> StdResult<()> {
@@ -1656,7 +1668,7 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         let rect = layout.rect_in(bounds, window_css_scale(owner.unwrap_or(hwnd)));
         dress_floating_overlay(hwnd, owner, rect, layout.cover);
         let unseen = owner.is_some_and(first_window::is_out_of_sight);
-        first_window::set_window_cloaked(hwnd, unseen);
+        first_window::set_window_cloaked(hwnd, unseen || cover::has_not_drawn(hwnd));
         let forward = !unseen && comes_forward();
         let mut flags = WindowsAndMessaging::SWP_SHOWWINDOW | WindowsAndMessaging::SWP_FRAMECHANGED;
         if !forward {
@@ -1846,6 +1858,11 @@ struct FloatingOverlayLayout {
 }
 
 impl FloatingOverlayLayout {
+    /// A panel on the left edge of the host's whole window, and not all over it.
+    fn is_drawer(&self) -> bool {
+        self.cover && self.position == 2
+    }
+
     fn rect_in(&self, bounds: RECT, scale: f64) -> RECT {
         overlay_rect(
             bounds,
@@ -1866,7 +1883,8 @@ struct FloatingOverlay {
     layout: FloatingOverlayLayout,
     /// Opened while its host was off screen; shown when that comes back.
     waiting: bool,
-    /// Shown but still cloaked: the launch did not wait any longer for its page to draw.
+    /// Shown but still cloaked: a drawer whose page has yet to draw, or a cover the launch did
+    /// not wait for any longer.
     undrawn: bool,
     /// The window that had the keyboard when a cover opened, which gets it back.
     before: Option<isize>,
@@ -1906,6 +1924,7 @@ fn register_floating_overlay(
     waiting: bool,
 ) {
     let window = hwnd_handle(window);
+    let mut undrawn = layout.is_drawer();
     let mut before = layout
         .cover
         .then(|| cover::keyboard_window(owner))
@@ -1920,6 +1939,7 @@ fn register_floating_overlay(
                 let again = overlay.webtag_key == webtag_key;
                 if again && layout.cover {
                     before = overlay.before.or(before);
+                    undrawn = overlay.undrawn;
                 }
                 !again
             });
@@ -1933,7 +1953,7 @@ fn register_floating_overlay(
                 window,
                 layout,
                 waiting,
-                undrawn: false,
+                undrawn,
                 before,
             });
     }
@@ -2147,12 +2167,8 @@ fn dismiss_surface_on_deactivate(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
     let Some(webtag_key) = window_webtag_key(hwnd) else {
         return;
     };
-    let dismiss = SURFACE_INTERACTIONS
-        .get()
-        .and_then(|interactions| interactions.lock().ok())
-        .and_then(|interactions| interactions.get(&webtag_key).copied())
-        .is_some_and(|state| state.dismiss_on_outside);
-    if !dismiss {
+    // A press beside a drawer is on its ground; the host is active while the user moves it.
+    if !dismisses_on_outside(&webtag_key) || cover::is_cover(hwnd) {
         return;
     }
     let activated = hwnd_from_handle(lparam.0);
@@ -2164,7 +2180,9 @@ fn dismiss_surface_on_deactivate(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
     } else {
         Some(unsafe { WindowsAndMessaging::GetAncestor(activated, WindowsAndMessaging::GA_ROOT) })
     };
-    if activated != owner && activated_root != Some(owner) {
+    if activated != owner
+        && !activated_root.is_some_and(|root| root == owner || cover::lies_below(owner, hwnd, root))
+    {
         return;
     }
     // The owner also takes activation back on its own (a page focusing its
@@ -2176,6 +2194,14 @@ fn dismiss_surface_on_deactivate(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
     }
     log::debug!("surface {webtag_key} dismissed by a press in its owner");
     invoke_close_handler(&webtag_key);
+}
+
+fn dismisses_on_outside(webtag_key: &str) -> bool {
+    SURFACE_INTERACTIONS
+        .get()
+        .and_then(|interactions| interactions.lock().ok())
+        .and_then(|interactions| interactions.get(webtag_key).copied())
+        .is_some_and(|state| state.dismiss_on_outside)
 }
 
 fn pointer_buttons_down() -> bool {
@@ -2208,6 +2234,15 @@ fn floating_overlay_host(webtag_key: &str) -> Option<HWND> {
 
 /// Where the float `window` belongs in `owner`, when that has room for one.
 fn floating_overlay_rect(
+    owner: HWND,
+    window: HWND,
+    layout: &FloatingOverlayLayout,
+) -> Option<RECT> {
+    floating_overlay_place(owner, window, layout).map(|rect| drawer::on_its_way(window, rect))
+}
+
+/// Where a float belongs. `None` while its host has no area, as a minimized one.
+fn floating_overlay_place(
     owner: HWND,
     window: HWND,
     layout: &FloatingOverlayLayout,
@@ -11850,6 +11885,11 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 | WindowsAndMessaging::WM_SYSCHAR
         ) && cover::has_cover_up(hwnd)
         {
+            if is_first_escape(msg, wparam, lparam)
+                && cover::close_front_float(cover::host_of(hwnd))
+            {
+                return LRESULT(0);
+            }
             return unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) };
         }
         match msg {
@@ -12379,6 +12419,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 #[cfg(feature = "shell-chrome")]
                 destroy_transparent_tabbar_overlay(hwnd);
                 cover::remove_edges(hwnd);
+                drawer::forget(hwnd);
                 #[cfg(feature = "shell-chrome")]
                 full_chrome_caption::destroy_full_chrome_caption_overlay(hwnd);
                 #[cfg(feature = "shell-chrome")]
@@ -12495,6 +12536,14 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     if wparam.0 == usize::from(VK_ESCAPE.0) {
                         suppress_next_escape_char(hwnd);
                     }
+                    return LRESULT(0);
+                }
+                if is_first_escape(msg, wparam, lparam)
+                    && focused_input_host_panel().is_none()
+                    && cover::close_front_float(cover::host_of(hwnd))
+                {
+                    #[cfg(feature = "shell-chrome")]
+                    suppress_next_escape_char(hwnd);
                     return LRESULT(0);
                 }
                 // With focus in the shell's own chrome (or a native panel),
@@ -12754,6 +12803,14 @@ fn run_posted_window_callback(wparam: WPARAM) {
     }
     let callback = unsafe { Box::from_raw(raw) };
     callback();
+}
+
+/// Escape by itself. A key held down closes one float, not the next as well.
+fn is_first_escape(msg: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
+    msg == WindowsAndMessaging::WM_KEYDOWN
+        && wparam.0 == usize::from(VK_ESCAPE.0)
+        && lparam.0 & (1 << 30) == 0
+        && [VK_SHIFT, VK_CONTROL].map(|key| key_is_down(key.0 as i32)) == [false; 2]
 }
 
 fn invoke_close_handler(webtag_key: &str) -> bool {

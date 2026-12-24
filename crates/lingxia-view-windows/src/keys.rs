@@ -12,7 +12,7 @@ pub(crate) struct Held {
 const VK_BACK: u16 = 0x08;
 const VK_TAB: u16 = 0x09;
 const VK_RETURN: u16 = 0x0D;
-const VK_ESCAPE: u16 = 0x1B;
+pub(crate) const VK_ESCAPE: u16 = 0x1B;
 const VK_SPACE: u16 = 0x20;
 const VK_PRIOR: u16 = 0x21;
 const VK_NEXT: u16 = 0x22;

@@ -358,6 +358,12 @@ pub trait WindowsHostBackend: Send + Sync {
         true
     }
 
+    /// Escape in `window`, a host window or one inside or over it, that nothing there used: it
+    /// closes the float in front when a press beside that would. False when there is none.
+    fn close_front_float(&self, _window: isize) -> bool {
+        false
+    }
+
     fn present_webview_as_group_main(&self, _webtag: &WebTag, _group_key: String) -> StdResult<()> {
         unsupported_operation("present_webview_as_group_main")
     }
@@ -389,10 +395,18 @@ pub trait WindowsHostBackend: Send + Sync {
         self.present_webview_as_overlay(webtag, width, height, width_ratio, height_ratio, position)
     }
 
-    /// Present a plugin's cover: a float over the host's whole window, sidebar and title bar
-    /// included, that keeps the user from everything behind it.
-    fn present_webview_as_cover(&self, webtag: &WebTag) -> StdResult<()> {
-        self.present_webview_as_overlay(webtag, 0.0, 0.0, 1.0, 1.0, 0)
+    /// Present a plugin's cover or drawer: a float over the host's whole window, sidebar and
+    /// title bar included, that keeps the user from everything behind it.
+    fn present_webview_over_window(
+        &self,
+        webtag: &WebTag,
+        width: f64,
+        height: f64,
+        width_ratio: f64,
+        height_ratio: f64,
+        position: u8,
+    ) -> StdResult<()> {
+        self.present_webview_as_overlay(webtag, width, height, width_ratio, height_ratio, position)
     }
 
     /// Move keyboard focus into a shown WebView's content.
@@ -585,6 +599,13 @@ pub fn within_reach(window: isize) -> bool {
     BACKEND
         .get()
         .is_none_or(|backend| backend.within_reach(window))
+}
+
+/// See [`WindowsHostBackend::close_front_float`].
+pub fn close_front_float(window: isize) -> bool {
+    BACKEND
+        .get()
+        .is_some_and(|backend| backend.close_front_float(window))
 }
 
 fn backend() -> StdResult<&'static Arc<dyn WindowsHostBackend>> {
@@ -1192,9 +1213,23 @@ pub fn present_webview_as_overlay_anchored(
     )
 }
 
-/// See [`WindowsHostBackend::present_webview_as_cover`].
-pub fn present_webview_as_cover(webtag: &WebTag) -> StdResult<()> {
-    backend()?.present_webview_as_cover(webtag)
+/// See [`WindowsHostBackend::present_webview_over_window`].
+pub fn present_webview_over_window(
+    webtag: &WebTag,
+    width: f64,
+    height: f64,
+    width_ratio: f64,
+    height_ratio: f64,
+    position: u8,
+) -> StdResult<()> {
+    backend()?.present_webview_over_window(
+        webtag,
+        width,
+        height,
+        width_ratio,
+        height_ratio,
+        position,
+    )
 }
 
 pub fn focus_webview_content(webtag: &WebTag) {

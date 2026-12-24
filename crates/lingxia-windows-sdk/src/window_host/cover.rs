@@ -34,7 +34,9 @@ fn floats(host: HWND) -> Vec<Float> {
         .map(|overlay| Float {
             window: overlay.window,
             cover: overlay.layout.cover,
-            waiting: overlay.waiting || overlay.undrawn,
+            // The ground of a drawer is there before its panel.
+            waiting: overlay.waiting || overlay.undrawn && !overlay.layout.is_drawer(),
+            dismiss: dismisses_on_outside(&overlay.webtag_key),
             before: overlay.before,
         })
         .collect()
@@ -85,6 +87,11 @@ pub(super) fn lies_behind(window: HWND) -> bool {
     )
 }
 
+/// Whether `other` is the cover the float `window` lies over, or a float between them.
+pub(super) fn lies_below(host: HWND, window: HWND, other: HWND) -> bool {
+    rules::lies_below(&floats(host), hwnd_handle(window), hwnd_handle(other))
+}
+
 /// The host `window` covers, when it is a cover.
 pub(super) fn covered_host(window: HWND) -> Option<HWND> {
     let host = host_of(window);
@@ -103,7 +110,7 @@ pub(super) fn spans_window(window: HWND) -> bool {
     rules::spans_window(&floats(host_of(window)), hwnd_handle(window))
 }
 
-fn whole_window(host: HWND) -> Option<RECT> {
+pub(super) fn whole_window(host: HWND) -> Option<RECT> {
     let mut client = RECT::default();
     unsafe { WindowsAndMessaging::GetClientRect(host, &mut client) }.ok()?;
     if is_minimized(host) || client.right <= client.left || client.bottom <= client.top {
@@ -318,7 +325,10 @@ fn show_waiting(host: HWND) {
             overlay.before = before;
         });
         dress_floating_overlay(window, Some(host), rect, overlay.layout.cover);
-        first_window::match_host(window, host);
+        first_window::set_window_cloaked(
+            window,
+            overlay.undrawn || first_window::is_out_of_sight(host),
+        );
         let _ = place(
             window,
             Some(WindowsAndMessaging::HWND_TOP),
@@ -337,7 +347,7 @@ fn show_waiting(host: HWND) {
 #[cfg(feature = "runtime")]
 pub(super) fn leave_out_of_sight(host: HWND) {
     for overlay in floating_overlays(host) {
-        if overlay.layout.cover && !overlay.waiting {
+        if overlay.layout.cover && !overlay.layout.is_drawer() && !overlay.waiting {
             update_floating_overlay(&overlay.webtag_key, |overlay| overlay.undrawn = true);
         }
     }
@@ -351,7 +361,7 @@ pub(super) fn come_into_sight(host: HWND) {
     let before = keyboard_window(host);
     let covers: Vec<_> = floating_overlays(host)
         .into_iter()
-        .filter(|overlay| overlay.undrawn)
+        .filter(|overlay| overlay.undrawn && !overlay.layout.is_drawer())
         .collect();
     for overlay in &covers {
         let window = hwnd_from_handle(overlay.window);
@@ -388,24 +398,24 @@ pub(super) fn has_not_drawn(window: HWND) -> bool {
 }
 
 /// Covers asked for before the app had a window to cover.
-static WITHOUT_HOST: Mutex<Vec<WebTag>> = Mutex::new(Vec::new());
+static WITHOUT_HOST: Mutex<Vec<(WebTag, FloatingOverlayLayout)>> = Mutex::new(Vec::new());
 
 /// Keeps the cover `webtag` for the first host; false when there is one already.
-pub(super) fn wait_for_host(webtag: &WebTag) -> bool {
+pub(super) fn wait_for_host(webtag: &WebTag, layout: &FloatingOverlayLayout) -> bool {
     let mut covers = locked(&WITHOUT_HOST);
     if active_host_window().is_some() || primary_host_window_except(None).is_some() {
         return false;
     }
-    covers.retain(|cover| cover.key() != webtag.key());
-    covers.push(webtag.clone());
+    covers.retain(|(cover, _)| cover.key() != webtag.key());
+    covers.push((webtag.clone(), layout.clone()));
     true
 }
 
 /// `host` is there for the covers that waited for one.
 pub(super) fn host_arrived(host: HWND) {
-    for webtag in std::mem::take(&mut *locked(&WITHOUT_HOST)) {
+    for (webtag, layout) in std::mem::take(&mut *locked(&WITHOUT_HOST)) {
         let present = Box::new(move || {
-            if let Err(err) = present_webview_as_cover(&webtag) {
+            if let Err(err) = present_over_window(&webtag, layout) {
                 log::warn!("a cover asked for early did not open: {err}");
             }
         });
@@ -421,6 +431,7 @@ pub(super) fn sync_chrome(host: HWND) -> bool {
         let show = Box::new(move || show_waiting(hwnd_from_handle(handle)));
         let _ = post_to_window_thread(handle, show);
     }
+    drawer::sync(host);
     if !is_covered(host) {
         remove_edges(host);
         return false;
@@ -657,6 +668,13 @@ unsafe extern "system" fn edge_proc(
     }
 }
 
+/// Whether the host's window, or the part of it that a cover takes, is not rounded.
+pub(super) fn has_square_corners(host: HWND) -> bool {
+    unsafe { WindowsAndMessaging::IsZoomed(host) }.as_bool()
+        || window_is_device_framed(host)
+        || is_native_framed_window(host)
+}
+
 /// Rounds the cover as the host's window is rounded, without the outline and the shadow of a
 /// card.
 pub(super) fn dress(window: HWND, host: HWND) {
@@ -665,10 +683,7 @@ pub(super) fn dress(window: HWND, host: HWND) {
         DWMWCP_ROUND, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
     };
     use windows::Win32::UI::Controls::MARGINS;
-    let square = unsafe { WindowsAndMessaging::IsZoomed(host) }.as_bool()
-        || window_is_device_framed(host)
-        || is_native_framed_window(host);
-    let corners = if square {
+    let corners = if has_square_corners(host) {
         DWMWCP_DONOTROUND
     } else {
         DWMWCP_ROUND
@@ -736,6 +751,36 @@ pub(super) fn front_window(host: HWND) -> Option<HWND> {
         && is_window_visible(popup)
         && unsafe { IsWindowEnabled(popup) }.as_bool();
     Some(if popup_is_up { popup } else { front })
+}
+
+/// Closes the float in front over `host` when a press beside it would. False when there is none.
+pub(super) fn close_front_float(host: HWND) -> bool {
+    let front = rules::closed_by_escape(&floats(host));
+    floating_overlays(host)
+        .iter()
+        .find(|float| Some(float.window) == front)
+        .is_some_and(|float| invoke_close_handler(&float.webtag_key))
+}
+
+/// Whether the caption strip of `host` moves the window at `x`, in screen pixels. Beside the
+/// panel of a drawer it is the drawer's ground that is there to press.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn strip_moves_host(host: HWND, x: i32) -> bool {
+    let floats = floating_overlays(host);
+    let Some(drawer) = floats
+        .iter()
+        .rfind(|float| float.layout.cover && !float.waiting)
+        .filter(|float| float.layout.is_drawer())
+    else {
+        return true;
+    };
+    let mut panel = RECT::default();
+    !drawer.undrawn
+        && unsafe {
+            WindowsAndMessaging::GetWindowRect(hwnd_from_handle(drawer.window), &mut panel)
+        }
+        .is_ok()
+        && x < panel.right
 }
 
 /// `host` entered or left the message loop of a caption drag.

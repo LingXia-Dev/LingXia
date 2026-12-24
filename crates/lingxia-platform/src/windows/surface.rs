@@ -12,12 +12,12 @@ use lingxia_windows_contract::{
     ASIDE_PANEL_ID, WindowsAsidePanelEvent, WindowsAsidePanelTab, WindowsNavAnimation,
     WindowsPanelPosition, active_host_window_is_device_framed,
     configure_webview_surface_interaction, focus_active_main_webview, focus_webview_content,
-    hide_host_panel, hide_webview_window, navigate_webview_window, present_webview_as_cover,
-    present_webview_as_overlay_anchored, present_webview_in_active_group, refresh_aside_panel,
-    release_webview_panel, set_aside_panel_tabs, set_webview_close_handler,
-    set_windows_aside_panel_event_handler, show_webview_as_adaptive_panel,
-    show_webview_as_overlay_panel, show_webview_as_panel, show_webview_window,
-    show_webview_window_with_chrome,
+    hide_host_panel, hide_webview_window, navigate_webview_window,
+    present_webview_as_overlay_anchored, present_webview_in_active_group,
+    present_webview_over_window, refresh_aside_panel, release_webview_panel, set_aside_panel_tabs,
+    set_webview_close_handler, set_windows_aside_panel_event_handler,
+    show_webview_as_adaptive_panel, show_webview_as_overlay_panel, show_webview_as_panel,
+    show_webview_window, show_webview_window_with_chrome,
 };
 
 use super::request_windows_app_exit;
@@ -774,9 +774,17 @@ fn present_entry(id: &str, entry: &SurfaceEntry, target: PresentationTarget) -> 
             panel_position_for(None, entry.placement.position),
             None,
         ),
-        // Only a plugin's cover is a float with full chrome.
+        // Only a plugin's cover and its drawer are floats with full chrome.
         (SurfaceRole::Float, _) if entry.chrome == WindowChrome::Full => {
-            present_webview_as_cover(&entry.webtag)
+            let p = &entry.placement;
+            present_webview_over_window(
+                &entry.webtag,
+                p.width,
+                p.height,
+                p.width_ratio,
+                p.height_ratio,
+                p.position,
+            )
         }
         (SurfaceRole::Float, _) => {
             let p = &entry.placement;

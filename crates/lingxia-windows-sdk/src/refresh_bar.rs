@@ -829,7 +829,7 @@ fn corner_coverage(x: usize, y: usize, width: usize, radii: [i32; 2]) -> f32 {
     1.0
 }
 
-fn premultiply(rgb: u32, alpha: f32) -> u32 {
+pub(crate) fn premultiply(rgb: u32, alpha: f32) -> u32 {
     let alpha = (alpha.clamp(0.0, 1.0) * 255.0).round() as u32;
     let channel = |shift: u32| (((rgb >> shift) & 0xFF) * alpha + 127) / 255;
     (alpha << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0)
@@ -884,7 +884,8 @@ fn announce(host: HWND, finished: bool) {
     }
 }
 
-fn create_window(host: HWND) -> Option<isize> {
+/// A hidden, click-through child of `host` for a [`Surface`].
+pub(crate) fn create_window(host: HWND) -> Option<isize> {
     static REGISTERED: OnceLock<()> = OnceLock::new();
     let instance = unsafe { LibraryLoader::GetModuleHandleW(None) }
         .ok()
@@ -929,7 +930,7 @@ fn create_window(host: HWND) -> Option<isize> {
     }
 }
 
-fn destroy_window(window: isize) {
+pub(crate) fn destroy_window(window: isize) {
     unsafe {
         if WindowsAndMessaging::IsWindow(Some(from_handle(window))).as_bool() {
             let _ = DestroyWindow(from_handle(window));
@@ -954,7 +955,7 @@ unsafe extern "system" fn window_proc(
 
 /// A memory DC holding a top-down 32-bit DIB: the pixels
 /// `UpdateLayeredWindow` presents, remade only when the size changes.
-struct Surface {
+pub(crate) struct Surface {
     size: (i32, i32),
     dc: isize,
     bitmap: isize,
@@ -963,7 +964,7 @@ struct Surface {
 }
 
 impl Surface {
-    fn new(width: i32, height: i32) -> Option<Self> {
+    pub(crate) fn new(width: i32, height: i32) -> Option<Self> {
         if width <= 0 || height <= 0 {
             return None;
         }
@@ -1007,14 +1008,14 @@ impl Surface {
         }
     }
 
-    fn pixels(&mut self) -> &mut [u32] {
+    pub(crate) fn pixels(&mut self) -> &mut [u32] {
         let (width, height) = self.size;
         // SAFETY: `bits` is the DIB's `width * height` 32-bit pixels, alive
         // until `drop`, and only reachable through `&mut self`.
         unsafe { std::slice::from_raw_parts_mut(self.bits as *mut u32, (width * height) as usize) }
     }
 
-    fn present(&self, window: HWND) {
+    pub(crate) fn present(&self, window: HWND) {
         let size = SIZE {
             cx: self.size.0,
             cy: self.size.1,

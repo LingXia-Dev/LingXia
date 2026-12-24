@@ -139,6 +139,11 @@ pub trait Shell: Send + Sync + 'static {
         let _ = window;
         true
     }
+    /// Escape the page in `window` did not use; false when the host has no use for it either.
+    fn unused_escape(&self, window: isize) -> bool {
+        let _ = window;
+        false
+    }
     /// Logical height of a `chrome: 'full'` window's top drag strip above this page on desktop.
     fn window_top_inset(&self, token: i64) -> f32 {
         let _ = token;
@@ -442,7 +447,7 @@ fn shown() -> MutexGuard<'static, Vec<isize>> {
     SHOWN.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Whether the GPU page in window `hwnd` shows a frame of its own; `None` when `hwnd` is no
+/// Whether the GPU page in window `hwnd` shows a frame of its own or that it failed; `None` when `hwnd` is no
 /// GPU page. Any thread.
 pub fn page_shown(hwnd: isize) -> Option<bool> {
     let live = PAGES
@@ -736,6 +741,7 @@ impl Page {
         // the page it replaces leaves now rather than over it.
         if recovery::covers(self.hwnd) {
             self.show_window(true);
+            self.failure_shown();
             if settling().is_empty() {
                 release_left(|| {}, Box::new(|| {}));
             }
@@ -891,6 +897,13 @@ impl Page {
                     }
                 }),
             );
+        }
+    }
+
+    /// Its failure covers this page: nobody has to wait for a frame.
+    pub(crate) fn failure_shown(&self) {
+        if self.visible.get() {
+            self.mark_shown(true);
         }
     }
 

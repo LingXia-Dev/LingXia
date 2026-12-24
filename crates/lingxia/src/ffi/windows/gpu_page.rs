@@ -411,6 +411,9 @@ impl Shell for Bridge {
     fn within_reach(&self, window: isize) -> bool {
         lingxia_windows_contract::within_reach(window)
     }
+    fn unused_escape(&self, window: isize) -> bool {
+        lingxia_windows_contract::close_front_float(window)
+    }
     fn restart(&self, token: i64, connection: u64) -> bool {
         gpu_page::restart(token, connection)
     }
@@ -810,6 +813,11 @@ pub(super) fn automation_answer(
     page: &Page,
     request: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    if request["op"] == "windowKey" {
+        let takes =
+            request["key"] == "Escape" && lingxia_windows_contract::close_front_float(page.hwnd());
+        return Ok(takes.into());
+    }
     if request["op"] != "screenshot" {
         return page.host().automation_request(request);
     }

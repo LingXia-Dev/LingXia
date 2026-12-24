@@ -770,7 +770,12 @@ fn handle(
                 crate::ime::KeyUse::Page => {}
             }
             let code = crate::keys::page_code(vk, held_keys(), layout_char(vk))?;
-            let handled = key(page, code, lparam);
+            // Held down, Escape closes one float of the host, not the next as well.
+            let handled = key(page, code, lparam)
+                || vk == crate::keys::VK_ESCAPE
+                    && held_keys() == crate::keys::Held::default()
+                    && lparam.0 & (1 << 30) == 0
+                    && host.adapter().shell.unused_escape(page.hwnd());
             page.input.borrow_mut().swallow_char = handled;
             handled.then_some(LRESULT(0))
         }
