@@ -1157,7 +1157,36 @@ pub fn terminal_scroll(
     row: u16,
     allow_application_input: bool,
 ) -> bool {
-    if delta_rows == 0 {
+    terminal_wheel(
+        id,
+        TerminalWheel {
+            rows: delta_rows,
+            col,
+            row,
+            to_program: allow_application_input,
+            ..Default::default()
+        },
+    )
+}
+
+/// Turns of the wheel over a viewport cell. Rows count down and columns to the right.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TerminalWheel {
+    pub rows: i32,
+    /// Only a program that tracks the mouse has a use for these.
+    pub columns: i32,
+    pub col: u16,
+    pub row: u16,
+    pub shift: bool,
+    pub alt: bool,
+    pub ctrl: bool,
+    /// Whether the program may have it. If not, it always moves the view of the history.
+    pub to_program: bool,
+}
+
+/// [`terminal_scroll`], also sideways and with modifiers.
+pub fn terminal_wheel(id: u64, wheel: TerminalWheel) -> bool {
+    if wheel.rows == 0 && wheel.columns == 0 {
         return false;
     }
     let Some(session) = session(id) else {
@@ -1166,7 +1195,7 @@ pub fn terminal_scroll(
     let Ok(mut session) = session.lock() else {
         return false;
     };
-    session.scroll(delta_rows, col, row, allow_application_input)
+    session.scroll(wheel)
 }
 
 /// Text between two cells, each an absolute line (oldest scrollback line = 0) and a column. The
@@ -2127,20 +2156,20 @@ impl TerminalSession {
         Ok(())
     }
 
-    fn scroll(
-        &mut self,
-        delta_rows: i32,
-        col: u16,
-        row: u16,
-        allow_application_input: bool,
-    ) -> bool {
+    fn scroll(&mut self, wheel: TerminalWheel) -> bool {
+        let TerminalWheel {
+            rows: delta_rows,
+            to_program: allow_application_input,
+            ..
+        } = wheel;
         let bytes = self.drain_bytes();
         if !bytes.is_empty() {
             self.vt.feed(&bytes);
         }
 
         let mouse_tracking = allow_application_input && self.vt.mouse_tracking_active();
-        if allow_application_input
+        if delta_rows != 0
+            && allow_application_input
             && self.vt.is_alternate_screen()
             && !mouse_tracking
             && self.vt.is_alt_scroll()
@@ -2157,10 +2186,22 @@ impl TerminalSession {
         }
 
         if mouse_tracking {
-            let sequence = encode_mouse_wheel(self.vt.is_sgr_mouse(), delta_rows < 0, col, row);
-            return self
-                .write_repeated(&sequence, delta_rows.unsigned_abs())
-                .is_ok();
+            const UP: u8 = 64;
+            const DOWN: u8 = 65;
+            const LEFT: u8 = 66;
+            const RIGHT: u8 = 67;
+
+            let sgr = self.vt.is_sgr_mouse();
+            return [(delta_rows, UP, DOWN), (wheel.columns, LEFT, RIGHT)]
+                .into_iter()
+                .all(|(turns, back, forth)| {
+                    let button = if turns < 0 { back } else { forth };
+                    let sequence = encode_mouse_wheel(sgr, button, wheel);
+                    self.write_repeated(&sequence, turns.unsigned_abs()).is_ok()
+                });
+        }
+        if delta_rows == 0 {
+            return false;
         }
         self.vt.scroll_viewport_delta(delta_rows as isize)
     }
@@ -2375,12 +2416,14 @@ fn encode_mouse_event(sgr: bool, event: TerminalMouseEvent) -> Vec<u8> {
     vec![0x1b, b'[', b'M', button + modifiers + 32, x + 32, y + 32]
 }
 
-/// Encode one vertical wheel step at a zero-based viewport cell.
+/// Encode one wheel step at a zero-based viewport cell.
 ///
 /// Modern applications use SGR mouse reporting. The legacy X10 form is kept
 /// for programs that request mouse tracking without enabling SGR coordinates.
-fn encode_mouse_wheel(sgr: bool, up: bool, col: u16, row: u16) -> Vec<u8> {
-    let button = if up { 64_u8 } else { 65_u8 };
+fn encode_mouse_wheel(sgr: bool, button: u8, wheel: TerminalWheel) -> Vec<u8> {
+    let TerminalWheel { col, row, .. } = wheel;
+    let button =
+        button + 4 * u8::from(wheel.shift) + 8 * u8::from(wheel.alt) + 16 * u8::from(wheel.ctrl);
     if sgr {
         return format!(
             "\x1b[<{button};{};{}M",
@@ -4117,14 +4160,18 @@ mod tests {
 
     #[test]
     fn encodes_sgr_and_legacy_mouse_wheel() {
+        let at = TerminalWheel {
+            col: 4,
+            row: 2,
+            ..Default::default()
+        };
+        assert_eq!(encode_mouse_wheel(true, 64, at), b"\x1b[<64;5;3M");
         assert_eq!(
-            encode_mouse_wheel(true, true, 4, 2).as_slice(),
-            b"\x1b[<64;5;3M"
+            encode_mouse_wheel(false, 65, at),
+            [0x1b, b'[', b'M', 97, 37, 35]
         );
-        assert_eq!(
-            encode_mouse_wheel(false, false, 4, 2),
-            vec![0x1b, b'[', b'M', 97, 37, 35]
-        );
+        let with_control = TerminalWheel { ctrl: true, ..at };
+        assert_eq!(encode_mouse_wheel(true, 67, with_control), b"\x1b[<83;5;3M");
     }
 
     #[test]

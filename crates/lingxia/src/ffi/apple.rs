@@ -1103,6 +1103,8 @@ mod bridge {
         fn terminal_session_scroll(
             id: u64,
             delta_rows: i32,
+            delta_columns: i32,
+            modifiers: u8,
             col: u16,
             row: u16,
             allow_application_input: bool,
@@ -4230,21 +4232,44 @@ pub fn terminal_session_watch_output(id: u64) {
     let _ = id;
 }
 
+/// `modifiers`: 1 Shift, 2 Alt, 4 Control, added up.
 pub fn terminal_session_scroll(
     id: u64,
     delta_rows: i32,
+    delta_columns: i32,
+    modifiers: u8,
     col: u16,
     row: u16,
     allow_application_input: bool,
 ) -> bool {
     #[cfg(feature = "terminal-runtime")]
     {
-        crate::terminal::terminal_scroll(id, delta_rows, col, row, allow_application_input)
+        lingxia_terminal::terminal_wheel(
+            id,
+            lingxia_terminal::TerminalWheel {
+                rows: delta_rows,
+                columns: delta_columns,
+                col,
+                row,
+                shift: modifiers & 1 != 0,
+                alt: modifiers & 2 != 0,
+                ctrl: modifiers & 4 != 0,
+                to_program: allow_application_input,
+            },
+        )
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (id, delta_rows, col, row, allow_application_input);
+        let _ = (
+            id,
+            delta_rows,
+            delta_columns,
+            modifiers,
+            col,
+            row,
+            allow_application_input,
+        );
         false
     }
 }

@@ -436,7 +436,7 @@ static WINDOWS_TERMINAL_PANELS: OnceLock<Mutex<HashMap<String, WindowsTerminalPa
     OnceLock::new();
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-static TERMINAL_WHEEL_REMAINDERS: OnceLock<Mutex<HashMap<u64, i32>>> = OnceLock::new();
+static TERMINAL_WHEEL_REMAINDERS: OnceLock<Mutex<HashMap<u64, (bool, i32)>>> = OnceLock::new();
 
 #[cfg(feature = "terminal-runtime")]
 fn windows_terminal_panels() -> std::sync::MutexGuard<'static, HashMap<String, WindowsTerminalPanel>>
@@ -768,6 +768,7 @@ pub(crate) fn scroll_pane_at(
     client_x: i32,
     client_y: i32,
     wheel_delta: i32,
+    sideways: bool,
 ) -> bool {
     #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
     {
@@ -782,12 +783,15 @@ pub(crate) fn scroll_pane_at(
 
         const WHEEL_DELTA: i32 = 120;
         const ROWS_PER_NOTCH: i32 = 3;
-        let delta_rows = {
+        let turns = {
             let remainders = TERMINAL_WHEEL_REMAINDERS.get_or_init(|| Mutex::new(HashMap::new()));
             let mut remainders = remainders
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let remainder = remainders.entry(session_id).or_default();
+            let (direction, remainder) = remainders.entry(session_id).or_default();
+            if *direction != sideways {
+                (*direction, *remainder) = (sideways, 0);
+            }
             *remainder += wheel_delta.saturating_mul(ROWS_PER_NOTCH);
             let rows = *remainder / WHEEL_DELTA;
             *remainder %= WHEEL_DELTA;
@@ -796,17 +800,21 @@ pub(crate) fn scroll_pane_at(
             }
             rows
         };
-        if delta_rows == 0 {
+        if turns == 0 {
             return true;
         }
-        let allow_application_input = !is_panel_read_only(panel_id);
-        if !lingxia_terminal::terminal_scroll(
-            session_id,
-            -delta_rows,
+        let [shift, alt, ctrl] = modifiers_down();
+        let wheel = lingxia_terminal::TerminalWheel {
+            rows: if sideways { 0 } else { -turns },
+            columns: if sideways { turns } else { 0 },
             col,
             row,
-            allow_application_input,
-        ) {
+            shift,
+            alt,
+            ctrl,
+            to_program: !is_panel_read_only(panel_id),
+        };
+        if !lingxia_terminal::terminal_wheel(session_id, wheel) {
             return false;
         }
         super::terminal_grid::reveal_scrollbar(session_id);
@@ -816,7 +824,7 @@ pub(crate) fn scroll_pane_at(
     }
     #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
     {
-        let _ = (panel_id, client_x, client_y, wheel_delta);
+        let _ = (panel_id, client_x, client_y, wheel_delta, sideways);
         false
     }
 }
@@ -849,23 +857,29 @@ fn mouse_capture() -> std::sync::MutexGuard<'static, Option<MouseCapture>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Shift, Alt and Control.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn modifiers_down() -> [bool; 3] {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+    [VK_SHIFT, VK_MENU, VK_CONTROL].map(|key| unsafe { GetKeyState(i32::from(key.0)) < 0 })
+}
+
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn send_mouse(
     session_id: u64,
     action: lingxia_terminal::TerminalMouseAction,
     (col, row): (u16, u16),
 ) -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-    let down = |key: u16| unsafe { GetKeyState(i32::from(key)) < 0 };
+    let [shift, alt, ctrl] = modifiers_down();
     lingxia_terminal::terminal_mouse_event(
         session_id,
         lingxia_terminal::TerminalMouseEvent {
             action,
             col,
             row,
-            shift: down(VK_SHIFT.0),
-            alt: down(VK_MENU.0),
-            ctrl: down(VK_CONTROL.0),
+            shift,
+            alt,
+            ctrl,
         },
     )
 }

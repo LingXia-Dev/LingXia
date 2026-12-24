@@ -772,9 +772,11 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
                 cellHeight: cellHeight
             )
         }
-        terminalView.onScroll = { [weak self] rows, col, row, allowApplicationInput in
+        terminalView.onScroll = { [weak self] rows, columns, modifiers, col, row, allowApplicationInput in
             self?.session.scroll(
                 rows: rows,
+                columns: columns,
+                modifiers: modifiers,
                 col: col,
                 row: row,
                 allowApplicationInput: allowApplicationInput
@@ -1412,7 +1414,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onActivated: (() -> Void)?
     var onSplitRequested: ((LingXiaTerminalSplitDirection) -> Void)?
     var onResize: ((UInt16, UInt16, UInt16, UInt16) -> Void)?
-    var onScroll: ((Int, UInt16, UInt16, Bool) -> Void)?
+    var onScroll: ((Int, Int, UInt8, UInt16, UInt16, Bool) -> Void)?
     var onTitleEditRequested: (() -> Void)?
     /// The width or the screen changed, so rows found before are others now.
     var onReflow: (() -> Void)?
@@ -1473,6 +1475,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// The cell last reported to the program.
     private var programCell: LingXiaTerminalGridPoint?
     private var scrollRowRemainder: CGFloat = 0
+    private var scrollColumnRemainder: CGFloat = 0
     private(set) var readOnly = false
     private var markedText = NSMutableAttributedString()
     private var markedTextSelection = NSRange(location: 0, length: 0)
@@ -2358,16 +2361,33 @@ private final class LingXiaTerminalCanvasView: NSView {
         let rows = event.hasPreciseScrollingDeltas
             ? event.scrollingDeltaY / max(charSize.height, 1)
             : event.scrollingDeltaY * 3
-        scrollRowRemainder += rows
+        let columns = event.hasPreciseScrollingDeltas
+            ? event.scrollingDeltaX / max(charSize.width, 1)
+            : event.scrollingDeltaX * 3
+        // Fingers on a trackpad never go quite straight.
+        if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
+            scrollColumnRemainder += columns
+        } else {
+            scrollRowRemainder += rows
+        }
         let wholeRows = Int(scrollRowRemainder.rounded(.towardZero))
-        guard wholeRows != 0 else { return }
+        let wholeColumns = Int(scrollColumnRemainder.rounded(.towardZero))
+        guard wholeRows != 0 || wholeColumns != 0 else { return }
         scrollRowRemainder -= CGFloat(wholeRows)
-        revealScrollbar()
+        scrollColumnRemainder -= CGFloat(wholeColumns)
+        if wholeRows != 0 {
+            revealScrollbar()
+        }
+        var modifiers: UInt8 = 0
+        let bits: [(NSEvent.ModifierFlags, UInt8)] = [(.shift, 1), (.option, 2), (.control, 4)]
+        for (flag, bit) in bits where event.modifierFlags.contains(flag) {
+            modifiers |= bit
+        }
         let point = gridPoint(for: convert(event.locationInWindow, from: nil))
         // gridPoint allows col == cols (selection end-of-line); mouse
         // reports need an in-range column.
         let reportCol = UInt16(min(point.col, max(0, cols - 1)))
-        onScroll?(-wholeRows, reportCol, UInt16(point.row), !readOnly)
+        onScroll?(-wholeRows, -wholeColumns, modifiers, reportCol, UInt16(point.row), !readOnly)
     }
 
     func showContextMenu(fromWindowEvent event: NSEvent) {
@@ -2965,7 +2985,7 @@ private final class LingXiaTerminalCanvasView: NSView {
                 guard let self else { return }
                 let rows = self.autoscrollRows()
                 // Never the program's input: only the view moves.
-                self.onScroll?(rows, 0, 0, false)
+                self.onScroll?(rows, 0, 0, 0, 0, false)
                 self.revealScrollbar()
             }
         }
@@ -3410,12 +3430,15 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         }
     }
 
-    func scroll(rows: Int, col: UInt16, row: UInt16, allowApplicationInput: Bool) {
-        guard rows != 0 else { return }
+    func scroll(
+        rows: Int, columns: Int, modifiers: UInt8, col: UInt16, row: UInt16, allowApplicationInput: Bool
+    ) {
         ioQueue.async { [weak self] in
             guard let self, self.sessionID != 0 else { return }
             let delta = Int32(clamping: rows)
-            let ok = terminalSessionScroll(self.sessionID, delta, col, row, allowApplicationInput)
+            let ok = terminalSessionScroll(
+                self.sessionID, delta, Int32(clamping: columns), modifiers, col, row, allowApplicationInput
+            )
             self.scheduleDrainOnIOQueue()
             lxTerminalLogAsync("pty.scroll session=\(self.sessionID) rows=\(delta) cell=\(col),\(row) ok=\(ok)")
         }

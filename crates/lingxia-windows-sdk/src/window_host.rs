@@ -10432,6 +10432,22 @@ fn non_client_lparam_client_point(hwnd: HWND, lparam: LPARAM) -> (i32, i32) {
     (point.x, point.y)
 }
 
+/// The wheel turned sideways, which only a terminal's program has a use for.
+#[cfg(feature = "shell-chrome")]
+fn handle_terminal_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool {
+    let mut point = lparam_screen_point(lparam);
+    if unsafe { !ScreenToClient(hwnd, &mut point).as_bool() } {
+        return false;
+    }
+    let delta = i32::from((wparam.0 >> 16) as u16 as i16);
+    match chrome_hit_for_window(hwnd, (point.x, point.y)) {
+        Some(WindowsChromeHit::Focusable { id, .. }) if crate::shell::is_terminal_panel(&id) => {
+            crate::shell::scroll_pane_at(&id, point.x, point.y, delta, true)
+        }
+        _ => false,
+    }
+}
+
 fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool {
     let mut point = lparam_screen_point(lparam);
     if unsafe { !ScreenToClient(hwnd, &mut point).as_bool() } {
@@ -10450,6 +10466,7 @@ fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool
                 client_point.0,
                 client_point.1,
                 i32::from(wheel_delta),
+                false,
             );
         }
         return true;
@@ -13199,6 +13216,16 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 if chrome_renderer_for(hwnd).is_some()
                     && !is_native_framed_window(hwnd)
                     && handle_chrome_mouse_wheel(hwnd, wparam, lparam)
+                {
+                    return LRESULT(0);
+                }
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
+            }
+            #[cfg(feature = "shell-chrome")]
+            WindowsAndMessaging::WM_MOUSEHWHEEL => {
+                if windows_chrome_renderer().is_some()
+                    && !is_native_framed_window(hwnd)
+                    && handle_terminal_mouse_wheel(hwnd, wparam, lparam)
                 {
                     return LRESULT(0);
                 }
