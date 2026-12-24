@@ -908,8 +908,8 @@ fn execute_build_only(ctx: DevContext, platform_type: PlatformType) -> Result<()
 }
 
 #[cfg(target_os = "windows")]
-pub fn focus_windows_launch(executable: &Path, excluded_pids: &str) -> Result<()> {
-    runner::focus_windows_launch(executable, excluded_pids)
+pub fn focus_windows_launch(executable: &Path, excluded_pids: &str, state: &Path) -> Result<()> {
+    runner::focus_windows_launch(executable, excluded_pids, state)
 }
 
 /// Every refusal the command line alone decides, before `--background` may hand back a

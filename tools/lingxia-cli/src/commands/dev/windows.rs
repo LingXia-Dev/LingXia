@@ -193,6 +193,7 @@ fn launch_and_wait_windows_app(
             project_root,
             &environment,
             &log_store::dev_dir(project_root).join("app"),
+            &stop_requested,
         )?;
         println!("Bootstrapped app in the interactive Windows desktop");
         print_dev_banner("Windows", "Ctrl+C or close app", &[]);

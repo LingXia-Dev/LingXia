@@ -462,8 +462,13 @@ fn dispatch(command: Commands) -> Result<()> {
         Commands::DevFocusWindow {
             executable,
             excluded_pids,
+            state,
         } => {
-            commands::dev::focus_windows_launch(std::path::Path::new(&executable), &excluded_pids)?;
+            commands::dev::focus_windows_launch(
+                std::path::Path::new(&executable),
+                &excluded_pids,
+                std::path::Path::new(&state),
+            )?;
         }
         Commands::Doctor {
             platform,

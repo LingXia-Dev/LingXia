@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use windows::Win32::Foundation::{
@@ -24,7 +25,10 @@ use windows::core::BOOL;
 
 const RUNNER_MARKER_ENV: &str = "LINGXIA_RUNNER";
 const RUNNER_LXAPP_PERMISSIONS_ENV: &str = "LINGXIA_RUNNER_LXAPP_PERMISSIONS";
-const INTERACTIVE_START_TIMEOUT: Duration = Duration::from_secs(15);
+/// For Task Scheduler to run the launch script; without a desktop sign-in it never does.
+const SCRIPT_START_TIMEOUT: Duration = Duration::from_secs(30);
+/// For the process to appear once the script runs; a busy machine takes a while.
+const PROCESS_START_TIMEOUT: Duration = Duration::from_secs(120);
 const FOCUS_WINDOW_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(in crate::commands::dev) fn is_ssh_session() -> bool {
@@ -52,12 +56,17 @@ pub(super) fn focus_windows_process(pid: u32) -> Result<()> {
     }
 }
 
-pub(super) fn focus_windows_launch(exe_path: &Path, excluded_pids: &str) -> Result<()> {
+pub(super) fn focus_windows_launch(
+    exe_path: &Path,
+    excluded_pids: &str,
+    state_path: &Path,
+) -> Result<()> {
     let excluded = parse_excluded_pids(excluded_pids)?;
+    let never = AtomicBool::new(false);
     let pid =
-        wait_for_launched_pid(exe_path, &excluded, INTERACTIVE_START_TIMEOUT).ok_or_else(|| {
+        wait_for_launched_pid(exe_path, &excluded, state_path, &never).map_err(|failure| {
             anyhow!(
-                "Could not find newly launched Windows process {}",
+                "Could not find newly launched Windows process {}: {failure:?}",
                 exe_path.display()
             )
         })?;
@@ -253,6 +262,7 @@ pub(super) fn launch_runner(
     working_dir: &Path,
     launch_args: &[String],
     state_dir: &Path,
+    stop_requested: &AtomicBool,
 ) -> Result<InteractiveLaunch> {
     let environment = runner_launch_environment(
         std::env::var_os(RUNNER_LXAPP_PERMISSIONS_ENV)
@@ -265,6 +275,7 @@ pub(super) fn launch_runner(
         &environment,
         state_dir,
         "Runner",
+        stop_requested,
     )
 }
 
@@ -281,8 +292,17 @@ pub(in crate::commands::dev) fn launch_app(
     working_dir: &Path,
     environment: &[(String, String)],
     state_dir: &Path,
+    stop_requested: &AtomicBool,
 ) -> Result<InteractiveLaunch> {
-    launch_interactive(exe_path, working_dir, &[], environment, state_dir, "App")
+    launch_interactive(
+        exe_path,
+        working_dir,
+        &[],
+        environment,
+        state_dir,
+        "App",
+        stop_requested,
+    )
 }
 
 fn launch_interactive(
@@ -292,6 +312,7 @@ fn launch_interactive(
     environment: &[(String, String)],
     state_dir: &Path,
     label: &str,
+    stop_requested: &AtomicBool,
 ) -> Result<InteractiveLaunch> {
     std::fs::create_dir_all(state_dir)
         .with_context(|| format!("Failed to create {}", state_dir.display()))?;
@@ -300,24 +321,31 @@ fn launch_interactive(
     let task_name = format!(r"\LingXia-{label}-{launch_id}");
     let script_path = state_dir.join(format!("launch-{launch_id}.vbs"));
     let task_xml_path = state_dir.join(format!("launch-{launch_id}.xml"));
+    let state_path = state_dir.join(format!("launch-{launch_id}.state"));
     let output_log = state_dir.join("interactive.log");
-    let mut cleanup = BootstrapCleanup::new(task_name.clone(), task_xml_path, script_path);
+    let mut cleanup = BootstrapCleanup::new(
+        task_name.clone(),
+        task_xml_path,
+        script_path,
+        state_path.clone(),
+    );
     let excluded_pids = process_ids_for_exe(exe_path);
     let excluded_pids_arg = format_excluded_pids(&excluded_pids);
 
     let cli_exe_path = std::env::current_exe().context("Failed to resolve the LingXia CLI path")?;
-    std::fs::write(
+    // UTF-16, or WScript reads a non-ASCII path in the system code page.
+    write_utf16(
         cleanup.launch_script_path(),
-        render_launch_script(
+        &render_launch_script(
             exe_path,
             launch_args,
             &excluded_pids_arg,
             &cli_exe_path,
             environment,
             &output_log,
+            &state_path,
         ),
-    )
-    .with_context(|| format!("Failed to write {}", cleanup.launch_script_path().display()))?;
+    )?;
 
     let user_sid = current_user_sid()?;
     // WScript is a GUI-subsystem host, so the interactive bootstrap does not
@@ -328,7 +356,7 @@ fn launch_interactive(
         quote_windows_arg(&cleanup.launch_script_path().display().to_string())
     );
     let task_xml = render_task_xml(&user_sid, &wscript_path, &wscript_args, working_dir, label);
-    write_utf16_xml(cleanup.task_xml_path(), &task_xml)?;
+    write_utf16(cleanup.task_xml_path(), &task_xml)?;
 
     execute_schtasks(
         &[
@@ -353,15 +381,32 @@ fn launch_interactive(
         &format!("start interactive {label} task"),
     )?;
 
-    let Some(pid) = wait_for_launched_pid(exe_path, &excluded_pids, INTERACTIVE_START_TIMEOUT)
-    else {
-        let diagnostic = task_diagnostic(&task_name);
-        return Err(anyhow!(
-            "Windows {label} did not start in the interactive desktop within {} seconds.\n\
-             The SSH account ({user_sid}) must also have an active local or RDP desktop sign-in.\
-             {diagnostic}",
-            INTERACTIVE_START_TIMEOUT.as_secs()
-        ));
+    let pid = match wait_for_launched_pid(exe_path, &excluded_pids, &state_path, stop_requested) {
+        Ok(pid) => pid,
+        Err(LaunchFailure::Stopped) => {
+            return Err(anyhow!("Stopped before Windows {label} started."));
+        }
+        Err(LaunchFailure::Exited) => {
+            return Err(anyhow!(
+                "Windows {label} could not start or exited at once. Its output is in {}",
+                output_log.display()
+            ));
+        }
+        Err(LaunchFailure::NoProcess) => {
+            return Err(anyhow!(
+                "Windows {label} did not start within {} seconds, although its launch script ran.",
+                PROCESS_START_TIMEOUT.as_secs()
+            ));
+        }
+        Err(LaunchFailure::NoScript) => {
+            let diagnostic = task_diagnostic(&task_name);
+            return Err(anyhow!(
+                "Windows {label} did not start in the interactive desktop within {} seconds.\n\
+                 The SSH account ({user_sid}) must also have an active local or RDP desktop sign-in.\
+                 {diagnostic}",
+                SCRIPT_START_TIMEOUT.as_secs()
+            ));
+        }
     };
 
     let handle = unsafe {
@@ -428,14 +473,17 @@ fn render_launch_script(
     cli_exe_path: &Path,
     environment: &[(String, String)],
     output_log: &Path,
+    state_path: &Path,
 ) -> String {
     let command = std::iter::once(exe_path.display().to_string())
         .chain(launch_args.iter().cloned())
         .map(|arg| quote_windows_arg(&arg))
         .collect::<Vec<_>>()
         .join(" ");
+    // The state file tells the waiting CLI how far this got. Its removal means nobody waits.
+    let state = quote_windows_arg(&state_path.display().to_string());
     let redirected_command = format!(
-        "cmd.exe /D /S /C \"{command} > {} 2>&1\"",
+        "cmd.exe /D /S /C \"(echo started)>{state} & {command} > {} 2>&1 & if exist {state} (echo exited)>{state}\"",
         quote_windows_arg(&output_log.display().to_string())
     );
     // Keep the redirecting cmd wrapper hidden; dev-focus-window below restores
@@ -451,7 +499,7 @@ fn render_launch_script(
         })
         .collect::<String>();
     let focus_command = format!(
-        "{} dev-focus-window {} {}",
+        "{} dev-focus-window {} {} {state}",
         quote_windows_arg(&cli_exe_path.display().to_string()),
         quote_windows_arg(&exe_path.display().to_string()),
         quote_windows_arg(excluded_pids)
@@ -529,10 +577,10 @@ fn render_task_xml(
     )
 }
 
-fn write_utf16_xml(path: &Path, xml: &str) -> Result<()> {
-    let mut bytes = Vec::with_capacity(2 + xml.len() * 2);
+fn write_utf16(path: &Path, text: &str) -> Result<()> {
+    let mut bytes = Vec::with_capacity(2 + text.len() * 2);
     bytes.extend_from_slice(&[0xff, 0xfe]);
-    for code_unit in xml.encode_utf16() {
+    for code_unit in text.encode_utf16() {
         bytes.extend_from_slice(&code_unit.to_le_bytes());
     }
     std::fs::write(path, bytes).with_context(|| format!("Failed to write {}", path.display()))
@@ -579,18 +627,57 @@ fn command_output(output: &Output) -> String {
         .join("\n")
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum LaunchFailure {
+    /// The dev session was told to stop.
+    Stopped,
+    /// Task Scheduler never ran the launch script.
+    NoScript,
+    /// The script ran, but the process never appeared.
+    NoProcess,
+    /// The process was gone before it could be found.
+    Exited,
+}
+
+/// What the wait gives up on at `elapsed`, `since_script` after the script was first seen running.
+fn launch_failure(
+    state: Option<&str>,
+    elapsed: Duration,
+    since_script: Duration,
+) -> Option<LaunchFailure> {
+    match state {
+        Some(state) if state.trim() == "exited" => Some(LaunchFailure::Exited),
+        Some(_) => (since_script >= PROCESS_START_TIMEOUT).then_some(LaunchFailure::NoProcess),
+        None => (elapsed >= SCRIPT_START_TIMEOUT).then_some(LaunchFailure::NoScript),
+    }
+}
+
 fn wait_for_launched_pid(
     exe_path: &Path,
     excluded_pids: &HashSet<u32>,
-    timeout: Duration,
-) -> Option<u32> {
-    let deadline = Instant::now() + timeout;
+    state_path: &Path,
+    stop_requested: &AtomicBool,
+) -> std::result::Result<u32, LaunchFailure> {
+    let start = Instant::now();
+    let mut script_seen = None;
     loop {
-        if let Some(pid) = find_launched_pid(exe_path, excluded_pids) {
-            return Some(pid);
+        if stop_requested.load(Ordering::Acquire) {
+            return Err(LaunchFailure::Stopped);
         }
-        if Instant::now() >= deadline {
-            return None;
+        // Read first: a process that exits right after the look at the list is not missed.
+        // A file that cannot be read is being written, so the script runs.
+        let state = state_path
+            .exists()
+            .then(|| std::fs::read_to_string(state_path).unwrap_or_default());
+        if let Some(pid) = find_launched_pid(exe_path, excluded_pids) {
+            return Ok(pid);
+        }
+        if state.is_some() {
+            script_seen.get_or_insert_with(Instant::now);
+        }
+        let since_script = script_seen.map_or(Duration::ZERO, |seen| seen.elapsed());
+        if let Some(failure) = launch_failure(state.as_deref(), start.elapsed(), since_script) {
+            return Err(failure);
         }
         std::thread::sleep(Duration::from_millis(150));
     }
@@ -685,15 +772,22 @@ struct BootstrapCleanup {
     task_name: String,
     task_xml_path: Option<PathBuf>,
     launch_script_path: Option<PathBuf>,
+    state_path: PathBuf,
     registered: bool,
 }
 
 impl BootstrapCleanup {
-    fn new(task_name: String, task_xml_path: PathBuf, launch_script_path: PathBuf) -> Self {
+    fn new(
+        task_name: String,
+        task_xml_path: PathBuf,
+        launch_script_path: PathBuf,
+        state_path: PathBuf,
+    ) -> Self {
         Self {
             task_name,
             task_xml_path: Some(task_xml_path),
             launch_script_path: Some(launch_script_path),
+            state_path,
             registered: false,
         }
     }
@@ -736,6 +830,7 @@ impl Drop for BootstrapCleanup {
     fn drop(&mut self) {
         self.delete_registered_task();
         self.remove_task_xml();
+        let _ = std::fs::remove_file(&self.state_path);
         if let Some(path) = self.launch_script_path.take() {
             let _ = std::fs::remove_file(path);
         }
@@ -780,6 +875,7 @@ mod tests {
             Path::new(r"C:\Runner\lingxia.exe"),
             &environment,
             Path::new(r"C:\state\interactive.log"),
+            Path::new(r"D:\state\launch-1.state"),
         );
         assert!(script.contains(
             r#"environment("LINGXIA_RUNNER_LXAPP_PERMISSIONS") = "{""demo"":{""domains"":[""api.example.com""],""privileges"":[""downloads""]}}""#
@@ -807,6 +903,7 @@ mod tests {
             Path::new(r"C:\Program Files\LingXia\lingxia.exe"),
             &[(RUNNER_MARKER_ENV.to_string(), "1".to_string())],
             Path::new(r"D:\state\interactive.log"),
+            Path::new(r"D:\state\launch-1.state"),
         );
 
         assert!(script.contains("environment(\"LINGXIA_RUNNER\") = \"1\""));
@@ -872,11 +969,83 @@ mod tests {
                 ),
             ],
             Path::new(r"D:\state\interactive.log"),
+            Path::new(r"D:\state\launch-1.state"),
         );
 
         assert!(script.contains("environment(\"LINGXIA_DEV_WS_URL\") = \"ws://127.0.0.1:39000\""));
         assert!(script.contains(r#"environment("LINGXIA_APP_ICON_PATH") = "D:\Demo\icon.png""#));
         assert!(!script.contains("LINGXIA_RUNNER"));
+    }
+
+    #[test]
+    fn a_launch_is_given_up_only_when_its_state_says_so() {
+        let (short, long) = (Duration::from_secs(20), Duration::from_secs(60));
+        // A slow desktop, then a slow process, as on a machine at full load.
+        assert_eq!(launch_failure(None, short, Duration::ZERO), None);
+        assert_eq!(launch_failure(Some("started \r\n"), long, long), None);
+        assert_eq!(launch_failure(Some(""), long, long), None);
+        assert_eq!(
+            launch_failure(None, long, Duration::ZERO),
+            Some(LaunchFailure::NoScript)
+        );
+        assert_eq!(
+            launch_failure(Some("started"), long, PROCESS_START_TIMEOUT),
+            Some(LaunchFailure::NoProcess)
+        );
+        assert_eq!(
+            launch_failure(Some("exited\r\n"), short, Duration::ZERO),
+            Some(LaunchFailure::Exited)
+        );
+    }
+
+    #[test]
+    fn a_stopped_session_does_not_wait_for_the_launch() {
+        let stopped = AtomicBool::new(true);
+        let missing = Path::new(r"C:\no such\app.exe");
+        let state = Path::new(r"C:\no such\launch.state");
+        assert_eq!(
+            wait_for_launched_pid(missing, &HashSet::new(), state, &stopped),
+            Err(LaunchFailure::Stopped)
+        );
+    }
+
+    #[test]
+    fn the_launch_command_records_its_start_and_exit() {
+        use std::os::windows::process::CommandExt;
+
+        let dir = std::env::temp_dir().join(format!("lx (a&b) {}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (log, state) = (dir.join("out.log"), dir.join("launch.state"));
+        // Runs `cmd.exe /D /C <verb> <state file>` as the app.
+        let run = |verb: &str| {
+            let args = ["/D", "/C", verb, &state.display().to_string()].map(String::from);
+            let script = render_launch_script(
+                Path::new("cmd.exe"),
+                &args,
+                "",
+                Path::new("lingxia.exe"),
+                &[],
+                &log,
+                &state,
+            );
+            let command = script
+                .lines()
+                .find_map(|line| {
+                    line.trim()
+                        .strip_prefix("shell.Run \"cmd.exe ")?
+                        .strip_suffix("\", 0, False")
+                })
+                .unwrap()
+                .replace("\"\"", "\"");
+            Command::new("cmd.exe").raw_arg(command).status().unwrap();
+        };
+        run("type");
+        assert_eq!(std::fs::read_to_string(&log).unwrap().trim(), "started");
+        assert_eq!(std::fs::read_to_string(&state).unwrap().trim(), "exited");
+        // Nobody waits any more: the exit leaves no file behind.
+        run("del");
+        assert!(!state.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
