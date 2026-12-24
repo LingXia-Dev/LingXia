@@ -1567,6 +1567,27 @@ fn read_output(
     wake();
 }
 
+#[cfg(unix)]
+fn pty_writer(master: &dyn MasterPty) -> Result<Box<dyn Write + Send>, String> {
+    use std::os::fd::BorrowedFd;
+
+    // The writer of `portable_pty` types Return and Ctrl+D when it is dropped, which would answer
+    // whatever question the program of a closed terminal is waiting at.
+    let fd = master.as_raw_fd().ok_or("the pty has no descriptor")?;
+    // SAFETY: `master` keeps the descriptor open for the length of this call.
+    let fd = unsafe { BorrowedFd::borrow_raw(fd) }
+        .try_clone_to_owned()
+        .map_err(|err| format!("clone pty writer failed: {err}"))?;
+    Ok(Box::new(std::fs::File::from(fd)))
+}
+
+#[cfg(not(unix))]
+fn pty_writer(master: &dyn MasterPty) -> Result<Box<dyn Write + Send>, String> {
+    master
+        .take_writer()
+        .map_err(|err| format!("take pty writer failed: {err}"))
+}
+
 fn write_pty_chunked(writer: &mut dyn Write, bytes: &[u8]) -> std::io::Result<()> {
     for chunk in bytes.chunks(PTY_WRITE_CHUNK_SIZE) {
         writer.write_all(chunk)?;
@@ -1832,10 +1853,7 @@ impl TerminalSession {
             .master
             .try_clone_reader()
             .map_err(|err| format!("clone pty reader failed: {err}"))?;
-        let writer = pair
-            .master
-            .take_writer()
-            .map_err(|err| format!("take pty writer failed: {err}"))?;
+        let writer = pty_writer(pair.master.as_ref())?;
         let writer_queue = Arc::new(PtyWriterQueue::default());
         let worker_queue = Arc::clone(&writer_queue);
         let writer_thread = thread::spawn(move || worker_queue.run(writer));
@@ -3225,6 +3243,42 @@ mod tests {
         assert!(terminal_write(other, "x"));
         assert!(started.elapsed() < Duration::from_millis(500));
         terminal_close(other);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn closing_a_session_answers_no_question() {
+        let answered = std::env::temp_dir().join(format!("lx-answered-{}", std::process::id()));
+        for _ in 0..5 {
+            let script = format!(
+                "trap '' HUP; printf 'Overwrite? '; read x && touch '{}'",
+                answered.display()
+            );
+            let id = terminal_create_with_spec(
+                80,
+                24,
+                TerminalSessionSpec {
+                    program: Some("/bin/sh".to_string()),
+                    args: Some(vec!["-c".to_string(), script]),
+                    ..Default::default()
+                },
+            );
+            assert_ne!(id, 0);
+            let started = Instant::now();
+            while !terminal_read_text(id, false)
+                .is_some_and(|screen| screen.text.contains("Overwrite"))
+            {
+                assert!(
+                    started.elapsed() < Duration::from_secs(10),
+                    "the question is shown"
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            terminal_close(id);
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        let was = std::fs::remove_file(&answered).is_ok();
+        assert!(!was, "closing typed Return");
     }
 
     #[test]
