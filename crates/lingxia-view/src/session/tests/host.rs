@@ -88,6 +88,7 @@ struct Log {
     hud: Vec<bool>,
     webviews: Vec<Vec<crate::scene::webview::WebViewMount>>,
     exited_webview_fs: Vec<String>,
+    webview_commands: Vec<(String, crate::scene::webview::WebViewCommand)>,
     cleared_webviews: usize,
 }
 
@@ -446,6 +447,11 @@ impl HostEvents for Fake {
     }
     fn exit_webview_fullscreen(&self, web_id: &str) {
         self.main().exited_webview_fs.push(web_id.to_owned());
+    }
+    fn command_webview(&self, web_id: &str, command: crate::scene::webview::WebViewCommand) {
+        self.main()
+            .webview_commands
+            .push((web_id.to_owned(), command));
     }
     fn clear_webviews(&self) {
         self.main().cleared_webviews += 1;
@@ -8438,6 +8444,97 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
         host.adapter().log.lock().unwrap().cleared_webviews,
         cleared_before + 1
     );
+}
+
+#[test]
+fn a_page_follows_its_web_view_and_asks_it_to_go_on() {
+    use crate::scene::webview::{
+        WebViewCommand, WebViewFailure, WebViewInbound, WebViewReport, WebViewStatus,
+    };
+    const SRC: &str = "https://shop.example/form";
+    let worker = ViewWorker::spawn("test-webview-status").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        "function render(){\
+           const web=useWebView();\
+           return h('page',{},\
+             h('webview',{webView:web,'aria-label':'Shop',src:'https://shop.example/form',style:{width:120,height:80}}),\
+             h('button',{'data-testid':'again',onClick:()=>web.reload().catch(()=>{})},'Again'),\
+             h('button',{'data-testid':'back',onClick:()=>web.goBack()},'Back'),\
+             h('text',{'data-testid':'log'},[web.status,web.loading?'loading':'still',web.host,web.canGoBack?'back':'',web.error?.message??''].join('|')));\
+         }",
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let tell = |sequence: u64, status: WebViewStatus, change: &dyn Fn(&mut WebViewReport)| {
+        let mut report = WebViewReport {
+            sequence,
+            status,
+            error: None,
+            ..WebViewReport::failed(SRC, WebViewFailure::Network, "")
+        };
+        change(&mut report);
+        host.webview_event("wv-1".into(), WebViewInbound::State(report));
+        platform.settle(&[&host]);
+        press_log(&host)
+    };
+    let click = |id: &str| {
+        host.automate(
+            &format!("[data-testid=\"{id}\"]"),
+            None,
+            crate::interaction::view::AutomationAct::Click,
+            false,
+        )
+        .unwrap();
+        platform.settle(&[&host]);
+        std::mem::take(&mut host.adapter().log.lock().unwrap().webview_commands)
+    };
+    // The surface has two pixels a point.
+    let on_page = [120.0, 80.0];
+
+    assert_eq!(press_log(&host), "pending|loading|||");
+    assert!(host.webview_at(on_page).is_none(), "the box is empty");
+    assert!(
+        host.web_capture_ready(false).is_err(),
+        "a screenshot waits for the document"
+    );
+    let done = |report: &mut WebViewReport| {
+        report.host = "shop.example".into();
+        report.can_go_back = true;
+    };
+    assert_eq!(
+        tell(5, WebViewStatus::Done, &done),
+        "done|still|shop.example|back|"
+    );
+    assert!(host.webview_at(on_page).is_some());
+    assert_eq!(
+        tell(4, WebViewStatus::Pending, &|_| {}),
+        "done|still|shop.example|back|",
+        "told late"
+    );
+    assert_eq!(click("back"), [("wv-1".to_owned(), WebViewCommand::GoBack)]);
+
+    let failed = |report: &mut WebViewReport| {
+        report.error = Some((WebViewFailure::Network, "offline".into()));
+    };
+    assert_eq!(
+        tell(6, WebViewStatus::Failed, &failed),
+        "failed|still|||offline"
+    );
+    assert!(
+        host.webview_at(on_page).is_none(),
+        "a hidden page takes no touch"
+    );
+    host.web_capture_ready(false)
+        .expect("a screenshot takes the empty box as it is");
+    assert_eq!(click("back"), [], "there is nothing to go back to");
+    assert_eq!(
+        click("again"),
+        [("wv-1".to_owned(), WebViewCommand::Reload)]
+    );
+    assert_eq!(tell(7, WebViewStatus::Closed, &|_| {}), "closed|still|||");
+    assert_eq!(click("again"), [], "nothing is left to load");
 }
 
 #[test]

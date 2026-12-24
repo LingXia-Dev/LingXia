@@ -238,7 +238,7 @@ impl LeaveGate {
     }
 
     /// Lets one address leave the app now, or says why not. A dropped one uses nothing up.
-    fn admits(&self, on_screen: bool, in_front: bool) -> Result<(), &'static str> {
+    pub(crate) fn admits(&self, on_screen: bool, in_front: bool) -> Result<(), &'static str> {
         if !on_screen {
             return Err("the document is not on screen");
         }

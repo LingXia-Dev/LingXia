@@ -300,6 +300,13 @@ impl Shell for OverlayShell {
     fn sync_webviews(&self, _: i64, _: &[WebViewMount]) {}
     fn picture_webviews(&self, _: i64, _: &[String], _: f32) {}
     fn exit_webview_fullscreen(&self, _: i64, _: &str) {}
+    fn command_webview(
+        &self,
+        _: i64,
+        _: &str,
+        _: lingxia_view_windows::lingxia_view::WebViewCommand,
+    ) {
+    }
     fn clear_webviews(&self, _: i64) {}
     fn can_pull_refresh(&self, _: i64) -> bool {
         false

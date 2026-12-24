@@ -588,6 +588,8 @@ declare module 'liblingxia.so' {
     url: string
   ): boolean;
 
+  /** The progress of the engine reached its end after a load set out. */
+  export function onWebviewLoadingEnded(webtag: string, nativeViewToken: string): void;
   export function onWebviewPersonActed(webtag: string, nativeViewToken: string, byEngine: boolean): void;
 
   export function onWebviewRenderExited(webtag: string, nativeViewToken: string): boolean;
@@ -600,7 +602,8 @@ declare module 'liblingxia.so' {
     nativeViewToken: string,
     url: string,
     hasUserGesture: boolean,
-    isMainFrame: boolean
+    isMainFrame: boolean,
+    sendsForm: boolean
   ): boolean;
 
   export function onNewWindowPolicy(

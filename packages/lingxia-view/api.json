@@ -27,7 +27,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1653"
+      "source": "src/generated/authoring.d.ts:1674"
     },
     {
       "path": "childrenToArray",
@@ -79,7 +79,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1644"
+      "source": "src/generated/authoring.d.ts:1665"
     },
     {
       "path": "clearTimeout",
@@ -104,7 +104,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1640"
+      "source": "src/generated/authoring.d.ts:1661"
     },
     {
       "path": "cloneElement",
@@ -166,7 +166,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1019"
+      "source": "src/generated/authoring.d.ts:1040"
     },
     {
       "path": "createContext",
@@ -264,7 +264,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1549"
+      "source": "src/generated/authoring.d.ts:1570"
     },
     {
       "path": "cx",
@@ -291,7 +291,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1153"
+      "source": "src/generated/authoring.d.ts:1174"
     },
     {
       "path": "DIGIT_KEYS",
@@ -306,7 +306,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1067"
+      "source": "src/generated/authoring.d.ts:1088"
     },
     {
       "path": "elementKey",
@@ -427,7 +427,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1541"
+      "source": "src/generated/authoring.d.ts:1562"
     },
     {
       "path": "format",
@@ -494,7 +494,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1013"
+      "source": "src/generated/authoring.d.ts:1034"
     },
     {
       "path": "isLxError",
@@ -559,7 +559,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1120"
+      "source": "src/generated/authoring.d.ts:1141"
     },
     {
       "path": "List",
@@ -584,7 +584,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1156"
+      "source": "src/generated/authoring.d.ts:1177"
     },
     {
       "path": "measureFrames",
@@ -612,7 +612,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1149"
+      "source": "src/generated/authoring.d.ts:1170"
     },
     {
       "path": "packageText",
@@ -662,7 +662,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1475"
+      "source": "src/generated/authoring.d.ts:1496"
     },
     {
       "path": "queueMicrotask",
@@ -687,7 +687,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1646"
+      "source": "src/generated/authoring.d.ts:1667"
     },
     {
       "path": "requestAnimationFrame",
@@ -712,7 +712,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1651"
+      "source": "src/generated/authoring.d.ts:1672"
     },
     {
       "path": "reveal",
@@ -742,7 +742,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1005"
+      "source": "src/generated/authoring.d.ts:1026"
     },
     {
       "path": "scheduler",
@@ -755,7 +755,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1630"
+      "source": "src/generated/authoring.d.ts:1651"
     },
     {
       "path": "setInterval",
@@ -790,7 +790,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1642"
+      "source": "src/generated/authoring.d.ts:1663"
     },
     {
       "path": "setTimeout",
@@ -825,7 +825,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1638"
+      "source": "src/generated/authoring.d.ts:1659"
     },
     {
       "path": "SizeClassScope",
@@ -850,7 +850,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1059"
+      "source": "src/generated/authoring.d.ts:1080"
     },
     {
       "path": "t",
@@ -981,7 +981,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:959"
+      "source": "src/generated/authoring.d.ts:980"
     },
     {
       "path": "useAction",
@@ -1073,7 +1073,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1062"
+      "source": "src/generated/authoring.d.ts:1083"
     },
     {
       "path": "useCanvas",
@@ -1098,7 +1098,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1473"
+      "source": "src/generated/authoring.d.ts:1494"
     },
     {
       "path": "useChannel",
@@ -1181,7 +1181,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1037"
+      "source": "src/generated/authoring.d.ts:1058"
     },
     {
       "path": "useContext",
@@ -1312,7 +1312,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:953"
+      "source": "src/generated/authoring.d.ts:974"
     },
     {
       "path": "useId",
@@ -1376,7 +1376,7 @@
       "examples": [
         "useKeyCommand(\"ChannelUp\", () => tune(1));\nuseKeyCommand(DIGIT_KEYS, digit => enterChannel(digit));"
       ],
-      "source": "src/generated/authoring.d.ts:1115"
+      "source": "src/generated/authoring.d.ts:1136"
     },
     {
       "path": "useList",
@@ -1457,7 +1457,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:930"
+      "source": "src/generated/authoring.d.ts:951"
     },
     {
       "path": "useRead",
@@ -1537,7 +1537,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1854"
+      "source": "src/generated/authoring.d.ts:1875"
     },
     {
       "path": "useTimer",
@@ -1558,7 +1558,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:947"
+      "source": "src/generated/authoring.d.ts:968"
     },
     {
       "path": "useVideo",
@@ -1580,7 +1580,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:673"
+      "source": "src/generated/authoring.d.ts:694"
     },
     {
       "path": "useView",
@@ -1621,11 +1621,12 @@
       "type": null,
       "types": [
         "WebView",
-        "WebViewError"
+        "WebViewError",
+        "WebViewStatus"
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:616"
+      "source": "src/generated/authoring.d.ts:637"
     }
   ],
   "types": [
@@ -1668,7 +1669,7 @@
       "name": "AdjustEvent",
       "summary": "One step of an `onAdjust` element: an arrow key on its axis, or a screen reader's adjust.",
       "description": "One step of an `onAdjust` element: an arrow key on its axis, or a screen reader's adjust. The\nelement is a keyboard stop when it also gives `aria-valuenow`, the value its steps change.",
-      "source": "src/generated/authoring.d.ts:808",
+      "source": "src/generated/authoring.d.ts:829",
       "kind": "interface",
       "fields": [
         {
@@ -1692,7 +1693,7 @@
       "summary": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A color the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1919",
+      "source": "src/generated/authoring.d.ts:1940",
       "kind": "type",
       "fields": []
     },
@@ -1701,7 +1702,7 @@
       "summary": "The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down.",
       "description": "The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down.",
       "text": "\"Mod+Shift+ArrowUp\" | \"Mod+Shift+ArrowDown\" | \"Alt+ArrowUp\" | \"Alt+ArrowDown\"",
-      "source": "src/generated/authoring.d.ts:836",
+      "source": "src/generated/authoring.d.ts:857",
       "kind": "type",
       "fields": []
     },
@@ -1709,7 +1710,7 @@
       "name": "AudioBuffer",
       "summary": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
       "description": "Held natively; `getChannelData` hands out a copy whose writes a source takes when it gets or starts the buffer.",
-      "source": "src/generated/authoring.d.ts:1815",
+      "source": "src/generated/authoring.d.ts:1836",
       "kind": "class",
       "fields": [
         {
@@ -1767,7 +1768,7 @@
       "name": "AudioBufferSourceNode",
       "summary": "The standard Web Audio node that plays an `AudioBuffer`.",
       "description": "The standard Web Audio node that plays an `AudioBuffer`.",
-      "source": "src/generated/authoring.d.ts:1795",
+      "source": "src/generated/authoring.d.ts:1816",
       "kind": "class",
       "fields": [
         {
@@ -1923,7 +1924,7 @@
       "name": "AudioContext",
       "summary": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes natively, in time with the frame.",
       "description": "The standard Web Audio `AudioContext`, also a global, for game sound: a graph the host mixes\nnatively, in time with the frame. It belongs to the page whose task makes it, after an `await`\nor in a timer too: silent while the page is hidden, playing again when it shows, and it dies\nwith the page. At module scope, where no page task runs, the constructor throws an\n`InvalidStateError`: make it in `onContext` or an event handler. Nodes: gain, stereo panner, panner (equal-power; `HRTF` is accepted and\nmixed equal-power), biquad filter, dynamics compressor (no lookahead), buffer source and\noscillator. No analyser, delay, convolver, worklet, media element source or\n`OfflineAudioContext`. A node connected to an `AudioParam` (an LFO) modulates it sample by\nsample on gain, stereo pan and oscillator frequency and detune, once a 128-frame quantum\nelsewhere. A page holds 128 MiB of decoded audio; long or cross-page music plays through\n`lx.audio` in Logic. Its state is `interrupted` while the page or lxapp is hidden or the system\ntook the audio; `resume()` then stays pending until it plays again, so never await it before\ndrawing.",
-      "source": "src/generated/authoring.d.ts:1669",
+      "source": "src/generated/authoring.d.ts:1690",
       "kind": "class",
       "fields": [
         {
@@ -2094,7 +2095,7 @@
       "summary": "The standard `AudioContext.state`.",
       "description": "The standard `AudioContext.state`.",
       "text": "\"suspended\" | \"running\" | \"interrupted\" | \"closed\"",
-      "source": "src/generated/authoring.d.ts:1698",
+      "source": "src/generated/authoring.d.ts:1719",
       "kind": "type",
       "fields": []
     },
@@ -2102,7 +2103,7 @@
       "name": "AudioDestinationNode",
       "summary": "The standard Web Audio output: what reaches it, the host mixes and plays.",
       "description": "The standard Web Audio output: what reaches it, the host mixes and plays.",
-      "source": "src/generated/authoring.d.ts:1730",
+      "source": "src/generated/authoring.d.ts:1751",
       "kind": "class",
       "fields": [
         {
@@ -2202,7 +2203,7 @@
       "name": "AudioListener",
       "summary": "The standard Web Audio listener `PannerNode`s place sounds around.",
       "description": "The standard Web Audio listener `PannerNode`s place sounds around.",
-      "source": "src/generated/authoring.d.ts:1826",
+      "source": "src/generated/authoring.d.ts:1847",
       "kind": "class",
       "fields": [
         {
@@ -2288,7 +2289,7 @@
       "name": "AudioNode",
       "summary": "The standard Web Audio node every node of the graph extends.",
       "description": "The standard Web Audio node every node of the graph extends.",
-      "source": "src/generated/authoring.d.ts:1700",
+      "source": "src/generated/authoring.d.ts:1721",
       "kind": "class",
       "fields": [
         {
@@ -2381,7 +2382,7 @@
       "name": "AudioParam",
       "summary": "The standard Web Audio parameter: a value set now or scheduled on the context clock.",
       "description": "The standard Web Audio parameter: a value set now or scheduled on the context clock.",
-      "source": "src/generated/authoring.d.ts:1714",
+      "source": "src/generated/authoring.d.ts:1735",
       "kind": "class",
       "fields": [
         {
@@ -2474,7 +2475,7 @@
       "name": "AudioScheduledSourceNode",
       "summary": "The standard Web Audio source started and stopped on the context clock.",
       "description": "The standard Web Audio source started and stopped on the context clock.",
-      "source": "src/generated/authoring.d.ts:1787",
+      "source": "src/generated/authoring.d.ts:1808",
       "kind": "class",
       "fields": [
         {
@@ -2588,7 +2589,7 @@
       "name": "AudioSession",
       "summary": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their own focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing `<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and plays through the silent switch; after another app takes the audio, it asks again when the page shows.",
       "description": "`navigator.audioSession`, one for the lxapp's View audio; Logic's `lx.audio` players keep their\nown focus. `auto`: Web Audio mixes with other apps and obeys the silent switch, and a playing\n`<video>` takes the device. `ambient` is the same. `playback` stops other apps' audio and\nplays through the silent switch; after another app takes the audio, it asks again when the\npage shows.",
-      "source": "src/generated/authoring.d.ts:1847",
+      "source": "src/generated/authoring.d.ts:1868",
       "kind": "class",
       "fields": [
         {
@@ -2640,7 +2641,7 @@
       "summary": "HTML autocomplete tokens for the system autofill and password manager.",
       "description": "HTML autocomplete tokens for the system autofill and password manager.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1867",
+      "source": "src/generated/authoring.d.ts:1888",
       "kind": "type",
       "fields": []
     },
@@ -2649,7 +2650,7 @@
       "summary": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "description": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "text": "| { kind?: \"linear\"; direction?: \"top\" | \"right\" | \"bottom\" | \"left\" | \"top-right\" | \"bottom-right\" | \"bottom-left\" | \"top-left\"; angle?: number; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"radial\"; shape?: \"circle\" | \"ellipse\"; size?: \"closest-side\" | \"closest-corner\" | \"farthest-side\" | \"farthest-corner\"; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"conic\"; from?: number; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> }",
-      "source": "src/generated/authoring.d.ts:1167",
+      "source": "src/generated/authoring.d.ts:1188",
       "kind": "type",
       "fields": []
     },
@@ -2667,7 +2668,7 @@
       "summary": "The only context kind there is.",
       "description": "The only context kind there is.",
       "text": "AudioContext",
-      "source": "src/generated/authoring.d.ts:1696",
+      "source": "src/generated/authoring.d.ts:1717",
       "kind": "type",
       "fields": []
     },
@@ -2684,7 +2685,7 @@
       "name": "BiquadFilterNode",
       "summary": "The standard Web Audio second-order filter.",
       "description": "The standard Web Audio second-order filter.",
-      "source": "src/generated/authoring.d.ts:1765",
+      "source": "src/generated/authoring.d.ts:1786",
       "kind": "class",
       "fields": [
         {
@@ -2813,7 +2814,7 @@
       "summary": "The standard `BiquadFilterNode.type`.",
       "description": "The standard `BiquadFilterNode.type`.",
       "text": "\"lowpass\" | \"highpass\" | \"bandpass\" | \"lowshelf\" | \"highshelf\" | \"peaking\" | \"notch\" | \"allpass\"",
-      "source": "src/generated/authoring.d.ts:1785",
+      "source": "src/generated/authoring.d.ts:1806",
       "kind": "type",
       "fields": []
     },
@@ -2822,7 +2823,7 @@
       "summary": "Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts.",
       "description": "Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts.",
       "text": "boolean | \"top\" | \"bottom\" | \"horizontal\"",
-      "source": "src/generated/authoring.d.ts:1056",
+      "source": "src/generated/authoring.d.ts:1077",
       "kind": "type",
       "fields": []
     },
@@ -2830,7 +2831,7 @@
       "name": "BoxShadow",
       "summary": "One shadow of `boxShadow`, as CSS `box-shadow` takes it.",
       "description": "One shadow of `boxShadow`, as CSS `box-shadow` takes it.",
-      "source": "src/generated/authoring.d.ts:1158",
+      "source": "src/generated/authoring.d.ts:1179",
       "kind": "interface",
       "fields": [
         {
@@ -2874,7 +2875,7 @@
       "name": "BoxSize",
       "summary": "An element's laid-out content box, inside its padding and border, in px, and the widths its content would take at its narrowest (`minContentWidth`: every line broken, as CSS `min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`: the text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an ellipsis or at its `line-clamp`; show the whole text another way (a hint) only then.",
       "description": "An element's laid-out content box, inside its padding and border, in px, and the widths\nits content would take at its narrowest (`minContentWidth`: every line broken, as CSS\n`min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`:\nthe text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an\nellipsis or at its `line-clamp`; show the whole text another way (a hint) only then.",
-      "source": "src/generated/authoring.d.ts:854",
+      "source": "src/generated/authoring.d.ts:875",
       "kind": "interface",
       "fields": [
         {
@@ -2919,7 +2920,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1870",
+      "source": "src/generated/authoring.d.ts:1891",
       "kind": "type",
       "fields": []
     },
@@ -2952,7 +2953,7 @@
       "name": "CancelableEvent",
       "summary": "An event whose default the handler may prevent.",
       "description": "An event whose default the handler may prevent. Call `preventDefault()` while the handler runs,\nbefore any `await`: a later call is too late (dev builds warn). The handler returns nothing.",
-      "source": "src/generated/authoring.d.ts:891",
+      "source": "src/generated/authoring.d.ts:912",
       "kind": "interface",
       "fields": [
         {
@@ -2982,7 +2983,7 @@
       "name": "Canvas",
       "summary": "A 2D `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
       "description": "A 2D `<canvas>` handle for handlers: attach it with `ref`; it is never null. A\n`context=\"webgpu\"` canvas takes `useElement()` instead: its engine draws through `onContext`.",
-      "source": "src/generated/authoring.d.ts:1449",
+      "source": "src/generated/authoring.d.ts:1470",
       "kind": "interface",
       "fields": [
         {
@@ -3034,7 +3035,7 @@
       "summary": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "description": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "text": "\"source-over\" | \"source-in\" | \"source-out\" | \"source-atop\" | \"destination-over\" | \"destination-in\" | \"destination-out\" | \"destination-atop\" | \"lighter\" | \"copy\" | \"xor\" | \"multiply\" | \"screen\" | \"overlay\" | \"darken\" | \"lighten\" | \"color-dodge\" | \"color-burn\" | \"hard-light\" | \"soft-light\" | \"difference\" | \"exclusion\" | \"hue\" | \"saturation\" | \"color\" | \"luminosity\" | \"plus-lighter\"",
-      "source": "src/generated/authoring.d.ts:1267",
+      "source": "src/generated/authoring.d.ts:1288",
       "kind": "type",
       "fields": []
     },
@@ -3042,7 +3043,7 @@
       "name": "CanvasContext",
       "summary": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their callback: a subset of the web's `CanvasRenderingContext2D`.",
       "description": "The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behavior; a missing member does not exist here. The extensions: theme\nroles and app colors as colors, `drawImage` also taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a color\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
-      "source": "src/generated/authoring.d.ts:1282",
+      "source": "src/generated/authoring.d.ts:1303",
       "kind": "interface",
       "fields": [
         {
@@ -3604,7 +3605,7 @@
       "name": "CanvasContextEvent",
       "summary": "A `<canvas context=\"webgpu\">` is ready for its next context: configure `canvas.getContext('webgpu')` with a device.",
       "description": "A `<canvas context=\"webgpu\">` is ready for its next context: configure\n`canvas.getContext('webgpu')` with a device. The event's canvas always has its context, so it\nneeds no null check. Each call of `onContext` has a new `canvas`. `signal` aborts when this\ncontext ends: the canvas closes, its device is lost, or the runtime abandons a pending\n`onContext`. Hand it to `fetch` and loaders. When a context ends, its device is destroyed after\nthe disposer unless another live WebGPU canvas or a configured `OffscreenCanvas` draws with it:\nrequest a device per context. The canvas has no `style`: size an engine with its drawing-buffer\ncall (three's `setDrawingBufferSize`), never one that writes `canvas.style`.",
-      "source": "src/generated/authoring.d.ts:1417",
+      "source": "src/generated/authoring.d.ts:1438",
       "kind": "interface",
       "fields": [
         {
@@ -3656,7 +3657,7 @@
       "summary": "What `onContext` returns: nothing, or the disposer of what it built, at once or once it is built.",
       "description": "What `onContext` returns: nothing, or the disposer of what it built, at once or once it is built.",
       "text": "void | (() => void) | Promise<void | (() => void)>",
-      "source": "src/generated/authoring.d.ts:1422",
+      "source": "src/generated/authoring.d.ts:1443",
       "kind": "type",
       "fields": []
     },
@@ -3664,7 +3665,7 @@
       "name": "CanvasFrame",
       "summary": "One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame, advancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).",
       "description": "One `paintFrame` call: the content box, the canvas's own `timeMs` (0 on its first frame,\nadvancing only by delivered frames) and `deltaMs` since its previous frame (0 first, at most 100).",
-      "source": "src/generated/authoring.d.ts:1400",
+      "source": "src/generated/authoring.d.ts:1421",
       "kind": "interface",
       "fields": [
         {
@@ -3701,7 +3702,7 @@
       "name": "CanvasGradient",
       "summary": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it.",
       "description": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it. Up to 64 stops.",
-      "source": "src/generated/authoring.d.ts:1200",
+      "source": "src/generated/authoring.d.ts:1221",
       "kind": "interface",
       "fields": [
         {
@@ -3717,7 +3718,7 @@
       "name": "CanvasImageOptions",
       "summary": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
       "description": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
-      "source": "src/generated/authoring.d.ts:1221",
+      "source": "src/generated/authoring.d.ts:1242",
       "kind": "interface",
       "fields": [
         {
@@ -3748,7 +3749,7 @@
       "summary": "What a 2D context draws besides a source string.",
       "description": "What a 2D context draws besides a source string.",
       "text": "ImageBitmap | LibOffscreenCanvas",
-      "source": "src/generated/authoring.d.ts:1565",
+      "source": "src/generated/authoring.d.ts:1586",
       "kind": "type",
       "fields": []
     },
@@ -3756,7 +3757,7 @@
       "name": "CanvasMatrix",
       "summary": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
       "description": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
-      "source": "src/generated/authoring.d.ts:1194",
+      "source": "src/generated/authoring.d.ts:1215",
       "kind": "interface",
       "fields": [
         {
@@ -3863,7 +3864,7 @@
       "name": "CanvasPathMethods",
       "summary": "The path-building calls a context and a `Path2D` share.",
       "description": "The path-building calls a context and a `Path2D` share.",
-      "source": "src/generated/authoring.d.ts:1223",
+      "source": "src/generated/authoring.d.ts:1244",
       "kind": "interface",
       "fields": [
         {
@@ -3942,7 +3943,7 @@
       "name": "CanvasPattern",
       "summary": "`createPattern`'s image, tiled from its top-left in the user space of the fill.",
       "description": "`createPattern`'s image, tiled from its top-left in the user space of the fill. A source string\ndraws nothing until it has loaded, then the canvas repaints; a bitmap or canvas is frozen as it\nwas at `createPattern`.",
-      "source": "src/generated/authoring.d.ts:1208",
+      "source": "src/generated/authoring.d.ts:1229",
       "kind": "interface",
       "fields": [
         {
@@ -3958,7 +3959,7 @@
       "name": "CanvasResizeEvent",
       "summary": "A WebGPU canvas's content box changed, or its `scale`: the device pixels per px its drawing buffer takes, at most `maxScale`, which is an engine's `resolution` or pixel ratio.",
       "description": "A WebGPU canvas's content box changed, or its `scale`: the device pixels per px its drawing\nbuffer takes, at most `maxScale`, which is an engine's `resolution` or pixel ratio. Never for an\nempty box.",
-      "source": "src/generated/authoring.d.ts:1406",
+      "source": "src/generated/authoring.d.ts:1427",
       "kind": "interface",
       "fields": [
         {
@@ -3995,7 +3996,7 @@
       "name": "CanvasSize",
       "summary": "A canvas's content box in px.",
       "description": "A canvas's content box in px.",
-      "source": "src/generated/authoring.d.ts:1395",
+      "source": "src/generated/authoring.d.ts:1416",
       "kind": "interface",
       "fields": [
         {
@@ -4089,7 +4090,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1858",
+      "source": "src/generated/authoring.d.ts:1879",
       "kind": "interface",
       "fields": [
         {
@@ -4134,7 +4135,7 @@
       "summary": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "description": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "text": "string | number | false | null | undefined | readonly ClassValue[] | { readonly [className: string]: unknown }",
-      "source": "src/generated/authoring.d.ts:1151",
+      "source": "src/generated/authoring.d.ts:1172",
       "kind": "type",
       "fields": []
     },
@@ -4207,7 +4208,7 @@
       "name": "CloseRequestEvent",
       "summary": "A request to close a dialog or popover; `preventDefault()` keeps it open. `reason`: `escape` (Escape, or Left out of a submenu), `back` (Android back), `dismiss` (a screen reader's dismiss), `backdrop` (a dialog's backdrop tapped, with `closedBy=\"any\"`), `outside` (a tap outside an auto popover), `drag` (a sheet dragged off screen).",
       "description": "A request to close a dialog or popover; `preventDefault()` keeps it open. `reason`: `escape`\n(Escape, or Left out of a submenu), `back` (Android back), `dismiss` (a screen reader's dismiss),\n`backdrop` (a dialog's backdrop tapped, with `closedBy=\"any\"`), `outside` (a tap outside an auto\npopover), `drag` (a sheet dragged off screen).",
-      "source": "src/generated/authoring.d.ts:901",
+      "source": "src/generated/authoring.d.ts:922",
       "kind": "interface",
       "fields": [
         {
@@ -4245,7 +4246,7 @@
       "summary": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`, `currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app color.",
       "description": "Any CSS color: hex (3, 4, 6 or 8 digits), a named or system color, `transparent`,\n`currentColor`, a color function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app color. A role, an app color or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed color paints as written in every look.\nWide gamut maps to sRGB. Relative color syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1931",
+      "source": "src/generated/authoring.d.ts:1952",
       "kind": "type",
       "fields": []
     },
@@ -4303,7 +4304,7 @@
       "name": "ContextMenuEvent",
       "summary": "A request for an element's menu: a long press, a secondary click, or the Menu key.",
       "description": "A request for an element's menu: a long press, a secondary click, or the Menu key.",
-      "source": "src/generated/authoring.d.ts:700",
+      "source": "src/generated/authoring.d.ts:721",
       "kind": "interface",
       "fields": [
         {
@@ -4363,7 +4364,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1856",
+      "source": "src/generated/authoring.d.ts:1877",
       "kind": "interface",
       "fields": [
         {
@@ -4386,7 +4387,7 @@
       "name": "DOMException",
       "summary": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
       "description": "The standard `DOMException`, also a global: the errors web APIs throw, told apart by `name`.",
-      "source": "src/generated/authoring.d.ts:1619",
+      "source": "src/generated/authoring.d.ts:1640",
       "kind": "class",
       "fields": [
         {
@@ -4462,7 +4463,7 @@
       "name": "DropEvent",
       "summary": "Files dropped on an `onDrop` element; `omitted` holds `\"files\"` when some could not be copied (over 64, too large for temp storage, a folder).",
       "description": "Files dropped on an `onDrop` element; `omitted` holds `\"files\"` when some could not be copied (over 64, too large for temp storage, a folder).",
-      "source": "src/generated/authoring.d.ts:922",
+      "source": "src/generated/authoring.d.ts:943",
       "kind": "interface",
       "fields": [
         {
@@ -4492,7 +4493,7 @@
       "name": "DropOverEvent",
       "summary": "A file drag entered an `onDrop` element (`over: true`) or left it, by moving off or by dropping.",
       "description": "A file drag entered an `onDrop` element (`over: true`) or left it, by moving off or by dropping.",
-      "source": "src/generated/authoring.d.ts:924",
+      "source": "src/generated/authoring.d.ts:945",
       "kind": "interface",
       "fields": [
         {
@@ -4515,7 +4516,7 @@
       "name": "DynamicsCompressorNode",
       "summary": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
       "description": "The spec's soft-knee compressor with its makeup gain; no lookahead, so no added latency.",
-      "source": "src/generated/authoring.d.ts:1774",
+      "source": "src/generated/authoring.d.ts:1795",
       "kind": "class",
       "fields": [
         {
@@ -4650,7 +4651,7 @@
       "name": "Edges",
       "summary": "Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
       "description": "Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
-      "source": "src/generated/authoring.d.ts:1040",
+      "source": "src/generated/authoring.d.ts:1061",
       "kind": "interface",
       "fields": [
         {
@@ -4702,7 +4703,7 @@
       "summary": "A key an editor's `keys` take besides every `useKeyCommand` chord.",
       "description": "A key an editor's `keys` take besides every `useKeyCommand` chord. Left out, Shift+Enter breaks a\nline in a `<textarea>` even when `Enter` is listed: list it only to take it.",
       "text": "| \"ArrowUp\" | \"ArrowDown\" | \"Enter\" | \"Shift+Enter\" | \"Escape\" | \"Home\" | \"End\" | \"PageUp\" | \"PageDown\" | \"Backspace\" | \"Tab\" | \"Shift+Tab\" | `Mod+Shift+${KeyLetter}`",
-      "source": "src/generated/authoring.d.ts:828",
+      "source": "src/generated/authoring.d.ts:849",
       "kind": "type",
       "fields": []
     },
@@ -4761,7 +4762,7 @@
       "name": "EditorKeyEvent",
       "summary": "A key an editor's `keys` lists, before the editor handles it.",
       "description": "A key an editor's `keys` lists, before the editor handles it.",
-      "source": "src/generated/authoring.d.ts:840",
+      "source": "src/generated/authoring.d.ts:861",
       "kind": "interface",
       "fields": [
         {
@@ -4806,7 +4807,7 @@
       "summary": "An editor's `keys`: the keys it hands to the page first while it keeps the caret.",
       "description": "An editor's `keys`: the keys it hands to the page first while it keeps the caret. Only the keys listed\ngo to the page. As in the DOM, the editor then handles the key unless the handler calls\n`event.preventDefault()`: Backspace deletes, Enter submits or breaks the line, Shift+Enter breaks it;\na listed caret key, Tab, Escape or chord does nothing more. A held key repeats; an input method that is composing keeps\nevery key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,\n`Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits\nwith it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;\nthe on-screen keyboard's action key still calls `onSubmit`.",
       "text": "EditingKeyName | KeyChordName",
-      "source": "src/generated/authoring.d.ts:823",
+      "source": "src/generated/authoring.d.ts:844",
       "kind": "type",
       "fields": []
     },
@@ -4815,7 +4816,7 @@
       "summary": "An editor's `keys`: a handler per key it hears before the editor.",
       "description": "An editor's `keys`: a handler per key it hears before the editor.",
       "text": "Partial<Record<EditorKeyName, (event: EditorKeyEvent) => void>>",
-      "source": "src/generated/authoring.d.ts:846",
+      "source": "src/generated/authoring.d.ts:867",
       "kind": "type",
       "fields": []
     },
@@ -4823,7 +4824,7 @@
       "name": "EditorSelection",
       "summary": "An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where it shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line. `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.",
       "description": "An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where\nit shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line.\n`line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp\nleaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.\nOffsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,\nafter the shorthand this selection reveals.",
-      "source": "src/generated/authoring.d.ts:871",
+      "source": "src/generated/authoring.d.ts:892",
       "kind": "interface",
       "fields": [
         {
@@ -4934,7 +4935,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1875",
+      "source": "src/generated/authoring.d.ts:1896",
       "kind": "interface",
       "fields": [
         {
@@ -5076,7 +5077,7 @@
       "name": "EventTarget",
       "summary": "The standard `EventTarget`, also a global; the engine's own when it has one.",
       "description": "The standard `EventTarget`, also a global; the engine's own when it has one.",
-      "source": "src/generated/authoring.d.ts:1576",
+      "source": "src/generated/authoring.d.ts:1597",
       "kind": "class",
       "fields": [
         {
@@ -5137,7 +5138,7 @@
       "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1938",
+      "source": "src/generated/authoring.d.ts:1959",
       "kind": "type",
       "fields": []
     },
@@ -5146,7 +5147,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1936",
+      "source": "src/generated/authoring.d.ts:1957",
       "kind": "type",
       "fields": []
     },
@@ -5154,7 +5155,7 @@
       "name": "FrameStats",
       "summary": "Frames this page showed in a window.",
       "description": "Frames this page showed in a window. A frame time is the gap between two frames shown back to\nback; a frame after idle has none. `dropped` counts skipped display refreshes, `jank` frame\ntimes over twice the refresh interval. `null` where the window holds no sample.",
-      "source": "src/generated/authoring.d.ts:1129",
+      "source": "src/generated/authoring.d.ts:1150",
       "kind": "interface",
       "fields": [
         {
@@ -5289,7 +5290,7 @@
       "name": "FullscreenChangeEvent",
       "summary": "A `<video>` or `<webview>` entered or left full screen.",
       "description": "A `<video>` or `<webview>` entered or left full screen.",
-      "source": "src/generated/authoring.d.ts:630",
+      "source": "src/generated/authoring.d.ts:651",
       "kind": "interface",
       "fields": [
         {
@@ -5312,7 +5313,7 @@
       "name": "GainNode",
       "summary": "The standard Web Audio node that scales its input by `gain`.",
       "description": "The standard Web Audio node that scales its input by `gain`.",
-      "source": "src/generated/authoring.d.ts:1734",
+      "source": "src/generated/authoring.d.ts:1755",
       "kind": "class",
       "fields": [
         {
@@ -5413,7 +5414,7 @@
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1934",
+      "source": "src/generated/authoring.d.ts:1955",
       "kind": "type",
       "fields": []
     },
@@ -5421,7 +5422,7 @@
       "name": "GradientStop",
       "summary": "A stop color: any color but `currentColor`.",
       "description": "A stop color: any color but `currentColor`.",
-      "source": "src/generated/authoring.d.ts:1165",
+      "source": "src/generated/authoring.d.ts:1186",
       "kind": "interface",
       "fields": [
         {
@@ -5445,7 +5446,7 @@
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "text": "\"selection\" | \"short\" | \"long\"",
-      "source": "src/generated/authoring.d.ts:1872",
+      "source": "src/generated/authoring.d.ts:1893",
       "kind": "type",
       "fields": []
     },
@@ -5453,7 +5454,7 @@
       "name": "Headers",
       "summary": "The standard `Headers`, also a global; names are case-insensitive.",
       "description": "The standard `Headers`, also a global; names are case-insensitive.",
-      "source": "src/generated/authoring.d.ts:1481",
+      "source": "src/generated/authoring.d.ts:1502",
       "kind": "class",
       "fields": [
         {
@@ -5525,7 +5526,7 @@
       "name": "HingeRect",
       "summary": "Physical display hinge/crease intersecting the page, in page px.",
       "description": "Physical display hinge/crease intersecting the page, in page px.",
-      "source": "src/generated/authoring.d.ts:1050",
+      "source": "src/generated/authoring.d.ts:1071",
       "kind": "interface",
       "fields": [
         {
@@ -5576,7 +5577,7 @@
       "name": "ImageBitmap",
       "summary": "The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only `createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it, since an engine that keeps it (three's `texture.image`) holds the pixels twice.",
       "description": "The standard `ImageBitmap`, also a global: pixels held natively, never in JS; only\n`createImageBitmap` makes one. `close()` frees them at once: close a bitmap after uploading it,\nsince an engine that keeps it (three's `texture.image`) holds the pixels twice.",
-      "source": "src/generated/authoring.d.ts:1556",
+      "source": "src/generated/authoring.d.ts:1577",
       "kind": "class",
       "fields": [
         {
@@ -5606,7 +5607,7 @@
       "name": "ImageBitmapOptions",
       "summary": "The standard options of `createImageBitmap`.",
       "description": "The standard options of `createImageBitmap`.",
-      "source": "src/generated/authoring.d.ts:1567",
+      "source": "src/generated/authoring.d.ts:1588",
       "kind": "interface",
       "fields": [
         {
@@ -5658,7 +5659,7 @@
       "summary": "What `createImageBitmap` decodes or copies.",
       "description": "What `createImageBitmap` decodes or copies.",
       "text": "GlobalBlob | ImageData | ImageBitmap",
-      "source": "src/generated/authoring.d.ts:1563",
+      "source": "src/generated/authoring.d.ts:1584",
       "kind": "type",
       "fields": []
     },
@@ -5666,7 +5667,7 @@
       "name": "ImageData",
       "summary": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB.",
       "description": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB. Past `canvasPixelBytes` it throws a RangeError, as an allocation past memory does.",
-      "source": "src/generated/authoring.d.ts:1213",
+      "source": "src/generated/authoring.d.ts:1234",
       "kind": "class",
       "fields": [
         {
@@ -5769,7 +5770,7 @@
       "name": "KeyCaps",
       "summary": "A key as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\"; a remote key `[\"CH+\"]`, \"Channel Up\".",
       "description": "A key as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\"; a remote key `[\"CH+\"]`, \"Channel Up\".",
-      "source": "src/generated/authoring.d.ts:1093",
+      "source": "src/generated/authoring.d.ts:1114",
       "kind": "interface",
       "fields": [
         {
@@ -5793,7 +5794,7 @@
       "summary": "A chord `useKeyCommand` binds and an editor's `keys` may list: `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple; with Shift, C and V bind too (plain ⌘C and ⌘V stay with editing).",
       "description": "A chord `useKeyCommand` binds and an editor's `keys` may list: `Mod` is ⌘ on Apple and Ctrl elsewhere,\n`Alt` is ⌥ on Apple; with Shift, C and V bind too (plain ⌘C and ⌘V stay with editing).",
       "text": "`Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | \"C\" | \"V\"}` | ArrowChord",
-      "source": "src/generated/authoring.d.ts:1076",
+      "source": "src/generated/authoring.d.ts:1097",
       "kind": "type",
       "fields": []
     },
@@ -5802,7 +5803,7 @@
       "summary": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "description": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "text": "| \"Enter\" | \"B\" | \"D\" | \"E\" | \"F\" | \"G\" | \"H\" | \"I\" | \"J\" | \"K\" | \"L\" | \"M\" | \"N\" | \"O\" | \"P\" | \"Q\" | \"R\" | \"S\" | \"T\" | \"U\" | \"W\" | KeyDigit | \"/\" | \",\" | \".\"",
-      "source": "src/generated/authoring.d.ts:1069",
+      "source": "src/generated/authoring.d.ts:1090",
       "kind": "type",
       "fields": []
     },
@@ -5811,7 +5812,7 @@
       "summary": "A page key command: a chord, or a key bound alone (the Menu key is `ContextMenu`).",
       "description": "A page key command: a chord, or a key bound alone (the Menu key is `ContextMenu`).",
       "text": "KeyChordName | PlainArrowKey | \"ContextMenu\" | KeyDigit | RemoteKeyName | MediaKeyName",
-      "source": "src/generated/authoring.d.ts:1091",
+      "source": "src/generated/authoring.d.ts:1112",
       "kind": "type",
       "fields": []
     },
@@ -5819,7 +5820,7 @@
       "name": "KeyCommandOptions",
       "summary": "`useKeyCommand`'s options.",
       "description": "`useKeyCommand`'s options.",
-      "source": "src/generated/authoring.d.ts:1095",
+      "source": "src/generated/authoring.d.ts:1116",
       "kind": "interface",
       "fields": [
         {
@@ -5843,7 +5844,7 @@
       "summary": "A digit key: a keyboard's top row or numpad, or a remote's number pad.",
       "description": "A digit key: a keyboard's top row or numpad, or a remote's number pad.",
       "text": "\"0\" | \"1\" | \"2\" | \"3\" | \"4\" | \"5\" | \"6\" | \"7\" | \"8\" | \"9\"",
-      "source": "src/generated/authoring.d.ts:1065",
+      "source": "src/generated/authoring.d.ts:1086",
       "kind": "type",
       "fields": []
     },
@@ -5852,7 +5853,7 @@
       "summary": "A letter key, as a chord names it.",
       "description": "A letter key, as a chord names it.",
       "text": "| \"A\" | \"B\" | \"C\" | \"D\" | \"E\" | \"F\" | \"G\" | \"H\" | \"I\" | \"J\" | \"K\" | \"L\" | \"M\" | \"N\" | \"O\" | \"P\" | \"Q\" | \"R\" | \"S\" | \"T\" | \"U\" | \"V\" | \"W\" | \"X\" | \"Y\" | \"Z\"",
-      "source": "src/generated/authoring.d.ts:832",
+      "source": "src/generated/authoring.d.ts:853",
       "kind": "type",
       "fields": []
     },
@@ -5860,7 +5861,7 @@
       "name": "LayoutEvent",
       "summary": "An element laid out anew: its content box, as `BoxSize`.",
       "description": "An element laid out anew: its content box, as `BoxSize`.",
-      "source": "src/generated/authoring.d.ts:860",
+      "source": "src/generated/authoring.d.ts:881",
       "kind": "interface",
       "fields": [
         {
@@ -5920,7 +5921,7 @@
       "name": "LeaveGuard",
       "summary": "A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it.",
       "description": "A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it.",
-      "source": "src/generated/authoring.d.ts:1024",
+      "source": "src/generated/authoring.d.ts:1045",
       "kind": "interface",
       "fields": [
         {
@@ -5965,7 +5966,7 @@
       "summary": "What the person did to leave: Back, or Home.",
       "description": "What the person did to leave: Back, or Home.",
       "text": "\"back\" | \"home\"",
-      "source": "src/generated/authoring.d.ts:1022",
+      "source": "src/generated/authoring.d.ts:1043",
       "kind": "type",
       "fields": []
     },
@@ -5974,7 +5975,7 @@
       "summary": "Pages that take no required params: a target naming one of several (a union) checks without params.",
       "description": "Pages that take no required params: a target naming one of several (a union) checks without params.",
       "text": "N extends unknown ? ({} extends LinkParams<N> ? N : never) : never",
-      "source": "src/generated/authoring.d.ts:689",
+      "source": "src/generated/authoring.d.ts:710",
       "kind": "type",
       "fields": []
     },
@@ -5983,7 +5984,7 @@
       "summary": "This lxapp's page names, tab roots excepted; any string before the project's registry is generated.",
       "description": "This lxapp's page names, tab roots excepted; any string before the project's registry is generated.",
       "text": "keyof LxAppPages extends never ? string : Exclude<keyof LxAppPages, keyof LxAppTabs> & string",
-      "source": "src/generated/authoring.d.ts:691",
+      "source": "src/generated/authoring.d.ts:712",
       "kind": "type",
       "fields": []
     },
@@ -5992,7 +5993,7 @@
       "summary": "A page of this lxapp that is not a tab root; `params` is required when the page requires one. `replace` swaps the current page instead of pushing.",
       "description": "A page of this lxapp that is not a tab root; `params` is required when the page requires one. `replace` swaps the current page instead of pushing.",
       "text": "N extends unknown ? { readonly page: N; readonly replace?: true } & ({} extends LinkParams<N> ? { readonly params?: LinkParams<N> } : { readonly params: LinkParams<N> }) : never",
-      "source": "src/generated/authoring.d.ts:685",
+      "source": "src/generated/authoring.d.ts:706",
       "kind": "type",
       "fields": []
     },
@@ -6001,7 +6002,7 @@
       "summary": "The params page `N` takes, as its Logic declares them.",
       "description": "The params page `N` takes, as its Logic declares them.",
       "text": "N extends keyof LxAppPageTypes ? LxAppPageTypes[N] extends { readonly __lxPage: { readonly params: infer T } } ? Readonly<T> : Readonly<Record<string, unknown>> : Readonly<Record<string, unknown>>",
-      "source": "src/generated/authoring.d.ts:695",
+      "source": "src/generated/authoring.d.ts:716",
       "kind": "type",
       "fields": []
     },
@@ -6010,7 +6011,7 @@
       "summary": "This lxapp's tab root pages; any string before the project's registry is generated.",
       "description": "This lxapp's tab root pages; any string before the project's registry is generated.",
       "text": "keyof LxAppPages extends never ? string : keyof LxAppTabs & string",
-      "source": "src/generated/authoring.d.ts:693",
+      "source": "src/generated/authoring.d.ts:714",
       "kind": "type",
       "fields": []
     },
@@ -6019,7 +6020,7 @@
       "summary": "Where a `<link to>` goes: a target of `lx.nav.go`, or `{ back: n }`.",
       "description": "Where a `<link to>` goes: a target of `lx.nav.go`, or `{ back: n }`. Logic navigates.",
       "text": "| LinkPageTarget | { readonly page: LinkOpenPageName; readonly params?: never; readonly replace?: true } | { readonly tab: LinkTabName; readonly replace?: never } | { readonly app: string; readonly page?: string; readonly params?: Readonly<Record<string, unknown>>; readonly channel?: \"release\" | \"draft\"; readonly version?: string; readonly replace?: never } | { readonly url: string; readonly replace?: never } | { readonly back: number; readonly replace?: never }",
-      "source": "src/generated/authoring.d.ts:676",
+      "source": "src/generated/authoring.d.ts:697",
       "kind": "type",
       "fields": []
     },
@@ -6071,7 +6072,7 @@
       "name": "LoadedMetadataEvent",
       "summary": "A video's metadata became known.",
       "description": "A video's metadata became known.",
-      "source": "src/generated/authoring.d.ts:620",
+      "source": "src/generated/authoring.d.ts:641",
       "kind": "interface",
       "fields": [
         {
@@ -6236,7 +6237,7 @@
       "summary": "A media key, from a remote, a keyboard or a wired headset button, while the page is in front.",
       "description": "A media key, from a remote, a keyboard or a wired headset button, while the page is in front.\nAndroid, HarmonyOS and Windows deliver them; Apple platforms give media keys only to a Now Playing\nsession, so a binding there never runs. A wired headset's button is `MediaPlayPause` only where the\npage binds it.",
       "text": "| \"MediaPlayPause\" | \"MediaPlay\" | \"MediaPause\" | \"MediaStop\" | \"MediaTrackNext\" | \"MediaTrackPrevious\" | \"MediaFastForward\" | \"MediaRewind\" | \"MediaRecord\"",
-      "source": "src/generated/authoring.d.ts:1087",
+      "source": "src/generated/authoring.d.ts:1108",
       "kind": "type",
       "fields": []
     },
@@ -6279,7 +6280,7 @@
       "summary": "A CSS named color; any case is taken.",
       "description": "A CSS named color; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1921",
+      "source": "src/generated/authoring.d.ts:1942",
       "kind": "type",
       "fields": []
     },
@@ -6287,7 +6288,7 @@
       "name": "OffscreenCanvas",
       "summary": "The standard `OffscreenCanvas`, also a global.",
       "description": "The standard `OffscreenCanvas`, also a global. The canvas `onContext` hands stands for its\n`<canvas>`: its size follows the box at `scale`. `getContext('2d')` returns a CPU-rasterized\n2D context (at most 4096 px a side and 12 megapixels, counted in the page's 256 MiB bitmap\nbudget); `getContext('webgpu')` answers a canvas's one WebGPU context; `'webgl'` and `'webgl2'`\nanswer null, as View has no WebGL.",
-      "source": "src/generated/authoring.d.ts:1604",
+      "source": "src/generated/authoring.d.ts:1625",
       "kind": "class",
       "fields": [
         {
@@ -6373,7 +6374,7 @@
       "name": "OffscreenCanvasRenderingContext2D",
       "summary": "The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as `CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.",
       "description": "The 2D rendering context of an `OffscreenCanvas`, also a global: the same drawing surface as\n`CanvasContext`, plus pixel readback (`getImageData`), `canvas` and a no-op `commit`.",
-      "source": "src/generated/authoring.d.ts:1585",
+      "source": "src/generated/authoring.d.ts:1606",
       "kind": "interface",
       "fields": [
         {
@@ -6433,7 +6434,7 @@
       "name": "OscillatorNode",
       "summary": "The standard Web Audio periodic waveform source.",
       "description": "The standard Web Audio periodic waveform source.",
-      "source": "src/generated/authoring.d.ts:1806",
+      "source": "src/generated/authoring.d.ts:1827",
       "kind": "class",
       "fields": [
         {
@@ -6569,7 +6570,7 @@
       "summary": "`custom` needs `setPeriodicWave`, which View audio lacks.",
       "description": "`custom` needs `setPeriodicWave`, which View audio lacks.",
       "text": "\"sine\" | \"square\" | \"sawtooth\" | \"triangle\" | \"custom\"",
-      "source": "src/generated/authoring.d.ts:1813",
+      "source": "src/generated/authoring.d.ts:1834",
       "kind": "type",
       "fields": []
     },
@@ -6690,7 +6691,7 @@
       "name": "PannerNode",
       "summary": "The standard Web Audio node that places a sound in space around the listener.",
       "description": "The standard Web Audio node that places a sound in space around the listener.",
-      "source": "src/generated/authoring.d.ts:1744",
+      "source": "src/generated/authoring.d.ts:1765",
       "kind": "class",
       "fields": [
         {
@@ -6895,7 +6896,7 @@
       "name": "PastedFile",
       "summary": "A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes.",
       "description": "A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes.",
-      "source": "src/generated/authoring.d.ts:920",
+      "source": "src/generated/authoring.d.ts:941",
       "kind": "interface",
       "fields": [
         {
@@ -6932,7 +6933,7 @@
       "name": "PasteEvent",
       "summary": "A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files, as copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large, or files it could not copy).",
       "description": "A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,\nas copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large,\nor files it could not copy). A picture that comes with text is pasted as the text.",
-      "source": "src/generated/authoring.d.ts:909",
+      "source": "src/generated/authoring.d.ts:930",
       "kind": "interface",
       "fields": [
         {
@@ -7004,7 +7005,7 @@
       "name": "Path2D",
       "summary": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to its first error).",
       "description": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to\nits first error). A drawing sends a path once and names it at each use.",
-      "source": "src/generated/authoring.d.ts:1238",
+      "source": "src/generated/authoring.d.ts:1259",
       "kind": "class",
       "fields": [
         {
@@ -7090,7 +7091,7 @@
       "name": "Percentiles",
       "summary": "Nearest-rank percentiles, in ms.",
       "description": "Nearest-rank percentiles, in ms.",
-      "source": "src/generated/authoring.d.ts:1123",
+      "source": "src/generated/authoring.d.ts:1144",
       "kind": "interface",
       "fields": [
         {
@@ -7127,7 +7128,7 @@
       "name": "PinchEvent",
       "summary": "A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel (Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions.",
       "description": "A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel\n(Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions. Every source\nsends `start`, any number of `move`, then `end` or `cancel`. Positions are px in the\nelement's content box.",
-      "source": "src/generated/authoring.d.ts:761",
+      "source": "src/generated/authoring.d.ts:782",
       "kind": "interface",
       "fields": [
         {
@@ -7235,7 +7236,7 @@
       "summary": "A plain arrow `useKeyCommand` takes, a viewer's previous and next: only when nothing focused uses it, never in an editor.",
       "description": "A plain arrow `useKeyCommand` takes, a viewer's previous and next: only when nothing focused uses it, never in an editor.",
       "text": "\"ArrowLeft\" | \"ArrowRight\"",
-      "source": "src/generated/authoring.d.ts:838",
+      "source": "src/generated/authoring.d.ts:859",
       "kind": "type",
       "fields": []
     },
@@ -7243,7 +7244,7 @@
       "name": "PointerEnterEvent",
       "summary": "A mouse, stylus or trackpad pointer entered an element's box.",
       "description": "A mouse, stylus or trackpad pointer entered an element's box.",
-      "source": "src/generated/authoring.d.ts:810",
+      "source": "src/generated/authoring.d.ts:831",
       "kind": "interface",
       "fields": [
         {
@@ -7259,7 +7260,7 @@
       "name": "PointerInputEvent",
       "summary": "Where a pointer is over an `onPointer` element: px from the top-left of its content box (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a menu takes the gesture.",
       "description": "Where a pointer is over an `onPointer` element: px from the top-left of its content box\n(`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and\n`leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a\nmenu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests\nfor the system's long-press time; then `move`s and an `up` without `taps`, or `cancel`.\nAn element hears one pointer at a time; with `multiPointer` it hears every finger on it.",
-      "source": "src/generated/authoring.d.ts:717",
+      "source": "src/generated/authoring.d.ts:738",
       "kind": "interface",
       "fields": [
         {
@@ -7401,7 +7402,7 @@
       "name": "PointerLeaveEvent",
       "summary": "That pointer left the element's box.",
       "description": "That pointer left the element's box.",
-      "source": "src/generated/authoring.d.ts:812",
+      "source": "src/generated/authoring.d.ts:833",
       "kind": "interface",
       "fields": [
         {
@@ -7417,7 +7418,7 @@
       "name": "PointerSample",
       "summary": "One position of a coalesced `move`.",
       "description": "One position of a coalesced `move`.",
-      "source": "src/generated/authoring.d.ts:751",
+      "source": "src/generated/authoring.d.ts:772",
       "kind": "interface",
       "fields": [
         {
@@ -7649,7 +7650,7 @@
       "name": "RateChangeEvent",
       "summary": "The playback speed changed.",
       "description": "The playback speed changed.",
-      "source": "src/generated/authoring.d.ts:626",
+      "source": "src/generated/authoring.d.ts:647",
       "kind": "interface",
       "fields": [
         {
@@ -7699,7 +7700,7 @@
       "name": "Rect",
       "summary": "A box in px: a caret, a selection line, the host's capsule.",
       "description": "A box in px: a caret, a selection line, the host's capsule.",
-      "source": "src/generated/authoring.d.ts:862",
+      "source": "src/generated/authoring.d.ts:883",
       "kind": "interface",
       "fields": [
         {
@@ -7737,7 +7738,7 @@
       "summary": "A TV remote's color, channel, info, guide or subtitle key.",
       "description": "A TV remote's color, channel, info, guide or subtitle key. Android and HarmonyOS deliver them; Windows only ChannelUp and ChannelDown.",
       "text": "| \"ColorF0Red\" | \"ColorF1Green\" | \"ColorF2Yellow\" | \"ColorF3Blue\" | \"ChannelUp\" | \"ChannelDown\" | \"Info\" | \"Guide\" | \"Subtitle\"",
-      "source": "src/generated/authoring.d.ts:1078",
+      "source": "src/generated/authoring.d.ts:1099",
       "kind": "type",
       "fields": []
     },
@@ -7775,7 +7776,7 @@
       "name": "Request",
       "summary": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
       "description": "The standard `Request`, also a global; `url` is resolved against `location.href`.",
-      "source": "src/generated/authoring.d.ts:1505",
+      "source": "src/generated/authoring.d.ts:1526",
       "kind": "class",
       "fields": [
         {
@@ -7819,7 +7820,7 @@
       "name": "RequestInit",
       "summary": "The standard options of `fetch` and `new Request`.",
       "description": "The standard options of `fetch` and `new Request`.",
-      "source": "src/generated/authoring.d.ts:1495",
+      "source": "src/generated/authoring.d.ts:1516",
       "kind": "interface",
       "fields": [
         {
@@ -7870,7 +7871,7 @@
       "name": "Response",
       "summary": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
       "description": "The standard `Response`, also a global. `body` is null: a body arrives whole, never as a stream.",
-      "source": "src/generated/authoring.d.ts:1514",
+      "source": "src/generated/authoring.d.ts:1535",
       "kind": "class",
       "fields": [
         {
@@ -7993,7 +7994,7 @@
       "name": "Ring",
       "summary": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
       "description": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
-      "source": "src/generated/authoring.d.ts:1160",
+      "source": "src/generated/authoring.d.ts:1181",
       "kind": "interface",
       "fields": [
         {
@@ -8025,7 +8026,7 @@
       "name": "ScrollEdgeEvent",
       "summary": "A scroll or list reached (`at: true`) or left an edge.",
       "description": "A scroll or list reached (`at: true`) or left an edge. Fires once per change, and on mount with the\nedges its content starts at: both when the content fits. `reason` is `scroll` only for a change\nthe reader's scrolling made: a drag, wheel, keys, a fling, a snap settling after them, a reveal of\nthe focus they moved by key or assistive tech, and a test's scroll. Anything else is `layout`: the\nmount, content that changed (also an edge reported again under a scroll still at it, at most once a\nframe), and the page's own scrolling (`anchor`, `scrollToIndex`, a reveal it asked for).",
-      "source": "src/generated/authoring.d.ts:886",
+      "source": "src/generated/authoring.d.ts:907",
       "kind": "interface",
       "fields": [
         {
@@ -8062,7 +8063,7 @@
       "name": "SelectionChangeEvent",
       "summary": "An editor's caret or selection moved, or where it shows changed.",
       "description": "An editor's caret or selection moved, or where it shows changed.",
-      "source": "src/generated/authoring.d.ts:877",
+      "source": "src/generated/authoring.d.ts:898",
       "kind": "interface",
       "fields": [
         {
@@ -8145,7 +8146,7 @@
       "name": "StereoPannerNode",
       "summary": "The standard Web Audio node that pans its input between left and right.",
       "description": "The standard Web Audio node that pans its input between left and right.",
-      "source": "src/generated/authoring.d.ts:1739",
+      "source": "src/generated/authoring.d.ts:1760",
       "kind": "class",
       "fields": [
         {
@@ -8326,7 +8327,7 @@
       "summary": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system color; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1923",
+      "source": "src/generated/authoring.d.ts:1944",
       "kind": "type",
       "fields": []
     },
@@ -8352,7 +8353,7 @@
       "name": "TextMetrics",
       "summary": "What `measureText` reads, as the standard defines each field, from the shaped line in the current font, alignment and baseline.",
       "description": "What `measureText` reads, as the standard defines each field, from the shaped line in the\ncurrent font, alignment and baseline. The em box splits the font size in the font's own\nascent-to-descent ratio; the hanging baseline is four fifths of the ascent and the ideographic\none the descent, as text draws.",
-      "source": "src/generated/authoring.d.ts:1258",
+      "source": "src/generated/authoring.d.ts:1279",
       "kind": "interface",
       "fields": [
         {
@@ -8445,7 +8446,7 @@
       "name": "Timer",
       "summary": "A one-shot timer the component owns.",
       "description": "A one-shot timer the component owns. Time counts only while the page shows; the timer goes\nwith its component. Content a person must read or act on goes with `closeAfterMs`, not a timer.",
-      "source": "src/generated/authoring.d.ts:935",
+      "source": "src/generated/authoring.d.ts:956",
       "kind": "interface",
       "fields": [
         {
@@ -8491,7 +8492,7 @@
       "name": "VectorGradient",
       "summary": "SVG gradient; coordinates default to `objectBoundingBox` units.",
       "description": "SVG gradient; coordinates default to `objectBoundingBox` units.",
-      "source": "src/generated/authoring.d.ts:1185",
+      "source": "src/generated/authoring.d.ts:1206",
       "kind": "interface",
       "fields": [
         {
@@ -8606,7 +8607,7 @@
       "summary": "A vector paint: a color, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "description": "A vector paint: a color, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "text": "Color | \"none\" | `url(#${string})`",
-      "source": "src/generated/authoring.d.ts:1172",
+      "source": "src/generated/authoring.d.ts:1193",
       "kind": "type",
       "fields": []
     },
@@ -8614,7 +8615,7 @@
       "name": "VectorPath",
       "summary": "One path of a `<vector>`, as an SVG `<path>` takes it.",
       "description": "One path of a `<vector>`, as an SVG `<path>` takes it.",
-      "source": "src/generated/authoring.d.ts:1174",
+      "source": "src/generated/authoring.d.ts:1195",
       "kind": "interface",
       "fields": [
         {
@@ -8707,7 +8708,7 @@
       "name": "Video",
       "summary": "A page's player: pass it as `player` to each `<video>` that shows it.",
       "description": "A page's player: pass it as `player` to each `<video>` that shows it. Reading a field re-renders on its change.",
-      "source": "src/generated/authoring.d.ts:642",
+      "source": "src/generated/authoring.d.ts:663",
       "kind": "interface",
       "fields": [
         {
@@ -8923,7 +8924,7 @@
       "name": "VideoErrorEvent",
       "summary": "A player failed to load or play: `error` says why, as `player.error` then holds.",
       "description": "A player failed to load or play: `error` says why, as `player.error` then holds.",
-      "source": "src/generated/authoring.d.ts:632",
+      "source": "src/generated/authoring.d.ts:653",
       "kind": "interface",
       "fields": [
         {
@@ -8955,7 +8956,7 @@
       "name": "VideoEvent",
       "summary": "A playback step with nothing more to tell: `onPlay`, `onPlaying`, `onWaiting` and `onEnded` hear it.",
       "description": "A playback step with nothing more to tell: `onPlay`, `onPlaying`, `onWaiting` and `onEnded` hear it.",
-      "source": "src/generated/authoring.d.ts:622",
+      "source": "src/generated/authoring.d.ts:643",
       "kind": "interface",
       "fields": [
         {
@@ -8971,7 +8972,7 @@
       "name": "VideoMetadata",
       "summary": "A video's size and length, once it has loaded enough to know them.",
       "description": "A video's size and length, once it has loaded enough to know them.",
-      "source": "src/generated/authoring.d.ts:618",
+      "source": "src/generated/authoring.d.ts:639",
       "kind": "interface",
       "fields": [
         {
@@ -9008,7 +9009,7 @@
       "name": "VideoPauseEvent",
       "summary": "A player paused: by the person (`user`), by `pause()` (`api`), or or by the system: the page hidden or parked, an interruption, another player taking its place.",
       "description": "A player paused: by the person (`user`), by `pause()` (`api`), or or by the system: the page hidden or parked, an interruption, another player taking its place.",
-      "source": "src/generated/authoring.d.ts:640",
+      "source": "src/generated/authoring.d.ts:661",
       "kind": "interface",
       "fields": [
         {
@@ -9031,7 +9032,7 @@
       "name": "VideoQualityChangeEvent",
       "summary": "`quality` is the label now on screen; `auto` while the player picks it.",
       "description": "`quality` is the label now on screen; `auto` while the player picks it.",
-      "source": "src/generated/authoring.d.ts:638",
+      "source": "src/generated/authoring.d.ts:659",
       "kind": "interface",
       "fields": [
         {
@@ -9061,7 +9062,7 @@
       "name": "VideoSource",
       "summary": "One quality of a `sources` video: `label` is what `setQuality` and `quality` name.",
       "description": "One quality of a `sources` video: `label` is what `setQuality` and `quality` name.",
-      "source": "src/generated/authoring.d.ts:634",
+      "source": "src/generated/authoring.d.ts:655",
       "kind": "interface",
       "fields": [
         {
@@ -9085,7 +9086,7 @@
       "summary": "A `<video>`'s source as a forwarding component takes it: spread it whole onto the `<video>`.",
       "description": "A `<video>`'s source as a forwarding component takes it: spread it whole onto the `<video>`.",
       "text": "{ src: string; sources?: never } | { sources: readonly VideoSource[]; src?: never } | { src?: never; sources?: never }",
-      "source": "src/generated/authoring.d.ts:636",
+      "source": "src/generated/authoring.d.ts:657",
       "kind": "type",
       "fields": []
     },
@@ -9093,7 +9094,7 @@
       "name": "VideoTimeEvent",
       "summary": "The playback position, in seconds as `currentTime`: `onTimeUpdate` and `onSeeked` hear it.",
       "description": "The playback position, in seconds as `currentTime`: `onTimeUpdate` and `onSeeked` hear it.",
-      "source": "src/generated/authoring.d.ts:624",
+      "source": "src/generated/authoring.d.ts:645",
       "kind": "interface",
       "fields": [
         {
@@ -9134,7 +9135,7 @@
       "name": "VisibleChangeEvent",
       "summary": "The children on screen in order; `current` is the last that reached the top, else the first.",
       "description": "The children on screen in order; `current` is the last that reached the top, else the first.",
-      "source": "src/generated/authoring.d.ts:928",
+      "source": "src/generated/authoring.d.ts:949",
       "kind": "interface",
       "fields": [
         {
@@ -9164,7 +9165,7 @@
       "name": "VisibleItem",
       "summary": "A child on screen: `top` is its start edge from the viewport's, `ratio` the share of it shown.",
       "description": "A child on screen: `top` is its start edge from the viewport's, `ratio` the share of it shown.",
-      "source": "src/generated/authoring.d.ts:926",
+      "source": "src/generated/authoring.d.ts:947",
       "kind": "interface",
       "fields": [
         {
@@ -9201,7 +9202,7 @@
       "name": "VolumeChangeEvent",
       "summary": "The volume or mute changed.",
       "description": "The volume or mute changed.",
-      "source": "src/generated/authoring.d.ts:628",
+      "source": "src/generated/authoring.d.ts:649",
       "kind": "interface",
       "fields": [
         {
@@ -9232,60 +9233,18 @@
       "summary": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's. `getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'` included, answers null.",
       "description": "`onContext`'s canvas: the project lib's `OffscreenCanvas` when it has one, else View's.\n`getContext('webgpu')` answers its context; every other type, `'2d'`, `'webgl'` and `'webgl2'`\nincluded, answers null.\n\nWebGPU here is the standard, less: no `importExternalTexture`; `copyExternalImageToTexture` takes\nan `ImageBitmap`, `ImageData` or 2D `OffscreenCanvas` (a WebGPU canvas throws `NotSupportedError`);\n`display-p3` and `toneMapping: 'extended'` draw as sRGB standard, with a warning; Metal lists no\n`timestamp-query`; a page holds at most 4 live devices (`OperationError`); `requestDevice()`\noutside `onContext` or a handler rejects `InvalidStateError`; a canvas texture takes no\n`STORAGE_BINDING` usage. Without Metal or Vulkan (Direct3D 12 on Windows),\n`requestAdapter()` resolves null, and where the platform has no WebGPU `navigator.gpu` is\nabsent: read it as `navigator.gpu?.`.",
       "text": "{ getContext(type: \"webgpu\", options?: unknown): GPUCanvasContext; getContext(type: \"2d\" | \"webgl\" | \"webgl2\" | \"experimental-webgl\" | \"experimental-webgl2\" | \"bitmaprenderer\", options?: unknown): null; /** A type known only at run time may be `\"webgpu\"`. */ getContext(type: string, options?: unknown): GPUCanvasContext | null; } & Omit<LibOffscreenCanvas, \"getContext\">",
-      "source": "src/generated/authoring.d.ts:1437",
+      "source": "src/generated/authoring.d.ts:1458",
       "kind": "type",
       "fields": []
     },
     {
       "name": "WebView",
-      "summary": "A page's embedded web document: pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading.",
-      "description": "A page's embedded web document: pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading.",
-      "source": "src/generated/authoring.d.ts:605",
-      "kind": "interface",
-      "fields": [
-        {
-          "name": "url",
-          "type": "string",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "error",
-          "type": "WebViewError | null",
-          "required": true,
-          "summary": "",
-          "description": ""
-        },
-        {
-          "name": "fullscreen",
-          "type": "boolean",
-          "required": true,
-          "summary": "Shown full screen: the page draws it in an open `<dialog>` holding a `<webview>` of this handle; without one, the bare page fills the window.",
-          "description": "Shown full screen: the page draws it in an open `<dialog>` holding a `<webview>` of this handle; without one, the bare page fills the window."
-        },
-        {
-          "name": "requestFullscreen",
-          "type": "() => Promise<void>",
-          "required": true,
-          "summary": "One `<webview>` at a time; Back or `exitFullscreen()` leaves.",
-          "description": "One `<webview>` at a time; Back or `exitFullscreen()` leaves."
-        },
-        {
-          "name": "exitFullscreen",
-          "type": "() => Promise<void>",
-          "required": true,
-          "summary": "",
-          "description": ""
-        }
-      ]
+      "summary": "A page's embedded web document; narrow on `status`.",
+      "description": "A page's embedded web document; narrow on `status`. Pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading.",
+      "text": "( | { readonly status: Exclude<WebViewStatus, \"failed\">; readonly error: null } | { readonly status: \"failed\"; readonly error: WebViewError } ) & { /** A top-level load is under way, the first or a later one. */ readonly loading: boolean; /** Host name of the document on screen, ASCII, no port; `''` for a packaged file and while it is not known. */ readonly host: string; /** The document has an earlier page to go back to. */ readonly canGoBack: boolean; /** Address of the document on screen; `''` while the box is empty, and always for a document native code owns. */ readonly url: string; /** Title of the document on screen; `''` as for `url`. */ readonly title: string; /** Shown full screen: the page draws it in an open `<dialog>` holding a `<webview>` of this handle; without one, the bare page fills the window. */ readonly fullscreen: boolean; /** Loads again what failed, or the current page. Never sends a form again: the page that answered one is loaded by its address, which may show something else, and a form that failed is gone back to. Worth calling after any failure but `sourceIsDownload`, whose address has no page; after `sourceOpensApp` it opens that app again. Rejects `E_INVALID_STATE` while `idle` or `closed`. */ reload(): Promise<void>; /** One page back inside the document; after a failed load, the page before it. Does nothing when `canGoBack` is false. */ goBack(): Promise<void>; /** One `<webview>` at a time; Back or `exitFullscreen()` leaves. */ requestFullscreen(): Promise<void>; exitFullscreen(): Promise<void>; }",
+      "source": "src/generated/authoring.d.ts:612",
+      "kind": "type",
+      "fields": []
     },
     {
       "name": "WebViewBlockedEvent",
@@ -9330,8 +9289,8 @@
     },
     {
       "name": "WebViewErrorEvent",
-      "summary": "A `<webview>` page failed to load or stopped: `error` says why, as `webView.error` then holds.",
-      "description": "A `<webview>` page failed to load or stopped: `error` says why, as `webView.error` then holds.",
+      "summary": "What a `<webview>` reports: a load that failed, a page that stopped (both also in `webView.error`), or messages lost to `messageBacklogFull`, which leaves the page as it is.",
+      "description": "What a `<webview>` reports: a load that failed, a page that stopped (both also in `webView.error`), or messages lost to `messageBacklogFull`, which leaves the page as it is.",
       "source": "src/generated/authoring.d.ts:597",
       "kind": "interface",
       "fields": [
@@ -9353,9 +9312,9 @@
     },
     {
       "name": "WebViewErrorReason",
-      "summary": "`sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped).",
-      "description": "`sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped).",
-      "text": "\"sourceInvalid\" | \"sourceNotGranted\" | \"webviewCrashed\" | \"webviewUnsupported\" | \"messageBacklogFull\"",
+      "summary": "`sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `sourceIsDownload` and `sourceOpensApp` (E_NOT_SUPPORTED: the address answers with a file, or leads to another app), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped).",
+      "description": "`sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `sourceIsDownload` and `sourceOpensApp` (E_NOT_SUPPORTED: the address answers with a file, or leads to another app), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped).",
+      "text": "\"sourceInvalid\" | \"sourceNotGranted\" | \"sourceIsDownload\" | \"sourceOpensApp\" | \"webviewCrashed\" | \"webviewUnsupported\" | \"messageBacklogFull\"",
       "source": "src/generated/authoring.d.ts:595",
       "kind": "type",
       "fields": []
@@ -9421,6 +9380,15 @@
       ]
     },
     {
+      "name": "WebViewStatus",
+      "summary": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the first document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is empty, `error` says why, and `reload()` tries again. `closed`: a document native code owns is over, whatever ended it; the box is empty until `src` changes, and the action that owns the document says why.",
+      "description": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the\nfirst document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is\nempty, `error` says why, and `reload()` tries again. `closed`: a document native code owns is over, whatever ended it;\nthe box is empty until `src` changes, and the action that owns the document says why.",
+      "text": "\"idle\" | \"pending\" | \"done\" | \"failed\" | \"closed\"",
+      "source": "src/generated/authoring.d.ts:610",
+      "kind": "type",
+      "fields": []
+    },
+    {
       "name": "Weekday",
       "summary": "A day of the week, 1 = Monday … 7 = Sunday, as Temporal and ISO 8601; `Date.getDay()` counts 0 = Sunday.",
       "description": "A day of the week, 1 = Monday … 7 = Sunday, as Temporal and ISO 8601; `Date.getDay()` counts 0 = Sunday.",
@@ -9433,7 +9401,7 @@
       "name": "WheelInputEvent",
       "summary": "A mouse wheel or a trackpad's two-finger scroll over an `onWheel` element.",
       "description": "A mouse wheel or a trackpad's two-finger scroll over an `onWheel` element.",
-      "source": "src/generated/authoring.d.ts:786",
+      "source": "src/generated/authoring.d.ts:807",
       "kind": "interface",
       "fields": [
         {
@@ -23739,6 +23707,7 @@
     "WebViewErrorReason",
     "WebViewLoadEvent",
     "WebViewMessageEvent",
+    "WebViewStatus",
     "WebviewProps",
     "WebviewRole",
     "WebviewStyle",

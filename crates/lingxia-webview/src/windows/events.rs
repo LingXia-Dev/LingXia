@@ -2,6 +2,7 @@
 //! messages, resource requests).
 
 use super::*;
+
 use crate::events::normalizer::{self, NativeNavigationResult, NativeSignal};
 use crate::traits::{ContextualSchemeRequest, LoadError, LoadErrorKind, SchemeRequestFrame};
 
@@ -105,6 +106,9 @@ pub(crate) fn register_event_handlers(
 
                     let mut navigation_id = 0u64;
                     args.NavigationId(&mut navigation_id)?;
+                    let mut has_body = BOOL::default();
+                    args.RequestHeaders()?
+                        .Contains(w!("Content-Type"), &mut has_body)?;
 
                     let mut user_initiated = BOOL::default();
                     args.IsUserInitiated(&mut user_initiated)?;
@@ -115,11 +119,10 @@ pub(crate) fn register_event_handlers(
                             // Gone to the runtime: what its document still asks for loads nowhere.
                             .is_none_or(|webview| {
                                 matches!(
-                                    webview.handle_navigation(&crate::NavigationRequest::new(
-                                        uri.clone(),
-                                        false,
-                                        true
-                                    )),
+                                    webview.handle_navigation(
+                                        &crate::NavigationRequest::new(uri.clone(), false, true)
+                                            .sending_form(has_body.as_bool())
+                                    ),
                                     NavigationPolicy::Cancel
                                 )
                             });

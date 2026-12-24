@@ -98,6 +98,31 @@ downloads nothing);
 `<webview>`** (`Embedded`, child tag with reserved `~child~` segment and no page instance id,
 admitting trusted `https://` hosts or single-file `lx://` and torn down with its owning page).
 
+**What an embedded box shows** has one account in Rust (`page/screen.rs`), fed by the events below; the adapters only
+show or hide the view by it, and the View's `useWebView()` hears its snapshots in order. A failed or ended document is
+hidden, never replaced by a page of ours, and its still picture is dropped with it. What a failed later load leaves:
+
+| | The document before | `goBack()` after the failure | `reload()` after the failure |
+| --- | --- | --- | --- |
+| WebKit | stays loaded behind the empty box | shows it again as it was | loads the failed address |
+| Chromium, ArkWeb | left for the engine's error entry in the history | one engine step back: its form fields come from the engine's history, script state does not unless the page was kept in its back/forward cache | the engine's own reload of the failed entry |
+
+The engine's own address is no proof of what is on screen. WebKit names a load's address right after the policy let it
+go, before it starts, and takes it back if the load fails or is overtaken; Windows, Android and ArkWeb name it after the
+start. A step inside the page is an address with no load; `pushState` does not even ask the policy. After `goBack()`
+WebKit names the address first, so whether that was a load or a step is known only when it starts one or stops loading.
+
+`reload()` never sends a form. Every top-level request the policy judges says whether it carries one (`sends_form`), a
+redirect anew, and the mark goes with the load to its page. A form that failed is gone back to; a page that answered
+one is loaded by its address, also after a step back to it, which no engine asks about. Android and ArkWeb would ask
+the app before they send a form again; they are told no, and that ends the load, which they report nowhere else. WebView2 names the form's `Content-Type` for
+the whole navigation, also after a 302 has dropped the form: such a page counts as an answer on Windows, and if it
+fails, `reload()` goes back to the form.
+
+`failed` means that `reload()` is worth calling, but for a download. After a crash the native view is unusable on Android, so every
+platform opens a new one at the address the document was at. A document native code owns does not come back: a crash, or
+no web view to show it, ends it, and its box is `closed`. A new `src` on the same handle starts a new history.
+
 ---
 
 ## 3. Creation Pipeline and Platform Semantics
@@ -216,6 +241,10 @@ One act of the person in a document lets one link out to another app (`LeaveGate
 `web_navigation.rs`), and opening the document counts as the first. An act is a tap, a click or a key,
 not a scroll. Acts do not add up; a redirect may use one seconds later; a dropped link uses none. The
 document must be on screen, the link top level and the app in front. The log says why a link was dropped.
+In a page's box, on screen means that the status is `done`, or that the first load is still on its way: one
+that leads straight to another app opens it and leaves the box `failed` (`sourceOpensApp`). A `reload()` of
+a failed document opens it again, and so counts as an act. WebKit runs the document before behind the empty
+box of a failed load; its links are dropped.
 
 The view that holds the document reports the act before the engine handles it: a managed view through
 `WebViewDelegate::on_person_acted`, a plain one through `url_surface_person_acted`.

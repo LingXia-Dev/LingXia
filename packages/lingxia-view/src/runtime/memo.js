@@ -167,12 +167,13 @@ function keep(record) {
   // A recalled subtree did not run again: its canvases stay as it resolved them.
   for (const [cell, entry] of record.canvases) render.candidate.canvases.set(cell, entry);
   for (const cell of record.refs.keys()) render.candidate.refs.set(cell, true);
+  for (const [identity, view] of record.webViews) render.candidate.webViews.set(identity, view);
   for (const nested of record.nested) keep(nested);
 }
 
 /** Starts tracking what the component at `scope` builds from. */
 export function enter(scope, contexts) {
-  const frame = { scope, contexts, contextReads: new Map(), cells: new Map(), reads: new Set(), env: new Set(), fields: new Map(), view: false, nested: [], closures: [], canvases: new Map(), refs: new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
+  const frame = { scope, contexts, contextReads: new Map(), cells: new Map(), reads: new Set(), env: new Set(), fields: new Map(), view: false, nested: [], closures: [], canvases: new Map(), refs: new Map(), webViews: new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
   render.frames.push(frame);
   render.collectors.push(frame.cells);
   return frame;
@@ -183,6 +184,12 @@ export function noteRead(cell) {
   render.cellReads++;
   const frame = render.frames[render.frames.length - 1];
   if (frame) frame.reads.add(cell);
+}
+
+/** A `<webview>` this render draws: a subtree that is recalled draws it again. */
+export function noteWebView(identity, view) {
+  render.candidate.webViews.set(identity, view);
+  for (const frame of render.frames) frame.webViews.set(identity, view);
 }
 
 /** A field of a hook's state read during render, recorded in `target`: recalling the reading subtree reads it again. */
@@ -237,7 +244,7 @@ export function remember(frame, tag, props, children, parent, result) {
   const layer = layerSince(frame.top);
   if (frame.view || result?.unresolved || layer === null || !render.candidate.memo) return;
   const record = { scope: frame.scope, tag, props, children, parent, arena: currentArena(), result,
-    cells: frame.cells, reads: frame.reads, fields: frame.fields, contextReads: frame.contextReads, nested: frame.nested, closures: frame.closures, canvases: frame.canvases, refs: frame.refs, view: viewStamp(render.view),
+    cells: frame.cells, reads: frame.reads, fields: frame.fields, contextReads: frame.contextReads, nested: frame.nested, closures: frame.closures, canvases: frame.canvases, refs: frame.refs, webViews: frame.webViews, view: viewStamp(render.view),
     env: new Map([...(frame.env.has('*') ? ['*'] : frame.env)].map(key => [key, envValue(render.view, key)])),
     handles: handlesIssued() !== frame.handles, lists: render.lists !== frame.lists, layer };
   render.candidate.memo.set(frame.scope, record);

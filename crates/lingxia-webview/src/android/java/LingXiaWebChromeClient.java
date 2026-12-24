@@ -53,6 +53,10 @@ public class LingXiaWebChromeClient extends WebChromeClient {
     public void onProgressChanged(WebView view, int newProgress) {
         super.onProgressChanged(view, newProgress);
         Log.d(TAG, "Loading progress: " + newProgress + "%");
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.noteProgress(newProgress);
+        }
     }
 
     @Override

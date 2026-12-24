@@ -1574,6 +1574,7 @@ impl Renderer {
                         .and_then(|(_, v)| v.as_u64())
                         .filter(|handle| *handle != 0),
                     handles_drags: record.number(field::WEB_HANDLES_DRAGS) == Some(1.0),
+                    heard: record.number(field::WEB_HEARD) == Some(1.0),
                     dark: self.dark,
                     size: [inner_bounds[2], inner_bounds[3]],
                 })

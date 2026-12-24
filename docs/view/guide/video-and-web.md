@@ -71,6 +71,8 @@ host app needs the `webview` capability in `lingxia.yaml`.
   reported to `onBlocked({ url })`.
 - `onLoad({ url, title })` fires when a document has loaded; `onError`'s `event.error` is an `LxError`
   (`E_NETWORK`, `E_PERMISSION_DENIED` with reason `sourceNotGranted` for a host outside `trustedDomains`, …).
+- A document that failed never shows the web engine's own error page: the box is empty and the page says why. A `<webview>`
+  with neither `webView` nor `onError` has nobody to say it; `lingxia dev` logs that once.
 - The web page talks to the View with `window.lingxia.postMessage(data)`, which arrives at
   `onMessage({ data, origin })`.
 - Its `prefers-color-scheme` follows the page's appearance.
@@ -79,8 +81,48 @@ host app needs the `webview` capability in `lingxia.yaml`.
 
 `useWebView()` is one live document that several `<webview>`s can show in turn, given to each as
 `webView`: moving it from an inline card into a sheet keeps its page, scroll and form state without
-reloading. It reads the document's `url`, `title` and `error`, and `requestFullscreen()` works as
-the player's does.
+reloading. `requestFullscreen()` works as the player's does.
+
+Its `status` says what the box shows, in the words `useAction` and `useRead` use, and narrows `error`:
+
+| `status` | The box | Next |
+| --- | --- | --- |
+| `idle` | no `<webview>` shows the handle | put it on the page |
+| `pending` | empty; the first document of this `src` is on its way | |
+| `done` | a document, also while it goes on to another (`loading`) | |
+| `failed` | empty; the last load failed or the web page's process ended, and `error` is set | `reload()`, `goBack()` or a new `src` |
+| `closed` | empty; a document native code owns is over, whatever ended it: its action says why | a new `src` |
+
+`loading` is true during every top-level load, so a thin progress line can follow it while `done` keeps
+the document on screen. `host` is the site on screen, to show above a document the person types into.
+
+```tsx
+import { errorText, useWebView } from '@lingxia/view';
+
+export function render() {
+  const web = useWebView();
+  return (
+    <page className="relative">
+      <webview webView={web} src="https://example.com/help" aria-label="Help" className="grow" />
+      {web.status === 'pending' && <text role="status" className="absolute inset-x-0 top-1/2 text-center">Loading…</text>}
+      {web.status === 'failed' && (
+        <view role="alert" className="absolute inset-0 items-center justify-center gap-3 p-6">
+          <text>{errorText(web.error)}</text>
+          <button onClick={() => web.reload()}><text>Try again</text></button>
+          {web.canGoBack && <button onClick={() => web.goBack()}><text>Back</text></button>}
+        </view>
+      )}
+    </page>
+  );
+}
+```
+
+`reload()` loads the address that failed, or the document on screen. After a failed load `goBack()`
+shows the document before it, with what the person typed where the web engine keeps it. `reload()`
+never sends a form: after one that failed it goes back to the form, and the page that answered one is
+loaded by its address, which may show something else than the answer did. Offer it after any failure but
+`sourceIsDownload`, whose address has no page; after `sourceOpensApp` it opens that app again. `goBack()` with `useBackHandler`
+gives Back to the document first: `useBackHandler(() => web.goBack(), { enabled: web.canGoBack })`.
 
 A `<webview>` cannot sit inside a pressable control (`VIEW_BUTTON`). It moves live with a
 translation; while it fades, is masked or blurred, or scales or rotates as it enters or leaves, it
@@ -99,8 +141,8 @@ shows wherever you pass it: as `player` to each `<video>`, as `webView` to each 
 
 | `useWebView()` | |
 | --- | --- |
-| state | `url`, `title`, `error`, `fullscreen` |
-| commands | `requestFullscreen()`, `exitFullscreen()` |
+| state | `status`, `loading`, `host`, `canGoBack`, `url`, `title`, `error`, `fullscreen` |
+| commands | `reload()`, `goBack()`, `requestFullscreen()`, `exitFullscreen()` |
 
 The player and the document live while a `<video>` or `<webview>` showing them is on the page. Moving
 one between elements in the same render (an inline card into a sheet) keeps it playing or loaded. When

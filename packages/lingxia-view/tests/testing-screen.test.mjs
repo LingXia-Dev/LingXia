@@ -159,6 +159,7 @@ export function render() {
     <text data-testid="dur">{clip.duration === null ? '-' : String(clip.duration)}</text>
     <webview data-testid="web" webView={web} src="https://example.com" aria-label="Docs" onMessage={e => msg.set(String((e.data as { text?: string })?.text ?? ''))} />
     <text data-testid="web-state">{web.title || '-'}:{msg.value}</text>
+    <text data-testid="web-status">{web.status}:{web.host}:{web.error?.code}</text>
     <button onClick={() => timer.after(120, () => ready.set(true))}>Later</button>
     <text data-testid="ready">{ready.value ? 'yes' : 'no'}</text>
   </page>;
@@ -174,6 +175,11 @@ export function render() {
     { type: 'message', data: { text: 'hello' } },
   ]);
   assert.equal(screen.getByTestId('web-state').text, 'Guide:hello');
+  assert.equal(screen.getByTestId('web-status').text, 'done:example.com:');
+  screen.webview(web, { type: 'error', code: 'E_QUOTA', reason: 'messageBacklogFull' });
+  assert.equal(screen.getByTestId('web-status').text, 'done:example.com:');
+  screen.webview(web, { type: 'error', code: 'E_NETWORK' });
+  assert.equal(screen.getByTestId('web-status').text, 'failed::E_NETWORK');
 
   screen.click(screen.getByRole('button', { name: 'Later' }));
   await screen.waitFor(() => assert.equal(screen.getByTestId('ready').text, 'yes'), { timeoutMs: 300, stepMs: 40 });

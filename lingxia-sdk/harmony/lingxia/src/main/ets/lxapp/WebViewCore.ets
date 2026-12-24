@@ -19,6 +19,8 @@ import {
   onWebviewDocumentCommit as hostOnWebviewDocumentCommit,
   onWebviewPageBegin as hostOnWebviewPageBegin,
   onWebviewPageEnd as hostOnWebviewPageEnd,
+  notifyWebViewState as hostNotifyWebViewState,
+  onWebviewLoadingEnded as hostOnWebviewLoadingEnded,
   onWebviewPersonActed as hostOnWebviewPersonActed,
   onWebviewRenderExited as hostOnWebviewRenderExited
 } from 'liblingxia.so';
@@ -105,13 +107,15 @@ export interface WebViewHostHooks {
     nativeViewToken: string,
     url: string,
     hasUserGesture: boolean,
-    isMainFrame: boolean
+    isMainFrame: boolean,
+    sendsForm: boolean
   ) => boolean;
   onDownloadStart?: (request: WebViewDownloadRequest) => void;
   onLoadError?: (error: WebViewLoadError) => void;
   onPageBegin?: (webtag: string, nativeViewToken: string, pageEpoch: string, url: string) => boolean;
   onDocumentCommit?: (webtag: string, nativeViewToken: string, pageEpoch: string, url: string) => boolean;
   onPageEnd?: (webtag: string, nativeViewToken: string, pageEpoch: string, url: string) => boolean;
+  onLoadingEnded?: (webtag: string, nativeViewToken: string) => void;
   onPersonActed?: (webtag: string, nativeViewToken: string, byEngine: boolean) => void;
   onRenderExited?: (webtag: string, nativeViewToken: string) => boolean;
 }
@@ -157,6 +161,7 @@ function hasHostHooksConfigured(): boolean {
     hostHooks.onPageBegin ||
     hostHooks.onDocumentCommit ||
     hostHooks.onPageEnd ||
+    hostHooks.onLoadingEnded ||
     hostHooks.onPersonActed ||
     hostHooks.onRenderExited
   );
@@ -180,9 +185,10 @@ function bindDefaultHostHooksIfNeeded(): void {
       nativeViewToken: string,
       url: string,
       hasUserGesture: boolean,
-      isMainFrame: boolean
+      isMainFrame: boolean,
+      sendsForm: boolean
     ): boolean => {
-      return hostOnNavigationPolicy(webtag, nativeViewToken, url, hasUserGesture, isMainFrame);
+      return hostOnNavigationPolicy(webtag, nativeViewToken, url, hasUserGesture, isMainFrame, sendsForm);
     },
     onDownloadStart: (request: WebViewDownloadRequest): void => {
       hostOnDownloadStart(
@@ -208,6 +214,7 @@ function bindDefaultHostHooksIfNeeded(): void {
     onPageBegin: hostOnWebviewPageBegin,
     onDocumentCommit: hostOnWebviewDocumentCommit,
     onPageEnd: hostOnWebviewPageEnd,
+    onLoadingEnded: hostOnWebviewLoadingEnded,
     onPersonActed: hostOnWebviewPersonActed,
     onRenderExited: hostOnWebviewRenderExited
   };
@@ -707,6 +714,14 @@ export class WebViewManager {
     return hostHooks.onPageEnd?.(webtag, nativeGeneration, pageEpoch, documentUrl) === true;
   }
 
+  static loadingEnded(webtag: string, controller: webview.WebviewController): void {
+    const nativeGeneration = WebViewManager.getGenerationForController(webtag, controller);
+    if (nativeGeneration) {
+      bindDefaultHostHooksIfNeeded();
+      hostHooks.onLoadingEnded?.(webtag, nativeGeneration);
+    }
+  }
+
   static personActed(webtag: string, controller: webview.WebviewController, byEngine: boolean): void {
     const nativeGeneration = WebViewManager.getGenerationForController(webtag, controller);
     if (nativeGeneration) {
@@ -837,6 +852,22 @@ export class WebViewManager {
       return true;
     } catch (error) {
       hilog.error(DOMAIN, TAG, `Failed to load URL in WebView ${webtag}: ${error}`);
+      return false;
+    }
+  }
+
+  /** Runs `command` on the live controller of `webtag`; false when there is none or it threw. */
+  static command(webtag: string, name: string, command: (controller: webview.WebviewController) => void): boolean {
+    const controller = WebViewManager.controllers.get(WebViewManager.resolveLogicalTag(webtag));
+    if (!controller) {
+      hilog.warn(DOMAIN, TAG, `WebView not found for ${name}: ${webtag}`);
+      return false;
+    }
+    try {
+      command(controller);
+      return true;
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, `${name} failed in WebView ${webtag}: ${error}`);
       return false;
     }
   }
@@ -1213,6 +1244,7 @@ export function setWebViewHostHooks(hooks: WebViewHostHooks): void {
     onPageBegin: hooks.onPageBegin,
     onDocumentCommit: hooks.onDocumentCommit,
     onPageEnd: hooks.onPageEnd,
+    onLoadingEnded: hooks.onLoadingEnded,
     onRenderExited: hooks.onRenderExited,
     onPersonActed: hooks.onPersonActed
   };
@@ -1250,6 +1282,10 @@ export function notifyWebViewPageEnd(
   return WebViewManager.pageEnd(webtag, controller, pageEpoch, url);
 }
 
+export function notifyWebViewLoadingEnded(webtag: string, controller: webview.WebviewController): void {
+  WebViewManager.loadingEnded(webtag, controller);
+}
+
 export function notifyWebViewRenderExited(
   webtag: string,
   controller: webview.WebviewController
@@ -1262,7 +1298,8 @@ export function handleWebViewNavigationPolicy(
   nativeViewToken: string,
   url: string,
   hasUserGesture: boolean,
-  isMainFrame: boolean
+  isMainFrame: boolean,
+  sendsForm: boolean
 ): boolean {
   bindDefaultHostHooksIfNeeded();
   if (url.length === 0) {
@@ -1273,7 +1310,7 @@ export function handleWebViewNavigationPolicy(
     return false;
   }
   try {
-    return callback(webtag, nativeViewToken, url, hasUserGesture, isMainFrame) === true;
+    return callback(webtag, nativeViewToken, url, hasUserGesture, isMainFrame, sendsForm) === true;
   } catch (error) {
     hilog.error(DOMAIN, TAG, `Host hook onNavigationPolicy failed for ${webtag}: ${error}`);
     return false;
@@ -1412,4 +1449,23 @@ export function loggableUrl(webtag: string, url: string): string {
 
 export function exitWebFullscreen(webtag: string): boolean {
   return WebViewManager.exitFullScreen(webtag);
+}
+
+export function reloadWebView(webtag: string): boolean {
+  return WebViewManager.command(webtag, 'reload', (controller) => controller.refresh());
+}
+
+export function webViewBack(webtag: string): boolean {
+  return WebViewManager.command(webtag, 'back', (controller) => controller.backward());
+}
+
+/** The history begins with the document now shown. */
+export function forgetWebViewHistory(webtag: string): boolean {
+  return WebViewManager.command(webtag, 'forgetHistory', (controller) => {
+    controller.clearHistory();
+    const generation = WebViewManager.getGenerationForController(webtag, controller);
+    if (generation) {
+      hostNotifyWebViewState(webtag, generation, controller.getUrl() ?? '', controller.getTitle() ?? '', false, false);
+    }
+  });
 }

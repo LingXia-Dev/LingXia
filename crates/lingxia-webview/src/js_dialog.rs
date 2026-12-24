@@ -72,7 +72,7 @@ pub fn dialog_title(frame_url: &str) -> String {
 }
 
 /// The host of an absolute URL, without port or user name; `None` when it has none.
-pub(crate) fn url_host(url: &str) -> Option<String> {
+pub fn url_host(url: &str) -> Option<String> {
     let (_, rest) = url.trim().split_once("://")?;
     let end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
     let authority: http::uri::Authority = rest[..end].parse().ok()?;

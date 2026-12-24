@@ -9,6 +9,7 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.annotation.RequiresApi;
+import android.os.Message;
 import android.os.ParcelFileDescriptor;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
@@ -118,10 +119,21 @@ public class LingXiaWebViewClient extends WebViewClient {
             return webView.checkNavigationPolicy(
                 url,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
-                request.isForMainFrame()
+                request.isForMainFrame(),
+                false
             );
         }
         return false;
+    }
+
+    /** A form goes out again only by the person's hand. No load comes of this one. */
+    @Override
+    public void onFormResubmission(WebView view, Message dontResend, Message resend) {
+        dontResend.sendToTarget();
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.loadingEnded();
+        }
     }
 
     private String loggable(String url) {
@@ -129,7 +141,8 @@ public class LingXiaWebViewClient extends WebViewClient {
         return webView != null ? webView.loggable(url) : "(gone)";
     }
 
-    private void reportMainFrameLoadError(String failingUrl, int errorCode, String description) {
+    private void reportMainFrameLoadError(
+            String failingUrl, int errorCode, String description) {
         LingXiaWebView webView = webViewRef.get();
         if (webView == null) {
             return;
@@ -224,6 +237,7 @@ public class LingXiaWebViewClient extends WebViewClient {
             if (webView.checkNavigationPolicy(
                     url,
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
+                    true,
                     true)) {
                 return cancelledMainFrameResponse();
             }

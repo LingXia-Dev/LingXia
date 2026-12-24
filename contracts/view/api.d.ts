@@ -602,9 +602,9 @@ export interface ImageErrorEvent extends TimeStamped { readonly error: ImageErro
 export type WebViewError = LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason };
 /** The framework error codes a `<webview>`'s `WebViewError` carries. */
 export type WebViewErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_INVALID_STATE" | "E_NOT_SUPPORTED" | "E_QUOTA";
-/** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped). */
-export type WebViewErrorReason = "sourceInvalid" | "sourceNotGranted" | "webviewCrashed" | "webviewUnsupported" | "messageBacklogFull";
-/** A `<webview>` page failed to load or stopped: `error` says why, as `webView.error` then holds. */
+/** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `sourceIsDownload` and `sourceOpensApp` (E_NOT_SUPPORTED: the address answers with a file, or leads to another app), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped). */
+export type WebViewErrorReason = "sourceInvalid" | "sourceNotGranted" | "sourceIsDownload" | "sourceOpensApp" | "webviewCrashed" | "webviewUnsupported" | "messageBacklogFull";
+/** What a `<webview>` reports: a load that failed, a page that stopped (both also in `webView.error`), or messages lost to `messageBacklogFull`, which leaves the page as it is. */
 export interface WebViewErrorEvent extends TimeStamped { readonly error: WebViewError }
 /** A top-level document finished loading; an in-page navigation reports too. */
 export interface WebViewLoadEvent extends TimeStamped { readonly url: string; readonly title: string }
@@ -612,17 +612,38 @@ export interface WebViewLoadEvent extends TimeStamped { readonly url: string; re
 export interface WebViewMessageEvent extends TimeStamped { readonly data: unknown; readonly origin: string }
 /** A navigation the host canceled: an address outside trustedDomains, or a scheme other than https. */
 export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
-/** A page's embedded web document: pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
-export interface WebView {
+/**
+ * What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the
+ * first document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is
+ * empty, `error` says why, and `reload()` tries again. `closed`: a document native code owns is over, whatever ended it;
+ * the box is empty until `src` changes, and the action that owns the document says why.
+ */
+export type WebViewStatus = "idle" | "pending" | "done" | "failed" | "closed";
+/** A page's embedded web document; narrow on `status`. Pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
+export type WebView = (
+  | { readonly status: Exclude<WebViewStatus, "failed">; readonly error: null }
+  | { readonly status: "failed"; readonly error: WebViewError }
+) & {
+  /** A top-level load is under way, the first or a later one. */
+  readonly loading: boolean;
+  /** Host name of the document on screen, ASCII, no port; `''` for a packaged file and while it is not known. */
+  readonly host: string;
+  /** The document has an earlier page to go back to. */
+  readonly canGoBack: boolean;
+  /** Address of the document on screen; `''` while the box is empty, and always for a document native code owns. */
   readonly url: string;
+  /** Title of the document on screen; `''` as for `url`. */
   readonly title: string;
-  readonly error: WebViewError | null;
   /** Shown full screen: the page draws it in an open `<dialog>` holding a `<webview>` of this handle; without one, the bare page fills the window. */
   readonly fullscreen: boolean;
+  /** Loads again what failed, or the current page. Never sends a form again: the page that answered one is loaded by its address, which may show something else, and a form that failed is gone back to. Worth calling after any failure but `sourceIsDownload`, whose address has no page; after `sourceOpensApp` it opens that app again. Rejects `E_INVALID_STATE` while `idle` or `closed`. */
+  reload(): Promise<void>;
+  /** One page back inside the document; after a failed load, the page before it. Does nothing when `canGoBack` is false. */
+  goBack(): Promise<void>;
   /** One `<webview>` at a time; Back or `exitFullscreen()` leaves. */
   requestFullscreen(): Promise<void>;
   exitFullscreen(): Promise<void>;
-}
+};
 /** A web document this page owns, for one or more `<webview webView>` to show. */
 export declare function useWebView(): WebView;
 /** A video's size and length, once it has loaded enough to know them. */

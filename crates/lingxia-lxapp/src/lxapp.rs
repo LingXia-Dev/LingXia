@@ -7719,15 +7719,23 @@ mod manifest_reload_tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_device_without_a_web_view_tells_both_sides() {
+        use crate::DocumentStatus;
         use crate::web_document::WebDocumentEnd;
         let (_temp, _app, page) = gpu_factory_fixture();
         let (source, document) = grant_web_document(&page.handle()).unwrap();
-        let failed = page
-            .open_embedded_document("wv-1-1", &source, Default::default())
-            .await
-            .err()
-            .unwrap();
-        assert_eq!(failed.reason(), Some("webviewUnsupported"));
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hears = Arc::clone(&heard);
+        let options = crate::EmbeddedDocumentOptions {
+            on_state: Some(Arc::new(move |now| {
+                hears.lock().unwrap().push((now.status, now.error));
+            })),
+            ..Default::default()
+        };
+        let opened = page
+            .open_embedded_document_typed("wv-1-1", &source, options)
+            .await;
+        assert!(matches!(opened, Err(crate::OpenEmbeddedError::Closed)));
+        assert_eq!(*heard.lock().unwrap(), [(DocumentStatus::Closed, None)]);
         assert_eq!(document.wait().await, Err(WebDocumentEnd::Unavailable));
     }
 

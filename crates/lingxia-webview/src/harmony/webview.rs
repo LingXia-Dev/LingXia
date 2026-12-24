@@ -1450,6 +1450,18 @@ impl WebViewController for WebViewInner {
         call_arkts("loadUrl", &[&ark_tag, url])
     }
 
+    fn reload(&self) -> Result<(), WebViewError> {
+        call_arkts("reloadWebView", &[&self.ark_webtag_string()])
+    }
+
+    fn go_back(&self) -> Result<(), WebViewError> {
+        call_arkts("webViewBack", &[&self.ark_webtag_string()])
+    }
+
+    fn forget_history(&self) -> Result<(), WebViewError> {
+        call_arkts("forgetWebViewHistory", &[&self.ark_webtag_string()])
+    }
+
     fn load_data(&self, request: LoadDataRequest<'_>) -> Result<(), WebViewError> {
         let history_url = request.history_url.unwrap_or(request.base_url);
         self.load_data_with_history_url(request, history_url)
@@ -2278,7 +2290,16 @@ pub fn on_document_commit(
         .document_authority
         .document_commit(url, page_epoch)
     {
-        DocumentCommit::Committed(committed) => committed,
+        DocumentCommit::Committed(committed) => {
+            normalizer::submit(
+                &webtag,
+                webview.native_view_id(),
+                NativeSignal::LocationChanged {
+                    url: committed.url.clone(),
+                },
+            );
+            committed
+        }
         DocumentCommit::Restored => {
             normalizer::submit(
                 &webtag,
@@ -2373,6 +2394,18 @@ pub fn on_page_end(webtag_str: &str, native_generation: &str, page_epoch: u64, u
         },
     );
     true
+}
+
+/// The engine's progress reached its end after a load set out.
+pub fn on_loading_ended(webtag_str: &str, native_generation: &str) {
+    let webtag = WebTag::from(webtag_str);
+    if let Some(webview) = webview_for_native_generation(&webtag, native_generation) {
+        normalizer::submit(
+            &webtag,
+            webview.native_view_id(),
+            NativeSignal::LoadingEnded,
+        );
+    }
 }
 
 pub fn on_person_acted(webtag_str: &str, native_generation: &str, by_engine: bool) {
@@ -2784,11 +2817,13 @@ pub fn check_navigation_policy(
     url: &str,
     has_user_gesture: bool,
     is_main_frame: bool,
+    sends_form: bool,
 ) -> bool {
     let webtag = WebTag::from(webtag_str);
     if let Some(webview) = webview_for_native_generation(&webtag, native_view_token) {
         record_map(&RECENT_NAV_URLS, &webtag, url);
-        let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame);
+        let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame)
+            .sending_form(sends_form);
         return matches!(
             webview.handle_navigation(&request),
             NavigationPolicy::Cancel

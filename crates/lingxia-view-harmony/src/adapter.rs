@@ -1013,15 +1013,11 @@ impl HostEvents for HarmonyAdapter {
         if *lock(&self.target) == Target::Unavailable
             && let Some(host) = self.host.get().and_then(WeakViewHost::upgrade)
         {
-            for mount in mounts {
-                host.webview_event(
-                    mount.web_id.clone(),
-                    lingxia_view::WebViewInbound::Error {
-                        failure: lingxia_view::WebViewFailure::Unsupported,
-                        message: "GPU composition is unavailable on this device".into(),
-                    },
-                );
-            }
+            host.refuse_webviews(
+                mounts,
+                lingxia_view::WebViewFailure::Unsupported,
+                "GPU composition is unavailable on this device",
+            );
             return;
         }
         let want_texture = !mounts.is_empty();
@@ -1036,6 +1032,9 @@ impl HostEvents for HarmonyAdapter {
     }
     fn exit_webview_fullscreen(&self, web_id: &str) {
         self.shell.exit_webview_fullscreen(self.token, web_id);
+    }
+    fn command_webview(&self, web_id: &str, command: lingxia_view::WebViewCommand) {
+        self.shell.command_webview(self.token, web_id, command);
     }
     fn clear_webviews(&self) {
         if self.texture.swap(false, Ordering::AcqRel) {

@@ -56,6 +56,12 @@
   "@view.error.appNotInstalled": {
     "defaultMessage": "이 앱이 설치되어 있지 않습니다."
   },
+  "@view.error.noPage": {
+    "defaultMessage": "여기에 표시할 페이지가 없습니다."
+  },
+  "@view.error.otherApp": {
+    "defaultMessage": "다른 앱에서 계속됩니다."
+  },
   "@view.error.limit": {
     "defaultMessage": "한도에 도달했습니다. 나중에 다시 시도하세요."
   }

@@ -201,8 +201,10 @@ pub use page::config::{OrientationConfig, PageOrientation, PageRenderer};
 #[cfg(feature = "webview")]
 pub use page::embedded_document::{
     BlockedLoad, BlockedLoadHandler, BlockedReason, EmbedDocumentMessage, EmbeddedDocument,
-    EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError,
+    EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError, Reloaded,
 };
+#[cfg(feature = "webview")]
+pub use page::screen::{DocumentSnapshot, DocumentStatus};
 #[cfg(feature = "webview")]
 pub use page::web_document;
 pub use page::{

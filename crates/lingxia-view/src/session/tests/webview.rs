@@ -305,6 +305,14 @@ fn a_moved_web_view_stays_live_and_a_faded_one_or_a_capture_draws_its_picture() 
         pixel(&capture.rasterize().unwrap(), 50, 50),
         [0, 255, 0, 255]
     );
+    // The document left the screen: a box in motion does not show it once more.
+    page.eval("globalThis.motion='fade'").unwrap();
+    crate::scene::webview::set_ready(wv.scope, &wv.web_id, false);
+    page.forget_web_picture(&key);
+    let empty = page.layout(140, 120, 1.0).unwrap();
+    let [r, g, b, _] = pixel(&empty.rasterize().unwrap(), 50, 50);
+    assert!(r > 200 && g > 200 && b > 200, "{:?}", [r, g, b]);
+    page.eval("globalThis.motion='none'").unwrap();
     // Not drawn yet (or cleared): the capture shows the box, not an older picture.
     crate::scene::webview::set_ready(wv.scope, &wv.web_id, false);
     let mut capture = page.layout(140, 120, 1.0).unwrap();
@@ -344,6 +352,7 @@ fn a_web_view_is_masked_where_a_later_ready_web_view_shows_through() {
         degraded,
         accessibility_hidden: false,
         handles_drags: false,
+        heard: false,
         dark: false,
         bounds,
         size: [bounds[2], bounds[3]],

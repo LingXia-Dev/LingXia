@@ -4,14 +4,17 @@ import { h } from './nodes.js';
 import { local, cellOf, hookKey, siteName } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
-import { sited, hostFailure } from './errors.js';
-import { noteField, noteRead } from './memo.js';
+import { sited, hostFailure, bridgeError } from './errors.js';
+import { noteField, noteRead, noteWebView } from './memo.js';
 
-const fields = ['url', 'title', 'error', 'fullscreen'];
-const empty = Object.freeze({ url: '', title: '', error: null, fullscreen: false });
+const idle = Object.freeze({ status: 'idle', loading: false, host: '', canGoBack: false, url: '', title: '', error: null, fullscreen: false });
+const pending = Object.freeze({ ...idle, status: 'pending', loading: true });
+const fields = Object.keys(idle);
 const sessions = new WeakMap();
 const readers = new Map();
 const latest = new Map();
+// The `src` each handle on the page shows.
+const committed = new Map();
 const latestSource = new Map();
 const latestLabel = new Map();
 const bareSessionMark = Symbol('bare fullscreen webview session');
@@ -22,24 +25,18 @@ let fullscreenSession = null;
 export function resetWebViews() {
   fullscreenSession = null;
   latest.clear();
+  committed.clear();
   latestSource.clear();
   latestLabel.clear();
 }
 
-export const webSessionName = handle => sessions.get(handle);
+const webSessionName = handle => sessions.get(handle)?.name;
 
 const same = (a, b) => Object.is(a, b)
   || (typeof a === 'object' && typeof b === 'object' && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b));
 
-function updateStatus(name, patch) {
-  const prev = latest.get(name) ?? empty;
-  const session = `name:${name}`;
-  const next = Object.freeze({
-    url: patch.url !== undefined ? patch.url : prev.url,
-    title: patch.title !== undefined ? patch.title : prev.title,
-    error: patch.error !== undefined ? (patch.error ? Object.freeze({ ...patch.error }) : null) : prev.error,
-    fullscreen: fullscreenSession === session,
-  });
+function publish(name, state) {
+  const next = Object.freeze({ ...state, fullscreen: fullscreenSession === `name:${name}` });
   latest.set(name, next);
   const named = readers.get(name);
   for (const reader of named ?? []) {
@@ -51,6 +48,40 @@ function updateStatus(name, patch) {
   }
 }
 
+const withoutFragment = src => src.split('#', 1)[0];
+
+/** The `<webview>`s of the page now committed: a handle none of them shows is idle again. */
+export function commitWebViews(views) {
+  const shown = new Map();
+  for (const { session, src } of views.values()) if (session.startsWith('name:')) shown.set(session.slice(5), src);
+  for (const name of [...committed.keys()]) {
+    if (shown.has(name)) continue;
+    committed.delete(name);
+    publish(name, idle);
+  }
+  for (const [name, src] of shown) {
+    const before = committed.get(name);
+    committed.set(name, src);
+    if (before !== undefined && withoutFragment(before) === withoutFragment(src)) continue;
+    publish(name, pending);
+  }
+}
+
+function hearState(name, { src, status, loading, host, canGoBack, url, title, error }) {
+  // What the document before had still to say.
+  if (committed.get(name) === undefined || withoutFragment(src) !== withoutFragment(committed.get(name))) return;
+  publish(name, { status, loading, host, canGoBack, url, title, error: error ? hostFailure(error) : null });
+}
+
+function command(name, op) {
+  outsideRender('webview command');
+  const { status, canGoBack } = latest.get(name) ?? idle;
+  if (op === 'reload' && (status === 'idle' || status === 'closed')) return Promise.reject(bridgeError('E_INVALID_STATE',
+    status === 'idle' ? 'reload(): no <webview> on the page shows this handle' : 'reload(): this document has ended; give its <webview> a new src'));
+  if (op === 'reload' || canGoBack) globalThis.__lingxiaWebViewCommand?.(`name:${name}`, op);
+  return Promise.resolve();
+}
+
 function setWebFullscreen(session) {
   if (fullscreenSession === session) return;
   const touched = [fullscreenSession, session].filter(s => s !== null);
@@ -59,16 +90,16 @@ function setWebFullscreen(session) {
   for (const each of touched) {
     if (each.startsWith('name:')) {
       const name = each.slice(5);
-      const prev = latest.get(name) ?? empty;
-      const next = Object.freeze({ ...prev, fullscreen: fullscreenSession === each });
+      const next = Object.freeze({ ...(latest.get(name) ?? idle), fullscreen: fullscreenSession === each });
       latest.set(name, next);
       for (const reader of readers.get(name) ?? []) {
         const { key, cell } = cellOf(reader.binding);
         if (page.locals.get(key) === cell) reader.binding.set(next);
       }
     }
-    for (const handler of page.committed?.webFullscreenHandlers?.get(each) ?? []) {
-      try { handler(Object.freeze({ fullscreen: fullscreenSession === each, timeStamp: Date.now() })); }
+    for (const { session: shown, onFullscreenChange } of page.committed?.webViews.values() ?? []) {
+      if (shown !== each || !onFullscreenChange) continue;
+      try { onFullscreenChange(Object.freeze({ fullscreen: fullscreenSession === each, timeStamp: Date.now() })); }
       catch (error) { report(sited(error)); }
     }
   }
@@ -78,7 +109,7 @@ export function useWebView() {
   if (arguments.length) throw Error('VIEW_WEBVIEW: useWebView takes no arguments');
   const key = hookKey('useWebView'), name = siteName(key);
   const session = `name:${name}`;
-  const binding = local(key, latest.get(name) ?? empty, 'webview');
+  const binding = local(key, latest.get(name) ?? idle, 'webview');
   const { cell } = cellOf(binding);
   let reader = cell.webReader;
   if (!reader) {
@@ -98,6 +129,8 @@ export function useWebView() {
     return field === 'fullscreen' ? fullscreenSession === session : binding.value[field];
   } });
   Object.assign(handle, {
+    reload: () => command(name, 'reload'),
+    goBack: () => command(name, 'back'),
     requestFullscreen: () => { outsideRender('webview command'); setWebFullscreen(session); return Promise.resolve(); },
     exitFullscreen: () => {
       outsideRender('webview command');
@@ -106,7 +139,7 @@ export function useWebView() {
     },
   });
   Object.freeze(handle);
-  sessions.set(handle, name);
+  sessions.set(handle, { name, cell });
   return handle;
 }
 
@@ -124,8 +157,11 @@ export function resolveBareWeb(resolve) {
   try { return resolve(); } finally { render.candidate.webFullscreenDrawn = kept; }
 }
 
+const drawn = session => [...render.candidate.webViews.values()].filter(view => view.session === session);
+const sourceOf = session => drawn(session).at(-1)?.src ?? latestSource.get(session);
+
 function BareWebFullscreen({ session }) {
-  const src = render.candidate.webSources?.get(session) ?? latestSource.get(session);
+  const src = sourceOf(session);
   const label = latestLabel.get(session) ?? 'Full screen web page';
   if (!src) return null;
   return h('dialog', {
@@ -160,24 +196,21 @@ export function resolveWebView(props, identity, parent, wire, on) {
   if (props.webView !== undefined && name === undefined)
     throw Error('VIEW_WEBVIEW: webView on <webview> takes the handle useWebView() returns');
   const session = bareSession ?? (name === undefined ? `el:${identity}` : `name:${name}`);
-  const candidateSources = render.candidate.webSources ??= new Map();
-  if (props.src !== undefined) {
-    candidateSources.set(session, props.src);
-    latestSource.set(session, props.src);
-  }
-  const src = props.src ?? candidateSources.get(session) ?? latestSource.get(session);
+  if (props.src !== undefined) latestSource.set(session, props.src);
+  const src = props.src ?? sourceOf(session);
   if (src === undefined)
     throw Error('VIEW_WEBVIEW: a <webview> needs src, or a useWebView() handle another <webview> gives one');
   latestLabel.set(session, props.ariaLabel);
+  // A list renders a row with a handle in it again rather than keep one that says nothing of it.
+  if (name !== undefined) noteRead(sessions.get(props.webView).cell);
+  const heard = name !== undefined || props.onError !== undefined
+    || bareSession !== undefined && drawn(session).some(view => view.heard);
+  noteWebView(identity, { session, src, heard, onFullscreenChange: props.onFullscreenChange });
   wire('webSrc', src);
   wire('webSession', session);
   if (props.handlesDrags) wire('webHandlesDrags', 1);
+  if (heard) wire('webHeard', 1);
   if (parent.inDialog && bareSession === undefined) shownWebInDialog(session);
-  if (props.onFullscreenChange !== undefined) {
-    const handlers = render.candidate.webFullscreenHandlers ??= new Map();
-    if (!handlers.has(session)) handlers.set(session, []);
-    handlers.get(session).push(props.onFullscreenChange);
-  }
   if (bareSession !== undefined) return;
   on('onWebEvent', (payload, timeStamp) => {
     const { events } = JSON.parse(payload);
@@ -185,12 +218,11 @@ export function resolveWebView(props, identity, parent, wire, on) {
     for (const event of events) {
       try {
         switch (event.type) {
-          case 'load':
-            if (name !== undefined) updateStatus(name, { url: event.url, title: event.title, error: null });
-            props.onLoad?.(Object.freeze({ url: event.url, title: event.title, timeStamp }));
+          case 'state':
+            if (name !== undefined) hearState(name, event);
             break;
-          case 'title':
-            if (name !== undefined) updateStatus(name, { title: event.title });
+          case 'load':
+            props.onLoad?.(Object.freeze({ url: event.url, title: event.title, timeStamp }));
             break;
           case 'message':
             props.onMessage?.(Object.freeze({ data: JSON.parse(event.json), origin: event.origin, timeStamp }));
@@ -198,12 +230,9 @@ export function resolveWebView(props, identity, parent, wire, on) {
           case 'blocked':
             props.onBlocked?.(Object.freeze({ url: event.url, timeStamp }));
             break;
-          case 'error': {
-            const error = hostFailure(event);
-            if (name !== undefined) updateStatus(name, { error });
-            props.onError?.(Object.freeze({ error, timeStamp }));
+          case 'error':
+            props.onError?.(Object.freeze({ error: hostFailure(event), timeStamp }));
             break;
-          }
           case 'fullscreenchange': {
             const next = Boolean(event.fullscreen);
             if (next) setWebFullscreen(session);

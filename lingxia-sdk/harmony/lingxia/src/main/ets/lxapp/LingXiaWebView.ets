@@ -234,6 +234,8 @@ export struct LingXiaWebView {
   // from its end.
   private mainFrameFailed: boolean = false
   private personActs: PersonActs = new PersonActs();
+  // Progress below its end was reported since the last top-level load set out.
+  private loadingSeen: boolean = false
   private jsDialogs: Set<OpenWebJsDialog> = new Set()
   // The compiler ties a dialog to its panel only through a member it is assigned to.
   private jsDialogController: CustomDialogController | null = null
@@ -540,6 +542,9 @@ export struct LingXiaWebView {
             try {
               isMainFrame = request.isMainFrame();
             } catch {}
+            if (isMainFrame) {
+              this.loadingSeen = false;
+            }
             if (PersonActs.started(request)) {
               WebViewManager.personActed(this.webTag, this.controller, true);
             }
@@ -548,7 +553,8 @@ export struct LingXiaWebView {
               WebViewManager.getGenerationForController(this.webTag, this.controller),
               url,
               hasUserGesture,
-              isMainFrame
+              isMainFrame,
+              request.getRequestMethod() === 'POST'
             );
           }
         }
@@ -581,6 +587,21 @@ export struct LingXiaWebView {
           event.error.getErrorCode(),
           event.error.getErrorInfo() ?? 'unknown error'
         );
+      })
+      .onDataResubmitted((event) => {
+        // A form goes out again only by the person's hand. No load comes of this one.
+        event.handler.cancel();
+        this.loadingSeen = false;
+        WebViewManager.loadingEnded(this.webTag, this.controller);
+      })
+      .onProgressChange((event) => {
+        // ArkWeb reports a load it gave up nowhere but here: its progress reaches the end.
+        if ((event?.newProgress ?? 100) < 100) {
+          this.loadingSeen = true;
+        } else if (this.loadingSeen) {
+          this.loadingSeen = false;
+          WebViewManager.loadingEnded(this.webTag, this.controller);
+        }
       })
       .onPageBegin((event) => {
         this.documentCommitted = false;

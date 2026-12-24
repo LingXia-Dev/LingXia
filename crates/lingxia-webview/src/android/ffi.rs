@@ -556,6 +556,31 @@ fn android_load_error_kind(error_code: i32, description: &str) -> LoadErrorKind 
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onLoadingEnded(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        if let Some(native_view_id) = native_view_id_from_jni(native_view_id, "loading-ended") {
+            normalizer::submit(
+                &WebTag::new(&appid, &path, session_id),
+                native_view_id,
+                NativeSignal::LoadingEnded,
+            );
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onLoadError(
     mut env: EnvUnowned,
     _this: JObject,
@@ -1068,6 +1093,7 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNavigationP
     url: JString,
     has_user_gesture: jboolean,
     is_main_frame: jboolean,
+    sends_form: jboolean,
 ) -> bool {
     env.with_env(|env| -> Result<bool, jni::errors::Error> {
         let appid: String = appid.try_to_string(env)?;
@@ -1085,7 +1111,8 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNavigationP
 
         let webtag = WebTag::new(&appid, &path, session_id);
         if let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) {
-            let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame);
+            let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame)
+                .sending_form(sends_form);
             return Ok(matches!(
                 webview.handle_navigation(&request),
                 NavigationPolicy::Cancel

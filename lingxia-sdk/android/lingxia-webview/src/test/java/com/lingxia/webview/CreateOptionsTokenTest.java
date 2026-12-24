@@ -8,6 +8,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Base64;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -17,9 +19,12 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 @RunWith(RobolectricTestRunner.class)
@@ -152,6 +157,7 @@ public final class CreateOptionsTokenTest {
         assertNull(allowedClient.shouldInterceptRequest(
                 allowedView, request("https://trusted.example/post", "POST", true)));
         assertEquals(1, allowedView.navigationChecks);
+        assertTrue(allowedView.lastSentForm);
         assertEquals(0, allowedView.schemeChecks);
 
         // Main-frame GET and subframe POST are not re-checked in shouldInterceptRequest.
@@ -179,12 +185,29 @@ public final class CreateOptionsTokenTest {
         };
     }
 
+    @Test
+    public void a_form_is_not_sent_again_and_its_load_ends() {
+        TestWebView view = new TestWebView(false);
+        List<String> answers = new ArrayList<>();
+        Handler handler = new Handler(Looper.getMainLooper(), message -> {
+            answers.add((String) message.obj);
+            return true;
+        });
+        new LingXiaWebViewClient(view).onFormResubmission(
+                view, handler.obtainMessage(0, "keep"), handler.obtainMessage(0, "send"));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Collections.singletonList("keep"), answers);
+        assertEquals(1, view.loadingEnds);
+    }
+
     private static final class TestWebView extends LingXiaWebView {
         private final boolean blockNavigation;
         boolean forceSkipRustIntercept;
         int navigationChecks;
         int schemeChecks;
+        boolean lastSentForm;
         int acts;
+        int loadingEnds;
 
         TestWebView(boolean blockNavigation) {
             super(RuntimeEnvironment.getApplication());
@@ -202,9 +225,16 @@ public final class CreateOptionsTokenTest {
         }
 
         @Override
-        boolean checkNavigationPolicy(String url, boolean hasUserGesture, boolean isMainFrame) {
+        boolean checkNavigationPolicy(
+                String url, boolean hasUserGesture, boolean isMainFrame, boolean sendsForm) {
             navigationChecks++;
+            lastSentForm = sendsForm;
             return blockNavigation;
+        }
+
+        @Override
+        void loadingEnded() {
+            loadingEnds++;
         }
 
         @Override

@@ -42,6 +42,8 @@ pub(crate) enum NativeSignal {
         key: Option<NativeKey>,
         result: NativeNavigationResult,
     },
+    /// The engine loads nothing any more, whether or not it reported the load.
+    LoadingEnded,
     LocationChanged {
         url: String,
     },
@@ -71,6 +73,7 @@ pub(crate) enum NativeNavigationResult {
 
 enum Output {
     Nav(NavigationEvent),
+    LoadingEnded,
     State(WebViewStateChange),
     DocumentCommitted {
         generation: DocumentGeneration,
@@ -742,8 +745,20 @@ impl EventNormalizer {
                     }
                     None => state.tracker.suppressed_keyless += 1,
                 }
-                Vec::new()
+                // A redirect policy refused: the attempt it belongs to had started, and ends here.
+                match key.and_then(|key| state.tracker.by_key.remove(&key)) {
+                    Some(id) => {
+                        state.documents.finished(key, false);
+                        state.tracker.retire(id);
+                        vec![Output::Nav(NavigationEvent::Cancelled {
+                            id,
+                            reason: NavigationCancellationReason::Other,
+                        })]
+                    }
+                    None => Vec::new(),
+                }
             }
+            NativeSignal::LoadingEnded => vec![Output::LoadingEnded],
             NativeSignal::DocumentCommitted { key } => {
                 document_committed_outputs(&self.webtag, &mut state, key)
             }
@@ -807,6 +822,11 @@ impl EventNormalizer {
                 }
                 for observer in observers {
                     observer(WebViewObservedEvent::Navigation(event));
+                }
+            }
+            Output::LoadingEnded => {
+                if let Some(delegate) = &delegate {
+                    delegate.on_loading_ended(self.native_view_id);
                 }
             }
             Output::State(change) => {
@@ -1303,6 +1323,32 @@ mod tests {
             },
         );
         assert!(events.lock().unwrap().is_empty());
+    }
+
+    // WebView2 asks the policy again for each redirect of one navigation.
+    #[test]
+    fn a_refused_redirect_ends_the_load_it_belongs_to() {
+        let webtag = tag("refused-redirect");
+        let events = capture(&webtag);
+        submit(
+            &webtag,
+            NativeSignal::NavigationStarted {
+                key: Some(7),
+                url: "https://a/".into(),
+            },
+        );
+        submit(&webtag, NativeSignal::NavigationSuppressed { key: Some(7) });
+        submit(
+            &webtag,
+            NativeSignal::NavigationFinished {
+                key: Some(7),
+                result: NativeNavigationResult::Cancelled(None),
+            },
+        );
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["started:https://a/", "cancelled:Other"]
+        );
     }
 
     #[test]

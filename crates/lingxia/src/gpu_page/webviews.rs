@@ -10,22 +10,54 @@ use lingxia_view_harmony::lingxia_view;
 use lingxia_view_windows::lingxia_view;
 
 use super::{Token, page_of};
-use lingxia_view::scene::webview::{WebViewFailure, WebViewInbound, WebViewMount};
+use lingxia_view::scene::webview::{
+    WebViewCommand, WebViewFailure, WebViewInbound, WebViewMount, WebViewReport, WebViewStatus,
+};
 use lxapp::web_document::is_granted_source;
-use lxapp::{EmbeddedDocumentOptions, EmbeddedErrorCode, OpenEmbeddedError};
+use lxapp::{
+    DocumentSnapshot, DocumentStatus, EmbeddedDocumentOptions, EmbeddedErrorCode,
+    EmbeddedSourceError, OpenEmbeddedError, Reloaded,
+};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 static NEXT_DOC_SEQ: AtomicU64 = AtomicU64::new(1);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// Whoever opens it takes the latest `src`.
+    Opening,
+    /// The document says itself how it goes on, also that it is over.
+    Open,
+    /// It could not be opened.
+    Failed,
+}
+
 struct Entry {
     doc_id: String,
     revision: u64,
     src: String,
-    opened: bool,
+    phase: Phase,
+    /// The document is on screen.
     ready: bool,
+    /// The number of the last report of it.
+    reported: u64,
     mount: WebViewMount,
+}
+
+impl Entry {
+    fn new(mount: &WebViewMount) -> Self {
+        Self {
+            doc_id: next_doc_id(&mount.web_id),
+            revision: 1,
+            src: mount.src.clone(),
+            phase: Phase::Opening,
+            ready: false,
+            reported: 0,
+            mount: mount.clone(),
+        }
+    }
 }
 
 fn strip_fragment(s: &str) -> &str {
@@ -72,11 +104,10 @@ fn doc_id_of(token: Token, web_id: &str) -> Option<String> {
         .map(|e| e.doc_id.clone())
 }
 
-/// One load or `src` change the runtime owes a document.
+/// A document to open, or the `src` one that is open is to go to.
 struct Action {
     web_id: String,
     doc_id: String,
-    revision: u64,
     src: String,
     was_opened: bool,
 }
@@ -126,35 +157,29 @@ impl PageWebViews {
                         }
                         entry.revision += 1;
                         entry.src = mount.src.clone();
-                        changes.actions.push(Action {
-                            web_id: mount.web_id.clone(),
-                            doc_id: entry.doc_id.clone(),
-                            revision: entry.revision,
-                            src: mount.src.clone(),
-                            was_opened: entry.opened,
-                        });
+                        let was_opened = entry.phase == Phase::Open;
+                        if entry.phase != Phase::Opening {
+                            if !was_opened {
+                                entry.phase = Phase::Opening;
+                            }
+                            changes.actions.push(Action {
+                                web_id: mount.web_id.clone(),
+                                doc_id: entry.doc_id.clone(),
+                                src: mount.src.clone(),
+                                was_opened,
+                            });
+                        }
                     }
                 }
                 None => {
-                    let doc_id = next_doc_id(&mount.web_id);
-                    self.entries.insert(
-                        mount.web_id.clone(),
-                        Entry {
-                            doc_id: doc_id.clone(),
-                            revision: 1,
-                            src: mount.src.clone(),
-                            opened: false,
-                            ready: false,
-                            mount: mount.clone(),
-                        },
-                    );
+                    let entry = Entry::new(mount);
                     changes.actions.push(Action {
                         web_id: mount.web_id.clone(),
-                        doc_id,
-                        revision: 1,
+                        doc_id: entry.doc_id.clone(),
                         src: mount.src.clone(),
                         was_opened: false,
                     });
+                    self.entries.insert(mount.web_id.clone(), entry);
                 }
             }
         }
@@ -203,19 +228,15 @@ pub(crate) fn sync_webviews(
         }
     }
 
-    if !replaced.is_empty() {
-        for web_id in &replaced {
-            deliver(token, web_id.clone(), WebViewInbound::Ready(false));
+    if replaced.is_empty() {
+        ui_sync(token, mounts);
+    } else {
+        for mount in mounts.iter().filter(|m| replaced.contains(&m.web_id)) {
+            let report = report_of(DocumentSnapshot::pending(&mount.src));
+            deliver(token, mount.web_id.clone(), WebViewInbound::State(report));
         }
-        // The host keeps one native view per `<webview>`: it lets the old one go first.
-        let kept: Vec<WebViewMount> = mounts
-            .iter()
-            .filter(|mount| !replaced.contains(&mount.web_id))
-            .cloned()
-            .collect();
-        ui_sync(token, &kept);
+        replace_views(token, mounts, &replaced, ui_sync);
     }
-    ui_sync(token, mounts);
 
     if !removed.is_empty() {
         std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
@@ -231,7 +252,6 @@ pub(crate) fn sync_webviews(
         let Action {
             web_id,
             doc_id,
-            revision,
             src,
             was_opened,
         } = action;
@@ -244,9 +264,74 @@ pub(crate) fn sync_webviews(
         };
         std::mem::drop(
             rong_rt::RongExecutor::global()
-                .spawn(async move { reconcile_one(shown, revision, src, was_opened).await }),
+                .spawn(async move { reconcile_one(shown, src, was_opened).await }),
         );
     }
+}
+
+/// The host keeps one native view per `<webview>`: it lets the old ones go first.
+fn replace_views(token: Token, mounts: &[WebViewMount], replaced: &[String], ui_sync: UiSync) {
+    let kept: Vec<WebViewMount> = mounts
+        .iter()
+        .filter(|mount| !replaced.contains(&mount.web_id))
+        .cloned()
+        .collect();
+    ui_sync(token, &kept);
+    ui_sync(token, mounts);
+}
+
+/// What the page asks of the document in `web_id`.
+pub(crate) fn command_webview(
+    token: Token,
+    web_id: &str,
+    command: WebViewCommand,
+    deliver: Deliver,
+    ui_sync: UiSync,
+) {
+    let Some((doc_id, phase)) = web_registry()
+        .get(&token)
+        .and_then(|views| views.entries.get(web_id))
+        .map(|entry| (entry.doc_id.clone(), entry.phase))
+    else {
+        return;
+    };
+    let shown = Shown {
+        token,
+        web_id: web_id.to_string(),
+        doc_id,
+        deliver,
+        ui_sync,
+    };
+    std::mem::drop(rong_rt::RongExecutor::global().spawn(async move {
+        let Some(page) = page_of(token) else {
+            return;
+        };
+        let start_at = match (phase, command) {
+            (Phase::Open, _) => {
+                let Some(doc) = page.embedded_document(&shown.doc_id) else {
+                    return;
+                };
+                let outcome = rong_rt::RongExecutor::global()
+                    .spawn_blocking(move || match command {
+                        WebViewCommand::Reload => doc.reload(),
+                        WebViewCommand::GoBack => {
+                            doc.go_back();
+                            Reloaded::Here
+                        }
+                    })
+                    .await;
+                match outcome {
+                    Ok(Reloaded::InNewView { start_at }) => start_at,
+                    _ => return,
+                }
+            }
+            (Phase::Failed, WebViewCommand::Reload) => None,
+            _ => return,
+        };
+        if let Some(shown) = shown.in_a_new_view(&page) {
+            open(shown, page, start_at).await;
+        }
+    }));
 }
 
 /// One document of a `<webview>`. The `<webview>` may show another by the time a late event of
@@ -287,18 +372,87 @@ impl Shown {
         Some((changed, views.current_mounts()))
     }
 
-    /// Delivers readiness and `event`, then places the views for it.
-    fn settle(&self, ready: bool, event: WebViewInbound) {
-        let Some(((), mounts)) = self.update(|entry| entry.ready = ready) else {
+    /// Tells the page what its box shows, and places the view for it. Nothing of a `src` the page
+    /// has left behind.
+    fn report(&self, now: DocumentSnapshot) {
+        let ready = now.status == DocumentStatus::Done;
+        let placed = self.update(|entry| {
+            let news = now.sequence >= entry.reported
+                && strip_fragment(&now.src) == strip_fragment(&entry.src);
+            news.then(|| {
+                entry.reported = now.sequence;
+                std::mem::replace(&mut entry.ready, ready) != ready
+            })
+        });
+        let Some((Some(moved), mounts)) = placed else {
             return;
         };
-        self.deliver(WebViewInbound::Ready(ready));
-        self.deliver(event);
-        (self.ui_sync)(self.token, &mounts);
+        self.deliver(WebViewInbound::State(report_of(now)));
+        if moved {
+            (self.ui_sync)(self.token, &mounts);
+        }
+    }
+
+    /// Whether the page hears that a load failed.
+    fn is_heard(&self) -> bool {
+        self.update(|entry| entry.mount.heard)
+            .is_some_and(|(heard, _)| heard)
+    }
+
+    /// The same `<webview>` with a document yet to be opened, in place of this one.
+    fn in_a_new_view(self, page: &lxapp::PageInstance) -> Option<Self> {
+        let ((doc_id, src), mounts) = self
+            .update(|entry| {
+                // Another command did it already.
+                if entry.phase == Phase::Opening {
+                    return None;
+                }
+                *entry = Entry {
+                    revision: entry.revision + 1,
+                    ..Entry::new(&entry.mount)
+                };
+                Some((entry.doc_id.clone(), entry.src.clone()))
+            })
+            .and_then(|(new, mounts)| Some((new?, mounts)))?;
+        let new = Self {
+            doc_id,
+            ..self.clone()
+        };
+        new.report(DocumentSnapshot::pending(&src));
+        replace_views(
+            self.token,
+            &mounts,
+            std::slice::from_ref(&self.web_id),
+            self.ui_sync,
+        );
+        let page = page.clone();
+        std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
+            page.close_embedded_document(&self.doc_id);
+        }));
+        Some(new)
     }
 }
 
-async fn reconcile_one(shown: Shown, revision: u64, src: String, was_opened: bool) {
+fn report_of(now: DocumentSnapshot) -> WebViewReport {
+    WebViewReport {
+        sequence: now.sequence,
+        src: now.src,
+        status: match now.status {
+            DocumentStatus::Pending => WebViewStatus::Pending,
+            DocumentStatus::Done => WebViewStatus::Done,
+            DocumentStatus::Failed => WebViewStatus::Failed,
+            DocumentStatus::Closed => WebViewStatus::Closed,
+        },
+        loading: now.loading,
+        host: now.host,
+        can_go_back: now.can_go_back,
+        url: now.url,
+        title: now.title,
+        error: now.error.map(|error| (failure(error.code), error.message)),
+    }
+}
+
+async fn reconcile_one(shown: Shown, src: String, was_opened: bool) {
     let Some(page) = page_of(shown.token) else {
         return;
     };
@@ -307,42 +461,102 @@ async fn reconcile_one(shown: Shown, revision: u64, src: String, was_opened: boo
         let Some(views) = reg.get_mut(&shown.token).filter(|p| {
             p.entries
                 .get(&shown.web_id)
-                .is_some_and(|e| e.doc_id == shown.doc_id && e.revision == revision)
+                .is_some_and(|e| e.doc_id == shown.doc_id)
         }) else {
             return;
         };
         views.page.get_or_insert_with(|| page.clone());
     }
-
-    if was_opened && let Some(doc) = page.embedded_document(&shown.doc_id) {
-        let outcome = rong_rt::RongExecutor::global()
+    if !was_opened {
+        open(shown, page, None).await;
+    } else if let Some(doc) = page.embedded_document(&shown.doc_id) {
+        let _ = rong_rt::RongExecutor::global()
             .spawn_blocking(move || doc.set_source(&src))
             .await;
-        if let Ok(Err(err)) = outcome {
-            shown.settle(
-                false,
-                WebViewInbound::Error {
-                    failure: failure(err.code),
-                    message: err.message,
-                },
-            );
+    }
+}
+
+/// Opens the document of `shown` with its `src`, whichever that is by then, at `start_at` when the
+/// document was there before.
+async fn open(shown: Shown, page: lxapp::PageInstance, mut start_at: Option<String>) {
+    loop {
+        let Some(((src, revision), _)) = shown.update(|entry| (entry.src.clone(), entry.revision))
+        else {
+            return;
+        };
+        let options = options(&shown, start_at.take());
+        let error = match page
+            .open_embedded_document_typed(&shown.doc_id, &src, options)
+            .await
+        {
+            Ok(doc) => {
+                let opened = shown.update(|entry| {
+                    entry.phase = Phase::Open;
+                    (entry.revision != revision).then(|| entry.src.clone())
+                });
+                let Some((newer_src, mounts)) = opened else {
+                    std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
+                        page.close_embedded_document(&shown.doc_id);
+                    }));
+                    return;
+                };
+                (shown.ui_sync)(shown.token, &mounts);
+                if let Some(newer_src) = newer_src {
+                    let _ = rong_rt::RongExecutor::global()
+                        .spawn_blocking(move || doc.set_source(&newer_src))
+                        .await;
+                }
+                return;
+            }
+            Err(OpenEmbeddedError::Closed) => {
+                shown.update(|entry| entry.phase = Phase::Open);
+                return;
+            }
+            Err(OpenEmbeddedError::Source(error)) => error,
+            Err(OpenEmbeddedError::Runtime(error)) => EmbeddedSourceError {
+                code: EmbeddedErrorCode::Network,
+                message: error.to_string(),
+            },
+        };
+        let failed = shown.update(|entry| {
+            let current = entry.revision == revision;
+            if current {
+                entry.phase = Phase::Failed;
+            }
+            current
+        });
+        match failed {
+            None => return,
+            // The page gave it another `src` meanwhile.
+            Some((false, _)) => continue,
+            Some((true, _)) => {}
         }
+        if !shown.is_heard()
+            && let Some(warn) = page.empty_box_warning(&src)
+        {
+            warn();
+        }
+        shown.report(DocumentSnapshot::failed(&src, error.clone()));
+        shown.fail(error.code, error.message);
         return;
     }
+}
 
+fn options(shown: &Shown, start_at: Option<String>) -> EmbeddedDocumentOptions {
+    let on_state = shown.clone();
+    let listens = shown.clone();
     let on_load = shown.clone();
-    let on_title = shown.clone();
     let on_message = shown.clone();
     let on_blocked = shown.clone();
     let on_error = shown.clone();
     let on_fullscreen = shown.clone();
-    let options = EmbeddedDocumentOptions {
+    EmbeddedDocumentOptions {
         hosts: None,
+        start_at,
+        on_state: Some(Arc::new(move |now| on_state.report(now))),
+        listens: Some(Arc::new(move || listens.is_heard())),
         on_load: Some(Arc::new(move |url, title| {
-            on_load.settle(true, WebViewInbound::Load { url, title });
-        })),
-        on_title: Some(Arc::new(move |title| {
-            on_title.deliver(WebViewInbound::Title(title));
+            on_load.deliver(WebViewInbound::Load { url, title });
         })),
         on_message: Some(Arc::new(move |msg| {
             on_message.deliver(WebViewInbound::Message {
@@ -354,64 +568,10 @@ async fn reconcile_one(shown: Shown, revision: u64, src: String, was_opened: boo
         on_blocked: Some(Arc::new(move |blocked| {
             on_blocked.deliver(WebViewInbound::Blocked { url: blocked.url });
         })),
-        on_error: Some(Arc::new(move |code, message| {
-            if code == EmbeddedErrorCode::Network {
-                on_error.fail(code, message);
-            } else {
-                on_error.settle(
-                    false,
-                    WebViewInbound::Error {
-                        failure: failure(code),
-                        message,
-                    },
-                );
-            }
-        })),
+        on_error: Some(Arc::new(move |code, message| on_error.fail(code, message))),
         on_fullscreen: Some(Arc::new(move |fullscreen| {
             on_fullscreen.deliver(WebViewInbound::Fullscreen(fullscreen));
         })),
-    };
-
-    match page
-        .open_embedded_document_typed(&shown.doc_id, &src, options)
-        .await
-    {
-        Ok(doc) => {
-            let opened = shown.update(|entry| {
-                entry.opened = true;
-                (entry.revision != revision).then(|| entry.src.clone())
-            });
-            let Some((newer_src, mounts)) = opened else {
-                std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
-                    page.close_embedded_document(&shown.doc_id);
-                }));
-                return;
-            };
-            (shown.ui_sync)(shown.token, &mounts);
-            if let Some(newer_src) = newer_src {
-                let outcome = rong_rt::RongExecutor::global()
-                    .spawn_blocking(move || doc.set_source(&newer_src))
-                    .await;
-                if let Ok(Err(err)) = outcome {
-                    shown.deliver(WebViewInbound::Ready(false));
-                    shown.fail(err.code, err.message);
-                }
-            }
-        }
-        Err(error) => {
-            if shown
-                .update(|entry| entry.revision == revision)
-                .is_none_or(|(current, _)| !current)
-            {
-                return;
-            }
-            let (code, message) = match error {
-                OpenEmbeddedError::Source(err) => (err.code, err.message),
-                OpenEmbeddedError::Runtime(err) => (EmbeddedErrorCode::Network, err.to_string()),
-            };
-            shown.deliver(WebViewInbound::Ready(false));
-            shown.fail(code, message);
-        }
     }
 }
 
@@ -421,6 +581,8 @@ fn failure(code: EmbeddedErrorCode) -> WebViewFailure {
         EmbeddedErrorCode::NotGranted => WebViewFailure::NotGranted,
         EmbeddedErrorCode::Network => WebViewFailure::Network,
         EmbeddedErrorCode::Crashed => WebViewFailure::Crashed,
+        EmbeddedErrorCode::Download => WebViewFailure::Download,
+        EmbeddedErrorCode::OpensApp => WebViewFailure::OpensApp,
         EmbeddedErrorCode::Unsupported => WebViewFailure::Unsupported,
     }
 }
@@ -517,7 +679,11 @@ pub(crate) fn child_webtag(token: Token, web_id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PageWebViews, WebViewMount};
+    use super::{
+        DocumentSnapshot, DocumentStatus, PageWebViews, Shown, Token, WebViewInbound, WebViewMount,
+        WebViewStatus, web_registry,
+    };
+    use std::sync::Mutex;
 
     fn mount(web_id: &str, src: &str) -> WebViewMount {
         WebViewMount {
@@ -528,6 +694,7 @@ mod tests {
             degraded: false,
             accessibility_hidden: false,
             handles_drags: false,
+            heard: false,
             dark: false,
             bounds: [0.0, 0.0, 300.0, 200.0],
             size: [300.0, 200.0],
@@ -569,5 +736,62 @@ mod tests {
         }
         let changes = views.apply(&[]);
         assert_eq!(changes.removed, [shown.unwrap()]);
+    }
+
+    #[test]
+    fn a_page_hears_nothing_of_a_document_it_has_left() {
+        static TOLD: Mutex<Vec<(String, WebViewStatus)>> = Mutex::new(Vec::new());
+        static PLACED: Mutex<usize> = Mutex::new(0);
+        fn tell(_: Token, _: String, event: WebViewInbound) {
+            if let WebViewInbound::State(report) = event {
+                TOLD.lock().unwrap().push((report.src, report.status));
+            }
+        }
+        fn place(_: Token, _: &[WebViewMount]) {
+            *PLACED.lock().unwrap() += 1;
+        }
+        const TOKEN: Token = Token::MAX;
+        let mut views = PageWebViews::default();
+        views.apply(&[mount("wv-1", "https://a.example/form")]);
+        let shown = Shown {
+            token: TOKEN,
+            web_id: "wv-1".into(),
+            doc_id: views.entries["wv-1"].doc_id.clone(),
+            deliver: tell,
+            ui_sync: place,
+        };
+        web_registry().insert(TOKEN, views);
+        let done = |src: &str| DocumentSnapshot {
+            loading: false,
+            status: DocumentStatus::Done,
+            ..DocumentSnapshot::pending(src)
+        };
+
+        let late = DocumentSnapshot::pending("https://a.example/form");
+        shown.report(done("https://a.example/form#name"));
+        shown.report(late);
+        let of_the_old_source = done("https://a.example/form");
+        web_registry()
+            .get_mut(&TOKEN)
+            .unwrap()
+            .apply(&[mount("wv-1", "https://b.example/")]);
+        shown.report(of_the_old_source);
+        assert_eq!(
+            *TOLD.lock().unwrap(),
+            [(
+                "https://a.example/form#name".to_string(),
+                WebViewStatus::Done
+            )]
+        );
+        assert_eq!(*PLACED.lock().unwrap(), 1, "the view came on screen once");
+
+        // Another document took its place: it is not even asked whether anybody listens.
+        web_registry()
+            .get_mut(&TOKEN)
+            .unwrap()
+            .apply(&[mount("wv-1", "lx-web-document:one")]);
+        shown.report(done("lx-web-document:one"));
+        assert_eq!(TOLD.lock().unwrap().len(), 1);
+        web_registry().remove(&TOKEN);
     }
 }

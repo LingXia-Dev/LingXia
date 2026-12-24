@@ -2786,6 +2786,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         inner.poll_gpu(poller);
                     }
                     yielded = session.take_yield();
+                    inner.webview_commands(session.take_webview_commands());
                     #[cfg(feature = "audio")]
                     inner.audio_after_job(session);
                     result

@@ -5,7 +5,7 @@
 //! first of callback, removal, crash and a dropped handle ends the document, before its view is
 //! taken down, and nothing the view still does is heard after that.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -13,13 +13,13 @@ use lingxia_webview::url_callback::CallbackUrl;
 use lingxia_webview::{
     DocumentGeneration, IncomingWebMessage, LogLevel, NativeWebViewId, NavigationEvent,
     NavigationId, NavigationPolicy, NavigationRequest, NewWindowPolicy, WebView, WebViewDelegate,
+    WebViewStateChange,
 };
 use tokio::sync::oneshot;
 
+use super::account::Account;
 use super::config::PageRenderer;
-use super::embedded_document::{
-    DocumentErrorHandler, DocumentLoadHandler, EmbeddedErrorCode, EmbeddedSourceError,
-};
+use super::embedded_document::{EmbeddedErrorCode, EmbeddedSourceError, answered_with_download};
 use super::handle::PageHandle;
 use super::{PageInstance, PageInstanceInner};
 use crate::lxapp::LxApp;
@@ -27,8 +27,6 @@ use crate::web_navigation::{CallbackWait, LeaveGate, Outcome, Step, granted_step
 
 const SOURCE_PREFIX: &str = "lx-web-document:";
 const LOAD_FAILED: &str = "the web page could not be loaded";
-const CRASHED: &str = "the web page's process ended";
-const UNAVAILABLE: &str = "this device could not show a web page";
 
 /// How long a dev session waits before it says that no `<webview>` shows a granted source.
 const UNSHOWN: Duration = Duration::from_secs(10);
@@ -285,10 +283,10 @@ pub(super) fn load_failed() -> EmbeddedSourceError {
     }
 }
 
-pub(super) fn unavailable() -> EmbeddedSourceError {
+fn opens_app() -> EmbeddedSourceError {
     EmbeddedSourceError {
-        code: EmbeddedErrorCode::Unsupported,
-        message: UNAVAILABLE.to_string(),
+        code: EmbeddedErrorCode::OpensApp,
+        message: "the document leads to another app".to_string(),
     }
 }
 
@@ -395,7 +393,7 @@ impl PageInstance {
 
 #[cfg(test)]
 impl PageInstance {
-    /// Whether the document of `source`, drawn in the `<webview>` document `node_id`, loads `url`.
+    /// Whether the document of `source`, opened in the `<webview>` document `node_id`, loads `url`.
     pub(crate) fn web_document_loads_for_test(
         &self,
         source: &str,
@@ -403,8 +401,15 @@ impl PageInstance {
         url: &str,
     ) -> bool {
         let document = self.claimed_web_document(source, node_id).unwrap();
-        document.drawn.store(true, Ordering::Release);
-        document.loads(url, true)
+        let account = Account::new(
+            source,
+            url,
+            None,
+            &mut Default::default(),
+            Default::default(),
+        );
+        document.tell(&account);
+        document.loads(url, Asked::Document, false)
     }
 }
 
@@ -413,8 +418,6 @@ pub(super) struct GrantedDocument {
     page: Weak<PageInstanceInner>,
     wait: CallbackWait,
     gate: LeaveGate,
-    /// A page of it has been on screen.
-    drawn: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -423,6 +426,17 @@ struct State {
     start_url: Option<String>,
     place: Place,
     view: Weak<WebView>,
+    /// What its page knows of it, once a `<webview>` shows it.
+    account: Option<Arc<Account>>,
+}
+
+/// What a load is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    Document,
+    Frame,
+    /// A new window, which opens in place of the document.
+    Window,
 }
 
 /// The `<webview>` document a granted one is shown by.
@@ -456,11 +470,11 @@ impl GrantedDocument {
             page,
             wait,
             gate: LeaveGate::default(),
-            drawn: AtomicBool::new(false),
             state: Mutex::new(State {
                 start_url: Some(start_url),
                 place: Place::Nowhere,
                 view: Weak::new(),
+                account: None,
             }),
         };
         (Arc::new(document), result)
@@ -484,14 +498,44 @@ impl GrantedDocument {
         !self.wait.is_over()
     }
 
+    /// The page hears through `account` what becomes of the document, its end too when that came
+    /// first.
+    pub(super) fn tell(&self, account: &Arc<Account>) {
+        self.lock().account = Some(Arc::clone(account));
+        if self.wait.is_over() {
+            account.end();
+        }
+    }
+
+    pub(super) fn account(&self) -> Option<Arc<Account>> {
+        self.lock().account.clone()
+    }
+
     /// Ends the document with `outcome`. Only the first call does anything, and answers `true`.
     pub(super) fn end(&self, outcome: Outcome) -> bool {
         let ended = self.wait.end(outcome);
         if ended {
-            self.lock().start_url = None;
-            self.end_js_dialogs();
+            self.tell_end();
         }
         ended
+    }
+
+    /// Native code has its outcome: the page hears that there is nothing to see any more.
+    fn tell_end(&self) {
+        self.lock().start_url = None;
+        self.end_js_dialogs();
+        if let Some(account) = self.account() {
+            account.end();
+        }
+    }
+
+    /// The page loads again what failed, which opens the document a second time.
+    pub(super) fn reopens(&self) {
+        if let Some(account) = self.account()
+            && account.screen().has_failed()
+        {
+            self.gate.acted();
+        }
     }
 
     fn end_js_dialogs(&self) {
@@ -502,23 +546,44 @@ impl GrantedDocument {
     }
 
     /// Whether the document loads `url`. Its callback ends it here, whichever frame asked.
-    fn loads(&self, url: &str, top_level: bool) -> bool {
+    fn loads(&self, url: &str, asked: Asked, sends_form: bool) -> bool {
         if self.wait.is_over() {
             return false;
         }
         if !self.wait.goes_on_to(url) {
-            self.end_js_dialogs();
+            self.tell_end();
             return false;
         }
-        match granted_step(url, top_level) {
-            Step::Load => true,
+        let account = self.account();
+        // The document goes on when it only got no window.
+        let refused = |why| {
+            if asked == Asked::Document
+                && let Some(account) = &account
+            {
+                account.refused(url, why);
+            }
+        };
+        match granted_step(url, asked != Asked::Frame) {
+            Step::Load => {
+                if asked != Asked::Frame
+                    && let Some(account) = &account
+                {
+                    account.allowed(url, sends_form);
+                }
+                true
+            }
             Step::Cancel => {
                 self.log_blocked("navigation", url);
+                refused(load_failed());
                 false
             }
             Step::Leave(address) => {
+                let may_leave = account
+                    .as_ref()
+                    .is_some_and(|account| account.screen().may_leave());
+                refused(opens_app());
                 if let Some(page) = self.page.upgrade().map(PageInstance::from_inner) {
-                    let on_screen = self.drawn.load(Ordering::Acquire) && page.is_visible();
+                    let on_screen = may_leave && page.is_visible();
                     self.gate.leave(&page.owning_lxapp(), on_screen, address);
                 }
                 false
@@ -527,7 +592,12 @@ impl GrantedDocument {
     }
 
     pub(super) fn on_navigation(&self, request: &NavigationRequest) -> NavigationPolicy {
-        if self.loads(&request.url, request.is_main_frame) {
+        let asked = if request.is_main_frame {
+            Asked::Document
+        } else {
+            Asked::Frame
+        };
+        if self.loads(&request.url, asked, request.sends_form) {
             NavigationPolicy::Allow
         } else {
             NavigationPolicy::Cancel
@@ -537,7 +607,7 @@ impl GrantedDocument {
     /// Judged here, not left to [`Self::on_navigation`]: a load the host starts itself does not
     /// reach it on Android.
     pub(super) fn on_new_window(&self, url: &str) -> NewWindowPolicy {
-        if self.loads(url, true) {
+        if self.loads(url, Asked::Window, false) {
             NewWindowPolicy::LoadInSelf
         } else {
             NewWindowPolicy::Cancel
@@ -547,6 +617,9 @@ impl GrantedDocument {
     pub(super) fn on_download_blocked(&self, url: &str) {
         if !self.wait.is_over() {
             self.log_blocked("download", url);
+            if let Some(account) = self.account() {
+                account.refused(url, answered_with_download());
+            }
         }
     }
 
@@ -558,34 +631,17 @@ impl GrantedDocument {
     }
 }
 
-/// Tells the page that its document loaded, failed or crashed, and nothing of what it is.
+/// Tells the page how its document fares, and nothing of what it is.
 pub(super) struct GrantedDocumentDelegate {
     pub document: Arc<GrantedDocument>,
-    pub on_load: Option<DocumentLoadHandler>,
-    pub on_error: Option<DocumentErrorHandler>,
+    pub account: Arc<Account>,
 }
 
 impl WebViewDelegate for GrantedDocumentDelegate {
     fn on_navigation_event(&self, event: NavigationEvent) {
         // The load an intercepted callback leaves behind fails a moment later.
-        if self.document.wait.is_over() {
-            return;
-        }
-        match event {
-            NavigationEvent::Succeeded { final_url, .. }
-                if !final_url.eq_ignore_ascii_case("about:blank") =>
-            {
-                self.document.drawn.store(true, Ordering::Release);
-                if let Some(on_load) = &self.on_load {
-                    on_load(String::new(), String::new());
-                }
-            }
-            NavigationEvent::Failed { .. } => {
-                if let Some(on_error) = &self.on_error {
-                    on_error(EmbeddedErrorCode::Network, LOAD_FAILED.to_string());
-                }
-            }
-            _ => {}
+        if !self.document.wait.is_over() {
+            self.account.on_navigation_event(event);
         }
     }
 
@@ -593,17 +649,27 @@ impl WebViewDelegate for GrantedDocumentDelegate {
         &self,
         _native_view: NativeWebViewId,
         _generation: DocumentGeneration,
-        _navigation_id: NavigationId,
+        navigation_id: NavigationId,
     ) {
-        self.document.drawn.store(true, Ordering::Release);
+        if !self.document.wait.is_over() {
+            self.account.on_document_committed(navigation_id);
+        }
+    }
+
+    fn on_loading_ended(&self, _native_view: NativeWebViewId) {
+        if !self.document.wait.is_over() {
+            self.account.on_loading_ended();
+        }
+    }
+
+    fn on_webview_state_change(&self, change: WebViewStateChange) {
+        if !self.document.wait.is_over() {
+            self.account.on_state_change(change);
+        }
     }
 
     fn on_web_content_process_terminated(&self, _native_view: NativeWebViewId) {
-        if self.document.end(Err(WebDocumentEnd::Crashed))
-            && let Some(on_error) = &self.on_error
-        {
-            on_error(EmbeddedErrorCode::Crashed, CRASHED.to_string());
-        }
+        self.document.end(Err(WebDocumentEnd::Crashed));
     }
 
     fn on_person_acted(&self) {

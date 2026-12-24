@@ -167,7 +167,7 @@ export interface Screen {
   image(element: TestElement, outcome: "load" | "error", code?: "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA"): void;
   /** Delivers `<video>` status updates and playback events (`play`, `timeupdate`, `loadedmetadata`, `error`, …) to a `<video>` element. */
   video(element: TestElement, update: { status?: TestVideoStatus; events?: readonly TestVideoEvent[] }): void;
-  /** Delivers one or more `<webview>` events (`load`, `message`, `blocked`, `fullscreenchange`, `error`) to a `<webview>` element. */
+  /** Delivers one or more `<webview>` events (`load`, `message`, `blocked`, `fullscreenchange`, `error`) to a `<webview>` element; its `useWebView()` handle is `done` after a `load` and `failed` after an `error`. */
   webview(element: TestElement, event: TestWebViewEvent | readonly TestWebViewEvent[]): void;
   /** A `<scroll>`/`<List>`'s `scrollEdgeAction`: the content arrived at `edge` (`at`, the default) or left it; `layout` reports an edge still at after the content changed. */
   scrollEdge(element: TestElement, edge: "start" | "end", at?: boolean, reason?: "scroll" | "layout"): void;

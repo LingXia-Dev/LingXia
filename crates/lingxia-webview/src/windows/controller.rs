@@ -82,6 +82,9 @@ pub(crate) enum UiCommand {
     GoBack {
         resp: Sender<StdResult<()>>,
     },
+    ForgetHistory {
+        resp: Sender<StdResult<()>>,
+    },
     GoForward {
         resp: Sender<StdResult<()>>,
     },
@@ -948,6 +951,10 @@ impl WebViewController for WebViewInner {
         self.dispatch_command(|resp| UiCommand::GoBack { resp })
     }
 
+    fn forget_history(&self) -> StdResult<()> {
+        self.dispatch_command(|resp| UiCommand::ForgetHistory { resp })
+    }
+
     fn go_forward(&self) -> StdResult<()> {
         self.dispatch_command(|resp| UiCommand::GoForward { resp })
     }
@@ -1474,7 +1481,7 @@ fn com_window_for_current_thread() -> Option<isize> {
             WindowsAndMessaging::FindWindowExW(
                 Some(WindowsAndMessaging::HWND_MESSAGE),
                 after,
-                windows::core::w!("OleMainThreadWndClass"),
+                w!("OleMainThreadWndClass"),
                 None,
             )
         }
@@ -1678,6 +1685,11 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
         UiCommand::GoBack { resp } => {
             state.acts.host_loads();
             let result = go_history(&state.webview, HistoryDirection::Back);
+            let _ = resp.send(result);
+        }
+        UiCommand::ForgetHistory { resp } => {
+            let webtag = WebTag::from(state.webtag_key.as_str());
+            let result = network::reset_history(&state.webview, webtag, state.native_view_id);
             let _ = resp.send(result);
         }
         UiCommand::GoForward { resp } => {

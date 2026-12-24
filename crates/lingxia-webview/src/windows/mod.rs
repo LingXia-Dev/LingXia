@@ -45,7 +45,7 @@ use windows::{
             WindowsAndMessaging::{self, MSG, WM_APP},
         },
     },
-    core::{BOOL, Interface, PCWSTR, PWSTR, Result as WinResult},
+    core::{BOOL, Interface, PCWSTR, PWSTR, Result as WinResult, w},
 };
 
 mod acts;

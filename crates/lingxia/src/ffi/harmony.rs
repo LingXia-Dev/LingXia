@@ -1219,6 +1219,12 @@ pub fn on_webview_page_end(
 
 #[cfg(feature = "webview")]
 #[napi]
+pub fn on_webview_loading_ended(webtag: String, native_view_token: String) {
+    webview_harmony::on_loading_ended(&webtag, &native_view_token);
+}
+
+#[cfg(feature = "webview")]
+#[napi]
 pub fn on_webview_person_acted(webtag: String, native_view_token: String, by_engine: bool) {
     webview_harmony::on_person_acted(&webtag, &native_view_token, by_engine);
 }
@@ -1270,6 +1276,7 @@ pub fn on_navigation_policy(
     url: String,
     has_user_gesture: bool,
     is_main_frame: bool,
+    sends_form: bool,
 ) -> bool {
     webview_harmony::check_navigation_policy(
         &webtag,
@@ -1277,6 +1284,7 @@ pub fn on_navigation_policy(
         &url,
         has_user_gesture,
         is_main_frame,
+        sends_form,
     )
 }
 

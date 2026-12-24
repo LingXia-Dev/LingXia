@@ -181,6 +181,8 @@ pub trait Shell: Send + Sync + 'static {
     /// Capture each web view for `ViewHost::webview_picture`.
     fn picture_webviews(&self, token: i64, web_ids: &[String], scale: f32);
     fn exit_webview_fullscreen(&self, token: i64, web_id: &str);
+    /// What the page asks of the document in `web_id`.
+    fn command_webview(&self, token: i64, web_id: &str, command: lingxia_view::WebViewCommand);
     /// Tear down every embedded `<webview>` of the page.
     fn clear_webviews(&self, token: i64);
     /// Whether a pull to refresh may begin: the page sets `pullToRefresh` in its config and is

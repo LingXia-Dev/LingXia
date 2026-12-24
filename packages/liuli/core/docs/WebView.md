@@ -93,7 +93,8 @@ export function FullScreenWithActions() {
 | `onLoad` | `((event: WebViewLoadEvent) => void)` |  | Runs when a top-level document finishes loading. |
 | `onMessage` | `((message: WebViewMessageEvent) => void)` |  | Runs when the page calls `window.lingxia.postMessage`. |
 | `onBlocked` | `((event: WebViewBlockedEvent) => void)` |  | Runs when the host blocks an off-origin or disallowed navigation. |
-| `onError` | `((event: WebViewErrorEvent) => void)` |  | Runs when loading fails or a queued message is dropped. |
+| `onError` | `((event: WebViewErrorEvent) => void)` |  | Runs when loading fails or a queued message is dropped. A failed load also shows in the frame; see `failure`. |
+| `failure` | `Child` |  | Shown over the empty box of a document that failed, in place of the reason and its "Try again"; `null` leaves the box empty. |
 | `className` | `string` |  | Classes for the inline frame, such as its height or aspect ratio. |
 | `data-testid` | `string` |  | On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`. |
 
@@ -102,17 +103,18 @@ export function FullScreenWithActions() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The rounded inline frame that clips the embedded document. |
-| webview | `<webview>` | yes | The inline `<webview>` surface. |
+| webview | `<webview>` | yes | The `<webview>` surface, inline and expanded. |
+| failure | `<view>` | no | Why the document did not load, over the empty box, with a button that tries again where that can help. The `failure` prop replaces it. |
 | expand | `<button>` | no | Media-docked corner button shown when `expand` is `sheet` or `full`, named by `expandLabel`. |
 | panel | `<dialog>` | no | The 70% bottom sheet or full-screen `<dialog>` shown while expanded. |
 | header | `<view>` | no | Header row in the expanded sheet or dialog with document title and close button. |
-| stage | `<webview>` | no | The expanded `<webview>` sharing the same `useWebView` session. |
+| stage | `<view>` | no | The box of the expanded `<webview>`, which shares the same `useWebView` session. |
 | footer | `<view>` | no | Optional action bar below the expanded document, such as an address confirmation button. |
 
 ## What an app may override
 
 - `className`: Classes for the inline frame, such as its height or aspect ratio.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-title`, `--shadow-modal`, `--radius-container`, `--radius-dialog`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--text-title`, `--shadow-modal`, `--radius-container`, `--radius-dialog`.
 - Color roles it paints with, set by the theme pack: `canvas`, `focus`, `line`, `media`, `on-media`, `surface`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
@@ -134,6 +136,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Use `expand="sheet"` for interactive cards like maps or previews where 70% of the screen gives enough room while keeping page context.
 - Do: Pass `actions` to place native confirmation controls below an expanded map or picker.
+- Do: Pass `failure` when a failed document needs its own way on, such as another sign-in method.
 - Do: Update only the `#hash` of `src` when passing coordinates or state into an already-loaded document without reloading it.
 - Don't: Nest `WebView` inside a pressable control (`Button`, `Item` with `onClick`).
 - Don't: Mount two separate `WebView` components without sharing a `useWebView` handle when moving the same document into a custom `Dialog`.

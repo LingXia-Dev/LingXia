@@ -1,4 +1,6 @@
 use super::*;
+use crate::page::embedded_document::EmbeddedDocumentOptions;
+use crate::page::screen::DocumentSnapshot;
 use lingxia_webview::{LoadError, LoadErrorKind, NavigationId};
 
 const START: &str = "https://id.example/authorize?marker=start";
@@ -24,18 +26,46 @@ type Heard = Arc<Mutex<Vec<String>>>;
 
 fn delegate(document: &Arc<GrantedDocument>) -> (GrantedDocumentDelegate, Heard) {
     let heard = Heard::default();
+    let state = heard.clone();
     let load = heard.clone();
     let error = heard.clone();
-    let delegate = GrantedDocumentDelegate {
-        document: Arc::clone(document),
+    let mut options = EmbeddedDocumentOptions {
+        on_state: Some(Arc::new(move |now: DocumentSnapshot| {
+            let why = now.error.map(|error| error.message).unwrap_or_default();
+            let going = if now.loading { "loading" } else { "still" };
+            let known = [now.host, now.url, now.title, why].join(" ");
+            let line = format!("{:?} {going} {}", now.status, known.trim());
+            state.lock().unwrap().push(line.trim_end().to_string());
+        })),
         on_load: Some(Arc::new(move |url, title| {
             load.lock().unwrap().push(format!("load {url:?} {title:?}"));
         })),
         on_error: Some(Arc::new(move |code, message| {
             error.lock().unwrap().push(format!("{code:?} {message}"));
         })),
+        listens: Some(Arc::new(|| true)),
+        ..Default::default()
+    };
+    let account = Account::new(
+        &document.source,
+        START,
+        None,
+        &mut options,
+        Default::default(),
+    );
+    document.tell(&account);
+    let delegate = GrantedDocumentDelegate {
+        document: Arc::clone(document),
+        account,
     };
     (delegate, heard)
+}
+
+fn started(raw: u64, url: &str) -> NavigationEvent {
+    NavigationEvent::Started {
+        id: NavigationId::from_raw(raw),
+        requested_url: url.to_string(),
+    }
 }
 
 fn loaded(url: &str) -> NavigationEvent {
@@ -61,7 +91,8 @@ fn taken(document: &mut WebDocument) -> Option<Outcome> {
 }
 
 /// A provider that answers its callback twice (a refresh and a script) on one page: native hears
-/// it once and the page never, whichever of the three things that follow comes first.
+/// it once and the page only that it is over, whichever of the three things that follow comes
+/// first.
 #[test]
 fn a_callback_ends_the_document_whatever_comes_next() {
     for order in [
@@ -99,7 +130,7 @@ fn a_callback_ends_the_document_whatever_comes_next() {
             }
         }
         assert_eq!(result, Some(Some(Ok(CALLBACK.to_string()))), "{order:?}");
-        assert!(heard.lock().unwrap().is_empty(), "{order:?}: {heard:?}");
+        assert_eq!(*heard.lock().unwrap(), ["Closed still"], "{order:?}");
     }
 }
 
@@ -111,7 +142,7 @@ fn a_document_ends_once_and_then_does_nothing() {
     crashing.on_web_content_process_terminated(native);
     crashing.on_web_content_process_terminated(native);
     assert_eq!(taken(&mut web), Some(Err(WebDocumentEnd::Crashed)));
-    assert_eq!(*heard.lock().unwrap(), [format!("Crashed {CRASHED}")]);
+    assert_eq!(*heard.lock().unwrap(), ["Closed still"]);
 
     let (shown, web) = document();
     let (delegate, heard) = delegate(&shown);
@@ -124,7 +155,63 @@ fn a_document_ends_once_and_then_does_nothing() {
             NavigationPolicy::Cancel
         );
     }
-    assert!(heard.lock().unwrap().is_empty(), "native gave it up");
+    assert_eq!(*heard.lock().unwrap(), ["Closed still"]);
+}
+
+#[test]
+fn a_page_that_comes_late_hears_that_the_document_is_over() {
+    let (shown, web) = document();
+    drop(web);
+    let (_delegate, heard) = delegate(&shown);
+    assert_eq!(*heard.lock().unwrap(), ["Closed still"]);
+}
+
+/// The provider sends the first load to its own app, or answers with a file: no document will come
+/// of it.
+#[test]
+fn a_first_load_without_a_document_has_failed_and_says_why() {
+    let download = "https://files.example/bill.pdf";
+    for (leads_to, code, says) in [
+        (
+            "bank-app://pay",
+            "OpensApp",
+            "the document leads to another app",
+        ),
+        (download, "Download", "the address answered with a download"),
+        ("http://another.example/", "Network", LOAD_FAILED),
+    ] {
+        let (shown, _web) = document();
+        let (_delegate, heard) = delegate(&shown);
+        if leads_to == download {
+            shown.on_download_blocked(leads_to);
+        } else {
+            assert_eq!(shown.on_new_window(leads_to), NewWindowPolicy::Cancel);
+            assert!(heard.lock().unwrap().is_empty(), "only a window");
+            shown.on_navigation(&main_frame(leads_to));
+        }
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [format!("Failed still {says}"), format!("{code} {says}")]
+        );
+    }
+}
+
+#[test]
+fn loading_a_failed_document_again_opens_it_again() {
+    let (shown, _web) = document();
+    let (delegate, _heard) = delegate(&shown);
+    let lets_a_link_out = || shown.gate.admits(true, true).is_ok();
+    assert!(lets_a_link_out());
+    assert!(!lets_a_link_out());
+    shown.on_navigation(&main_frame("bank-app://pay"));
+    shown.reopens();
+    assert!(lets_a_link_out());
+
+    delegate.account.reload();
+    delegate.on_navigation_event(started(1, START));
+    delegate.on_navigation_event(loaded(START));
+    shown.reopens();
+    assert!(!lets_a_link_out(), "that one is only loaded anew");
 }
 
 #[test]
@@ -163,17 +250,31 @@ fn a_document_goes_to_any_secure_host_and_nowhere_else() {
 }
 
 #[test]
-fn nothing_a_page_hears_names_the_document() {
+fn a_page_hears_the_host_of_the_document_and_nothing_more() {
+    const NEXT: &str = "https://id.example/password?marker=next";
     let (shown, _web) = document();
     let (delegate, heard) = delegate(&shown);
-    delegate.on_navigation_event(loaded("about:blank"));
+    let location = |url: &str| WebViewStateChange::Location {
+        url: url.to_string(),
+    };
+    delegate.on_navigation_event(started(1, START));
+    delegate.on_webview_state_change(location(START));
+    delegate.on_webview_state_change(WebViewStateChange::Title {
+        title: Some("Sign in as marker".to_string()),
+    });
     delegate.on_navigation_event(loaded(START));
-    delegate.on_navigation_event(failed(START));
+    delegate.on_webview_state_change(location(&format!("{START}#marker")));
+    delegate.on_navigation_event(started(2, NEXT));
+    delegate.on_navigation_event(failed(NEXT));
     assert_eq!(
         *heard.lock().unwrap(),
         [
+            "Pending loading".to_string(),
+            "Done still id.example".to_string(),
             r#"load "" """#.to_string(),
-            format!("Network {LOAD_FAILED}")
+            "Done loading id.example".to_string(),
+            format!("Failed still {LOAD_FAILED}"),
+            format!("Network {LOAD_FAILED}"),
         ]
     );
     assert!(!shown.wait.is_over(), "a failed load is not the end");

@@ -15,9 +15,12 @@
     void dispatchClickAt(float, float);
     void evaluateForResult(long, java.lang.String, java.lang.String);
     void exitWebFullscreen();
+    void forgetHistory();
+    void goBack();
     void loadHtmlData(java.lang.String, java.lang.String, java.lang.String);
     boolean postDocumentMessageNow(long, java.lang.String);
     void postMessageToWebView(java.lang.String);
+    void reload();
     void scheduleDocumentMessage(long);
     void scrollByPixels(int, int);
     void setNativeViewId(long);

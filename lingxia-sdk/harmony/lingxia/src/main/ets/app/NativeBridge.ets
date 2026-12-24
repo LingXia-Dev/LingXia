@@ -27,6 +27,9 @@ import {
   setUserAgentOverride,
   captureScreenshot,
   exitWebFullscreen,
+  reloadWebView,
+  webViewBack,
+  forgetWebViewHistory,
   dismissWebJsDialogs
 } from '../lxapp/WebViewBridge';
 import { captureAppScreenshot } from './AppScreenshot';
@@ -332,6 +335,18 @@ class NativeBridge {
 
     this.register('exitWebFullscreen', (webtag: string) => {
       return exitWebFullscreen(webtag);
+    });
+
+    this.register('reloadWebView', (webtag: string) => {
+      return reloadWebView(webtag);
+    });
+
+    this.register('webViewBack', (webtag: string) => {
+      return webViewBack(webtag);
+    });
+
+    this.register('forgetWebViewHistory', (webtag: string) => {
+      return forgetWebViewHistory(webtag);
     });
 
     this.register('dismissWebJsDialogs', (webtag: string) => {

@@ -165,6 +165,20 @@ function describe(node) {
 
 const list = items => [...new Set(items)].slice(0, 20).join(', ') + (new Set(items).size > 20 ? ', …' : '');
 
+const siteOf = url => { try { const { protocol, hostname } = new URL(url); return /^https?:$/.test(protocol) ? hostname : ''; } catch { return ''; } };
+
+/** What a device sends for a test's `<webview>` event: what the box shows comes before the event that changed it. */
+function webViewEvents(src, event) {
+  const state = { type: 'state', src, loading: false, host: '', canGoBack: false, url: '', title: '', error: null };
+  switch (event?.type) {
+    case 'message': return Object.hasOwn(event, 'json') ? event
+      : { type: 'message', json: JSON.stringify(event.data ?? null), origin: event.origin ?? 'lxapp' };
+    case 'load': return [{ ...state, status: 'done', host: siteOf(event.url), url: event.url, title: event.title ?? '' }, event];
+    case 'error': return event.reason === 'messageBacklogFull' ? event : [{ ...state, status: 'failed', error: event }, event];
+    default: return event;
+  }
+}
+
 const defaultVideoStatus = Object.freeze({
   loadState: 'ready', currentTime: 0, duration: null, paused: true, ended: false, buffering: false, seeking: false,
   bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null,
@@ -311,10 +325,7 @@ export async function render(page, view, options) {
       const node = nodeOf(element);
       if (node.tag !== 'webview') throw Error(`webview: ${describe(node)} is not a <webview>`);
       const list = Array.isArray(input) ? input : [input];
-      const mapped = list.map(entry => entry?.type === 'message' && !Object.hasOwn(entry, 'json')
-        ? { type: 'message', json: JSON.stringify(entry.data ?? null), origin: entry.origin ?? 'lxapp' }
-        : entry);
-      wire.webview(node, mapped);
+      wire.webview(node, list.flatMap(entry => webViewEvents(node.props.webSrc, entry)));
     },
     scrollEdge: (element, ...rest) => wire.scrollEdge(nodeOf(element), ...rest),
     visible: (element, items) => wire.visible(nodeOf(element), items),

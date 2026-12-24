@@ -2373,6 +2373,14 @@ impl WebView {
         self.inner.go_back()
     }
 
+    pub fn stop_loading(&self) -> Result<(), WebViewError> {
+        self.inner.stop_loading()
+    }
+
+    pub fn forget_history(&self) -> Result<(), WebViewError> {
+        self.inner.forget_history()
+    }
+
     pub fn go_forward(&self) -> Result<(), WebViewError> {
         self.inner.go_forward()
     }
@@ -2548,6 +2556,14 @@ impl WebViewController for WebView {
 
     fn go_back(&self) -> Result<(), WebViewError> {
         self.inner.go_back()
+    }
+
+    fn stop_loading(&self) -> Result<(), WebViewError> {
+        self.inner.stop_loading()
+    }
+
+    fn forget_history(&self) -> Result<(), WebViewError> {
+        self.inner.forget_history()
     }
 
     fn go_forward(&self) -> Result<(), WebViewError> {

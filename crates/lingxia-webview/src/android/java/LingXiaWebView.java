@@ -74,6 +74,8 @@ public class LingXiaWebView extends WebView {
     private volatile boolean messagePortRequested;
     private long drawnLoadToken = Long.MIN_VALUE;
     private final PersonActs personActs = new PersonActs(this);
+    /** Progress below its end was reported since the host asked for the load. */
+    private boolean loadingSeen;
     private final AndroidDocumentBridgeState documentBridgeState =
             new AndroidDocumentBridgeState();
 
@@ -737,6 +739,41 @@ public class LingXiaWebView extends WebView {
         });
     }
 
+    @Override
+    public void goBack() {
+        ensureMainThread(() -> {
+            loadingSeen = false;
+            LingXiaWebView.super.goBack();
+        });
+    }
+
+    /** The history begins with the document now shown. */
+    public void forgetHistory() {
+        ensureMainThread(() -> {
+            clearHistory();
+            pushWebViewState();
+        });
+    }
+
+    /** Chromium reports a load it gave up nowhere but here: its progress reaches the end. */
+    void noteProgress(int progress) {
+        if (progress < 100) {
+            loadingSeen = true;
+        } else if (loadingSeen) {
+            loadingEnded();
+        }
+    }
+
+    void loadingEnded() {
+        loadingSeen = false;
+        onLoadingEnded(
+            getAppId() != null ? getAppId() : "",
+            getCurrentPath() != null ? getCurrentPath() : "",
+            getSessionId(),
+            getNativeViewId()
+        );
+    }
+
     /** Override the complete user agent, or restore the engine default. */
     public void setUserAgentOverride(final boolean useDefault, final String userAgent) {
         ensureMainThread(new Runnable() {
@@ -856,6 +893,7 @@ public class LingXiaWebView extends WebView {
     }
 
     private void prepareHostLoad(long loadToken) {
+        loadingSeen = false;
         messagePortRequested = false;
         cleanupDocumentMessagePort();
         documentBridgeState.prepareHostLoad(loadToken);
@@ -1975,7 +2013,9 @@ public class LingXiaWebView extends WebView {
     native void onFaviconChanged(String appId, String path, long sessionId, long nativeViewId, byte[] pngBytes);
     native void onLoadError(String appId, String path, long sessionId, long nativeViewId, long loadToken, String url, int errorCode, String description);
     native void onPersonActed(String appId, String path, long sessionId, long nativeViewId, boolean byEngine);
-    boolean checkNavigationPolicy(String url, boolean hasUserGesture, boolean isMainFrame) {
+    native void onLoadingEnded(String appId, String path, long sessionId, long nativeViewId);
+    boolean checkNavigationPolicy(
+            String url, boolean hasUserGesture, boolean isMainFrame, boolean sendsForm) {
         return handleNavigationPolicy(
                 getAppId() != null ? getAppId() : "",
                 getCurrentPath() != null ? getCurrentPath() : "",
@@ -1983,7 +2023,8 @@ public class LingXiaWebView extends WebView {
                 getNativeViewId(),
                 url,
                 hasUserGesture,
-                isMainFrame
+                isMainFrame,
+                sendsForm
         );
     }
 
@@ -2013,7 +2054,8 @@ public class LingXiaWebView extends WebView {
         long nativeViewId,
         String url,
         boolean hasUserGesture,
-        boolean isMainFrame
+        boolean isMainFrame,
+        boolean sendsForm
     );
     native int handleNewWindowPolicy(String appId, String path, long sessionId, long nativeViewId, String url);
     native String admitJsDialog(String appId, String path, long sessionId, long nativeViewId, String frameUrl);

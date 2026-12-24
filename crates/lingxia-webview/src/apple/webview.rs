@@ -49,6 +49,7 @@ use objc2_web_kit::{
 #[cfg(all(feature = "webview-input", target_os = "macos"))]
 use serde::Deserialize;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -1069,6 +1070,40 @@ pub struct LingXiaWebViewStateObserverIvars {
     native_view_id: NativeWebViewId,
 }
 
+thread_local! {
+    /// Per WKWebView, by address: the entry its history begins with once an owner had it forget
+    /// what came before. WebKit cannot drop the entries themselves.
+    static HISTORY_FLOORS: RefCell<HashMap<usize, Retained<AnyObject>>> =
+        RefCell::new(HashMap::new());
+}
+
+unsafe fn current_history_item(webview: *mut AnyObject) -> Option<Retained<AnyObject>> {
+    unsafe {
+        let list: *mut AnyObject = msg_send![webview, backForwardList];
+        let item: *mut AnyObject = msg_send![list, currentItem];
+        Retained::retain(item)
+    }
+}
+
+fn submit_back_forward(webtag: &WebTag, native_view_id: NativeWebViewId, webview: *mut AnyObject) {
+    let can_go_back: objc2::runtime::Bool = unsafe { msg_send![webview, canGoBack] };
+    let can_go_forward: objc2::runtime::Bool = unsafe { msg_send![webview, canGoForward] };
+    let at_floor = HISTORY_FLOORS.with_borrow(|floors| {
+        floors.get(&(webview as usize)).is_some_and(|floor| {
+            unsafe { current_history_item(webview) }
+                .is_some_and(|item| std::ptr::eq(&*item, &**floor))
+        })
+    });
+    normalizer::submit(
+        webtag,
+        native_view_id,
+        NativeSignal::BackForwardChanged {
+            can_go_back: can_go_back.as_bool() && !at_floor,
+            can_go_forward: can_go_forward.as_bool(),
+        },
+    );
+}
+
 define_class!(
     #[unsafe(super(NSObject))]
     #[name = "LingXiaWebViewStateObserver"]
@@ -1113,18 +1148,13 @@ define_class!(
                     );
                 }
                 "canGoBack" | "canGoForward" => {
-                    let can_go_back: objc2::runtime::Bool =
-                        unsafe { msg_send![object, canGoBack] };
-                    let can_go_forward: objc2::runtime::Bool =
-                        unsafe { msg_send![object, canGoForward] };
-                    normalizer::submit(
-                        webtag,
-                        native_view_id,
-                        NativeSignal::BackForwardChanged {
-                            can_go_back: can_go_back.as_bool(),
-                            can_go_forward: can_go_forward.as_bool(),
-                        },
-                    );
+                    submit_back_forward(webtag, native_view_id, object);
+                }
+                "loading" => {
+                    let loading: objc2::runtime::Bool = unsafe { msg_send![object, isLoading] };
+                    if !loading.as_bool() {
+                        normalizer::submit(webtag, native_view_id, NativeSignal::LoadingEnded);
+                    }
                 }
                 _ => {}
             }
@@ -1132,7 +1162,7 @@ define_class!(
     }
 );
 
-const WEBVIEW_STATE_KEY_PATHS: [&str; 4] = ["URL", "title", "canGoBack", "canGoForward"];
+const WEBVIEW_STATE_KEY_PATHS: [&str; 5] = ["URL", "title", "canGoBack", "canGoForward", "loading"];
 
 impl LingXiaWebViewStateObserver {
     fn new(
@@ -1167,6 +1197,7 @@ impl LingXiaWebViewStateObserver {
     }
 
     unsafe fn unobserve(&self, webview: *mut AnyObject) {
+        HISTORY_FLOORS.with_borrow_mut(|floors| floors.remove(&(webview as usize)));
         for key in WEBVIEW_STATE_KEY_PATHS {
             let key = NSString::from_str(key);
             let _: () = unsafe { msg_send![webview, removeObserver: self, forKeyPath: &*key] };
@@ -1224,15 +1255,26 @@ define_class!(
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
-        fn did_commit_navigation(&self, _webview: *mut AnyObject, navigation: &WKNavigation) {
+        fn did_commit_navigation(&self, webview: *mut AnyObject, navigation: &WKNavigation) {
+            let webtag = &self.ivars().webtag;
+            let native_view_id = self.ivars().native_view_id;
+            if let Some(url) = source_page_url_from_webview(webview) {
+                normalizer::submit(
+                    webtag,
+                    native_view_id,
+                    NativeSignal::LocationChanged { url },
+                );
+            }
             // Commit evidence: the displayed document was replaced.
             normalizer::submit(
-                &self.ivars().webtag,
-                self.ivars().native_view_id,
+                webtag,
+                native_view_id,
                 NativeSignal::DocumentCommitted {
                     key: Some(apple_navigation_object_key(navigation)),
                 },
             );
+            // `canGoBack` stays true past a floor, so WebKit does not report the step off it.
+            submit_back_forward(webtag, native_view_id, webview);
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
@@ -1432,7 +1474,8 @@ define_class!(
 
             // Check closure-based navigation handler first
             let request =
-                crate::NavigationRequest::new(url.clone(), has_user_gesture, is_main_frame);
+                crate::NavigationRequest::new(url.clone(), has_user_gesture, is_main_frame)
+                    .sending_form(Self::navigation_action_sends_form(navigation_action));
             match managed_webview.handle_navigation(&request) {
                 NavigationPolicy::Cancel => {
                     log::info!(
@@ -1592,6 +1635,17 @@ impl LingXiaNavigationDelegate {
                 Some(std::ffi::CStr::from_ptr(cstr).to_string_lossy().to_string())
             }
         }
+    }
+
+    fn navigation_action_sends_form(navigation_action: *mut AnyObject) -> bool {
+        let method = unsafe {
+            let request: *mut AnyObject = msg_send![navigation_action, request];
+            if request.is_null() {
+                return false;
+            }
+            Self::nsstring_ptr_to_string(msg_send![request, HTTPMethod])
+        };
+        method.is_some_and(|method| method.eq_ignore_ascii_case("POST"))
     }
 
     /// Extract URL string from navigation action, returns None if extraction fails
@@ -3760,6 +3814,37 @@ impl WebViewController for WebViewInner {
             let (_webview_retained, webview) = dispatched_webview(webview_retained_addr);
             let _: *mut AnyObject = msg_send![webview, goBack];
         });
+        Ok(())
+    }
+
+    fn stop_loading(&self) -> Result<(), WebViewError> {
+        let webview_retained_addr = self.retain_webview_for_dispatch();
+        DispatchQueue::main().exec_async(move || unsafe {
+            let (_webview_retained, webview) = dispatched_webview(webview_retained_addr);
+            let _: () = msg_send![webview, stopLoading];
+        });
+        Ok(())
+    }
+
+    fn forget_history(&self) -> Result<(), WebViewError> {
+        let webview_retained_addr = self.retain_webview_for_dispatch();
+        let webtag = self.webtag.clone();
+        let native_view_id = self.native_view_id;
+        let forget = move || {
+            let (_webview_retained, webview) = unsafe { dispatched_webview(webview_retained_addr) };
+            HISTORY_FLOORS.with_borrow_mut(|floors| {
+                match unsafe { current_history_item(webview) } {
+                    Some(item) => floors.insert(webview as usize, item),
+                    None => floors.remove(&(webview as usize)),
+                }
+            });
+            submit_back_forward(&webtag, native_view_id, webview);
+        };
+        if MainThreadMarker::new().is_some() {
+            forget();
+        } else {
+            DispatchQueue::main().exec_async(forget);
+        }
         Ok(())
     }
 

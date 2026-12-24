@@ -12,6 +12,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use jni::objects::{Global, JObject, JValue};
+use jni::strings::JNIStr;
 use jni::{jni_sig, jni_str};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -331,6 +332,15 @@ impl WebViewInner {
         });
     }
 
+    /// Calls a method of the Java view that takes and answers nothing.
+    fn call_java(&self, method: &'static JNIStr) -> Result<(), WebViewError> {
+        with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
+            env.call_method(self.get_java_webview(), method, jni_sig!("()V"), &[])?;
+            Ok(())
+        })
+        .map_err(|e| WebViewError::WebView(format!("Failed to call {method:?}: {e:?}")))
+    }
+
     pub(crate) fn exit_web_fullscreen(&self) {
         let _ = with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
             env.call_method(
@@ -558,6 +568,18 @@ impl WebViewController for WebViewInner {
             Ok(())
         })
         .map_err(|e| WebViewError::WebView(format!("Failed to load URL: {:?}", e)))
+    }
+
+    fn reload(&self) -> Result<(), WebViewError> {
+        self.call_java(jni_str!("reload"))
+    }
+
+    fn go_back(&self) -> Result<(), WebViewError> {
+        self.call_java(jni_str!("goBack"))
+    }
+
+    fn forget_history(&self) -> Result<(), WebViewError> {
+        self.call_java(jni_str!("forgetHistory"))
     }
 
     fn load_data(&self, request: LoadDataRequest<'_>) -> Result<(), WebViewError> {

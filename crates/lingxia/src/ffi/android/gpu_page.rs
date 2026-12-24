@@ -335,6 +335,20 @@ impl lingxia_view_android::StateListener for States {
     fn exit_webview_fullscreen(&self, owner: i64, web_id: &str) {
         gpu_page::webviews::exit_webview_fullscreen(owner, web_id);
     }
+    fn command_webview(
+        &self,
+        owner: i64,
+        web_id: &str,
+        command: lingxia_view_android::lingxia_view::WebViewCommand,
+    ) {
+        gpu_page::webviews::command_webview(
+            owner,
+            web_id,
+            command,
+            lingxia_view_android::webview_event,
+            sync_android_webviews_ui,
+        );
+    }
     fn clear_webviews(&self, owner: i64) {
         gpu_page::webviews::clear_webviews(owner, Some(clear_android_webviews_ui));
     }
