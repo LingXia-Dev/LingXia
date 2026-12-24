@@ -143,6 +143,7 @@ pub(super) struct PaneView {
     pub scrollbar: Option<TerminalScrollbar>,
     pub exited: bool,
     pub focused: bool,
+    pub cursor_off: bool,
 }
 
 /// Per-session state: the latest frame and the geometry it last painted into
@@ -158,6 +159,9 @@ struct SessionGridState {
     exited: bool,
     /// The user types here.
     focused: bool,
+    /// The cursor blinks and does not show now.
+    cursor_off: bool,
+    cursor_moved: Option<Instant>,
     /// Scroll position. Not part of a frame: it moves on its own schedule.
     scrollbar: Option<TerminalScrollbar>,
     geometry: Option<GridGeometry>,
@@ -251,6 +255,9 @@ pub fn set_session_render(
             state.selection = None;
             reflowed = true;
         }
+        if state.frame.as_ref().map(|last| last.cursor) != Some(frame.cursor) {
+            state.cursor_moved = Some(Instant::now());
+        }
         state.generation = frame.generation;
         state.frame = Some(frame);
     }
@@ -272,13 +279,25 @@ pub fn set_session_view_state(
     let focused = lingxia_terminal::terminal_is_focused(session_id);
     let mut grids = session_grids();
     let state = grids.entry(session_id).or_default();
+    if focused && !state.focused {
+        state.cursor_moved = Some(Instant::now());
+    }
+    let blinking = focused
+        && state
+            .frame
+            .as_ref()
+            .is_some_and(|frame| frame.cursor.blinking);
+    let since = state.cursor_moved.map(|moved| moved.elapsed());
+    let cursor_off = blinking && !lingxia_terminal::cursor_blink(since.unwrap_or_default()).0;
     let moved = state.exited != exited
+        || state.cursor_off != cursor_off
         || state.focused != focused
         || state.scrollbar.map(|bar| (bar.total, bar.offset, bar.len))
             != scrollbar.map(|bar| (bar.total, bar.offset, bar.len));
     state.scrollbar = scrollbar;
     state.exited = exited;
     state.focused = focused;
+    state.cursor_off = cursor_off;
     moved
 }
 
@@ -685,6 +704,7 @@ pub(crate) fn image_hit_at(
             scrollbar: state.scrollbar,
             exited: state.exited,
             focused: state.focused,
+            cursor_off: state.cursor_off,
         },
         pane.rect,
         cell,
@@ -1375,6 +1395,7 @@ pub(super) fn with_pane(
         scrollbar: state.scrollbar,
         exited: state.exited,
         focused: state.focused,
+        cursor_off: state.cursor_off,
     };
     if let Some(frame) = state.frame.as_ref() {
         let search = visible_search_highlights(frame, state.scrollbar, &state.search);

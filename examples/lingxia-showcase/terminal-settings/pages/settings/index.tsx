@@ -343,7 +343,7 @@ function InlineImages({ data, actions }: { data: Data; actions: View['actions'] 
 const SCROLLBACK_MAX = 100_000;
 
 function Behavior({ snapshot, actions }: { snapshot: Snapshot; actions: View['actions'] }) {
-  const setCursor = useAction(actions.setCursorShape);
+  const setCursor = useAction(actions.setCursor);
   const setScrollback = useAction(actions.setScrollback);
   const setCopyOnSelect = useAction(actions.setCopyOnSelect);
   // What is typed, until it is saved; a number out of range stays here.
@@ -379,6 +379,13 @@ function Behavior({ snapshot, actions }: { snapshot: Snapshot; actions: View['ac
               data-testid="cursor-shape"
             />
           )}
+        />
+        <Switch
+          label={t('behavior.cursorBlinking')}
+          value={snapshot.value.cursor.blinking}
+          onChange={(blinking) => { void setCursor.run({ blinking }); }}
+          variant="row"
+          data-testid="cursor-blinking"
         />
         <Item
           label={t('behavior.scrollback')}

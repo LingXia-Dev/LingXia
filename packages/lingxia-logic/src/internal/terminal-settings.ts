@@ -59,6 +59,11 @@ export type TerminalCursorSettings = {
    * @default 'block'
    */
   shape: 'block' | 'bar' | 'underline';
+  /**
+   * The cursor blinks.
+   * @default false
+   */
+  blinking: boolean;
 };
 
 /** How much a terminal keeps above the screen. */

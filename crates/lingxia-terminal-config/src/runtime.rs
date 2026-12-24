@@ -571,7 +571,7 @@ fn publish(config: TerminalConfig) -> u64 {
     if *slot == config {
         return revision();
     }
-    lingxia_terminal::terminal_set_cursor_style_all(config.cursor.shape);
+    lingxia_terminal::terminal_set_cursor_style_all(config.cursor.shape, config.cursor.blinking);
     *slot = config;
     GENERATION.fetch_add(1, Ordering::Relaxed) + 1
 }

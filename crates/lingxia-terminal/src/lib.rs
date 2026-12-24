@@ -34,7 +34,7 @@ pub use alacritty_vt::{
     LogicalLine as TerminalLogicalLine, RowDamage, ScreenRow, ScreenText, TerminalActivity,
     TerminalCursorStyle, TerminalEvent, TerminalEventBatch, TerminalEventKind, TerminalFrame,
     TerminalProgress, TerminalProgressState, TerminalSelectionUnit, TextView as TerminalTextView,
-    UnderlineStyle as TerminalUnderlineStyle,
+    UnderlineStyle as TerminalUnderlineStyle, cursor_blink,
 };
 pub use kitty::{
     TerminalImage, TerminalImagePlacement, TerminalImageSnapshot, UnicodePlaceholder,
@@ -71,7 +71,9 @@ pub use theme::{TerminalTheme, TerminalThemeError, parse_hex_rgb};
 #[cfg(windows)]
 use process_windows::{process_cwd, process_name};
 
-static DEFAULT_CURSOR: Mutex<TerminalCursorStyle> = Mutex::new(TerminalCursorStyle::Block);
+/// And whether it blinks.
+static DEFAULT_CURSOR: Mutex<(TerminalCursorStyle, bool)> =
+    Mutex::new((TerminalCursorStyle::Block, false));
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Arc<Mutex<TerminalSession>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -489,6 +491,7 @@ pub struct TerminalFrameView {
     pub cursor_visible: bool,
     /// 0 block, 1 bar, 2 underline, 3 hollow block.
     pub cursor_style: u8,
+    pub cursor_blinking: bool,
     /// RGBA, 0 for the theme's.
     pub cursor_color: u32,
     pub application_cursor: bool,
@@ -523,6 +526,7 @@ impl TerminalFrameView {
             cursor_row: 0,
             cursor_visible: false,
             cursor_style: 0,
+            cursor_blinking: false,
             cursor_color: 0,
             application_cursor: false,
             bracketed_paste: false,
@@ -593,6 +597,7 @@ pub fn terminal_frame_view(id: u64, since_generation: u64) -> Option<TerminalFra
                 cursor_col: frame.cursor.col,
                 cursor_row: frame.cursor.row,
                 cursor_visible: frame.cursor.visible,
+                cursor_blinking: frame.cursor.blinking,
                 cursor_color: frame.cursor.color,
                 cursor_style: match frame.cursor.style {
                     CursorVisualStyle::Block => 0,
@@ -678,12 +683,12 @@ pub fn terminal_set_default_theme(theme: &TerminalTheme) -> Result<(), TerminalT
 }
 
 /// The cursor of programs that do not choose one, in open and new sessions.
-pub fn terminal_set_cursor_style_all(style: TerminalCursorStyle) {
+pub fn terminal_set_cursor_style_all(style: TerminalCursorStyle, blinking: bool) {
     if let Ok(mut default) = DEFAULT_CURSOR.lock() {
-        if *default == style {
+        if *default == (style, blinking) {
             return;
         }
-        *default = style;
+        *default = (style, blinking);
     }
     let sessions: Vec<_> = SESSIONS
         .lock()
@@ -691,7 +696,7 @@ pub fn terminal_set_cursor_style_all(style: TerminalCursorStyle) {
         .unwrap_or_default();
     for session in sessions {
         if let Ok(session) = session.lock() {
-            session.vt.set_default_cursor(style);
+            session.vt.set_default_cursor(style, blinking);
         }
     }
 }
@@ -1976,8 +1981,8 @@ impl TerminalSession {
             Some(write_pty),
             spec.scrollback_limit,
         );
-        if let Ok(style) = DEFAULT_CURSOR.lock() {
-            vt.set_default_cursor(*style);
+        if let Ok(cursor) = DEFAULT_CURSOR.lock() {
+            vt.set_default_cursor(cursor.0, cursor.1);
         }
         if let Some(notice) = &spec.notice {
             let notice: String = notice.chars().filter(|ch| !ch.is_control()).collect();

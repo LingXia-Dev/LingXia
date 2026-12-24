@@ -87,6 +87,7 @@ pub struct TerminalConfig {
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct CursorConfig {
     pub shape: TerminalCursorStyle,
+    pub blinking: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

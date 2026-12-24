@@ -1422,6 +1422,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var cursorRow = 0
     private var cursorCol = 0
     private var cursorVisible = true
+    private var cursorMoved = ProcessInfo.processInfo.systemUptime
+    private var blinkScheduled = false
     private var cursorStyle = "block"
     private var alternateScreen = false
     private var scrollbar: LingXiaTerminalScrollbar?
@@ -1565,6 +1567,10 @@ private final class LingXiaTerminalCanvasView: NSView {
         }
         cols = max(1, frame.cols)
         rows = max(1, frame.rows)
+        if frame.cursorRow != cursorRow || frame.cursorCol != cursorCol
+            || frame.cursorBlinking != frame_?.cursorBlinking {
+            cursorMoved = ProcessInfo.processInfo.systemUptime
+        }
         cursorRow = frame.cursorRow
         cursorCol = frame.cursorCol
         cursorVisible = frame.cursorVisible
@@ -1674,8 +1680,11 @@ private final class LingXiaTerminalCanvasView: NSView {
         context.searchHighlights = searchHighlightSpans()
         context.linkSpans = linkSpans()
         context.cursorColor = NSColor.lxTerminalCursor
-        context.drawCursor = !hasMarkedText() && frame_?.exited != true
         context.focused = window?.isKeyWindow == true && window?.firstResponder === self
+        context.drawCursor = !hasMarkedText() && frame_?.exited != true
+        if context.focused, context.drawCursor, cursorVisible, frame_?.cursorBlinking == true {
+            context.drawCursor = blink()
+        }
         context.markedText = markedText.string.isEmpty ? nil : markedText.string
         context.markedTextOrigin = LingXiaTerminalGridPoint(row: cursorRow, col: cursorCol)
         context.scrollbarColor = scrollbarVisible
@@ -1684,6 +1693,20 @@ private final class LingXiaTerminalCanvasView: NSView {
         context.ligatures = ligatures
         context.images = visibleImagePlacements()
         return context
+    }
+
+    /// Whether the blinking cursor shows now. Draws again when that changes.
+    private func blink() -> Bool {
+        let since = ProcessInfo.processInfo.systemUptime - cursorMoved
+        let left = terminalCursorBlink(UInt64(max(0, since * 1000)))
+        if left != 0, !blinkScheduled {
+            blinkScheduled = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(abs(left)))) { [weak self] in
+                self?.blinkScheduled = false
+                self?.setNeedsRender()
+            }
+        }
+        return left >= 0
     }
 
     /// Selection as row spans, the form the renderer draws.
@@ -2122,6 +2145,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.onFocusChanged?(self.window?.isKeyWindow == true && self.window?.firstResponder === self)
+            self.cursorMoved = ProcessInfo.processInfo.systemUptime
             self.setNeedsRender()
         }
     }

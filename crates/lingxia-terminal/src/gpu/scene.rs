@@ -76,6 +76,8 @@ pub struct PaneView {
     pub exited: bool,
     /// The user types here; elsewhere the cursor is an outline.
     pub focused: bool,
+    /// The cursor blinks and does not show now.
+    pub cursor_off: bool,
 }
 
 /// Visual chrome parameters supplied by the host shell for a pane.
@@ -200,7 +202,7 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         let foreground_start = self.quads.len();
         self.text(frame, origin, background, foreground, selection, dim);
 
-        if !view.exited && frame.cursor.visible {
+        if !view.exited && !view.cursor_off && frame.cursor.visible {
             self.cursor(frame, origin, background, foreground, view.focused);
         }
 

@@ -166,8 +166,8 @@ export default definePage({
         async setOptionAsAlt({ enabled }: { enabled: boolean }): Promise<void> {
           await patch({ keyboard: { optionAsAlt: enabled } });
         },
-        async setCursorShape({ shape }: { shape: 'block' | 'bar' | 'underline' }): Promise<void> {
-          await patch({ cursor: { shape } });
+        async setCursor(cursor: NonNullable<TerminalSettingsPatch['cursor']>): Promise<void> {
+          await patch({ cursor });
         },
         async setScrollback({ lines }: { lines: number }): Promise<void> {
           await patch({ scrollback: { lines } });

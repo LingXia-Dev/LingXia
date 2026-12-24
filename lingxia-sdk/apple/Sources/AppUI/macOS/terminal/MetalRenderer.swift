@@ -50,6 +50,7 @@ struct LingXiaTerminalGPUFrame {
     var cursorCol = 0
     var cursorRow = 0
     var cursorVisible = false
+    var cursorBlinking = false
     /// RGBA, 0 for the theme's.
     var cursorColor: UInt32 = 0
     var cursorStyle: UInt8 = 0
@@ -125,6 +126,7 @@ enum LingXiaTerminalFrameSource {
         frame.cursorRow = Int(handle.cursor_row)
         frame.cursorVisible = handle.cursor_visible
         frame.cursorStyle = handle.cursor_style
+        frame.cursorBlinking = handle.cursor_blinking
         frame.cursorColor = handle.cursor_color
         frame.alternateScreen = handle.alternate_screen
         frame.scrollbarTotal = handle.scrollbar_total

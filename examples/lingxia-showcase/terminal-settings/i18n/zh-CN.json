@@ -134,6 +134,9 @@
   "behavior.cursorUnderline": {
     "defaultMessage": "下划线"
   },
+  "behavior.cursorBlinking": {
+    "defaultMessage": "光标闪烁"
+  },
   "behavior.scrollback": {
     "defaultMessage": "回滚行数"
   },

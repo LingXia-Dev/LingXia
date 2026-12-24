@@ -200,6 +200,7 @@ mod bridge {
         pub cursor_visible: bool,
         // 0 block, 1 bar, 2 underline, 3 hollow block.
         pub cursor_style: u8,
+        pub cursor_blinking: bool,
         // RGBA, 0 for the theme's.
         pub cursor_color: u32,
         pub application_cursor: bool,
@@ -1041,6 +1042,9 @@ mod bridge {
 
         #[swift_bridge(swift_name = "terminalSessionUnitAt")]
         fn terminal_session_unit_at(id: u64, line: i64, col: u16, whole_line: bool) -> Vec<i64>;
+
+        #[swift_bridge(swift_name = "terminalCursorBlink")]
+        fn terminal_cursor_blink(since_ms: u64) -> i64;
 
         #[swift_bridge(swift_name = "terminalQuotedPath")]
         fn terminal_quoted_path(path: &str) -> String;
@@ -3482,6 +3486,7 @@ pub fn terminal_session_frame(id: u64, since_generation: u64) -> bridge::Termina
                 cursor_row: view.cursor_row,
                 cursor_visible: view.cursor_visible,
                 cursor_style: view.cursor_style,
+                cursor_blinking: view.cursor_blinking,
                 cursor_color: view.cursor_color,
                 application_cursor: view.application_cursor,
                 bracketed_paste: view.bracketed_paste,
@@ -3519,6 +3524,7 @@ pub fn terminal_session_frame(id: u64, since_generation: u64) -> bridge::Termina
         cursor_row: 0,
         cursor_visible: false,
         cursor_style: 0,
+        cursor_blinking: false,
         cursor_color: 0,
         application_cursor: false,
         bracketed_paste: false,
@@ -3958,6 +3964,24 @@ pub fn terminal_session_keyboard_flags(id: u64) -> u8 {
 }
 
 /// The program running in front of the shell, or empty.
+/// How many milliseconds a blinking cursor stays as it is, negative while it does not show, and 0
+/// once it stays lit.
+pub fn terminal_cursor_blink(since_ms: u64) -> i64 {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let (lit, left) =
+            lingxia_terminal::cursor_blink(std::time::Duration::from_millis(since_ms));
+        let left = left.map_or(0, |left| left.as_millis() as i64);
+        if lit { left } else { -left }
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = since_ms;
+        0
+    }
+}
+
 /// The path of a dropped file as a shell reads it, and a space.
 pub fn terminal_quoted_path(path: &str) -> String {
     #[cfg(feature = "terminal-runtime")]

@@ -179,6 +179,10 @@
     "defaultMessage": "Underline",
     "description": "Cursor shape: a line under the character."
   },
+  "behavior.cursorBlinking": {
+    "defaultMessage": "Blinking cursor",
+    "description": "Switch label."
+  },
   "behavior.scrollback": {
     "defaultMessage": "Scrollback lines",
     "description": "How many lines above the screen are kept."

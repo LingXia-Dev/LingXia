@@ -30,7 +30,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
     font: { family: ['JetBrains Mono'], size: 13, lineHeight: 1, ligatures: true },
     theme: { light: 'lingxia-light', dark: 'lingxia-dark' },
     keyboard: { optionAsAlt: false },
-    cursor: { shape: 'block' as const },
+    cursor: { shape: 'block' as const, blinking: false },
     scrollback: { lines: 10_000 },
     shell: { program: '', args: [] },
     selection: { copyOnSelect: false },
@@ -178,11 +178,13 @@ test('behavior settings are saved one field at a time', async () => {
   const host = fakeTerminal();
   const page = await open(host);
   try {
-    await page.actions.setCursorShape({ shape: 'bar' });
+    await page.actions.setCursor({ shape: 'bar' });
+    await page.actions.setCursor({ blinking: true });
     await page.actions.setScrollback({ lines: 5000 });
     await page.actions.setCopyOnSelect({ enabled: true });
     assert.deepEqual(host.calls.update, [
       { cursor: { shape: 'bar' } },
+      { cursor: { blinking: true } },
       { scrollback: { lines: 5000 } },
       { selection: { copyOnSelect: true } },
     ]);

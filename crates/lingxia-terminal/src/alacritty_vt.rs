@@ -226,6 +226,7 @@ pub struct Cursor {
     pub row: u16,
     pub visible: bool,
     pub style: CursorVisualStyle,
+    pub blinking: bool,
     /// RGBA, 0 unless a program set one (OSC 12).
     pub color: u32,
 }
@@ -998,6 +999,20 @@ pub enum TerminalCursorStyle {
     Underline,
 }
 
+/// Whether a blinking cursor shows, `since` it last moved, and how long it stays so. After some
+/// time without typing it stays lit, so that the machine can rest.
+pub fn cursor_blink(since: Duration) -> (bool, Option<Duration>) {
+    const PHASE: u64 = 530;
+    const PHASES: u64 = 28;
+    let since = since.as_millis().min(u128::from(u64::MAX)) as u64;
+    let phase = since / PHASE;
+    if phase >= PHASES {
+        return (true, None);
+    }
+    let left = Duration::from_millis(PHASE - since % PHASE);
+    (phase % 2 == 0, Some(left))
+}
+
 /// What a double or a triple click selects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TerminalSelectionUnit {
@@ -1006,7 +1021,7 @@ pub enum TerminalSelectionUnit {
     Line,
 }
 
-fn term_config(history_limit: usize, cursor: TerminalCursorStyle) -> Config {
+fn term_config(history_limit: usize, cursor: TerminalCursorStyle, blinking: bool) -> Config {
     Config {
         scrolling_history: history_limit + HISTORY_SLACK,
         default_cursor_style: CursorStyle {
@@ -1015,16 +1030,16 @@ fn term_config(history_limit: usize, cursor: TerminalCursorStyle) -> Config {
                 TerminalCursorStyle::Bar => CursorShape::Beam,
                 TerminalCursorStyle::Underline => CursorShape::Underline,
             },
-            blinking: false,
+            blinking,
         },
         ..Config::default()
     }
 }
 
 impl VtScreen {
-    pub fn set_default_cursor(&self, cursor: TerminalCursorStyle) {
+    pub fn set_default_cursor(&self, cursor: TerminalCursorStyle, blinking: bool) {
         let mut inner = self.inner.lock();
-        let config = term_config(inner.history_limit, cursor);
+        let config = term_config(inner.history_limit, cursor, blinking);
         inner.term.set_options(config);
         inner.damage.mark_full();
         inner.generation = inner.generation.wrapping_add(1);
@@ -1049,7 +1064,7 @@ impl VtScreen {
             notifications: AtomicU64::new(0),
         });
         let history_limit = scrollback_limit.unwrap_or(SCROLLBACK_LINES);
-        let config = term_config(history_limit, TerminalCursorStyle::Block);
+        let config = term_config(history_limit, TerminalCursorStyle::Block, false);
         let size = GridSize {
             columns: cols as usize,
             screen_lines: rows as usize,
@@ -1741,6 +1756,7 @@ impl VtScreen {
             content.mode,
             display_offset,
             rows,
+            inner.term.cursor_style().blinking,
             colors[NamedColor::Cursor],
         );
         let (damage, full_damage) = inner.damage.take(rows, cols);
@@ -1831,6 +1847,7 @@ impl VtScreen {
             content.mode,
             display_offset,
             rows,
+            inner.term.cursor_style().blinking,
             colors[NamedColor::Cursor],
         );
 
@@ -2675,6 +2692,7 @@ fn frame_cursor(
     mode: TermMode,
     display_offset: usize,
     rows: u16,
+    blinking: bool,
     color: Option<AnsiRgb>,
 ) -> Cursor {
     let row = cursor.point.line.0 + display_offset as i32;
@@ -2690,6 +2708,7 @@ fn frame_cursor(
             CursorShape::HollowBlock => CursorVisualStyle::BlockHollow,
             CursorShape::Block | CursorShape::Hidden => CursorVisualStyle::Block,
         },
+        blinking,
         color: color.map_or(0, |rgb| pack_rgb([rgb.r, rgb.g, rgb.b], 0xFF)),
     }
 }
@@ -3979,6 +3998,25 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         // Two lines scrolled into history; the cursor sits on screen
         // row 1, so the prompt line is absolute line 3.
         assert_eq!(mark, 3);
+    }
+
+    #[test]
+    fn the_cursor_blinks_if_the_user_or_the_program_wants_it() {
+        let (screen, _) = answering_screen();
+        let blinks = || screen.snapshot().cursor.blinking;
+        assert!(!blinks());
+        screen.feed(b"\x1b[5 q");
+        assert!(blinks());
+        screen.feed(b"\x1b[6 q");
+        assert!(!blinks());
+        screen.feed(b"\x1b[0 q");
+        screen.set_default_cursor(TerminalCursorStyle::Bar, true);
+        assert!(blinks());
+
+        let blink = |ms| cursor_blink(Duration::from_millis(ms));
+        assert_eq!(blink(500), (true, Some(Duration::from_millis(30))));
+        assert_eq!(blink(530), (false, Some(Duration::from_millis(530))));
+        assert_eq!(blink(60_000), (true, None));
     }
 
     #[test]

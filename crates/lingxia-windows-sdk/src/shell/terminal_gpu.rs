@@ -850,6 +850,7 @@ fn to_gpu_view(view: PaneView) -> GpuPaneView {
         scrollbar: view.scrollbar,
         exited: view.exited,
         focused: view.focused,
+        cursor_off: view.cursor_off,
     }
 }
 
