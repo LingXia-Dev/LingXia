@@ -3215,6 +3215,7 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
     let signal = Arc::new(PollSignal::default());
     let mut signalled: std::collections::HashSet<u64> = std::collections::HashSet::new();
     let mut last_housekeeping: Option<Instant> = None;
+    let mut last_background_titles: Option<Instant> = None;
     let mut titles: HashMap<u64, lingxia_terminal::TerminalTitleView> = HashMap::new();
     let mut last_config = lingxia_terminal_config::runtime::generation();
     let mut last_visual = lingxia_terminal_config::runtime::visual_generation();
@@ -3275,6 +3276,12 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             }
         }
         update_tab_statuses(panel_key);
+        if last_background_titles
+            .is_none_or(|last: Instant| last.elapsed() >= BACKGROUND_TITLE_INTERVAL)
+        {
+            last_background_titles = Some(Instant::now());
+            update_background_titles(panel_key);
+        }
 
         // `exit` closes the pane; the last pane closes the tab; the last tab
         // closes the whole panel.
@@ -3396,7 +3403,7 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
                 }
             }
 
-            update_focused_auto_title(panel_key, session_id, title);
+            update_auto_title(panel_key, session_id, title);
             let mut text_changed =
                 super::terminal_grid::set_session_view_state(session_id, scrollbar, exited);
 
@@ -3817,23 +3824,17 @@ fn terminal_panel_poll_is_current(panel_key: &str, stop: &Arc<AtomicBool>) -> bo
         .is_some_and(|panel| Arc::ptr_eq(&panel.stop, stop))
 }
 
-/// Tracks the session-reported title of the active tab's focused pane and
-/// republishes the strip when it changed (no-op while a custom title
-/// overrides it or the session is not the focused pane).
+/// Tracks the session-reported title of a tab's focused pane and republishes
+/// the strip when it changed (no-op for a pane that is not its tab's focus).
 #[cfg(feature = "terminal-runtime")]
-fn update_focused_auto_title(
-    panel_id: &str,
-    session_id: u64,
-    title: &lingxia_terminal::TerminalTitleView,
-) {
+fn update_auto_title(panel_id: &str, session_id: u64, title: &lingxia_terminal::TerminalTitleView) {
     let process_title = (!title.process_title.is_empty()).then_some(title.process_title.as_str());
     let auto_title = stable_tab_title(process_title, title.title.as_deref()).to_string();
     let changed = {
         let mut panels = windows_terminal_panels();
         let Some(tab) = panels
             .get_mut(panel_id)
-            .and_then(|panel| panel.active_tab_mut())
-            .filter(|tab| tab.focused == session_id)
+            .and_then(|panel| panel.tabs.iter_mut().find(|tab| tab.focused == session_id))
         else {
             return;
         };
@@ -3843,6 +3844,29 @@ fn update_focused_auto_title(
     };
     if changed {
         publish_tab_strip(panel_id);
+    }
+}
+
+/// Reading a title inspects other processes, so tabs that are not shown wait longer for theirs.
+#[cfg(feature = "terminal-runtime")]
+const BACKGROUND_TITLE_INTERVAL: Duration = Duration::from_secs(1);
+
+#[cfg(feature = "terminal-runtime")]
+fn update_background_titles(panel_id: &str) {
+    let sessions: Vec<u64> = {
+        let panels = windows_terminal_panels();
+        let Some(panel) = panels.get(panel_id) else {
+            return;
+        };
+        let tabs = panel.tabs.iter().enumerate();
+        tabs.filter(|(index, _)| *index != panel.active)
+            .map(|(_, tab)| tab.focused)
+            .collect()
+    };
+    for session_id in sessions {
+        if let Some(title) = lingxia_terminal::terminal_title_state_data(session_id) {
+            update_auto_title(panel_id, session_id, &title);
+        }
     }
 }
 
