@@ -1,4 +1,4 @@
-// Rong 0.6.1 omits stream controller contracts. Keep the correction in generator
+// Rong omits stream controller contracts. Keep the correction in generator
 // input until upstream emits these declarations, then remove this refinement.
 export function refineWebProfile(source) {
   return source

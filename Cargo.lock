@@ -7537,9 +7537,9 @@ dependencies = [
 
 [[package]]
 name = "rong_fs"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb16ad46ba38da1f1c9342032d12a232596b9d15e9388498f78d849c0922e48e"
+checksum = "3051eb6e27a7e2405fda333c8f5f44aecb153c7cbc6d6c742b37d625abefe6b8"
 dependencies = [
  "bytes",
  "filetime",
@@ -7554,9 +7554,9 @@ dependencies = [
 
 [[package]]
 name = "rong_http"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab5b75c07399cd0023f9184956ecd899d725bd50874c929dee2af29e08ad8ad6"
+checksum = "ccea61bcd048bae17b9524c76bf0496b604f12bb060b644ec4ab4c301c8215a2"
 dependencies = [
  "bytes",
  "flate2",
@@ -7819,9 +7819,9 @@ dependencies = [
 
 [[package]]
 name = "rong_stream"
-version = "0.9.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53f8bb69cc7362ffce1e0aff26d553876119af4faf05871b7539d4acfa6d7aab"
+checksum = "a80591703aa9634370a3fc7e71807d22e7e758c809ddcd06aa79d16fea484eab"
 dependencies = [
  "bytes",
  "flate2",
@@ -7846,9 +7846,9 @@ dependencies = [
 
 [[package]]
 name = "rong_typegen"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74a5a162528dbc77f682a20697ecb27670bfdc18bd34efe7d21069417bca2cdf"
+checksum = "9c3674184f4ae66ac5a9b0bbc7c5aa0cf688707968f39908971945a865d1843e"
 dependencies = [
  "proc-macro2",
  "quote",
