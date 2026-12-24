@@ -42,7 +42,7 @@ import type {
   StepRecord,
   PageVisibility,
 } from "./report-types.js";
-import { SCREEN_LOCKED_NOTE, VISIBILITY_PROBE_BUDGET_MS, VISIBILITY_PROBE_SCRIPT, hiddenCause, pageVisibility } from "./locator.js";
+import { LOCKED_FAILURE_NOTE, SCREEN_LOCKED_NOTE, VISIBILITY_PROBE_BUDGET_MS, VISIBILITY_PROBE_SCRIPT, hiddenCause, pageVisibility } from "./locator.js";
 import {
   DEFAULT_TEST_TIMEOUT_MS,
   FORENSICS_BUDGET_MS,
@@ -557,6 +557,20 @@ function hostCapabilities(): readonly string[] {
   }
 }
 
+/**
+ * Whether a locked screen stops the run before a test: always where pages do not work behind
+ * one, else only on a WebView page. A page that cannot be read leaves the verdict to the test.
+ */
+async function lockStops(host: ResolvedHost, appId?: string): Promise<boolean> {
+  if (!host.runsWhileLocked) return true;
+  try {
+    await pinApp(appId).page.uiFrame();
+    return false;
+  } catch (error) {
+    return errorCode(error) === "E_NOT_SUPPORTED";
+  }
+}
+
 /** The current page's pointer environment from its frame report; `undefined` on a host or page that reports none. */
 async function pagePointer(): Promise<TestRequirements["pointer"]> {
   try {
@@ -1045,9 +1059,15 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   let budgetExhausted: { after: number } | undefined;
   // Operator preparation is off the run's budget, as the runtime keeps it off its deadline.
   let preparedMs = 0;
-  // Set once, when a spec is about to start on a locked screen: every page is
-  // hidden until someone unlocks it, which the run cannot do.
+  // Set once, when a spec is about to start on a locked screen its page does not work
+  // behind: the run cannot unlock it.
   let screenLocked: { after: number } | undefined;
+  const screenLock: NonNullable<JsonReport["meta"]["screen_lock"]> = [];
+  const readScreenLock = (): boolean => {
+    const locked = host.screenLocked();
+    if (locked !== (screenLock[screenLock.length - 1]?.locked ?? false)) screenLock.push({ at: new Date().toISOString(), locked });
+    return locked;
+  };
   let lastAndroidPortraitFile: string | undefined;
   const executed = () => new Set(cases.map((done) => executionKey(done.id, done.repeat ?? 1))).size;
   for (const planned of queue) {
@@ -1061,11 +1081,6 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       budgetExhausted = { after: executed() };
       await host.emit({ type: "diagnostic", phase: "budget",
         message: `Run budget of ${Math.round(budget.ms / 1000)}s exhausted after ${budgetExhausted.after}/${plan.length} tests; the rest are reported as not run. Raise --timeout-secs, or split the suite with --shard.` });
-    }
-    if (!budgetExhausted && !contaminated && !screenLocked && host.screenLocked()) {
-      screenLocked = { after: executed() };
-      await host.emit({ type: "diagnostic", phase: "screen_locked",
-        message: `${capitalize(SCREEN_LOCKED_NOTE)}. Stopped after ${screenLocked.after}/${plan.length} tests; the rest are reported as not run.` });
     }
     const record: CaseRecord = {
       id,
@@ -1090,6 +1105,29 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     const unmetBeforeStart = notRun(item) ? undefined : unmetRequirements(item, args, openapi !== undefined, item.requires.input.length > 0 ? (inputs ??= gestureInputs()) : [],
       item.requires.capabilities.length > 0 ? (capabilities ??= hostCapabilities()) : [],
       item.requires.pointer !== undefined ? (pointer ??= await pagePointer()) : undefined);
+    // One spec that leaves the app under test closed (a crash, a dev reload,
+    // Logic torn down after a hung eval) must not fail every spec after it.
+    let reopened = undefined as { appId: string; error?: string; ms: number } | undefined;
+    const reopenApp = async () => {
+      const started = Date.now();
+      const opened = await reopenAppUnderTest(item.app ?? subject?.appid);
+      if (!opened) return;
+      reopened = { ...opened, ms: Date.now() - started };
+      const previous = cases[cases.length - 1];
+      await host.emit({ type: "diagnostic", phase: opened.error ? "recovery_failed" : "recovery",
+        message: `The app under test (${opened.appId}) was not running before "${item.title}"` +
+          (previous ? `; it stopped during or after "${previous.title}" (${previous.status})` : "") +
+          `. Reopened it on its home page${opened.error ? `, which failed: ${opened.error}` : ""}.` });
+    };
+    if (!budgetExhausted && !contaminated && !screenLocked && unmetBeforeStart === undefined && !notRun(item) && readScreenLock()) {
+      // Its page decides, so the app has to be open first.
+      if (host.runsWhileLocked) await reopenApp();
+      if (await lockStops(host, item.app ?? subject?.appid)) {
+        screenLocked = { after: executed() };
+        await host.emit({ type: "diagnostic", phase: "screen_locked",
+          message: `${capitalize(SCREEN_LOCKED_NOTE)}. Stopped after ${screenLocked.after}/${plan.length} tests; the rest are reported as not run.` });
+      }
+    }
     // Prepared before the case starts, so preparing takes nothing from its timeout.
     if (item.requires.systemDialogs && unmetBeforeStart === undefined && systemDialogs === undefined &&
       !notRun(item) && !budgetExhausted && !contaminated && !screenLocked) {
@@ -1141,17 +1179,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       }).catch(() => undefined);
     }
 
-    // One spec that leaves the app under test closed (a crash, a dev reload,
-    // Logic torn down after a hung eval) must not fail every spec after it.
-    const reopenStarted = Date.now();
-    const reopened = await reopenAppUnderTest(item.app ?? subject?.appid);
-    if (reopened) {
-      const previous = cases[cases.length - 1];
-      await host.emit({ type: "diagnostic", phase: reopened.error ? "recovery_failed" : "recovery",
-        message: `The app under test (${reopened.appId}) was not running before "${item.title}"` +
-          (previous ? `; it stopped during or after "${previous.title}" (${previous.status})` : "") +
-          `. Reopened it on its home page${reopened.error ? `, which failed: ${reopened.error}` : ""}.` });
-    }
+    if (!reopened) await reopenApp();
 
     // A native plugin page left open (by the app, a playground or an earlier spec) would cover
     // this spec's app and refuse its own `openNative` of that plugin.
@@ -1181,7 +1209,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     if (reopened) {
       fixture.steps.push({ name: "app.reopen", kind: "action", path: "app.reopen",
         detail: `${reopened.appId} was not running`, status: reopened.error ? "failed" : "passed",
-        duration_ms: Date.now() - reopenStarted, steps: [], attachments: [], assertions: [] });
+        duration_ms: reopened.ms, steps: [], attachments: [], assertions: [] });
     }
 
     // Toasts are recorded and modals / action sheets answered for this spec
@@ -1743,6 +1771,9 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     record.attachments = [...fixture.attachments];
     setExpectScope();
     if (error) record.error = toReportError(error, fixture.currentStepPath());
+    if (readScreenLock() && host.runsWhileLocked && record.error && (status === "failed" || status === "timeout")) {
+      record.error.message += `\n${LOCKED_FAILURE_NOTE}`;
+    }
     if (record.error) {
       record.error.phase = status === "timeout" ? "timeout" : fixture.failurePhase ?? phase;
       // JSC tail calls can omit the authored assertion frame.
@@ -1873,6 +1904,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       surface_coverage: trackSurface,
       ...(budget ? { budget: { ms: budget.ms, auto: budget.auto, planned: plan.length,
         ...(budgetExhausted ? { exhausted_after: budgetExhausted.after } : {}) } } : {}),
+      ...(screenLock.length ? { screen_lock: screenLock } : {}),
       ...(shuffleSeed !== undefined ? { shuffle_seed: shuffleSeed } : {}),
       ...(repeatEach > 1 ? { repeat_each: repeatEach } : {}),
     },

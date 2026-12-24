@@ -294,11 +294,15 @@ fn make_host(
                 .unwrap_or_default()
         })?,
     )?;
-    // A locked screen hides every page: animation frames stop, so a spec
-    // waiting on a sheet cannot pass. `null` where the platform cannot tell.
+    // Behind a locked screen a WebView's animation frames stop, and on a phone every page's.
+    // `null` where the platform cannot tell.
     host.set(
         "screenLocked",
         JSFunc::new(ctx, lingxia_platform::screen_session::screen_locked)?,
+    )?;
+    host.set(
+        "runsWhileLocked",
+        lingxia_platform::screen_session::RUNS_WHILE_LOCKED,
     )?;
     crate::network::attach_host_functions(
         ctx,

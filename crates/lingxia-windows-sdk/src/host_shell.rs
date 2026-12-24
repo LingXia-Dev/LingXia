@@ -179,6 +179,10 @@ impl WindowsShell for SdkShell {
         done(PageWebViewOutcome::Ready);
     }
 
+    fn automation_hold_changed(&self) {
+        crate::window_host::automation_hold_changed();
+    }
+
     // Chrome paints from `host_appearance_dark()`; WebViews and the terminal are told here.
     fn color_mode_changed(&self) {
         #[cfg(feature = "shell-chrome")]

@@ -1262,6 +1262,8 @@ pub async fn page_frame(
     page_name: Option<&str>,
     window_ms: Option<u64>,
 ) -> Result<Value, String> {
+    // An app still opening has no page yet, which is not a WebView page.
+    resolve_page(app, page_name)?;
     match gpu::backend(app, page_name)? {
         Some(page) => page.metrics(window_ms).await,
         None => Err("E_NOT_SUPPORTED: frame counters are for GPU pages".into()),

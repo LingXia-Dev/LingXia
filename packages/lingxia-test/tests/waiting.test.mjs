@@ -524,6 +524,114 @@ test("a run that starts on a locked screen runs nothing", async () => {
   assert.equal(events.filter((event) => event.phase === "screen_locked").length, 1);
 });
 
+test("a run goes on behind a locked screen while its pages are GPU pages", async () => {
+  const world = createWorld();
+  let locked = true;
+  let renderer = "gpu";
+  world.app.page.uiFrame = async () => {
+    if (renderer === "webview") throw Object.assign(new Error("frame counters are for GPU pages"), { code: "E_NOT_SUPPORTED" });
+    return { renderer };
+  };
+  const { events, attachments } = installFakeHost(world, {
+    host: { screenLocked: () => locked, runsWhileLocked: true },
+  });
+  const ran = [];
+  lxTest("locked", async () => { ran.push("locked"); locked = false; });
+  lxTest("unlocked", async () => { ran.push("unlocked"); locked = true; renderer = "webview"; });
+  lxTest("webview", async () => { ran.push("webview"); });
+
+  const report = await globalThis.__LINGXIA_TEST__.run();
+  assert.deepEqual(ran, ["locked", "unlocked"]);
+  assert.equal(report.partial, true);
+  assert.equal(events.filter((event) => event.phase === "screen_locked").length, 1);
+  const saved = JSON.parse(decodeAttachment(attachments, "report.json"));
+  assert.deepEqual(saved.meta.screen_lock.map((seen) => seen.locked), [true, false, true]);
+});
+
+test("behind a locked screen a page not ready yet is left to its test", async () => {
+  const world = createWorld();
+  world.app.page.uiFrame = async () => { throw Object.assign(new Error("no page yet"), { code: "E_PAGE_NOT_READY" }); };
+  installFakeHost(world, { host: { screenLocked: () => true, runsWhileLocked: true } });
+  let ran = false;
+  lxTest("only", async () => { ran = true; });
+  const report = await globalThis.__LINGXIA_TEST__.run();
+  assert.equal(ran, true);
+  assert.equal(report.partial, false);
+});
+
+test("behind a locked screen an app that is not open is opened, not taken for a WebView page", async () => {
+  const world = createWorld();
+  let running = true;
+  const opened = [];
+  world.app.page.uiFrame = async () => {
+    if (!running) throw Object.assign(new Error("lxapp is not active"), { code: "E_INVALID_STATE" });
+    return { renderer: "gpu" };
+  };
+  const { events } = installFakeHost(world, {
+    host: { screenLocked: () => true, runsWhileLocked: true },
+    lxapps: {
+      async list() { return running ? [{ appId: "demo-app", status: "opened" }] : []; },
+      async open({ appId }) { opened.push(appId); running = true; return { appId, path: "pages/home/index" }; },
+    },
+  });
+  lxTest("closes the app", async () => { running = false; });
+  lxTest("runs after it", async () => {});
+
+  const report = await globalThis.__LINGXIA_TEST__.run();
+  assert.deepEqual(report.cases.map((entry) => entry.status), ["passed", "passed"]);
+  assert.equal(report.partial, false);
+  assert.deepEqual(opened, ["demo-app"]);
+  assert.equal(events.filter((event) => event.phase === "recovery").length, 1);
+});
+
+test("behind a locked screen a test that is not run neither reopens the app nor stops the run", async () => {
+  const world = createWorld();
+  let running = true;
+  const opened = [];
+  world.app.page.uiFrame = async () => ({ renderer: "gpu" });
+  const { events } = installFakeHost(world, {
+    host: { screenLocked: () => true, runsWhileLocked: true },
+    lxapps: {
+      async list() { return running ? [{ appId: "demo-app", status: "opened" }] : []; },
+      async open({ appId }) { opened.push(appId); running = true; return { appId, path: "pages/home/index" }; },
+    },
+  });
+  lxTest("closes the app", async () => { running = false; });
+  lxTest("needs an argument", { requires: { args: ["fixture"] } }, async () => {});
+  let before;
+  lxTest("runs", async () => { before = [...opened]; });
+
+  const report = await globalThis.__LINGXIA_TEST__.run();
+  assert.deepEqual(report.cases.map((entry) => entry.status), ["passed", "skipped", "passed"]);
+  assert.deepEqual(before, ["demo-app"]);
+  const recovery = events.filter((event) => event.phase === "recovery");
+  assert.equal(recovery.length, 1);
+  assert.match(recovery[0].message, /was not running before "runs"/);
+});
+
+test("a lock during the last test is recorded, and said in its failure", async () => {
+  for (const failsIn of ["body", "cleanup"]) {
+    const world = createWorld();
+    let locked = false;
+    world.app.page.uiFrame = async () => ({ renderer: "gpu" });
+    const { attachments } = installFakeHost(world, {
+      host: { screenLocked: () => locked, runsWhileLocked: true },
+    });
+    lxTest(`fails in its ${failsIn}`, async (t) => {
+      locked = true;
+      const fail = () => { throw new Error("clipboard: access denied"); };
+      if (failsIn === "body") fail();
+      t.defer(fail);
+    });
+
+    await globalThis.__LINGXIA_TEST__.run();
+    const saved = JSON.parse(decodeAttachment(attachments, "report.json"));
+    assert.deepEqual(saved.meta.screen_lock.map((seen) => seen.locked), [true]);
+    assert.match(saved.cases[0].error.message, /access denied[\s\S]*The screen was locked when this test ended/, failsIn);
+    reset();
+  }
+});
+
 test("a host that cannot tell, or throws, is never read as locked", async () => {
   for (const screenLocked of [undefined, () => undefined, () => { throw new Error("no session"); }]) {
     const world = createWorld();

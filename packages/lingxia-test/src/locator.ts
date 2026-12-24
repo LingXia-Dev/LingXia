@@ -956,6 +956,9 @@ const HIDDEN_PAGE_CAUSE = "a covered window or a sleeping display pauses a page'
 /** Why every page is hidden when the host can tell the screen is locked. */
 export const SCREEN_LOCKED_NOTE = "the screen is locked; unlock it — animations, sheets and the clipboard stop while it is";
 
+/** Beside a failure on a locked screen whose pages keep working. */
+export const LOCKED_FAILURE_NOTE = "The screen was locked when this test ended: the clipboard, system dialogs and web content need it unlocked.";
+
 /** A hidden-page note, naming the lock when that is the cause. */
 export function hiddenCause(note: string | undefined): string | undefined {
   return note !== undefined && resolveHost().screenLocked() ? SCREEN_LOCKED_NOTE : note;
