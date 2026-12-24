@@ -113,6 +113,7 @@ screen itself through `terminal.settings` in `lingxia.yaml`, an lxapp with appId
 (`examples/lingxia-showcase/terminal-settings`) controls:
 
 - the color scheme for the product's current light or dark appearance;
+- whether text too close in color to its background is made readable;
 - installed monospaced font family, font size, line height, and ligatures;
 - cursor shape and blinking, scrollback length, and whether selecting text
   copies it;

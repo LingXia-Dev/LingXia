@@ -5,6 +5,7 @@
 //! emulation.
 
 mod alacritty_vt;
+mod contrast;
 pub mod gpu;
 mod keyboard;
 mod kitty;
@@ -699,6 +700,22 @@ pub fn terminal_set_cursor_style_all(style: TerminalCursorStyle, blinking: bool)
     for session in sessions {
         if let Ok(session) = session.lock() {
             session.vt.set_default_cursor(style, blinking);
+        }
+    }
+}
+
+/// The contrast text has with its background at least, from 1, which changes nothing, to 21.
+pub fn terminal_set_minimum_contrast_all(ratio: f32) {
+    if !contrast::set_minimum(ratio) {
+        return;
+    }
+    let sessions: Vec<_> = SESSIONS
+        .lock()
+        .map(|sessions| sessions.values().cloned().collect())
+        .unwrap_or_default();
+    for session in sessions {
+        if let Ok(session) = session.lock() {
+            session.vt.repaint();
         }
     }
 }

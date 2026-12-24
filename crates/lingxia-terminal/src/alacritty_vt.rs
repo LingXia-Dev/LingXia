@@ -28,6 +28,7 @@ use alacritty_terminal::vte::ansi::{
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
+use crate::contrast;
 use crate::keyboard::{KeyboardModes, KeyboardRequest};
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
 use crate::links::{LinkProbe, ProbeChar};
@@ -1296,6 +1297,13 @@ impl VtScreen {
         inner.observe_place(place, false);
     }
 
+    /// Something all cells' colors depend on has changed.
+    pub fn repaint(&self) {
+        let mut inner = self.inner.lock();
+        inner.damage.mark_full();
+        inner.generation = inner.generation.wrapping_add(1);
+    }
+
     /// Replace the palette cell colors resolve against. Cheap by
     /// construction: the grid stores colors symbolically, so a theme
     /// change is a repaint and never a reflow.
@@ -1773,8 +1781,28 @@ impl VtScreen {
             ordered.push((viewport_row as usize * cols as usize + col, indexed.cell));
         }
         ordered.sort_unstable_by_key(|(index, _)| *index);
+        let mut readable = contrast::minimum().map(contrast::Readable::new);
         for (index, cell) in ordered {
-            cells[index] = convert_frame_cell(cell, &resolve, default_fg, default_bg, &mut text);
+            let shown = &mut cells[index];
+            *shown = convert_frame_cell(cell, &resolve, default_fg, default_bg, &mut text);
+            if let Some(readable) = &mut readable
+                && shown.text_len > 0
+                && cell.c != '\u{10EEEE}'
+                && !contrast::is_drawing(cell.c)
+            {
+                let color = |packed: u32| [24, 16, 8].map(|shift| (packed >> shift) as u8);
+                if shown.attrs & ATTR_INVERSE == 0 {
+                    let answer = readable.on(color(shown.fg), color(shown.bg));
+                    shown.fg = pack_rgb(answer, 0xFF);
+                } else {
+                    // The background is what the text is drawn in.
+                    let (text, behind) = (color(shown.bg), color(shown.fg));
+                    let answer = readable.on(text, behind);
+                    if answer != text {
+                        shown.bg = pack_rgb(answer, 0xFF);
+                    }
+                }
+            }
         }
         for row in cells.chunks_mut(cols as usize) {
             join_zwj_frame_cells(row, &text);

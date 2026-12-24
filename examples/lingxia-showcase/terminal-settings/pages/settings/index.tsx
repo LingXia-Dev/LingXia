@@ -119,6 +119,7 @@ function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; scheme
   const chosen = useLocal<string | null>(null);
   const setScheme = useAction(actions.setScheme);
   const importScheme = useAction(actions.importScheme);
+  const setReadable = useAction(actions.setReadable);
   const toast = useToast();
 
   const choose = async (name: string) => {
@@ -184,7 +185,17 @@ function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; scheme
           </view>
         </ClickableCardGroup>
       )}
-      {setScheme.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
+      <ItemList label={t('appearance.title')}>
+        <Switch
+          label={t('appearance.readable')}
+          description={t('appearance.readableHint')}
+          value={snapshot.value.theme.minimumContrast > 1}
+          onChange={(enabled) => { void setReadable.run({ enabled }); }}
+          variant="row"
+          data-testid="readable-colors"
+        />
+      </ItemList>
+      {setScheme.error || setReadable.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
       {importError ? <text role="alert" className="text-footnote text-danger" data-testid="scheme-import-error">{importError}</text> : null}
     </Section>
   );

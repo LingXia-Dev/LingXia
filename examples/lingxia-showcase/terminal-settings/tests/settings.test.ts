@@ -28,7 +28,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
   const schemes = [light, dark];
   const defaults = {
     font: { family: ['JetBrains Mono'], size: 13, lineHeight: 1, ligatures: true },
-    theme: { light: 'lingxia-light', dark: 'lingxia-dark' },
+    theme: { light: 'lingxia-light', dark: 'lingxia-dark', minimumContrast: 1 },
     keyboard: { optionAsAlt: false },
     cursor: { shape: 'block' as const, blinking: false },
     scrollback: { lines: 10_000 },
@@ -186,6 +186,7 @@ test('behavior settings are saved one field at a time', async () => {
     await page.actions.setCopyOnSelect({ enabled: true });
     await page.actions.setNotifications({ longCommands: true });
     await page.actions.setRestoreTabs({ enabled: true });
+    await page.actions.setReadable({ enabled: true });
     assert.deepEqual(host.calls.update, [
       { cursor: { shape: 'bar' } },
       { cursor: { blinking: true } },
@@ -193,6 +194,7 @@ test('behavior settings are saved one field at a time', async () => {
       { selection: { copyOnSelect: true } },
       { notifications: { longCommands: true } },
       { startup: { restoreTabs: true } },
+      { theme: { minimumContrast: 4.5 } },
     ]);
   } finally {
     await page.unmount();

@@ -29,6 +29,12 @@ export type TerminalThemeSettings = {
   light: string;
   /** Color scheme name used in dark appearance. */
   dark: string;
+  /**
+   * The contrast ratio text has with its background at least, from 1 to 21, whatever colors a
+   * program chose. 1 changes no color; 4.5 is what WCAG asks of text.
+   * @default 1
+   */
+  minimumContrast: number;
 };
 
 /** How keys reach the program. */

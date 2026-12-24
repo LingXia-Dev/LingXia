@@ -300,6 +300,9 @@ impl TerminalConfig {
         if self.theme.light.trim().is_empty() || self.theme.dark.trim().is_empty() {
             return Err("theme.light and theme.dark must name a theme".to_string());
         }
+        if !(1.0..=21.0).contains(&self.theme.minimum_contrast) {
+            return Err("theme.minimumContrast must be between 1 and 21".to_string());
+        }
         if self.scrollback.lines > MAX_SCROLLBACK {
             return Err(format!("scrollback.lines must be at most {MAX_SCROLLBACK}"));
         }

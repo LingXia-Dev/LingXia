@@ -68,6 +68,9 @@ function fontFamilies(fonts: readonly { family: string; monospace: boolean }[], 
   return capped;
 }
 
+/** What WCAG asks of text. */
+const READABLE_CONTRAST = 4.5;
+
 export default definePage({
   data: initialData,
   setup(page) {
@@ -158,6 +161,9 @@ export default definePage({
             });
           }
           await write((baseRevision) => terminal().settings.update({ theme: { [slot]: name }, baseRevision }));
+        },
+        async setReadable({ enabled }: { enabled: boolean }): Promise<void> {
+          await patch({ theme: { minimumContrast: enabled ? READABLE_CONTRAST : 1 } });
         },
         async setFont(font: Partial<Omit<TerminalFontSettings, 'family'>> & { family?: string }): Promise<void> {
           const { family, ...rest } = font;

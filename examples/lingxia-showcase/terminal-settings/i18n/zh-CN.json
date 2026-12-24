@@ -71,6 +71,12 @@
   "appearance.card": {
     "defaultMessage": "{name}，{source}"
   },
+  "appearance.readable": {
+    "defaultMessage": "调整难以辨认的颜色"
+  },
+  "appearance.readableHint": {
+    "defaultMessage": "当程序选用的文字颜色与背景过于接近时，将文字调亮或调暗。"
+  },
   "type.title": {
     "defaultMessage": "字体"
   },
