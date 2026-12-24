@@ -67,8 +67,8 @@ impl ThemeLooks {
 
 const CACHE_LIMIT: usize = 64;
 
-/// The looks of a pack's JSON, completed and checked as `ViewHost` does, cached by its text;
-/// the default pack for `None` or a pack that fails parsing or contrast checks.
+/// The looks of a pack's JSON as [`crate::installed`] takes it, cached by its text; the default
+/// pack's for `None` or a pack nothing can be drawn from.
 pub fn looks(pack: Option<&str>) -> Arc<ThemeLooks> {
     static CACHE: Mutex<Option<HashMap<Option<String>, Arc<ThemeLooks>>>> = Mutex::new(None);
     let key = pack.map(str::to_owned);
@@ -77,26 +77,13 @@ pub fn looks(pack: Option<&str>) -> Arc<ThemeLooks> {
     if let Some(looks) = cache.get(&key) {
         return looks.clone();
     }
-    let resolved = pack.and_then(|text| match serde_json::from_str::<Pack>(text) {
-        Ok(parsed) => {
-            let completed = crate::complete(parsed);
-            let problems = crate::check(&completed);
-            if problems.is_empty() {
-                ThemeLooks::resolve(&completed)
-            } else {
-                let list: Vec<String> = problems.iter().map(ToString::to_string).collect();
-                eprintln!(
-                    "VIEW_ENVIRONMENT: theme pack {}: {}; the default theme applies",
-                    completed.name,
-                    list.join("; ")
-                );
-                None
-            }
-        }
-        Err(error) => {
-            eprintln!("VIEW_ENVIRONMENT: theme pack: {error}; the default theme applies");
-            None
-        }
+    let resolved = pack.and_then(|text| {
+        serde_json::from_str::<Pack>(text)
+            .map_err(|error| format!("theme pack: {error}"))
+            .and_then(crate::installed)
+            .inspect_err(|error| eprintln!("VIEW_ENVIRONMENT: {error}; the default theme applies"))
+            .ok()
+            .and_then(|pack| ThemeLooks::resolve(&pack))
     });
     let looks = resolved
         .or_else(|| ThemeLooks::resolve(&crate::default_pack()))

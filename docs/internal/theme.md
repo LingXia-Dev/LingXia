@@ -12,8 +12,12 @@ in the compiler, or the environment's `palette` / `scales` keys. Authoring rules
   parsed by `parse_color`; a role or `light-dark()` in a pack is refused.
 - `roles` and `scales` in the schema are append-only slot lists. Slot indices are generated into
   Rust and JS; reordering one breaks every shipped bundle.
-- Every pack that ships passes the `lingxia-theme` check. No path renders an unchecked pack: the
-  host refuses one with `VIEW_ENVIRONMENT: theme pack <name>: …`.
+- Every pack that ships passes the `lingxia-theme` check: a build and `lingxia dev` refuse any
+  `Problem` before the pack reaches an app.
+- An installed pack may be older than the pair it misses, and a running host may be handed it again (a
+  dev session whose `theme.json` was deleted), so `installed` logs a `Flaw` once and draws it; only
+  an `Unusable` pack (does not parse, no accent to resolve, a scale out of range) gives way to the
+  default.
 - A theme change never re-runs a View. Palette changes repaint committed records; scale changes
   re-resolve them and relayout.
 - Edges come only from line roles (`line`, `line-strong`). A border, divide, ring or outline
@@ -73,11 +77,11 @@ it, `surface` what lies on the floor, `surface-overlay` everything that floats.
   here, not a second palette.
 - `check(pack)`: every pair in the schema's `on` lists meets its minimum contrast, in both
   appearances and both contrast levels. Runs in `lingxia build` and `lingxia theme check`, `new`
-  and `tokens` (all through the same pack loader), the crate tests, and the host before it applies a
-  theme update. A missed pair names the nearest passing value of the colour to move: the foreground,
-  or the ground when either is derived. A role the pack writes is not derived any more, so its author
-  is given a value for it. A pack does not write a hover or pressed fill or an internal role; an app
-  colour's `on` takes only opaque grounds (`Role::is_ground`).
+  and `tokens` (all through the same pack loader) and the crate tests. A missed pair names the nearest
+  passing value of the colour to move: the foreground, or the ground when either is derived. A role
+  the pack writes is not derived any more, so its author is given a value for it. A pack does not
+  write a hover or pressed fill or an internal role; an app colour's `on` takes only opaque grounds
+  (`Role::is_ground`).
 - A pack that does not parse says where: `light.line: #fffff is not a hex color`.
 - `advise(pack)`: non-failing warnings (status colour reading as a hue or the accent, accent text
   below 4.5:1 on common surfaces, solid fill below 3:1, `canvas` and `surface` that look the same, a
@@ -117,7 +121,7 @@ The environment carries two internal keys, taken out before the View sees the sn
 - `scales`: `{ revision, values }`, one value per slot. Without a push, the built-in scale values.
 
 Precedence: a value the platform's measured environment carries wins;
-else the host theme update (a revision and a pack, checked, then resolved); else the lxapp's
+else the host theme update (a revision and a pack, `installed`, then resolved); else the lxapp's
 pack seeded at session start. Older revisions are ignored.
 
 An appearance or contrast change reaches the View through `ViewHost::environment_changed()` on

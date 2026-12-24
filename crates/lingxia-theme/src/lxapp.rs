@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::{Colors, Pack, Problem, Role};
+use crate::{Colors, Pack, Problem, ProblemKind, Role};
 
 /// What keeps `pack`, as its author wrote it, from being an lxapp's own theme.
 pub fn check_lxapp(pack: &Pack) -> Vec<Problem> {
@@ -20,6 +20,7 @@ pub fn check_lxapp(pack: &Pack) -> Vec<Problem> {
             names
                 .filter(|name| is_host_only(name))
                 .map(move |name| Problem {
+                    kind: ProblemKind::Flaw,
                     appearance: look,
                     message: format!(
                         "{name} belongs to the host's theme; an lxapp paints its page with canvas"

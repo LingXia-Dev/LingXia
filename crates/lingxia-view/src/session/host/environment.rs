@@ -163,7 +163,7 @@ impl HostEnvironment {
     pub(super) fn for_worker(worker: Option<&str>) -> Self {
         let mut host = Self::default();
         if let Some(pack) = worker.and_then(lingxia_theme::app_pack) {
-            match theme(&pack, 0) {
+            match theme(pack, 0) {
                 Ok(theme) => host.theme = Some(theme),
                 Err(error) => {
                     log::warn!(target: "lingxia_view", "{error}; the default theme applies")
@@ -248,7 +248,7 @@ impl HostEnvironment {
             Update::Theme { revision, pack } => {
                 let newer = newer(self.theme.as_ref().map(|t| t.0), revision);
                 if newer {
-                    self.theme = Some(theme(&pack, revision)?);
+                    self.theme = Some(theme(*pack, revision)?);
                 }
                 newer
             }
@@ -520,35 +520,28 @@ impl HostEnvironment {
     }
 }
 
-/// The pack's palette pushes and its scales push, at `revision`.
+/// The pack's palette pushes and its scales push, at `revision`. A push may hand over an installed
+/// theme, so it is held to no more than one: its flaws are drawn.
 fn theme(
-    pack: &lingxia_theme::Pack,
+    pack: lingxia_theme::Pack,
     revision: u64,
 ) -> Result<(u64, [serde_json::Value; 4], serde_json::Value), String> {
-    let scales = crate::protocol::scales::Scales::from_pack(pack, revision)?;
-    Ok((revision, palettes(pack, revision)?, scales.push()))
+    let pack =
+        lingxia_theme::installed(pack).map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
+    let scales = crate::protocol::scales::Scales::from_pack(&pack, revision)?;
+    Ok((revision, palettes(&pack, revision)?, scales.push()))
 }
 
-/// The pack resolved for each look by the resolver host chrome uses, as palette pushes:
+/// The completed pack resolved for each look by the resolver host chrome uses, as palette pushes:
 /// light, dark, high-contrast light, high-contrast dark.
 fn palettes(pack: &lingxia_theme::Pack, revision: u64) -> Result<[serde_json::Value; 4], String> {
-    let pack = lingxia_theme::complete(pack.clone());
-    let problems = lingxia_theme::check(&pack);
-    if !problems.is_empty() {
-        let list: Vec<String> = problems.iter().map(ToString::to_string).collect();
-        return Err(format!(
-            "VIEW_ENVIRONMENT: theme pack {}: {}",
-            pack.name,
-            list.join("; ")
-        ));
-    }
     let resolve = |appearance, high_contrast| {
         let prefs = lingxia_theme::Prefs {
             appearance,
             high_contrast,
             ..Default::default()
         };
-        lingxia_theme::resolve(&pack, &prefs)
+        lingxia_theme::resolve(pack, &prefs)
             .map(|theme| {
                 let colors: Vec<String> = theme.palette.iter().map(|color| color.hex()).collect();
                 let app: serde_json::Map<String, serde_json::Value> = theme
@@ -774,7 +767,6 @@ mod tests {
             r#"{"kind":"language","revision":1,"language":"en","contentLanguage":""}"#,
             r#"{"kind":"theme","revision":1}"#,
             r#"{"kind":"theme","revision":1,"pack":{"name":"x","version":2}}"#,
-            r##"{"kind":"theme","revision":1,"pack":{"name":"x","version":1,"appearance":{"light":{"text":"#ffffff"}}}}"##,
         ] {
             assert!(host.update(bad).is_err(), "{bad}");
         }
@@ -815,6 +807,29 @@ mod tests {
             9,
             "the platform's palette wins"
         );
+    }
+
+    #[test]
+    fn a_theme_with_a_flaw_is_drawn_whether_it_was_installed_or_pushed() {
+        let pack = |muted: &str| {
+            json!({"name": "older", "version": 1,
+                "appearance": {"light": {"text-muted": muted}}})
+        };
+        let key = "older-theme-worker";
+        lingxia_theme::set_app_pack(key, serde_json::from_value(pack("#8f98a8")).ok());
+        let mut host = HostEnvironment::for_worker(Some(key));
+        lingxia_theme::set_app_pack(key, None);
+        let muted = |host: &HostEnvironment| {
+            let mut env = env_with(json!({"appearance": "light"}));
+            host.apply(&mut env);
+            crate::theme::Palette::decode(&env.palette.unwrap())
+                .unwrap()
+                .role(lingxia_theme::Role::TextMuted)
+        };
+        assert_eq!(muted(&host), [0x8f, 0x98, 0xa8, 255]);
+        let push = json!({"kind": "theme", "revision": 1, "pack": pack("#99a2b0")});
+        assert!(host.update(&push.to_string()).unwrap());
+        assert_eq!(muted(&host), [0x99, 0xa2, 0xb0, 255]);
     }
 
     #[test]

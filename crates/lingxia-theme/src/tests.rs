@@ -2168,7 +2168,7 @@ fn type_family_names_a_face_for_each_generic_or_the_system() {
 }
 
 #[test]
-fn looks_completes_valid_partial_packs_and_refuses_failing_ones() {
+fn an_installed_theme_draws_with_its_flaws_and_gives_way_only_when_nothing_can_be_drawn() {
     let default_looks = looks(None);
     let partial = r##"{"name":"brand","version":1,"accent":{"seed":"#0f9d58","derive":true}}"##;
     let brand_looks = looks(Some(partial));
@@ -2176,14 +2176,29 @@ fn looks_completes_valid_partial_packs_and_refuses_failing_ones() {
         brand_looks.role(Role::Accent, false, false),
         default_looks.role(Role::Accent, false, false)
     );
-    // An unreadable contrast pair must fall back to the default theme, just like ViewHost.
-    let broken =
-        r##"{"name":"broken","version":1,"appearance":{"light":{"text-muted":"#dddddd"}}}"##;
-    let fallback_looks = looks(Some(broken));
+    // Made before a pair was required, or for a role this build does not know: still its colors.
+    let older = r##"{"name":"older","version":1,"appearance":{
+        "light":{"text-muted":"#8f98a8","ribbon":"#112233"}}}"##;
+    let kinds: Vec<ProblemKind> = check(&complete(serde_json::from_str(older).unwrap()))
+        .iter()
+        .map(|problem| problem.kind)
+        .collect();
+    assert!(!kinds.is_empty() && kinds.iter().all(|kind| *kind == ProblemKind::Flaw));
     assert_eq!(
-        fallback_looks.palette(false, false),
-        default_looks.palette(false, false)
+        looks(Some(older)).role(Role::TextMuted, false, false),
+        hex("#8f98a8")
     );
+    for unusable in [
+        r#"{"name":"later","version":2}"#,
+        r#"{"name":"flat","version":1,"space":{"unit":0}}"#,
+        "{",
+    ] {
+        assert_eq!(
+            looks(Some(unusable)).palette(false, false),
+            default_looks.palette(false, false),
+            "{unusable}"
+        );
+    }
 }
 
 #[test]
