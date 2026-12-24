@@ -53,7 +53,7 @@ pub fn is_drawing(ch: char) -> bool {
     matches!(ch, '\u{2500}'..='\u{259f}' | '\u{e0b0}'..='\u{e0d7}' | '\u{1fb00}'..='\u{1fbff}')
 }
 
-fn readable(text: [u8; 3], behind: [u8; 3], minimum: f32) -> [u8; 3] {
+pub fn readable(text: [u8; 3], behind: [u8; 3], minimum: f32) -> [u8; 3] {
     let back = luminance(behind);
     // The same color hides text on purpose.
     if text == behind || contrast(luminance(text), back) >= minimum {
@@ -89,6 +89,19 @@ fn readable(text: [u8; 3], behind: [u8; 3], minimum: f32) -> [u8; 3] {
     mix(text, end, far)
 }
 
+/// What shows where `color` covers `behind` in part, blended in linear light as the renderer does.
+pub fn covered(behind: [u8; 3], color: [u8; 3], alpha: f32) -> [u8; 3] {
+    std::array::from_fn(|index| {
+        let light = linear(behind[index]) * (1.0 - alpha) + linear(color[index]) * alpha;
+        let part = if light <= 0.003_130_8 {
+            light * 12.92
+        } else {
+            1.055 * light.powf(1.0 / 2.4) - 0.055
+        };
+        (part * 255.0).round() as u8
+    })
+}
+
 fn mix(from: [u8; 3], to: [u8; 3], part: u16) -> [u8; 3] {
     std::array::from_fn(|index| {
         let (from, to) = (u32::from(from[index]), u32::from(to[index]));
@@ -98,15 +111,17 @@ fn mix(from: [u8; 3], to: [u8; 3], part: u16) -> [u8; 3] {
 
 /// As WCAG defines them.
 fn luminance(color: [u8; 3]) -> f32 {
-    let [r, g, b] = color.map(|part| {
-        let part = f32::from(part) / 255.0;
-        if part <= 0.04045 {
-            part / 12.92
-        } else {
-            ((part + 0.055) / 1.055).powf(2.4)
-        }
-    });
+    let [r, g, b] = color.map(linear);
     0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+fn linear(part: u8) -> f32 {
+    let part = f32::from(part) / 255.0;
+    if part <= 0.04045 {
+        part / 12.92
+    } else {
+        ((part + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 fn contrast(a: f32, b: f32) -> f32 {
@@ -116,6 +131,13 @@ fn contrast(a: f32, b: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cover_blends_in_linear_light() {
+        assert_eq!(covered([0; 3], [255; 3], 0.0), [0; 3]);
+        assert_eq!(covered([0; 3], [255; 3], 1.0), [255; 3]);
+        assert_eq!(covered([0; 3], [255; 3], 0.5), [188; 3]);
+    }
 
     #[test]
     fn text_becomes_readable_and_no_more_than_that() {

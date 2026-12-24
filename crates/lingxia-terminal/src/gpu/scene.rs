@@ -7,7 +7,7 @@ use std::ops::Range;
 use crate::{
     ATTR_BOLD, ATTR_DIM, ATTR_HIDDEN, ATTR_INVERSE, ATTR_ITALIC, ATTR_STRIKE, CursorVisualStyle,
     FrameCell, TerminalFrame, TerminalImageSnapshot, TerminalScrollbar, UnicodePlaceholder,
-    decode_unicode_placeholder,
+    contrast, decode_unicode_placeholder,
 };
 
 use super::atlas::{GlyphAtlas, SPRITE_STYLE, sprite_atlas_key};
@@ -87,6 +87,17 @@ pub struct SearchHighlight {
     pub start_col: u16,
     pub end_col: u16,
     pub active: bool,
+}
+
+impl SearchHighlight {
+    /// The color drawn over the cells, and how much of them it covers.
+    fn fill(self) -> (u32, f32) {
+        if self.active {
+            (0xd99000, 0.52)
+        } else {
+            (0xc9a000, 0.25)
+        }
+    }
 }
 
 /// Part of the link under the pointer, on one visible row.
@@ -214,19 +225,26 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         }
 
         for highlight in search {
-            let color = if highlight.active { 0xd99000 } else { 0xc9a000 };
+            let (color, alpha) = highlight.fill();
             self.solid_alpha(
                 origin.0 + f32::from(highlight.start_col) * self.metrics.cell_width,
                 origin.1 + f32::from(highlight.row) * self.metrics.line_height,
                 f32::from(highlight.end_col - highlight.start_col) * self.metrics.cell_width,
                 self.metrics.line_height,
                 color,
-                if highlight.active { 0.52 } else { 0.25 },
+                alpha,
             );
         }
 
         let foreground_start = self.quads.len();
-        self.text(frame, origin, background, foreground, selection, dim);
+        self.text(
+            frame,
+            origin,
+            (background, foreground),
+            selection,
+            search,
+            dim,
+        );
 
         if !view.exited && !view.cursor_off && frame.cursor.visible {
             self.cursor(frame, origin, background, foreground, view.focused);
@@ -313,11 +331,23 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         &mut self,
         frame: &TerminalFrame,
         origin: (f32, f32),
-        background: u32,
-        foreground: u32,
+        (background, foreground): (u32, u32),
         selection: Option<Selection>,
+        search: &[SearchHighlight],
         dim: bool,
     ) {
+        let mut found: Vec<Option<(u32, f32)>> = Vec::new();
+        if !search.is_empty() {
+            found.resize(frame.cells.len(), None);
+            for highlight in search {
+                let row = usize::from(highlight.row) * usize::from(frame.cols);
+                let cells =
+                    row + usize::from(highlight.start_col)..row + usize::from(highlight.end_col);
+                if let Some(cells) = found.get_mut(cells) {
+                    cells.fill(Some(highlight.fill()));
+                }
+            }
+        }
         let mut run = String::new();
         let mut cell_of: Vec<u16> = Vec::new();
         let mut columns = 0u16;
@@ -336,7 +366,19 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
             }
             let (row, col) = frame.position(index);
             let selected = is_selected(row, col, cell.columns.max(1), selection, frame.cols);
-            let cell_style = self.style_of(cell, background, foreground, selected, dim);
+            let mut cell_style = self.style_of(cell, background, foreground, selected, dim);
+            if let Some(&Some(fill)) = found.get(index) {
+                let behind = if selected {
+                    self.chrome.selection_background
+                } else {
+                    resolve_colors(cell, background, foreground).1
+                };
+                let shown = readable_on_highlight(cell_style.color, behind, fill);
+                if cell_style.underline_color == cell_style.color {
+                    cell_style.underline_color = shown;
+                }
+                cell_style.color = shown;
+            }
             let contiguous =
                 !run.is_empty() && row == at.0 && col == at.1 + columns && cell_style == style;
             if !contiguous {
@@ -849,6 +891,15 @@ fn is_selected(row: u16, col: u16, span: u8, selection: Option<Selection>, cols:
         .is_some_and(|(first, last)| col < last && col.saturating_add(u16::from(span)) > first)
 }
 
+/// `text`, or the color nearest to it that can be read where a highlight covers `behind`.
+fn readable_on_highlight(text: u32, behind: u32, (color, alpha): (u32, f32)) -> u32 {
+    const MINIMUM: f32 = 4.5;
+    let split = |color: u32| [16, 8, 0].map(|shift| (color >> shift) as u8);
+    let behind = contrast::covered(split(behind), split(color), alpha);
+    let [r, g, b] = contrast::readable(split(text), behind, MINIMUM);
+    u32::from_be_bytes([0, r, g, b])
+}
+
 fn resolve_colors(cell: &FrameCell, background: u32, foreground: u32) -> (u32, u32) {
     let fg = if cell.fg & 0xff == 0 {
         foreground
@@ -882,6 +933,32 @@ fn underline_name(index: u8) -> &'static str {
 mod tests {
     use super::*;
     use crate::TerminalImagePlacement;
+
+    #[test]
+    fn a_search_hit_keeps_its_color_where_it_can_be_read() {
+        let hit = |active| {
+            let highlight = SearchHighlight {
+                row: 0,
+                start_col: 0,
+                end_col: 1,
+                active,
+            };
+            highlight.fill()
+        };
+        // Solarized's gray on the highlight of the current hit, between dark and light.
+        assert_ne!(
+            readable_on_highlight(0x839496, 0x002b36, hit(true)),
+            0x839496
+        );
+        assert_eq!(
+            readable_on_highlight(0xffffff, 0x000000, hit(false)),
+            0xffffff
+        );
+        assert_eq!(
+            readable_on_highlight(0x000000, 0xffffff, hit(true)),
+            0x000000
+        );
+    }
 
     #[test]
     fn image_clipping_crops_destination_and_source_together() {
