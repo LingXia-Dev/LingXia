@@ -151,8 +151,12 @@ fn retry_download_route(app: Arc<LxApp>, input: DownloadTaskIdInput) -> lingxia_
             "downloads.retry requires taskId",
         ));
     }
-    lingxia_service::downloads::retry(&app.app_data_dir(), &input.task_id)
-        .map_err(map_downloads_error)
+    lingxia_service::downloads::retry(
+        &app.app_data_dir(),
+        &input.task_id,
+        lxapp::network_access::guard_for,
+    )
+    .map_err(map_downloads_error)
 }
 
 #[lingxia::framework_native("downloads.resume", audience = "control-surface-only")]
@@ -162,8 +166,12 @@ fn resume_download_route(app: Arc<LxApp>, input: DownloadTaskIdInput) -> lingxia
             "downloads.resume requires taskId",
         ));
     }
-    lingxia_service::downloads::resume(&app.app_data_dir(), &input.task_id)
-        .map_err(map_downloads_error)
+    lingxia_service::downloads::resume(
+        &app.app_data_dir(),
+        &input.task_id,
+        lxapp::network_access::guard_for,
+    )
+    .map_err(map_downloads_error)
 }
 
 #[lingxia::framework_native("downloads.open", audience = "control-surface-only")]
