@@ -98,6 +98,8 @@ final class GpuPageView: NSView {
     private lazy var cpuPresenter = GpuCpuSurfacePresenter()
     /// Set when a hidden overlay releases its CPU surfaces so re-showing forces a redraw.
     private var cpuNeedsRedraw = false
+    /// The layer shows a `CGImage` of a CPU frame `cpuPresenter` could not take.
+    private var showsCpuImage = false
 
     /// A simulated phone (the Runner): its viewport, its system bars, the host bars over the
     /// page and its width, all in the phone's points; nil measures the window as a desktop
@@ -374,8 +376,9 @@ final class GpuPageView: NSView {
         takeKeysIfUnclaimed()
     }
 
+    /// A page of CPU frames needs no copy: its layer keeps the last one.
     private func coverWithLastFrame() {
-        guard cover == nil, let surface = metalView.layer else { return }
+        guard cover == nil, !cpuPresenter.hasPresented, let surface = metalView.layer else { return }
         cover = makeCover(over: surface)
     }
 
@@ -450,12 +453,11 @@ final class GpuPageView: NSView {
         layer.drawableSize = CGSize(width: 1, height: 1)
     }
 
-    /// Drops cached CPU `IOSurface`s and `PageScratch` pixels (or idle GPU targets) when an
-    /// overlay window is ordered out while keeping its presenter bound.
+    /// Drops the CPU frame of an overlay whose window was ordered out, and the pixels kept to
+    /// draw the next. On the GPU the presenter keeps its surface for the next item.
     func trimHiddenOverlay() {
-        if cpuPresenter.hasPresented || metalView.layer?.contents != nil {
-            cpuNeedsRedraw = true
-        }
+        guard cpuPresenter.hasPresented || showsCpuImage else { return }
+        cpuNeedsRedraw = true
         cpuPresenter.release(layer: metalView.layer)
         gpuPageTrim(token)
     }
@@ -1065,6 +1067,9 @@ final class GpuPageView: NSView {
             pixels: pixels, length: length, area: area, width: width, height: height, on: layer)
         {
             cpuNeedsRedraw = false
+            showsCpuImage = false
+            // A page off screen still draws the frame it returns to.
+            if window == nil || isHiddenOrHasHiddenAncestor { cpuPresenter.setHidden(true) }
             return true
         }
         // A partial frame is not a picture by itself.
@@ -1079,6 +1084,7 @@ final class GpuPageView: NSView {
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return false }
         layer.contents = image
+        showsCpuImage = true
         cpuNeedsRedraw = false
         return true
     }

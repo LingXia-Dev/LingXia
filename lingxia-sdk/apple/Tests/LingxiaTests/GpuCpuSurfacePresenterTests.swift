@@ -35,6 +35,34 @@ final class GpuCpuSurfacePresenterTests: XCTestCase {
         XCTAssertFalse(present(4, corner, presenter, layer), "the frame it rests on is gone")
     }
 
+    func testOnlyAHiddenPageGivesUpTheSurfaceItShows() {
+        let presenter = GpuCpuSurfacePresenter()
+        let layer = CALayer()
+        let whole = Area(x1: Self.side, y1: Self.side)
+        XCTAssertTrue(present(1, whole, presenter, layer))
+        let first = shown(layer)
+        IOSurfaceIncrementUseCount(first)
+        XCTAssertTrue(present(2, whole, presenter, layer))
+        IOSurfaceDecrementUseCount(first)
+        let second = shown(layer)
+
+        XCTAssertFalse(presenter.setOccluded(true))
+        XCTAssertTrue(isVolatile(first), "nothing shows it")
+        XCTAssertFalse(isVolatile(second), "an inactive app's window may still be on screen")
+        presenter.setHidden(true)
+        XCTAssertTrue(isVolatile(second))
+        presenter.setHidden(false)
+        XCTAssertFalse(isVolatile(second))
+        presenter.release(layer: layer)
+    }
+
+    private func isVolatile(_ surface: IOSurfaceRef) -> Bool {
+        var state: UInt32 = 0
+        IOSurfaceSetPurgeable(
+            surface, IOSurfacePurgeabilityState.purgeableKeepCurrent.rawValue, &state)
+        return state == IOSurfacePurgeabilityState.purgeableVolatile.rawValue
+    }
+
     /// Presents `area` filled with `value`.
     private func present(
         _ value: UInt8, _ area: Area, _ presenter: GpuCpuSurfacePresenter, _ layer: CALayer

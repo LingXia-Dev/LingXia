@@ -109,6 +109,8 @@ final class GpuPageView: UIView {
     private lazy var cpuPresenter = GpuCpuSurfacePresenter()
     /// Set when a hidden overlay clears its CPU surfaces so re-showing forces a redraw.
     private var cpuNeedsRedraw = false
+    /// The layer shows a `CGImage` of a CPU frame `cpuPresenter` could not take.
+    private var showsCpuImage = false
     /// The colours the page asks its host to paint around it; nil before its first frame.
     var hostChrome: GpuHostChrome? {
         didSet {
@@ -251,7 +253,7 @@ final class GpuPageView: UIView {
 
     @objc private func suspend() {
         // Back from the background, the page shows this until its new surface presents.
-        if attached, window != nil, cover == nil { cover = makeCover(over: metalView.layer) }
+        if attached, window != nil { coverWithLastFrame() }
         cpuPresenter.setHidden(true)
         guard attached else { return }
         coverArmed = false
@@ -266,10 +268,16 @@ final class GpuPageView: UIView {
             cpuPresenter.setHidden(true)
             return
         }
-        if cover == nil { cover = makeCover(over: metalView.layer) }
+        coverWithLastFrame()
         coverArmed = false
         cpuPresenter.setHidden(true)
         gpuPageTrim(token)
+    }
+
+    /// A page of CPU frames needs no copy: its layer keeps the last one.
+    private func coverWithLastFrame() {
+        guard cover == nil, !cpuPresenter.hasPresented else { return }
+        cover = makeCover(over: metalView.layer)
     }
 
     /// Back on screen with a cover: the next frame at the current size takes its place.
@@ -310,21 +318,21 @@ final class GpuPageView: UIView {
         onRevealed = nil
     }
 
-    /// Releases any CPU-rendered `IOSurface`s or `CGImage` from `metalView.layer.contents`
-    /// without touching `CAMetalLayer` when presenting Metal drawables.
-    func clearCpuContents() {
-        let layer = metalView.layer
-        if cpuPresenter.hasPresented {
-            cpuNeedsRedraw = true
-            cpuPresenter.release(layer: layer)
-            return
-        }
-        guard layer.contents != nil else { return }
+    /// Releases the CPU frame the layer shows; false when it shows none. A CAMetalLayer whose
+    /// `contents` were set stops showing presented drawables, so on the GPU it is not touched.
+    @discardableResult
+    func clearCpuContents() -> Bool {
+        guard cpuPresenter.hasPresented || showsCpuImage else { return false }
         cpuNeedsRedraw = true
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.contents = nil
-        CATransaction.commit()
+        cpuPresenter.release(layer: metalView.layer)
+        if showsCpuImage {
+            showsCpuImage = false
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            metalView.layer.contents = nil
+            CATransaction.commit()
+        }
+        return true
     }
 
     func redrawCpuIfNeeded() {
@@ -334,8 +342,7 @@ final class GpuPageView: UIView {
     }
 
     /// Off screen and not kept: drop the layer's drawables (or CPU `CGImage`); the next attach
-    /// sizes the layer again. Setting `contents` on a CAMetalLayer stops it showing presented
-    /// drawables, so `clearCpuContents()` leaves `contents` untouched when already `nil`.
+    /// sizes the layer again.
     func releaseSurface() {
         guard window == nil, let layer = metalView.layer as? CAMetalLayer else { return }
         suspend()
@@ -1418,6 +1425,9 @@ final class GpuPageView: UIView {
             pixels: pixels, length: length, area: area, width: width, height: height, on: layer)
         {
             cpuNeedsRedraw = false
+            showsCpuImage = false
+            // A page off screen still draws the frame it returns to.
+            if window == nil || isHidden { cpuPresenter.setHidden(true) }
             return true
         }
         // A partial frame is not a picture by itself.
@@ -1432,6 +1442,7 @@ final class GpuPageView: UIView {
                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { return false }
         layer.contents = image
+        showsCpuImage = true
         cpuNeedsRedraw = false
         return true
     }

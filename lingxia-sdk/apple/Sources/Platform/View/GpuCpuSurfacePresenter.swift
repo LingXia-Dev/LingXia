@@ -17,6 +17,9 @@ final class GpuCpuSurfacePresenter {
     /// a caret blink); the spare surface becomes purgeable after 2 s idle.
     private static let purgeableIdleSeconds: CFTimeInterval = 0.1
     private static let spareIdleSeconds: CFTimeInterval = 2.0
+    /// A surface the window server still reads is looked at again this many times, waiting twice
+    /// as long each time; after that it stays until the next frame.
+    private static let purgeRetries = 6
 
     /// A box of pixels; empty when its edges meet.
     struct Area: Equatable {
@@ -126,6 +129,7 @@ final class GpuCpuSurfacePresenter {
     private var shownIndex: Int?
     private var spareIndex: Int?
     private var idleSince: CFTimeInterval?
+    private var purgeRetry = 0
     private var idleWork: DispatchWorkItem?
     private(set) var hasPresented = false
 
@@ -216,6 +220,7 @@ final class GpuCpuSurfacePresenter {
         }
         shownIndex = index
         idleSince = CACurrentMediaTime()
+        purgeRetry = 0
         scheduleIdlePurge()
         return true
     }
@@ -226,9 +231,7 @@ final class GpuCpuSurfacePresenter {
     func setHidden(_ hidden: Bool) -> Bool {
         guard hasPresented else { return false }
         if hidden {
-            cancelIdlePurge()
-            idleSince = nil
-            makeIdlePurgeable(force: true)
+            purgeOffScreen()
             if let shown = shownIndex, shown < surfaces.count {
                 surfaces[shown].setPurgeable(true)
             }
@@ -241,21 +244,23 @@ final class GpuCpuSurfacePresenter {
         return false
     }
 
-    /// Marks off-screen surfaces (and the displayed surface) purgeable while occluded.
-    /// Returns `true` when becoming visible if the displayed surface was reclaimed.
+    /// For a window ordered in. Occluded, its off-screen surfaces are purgeable at once; the
+    /// displayed one stays, as AppKit also calls a window on screen occluded while its app is
+    /// inactive. Returns `true` if the displayed surface was reclaimed and needs a redraw.
     @discardableResult
     func setOccluded(_ occluded: Bool) -> Bool {
-        guard hasPresented else { return false }
-        if occluded {
-            cancelIdlePurge()
-            idleSince = nil
-            makeIdlePurgeable(force: true)
-        }
-        if let shown = shownIndex, shown < surfaces.count {
-            surfaces[shown].setPurgeable(occluded)
-            return !occluded && !surfaces[shown].stale.isEmpty
-        }
-        return false
+        let reclaimed = setHidden(false)
+        if occluded, hasPresented { purgeOffScreen() }
+        return reclaimed
+    }
+
+    /// Now, but for a surface the window server still reads, which goes once it is free.
+    private func purgeOffScreen() {
+        cancelIdlePurge()
+        idleSince = nil
+        purgeRetry = 0
+        makeIdlePurgeable(force: true)
+        scheduleIdlePurge()
     }
 
     /// Releases all IOSurfaces and clears `layer.contents` if this presenter owns it.
@@ -359,7 +364,7 @@ final class GpuCpuSurfacePresenter {
         }
         let wait: CFTimeInterval
         if hasOtherPending {
-            wait = Self.purgeableIdleSeconds
+            wait = Self.purgeableIdleSeconds * CFTimeInterval(1 << purgeRetry)
         } else if hasSparePending {
             wait = Self.spareIdleSeconds
         } else {
@@ -385,9 +390,10 @@ final class GpuCpuSurfacePresenter {
                 slot.setPurgeable(true)
             }
         }
-        if retry {
+        if retry, purgeRetry < Self.purgeRetries {
+            purgeRetry += 1
             idleSince = now
-        } else if !keptSpare {
+        } else if retry || !keptSpare {
             idleSince = nil
         }
     }
