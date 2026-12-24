@@ -458,6 +458,7 @@ fn sound_fetch_error(error: FetchError) -> AudioError {
         FetchErrorKind::Status(_)
         | FetchErrorKind::Timeout
         | FetchErrorKind::Network
+        | FetchErrorKind::Redirect
         | FetchErrorKind::Io
         | FetchErrorKind::Canceled => AudioErrorCode::Network,
         FetchErrorKind::StorageFull => AudioErrorCode::StorageFull,

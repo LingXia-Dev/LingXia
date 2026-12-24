@@ -184,6 +184,8 @@ across apps on purpose. Callers check their own grants before a lookup.
 Only a request with no headers but `Accept`/`Accept-Language` uses the store;
 only a whole `200` without `no-store`, `Set-Cookie` or a `Vary` beyond
 `Accept-Encoding` is stored, and `private` only in an app's partition.
+A redirect is followed under the caller's guard and `allow_http`; an answer behind
+one is never stored, nor asked for with the stored validators.
 Freshness follows `Cache-Control`/`Expires` less `Age`, else 10% of the age
 since `Last-Modified` (at most 24 h); stale entries revalidate with validators,
 and a 304 serves the stored body. A stored body still answers only within the

@@ -6,13 +6,16 @@
 //! to it under [`CacheMode::Bypass`], so large transfers never churn the LRU.
 //! The store does not authorize: callers check their domain grants before a
 //! lookup and pass the same policy as `guard` for the network request.
+use crate::redirect;
 use bytes::Bytes;
 use dashmap::DashMap;
 use http::{HeaderMap, Request as HttpRequest, StatusCode, header};
 use http_body_util::{BodyExt, Empty};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use ring::digest::{SHA256, digest};
-use rong_rt::http::{self as host_http, HttpBody, NetworkAccessGuard, RequestOptions};
+use rong_rt::http::{
+    self as host_http, HttpBody, HttpResponse, NetworkAccessGuard, RequestOptions,
+};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -115,6 +118,8 @@ pub enum FetchErrorKind {
     Timeout,
     Network,
     Io,
+    /// A redirect that may not be followed: refused, malformed or one of too many.
+    Redirect,
     /// The device ran out of space, or the app its OS quota.
     StorageFull,
     Canceled,
@@ -713,18 +718,85 @@ fn check_url(request: &FetchRequest) -> Result<(), FetchError> {
         .url
         .parse()
         .map_err(|_| FetchError::new(FetchErrorKind::InvalidUrl, request.url.clone()))?;
+    check_uri(&uri, request)
+}
+
+fn check_uri(uri: &http::Uri, request: &FetchRequest) -> Result<(), FetchError> {
     match uri.scheme_str() {
         Some("https") if uri.host().is_some() => Ok(()),
         Some("http") if uri.host().is_some() && request.allow_http => Ok(()),
         Some("http") => Err(FetchError::new(
             FetchErrorKind::InsecureScheme,
-            request.url.clone(),
+            uri.to_string(),
         )),
-        _ => Err(FetchError::new(
-            FetchErrorKind::InvalidUrl,
-            request.url.clone(),
-        )),
+        _ => Err(FetchError::new(FetchErrorKind::InvalidUrl, uri.to_string())),
     }
+}
+
+/// Sends `first` and follows redirects, each hop under the request's own rules: `allow_http`
+/// and the guard. Dropping the sender aborts the body still arriving.
+async fn send(
+    request: &FetchRequest,
+    first: HttpRequest<()>,
+) -> Result<(HttpResponse, tokio::sync::oneshot::Sender<()>), FetchError> {
+    let bad_redirect = |error: String| FetchError::new(FetchErrorKind::Redirect, error);
+    let (first, ()) = first.into_parts();
+    let (mut uri, mut headers) = (first.uri, first.headers);
+    for hop_index in 0..=redirect::MAX_REDIRECTS {
+        let mut hop = HttpRequest::new(
+            Empty::<Bytes>::new()
+                .map_err(|never| match never {})
+                .boxed(),
+        );
+        *hop.method_mut() = first.method.clone();
+        *hop.uri_mut() = uri.clone();
+        *hop.headers_mut() = headers.clone();
+        crate::tag_network_kind(&mut hop, crate::TransferKind::Download);
+        let (abort_tx, abort_rx) = tokio::sync::oneshot::channel::<()>();
+        // Past the caller's own deadline, which ends the exchange as a timeout, not a network error.
+        let mut options = RequestOptions::new()
+            .with_abort(abort_rx)
+            .with_request_timeout(request.timeout + Duration::from_secs(5));
+        if let Some(connect) = request.connect_timeout {
+            options = options.with_connect_timeout(connect);
+        }
+        if let Some(guard) = &request.guard {
+            options = options.with_network_access_guard(guard.clone());
+        }
+        let mut response =
+            host_http::send_stream(hop, options)
+                .await
+                .map_err(|e| match e.kind() {
+                    host_http::HttpErrorKind::AccessDenied if hop_index > 0 => {
+                        bad_redirect(e.to_string())
+                    }
+                    _ => FetchError::new(FetchErrorKind::Network, e.to_string()),
+                })?;
+        let Some((from, next)) =
+            redirect::target(&uri, response.status, &response.headers).map_err(bad_redirect)?
+        else {
+            if hop_index > 0 {
+                // The URL may lead elsewhere next time, so this answer is not its own to keep.
+                response.headers.insert(
+                    header::CACHE_CONTROL,
+                    header::HeaderValue::from_static("no-store"),
+                );
+            }
+            return Ok((response, abort_tx));
+        };
+        uri = next
+            .as_str()
+            .parse()
+            .map_err(|_| FetchError::new(FetchErrorKind::InvalidUrl, next.to_string()))?;
+        check_uri(&uri, request)?;
+        if next.origin() != from.origin() {
+            redirect::drop_secrets(&mut headers);
+        }
+        // They describe the body this URL itself once answered.
+        headers.remove(header::IF_NONE_MATCH);
+        headers.remove(header::IF_MODIFIED_SINCE);
+    }
+    Err(bad_redirect("too many redirects".into()))
 }
 
 /// Bytes so far (resumed ones included) and the total when known.
@@ -774,28 +846,12 @@ async fn network(
             builder = builder.header(header::IF_MODIFIED_SINCE, modified);
         }
     }
-    let mut http_request = builder
-        .body(
-            Empty::<Bytes>::new()
-                .map_err(|never| match never {})
-                .boxed(),
-        )
+    let http_request = builder
+        .body(())
         .map_err(|e| FetchError::new(FetchErrorKind::InvalidUrl, e.to_string()))?;
-    crate::tag_network_kind(&mut http_request, crate::TransferKind::Download);
-    // Dropping this future drops the sender, which aborts the transport too.
-    let (_abort, abort) = tokio::sync::oneshot::channel::<()>();
-    // `timeout` below bounds the whole exchange, body included.
-    let mut options = RequestOptions::new().with_abort(abort);
-    if let Some(connect) = request.connect_timeout {
-        options = options.with_connect_timeout(connect);
-    }
-    if let Some(guard) = &request.guard {
-        options = options.with_network_access_guard(guard.clone());
-    }
+    // `timeout` below bounds the whole exchange, redirects and body included.
     let transfer = async {
-        let response = host_http::send_stream(http_request, options)
-            .await
-            .map_err(|e| FetchError::new(FetchErrorKind::Network, e.to_string()))?;
+        let (response, _abort) = send(request, http_request).await?;
         let status = response.status;
         if status == StatusCode::NOT_MODIFIED && cached.is_some() {
             let meta = FetchMeta {
@@ -926,26 +982,11 @@ pub async fn head(request: &FetchRequest) -> Result<FetchMeta, FetchError> {
     for (name, value) in &request.headers {
         builder = builder.header(name, value);
     }
-    let mut http_request = builder
-        .body(
-            Empty::<Bytes>::new()
-                .map_err(|never| match never {})
-                .boxed(),
-        )
+    let http_request = builder
+        .body(())
         .map_err(|e| FetchError::new(FetchErrorKind::InvalidUrl, e.to_string()))?;
-    crate::tag_network_kind(&mut http_request, crate::TransferKind::Download);
-    let (_abort, abort) = tokio::sync::oneshot::channel::<()>();
-    let mut options = RequestOptions::new().with_abort(abort);
-    if let Some(connect) = request.connect_timeout {
-        options = options.with_connect_timeout(connect);
-    }
-    if let Some(guard) = &request.guard {
-        options = options.with_network_access_guard(guard.clone());
-    }
     let exchange = async {
-        let response = host_http::send_stream(http_request, options)
-            .await
-            .map_err(|e| FetchError::new(FetchErrorKind::Network, e.to_string()))?;
+        let (response, _abort) = send(request, http_request).await?;
         if !response.status.is_success() {
             return Err(FetchError::new(
                 FetchErrorKind::Status(response.status.as_u16()),
