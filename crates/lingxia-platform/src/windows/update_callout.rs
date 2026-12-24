@@ -157,7 +157,9 @@ fn run_callout_thread() {
             return;
         }
         CALLOUT_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
-        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        if owner.is_some_and(within_reach) {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
         SetTimer(Some(hwnd), 1, 30, None);
 
         let mut msg = MSG::default();
@@ -166,6 +168,11 @@ fn run_callout_thread() {
             DispatchMessageW(&msg);
         }
     }
+}
+
+/// Under a cover the callout waits: what it opens belongs to the app behind.
+fn within_reach(owner: HWND) -> bool {
+    lingxia_windows_contract::within_reach(owner.0 as isize)
 }
 
 unsafe extern "system" fn callout_wnd_proc(
@@ -184,6 +191,15 @@ unsafe extern "system" fn callout_wnd_proc(
                 if let Some(c) = callout_ref(hwnd)
                     && let Some(owner) = c.owner
                 {
+                    let shown = IsWindowVisible(hwnd).as_bool();
+                    let reached = within_reach(owner);
+                    let owner_shown =
+                        IsWindowVisible(owner).as_bool() && !IsIconic(owner).as_bool();
+                    if shown && !reached {
+                        let _ = ShowWindow(hwnd, SW_HIDE);
+                    } else if !shown && reached && owner_shown {
+                        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                    }
                     let mut or = RECT::default();
                     let mut cr = RECT::default();
                     if GetWindowRect(owner, &mut or).is_ok() && GetWindowRect(hwnd, &mut cr).is_ok()
