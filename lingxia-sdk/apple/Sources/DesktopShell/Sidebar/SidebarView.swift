@@ -125,7 +125,7 @@ private final class SidebarRailButton: NSButton {
         // than the rendered icon; anything smaller leaves a ring of favicon
         // around the cross.
         let indicator = closeHitRect.insetBy(dx: 1.5, dy: 1.5)
-        LxAppHostTheme.surfaceBackground.setFill()
+        LxAppHostTheme.shell.setFill()
         NSBezierPath(roundedRect: indicator, xRadius: 6, yRadius: 6).fill()
 
         let inset: CGFloat = 7
@@ -298,11 +298,10 @@ private final class SidebarRailFloatWindow: NSPanel {
         // is keeping it alive. A page list has rows to click, so it does.
         ignoresMouseEvents = !interactive
 
-        let backdrop = LxAppHostThemeLayerView(role: .windowBackground)
+        let backdrop = LxAppHostThemeLayerView(role: .overlayBackground)
         backdrop.wantsLayer = true
         backdrop.layer?.cornerRadius = radius
         backdrop.layer?.borderWidth = 1
-        backdrop.layer?.borderColor = backdrop.themeCGColor(LxAppHostTheme.separator)
         backdrop.layer?.masksToBounds = true
 
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -320,6 +319,9 @@ private final class SidebarRailFloatWindow: NSPanel {
     /// clears the whole column so a run of them lines up on one edge.
     func present(size: NSSize, anchor: NSView, railFrame: NSRect, alignment: Alignment) {
         guard let host = anchor.window else { return }
+        if let backdrop = contentView {
+            backdrop.layer?.borderColor = backdrop.themeCGColor(LxAppHostTheme.step(.line, on: .overlay))
+        }
         let anchorFrame = host.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         let origin: NSPoint
         switch alignment {
@@ -513,7 +515,8 @@ private final class SidebarRailPagePanel {
         for (index, item) in items.enumerated() {
             let itemView = SidebarItemView(
                 appId: providerAppId ?? selectionAppId,
-                itemIndex: index
+                itemIndex: index,
+                ground: .overlay
             )
             itemView.translatesAutoresizingMaskIntoConstraints = false
             itemView.configure(item: item)
@@ -1488,7 +1491,7 @@ class SidebarView: NSView {
             // A grouping hairline, not a rule: narrower than the icons it
             // separates, at the separator color's own alpha, and given more air
             // than the 6pt icon rhythm so the gap does the grouping.
-            let divider = LxAppHostThemeLayerView(role: .separator, alpha: nil)
+            let divider = SidebarRailDivider()
             divider.translatesAutoresizingMaskIntoConstraints = false
             railStack.addArrangedSubview(divider)
             railStack.setCustomSpacing(5, after: lastPinButton)
@@ -1724,7 +1727,7 @@ class SidebarView: NSView {
                 || activePinnedLxapp
                 || activePinnedSite
             btn.layer?.backgroundColor = selected
-                ? btn.themeCGColor(LxAppHostTheme.selectionBackground)
+                ? btn.themeCGColor(LxAppHostTheme.step(.selected, on: .shell))
                 : NSColor.clear.cgColor
         }
     }
@@ -2583,7 +2586,7 @@ class SidebarView: NSView {
         }
         browserRootHeader.layer?.backgroundColor = {
             if case .browser = model.selection {
-                return browserRootHeader.themeCGColor(LxAppHostTheme.selectionBackground)
+                return browserRootHeader.themeCGColor(LxAppHostTheme.step(.selected, on: .shell))
             }
             return NSColor.clear.cgColor
         }()
@@ -2937,7 +2940,6 @@ class SidebarView: NSView {
         addButton.contentTintColor = LxAppHostTheme.mutedForeground
         addButton.wantsLayer = true
         addButton.layer?.cornerRadius = 6
-        addButton.layer?.backgroundColor = themeCGColor(LxAppHostTheme.foreground.withAlphaComponent(0.06))
         addButton.target = self
         addButton.action = #selector(addButtonClicked)
     }
@@ -3065,7 +3067,7 @@ class SidebarView: NSView {
     private func setRailExpandHovered(_ hovered: Bool) {
         isRailExpandHovered = hovered
         railExpandButton.layer?.backgroundColor = hovered
-            ? themeCGColor(LxAppHostTheme.foreground.withAlphaComponent(0.09))
+            ? themeCGColor(LxAppHostTheme.step(.hovered, on: .shell))
             : NSColor.clear.cgColor
         railExpandButton.contentTintColor = hovered
             ? LxAppHostTheme.foreground
@@ -3163,8 +3165,9 @@ class SidebarView: NSView {
     }
 
     private func updateAddButtonAppearance() {
-        let alpha: CGFloat = isAddButtonHovered ? 0.12 : 0.06
-        addButton.layer?.backgroundColor = themeCGColor(LxAppHostTheme.foreground.withAlphaComponent(alpha))
+        addButton.layer?.backgroundColor = isAddButtonHovered
+            ? themeCGColor(LxAppHostTheme.step(.hovered, on: .shell))
+            : NSColor.clear.cgColor
     }
 
     private func setHideButtonHovered(_ hovered: Bool) {
@@ -3174,7 +3177,7 @@ class SidebarView: NSView {
 
     private func updateHideButtonAppearance() {
         hideButton.layer?.backgroundColor = isHideButtonHovered
-            ? themeCGColor(LxAppHostTheme.foreground.withAlphaComponent(0.09))
+            ? themeCGColor(LxAppHostTheme.step(.hovered, on: .shell))
             : NSColor.clear.cgColor
         hideButton.contentTintColor = isHideButtonHovered
             ? LxAppHostTheme.foreground
@@ -3300,7 +3303,7 @@ private final class SidebarActionFlowView: NSView {
 @MainActor
 private enum SidebarActionChromePalette {
     static var activeSurface: NSColor {
-        LxAppHostTheme.selectionBackground
+        LxAppHostTheme.step(.selected, on: .shell)
     }
 
     static var mutedText: NSColor {
@@ -3308,23 +3311,40 @@ private enum SidebarActionChromePalette {
     }
 
     static var divider: NSColor {
-        LxAppHostTheme.separator
+        LxAppHostTheme.step(.line, on: .shell)
     }
 
-    static let hover = NSColor(name: nil) { appearance in
-        isDark(appearance)
-            ? NSColor.white.withAlphaComponent(0.10)
-            : NSColor.black.withAlphaComponent(0.06)
+    static var hover: NSColor {
+        LxAppHostTheme.step(.hovered, on: .shell)
     }
 
-    static let pressed = NSColor(name: nil) { appearance in
-        isDark(appearance)
-            ? NSColor.white.withAlphaComponent(0.16)
-            : NSColor.black.withAlphaComponent(0.10)
+    static var pressed: NSColor {
+        LxAppHostTheme.step(.pressed, on: .shell)
+    }
+}
+
+@MainActor
+private final class SidebarRailDivider: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        updateColor()
     }
 
-    private static func isDark(_ appearance: NSAppearance) -> Bool {
-        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateColor()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColor()
+    }
+
+    private func updateColor() {
+        layer?.backgroundColor = themeCGColor(SidebarActionChromePalette.divider)
     }
 }
 
@@ -3422,7 +3442,7 @@ final class SidebarActionRowView: NSView {
         )
         titleLabel.textColor = disabled
             ? LxAppHostTheme.mutedForeground
-            : (self.active ? LxAppHostTheme.accent : SidebarActionChromePalette.mutedText)
+            : (self.active ? LxAppHostTheme.foreground : SidebarActionChromePalette.mutedText)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.isHidden = !isValueCell
@@ -3474,7 +3494,7 @@ final class SidebarActionRowView: NSView {
         accentView.layer?.backgroundColor = themeCGColor(LxAppHostTheme.accent)
         titleLabel.textColor = disabled
             ? LxAppHostTheme.mutedForeground
-            : (active ? LxAppHostTheme.accent : SidebarActionChromePalette.mutedText)
+            : (active ? LxAppHostTheme.foreground : SidebarActionChromePalette.mutedText)
         iconView.contentTintColor = iconIsTemplate
             ? (active ? LxAppHostTheme.accent : SidebarActionChromePalette.mutedText)
             : nil

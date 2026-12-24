@@ -170,17 +170,17 @@ class SidebarBrowserItemView: NSView {
     private func updateAppearance() {
         closeButton.isHidden = !isSelected
         moreButton.isHidden = !isHovered || contextMenuProvider == nil
-        moreButton.contentTintColor = isSelected ? LxAppHostTheme.accent : LxAppHostTheme.mutedForeground
+        moreButton.contentTintColor = isSelected ? LxAppHostTheme.foreground : LxAppHostTheme.mutedForeground
 
         // Only tint the icon when it's the globe SF symbol (contentTintColor nil = favicon, skip tinting)
         let isFavicon = iconView.contentTintColor == nil
         if isSelected {
-            selectionBackground.layer?.backgroundColor = themeCGColor(LxAppHostTheme.selectionBackground)
-            titleLabel.textColor = LxAppHostTheme.accent
+            selectionBackground.layer?.backgroundColor = themeCGColor(LxAppHostTheme.step(.selected, on: .shell))
+            titleLabel.textColor = LxAppHostTheme.foreground
             if !isFavicon { iconView.contentTintColor = LxAppHostTheme.accent }
-            closeButton.contentTintColor = LxAppHostTheme.accent
+            closeButton.contentTintColor = LxAppHostTheme.foreground
         } else if isHovered {
-            selectionBackground.layer?.backgroundColor = themeCGColor(NSColor.labelColor.withAlphaComponent(0.06))
+            selectionBackground.layer?.backgroundColor = themeCGColor(LxAppHostTheme.step(.hovered, on: .shell))
             titleLabel.textColor = LxAppHostTheme.foreground
             if !isFavicon { iconView.contentTintColor = LxAppHostTheme.mutedForeground }
             closeButton.contentTintColor = LxAppHostTheme.foreground

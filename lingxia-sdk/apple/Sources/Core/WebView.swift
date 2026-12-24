@@ -512,6 +512,11 @@ final class WebViewManager {
         platformColor(hex: themeRole(appId ?? "", "canvas", dark).toString())
     }
 
+    /// The floor of a page that floats itself, as a dialog, sheet or drawer: `surface-overlay`.
+    static func declaredOverlayColor(appId: String?, dark: Bool) -> PlatformColor? {
+        platformColor(hex: themeRole(appId ?? "", "surface-overlay", dark).toString())
+    }
+
     /// The pull-to-refresh spinner: the theme's `accent`.
     static func declaredRefreshIndicatorColor(appId: String?, dark: Bool) -> PlatformColor? {
         platformColor(hex: themeRole(appId ?? "", "accent", dark).toString())

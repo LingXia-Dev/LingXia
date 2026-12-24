@@ -315,7 +315,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private weak var managedMainView: NSView?
 
     var onManagedWindowCloseRequested: (() -> Void)?
-    private(set) var contentPanelView: NSView?
+    private(set) var contentPanelView: LxAppPageCard?
 
     /// Report `appId`'s page viewport to the core now; false while its view is not on screen.
     /// For a host that swaps skins: the outgoing skin's last report can land after this
@@ -888,7 +888,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         applyRuntimeSidebarActions()
 
         // Base layer — solid color fills entire window, visible through padding gaps
-        let base = LxAppHostThemeLayerView(role: .windowBackground)
+        let base = LxAppHostThemeLayerView(role: .shell)
         base.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(base, positioned: .below, relativeTo: sidebar)
 
@@ -903,11 +903,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         contentView.addSubview(shadowWrapper)
 
         // Content container — floating panel with rounded corners, clips content
-        let right = LxAppHostThemeLayerView(role: .surfaceBackground)
-        right.translatesAutoresizingMaskIntoConstraints = false
         // The native card is also the page's pre-first-paint placeholder.
-        right.layer?.cornerRadius = Layout.contentPanelCornerRadius
-        right.layer?.masksToBounds = true
+        let right = LxAppPageCard(cornerRadius: Layout.contentPanelCornerRadius)
+        right.translatesAutoresizingMaskIntoConstraints = false
         shadowWrapper.addSubview(right)
         contentPanelView = right
 
@@ -962,7 +960,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
         let workspaceRoot = workspaceManager.rootView
         workspaceRoot.translatesAutoresizingMaskIntoConstraints = false
-        right.addSubview(workspaceRoot)
+        right.content.addSubview(workspaceRoot)
 
         // Layout constraints
         let sidebarWidth = sidebarSlot.widthAnchor.constraint(equalToConstant: Layout.sidebarWidth)
@@ -981,7 +979,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         cardBottomConstraint = cardBottom
         let cardTop = shadowWrapper.topAnchor.constraint(equalTo: topAccessoryContainer.bottomAnchor, constant: p)
         cardTopConstraint = cardTop
-        let workspaceBottom = workspaceRoot.bottomAnchor.constraint(equalTo: right.bottomAnchor)
+        let workspaceBottom = workspaceRoot.bottomAnchor.constraint(equalTo: right.content.bottomAnchor)
 
         // Full-width accessory strip above everything (height 0 unless a host sets
         // one). Added last so it sits on top in z-order.
@@ -1024,9 +1022,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             toolbar.leadingAnchor.constraint(equalTo: workspace.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: workspace.trailingAnchor),
 
-            workspaceRoot.topAnchor.constraint(equalTo: right.topAnchor),
-            workspaceRoot.leadingAnchor.constraint(equalTo: right.leadingAnchor),
-            workspaceRoot.trailingAnchor.constraint(equalTo: right.trailingAnchor),
+            workspaceRoot.topAnchor.constraint(equalTo: right.content.topAnchor),
+            workspaceRoot.leadingAnchor.constraint(equalTo: right.content.leadingAnchor),
+            workspaceRoot.trailingAnchor.constraint(equalTo: right.content.trailingAnchor),
             workspaceBottom,
 
             sidebarRevealButton.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Layout.sidebarRevealButtonLeadingInset),
@@ -2404,7 +2402,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     }
 
     private func applyChromeStyle(_ style: LxAppChromeStyle) {
-        contentPanelView?.layer?.cornerRadius = style.cornerRadius
+        contentPanelView?.cornerRadius = style.cornerRadius
         LxAppSurface.relayoutFloats()
         updateContentPanelFullscreenAppearance(style: style)
     }
