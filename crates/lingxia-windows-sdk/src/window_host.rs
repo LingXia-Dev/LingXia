@@ -965,6 +965,10 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         set_top_layer(webtag.key(), modal);
     }
 
+    fn webview_failed(&self, webtag: &WebTag) {
+        first_window::page_failed(webtag);
+    }
+
     fn webview_window_snapshot(&self, webtag: &WebTag) -> StdResult<WindowsWebViewWindowSnapshot> {
         webview_window_snapshot(webtag)
     }

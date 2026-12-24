@@ -3,7 +3,9 @@
 //! moves and reparents it through the same handler it uses for WebViews.
 use crate::gpu_page::{self, AutomationReply, Creation, NativeFactory, NativePage, Token};
 use lingxia_view_windows::lingxia_view::scene::webview::WebViewMount;
-use lingxia_view_windows::lingxia_view::session::host::{Failure, LogicPort, StaleMark};
+use lingxia_view_windows::lingxia_view::session::host::{
+    Failure, LogicPort, RecoveryMessage, StaleMark,
+};
 use lingxia_view_windows::lingxia_view::session::lifecycle::ConnectionTicket;
 use lingxia_view_windows::{Dispatcher, FileSource, Page, Scheme, Shell};
 use lingxia_webview::WebTag;
@@ -416,6 +418,12 @@ impl Shell for Bridge {
         if let Some(failure) = failure {
             log::warn!("GPU page {token} failed: {}", failure.error);
             gpu_page::failed(token, &failure.error);
+            // One that is only slow may still draw.
+            if failure.message != RecoveryMessage::SlowLoad
+                && let Some(page) = gpu_page::page_of_any(token)
+            {
+                lingxia_windows_contract::webview_failed(&page.webtag());
+            }
         }
     }
     fn frame_gap(&self, token: i64, owed_ms: u64) {

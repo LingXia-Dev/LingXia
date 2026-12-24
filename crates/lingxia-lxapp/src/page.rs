@@ -263,6 +263,13 @@ pub(crate) fn release_launch_cover(page_instance_id: &str) {
     }
 }
 
+/// Told by a desktop shell whose first window waits for `page` that it failed before it drew.
+/// The window does not wait for home then, as if it had rendered.
+#[doc(hidden)]
+pub fn home_failed_to_render(page: &PageInstance) {
+    notify_home_first_ready_once(&page.appid(), &page.instance_id_string());
+}
+
 fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
     if lingxia_host_config::home_app_id() != Some(appid)
         || HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)

@@ -933,7 +933,7 @@ pub(crate) fn page_of(token: Token) -> Option<PageInstance> {
 }
 
 /// The page a token belongs to, live or still being created.
-fn page_of_any(token: Token) -> Option<PageInstance> {
+pub(crate) fn page_of_any(token: Token) -> Option<PageInstance> {
     // Check pending first so a concurrent promotion cannot slip between lookups.
     let pending = registry().pending.get(&token).map(|(_, page)| page.clone());
     match pending {

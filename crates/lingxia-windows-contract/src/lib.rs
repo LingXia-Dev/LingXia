@@ -481,6 +481,9 @@ pub trait WindowsHostBackend: Send + Sync {
     /// A page's top layer (an open dialog) opened or closed: the host's bars go under it.
     fn set_webview_top_layer(&self, _webtag: &WebTag, _modal: bool) {}
 
+    /// A page failed and shows its recovery panel, which nothing drawn will follow by itself.
+    fn webview_failed(&self, _webtag: &WebTag) {}
+
     fn webview_window_snapshot(&self, _webtag: &WebTag) -> StdResult<WindowsWebViewWindowSnapshot> {
         unsupported_operation("webview_window_snapshot")
     }
@@ -1329,6 +1332,12 @@ pub fn active_content_screen_rect() -> Option<WindowsContentRect> {
 pub fn set_webview_top_layer(webtag: &WebTag, modal: bool) {
     if let Ok(backend) = backend() {
         backend.set_webview_top_layer(webtag, modal);
+    }
+}
+
+pub fn webview_failed(webtag: &WebTag) {
+    if let Ok(backend) = backend() {
+        backend.webview_failed(webtag);
     }
 }
 

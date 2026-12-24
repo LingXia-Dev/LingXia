@@ -1,6 +1,7 @@
 //! How the first window comes on screen: when the home page has drawn or, with a plugin's cover
 //! on its way, when that has. It is on screen but cloaked before, so that everything in it is
-//! laid out and drawn, and comes into sight with all of it at once.
+//! laid out and drawn, and comes into sight with all of it at once. A page that does not draw
+//! never keeps the app without a window.
 
 mod rules;
 
@@ -8,9 +9,9 @@ use super::*;
 #[cfg(feature = "runtime")]
 use std::time::Duration;
 
-/// A cover keeps the window out of sight no longer than this, whatever its page does.
+/// The window waits for a page no longer than this, whatever that page does.
 #[cfg(feature = "runtime")]
-const HOLD_LIMIT: Duration = Duration::from_secs(6);
+const WAIT_LIMIT: Duration = Duration::from_secs(6);
 
 /// How long the window's own thread may take to end the wait.
 #[cfg(feature = "runtime")]
@@ -23,6 +24,16 @@ static OVER: AtomicBool = AtomicBool::new(false);
 /// The page waited for has drawn.
 #[cfg(feature = "runtime")]
 static DRAWN: AtomicBool = AtomicBool::new(false);
+
+#[cfg(feature = "runtime")]
+static AWAITED: Mutex<rules::Awaited> = Mutex::new(rules::Awaited::new());
+
+#[cfg(feature = "runtime")]
+fn awaited() -> std::sync::MutexGuard<'static, rules::Awaited> {
+    AWAITED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// Hosts that are shown but still cloaked.
 static OUT_OF_SIGHT: Mutex<Vec<isize>> = Mutex::new(Vec::new());
@@ -79,20 +90,50 @@ fn cloak_reason(hwnd: HWND) -> u32 {
 /// Whether `host` is not to be shown for the home page `webtag` now: it comes up by itself.
 #[cfg(feature = "runtime")]
 pub(super) fn waits(webtag: &WebTag, host: HWND) -> bool {
-    if is_out_of_sight(host) {
-        return true;
+    let held = is_out_of_sight(host);
+    if !held && (OVER.load(Ordering::Acquire) || is_window_visible(host)) {
+        return false;
     }
-    let first = !OVER.load(Ordering::Acquire)
-        && !is_window_visible(host)
-        && lingxia::home_app_id().is_some_and(|home| home == webtag.extract_appid());
-    if first
-        && !is_tray_popover(host)
-        && !DEFAULT_HOST_HEADLESS.load(Ordering::Acquire)
-        && lxapp::hold_launch_window()
-    {
-        hold(host);
+    let home = is_home(webtag);
+    // A tray popover comes up when the user asks for it, and a headless host never does.
+    if home && !is_tray_popover(host) && !DEFAULT_HOST_HEADLESS.load(Ordering::Acquire) {
+        let limited = limit_wait();
+        if !held && lxapp::hold_launch_window() {
+            if limited {
+                hold(host);
+            } else {
+                lxapp::release_launch_hold();
+            }
+        }
+        let failed = awaited().start(webtag.key());
+        if failed {
+            stop_waiting_for(webtag);
+        }
     }
-    first
+    held || home
+}
+
+#[cfg(feature = "runtime")]
+fn is_home(webtag: &WebTag) -> bool {
+    lingxia::home_app_id().is_some_and(|home| home == webtag.extract_appid())
+}
+
+/// `webtag` shows its recovery panel: the window comes up with that, unless it waits for a cover.
+#[cfg(feature = "runtime")]
+pub(super) fn page_failed(webtag: &WebTag) {
+    if !OVER.load(Ordering::Acquire) && is_home(webtag) && awaited().fail(webtag.key()) {
+        stop_waiting_for(webtag);
+    }
+}
+
+#[cfg(not(feature = "runtime"))]
+pub(super) fn page_failed(_webtag: &WebTag) {}
+
+#[cfg(feature = "runtime")]
+fn stop_waiting_for(webtag: &WebTag) {
+    if let Some(page) = lxapp::find_page_by_webtag(&webtag.extract_appid(), webtag.key()) {
+        lxapp::home_failed_to_render(&page);
+    }
 }
 
 #[cfg(not(feature = "runtime"))]
@@ -103,17 +144,6 @@ pub(super) fn waits(_webtag: &WebTag, _host: HWND) -> bool {
 /// Shows `host` out of sight, for the cover that is about to open over it.
 #[cfg(feature = "runtime")]
 fn hold(host: HWND) {
-    static LIMITED: OnceLock<bool> = OnceLock::new();
-    let limited = *LIMITED.get_or_init(|| {
-        std::thread::Builder::new()
-            .name("lingxia-windows-launch-limit".into())
-            .spawn(end_hold_at_limit)
-            .is_ok()
-    });
-    if !limited {
-        lxapp::release_launch_hold();
-        return;
-    }
     let _ = cover::on_host_thread(host, Duration::from_secs(5), |host| {
         if !is_window_visible(host) {
             show_out_of_sight(host, true);
@@ -121,20 +151,30 @@ fn hold(host: HWND) {
     });
 }
 
-/// The last net under a held window, which no page can cut.
+/// Starts the last net under a window that waits, which no page can cut.
 #[cfg(feature = "runtime")]
-fn end_hold_at_limit() {
-    std::thread::sleep(HOLD_LIMIT);
+fn limit_wait() -> bool {
+    static LIMITED: OnceLock<bool> = OnceLock::new();
+    *LIMITED.get_or_init(|| {
+        std::thread::Builder::new()
+            .name("lingxia-windows-launch-limit".into())
+            .spawn(end_wait_at_limit)
+            .is_ok()
+    })
+}
+
+#[cfg(feature = "runtime")]
+fn end_wait_at_limit() {
+    std::thread::sleep(WAIT_LIMIT);
     if !OVER.swap(true, Ordering::AcqRel) {
-        log::warn!("the cover did not draw in time; the app's window is shown without it");
-        let hosts = hosts_out_of_sight().clone();
-        for host in hosts {
-            let _ = cover::on_host_thread(hwnd_from_handle(host), ANSWER_LIMIT, |host| {
-                if !DRAWN.load(Ordering::Acquire) {
-                    cover::leave_out_of_sight(host);
-                }
-            });
-        }
+        let page = if hosts_out_of_sight().is_empty() {
+            "home page"
+        } else {
+            "cover"
+        };
+        log::warn!(
+            "the {page} did not draw in {WAIT_LIMIT:?}; the app's window is shown without it"
+        );
         come_up();
     }
     std::thread::sleep(ANSWER_LIMIT);
@@ -176,6 +216,9 @@ fn come_up() {
                         return;
                     }
                     show_out_of_sight(hwnd, !launch_comes_forward());
+                }
+                if !DRAWN.load(Ordering::Acquire) {
+                    cover::leave_out_of_sight(hwnd);
                 }
                 come_into_sight_when_composed(host);
             }),
