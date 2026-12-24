@@ -249,7 +249,10 @@ redacted) as a starting point for scenarios.
   loopback; pass reachable fixture URLs with `--arg`. `t.arg('k')` throws when
   missing; pass `{ default }`.
 - **An abandoned test stops the run**: the rest are skipped. Await all work.
-- **A locked screen stops the run** on macOS and Windows; unlock and rerun.
+- **A locked screen**: on macOS and Windows a run goes on while its pages are GPU
+  pages. A WebView page stops it; unlock and rerun. The clipboard, system
+  dialogs and web content inside a GPU page need an unlocked screen. A lock
+  during a run fires `onHide` on macOS, not on Windows.
 - **Mocks follow the session**: a run sees the selection `lxdev mock status`
   shows (the header prints it); `lxdev test --mock all|none` overrides it.
 

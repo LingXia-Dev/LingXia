@@ -6,7 +6,14 @@ pub use crate::apple::screen_session::*;
 #[cfg(target_env = "ohos")]
 pub use crate::harmony::screen_session::*;
 
-#[cfg(not(any(target_os = "macos", target_env = "ohos")))]
+/// Whether a GPU page keeps drawing and taking an automation run's input behind a locked
+/// screen, so a run there can go on. A phone's app is in the background then.
+pub const RUNS_WHILE_LOCKED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+#[cfg(target_os = "windows")]
+pub use crate::windows::{DisplayAwake, keep_display_awake, screen_locked};
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_env = "ohos")))]
 mod other {
     pub struct DisplayAwake(());
 
@@ -15,11 +22,8 @@ mod other {
     }
 
     pub fn screen_locked() -> Option<bool> {
-        #[cfg(target_os = "windows")]
-        return crate::windows::screen_locked();
-        #[cfg(not(target_os = "windows"))]
         None
     }
 }
-#[cfg(not(any(target_os = "macos", target_env = "ohos")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_env = "ohos")))]
 pub use other::*;

@@ -13554,10 +13554,33 @@ fn is_cloaked(hwnd: HWND) -> bool {
         && cloaked != 0
 }
 
+/// An automation run began or ended: behind a locked screen its pages show or hide.
+pub(crate) fn automation_hold_changed() {
+    for hwnd in registered_host_windows() {
+        // On the window's thread, in turn with its lock and unlock messages.
+        let window = hwnd_handle(hwnd);
+        post_to_window_thread(
+            window,
+            Box::new(move || {
+                if SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire) {
+                    dispatch_host_lifecycle_visibility(hwnd_from_handle(window));
+                }
+            }),
+        );
+    }
+}
+
+/// An automation run counts as someone looking at a locked screen.
+fn lock_leaves_seen(locked: bool, automation: bool) -> bool {
+    !locked || automation
+}
+
 /// Tell the lxapp shown in `hwnd` whether the user can see it after a lock or cloak change.
 fn dispatch_host_lifecycle_visibility(hwnd: HWND) {
-    let seen = !SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire)
-        && !is_cloaked(hwnd)
+    let seen = lock_leaves_seen(
+        SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire),
+        lingxia_platform::windows::automation_holds_screen(),
+    ) && !is_cloaked(hwnd)
         && !is_minimized(hwnd);
     for webtag_key in shown_webtag_keys_in_host(hwnd) {
         dispatch_webtag_lifecycle_visibility(&webtag_key, seen);
@@ -13890,8 +13913,9 @@ mod tests {
         ChromeBackBuffer, ContentBounds, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH,
         WindowResizeDrag, WindowResizeEdge, WindowsFrameButton, clear_webtag_content_bounds,
         default_host_parent_window, frame_button_from_non_client_hit, frame_button_non_client_hit,
-        full_chrome_window_style, registered_host_keeps_message_loop, resized_window_rect,
-        same_window_generation, shell_window_style, webtag_content_bounds_changed,
+        full_chrome_window_style, lock_leaves_seen, registered_host_keeps_message_loop,
+        resized_window_rect, same_window_generation, shell_window_style,
+        webtag_content_bounds_changed,
     };
     use super::{
         centered_origin, custom_shell_minmax_info, fit_rect_to_work_area, monitor_edge_is_outer,
@@ -14151,6 +14175,13 @@ mod tests {
         assert_eq!(fitted, rect(10, 10, 730, 730));
         let fitted = fit_rect_to_work_area(rect(2000, -50, 3000, 550), work, 96);
         assert_eq!(fitted, rect(1560, 0, 2560, 600));
+    }
+
+    #[test]
+    fn a_lock_hides_the_lxapp_unless_a_run_drives_it() {
+        assert!(!lock_leaves_seen(true, false));
+        assert!(lock_leaves_seen(true, true));
+        assert!(lock_leaves_seen(false, false));
     }
 
     #[test]

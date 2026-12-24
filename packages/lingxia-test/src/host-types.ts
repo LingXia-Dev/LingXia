@@ -29,6 +29,8 @@ export interface AutomationHost {
   networkRecord?: (command: "start" | "stop", name?: string) => unknown;
   /** Whether the screen is locked; `undefined` where the host cannot tell. */
   screenLocked?: () => boolean | undefined;
+  /** Whether GPU pages keep working behind a locked screen. */
+  runsWhileLocked?: boolean;
   /**
    * Open a spec attempt: routes, mock scenarios and test clocks installed
    * from now on belong to it. Returns its token.

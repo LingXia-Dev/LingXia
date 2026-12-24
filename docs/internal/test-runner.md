@@ -179,10 +179,15 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   page's pointer-input count (`{op: "inputSeq"}`) before the tap, then `{op: "settle", after}`
   waits until the count passed it and the frame its effects made is committed. No input within
   300 ms is `E_TIMEOUT` "the press never reached the page": a host lost it.
-- **Display & locked screens**: runs keep the display awake on macOS and HarmonyOS. Before each
-  test on macOS, a locked screen emits `screen_locked`, skips remaining cases, and marks the report
-  partial. Hidden-page visibility and animation-frame checks run only during failure forensics under
-  a separate budget.
+- **Display & locked screens**: runs keep the display awake on macOS, Windows and HarmonyOS.
+  Before each test it runs, the runner asks whether the screen is locked. Where the host says
+  GPU pages work behind it (`runsWhileLocked`: macOS, Windows) it opens the app under test if
+  that is closed and goes on, unless the current page is a WebView page. Otherwise it emits
+  `screen_locked`, skips the remaining cases, and marks the report partial. The lock is read
+  again after each test; `meta.screen_lock` lists the changes seen, and a failure while locked
+  says so. On Windows a run also keeps the lock from hiding the lxapp (`onHide`). Hidden-page
+  visibility and animation-frame checks run only during failure forensics under a separate
+  budget.
 
 ---
 

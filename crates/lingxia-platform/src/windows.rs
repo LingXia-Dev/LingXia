@@ -48,7 +48,7 @@ pub use extension::{
 pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
 pub use notification::{ensure_toast_activator, remove_toast_registration};
 pub use pull_to_refresh::{PagePull, report_windows_page_pull, windows_pull_refresh_indicator};
-pub use session::screen_locked;
+pub use session::{DisplayAwake, automation_holds_screen, keep_display_awake, screen_locked};
 pub use shell::{
     PageWebViewOutcome, WindowsAutomationProbe, WindowsManagedSurfaces, WindowsNativeComponents,
     WindowsRuntimeEvents, WindowsShell, WindowsSwitcher, WindowsTray,

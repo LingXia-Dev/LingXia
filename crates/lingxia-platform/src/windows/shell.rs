@@ -46,6 +46,8 @@ pub trait WindowsShell: Send + Sync + 'static {
     fn activate_tab(&self, tab_id: String) -> PlatformFuture;
     /// Call `done` once it is known whether the page behind `webtag` has its WebView.
     fn await_page_webview(&self, webtag: WebTag, done: Box<dyn FnOnce(PageWebViewOutcome) + Send>);
+    /// An automation run began or ended: see [`super::automation_holds_screen`].
+    fn automation_hold_changed(&self);
     /// The product's light/dark setting moved.
     fn color_mode_changed(&self);
     /// The home page's first frame is ready: reveal the window.

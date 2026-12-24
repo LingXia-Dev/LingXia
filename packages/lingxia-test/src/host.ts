@@ -22,6 +22,8 @@ export interface ResolvedHost {
   networkRecord?(command: "start" | "stop", name?: string): unknown;
   /** `true` only when the host knows the screen is locked. */
   screenLocked(): boolean;
+  /** Whether GPU pages keep working behind a locked screen. */
+  runsWhileLocked: boolean;
   /** Spec attempts; `undefined` on a host that does not scope resources to them. */
   beginAttempt?(): number;
   endAttempt?(token: number): Promise<AttemptReclaim>;
@@ -88,6 +90,7 @@ export function resolveHost(): ResolvedHost {
         systemAnswersEnd: async (attempt: number) => await raw.systemAnswersEnd!(attempt),
       }
       : {}),
+    runsWhileLocked: raw?.runsWhileLocked === true,
     screenLocked() {
       try {
         return raw?.screenLocked?.() === true;

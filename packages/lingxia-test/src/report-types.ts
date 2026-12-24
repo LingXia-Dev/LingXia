@@ -384,6 +384,8 @@ export interface RunMeta {
    * finished before it ran out; the rest are skipped as not run.
    */
   budget?: { ms: number; auto: boolean; planned: number; exhausted_after?: number };
+  /** When the screen was seen locked or unlocked, before and after tests; absent when it never was locked. */
+  screen_lock?: { at: string; locked: boolean }[];
   /** `--shuffle` seed; rerun with `--shuffle=<seed>` for the same order. */
   shuffle_seed?: number;
   /** `--repeat-each` count. */

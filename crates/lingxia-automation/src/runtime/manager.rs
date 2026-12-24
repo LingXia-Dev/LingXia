@@ -807,25 +807,25 @@ mod tests {
         let runtime = AutomationRuntime::new().expect("automation runtime");
         let source = r#"
 (async () => {
-  const locked = globalThis.__LINGXIA_AUTOMATION_HOST__.screenLocked();
-  return locked === null ? "unknown" : typeof locked;
+  const host = globalThis.__LINGXIA_AUTOMATION_HOST__;
+  const locked = host.screenLocked();
+  return [locked === null ? "unknown" : typeof locked, host.runsWhileLocked];
 })()
 "#;
         let started = start(&runtime, source, 5_000);
         let response = wait_for_terminal(&runtime, &started.run_id);
         assert_eq!(response.state, AutomationRunState::Succeeded);
         let answer = response.result.expect("terminal result").output;
+        let answer = answer.expect("an answer");
         if cfg!(any(target_os = "macos", target_os = "windows")) {
             // A test process may have no window-server session to ask.
             assert!(
-                matches!(
-                    answer.as_ref().and_then(|v| v.as_str()),
-                    Some("boolean" | "unknown")
-                ),
+                matches!(answer[0].as_str(), Some("boolean" | "unknown")),
                 "{answer:?}"
             );
+            assert_eq!(answer[1], true);
         } else {
-            assert_eq!(answer, Some(serde_json::json!("unknown")));
+            assert_eq!(answer, serde_json::json!(["unknown", false]));
         }
     }
 
