@@ -87,6 +87,8 @@ mod shell;
 #[cfg(feature = "shell-chrome")]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod static_settings;
+#[cfg(all(target_os = "windows", feature = "runtime"))]
+mod svg_icon;
 #[cfg(all(target_os = "windows", feature = "components"))]
 mod system_appearance;
 #[cfg(all(target_os = "windows", feature = "terminal-runtime"))]

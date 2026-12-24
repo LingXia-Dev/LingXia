@@ -180,8 +180,8 @@ pub(in crate::shell) fn svg_argb_premultiplied(
 
 fn rasterize_svg(svg: &[u8], size: u32) -> Result<image::RgbaImage, String> {
     let svg = std::str::from_utf8(svg).map_err(|err| format!("SVG icon is not UTF-8: {err}"))?;
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default())
-        .map_err(|err| format!("Failed to parse SVG icon: {err}"))?;
+    let tree =
+        crate::svg_icon::parse(svg).map_err(|err| format!("Failed to parse SVG icon: {err}"))?;
     let svg_size = tree.size();
     let max_side = svg_size.width().max(svg_size.height());
     if max_side <= 0.0 {
@@ -350,6 +350,45 @@ mod tests {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>"#;
         assert!(decode_raster(svg).is_none());
         assert!(looks_like_svg(svg));
+    }
+
+    #[test]
+    fn an_svg_icon_draws_the_picture_it_embeds_and_never_a_file_it_links_to() {
+        let dir = std::env::temp_dir().join(format!("lingxia-icons-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("private.png");
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([255, 0, 0, 255]))
+            .save(&file)
+            .expect("write picture");
+        let icon = |href: &str| {
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image href="{href}" width="8" height="8"/></svg>"#
+            )
+        };
+        let embed = |mime: &str, bytes: &[u8]| {
+            let bytes: String = bytes.iter().map(|byte| format!("%{byte:02X}")).collect();
+            format!("data:{mime},{bytes}")
+        };
+        let drawn = |href: &str| {
+            let image = rasterize_svg(icon(href).as_bytes(), 8).expect("rasterize");
+            image.pixels().filter(|pixel| pixel.0[3] != 0).count()
+        };
+        let path = file.to_str().unwrap();
+        let picture = std::fs::read(&file).expect("read picture");
+        assert_eq!(drawn(path), 0, "a linked file");
+        assert_eq!(drawn(&embed("image/png", &picture)), 64, "embedded");
+        let mislabelled = embed("image/svg+xml", &picture);
+        assert_eq!(drawn(&mislabelled), 64, "embedded as something else");
+        let embedded = icon(&embed("image/png", &picture));
+        let nested = embed("image/svg+xml", embedded.as_bytes());
+        assert_eq!(drawn(&nested), 0, "an embedded SVG");
+        let mut huge = std::io::Cursor::new(Vec::new());
+        image::GrayImage::new(4096, 4097)
+            .write_to(&mut huge, image::ImageFormat::Png)
+            .expect("encode picture");
+        let huge = embed("image/png", huge.get_ref());
+        assert_eq!(drawn(&huge), 0, "more pixels than an icon needs");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

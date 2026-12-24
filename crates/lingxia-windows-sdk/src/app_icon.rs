@@ -242,7 +242,7 @@ fn apply_rounded_corner_mask(image: &mut image::RgbaImage, radius: f32) {
 fn rasterize_svg_icon(path: &Path) -> Result<image::RgbaImage, String> {
     let svg = std::fs::read_to_string(path)
         .map_err(|err| format!("Failed to read Windows SVG icon {}: {err}", path.display()))?;
-    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default())
+    let tree = crate::svg_icon::parse(&svg)
         .map_err(|err| format!("Failed to parse Windows SVG icon {}: {err}", path.display()))?;
     let size = tree.size();
     let width = size.width().max(1.0).round() as u32;
@@ -413,6 +413,25 @@ mod tests {
         source.put_pixel(3, 3, image::Rgba([0, 0, 0, 255]));
         invert_dark_pixels(&mut source);
         assert_eq!(source.get_pixel(3, 3).0, [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn an_svg_app_icon_never_shows_a_file_it_links_to() {
+        let dir = std::env::temp_dir().join(format!("lingxia-app-icon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let picture = dir.join("private.png");
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([255, 0, 0, 255]))
+            .save(&picture)
+            .expect("write picture");
+        let icon = dir.join("icon.svg");
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image href="{}" width="8" height="8"/></svg>"#,
+            picture.display()
+        );
+        std::fs::write(&icon, svg).expect("write icon");
+        let drawn = rasterize_svg_icon(&icon).expect("rasterize");
+        assert!(drawn.pixels().all(|pixel| pixel.0[3] == 0));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
