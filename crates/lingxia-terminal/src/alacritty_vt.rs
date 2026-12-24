@@ -1937,12 +1937,10 @@ impl VtInner {
 
     fn advance_grid(&mut self, bytes: &[u8], linefeeds: &[usize], offset: usize) {
         let mut start = 0;
-        for index in linefeeds
-            .iter()
-            .copied()
-            .filter(|index| *index >= offset && *index < offset + bytes.len())
-            .map(|index| index - offset)
-        {
+        // In order, and looked up rather than walked: output may be a control and a line feed by turns.
+        let from = linefeeds.partition_point(|index| *index < offset);
+        let to = linefeeds.partition_point(|index| *index < offset + bytes.len());
+        for index in linefeeds[from..to].iter().map(|index| index - offset) {
             self.advance_counted(&bytes[start..index]);
             let at_bottom = self.term.mode().intersects(TermMode::ALT_SCREEN)
                 && self.term.grid().cursor.point.line.0
@@ -2899,6 +2897,20 @@ mod tests {
             .iter()
             .map(|cell| cell.text.as_str())
             .collect::<String>()
+    }
+
+    #[test]
+    fn a_control_on_every_line_takes_linear_time() {
+        let screen = VtScreen::new_with_options(80, 24, None, None, None);
+        let bytes = "\x1b[J\n".repeat(256 * 1024);
+        let started = Instant::now();
+        screen.feed(bytes.as_bytes());
+        // Minutes when each control walks all the line feeds.
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
