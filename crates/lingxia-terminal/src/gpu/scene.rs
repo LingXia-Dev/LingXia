@@ -232,6 +232,19 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
             self.cursor(frame, origin, background, foreground, view.focused);
         }
 
+        for mark in &frame.marks {
+            const WIDTH: f32 = 3.0;
+            let height = (self.metrics.line_height * 0.6).round();
+            let row = origin.1 + f32::from(mark.row) * self.metrics.line_height;
+            self.solid(
+                rect.left as f32 + ((self.chrome.padding as f32 - WIDTH) / 2.0).floor(),
+                row + ((self.metrics.line_height - height) / 2.0).floor(),
+                WIDTH,
+                height,
+                mark.color >> 8,
+            );
+        }
+
         if let Some(scrollbar) = view.scrollbar {
             self.scrollbar(scrollbar, rect, background, foreground);
         }

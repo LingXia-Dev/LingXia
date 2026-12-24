@@ -1022,6 +1022,9 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionScrollToLine")]
         fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionMarks")]
+        fn terminal_session_marks(id: u64) -> Vec<u64>;
+
         #[swift_bridge(swift_name = "terminalSessionTextInBlock")]
         fn terminal_session_text_in_block(
             id: u64,
@@ -3962,6 +3965,22 @@ pub fn terminal_session_text_in_range(
     {
         let _ = (id, start_line, start_col, end_line, end_col);
         String::new()
+    }
+}
+
+/// The rows of the last frame to mark as commands that have ended, each with its color as RGBA in
+/// the lower half.
+pub fn terminal_session_marks(id: u64) -> Vec<u64> {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::terminal_frame_marks(id)
+        .into_iter()
+        .map(|mark| u64::from(mark.row) << 32 | u64::from(mark.color))
+        .collect();
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        Vec::new()
     }
 }
 

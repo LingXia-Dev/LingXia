@@ -60,6 +60,8 @@ struct LingXiaTerminalGPUFrame {
     /// Lines that left the top of the scrollback.
     var firstLine: Int64 = 0
     var scrollbarLen: UInt64 = 0
+    /// Rows of prompts whose command has ended, with RGBA colors.
+    var marks: [(row: Int, color: UInt32)] = []
     var exited = false
 
     func cell(row: Int, col: Int) -> LingXiaTerminalFrameCell? {
@@ -133,6 +135,9 @@ enum LingXiaTerminalFrameSource {
         frame.scrollbarOffset = handle.scrollbar_offset
         frame.firstLine = handle.first_line
         frame.scrollbarLen = handle.scrollbar_len
+        frame.marks = terminalSessionMarks(sessionID).map {
+            (row: Int($0 >> 32), color: UInt32(truncatingIfNeeded: $0))
+        }
         frame.exited = handle.exited
         return frame
     }
@@ -623,6 +628,7 @@ final class LingXiaTerminalMetalRenderer {
         appendLink(context: context, color: defaultFgLinear)
         appendCursor(frame: frame, context: context, defaultBackground: defaultBgLinear)
         appendMarkedText(context: context)
+        appendMarks(frame: frame, context: context)
         let scrollbar = quads.count
         appendScrollbar(frame: frame, context: context)
         let scrollbarEnd = quads.count
@@ -720,6 +726,25 @@ final class LingXiaTerminalMetalRenderer {
                 context: context
             )
             quads.append(solid(rect: rect, color: color, scale: context.scale))
+        }
+    }
+
+    /// In the margin, beside the prompts.
+    private func appendMarks(frame: LingXiaTerminalGPUFrame, context: LingXiaTerminalRenderContext) {
+        let width: CGFloat = 3
+        for mark in frame.marks {
+            let row = Self.cellRect(row: mark.row, col: 0, span: 1, context: context)
+            let height = (row.height * 0.6).rounded()
+            quads.append(solid(
+                rect: CGRect(
+                    x: -((context.inset + width) / 2).rounded(),
+                    y: row.minY + ((row.height - height) / 2).rounded(.down),
+                    width: width,
+                    height: height
+                ),
+                color: Self.linearRGBA(mark.color, fallbackAlpha: 1),
+                scale: context.scale
+            ))
         }
     }
 

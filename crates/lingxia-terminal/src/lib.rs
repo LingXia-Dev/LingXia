@@ -32,7 +32,7 @@ pub use alacritty_vt::{
     ATTR_BOLD, ATTR_DIM, ATTR_HIDDEN, ATTR_INVERSE, ATTR_ITALIC, ATTR_STRIKE, ATTR_UNDERLINE,
 };
 pub use alacritty_vt::{
-    CommandBlock, FrameCell, FrameUpdate as TerminalFrameUpdate,
+    CommandBlock, CommandMark, FrameCell, FrameUpdate as TerminalFrameUpdate,
     LogicalLine as TerminalLogicalLine, RowDamage, ScreenRow, ScreenText, TerminalActivity,
     TerminalCursorStyle, TerminalEvent, TerminalEventBatch, TerminalEventKind, TerminalFrame,
     TerminalProgress, TerminalProgressState, TerminalSelectionUnit, TextView as TerminalTextView,
@@ -341,6 +341,18 @@ pub fn terminal_command_output(id: u64, line: Option<i64>) -> Option<String> {
     let session = session(id)?;
     let session = session.lock().ok()?;
     session.vt.command_output(line)
+}
+
+/// The marks of the frame [`terminal_frame_view`] gave last.
+pub fn terminal_frame_marks(id: u64) -> Vec<CommandMark> {
+    let Some(session) = session(id) else {
+        return Vec::new();
+    };
+    session
+        .lock()
+        .ok()
+        .and_then(|session| Some(session.last_frame.as_ref()?.marks.clone()))
+        .unwrap_or_default()
 }
 
 /// The rows on screen and the cursor, for a screen reader.

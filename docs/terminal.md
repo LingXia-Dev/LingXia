@@ -31,8 +31,8 @@ no selectable terminal backend in `lingxia.yaml`.
 - Speaks the Kitty keyboard protocol, so a program can tell Shift+Enter from
   Enter, Ctrl+I from Tab, and a key press from its release.
 - Knows where each command starts and ends in bash, zsh, fish and PowerShell.
-  Shortcuts jump between commands, and the context menu copies the last
-  command's output.
+  Shortcuts jump between commands, the context menu copies the last command's
+  output, and a mark beside the prompt is red for a command that failed.
 - Shows on a tab what its programs are doing: working, finished, failed or
   waiting for the user. Programs say so with OSC 9;4, OSC 7501, a bell or a
   notification.

@@ -561,6 +561,16 @@ impl CommandBlockTracker {
         self.completed.push_back(block);
     }
 
+    /// The rows of prompts from `rows.start` on whose command has ended, and whether it failed.
+    fn ended(&self, rows: std::ops::Range<i64>) -> impl Iterator<Item = (i64, bool)> {
+        self.completed
+            .iter()
+            .rev()
+            .take_while(move |block| block.prompt_line >= rows.start)
+            .filter(move |block| block.prompt_line < rows.end && block.output_line.is_some())
+            .filter_map(|block| Some((block.prompt_line, block.exit_code? != 0)))
+    }
+
     /// The blocks with something left of them, by lines counted from `first`, the oldest row.
     fn blocks(&self, first: i64) -> Vec<CommandBlock> {
         self.completed
@@ -916,6 +926,15 @@ pub struct TerminalFrame {
     /// Lines that have left the top of the scrollback. Added to an absolute line (oldest
     /// scrollback line = 0), it numbers that line for good; 0 on the alternate screen.
     pub first_line: i64,
+    pub marks: Vec<CommandMark>,
+}
+
+/// Goes beside the prompt of a command that has ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandMark {
+    pub row: u16,
+    /// RGBA: red if the command failed.
+    pub color: u32,
 }
 
 impl TerminalFrame {
@@ -1839,6 +1858,24 @@ impl VtScreen {
             inner.term.cursor_style().blinking,
             colors[NamedColor::Cursor],
         );
+        let marks = if content.mode.contains(TermMode::ALT_SCREEN) {
+            Vec::new()
+        } else {
+            let grid = inner.term.grid();
+            let top = inner.evicted + (grid.history_size() - display_offset) as i64;
+            let done: [u8; 3] = std::array::from_fn(|index| {
+                ((u16::from(default_fg[index]) + 2 * u16::from(default_bg[index])) / 3) as u8
+            });
+            let failure = resolve(AnsiColor::Named(NamedColor::Red), default_fg);
+            inner
+                .blocks
+                .ended(top..top + i64::from(rows))
+                .map(|(line, failed)| CommandMark {
+                    row: (line - top) as u16,
+                    color: pack_rgb(if failed { failure } else { done }, 0xFF),
+                })
+                .collect()
+        };
         let (damage, full_damage) = inner.damage.take(rows, cols);
         inner.last_frame_generation = inner.generation;
 
@@ -1855,6 +1892,7 @@ impl VtScreen {
             default_bg: pack_rgb(default_bg, 0xFF),
             alternate_screen: content.mode.contains(TermMode::ALT_SCREEN),
             first_line: inner.first_line(),
+            marks,
         }))
     }
 
@@ -3577,6 +3615,29 @@ mod tests {
             text(screen.main_screen_text()),
             ["one", "two", "three", "four$"]
         );
+    }
+
+    #[test]
+    fn prompts_are_marked_once_their_command_has_ended() {
+        let (screen, _) = answering_screen();
+        let marks = || match screen.frame(0) {
+            FrameUpdate::Changed(frame) => frame.marks,
+            FrameUpdate::Unchanged { .. } => panic!("a frame"),
+        };
+        let command = |code: &str| {
+            screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07x\r\n\x1b]133;C\x07out\r\n");
+            screen.feed(format!("\x1b]133;D;{code}\x07").as_bytes());
+        };
+        command("0");
+        command("1");
+        // Return at an empty prompt runs nothing.
+        screen.feed(b"\x1b]133;A\x07$ \x1b]133;B\x07\r\n\x1b]133;D\x07\x1b]133;A\x07$ ");
+        let mut rows = marks();
+        rows.sort_by_key(|mark| mark.row);
+        assert_eq!(rows.iter().map(|mark| mark.row).collect::<Vec<_>>(), [0, 2]);
+        assert_ne!(rows[0].color, rows[1].color);
+        screen.feed(b"\x1b[?1049h");
+        assert!(marks().is_empty());
     }
 
     #[test]
