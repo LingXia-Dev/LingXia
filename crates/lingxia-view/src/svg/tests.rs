@@ -1,5 +1,6 @@
 use super::*;
 use crate::scene::image::{Bitmap, Bucket};
+use resvg::tiny_skia;
 use std::time::{Duration, Instant};
 
 const DOT: &str = r#"<path d="M0 0h8v8h-8z"/>"#;
@@ -585,5 +586,245 @@ fn a_shape_may_reach_far_outside_its_picture() {
         ),
     ] {
         assert_eq!(drawn(&document(&file)), 64, "{name}");
+    }
+}
+
+/// A document as it is drawn for a box of `side` pixels.
+fn tree(svg: &str, side: u32) -> (usvg::Tree, tiny_skia::Transform) {
+    let tree = parse(svg.as_bytes(), &usvg::Options::default()).unwrap();
+    let [x, y] = [tree.size().width(), tree.size().height()].map(|part| side as f32 / part);
+    (tree, tiny_skia::Transform::from_scale(x, y))
+}
+
+const SQUARE: &str = "M0 0H8V8H0z";
+const EVERY_SIDE: &str = r#"<path d="M-999-999H999V999H-999z"/>"#;
+
+/// Layers in each other, each several times as large as the picture.
+fn faint(count: usize, body: &str) -> String {
+    r#"<g opacity=".9">"#.repeat(count) + body + &"</g>".repeat(count)
+}
+
+fn crossing(count: usize) -> String {
+    let at = |line: usize| 8.0 * line as f64 / count as f64;
+    let line = |id: usize| format!("M0 {:.4}L8 {:.4}", at(id), at(count - id));
+    format!(
+        r#"<path d="{}"/>"#,
+        (0..count).map(line).collect::<String>()
+    )
+}
+
+/// `shapes` of one outline, each filled with one gradient of `stops` colours.
+fn graded(stops: usize, shapes: usize, outline: &str) -> String {
+    let stop = |id: usize| {
+        let at = id as f64 / stops as f64;
+        format!(
+            r##"<stop offset="{at:.6}" stop-color="#{:03x}"/>"##,
+            id % 4096
+        )
+    };
+    format!(
+        r##"<linearGradient id="d" gradientUnits="userSpaceOnUse" x2="8">{}</linearGradient>{}"##,
+        (0..stops).map(stop).collect::<String>(),
+        format!(r##"<path fill="url(#d)" d="{outline}"/>"##).repeat(shapes)
+    )
+}
+
+#[test]
+fn a_drawing_that_takes_too_much_even_when_small_is_refused_undrawn() {
+    let every_side = EVERY_SIDE;
+    // Each held while the one on it draws.
+    let held = |count: usize, tag: &str, property: &str| {
+        let link = |id: usize| format!(r##"{property}="url(#d{id})""##);
+        let mut body = format!(r#"<{tag} id="d0">{every_side}</{tag}>"#);
+        for id in 1..count {
+            body += &format!(r#"<{tag} id="d{id}" {}>{every_side}</{tag}>"#, link(id - 1));
+        }
+        body + &faint(31, &format!(r#"<g {}>{every_side}</g>"#, link(count - 1)))
+    };
+    let filter = |primitives: &str| {
+        format!(r##"<filter id="f">{primitives}</filter><g filter="url(#f)">{every_side}</g>"##)
+    };
+    let offsets = "<feOffset/>".repeat(30);
+    // Each picture is drawn by a filter of the one before.
+    let pictures = |count: usize| {
+        let mut body = format!(r#"<g id="p0">{every_side}</g>"#);
+        for id in 1..=count {
+            let before = id - 1;
+            body += &format!(
+                r##"<filter id="f{id}">{offsets}<feImage href="#p{before}"/></filter><g id="p{id}" filter="url(#f{id})">{every_side}</g>"##
+            );
+        }
+        body
+    };
+    let units = r#"patternUnits="userSpaceOnUse""#;
+    let tile = |id: &str, side: &str, body: &str| {
+        format!(r#"<pattern id="{id}" {units} width="{side}" height="{side}">{body}</pattern>"#)
+    };
+    let filled = dot(r##"fill="url(#d)""##);
+    let strip = |id: usize| format!("M{} 0h.004v8h-.004z", id as f32 / 125.0);
+    let line = |id: usize| format!("M0 {}h8", id as f32 / 18750.0);
+    let files = [
+        ("masks on each other", document(&held(12, "mask", "mask"))),
+        (
+            "clip paths on each other",
+            document(&held(12, "clipPath", "clip-path")),
+        ),
+        (
+            "the results of a filter",
+            document(&filter(&"<feOffset/>".repeat(50))),
+        ),
+        ("pictures in filters, three deep", document(&pictures(3))),
+        ("a tile", document(&(tile("d", "1e6", DOT) + &filled))),
+        (
+            "a tile past every integer",
+            document(&(tile("d", "1e30", DOT) + &filled)),
+        ),
+        (
+            "a tile of one pixel by sixty million",
+            document(
+                &(format!(
+                    r#"<pattern id="d" {units} width=".03125" height="19e5"><path d="M0 0h8v19e5h-8z"/></pattern>"#
+                ) + &filled),
+            ),
+        ),
+        (
+            "a tile under a scale",
+            document(
+                &(tile("d", "8", DOT) + &format!(r#"<g transform="scale(1e5)">{filled}</g>"#)),
+            ),
+        ),
+        (
+            "a tile of a pattern in a mask",
+            document(
+                &(tile("d", "1e6", DOT)
+                    + &tile("e", "8", &filled)
+                    + &format!(r##"<mask id="m">{}</mask>"##, dot(r##"fill="url(#e)""##))
+                    + &dot(r##"mask="url(#m)""##)),
+            ),
+        ),
+        (
+            "dashes",
+            document(r##"<path d="M0 0H3e5" stroke="#000" stroke-dasharray=".5"/>"##),
+        ),
+        ("lines that all cross", document(&crossing(40_000))),
+        (
+            "curves cut almost without end",
+            document(&format!(
+                r##"<path fill="none" stroke="#000" d="M0 0{}"/>"##,
+                "C1e5 1e5 2e5-1e5 0 0".repeat(300)
+            )),
+        ),
+        (
+            "a shape again and again",
+            tower(5, pattern, |id| dot(&format!(r##"fill="url(#d{id})""##))),
+        ),
+        (
+            "a gradient in narrow strips",
+            document(&graded(
+                20_000,
+                5,
+                &(0..1000).map(strip).collect::<String>(),
+            )),
+        ),
+        (
+            "lines thinner than a pixel",
+            document(&format!(
+                r##"<path stroke="#000" stroke-width=".001" d="{}"/>"##,
+                (0..150_000).map(line).collect::<String>()
+            )),
+        ),
+        (
+            "blurs of less than two pixels",
+            document(&filter(
+                &r#"<feGaussianBlur stdDeviation=".05"/>"#.repeat(12),
+            )),
+        ),
+        (
+            "a wide morphology",
+            document(&filter(r#"<feMorphology radius="99"/>"#)),
+        ),
+        (
+            "noise in many octaves",
+            document(&filter(r#"<feTurbulence numOctaves="999999"/>"#)),
+        ),
+    ];
+    for (name, file) in files {
+        let (tree, at) = tree(&file, 256);
+        let counted = budget::count(&tree, at, (256, 256), budget::LIMITS);
+        assert!(counted.is_err(), "{name}: {counted:?} is allowed");
+        let refused = Bitmap::decode_to(file.as_bytes(), Bucket::of(2048.0, 2048.0));
+        assert_eq!(
+            refused.unwrap_err().code,
+            ImageErrorCode::TooLarge,
+            "{name}"
+        );
+    }
+    // What the third level adds is what makes it too much.
+    let (tree, at) = tree(&document(&pictures(2)), 256);
+    assert!(budget::count(&tree, at, (256, 256), budget::LIMITS).is_ok());
+}
+
+#[test]
+fn a_drawing_just_within_its_limits_is_drawn_as_it_would_be_without_them() {
+    // Kept: 64 Mi pixels at most, the picture among them.
+    let tile = r##"<pattern id="d" patternUnits="userSpaceOnUse" width="8100" height="8100"><path fill="#28c" d="M1 1h5v6h-5z"/></pattern>"##;
+    let svg = document(&(tile.to_owned() + &dot(r##"fill="url(#d)""##)));
+    let (whole, at) = tree(&svg, 8);
+    let [kept, _] = budget::count(&whole, at, (8, 8), budget::LIMITS).unwrap();
+    assert!(kept > 97 * budget::LIMITS[0] / 100, "{kept}");
+    let mut pixels = tiny_skia::Pixmap::new(8, 8).unwrap();
+    resvg::render(&whole, at, &mut pixels.as_mut());
+    let drawn = Bitmap::decode(svg.as_bytes()).unwrap();
+    assert_eq!(drawn.pixels().data_as_u8_slice(), pixels.data());
+    // Work: one octave more is refused.
+    let noise = |octaves: u32| {
+        let filter = format!(
+            r##"<filter id="f"><feTurbulence numOctaves="{octaves}"/></filter><g filter="url(#f)">{DOT}</g>"##
+        );
+        let (tree, at) = tree(&document(&filter), 256);
+        budget::fit(&tree, at, (256, 256)).map(|(size, _)| size)
+    };
+    let most = (1..2000)
+        .take_while(|octaves| noise(*octaves).is_some())
+        .count() as u32;
+    assert!((300..1500).contains(&most), "{most}");
+    assert_eq!(noise(most), Some((256, 256)));
+}
+
+/// The box and the size on the page stay: only the pixels are fewer.
+#[test]
+fn a_drawing_that_takes_too_much_at_the_size_of_its_box_is_drawn_smaller_and_fills_it() {
+    let tile = r##"<pattern id="d" patternUnits="userSpaceOnUse" width="40000" height="1000"><path fill="#28c" d="M0 0h1000v1000h-1000z"/></pattern>"##;
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500">{tile}<path fill="url(#d)" d="M0 0h1000v500h-1000z"/></svg>"##
+    );
+    let small = Bitmap::decode(svg.as_bytes()).unwrap();
+    assert_eq!(
+        [small.pixels().width(), small.pixels().height()],
+        [1000, 500]
+    );
+    let bucket = Bucket::of(2048.0, 1024.0);
+    let bitmap = Bitmap::decode_to(svg.as_bytes(), bucket).unwrap();
+    assert_eq!(
+        [bitmap.pixels().width(), bitmap.pixels().height()],
+        [1024, 512],
+        "the largest that fits below the box"
+    );
+    assert_eq!(bitmap.source_size(), [1000.0, 500.0]);
+    let pixels = bitmap.pixels().data_as_u8_slice().chunks(4);
+    assert!(pixels.eq(std::iter::repeat_n(
+        &[0x22, 0x88, 0xcc, 0xff][..],
+        1024 * 512
+    )));
+    // Asked again for this box or a larger one, it would only be drawn the same.
+    assert!(bitmap.serves(bucket) && bitmap.serves(Bucket::of(4096.0, 4096.0)));
+    // Too much at 2048 pixels, each for its own reason.
+    for (name, body) in [
+        ("layers in each other", faint(30, EVERY_SIDE)),
+        ("a gradient of many colours", graded(20_000, 4, SQUARE)),
+    ] {
+        let (tree, at) = tree(&document(&body), 2048);
+        let ((side, _), _) = budget::fit(&tree, at, (2048, 2048)).unwrap();
+        assert!((256..2048).contains(&side), "{name}: {side}");
     }
 }

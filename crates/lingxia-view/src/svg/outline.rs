@@ -2,6 +2,7 @@
 //! to measure it. A curve is cut until it is right to a quarter of a pixel, so a long or wide one
 //! takes many cuts, and one past [`ENDLESS`] up to a second and 80 MB.
 use super::{CURVE, LINE, curves};
+use resvg::tiny_skia::{self, Point};
 use std::str::FromStr;
 
 /// The pixels past which `f32` cannot tell a quarter of one, and the cuts go on until it cannot
@@ -29,11 +30,19 @@ impl Place {
         let Ok(at) = svgtypes::Transform::from_str(transform) else {
             return Self::default();
         };
+        Self::matrix([at.a, at.b, at.c, at.d, at.e, at.f])
+    }
+
+    pub fn at(at: tiny_skia::Transform) -> Self {
+        Self::matrix([at.sx, at.ky, at.kx, at.sy, at.tx, at.ty].map(f64::from))
+    }
+
+    fn matrix([a, b, c, d, e, f]: [f64; 6]) -> Self {
         // The most it stretches any direction.
-        let scale = ((at.a + at.d).hypot(at.b - at.c) + (at.a - at.d).hypot(at.b + at.c)) / 2.0;
+        let scale = ((a + d).hypot(b - c) + (a - d).hypot(b + c)) / 2.0;
         Self {
             scale,
-            moved: at.e.hypot(at.f),
+            moved: e.hypot(f),
         }
     }
 
@@ -133,6 +142,30 @@ impl Outline {
             at = end;
         }
         (outline, points, cost)
+    }
+
+    /// A path usvg has read.
+    pub fn read(path: &tiny_skia::Path) -> Self {
+        use tiny_skia::PathSegment as S;
+        let (mut outline, mut at) = (Self::default(), Point::zero());
+        for segment in path.segments() {
+            let points = match segment {
+                S::MoveTo(end) | S::LineTo(end) => [at, at, end],
+                S::QuadTo(control, end) => [control, control, end],
+                S::CubicTo(first, second, end) => [first, second, end],
+                S::Close => [at; 3],
+            };
+            if matches!(segment, S::QuadTo(..) | S::CubicTo(..)) {
+                let from = [at, points[0], points[1]];
+                let length = from.iter().zip(points).map(|(a, b)| a.distance(b));
+                outline.curve(1, f64::from(length.sum::<f32>()));
+            } else {
+                outline.lines += 1;
+            }
+            at = points[2];
+            outline.reach((at.x.into(), at.y.into()));
+        }
+        outline
     }
 
     pub fn polygon(points: &str) -> (Self, usize, u64) {

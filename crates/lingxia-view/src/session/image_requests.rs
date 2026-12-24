@@ -29,6 +29,8 @@ pub struct ImageRequests {
     wanted: Vec<Entry>,
     inflight: HashMap<u64, String>,
     next: u64,
+    /// The sources said to be drawn with fewer pixels.
+    fewer_pixels: HashSet<String>,
 }
 
 impl ImageRequests {
@@ -134,6 +136,11 @@ impl ImageRequests {
             });
         }
         Ok(())
+    }
+
+    /// Whether `source` is drawn with fewer pixels for the first time.
+    pub(crate) fn note_fewer_pixels(&mut self, source: &str) -> bool {
+        self.fewer_pixels.insert(source.to_owned())
     }
 
     /// The adapter cancels obsolete transports when their tokens become stale.

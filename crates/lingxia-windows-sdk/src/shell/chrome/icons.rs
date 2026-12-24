@@ -190,16 +190,19 @@ fn rasterize_svg(svg: &[u8], size: u32) -> Result<image::RgbaImage, String> {
     let scale = size as f32 / max_side;
     let offset_x = (size as f32 - svg_size.width() * scale) / 2.0;
     let offset_y = (size as f32 - svg_size.height() * scale) / 2.0;
-    let mut pixmap = tiny_skia::Pixmap::new(size, size)
-        .ok_or_else(|| "Failed to allocate SVG pixmap".to_string())?;
     let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, offset_x, offset_y);
-    lingxia_view::svg::draw(&tree, transform, &mut pixmap.as_mut())
+    let drawn = lingxia_view::svg::Picture::new(tree, transform, (size, size))
+        .and_then(|picture| picture.draw())
         .map_err(|err| format!("Failed to draw SVG icon: {err}"))?;
 
-    let mut image = image::RgbaImage::new(size, size);
-    for (pixel, out) in pixmap.pixels().iter().zip(image.pixels_mut()) {
+    let mut image = image::RgbaImage::new(drawn.width(), drawn.height());
+    for (pixel, out) in drawn.pixels().iter().zip(image.pixels_mut()) {
         let color = pixel.demultiply();
         *out = image::Rgba([color.red(), color.green(), color.blue(), color.alpha()]);
+    }
+    // One that takes too much to draw above 256 pixels came back smaller.
+    if image.width() != size {
+        image = image::imageops::resize(&image, size, size, image::imageops::FilterType::Triangle);
     }
     Ok(image)
 }

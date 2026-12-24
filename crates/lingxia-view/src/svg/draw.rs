@@ -2,31 +2,66 @@
 //! that begins 2^29 pixels above its canvas and reaches it is drawn from a row that is not there:
 //! a panic, and often a second one while the first unwinds, which ends the process. One that ends
 //! as far below may be left out of the picture, and nothing worse.
-use crate::scene::image::{ImageError, ImageErrorCode};
+use super::{budget, too_large};
+use crate::scene::image::ImageError;
 use resvg::{
-    tiny_skia::{PixmapMut, Rect, Transform},
+    tiny_skia::{Pixmap, Rect, Transform},
     usvg::{self, ClipPath, Group, ImageKind, Mask, Node, Paint, filter},
 };
 
 /// How far above the canvas a shape that reaches it may begin, in pixels: half of what breaks. A
 /// group drawn into a layer counts from there, but resvg keeps that within three canvas sizes.
 const FAR: f64 = (1u64 << 28) as f64;
+/// The pixels kept in memory while it draws, 32 MB, and the work, about half a second on a laptop,
+/// from which on a picture counts as large.
+const LARGE: [u64; 2] = [8 << 20, 500_000_000];
 
-/// Draws `tree` as `resvg::render` does, or refuses one with a shape too tall for the rasterizer.
-/// It counts as large as it is drawn, so `transform` decides with the document.
-pub fn draw(
-    tree: &usvg::Tree,
-    transform: Transform,
-    canvas: &mut PixmapMut,
-) -> Result<(), ImageError> {
-    if !group(tree.root(), transform) {
-        return Err(ImageError::new(
-            ImageErrorCode::TooLarge,
-            "the SVG is refused: a shape begins too far above it",
-        ));
+/// An SVG found to be drawable, at a size.
+pub struct Picture {
+    tree: usvg::Tree,
+    at: Transform,
+    size: (u32, u32),
+    counted: [u64; 2],
+}
+
+impl Picture {
+    /// `tree` as `resvg::render` draws it at `at` into a picture of `asked`. One that takes too
+    /// much memory or time for that is drawn smaller as a whole, down to 256 pixels on the longer
+    /// side; refused is what is too much there too, or has a shape too tall for the rasterizer.
+    pub fn new(tree: usvg::Tree, at: Transform, asked: (u32, u32)) -> Result<Self, ImageError> {
+        let (size, counted) = budget::fit(&tree, at, asked)
+            .ok_or_else(|| too_large("drawing it takes too much memory or time"))?;
+        if size != asked {
+            log::debug!(
+                target: "lingxia_view",
+                "an SVG is drawn at {}×{} instead of {}×{}: it takes too much memory or time",
+                size.0, size.1, asked.0, asked.1
+            );
+        }
+        let at = budget::resized(at, asked, size);
+        if !group(tree.root(), at) {
+            return Err(too_large("a shape begins too far above it"));
+        }
+        Ok(Self {
+            tree,
+            at,
+            size,
+            counted,
+        })
     }
-    resvg::render(tree, transform, canvas);
-    Ok(())
+
+    /// Whether drawing takes so much memory that two should not draw at once, or so long that
+    /// other images should not wait for it.
+    pub(crate) fn large(&self) -> bool {
+        self.counted[0] > LARGE[0] || self.counted[1] > LARGE[1]
+    }
+
+    pub fn draw(self) -> Result<Pixmap, ImageError> {
+        let (width, height) = self.size;
+        let mut pixels = Pixmap::new(width, height).ok_or_else(|| too_large("it has no pixels"))?;
+        resvg::render(&self.tree, self.at, &mut pixels.as_mut());
+        Ok(pixels)
+    }
 }
 
 /// Whether everything a group draws can be drawn, each thing where resvg places it.

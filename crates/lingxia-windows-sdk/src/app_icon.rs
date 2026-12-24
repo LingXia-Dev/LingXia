@@ -247,15 +247,11 @@ fn rasterize_svg_icon(path: &Path) -> Result<image::RgbaImage, String> {
     let size = tree.size();
     let width = size.width().max(1.0).round() as u32;
     let height = size.height().max(1.0).round() as u32;
-    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or_else(|| {
-        format!(
-            "Failed to allocate pixmap for Windows SVG icon {}",
-            path.display()
-        )
-    })?;
-    lingxia_view::svg::draw(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut())
+    let transform = tiny_skia::Transform::default();
+    let drawn = lingxia_view::svg::Picture::new(tree, transform, (width, height))
+        .and_then(|picture| picture.draw())
         .map_err(|err| format!("Failed to draw Windows SVG icon {}: {err}", path.display()))?;
-    image::RgbaImage::from_raw(width, height, pixmap.take()).ok_or_else(|| {
+    image::RgbaImage::from_raw(drawn.width(), drawn.height(), drawn.take()).ok_or_else(|| {
         format!(
             "Failed to decode rasterized Windows SVG icon {}",
             path.display()

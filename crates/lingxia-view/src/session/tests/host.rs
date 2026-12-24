@@ -859,6 +859,37 @@ fn a_module_that_throws_while_it_loads_keeps_recovery_when_logic_connects() {
 }
 
 #[test]
+fn an_svg_drawn_with_fewer_pixels_is_named_once_with_both_sizes() {
+    let worker = ViewWorker::spawn("test-fewer-pixels").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){return h('view',{},...['map.svg','map.svg','data:image/svg+xml,'+'x'.repeat(99)].map((src,i)=>h('image',{src,retryKey:'k'+i,alt:'',style:{position:'absolute',top:0,left:0,width:1024,height:512}})))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let fetched = host.adapter().log.lock().unwrap().fetched.clone();
+    assert_eq!(fetched.len(), 3);
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"><pattern id="d" patternUnits="userSpaceOnUse" width="40000" height="1000"><path fill="#28c" d="M0 0h1000v1000h-1000z"/></pattern><path fill="url(#d)" d="M0 0h1000v500h-1000z"/></svg>"##;
+    for (token, _) in fetched {
+        host.image_loaded(token, Ok(svg.into()));
+        platform.settle(&[&host]);
+    }
+    assert_eq!(loaded_images(&host), 2);
+    let mut said = host.adapter().log.lock().unwrap().warnings.clone();
+    said.retain(|warning| warning.starts_with("VIEW_IMAGE"));
+    assert_eq!(said.len(), 2, "{said:?}");
+    let inline = format!("data:image/svg+xml,{}…", "x".repeat(29));
+    for (said, name) in said.iter().zip(["map.svg", inline.as_str()]) {
+        let start = format!("VIEW_IMAGE: {name} is drawn at 1024×512 instead of 2048×1024: ");
+        assert!(said.starts_with(&start), "{said:?}");
+    }
+}
+
+#[test]
 fn removed_images_cancel_their_transport_and_failures_stop_input() {
     crate::session::tests::hard_deadline(|| {
         let worker = ViewWorker::spawn("test-view").unwrap();

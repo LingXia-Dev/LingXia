@@ -10,24 +10,32 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 type Job = Box<dyn FnOnce() + Send>;
 type Done = Box<dyn FnOnce(Result<Bitmap, ImageError>) + Send>;
+/// Whether who asked still wants it, from any thread.
+type Wanted = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// At most this many decodes run at once, process-wide.
 const THREADS: usize = 2;
 /// Decoded pixels the cache retains across every page; pages hold what they show.
 const BUDGET: usize = crate::protocol::limits::DECODED_IMAGE_BYTES;
 
-static POOL: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(|| {
+static POOL: LazyLock<Mutex<Sender<Job>>> =
+    LazyLock::new(|| threads("lingxia-view-decode", THREADS));
+/// SVGs that take much memory or time to draw, one at a time and in no other image's way.
+static LARGE: LazyLock<Mutex<Sender<Job>>> =
+    LazyLock::new(|| threads("lingxia-view-decode-large", 1));
+
+fn threads(name: &str, count: usize) -> Mutex<Sender<Job>> {
     let (jobs, queue) = channel::<Job>();
     let queue: Arc<Mutex<Receiver<Job>>> = Arc::new(Mutex::new(queue));
-    for index in 0..THREADS {
+    for index in 0..count {
         let queue = queue.clone();
         let _ = std::thread::Builder::new()
-            .name(format!("lingxia-view-decode-{index}"))
+            .name(format!("{name}-{index}"))
             .spawn(move || {
                 loop {
                     let job = queue.lock().unwrap_or_else(|p| p.into_inner()).recv();
                     match job {
-                        // A job that panics must not take one of the two threads with it.
+                        // A job that panics must not take its thread with it.
                         Ok(job) => {
                             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
                         }
@@ -37,7 +45,21 @@ static POOL: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(|| {
             });
     }
     Mutex::new(jobs)
-});
+}
+
+fn send(pool: &Mutex<Sender<Job>>, job: Job) {
+    let _ = pool.lock().unwrap_or_else(|p| p.into_inner()).send(job);
+}
+
+/// A decoder panic on page-supplied bytes fails this image, and its waiters hear it.
+fn guarded(decode: impl FnOnce() -> Result<Bitmap, ImageError>) -> Result<Bitmap, ImageError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(decode))
+        .unwrap_or_else(|_| Err(failed("the decoder failed on these bytes")))
+}
+
+fn failed(why: &str) -> ImageError {
+    ImageError::new(ImageErrorCode::Decode, why)
+}
 
 /// Bytes the decoder panics on, under test.
 #[cfg(test)]
@@ -76,7 +98,13 @@ struct Entry {
 #[derive(Default)]
 struct Flight {
     running: usize,
-    waiters: Vec<(Bucket, Done)>,
+    waiters: Vec<Waiter>,
+}
+
+struct Waiter {
+    size: Bucket,
+    wanted: Wanted,
+    done: Done,
 }
 
 /// Decoded bitmaps by content and size, least recently used evicted first.
@@ -208,26 +236,38 @@ pub(crate) fn release() {
 }
 
 /// Decode `bytes` for a box in `bucket` on the pool, or reuse pixels already decoded
-/// for that content. `done` runs once, on the pool or on the caller's thread.
+/// for that content. `done` runs once, on the pool or on the caller's thread; it gets an error
+/// if the drawing would have waited for its turn and is not `wanted` any more.
 pub(super) fn decode(
     bytes: Vec<u8>,
     bucket: Bucket,
+    wanted: impl Fn() -> bool + Send + Sync + 'static,
     done: impl FnOnce(Result<Bitmap, ImageError>) + Send + 'static,
 ) {
+    decode_for(
+        bytes,
+        Waiter {
+            size: bucket,
+            wanted: Arc::new(wanted),
+            done: Box::new(done),
+        },
+    );
+}
+
+fn decode_for(bytes: Vec<u8>, waiter: Waiter) {
     let key = Key::of(&bytes);
-    let done: Done = Box::new(done);
+    let bucket = waiter.size;
     let start = {
         let mut cache = cache();
         if let Some(bitmap) = cache.get(key, bucket) {
             drop(cache);
-            done(Ok(bitmap));
+            (waiter.done)(Ok(bitmap));
             return;
         }
         let flight = cache.inflight.entry(key).or_default();
         // A running decode at this size or larger likely serves this request as well.
-        let start =
-            flight.running == 0 || !flight.waiters.iter().any(|(size, _)| size.covers(bucket));
-        flight.waiters.push((bucket, done));
+        let start = flight.running == 0 || !flight.waiters.iter().any(|w| w.size.covers(bucket));
+        flight.waiters.push(waiter);
         flight.running += usize::from(start);
         start
     };
@@ -236,62 +276,109 @@ pub(super) fn decode(
     }
     PENDING.fetch_add(1, Ordering::AcqRel);
     let job: Job = Box::new(move || {
-        // A decoder panic on page-supplied bytes fails this image, and its waiters hear it.
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut large = false;
+        let result = guarded(|| {
             #[cfg(test)]
             if bytes.as_slice() == PANICKING_BYTES {
                 panic!("test fault while decoding");
             }
-            Bitmap::decode_to(&bytes, bucket)
-        }))
-        .unwrap_or_else(|_| {
-            Err(ImageError::new(
-                ImageErrorCode::Decode,
-                "the decoder failed on these bytes",
-            ))
+            Bitmap::decode_when(&bytes, bucket, || {
+                large = true;
+                Err(failed("it waits for its turn"))
+            })
         });
-        let ready = {
-            let mut cache = cache();
-            #[cfg(test)]
-            {
-                *cache.decodes.entry(key).or_default() += 1;
-            }
-            if let Ok(bitmap) = &result {
-                cache.insert(key, bitmap.clone());
-                RETAINED_BYTES.store(cache.bytes(), Ordering::Relaxed);
-            }
-            let flight = cache.inflight.entry(key).or_default();
-            flight.running -= 1;
-            // Bad bytes fail every size; another running decode may serve the rest.
-            let (ready, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut flight.waiters)
-                .into_iter()
-                .partition(|(size, _)| {
-                    result.is_err() || result.as_ref().is_ok_and(|b| b.serves(*size))
-                });
-            flight.waiters = rest;
-            // The last decode to finish never leaves a waiter behind: a vector drawn at its own
-            // size is smaller than a larger box it seemed to cover, so such a waiter asks again.
-            let again = if flight.running == 0 {
-                cache
-                    .inflight
-                    .remove(&key)
-                    .map(|f| f.waiters)
-                    .unwrap_or_default()
-            } else {
-                Vec::new()
-            };
-            (ready, again)
-        };
-        let (ready, again) = ready;
-        for (_, done) in ready {
-            done(result.clone());
+        if !large {
+            return finish(&bytes, key, result);
         }
-        for (size, done) in again {
-            decode(bytes.clone(), size, done);
-        }
-        PENDING.fetch_sub(1, Ordering::AcqRel);
+        // Parsed anew when its turn comes, some seconds more at worst: what waits holds no more
+        // than its bytes.
+        send(
+            &LARGE,
+            Box::new(move || {
+                if still_wanted(key) {
+                    let result = guarded(|| Bitmap::decode_to(&bytes, bucket));
+                    finish(&bytes, key, result);
+                }
+            }),
+        );
     });
-    let _ = POOL.lock().unwrap_or_else(|p| p.into_inner()).send(job);
+    send(&POOL, job);
+}
+
+/// Sends away who no longer wants the drawing whose turn it is, a closed page for one. False if
+/// nobody is left: the decode is over.
+fn still_wanted(key: Key) -> bool {
+    let asked: Vec<Wanted> = match cache().inflight.get(&key) {
+        Some(flight) => flight.waiters.iter().map(|w| w.wanted.clone()).collect(),
+        None => Vec::new(),
+    };
+    // Without the cache's lock: a page takes its own to answer.
+    let gone: Vec<Wanted> = asked.into_iter().filter(|wanted| !wanted()).collect();
+    let (left, last) = {
+        let mut cache = cache();
+        let flight = cache.inflight.entry(key).or_default();
+        let (left, waiters): (Vec<_>, Vec<_>) = std::mem::take(&mut flight.waiters)
+            .into_iter()
+            .partition(|w| gone.iter().any(|gone| Arc::ptr_eq(gone, &w.wanted)));
+        flight.waiters = waiters;
+        let last = flight.waiters.is_empty();
+        if last {
+            flight.running -= 1;
+            if flight.running == 0 {
+                cache.inflight.remove(&key);
+            }
+        }
+        (left, last)
+    };
+    for waiter in left {
+        (waiter.done)(Err(failed("nobody waits for it any more")));
+    }
+    if last {
+        PENDING.fetch_sub(1, Ordering::AcqRel);
+    }
+    !last
+}
+
+/// Hands a decode's result to the cache and to whoever waits for it.
+fn finish(bytes: &[u8], key: Key, result: Result<Bitmap, ImageError>) {
+    let ready = {
+        let mut cache = cache();
+        #[cfg(test)]
+        {
+            *cache.decodes.entry(key).or_default() += 1;
+        }
+        if let Ok(bitmap) = &result {
+            cache.insert(key, bitmap.clone());
+            RETAINED_BYTES.store(cache.bytes(), Ordering::Relaxed);
+        }
+        let flight = cache.inflight.entry(key).or_default();
+        flight.running -= 1;
+        // Bad bytes fail every size; another running decode may serve the rest.
+        let (ready, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut flight.waiters)
+            .into_iter()
+            .partition(|w| result.is_err() || result.as_ref().is_ok_and(|b| b.serves(w.size)));
+        flight.waiters = rest;
+        // The last decode to finish never leaves a waiter behind: a vector drawn at its own
+        // size is smaller than a larger box it seemed to cover, so such a waiter asks again.
+        let again = if flight.running == 0 {
+            cache
+                .inflight
+                .remove(&key)
+                .map(|f| f.waiters)
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        (ready, again)
+    };
+    let (ready, again) = ready;
+    for waiter in ready {
+        (waiter.done)(result.clone());
+    }
+    for waiter in again {
+        decode_for(bytes.to_vec(), waiter);
+    }
+    PENDING.fetch_sub(1, Ordering::AcqRel);
 }
 
 /// Decoded bytes the process cache retains.
@@ -322,15 +409,20 @@ pub(crate) fn wait_idle() {
 /// Occupies every decode thread until `release` fires or drops.
 #[cfg(test)]
 pub(crate) fn occupy(release: std::sync::mpsc::Receiver<()>) {
+    hold(&POOL, THREADS, release);
+}
+
+#[cfg(test)]
+fn hold(pool: &Mutex<Sender<Job>>, count: usize, release: std::sync::mpsc::Receiver<()>) {
     let release = Arc::new(Mutex::new(release));
-    for _ in 0..THREADS {
+    for _ in 0..count {
         let release = release.clone();
         PENDING.fetch_add(1, Ordering::AcqRel);
         let job: Job = Box::new(move || {
             let _ = release.lock().unwrap_or_else(|p| p.into_inner()).recv();
             PENDING.fetch_sub(1, Ordering::AcqRel);
         });
-        let _ = POOL.lock().unwrap_or_else(|p| p.into_inner()).send(job);
+        send(pool, job);
     }
 }
 
@@ -341,9 +433,14 @@ mod tests {
     fn a_decoder_panic_fails_its_waiters_and_the_pool_keeps_decoding() {
         let decoded = |bytes: Vec<u8>| {
             let (sent, received) = std::sync::mpsc::channel();
-            decode(bytes, B64, move |result| {
-                let _ = sent.send(result.map(|_| ()));
-            });
+            decode(
+                bytes,
+                B64,
+                || true,
+                move |result| {
+                    let _ = sent.send(result.map(|_| ()));
+                },
+            );
             received
                 .recv_timeout(std::time::Duration::from_secs(10))
                 .expect("the decode answers")
@@ -370,9 +467,14 @@ mod tests {
         let (sent, received) = std::sync::mpsc::channel();
         for bucket in [Bucket::FULL, B64] {
             let sent = sent.clone();
-            decode(svg.to_vec(), bucket, move |result| {
-                let _ = sent.send(result.map(|_| ()));
-            });
+            decode(
+                svg.to_vec(),
+                bucket,
+                || true,
+                move |result| {
+                    let _ = sent.send(result.map(|_| ()));
+                },
+            );
         }
         for _ in 0..2 {
             received
@@ -381,6 +483,93 @@ mod tests {
                 .unwrap();
         }
         assert!(!cache().inflight.contains_key(&Key::of(svg)));
+    }
+
+    fn svg(body: &str) -> Vec<u8> {
+        format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">{body}</svg>"##)
+            .into_bytes()
+    }
+
+    /// One that takes more than 32 MB while it draws.
+    fn large(fill: &str) -> Vec<u8> {
+        svg(&format!(
+            r##"<pattern id="p" patternUnits="userSpaceOnUse" width="3000" height="3000"><path fill="{fill}" d="M0 0h8v8h-8z"/></pattern><path fill="url(#p)" d="M0 0h8v8h-8z"/>"##
+        ))
+    }
+
+    /// An SVG that takes much memory or time to draw waits for the one before it, and the other
+    /// images do not wait for either.
+    #[test]
+    fn large_svgs_take_turns_and_hold_up_no_other_image() {
+        let (release, held) = channel();
+        hold(&LARGE, 1, held);
+        let (sent, received) = channel();
+        let ask = |name: &'static str, bytes: Vec<u8>| {
+            let sent = sent.clone();
+            decode(
+                bytes,
+                Bucket::FULL,
+                || true,
+                move |result| {
+                    let _ = sent.send((name, result.is_ok()));
+                },
+            );
+        };
+        let slow =
+            svg(r##"<path stroke="#300" stroke-width="2" stroke-dasharray=".0005" d="M0 4h8"/>"##);
+        // One more than there are threads for the others.
+        for (name, file) in [
+            ("first", large("#100")),
+            ("second", large("#200")),
+            ("third", slow),
+        ] {
+            ask(name, file);
+        }
+        ask("small", png(9, 7));
+        let next = || received.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(next(), Ok(("small", true)));
+        assert!(received.try_recv().is_err(), "a large one drew out of turn");
+        drop(release);
+        let mut drawn = [(); 3].map(|()| next().unwrap());
+        drawn.sort();
+        assert_eq!(drawn, [("first", true), ("second", true), ("third", true)]);
+    }
+
+    /// A page that closes while its drawings wait does not hold up the next page's.
+    #[test]
+    fn a_drawing_nobody_waits_for_any_more_is_not_drawn() {
+        let (release, held) = channel();
+        hold(&LARGE, 1, held);
+        let open = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let (sent, received) = channel();
+        let ask = |name: &'static str, bytes: &[u8], closes: bool| {
+            let (sent, open) = (sent.clone(), open.clone());
+            let wanted = move || !closes || open.load(Ordering::Acquire);
+            decode(bytes.to_vec(), Bucket::FULL, wanted, move |result| {
+                let _ = sent.send((name, result.is_ok()));
+            });
+        };
+        let [its_own, shared] = ["#400", "#500"].map(large);
+        ask("its own", &its_own, true);
+        ask("shared", &shared, true);
+        ask("shared, by another page", &shared, false);
+        open.store(false, Ordering::Release);
+        drop(release);
+        let mut answers = [(); 3].map(|()| {
+            received
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap()
+        });
+        answers.sort();
+        assert_eq!(
+            answers,
+            [
+                ("its own", false),
+                ("shared", false),
+                ("shared, by another page", true)
+            ]
+        );
+        assert_eq!([&its_own, &shared].map(|bytes| decodes_of(bytes)), [0, 1]);
     }
 
     fn bitmap(side: u16) -> Bitmap {
