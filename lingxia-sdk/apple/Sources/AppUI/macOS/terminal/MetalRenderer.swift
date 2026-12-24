@@ -50,6 +50,8 @@ struct LingXiaTerminalGPUFrame {
     var cursorCol = 0
     var cursorRow = 0
     var cursorVisible = false
+    /// RGBA, 0 for the theme's.
+    var cursorColor: UInt32 = 0
     var cursorStyle: UInt8 = 0
     var alternateScreen = false
     var scrollbarTotal: UInt64 = 0
@@ -123,6 +125,7 @@ enum LingXiaTerminalFrameSource {
         frame.cursorRow = Int(handle.cursor_row)
         frame.cursorVisible = handle.cursor_visible
         frame.cursorStyle = handle.cursor_style
+        frame.cursorColor = handle.cursor_color
         frame.alternateScreen = handle.alternate_screen
         frame.scrollbarTotal = handle.scrollbar_total
         frame.scrollbarOffset = handle.scrollbar_offset
@@ -347,6 +350,8 @@ struct LingXiaTerminalRenderContext {
     var selectionForegroundColor: NSColor = .selectedTextColor
     var cursorColor: NSColor = .white
     var drawCursor = true
+    /// The user types here; elsewhere the cursor is an outline.
+    var focused = true
     var dimOpacity: CGFloat = 0.58
     var ligatures = true
     var scrollbarColor: NSColor = NSColor.lxTerminalForeground.withAlphaComponent(0.25)
@@ -1135,9 +1140,10 @@ final class LingXiaTerminalMetalRenderer {
         guard context.drawCursor, frame.cursorVisible else { return }
         let span = max(Int(frame.cell(row: frame.cursorRow, col: frame.cursorCol)?.columns ?? 1), 1)
         let rect = Self.cellRect(row: frame.cursorRow, col: frame.cursorCol, span: span, context: context)
-        let color = Self.linearColor(context.cursorColor)
+        let color = frame.cursorColor == 0
+            ? Self.linearColor(context.cursorColor) : Self.linearRGBA(frame.cursorColor, fallbackAlpha: 1)
         let thickness = context.stroke(12)
-        switch frame.cursorStyle {
+        switch context.focused ? frame.cursorStyle : 3 {
         case 1:
             quads.append(solid(rect: CGRect(x: rect.minX, y: rect.minY, width: thickness, height: rect.height), color: color, scale: context.scale))
         case 2:

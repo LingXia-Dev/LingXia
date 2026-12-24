@@ -5,8 +5,8 @@
 use std::ops::Range;
 
 use crate::{
-    ATTR_BOLD, ATTR_DIM, ATTR_HIDDEN, ATTR_INVERSE, ATTR_ITALIC, ATTR_STRIKE, FrameCell,
-    TerminalFrame, TerminalImageSnapshot, TerminalScrollbar, UnicodePlaceholder,
+    ATTR_BOLD, ATTR_DIM, ATTR_HIDDEN, ATTR_INVERSE, ATTR_ITALIC, ATTR_STRIKE, CursorVisualStyle,
+    FrameCell, TerminalFrame, TerminalImageSnapshot, TerminalScrollbar, UnicodePlaceholder,
     decode_unicode_placeholder,
 };
 
@@ -74,6 +74,8 @@ pub struct LinkUnderline {
 pub struct PaneView {
     pub scrollbar: Option<TerminalScrollbar>,
     pub exited: bool,
+    /// The user types here; elsewhere the cursor is an outline.
+    pub focused: bool,
 }
 
 /// Visual chrome parameters supplied by the host shell for a pane.
@@ -198,33 +200,72 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
         let foreground_start = self.quads.len();
         self.text(frame, origin, background, foreground, selection, dim);
 
-        if !dim && !view.exited && frame.cursor.visible {
-            let style = frame.cursor.style.as_str();
-            let (width, height) = match style {
-                "bar" => (2.0, self.metrics.line_height),
-                "underline" => (self.metrics.cell_width, 2.0),
-                _ => (self.metrics.cell_width, self.metrics.line_height),
-            };
-            let top = origin.1
-                + f32::from(frame.cursor.row) * self.metrics.line_height
-                + if style == "underline" {
-                    self.metrics.line_height - height
-                } else {
-                    0.0
-                };
-            self.solid(
-                origin.0 + f32::from(frame.cursor.col) * self.metrics.cell_width,
-                top,
-                width,
-                height,
-                self.chrome.cursor,
-            );
+        if !view.exited && frame.cursor.visible {
+            self.cursor(frame, origin, background, foreground, view.focused);
         }
 
         if let Some(scrollbar) = view.scrollbar {
             self.scrollbar(scrollbar, rect, background, foreground);
         }
         foreground_start
+    }
+
+    fn cursor(
+        &mut self,
+        frame: &TerminalFrame,
+        origin: (f32, f32),
+        background: u32,
+        foreground: u32,
+        focused: bool,
+    ) {
+        const THICKNESS: f32 = 2.0;
+        let cursor = frame.cursor;
+        let color = match cursor.color {
+            0 => self.chrome.cursor,
+            color => color >> 8,
+        };
+        let cell = frame
+            .cells
+            .get(usize::from(cursor.row) * usize::from(frame.cols) + usize::from(cursor.col));
+        let columns = cell.map_or(1, |cell| cell.columns.max(1));
+        let x = origin.0 + f32::from(cursor.col) * self.metrics.cell_width;
+        let y = origin.1 + f32::from(cursor.row) * self.metrics.line_height;
+        let width = self.metrics.cell_width * f32::from(columns);
+        let height = self.metrics.line_height;
+        match cursor.style {
+            _ if !focused => self.frame_of(x, y, width, height, 1.0, color),
+            CursorVisualStyle::BlockHollow => self.frame_of(x, y, width, height, 1.0, color),
+            CursorVisualStyle::Bar => self.solid(x, y, THICKNESS, height, color),
+            CursorVisualStyle::Underline => {
+                self.solid(x, y + height - THICKNESS, width, THICKNESS, color)
+            }
+            CursorVisualStyle::Block => {
+                self.solid(x, y, width, height, color);
+                let Some(cell) = cell.filter(|cell| cell.attrs & ATTR_HIDDEN == 0) else {
+                    return;
+                };
+                let cluster = frame.cell_text(cell);
+                if is_image_placeholder(cluster) {
+                    return;
+                }
+                let style = RunStyle {
+                    color: background,
+                    underline: "none",
+                    strike: false,
+                    ..self.style_of(cell, background, foreground, false, false)
+                };
+                let cell_of = vec![0; cluster.encode_utf16().count()];
+                let at = (cursor.row, cursor.col);
+                self.flush(cluster, &cell_of, at, u16::from(columns), style, origin);
+            }
+        }
+    }
+
+    fn frame_of(&mut self, x: f32, y: f32, width: f32, height: f32, thickness: f32, color: u32) {
+        self.solid(x, y, width, thickness, color);
+        self.solid(x, y + height - thickness, width, thickness, color);
+        self.solid(x, y, thickness, height, color);
+        self.solid(x + width - thickness, y, thickness, height, color);
     }
 
     fn text(
@@ -472,10 +513,7 @@ impl<F: FontRasterizer + ?Sized> PaneBuilder<'_, F> {
             (rect.right - rect.left) as f32,
             (rect.bottom - rect.top) as f32,
         );
-        self.solid(x, y, width, thickness, color);
-        self.solid(x, y + height - thickness, width, thickness, color);
-        self.solid(x, y, thickness, height, color);
-        self.solid(x + width - thickness, y, thickness, height, color);
+        self.frame_of(x, y, width, height, thickness, color);
     }
 
     pub fn solid(&mut self, x: f32, y: f32, width: f32, height: f32, color: u32) {

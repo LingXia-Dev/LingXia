@@ -103,6 +103,7 @@ impl CursorVisualStyle {
 pub struct ThemeColors {
     pub fg: [u8; 3],
     pub bg: [u8; 3],
+    pub cursor: [u8; 3],
     pub palette: [[u8; 3]; 256],
 }
 
@@ -120,7 +121,12 @@ impl ThemeColors {
             let v = 8u8.saturating_add(((i - 232) as u8).saturating_mul(10));
             *color = [v, v, v];
         }
-        Self { fg, bg, palette }
+        Self {
+            fg,
+            bg,
+            cursor: fg,
+            palette,
+        }
     }
 }
 
@@ -220,6 +226,8 @@ pub struct Cursor {
     pub row: u16,
     pub visible: bool,
     pub style: CursorVisualStyle,
+    /// RGBA, 0 unless a program set one (OSC 12).
+    pub color: u32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1728,7 +1736,13 @@ impl VtScreen {
             join_zwj_frame_cells(row, &text);
         }
 
-        let cursor = frame_cursor(content.cursor, content.mode, display_offset, rows);
+        let cursor = frame_cursor(
+            content.cursor,
+            content.mode,
+            display_offset,
+            rows,
+            colors[NamedColor::Cursor],
+        );
         let (damage, full_damage) = inner.damage.take(rows, cols);
         inner.last_frame_generation = inner.generation;
 
@@ -1812,23 +1826,13 @@ impl VtScreen {
             join_zwj_clusters(row);
         }
 
-        // Cursor in viewport coordinates; scrolled-back history must
-        // not show the live cursor.
-        let cursor_row = content.cursor.point.line.0 + display_offset as i32;
-        let cursor_visible = content.cursor.shape != CursorShape::Hidden
-            && content.mode.contains(TermMode::SHOW_CURSOR)
-            && (0..rows as i32).contains(&cursor_row);
-        let cursor = Cursor {
-            col: content.cursor.point.column.0.min(u16::MAX as usize) as u16,
-            row: cursor_row.clamp(0, rows.saturating_sub(1) as i32) as u16,
-            visible: cursor_visible,
-            style: match content.cursor.shape {
-                CursorShape::Beam => CursorVisualStyle::Bar,
-                CursorShape::Underline => CursorVisualStyle::Underline,
-                CursorShape::HollowBlock => CursorVisualStyle::BlockHollow,
-                CursorShape::Block | CursorShape::Hidden => CursorVisualStyle::Block,
-            },
-        };
+        let cursor = frame_cursor(
+            content.cursor,
+            content.mode,
+            display_offset,
+            rows,
+            colors[NamedColor::Cursor],
+        );
 
         ScreenSnapshot {
             cols,
@@ -2620,6 +2624,7 @@ impl VtInner {
                         let [r, g, b] = match index {
                             idx @ 0..=255 => self.theme.palette[idx],
                             idx if idx == NamedColor::Background as usize => self.theme.bg,
+                            idx if idx == NamedColor::Cursor as usize => self.theme.cursor,
                             _ => self.theme.fg,
                         };
                         AnsiRgb { r, g, b }
@@ -2670,6 +2675,7 @@ fn frame_cursor(
     mode: TermMode,
     display_offset: usize,
     rows: u16,
+    color: Option<AnsiRgb>,
 ) -> Cursor {
     let row = cursor.point.line.0 + display_offset as i32;
     Cursor {
@@ -2684,6 +2690,7 @@ fn frame_cursor(
             CursorShape::HollowBlock => CursorVisualStyle::BlockHollow,
             CursorShape::Block | CursorShape::Hidden => CursorVisualStyle::Block,
         },
+        color: color.map_or(0, |rgb| pack_rgb([rgb.r, rgb.g, rgb.b], 0xFF)),
     }
 }
 
@@ -3972,6 +3979,17 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         // Two lines scrolled into history; the cursor sits on screen
         // row 1, so the prompt line is absolute line 3.
         assert_eq!(mark, 3);
+    }
+
+    #[test]
+    fn a_program_can_color_the_cursor_and_ask_which_color_it_has() {
+        let (screen, answers) = answering_screen();
+        assert_eq!(screen.snapshot().cursor.color, 0);
+        screen.feed(b"\x1b]12;#123456\x07\x1b]12;?\x07");
+        assert_eq!(screen.snapshot().cursor.color, 0x123456ff);
+        assert_eq!(answers(), "\x1b]12;rgb:1212/3434/5656\x07");
+        screen.feed(b"\x1b]112\x07");
+        assert_eq!(screen.snapshot().cursor.color, 0);
     }
 
     #[test]

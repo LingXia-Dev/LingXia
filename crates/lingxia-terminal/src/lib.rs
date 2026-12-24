@@ -489,6 +489,8 @@ pub struct TerminalFrameView {
     pub cursor_visible: bool,
     /// 0 block, 1 bar, 2 underline, 3 hollow block.
     pub cursor_style: u8,
+    /// RGBA, 0 for the theme's.
+    pub cursor_color: u32,
     pub application_cursor: bool,
     pub bracketed_paste: bool,
     pub alternate_screen: bool,
@@ -521,6 +523,7 @@ impl TerminalFrameView {
             cursor_row: 0,
             cursor_visible: false,
             cursor_style: 0,
+            cursor_color: 0,
             application_cursor: false,
             bracketed_paste: false,
             alternate_screen: false,
@@ -590,6 +593,7 @@ pub fn terminal_frame_view(id: u64, since_generation: u64) -> Option<TerminalFra
                 cursor_col: frame.cursor.col,
                 cursor_row: frame.cursor.row,
                 cursor_visible: frame.cursor.visible,
+                cursor_color: frame.cursor.color,
                 cursor_style: match frame.cursor.style {
                     CursorVisualStyle::Block => 0,
                     CursorVisualStyle::Bar => 1,

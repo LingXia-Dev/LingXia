@@ -200,6 +200,8 @@ mod bridge {
         pub cursor_visible: bool,
         // 0 block, 1 bar, 2 underline, 3 hollow block.
         pub cursor_style: u8,
+        // RGBA, 0 for the theme's.
+        pub cursor_color: u32,
         pub application_cursor: bool,
         pub bracketed_paste: bool,
         pub alternate_screen: bool,
@@ -3480,6 +3482,7 @@ pub fn terminal_session_frame(id: u64, since_generation: u64) -> bridge::Termina
                 cursor_row: view.cursor_row,
                 cursor_visible: view.cursor_visible,
                 cursor_style: view.cursor_style,
+                cursor_color: view.cursor_color,
                 application_cursor: view.application_cursor,
                 bracketed_paste: view.bracketed_paste,
                 alternate_screen: view.alternate_screen,
@@ -3516,6 +3519,7 @@ pub fn terminal_session_frame(id: u64, since_generation: u64) -> bridge::Termina
         cursor_row: 0,
         cursor_visible: false,
         cursor_style: 0,
+        cursor_color: 0,
         application_cursor: false,
         bracketed_paste: false,
         alternate_screen: false,

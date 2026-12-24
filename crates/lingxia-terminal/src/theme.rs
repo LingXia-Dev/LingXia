@@ -128,11 +128,15 @@ impl TerminalTheme {
             parse_field("brightCyan", &self.bright_cyan)?,
             parse_field("brightWhite", &self.bright_white)?,
         ];
-        Ok(ThemeColors::from_ansi16(
+        let colors = ThemeColors::from_ansi16(
             parse_field("foreground", &self.foreground)?,
             parse_field("background", &self.background)?,
             ansi16,
-        ))
+        );
+        Ok(ThemeColors {
+            cursor: self.cursor_rgb()?,
+            ..colors
+        })
     }
 
     /// Cursor color, falling back to the foreground.

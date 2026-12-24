@@ -142,6 +142,7 @@ struct GridGeometry {
 pub(super) struct PaneView {
     pub scrollbar: Option<TerminalScrollbar>,
     pub exited: bool,
+    pub focused: bool,
 }
 
 /// Per-session state: the latest frame and the geometry it last painted into
@@ -155,6 +156,8 @@ struct SessionGridState {
     generation: u64,
     /// The child is gone — the renderer stops drawing a cursor for it.
     exited: bool,
+    /// The user types here.
+    focused: bool,
     /// Scroll position. Not part of a frame: it moves on its own schedule.
     scrollbar: Option<TerminalScrollbar>,
     geometry: Option<GridGeometry>,
@@ -266,13 +269,16 @@ pub fn set_session_view_state(
     scrollbar: Option<TerminalScrollbar>,
     exited: bool,
 ) -> bool {
+    let focused = lingxia_terminal::terminal_is_focused(session_id);
     let mut grids = session_grids();
     let state = grids.entry(session_id).or_default();
     let moved = state.exited != exited
+        || state.focused != focused
         || state.scrollbar.map(|bar| (bar.total, bar.offset, bar.len))
             != scrollbar.map(|bar| (bar.total, bar.offset, bar.len));
     state.scrollbar = scrollbar;
     state.exited = exited;
+    state.focused = focused;
     moved
 }
 
@@ -678,6 +684,7 @@ pub(crate) fn image_hit_at(
         PaneView {
             scrollbar: state.scrollbar,
             exited: state.exited,
+            focused: state.focused,
         },
         pane.rect,
         cell,
@@ -1367,6 +1374,7 @@ pub(super) fn with_pane(
     let view = PaneView {
         scrollbar: state.scrollbar,
         exited: state.exited,
+        focused: state.focused,
     };
     if let Some(frame) = state.frame.as_ref() {
         let search = visible_search_highlights(frame, state.scrollbar, &state.search);

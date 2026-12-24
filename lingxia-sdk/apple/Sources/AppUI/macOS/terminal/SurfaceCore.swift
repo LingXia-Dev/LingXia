@@ -1674,7 +1674,8 @@ private final class LingXiaTerminalCanvasView: NSView {
         context.searchHighlights = searchHighlightSpans()
         context.linkSpans = linkSpans()
         context.cursorColor = NSColor.lxTerminalCursor
-        context.drawCursor = window?.firstResponder === self && !hasMarkedText()
+        context.drawCursor = !hasMarkedText() && frame_?.exited != true
+        context.focused = window?.isKeyWindow == true && window?.firstResponder === self
         context.markedText = markedText.string.isEmpty ? nil : markedText.string
         context.markedTextOrigin = LingXiaTerminalGridPoint(row: cursorRow, col: cursorCol)
         context.scrollbarColor = scrollbarVisible
@@ -2121,6 +2122,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.onFocusChanged?(self.window?.isKeyWindow == true && self.window?.firstResponder === self)
+            self.setNeedsRender()
         }
     }
 
