@@ -313,8 +313,10 @@ impl Page {
         let adapter = self.host.adapter();
         // UIKit and AppKit give up a view's layer only on the main thread.
         let Some(layer) = surface::AppleLayer::of_view(view) else {
-            adapter::log("GPU unavailable; using CPU renderer: the view has no CAMetalLayer");
-            *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = Target::Unavailable;
+            let error = "the view has no CAMetalLayer".to_owned();
+            adapter::log(&format!("GPU unavailable; using CPU renderer: {error}"));
+            *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) =
+                surfaces::landed(&adapter.gpu, &Err(error));
             return self.host.surface_changed();
         };
         let existing = adapter.gpu.load(Ordering::Acquire);
@@ -351,27 +353,19 @@ impl Page {
                     }
                     let Some(host) = host.upgrade() else { return };
                     let adapter = host.adapter();
-                    let target = match attached {
+                    // Two attaches in flight from one page: the newer presenter wins.
+                    let target = surfaces::landed(&adapter.gpu, &attached);
+                    match attached {
                         Ok(id) => {
-                            // Two attaches in flight from one page: the newer presenter wins.
-                            let old = adapter.gpu.swap(id, Ordering::AcqRel);
-                            if old != 0 && old != id {
-                                render::run(move || {
-                                    surfaces::suspend(old);
-                                    surfaces::detach(old);
-                                });
-                            }
                             let (record, backend) = surfaces::describe(id).unwrap_or_default();
                             adapter::log(&format!(
                                 "backend={backend} surface={id} attachMs={ms} adapter={record}"
                             ));
-                            Target::Ready
                         }
                         Err(error) => {
                             adapter::log(&format!("GPU unavailable; using CPU renderer: {error}"));
-                            Target::Unavailable
                         }
-                    };
+                    }
                     *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = target;
                     host.surface_changed();
                 }),

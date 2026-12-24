@@ -415,28 +415,20 @@ fn attach_after(
             }
             let Some(host) = host.upgrade() else { return };
             let adapter = host.adapter();
-            *lock(&adapter.target) = match &attached {
+            // A resize's attach can overtake the first one: the newer presenter wins.
+            *lock(&adapter.target) = surfaces::landed(&adapter.gpu, &attached);
+            match &attached {
                 Ok(id) => {
-                    // A resize's attach can overtake the first one: the newer presenter wins.
-                    let old = adapter.gpu.swap(*id, Ordering::AcqRel);
-                    if old != 0 && old != *id {
-                        crate::render::run(move || {
-                            surfaces::suspend(old);
-                            surfaces::detach(old);
-                        });
-                    }
                     let (record, backend) = surfaces::describe(*id).unwrap_or_default();
                     if refused > 0 {
                         log::warn!(target: "lingxia_view", "VIEW_SURFACE: the window took a surface after {refused} refusals over {} ms", refusal_ms(refused));
                     }
                     log::info!(target: "lingxia_view", "backend={backend} surface={id} adapter={record}");
-                    Target::Ready
                 }
                 Err(error) => {
                     log::warn!(target: "lingxia_view", "GPU unavailable; using CPU renderer: {error}");
-                    Target::Unavailable
                 }
-            };
+            }
             host.surface_attached();
         }));
     });

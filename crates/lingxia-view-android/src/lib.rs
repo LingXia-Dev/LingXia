@@ -1670,6 +1670,14 @@ extern "system" fn attach<'a>(
                             true
                         }
                         Err(error) => {
+                            // Its presenter has no window any more: frames would still go to it.
+                            let old = adapter.gpu.swap(0, std::sync::atomic::Ordering::AcqRel);
+                            if old != 0 {
+                                render::run(move || {
+                                    gpu_surface::suspend(old);
+                                    gpu_surface::detach(old);
+                                });
+                            }
                             adapter.set_target(adapter::Target::Unavailable);
                             CPU_PAGES.store(true, std::sync::atomic::Ordering::Release);
                             adapter::log(&format!(

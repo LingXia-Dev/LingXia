@@ -1,5 +1,5 @@
 //! GPU presenters bound to platform windows, shared by the Apple and Harmony adapters. Every
-//! call but `route` and `describe` runs on the render thread; one registry shares the device
+//! call but `route`, `landed` and `describe` runs on the render thread; one registry shares the device
 //! context between pages.
 use super::gpu::{Presenter, SurfaceSource};
 use super::render_thread::PresenterFn;
@@ -143,6 +143,24 @@ pub fn route(surface: u64, target: Target) -> Route {
         (0, Target::Unavailable) => Route::Cpu,
         (0, _) => Route::Wait,
         (surface, _) => Route::Gpu(surface),
+    }
+}
+
+/// Main thread, once an attach came back: `gpu` becomes the page's presenter from now on, and the
+/// one it replaces is let go. After a failure that is none, or the page would go on drawing to a
+/// presenter without a window.
+pub fn landed(gpu: &AtomicU64, attached: &Result<u64, String>) -> Target {
+    let id = attached.as_ref().copied().unwrap_or(0);
+    let old = gpu.swap(id, Ordering::AcqRel);
+    if old != 0 && old != id {
+        super::render_thread::run(move || {
+            suspend(old);
+            detach(old);
+        });
+    }
+    match attached {
+        Ok(_) => Target::Ready,
+        Err(_) => Target::Unavailable,
     }
 }
 
@@ -729,5 +747,17 @@ mod tests {
         );
         assert_eq!(route(7, Target::Ready), Route::Gpu(7));
         assert_eq!(route(0, Target::Unavailable), Route::Cpu);
+    }
+
+    #[test]
+    fn a_page_whose_window_fails_to_bind_again_draws_on_the_cpu_until_one_binds() {
+        let gpu = AtomicU64::new(u64::MAX);
+        let mut target = landed(&gpu, &Err("VIEW_GPU_LOST: driver reset".into()));
+        assert_eq!(route(gpu.load(Ordering::Acquire), target), Route::Cpu);
+        target = landed(&gpu, &Ok(u64::MAX - 1));
+        assert_eq!(
+            route(gpu.load(Ordering::Acquire), target),
+            Route::Gpu(u64::MAX - 1)
+        );
     }
 }
