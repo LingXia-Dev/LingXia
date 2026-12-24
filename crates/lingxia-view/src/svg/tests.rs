@@ -1,5 +1,5 @@
 use super::*;
-use crate::scene::image::Bitmap;
+use crate::scene::image::{Bitmap, Bucket};
 use std::time::{Duration, Instant};
 
 const DOT: &str = r#"<path d="M0 0h8v8h-8z"/>"#;
@@ -469,4 +469,121 @@ fn nesting_adds_up_along_references_and_draws_to_the_limit_on_half_a_decode_thre
         }
     });
     drawn.unwrap().join().unwrap();
+}
+
+#[test]
+fn a_shape_that_begins_too_far_above_its_picture_is_refused_wherever_it_is_drawn() {
+    // It has no curve and no stroke, and reaches down into the picture.
+    let tall = r##"<path fill="#fff" d="M0-6e8H8V8L0 9z"/>"##;
+    let units = r#"patternUnits="userSpaceOnUse" width="8" height="8""#;
+    let files = [
+        ("a fill", tall.to_owned()),
+        (
+            "a fill without end",
+            r#"<path d="M0-1e12H8V1e12H0z"/>"#.to_owned(),
+        ),
+        (
+            "a stroke",
+            r##"<path stroke="#fff" stroke-width="1e12" stroke-linejoin="round" d="M5 5H6V7"/>"##
+                .to_owned(),
+        ),
+        (
+            "a pattern",
+            format!(r#"<pattern id="d" {units}>{tall}</pattern>"#) + &dot(r##"fill="url(#d)""##),
+        ),
+        (
+            "a stroke's pattern, stretched to its tile",
+            format!(r#"<pattern id="d" {units} viewBox="0 0 1 1"><path d="M0-1e8H1V1L0 2z"/></pattern>"#)
+                + &dot(r##"stroke="url(#d)""##),
+        ),
+        (
+            "a mask",
+            format!(r#"<mask id="d">{tall}</mask>"#) + &dot(r##"mask="url(#d)""##),
+        ),
+        (
+            "the region of a mask",
+            format!(r#"<mask id="d" maskUnits="userSpaceOnUse" x="0" y="-6e8" width="8" height="2e9">{DOT}</mask>"#)
+                + &dot(r##"mask="url(#d)""##),
+        ),
+        (
+            "a clip path",
+            format!(r#"<clipPath id="d">{tall}</clipPath>"#) + &dot(r##"clip-path="url(#d)""##),
+        ),
+        (
+            "the clip path of a clip path",
+            format!(r##"<clipPath id="d">{tall}</clipPath><clipPath id="e" clip-path="url(#d)">{DOT}</clipPath>"##)
+                + &dot(r##"clip-path="url(#e)""##),
+        ),
+        (
+            "a marker",
+            format!(r#"<marker id="d" markerWidth="8" markerHeight="8" overflow="visible">{tall}</marker>"#)
+                + r##"<path d="M0 0h8" stroke="#000" marker-start="url(#d)"/>"##,
+        ),
+        (
+            "a filter's picture",
+            format!(r##"<g id="d">{tall}</g><filter id="f"><feImage href="#d"/></filter>"##)
+                + &dot(r##"filter="url(#f)""##),
+        ),
+        (
+            "groups that scale it",
+            r#"<g transform="scale(1e3)"><g transform="scale(1e3)"><path d="M0-600H8V8L0 9z"/></g></g>"#
+                .to_owned(),
+        ),
+        (
+            "a group that turns it",
+            r#"<g transform="rotate(90 4 4)"><path d="M-6e8 0V8L8 9V0z"/></g>"#.to_owned(),
+        ),
+    ];
+    for (name, file) in files {
+        let refused = Bitmap::decode(document(&file).as_bytes());
+        assert_eq!(
+            refused.unwrap_err().code,
+            ImageErrorCode::TooLarge,
+            "{name}"
+        );
+    }
+
+    // The size it is drawn at counts too.
+    let icon = document(r#"<path d="M0-2.5e6H8V8L0 9z"/>"#);
+    assert_eq!(drawn(&icon), 64);
+    let large = Bitmap::decode_to(icon.as_bytes(), Bucket::of(4096.0, 4096.0));
+    assert_eq!(large.unwrap_err().code, ImageErrorCode::TooLarge);
+}
+
+#[test]
+fn a_shape_may_reach_far_outside_its_picture() {
+    let above = r##"<path fill="#fff" d="M0-2e9H8V-1e9H0z"/>"##;
+    let below = |attributes: &str| format!(r#"<path d="M0 0H8V7e8H0z" {attributes}/>"#);
+    for (name, file) in [
+        (
+            "a background on every side",
+            r#"<path d="M-2e8-2e8H2e8V2e8H-2e8z"/>"#.to_owned(),
+        ),
+        (
+            "to the left and right without end",
+            r#"<path d="M-1e30 0H1e30V8H-1e30z"/>"#.to_owned(),
+        ),
+        (
+            "wholly below and beside",
+            DOT.to_owned() + r#"<path d="M0 1e11H8V1e12H0zM1e11 0H1e12V8H1e11z"/>"#,
+        ),
+        ("wholly above", DOT.to_owned() + above),
+        (
+            "wholly above, in a mask",
+            format!(r#"{DOT}<mask id="d">{above}</mask>"#) + &dot(r##"mask="url(#d)""##),
+        ),
+        // These two are drawn into a layer, and count from its top.
+        (
+            "down past a faint group",
+            DOT.to_owned() + &below(r#"opacity=".5""#),
+        ),
+        (
+            "down past a filter that begins far below",
+            format!(
+                r#"{DOT}<filter id="f" filterUnits="userSpaceOnUse" x="0" y="6e8" width="8" height="8"><feOffset/></filter>"#
+            ) + &below(r##"filter="url(#f)""##),
+        ),
+    ] {
+        assert_eq!(drawn(&document(&file)), 64, "{name}");
+    }
 }

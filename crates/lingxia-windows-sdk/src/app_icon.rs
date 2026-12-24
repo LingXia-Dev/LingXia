@@ -253,7 +253,8 @@ fn rasterize_svg_icon(path: &Path) -> Result<image::RgbaImage, String> {
             path.display()
         )
     })?;
-    resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
+    lingxia_view::svg::draw(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut())
+        .map_err(|err| format!("Failed to draw Windows SVG icon {}: {err}", path.display()))?;
     image::RgbaImage::from_raw(width, height, pixmap.take()).ok_or_else(|| {
         format!(
             "Failed to decode rasterized Windows SVG icon {}",
@@ -432,6 +433,15 @@ mod tests {
         let drawn = rasterize_svg_icon(&icon).expect("rasterize");
         assert!(drawn.pixels().all(|pixel| pixel.0[3] == 0));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_svg_app_icon_too_tall_to_draw_is_refused() {
+        let icon = std::env::temp_dir().join(format!("lingxia-tall-{}.svg", std::process::id()));
+        let tall = r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0-6e8H8V8L0 9z"/></svg>"#;
+        std::fs::write(&icon, tall).expect("write icon");
+        assert!(rasterize_svg_icon(&icon).is_err());
+        let _ = std::fs::remove_file(icon);
     }
 
     #[test]

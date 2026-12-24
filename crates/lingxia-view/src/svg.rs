@@ -1,7 +1,10 @@
 //! An SVG nobody vouches for: parsed only once what it draws is counted. usvg draws a pattern, a
 //! mask or a marker again at every reference and recurses into a ring of them, so a few hundred
 //! bytes could take every gigabyte there is, or the stack.
+mod draw;
 mod outline;
+
+pub use draw::draw;
 
 use crate::scene::image::{ImageError, ImageErrorCode};
 use outline::{Outline, Place};

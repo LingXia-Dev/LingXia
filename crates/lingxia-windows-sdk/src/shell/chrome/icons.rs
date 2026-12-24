@@ -193,7 +193,8 @@ fn rasterize_svg(svg: &[u8], size: u32) -> Result<image::RgbaImage, String> {
     let mut pixmap = tiny_skia::Pixmap::new(size, size)
         .ok_or_else(|| "Failed to allocate SVG pixmap".to_string())?;
     let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, offset_x, offset_y);
-    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    lingxia_view::svg::draw(&tree, transform, &mut pixmap.as_mut())
+        .map_err(|err| format!("Failed to draw SVG icon: {err}"))?;
 
     let mut image = image::RgbaImage::new(size, size);
     for (pixel, out) in pixmap.pixels().iter().zip(image.pixels_mut()) {
@@ -350,6 +351,12 @@ mod tests {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>"#;
         assert!(decode_raster(svg).is_none());
         assert!(looks_like_svg(svg));
+    }
+
+    #[test]
+    fn an_svg_icon_too_tall_to_draw_is_refused() {
+        let tall = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0-6e8H8V8L0 9z"/></svg>"#;
+        assert!(rasterize_svg(tall, 8).is_err());
     }
 
     #[test]

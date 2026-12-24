@@ -310,14 +310,14 @@ impl Bitmap {
         let mut canvas = tiny_skia::Pixmap::new(target[0], target[1]).ok_or_else(|| {
             ImageError::new(ImageErrorCode::Decode, "the SVG raster size is invalid")
         })?;
-        resvg::render(
+        crate::svg::draw(
             &tree,
             tiny_skia::Transform::from_scale(
                 target[0] as f32 / size.width(),
                 target[1] as f32 / size.height(),
             ),
             &mut canvas.as_mut(),
-        );
+        )?;
         // Both are premultiplied RGBA8.
         let mut pixels = Pixmap::new(target[0] as u16, target[1] as u16);
         pixels.data_as_u8_slice_mut().copy_from_slice(canvas.data());

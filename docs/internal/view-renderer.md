@@ -552,7 +552,8 @@ owns settled outcomes and delivers `onLoad`/`onError` once per identity, after
 presentation. Obsolete tokens cancel queued and running loads. Resource authority and
 byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is rasterized by resvg with text, fonts and `<image>` hrefs disabled, and follows the box upward too.
 `svg::parse` is the only way to usvg for bytes we do not ship, the Windows shell's icons included: it refuses a
-document nested deeper than its limit, or one that outgrows a budget as its references are followed and its paths stroked. Decodes are sized to the painted box (half-octave steps per
+document nested deeper than its limit, or one that outgrows a budget as its references are followed and its paths stroked.
+`svg::draw` is the only way to resvg for them: it refuses a shape that begins 2^28 pixels above its canvas and reaches it, on which the rasterizer panics. Decodes are sized to the painted box (half-octave steps per
 side; only growth re-requests; an unsized `<image>` whose picture's size is not known
 yet has no box, so it decodes whole and that decode gives the size, which relays the
 page out without a View render) and shared through one process LRU (`decodedImageBytes`,
