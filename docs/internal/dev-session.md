@@ -209,6 +209,9 @@ A 40 MiB limit bounds every dev WebSocket message: a test poll can carry
 not fit in 16 MiB once base64-encoded. The relay and the CLI receiver share
 the limit.
 
+A WebSocket that is read again after a read timeout runs over `dev_session::DevSocket`: on
+Windows a timed `recv` can fail with data already taken.
+
 ## Dialog operator
 
 `session.operator.*` is answered by the session itself and never relayed:

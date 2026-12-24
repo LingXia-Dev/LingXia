@@ -924,6 +924,8 @@ jobs:
           # Replacing a running executable, and the handles and jobs a child inherits.
           bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia update::tests
           bash scripts/ci/cargo-test-required.sh -p lingxia-control-protocol --features broker --lib a_detached_child
+          # A read that times out loses no data.
+          bash scripts/ci/cargo-test-required.sh -p lingxia-control-protocol --features broker,dev-socket --lib socket::tests
 
       - name: Test Windows distribution and updates
         if: matrix.suite == 'distribution'

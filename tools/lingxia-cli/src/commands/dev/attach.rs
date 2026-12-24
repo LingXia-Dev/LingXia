@@ -17,7 +17,9 @@ use lingxia_control_protocol::dev_session::broker::{self, SessionContent, Sessio
 use lingxia_control_protocol::dev_session::select::{self, SelectError};
 use lingxia_control_protocol::{
     ControlRequest,
-    dev_session::{DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, capabilities},
+    dev_session::{
+        DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, DevSocket, capabilities,
+    },
     methods,
 };
 use std::fmt;
@@ -440,7 +442,7 @@ fn session_label(session: &SessionInfo) -> String {
     }
 }
 
-pub(crate) fn connect_host(ws_url: &str) -> Result<WebSocket<TcpStream>> {
+pub(crate) fn connect_host(ws_url: &str) -> Result<WebSocket<DevSocket>> {
     let authority = parse_ws_addr(ws_url).ok_or_else(|| anyhow!("invalid dev session URL"))?;
     let mut last_error = None;
     for socket_addr in authority
@@ -454,7 +456,7 @@ pub(crate) fn connect_host(ws_url: &str) -> Result<WebSocket<TcpStream>> {
                 let request = ws_url
                     .into_client_request()
                     .context("Failed to build the dev websocket request")?;
-                let (websocket, _) = tungstenite::client::client(request, stream)
+                let (websocket, _) = tungstenite::client::client(request, DevSocket::new(stream))
                     .context("Failed to connect to the host dev session")?;
                 return Ok(websocket);
             }
@@ -481,7 +483,7 @@ fn parse_ws_addr(ws_url: &str) -> Option<String> {
 }
 
 pub(crate) fn send_message(
-    websocket: &mut WebSocket<TcpStream>,
+    websocket: &mut WebSocket<DevSocket>,
     message: &DevSessionMessage,
 ) -> Result<()> {
     let text = serde_json::to_string(message).context("Failed to encode dev websocket message")?;
@@ -501,7 +503,7 @@ fn background_note(app_id: &str) -> String {
 
 /// The attached app id, whether the host opened it, and why not.
 fn wait_for_attach(
-    websocket: &mut WebSocket<TcpStream>,
+    websocket: &mut WebSocket<DevSocket>,
     command_id: &str,
     stop_requested: &AtomicBool,
 ) -> Result<(String, bool, Option<String>)> {
@@ -565,7 +567,7 @@ fn wait_for_attach(
     }
 }
 
-fn hold_until_stop(websocket: &mut WebSocket<TcpStream>, stop_requested: &AtomicBool) {
+fn hold_until_stop(websocket: &mut WebSocket<DevSocket>, stop_requested: &AtomicBool) {
     loop {
         if stop_requested.load(Ordering::Acquire) {
             let _ = websocket.close(None);

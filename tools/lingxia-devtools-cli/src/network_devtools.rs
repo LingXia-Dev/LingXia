@@ -11,7 +11,7 @@ use crate::client::{self, CommandError};
 use crate::logs::{follow_session_log, log_end};
 use crate::project::SessionInfo;
 use anyhow::{Context, Result, anyhow, bail};
-use lingxia_control_protocol::dev_session::{DevSessionEvent, event_kinds};
+use lingxia_control_protocol::dev_session::{DevSessionEvent, DevSocket, event_kinds};
 use lingxia_control_protocol::methods::session::network as method;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -937,7 +937,7 @@ fn serve(stream: TcpStream, hub: &Hub) {
         *refused.status_mut() = tungstenite::http::StatusCode::FORBIDDEN;
         Err(refused)
     };
-    let Ok(mut socket) = tungstenite::accept_hdr(stream, only_devtools) else {
+    let Ok(mut socket) = tungstenite::accept_hdr(DevSocket::new(stream), only_devtools) else {
         return;
     };
     let _ = socket

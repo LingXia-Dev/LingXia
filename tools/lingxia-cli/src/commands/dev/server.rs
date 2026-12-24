@@ -4,7 +4,8 @@ use anyhow::{Context, Result, anyhow};
 use lingxia_control_protocol::{
     ControlRequest,
     dev_session::{
-        DEV_SESSION_MAX_MESSAGE_BYTES, DevSessionEvent, DevSessionMessage, DevSessionRole, ViewWire,
+        DEV_SESSION_MAX_MESSAGE_BYTES, DevSessionEvent, DevSessionMessage, DevSessionRole,
+        DevSocket, ViewWire,
     },
 };
 use std::io::{Read, Write};
@@ -2826,7 +2827,7 @@ fn handle_connection(
 }
 
 fn handle_hello_connection(
-    mut websocket: WebSocket<TcpStream>,
+    mut websocket: WebSocket<DevSocket>,
     handshake_token: Option<String>,
     hello: DevSessionMessage,
     writer: &SessionLogWriter,
@@ -2882,7 +2883,7 @@ fn handle_hello_connection(
 }
 
 fn handle_pair_handshake(
-    websocket: &mut WebSocket<TcpStream>,
+    websocket: &mut WebSocket<DevSocket>,
     pairing: &PairingServerState,
     version: u32,
     device_id: String,
@@ -3077,7 +3078,7 @@ fn handle_pair_handshake(
 /// The authenticated device's claim on the session; `None` when it was turned away.
 #[allow(clippy::too_many_arguments)]
 fn handle_mutual_auth<'a>(
-    websocket: &mut WebSocket<TcpStream>,
+    websocket: &mut WebSocket<DevSocket>,
     pairing: &'a PairingServerState,
     version: u32,
     device_id: String,
@@ -3336,7 +3337,7 @@ const PRE_AUTH_MAX_MESSAGE_BYTES: usize = 64 * 1024;
 
 /// Lifts the pre-auth bounds once `websocket`'s peer is admitted: a session idles for as long
 /// as it likes and carries frames up to the session limit.
-fn admit(websocket: &mut WebSocket<TcpStream>) -> Result<()> {
+fn admit(websocket: &mut WebSocket<DevSocket>) -> Result<()> {
     let stream = websocket.get_mut();
     stream
         .set_read_timeout(None)
@@ -3352,13 +3353,17 @@ fn admit(websocket: &mut WebSocket<TcpStream>) -> Result<()> {
 }
 
 #[allow(clippy::result_large_err)]
-fn accept_websocket(stream: TcpStream) -> Result<(WebSocket<TcpStream>, Option<String>)> {
+fn accept_websocket(stream: TcpStream) -> Result<(WebSocket<DevSocket>, Option<String>)> {
     let mut handshake_token = None;
-    let mut websocket = accept_hdr(stream, |request: &Request, response: Response| {
-        handshake_token =
-            lingxia_control_protocol::dev_session::token_from_ws_url(&request.uri().to_string());
-        Ok(response)
-    })
+    let mut websocket = accept_hdr(
+        DevSocket::new(stream),
+        |request: &Request, response: Response| {
+            handshake_token = lingxia_control_protocol::dev_session::token_from_ws_url(
+                &request.uri().to_string(),
+            );
+            Ok(response)
+        },
+    )
     .map_err(|err| anyhow!("Failed to accept websocket: {err}"))?;
     // Until `admit`: a peer anyone on the network can be may not hold 40 MiB of memory.
     websocket.set_config(|config| {
@@ -3735,7 +3740,7 @@ fn write_http_error(stream: &mut TcpStream, status: u16, message: &str) -> Resul
 }
 
 fn handle_devtool_connection(
-    mut websocket: WebSocket<TcpStream>,
+    mut websocket: WebSocket<DevSocket>,
     writer: &SessionLogWriter,
     state: &Arc<DevServerState>,
 ) -> Result<()> {
@@ -3958,7 +3963,7 @@ fn is_expected_tungstenite_shutdown_error(err: &WsError) -> bool {
 }
 
 fn finish_attach_error(
-    websocket: &mut WebSocket<TcpStream>,
+    websocket: &mut WebSocket<DevSocket>,
     id: String,
     message: String,
 ) -> Result<()> {
@@ -3971,7 +3976,7 @@ fn finish_attach_error(
 }
 
 fn handle_lxapp_attach(
-    mut websocket: WebSocket<TcpStream>,
+    mut websocket: WebSocket<DevSocket>,
     state: &DevServerState,
     id: String,
     params: Option<serde_json::Value>,
@@ -4153,7 +4158,7 @@ impl DevServerState {
     }
 }
 
-fn hold_attach(websocket: &mut WebSocket<TcpStream>) {
+fn hold_attach(websocket: &mut WebSocket<DevSocket>) {
     let _ = websocket
         .get_mut()
         .set_read_timeout(Some(Duration::from_secs(1)));
@@ -4172,7 +4177,7 @@ fn hold_attach(websocket: &mut WebSocket<TcpStream>) {
 }
 
 fn handle_client_connection(
-    mut websocket: WebSocket<TcpStream>,
+    mut websocket: WebSocket<DevSocket>,
     state: &DevServerState,
 ) -> Result<()> {
     let message = read_wire_message(&mut websocket)?;
@@ -4562,7 +4567,7 @@ fn resolve_lxapp_dir(project_root: &Path, requested_appid: Option<&str>) -> Resu
 }
 
 fn drain_outgoing_messages(
-    websocket: &mut WebSocket<TcpStream>,
+    websocket: &mut WebSocket<DevSocket>,
     rx: &Receiver<DevSessionMessage>,
 ) -> Result<()> {
     while let Ok(message) = rx.try_recv() {
@@ -4571,7 +4576,7 @@ fn drain_outgoing_messages(
     Ok(())
 }
 
-fn read_wire_message(websocket: &mut WebSocket<TcpStream>) -> Result<DevSessionMessage> {
+fn read_wire_message(websocket: &mut WebSocket<DevSocket>) -> Result<DevSessionMessage> {
     loop {
         let message = websocket.read()?;
         match parse_text_message(message)? {

@@ -11,7 +11,7 @@ repository.workspace = true
 default = []
 # The `lingxia dev` websocket. Development hosts only — it is what drags in
 # tungstenite and rustls, which a shipped product has no reason to carry.
-dev-bridge = ["devtool", "lingxia-control-protocol/dev-pairing", "dep:tungstenite", "dep:rustls", "dep:jni", "dep:napi-ohos", "dep:napi-derive-ohos"]
+dev-bridge = ["devtool", "lingxia-control-protocol/dev-pairing", "lingxia-control-protocol/dev-socket", "dep:tungstenite", "dep:rustls", "dep:jni", "dep:napi-ohos", "dep:napi-derive-ohos"]
 # The lxapp, page, navigation and simulated-device methods and their runtime hooks.
 # Development hosts only: `dev-bridge` and `test-runtime` turn it on.
 devtool = ["lingxia/devtool", "lxapp/automation"]
