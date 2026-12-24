@@ -455,9 +455,16 @@ impl FakePlatform {
     }
 
     /// Run `hook` once, inside the next call to `method` and before it is recorded: what
-    /// else happens while that call is on its way. Only `navigate` takes one.
+    /// else happens while that call is on its way. Only `navigate` and `present_surface` take one.
     pub fn before(&self, method: &'static str, hook: impl FnOnce() + Send + 'static) {
         self.state().before.insert(method, Box::new(hook));
+    }
+
+    fn meanwhile(&self, method: &'static str) {
+        let hook = self.state().before.remove(method);
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     /// An asset `read_asset` and `asset_dir_iter` will find.
@@ -608,6 +615,7 @@ impl NativeSurfaces for FakePlatform {
     }
 
     fn present_surface(&self, request: SurfaceRequest) -> Result<(), Error> {
+        self.meanwhile("present_surface");
         self.record(Call::PresentSurface {
             app: request.app_id,
             id: request.id,
@@ -1440,10 +1448,7 @@ impl NativeHost for FakePlatform {
         webtag: String,
         animation_type: AnimationType,
     ) -> Result<(), Error> {
-        let hook = self.state().before.remove("navigate");
-        if let Some(hook) = hook {
-            hook();
-        }
+        self.meanwhile("navigate");
         self.record(Call::Navigate {
             app: appid,
             page: webtag,

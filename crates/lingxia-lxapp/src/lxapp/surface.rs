@@ -54,6 +54,33 @@ pub(crate) struct WindowSurfaceController {
     /// The last plan presented to the platform skin `(sequence, plan_with_zero_seq)`,
     /// so unchanged commits skip redundant `present_layout` calls without out-of-order clobber.
     last_presented_plan: std::sync::Mutex<Option<(u64, lingxia_surface::LayoutPresentationPlan)>>,
+    /// Surfaces in the graph whose content the platform does not have yet. Locked under `manager`.
+    opening: std::sync::Mutex<OpeningSurfaces>,
+}
+
+#[derive(Default)]
+struct OpeningSurfaces {
+    count: usize,
+    /// A commit came meanwhile and waits for them.
+    held: bool,
+}
+
+/// Holds this window's commits from before a surface enters the graph until the platform has its
+/// content: a skin skips a surface it does not know, and never gets an unchanged plan again.
+struct Opening<'a>(&'a WindowSurfaceController);
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        let due = {
+            let _manager = self.0.manager.lock().unwrap();
+            let mut opening = self.0.opening.lock().unwrap();
+            opening.count -= 1;
+            opening.count == 0 && std::mem::take(&mut opening.held)
+        };
+        if due {
+            self.0.commit();
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -209,6 +236,7 @@ pub(crate) fn window_controller(
                 active_main_publication_blocked: std::sync::Mutex::new(false),
                 collapsed_lxapp_child: std::sync::Mutex::new(None),
                 last_presented_plan: std::sync::Mutex::new(None),
+                opening: Default::default(),
             })
         })
         .clone()
@@ -359,6 +387,13 @@ impl WindowSurfaceController {
     fn commit(&self) -> bool {
         let (plan, needs_present) = {
             let mut manager = self.manager.lock().unwrap();
+            {
+                let mut opening = self.opening.lock().unwrap();
+                if opening.count > 0 {
+                    opening.held = true;
+                    return true;
+                }
+            }
             let preview = manager.presentation_plan();
             let unchanged = self
                 .last_presented_plan
@@ -463,6 +498,13 @@ impl WindowSurfaceController {
                 notify_current_page_host_visibility(&app_id, visible);
             }
         }));
+    }
+
+    /// Take before [`Self::open_node`]; drop once the platform has the surface's content.
+    fn opening(&self) -> Opening<'_> {
+        let _manager = self.manager.lock().unwrap();
+        self.opening.lock().unwrap().count += 1;
+        Opening(self)
     }
 
     /// Mirror an opened surface into the core graph and read back the arbitrated
@@ -2099,6 +2141,7 @@ impl LxApp {
         // replacement). Closed natively after the new surface is presented so
         // the platform never leaks the victim's window/pane.
         let mut evicted: Vec<String> = Vec::new();
+        let opening = controller.opening();
         if self.state.lock().is_ok() {
             // Mirror into the Adaptive Surface Layout core (authoritative model).
             let node = self.build_surface_node(
@@ -2126,6 +2169,7 @@ impl LxApp {
             if !page_instance_id.is_empty() {
                 let _ = dispose_page_instance_by_id(&page_instance_id, CloseReason::Programmatic);
             }
+            drop(opening);
             controller.commit();
             return Ok(PageSurface {
                 id: resolved_id,
@@ -2185,6 +2229,7 @@ impl LxApp {
             }
             return Err(err);
         }
+        drop(opening);
 
         // Now that the replacement is up, close the surfaces the core evicted.
         // The graph is window-global, so a victim may belong to the host or
@@ -3442,6 +3487,16 @@ impl LxApp {
         }
         window_controller(PRIMARY_WINDOW, &self.platform)
             .perform_surface_menu_intent_deferred(intent)
+    }
+
+    /// The floats of the last plan the platform got.
+    #[cfg(test)]
+    pub(crate) fn presented_floats(&self) -> Vec<String> {
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        let last = controller.last_presented_plan.lock().unwrap();
+        last.iter()
+            .flat_map(|(_, plan)| plan.floats.iter().map(|float| float.id.clone()))
+            .collect()
     }
 
     #[doc(hidden)]

@@ -3,7 +3,10 @@
 
 use super::*;
 use crate::appservice::LxAppWorkers;
-use crate::lxapp::{AppSessionClass, config::LxAppLogicEntry};
+use crate::lxapp::{
+    AppSessionClass,
+    config::{LxAppLogicEntry, LxAppPageEntry},
+};
 use crate::page::startup_test_host::{Registration, TestHost};
 use crate::page::{PageInstance, PageWebViewAwait};
 use rong::{JSEngine, RongJS};
@@ -33,6 +36,22 @@ impl Fixture {
             "__registerPage({PATH:?}, {{ data: {{ startupMarker: 'logic-state-ready' }} }}); \
              __registerPage({OTHER:?}, {{ data: {{}} }});"
         ))
+    }
+
+    /// The app is open on `PATH` and may open `OTHER` in a surface. It has no Logic, whose
+    /// source a synthetic app cannot give a surface's page.
+    fn on_screen() -> Self {
+        let f = Self::new();
+        f.app.config().logic = Some(LxAppLogicEntry::Enabled(false));
+        f.app.config().pages = [("home", PATH), ("other", OTHER)]
+            .map(|(name, path)| LxAppPageEntry {
+                name: name.into(),
+                path: path.into(),
+            })
+            .into();
+        f.app.set_status(crate::lxapp::LxAppSessionStatus::Opened);
+        f.app.create_page_for_entry(PATH);
+        f
     }
 
     fn with_script(script: String) -> Self {
@@ -757,4 +776,43 @@ fn page_test_hooks_exist_only_in_dev_builds() {
     };
     assert_eq!(log, expected);
     assert!(!include_str!("scripts/Page.js").contains(r#"(pageSvc, "actions""#));
+}
+
+#[test]
+fn page_startup_a_float_enters_the_layout_once_the_platform_has_its_page() {
+    use crate::{PageSurfaceRequest, PageSurfaceTarget, PageTarget};
+    let f = Fixture::on_screen();
+    let float = |id: &str| {
+        PageSurfaceRequest::new(id, PageSurfaceTarget::Page(PageTarget::Path(OTHER.into())))
+            .role(lingxia_surface::Role::Float)
+    };
+    let (seen_tx, seen) = mpsc::channel();
+    let app = f.app.clone();
+    f.app.platform.before("present_surface", move || {
+        // A window resize commits the layout while the float's page is being built.
+        app.commit_shell_surface_layout();
+        seen_tx.send(app.presented_floats()).unwrap();
+    });
+    let id = format!("float-{}", f.app.appid);
+    f.app.open_surface(float(&id)).unwrap();
+    let meanwhile = seen.recv().unwrap();
+    assert!(
+        !meanwhile.contains(&id),
+        "no window shows it yet: {meanwhile:?}"
+    );
+    assert!(f.app.presented_floats().contains(&id), "then it is shown");
+
+    let failed = format!("failed-{}", f.app.appid);
+    let app = f.app.clone();
+    f.app.platform.before("present_surface", move || {
+        app.commit_shell_surface_layout();
+    });
+    f.app.platform.fail(
+        "present_surface",
+        lingxia_error::Error::internal("no window"),
+    );
+    assert!(f.app.open_surface(float(&failed)).is_err());
+    assert_eq!(f.app.presented_floats(), std::slice::from_ref(&id));
+    f.app.close_surface(&id, "programmatic").unwrap();
+    assert!(f.app.presented_floats().is_empty(), "the layout moves on");
 }
