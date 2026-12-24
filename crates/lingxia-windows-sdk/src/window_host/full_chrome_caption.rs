@@ -261,7 +261,10 @@ fn ensure_overlay(host: HWND, rect: RECT) -> isize {
         )
     };
     match overlay {
-        Ok(hwnd) => hwnd_handle(hwnd),
+        Ok(hwnd) => {
+            first_window::match_host(hwnd, host);
+            hwnd_handle(hwnd)
+        }
         Err(_) => 0,
     }
 }

@@ -5,6 +5,7 @@ mod rules;
 
 use super::*;
 use rules::{Edges, Float};
+use std::time::Duration;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, SetActiveWindow};
 
 thread_local! {
@@ -33,7 +34,7 @@ fn floats(host: HWND) -> Vec<Float> {
         .map(|overlay| Float {
             window: overlay.window,
             cover: overlay.layout.cover,
-            waiting: overlay.waiting,
+            waiting: overlay.waiting || overlay.undrawn,
             before: overlay.before,
         })
         .collect()
@@ -41,7 +42,7 @@ fn floats(host: HWND) -> Vec<Float> {
 
 /// The host at the end of `window`'s chain of parents and owners. `GA_ROOTOWNER` misses the owner
 /// of a window that is not a popup, which a natively framed float is not.
-fn host_of(window: HWND) -> HWND {
+pub(super) fn host_of(window: HWND) -> HWND {
     let mut host = root_of(window);
     while let Ok(owner) =
         unsafe { WindowsAndMessaging::GetWindow(host, WindowsAndMessaging::GW_OWNER) }
@@ -130,7 +131,7 @@ pub(super) fn is_on_screen(host: HWND) -> bool {
     is_window_visible(host) && !is_minimized(host)
 }
 
-fn is_ours(window: HWND) -> bool {
+pub(super) fn is_ours(window: HWND) -> bool {
     let mut process = 0;
     unsafe { WindowsAndMessaging::GetWindowThreadProcessId(window, Some(&mut process)) };
     process == unsafe { windows::Win32::System::Threading::GetCurrentProcessId() }
@@ -177,11 +178,17 @@ fn activate(window: HWND) {
     }
 }
 
-/// Runs `work` on the thread of `host`'s windows and waits for it.
-fn on_host_thread(host: HWND, work: impl FnOnce(HWND) + Send + 'static) {
+/// Runs `work` on the thread of `host`'s windows and waits for it; false when it has not
+/// answered within `limit`.
+pub(super) fn on_host_thread(
+    host: HWND,
+    limit: Duration,
+    work: impl FnOnce(HWND) + Send + 'static,
+) -> bool {
     let thread = unsafe { WindowsAndMessaging::GetWindowThreadProcessId(host, None) };
     if thread == 0 || thread == unsafe { GetCurrentThreadId() } {
-        return work(host);
+        work(host);
+        return true;
     }
     let handle = hwnd_handle(host);
     let (done, finished) = std::sync::mpsc::channel();
@@ -192,13 +199,11 @@ fn on_host_thread(host: HWND, work: impl FnOnce(HWND) + Send + 'static) {
             let _ = done.send(());
         }),
     );
-    if posted
-        && finished
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .is_err()
-    {
-        log::warn!("the host window did not answer for its cover in time");
+    let answered = posted && finished.recv_timeout(limit).is_ok();
+    if !answered {
+        log::warn!("the host window did not answer in time");
     }
+    answered
 }
 
 /// After a float came to a covered host, or left it.
@@ -246,7 +251,7 @@ pub(super) fn before_close(webtag_key: &str) {
         return;
     }
     let key = webtag_key.to_owned();
-    on_host_thread(host, move |host| {
+    let _ = on_host_thread(host, Duration::from_secs(5), move |host| {
         let Some(closing) = floating_overlays(host)
             .into_iter()
             .find(|overlay| overlay.webtag_key == key)
@@ -313,6 +318,7 @@ fn show_waiting(host: HWND) {
             overlay.before = before;
         });
         dress_floating_overlay(window, Some(host), rect, overlay.layout.cover);
+        first_window::match_host(window, host);
         let _ = place(
             window,
             Some(WindowsAndMessaging::HWND_TOP),
@@ -326,10 +332,91 @@ fn show_waiting(host: HWND) {
     }
 }
 
+/// The first window waited long enough for its covers: they stay cloaked, and in nobody's way,
+/// until they have drawn.
+#[cfg(feature = "runtime")]
+pub(super) fn leave_out_of_sight(host: HWND) {
+    for overlay in floating_overlays(host) {
+        if overlay.layout.cover && !overlay.waiting {
+            update_floating_overlay(&overlay.webtag_key, |overlay| overlay.undrawn = true);
+        }
+    }
+    settle(host);
+    repaint_window_now(host);
+}
+
+/// The cover that [`leave_out_of_sight`] left has drawn.
+#[cfg(feature = "runtime")]
+pub(super) fn come_into_sight(host: HWND) {
+    let before = keyboard_window(host);
+    let covers: Vec<_> = floating_overlays(host)
+        .into_iter()
+        .filter(|overlay| overlay.undrawn)
+        .collect();
+    for overlay in &covers {
+        let window = hwnd_from_handle(overlay.window);
+        let rect = is_on_screen(host)
+            .then(|| floating_overlay_rect(host, window, &overlay.layout))
+            .flatten();
+        update_floating_overlay(&overlay.webtag_key, |overlay| {
+            overlay.undrawn = false;
+            overlay.waiting = rect.is_none();
+            overlay.before = before;
+        });
+        match rect {
+            Some(rect) => {
+                let flags = WindowsAndMessaging::SWP_NOACTIVATE;
+                let _ = place(window, Some(WindowsAndMessaging::HWND_TOP), rect, flags);
+            }
+            None => unsafe {
+                let _ = WindowsAndMessaging::ShowWindow(window, WindowsAndMessaging::SW_HIDE);
+            },
+        }
+        first_window::set_window_cloaked(window, false);
+    }
+    if !covers.is_empty() {
+        settle(host);
+    }
+}
+
+/// Whether `window` is a cover, or in one, that the user does not see yet.
+pub(super) fn has_not_drawn(window: HWND) -> bool {
+    let window = hwnd_handle(root_of(window));
+    floating_overlays(host_of(hwnd_from_handle(window)))
+        .iter()
+        .any(|overlay| overlay.undrawn && overlay.window == window)
+}
+
+/// Covers asked for before the app had a window to cover.
+static WITHOUT_HOST: Mutex<Vec<WebTag>> = Mutex::new(Vec::new());
+
+/// Keeps the cover `webtag` for the first host; false when there is one already.
+pub(super) fn wait_for_host(webtag: &WebTag) -> bool {
+    let mut covers = locked(&WITHOUT_HOST);
+    if active_host_window().is_some() || primary_host_window_except(None).is_some() {
+        return false;
+    }
+    covers.retain(|cover| cover.key() != webtag.key());
+    covers.push(webtag.clone());
+    true
+}
+
+/// `host` is there for the covers that waited for one.
+pub(super) fn host_arrived(host: HWND) {
+    for webtag in std::mem::take(&mut *locked(&WITHOUT_HOST)) {
+        let present = Box::new(move || {
+            if let Err(err) = present_webview_as_cover(&webtag) {
+                log::warn!("a cover asked for early did not open: {err}");
+            }
+        });
+        let _ = post_to_window_thread(hwnd_handle(host), present);
+    }
+}
+
 /// The windows around `host`'s pages, for a layout pass; false when it has no cover and draws
 /// its own.
 pub(super) fn sync_chrome(host: HWND) -> bool {
-    if is_on_screen(host) && floats(host).iter().any(|float| float.waiting) {
+    if is_on_screen(host) && floating_overlays(host).iter().any(|float| float.waiting) {
         let handle = hwnd_handle(host);
         let show = Box::new(move || show_waiting(hwnd_from_handle(handle)));
         let _ = post_to_window_thread(handle, show);
@@ -444,7 +531,11 @@ fn sync_edges(host: HWND) {
     let edges = match existing {
         Some(edges) => edges,
         None => {
-            let edges = std::array::from_fn(|_| create_edge(host).map_or(0, hwnd_handle));
+            let edges: [isize; 3] =
+                std::array::from_fn(|_| create_edge(host).map_or(0, hwnd_handle));
+            for edge in edges {
+                first_window::match_host(hwnd_from_handle(edge), host);
+            }
             locked(&EDGES).push((handle, edges));
             edges
         }
@@ -629,18 +720,22 @@ fn keep_in_front(host: HWND) {
     {
         return;
     }
-    let Some(front) = rules::front(&floats(host))
+    if let Some(front) = front_window(host) {
+        activate(front);
+    }
+}
+
+/// The window of a covered `host` that has the keyboard.
+pub(super) fn front_window(host: HWND) -> Option<HWND> {
+    let front = rules::front(&floats(host))
         .map(hwnd_from_handle)
-        .filter(|front| is_window_visible(*front))
-    else {
-        return;
-    };
+        .filter(|front| is_window_visible(*front))?;
     // A dialog of the cover's page has the keyboard before the page.
     let popup = unsafe { WindowsAndMessaging::GetLastActivePopup(front) };
     let popup_is_up = !popup.is_invalid()
         && is_window_visible(popup)
         && unsafe { IsWindowEnabled(popup) }.as_bool();
-    activate(if popup_is_up { popup } else { front });
+    Some(if popup_is_up { popup } else { front })
 }
 
 /// `host` entered or left the message loop of a caption drag.

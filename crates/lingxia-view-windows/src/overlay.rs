@@ -172,7 +172,10 @@ impl Overlay {
         // SAFETY: this thread's window and its owner.
         unsafe {
             if focused {
-                let _ = SetForegroundWindow(window);
+                // Not over a page that cannot be reached or seen itself.
+                if self.page.within_reach() {
+                    let _ = SetForegroundWindow(window);
+                }
                 self.page.focus();
             } else if GetForegroundWindow() == window {
                 let _ = SetForegroundWindow(HWND(self.owner as *mut _));

@@ -76,7 +76,7 @@ pub fn set_relaunch_observer(observer: fn()) {
     let _ = RELAUNCH_OBSERVER.set(observer);
 }
 
-/// Asked once, at home's first render (on macOS before the first window shows), whether the
+/// Asked once, at home's first render (on a desktop before the first window shows), whether the
 /// launch should stay hidden for a cover page a provider is about to open (a sign-in page on a
 /// host that requires one).
 static LAUNCH_REVEAL_GATE: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
@@ -169,7 +169,7 @@ fn with_launch_reveal(update: impl FnOnce(&mut LaunchReveal) -> bool) {
 }
 
 /// Register the provider's hold decision. Returning true keeps the launch face up past home's
-/// first render, and on macOS the first window out of sight, until a cover page renders,
+/// first render, and on a desktop the first window out of sight, until a cover page renders,
 /// [`release_launch_hold`] runs, or the platform timeout ends it.
 ///
 /// The gate answers at once from what it knows, on macOS on the main thread, and calls nothing of
@@ -272,7 +272,7 @@ fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
     with_launch_reveal(|state| {
         state.rendered(page_instance_id, || {
             // Without a launch face this signal shows the first window, which must not wait on
-            // a page that renders inside it; macOS asked before showing it.
+            // a page that renders inside it; a desktop asked before showing it.
             lingxia_host_config::splash_visible_for().is_some()
                 && LAUNCH_REVEAL_GATE.get().is_some_and(|gate| gate())
         })
