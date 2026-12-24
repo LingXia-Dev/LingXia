@@ -92,6 +92,25 @@ export type TerminalSelectionSettings = {
   copyOnSelect: boolean;
 };
 
+/** What a terminal tells a user who is elsewhere. */
+export type TerminalNotificationSettings = {
+  /**
+   * The system shows the notifications programs send.
+   * @default true
+   */
+  programs: boolean;
+  /**
+   * The system tells when a command that took ten seconds or more has ended.
+   * @default false
+   */
+  longCommands: boolean;
+  /**
+   * The terminal bell makes a sound.
+   * @default false
+   */
+  bellSound: boolean;
+};
+
 /** A complete set of terminal settings. */
 export type TerminalSettingsValue = {
   /** Font settings. */
@@ -108,6 +127,8 @@ export type TerminalSettingsValue = {
   shell: TerminalShellSettings;
   /** Selection settings. */
   selection: TerminalSelectionSettings;
+  /** Notification settings. */
+  notifications: TerminalNotificationSettings;
 };
 
 /** The terminal settings to change; fields left out keep their value. */
@@ -126,6 +147,8 @@ export type TerminalSettingsPatch = {
   shell?: Partial<TerminalShellSettings>;
   /** Selection fields to change; others keep their value. */
   selection?: Partial<TerminalSelectionSettings>;
+  /** Notification fields to change; others keep their value. */
+  notifications?: Partial<TerminalNotificationSettings>;
 };
 
 /** A problem with the user's saved terminal settings, reported instead of thrown. */

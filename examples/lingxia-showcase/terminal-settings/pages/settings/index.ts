@@ -175,6 +175,9 @@ export default definePage({
         async setCopyOnSelect({ enabled }: { enabled: boolean }): Promise<void> {
           await patch({ selection: { copyOnSelect: enabled } });
         },
+        async setNotifications(notifications: NonNullable<TerminalSettingsPatch['notifications']>): Promise<void> {
+          await patch({ notifications });
+        },
         async resetAll(): Promise<void> {
           await write((baseRevision) => terminal().settings.reset({ baseRevision }));
         },

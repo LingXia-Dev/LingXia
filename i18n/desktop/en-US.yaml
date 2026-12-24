@@ -64,6 +64,9 @@ terminal:
   clear: "Clear"
   # Printed in a new terminal. {program} is the shell set in terminal.json.
   shell_failed: "Could not start {program}. This is your default shell."
+  # A notification about a command; {time} is such as "2m 5s".
+  command_finished: "Finished after {time}."
+  command_failed: "Failed with code {code} after {time}."
   # What a tab says of the programs in it.
   status_working: "Working"
   status_attention: "Wants attention"

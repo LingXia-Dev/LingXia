@@ -91,6 +91,7 @@ function Settings({ data, actions }: View) {
         <Appearance snapshot={snapshot} schemes={data.schemes} actions={actions} />
         <Type snapshot={snapshot} fonts={data.fonts} actions={actions} />
         <Behavior snapshot={snapshot} actions={actions} />
+        <Notifications snapshot={snapshot} actions={actions} />
         {data.optionKey ? <Keyboard snapshot={snapshot} actions={actions} /> : null}
         {data.inlineImages ? <InlineImages data={data} actions={actions} /> : null}
         <Reset actions={actions} />
@@ -418,6 +419,41 @@ function Behavior({ snapshot, actions }: { snapshot: Snapshot; actions: View['ac
         />
       </ItemList>
       {failed ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
+    </Section>
+  );
+}
+
+function Notifications({ snapshot, actions }: { snapshot: Snapshot; actions: View['actions'] }) {
+  const set = useAction(actions.setNotifications);
+  const value = snapshot.value.notifications;
+  return (
+    <Section title={t('notifications.title')} data-testid="settings-notifications">
+      <ItemList label={t('notifications.title')}>
+        <Switch
+          label={t('notifications.programs')}
+          description={t('notifications.programsHint')}
+          value={value.programs}
+          onChange={(programs) => { void set.run({ programs }); }}
+          variant="row"
+          data-testid="notify-programs"
+        />
+        <Switch
+          label={t('notifications.longCommands')}
+          description={t('notifications.longCommandsHint')}
+          value={value.longCommands}
+          onChange={(longCommands) => { void set.run({ longCommands }); }}
+          variant="row"
+          data-testid="notify-long-commands"
+        />
+        <Switch
+          label={t('notifications.bellSound')}
+          value={value.bellSound}
+          onChange={(bellSound) => { void set.run({ bellSound }); }}
+          variant="row"
+          data-testid="bell-sound"
+        />
+      </ItemList>
+      {set.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
     </Section>
   );
 }

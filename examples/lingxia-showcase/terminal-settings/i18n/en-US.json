@@ -211,6 +211,30 @@
     "defaultMessage": "Selecting text copies it at once.",
     "description": "Under Copy on select."
   },
+  "notifications.title": {
+    "defaultMessage": "Notifications",
+    "description": "Section title."
+  },
+  "notifications.programs": {
+    "defaultMessage": "Notifications from programs",
+    "description": "Switch label."
+  },
+  "notifications.programsHint": {
+    "defaultMessage": "Shown while you are not in that terminal.",
+    "description": "Under Notifications from programs."
+  },
+  "notifications.longCommands": {
+    "defaultMessage": "When a long command ends",
+    "description": "Switch label."
+  },
+  "notifications.longCommandsHint": {
+    "defaultMessage": "For commands that took ten seconds or more.",
+    "description": "Under When a long command ends."
+  },
+  "notifications.bellSound": {
+    "defaultMessage": "Bell sound",
+    "description": "Switch label: the terminal bell is heard."
+  },
   "keyboard.title": {
     "defaultMessage": "Keyboard",
     "description": "Heading of the keyboard section."

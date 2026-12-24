@@ -158,6 +158,24 @@
   "behavior.copyOnSelectHint": {
     "defaultMessage": "选中文字后立即复制。"
   },
+  "notifications.title": {
+    "defaultMessage": "通知"
+  },
+  "notifications.programs": {
+    "defaultMessage": "程序发出的通知"
+  },
+  "notifications.programsHint": {
+    "defaultMessage": "你不在该终端时显示。"
+  },
+  "notifications.longCommands": {
+    "defaultMessage": "长命令结束时"
+  },
+  "notifications.longCommandsHint": {
+    "defaultMessage": "适用于运行十秒以上的命令。"
+  },
+  "notifications.bellSound": {
+    "defaultMessage": "响铃声音"
+  },
   "keyboard.title": {
     "defaultMessage": "键盘"
   },

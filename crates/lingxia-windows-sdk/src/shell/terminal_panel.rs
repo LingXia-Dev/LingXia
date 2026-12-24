@@ -3212,6 +3212,11 @@ fn handle_terminal_events(panel_id: &str, session_id: u64) {
     if let Some(text) = requests.clipboard {
         super::clipboard::set_clipboard_text(&text);
     }
+    if requests.bell {
+        use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+        use windows::Win32::UI::WindowsAndMessaging::MB_OK;
+        let _ = unsafe { MessageBeep(MB_OK) };
+    }
     if requests.attention {
         request_attention(panel_id);
     }

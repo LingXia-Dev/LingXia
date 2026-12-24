@@ -155,7 +155,9 @@ impl Hooks {
         set(&mut self.clipboard, Arc::new(hook), "allow_clipboard_write")
     }
 
-    /// Shows a program's notification. The tab and the Dock or taskbar are marked regardless.
+    /// Shows a program's notification. Without this hook the system does, if the host has
+    /// `capabilities.notifications` and the user is elsewhere. The tab and the Dock or taskbar are
+    /// marked regardless.
     pub fn on_notification(
         &mut self,
         hook: impl Fn(Notification) + Send + Sync + 'static,
@@ -307,6 +309,8 @@ pub struct Requests {
     pub clipboard: Option<String>,
     /// The bell rang or a notification came.
     pub attention: bool,
+    /// The bell is to be heard.
+    pub bell: bool,
 }
 
 /// Passes a session's new events on to the host.
@@ -324,22 +328,28 @@ pub fn take_requests(id: u64) -> Requests {
     };
     let focused = lingxia_terminal::terminal_is_focused(id);
     let events = batch.events.into_iter().map(|event| event.kind);
-    match HOOKS.get() {
-        Some(hooks) => dispatch(hooks, session, focused, events),
-        None => dispatch(&Hooks::default(), session, focused, events),
+    let settings = lingxia_terminal_config::runtime::current_config().notifications;
+    let no_hooks = Hooks::default();
+    let hooks = HOOKS.get().unwrap_or(&no_hooks);
+    let (requests, notice) = dispatch(hooks, &settings, session, focused, events);
+    if let Some(notice) = notice {
+        show(id, notice);
     }
+    requests
 }
 
 #[cfg(feature = "terminal-runtime")]
 fn dispatch(
     hooks: &Hooks,
+    settings: &lingxia_terminal_config::NotificationsConfig,
     session: Session,
     focused: bool,
     events: impl Iterator<Item = lingxia_terminal::TerminalEventKind>,
-) -> Requests {
+) -> (Requests, Option<Notice>) {
     use lingxia_terminal::TerminalEventKind;
 
     let mut requests = Requests::default();
+    let mut notice = None;
     for event in events {
         let session = session.clone();
         match event {
@@ -357,7 +367,10 @@ fn dispatch(
                     requests.clipboard = Some(write.text);
                 }
             }
-            TerminalEventKind::Bell => requests.attention = true,
+            TerminalEventKind::Bell => {
+                requests.attention = true;
+                requests.bell |= settings.bell_sound;
+            }
             TerminalEventKind::Notification { title, body } => {
                 requests.attention = true;
                 if let Some(hook) = hooks.notification.clone() {
@@ -368,6 +381,14 @@ fn dispatch(
                         focused,
                     };
                     later(move || hook(notification));
+                } else if settings.programs && !focused {
+                    notice = Some(match title.filter(|title| !title.trim().is_empty()) {
+                        Some(title) => Notice { title, body },
+                        None => Notice {
+                            title: body,
+                            body: String::new(),
+                        },
+                    });
                 }
             }
             TerminalEventKind::ProgramStatus { programs } => {
@@ -383,13 +404,20 @@ fn dispatch(
                 duration_ms,
                 ..
             } => {
+                let duration = duration_ms.map(Duration::from_millis);
+                if settings.long_commands
+                    && !focused
+                    && let Some(duration) = duration.filter(|took| *took >= LONG_COMMAND)
+                {
+                    notice = Some(ended(command.as_deref(), exit_code, duration));
+                }
                 if let Some(hook) = hooks.command.clone() {
                     let done = CommandFinished {
                         session,
                         command,
                         cwd,
                         exit_code,
-                        duration: duration_ms.map(Duration::from_millis),
+                        duration,
                     };
                     later(move || hook(done));
                 }
@@ -397,7 +425,75 @@ fn dispatch(
             _ => {}
         }
     }
-    requests
+    (requests, notice)
+}
+
+/// A system notification about a session. A later one takes its place.
+#[cfg(feature = "terminal-runtime")]
+#[derive(Debug, PartialEq, Eq)]
+struct Notice {
+    title: String,
+    body: String,
+}
+
+/// Shorter than this the user has hardly turned away.
+#[cfg(feature = "terminal-runtime")]
+const LONG_COMMAND: Duration = Duration::from_secs(10);
+
+#[cfg(feature = "terminal-runtime")]
+fn ended(command: Option<&str>, exit_code: Option<i32>, took: Duration) -> Notice {
+    use lingxia_platform::i18n::text;
+
+    let seconds = took.as_secs();
+    let took = match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
+        (0, 0, seconds) => format!("{seconds}s"),
+        (0, minutes, seconds) => format!("{minutes}m {seconds}s"),
+        (hours, minutes, _) => format!("{hours}h {minutes}m"),
+    };
+    let body = match exit_code {
+        Some(code) if code != 0 => text(
+            "terminal.command_failed",
+            "Failed with code {code} after {time}.",
+        )
+        .replace("{code}", &code.to_string()),
+        _ => text("terminal.command_finished", "Finished after {time}."),
+    }
+    .replace("{time}", &took);
+    let command = command.map(str::trim).filter(|command| !command.is_empty());
+    Notice {
+        title: command.map_or_else(|| text("terminal.title", "Terminal"), str::to_string),
+        body,
+    }
+}
+
+/// Shows a notice if this host has notifications.
+#[cfg(feature = "terminal-runtime")]
+fn show(id: u64, notice: Notice) {
+    /// The text is a program's, and may be of any length.
+    fn short(text: &str) -> String {
+        const MOST: usize = 256;
+        let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        line.chars()
+            .filter(|ch| !ch.is_control())
+            .take(MOST)
+            .collect()
+    }
+
+    if !lingxia_host_config::capability::notifications() {
+        return;
+    }
+    let title = short(&notice.title);
+    if title.is_empty() {
+        return;
+    }
+    let notification =
+        crate::app::notification::Notification::new(format!("lingxia.terminal.{id}"), title)
+            .body(short(&notice.body));
+    std::mem::drop(crate::task::spawn(async move {
+        if let Err(error) = crate::app::notification::show(notification).await {
+            log::warn!("a terminal's notification was not shown: {error}");
+        }
+    }));
 }
 
 #[cfg(feature = "terminal-runtime")]
@@ -453,9 +549,16 @@ mod tests {
             })
         };
         let copied = |hooks: &Hooks, focused| {
-            dispatch(hooks, Session::default(), focused, copy())
-                .clipboard
-                .is_some()
+            dispatch(
+                hooks,
+                &Default::default(),
+                Session::default(),
+                focused,
+                copy(),
+            )
+            .0
+            .clipboard
+            .is_some()
         };
         let none = Hooks::default();
         assert!(copied(&none, true) && !copied(&none, false));
@@ -464,6 +567,44 @@ mod tests {
             .allow_clipboard_write(|write| !write.focused && write.text == "x")
             .unwrap();
         assert!(!copied(&hooks, true) && copied(&hooks, false));
+    }
+
+    #[cfg(feature = "terminal-runtime")]
+    #[test]
+    fn a_user_who_is_elsewhere_is_told_what_the_settings_say() {
+        use lingxia_terminal::TerminalEventKind;
+
+        let mut settings = lingxia_terminal_config::NotificationsConfig::default();
+        let notice = |hooks: &Hooks, settings: &_, focused, event| {
+            let events = std::iter::once(event);
+            dispatch(hooks, settings, Session::default(), focused, events).1
+        };
+        let sent = || TerminalEventKind::Notification {
+            title: None,
+            body: "Built".to_string(),
+        };
+        let done = |code, seconds: u64| TerminalEventKind::CommandFinished {
+            line: 0,
+            exit_code: Some(code),
+            command: Some("make".to_string()),
+            cwd: None,
+            duration_ms: Some(seconds * 1000),
+        };
+        let none = Hooks::default();
+        let shown = notice(&none, &settings, false, sent()).unwrap();
+        assert_eq!((shown.title.as_str(), shown.body.as_str()), ("Built", ""));
+        assert_eq!(notice(&none, &settings, true, sent()), None);
+        assert_eq!(notice(&none, &settings, false, done(0, 60)), None);
+
+        settings.long_commands = true;
+        let shown = notice(&none, &settings, false, done(2, 75)).unwrap();
+        assert_eq!(shown.title, "make");
+        assert!(shown.body.contains("1m 15s") && shown.body.contains('2'));
+        assert_eq!(notice(&none, &settings, false, done(0, 3)), None);
+
+        let mut hooks = Hooks::default();
+        hooks.on_notification(|_| {}).unwrap();
+        assert_eq!(notice(&hooks, &settings, false, sent()), None);
     }
 
     #[cfg(feature = "terminal-runtime")]
@@ -484,8 +625,14 @@ mod tests {
             cwd: None,
             duration_ms: Some(5),
         });
-        let requests = dispatch(&hooks, Session::default(), true, events);
-        assert_eq!(requests, Requests::default());
+        let requests = dispatch(
+            &hooks,
+            &Default::default(),
+            Session::default(),
+            true,
+            events,
+        );
+        assert_eq!(requests, (Requests::default(), None));
         let codes: Vec<_> = received.iter().take(3).collect();
         assert_eq!(codes, [Some(0), Some(1), Some(2)]);
     }

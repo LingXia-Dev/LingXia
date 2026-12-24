@@ -70,6 +70,7 @@ private struct LingXiaTerminalScreenText: Decodable {
 private struct LingXiaTerminalRequests: Decodable, Sendable {
     let clipboard: String?
     let attention: Bool
+    let bell: Bool
 }
 
 /// Passes on that a session has output, once until its owner has read it.
@@ -857,6 +858,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             pasteboard.setString(text, forType: .string)
+        }
+        if requests.bell {
+            NSSound.beep()
         }
         if requests.attention {
             // Does nothing while the app is in front.

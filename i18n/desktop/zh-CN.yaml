@@ -58,6 +58,8 @@ terminal:
   select_all: "全选"
   clear: "清屏"
   shell_failed: "无法启动 {program}，已改用默认 shell。"
+  command_finished: "用时 {time}，已完成。"
+  command_failed: "用时 {time}，失败，退出码 {code}。"
   status_working: "进行中"
   status_attention: "有提醒"
   status_done: "已完成"

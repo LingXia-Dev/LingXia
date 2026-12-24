@@ -80,6 +80,7 @@ pub struct TerminalConfig {
     pub scrollback: ScrollbackConfig,
     pub shell: ShellConfig,
     pub selection: SelectionConfig,
+    pub notifications: NotificationsConfig,
 }
 
 /// The cursor of a program that does not choose one.
@@ -117,6 +118,28 @@ pub struct ShellConfig {
 pub struct SelectionConfig {
     /// Selecting text copies it.
     pub copy_on_select: bool,
+}
+
+/// What a terminal tells a user who is elsewhere. Its tab is marked regardless.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct NotificationsConfig {
+    /// The system shows what programs send, unless the host does.
+    pub programs: bool,
+    /// The system tells when a command that took a while has ended.
+    pub long_commands: bool,
+    /// The bell is heard.
+    pub bell_sound: bool,
+}
+
+impl Default for NotificationsConfig {
+    fn default() -> Self {
+        Self {
+            programs: true,
+            long_commands: false,
+            bell_sound: false,
+        }
+    }
 }
 
 /// How keys reach the program.
