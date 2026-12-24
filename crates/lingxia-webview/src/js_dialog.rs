@@ -10,7 +10,7 @@ const QUICK: Duration = Duration::from_secs(1);
 
 /// Keeps a document from holding the person in dialog after dialog.
 #[derive(Debug, Default)]
-pub(crate) struct DialogGate {
+pub struct DialogGate {
     row: u32,
     closed_at: Option<Instant>,
     muted: bool,
@@ -19,7 +19,7 @@ pub(crate) struct DialogGate {
 
 impl DialogGate {
     /// Whether a dialog opening now shows. Otherwise it is answered as Cancel, unseen.
-    pub(crate) fn admit(&mut self, now: Instant) -> bool {
+    pub fn admit(&mut self, now: Instant) -> bool {
         if self.muted || self.ended {
             return false;
         }
@@ -31,7 +31,8 @@ impl DialogGate {
         !self.muted
     }
 
-    pub(crate) fn closed(&mut self, now: Instant) {
+    /// A dialog that showed went.
+    pub fn closed(&mut self, now: Instant) {
         self.closed_at = Some(now);
     }
 
@@ -50,7 +51,7 @@ impl DialogGate {
 
 /// The name a dialog carries: the host of the frame that asked. A frame without one (`data:`,
 /// `about:`) is named by its scheme, so its dialog never passes for the app's own.
-pub(crate) fn dialog_title(frame_url: &str) -> String {
+pub fn dialog_title(frame_url: &str) -> String {
     if let Some(host) = url_host(frame_url) {
         return host;
     }
@@ -80,7 +81,7 @@ pub(crate) fn url_host(url: &str) -> Option<String> {
 }
 
 /// `url` as a log may hold it when its address is not the log's business: scheme and host.
-pub(crate) fn url_without_address(url: &str) -> String {
+pub fn url_without_address(url: &str) -> String {
     let title = dialog_title(url);
     match url.trim().split_once("://") {
         Some((scheme, _)) if !title.ends_with(':') => {

@@ -379,6 +379,27 @@ pub fn url_surface_person_acted(surface_id: String, by_engine: bool) {
     lxapp::url_surface_person_acted(&surface_id, by_engine);
 }
 
+/// See [`lxapp::url_surface_dialog_title`]; empty for `None`.
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_dialog_title(surface_id: String, frame_url: String) -> String {
+    lxapp::url_surface_dialog_title(&surface_id, &frame_url).unwrap_or_default()
+}
+
+/// See [`lxapp::url_surface_dialog_closed`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_dialog_closed(surface_id: String) {
+    lxapp::url_surface_dialog_closed(&surface_id);
+}
+
+/// See [`lxapp::url_surface_crashed`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_crashed(surface_id: String) {
+    lxapp::url_surface_crashed(&surface_id);
+}
+
 #[cfg(feature = "webview")]
 #[napi]
 pub fn webview_load_error_document(url: String) -> String {

@@ -2218,6 +2218,21 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfacePersonActed<'a>(
 
 #[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfaceCrashed<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    surface_id: JString<'a>,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
+        lxapp::url_surface_crashed(&surface_id);
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[cfg(feature = "webview")]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_webviewLoadErrorDocument<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,

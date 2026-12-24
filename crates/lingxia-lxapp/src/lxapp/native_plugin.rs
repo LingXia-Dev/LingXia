@@ -9,6 +9,7 @@ use super::{
     LxApp, NEXT_PLUGIN_FLOW_ID, PageQueryInput, PageSurfaceRequest, PageSurfaceTarget, PageTarget,
     PluginFlowResolution, SurfaceKind, SurfacePosition,
 };
+use crate::page::PageHandle;
 use lingxia_platform::traits::ui::WindowChrome;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -60,6 +61,7 @@ pub struct NativePluginPage {
     flow_id: u64,
     surface_id: String,
     page_instance_id: String,
+    page: PageHandle,
     settled: oneshot::Receiver<PluginFlowResolution>,
 }
 
@@ -80,6 +82,11 @@ impl NativePluginPage {
     /// The page's instance id in the host lxapp, which automation addresses it by.
     pub fn page_instance_id(&self) -> &str {
         &self.page_instance_id
+    }
+
+    /// The page, to give it something of native code's.
+    pub fn page(&self) -> PageHandle {
+        self.page.clone()
     }
 
     /// Resolves when the page ends: `Closed(json)` from `lx.plugin.close(result)`, `Canceled`
@@ -250,12 +257,23 @@ impl LxApp {
             }
         };
 
+        let Some(page) = self
+            .get_page_by_instance_id_str(&page_instance_id)
+            .map(|page| page.handle())
+        else {
+            self.end_native_plugin_flow(&plugin_id, flow_id, PluginFlowResolution::Canceled);
+            return Err(lingxia_error::Error::new(
+                lingxia_error::code::ABORT,
+                "the page was closed while it opened",
+            ));
+        };
         Ok(NativePluginPage {
             app: self,
             plugin_id,
             flow_id,
             surface_id,
             page_instance_id,
+            page,
             settled,
         })
     }
@@ -312,7 +330,7 @@ impl LxApp {
         request: PageSurfaceRequest,
         chrome: WindowChrome,
     ) -> Result<String, lingxia_error::Error> {
-        let opened = self.open_lxapp_owned_page_surface(request, chrome)?;
+        let opened = self.open_host_page_surface(request, chrome)?;
         let surface_id = opened.id.clone();
         let failed = |message: String| {
             let _ = self.close_surface(&surface_id, "failed");
@@ -527,12 +545,12 @@ pub(super) fn native_surface_request(
         surface_id,
         PageSurfaceTarget::Page(PageTarget::Path(base_path)),
     )
-    .query(query.map(PageQueryInput::Raw))
-    .kind(SurfaceKind::Overlay)
-    .role(lingxia_surface::Role::Float)
-    .width_ratio(1.0);
+    .query(query.map(PageQueryInput::Raw));
     match presentation {
         NativePagePresentation::Cover => request
+            .kind(SurfaceKind::Overlay)
+            .role(lingxia_surface::Role::Float)
+            .width_ratio(1.0)
             .height_ratio(1.0)
             .position(SurfacePosition::Center)
             .interaction(lingxia_surface::SurfaceInteraction {
@@ -540,23 +558,7 @@ pub(super) fn native_surface_request(
                 dismiss: lingxia_surface::FloatDismiss::Manual,
                 modal: true,
             }),
-        NativePagePresentation::Sheet { height_ratio } => request
-            .height_ratio(height_ratio.clamp(0.1, 1.0))
-            .position(SurfacePosition::Bottom)
-            .interaction(lingxia_surface::SurfaceInteraction {
-                close_button: true,
-                dismiss: lingxia_surface::FloatDismiss::Manual,
-                modal: true,
-            }),
-        NativePagePresentation::Drawer { width } => request
-            .width_ratio(None)
-            .width(width.max(1.0))
-            .height_ratio(1.0)
-            .position(SurfacePosition::Left)
-            .interaction(lingxia_surface::SurfaceInteraction {
-                close_button: false,
-                dismiss: lingxia_surface::FloatDismiss::TapOutside,
-                modal: true,
-            }),
+        NativePagePresentation::Sheet { height_ratio } => request.sheet(height_ratio),
+        NativePagePresentation::Drawer { width } => request.drawer(width),
     }
 }

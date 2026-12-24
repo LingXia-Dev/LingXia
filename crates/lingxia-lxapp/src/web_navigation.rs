@@ -9,11 +9,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget, open_url_detached};
-use lingxia_webview::EngineActivation;
 use lingxia_webview::url_callback::CallbackUrl;
+use lingxia_webview::{DialogGate, EngineActivation, dialog_title};
 use tokio::sync::oneshot;
 
-use crate::lxapp::UrlCallbackWaitError;
+use crate::lxapp::LxApp;
+use crate::web_document::WebDocumentEnd;
 
 /// What a document does with an address.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,7 +127,7 @@ pub(crate) fn scheme_only(url: &str) -> String {
     split_scheme(url.trim()).map_or_else(|| "?:".to_string(), |(scheme, _)| format!("{scheme}:"))
 }
 
-pub(crate) type Outcome = Result<String, UrlCallbackWaitError>;
+pub(crate) type Outcome = Result<String, WebDocumentEnd>;
 
 /// A wait for the navigation to a callback URL. Whatever comes first ends it, once.
 #[derive(Debug)]
@@ -163,6 +164,54 @@ impl CallbackWait {
             self.end(Ok(url.trim().to_string()));
         }
         !self.is_over()
+    }
+}
+
+/// Whether a web document native code owns may show `url`: `https`, or `http` to this machine or in
+/// a dev session.
+pub(crate) fn is_secure(url: &str, dev_mode: bool) -> bool {
+    let Some((scheme, _)) = split_scheme(url) else {
+        return false;
+    };
+    let uri = url.parse::<http::Uri>().ok();
+    let host = uri.as_ref().and_then(|uri| uri.host()).unwrap_or_default();
+    match scheme.as_str() {
+        "https" => !host.is_empty(),
+        "http" => !host.is_empty() && (is_loopback(host) || loads_plain_http(host, dev_mode)),
+        _ => false,
+    }
+}
+
+/// Whether a dev session loads plain `http` from `host`. Apple's systems refuse it from a public
+/// name, and WebKit says nothing of a redirect they refused, so the policy does.
+pub(crate) fn loads_plain_http(host: &str, dev_session: bool) -> bool {
+    let host = host.trim_matches(|ch| ch == '[' || ch == ']');
+    let public = host.contains('.')
+        && !host.to_ascii_lowercase().ends_with(".local")
+        && host.parse::<std::net::IpAddr>().is_err();
+    dev_session && !(public && cfg!(target_vendor = "apple"))
+}
+
+fn is_loopback(host: &str) -> bool {
+    let host = host
+        .trim_matches(|ch| ch == '[' || ch == ']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    host == "localhost"
+        || host.ends_with(".localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Where a document granted to a page goes with `url`, which is not its callback. New windows open
+/// in its place, and its subframes are its own business.
+pub(crate) fn granted_step(url: &str, top_level: bool) -> Step {
+    match Address::of(url) {
+        Address::Web if !top_level || is_secure(url, crate::is_dev_session()) => Step::Load,
+        Address::Blank | Address::Inline if !top_level => Step::Load,
+        Address::App(address) if top_level => Step::Leave(address),
+        _ => Step::Cancel,
     }
 }
 
@@ -203,7 +252,7 @@ impl LeaveGate {
     }
 
     /// Has the system view `address` for `app`, if it may leave now.
-    pub(crate) fn leave(&self, app: &crate::LxApp, on_screen: bool, address: String) {
+    pub(crate) fn leave(&self, app: &LxApp, on_screen: bool, address: String) {
         if let Err(reason) = self.admits(on_screen, IN_FRONT.load(Ordering::Relaxed)) {
             crate::info!(
                 "dropped a link to another app ({}): {reason}",
@@ -239,14 +288,19 @@ const CLOSING: Duration = Duration::from_millis(300);
 #[derive(Debug)]
 struct UrlSurface {
     id: String,
-    appid: String,
+    app: Weak<LxApp>,
     /// Set when native code waits for a callback URL in this surface.
     callback: Option<CallbackWait>,
     gate: LeaveGate,
     acts: Mutex<EngineActivation>,
+    dialogs: Mutex<DialogGate>,
 }
 
 impl UrlSurface {
+    fn is_over(&self) -> bool {
+        self.callback.as_ref().is_some_and(CallbackWait::is_over)
+    }
+
     fn step(&self, url: &str, main_frame: bool, new_window: bool) -> Step {
         if self
             .callback
@@ -261,6 +315,13 @@ impl UrlSurface {
         let keeps_its_place = new_window && self.callback.is_some();
         match Address::of(url) {
             Address::Web if keeps_its_place => Step::Leave(url.trim().to_string()),
+            Address::Web
+                if top_level
+                    && self.callback.is_some()
+                    && !is_secure(url.trim(), crate::is_dev_session()) =>
+            {
+                Step::Cancel
+            }
             Address::Web => Step::Load,
             Address::Blank if !keeps_its_place => Step::Load,
             Address::Inline if !top_level => Step::Load,
@@ -275,8 +336,8 @@ impl UrlSurface {
             Step::Load => true,
             Step::Cancel => false,
             Step::Leave(address) => {
-                if let Some(app) = crate::lxapp::try_get(&self.appid) {
-                    let on_screen = app.shell_surface_visible(&self.id) == Some(true);
+                if let Some(app) = self.app.upgrade() {
+                    let on_screen = app.is_surface_on_screen(&self.id);
                     self.gate.leave(&app, on_screen, address);
                 }
                 false
@@ -291,13 +352,14 @@ pub(crate) struct OpenUrlSurface(Arc<UrlSurface>);
 
 impl OpenUrlSurface {
     /// Answers for the surface `id`, unique in the window, from now on.
-    pub(crate) fn new(id: &str, appid: &str, callback: Option<CallbackWait>) -> Self {
+    pub(crate) fn new(id: &str, app: Weak<LxApp>, callback: Option<CallbackWait>) -> Self {
         let surface = Arc::new(UrlSurface {
             id: id.to_string(),
-            appid: appid.to_string(),
+            app,
             callback,
             gate: LeaveGate::default(),
             acts: Mutex::default(),
+            dialogs: Mutex::default(),
         });
         let mut open = lock(&OPEN);
         let open = open.get_or_insert_default();
@@ -316,7 +378,7 @@ impl Drop for OpenUrlSurface {
         std::mem::drop(crate::executor::spawn(async move {
             tokio::time::sleep(CLOSING).await;
             if let Some(callback) = &surface.callback {
-                callback.end(Err(UrlCallbackWaitError::Cancelled));
+                callback.end(Err(WebDocumentEnd::Closed));
             }
         }));
     }
@@ -329,10 +391,6 @@ static OPEN: Mutex<Option<HashMap<String, Weak<UrlSurface>>>> = Mutex::new(None)
 /// was asked to open the address, or nothing happens. Each platform asks for every navigation of
 /// the view it shows the surface in, and for every window that view wants to open (`new_window`).
 pub fn url_surface_loads(id: &str, url: &str, main_frame: bool, new_window: bool) -> bool {
-    // An open channel hears a surface as it hears a browser tab.
-    if lingxia_webview::url_callback::dispatch(url) {
-        return false;
-    }
     open_url_surface(id).is_some_and(|surface| surface.loads(url, main_frame, new_window))
 }
 
@@ -349,6 +407,30 @@ pub fn url_surface_person_acted(id: &str, by_engine: bool) {
 /// Whether native code waits for a callback URL in the URL surface `id`.
 pub fn url_surface_waits(id: &str) -> bool {
     open_url_surface(id).is_some_and(|surface| surface.callback.is_some())
+}
+
+/// The title of an `alert`, `confirm` or `prompt` that the frame at `frame_url` opens in the URL
+/// surface `id`, for a platform that draws them itself. `None` answers it as Cancel, unseen;
+/// otherwise the platform owes one [`url_surface_dialog_closed`].
+pub fn url_surface_dialog_title(id: &str, frame_url: &str) -> Option<String> {
+    let surface = open_url_surface(id)?;
+    let shows = !surface.is_over() && lock(&surface.dialogs).admit(Instant::now());
+    shows.then(|| dialog_title(frame_url))
+}
+
+pub fn url_surface_dialog_closed(id: &str) {
+    if let Some(surface) = open_url_surface(id) {
+        lock(&surface.dialogs).closed(Instant::now());
+    }
+}
+
+/// The process that rendered the URL surface `id` died.
+pub fn url_surface_crashed(id: &str) {
+    if let Some(surface) = open_url_surface(id)
+        && let Some(callback) = &surface.callback
+    {
+        callback.end(Err(WebDocumentEnd::Crashed));
+    }
 }
 
 fn open_url_surface(id: &str) -> Option<Arc<UrlSurface>> {

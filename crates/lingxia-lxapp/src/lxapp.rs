@@ -201,8 +201,6 @@ pub use surface::{
     register_surface_visibility_observer, someone_looks_on,
 };
 pub(crate) use surface::{SurfaceRecords, view_surface_context_snapshot};
-#[cfg(feature = "webview")]
-pub use surface::{UrlCallbackSurface, UrlCallbackWaitError};
 pub use surface_retention::release_retained_surfaces;
 use version::Version;
 
@@ -7620,6 +7618,309 @@ mod manifest_reload_tests {
         );
     }
 
+    fn grant_web_document(
+        page: &crate::PageHandle,
+    ) -> Result<(String, crate::web_document::WebDocument), lingxia_error::Error> {
+        crate::web_document::grant(
+            page,
+            crate::web_document::WebDocumentRequest::new(
+                "https://id.example/authorize?marker=start",
+                "app-test://signed-in",
+            ),
+        )
+    }
+
+    /// Why the `<webview>` document `node` may not show `source`.
+    async fn refusal(page: &PageInstance, source: &str, node: &str) -> String {
+        let refused = page
+            .open_embedded_document_typed(node, source, Default::default())
+            .await
+            .err()
+            .expect("it shows nothing");
+        let crate::OpenEmbeddedError::Source(refused) = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(refused.code, crate::EmbeddedErrorCode::NotGranted);
+        assert!(!refused.message.contains("example"), "{}", refused.message);
+        let why = refused.message.strip_prefix("this `src` ");
+        why.expect("says what is wrong with it").to_string()
+    }
+
+    #[tokio::test]
+    async fn a_web_document_is_for_one_webview_of_its_page_once() {
+        use crate::web_document::WebDocumentEnd;
+        let (_temp, app, page) = gpu_factory_fixture();
+        let other =
+            PageInstance::new_headless(app.appid.clone(), "pages/home/index.js".into(), &app);
+        let (source, document) = grant_web_document(&page.handle()).unwrap();
+        assert_eq!(
+            refusal(&other, &source, "wv-1-1").await,
+            "belongs to another page"
+        );
+        assert_eq!(
+            refusal(&page, "lx-web-document:guess", "wv-1-1").await,
+            "is unknown"
+        );
+        assert!(page.claim_web_document(&source, "wv-1-1"));
+        assert!(page.claim_web_document(&source, "wv-1-1"), "the same one");
+        assert_eq!(
+            refusal(&page, &source, "wv-2-2").await,
+            "is shown by another `<webview>`; move it with one `useWebView()` handle"
+        );
+        page.release_web_document("wv-2-2");
+
+        let (next, _next) = grant_web_document(&page.handle()).unwrap();
+        page.release_web_document("wv-1-1");
+        assert_eq!(document.wait().await, Err(WebDocumentEnd::Closed));
+        assert_eq!(
+            refusal(&page, &source, "wv-3-3").await,
+            "was already shown once; grant again"
+        );
+        assert!(page.claim_web_document(&next, "wv-3-3"));
+
+        let (source, dropped) = grant_web_document(&page.handle()).unwrap();
+        drop(dropped);
+        assert_eq!(
+            refusal(&page, &source, "wv-4-4").await,
+            "has ended; grant again"
+        );
+    }
+
+    #[test]
+    fn a_route_grants_to_the_visit_that_called_it() {
+        use crate::host::{AuthenticatedCaller, HostInvocationContext};
+        let (_temp, app, page) = gpu_factory_fixture();
+        let caller = AuthenticatedCaller::for_lxapp(&app);
+        let called_by = |page: Option<&PageInstance>| {
+            HostInvocationContext::for_dispatch(Arc::clone(&app), &caller, page).unwrap()
+        };
+        let nobody = crate::PageHandle::__acquire(&called_by(None)).unwrap_err();
+        assert_eq!(nobody.code(), lingxia_error::code::INVALID_ARG);
+        assert!(nobody.message().contains("`page.native`"), "{nobody}");
+
+        let slow = called_by(Some(&page));
+        page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload);
+        let left = crate::PageHandle::__acquire(&slow).unwrap();
+        let refused = grant_web_document(&left).err().unwrap();
+        assert_eq!(refused.code(), lingxia_error::code::INVALID_STATE);
+        let now = crate::PageHandle::__acquire(&called_by(Some(&page))).unwrap();
+        assert!(grant_web_document(&now).is_ok());
+    }
+
+    #[test]
+    fn a_web_document_needs_a_gpu_view_page() {
+        let (_temp, _app, page) = popped_fixture("webview");
+        let refused = grant_web_document(&page.handle()).err().unwrap();
+        assert_eq!(refused.code(), lingxia_error::code::NOT_SUPPORTED);
+        assert_eq!(refused.message(), "a `<webview>` needs a GPU View page");
+    }
+
+    // Elsewhere a headless WebView stays requested and never fails.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_device_without_a_web_view_tells_both_sides() {
+        use crate::web_document::WebDocumentEnd;
+        let (_temp, _app, page) = gpu_factory_fixture();
+        let (source, document) = grant_web_document(&page.handle()).unwrap();
+        let failed = page
+            .open_embedded_document("wv-1-1", &source, Default::default())
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(failed.reason(), Some("webviewUnsupported"));
+        assert_eq!(document.wait().await, Err(WebDocumentEnd::Unavailable));
+    }
+
+    fn viewed(url: &str) -> [lingxia_platform::fake::Call; 1] {
+        [lingxia_platform::fake::Call::OpenUrl {
+            url: url.to_string(),
+            target: lingxia_platform::traits::links::OpenUrlTarget::External,
+        }]
+    }
+
+    /// Waits for the system to be asked to open an address.
+    async fn opened_outside(app: &LxApp) -> Vec<lingxia_platform::fake::Call> {
+        for _ in 0..200 {
+            let calls = app.platform.calls_to("open_url");
+            if !calls.is_empty() {
+                return calls;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        Vec::new()
+    }
+
+    #[tokio::test]
+    async fn a_link_to_another_app_opens_it_from_a_document_on_screen() {
+        let link = "pay-app://confirm?token=1";
+        let (_temp, app, page) = gpu_factory_fixture();
+        let (hidden, _hidden) = grant_web_document(&page.handle()).unwrap();
+        assert!(!page.web_document_loads_for_test(&hidden, "wv-1-1", link));
+        page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
+        let (shown, _shown) = grant_web_document(&page.handle()).unwrap();
+        assert!(!page.web_document_loads_for_test(&shown, "wv-2-2", link));
+        assert_eq!(
+            opened_outside(&app).await,
+            viewed(link),
+            "the one on screen"
+        );
+        assert!(
+            page.web_document_loads_for_test(&shown, "wv-2-2", "https://id.example/next"),
+            "the document stays"
+        );
+    }
+
+    #[test]
+    fn a_window_for_a_web_document_ends_with_it() {
+        use crate::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
+        let (_temp, app, _page) = gpu_factory_fixture();
+        let request = || WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
+        let sheet = WebDocumentPlacement::Sheet { height_ratio: 0.9 };
+        assert!(open(&app, request(), sheet).is_err(), "the lxapp is closed");
+
+        app.set_status(LxAppSessionStatus::Opened);
+        for placement in [
+            sheet,
+            WebDocumentPlacement::Drawer { width: 420.0 },
+            WebDocumentPlacement::Dialog {
+                width: 480.0,
+                height: 640.0,
+            },
+        ] {
+            let document = open(&app, request(), placement).unwrap();
+            let surfaces = app.runtime_surface_info();
+            assert_eq!(surfaces.len(), 1, "{placement:?}");
+            assert!(surfaces[0].url_callback && surfaces[0].ephemeral_web_data);
+            drop(document);
+            assert!(app.runtime_surface_info().is_empty(), "{placement:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_page_that_ended_keeps_no_web_document_and_gets_none() {
+        use crate::web_document::WebDocumentEnd;
+        let (_temp, app, page) = gpu_factory_fixture();
+        type End = fn(&PageInstance);
+        let ends: [(&str, End); 2] = [
+            ("left", |page| {
+                page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload)
+            }),
+            ("taken down", PageInstance::detach_webview),
+        ];
+        for (how, end) in ends {
+            let handle = page.handle();
+            let (source, shown) = grant_web_document(&handle).unwrap();
+            assert!(page.claim_web_document(&source, how));
+            let (_, waiting) = grant_web_document(&handle).unwrap();
+            end(&page);
+            assert_eq!(shown.wait().await, Err(WebDocumentEnd::Closed), "{how}");
+            assert_eq!(waiting.wait().await, Err(WebDocumentEnd::Closed), "{how}");
+            let refused = grant_web_document(&handle).err().expect(how);
+            assert_eq!(refused.code(), lingxia_error::code::INVALID_STATE);
+            assert!(grant_web_document(&page.handle()).is_ok(), "a later entry");
+        }
+        let gone =
+            PageInstance::new_headless(app.appid.clone(), "pages/home/index.js".into(), &app)
+                .handle();
+        assert!(grant_web_document(&gone).is_err());
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn a_page_handle_taken_at_the_open_outlives_the_visit_before_it() {
+        use crate::lifecycle::PageLifecycleEvent;
+        let _host = crate::headless_views();
+        let temp = tempfile::tempdir().unwrap();
+        let (host_root, plugin_root) = (temp.path().join("host"), temp.path().join("plugin"));
+        std::fs::create_dir_all(host_root.join("pages/home")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/signin")).unwrap();
+        let appid = format!("app.lingxia.page-handle.{}", Uuid::new_v4());
+        write_manifest(
+            &host_root,
+            &appid,
+            r#"{
+              "appId": "APPID",
+              "version": "1.0.0",
+              "logic": false,
+              "pages": [{"name": "home", "path": "pages/home/index"}],
+              "plugins": {
+                "account": {"lxPluginId": "com.example.account", "version": "^1.0.0"}
+              }
+            }"#,
+        );
+        std::fs::write(
+            plugin_root.join("lxplugin.json"),
+            r#"{
+              "lxPluginId": "com.example.account",
+              "version": "1.0.0",
+              "renderer": "gpu",
+              "pages": [{"name": "signin", "path": "pages/signin/index"}]
+            }"#,
+        )
+        .unwrap();
+        crate::plugin::register_dev_plugin_source(&appid, "com.example.account", plugin_root);
+        let app = dev_app(&host_root, &appid);
+        // As a native plugin page opens: owned by the lxapp, in an instance of its own.
+        let open = || {
+            let created = app
+                .create_page_instance_with_isolation(
+                    PageOwner::Scene(SceneId("system".to_string())),
+                    PageTarget::Path("lxplugin/com.example.account/pages/signin/index".into()),
+                    None,
+                    PresentationKind::Overlay,
+                    true,
+                )
+                .unwrap();
+            app.get_page_by_instance_id(&created.page_instance_id)
+                .unwrap()
+        };
+        let before = open();
+        let stale = before.handle();
+        before.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+        app.dispose_page_instance(&before.instance_id(), CloseReason::Programmatic)
+            .unwrap();
+        let page = open();
+        let handle = page.handle();
+        page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+        assert!(grant_web_document(&handle).is_ok(), "opened again");
+        assert!(grant_web_document(&stale).is_err(), "the visit that ended");
+        crate::plugin::clear_dev_plugin_sources_for_app(&appid);
+
+        // An instance entered again at once still owes the reset of its last visit.
+        let (_temp, app, page) = popped_fixture("gpu");
+        let stale = page.handle();
+        page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
+        app.schedule_page_reset(&page);
+        let handle = page.handle();
+        page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+        assert!(!page.take_reset_pending(), "the entry settled the reset");
+        assert!(grant_web_document(&handle).is_ok(), "entered again");
+        assert!(grant_web_document(&stale).is_err(), "the visit that ended");
+    }
+
+    #[test]
+    fn a_web_document_grant_names_no_url_it_refuses() {
+        let (_temp, _app, page) = gpu_factory_fixture();
+        for (start, callback, argument) in [
+            (
+                "http://id.example/marker",
+                "app-test://signed-in",
+                "`start_url`",
+            ),
+            ("file:///marker", "app-test://signed-in", "`start_url`"),
+            ("marker", "app-test://signed-in", "`start_url`"),
+            ("https://id.example/marker", "marker", "`callback_url`"),
+        ] {
+            let request = crate::web_document::WebDocumentRequest::new(start, callback);
+            let error = crate::web_document::grant(&page.handle(), request)
+                .err()
+                .expect(start);
+            assert_eq!(error.code(), lingxia_error::code::INVALID_ARG, "{start}");
+            assert!(error.message().starts_with(argument), "{error}");
+            assert!(!error.to_string().contains("marker"), "{error}");
+        }
+    }
+
     #[test]
     fn gpu_module_source_needs_a_catalog_route_of_a_gpu_lxapp() {
         let (temp, app, page) = gpu_factory_fixture();
@@ -8149,7 +8450,7 @@ mod manifest_reload_tests {
             let chrome = native_plugin::native_chrome(presentation);
             let request =
                 native_plugin::native_surface_request(id(name), other.into(), None, presentation);
-            let opened = app.open_lxapp_owned_page_surface(request, chrome).unwrap();
+            let opened = app.open_host_page_surface(request, chrome).unwrap();
             assert_eq!(floats(&view(&opened)), over_others, "{name}");
             close(opened);
         }

@@ -1388,12 +1388,18 @@ define_class!(
                 return;
             }
 
+            // The view is gone to the runtime; what its document still asks for loads nowhere.
+            let Some(managed_webview) = managed_webview else {
+                cancel_navigation();
+                return;
+            };
+
             let should_perform_download = unsafe {
                 let value: objc2::runtime::Bool =
                     msg_send![navigation_action, shouldPerformDownload];
                 value.as_bool()
             };
-            if should_perform_download && let Some(managed_webview) = &managed_webview {
+            if should_perform_download {
                 let rules = managed_webview.effective_options().rules();
                 if rules.downloads {
                     self.ivars()
@@ -1425,21 +1431,19 @@ define_class!(
             }
 
             // Check closure-based navigation handler first
-            if let Some(managed_webview) = &managed_webview {
-                let request =
-                    crate::NavigationRequest::new(url.clone(), has_user_gesture, is_main_frame);
-                match managed_webview.handle_navigation(&request) {
-                    NavigationPolicy::Cancel => {
-                        log::info!(
-                            "Apple decidePolicy canceled by navigation handler webtag={} url={}",
-                            webtag,
-                            logged_url
-                        );
-                        cancel_navigation();
-                        return;
-                    }
-                    NavigationPolicy::Allow => {} // fall through to existing logic
+            let request =
+                crate::NavigationRequest::new(url.clone(), has_user_gesture, is_main_frame);
+            match managed_webview.handle_navigation(&request) {
+                NavigationPolicy::Cancel => {
+                    log::info!(
+                        "Apple decidePolicy canceled by navigation handler webtag={} url={}",
+                        webtag,
+                        logged_url
+                    );
+                    cancel_navigation();
+                    return;
                 }
+                NavigationPolicy::Allow => {} // fall through to existing logic
             }
 
             if !self.ivars().intercept_https_navigation {
@@ -1467,21 +1471,16 @@ define_class!(
                 }
             };
 
-            // Dispatch to closure-based scheme handler
-            let response = if let Some(webview) = &managed_webview {
-                // This navigation-policy callback does not prove a document
-                // relationship for the intercepted request.
-                webview.handle_contextual_scheme_request(
-                    "https",
-                    ContextualSchemeRequest::new(
-                        http_request,
-                        webview.native_view_id(),
-                        SchemeRequestFrame::Unproven,
-                    ),
-                )
-            } else {
-                None
-            };
+            // Dispatch to closure-based scheme handler. This navigation-policy callback does not
+            // prove a document relationship for the intercepted request.
+            let response = managed_webview.handle_contextual_scheme_request(
+                "https",
+                ContextualSchemeRequest::new(
+                    http_request,
+                    managed_webview.native_view_id(),
+                    SchemeRequestFrame::Unproven,
+                ),
+            );
             match response {
                 Some(_) => {
                     // log::info!("Miniapp handling HTTPS navigation, canceling: {}", url);
@@ -1513,7 +1512,7 @@ define_class!(
             let Some(managed_webview) =
                 current_native_callback_webview(webtag, self.ivars().native_view_id)
             else {
-                allow_navigation();
+                cancel_navigation();
                 return;
             };
 

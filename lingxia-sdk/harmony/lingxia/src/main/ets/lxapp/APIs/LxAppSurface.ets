@@ -8,11 +8,12 @@ import { LingXiaWebView } from '../LingXiaWebView';
 import { PersonActs } from '../PersonActs';
 import { endWebDocument, leaveWebDocument, loadWebDocument } from '../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
-import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
+import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
 import { SurfaceCloseButton } from './surface/SurfaceChrome';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
+import { SurfaceWebDialogHost, SurfaceWebDialogs } from './surface/SurfaceWebDialogs';
 import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, NO_TOUCH, WHOLE_TOUCH } from '../AsideRegion';
 
 const DOMAIN = 0x0000;
@@ -875,6 +876,7 @@ export struct SurfaceManager {
   @StorageProp('lxAsideState') @Watch('publishTouchArea') private aside: AsideState = AsideRegionModel.emptyState();
   private pageControllers: Map<string, webview.WebviewController> = new Map();
   private personActs: PersonActs = new PersonActs();
+  private webDialogs: SurfaceWebDialogs = new SurfaceWebDialogs();
   private webControllers: Map<string, webview.WebviewController> = new Map();
   private windowOpVersion: number = 0;
   private fullscreenWindowActive: boolean = false;
@@ -938,7 +940,7 @@ export struct SurfaceManager {
       this.attachUrlSurface(state);
     }
     this.syncFullscreenMode();
-    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.url} frame=${state.leftVp},${state.topVp},${state.widthVp},${state.heightVp}`);
+    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.urlCallback ? '(a sign-in)' : state.url} frame=${state.leftVp},${state.topVp},${state.widthVp},${state.heightVp}`);
     return true;
   }
 
@@ -1022,6 +1024,7 @@ export struct SurfaceManager {
         next.push(surface);
       } else {
         this.endOwnDocument(surface);
+        this.webDialogs.dismiss(surface.id);
       }
     }
     this.surfaces = next;
@@ -1057,6 +1060,7 @@ export struct SurfaceManager {
         ForEach(this.surfaces, (surface: SurfaceRenderState) => {
           this.SurfaceLayer(surface)
         }, (surface: SurfaceRenderState) => this.surfaceKey(surface.id, surface.appId))
+        SurfaceWebDialogHost({ dialogs: this.webDialogs })
       }
       .width('100%')
       .height('100%')
@@ -1180,6 +1184,17 @@ export struct SurfaceManager {
           }
           return !urlSurfaceLoads(surface.id, targetUrl, event.data.isMainFrame(), false);
         })
+        .onShowFileSelector((event) => {
+          // A sign-in takes no files; ArkWeb would show a picker of its own.
+          if (surface.urlCallback) {
+            event?.result.handleFileList([]);
+          }
+          return surface.urlCallback;
+        })
+        .onAlert((event) => this.webDialogs.alert(surface.id, event))
+        .onConfirm((event) => this.webDialogs.confirm(surface.id, event))
+        .onPrompt((event) => this.webDialogs.prompt(surface.id, event))
+        .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
         .multiWindowAccess(surface.urlCallback)
         .allowWindowOpenMethod(false)
         .onTouch((event: TouchEvent) => {
@@ -1196,6 +1211,9 @@ export struct SurfaceManager {
           if (this.personActs.isKey(event)) {
             urlSurfacePersonActed(surface.id, false);
           }
+        })
+        .onRenderExited(() => {
+          urlSurfaceCrashed(surface.id);
         })
         .onWindowNew((event) => {
           if (!surface.urlCallback || !event) {

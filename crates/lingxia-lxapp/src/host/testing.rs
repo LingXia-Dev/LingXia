@@ -239,7 +239,7 @@ impl TestStore {
             dismiss: crate::FloatDismiss::Manual,
             modal: true,
         });
-        app.open_lxapp_owned_page_surface(request, crate::WindowChrome::Full)
+        app.open_host_page_surface(request, crate::WindowChrome::Full)
             .map(|surface| surface.id)
     }
 

@@ -59,33 +59,22 @@ fn require_open_privilege(ctx: &JSContext) -> JSResult<()> {
 
 #[cfg(feature = "webview")]
 async fn url_callback(url: String, callback_url: String) -> JSResult<String> {
-    use lxapp::{PageSurfaceRequest, PageSurfaceTarget, SurfaceKind, SurfacePosition, SurfaceRole};
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(1);
+    use lxapp::web_document::{WebDocumentEnd, WebDocumentPlacement, WebDocumentRequest, open};
     let home = lxapp::automation::home_appid()
         .and_then(lxapp::try_get)
         .ok_or_else(|| auto_err("plugin.openUrlCallback: the home lxapp is not running"))?;
-    let request = PageSurfaceRequest::new(
-        format!(
-            "automation-url-callback-{}",
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ),
-        PageSurfaceTarget::Url(url),
-    )
-    .kind(SurfaceKind::Overlay)
-    .role(SurfaceRole::Float)
-    .width_ratio(1.0)
-    .height_ratio(DEFAULT_SHEET_HEIGHT_RATIO)
-    .position(SurfacePosition::Bottom);
-    let surface = home
-        .open_url_callback_surface(callback_url, request)
-        .map_err(open_err)?;
-    surface.wait().await.map_err(|_| {
-        error::coded(
+    let sheet = WebDocumentPlacement::Sheet {
+        height_ratio: DEFAULT_SHEET_HEIGHT_RATIO,
+    };
+    let document =
+        open(&home, WebDocumentRequest::new(url, callback_url), sheet).map_err(open_err)?;
+    document.wait().await.map_err(|end| match end {
+        WebDocumentEnd::Closed => error::coded(
             lingxia_error::code::ABORT,
             "plugin.openUrlCallback: the sheet was dismissed before the callback",
         )
-        .into()
+        .into(),
+        end => open_err(end.into()),
     })
 }
 

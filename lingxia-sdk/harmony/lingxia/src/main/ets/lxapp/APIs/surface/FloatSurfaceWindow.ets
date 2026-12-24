@@ -22,9 +22,10 @@ import { LingXiaWebView } from '../../LingXiaWebView';
 import { PersonActs } from '../../PersonActs';
 import { endWebDocument, leaveWebDocument, loadWebDocument } from '../../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
-import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
+import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
 import { SurfaceCloseButton } from './SurfaceChrome';
+import { SurfaceWebDialogHost, SurfaceWebDialogs } from './SurfaceWebDialogs';
 import { DevServiceMarkWindow } from '../../DevServiceMarkWindow';
 import { GpuPage } from '../../../view/GpuPage';
 import { GpuPageModel, GpuPages } from '../../../view/GpuPages';
@@ -217,6 +218,7 @@ struct LingXiaFloatSurfacePage {
   };
   private pageController: webview.WebviewController = new webview.WebviewController();
   private personActs: PersonActs = new PersonActs();
+  private webDialogs: SurfaceWebDialogs = new SurfaceWebDialogs();
   private urlController: webview.WebviewController = new webview.WebviewController();
   private webViewUiCallback = (action: string, info: WebViewInfo): void => {
     if (action === 'create') {
@@ -370,6 +372,17 @@ struct LingXiaFloatSurfacePage {
                 }
                 return !urlSurfaceLoads(this.layout!.id, targetUrl, event!.data.isMainFrame(), false);
               })
+              .onShowFileSelector((event) => {
+                // A sign-in takes no files; ArkWeb would show a picker of its own.
+                if (this.layout!.urlCallback) {
+                  event?.result.handleFileList([]);
+                }
+                return this.layout!.urlCallback;
+              })
+              .onAlert((event) => this.webDialogs.alert(this.layout!.id, event))
+              .onConfirm((event) => this.webDialogs.confirm(this.layout!.id, event))
+              .onPrompt((event) => this.webDialogs.prompt(this.layout!.id, event))
+              .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
               .multiWindowAccess(this.layout!.urlCallback)
               .allowWindowOpenMethod(false)
               .onTouch((event: TouchEvent) => {
@@ -386,6 +399,9 @@ struct LingXiaFloatSurfacePage {
                 if (this.personActs.isKey(event)) {
                   urlSurfacePersonActed(this.layout!.id, false);
                 }
+              })
+              .onRenderExited(() => {
+                urlSurfaceCrashed(this.layout!.id);
               })
               .onWindowNew((event) => {
                 if (!this.layout!.urlCallback || !event) {
@@ -428,6 +444,9 @@ struct LingXiaFloatSurfacePage {
         .backgroundColor(this.layout!.content === FLOAT_CONTENT_URL ? Color.White : Color.Transparent)
         .borderRadius(this.isFullscreen() ? 0 : FLOAT_CORNER_RADIUS)
         .clip(!this.isFullscreen())
+        if (this.layout!.content === FLOAT_CONTENT_URL && !this.layout!.browserTabId) {
+          SurfaceWebDialogHost({ dialogs: this.webDialogs })
+        }
         if (this.layout!.closeButton) {
           SurfaceCloseButton({
             surfaceRightVp: this.isFullscreen() ? this.layout!.screenWidthVp : this.layout!.leftVp + this.layout!.widthVp,

@@ -751,14 +751,29 @@ impl AuthenticatedCaller {
 pub struct HostInvocationContext {
     caller: AuthenticatedCaller,
     lxapp: Arc<LxApp>,
-    /// The page whose View issued the call; `None` for Logic-originated
-    /// calls. An id, so a stored context does not keep the page alive.
-    page: Option<crate::page::PageInstanceId>,
+    /// The page whose View or `page.native` issued the call, as it was when the call arrived. It
+    /// does not keep the page alive.
+    page: Option<CallingPage>,
     /// The native extension whose route is called, from the route's registration.
     extension: Option<&'static str>,
     /// The function a Logic caller passed after its input.
     #[cfg(feature = "js-appservice")]
     logic_function: Option<crate::appservice::LogicFunction>,
+}
+
+#[derive(Clone)]
+struct CallingPage {
+    id: crate::page::PageInstanceId,
+    handle: crate::page::PageHandle,
+}
+
+impl CallingPage {
+    fn of(page: &crate::page::PageInstance) -> Self {
+        Self {
+            id: page.instance_id(),
+            handle: page.handle(),
+        }
+    }
 }
 
 impl HostInvocationContext {
@@ -784,7 +799,7 @@ impl HostInvocationContext {
                 crate::page::PageInstanceId::parse(id).and_then(|parsed| {
                     lxapp
                         .get_page_by_instance_id(&parsed)
-                        .map(|p| p.instance_id())
+                        .map(|page| CallingPage::of(&page))
                 })
             }
             _ => None,
@@ -836,7 +851,7 @@ impl HostInvocationContext {
         Some(Self {
             caller: caller.clone(),
             lxapp,
-            page: page.map(|page| page.instance_id()),
+            page: page.map(CallingPage::of),
             extension: None,
             #[cfg(feature = "js-appservice")]
             logic_function: None,
@@ -855,9 +870,15 @@ impl HostInvocationContext {
         Arc::clone(&self.lxapp)
     }
 
-    /// The page whose View or `page.native` made this call, while it is still alive.
-    pub(crate) fn page(&self) -> Option<crate::page::PageInstance> {
-        self.lxapp.get_page_by_instance_id(self.page.as_ref()?)
+    /// The page whose View or `page.native` made this call; `None` when no page did (module-level
+    /// `native`). A route takes it as a [`PageHandle`](crate::PageHandle) parameter.
+    pub(crate) fn page(&self) -> Option<crate::page::PageHandle> {
+        self.page.as_ref().map(|page| page.handle.clone())
+    }
+
+    /// [`Self::page`], for the runtime's own routes.
+    pub(crate) fn page_instance(&self) -> Option<crate::page::PageInstance> {
+        self.lxapp.get_page_by_instance_id(&self.page.as_ref()?.id)
     }
 
     /// The native extension whose route this call reached, if any.
@@ -867,7 +888,7 @@ impl HostInvocationContext {
 
     /// The page instance id attached to this call, if any (`None` for module-level `native`).
     pub fn page_id(&self) -> Option<&str> {
-        self.page.as_ref().map(|id| id.as_str())
+        self.page.as_ref().map(|page| page.id.as_str())
     }
 }
 

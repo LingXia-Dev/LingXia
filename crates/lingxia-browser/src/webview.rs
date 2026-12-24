@@ -20,10 +20,10 @@ use lingxia_webview::runtime::{
     find_webview as find_managed_webview,
 };
 use lingxia_webview::{
-    IncomingWebMessage, LoadDataRequest, LoadError, LoadErrorPage, LogLevel, NavigationEvent,
-    NavigationPolicy, NavigationProgress, NewWindowPolicy, UserAgentOverride, WebTag, WebView,
-    WebViewBuilder, WebViewController, WebViewDataMode, WebViewDelegate, WebViewSession,
-    WebViewStateChange, render_load_error_page,
+    FileChooserResponse, IncomingWebMessage, LoadDataRequest, LoadError, LoadErrorPage, LogLevel,
+    NativeWebViewId, NavigationEvent, NavigationPolicy, NavigationProgress, NewWindowPolicy,
+    UserAgentOverride, WebTag, WebView, WebViewBuilder, WebViewController, WebViewDataMode,
+    WebViewDelegate, WebViewSession, WebViewStateChange, render_load_error_page,
 };
 use std::sync::Arc;
 
@@ -39,6 +39,7 @@ struct BrowserTabDelegate {
     session_id: u64,
     create_token: u64,
     data_mode: WebViewDataMode,
+    /// The callback window whose document this tab is.
     callback_surface: Option<Arc<str>>,
     navigation: std::sync::Mutex<BrowserTabNavigationState>,
 }
@@ -201,6 +202,12 @@ impl WebViewDelegate for BrowserTabDelegate {
         }
     }
 
+    fn on_web_content_process_terminated(&self, _native_view: NativeWebViewId) {
+        if let Some(surface) = &self.callback_surface {
+            lxapp::url_surface_crashed(surface);
+        }
+    }
+
     fn on_person_acted(&self) {
         if let Some(surface) = &self.callback_surface {
             lxapp::url_surface_person_acted(surface, false);
@@ -276,6 +283,10 @@ impl WebViewDelegate for BrowserTabDelegate {
     fn handle_post_message(&self, _message: IncomingWebMessage) {}
 
     fn log(&self, level: LogLevel, message: &str) {
+        // Its console may hold an address of the sign-in.
+        if self.callback_surface.is_some() {
+            return;
+        }
         let log_level = match level {
             LogLevel::Error => LxLogLevel::Error,
             LogLevel::Warn => LxLogLevel::Warn,
@@ -338,6 +349,8 @@ pub(crate) fn browser_create_webview(
     let owner_for_download = browser_owner.clone();
     let owner_for_file_chooser = browser_owner.clone();
     let callback_surface_for_navigation = callback_surface.clone();
+    // A sign-in takes and leaves no files, and its addresses stay out of the download list.
+    let refuses_files = callback_surface.is_some();
     let policy_session_for_navigation = Arc::new(std::sync::Mutex::new(
         BrowserNavigationPolicySession::default(),
     ));
@@ -456,6 +469,9 @@ pub(crate) fn browser_create_webview(
             NewWindowPolicy::Cancel
         })
         .on_download(move |request| {
+            if refuses_files {
+                return;
+            }
             let tab_id = tab_id_for_download.clone();
             let owner = owner_for_download.clone();
             rong::RongExecutor::global().spawn(async move {
@@ -464,7 +480,12 @@ pub(crate) fn browser_create_webview(
         })
         .on_file_chooser(move |request| {
             let owner = owner_for_file_chooser.clone();
-            async move { browser_choose_files(owner, request).await }
+            async move {
+                if refuses_files {
+                    return FileChooserResponse::Cancel;
+                }
+                browser_choose_files(owner, request).await
+            }
         })
         .create();
 

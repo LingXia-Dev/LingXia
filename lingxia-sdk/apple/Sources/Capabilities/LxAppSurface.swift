@@ -1295,6 +1295,7 @@ enum LxAppSurface {
         } else {
             entry.webView?.stopLoading()
             entry.webView?.navigationDelegate = nil
+            (entry.navigationDelegate as? WebNavigationDelegate)?.dismissDialogs()
         }
         // Multi-tab browser aside: a tab close removes just that tab. When the
         // closed node is the anchor (dockedContainer set) and other tabs
@@ -2269,6 +2270,7 @@ enum LxAppSurface {
         browserTabId: String = "",
         chrome: Int32
     ) -> Bool {
+        let logPath = urlCallback ? "(a sign-in)" : content.logPath
         // Mobile surfaces have no configurable desktop window decoration or
         // main-area browser tabs to take over.
         _ = chrome
@@ -2279,11 +2281,11 @@ enum LxAppSurface {
         // full-screen — the same way the primary lxapp page is shown. A float
         // (kind Overlay, role Float) keeps the positioned-popup treatment below.
         guard kind == kindPopup || kind == kindWindow else {
-            LXLog.error("unsupported mobile surface kind=\(kind) id=\(id) app=\(appId)", category: "Surface", appId: appId, path: content.logPath)
+            LXLog.error("unsupported mobile surface kind=\(kind) id=\(id) app=\(appId)", category: "Surface", appId: appId, path: logPath)
             return false
         }
         guard let windowScene = activeWindowScene() else {
-            LXLog.error("no active window scene for surface id=\(id) app=\(appId)", category: "Surface", appId: appId, path: content.logPath)
+            LXLog.error("no active window scene for surface id=\(id) app=\(appId)", category: "Surface", appId: appId, path: logPath)
             return false
         }
 
@@ -2583,6 +2585,7 @@ enum LxAppSurface {
         } else {
             entry.webView?.stopLoading()
             entry.webView?.navigationDelegate = nil
+            (entry.navigationDelegate as? WebNavigationDelegate)?.dismissDialogs()
         }
         if entry.inAside {
             entry.webView?.removeFromSuperview()
@@ -2784,6 +2787,7 @@ extension LxAppSurface {
     final class WebNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, PersonActDelegate {
         private let surfaceId: String
         private let initialURL: URL
+        private var dialogs: [UUID: WebDialog] = [:]
 
         init(surfaceId: String, initialURL: URL) {
             self.surfaceId = surfaceId
@@ -2813,8 +2817,62 @@ extension LxAppSurface {
             return nil
         }
 
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
+            ask(over: webView, .alert, message, by: frame) { _, _ in completionHandler() }
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
+            ask(over: webView, .confirm, message, by: frame) { accepted, _ in completionHandler(accepted) }
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
+            ask(over: webView, .prompt, prompt, defaultText: defaultText, by: frame) { accepted, text in
+                completionHandler(accepted ? text ?? "" : nil)
+            }
+        }
+
+        private func ask(
+            over webView: WKWebView, _ kind: WebDialog.Kind, _ message: String,
+            defaultText: String? = nil, by frame: WKFrameInfo,
+            answer: @escaping @MainActor (Bool, String?) -> Void
+        ) {
+            let origin = frame.securityOrigin
+            let asker = origin.host.isEmpty
+                ? frame.request.url?.absoluteString ?? ""
+                : "\(origin.protocol)://\(origin.host)"
+            let title = urlSurfaceDialogTitle(surfaceId, asker).toString()
+            guard !title.isEmpty else { return answer(false, nil) }
+            let key = UUID()
+            let surfaceId = surfaceId
+            let dialog = WebDialog.show(
+                over: webView, kind: kind.rawValue, title: title, message: message,
+                defaultText: defaultText
+            ) { [weak self] accepted, text in
+                self?.dialogs[key] = nil
+                urlSurfaceDialogClosed(surfaceId)
+                answer(accepted, text)
+            }
+            // The answer comes by itself when nothing could be shown.
+            dialogs[key] = dialog
+        }
+
+        /// The surface goes, and what it asked goes with it, answered as Cancel.
+        func dismissDialogs() {
+            dialogs.values.forEach { $0.dismiss() }
+        }
+
+        /// A sign-in takes no files. Before 18.4 iOS shows a picker of its own and asks nobody.
+        @available(iOS 18.4, *)
+        func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void) {
+            completionHandler(nil)
+        }
+
         func personActed() {
             urlSurfacePersonActed(surfaceId, false)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            urlSurfaceCrashed(surfaceId)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

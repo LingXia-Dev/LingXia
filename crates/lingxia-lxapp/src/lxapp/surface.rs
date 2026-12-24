@@ -1,5 +1,6 @@
 use super::*;
 use crate::LxAppDelegate;
+#[cfg(feature = "webview")]
 use lingxia_platform::Platform;
 use lingxia_platform::traits::app_runtime::{LxAppRegionMoves, Region};
 use lingxia_platform::traits::ui::{
@@ -1135,6 +1136,32 @@ impl WindowSurfaceController {
         })
     }
 
+    /// Whether an lxapp off screen took the float `id` with it.
+    #[cfg(feature = "webview")]
+    fn is_float_hidden(&self, id: &str) -> bool {
+        let plan = self.manager.lock().unwrap().presentation_plan();
+        plan.floats
+            .iter()
+            .any(|float| float.id == id && !float.visible)
+    }
+
+    /// The front-most float of the host's own on screen: a cover, a sheet or a drawer.
+    #[cfg(feature = "webview")]
+    fn host_float_in_front(&self) -> Option<String> {
+        let manager = self.manager.lock().unwrap();
+        let plan = manager.presentation_plan();
+        let of_host = |id: &str| {
+            manager
+                .graph()
+                .get(id)
+                .is_some_and(|it| it.owner == lingxia_surface::SurfaceOwner::Host)
+        };
+        let mut floats = plan.floats.into_iter().rev();
+        floats
+            .find(|float| float.visible && of_host(&float.id))
+            .map(|float| float.id)
+    }
+
     /// Mirror a host-declared aside into the core graph, seeding the root `main`
     /// if absent so the aside has a primary to dock to, and commit.
     fn register_host_aside(
@@ -1867,6 +1894,50 @@ impl PageSurfaceRequest {
         }
     }
 
+    /// A bottom sheet over everything, `height_ratio` of the window high, with a close button.
+    pub(crate) fn sheet(self, height_ratio: f64) -> Self {
+        self.kind(SurfaceKind::Overlay)
+            .role(lingxia_surface::Role::Float)
+            .width_ratio(1.0)
+            .height_ratio(height_ratio.clamp(0.1, 1.0))
+            .position(SurfacePosition::Bottom)
+            .interaction(lingxia_surface::SurfaceInteraction {
+                close_button: true,
+                dismiss: lingxia_surface::FloatDismiss::Manual,
+                modal: true,
+            })
+    }
+
+    /// A full-height panel on the window's left edge, `width` points wide; a tap outside closes it.
+    pub(crate) fn drawer(self, width: f64) -> Self {
+        self.kind(SurfaceKind::Overlay)
+            .role(lingxia_surface::Role::Float)
+            .width_ratio(None)
+            .width(width.max(1.0))
+            .height_ratio(1.0)
+            .position(SurfacePosition::Left)
+            .interaction(lingxia_surface::SurfaceInteraction {
+                close_button: false,
+                dismiss: lingxia_surface::FloatDismiss::TapOutside,
+                modal: true,
+            })
+    }
+
+    /// A dialog in the middle of the window, sized in points, with a close button.
+    #[cfg(feature = "webview")]
+    pub(crate) fn dialog(self, width: f64, height: f64) -> Self {
+        self.kind(SurfaceKind::Overlay)
+            .role(lingxia_surface::Role::Float)
+            .width(width.max(1.0))
+            .height(height.max(1.0))
+            .position(SurfacePosition::Center)
+            .interaction(lingxia_surface::SurfaceInteraction {
+                close_button: true,
+                dismiss: lingxia_surface::FloatDismiss::Manual,
+                modal: true,
+            })
+    }
+
     pub fn query(mut self, query: impl Into<Option<PageQueryInput>>) -> Self {
         self.query = query.into();
         self
@@ -2127,53 +2198,6 @@ pub struct LxAppRuntimeSurfaceInfo {
     pub ephemeral_web_data: bool,
 }
 
-/// How a [`UrlCallbackSurface`] ended without its callback.
-#[cfg(feature = "webview")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum UrlCallbackWaitError {
-    #[error("URL callback surface was cancelled before a callback arrived")]
-    Cancelled,
-}
-
-/// A presented URL surface that ends at a callback URL: the web content loads in the surface, and
-/// its navigation to the callback URL is cancelled and delivered here instead. Dropping the handle
-/// closes the surface, so an abandoned wait (e.g. a cancelled future) tears it down.
-#[cfg(feature = "webview")]
-pub struct UrlCallbackSurface {
-    appid: String,
-    surface: PageSurface,
-    result: tokio::sync::oneshot::Receiver<crate::web_navigation::Outcome>,
-}
-
-#[cfg(feature = "webview")]
-impl UrlCallbackSurface {
-    /// The presented surface.
-    pub fn surface(&self) -> &PageSurface {
-        &self.surface
-    }
-
-    /// The whole callback URL, or [`UrlCallbackWaitError::Cancelled`] once the surface closed
-    /// without one. The surface is gone either way.
-    pub async fn wait(mut self) -> Result<String, UrlCallbackWaitError> {
-        (&mut self.result)
-            .await
-            .unwrap_or(Err(UrlCallbackWaitError::Cancelled))
-    }
-
-    /// Close the surface now (same as dropping the handle).
-    pub fn close(self) {}
-}
-
-#[cfg(feature = "webview")]
-impl Drop for UrlCallbackSurface {
-    fn drop(&mut self) {
-        // A vanished lxapp already took its surfaces with it.
-        if let Some(app) = crate::lxapp::try_get(&self.appid) {
-            let _ = app.close_surface(&self.surface.id, "programmatic");
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct SurfaceRecord {
     /// Window decoration, so the page-chrome layout can publish the drag
@@ -2248,7 +2272,12 @@ impl LxApp {
             SurfaceKind::Window => chrome,
             SurfaceKind::Overlay => WindowChrome::default(),
         };
-        self.open_surface_with_web_content(request, chrome, WebContent::default(), false)
+        self.open_surface_with_web_content(
+            request,
+            chrome,
+            WebContent::default(),
+            self.owner_in_front(),
+        )
     }
 
     /// Show a live main-area browser tab in the side panel, at the panel's
@@ -2282,25 +2311,48 @@ impl LxApp {
             browser_tab_id: Some(tab_id.to_string()),
             ..WebContent::default()
         };
-        self.open_surface_with_web_content(request, WindowChrome::default(), web, false)
+        self.open_surface_with_web_content(
+            request,
+            WindowChrome::default(),
+            web,
+            self.owner_in_front(),
+        )
     }
 
-    /// Opens a page surface owned by this lxapp rather than its current page, with an
-    /// isolated page instance. Native-initiated pages use it.
-    pub(crate) fn open_lxapp_owned_page_surface(
+    /// Opens a page of this lxapp as the host's own surface, with an isolated page instance: it
+    /// outlives the page in front and stays whichever lxapp is. Native-initiated pages use it.
+    pub(crate) fn open_host_page_surface(
         &self,
         request: PageSurfaceRequest,
         chrome: WindowChrome,
     ) -> Result<PageSurface, lingxia_error::Error> {
-        self.open_surface_with_web_content(request, chrome, WebContent::default(), true)
+        self.open_surface_with_web_content(
+            request,
+            chrome,
+            WebContent::default(),
+            lingxia_surface::SurfaceOwner::Host,
+        )
     }
 
+    /// What an lxapp opens is its caller's: the page in front, else the lxapp.
+    fn owner_in_front(&self) -> lingxia_surface::SurfaceOwner {
+        let app_id = self.appid.clone();
+        match self.current_page() {
+            Ok(page) => lingxia_surface::SurfaceOwner::Page {
+                app_id,
+                page_instance_id: page.instance_id().to_string(),
+            },
+            Err(_) => lingxia_surface::SurfaceOwner::Lxapp { app_id },
+        }
+    }
+
+    /// `owner` is whose the surface is: it closes with a page, and on a desktop shows with an lxapp.
     fn open_surface_with_web_content(
         &self,
         request: PageSurfaceRequest,
         chrome: WindowChrome,
         web: WebContent,
-        lxapp_owned: bool,
+        owner: lingxia_surface::SurfaceOwner,
     ) -> Result<PageSurface, lingxia_error::Error> {
         let url_callback = web.waits_for_callback();
         if !self.is_opened() {
@@ -2334,16 +2386,12 @@ impl LxApp {
             return self.open_window_surface(id, request, interaction, chrome);
         }
 
-        // An lxapp-owned surface outlives whichever page is on top when it opens.
-        let owner_page_instance_id = if lxapp_owned {
-            None
-        } else {
-            self.current_page().ok().map(|page| page.instance_id())
+        let owner_pid = match &owner {
+            lingxia_surface::SurfaceOwner::Page {
+                page_instance_id, ..
+            } => Some(page_instance_id.clone()),
+            _ => None,
         };
-        let owner = owner_page_instance_id
-            .clone()
-            .map(PageOwner::Page)
-            .unwrap_or_else(|| PageOwner::Scene(SceneId("system".to_string())));
         let covers_window = request.covers_window();
         let presentation_kind = match request.kind {
             SurfaceKind::Window => PresentationKind::Window,
@@ -2351,9 +2399,14 @@ impl LxApp {
         };
         let (path, page_instance_id, content, page_path) = match request.target {
             PageSurfaceTarget::Page(target) => {
-                let isolated = lxapp_owned || matches!(owner, PageOwner::Page(_));
+                let page_owner = owner_pid
+                    .clone()
+                    .and_then(PageInstanceId::parse)
+                    .map(PageOwner::Page)
+                    .unwrap_or_else(|| PageOwner::Scene(SceneId("system".to_string())));
+                let isolated = !matches!(owner, lingxia_surface::SurfaceOwner::Lxapp { .. });
                 let created = self.create_page_instance_with_isolation(
-                    owner,
+                    page_owner,
                     target,
                     request.query,
                     presentation_kind,
@@ -2377,7 +2430,6 @@ impl LxApp {
         } else {
             Some(page_instance_id.clone())
         };
-        let owner_pid = owner_page_instance_id.map(|id| id.to_string());
         let controller = window_controller(PRIMARY_WINDOW, &self.platform);
         // Default to the requested kind/position; the core may arbitrate a
         // different role (e.g. an aside downgraded to a main on a compact
@@ -2395,18 +2447,6 @@ impl LxApp {
         let mut evicted: Vec<String> = Vec::new();
         let opening = controller.opening();
         if self.state.lock().is_ok() {
-            // Only the host opens a page on the lxapp's behalf. What an lxapp opens is
-            // caller-scoped: the calling page's when there is one (closes with it).
-            let owner = match &owner_pid {
-                _ if lxapp_owned => lingxia_surface::SurfaceOwner::Host,
-                Some(page) => lingxia_surface::SurfaceOwner::Page {
-                    app_id: self.appid.clone(),
-                    page_instance_id: page.clone(),
-                },
-                None => lingxia_surface::SurfaceOwner::Lxapp {
-                    app_id: self.appid.clone(),
-                },
-            };
             // Mirror into the Adaptive Surface Layout core (authoritative model).
             let node = self.build_surface_node(
                 &id,
@@ -2466,7 +2506,7 @@ impl LxApp {
                         let callback = web.callback;
                         std::sync::Arc::new(crate::web_navigation::OpenUrlSurface::new(
                             &id,
-                            &self.appid,
+                            std::sync::Arc::downgrade(&self.clone_arc()),
                             callback,
                         ))
                     }),
@@ -2744,7 +2784,9 @@ impl LxApp {
                     removed.push(id.to_string());
                 }
                 for removed_id in removed {
-                    remove_surface_record_from_owner(&removed_id, reason);
+                    if !self.remove_surface_record(&removed_id, reason) {
+                        remove_surface_record_from_owner(&removed_id, reason);
+                    }
                 }
                 Ok(())
             }
@@ -2752,53 +2794,54 @@ impl LxApp {
         }
     }
 
-    #[cfg(feature = "webview")]
-    /// Present a URL surface and intercept the navigation to `callback_url`
-    /// (see [`lingxia_webview::url_callback`] for the matching rules): await
-    /// [`UrlCallbackSurface::wait`] to handle callback or dismissal.
-    /// `request.target` must be [`PageSurfaceTarget::Url`]. Targets require
-    /// HTTPS outside a dev session;
-    /// loopback HTTP is always allowed and dev sessions may use other HTTP,
-    /// while file URLs are always rejected.
-    pub fn open_url_callback_surface(
-        &self,
-        callback_url: impl Into<String>,
-        request: PageSurfaceRequest,
-    ) -> Result<UrlCallbackSurface, lingxia_error::Error> {
-        let PageSurfaceTarget::Url(target_url) = &request.target else {
-            return Err(lingxia_error::Error::invalid_arg(
-                "a URL callback surface requires PageSurfaceTarget::Url",
-            ));
+    /// Forgets a surface that closed; `false` when this lxapp does not own it.
+    fn remove_surface_record(&self, id: &str, reason: &str) -> bool {
+        let removed = self
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.surfaces.lock().ok()?.remove(id));
+        let Some(record) = &removed else {
+            return false;
         };
-        validate_url_callback_target(target_url, is_dev_session())?;
-        let surface_id = request.id.trim();
-        if !surface_id.is_empty()
-            && (self.has_surface(surface_id)
-                || window_controller(PRIMARY_WINDOW, &self.platform).contains(surface_id))
-        {
-            return Err(lingxia_error::Error::invalid_arg(format!(
-                "a URL callback surface requires a unique surface id: {surface_id}"
-            )));
-        }
-        let callback = lingxia_webview::url_callback::CallbackUrl::parse(&callback_url.into())
-            .map_err(|err| lingxia_error::Error::invalid_arg(err.to_string()))?;
-        let (callback, result) = crate::web_navigation::CallbackWait::new(callback);
-        // Handoff flows persist through their callback payload (tokens), never
-        // through WebView cookies, so every handoff surface gets an ephemeral
-        // web session: logout is real, and a new login can pick a different
-        // account instead of silently reusing a prior SSO cookie.
+        dispose_surface_content(record, reason);
+        self.check_plugin_flow_after_surface_closed(id);
+        true
+    }
+
+    /// Shows `start_url` in a window of the framework's own until `callback`'s wait ends, with a web
+    /// session of its own. It shows and hides with this lxapp, whichever page is in front. A float
+    /// of the host's over the window owns it instead: it shows above that and closes with its page.
+    /// Answers its surface id.
+    #[cfg(feature = "webview")]
+    pub(crate) fn open_callback_window(
+        &self,
+        start_url: String,
+        callback: crate::web_navigation::CallbackWait,
+        place: impl FnOnce(PageSurfaceRequest) -> PageSurfaceRequest,
+    ) -> Result<String, lingxia_error::Error> {
+        let request = place(PageSurfaceRequest::new(
+            format!("web-document:{}", uuid::Uuid::new_v4().simple()),
+            PageSurfaceTarget::Url(start_url),
+        ));
         let web = WebContent {
             ephemeral: true,
             callback: Some(callback),
             browser_tab_id: None,
         };
+        let over = window_controller(PRIMARY_WINDOW, &self.platform).host_float_in_front();
+        let owner = over.as_deref().and_then(float_page_owner);
+        let over = over.filter(|_| owner.is_some());
+        let owner = owner.unwrap_or_else(|| lingxia_surface::SurfaceOwner::Lxapp {
+            app_id: self.appid.clone(),
+        });
         let surface =
-            self.open_surface_with_web_content(request, WindowChrome::default(), web, false)?;
-        Ok(UrlCallbackSurface {
-            appid: self.appid.clone(),
-            surface,
-            result,
-        })
+            self.open_surface_with_web_content(request, WindowChrome::default(), web, owner)?;
+        // The float may have closed before it had this one to close with it.
+        if over.is_some_and(|float| surface_owner_appid(&float).is_none()) {
+            let _ = self.close_surface(&surface.id, "owner_closed");
+        }
+        Ok(surface.id)
     }
 
     /// Whether a surface with this id is currently open on this lxapp. Flips
@@ -4023,6 +4066,13 @@ impl LxApp {
             .flatten()
     }
 
+    /// Whether the person can see surface `id`: it is shown, and so is the lxapp a float is of.
+    #[cfg(feature = "webview")]
+    pub(crate) fn is_surface_on_screen(&self, id: &str) -> bool {
+        self.shell_surface_visible(id) == Some(true)
+            && !window_controller(PRIMARY_WINDOW, &self.platform).is_float_hidden(id)
+    }
+
     /// Focus a surface in the window graph: an aside-slot tab switch, or a press on
     /// a float. The commit pushes a plan whose slot `activeChild` and order of the
     /// floats follow it. Returns `false` for an unknown id.
@@ -4336,10 +4386,21 @@ impl LxApp {
         owner_page_instance_id: &PageInstanceId,
         reason: CloseReason,
     ) {
-        let ids = self.surface_ids(|record| {
-            record.owner_page_instance_id.as_deref() == Some(owner_page_instance_id.as_str())
-        });
-        self.close_surfaces(ids, reason);
+        let close = |app: &LxApp| {
+            let ids = app.surface_ids(|record| {
+                record.owner_page_instance_id.as_deref() == Some(owner_page_instance_id.as_str())
+            });
+            app.close_surfaces(ids, reason);
+        };
+        close(self);
+        // A page the host laid over the window owns what native code opens there for any lxapp.
+        for other in crate::lxapp::list_lxapps() {
+            if other.appid != self.appid
+                && let Some(app) = crate::lxapp::try_get(&other.appid)
+            {
+                close(&app);
+            }
+        }
     }
 
     /// Close any surfaces hosting the given page as their content.
@@ -4391,6 +4452,12 @@ impl LxApp {
 
     pub(crate) fn close_all_surfaces(&self, reason: CloseReason) {
         let ids = self.surface_ids(|_| true);
+        self.close_surfaces(ids, reason);
+    }
+
+    /// Closes the windows native code waits for a callback in, which ends the wait.
+    pub(crate) fn close_callback_windows(&self, reason: CloseReason) {
+        let ids = self.surface_ids(|record| record.url_callback);
         self.close_surfaces(ids, reason);
     }
 
@@ -4507,48 +4574,6 @@ fn lxapp_surface_menu_header(
     header
 }
 
-fn validate_url_callback_target(target: &str, dev_mode: bool) -> Result<(), lingxia_error::Error> {
-    let raw_scheme = target
-        .split_once(':')
-        .map(|(scheme, _)| scheme.to_ascii_lowercase());
-    if raw_scheme.as_deref() == Some("file") {
-        return Err(lingxia_error::Error::invalid_arg(
-            "a URL callback surface cannot load file URLs",
-        ));
-    }
-    let uri = target.parse::<http::Uri>().map_err(|_| {
-        lingxia_error::Error::invalid_arg("a URL callback surface requires an absolute HTTPS URL")
-    })?;
-    if uri.authority().is_none() {
-        return Err(lingxia_error::Error::invalid_arg(
-            "a URL callback surface requires an absolute HTTPS URL",
-        ));
-    }
-    let scheme = uri.scheme_str().map(str::to_ascii_lowercase);
-    match scheme.as_deref() {
-        Some("https") => Ok(()),
-        Some("http") if dev_mode || uri.host().is_some_and(is_url_callback_loopback_host) => Ok(()),
-        Some("http") => Err(lingxia_error::Error::invalid_arg(
-            "a URL callback surface requires HTTPS or a loopback HTTP URL outside dev mode",
-        )),
-        _ => Err(lingxia_error::Error::invalid_arg(
-            "a URL callback surface requires an absolute HTTPS URL",
-        )),
-    }
-}
-
-fn is_url_callback_loopback_host(host: &str) -> bool {
-    let host = host
-        .trim_matches(|ch| ch == '[' || ch == ']')
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
-    if host == "localhost" || host.ends_with(".localhost") {
-        return true;
-    }
-    host.parse::<std::net::IpAddr>()
-        .is_ok_and(|ip| ip.is_loopback())
-}
-
 fn validate_surface_interaction(
     kind: SurfaceKind,
     url_callback: bool,
@@ -4648,25 +4673,24 @@ fn surface_owner_appid(id: &str) -> Option<String> {
         .map(|info| info.appid)
 }
 
+/// The page the float `id` shows, as the owner of what opens over it.
+#[cfg(feature = "webview")]
+fn float_page_owner(id: &str) -> Option<lingxia_surface::SurfaceOwner> {
+    let app_id = surface_owner_appid(id)?;
+    let app = crate::lxapp::try_get(&app_id)?;
+    let state = app.state.lock().ok()?;
+    let surfaces = state.surfaces.lock().ok()?;
+    let page_instance_id = surfaces.get(id)?.content_page_instance_id.clone()?;
+    Some(lingxia_surface::SurfaceOwner::Page {
+        app_id,
+        page_instance_id,
+    })
+}
+
 fn remove_surface_record_from_owner(id: &str, reason: &str) -> bool {
-    let Some(appid) = surface_owner_appid(id) else {
-        return false;
-    };
-    let owner = crate::lxapp::try_get(&appid);
-    let removed = owner.as_ref().and_then(|owner| {
-        owner
-            .state
-            .lock()
-            .ok()
-            .and_then(|state| state.surfaces.lock().ok()?.remove(id))
-    });
-    if let Some(record) = &removed {
-        dispose_surface_content(record, reason);
-    }
-    if let Some(owner) = owner {
-        owner.check_plugin_flow_after_surface_closed(id);
-    }
-    removed.is_some()
+    surface_owner_appid(id)
+        .and_then(|appid| crate::lxapp::try_get(&appid))
+        .is_some_and(|owner| owner.remove_surface_record(id, reason))
 }
 
 /// A closed surface unloads its page at once; only `hide` keeps it. A page
@@ -5254,73 +5278,6 @@ mod tests {
         assert_eq!(callback.target, "https://example.com/login");
         assert!(callback.url_callback);
         assert!(callback.ephemeral_web_data);
-    }
-
-    #[test]
-    fn url_callback_target_requires_https_outside_dev_mode() {
-        assert!(validate_url_callback_target("https://auth.example.com/authorize", false).is_ok());
-        assert!(matches!(
-            validate_url_callback_target("http://192.168.1.20:18080/authorize", false),
-            Err(error) if error.is(lingxia_error::code::INVALID_ARG)
-                && error.message() == "a URL callback surface requires HTTPS or a loopback HTTP URL outside dev mode"
-        ));
-    }
-
-    #[test]
-    fn url_callback_target_allows_loopback_http_in_standard_mode() {
-        for target in [
-            "http://127.0.0.1:18080/authorize",
-            "http://127.23.4.5/authorize",
-            "http://localhost:18080/authorize",
-            "http://auth.localhost/authorize",
-            "http://[::1]:18080/authorize",
-        ] {
-            assert!(
-                validate_url_callback_target(target, false).is_ok(),
-                "loopback target should be accepted: {target}"
-            );
-        }
-    }
-
-    #[test]
-    fn url_callback_target_rejects_hosts_that_only_resemble_loopback() {
-        for target in [
-            "http://localhost.example.com/authorize",
-            "http://127.0.0.1.example.com/authorize",
-            "http://192.168.1.20/authorize",
-        ] {
-            assert!(validate_url_callback_target(target, false).is_err());
-        }
-    }
-
-    #[test]
-    fn url_callback_target_allows_http_only_in_dev_mode() {
-        assert!(validate_url_callback_target("http://127.0.0.1:18080/authorize", true).is_ok());
-        assert!(validate_url_callback_target("http://192.168.1.20:18080/authorize", true).is_ok());
-    }
-
-    #[test]
-    fn url_callback_target_never_allows_file_urls() {
-        for dev_mode in [false, true] {
-            assert!(matches!(
-                validate_url_callback_target("file:///tmp/authorize.html", dev_mode),
-                Err(error) if error.is(lingxia_error::code::INVALID_ARG)
-                    && error.message() == "a URL callback surface cannot load file URLs"
-            ));
-        }
-    }
-
-    #[test]
-    fn url_callback_target_rejects_other_or_relative_urls() {
-        for target in [
-            "ftp://auth.example.com/authorize",
-            "/authorize",
-            "not a url",
-            " https://auth.example.com/authorize",
-            "https://auth.example.com/authorize ",
-        ] {
-            assert!(validate_url_callback_target(target, true).is_err());
-        }
     }
 
     #[test]

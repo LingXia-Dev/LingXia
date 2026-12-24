@@ -650,6 +650,15 @@ mod bridge {
         #[swift_bridge(swift_name = "urlSurfacePersonActed")]
         fn url_surface_person_acted(surface_id: &str, by_engine: bool);
 
+        #[swift_bridge(swift_name = "urlSurfaceDialogTitle")]
+        fn url_surface_dialog_title(surface_id: &str, frame_url: &str) -> String;
+
+        #[swift_bridge(swift_name = "urlSurfaceDialogClosed")]
+        fn url_surface_dialog_closed(surface_id: &str);
+
+        #[swift_bridge(swift_name = "urlSurfaceCrashed")]
+        fn url_surface_crashed(surface_id: &str);
+
         #[swift_bridge(swift_name = "urlSurfaceLoads")]
         fn url_surface_loads(
             surface_id: &str,
@@ -1672,6 +1681,34 @@ pub fn url_surface_person_acted(surface_id: &str, by_engine: bool) {
     lxapp::url_surface_person_acted(surface_id, by_engine);
     #[cfg(not(feature = "webview"))]
     let _ = (surface_id, by_engine);
+}
+
+/// See [`lxapp::url_surface_dialog_title`]; empty for `None`.
+pub fn url_surface_dialog_title(surface_id: &str, frame_url: &str) -> String {
+    #[cfg(feature = "webview")]
+    let title = lxapp::url_surface_dialog_title(surface_id, frame_url).unwrap_or_default();
+    #[cfg(not(feature = "webview"))]
+    let title = {
+        let _ = (surface_id, frame_url);
+        String::new()
+    };
+    title
+}
+
+/// See [`lxapp::url_surface_dialog_closed`].
+pub fn url_surface_dialog_closed(surface_id: &str) {
+    #[cfg(feature = "webview")]
+    lxapp::url_surface_dialog_closed(surface_id);
+    #[cfg(not(feature = "webview"))]
+    let _ = surface_id;
+}
+
+/// See [`lxapp::url_surface_crashed`].
+pub fn url_surface_crashed(surface_id: &str) {
+    #[cfg(feature = "webview")]
+    lxapp::url_surface_crashed(surface_id);
+    #[cfg(not(feature = "webview"))]
+    let _ = surface_id;
 }
 
 /// See [`lxapp::url_surface_loads`].

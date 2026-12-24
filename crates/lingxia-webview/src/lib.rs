@@ -109,7 +109,7 @@ mod page_console;
 pub mod page_script;
 mod profile_rules;
 mod traits;
-/// Process-local URL callback channels for navigation handoff.
+/// The navigation that finishes a web document.
 pub mod url_callback;
 mod webview;
 
@@ -144,6 +144,7 @@ pub use events::{
     NavigationProgress, ObservedWebViewState, WebViewEventObserver, WebViewObservedEvent,
     WebViewStateChange,
 };
+pub use js_dialog::{DialogGate, dialog_title, url_without_address};
 pub use traits::{
     ClearSiteDataOptions, ClearSiteDataResult, ClickOptions, ContextualSchemeRequest,
     DocumentBinding, DocumentGeneration, DocumentOutboundGate, DownloadRequest, FileChooserFile,

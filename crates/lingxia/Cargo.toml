@@ -184,6 +184,10 @@ required-features = ["testing", "standard"]
 name = "app_visibility"
 required-features = ["testing", "standard"]
 
+[[test]]
+name = "web_document_window"
+required-features = ["testing", "standard", "webview"]
+
 [dev-dependencies]
 # Tests run the runtime against the recording fake, on every host.
 lingxia-platform = { workspace = true, features = ["fake"] }

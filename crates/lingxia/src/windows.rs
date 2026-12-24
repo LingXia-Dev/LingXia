@@ -12,8 +12,8 @@ pub use lingxia_platform::windows::{
 };
 use lingxia_platform::windows::{WindowsRuntimeEvents, WindowsUrlSurfaceWebTag};
 use lingxia_webview::{
-    IncomingWebMessage, LogLevel, NavigationPolicy, NewWindowPolicy, WebTag, WebViewController,
-    WebViewDataMode, WebViewDelegate,
+    IncomingWebMessage, LogLevel, NativeWebViewId, NavigationPolicy, NewWindowPolicy, WebTag,
+    WebViewController, WebViewDataMode, WebViewDelegate,
 };
 use lxapp::LxAppDelegate;
 
@@ -355,9 +355,14 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
     } else {
         url.clone()
     };
-    let session = lingxia_webview::WebViewBuilder::browser_tab(webtag)
+    let mut builder = lingxia_webview::WebViewBuilder::browser_tab(webtag)
         .data_mode(data_mode)
-        .delegate(Arc::new(UrlSurfaceView(request.id.clone())))
+        .delegate(Arc::new(UrlSurfaceView(request.id.clone())));
+    if request.url_callback {
+        // Without a handler WebView2 saves the file itself.
+        builder = builder.on_download(|_| {});
+    }
+    let session = builder
         .on_navigation(move |request| {
             if lxapp::url_surface_loads(&navigates, &request.url, request.is_main_frame, false) {
                 NavigationPolicy::Allow
@@ -394,6 +399,10 @@ struct UrlSurfaceView(String);
 
 impl WebViewDelegate for UrlSurfaceView {
     fn on_navigation_event(&self, _event: lingxia_webview::events::NavigationEvent) {}
+
+    fn on_web_content_process_terminated(&self, _native_view: NativeWebViewId) {
+        lxapp::url_surface_crashed(&self.0);
+    }
 
     fn on_person_acted(&self) {
         lxapp::url_surface_person_acted(&self.0, false);

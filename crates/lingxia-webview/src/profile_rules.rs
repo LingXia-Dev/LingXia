@@ -45,8 +45,6 @@ pub(crate) struct ProfileRules {
     /// Camera, microphone and every other permission is denied without asking (Apple,
     /// Windows). Android and Harmony grant only through the embed mailbox's owner.
     pub(crate) denies_permissions: bool,
-    /// Navigations and new windows are offered to the open `url_callback` channels.
-    pub(crate) url_callback_channels: bool,
     /// Logs hold the URLs the view loads. Otherwise only their scheme and host.
     pub(crate) logs_urls: bool,
     /// A new window may open with no creator handler registered.
@@ -110,7 +108,6 @@ impl SecurityProfile {
                 js_dialogs: false,
                 mutes_dialogs_for_good: false,
                 denies_permissions: false,
-                url_callback_channels: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
@@ -139,7 +136,6 @@ impl SecurityProfile {
                 js_dialogs: true,
                 mutes_dialogs_for_good: false,
                 denies_permissions: false,
-                url_callback_channels: true,
                 logs_urls: true,
                 new_windows_without_handler: true,
                 scripted_windows: true,
@@ -168,7 +164,6 @@ impl SecurityProfile {
                 js_dialogs: false,
                 mutes_dialogs_for_good: false,
                 denies_permissions: false,
-                url_callback_channels: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
@@ -197,7 +192,6 @@ impl SecurityProfile {
                 js_dialogs: true,
                 mutes_dialogs_for_good: true,
                 denies_permissions: true,
-                url_callback_channels: false,
                 logs_urls: false,
                 new_windows_without_handler: false,
                 scripted_windows: false,
@@ -297,7 +291,6 @@ mod tests {
                 js_dialogs: false,
                 mutes_dialogs_for_good: false,
                 denies_permissions: false,
-                url_callback_channels: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
@@ -333,7 +326,6 @@ mod tests {
                 js_dialogs: true,
                 mutes_dialogs_for_good: false,
                 denies_permissions: false,
-                url_callback_channels: true,
                 logs_urls: true,
                 new_windows_without_handler: true,
                 scripted_windows: true,
@@ -369,7 +361,6 @@ mod tests {
                 js_dialogs: false,
                 mutes_dialogs_for_good: false,
                 denies_permissions: false,
-                url_callback_channels: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
@@ -483,7 +474,6 @@ mod tests {
                 "scripted_windows",
                 "scrollbars",
                 "site_storage",
-                "url_callback_channels",
             ]
         );
         assert!(rules.values().all(serde_json::Value::is_boolean));

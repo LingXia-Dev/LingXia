@@ -17,6 +17,7 @@ use lingxia_webview::{
 };
 
 use super::PageInstance;
+use super::web_document::{self, GrantedDocument, GrantedDocumentDelegate, WebDocumentEnd};
 use crate::lxapp::LxApp;
 
 const MAX_SOURCE_BYTES: usize = 8192;
@@ -93,6 +94,8 @@ pub enum EmbeddedErrorCode {
     NotGranted,
     Network,
     Crashed,
+    /// This device has no web view to show it in.
+    Unsupported,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +116,9 @@ impl From<EmbeddedSourceError> for lingxia_error::Error {
             EmbeddedErrorCode::Network => Self::network(source.message),
             EmbeddedErrorCode::Crashed => {
                 Self::invalid_state(source.message).with_reason("webviewCrashed")
+            }
+            EmbeddedErrorCode::Unsupported => {
+                Self::not_supported(source.message).with_reason("webviewUnsupported")
             }
         }
     }
@@ -254,6 +260,19 @@ impl DocumentState {
 pub struct EmbeddedDocument {
     webtag: WebTag,
     webview: Arc<WebView>,
+    content: DocumentContent,
+}
+
+#[derive(Clone)]
+enum DocumentContent {
+    /// What the page's own `src` names.
+    Page(PageContent),
+    /// What native code granted the page: never another source.
+    Granted(Arc<GrantedDocument>),
+}
+
+#[derive(Clone)]
+struct PageContent {
     policy: LoadPolicy,
     state: Arc<Mutex<DocumentState>>,
 }
@@ -274,7 +293,13 @@ impl EmbeddedDocument {
     /// Navigate this document to a new `src`, performing an in-place
     /// `hashchange` without reloading when only `#fragment` changed.
     pub fn set_source(&self, src: &str) -> Result<(), EmbeddedSourceError> {
-        let Some(lxapp) = self.policy.lxapp.upgrade() else {
+        let DocumentContent::Page(content) = &self.content else {
+            return Err(web_document::not_granted());
+        };
+        if web_document::is_granted_source(src) {
+            return Err(web_document::not_granted());
+        }
+        let Some(lxapp) = content.policy.lxapp.upgrade() else {
             return Err(EmbeddedSourceError {
                 code: EmbeddedErrorCode::Source,
                 message: "owning lxapp is closed".to_string(),
@@ -282,14 +307,14 @@ impl EmbeddedDocument {
         };
         let resolved = resolve_embedded_source(
             src,
-            self.policy.hosts.as_deref(),
+            content.policy.hosts.as_deref(),
             crate::is_dev_session(),
             |host| lxapp.is_domain_allowed(host),
             |path| lxapp.resolve_accessible_path(path),
         )?;
 
         let fragment_only = {
-            let mut guard = self
+            let mut guard = content
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -325,7 +350,7 @@ impl EmbeddedDocument {
                 });
         }
 
-        let target_url = self.apply_resolved_target(&lxapp, src, resolved);
+        let target_url = content.apply_resolved_target(src, resolved);
         self.webview
             .load_url(&target_url)
             .map_err(|err| EmbeddedSourceError {
@@ -334,12 +359,16 @@ impl EmbeddedDocument {
             })
     }
 
-    fn apply_resolved_target(
-        &self,
-        _lxapp: &LxApp,
-        raw_src: &str,
-        resolved: ResolvedEmbeddedSource,
-    ) -> String {
+    fn destroy(&self) {
+        if let DocumentContent::Granted(document) = &self.content {
+            document.end(Err(WebDocumentEnd::Closed));
+        }
+        destroy_webview_if_matches(&self.webtag, &self.webview);
+    }
+}
+
+impl PageContent {
+    fn apply_resolved_target(&self, raw_src: &str, resolved: ResolvedEmbeddedSource) -> String {
         let mut guard = self
             .state
             .lock()
@@ -381,10 +410,6 @@ impl EmbeddedDocument {
                 url
             }
         }
-    }
-
-    fn destroy(&self) {
-        destroy_webview_if_matches(&self.webtag, &self.webview);
     }
 }
 
@@ -861,6 +886,18 @@ impl PageInstance {
                 "invalid embedded document id: {node_id:?}"
             )))
         })?;
+        if self.embedded_document(node_id).is_some() {
+            return Err(OpenEmbeddedError::Runtime(
+                lingxia_error::Error::invalid_arg(format!(
+                    "embedded document {node_id:?} is already open"
+                )),
+            ));
+        }
+        if web_document::is_granted_source(url) {
+            return self
+                .open_granted_document(node_id, webtag, url, options)
+                .await;
+        }
         let lxapp = self.owning_lxapp();
         let resolved = resolve_embedded_source(
             url,
@@ -870,14 +907,6 @@ impl PageInstance {
             |path| lxapp.resolve_accessible_path(path),
         )
         .map_err(OpenEmbeddedError::Source)?;
-
-        if self.embedded_document(node_id).is_some() {
-            return Err(OpenEmbeddedError::Runtime(
-                lingxia_error::Error::invalid_arg(format!(
-                    "embedded document {node_id:?} is already open"
-                )),
-            ));
-        }
 
         let policy = LoadPolicy {
             hosts: options.hosts,
@@ -1031,13 +1060,72 @@ impl PageInstance {
             .wait_ready()
             .await
             .map_err(|e| OpenEmbeddedError::Runtime(e.into()))?;
+        let content = PageContent { policy, state };
         let document = EmbeddedDocument {
             webtag,
             webview,
-            policy,
-            state,
+            content: DocumentContent::Page(content.clone()),
         };
+        self.attach_embedded_document(node_id, &document)?;
+        let initial_url = content.apply_resolved_target(url, resolved);
+        self.load_embedded_document(node_id, &document, initial_url)
+            .await?;
+        Ok(document)
+    }
 
+    /// Shows what native code granted this page as `source` in its document `node_id`.
+    async fn open_granted_document(
+        &self,
+        node_id: &str,
+        webtag: WebTag,
+        source: &str,
+        options: EmbeddedDocumentOptions,
+    ) -> Result<EmbeddedDocument, OpenEmbeddedError> {
+        let granted = self
+            .claimed_web_document(source, node_id)
+            .map_err(OpenEmbeddedError::Source)?;
+        let navigation = Arc::clone(&granted);
+        let new_window = Arc::clone(&granted);
+        let download = Arc::clone(&granted);
+        let session = WebViewBuilder::web_document(webtag.clone())
+            .delegate(Arc::new(GrantedDocumentDelegate {
+                document: Arc::clone(&granted),
+                on_load: options.on_load,
+                on_error: options.on_error,
+            }))
+            .on_navigation(move |request| navigation.on_navigation(request))
+            .on_new_window(move |url| new_window.on_new_window(url))
+            .on_download_blocked(move |url| download.on_download_blocked(url))
+            .create();
+        // No detail of a failure reaches the page: it could name the document.
+        let failed = |_| OpenEmbeddedError::Source(web_document::load_failed());
+        let webview = session.wait_ready().await.map_err(|error| {
+            granted.end(Err(WebDocumentEnd::Unavailable));
+            crate::warn!("a web document native code owns got no web view: {error}");
+            OpenEmbeddedError::Source(web_document::unavailable())
+        })?;
+        let live = granted.attach(&webview);
+        let document = EmbeddedDocument {
+            webtag,
+            webview,
+            content: DocumentContent::Granted(Arc::clone(&granted)),
+        };
+        self.attach_embedded_document(node_id, &document)
+            .map_err(failed)?;
+        // Ended already: it stays blank until the page removes it.
+        if live && let Some(start_url) = granted.start_url() {
+            self.load_embedded_document(node_id, &document, start_url)
+                .await
+                .map_err(failed)?;
+        }
+        Ok(document)
+    }
+
+    fn attach_embedded_document(
+        &self,
+        node_id: &str,
+        document: &EmbeddedDocument,
+    ) -> Result<(), OpenEmbeddedError> {
         let raced = {
             let mut documents = self.embedded_documents();
             if documents.contains_key(node_id) || self.is_discarded() {
@@ -1056,11 +1144,18 @@ impl PageInstance {
             ));
         }
 
-        let initial_url = document.apply_resolved_target(&lxapp, url, resolved);
+        Ok(())
+    }
+
+    async fn load_embedded_document(
+        &self,
+        node_id: &str,
+        document: &EmbeddedDocument,
+        url: String,
+    ) -> Result<(), OpenEmbeddedError> {
         let load_wv = document.webview.clone();
-        let load_target = initial_url.clone();
         let loaded = rong_rt::RongExecutor::global()
-            .spawn_blocking(move || load_wv.load_url(&load_target))
+            .spawn_blocking(move || load_wv.load_url(&url))
             .await
             .map_err(|err| {
                 OpenEmbeddedError::Runtime(lingxia_error::Error::internal(format!(
@@ -1075,7 +1170,7 @@ impl PageInstance {
             }));
             return Err(OpenEmbeddedError::Runtime(error.into()));
         }
-        Ok(document)
+        Ok(())
     }
 
     /// The live embedded document `node_id` of this page.

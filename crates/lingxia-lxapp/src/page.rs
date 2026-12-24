@@ -2,10 +2,14 @@ pub(crate) mod config;
 pub(crate) mod definition;
 #[cfg(feature = "webview")]
 pub(crate) mod embedded_document;
+mod handle;
 pub(crate) mod runtime;
 #[rustfmt::skip]
 pub(crate) mod view_limits;
 mod view;
+#[cfg(feature = "webview")]
+pub mod web_document;
+pub use handle::PageHandle;
 pub use view::{
     GpuBridgeError, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp, GpuStateSignal,
     GpuStateWrite, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
@@ -49,7 +53,7 @@ use lingxia_webview::{
 use ring::rand::{SecureRandom, SystemRandom};
 
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -442,6 +446,11 @@ pub(crate) struct PageInstanceInner {
     #[cfg(feature = "webview")]
     embedded_documents:
         Mutex<std::collections::HashMap<String, embedded_document::EmbeddedDocument>>,
+    /// Web documents native code granted this entry of the page.
+    #[cfg(feature = "webview")]
+    web_documents: Mutex<web_document::GrantedDocuments>,
+    /// Counts the entries of this page that ended, so that a [`PageHandle`] names only its own.
+    ended_entries: AtomicU64,
     /// The attached GPU View holds a module instance no connection has used yet.
     gpu_module_fresh: AtomicBool,
     /// Dev sessions: the theme the attached GPU View draws with.
@@ -831,6 +840,9 @@ impl PageInstance {
             discarded: AtomicBool::new(false),
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
+            #[cfg(feature = "webview")]
+            web_documents: Mutex::default(),
+            ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
             dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(true),
@@ -896,6 +908,9 @@ impl PageInstance {
             discarded: AtomicBool::new(false),
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
+            #[cfg(feature = "webview")]
+            web_documents: Mutex::default(),
+            ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
             dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(false),
@@ -973,6 +988,7 @@ impl PageInstance {
             return Ok(());
         };
         self.cancel_bridge_work();
+        self.end_entry();
         if let Ok(mut webview_guard) = self.inner.view.lock() {
             let _ = webview_guard.take();
         }
@@ -2187,6 +2203,9 @@ impl PageInstance {
         if Self::lifecycle_cancels_bridge_work(event) {
             self.cancel_bridge_work();
         }
+        if event == PageLifecycleEvent::OnUnload {
+            self.end_entry();
+        }
 
         // An entry never inherits the instance that left: if this page was
         // popped and its deferred reset has not run yet, complete it here,
@@ -2632,6 +2651,7 @@ impl PageInstance {
     /// combined with registry removal.
     pub fn detach_webview(&self) {
         self.cancel_bridge_work();
+        self.end_entry();
         let detached = self.inner.view.lock().ok().and_then(|mut view| view.take());
         if let Some(view) = detached {
             view.dispose();

@@ -122,7 +122,11 @@ internal object LxAppSurface {
         val browserTabId: String? = null
     ) {
         /** What the surface shows, as log context. */
-        val logPath: String get() = if (content == CONTENT_URL) url else webtag
+        val logPath: String get() = when {
+            urlCallback -> "(a sign-in)"
+            content == CONTENT_URL -> url
+            else -> webtag
+        }
     }
 
     private enum class PendingVisibility {
@@ -959,7 +963,10 @@ internal object LxAppSurface {
                 override fun onRenderProcessGone(
                     view: android.webkit.WebView?,
                     detail: RenderProcessGoneDetail?
-                ): Boolean = true
+                ): Boolean {
+                    NativeApi.urlSurfaceCrashed(surfaceId)
+                    return true
+                }
 
                 override fun onReceivedError(
                     view: android.webkit.WebView?,

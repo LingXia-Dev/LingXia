@@ -120,8 +120,6 @@ pub use lingxia_update::default_channel;
 pub use lingxia_update::{
     Channel, PluginVersionReq, RuntimeCompatibilityError, SemanticVersion, Version, VersionError,
 };
-#[cfg(feature = "webview")]
-pub use lingxia_webview::url_callback;
 pub use lxapp::app_display;
 /// Host-owned data-root override for isolated test runs. Not an lxapp API.
 #[doc(hidden)]
@@ -196,8 +194,6 @@ pub use lxapp::{
     NativePagePresentation, NativePluginPage, NativePluginPageRequest, close_home_plugin_page,
     close_home_plugin_pages, front_home_plugin_page, open_home_plugin_page,
 };
-#[cfg(feature = "webview")]
-pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};
 #[doc(hidden)]
 pub use native_authority::NativeControlPlaneAuthority;
 pub use native_component::{NativeComponentHost, register_native_component_host};
@@ -207,13 +203,15 @@ pub use page::embedded_document::{
     BlockedLoad, BlockedLoadHandler, BlockedReason, EmbedDocumentMessage, EmbeddedDocument,
     EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError,
 };
+#[cfg(feature = "webview")]
+pub use page::web_document;
 pub use page::{
     GpuBridgeError, GpuChunkReader, GpuFileSource, GpuHandlerFailure, GpuPageView,
     GpuPageViewFactory, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuViewCreation, GpuViewEvent,
     GpuViewGeneration, GpuViewMessage, PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub use page::{
-    LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId,
+    LeaveReason, NavigationType, PageAutomationState, PageHandle, PageInstance, PageInstanceId,
     PageWebViewAwait, register_page_resolver, resolve_page_path, set_relaunch_observer,
 };
 pub use page::{
@@ -241,7 +239,8 @@ pub use update::{
 };
 #[cfg(feature = "webview")]
 pub use web_navigation::{
-    set_app_in_front, url_surface_loads, url_surface_person_acted, url_surface_waits,
+    set_app_in_front, url_surface_crashed, url_surface_dialog_closed, url_surface_dialog_title,
+    url_surface_loads, url_surface_person_acted, url_surface_waits,
 };
 
 // Re-export for internal crate usage

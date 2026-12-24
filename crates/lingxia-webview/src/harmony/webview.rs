@@ -2795,7 +2795,8 @@ pub fn check_navigation_policy(
         );
     }
 
-    false
+    // The view is gone to the runtime; what its document still asks for loads nowhere.
+    true
 }
 
 /// Evaluate `window.open` / `target="_blank"`. Returns `1` for `LoadInSelf`, `0` for `Cancel`.

@@ -1,6 +1,7 @@
 use crate::PageLifecycleEvent;
 use crate::lifecycle::AppServiceEvent;
 use crate::lxapp::LxAppSessionStatus;
+use crate::page::runtime::CloseReason;
 use crate::page::{LeaveReason, NavigationType};
 use crate::update::UpdateManager;
 use crate::{LxApp, debug, error, info, lxapp, warn};
@@ -74,9 +75,11 @@ pub trait LxAppDelegate {
 fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
     // Recall reuses the cached instance but pushes its landing page anew.
     // Native/back closes must discard history just like capsule close does.
-    if let Err(error) = app.clear_page_stack() {
+    if let Err(error) = app.leave_page_stack() {
         error!("Failed to clear page stack: {}", error).with_appid(app.appid.clone());
     }
+    // The session stays warm, and a sign-in in it would run on where nobody can see it.
+    app.close_callback_windows(CloseReason::AppClosed);
     let was_sheet = app.current_open_region() == Some(lxapp::LxAppOpenRegion::Sheet);
     app.clear_open_region();
     if was_sheet {
@@ -562,7 +565,7 @@ impl LxApp {
                 }
 
                 // Clear page stack when closing app
-                if let Err(e) = self.clear_page_stack() {
+                if let Err(e) = self.leave_page_stack() {
                     error!("Failed to clear page stack: {}", e).with_appid(self.appid.clone());
                 }
                 if let Some(manager) = lxapp::get_lxapps_manager() {

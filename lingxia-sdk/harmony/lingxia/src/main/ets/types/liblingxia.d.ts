@@ -232,6 +232,11 @@ declare module 'liblingxia.so' {
    */
   export function urlSurfaceLoads(surfaceId: string, url: string, mainFrame: boolean, newWindow: boolean): boolean;
   export function urlSurfacePersonActed(surfaceId: string, byEngine: boolean): void;
+  /** The title of a dialog the frame opens in the URL surface; '' answers it as Cancel, unseen. */
+  export function urlSurfaceDialogTitle(surfaceId: string, frameUrl: string): string;
+  /** Owed once for each dialog that showed. */
+  export function urlSurfaceDialogClosed(surfaceId: string): void;
+  export function urlSurfaceCrashed(surfaceId: string): void;
 
   /**
    * Render the shared WebView load-error document for a failed URL.

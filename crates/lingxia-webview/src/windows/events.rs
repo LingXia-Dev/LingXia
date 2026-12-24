@@ -112,7 +112,8 @@ pub(crate) fn register_event_handlers(
 
                     let cancelled =
                         current_native_callback_webview(&started_tag, started_native_view_id)
-                            .is_some_and(|webview| {
+                            // Gone to the runtime: what its document still asks for loads nowhere.
+                            .is_none_or(|webview| {
                                 matches!(
                                     webview.handle_navigation(&crate::NavigationRequest::new(
                                         uri.clone(),

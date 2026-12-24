@@ -1080,7 +1080,7 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNavigationP
         };
         let Some(native_view_id) = native_view_id_from_jni(native_view_id, "navigation policy")
         else {
-            return Ok(false);
+            return Ok(true);
         };
 
         let webtag = WebTag::new(&appid, &path, session_id);
@@ -1092,7 +1092,8 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNavigationP
             ));
         }
 
-        Ok(false)
+        // The view is gone to the runtime; what its document still asks for loads nowhere.
+        Ok(true)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

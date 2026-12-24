@@ -46,7 +46,6 @@ pub(crate) struct WebViewInner {
 }
 
 use crate::js_dialog::DialogGate;
-use crate::profile_rules::ProfileRules;
 use crate::traits::{
     AsyncSchemeHandler, ClickOptions, ContextualSchemeRequest, DownloadHandler, DownloadRequest,
     FileChooserRequest, FileChooserResponse, FillOptions, NativeWebViewId, NavigationHandler,
@@ -1549,12 +1548,6 @@ fn document_port_context(
     })
 }
 
-/// Whether an open callback channel took `url`. Only a browser tab's are offered: any other
-/// document could answer a sign-in it has no part in.
-fn taken_by_callback_channel(rules: ProfileRules, url: &str) -> bool {
-    rules.url_callback_channels && crate::url_callback::dispatch(url)
-}
-
 impl WebView {
     pub(crate) fn new(
         inner: WebViewInner,
@@ -1921,13 +1914,7 @@ impl WebView {
     }
 
     /// Call the navigation handler. Returns `Allow` if no handler is registered.
-    ///
-    /// In a browser tab, a URL matching an open [`crate::url_callback`] channel is delivered
-    /// to that channel and cancelled before any per-webview handler runs.
     pub fn handle_navigation(&self, request: &NavigationRequest) -> NavigationPolicy {
-        if taken_by_callback_channel(self.effective_options.rules(), &request.url) {
-            return NavigationPolicy::Cancel;
-        }
         if let Ok(guard) = self.navigation_handler.read()
             && let Some(handler) = guard.as_ref()
         {
@@ -1945,12 +1932,7 @@ impl WebView {
     }
 
     /// Call the new-window handler. Returns `Cancel` if no handler is registered.
-    ///
-    /// Callback channels come first, as in [`Self::handle_navigation`].
     pub fn handle_new_window(&self, url: &str) -> NewWindowPolicy {
-        if taken_by_callback_channel(self.effective_options.rules(), url) {
-            return NewWindowPolicy::Cancel;
-        }
         if let Ok(guard) = self.new_window_handler.read()
             && let Some(handler) = guard.as_ref()
         {
@@ -3950,26 +3932,6 @@ mod tests {
             callbacks.new_window_handler.unwrap()("https://example.com/"),
             NewWindowPolicy::LoadInSelf
         );
-    }
-
-    #[test]
-    fn only_a_browser_tab_reaches_a_callback_channel() {
-        let mut channel =
-            crate::url_callback::open_channel("lingxia-test-profiles://callback").unwrap();
-        let url = "lingxia-test-profiles://callback?code=1";
-        for profile in [
-            SecurityProfile::AppPage,
-            SecurityProfile::Embedded,
-            SecurityProfile::WebDocument,
-        ] {
-            assert!(!super::taken_by_callback_channel(profile.rules(), url));
-            assert_eq!(channel.try_recv(), None, "{profile:?}");
-        }
-        assert!(super::taken_by_callback_channel(
-            SecurityProfile::BrowserTab.rules(),
-            url
-        ));
-        assert_eq!(channel.try_recv().as_deref(), Some(url));
     }
 
     #[test]

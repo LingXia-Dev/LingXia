@@ -15,8 +15,8 @@ Five ideas govern WebView creation, presentation, and teardown across every plat
    and handles teardown. It knows nothing about hosts, `openURL`, tabs, or
    pages — all navigation, scheme, download, and new-window policy lives in **creator-supplied
    callbacks**. The only scheme the core reserves is `lx-apple` (the Apple bridge transport).
-2. **The security profile is the real boundary, not the platform engine.** Three profiles —
-   `AppPage`, `BrowserTab`, and `Embedded` — determine bridge installation, storage persistence,
+2. **The security profile is the real boundary, not the platform engine.** Four profiles —
+   `AppPage`, `BrowserTab`, `Embedded`, and `WebDocument` — determine bridge installation, storage persistence,
    downloads, dialogs, and navigation rules. Reason about a WebView by its profile, never by
    `WKWebView` vs Android `WebView` vs ArkWeb vs `WebView2`.
 3. **`PageInstance` is the unit of app lifecycle.** It wraps a page's view (a shared WebView
@@ -58,28 +58,41 @@ Profile capabilities live in one Rust rules table. Backends read its fields and 
 profile names; Android and Harmony receive the rules inside the create-options
 token and reject incomplete tokens so no platform keeps a stale copy.
 
-| Rule | `AppPage` | `BrowserTab` | `Embedded` |
-| --- | --- | --- | --- |
-| LxApp bridge transport | Installed | **None** | **None** |
-| One-way `window.lingxia.postMessage` | No | No | **Yes** (main frame, `<= 64 KiB` JSON) |
-| Native-component bridge & baseline CSS | Yes | No | No |
-| `lx://` scheme | Served by default | Creator-registered only (none) | Creator-registered only |
-| Navigation handler | Optional (`lingxia-lxapp`: allow `lx`/`data`/`blob`, cancel `about:`, forward the rest to the system URL opener) | Optional (web URLs stay in-WebView; external schemes forwarded) | **Required** (creation fails without it; creator judges every top-level load) |
-| New window | Creator handler, else dropped | Creator handler (opens managed tab) | Creator handler (default: judge & load in place) |
-| Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only |
-| JS `alert`/`confirm`/`prompt` | Answered without UI | Shown | Answered without UI |
-| Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on |
-| Proxy | Not applied | Applied (or creation fails) | Applied (or creation fails) |
-| Document binding (Android/Harmony) | Bound on commit/finish | Proven visible commit only; no Android port | No port exists |
+| Rule | `AppPage` | `BrowserTab` | `Embedded` | `WebDocument` |
+| --- | --- | --- | --- | --- |
+| LxApp bridge transport | Installed | **None** | **None** | **None** |
+| One-way `window.lingxia.postMessage` | No | No | **Yes** (main frame, `<= 64 KiB` JSON) | No |
+| Native-component bridge & baseline CSS | Yes | No | No | No |
+| `lx://` scheme | Served by default | Creator-registered only (none) | Creator-registered only | None |
+| Navigation handler | Optional (`lingxia-lxapp`: allow `lx`/`data`/`blob`, cancel `about:`, forward the rest to the system URL opener) | Optional (web URLs stay in-WebView; external schemes forwarded) | **Required** (creation fails without it; creator judges every top-level load) | **Required**, as `Embedded` |
+| New window | Creator handler, else dropped | Creator handler (opens managed tab) | Creator handler (default: judge & load in place) | Creator handler (default: load in place) |
+| New window a script opens by itself | As above | As above; none in an ephemeral tab | As above | None: only right after a tap or key |
+| Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only | Cancelled; as `Embedded` |
+| JS `alert`/`confirm`/`prompt` | Answered without UI | Shown | Answered without UI | Shown |
+| JS dialogs on Windows | As above | WebView2 draws its own: it names the site and goes with the view, but a fourth quick dialog and `beforeunload` still show | As above | As `BrowserTab`; stays open from the document's end until its view goes |
+| Camera, microphone, location, file chooser | Not refused by the profile | Not refused by the profile | Not refused by the profile | Refused; WebView2, and WebKit on iOS before 18.4, show their file picker without asking the host |
+| Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on | As `Embedded`; starts empty even in a shared store |
+| Proxy | Not applied | Applied (or creation fails) | Applied (or creation fails) | Applied (or creation fails) |
+| Document binding (Android/Harmony) | Bound on commit/finish | Proven visible commit only; no Android port | No port exists | No port exists |
+| Page URLs in native logs | Yes | Yes, but not of an ephemeral tab | Yes | Scheme and host only |
 
-For `BrowserTab` and `Embedded`, the primary security gate is that **no lxapp bridge transport is
+Ephemeral means a store of the view's own, except where the engine has none. HarmonyOS keeps one
+incognito store for the whole app. There an ephemeral `BrowserTab` or `WebDocument` holds a sign-in,
+so `WebDocumentData.ets` clears the store before its first load, and again once its document has ended, its
+view is gone and no other sign-in is open. A view that is only hidden keeps its session. Android
+WebView before 119 has no profiles and uses the app's global store, which nobody clears: the app's
+other web pages live in it.
+
+For every profile but `AppPage`, the primary security gate is that **no lxapp bridge transport is
 installed** on any backend (downstream admission in [`trusted-control-plane.md`](trusted-control-plane.md)
 is not enough for untrusted documents).
 
 **WebView kinds**: **LxApp page** (`AppPage`, `PageInstance` delegate, full lifecycle); **Surface
 page target** (`AppPage`, isolated `PageInstance` in an overlay/window); **Surface URL target** (no
 Rust WebView; the platform surface presenter owns the view, gated by the lxapp's trusted domains, and
-its view asks `lxapp::url_surface_loads` for every navigation and new window);
+its view asks `lxapp::url_surface_loads` for every navigation and new window, and where the platform draws
+JS dialogs itself, `url_surface_dialog_title` for each. One that waits for a callback URL takes no files and
+downloads nothing);
 **Browser tab** (`BrowserTab`, browser tab delegate, no app-page lifecycle; load failures render host HTML at
 `about:blank` tracked by delegate state so a user's `about:blank` is unaffected); and **Embedded
 `<webview>`** (`Embedded`, child tag with reserved `~child~` segment and no page instance id,

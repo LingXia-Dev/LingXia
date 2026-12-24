@@ -8,11 +8,11 @@ const NEW_WINDOW: (bool, bool) = (false, true);
 /// A window that waits for [`CALLBACK`], and one that waits for nothing.
 fn callback_window(id: &str) -> (OpenUrlSurface, oneshot::Receiver<Outcome>) {
     let (callback, result) = CallbackWait::new(CallbackUrl::parse(CALLBACK).unwrap());
-    (OpenUrlSurface::new(id, "app.demo", Some(callback)), result)
+    (OpenUrlSurface::new(id, Weak::new(), Some(callback)), result)
 }
 
 fn plain_surface(id: &str) -> OpenUrlSurface {
-    OpenUrlSurface::new(id, "app.demo", None)
+    OpenUrlSurface::new(id, Weak::new(), None)
 }
 
 fn step(surface: &OpenUrlSurface, url: &str, (main_frame, new_window): (bool, bool)) -> Step {
@@ -99,6 +99,40 @@ fn a_callback_window_keeps_its_form_and_goes_nowhere_after_its_callback() {
 }
 
 #[test]
+fn a_callback_window_shows_secure_pages_and_nothing_less() {
+    let (window, mut result) = callback_window("navigation-secure");
+    let plain = "http://id.example/";
+    assert_eq!(step(&window, plain, TOP), Step::Cancel);
+    assert_eq!(step(&window, plain, SUBFRAME), Step::Load);
+    assert_eq!(step(&window, "http://127.0.0.1:9000/", TOP), Step::Load);
+    assert_eq!(
+        step(&plain_surface("navigation-http"), plain, TOP),
+        Step::Load
+    );
+    assert!(result.try_recv().is_err());
+
+    let (callback, mut result) = CallbackWait::new(CallbackUrl::parse(plain).unwrap());
+    let window = OpenUrlSurface::new("navigation-http-callback", Weak::new(), Some(callback));
+    assert_eq!(step(&window, plain, TOP), Step::Cancel);
+    assert_eq!(result.try_recv().unwrap(), Ok(plain.to_string()));
+}
+
+#[test]
+fn a_window_names_who_asks_and_holds_nobody_in_its_dialogs() {
+    let title = |id: &str| url_surface_dialog_title(id, "https://id.example/a?state=s");
+    let (_window, _result) = callback_window("navigation-dialogs");
+    for _ in 0..3 {
+        assert_eq!(title("navigation-dialogs").as_deref(), Some("id.example"));
+        url_surface_dialog_closed("navigation-dialogs");
+    }
+    assert_eq!(title("navigation-dialogs"), None);
+
+    let (window, _result) = callback_window("navigation-signed-in");
+    step(&window, CALLBACK, TOP);
+    assert_eq!(title("navigation-signed-in"), None);
+}
+
+#[test]
 fn a_window_takes_its_callback_from_a_new_window_too() {
     let (window, mut result) = callback_window("navigation-new-window");
     assert_eq!(step(&window, CALLBACK, NEW_WINDOW), Step::Cancel);
@@ -115,6 +149,79 @@ fn only_the_top_level_leads_to_another_app() {
         assert_eq!(step(&surface, link, SUBFRAME), Step::Cancel);
         assert_eq!(step(&surface, "data:text/html,x", SUBFRAME), Step::Load);
         assert_eq!(step(&surface, "data:text/html,x", TOP), Step::Cancel);
+    }
+}
+
+#[test]
+fn a_granted_document_shows_secure_pages_in_its_place() {
+    for url in [
+        "https://a.example/",
+        "http://127.0.0.1:9000/",
+        "http://[::1]/a",
+    ] {
+        assert_eq!(granted_step(url, true), Step::Load, "{url}");
+    }
+    for url in [
+        "http://a.example/",
+        "about:blank",
+        "javascript:x()",
+        "file:///a",
+        "lx://a",
+    ] {
+        assert_eq!(granted_step(url, true), Step::Cancel, "{url}");
+    }
+    for url in ["http://a.example/", "about:srcdoc", "data:text/html,x"] {
+        assert_eq!(granted_step(url, false), Step::Load, "{url}");
+    }
+    let link = "sample://open?token=1";
+    assert_eq!(granted_step(link, true), leave(link));
+    for url in [link, "file:///a", "lx://a"] {
+        assert_eq!(granted_step(url, false), Step::Cancel, "{url}");
+    }
+}
+
+#[test]
+fn only_https_or_this_machine_is_secure_outside_a_dev_session() {
+    for url in [
+        "https://auth.example.com/authorize",
+        "http://localhost:18080/authorize",
+        "http://preview.localhost/authorize",
+        "http://127.0.0.2/authorize",
+        "http://[::1]:18080/authorize",
+    ] {
+        assert!(is_secure(url, false), "{url}");
+    }
+    for url in [
+        "http://192.168.1.20:18080/authorize",
+        "http://[fd00::1]/authorize",
+        "http://fixture:18080/authorize",
+        "http://fixture.local/authorize",
+    ] {
+        assert!(!is_secure(url, false), "{url}");
+        assert!(is_secure(url, true), "{url}");
+    }
+    for url in [
+        "http://localhost.example/authorize",
+        "http://127.0.0.1.example/authorize",
+    ] {
+        assert!(!is_secure(url, false), "{url}");
+        // Apple's systems load no plain http from a public name.
+        assert_eq!(
+            is_secure(url, true),
+            !cfg!(target_vendor = "apple"),
+            "{url}"
+        );
+    }
+    for url in [
+        "file:///tmp/authorize.html",
+        "/authorize",
+        "https:///authorize",
+        "data:text/html,x",
+        "app.example://authorize",
+        " https://auth.example.com/authorize ",
+        "",
+    ] {
+        assert!(!is_secure(url, true), "{url}");
     }
 }
 
@@ -215,6 +322,19 @@ async fn a_callback_that_comes_as_the_window_closes_is_not_lost() {
     assert_eq!(result.await.unwrap(), Ok(CALLBACK.to_string()));
 }
 
+#[test]
+fn a_crash_ends_the_wait_and_nothing_loads_after_it() {
+    let (_window, mut result) = callback_window("navigation-crashed");
+    url_surface_crashed("navigation-crashed");
+    assert_eq!(result.try_recv().unwrap(), Err(WebDocumentEnd::Crashed));
+    assert!(!url_surface_loads(
+        "navigation-crashed",
+        CALLBACK,
+        true,
+        false
+    ));
+}
+
 #[tokio::test]
 async fn a_closed_window_ends_the_wait() {
     let (window, result) = callback_window("navigation-closed");
@@ -222,6 +342,6 @@ async fn a_closed_window_ends_the_wait() {
     let ended = tokio::time::timeout(Duration::from_secs(10), result).await;
     assert_eq!(
         ended.expect("the wait ends by itself").unwrap(),
-        Err(UrlCallbackWaitError::Cancelled)
+        Err(WebDocumentEnd::Closed)
     );
 }
