@@ -36,8 +36,8 @@ export default definePlugin({
 - Inside a plugin, `lx` is scoped: `lx.nav` moves only among its own pages; `lx.storage`
   and `lx.fs` are its own; `lx.host` and `lx.control` are absent.
 - A host's native code can open a page itself, over any lxapp, as a full-window
-  **cover** (only the page can end it), a bottom **sheet** or a left **drawer** (both
-  dismissable = canceled). A host may grant such a plugin extra `lx` members (for
+  **cover** (only the page can end it), a bottom **sheet** or a full-height left **drawer**
+  over the window (both dismissable = canceled). A host may grant such a plugin extra `lx` members (for
   example an `auth` namespace with `signIn`); declare their types in a `types/*.d.ts` (or
   `shared/*.d.ts`) with `import type {} from '@lingxia/logic'; declare module '@lingxia/logic' { interface Lx { … } }`.
 

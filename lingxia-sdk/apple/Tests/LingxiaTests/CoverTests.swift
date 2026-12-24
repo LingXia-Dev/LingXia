@@ -128,6 +128,57 @@ final class CoverTests: XCTestCase {
         XCTAssertTrue(card.canBecomeKey)
     }
 
+    private func escape(repeated: Bool = false) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: repeated, keyCode: 53))
+    }
+
+    func testEscapeClosesTheFloatInFrontThatAPressBesideItCloses() throws {
+        let host = makeHost()
+        let cover = makePopup(cover: true), drawer = makePopup(cover: true)
+        var closed = 0
+        drawer.dismiss = {
+            closed += 1
+            host.removeChildWindow(drawer)
+        }
+        host.addChildWindow(cover, ordered: .above)
+        host.addChildWindow(drawer, ordered: .above)
+
+        drawer.keyDown(with: try escape(repeated: true))
+        XCTAssertEqual(closed, 0, "a key held down is one press")
+        drawer.keyDown(with: try escape())
+        XCTAssertEqual(closed, 1)
+
+        cover.keyDown(with: try escape())
+        XCTAssertEqual(host.childWindows, [cover], "only its page ends a cover")
+    }
+
+    func testEscapeInTheHostClosesAFloatThatLeavesTheHostInReach() throws {
+        let host = makeHost()
+        let float = makePopup(cover: false)
+        var closed = 0
+        float.dismiss = { closed += 1 }
+        for window in [host, float] { window.alphaValue = 0 }
+        host.orderBack(nil)
+        defer { host.orderOut(nil) }
+        host.addChildWindow(float, ordered: .above)
+        host.keyDown(with: try escape())
+        XCTAssertEqual(closed, 1)
+    }
+
+    func testAnOpeningWindowDoesNotWaitForADrawer() {
+        let host = makeHost()
+        let drawer = makePopup(cover: true)
+        drawer.dismiss = {}
+        host.keepOutOfSight()
+        host.addChildWindow(drawer, ordered: .above)
+
+        host.comeIntoSight(coverDrawn: false)
+        XCTAssertEqual([host.alphaValue, drawer.alphaValue], [1, 1])
+        XCTAssertTrue(drawer.canBecomeKey)
+    }
+
     func testACoverThatNeverDrawsLeavesTheWindowToTheUser() {
         let host = makeHost()
         let cover = makePopup(cover: true)

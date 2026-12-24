@@ -273,7 +273,10 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
                 editor.submit()
             }
         case #selector(cancelOperation(_:)):
+            let composing = editor.marked != nil
             ime.clear(blur: true)
+            // Nothing in the field to cancel: Escape goes on, as from any other focus.
+            if !composing { window?.closeFrontFloat() }
         case #selector(moveLeft(_:)), #selector(moveRight(_:)):
             let left = selector == #selector(moveLeft(_:))
             let range = editor.selection

@@ -131,6 +131,19 @@ final class PopupWindowTests: XCTestCase {
         }
     }
 
+    func testTheStripIsAsWideAsAPanelOverTheWholeHost() throws {
+        let host = makeHost()
+        let (drawer, panel) = makePopup()
+        panel.frame = NSRect(x: 0, y: 0, width: 240, height: frame.height)
+        drawer.span(host, stripUnder: nil, across: panel)
+        drawer.setFrame(host.frame, display: false)
+        let content = try XCTUnwrap(drawer.contentView)
+        content.layoutSubtreeIfNeeded()
+        let top = content.bounds.maxY - 10
+        XCTAssertTrue(content.hitTest(NSPoint(x: 230, y: top)) is WindowDragStrip)
+        XCTAssertTrue(content.hitTest(NSPoint(x: 250, y: top)) === content, "beside the panel a press closes it")
+    }
+
     func testAWindowManagerMovesTheHostWithItsCover() {
         let host = makeHost()
         let (popup, _) = makePopup()

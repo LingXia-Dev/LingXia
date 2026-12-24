@@ -309,18 +309,21 @@ final class GpuPageView: NSView {
 
     /// Under the page it replaces until the core reveals it; then `then` retires that page.
     private var onRevealed: (@MainActor () -> Void)?
+    private(set) var revealsBlank = true
 
     /// Render, covered by the page it replaces, until there is a frame to open on (on a first
     /// visit, one that is not a busy skeleton). Covered, not transparent: a layer at alpha 0
-    /// is not composited, so its frames would never present.
-    func reveal(then: @escaping @MainActor () -> Void) {
+    /// is not composited, so its frames would never present. The core gives up on a page that
+    /// takes too long and reveals it without a frame, which `orBlank` leaves out.
+    func reveal(orBlank: Bool = true, then: @escaping @MainActor () -> Void) {
         onRevealed = then
+        revealsBlank = orBlank
         // The core may answer at once, re-entering `revealed` from this call.
         gpuPageReveal(token, true)
     }
 
-    func revealed() {
-        guard let then = onRevealed else { return }
+    func revealed(blank: Bool) {
+        guard let then = onRevealed, revealsBlank || !blank else { return }
         onRevealed = nil
         // Off this call stack: the core is still inside its reveal.
         DispatchQueue.main.async { then() }
@@ -1011,7 +1014,7 @@ public enum GpuPages {
     }
 
     static func revealed(token: Int64, hold: Bool) {
-        MainActor.assumeIsolated { views[token]?.revealed() }
+        MainActor.assumeIsolated { views[token]?.revealed(blank: hold) }
     }
 
     /// The desktop shell keeps its bars beside the page, never under its dialogs.

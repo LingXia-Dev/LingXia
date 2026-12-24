@@ -211,7 +211,7 @@ class LxAppWindow: PlacedWindow {
     }
 
     /// The topmost float that takes the keyboard, else the cover, else this window.
-    private var front: NSWindow {
+    fileprivate var front: NSWindow {
         var top: NSWindow = cover ?? self
         var floats = childWindows
         while let over = floats?.last(where: {
@@ -296,10 +296,12 @@ class LxAppWindow: PlacedWindow {
     }
 
     /// Shows them, the topmost first, so that nothing is seen before what covers it. A cover that
-    /// has not drawn stays out of sight, and in nobody's way, until it has.
+    /// has not drawn stays out of sight, and in nobody's way, until it has. Nobody waits for a
+    /// float the user may dismiss.
     func comeIntoSight(coverDrawn: Bool) {
         guard !unseen.isEmpty else { return }
-        undrawnCover = coverDrawn ? nil : cover
+        undrawnCover = coverDrawn ? nil : childWindows?.lazy.compactMap { $0 as? PopupWindow }
+            .last { $0.isCover && $0.dismiss == nil }
         for (window, alpha, ignoredMouse) in unseen.reversed() where window !== undrawnCover {
             window.alphaValue = alpha
             if !(window is GpuOverlayWindow) { window.ignoresMouseEvents = ignoredMouse }
@@ -344,6 +346,7 @@ class LxAppWindow: PlacedWindow {
     /// typing into a web text field never reaches this. The window toolbar
     /// state belongs to the main.
     override func keyDown(with event: NSEvent) {
+        if event.isEscape, closeFrontFloat(event) { return }
         if event.keyCode == 51,
            event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
            !(firstResponder is NSText),
@@ -352,6 +355,10 @@ class LxAppWindow: PlacedWindow {
             return
         }
         super.keyDown(with: event)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        if !closeFrontFloat() { super.cancelOperation(sender) }
     }
 
     /// Keyboard Back for the main page: pops its stack when its page offers
@@ -383,6 +390,24 @@ extension NSWindow {
         if let host = self as? LxAppWindow { return host.hides(host) }
         guard let parent else { return false }
         return (parent as? LxAppWindow)?.hides(self) ?? parent.isOutOfReach
+    }
+
+    /// Escape that nothing in this window took closes the float in front, when a press beside it
+    /// would. A key held down closes one float, not the next as well.
+    @discardableResult
+    func closeFrontFloat(_ event: NSEvent? = NSApplication.shared.currentEvent) -> Bool {
+        if let event, event.type == .keyDown, event.isARepeat { return false }
+        let front = (self as? LxAppWindow)?.front ?? self
+        guard let dismiss = (front as? PopupWindow)?.dismiss else { return false }
+        dismiss()
+        return true
+    }
+}
+
+extension NSEvent {
+    /// Escape by itself.
+    var isEscape: Bool {
+        keyCode == 53 && modifierFlags.isDisjoint(with: [.shift, .control, .option, .command])
     }
 }
 

@@ -28,8 +28,9 @@ pub enum NativePagePresentation {
     Cover,
     /// A bottom sheet the user can dismiss, which cancels the flow.
     Sheet { height_ratio: f64 },
-    /// A full-height panel on the left edge of the area lxapps show in, `width` points wide;
-    /// dismissing it cancels the flow. For desktop windows.
+    /// A full-height panel on the left edge of the whole window, `width` points wide, at least
+    /// 240. A press beside it, or Escape the page does not use, dismisses it, which cancels the
+    /// flow. For desktop windows.
     Drawer { width: f64 },
 }
 
@@ -219,12 +220,7 @@ impl LxApp {
         let surface_id = format!("native-plugin:{plugin_id}:{flow_id}");
         let surface_request =
             native_surface_request(surface_id.clone(), base_path, query, request.presentation);
-        // Over a desktop host's sidebar and title bar too, which stay usable under the others.
-        let chrome = if cover {
-            WindowChrome::Full
-        } else {
-            WindowChrome::System
-        };
+        let chrome = native_chrome(request.presentation);
 
         let (mounted_tx, mounted_rx) = oneshot::channel();
         let job_app = self.clone();
@@ -510,6 +506,14 @@ fn list_or_none(names: &[String]) -> String {
         "none".to_string()
     } else {
         names.join(", ")
+    }
+}
+
+/// `Full` lies over a desktop host's sidebar and title bar too, which stay usable under a sheet.
+fn native_chrome(presentation: NativePagePresentation) -> WindowChrome {
+    match presentation {
+        NativePagePresentation::Cover | NativePagePresentation::Drawer { .. } => WindowChrome::Full,
+        NativePagePresentation::Sheet { .. } => WindowChrome::System,
     }
 }
 

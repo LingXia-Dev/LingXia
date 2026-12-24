@@ -60,6 +60,9 @@ enum LxAppSurface {
     private static let roleAside: Int32 = 1
     private static let roleFloat: Int32 = 2
     private static let positionBottom: Int32 = 1
+    private nonisolated static let positionLeft: Int32 = 2
+    /// A drawer's panel comes in without a frame of its page after this long, and turns a spinner.
+    private static let drawerWait: TimeInterval = 1
     private static let transientCornerRadius: CGFloat = 12
     private static var entries: [String: Entry] = [:]
     private static var runnerUserAgentOverride: String?
@@ -116,6 +119,10 @@ enum LxAppSurface {
         let urlCallback: Bool
         /// A float's sizing request, kept so it can be laid out again over a new host frame.
         let floatLayout: FloatLayout?
+        /// A drawer's panel has not come in: beside its window until its page draws.
+        var awaitsPage = false
+        /// In the panel of a page that has not drawn yet.
+        var spinner: NSProgressIndicator?
         /// The host view a float is laid out against, and the observers that follow it.
         weak var floatAnchor: NSView?
         weak var floatAnchorWindow: NSWindow?
@@ -175,6 +182,9 @@ enum LxAppSurface {
         /// opens above it.
         let coversWindow: Bool
         weak var card: NSView?
+
+        /// A panel that comes in over the window's edge.
+        var isDrawer: Bool { coversWindow && position == LxAppSurface.positionLeft }
     }
 
     private struct SurfaceContext {
@@ -464,7 +474,7 @@ enum LxAppSurface {
         let context: SurfaceContext
         let surfaceFrame: NSRect
         if let floatLayout {
-            (context, surfaceFrame) = floatFrames(floatLayout, appId: appId)
+            (context, surfaceFrame) = floatFrames(floatLayout, appId: appId, window: nil)
         } else {
             context = surfaceContext(kind: kind, appId: appId, overWindow: false)
             surfaceFrame = windowFrame(
@@ -515,7 +525,10 @@ enum LxAppSurface {
         window?.contentView = windowContent
         window?.delegate = delegate
         if let window, let floatLayout {
-            (window as? PopupWindow)?.isCover = floatLayout.coversWindow
+            if let popup = window as? PopupWindow {
+                popup.isCover = floatLayout.coversWindow
+                popup.dismiss = dismissOnOutside ? { _ = close(id: id, appId: appId, reason: "user") } : nil
+            }
             place(window, over: context, floatLayout)
         }
 
@@ -553,9 +566,11 @@ enum LxAppSurface {
             webView = nil
             navigationDelegate = nil
 
+            let isDrawer = floatLayout?.isDrawer == true
             Task { @MainActor in
                 do {
                     try await lxHostView.mount(session, notifyVisibleOnMount: true)
+                    if isDrawer { lxHostView.whenPageDraws { pageDrew(id) } }
                 } catch {
                     LXLog.error(
                         "mount failed id=\(id) app=\(appId) path=\(path) error=\(String(describing: error))",
@@ -638,7 +653,8 @@ enum LxAppSurface {
             browserTabId: browserTabId,
             floatLayout: floatLayout
         )
-        if floatLayout != nil, let entry = entries[id] {
+        if let floatLayout, let entry = entries[id] {
+            entry.awaitsPage = floatLayout.isDrawer
             follow(entry, anchor: context.anchorView)
         }
 
@@ -1534,8 +1550,65 @@ enum LxAppSurface {
         // lxapp to another window), and adding it to that window would reopen it; or a cover
         // came or went.
         relayout(entry)
+        // Before it shows, or its first moment is without the movement.
+        if let layout = entry.floatLayout, layout.isDrawer {
+            come(layout.card?.superview?.subviews.first { $0 is BackdropView }, "opacity", from: 0)
+            if entry.awaitsPage {
+                DispatchQueue.main.asyncAfter(deadline: .now() + drawerWait) {
+                    guard let entry = entries[id], entry.awaitsPage else { return }
+                    entry.spinner = entry.floatLayout?.card.map(spin)
+                    comeIn(id)
+                }
+            } else {
+                slideIn(layout.card)
+            }
+        }
         orderSurface(window, parent: entry.parentWindow)
         return true
+    }
+
+    private static func pageDrew(_ id: String) {
+        entries[id]?.spinner?.removeFromSuperview()
+        entries[id]?.spinner = nil
+        comeIn(id)
+    }
+
+    private static func spin(in card: NSView) -> NSProgressIndicator {
+        let spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(spinner)
+        NSLayoutConstraint.activate([
+            spinner.centerXAnchor.constraint(equalTo: card.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+        ])
+        spinner.startAnimation(nil)
+        return spinner
+    }
+
+    /// The drawer's page has a frame, or has had its time.
+    private static func comeIn(_ id: String) {
+        guard let entry = entries[id], entry.awaitsPage else { return }
+        entry.awaitsPage = false
+        relayout(entry)
+        slideIn(entry.floatLayout?.card)
+    }
+
+    private static func slideIn(_ card: NSView?) {
+        come(card, "transform.translation.x", from: -(card?.frame.maxX ?? 0))
+    }
+
+    /// From `value` to where `view` is laid out; at once for who asked for less motion.
+    private static func come(_ view: NSView?, _ keyPath: String, from value: CGFloat) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let animation = CABasicAnimation(keyPath: keyPath)
+        animation.fromValue = value
+        animation.duration = 0.2
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        // It starts a moment after the view is in place, which would show there for a frame.
+        animation.fillMode = .backwards
+        view?.layer?.add(animation, forKey: "come")
     }
 
     /// Lay every float out again over its lxapp's current host frame, in the host window
@@ -1578,9 +1651,12 @@ enum LxAppSurface {
 
     private static func relayout(_ entry: Entry) {
         guard let layout = entry.floatLayout, let window = entry.window else { return }
-        let (context, surfaceFrame) = floatFrames(layout, appId: entry.appId)
+        let (context, surfaceFrame) = floatFrames(layout, appId: entry.appId, window: window)
         place(window, over: context, layout)
-        layout.card?.frame = surfaceFrame.offsetBy(dx: -context.frame.minX, dy: -context.frame.minY)
+        var cardFrame = surfaceFrame.offsetBy(dx: -context.frame.minX, dy: -context.frame.minY)
+        // Beside the window, not hidden: a hidden page draws nothing.
+        if entry.awaitsPage { cardFrame.origin.x = -cardFrame.width }
+        layout.card?.frame = cardFrame
         roundCorners(of: window.contentView, card: layout.card, in: context, cardFrame: surfaceFrame)
         follow(entry, anchor: context.anchorView)
         guard let parent = context.parentWindow, parent !== entry.parentWindow else { return }
@@ -1595,8 +1671,10 @@ enum LxAppSurface {
     /// The region a float is laid out against, and its card within it. A bottom sheet only
     /// gains reach, not size: it is measured against the page's own frame, then its lower
     /// edge drops onto the device screen so the card and its backdrop cover the tab bar.
-    private static func floatFrames(_ layout: FloatLayout, appId: String) -> (SurfaceContext, NSRect) {
-        let overWindow = layout.coversWindow || entries.values.contains { $0.floatLayout?.coversWindow == true }
+    private static func floatFrames(
+        _ layout: FloatLayout, appId: String, window: NSWindow?
+    ) -> (SurfaceContext, NSRect) {
+        let overWindow = layout.coversWindow || opensOverCover(window)
         let contentContext = surfaceContext(kind: kindPopup, appId: appId, overWindow: overWindow)
         let bottomBleed = bottomFloatContext(kind: kindPopup, role: layout.role, position: layout.position)
         var surfaceFrame = windowFrame(
@@ -1617,6 +1695,15 @@ enum LxAppSurface {
             )
         }
         return (bottomBleed ?? contentContext, surfaceFrame)
+    }
+
+    /// Whether a float, not shown yet or `window`, lies above one that covers the whole window.
+    private static func opensOverCover(_ window: NSWindow?) -> Bool {
+        let covers = entries.values.filter { $0.floatLayout?.coversWindow == true }
+            .compactMap(\.window).filter { $0 !== window && $0.parent != nil }
+        guard let window, let shown = window.parent?.childWindows, let own = shown.firstIndex(of: window)
+        else { return !covers.isEmpty }
+        return covers.contains { shown[..<own].contains($0) }
     }
 
     /// Dismiss a float popup the core no longer lists in `plan.floats`. This is
@@ -1690,7 +1777,8 @@ enum LxAppSurface {
     private static func place(_ window: NSWindow, over context: SurfaceContext, _ layout: FloatLayout) {
         (window as? PopupWindow)?.span(
             context.isWholeWindow ? context.parentWindow : nil,
-            stripUnder: layout.coversWindow ? nil : layout.card)
+            stripUnder: layout.coversWindow ? nil : layout.card,
+            across: layout.coversWindow ? layout.card : nil)
         // After the style, which changes how AppKit reads the frame.
         window.setFrame(context.frame, display: window.isVisible)
     }

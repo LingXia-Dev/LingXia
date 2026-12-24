@@ -6,8 +6,11 @@ final class PopupWindow: NSPanel {
     /// The host window this one covers whole, title bar and all; nil over a part of it. It then
     /// takes the host's corners, edges and window buttons, which act on the host.
     private(set) weak var spanned: NSWindow?
-    /// A page the user has to get past: nothing of the host is reached under it.
+    /// Over the whole host, and nothing of the host is reached under it.
     var isCover = false
+    /// Closes the float for the user, who pressed beside its card or Escape; nil where only the
+    /// page or its opener ends it.
+    var dismiss: (() -> Void)?
     private var isPlacingButtons = false
     private var dragStrip: WindowDragStrip?
 
@@ -29,9 +32,16 @@ final class PopupWindow: NSPanel {
         deliverKeepingPlace(event) { super.sendEvent($0) }
     }
 
+    // Never AppKit's own answer: over the whole host, closing the panel closes the host.
+    override func cancelOperation(_ sender: Any?) { closeFrontFloat() }
+
+    override func keyDown(with event: NSEvent) {
+        if event.isEscape { closeFrontFloat(event) } else { super.keyDown(with: event) }
+    }
+
     /// Covers `host` whole, or a part of it again when nil. The strip that drags the host lies
-    /// under `card`, or over everything without one.
-    func span(_ host: NSWindow?, stripUnder card: NSView?) {
+    /// under `card`, or over everything without one, and is as wide as `width`.
+    func span(_ host: NSWindow?, stripUnder card: NSView?, across width: NSView? = nil) {
         if spanned !== host {
             spanned = host
             guard host != nil else {
@@ -53,7 +63,7 @@ final class PopupWindow: NSPanel {
         maxSize = host.maxSize
         if dragStrip?.superview !== contentView {
             let strip = WindowDragStrip(frame: .zero)
-            strip.install(on: contentView, under: card)
+            strip.install(on: contentView, under: card, across: width)
             dragStrip = strip
         }
         placeButtons()
@@ -184,12 +194,12 @@ final class WindowDragStrip: NSView {
 
     /// Lies over all of `content`'s views, or under `card`. AppKit hit-tests the last-added
     /// sibling first, so a strip added before the page would never see a click.
-    func install(on content: NSView, under card: NSView? = nil) {
+    func install(on content: NSView, under card: NSView? = nil, across width: NSView? = nil) {
         translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(self, positioned: card == nil ? .above : .below, relativeTo: card)
         NSLayoutConstraint.activate([
-            leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            leadingAnchor.constraint(equalTo: (width ?? content).leadingAnchor),
+            trailingAnchor.constraint(equalTo: (width ?? content).trailingAnchor),
             topAnchor.constraint(equalTo: content.topAnchor),
             heightAnchor.constraint(equalToConstant: LxAppSurface.fullChromeDragStripHeight),
         ])
