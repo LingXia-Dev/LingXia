@@ -6,6 +6,7 @@
 use super::raster::canvas::{Px, div255, scale_each};
 use super::svg_filter;
 use crate::pixmap::Pixmap;
+use crate::scene::image::MAX_PIXELS;
 use kurbo::{Affine, BezPath, Cap, Join, PathEl, PathSeg, Rect, Shape, Stroke, Vec2};
 use peniko::color::{AlphaColor, DynamicColor, Srgb};
 use peniko::{
@@ -925,7 +926,7 @@ mod tests {
     }
 
     fn try_rasterize(svg: &str, width: u16, height: u16) -> Result<Pixmap, String> {
-        let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+        let tree = parse(svg.as_bytes()).unwrap();
         let size = tree.size();
         let transform = Affine::scale_non_uniform(
             f64::from(width) / f64::from(size.width()),
@@ -1229,6 +1230,19 @@ mod tests {
         let pixmap = rasterize(svg, 20, 10);
         assert_eq!(pixel_at(&pixmap, 5, 5), [0, 255, 0, 255]);
         assert_eq!(pixel_at(&pixmap, 15, 5), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn an_icon_of_any_size_fits_the_pixel_limit() {
+        let svg = |size: &str| {
+            format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" {size}><rect width="9" height="9"/></svg>"##
+            )
+        };
+        let small = rasterize_svg_natural(&svg(r#"width="30" height="20""#)).unwrap();
+        assert_eq!(small.dimensions(), (30, 20));
+        let large = rasterize_svg_natural(&svg(r#"width="8192" height="2048""#)).unwrap();
+        assert_eq!(large.dimensions(), (4096, 1024));
     }
 
     #[test]
