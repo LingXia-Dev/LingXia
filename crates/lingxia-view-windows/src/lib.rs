@@ -84,8 +84,9 @@ fn share_host_input(window: HWND) {
 
 /// The embedding host's half: the lxapp page binding and the chrome around the page.
 pub trait Shell: Send + Sync + 'static {
-    /// A frame for `connection` reached the screen; 0 is a standalone page.
-    fn presented(&self, token: i64, connection: u64);
+    /// A frame for `connection` reached the screen, or is kept for a window still hidden; 0 is a
+    /// standalone page. False while the page waits for a frame of another connection.
+    fn presented(&self, token: i64, connection: u64) -> bool;
     /// The View worker thread: what the View sends Logic for `connection`, in order.
     fn logic(
         &self,
@@ -985,7 +986,7 @@ impl Page {
             unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool();
         let was_visible = self.root_visible.replace(root_visible);
         if root_visible && !was_visible {
-            let _ = view::repaint(self.hwnd);
+            let _ = view::repaint(self.hwnd, false);
             composition::commit(self.hwnd);
             self.host.redraw();
         }

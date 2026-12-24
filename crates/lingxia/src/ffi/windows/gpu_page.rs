@@ -391,8 +391,8 @@ impl WindowsNativeContent for Content {
 struct Bridge;
 
 impl Shell for Bridge {
-    fn presented(&self, token: i64, connection: u64) {
-        gpu_page::presented(token, connection);
+    fn presented(&self, token: i64, connection: u64) -> bool {
+        gpu_page::presented(token, connection)
     }
     fn logic(
         &self,

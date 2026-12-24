@@ -247,8 +247,9 @@ pub(crate) fn on_screen(hwnd: isize) -> bool {
     hwnd != 0 && unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool()
 }
 
-/// Paint the newest CPU frame now; false when the window cannot show it.
-pub(crate) fn repaint(hwnd: isize) -> bool {
+/// Paint the newest CPU frame now; false when the window cannot show it. A hidden window paints
+/// it as it shows, and `kept` is the answer for that.
+pub(crate) fn repaint(hwnd: isize, kept: bool) -> bool {
     if hwnd == 0 {
         return false;
     }
@@ -256,7 +257,7 @@ pub(crate) fn repaint(hwnd: isize) -> bool {
     // SAFETY: a window of this thread.
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() {
-            return false;
+            return kept;
         }
         let _ = InvalidateRect(Some(hwnd), None, false);
         UpdateWindow(hwnd).as_bool()

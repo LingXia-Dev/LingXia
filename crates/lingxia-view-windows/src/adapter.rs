@@ -60,6 +60,10 @@ pub struct WindowsAdapter {
     ticking: Arc<AtomicBool>,
     pub(crate) target: Mutex<Target>,
     pub(crate) cpu_frame: Mutex<Option<CpuFrame>>,
+    /// The page waits for its first frame, and a host may keep its window hidden until then: a
+    /// CPU frame kept for that window counts. Later ones do not, or an animation would draw on
+    /// for a window nobody sees.
+    first_due: AtomicBool,
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     /// Bumped to disarm a pending long press.
     long_press: AtomicU64,
@@ -103,6 +107,7 @@ impl WindowsAdapter {
             // CPU frames until the window attaches a presenter.
             target: Mutex::new(Target::Unavailable),
             cpu_frame: Mutex::new(None),
+            first_due: AtomicBool::new(true),
             images: Mutex::new(HashMap::new()),
             long_press: AtomicU64::new(0),
             modal: AtomicBool::new(false),
@@ -403,7 +408,10 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
             height,
             bgra,
         });
-        let shown = crate::view::repaint(adapter.hwnd.load(Ordering::Acquire));
+        let shown = crate::view::repaint(
+            adapter.hwnd.load(Ordering::Acquire),
+            adapter.first_due.load(Ordering::Acquire),
+        );
         host.deferred_presented(generation, shown);
     }));
 }
@@ -697,7 +705,8 @@ impl HostEvents for WindowsAdapter {
             .weak()
             .and_then(|host| host.upgrade())
             .map_or(0, |host| host.lifecycle().connection().get());
-        self.shell.presented(self.token, connection);
+        let taken = self.shell.presented(self.token, connection);
+        self.first_due.store(!taken, Ordering::Release);
         let page = self.hwnd.load(Ordering::Acquire);
         let (width, height, scale) = (u32::from(frame.width), u32::from(frame.height), frame.scale);
         self.dispatcher.post(Box::new(move || {

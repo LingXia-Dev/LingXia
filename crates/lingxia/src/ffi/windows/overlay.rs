@@ -261,7 +261,9 @@ impl Drop for WinSurface {
 struct OverlayShell;
 
 impl Shell for OverlayShell {
-    fn presented(&self, _: i64, _: u64) {}
+    fn presented(&self, _: i64, _: u64) -> bool {
+        true
+    }
     fn logic(&self, token: i64, _: u64, messages: Vec<ToLogic>) {
         let logic = overlays().get(&token).cloned();
         if let Some(logic) = logic {
