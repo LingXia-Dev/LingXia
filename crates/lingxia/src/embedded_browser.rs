@@ -215,8 +215,12 @@ pub async fn download_action(id: &str, action: DownloadAction) -> crate::Result<
     let result = match action {
         DownloadAction::Pause => lingxia_transfer::pause(&root, id),
         DownloadAction::Cancel => lingxia_transfer::cancel(&root, id),
-        DownloadAction::Resume => lingxia_transfer::resume(&root, id),
-        DownloadAction::Retry => lingxia_transfer::retry(&root, id),
+        DownloadAction::Resume => {
+            lingxia_transfer::resume(&root, id, lxapp::network_access::guard_for)
+        }
+        DownloadAction::Retry => {
+            lingxia_transfer::retry(&root, id, lxapp::network_access::guard_for)
+        }
         DownloadAction::Remove => lingxia_transfer::remove(&root, id),
         DownloadAction::Share => unreachable!(),
     };
