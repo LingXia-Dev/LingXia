@@ -16,8 +16,8 @@ use std::sync::{LazyLock, Mutex};
 use serde::{Deserialize, Serialize};
 
 pub use color::{
-    Color, ColorError, ColorMix, Oklch, Rgba, SYSTEM_COLORS, contrast, distance, ensure_contrast,
-    over, parse_color,
+    Color, ColorError, ColorMix, Cone, Oklch, Rgba, SYSTEM_COLORS, contrast, distance,
+    ensure_contrast, over, parse_color,
 };
 pub use colorspace::{ColorSpace, HueMethod, mix_rgba};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
@@ -1279,6 +1279,18 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
 /// Under this distance two colors read as one.
 pub(crate) const ALIKE: f64 = 5.0;
 
+/// The categorical series, in order.
+const CHARTS: [Role; 8] = [
+    Role::Chart1,
+    Role::Chart2,
+    Role::Chart3,
+    Role::Chart4,
+    Role::Chart5,
+    Role::Chart6,
+    Role::Chart7,
+    Role::Chart8,
+];
+
 /// Under this much OKLCH lightness two grounds look the same.
 const SAME_GROUND: f64 = 0.015;
 
@@ -1352,7 +1364,8 @@ pub fn advise_host(pack: &Pack) -> Vec<Problem> {
 }
 
 /// Colors that pass every pair yet read alike or poorly: a status color beside a hue or the
-/// accent, the accent as link text on sunken and tinted grounds, a solid fill lost on the surface,
+/// accent, chart colors a red- or green-blind reader takes for one series, the accent as link text
+/// on sunken and tinted grounds, a solid fill lost on the surface,
 /// grounds that look the same or step down in dark.
 /// Advice for the pack's author, not a failure.
 pub fn advise(pack: &Pack) -> Vec<Problem> {
@@ -1428,6 +1441,31 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
                             other.name()
                         ),
                     });
+                }
+            }
+        }
+        // The engine keeps its own chart colors apart; a written one is its author's to move.
+        for (at, &one) in CHARTS.iter().enumerate() {
+            for &other in &CHARTS[at + 1..] {
+                if !(writes(pack, appearance, one) || writes(pack, appearance, other)) {
+                    continue;
+                }
+                let (a, b) = (theme.color(one), theme.color(other));
+                for (missing, reader) in [(Cone::Red, "red"), (Cone::Green, "green")] {
+                    let apart = distance(a.seen_without(missing), b.seen_without(missing));
+                    if apart < ALIKE {
+                        advice.push(Problem {
+                            kind: ProblemKind::Flaw,
+                            appearance: name,
+                            message: format!(
+                                "{} {} is {apart:.1} from {} {} for a {reader}-blind reader; under {ALIKE:.0} they read as one series",
+                                one.name(),
+                                a.hex(),
+                                other.name(),
+                                b.hex()
+                            ),
+                        });
+                    }
                 }
             }
         }

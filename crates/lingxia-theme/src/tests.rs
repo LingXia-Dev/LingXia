@@ -2630,6 +2630,33 @@ fn the_page_card_has_an_edge_only_where_the_shell_does_not_part_from_it() {
     );
 }
 
+#[test]
+fn advice_names_written_chart_colors_a_color_blind_reader_takes_for_one() {
+    let told = |pack: &Pack| -> Vec<String> {
+        advise(pack)
+            .iter()
+            .map(ToString::to_string)
+            .filter(|line| line.contains("-blind reader"))
+            .collect()
+    };
+    let mut pack = default_pack();
+    assert_eq!(told(&pack), Vec::<String>::new());
+    pack.appearance
+        .light
+        .insert("chart-2".into(), hex("#8a6a00"));
+    pack.appearance
+        .light
+        .insert("chart-3".into(), hex("#b04a00"));
+    let lines = told(&pack);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("light: chart-2 #8a6a00 is ")
+                && line.contains(" from chart-3 #b04a00 for a green-blind reader")),
+        "{lines:?}"
+    );
+}
+
 /// Degrees between two colors' hues.
 fn plane_hue(a: Rgba, b: Rgba) -> f64 {
     derive::apart(a.oklch().h, b.oklch().h)
