@@ -34,6 +34,7 @@ terminal:
   paste: "粘贴"
   paste_confirm: "这段文本包含换行或控制字符，粘贴后可能立即执行命令。确定粘贴吗？\n\n{text}"
   search: "搜索…"
+  paste_failed: "终端里的程序没有在读取输入，内容未粘贴。"
   search_case: "区分大小写"
   search_word: "全字匹配"
   search_previous: "上一个匹配项"

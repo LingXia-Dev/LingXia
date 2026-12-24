@@ -1549,7 +1549,35 @@ fn paste_text(panel_id: &str, session_id: u64, text: &str) {
     let payload = lingxia_terminal::paste_payload(text, bracketed);
     if lingxia_terminal::terminal_write(session_id, &payload) {
         clear_panel_selection(panel_id, session_id);
+    } else {
+        tell_paste_failed(panel_id);
     }
+}
+
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn tell_paste_failed(panel_id: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK, MessageBoxW};
+    use windows::core::HSTRING;
+
+    let Some(hwnd) = super::terminal_grid::panel_window(panel_id) else {
+        return;
+    };
+    // Posted: the dialog runs its own message loop, which must not nest in the key handler.
+    lingxia_windows_contract::post_to_window_thread(
+        hwnd,
+        Box::new(move || {
+            use lingxia_logic::I18nKey;
+            use lingxia_logic::i18n::t;
+            unsafe {
+                MessageBoxW(
+                    Some(windows::Win32::Foundation::HWND(hwnd as *mut _)),
+                    &HSTRING::from(t(I18nKey::TerminalPasteFailed)),
+                    &HSTRING::from(t(I18nKey::TerminalPaste)),
+                    MB_OK | MB_ICONWARNING,
+                );
+            }
+        }),
+    );
 }
 
 /// Asks before pasting text the shell would run by itself. Runs on `hwnd`'s UI thread.

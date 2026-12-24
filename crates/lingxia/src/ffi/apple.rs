@@ -905,7 +905,7 @@ mod bridge {
         fn terminal_session_requests(id: u64) -> String;
 
         #[swift_bridge(swift_name = "terminalSessionPaste")]
-        fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> bool;
+        fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> u8;
 
         #[swift_bridge(swift_name = "terminalSessionRead")]
         fn terminal_session_read(id: u64) -> String;
@@ -3412,21 +3412,26 @@ pub fn terminal_session_requests(id: u64) -> String {
     }
 }
 
-pub fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> bool {
+/// 0 if it was pasted, 1 if the user must confirm it first, 2 if the program takes no more input.
+pub fn terminal_session_paste(id: u64, text: &str, confirmed: bool) -> u8 {
     #[cfg(feature = "terminal-runtime")]
     {
         let bracketed = lingxia_terminal::terminal_bracketed_paste(id);
         if !confirmed && !bracketed && lingxia_terminal::classify_paste(text).is_dangerous() {
-            return false;
+            return 1;
         }
-        crate::terminal::terminal_write(id, &lingxia_terminal::paste_payload(text, bracketed));
-        true
+        let payload = lingxia_terminal::paste_payload(text, bracketed);
+        if crate::terminal::terminal_write(id, &payload) {
+            0
+        } else {
+            2
+        }
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
         let _ = (id, text, confirmed);
-        true
+        0
     }
 }
 

@@ -712,8 +712,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             }
             self?.session.send(input)
         }
-        terminalView.onPaste = { [weak self] text, confirmed, askFirst in
-            self?.session.paste(text, confirmed: confirmed, askFirst: askFirst)
+        terminalView.onPaste = { [weak self] text, confirmed, completion in
+            self?.session.paste(text, confirmed: confirmed, completion: completion)
         }
         terminalView.onCopy = { [weak self] start, end in
             self?.session.copy(from: start, to: end)
@@ -1359,7 +1359,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     static let gridInset: CGFloat = 10
     var onInput: ((String) -> Void)?
     /// Pastes text; unless confirmed, asks first when it would run by itself.
-    var onPaste: ((String, Bool, @escaping @MainActor @Sendable () -> Void) -> Void)?
+    var onPaste: ((String, Bool, @escaping @MainActor @Sendable (LingXiaPTYTerminalSession.PasteResult) -> Void) -> Void)?
     /// Sends a named key with its modifiers.
     var onKey: ((LingXiaTerminalKeyInput) -> Void)?
     /// Keys down that the program was told of, by key code.
@@ -2441,9 +2441,26 @@ private final class LingXiaTerminalCanvasView: NSView {
             return
         }
         lxTerminalLog("canvas.paste chars=\(text.count)")
-        onPaste?(text, false) { [weak self] in
-            self?.confirmPaste(text)
+        paste(text, confirmed: false)
+    }
+
+    private func paste(_ text: String, confirmed: Bool) {
+        onPaste?(text, confirmed) { [weak self] result in
+            switch result {
+            case .pasted: break
+            case .needsConfirmation: self?.confirmPaste(text)
+            case .refused: self?.tellPasteFailed()
+            }
         }
+    }
+
+    private func tellPasteFailed() {
+        guard let window, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.string("lx_terminal_paste")
+        alert.informativeText = L10n.string("lx_terminal_paste_failed")
+        alert.beginSheetModal(for: window)
     }
 
     private func confirmPaste(_ text: String) {
@@ -2471,7 +2488,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         cancel.keyEquivalent = "\r"
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .alertFirstButtonReturn, !self.readOnly else { return }
-            self.onPaste?(text, true) {}
+            self.paste(text, confirmed: true)
         }
     }
 
@@ -3144,17 +3161,23 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         }
     }
 
-    /// Pastes text; `askFirst` runs instead when it would run by itself and is not confirmed.
+    enum PasteResult: UInt8 {
+        case pasted
+        /// The text would run by itself, and that is not confirmed.
+        case needsConfirmation
+        /// The program reads nothing.
+        case refused
+    }
+
     func paste(
         _ text: String,
         confirmed: Bool,
-        askFirst: @escaping @MainActor @Sendable () -> Void
+        completion: @escaping @MainActor @Sendable (PasteResult) -> Void
     ) {
         ioQueue.async { [weak self] in
             guard let self, self.sessionID != 0 else { return }
-            if !terminalSessionPaste(self.sessionID, text, confirmed) {
-                DispatchQueue.main.async(execute: askFirst)
-            }
+            let result = PasteResult(rawValue: terminalSessionPaste(self.sessionID, text, confirmed))
+            DispatchQueue.main.async { completion(result ?? .refused) }
         }
     }
 

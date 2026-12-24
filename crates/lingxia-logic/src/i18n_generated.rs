@@ -260,6 +260,7 @@ pub enum I18nKey {
     TerminalNewTab,
     TerminalPaste,
     TerminalPasteConfirm,
+    TerminalPasteFailed,
     TerminalQuit,
     TerminalQuitRunning,
     TerminalQuitRunningTitle,
@@ -570,6 +571,7 @@ impl I18nKey {
             I18nKey::TerminalNewTab => "terminal_new_tab",
             I18nKey::TerminalPaste => "terminal_paste",
             I18nKey::TerminalPasteConfirm => "terminal_paste_confirm",
+            I18nKey::TerminalPasteFailed => "terminal_paste_failed",
             I18nKey::TerminalQuit => "terminal_quit",
             I18nKey::TerminalQuitRunning => "terminal_quit_running",
             I18nKey::TerminalQuitRunningTitle => "terminal_quit_running_title",
@@ -890,6 +892,7 @@ accessible videos",
             (I18nKey::TerminalPasteConfirm, "en") => "This text contains line breaks or control characters, so pasting it can run commands immediately. Paste it?
 
 {text}",
+            (I18nKey::TerminalPasteFailed, "en") => "The program in the terminal is not reading its input, so nothing was pasted.",
             (I18nKey::TerminalQuit, "en") => "Quit",
             (I18nKey::TerminalQuitRunning, "en") => "{program} is still running in the terminal. Quitting stops it, and unsaved work may be lost.",
             (I18nKey::TerminalQuitRunningTitle, "en") => "Quit and stop the running program?",
@@ -1201,6 +1204,7 @@ accessible videos",
             (I18nKey::TerminalPasteConfirm, "zh") => "这段文本包含换行或控制字符，粘贴后可能立即执行命令。确定粘贴吗？
 
 {text}",
+            (I18nKey::TerminalPasteFailed, "zh") => "终端里的程序没有在读取输入，内容未粘贴。",
             (I18nKey::TerminalQuit, "zh") => "退出",
             (I18nKey::TerminalQuitRunning, "zh") => "{program} 仍在终端里运行。退出会停止它，未保存的内容可能丢失。",
             (I18nKey::TerminalQuitRunningTitle, "zh") => "退出并停止正在运行的程序？",
