@@ -345,6 +345,8 @@ struct TerminalTab {
     custom_title: Option<String>,
     auto_title: String,
     status: Option<lingxia_windows_contract::WindowsHostPanelTabStatus>,
+    /// In percent, of the program at work the status is about.
+    progress: Option<u8>,
 }
 
 #[cfg(feature = "terminal-runtime")]
@@ -359,6 +361,7 @@ impl TerminalTab {
             custom_title: None,
             auto_title: String::new(),
             status: None,
+            progress: None,
         }
     }
 
@@ -3576,13 +3579,13 @@ fn update_tab_statuses(panel_id: &str) {
 
     let status = |session| {
         let (program, attention) = lingxia_terminal::terminal_program_status(session)?;
-        match program.map(|program| program.state) {
-            Some(ProgramState::Blocked) => Some(Status::Blocked),
-            Some(ProgramState::Error) => Some(Status::Error),
-            Some(ProgramState::Done) => Some(Status::Done),
-            _ if attention => Some(Status::Attention),
-            Some(ProgramState::Working) => Some(Status::Working),
-            Some(ProgramState::Idle) | None => None,
+        match program.map(|program| (program.state, program.progress)) {
+            Some((ProgramState::Blocked, _)) => Some((Status::Blocked, None)),
+            Some((ProgramState::Error, _)) => Some((Status::Error, None)),
+            Some((ProgramState::Done, _)) => Some((Status::Done, None)),
+            _ if attention => Some((Status::Attention, None)),
+            Some((ProgramState::Working, progress)) => Some((Status::Working, progress)),
+            Some((ProgramState::Idle, _)) | None => None,
         }
     };
     let changed = {
@@ -3593,8 +3596,9 @@ fn update_tab_statuses(panel_id: &str) {
         let mut changed = false;
         for tab in &mut panel.tabs {
             let new = tab.sessions().into_iter().filter_map(status).max();
-            changed |= tab.status != new;
-            tab.status = new;
+            let new = (new.map(|new| new.0), new.and_then(|new| new.1));
+            changed |= (tab.status, tab.progress) != new;
+            (tab.status, tab.progress) = new;
         }
         changed
     };
@@ -4390,6 +4394,7 @@ fn publish_tab_strip(panel_id: &str) {
                 title: tab.display_title(),
                 active: index == active,
                 status: tab.status,
+                progress: tab.progress,
             })
             .collect();
         if strip == panel.published_tabs {

@@ -776,6 +776,8 @@ pub struct WindowsHostPanelTab {
     pub active: bool,
     /// Drawn before the title.
     pub status: Option<WindowsHostPanelTabStatus>,
+    /// In percent, drawn in place of the status.
+    pub progress: Option<u8>,
 }
 
 /// What a tab says of the programs in it, in the order they matter.

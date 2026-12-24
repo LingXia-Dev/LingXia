@@ -355,7 +355,11 @@ pub(super) fn draw_terminal_panel_content(
         let item = native.tabs.iter().find(|item| item.id == tab.tab_id);
         let title = item.map(|item| item.title.as_str()).unwrap_or_default();
         let mut title_rect = tab.title;
-        if let Some(status) = item.and_then(|item| item.status) {
+        if let Some(progress) = item.and_then(|item| item.progress) {
+            let text = format!("{progress}%");
+            draw_text_antialiased(hdc, &text, title_rect, chrome.text_muted, DT_LEFT);
+            title_rect.left = (title_rect.left + px(36)).min(title_rect.right);
+        } else if let Some(status) = item.and_then(|item| item.status) {
             let (glyph, color) = match status {
                 WindowsHostPanelTabStatus::Working => ("\u{2026}", chrome.text_muted),
                 WindowsHostPanelTabStatus::Attention => ("\u{25cf}", 0x3b82f6),

@@ -35,7 +35,7 @@ use crate::osc::{OscProgress, OscSemantic, OscTap, PartialNotification, TappedCo
 use crate::places::{Foreground, Place, PlaceLog};
 use crate::queries::{self, Request};
 use crate::search::SearchRow;
-use crate::status::{self, ProgramStatus, ProgramStatuses};
+use crate::status::{self, ProgramState, ProgramStatus, ProgramStatuses};
 
 // Attr bits packed into `Cell.attrs` (bit 0 = bold, 1 = italic, 2 =
 // underline, 3 = strike, 4 = inverse, 5 = dim/faint, 6 = hidden).
@@ -747,6 +747,8 @@ struct VtInner {
     /// The running command reported OSC 9;4, so command boundaries must
     /// not overwrite its state mid-command.
     progress_reported: bool,
+    progress_at: Instant,
+    progress_changes: u64,
     /// Exit code from the most recent OSC 133 D mark.
     last_exit_code: Option<i32>,
     /// Rows touched since the last frame a renderer consumed.
@@ -1088,6 +1090,8 @@ impl VtScreen {
                 cwd: None,
                 progress: TerminalProgress::default(),
                 progress_reported: false,
+                progress_at: Instant::now(),
+                progress_changes: 0,
                 last_exit_code: None,
                 // A renderer that has drawn nothing needs a full frame,
                 // even before any output arrives.
@@ -1899,7 +1903,11 @@ impl VtScreen {
     /// The program status to show where there is room for one, and a number that changes with them.
     pub fn program_status(&self) -> (Option<ProgramStatus>, u64) {
         let inner = self.inner.lock();
-        (inner.statuses.most_urgent(), inner.statuses.generation())
+        let (progress, changes) = inner.reported_progress();
+        (
+            inner.statuses.most_urgent().or(progress),
+            inner.statuses.generation() + changes,
+        )
     }
 
     pub fn program_statuses(&self) -> Vec<ProgramStatus> {
@@ -2457,6 +2465,8 @@ impl VtInner {
                 };
                 self.progress = TerminalProgress { state, percent };
                 self.progress_reported = state != TerminalProgressState::Idle;
+                self.progress_at = Instant::now();
+                self.progress_changes += 1;
                 TerminalEventKind::Progress { state, percent }
             }
             OscSemantic::Notification { title, body } => {
@@ -2480,6 +2490,7 @@ impl VtInner {
                 // A command starts: indeterminate until it reports its
                 // own progress, and the previous command's OSC 9;4 state
                 // no longer applies.
+                self.progress_changes += u64::from(self.progress_reported);
                 self.progress_reported = false;
                 self.progress = TerminalProgress {
                     state: TerminalProgressState::Running,
@@ -2508,6 +2519,7 @@ impl VtInner {
                     (self.keyboard, self.color_scheme_reports, self.size_reports) = modes;
                 }
                 self.last_exit_code = exit_code;
+                self.progress_changes += u64::from(self.progress_reported);
                 self.progress_reported = false;
                 // Completion outranks any progress the command reported.
                 // An absent exit code says "finished, outcome unknown",
@@ -2548,6 +2560,30 @@ impl VtInner {
         };
         self.record_block(&kind);
         self.listener.events.lock().push(kind);
+    }
+
+    /// What OSC 9;4 says, as a program's status, and a number that grows with each change.
+    fn reported_progress(&self) -> (Option<ProgramStatus>, u64) {
+        /// Without shell integration nobody tells that the program ended.
+        const STALE: Duration = Duration::from_secs(15);
+        let stale = self.modes_before_command.is_none() && self.progress_at.elapsed() >= STALE;
+        let changes = self.progress_changes * 2 + u64::from(self.progress_reported && stale);
+        let state = match self.progress.state {
+            _ if !self.progress_reported || stale => return (None, changes),
+            TerminalProgressState::Idle => return (None, changes),
+            TerminalProgressState::Failed => ProgramState::Error,
+            _ => ProgramState::Working,
+        };
+        let status = ProgramStatus {
+            id: String::new(),
+            state,
+            blocked_on: None,
+            progress: self.progress.percent,
+            app: None,
+            title: None,
+            message: None,
+        };
+        (Some(status), changes)
     }
 
     fn record_block(&mut self, kind: &TerminalEventKind) {
@@ -4327,6 +4363,32 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
 
         screen.feed(b"\x1b]9;4;0;\x07");
         assert_eq!(screen.activity().progress, TerminalProgress::default());
+    }
+
+    #[test]
+    fn reported_progress_is_the_status_of_a_program_that_has_no_other() {
+        let (screen, _) = answering_screen();
+        let shown = || {
+            let status = screen.program_status().0;
+            status.map(|status| (status.state, status.progress))
+        };
+        screen.feed(b"\x1b]133;C\x07");
+        assert_eq!(shown(), None, "a command alone reports nothing");
+        let before = screen.program_status().1;
+        screen.feed(b"\x1b]9;4;1;40\x07");
+        assert_eq!(shown(), Some((ProgramState::Working, Some(40))));
+        assert!(screen.program_status().1 > before);
+        screen.feed(b"\x1b]9;4;2\x07");
+        assert_eq!(shown(), Some((ProgramState::Error, None)));
+        screen.feed(b"\x1b]133;D;1\x07");
+        assert_eq!(shown(), None);
+
+        // Without shell integration it does not stay for ever.
+        screen.feed(b"\x1b]9;4;1;40\x07");
+        let before = screen.program_status().1;
+        screen.inner.lock().progress_at = Instant::now() - Duration::from_secs(20);
+        assert_eq!(shown(), None);
+        assert!(screen.program_status().1 > before);
     }
 
     #[test]
