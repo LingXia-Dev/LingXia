@@ -1296,7 +1296,9 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
   // delays; `drop` closes it, otherwise it stays open while the route holds.
   const sseBody = function (hit, signal) {
     const steps = hit.sse;
+    let stop = null;
     return new StreamCtor({
+      cancel: function () { if (stop !== null) stop(); },
       start: function (controller) {
         const encoder = new Encoder();
         const listens = signal && typeof signal.addEventListener === 'function';
@@ -1315,6 +1317,7 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
           } catch (_) {}
         };
         const onAbort = function () { finish(signal.reason); };
+        stop = function () { finish(); };
         if (listens) signal.addEventListener('abort', onAbort);
         const pump = function () {
           timer = null;

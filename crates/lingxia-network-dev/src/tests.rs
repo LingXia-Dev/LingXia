@@ -467,6 +467,47 @@ mod interceptor {
     }
 
     #[test]
+    fn a_held_event_stream_reads_as_it_is_sent_and_ends_when_canceled() {
+        let _serial = serial();
+        const APP: &str = "network-interceptor-live";
+        const OWNER: &str = "network-interceptor-live-run";
+        let out = eval_with_interceptor(
+            APP,
+            OWNER,
+            r#"(async () => {
+              __route('https://api.test/live', { sse: [{ data: 'one' }, { delayMs: 20 }, { data: 'two' }] });
+              const listeners = new Set();
+              const signal = {
+                aborted: false,
+                addEventListener: (_type, listener) => listeners.add(listener),
+                removeEventListener: (_type, listener) => listeners.delete(listener),
+              };
+              const response = await fetch('https://api.test/live', { signal });
+              const reader = response.body.getReader();
+              const decoder = new TextDecoder();
+              const out = { read: [] };
+              for (let i = 0; i < 2; i++) out.read.push(decoder.decode((await reader.read()).value));
+              out.open = listeners.size;
+              await reader.cancel();
+              out.canceled = listeners.size;
+              out.done = (await reader.read()).done;
+              return JSON.stringify(out);
+            })().catch((error) => JSON.stringify({ fatal: String(error) }))"#,
+        );
+        let out: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            out,
+            serde_json::json!({
+                "read": ["data: one\n\n", "data: two\n\n"],
+                "open": 1,
+                "canceled": 0,
+                "done": true,
+            })
+        );
+        clear_run(OWNER);
+    }
+
+    #[test]
     fn patches_the_real_response_and_holds_a_hang_until_released() {
         let _serial = serial();
         const APP: &str = "network-interceptor-patch";

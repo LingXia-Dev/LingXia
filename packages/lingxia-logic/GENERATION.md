@@ -1,7 +1,7 @@
 # Type generation
 
 `@lingxia/logic` generates its Logic runtime declarations from the Rust bindings
-in `crates/lingxia-logic` with `rong-typegen` 0.6.1.
+in `crates/lingxia-logic` with the `rong-typegen` release `Cargo.lock` resolves.
 
 ```sh
 npm run gen:logic
