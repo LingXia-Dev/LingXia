@@ -168,6 +168,16 @@ pub(crate) fn unregister(hwnd: isize) {
     PAGES.with(|pages| pages.borrow_mut().remove(&hwnd));
 }
 
+/// The page window is going: what is kept for it goes too, as a later window can get its handle.
+pub(crate) fn release_window(hwnd: HWND) {
+    let page = hwnd.0 as isize;
+    crate::scheme_fade::close(page);
+    crate::recovery::forget(page);
+    crate::composition::forget(page);
+    crate::uia::window_destroyed(hwnd);
+    crate::file_drop::revoke(hwnd);
+}
+
 pub(crate) fn page_for(hwnd: isize) -> Option<Rc<Page>> {
     PAGES.with(|pages| pages.borrow().get(&hwnd)?.upgrade())
 }
@@ -551,11 +561,7 @@ fn handle(
         }
         // A host that destroys the window holding the page destroys the page's window too.
         WM_DESTROY => {
-            crate::scheme_fade::close(hwnd.0 as isize);
-            crate::recovery::forget(hwnd.0 as isize);
-            crate::composition::forget(hwnd.0 as isize);
-            crate::uia::window_destroyed(hwnd);
-            crate::file_drop::revoke(hwnd);
+            release_window(hwnd);
             page.window_destroyed();
             None
         }

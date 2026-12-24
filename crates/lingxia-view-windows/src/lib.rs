@@ -30,6 +30,8 @@ mod fonts;
 mod ime;
 mod keys;
 mod overlay;
+#[cfg(test)]
+mod page_tests;
 mod pull;
 mod recovery;
 mod scheme_fade;
@@ -1468,7 +1470,6 @@ impl Drop for Page {
         self.mark_shown(false);
         leaving().retain(|(page, _)| *page != self.hwnd);
         view::unregister(self.hwnd);
-        scheme_fade::close(self.hwnd);
         vsync::cancel(self.host.adapter().token);
         vsync::cancel(self.host.adapter().fling_key());
         self.host.dispose();
@@ -1476,6 +1477,8 @@ impl Drop for Page {
         self.retire_presenter();
         self.release_surface();
         if !self.destroyed.get() {
+            // Its own `WM_DESTROY` no longer finds this page.
+            view::release_window(self.window());
             // SAFETY: this thread's window, destroyed once.
             let _ = unsafe { DestroyWindow(self.window()) };
         }
