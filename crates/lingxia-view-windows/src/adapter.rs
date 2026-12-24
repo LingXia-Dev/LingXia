@@ -5,6 +5,7 @@ use crate::dispatch::Dispatcher;
 use lingxia_view::DisplayList;
 use lingxia_view::interaction::view::{AccessibilityEffect, Dispatch, Effect};
 use lingxia_view::platform::*;
+use lingxia_view::renderer::change::{Change, Following};
 use lingxia_view::renderer::pool::Mailbox;
 #[cfg(feature = "gpu")]
 use lingxia_view::renderer::surfaces::{self, Route, Target};
@@ -73,6 +74,8 @@ pub struct WindowsAdapter {
     /// CPU frame kept for that window counts. Later ones do not, or an animation would draw on
     /// for a window nobody sees.
     first_due: AtomicBool,
+    /// Whether `cpu_frame`, or the layered window's bitmap, is the last frame drawn.
+    pub(crate) following: Following,
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     /// Bumped to disarm a pending long press.
     long_press: AtomicU64,
@@ -100,6 +103,30 @@ pub struct WindowsAdapter {
 }
 
 impl WindowsAdapter {
+    /// Puts `change` into the frame `WM_PAINT` draws and paints the part it covers.
+    fn present_opaque(&self, hwnd: isize, change: Change) -> bool {
+        let mut kept = self.cpu_frame.lock().unwrap_or_else(|p| p.into_inner());
+        let area = if change.is_whole() {
+            *kept = Some(CpuFrame {
+                width: change.width,
+                height: change.height,
+                bgra: change.bgra,
+            });
+            None
+        } else if let Some(frame) = kept
+            .as_mut()
+            .filter(|frame| (frame.width, frame.height) == (change.width, change.height))
+        {
+            change.apply(&mut frame.bgra);
+            Some(change.area)
+        } else {
+            return false;
+        };
+        // `WM_PAINT` runs inside the repaint and takes the lock itself.
+        drop(kept);
+        crate::view::repaint(hwnd, area, self.first_due.load(Ordering::Acquire))
+    }
+
     pub(crate) fn new(token: i64, shell: Arc<dyn Shell>, dispatcher: Dispatcher) -> Self {
         Self {
             token,
@@ -123,6 +150,7 @@ impl WindowsAdapter {
             asked_gpu: AtomicBool::new(false),
             cpu_frame: Mutex::new(None),
             first_due: AtomicBool::new(true),
+            following: Following::default(),
             images: Mutex::new(HashMap::new()),
             long_press: AtomicU64::new(0),
             modal: AtomicBool::new(false),
@@ -442,14 +470,8 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
             return strong.fail(error);
         }
     };
-    let (width, height) = (
-        u32::from(frame.pixels.width()),
-        u32::from(frame.pixels.height()),
-    );
-    let mut bgra = frame.pixels.data_as_u8_slice().to_vec();
-    for pixel in bgra.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
+    let following = &strong.adapter().following;
+    let change = following.change(&frame.pixels, frame.damage);
     scratch.recycle(frame.pixels);
     strong.adapter().scratch.put(epoch, scratch);
     let dispatcher = strong.adapter().dispatcher;
@@ -461,16 +483,13 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
         };
         let adapter = host.adapter();
         let hwnd = adapter.hwnd.load(Ordering::Acquire);
-        let shown = if adapter.see_through.load(Ordering::Relaxed) {
-            crate::layered::present(hwnd, width, height, &bgra)
-        } else {
-            *adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = Some(CpuFrame {
-                width,
-                height,
-                bgra,
-            });
-            crate::view::repaint(hwnd, adapter.first_due.load(Ordering::Acquire))
-        };
+        let shown = adapter.following.show(change, |change| {
+            if adapter.see_through.load(Ordering::Relaxed) {
+                crate::layered::present(hwnd, &change)
+            } else {
+                adapter.present_opaque(hwnd, change)
+            }
+        });
         host.deferred_presented(generation, shown);
     }));
 }

@@ -301,19 +301,29 @@ pub(crate) fn on_screen(hwnd: isize) -> bool {
     hwnd != 0 && unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool()
 }
 
-/// Paint the newest CPU frame now; false when the window cannot show it. A hidden window paints
-/// it as it shows, and `kept` is the answer for that.
-pub(crate) fn repaint(hwnd: isize, kept: bool) -> bool {
+/// Paint the newest CPU frame, or `[x0, y0, x1, y1]` of it, now; false when the window cannot
+/// show it. A hidden window paints it whole as it shows, and `kept` is the answer for that.
+pub(crate) fn repaint(hwnd: isize, area: Option<[u32; 4]>, kept: bool) -> bool {
     if hwnd == 0 {
         return false;
     }
     let hwnd = HWND(hwnd as *mut _);
-    // SAFETY: a window of this thread.
+    let area = area.map(|area| {
+        let [left, top, right, bottom] = area.map(|v| v as i32);
+        RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    });
+    let area = area.as_ref().map(std::ptr::from_ref);
+    // SAFETY: a window of this thread; `area` outlives the call.
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() {
             return kept;
         }
-        let _ = InvalidateRect(Some(hwnd), None, false);
+        let _ = InvalidateRect(Some(hwnd), area, false);
         UpdateWindow(hwnd).as_bool()
     }
 }
@@ -1479,13 +1489,20 @@ fn draw(dc: HDC, dirty: RECT, frame: Option<&CpuFrame>, fill: u32) {
                 fill_opaque(dc, &rect, fill);
             }
         }
-        if let Some(frame) = frame {
+        if let Some(frame) = frame
+            && let top = dirty.top.max(0) as u32
+            && let bottom = (dirty.bottom.max(0) as u32).min(frame.height)
+            && top < bottom
+        {
+            // The rows to paint as a bitmap of their own; the DC clips the columns.
+            let rows = bottom - top;
+            let first = top as usize * frame.width as usize * 4;
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
                     biWidth: frame.width as i32,
                     // Top-down rows.
-                    biHeight: -(frame.height as i32),
+                    biHeight: -(rows as i32),
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB.0,
@@ -1496,14 +1513,14 @@ fn draw(dc: HDC, dirty: RECT, frame: Option<&CpuFrame>, fill: u32) {
             SetDIBitsToDevice(
                 dc,
                 0,
-                0,
+                top as i32,
                 frame.width,
-                frame.height,
+                rows,
                 0,
                 0,
                 0,
-                frame.height,
-                frame.bgra.as_ptr().cast(),
+                rows,
+                frame.bgra[first..].as_ptr().cast(),
                 &info,
                 DIB_RGB_COLORS,
             );
@@ -1570,10 +1587,10 @@ fn cpu_frame_commits_before_host_reveal() {
         )
         .unwrap();
         let child = create(host.0 as isize).unwrap();
-        let committed = repaint(child, true);
+        let committed = repaint(child, None, true);
         DestroyWindow(host).unwrap();
         assert!(committed);
-        assert!(!repaint(0, true));
+        assert!(!repaint(0, None, true));
     }
 }
 

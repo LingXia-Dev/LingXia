@@ -2,6 +2,7 @@
 pub(crate) mod backdrop_cache;
 pub mod beneath;
 pub(crate) mod canvas_raster;
+pub mod change;
 pub mod cpu;
 pub mod glass_gate;
 #[cfg(feature = "gpu")]

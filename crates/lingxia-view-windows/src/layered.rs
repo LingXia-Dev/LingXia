@@ -3,6 +3,7 @@
 //! Plain GDI `SetDIBitsToDevice` carries no alpha channel, so see-through CPU windows present
 //! through `UpdateLayeredWindow(ULW_ALPHA)` backed by a top-down 32-bit premultiplied BGRA
 //! `DIBSection`. Cached DIBs are released on hide or destroy so idle overlays hold no pixel RAM.
+use lingxia_view::renderer::change::Change;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT, SIZE};
@@ -112,18 +113,17 @@ fn ensure_layered_style(hwnd: HWND) -> bool {
     }
 }
 
-/// Presents premultiplied BGRA8 `bgra` (`width` × `height`, top-down) onto layered window `hwnd`.
-/// Returns `false` if the window is hidden, resized away from `width`×`height`, or update fails.
-pub(crate) fn present(hwnd: isize, width: u32, height: u32, bgra: &[u8]) -> bool {
+/// Presents `change` onto layered window `hwnd`. Returns `false` if the window is hidden, resized
+/// away from the frame's size, no longer holds the frame a partial change rests on, or the update
+/// fails.
+pub(crate) fn present(hwnd: isize, change: &Change) -> bool {
+    let (width, height) = (change.width, change.height);
     if hwnd == 0 || width == 0 || height == 0 {
         return false;
     }
     let expected = (width as usize)
         .saturating_mul(height as usize)
         .saturating_mul(4);
-    if bgra.len() != expected {
-        return false;
-    }
     let window = HWND(hwnd as *mut _);
     let mut rect = RECT::default();
     // SAFETY: queries on this thread's window.
@@ -146,6 +146,9 @@ pub(crate) fn present(hwnd: isize, width: u32, height: u32, bgra: &[u8]) -> bool
             .get(&hwnd)
             .is_none_or(|b| b.width != width || b.height != height);
         if needs_new {
+            if !change.is_whole() {
+                return false;
+            }
             let Some(bitmap) = Bitmap::new(width, height) else {
                 map.remove(&hwnd);
                 return false;
@@ -155,6 +158,9 @@ pub(crate) fn present(hwnd: isize, width: u32, height: u32, bgra: &[u8]) -> bool
         let Some(bitmap) = map.get(&hwnd) else {
             return false;
         };
+        if change.is_empty() {
+            return true;
+        }
         let size = SIZE {
             cx: width as i32,
             cy: height as i32,
@@ -169,7 +175,7 @@ pub(crate) fn present(hwnd: isize, width: u32, height: u32, bgra: &[u8]) -> bool
         // SAFETY: `bitmap.pixels` holds `expected` bytes and is idle because the previous
         // `UpdateLayeredWindow` was followed by `GdiFlush`.
         unsafe {
-            std::ptr::copy_nonoverlapping(bgra.as_ptr(), bitmap.pixels, expected);
+            change.apply(std::slice::from_raw_parts_mut(bitmap.pixels, expected));
             let shown = UpdateLayeredWindow(
                 window,
                 None,

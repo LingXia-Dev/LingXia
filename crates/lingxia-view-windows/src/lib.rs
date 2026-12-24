@@ -800,6 +800,7 @@ impl Page {
         let adapter = self.host.adapter();
         *adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner()) = None;
         layered::release(self.hwnd);
+        adapter.following.lose();
         adapter.scratch.release();
     }
 
@@ -1082,7 +1083,7 @@ impl Page {
             unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool();
         let was_visible = self.root_visible.replace(root_visible);
         if root_visible && !was_visible {
-            let _ = view::repaint(self.hwnd, false);
+            let _ = view::repaint(self.hwnd, None, false);
             composition::commit(self.hwnd);
             self.host.redraw();
         }
