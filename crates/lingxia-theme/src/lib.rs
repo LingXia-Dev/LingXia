@@ -7,6 +7,7 @@ mod derive;
 mod generated;
 mod looks;
 mod lxapp;
+mod place;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{LazyLock, Mutex};
@@ -21,6 +22,7 @@ pub use colorspace::{ColorSpace, HueMethod, mix_rgba};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
 pub use looks::{ThemeLooks, looks};
 pub use lxapp::{HostRoleUse, check_lxapp, host_role_use, lxapp_pack, without_host_roles};
+pub use place::unknown_key;
 
 /// The pack shipped when a host names none.
 pub fn default_pack() -> Pack {
@@ -213,7 +215,11 @@ pub struct Pack {
     pub names: Option<String>,
     #[serde(default)]
     pub appearance: Appearances,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "place::app_colors",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub colors: BTreeMap<String, AppColor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accent: Option<Accent>,
@@ -229,24 +235,16 @@ pub struct Pack {
 
 pub type Colors = BTreeMap<String, Rgba>;
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct Appearances {
-    #[serde(default)]
     pub light: Colors,
-    #[serde(default)]
     pub dark: Colors,
     #[serde(
-        default,
         rename = "high-contrast-light",
         skip_serializing_if = "Option::is_none"
     )]
     pub high_contrast_light: Option<Colors>,
-    #[serde(
-        default,
-        rename = "high-contrast-dark",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "high-contrast-dark", skip_serializing_if = "Option::is_none")]
     pub high_contrast_dark: Option<Colors>,
 }
 
@@ -312,6 +310,7 @@ impl ColorUse {
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Accent {
+    #[serde(deserialize_with = "place::seed")]
     pub seed: Rgba,
     #[serde(default)]
     pub derive: bool,
@@ -708,7 +707,8 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
             let why = match Role::from_name(ground) {
                 None => "which is not a role",
                 Some(role) if role.host_only() => "which only the host draws on",
-                Some(_) => continue,
+                Some(role) if role.is_ground() => continue,
+                Some(_) => "which is no opaque ground; use canvas, a surface or a soft fill",
             };
             problem("pack", format!("color {name} is on {ground}, {why}"));
         }
@@ -927,6 +927,39 @@ fn derive_selection(palette: &[Rgba; ROLE_COUNT]) -> Rgba {
     Oklch { l: far, ..tone }.rgba(255)
 }
 
+/// The selection nearest the theme's own that holds all its pairs at once, or what to move when
+/// text and the grounds leave no room for one.
+fn selection_advice(theme: &ResolvedTheme) -> String {
+    let text = theme.color(Role::Text);
+    let grounds = [Role::Surface, Role::Canvas];
+    let start = theme.color(Role::Selection).oklch();
+    let near = (0..=500).find_map(|step| {
+        [1.0, -1.0].into_iter().find_map(|sign| {
+            let l = start.l + sign * f64::from(step) * 0.002;
+            let color = Oklch { l, ..start }.rgba(255);
+            ((0.0..=1.0).contains(&l)
+                && contrast(text, color) >= 4.5
+                && grounds
+                    .iter()
+                    .all(|&ground| contrast(color, theme.color(ground)) >= 3.0))
+            .then_some(color)
+        })
+    });
+    if let Some(near) = near {
+        return format!("; selection {} is the nearest that passes", near.hex());
+    }
+    let off_text = |ground: Role| contrast(text, theme.color(ground));
+    let ground = if off_text(Role::Canvas) < off_text(Role::Surface) {
+        Role::Canvas
+    } else {
+        Role::Surface
+    }
+    .name();
+    format!(
+        "; no selection reads under text and stands 3.0:1 off {ground}: move text or {ground} until text on {ground} is 13.5:1"
+    )
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
     /// `light`, `dark`, `high-contrast-light`, `high-contrast-dark` or `pack`.
@@ -976,11 +1009,29 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
         let Some(colors) = colors else { continue };
         for key in colors.keys() {
             match Role::from_name(key) {
-                None => problem(name, format!("unknown role {key}")),
+                None => {
+                    let written = Role::ALL
+                        .into_iter()
+                        .filter(|role| role.authorable() || role.host_only())
+                        .filter(|role| !derive::is_shade(*role))
+                        .map(Role::name);
+                    let meant = color::closest(key, written)
+                        .map_or(String::new(), |role| format!("; did you mean {role}?"));
+                    problem(name, format!("unknown role {key}{meant}"));
+                }
                 Some(role) if derive::is_shade(role) => problem(
                     name,
                     format!("{key} is derived from its solid fill; a pack does not write it"),
                 ),
+                Some(role) if !role.authorable() && !role.host_only() => {
+                    let from = key
+                        .rsplit_once("-on-")
+                        .map_or(key.as_str(), |(from, _)| from);
+                    problem(
+                        name,
+                        format!("{key} is derived from {from}; a pack does not write it"),
+                    );
+                }
                 Some(_) => {}
             }
         }
@@ -1037,11 +1088,18 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             Appearance::Light => &set.light,
             Appearance::Dark => &set.dark,
         };
-        let shell_written = [colors, normal]
-            .iter()
-            .any(|look| look.contains_key(Role::Shell.name()));
+        let wrote = |role: Role| {
+            [colors, normal]
+                .iter()
+                .any(|look| look.contains_key(role.name()))
+        };
         for &(foreground, background, ratio) in CONTRAST {
-            if refused.contains(&background) || (background == Role::Shell && !shell_written) {
+            // Refused above, as a role no pack writes.
+            let internal = !foreground.authorable() && !foreground.host_only();
+            if refused.contains(&background)
+                || (background == Role::Shell && !wrote(Role::Shell))
+                || (internal && wrote(foreground))
+            {
                 continue;
             }
             let needed = if high_contrast && !keeps_base_ratio(foreground, background) {
@@ -1052,14 +1110,25 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             let (ink, ground) = (theme.color(foreground), theme.color(background));
             let actual = pair_contrast(&theme, foreground, background);
             if actual + 1e-9 < needed {
-                // A derived foreground follows its ground, so the ground is the color to move.
-                let (moved, near, against) = if foreground.tier() == Tier::Derived {
+                // A derived foreground follows its ground, and a derived ground gives way to what is
+                // on it, so either moves the ground. A role the pack wrote is not derived any more:
+                // it is the color its author can change.
+                let derived = |role: Role| role.tier() == Tier::Derived;
+                let own = |role: Role| derived(role) && wrote(role);
+                let ground_moves = if own(foreground) {
+                    own(background)
+                } else {
+                    derived(foreground) || derived(background)
+                };
+                let (moved, near, against) = if ground_moves {
                     (background, ensure_contrast(ground, ink, needed), ink)
                 } else {
                     (foreground, ensure_contrast(ink, ground, needed), ground)
                 };
                 // A translucent color's nearest value would also be a question of alpha.
-                let nearest = if ink.0[3] == 255 && contrast(near, against) + 1e-9 >= needed {
+                let nearest = if [foreground, background].contains(&Role::Selection) {
+                    selection_advice(&theme)
+                } else if ink.0[3] == 255 && contrast(near, against) + 1e-9 >= needed {
                     format!(
                         "; {} {} is the nearest that passes",
                         moved.name(),
@@ -1161,8 +1230,80 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
 /// Under this distance two colors read as one.
 pub(crate) const ALIKE: f64 = 5.0;
 
+/// Under this much OKLCH lightness two grounds look the same.
+const SAME_GROUND: f64 = 0.015;
+
+/// Whether `pack` writes `role` in its light or dark colors.
+fn writes(pack: &Pack, appearance: Appearance, role: Role) -> bool {
+    let colors = match appearance {
+        Appearance::Light => &pack.appearance.light,
+        Appearance::Dark => &pack.appearance.dark,
+    };
+    colors.contains_key(role.name())
+}
+
+/// The color a pack wrote that misses most on `full`, the place `ground` would take without it, and
+/// which way to move it: what holds a derived ground back.
+fn holding(
+    pack: &Pack,
+    theme: &ResolvedTheme,
+    appearance: Appearance,
+    ground: Role,
+    full: Rgba,
+) -> Option<(Role, &'static str)> {
+    CONTRAST
+        .iter()
+        .filter(|(ink, on, _)| {
+            *on == ground && (ink.tier() == Tier::Authored || writes(pack, appearance, *ink))
+        })
+        .map(|&(ink, _, ratio)| (ink, contrast(theme.color(ink), full) / f64::from(ratio)))
+        .filter(|(_, held)| *held < 1.0)
+        .min_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(ink, _)| {
+            let lighter = theme.color(ink).luminance() > full.luminance();
+            (ink, if lighter { "lighten" } else { "darken" })
+        })
+}
+
+/// [`advise`] for a host's theme, which also draws the ground around its pages.
+pub fn advise_host(pack: &Pack) -> Vec<Problem> {
+    let mut advice = advise(pack);
+    for (name, appearance) in [("light", Appearance::Light), ("dark", Appearance::Dark)] {
+        let prefs = Prefs {
+            appearance,
+            ..Prefs::default()
+        };
+        let Ok(theme) = resolve(pack, &prefs) else {
+            continue;
+        };
+        let canvas = theme.color(Role::Canvas);
+        let step = (theme.color(Role::Shell).oklch().l - canvas.oklch().l).abs();
+        if step >= SAME_GROUND {
+            continue;
+        }
+        let fix = if writes(pack, appearance, Role::Shell) {
+            None
+        } else {
+            let full = derive::shell(canvas, appearance == Appearance::Dark, |_| true);
+            holding(pack, &theme, appearance, Role::Shell, full)
+        };
+        advice.push(Problem {
+            appearance: name,
+            message: format!(
+                "shell is {step:.3} from canvas in lightness; under {SAME_GROUND} a page does not stand out from what is around it{}",
+                fix.map_or(String::new(), |(ink, way)| format!(
+                    "; {way} {} to give a derived shell room",
+                    ink.name()
+                ))
+            ),
+        });
+    }
+    advice
+}
+
 /// Colors that pass every pair yet read alike or poorly: a status color beside a hue or the
-/// accent, the accent as link text on sunken and tinted grounds, a solid fill lost on the surface.
+/// accent, the accent as link text on sunken and tinted grounds, a solid fill lost on the surface,
+/// grounds that look the same or step down in dark.
 /// Advice for the pack's author, not a failure.
 pub fn advise(pack: &Pack) -> Vec<Problem> {
     let mut advice = Vec::new();
@@ -1174,6 +1315,49 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
         let Ok(theme) = resolve(pack, &prefs) else {
             continue;
         };
+        let above =
+            |over: Role, under: Role| theme.color(over).oklch().l - theme.color(under).oklch().l;
+        let step = above(Role::Surface, Role::Canvas).abs();
+        if step < SAME_GROUND {
+            advice.push(Problem {
+                appearance: name,
+                message: format!(
+                    "surface is {step:.3} from canvas in lightness; under {SAME_GROUND} a card shows only by its edge"
+                ),
+            });
+        }
+        if appearance == Appearance::Dark {
+            for (over, under, what) in [
+                (Role::Surface, Role::Canvas, "cards"),
+                (Role::SurfaceRaised, Role::Surface, "raised cards"),
+                (Role::SurfaceOverlay, Role::SurfaceRaised, "menus"),
+            ] {
+                if above(over, under) <= -SAME_GROUND {
+                    advice.push(Problem {
+                        appearance: name,
+                        message: format!(
+                            "{} is darker than {}; {what} will read as holes",
+                            over.name(),
+                            under.name()
+                        ),
+                    });
+                }
+            }
+            let full = derive::overlay(theme.color(Role::SurfaceRaised), true);
+            if !writes(pack, appearance, Role::SurfaceOverlay)
+                && above(Role::SurfaceOverlay, Role::SurfaceRaised) < SAME_GROUND
+                && let Some((ink, way)) =
+                    holding(pack, &theme, appearance, Role::SurfaceOverlay, full)
+            {
+                advice.push(Problem {
+                    appearance: name,
+                    message: format!(
+                        "surface-overlay lost its step above surface-raised to keep {0} readable; {way} {0}",
+                        ink.name()
+                    ),
+                });
+            }
+        }
         for status in [Role::Danger, Role::Success, Role::Warning] {
             let others = Role::ALL.into_iter().filter(|role| {
                 *role == Role::Accent

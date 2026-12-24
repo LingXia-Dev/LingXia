@@ -75,9 +75,14 @@ it, `surface` what lies on the floor, `surface-overlay` everything that floats.
   appearances and both contrast levels. Runs in `lingxia build` and `lingxia theme check`, `new`
   and `tokens` (all through the same pack loader), the crate tests, and the host before it applies a
   theme update. A missed pair names the nearest passing value of the colour to move: the foreground,
-  or the ground when the foreground is derived.
+  or the ground when either is derived. A role the pack writes is not derived any more, so its author
+  is given a value for it. A pack does not write a hover or pressed fill or an internal role; an app
+  colour's `on` takes only opaque grounds (`Role::is_ground`).
+- A pack that does not parse says where: `light.line: #fffff is not a hex color`.
 - `advise(pack)`: non-failing warnings (status colour reading as a hue or the accent, accent text
-  below 4.5:1 on common surfaces, solid fill below 3:1).
+  below 4.5:1 on common surfaces, solid fill below 3:1, `canvas` and `surface` that look the same, a
+  dark ladder that steps down, an overlay `text-faint` flattened). `advise_host` adds a `shell` that
+  looks like `canvas`; an lxapp never hears of it.
 
 ## Scales
 

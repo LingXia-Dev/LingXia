@@ -352,6 +352,32 @@ impl Role {
         matches!(self, Role::Shell)
     }
 
+    /// Whether an app's own color is proven on it: a page ground or a soft fill, opaque.
+    pub const fn is_ground(self) -> bool {
+        matches!(
+            self,
+            Role::Canvas
+                | Role::Surface
+                | Role::SurfaceRaised
+                | Role::SurfaceSunken
+                | Role::AccentSoft
+                | Role::DangerSoft
+                | Role::SuccessSoft
+                | Role::WarningSoft
+                | Role::SurfaceOverlay
+                | Role::MediaCanvas
+                | Role::InfoSoft
+                | Role::Hue1Soft
+                | Role::Hue2Soft
+                | Role::Hue3Soft
+                | Role::Hue4Soft
+                | Role::Hue5Soft
+                | Role::Hue6Soft
+                | Role::Hue7Soft
+                | Role::Hue8Soft
+        )
+    }
+
     /// The role this one draws as inside `surface`: a line or `danger` keeps its contrast on a lifted surface.
     pub const fn under(self, surface: Role) -> Role {
         match (surface, self) {
@@ -416,6 +442,11 @@ pub const CONTRAST: &[(Role, Role, f32)] = &[
     (Role::Text, Role::Shell, 4.5),
     (Role::Text, Role::Selection, 4.5),
     (Role::Text, Role::SurfaceOverlay, 4.5),
+    (Role::Text, Role::AccentSoft, 4.5),
+    (Role::Text, Role::DangerSoft, 4.5),
+    (Role::Text, Role::SuccessSoft, 4.5),
+    (Role::Text, Role::WarningSoft, 4.5),
+    (Role::Text, Role::InfoSoft, 4.5),
     (Role::Text, Role::Hue1Soft, 4.5),
     (Role::Text, Role::Hue2Soft, 4.5),
     (Role::Text, Role::Hue3Soft, 4.5),
@@ -426,12 +457,15 @@ pub const CONTRAST: &[(Role, Role, f32)] = &[
     (Role::Text, Role::Hue8Soft, 4.5),
     (Role::TextMuted, Role::Canvas, 4.5),
     (Role::TextMuted, Role::Surface, 4.5),
+    (Role::TextMuted, Role::SurfaceRaised, 4.5),
+    (Role::TextMuted, Role::SurfaceSunken, 4.5),
     (Role::TextMuted, Role::SurfaceOverlay, 4.5),
     (Role::TextMuted, Role::Shell, 4.5),
     (Role::TextFaint, Role::Surface, 3.0),
     (Role::TextFaint, Role::SurfaceOverlay, 3.0),
     (Role::Accent, Role::Surface, 4.5),
     (Role::Accent, Role::Canvas, 4.5),
+    (Role::Accent, Role::SurfaceRaised, 4.5),
     (Role::Accent, Role::Shell, 4.5),
     (Role::OnAccent, Role::Accent, 4.5),
     (Role::OnAccentSoft, Role::AccentSoft, 4.5),

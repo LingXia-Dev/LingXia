@@ -11,6 +11,7 @@ import {
   resolveDependency,
   loadDependency,
   readSchema,
+  groundRoles,
   pageRoles,
   elementStyle,
   rules,
@@ -380,8 +381,8 @@ function ground_(key) {
 
 /** JSON Schema for a theme file, so editors complete role names and flag bad colors. */
 function themeSchema(schema) {
-  // Hover and pressed shades come from their solid fill; a theme does not write them.
-  const roles = schema.roles.filter(role => !/-solid-(hover|pressed)$/.test(role.name));
+  // Hover and pressed shades come from their solid fill, an internal role from the one it stands for; a theme writes neither.
+  const roles = schema.roles.filter(role => !role.internal && !/-solid-(hover|pressed)$/.test(role.name));
   const color = { type: 'string', minLength: 1 };
   const look = {
     type: 'object',
@@ -420,7 +421,7 @@ function themeSchema(schema) {
           properties: {
             ...Object.fromEntries(looks.map(name => [name, color])),
             use: { enum: ['graphic', 'text', 'fill'] },
-            on: { type: 'array', items: { enum: roles.filter(role => role.scope !== 'host').map(role => role.name) } },
+            on: { type: 'array', items: { enum: groundRoles(schema).map(role => role.name) } },
             'on-color': color,
           },
         },
@@ -509,6 +510,14 @@ ${roles.map(role => `            Role::${roleVariant(role.name)} => ${JSON.strin
     /// Whether only a host's theme sets it, for what the product draws around pages.
     pub const fn host_only(self) -> bool {
         matches!(self, ${roles.filter(role => role.scope === 'host').map(role => `Role::${roleVariant(role.name)}`).join(' | ')})
+    }
+
+    /// Whether an app's own color is proven on it: a page ground or a soft fill, opaque.
+    pub const fn is_ground(self) -> bool {
+        matches!(
+            self,
+            ${groundRoles(schema).map(role => `Role::${roleVariant(role.name)}`).join('\n                | ')}
+        )
     }
 
     /// The role this one draws as inside \`surface\`: a line or \`danger\` keeps its contrast on a lifted surface.

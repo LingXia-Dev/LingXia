@@ -139,6 +139,10 @@ export function published(schema) {
 /** The roles a page may name: not one the engine resolves from another, nor one only a host's theme sets. */
 export const pageRoles = schema => schema.roles.filter(role => !role.internal && role.scope !== 'host');
 
+/** The roles an app's own color is proven on: page grounds and soft fills. A translucent one proves nothing without what lies under it. */
+export const groundRoles = schema => pageRoles(schema).filter(({ name }) =>
+  /^(media-)?canvas$|^surface(-|$)/.test(name) || (/-soft$/.test(name) && !/^on-|^neutral-/.test(name)));
+
 /** An error as its sources raise it: a published error's preview stages included. */
 export const raisedError = entry => entry.preview && entry.preview !== true
   ? { ...entry, stages: [...new Set([...entry.stages, ...(entry.preview.stages ?? [])])] } : entry;

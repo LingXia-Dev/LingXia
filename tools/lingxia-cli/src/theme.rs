@@ -100,6 +100,7 @@ pub fn load_lxapp(path: Option<&Path>) -> Result<Pack> {
     checked_after(
         lingxia_theme::complete(lingxia_theme::without_host_roles(pack)),
         lingxia_theme::check_lxapp(&own),
+        lingxia_theme::advise,
     )
 }
 
@@ -118,13 +119,14 @@ fn parse(value: Value, path: &Path) -> Result<Pack> {
 pub fn load_from(path: &Path, base: Pack) -> Result<Pack> {
     let (value, _) = read_value(path)?;
     let explicit = parse(value.clone(), path)?;
-    let (base, refused) = if is_lxapps(path) {
+    let (base, refused, advise): (_, _, Advise) = if is_lxapps(path) {
         (
             lingxia_theme::without_host_roles(base),
             lingxia_theme::check_lxapp(&explicit),
+            lingxia_theme::advise,
         )
     } else {
-        (base, Vec::new())
+        (base, Vec::new(), lingxia_theme::advise_host)
     };
     let mut completed = lingxia_theme::complete_from(explicit.clone(), &base);
     if let Some(family) = value.get("type").and_then(|t| t.get("family")) {
@@ -161,7 +163,7 @@ pub fn load_from(path: &Path, base: Pack) -> Result<Pack> {
             completed.motion.exit = explicit.motion.exit;
         }
     }
-    checked_after(completed, refused)
+    checked_after(completed, refused, advise)
 }
 
 /// A theme file as written, without `$schema`, and the id it `extends`.
@@ -172,6 +174,12 @@ fn read_value(path: &Path) -> Result<(Value, Option<String>)> {
     let object = value
         .as_object_mut()
         .with_context(|| format!("{} is not a JSON object", path.display()))?;
+    if let Some(why) = object
+        .keys()
+        .find_map(|key| lingxia_theme::unknown_key(key))
+    {
+        bail!("{}: {why}", path.display());
+    }
     object.remove("$schema");
     let extends = match object.remove("extends") {
         None => None,
@@ -403,12 +411,19 @@ pub fn looks(pack: &Pack) -> Value {
     looks.into()
 }
 
+type Advise = fn(&Pack) -> Vec<lingxia_theme::Problem>;
+
+/// A host's theme, or one any lxapp may start from, when its checks pass.
 fn checked(pack: Pack) -> Result<Pack> {
-    checked_after(pack, Vec::new())
+    checked_after(pack, Vec::new(), lingxia_theme::advise_host)
 }
 
 /// `pack` when neither its checks nor the `problems` already found refuse it.
-fn checked_after(pack: Pack, mut problems: Vec<lingxia_theme::Problem>) -> Result<Pack> {
+fn checked_after(
+    pack: Pack,
+    mut problems: Vec<lingxia_theme::Problem>,
+    advise: Advise,
+) -> Result<Pack> {
     problems.extend(lingxia_theme::check(&pack));
     if !problems.is_empty() {
         let list: Vec<String> = problems.iter().map(|p| format!("  {p}")).collect();
@@ -419,7 +434,7 @@ fn checked_after(pack: Pack, mut problems: Vec<lingxia_theme::Problem>) -> Resul
     let mut advised = ADVISED
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    for advice in lingxia_theme::advise(&pack) {
+    for advice in advise(&pack) {
         let line = format!("warning: theme {}: {advice}", pack.name);
         if !advised.contains(&line) {
             eprintln!("{line}");
@@ -502,16 +517,23 @@ fn new(id: &str, seed: Option<&str>, extends: Option<&str>, out: &Path) -> Resul
         object.remove("$schema");
         object.remove("extends");
     }
-    checked(lingxia_theme::complete_from(
-        serde_json::from_value(written).context("the new theme parses")?,
-        &base,
-    ))?;
+    let advise: Advise = if is_lxapps(out) {
+        lingxia_theme::advise
+    } else {
+        lingxia_theme::advise_host
+    };
+    let written = serde_json::from_value(written).context("the new theme parses")?;
+    checked_after(
+        lingxia_theme::complete_from(written, &base),
+        Vec::new(),
+        advise,
+    )?;
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
     fs::write(out, text).with_context(|| format!("write {}", out.display()))?;
     println!(
-        "Wrote {} ({id}); `lingxia theme check` lists its contrast pairs, `lingxia build` ships it",
+        "Wrote {} ({id}); `lingxia theme check` checks its contrast pairs, `lingxia build` ships it",
         out.display()
     );
     Ok(())
@@ -714,6 +736,30 @@ mod tests {
         new("app", None, Some(host.to_str().unwrap()), &theme).unwrap();
         assert!(!fs::read_to_string(&theme).unwrap().contains("shell"));
         assert!(load_lxapp(Some(&theme)).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn what_a_theme_file_gets_wrong_is_said_with_its_place() {
+        let dir = scratch("place");
+        let file = dir.join("ocean.json");
+        for (text, why) in [
+            (
+                r##"{ "name": "ocean", "version": 1, "appearance": { "light": { "line": "#fffff" } } }"##,
+                "light.line: #fffff is not a hex color",
+            ),
+            (
+                r##"{ "name": "ocean", "version": 1, "extends": "default", "apearance": {} }"##,
+                "unknown key apearance; did you mean appearance? (a theme has $schema, extends, ",
+            ),
+        ] {
+            fs::write(&file, text).unwrap();
+            let error = format!("{:#}", load(Some(&file)).unwrap_err());
+            assert!(
+                error.contains(why) && error.contains("ocean.json"),
+                "{error}"
+            );
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 

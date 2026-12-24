@@ -250,10 +250,10 @@ floor is `canvas`.
 | `surface-raised` | the pack |  | Raised cards and panels that stay in the page. |
 | `surface-sunken` | the pack |  | Inset fields and grouped backgrounds. |
 | `line` | the pack | 1.2:1 on `surface`, 1.1:1 on `canvas`, 1.1:1 on `surface-sunken`, 1.1:1 on `surface-raised` | Decorative separators and card borders; interactive boundaries use line-strong. |
-| `text` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
-| `text-muted` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-overlay` | Secondary text. |
+| `text` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `accent-soft`, 4.5:1 on `danger-soft`, 4.5:1 on `success-soft`, 4.5:1 on `warning-soft`, 4.5:1 on `info-soft`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
+| `text-muted` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `surface-overlay` | Secondary text. |
 | `text-faint` | the pack | 3:1 on `surface`, 3:1 on `surface-overlay` | Disabled text and decorative marks; never words to read, which take `text-muted`. |
-| `accent` | derived | 4.5:1 on `surface`, 4.5:1 on `canvas` | Primary actions, selection, links and text buttons: reads as text on canvas and surface. |
+| `accent` | derived | 4.5:1 on `surface`, 4.5:1 on `canvas`, 4.5:1 on `surface-raised` | Primary actions, selection, links and text buttons: reads as text on canvas and surface. |
 | `on-accent` | derived | 4.5:1 on `accent` | Text and icons on accent. |
 | `accent-soft` | derived |  | Tinted containers and selected rows. |
 | `on-accent-soft` | derived | 4.5:1 on `accent-soft` | Text on accent-soft. |

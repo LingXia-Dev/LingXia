@@ -195,7 +195,9 @@ impl<'de> Deserialize<'de> for Rgba {
             Ok(_) => Err(serde::de::Error::custom(format!(
                 "a theme color is a fixed CSS color such as #365cdd or oklch(0.55 0.2 265), not {text}"
             ))),
-            Err(error) => Err(serde::de::Error::custom(error)),
+            Err(ColorError::Invalid(why) | ColorError::Unsupported(why)) => {
+                Err(serde::de::Error::custom(why))
+            }
         }
     }
 }
@@ -711,6 +713,15 @@ fn levenshtein(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
+/// The one of `names` that `word` was most likely meant to be, when one is close enough.
+pub(crate) fn closest<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    names
+        .map(|name| (name, levenshtein(word, &name.to_ascii_lowercase())))
+        .min_by_key(|(_, score)| *score)
+        .filter(|(_, score)| *score <= (word.len() / 3).max(1))
+        .map(|(name, _)| name)
+}
+
 fn nearest(word: &str) -> String {
     let names = Role::ALL
         .iter()
@@ -718,15 +729,7 @@ fn nearest(word: &str) -> String {
         .map(|role| role.name())
         .chain(NAMED.iter().map(|(name, _)| *name))
         .chain(["transparent", "currentColor"]);
-    let (best, score) = names
-        .map(|name| (name, levenshtein(word, &name.to_ascii_lowercase())))
-        .min_by_key(|(_, score)| *score)
-        .unwrap_or(("", usize::MAX));
-    if score <= (word.len() / 3).max(1) {
-        format!("; did you mean '{best}'?")
-    } else {
-        String::new()
-    }
+    closest(word, names).map_or(String::new(), |best| format!("; did you mean '{best}'?"))
 }
 
 fn kebab(name: &str) -> bool {
