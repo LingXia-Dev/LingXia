@@ -653,9 +653,21 @@ final class LxAppMacAppUIRuntime: NSObject {
 
     private func toggleSurface(id: String, sourceActivatorID: String? = nil) {
         if isOnScreen(id) {
-            _ = hideManagedSurface(id: id, updateGraph: true)
+            hideToggledSurface(id: id)
         } else {
             openSurfaceHandlingError(id: id, sourceActivatorID: sourceActivatorID)
+        }
+    }
+
+    /// Hiding a main closes it, which ends the programs of a terminal.
+    private func hideToggledSurface(id: String) {
+        guard let surface = surfaceById[id], effectiveRole(for: surface) == .main,
+              terminalWorkspaces[id] != nil, mainCloseAction(id: id) != nil else {
+            _ = hideManagedSurface(id: id, updateGraph: true)
+            return
+        }
+        askToClose([id]) { [weak self] in
+            _ = self?.hideManagedSurface(id: id, updateGraph: true)
         }
     }
 
@@ -673,7 +685,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
         guard surfaceById[id] != nil else { return false }
         if isOnScreen(id) {
-            _ = hideManagedSurface(id: id, updateGraph: true)
+            hideToggledSurface(id: id)
         } else {
             _ = openManagedSurface(id: id)
         }
@@ -1225,22 +1237,30 @@ final class LxAppMacAppUIRuntime: NSObject {
         refreshChromeActions()
     }
 
-    @discardableResult
-    private func closeMainSurface(id: String) -> Bool {
+    /// What closes a main, or nil if it stays.
+    private func mainCloseAction(id: String) -> (revision: UInt64, action: SurfaceMenuSnapshot.Item.Action)? {
         guard let ownerAppId = graphOwnerAppId,
-              let previousSwitcher = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId),
               let menu = SurfaceMenuBridge.snapshot(ownerAppId: ownerAppId, surfaceId: id),
               let action = menu.sections.flatMap(\.items).first(where: {
                   $0.action.owner == "switcher"
                       && ($0.action.action == "close" || $0.action.action == "closeApp")
               })?.action
+        else { return nil }
+        return (menu.revision, action)
+    }
+
+    @discardableResult
+    private func closeMainSurface(id: String) -> Bool {
+        guard let ownerAppId = graphOwnerAppId,
+              let previousSwitcher = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId),
+              let (revision, action) = mainCloseAction(id: id),
+              let result = SurfaceMenuBridge.perform(
+                  ownerAppId: ownerAppId,
+                  revision: revision,
+                  surfaceId: id,
+                  action: action
+              )
         else { return false }
-        guard let result = SurfaceMenuBridge.perform(
-            ownerAppId: ownerAppId,
-            revision: menu.revision,
-            surfaceId: id,
-            action: action
-        ) else { return false }
         applySurfaceMenuExecution(result, previousSwitcher: previousSwitcher)
         return result.accepted && result.removedSurfaceIds.contains(id)
     }
