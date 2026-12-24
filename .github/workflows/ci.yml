@@ -823,6 +823,10 @@ jobs:
       - name: Test the WebView page scripts
         run: node --test crates/lingxia-webview/tests/page_script.test.mjs crates/lingxia-lxapp/tests/query_script.test.mjs
 
+      # The Logic side of native channels, over a scripted host.
+      - name: Test the Logic scripts
+        run: node --test crates/lingxia-logic/tests/native_channel.test.mjs
+
       # @lingxia/logic ships the lxapp.json schema, generated from the runtime's types.
       - name: Verify the lxapp.json schema matches its types
         run: bash scripts/schemas.sh --check

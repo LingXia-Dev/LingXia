@@ -380,73 +380,21 @@ async fn open_channel(
         }
     })?;
 
+    // A listener that throws or rejects reaches `App.onError`.
+    let api = format!("native.{route}.onData");
+    let reported_fn = JSFunc::new(&ctx, move |ctx: JSContext, listener: JSFunc| {
+        crate::callback::reported(&ctx, &api, listener)
+    })?;
+
     let helper: JSFunc = ctx.eval(Source::from_bytes(CHANNEL_WRAPPER_JS))?;
-    let ch: JSObject = helper.call(None, (send_fn, close_fn, pull_fn))?;
+    let ch: JSObject = helper.call(None, (send_fn, close_fn, pull_fn, reported_fn, HELD_LIMIT))?;
     Ok(ch)
 }
 
-const CHANNEL_WRAPPER_JS: &str = r#"(function(doSend, doClose, pullNext) {
-  const LxError = globalThis[Symbol.for('lingxia.LxError')];
-  // Built as the host builds its errors: the fields are set after, so no code check runs.
-  const lxError = (failure) => {
-    const error = new LxError(String(failure.message || failure.code));
-    error.code = failure.code;
-    if (failure.code === 'E_ABORT') error.name = 'AbortError';
-    else if (failure.code === 'E_TIMEOUT') error.name = 'TimeoutError';
-    if (failure.reason != null) error.reason = failure.reason;
-    if (failure.data !== undefined) error.data = failure.data;
-    return Object.freeze(error);
-  };
-  const listeners = new Set(), offs = new Set();
-  let ended = false, settle;
-  const closed = new Promise((resolve) => { settle = resolve; });
-  const finish = (failure) => {
-    if (ended) return;
-    ended = true;
-    for (const off of [...offs]) off();
-    settle(Object.freeze(failure == null ? {} : { error: lxError(failure) }));
-  };
-  (async () => {
-    while (!ended) {
-      const item = await pullNext();
-      if (item.kind === "data") {
-        for (const listener of [...listeners]) listener(item.value);
-      } else {
-        finish(item.error);
-        break;
-      }
-    }
-  })();
-  return Object.freeze({
-    closed,
-    send(payload) {
-      if (ended) throw lxError({ code: 'BRIDGE_STREAM_CLOSED', message: 'Channel is closed' });
-      doSend(payload);
-    },
-    onData(listener, options) {
-      const signal = options && options.signal;
-      if (ended || (signal && signal.aborted)) return () => {};
-      const off = () => {
-        listeners.delete(listener);
-        offs.delete(off);
-        signal?.removeEventListener?.('abort', off);
-      };
-      listeners.add(listener);
-      offs.add(off);
-      if (signal) signal.addEventListener('abort', off, { once: true });
-      return off;
-    },
-    close(error) {
-      if (ended) return;
-      const wire = error == null ? undefined : {
-        code: String(error.code ?? "E_INTERNAL"), message: String(error.message ?? ""),
-        reason: error.reason, data: error.data,
-      };
-      finish(wire);
-      doClose(wire === undefined ? undefined : JSON.stringify(wire));
-    },
-  });
-})"#;
+const CHANNEL_WRAPPER_JS: &str = include_str!("native_channel.js");
+
+/// Messages held for a channel nobody has subscribed to yet; past this the newest are dropped.
+const HELD_LIMIT: u32 = 1024;
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let bridge = JSObject::new(ctx);
