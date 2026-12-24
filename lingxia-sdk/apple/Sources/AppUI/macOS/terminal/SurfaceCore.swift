@@ -715,6 +715,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.onPaste = { [weak self] text, confirmed, completion in
             self?.session.paste(text, confirmed: confirmed, completion: completion)
         }
+        terminalView.onFindUnit = { [weak self] point, wholeLine in
+            self?.session.unit(at: point, wholeLine: wholeLine)
+        }
         terminalView.onCopy = { [weak self] start, end in
             self?.session.copy(from: start, to: end)
         }
@@ -1346,6 +1349,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onInput: ((String) -> Void)?
     /// Pastes text; unless confirmed, asks first when it would run by itself.
     var onPaste: ((String, Bool, @escaping @MainActor @Sendable (LingXiaPTYTerminalSession.PasteResult) -> Void) -> Void)?
+    /// Finds the word, or the whole line, at a point.
+    fileprivate var onFindUnit: ((LingXiaTerminalLinePoint, Bool) -> (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)?)?
     /// Sends a named key with its modifiers.
     var onKey: ((LingXiaTerminalKeyInput) -> Void)?
     /// Keys down that the program was told of, by key code.
@@ -1408,6 +1413,9 @@ private final class LingXiaTerminalCanvasView: NSView {
     private var selectionFocus: LingXiaTerminalLinePoint?
     /// Where the pointer is while it drags a selection, in view coordinates.
     private var selectionPointer: NSPoint?
+    /// The word or line the selection started with.
+    private var selectionUnit: (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)?
+    private var selectionByLine = false
     private var autoscrollTimer: Timer?
     /// Buttons whose press went to the program: their movement and release do too.
     private var programButtons: [LingXiaTerminalMouseReport.Button] = []
@@ -1553,7 +1561,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         }
         frame_ = frame
         if let selectionPointer {
-            selectionFocus = linePoint(for: selectionPointer)
+            extendSelection(to: linePoint(for: selectionPointer))
         }
         // The text under a pointer at rest may be another one now.
         if linkCell != nil {
@@ -2119,16 +2127,21 @@ private final class LingXiaTerminalCanvasView: NSView {
         let localPoint = convert(event.locationInWindow, from: nil)
         pressedImageID = imageID(at: localPoint)
         linkPress = event.modifierFlags.contains(.command) ? linkCell(at: localPoint) : nil
+        let point = linePoint(for: localPoint)
         switch linkPress == nil ? event.clickCount : 1 {
-        case 2:
-            select(columns: wordColumns(at: gridPoint(for: localPoint)), at: localPoint)
-        case 3...:
-            select(columns: 0..<cols, at: localPoint)
+        case 1 where event.modifierFlags.contains(.shift) && normalizedSelection() != nil:
+            extendSelection(to: point)
+        case 2...:
+            selectionByLine = event.clickCount > 2
+            selectionUnit = onFindUnit?(point, selectionByLine)
+            selectionAnchor = selectionUnit?.start
+            selectionFocus = selectionUnit?.end
         default:
-            selectionAnchor = linePoint(for: localPoint)
-            selectionFocus = selectionAnchor
-            selectionPointer = localPoint
+            selectionUnit = nil
+            selectionAnchor = point
+            selectionFocus = point
         }
+        selectionPointer = selectionAnchor == nil ? nil : localPoint
         setNeedsRender()
     }
 
@@ -2138,7 +2151,7 @@ private final class LingXiaTerminalCanvasView: NSView {
         pressedImageID = nil
         let localPoint = convert(event.locationInWindow, from: nil)
         selectionPointer = localPoint
-        selectionFocus = linePoint(for: localPoint)
+        extendSelection(to: linePoint(for: localPoint))
         autoscrollSelection()
         if selectionFocus != selectionAnchor, linkPress != nil {
             linkPress = nil
@@ -2809,6 +2822,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     override func selectAll(_ sender: Any?) {
         guard let frame = frame_ else { return }
         let rows = max(Int64(frame.scrollbarTotal), Int64(frame.rows))
+        selectionUnit = nil
         selectionAnchor = LingXiaTerminalLinePoint(line: frame.firstLine, col: 0)
         selectionFocus = LingXiaTerminalLinePoint(line: frame.firstLine + rows - 1, col: frame.cols)
         endSelectionDrag()
@@ -2822,32 +2836,17 @@ private final class LingXiaTerminalCanvasView: NSView {
         return (min(anchor, focus), max(anchor, focus))
     }
 
-    private func select(columns: Range<Int>?, at point: NSPoint) {
-        let line = linePoint(for: point).line
-        selectionAnchor = columns.map { LingXiaTerminalLinePoint(line: line, col: $0.lowerBound) }
-        selectionFocus = columns.map { LingXiaTerminalLinePoint(line: line, col: $0.upperBound) }
-        endSelectionDrag()
-    }
-
-    /// Columns of the run of like characters at a cell: a word, or a stretch of punctuation. A
-    /// path or address counts as one word.
-    private func wordColumns(at point: LingXiaTerminalGridPoint) -> Range<Int>? {
-        guard let frame = frame_, point.col < frame.cols else { return nil }
-        var kinds = [Bool?](repeating: nil, count: frame.cols)
-        for col in 0..<frame.cols {
-            guard let cell = frame.cell(row: point.row, col: col), cell.textLen > 0,
-                  let character = frame.clusterString(cell).first, !character.isWhitespace else {
-                continue
-            }
-            let word = character.isLetter || character.isNumber || "_-./\\~:?&=%+#@".contains(character)
-            for covered in col..<min(col + max(Int(cell.columns), 1), frame.cols) {
-                kinds[covered] = word
-            }
+    /// By whole words or lines if the selection started with one.
+    private func extendSelection(to point: LingXiaTerminalLinePoint) {
+        guard let first = selectionUnit else {
+            selectionFocus = point
+            return
         }
-        guard let kind = kinds[point.col] else { return nil }
-        let start = kinds[..<point.col].lastIndex { $0 != kind }.map { $0 + 1 } ?? 0
-        let end = kinds[point.col...].firstIndex { $0 != kind } ?? frame.cols
-        return start..<end
+        let unit = first.start <= point && point < first.end
+            ? first : onFindUnit?(point, selectionByLine) ?? (start: point, end: point)
+        let backwards = unit.start < first.start
+        selectionAnchor = backwards ? first.end : first.start
+        selectionFocus = backwards ? unit.start : max(first.end, unit.end)
     }
 
     private func endSelectionDrag() {
@@ -3132,6 +3131,20 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
             report.modifiers.contains(.shift),
             report.modifiers.contains(.option),
             report.modifiers.contains(.control)
+        )
+    }
+
+    func unit(
+        at point: LingXiaTerminalLinePoint,
+        wholeLine: Bool
+    ) -> (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)? {
+        let id = startedSession
+        guard id != 0 else { return nil }
+        let span = terminalSessionUnitAt(id, point.line, UInt16(clamping: point.col), wholeLine)
+        guard span.len() == 4 else { return nil }
+        return (
+            LingXiaTerminalLinePoint(line: span[0], col: Int(span[1])),
+            LingXiaTerminalLinePoint(line: span[2], col: Int(span[3]))
         )
     }
 

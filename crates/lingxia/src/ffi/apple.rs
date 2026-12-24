@@ -1037,6 +1037,9 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionRunningProgram")]
         fn terminal_session_running_program(id: u64) -> String;
 
+        #[swift_bridge(swift_name = "terminalSessionUnitAt")]
+        fn terminal_session_unit_at(id: u64, line: i64, col: u16, whole_line: bool) -> Vec<i64>;
+
         #[swift_bridge(swift_name = "terminalSessionPerform")]
         fn terminal_session_perform(id: u64, action: &str) -> bool;
 
@@ -3948,6 +3951,25 @@ pub fn terminal_session_keyboard_flags(id: u64) -> u8 {
 }
 
 /// The program running in front of the shell, or empty.
+/// First line, first column, last line and end column of the word or line at a cell, or empty.
+pub fn terminal_session_unit_at(id: u64, line: i64, col: u16, whole_line: bool) -> Vec<i64> {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        use lingxia_terminal::TerminalSelectionUnit::{Line, Word};
+
+        let unit = if whole_line { Line } else { Word };
+        lingxia_terminal::terminal_unit_at(id, line, col, unit)
+            .map(|(start, end)| vec![start.0, start.1.into(), end.0, end.1.into()])
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, line, col, whole_line);
+        Vec::new()
+    }
+}
+
 /// Does what needs no window. Returns false if the window has to act.
 pub fn terminal_session_perform(id: u64, action: &str) -> bool {
     #[cfg(feature = "terminal-runtime")]

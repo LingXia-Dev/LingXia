@@ -33,7 +33,7 @@ pub use alacritty_vt::{
     CommandBlock, FrameCell, FrameUpdate as TerminalFrameUpdate,
     LogicalLine as TerminalLogicalLine, RowDamage, ScreenRow, ScreenText, TerminalActivity,
     TerminalCursorStyle, TerminalEvent, TerminalEventBatch, TerminalEventKind, TerminalFrame,
-    TerminalProgress, TerminalProgressState, TextView as TerminalTextView,
+    TerminalProgress, TerminalProgressState, TerminalSelectionUnit, TextView as TerminalTextView,
     UnderlineStyle as TerminalUnderlineStyle,
 };
 pub use kitty::{
@@ -1159,6 +1159,19 @@ pub fn terminal_text_in_range(id: u64, start: (i64, u16), end: (i64, u16)) -> Op
     let mut text = session.vt.text_in_range(start, end);
     text.truncate(text.trim_end_matches("\r\n").len());
     Some(text)
+}
+
+/// Where the word or line at a cell starts and ends, for selecting it. Lines are numbered from the
+/// start of the session; the end column is exclusive.
+pub fn terminal_unit_at(
+    id: u64,
+    line: i64,
+    col: u16,
+    unit: TerminalSelectionUnit,
+) -> Option<((i64, u16), (i64, u16))> {
+    let session = session(id)?;
+    let session = session.lock().ok()?;
+    session.vt.unit_at(line, col, unit)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -21,7 +21,10 @@ use std::time::{Duration, Instant};
 use super::chrome::{inset_rect, rect_height, rect_width};
 use crate::dpi::px;
 use lingxia_terminal::gpu::LinkUnderline;
-use lingxia_terminal::{TerminalFrame, TerminalImageSnapshot, TerminalLinkSpan, TerminalScrollbar};
+use lingxia_terminal::{
+    TerminalFrame, TerminalImageSnapshot, TerminalLinkSpan, TerminalScrollbar,
+    TerminalSelectionUnit,
+};
 use windows::Win32::Foundation::{HWND, RECT};
 
 /// Inner padding between the terminal card edge and the cell grid.
@@ -204,6 +207,9 @@ struct PanelGridState {
     /// Where that drag last was, in host client coordinates.
     #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
     selection_pointer: Option<(i32, i32)>,
+    /// The word or line the selection started with.
+    #[cfg_attr(not(feature = "shell-chrome"), allow(dead_code))]
+    selection_unit: Option<(TerminalSelectionUnit, LinePoint, LinePoint)>,
 }
 
 static SESSION_GRIDS: OnceLock<Mutex<HashMap<u64, SessionGridState>>> = OnceLock::new();
@@ -698,55 +704,127 @@ pub(crate) fn preview_image(hit: TerminalImageHit) -> Option<TerminalPreviewImag
     })
 }
 
-/// Starts a cell selection in the pane under the pointer.
+/// Starts a selection in the pane under the pointer, by cells or by whole words or lines.
+/// `extend` moves the end of the selection there is.
 #[cfg(feature = "shell-chrome")]
-pub(crate) fn begin_selection_at(panel_id: &str, client_x: i32, client_y: i32) -> bool {
+pub(crate) fn begin_selection_at(
+    panel_id: &str,
+    client_x: i32,
+    client_y: i32,
+    unit: Option<TerminalSelectionUnit>,
+    extend: bool,
+) -> bool {
     let Some((session_id, point)) = selection_point(panel_id, None, client_x, client_y) else {
         return false;
     };
-    {
+    let (point, extends) = {
+        let grids = session_grids();
+        let Some(state) = grids.get(&session_id) else {
+            return false;
+        };
+        let selected = state
+            .selection
+            .is_some_and(|selection| selection.normalized().is_some());
+        (state.line_point(point), extend && selected)
+    };
+    let mut selection_unit = None;
+    if !extends {
+        let (anchor, focus) = match unit {
+            None => (point, point),
+            Some(unit) => {
+                let Some((start, end)) = unit_at(session_id, point, unit) else {
+                    clear_selection(session_id);
+                    return false;
+                };
+                selection_unit = Some((unit, start, end));
+                (start, end)
+            }
+        };
         let mut grids = session_grids();
         for state in grids.values_mut() {
             state.selection = None;
         }
-        let state = grids.entry(session_id).or_default();
-        let point = state.line_point(point);
-        state.selection = Some(GridSelection {
-            anchor: point,
-            focus: point,
-        });
+        grids.entry(session_id).or_default().selection = Some(GridSelection { anchor, focus });
     }
-    let mut panels = panel_grids();
-    let panel = panels.entry(panel_id.to_string()).or_default();
-    panel.selection_session = Some(session_id);
-    panel.selection_pointer = Some((client_x, client_y));
+    {
+        let mut panels = panel_grids();
+        let panel = panels.entry(panel_id.to_string()).or_default();
+        panel.selection_session = Some(session_id);
+        panel.selection_pointer = Some((client_x, client_y));
+        if !extends {
+            panel.selection_unit = selection_unit;
+        }
+    }
+    if extends {
+        update_selection_at(panel_id, client_x, client_y);
+    }
     true
+}
+
+#[cfg(feature = "shell-chrome")]
+fn unit_at(
+    session_id: u64,
+    point: LinePoint,
+    unit: TerminalSelectionUnit,
+) -> Option<(LinePoint, LinePoint)> {
+    let place = |(line, col)| LinePoint { line, col };
+    lingxia_terminal::terminal_unit_at(session_id, point.line, point.col, unit)
+        .map(|(start, end)| (place(start), place(end)))
 }
 
 /// Updates the active drag selection, clamping beyond the pane edges.
 #[cfg(feature = "shell-chrome")]
 pub(crate) fn update_selection_at(panel_id: &str, client_x: i32, client_y: i32) -> bool {
-    let session_id = panel_grids().get_mut(panel_id).and_then(|panel| {
-        panel.selection_session?;
+    let dragged = panel_grids().get_mut(panel_id).and_then(|panel| {
+        let session_id = panel.selection_session?;
         panel.selection_pointer = Some((client_x, client_y));
-        panel.selection_session
+        Some((session_id, panel.selection_unit))
     });
-    let Some(session_id) = session_id else {
+    let Some((session_id, first)) = dragged else {
         return false;
     };
     let Some((_, point)) = selection_point(panel_id, Some(session_id), client_x, client_y) else {
         return false;
     };
+    let Some(point) = session_grids()
+        .get(&session_id)
+        .map(|state| state.line_point(point))
+    else {
+        return false;
+    };
+    // The engine is asked without the lock.
+    let extended = first.map(|(unit, start, end)| {
+        let at = unit_at(session_id, point, unit).unwrap_or((point, point));
+        extend_by_unit((start, end), at)
+    });
     let mut grids = session_grids();
-    let Some(state) = grids.get_mut(&session_id) else {
+    let Some(selection) = grids
+        .get_mut(&session_id)
+        .and_then(|state| state.selection.as_mut())
+    else {
         return false;
     };
-    let point = state.line_point(point);
-    let Some(selection) = state.selection.as_mut() else {
-        return false;
-    };
-    selection.focus = point;
+    match extended {
+        Some(extended) => *selection = extended,
+        None => selection.focus = point,
+    }
     true
+}
+
+/// From the word or line the selection started with to the one at the pointer, both whole.
+#[cfg(any(feature = "shell-chrome", test))]
+fn extend_by_unit(first: (LinePoint, LinePoint), at: (LinePoint, LinePoint)) -> GridSelection {
+    if at.0 < first.0 {
+        GridSelection {
+            anchor: first.1,
+            focus: at.0,
+        }
+    } else {
+        GridSelection {
+            anchor: first.0,
+            focus: first.1.max(at.1),
+        }
+    }
 }
 
 /// How far to scroll while a selection is dragged past the top or bottom of its pane, faster
@@ -811,76 +889,6 @@ pub(crate) fn select_all(session_id: u64) {
             col: frame.cols,
         },
     });
-}
-
-/// Selects the word under a point, or the whole row.
-#[cfg(feature = "shell-chrome")]
-pub(crate) fn select_unit_at(
-    panel_id: &str,
-    client_x: i32,
-    client_y: i32,
-    whole_row: bool,
-) -> bool {
-    let Some((session_id, point)) = selection_point(panel_id, None, client_x, client_y) else {
-        return false;
-    };
-    let mut grids = session_grids();
-    for state in grids.values_mut() {
-        state.selection = None;
-    }
-    let Some(state) = grids.get_mut(&session_id) else {
-        return false;
-    };
-    let line = state.line_point(point).line;
-    let Some(frame) = state.frame.as_ref() else {
-        return false;
-    };
-    let span = if whole_row {
-        Some((0, frame.cols))
-    } else {
-        word_span(frame, point)
-    };
-    state.selection = span.map(|(start, end)| GridSelection {
-        anchor: LinePoint { line, col: start },
-        focus: LinePoint { line, col: end },
-    });
-    true
-}
-
-/// Columns of the run of like characters at `point`: a word, or a stretch of punctuation. A
-/// path or address counts as one word.
-#[cfg(any(feature = "shell-chrome", test))]
-fn word_span(frame: &TerminalFrame, point: GridPoint) -> Option<(u16, u16)> {
-    let cols = usize::from(frame.cols);
-    let base = usize::from(point.row) * cols;
-    let mut kinds: Vec<Option<bool>> = vec![None; cols];
-    for col in 0..cols {
-        let Some(cell) = frame.cells.get(base + col) else {
-            break;
-        };
-        let Some(ch) = frame
-            .cell_text(cell)
-            .chars()
-            .next()
-            .filter(|ch| !ch.is_whitespace())
-        else {
-            continue;
-        };
-        let word = ch.is_alphanumeric() || "_-./\\~:?&=%+#@".contains(ch);
-        let end = (col + usize::from(cell.columns.max(1))).min(cols);
-        kinds[col..end].fill(Some(word));
-    }
-    let at = usize::from(point.col).min(cols.checked_sub(1)?);
-    let kind = kinds[at]?;
-    let same = |other: &Option<bool>| *other == Some(kind);
-    let start = at
-        - kinds[..at]
-            .iter()
-            .rev()
-            .take_while(|kind| same(kind))
-            .count();
-    let end = at + kinds[at..].iter().take_while(|kind| same(kind)).count();
-    Some((start as u16, end as u16))
 }
 
 /// Finishes the current drag while preserving a non-empty selection.
@@ -1275,21 +1283,15 @@ mod tests {
     }
 
     #[test]
-    fn a_double_click_takes_a_word_or_a_path() {
-        let text = "ls src/a.rs (x)";
-        let columns: Vec<String> = text.chars().map(String::from).collect();
-        let placed: Vec<(u16, u16, &str)> = columns
-            .iter()
-            .enumerate()
-            .map(|(col, ch)| (0, col as u16, ch.as_str()))
-            .collect();
-        let painted = frame(20, 1, &placed);
-        let span = |col| word_span(&painted, GridPoint { row: 0, col });
-        assert_eq!(span(0), Some((0, 2)));
-        assert_eq!(span(6), Some((3, 11)));
-        assert_eq!(span(12), Some((12, 13)));
-        assert_eq!(span(2), None);
-        assert_eq!(span(18), None);
+    fn a_drag_from_a_word_takes_whole_words_on_either_side() {
+        let point = |line, col| LinePoint { line, col };
+        let first = (point(5, 10), point(5, 14));
+        let after = extend_by_unit(first, (point(6, 0), point(6, 3)));
+        assert_eq!((after.anchor, after.focus), (first.0, point(6, 3)));
+        let before = extend_by_unit(first, (point(5, 2), point(5, 6)));
+        assert_eq!((before.anchor, before.focus), (first.1, point(5, 2)));
+        let same = extend_by_unit(first, first);
+        assert_eq!((same.anchor, same.focus), first);
     }
 
     #[test]

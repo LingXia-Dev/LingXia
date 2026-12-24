@@ -999,10 +999,17 @@ pub(crate) fn end_terminal_mouse(button: Option<MouseButton>) -> bool {
     }
 }
 
-pub(crate) fn begin_terminal_selection(panel_id: &str, client_x: i32, client_y: i32) -> bool {
+/// `extend` moves the end of the selection there is, as Shift does.
+pub(crate) fn begin_terminal_selection(
+    panel_id: &str,
+    client_x: i32,
+    client_y: i32,
+    extend: bool,
+) -> bool {
     #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
     {
-        let started = super::terminal_grid::begin_selection_at(panel_id, client_x, client_y);
+        let started =
+            super::terminal_grid::begin_selection_at(panel_id, client_x, client_y, None, extend);
         if started {
             invalidate_panel(panel_id);
         }
@@ -1010,7 +1017,7 @@ pub(crate) fn begin_terminal_selection(panel_id: &str, client_x: i32, client_y: 
     }
     #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
     {
-        let _ = (panel_id, client_x, client_y);
+        let _ = (panel_id, client_x, client_y, extend);
         false
     }
 }
@@ -1106,12 +1113,12 @@ pub(crate) fn select_terminal_row_on_triple_click(panel_id: &str, x: i32, y: i32
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn select_terminal_unit(panel_id: &str, x: i32, y: i32, whole_row: bool) -> bool {
-    let selected = super::terminal_grid::select_unit_at(panel_id, x, y, whole_row);
-    if selected {
-        copy_on_select(panel_id);
-        invalidate_panel(panel_id);
-    }
+fn select_terminal_unit(panel_id: &str, x: i32, y: i32, whole_line: bool) -> bool {
+    use lingxia_terminal::TerminalSelectionUnit::{Line, Word};
+
+    let unit = if whole_line { Line } else { Word };
+    let selected = super::terminal_grid::begin_selection_at(panel_id, x, y, Some(unit), false);
+    invalidate_panel(panel_id);
     selected
 }
 

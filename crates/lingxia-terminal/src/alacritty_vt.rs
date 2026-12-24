@@ -990,6 +990,14 @@ pub enum TerminalCursorStyle {
     Underline,
 }
 
+/// What a double or a triple click selects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalSelectionUnit {
+    /// Or a stretch of punctuation. A path or address counts as one word.
+    Word,
+    Line,
+}
+
 fn term_config(history_limit: usize, cursor: TerminalCursorStyle) -> Config {
     Config {
         scrolling_history: history_limit + HISTORY_SLACK,
@@ -1428,6 +1436,70 @@ impl VtScreen {
             }
         }
         text
+    }
+
+    /// Where the word or line at a cell starts and ends, across the rows it wraps over. Lines are
+    /// numbered from the start of the session; the end column is exclusive.
+    pub fn unit_at(
+        &self,
+        line: i64,
+        col: u16,
+        unit: TerminalSelectionUnit,
+    ) -> Option<((i64, u16), (i64, u16))> {
+        /// A file without line breaks is one line.
+        const MAX_ROWS: i64 = 1000;
+
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let cols = grid.columns();
+        let first = inner.first_line();
+        let history = grid.history_size() as i64;
+        let total = history + grid.screen_lines() as i64;
+        let row = |index: i64| &grid[Line((index - history) as i32)];
+        let wraps = |index: i64| row(index)[Column(cols - 1)].flags.contains(Flags::WRAPLINE);
+        let at = line - first;
+        if !(0..total).contains(&at) {
+            return None;
+        }
+        let start = (0..at)
+            .rev()
+            .take(MAX_ROWS as usize)
+            .take_while(|&index| wraps(index))
+            .last()
+            .unwrap_or(at);
+        let end = (at..total - 1)
+            .take(MAX_ROWS as usize)
+            .find(|&index| !wraps(index))
+            .unwrap_or(total.min(at + MAX_ROWS) - 1);
+        if unit == TerminalSelectionUnit::Line {
+            return Some(((first + start, 0), (first + end, cols as u16)));
+        }
+        // What each cell holds: part of a word, punctuation, or nothing.
+        let mut kinds: Vec<Option<bool>> = Vec::with_capacity((end - start + 1) as usize * cols);
+        for index in start..=end {
+            let row = row(index);
+            for col in 0..cols {
+                let cell = &row[Column(col)];
+                kinds.push(if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    kinds.last().copied().flatten()
+                } else if cell.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+                    // The character went to the next row.
+                    Some(true)
+                } else {
+                    let ch = cell.c;
+                    let word = ch.is_alphanumeric() || "_-./\\~:?&=%+#@".contains(ch);
+                    (!ch.is_whitespace() && ch != '\0').then_some(word)
+                });
+            }
+        }
+        let at = (at - start) as usize * cols + usize::from(col).min(cols - 1);
+        let kind = kinds[at]?;
+        let same = |other: &&Option<bool>| **other == Some(kind);
+        let from = at - kinds[..at].iter().rev().take_while(same).count();
+        let to = at + kinds[at..].iter().take_while(same).count() - 1;
+        let place = |cell: usize| (first + start + (cell / cols) as i64, (cell % cols) as u16);
+        let (last_line, last_col) = place(to);
+        Some((place(from), (last_line, last_col + 1)))
     }
 
     /// The rows on screen, for a screen reader.
@@ -3900,6 +3972,26 @@ TITLE\r\n\r\n[image]\r\n{}\x1b[8A\
         // Two lines scrolled into history; the cursor sits on screen
         // row 1, so the prompt line is absolute line 3.
         assert_eq!(mark, 3);
+    }
+
+    #[test]
+    fn a_word_or_line_is_found_across_the_rows_it_wraps_over() {
+        use TerminalSelectionUnit::{Line, Word};
+        let screen = VtScreen::new_with_options(10, 4, None, None, Some(100));
+        screen.feed("ls src/long/a.rs (x)\r\n".as_bytes());
+        screen.feed("日本 ab\r\nend".as_bytes());
+        // "ls src/lon" and "g/a.rs (x)"
+        assert_eq!(screen.unit_at(0, 0, Word), Some(((0, 0), (0, 2))));
+        assert_eq!(screen.unit_at(0, 5, Word), Some(((0, 3), (1, 6))));
+        assert_eq!(screen.unit_at(1, 2, Word), Some(((0, 3), (1, 6))));
+        assert_eq!(screen.unit_at(1, 7, Word), Some(((1, 7), (1, 8))));
+        assert_eq!(screen.unit_at(0, 2, Word), None);
+        assert_eq!(screen.unit_at(1, 0, Line), Some(((0, 0), (1, 10))));
+        let line = screen.first_line() + 2;
+        assert_eq!(screen.unit_at(line, 1, Word), Some(((line, 0), (line, 4))));
+        assert_eq!(screen.unit_at(line, 5, Word), Some(((line, 5), (line, 7))));
+        assert_eq!(screen.unit_at(line, 0, Line), Some(((line, 0), (line, 10))));
+        assert_eq!(screen.unit_at(99, 0, Word), None);
     }
 
     #[test]

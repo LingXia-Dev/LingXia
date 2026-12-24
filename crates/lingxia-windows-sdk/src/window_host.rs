@@ -10471,6 +10471,36 @@ fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool
     true
 }
 
+/// Follows the pointer until the button is up. `link_cell` is where a press may open a link.
+#[cfg(feature = "shell-chrome")]
+fn begin_terminal_selection_drag(
+    hwnd: HWND,
+    panel_id: &str,
+    point: (i32, i32),
+    link_cell: Option<(u64, i64, u16)>,
+) {
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = point;
+    TERMINAL_SELECTION_DRAGS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(
+            hwnd_handle(hwnd),
+            TerminalSelectionDrag {
+                panel_id: panel_id.to_string(),
+                link_cell,
+                #[cfg(feature = "terminal-runtime")]
+                start: point,
+                #[cfg(feature = "terminal-runtime")]
+                pressed_image: crate::shell::terminal_image_hit_at(panel_id, point.0, point.1),
+            },
+        );
+    unsafe {
+        let _ = SetCapture(hwnd);
+    }
+}
+
 #[cfg(feature = "shell-chrome")]
 fn finish_terminal_selection_drag(hwnd: HWND, point: Option<(i32, i32)>) -> bool {
     let drag = TERMINAL_SELECTION_DRAGS
@@ -10617,32 +10647,19 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                 && crate::shell::is_terminal_panel(&id)
                 && crate::shell::select_terminal_row_on_triple_click(&id, point.0, point.1)
             {
-                // Selected whole: a drag from here would start over.
+                begin_terminal_selection_drag(hwnd, &id, point, None);
             } else if crate::shell::is_terminal_panel(&id)
-                && crate::shell::begin_terminal_selection(&id, point.0, point.1)
+                && crate::shell::begin_terminal_selection(
+                    &id,
+                    point.0,
+                    point.1,
+                    key_is_down(VK_SHIFT.0 as i32),
+                )
             {
-                #[cfg(feature = "terminal-runtime")]
-                let pressed_image = crate::shell::terminal_image_hit_at(&id, point.0, point.1);
-                TERMINAL_SELECTION_DRAGS
-                    .get_or_init(|| Mutex::new(HashMap::new()))
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .insert(
-                        hwnd_handle(hwnd),
-                        TerminalSelectionDrag {
-                            panel_id: id.clone(),
-                            link_cell: ctrl
-                                .then(|| crate::shell::terminal_cell_at(&id, point.0, point.1))
-                                .flatten(),
-                            #[cfg(feature = "terminal-runtime")]
-                            start: point,
-                            #[cfg(feature = "terminal-runtime")]
-                            pressed_image,
-                        },
-                    );
-                unsafe {
-                    let _ = SetCapture(hwnd);
-                }
+                let link_cell = ctrl
+                    .then(|| crate::shell::terminal_cell_at(&id, point.0, point.1))
+                    .flatten();
+                begin_terminal_selection_drag(hwnd, &id, point, link_cell);
             }
             focus_host_panel(&id);
             focus_host_window(hwnd);
@@ -10810,9 +10827,11 @@ fn handle_chrome_left_double_click(hwnd: HWND, point: (i32, i32)) -> bool {
         {
             return handle_chrome_left_down(hwnd, point);
         }
-        if handle_terminal_button_down(hwnd, point, crate::shell::MouseButton::Left)
-            || crate::shell::select_terminal_word(&id, point.0, point.1)
-        {
+        if handle_terminal_button_down(hwnd, point, crate::shell::MouseButton::Left) {
+            return true;
+        }
+        if crate::shell::select_terminal_word(&id, point.0, point.1) {
+            begin_terminal_selection_drag(hwnd, &id, point, None);
             return true;
         }
     }
