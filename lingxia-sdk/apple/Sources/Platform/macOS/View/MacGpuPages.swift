@@ -1013,6 +1013,11 @@ public enum GpuPages {
         MainActor.assumeIsolated { views[token]?.uncover() }
     }
 
+    static func windowKey(token: Int64, key: RustStr) -> Bool {
+        let key = key.toString()
+        return MainActor.assumeIsolated { key == "Escape" && views[token]?.window?.closeFrontFloat(nil) == true }
+    }
+
     static func revealed(token: Int64, hold: Bool) {
         MainActor.assumeIsolated { views[token]?.revealed(blank: hold) }
     }

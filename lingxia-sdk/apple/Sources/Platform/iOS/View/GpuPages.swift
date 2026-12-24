@@ -1342,6 +1342,9 @@ public enum GpuPages {
         MainActor.assumeIsolated { views[token]?.uncover() }
     }
 
+    /// A phone's window takes no keys of its own.
+    static func windowKey(token: Int64, key: RustStr) -> Bool { false }
+
     static func revealed(token: Int64, hold: Bool) {
         MainActor.assumeIsolated { views[token]?.revealed() }
     }

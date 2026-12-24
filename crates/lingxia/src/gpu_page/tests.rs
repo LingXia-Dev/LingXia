@@ -403,6 +403,42 @@ fn an_act_the_page_drops_still_fails() {
     );
 }
 
+/// Refuses every key; its window takes Escape.
+#[cfg(feature = "automation")]
+struct Refusing;
+
+#[cfg(feature = "automation")]
+impl automation::Automated for Refusing {
+    fn automation(&self, request: serde_json::Value, reply: AutomationReply) {
+        reply(match request["op"].as_str() {
+            Some("windowKey") => Ok((request["key"] == "Escape").into()),
+            _ => Err("Element not interactable: the key had no effect".into()),
+        });
+    }
+}
+
+#[cfg(feature = "automation")]
+#[test]
+fn a_key_the_page_refuses_goes_on_to_its_window() {
+    use lingxia_automation::gpu::{GpuAction, GpuPageAutomation};
+    let page = Arc::new(Refusing);
+    let automation = automation::GpuAutomation {
+        native: Arc::downgrade(&page),
+    };
+    let press = |css: &str, key: &str| {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(automation.act(css, None, GpuAction::Press { key: key.into() }))
+    };
+    press("", "Escape").unwrap();
+    for (css, key) in [("", "Home"), ("button", "Escape")] {
+        let error = press(css, key).unwrap_err();
+        assert!(error.ends_with("had no effect"), "{error}");
+    }
+}
+
 #[test]
 fn a_hot_swap_reaches_only_the_selected_live_pages() {
     let factory = Arc::new(Factory::default());
