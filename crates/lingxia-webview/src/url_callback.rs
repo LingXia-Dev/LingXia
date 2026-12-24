@@ -12,16 +12,16 @@
 //! # }
 //! ```
 //!
-//! While a channel is open, any managed WebView navigation (or new-window
+//! While a channel is open, a browser tab's navigation (or new-window
 //! request) whose URL matches the channel's callback URL is cancelled instead
 //! of loading, and the full URL is delivered to the channel. The callback URL
 //! is a plain navigation-target string: no AppLink, OS custom-scheme
 //! registration, or scheme handler is involved.
 //!
-//! Interception is process-wide — any web content able to navigate can hit the
-//! callback URL — so the caller should tie the delivered URL back to the flow
-//! that opened the channel (e.g. via a query parameter it planted) before
-//! trusting it.
+//! lxapp pages and the documents inside them never reach a channel. Every
+//! browser tab does, whichever site it shows, so the caller should tie the
+//! delivered URL back to the flow that opened the channel (e.g. via a query
+//! parameter it planted) before trusting it.
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -109,7 +109,7 @@ pub fn open_channel(
 
 /// Route a navigation URL to the most recently opened matching channel.
 /// Returns `true` when a channel took it, in which case the navigation must be
-/// cancelled. Managed WebViews dispatch automatically in `handle_navigation`;
+/// cancelled. Browser-tab WebViews dispatch automatically in `handle_navigation`;
 /// this is public for platform surfaces backed by a bare native WebView, whose
 /// navigation delegates must offer the URL themselves. Called for every
 /// navigation, so the no-channel path is one atomic load.

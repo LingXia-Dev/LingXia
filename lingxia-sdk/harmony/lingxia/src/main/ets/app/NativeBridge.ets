@@ -26,7 +26,8 @@ import {
   clearBrowsingData,
   setUserAgentOverride,
   captureScreenshot,
-  exitWebFullscreen
+  exitWebFullscreen,
+  dismissWebJsDialogs
 } from '../lxapp/WebViewBridge';
 import { captureAppScreenshot } from './AppScreenshot';
 import { setKeepScreenOn } from './DisplayAwake';
@@ -331,6 +332,10 @@ class NativeBridge {
 
     this.register('exitWebFullscreen', (webtag: string) => {
       return exitWebFullscreen(webtag);
+    });
+
+    this.register('dismissWebJsDialogs', (webtag: string) => {
+      return dismissWebJsDialogs(webtag);
     });
 
     // App/window screenshot — entire host window contents, not a single WebView.

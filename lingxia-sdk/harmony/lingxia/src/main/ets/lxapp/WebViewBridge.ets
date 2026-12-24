@@ -8,6 +8,7 @@ import {
   supportsWebViewNewWindows as coreSupportsWebViewNewWindows,
   registerFullScreenExitHandler as coreRegisterFullScreenExitHandler,
   exitWebFullscreen as coreExitWebFullscreen,
+  dismissWebJsDialogs as coreDismissWebJsDialogs,
   notifyWebViewControllerCreated as coreNotifyWebViewControllerAttached,
   notifyWebViewDocumentCommit as coreNotifyWebViewDocumentCommit,
   notifyWebViewPageBegin as coreNotifyWebViewPageBegin,
@@ -65,6 +66,14 @@ export class WebViewManager {
 
   static findWebview(appId: string, path: string): webview.WebviewController | null {
     return CoreWebViewManager.findWebview(appId, path);
+  }
+
+  static setJsDialogDismisser(webtag: string, dismiss: () => void): void {
+    CoreWebViewManager.setJsDialogDismisser(webtag, dismiss);
+  }
+
+  static clearJsDialogDismisser(webtag: string, dismiss: () => void): void {
+    CoreWebViewManager.clearJsDialogDismisser(webtag, dismiss);
   }
 
   static getGenerationForController(webtag: string, controller: webview.WebviewController): string {
@@ -295,6 +304,10 @@ export function registerFullScreenExitHandler(
   handler: FullScreenExitHandler | null
 ): void {
   coreRegisterFullScreenExitHandler(webtag, handler);
+}
+
+export function dismissWebJsDialogs(webtag: string): boolean {
+  return coreDismissWebJsDialogs(webtag);
 }
 
 export function exitWebFullscreen(webtag: string): boolean {

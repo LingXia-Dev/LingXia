@@ -2021,6 +2021,12 @@ impl WebViewInner {
         }
     }
 
+    /// Takes the page's open dialogs off the screen, each answered as Cancel.
+    pub(crate) fn dismiss_js_dialogs(&self) {
+        let ark_tag = self.ark_webtag_string();
+        let _ = call_arkts("dismissWebJsDialogs", &[&ark_tag]);
+    }
+
     pub(crate) fn exit_web_fullscreen(&self) {
         let ark_tag = self.ark_webtag_string();
         let _ = call_arkts("exitWebFullscreen", &[&ark_tag]);
@@ -2807,6 +2813,24 @@ pub fn on_web_fullscreen_changed(
         return false;
     };
     webview.handle_fullscreen_change(fullscreen);
+    true
+}
+
+/// The title of a JavaScript dialog that may show; empty answers it as Cancel, unseen.
+pub fn admit_js_dialog(webtag_str: &str, native_view_token: &str, frame_url: &str) -> String {
+    let webtag = WebTag::from(webtag_str);
+    webview_for_native_generation(&webtag, native_view_token)
+        .filter(|webview| webview.admit_js_dialog())
+        .map(|_| crate::js_dialog::dialog_title(frame_url))
+        .unwrap_or_default()
+}
+
+pub fn on_js_dialog_closed(webtag_str: &str, native_view_token: &str) -> bool {
+    let webtag = WebTag::from(webtag_str);
+    let Some(webview) = webview_for_native_generation(&webtag, native_view_token) else {
+        return false;
+    };
+    webview.js_dialog_closed();
     true
 }
 

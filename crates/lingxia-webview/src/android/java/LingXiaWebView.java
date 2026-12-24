@@ -136,6 +136,26 @@ public class LingXiaWebView extends WebView {
     private WebChromeClient.CustomViewCallback activeCustomViewCallback;
     private View activeCustomView;
     private CustomViewListener customViewListener;
+    private final JsDialogs jsDialogs = new JsDialogs(this, new JsDialogs.Gate() {
+        @Override
+        public String admit(String frameUrl) {
+            return admitJsDialog(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    frameUrl);
+        }
+
+        @Override
+        public void closed() {
+            onJsDialogClosed(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId());
+        }
+    });
     private static volatile WebPermissionDelegate sWebPermissionDelegate;
 
     public interface CustomViewListener {
@@ -386,6 +406,21 @@ public class LingXiaWebView extends WebView {
         return rules().nativeConsole;
     }
 
+    /** `url` as a log line of this view may hold it: in full, or only its scheme and host. */
+    String loggable(String url) {
+        if (url == null || rules().logsUrls) {
+            return url;
+        }
+        android.net.Uri uri = android.net.Uri.parse(url);
+        String host = uri.getHost();
+        return uri.getScheme() + (host != null && !host.isEmpty() ? "://" + host : ":");
+    }
+
+    /** Takes the page's open dialogs off the screen, each answered as Cancel. */
+    void dismissJsDialogs() {
+        ensureMainThread(jsDialogs::dismissAll);
+    }
+
     /** True when this WebView's profile permits the native-component JS interface. */
     public boolean allowsNativeComponentBridge() {
         return rules().nativeComponentBridge;
@@ -418,7 +453,7 @@ public class LingXiaWebView extends WebView {
             }
             return true;
         } catch (Throwable t) {
-            Log.e(TAG, "Failed to dispatch new-window request: " + target, t);
+            Log.e(TAG, "Failed to dispatch new-window request: " + loggable(target), t);
             return false;
         }
     }
@@ -752,13 +787,13 @@ public class LingXiaWebView extends WebView {
      * Load URL ensuring main thread execution
      */
     public void loadUrl(final String url) {
-        Log.d(TAG, "loadUrl called: " + url);
+        Log.d(TAG, "loadUrl called: " + loggable(url));
         ensureMainThread(new Runnable() {
             @Override
             public void run() {
                 prepareHostLoad(AndroidDocumentBridgeState.nextLoadToken());
                 LingXiaWebView.super.loadUrl(url);
-                Log.d(TAG, "URL loaded on main thread: " + url);
+                Log.d(TAG, "URL loaded on main thread: " + loggable(url));
             }
         });
     }
@@ -1188,7 +1223,7 @@ public class LingXiaWebView extends WebView {
     }
 
     private void setupWebViewClients() {
-        setWebChromeClient(new LingXiaWebChromeClient(this, rules().jsDialogs));
+        setWebChromeClient(new LingXiaWebChromeClient(this, jsDialogs));
         setWebViewClient(new LingXiaWebViewClient(this));
         setupDownloadSupport();
         Log.i(TAG, "WebView clients setup completed");
@@ -1461,7 +1496,7 @@ public class LingXiaWebView extends WebView {
                     return;
                 }
                 if (!hasDownloadHandler()) {
-                    Log.i(TAG, "Download suppressed without handler, url=" + url);
+                    Log.i(TAG, "Download suppressed without handler, url=" + loggable(url));
                     return;
                 }
 
@@ -1471,7 +1506,7 @@ public class LingXiaWebView extends WebView {
                     try {
                         cookie = CookieManager.getInstance().getCookie(url);
                     } catch (Throwable e) {
-                        Log.w(TAG, "Failed to read cookie for download URL: " + url, e);
+                        Log.w(TAG, "Failed to read cookie for download URL: " + loggable(url), e);
                     }
                 }
 
@@ -1848,6 +1883,7 @@ public class LingXiaWebView extends WebView {
             @Override
             public void run() {
                 try {
+                    jsDialogs.dismissAll();
                     setVisibility(View.GONE);
                     stopLoading();
                     setWebViewClient(new WebViewClient());
@@ -1933,6 +1969,7 @@ public class LingXiaWebView extends WebView {
     }
 
     void handleRendererProcessGone() {
+        jsDialogs.dismissAll();
         revokeDocumentTransport();
         onRendererProcessGone(
                 getAppId() != null ? getAppId() : "",
@@ -2027,6 +2064,8 @@ public class LingXiaWebView extends WebView {
         boolean isMainFrame
     );
     native int handleNewWindowPolicy(String appId, String path, long sessionId, long nativeViewId, String url);
+    native String admitJsDialog(String appId, String path, long sessionId, long nativeViewId, String frameUrl);
+    native void onJsDialogClosed(String appId, String path, long sessionId, long nativeViewId);
     native void onEmbedMessage(String appId, String path, long sessionId, long nativeViewId, String origin, String wire);
     native void onWebFullscreenChanged(String appId, String path, long sessionId, long nativeViewId, boolean fullscreen);
     native boolean checkWebPermissionPolicy(String appId, String path, long sessionId, long nativeViewId, String origin);

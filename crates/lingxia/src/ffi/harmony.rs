@@ -1261,6 +1261,18 @@ pub fn on_web_fullscreen_changed(
 
 #[cfg(feature = "webview")]
 #[napi]
+pub fn admit_js_dialog(webtag: String, native_view_token: String, frame_url: String) -> String {
+    webview_harmony::admit_js_dialog(&webtag, &native_view_token, &frame_url)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn on_js_dialog_closed(webtag: String, native_view_token: String) -> bool {
+    webview_harmony::on_js_dialog_closed(&webtag, &native_view_token)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
 pub fn check_web_permission_policy(
     webtag: String,
     native_view_token: String,

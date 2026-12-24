@@ -1,5 +1,6 @@
 mod bridge_transport;
 pub(crate) mod data_store;
+mod js_dialog;
 mod schemehandler;
 mod webview;
 

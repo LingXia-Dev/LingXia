@@ -495,6 +495,9 @@ impl WebViewInner {
             .current
     }
 
+    /// WebView2 draws its own dialogs and has no call that closes one; they go with the view.
+    pub(crate) fn dismiss_js_dialogs(&self) {}
+
     pub(crate) fn has_parent_window(&self, window: isize) -> bool {
         let parent = self
             .parent_window
@@ -1226,6 +1229,9 @@ fn build_ui_state(
                 .map_err(|error| WebViewError::WebView(format!("register accelerator: {error}")))?;
         }
         configure_settings(&webview, &effective_options)?;
+        if effective_options.rules().denies_permissions {
+            deny_permissions(&webview)?;
+        }
         configure_context_menu(&webview, &env, &webtag, &effective_options)?;
         // lxapp pages (non-relaxed) get the runtime-owned selection/copy baseline;
         // browser tabs render arbitrary external pages and must not be restyled.

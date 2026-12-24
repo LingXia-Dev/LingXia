@@ -39,6 +39,16 @@ pub(crate) struct ProfileRules {
     /// `alert` / `confirm` / `prompt` show their UI. Otherwise they are
     /// answered without one.
     pub(crate) js_dialogs: bool,
+    /// Past the limit on quick dialogs the view never shows one again. Otherwise its next
+    /// document starts afresh.
+    pub(crate) mutes_dialogs_for_good: bool,
+    /// Camera, microphone and every other permission is denied without asking (Apple,
+    /// Windows). Android and Harmony grant only through the embed mailbox's owner.
+    pub(crate) denies_permissions: bool,
+    /// Navigations and new windows are offered to the open `url_callback` channels.
+    pub(crate) url_callback_channels: bool,
+    /// Logs hold the URLs the view loads. Otherwise only their scheme and host.
+    pub(crate) logs_urls: bool,
     /// A new window may open with no creator handler registered.
     pub(crate) new_windows_without_handler: bool,
     /// A new window loaded in place is rewritten from `http` to `https`
@@ -93,6 +103,10 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                url_callback_channels: false,
+                logs_urls: true,
                 new_windows_without_handler: false,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
@@ -116,6 +130,10 @@ impl SecurityProfile {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                url_callback_channels: true,
+                logs_urls: true,
                 new_windows_without_handler: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
@@ -139,6 +157,37 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                url_callback_channels: false,
+                logs_urls: true,
+                new_windows_without_handler: false,
+                new_window_https_upgrade: false,
+                requires_navigation_handler: true,
+                downloads: false,
+                reports_blocked_downloads: true,
+                persistent_data: false,
+                site_storage: true,
+                proxy: true,
+                browser_user_agent: true,
+                https_scheme_interception: false,
+                scrollbars: false,
+                full_context_menu: false,
+                proven_document_binding: false,
+            },
+            SecurityProfile::WebDocument => ProfileRules {
+                bridge_transport: false,
+                embed_mailbox: false,
+                native_component_bridge: false,
+                default_lx_scheme: false,
+                native_console: false,
+                page_console_recorder: false,
+                platform_baseline: false,
+                js_dialogs: true,
+                mutes_dialogs_for_good: true,
+                denies_permissions: true,
+                url_callback_channels: false,
+                logs_urls: false,
                 new_windows_without_handler: false,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
@@ -226,6 +275,10 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                url_callback_channels: false,
+                logs_urls: true,
                 new_windows_without_handler: false,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
@@ -256,6 +309,10 @@ mod tests {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                url_callback_channels: true,
+                logs_urls: true,
                 new_windows_without_handler: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
@@ -286,6 +343,10 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                url_callback_channels: false,
+                logs_urls: true,
                 new_windows_without_handler: false,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
@@ -303,6 +364,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_web_document_is_an_embedded_one_that_speaks_to_nobody() {
+        assert_eq!(
+            SecurityProfile::WebDocument.rules(),
+            ProfileRules {
+                embed_mailbox: false,
+                js_dialogs: true,
+                mutes_dialogs_for_good: true,
+                denies_permissions: true,
+                logs_urls: false,
+                ..SecurityProfile::Embedded.rules()
+            }
+        );
+    }
+
     // Whatever a later profile permits, a page without the bridge transport
     // must not be handed the surfaces that assume one.
     #[test]
@@ -311,6 +387,7 @@ mod tests {
             SecurityProfile::AppPage,
             SecurityProfile::BrowserTab,
             SecurityProfile::Embedded,
+            SecurityProfile::WebDocument,
         ] {
             let rules = profile.rules();
             if !rules.bridge_transport {
@@ -344,11 +421,14 @@ mod tests {
                 "bridge_transport",
                 "browser_user_agent",
                 "default_lx_scheme",
+                "denies_permissions",
                 "downloads",
                 "embed_mailbox",
                 "full_context_menu",
                 "https_scheme_interception",
                 "js_dialogs",
+                "logs_urls",
+                "mutes_dialogs_for_good",
                 "native_component_bridge",
                 "native_console",
                 "new_window_https_upgrade",
@@ -362,6 +442,7 @@ mod tests {
                 "requires_navigation_handler",
                 "scrollbars",
                 "site_storage",
+                "url_callback_channels",
             ]
         );
         assert!(rules.values().all(serde_json::Value::is_boolean));

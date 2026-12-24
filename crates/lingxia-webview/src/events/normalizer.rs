@@ -7,8 +7,11 @@ use super::{
     NavigationCancellationReason, NavigationEvent, NavigationId, WebViewEventObserver,
     WebViewObservedEvent, WebViewStateChange,
 };
+use crate::js_dialog::url_without_address;
 use crate::traits::{DocumentBinding, DocumentGeneration, LoadError, NativeWebViewId};
-use crate::webview::{WebTag, find_webview_delegate_by_native_view_id};
+use crate::webview::{
+    WebTag, find_webview_by_native_view_id, find_webview_delegate_by_native_view_id,
+};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -219,7 +222,8 @@ impl NavigationTracker {
                     }
                     let id = NavigationId::next();
                     log::info!(
-                        "{webtag}: synthesized Started for orphan success finish ({final_url})"
+                        "{webtag}: synthesized Started for orphan success finish ({})",
+                        url_without_address(final_url)
                     );
                     out.push(Output::Nav(NavigationEvent::Started {
                         id,
@@ -233,7 +237,10 @@ impl NavigationTracker {
                         .failing_url
                         .clone()
                         .unwrap_or_else(|| "about:blank".to_string());
-                    log::info!("{webtag}: synthesized Started for orphan failure finish ({url})");
+                    log::info!(
+                        "{webtag}: synthesized Started for orphan failure finish ({})",
+                        url_without_address(&url)
+                    );
                     out.push(Output::Nav(NavigationEvent::Started {
                         id,
                         requested_url: url,
@@ -814,6 +821,11 @@ impl EventNormalizer {
                 generation,
                 navigation_id,
             } => {
+                if let Some(webview) =
+                    find_webview_by_native_view_id(&self.webtag, self.native_view_id)
+                {
+                    webview.document_committed();
+                }
                 if let Some(delegate) = &delegate {
                     notify_document_committed(
                         delegate,

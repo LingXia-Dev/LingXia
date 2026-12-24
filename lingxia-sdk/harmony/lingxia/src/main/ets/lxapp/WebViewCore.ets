@@ -52,7 +52,7 @@ const TAG = 'LingXia.WebView';
 export interface ProfileRules {
   embedMailbox: boolean;
   nativeComponentBridge: boolean;
-  jsDialogs: boolean;
+  logsUrls: boolean;
   newWindowsWithoutHandler: boolean;
   downloads: boolean;
   reportsBlockedDownloads: boolean;
@@ -114,7 +114,7 @@ export interface WebViewHostHooks {
 interface RawProfileRules {
   embed_mailbox?: boolean;
   native_component_bridge?: boolean;
-  js_dialogs?: boolean;
+  logs_urls?: boolean;
   new_windows_without_handler?: boolean;
   downloads?: boolean;
   reports_blocked_downloads?: boolean;
@@ -210,7 +210,7 @@ function unconfiguredOptions(): EffectiveWebViewCreateOptions {
   const rules: ProfileRules = {
     embedMailbox: false,
     nativeComponentBridge: false,
-    jsDialogs: false,
+    logsUrls: false,
     newWindowsWithoutHandler: false,
     downloads: false,
     reportsBlockedDownloads: false,
@@ -237,7 +237,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   }
   const embedMailbox = raw.embed_mailbox;
   const nativeComponentBridge = raw.native_component_bridge;
-  const jsDialogs = raw.js_dialogs;
+  const logsUrls = raw.logs_urls;
   const newWindowsWithoutHandler = raw.new_windows_without_handler;
   const downloads = raw.downloads;
   const reportsBlockedDownloads = raw.reports_blocked_downloads;
@@ -246,7 +246,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   const provenDocumentBinding = raw.proven_document_binding;
   if (typeof embedMailbox !== 'boolean'
     || typeof nativeComponentBridge !== 'boolean'
-    || typeof jsDialogs !== 'boolean'
+    || typeof logsUrls !== 'boolean'
     || typeof newWindowsWithoutHandler !== 'boolean'
     || typeof downloads !== 'boolean'
     || typeof reportsBlockedDownloads !== 'boolean'
@@ -258,7 +258,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   const rules: ProfileRules = {
     embedMailbox,
     nativeComponentBridge,
-    jsDialogs,
+    logsUrls,
     newWindowsWithoutHandler,
     downloads,
     reportsBlockedDownloads,
@@ -425,6 +425,8 @@ export class WebViewManager {
   // Map to store WebView info for UI management
   private static webViewInfos: Map<string, WebViewInfo> = new Map();
   private static fullScreenExitHandlers: Map<string, FullScreenExitHandler> = new Map();
+  // Takes the dialogs a mounted WebView shows off the screen.
+  private static jsDialogDismissers: Map<string, () => void> = new Map();
 
   // Multiple callbacks for UI component management
   private static uiCallbacks: Set<(action: string, info: WebViewInfo) => void> = new Set();
@@ -797,7 +799,7 @@ export class WebViewManager {
 
     try {
       controller.loadUrl(url);
-      hilog.info(DOMAIN, TAG, `Loaded URL in WebView ${webtag}: ${url}`);
+      hilog.info(DOMAIN, TAG, `Loaded URL in WebView ${webtag}: ${loggableUrl(webtag, url)}`);
       return true;
     } catch (error) {
       hilog.error(DOMAIN, TAG, `Failed to load URL in WebView ${webtag}: ${error}`);
@@ -812,6 +814,23 @@ export class WebViewManager {
     } else {
       WebViewManager.fullScreenExitHandlers.delete(logicalTag);
     }
+  }
+
+  static setJsDialogDismisser(webtag: string, dismiss: () => void): void {
+    WebViewManager.jsDialogDismissers.set(WebViewManager.resolveLogicalTag(webtag), dismiss);
+  }
+
+  static clearJsDialogDismisser(webtag: string, dismiss: () => void): void {
+    const logicalTag = WebViewManager.resolveLogicalTag(webtag);
+    if (WebViewManager.jsDialogDismissers.get(logicalTag) === dismiss) {
+      WebViewManager.jsDialogDismissers.delete(logicalTag);
+    }
+  }
+
+  static dismissJsDialogs(webtag: string): boolean {
+    const dismiss = WebViewManager.jsDialogDismissers.get(WebViewManager.resolveLogicalTag(webtag));
+    dismiss?.();
+    return dismiss !== undefined;
   }
 
   static exitFullScreen(webtag: string): boolean {
@@ -1338,6 +1357,22 @@ export function registerFullScreenExitHandler(
   handler: FullScreenExitHandler | null
 ): void {
   WebViewManager.setFullScreenExitHandler(webtag, handler);
+}
+
+export function dismissWebJsDialogs(webtag: string): boolean {
+  return WebViewManager.dismissJsDialogs(webtag);
+}
+
+/** `url` as a log line of this WebView may hold it: in full, or only its scheme and host. */
+export function loggableUrl(webtag: string, url: string): string {
+  if (getWebViewCreateOptions(webtag).rules.logsUrls) {
+    return url;
+  }
+  const parts = url.match(/^([a-zA-Z][a-zA-Z0-9+.\-]*):(?:\/\/(?:[^\/?#@]*@)?([^\/?#:]*))?/);
+  if (!parts) {
+    return '';
+  }
+  return parts[2] ? `${parts[1]}://${parts[2]}` : `${parts[1]}:`;
 }
 
 export function exitWebFullscreen(webtag: string): boolean {

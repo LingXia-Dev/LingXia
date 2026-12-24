@@ -10,6 +10,7 @@
     public static java.lang.String applyHttpProxy(...);
     void captureScreenshot(long);
     void clearBrowsingData();
+    void dismissJsDialogs();
     void completeFileChooserRequest(long, java.lang.String[]);
     void dispatchClickAt(float, float);
     void evaluateForResult(long, java.lang.String, java.lang.String);

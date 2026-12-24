@@ -13,11 +13,12 @@
 //! # }
 //! ```
 //!
-//! While the channel is open, any managed WebView navigation matching the
-//! callback URL is cancelled instead of loading and delivered to the channel.
-//! The sentinel is a plain navigation target string — no AppLink or OS
-//! custom-scheme registration is involved. Interception is process-wide, so
-//! validate a nonce/state query parameter before trusting the delivered URL.
+//! While the channel is open, a browser tab's navigation matching the callback
+//! URL is cancelled instead of loading and delivered to the channel. lxapp pages
+//! and the documents inside them never reach it. The sentinel is a plain
+//! navigation target string — no AppLink or OS custom-scheme registration is
+//! involved. Any browser tab can hit it, so validate a nonce/state query
+//! parameter before trusting the delivered URL.
 
 pub use lingxia_webview::url_callback::UrlCallbackChannel;
 

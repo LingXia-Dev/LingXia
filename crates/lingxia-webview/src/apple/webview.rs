@@ -2,6 +2,7 @@ use super::bridge_transport::{
     APPLE_INTERNAL_SCHEME, AppleBridgeTransport, bridge_downstream_cors_origin,
     downstream_document, downstream_from_seq, is_bridge_downstream_request,
 };
+use super::js_dialog::{self, DialogKind, OpenDialogs};
 #[cfg(all(feature = "webview-input", target_os = "macos"))]
 use crate::WebViewInputError;
 use crate::events::normalizer::{self, NativeKey, NativeNavigationResult, NativeSignal};
@@ -10,6 +11,7 @@ use crate::input_helper::INPUT_HELPER_BOOTSTRAP;
 #[cfg(all(feature = "webview-input", target_os = "macos"))]
 use crate::input_helper::build_helper_invocation;
 use crate::input_helper::{build_async_eval_body, parse_wrapped_eval_result};
+use crate::js_dialog::{dialog_title, url_without_address};
 use crate::traits::{
     ContextualSchemeRequest, DocumentGeneration, DocumentOutboundGate, FileChooserRequest,
     FileChooserResponse, LoadError, LoadErrorKind, NativeWebViewId, NavigationPolicy,
@@ -625,6 +627,21 @@ fn complete_open_panel_request(completion_ptr: usize, value: *mut AnyObject) {
         return;
     };
     handler.call((value,));
+}
+
+/// Whose name a dialog carries: the host of the asking frame's origin, else what its URL says.
+fn frame_title(frame: *mut AnyObject) -> String {
+    let Some(frame) = (unsafe { (frame as *const objc2_web_kit::WKFrameInfo).as_ref() }) else {
+        return dialog_title("");
+    };
+    unsafe {
+        let host = frame.securityOrigin().host().to_string();
+        if !host.is_empty() {
+            return host;
+        }
+        let url = frame.request().URL().and_then(|url| url.absoluteString());
+        dialog_title(&url.map(|url| url.to_string()).unwrap_or_default())
+    }
 }
 
 struct NwOwned(*mut AnyObject);
@@ -1243,9 +1260,11 @@ define_class!(
             let webtag = &self.ivars().webtag;
             let native_view_id = self.ivars().native_view_id;
             invalidate_terminated_content_process(webtag, native_view_id);
-            if let Some(delegate) = current_native_callback_webview(webtag, native_view_id)
-                .and_then(|webview| webview.get_delegate())
-            {
+            let managed = current_native_callback_webview(webtag, native_view_id);
+            if let Some(managed) = &managed {
+                managed.inner.dismiss_js_dialogs();
+            }
+            if let Some(delegate) = managed.and_then(|managed| managed.get_delegate()) {
                 // SDK document-owned views must be released synchronously,
                 // before the delegate can reload the surviving WKWebView.
                 unsafe {
@@ -1297,10 +1316,16 @@ define_class!(
             };
             let is_main_frame =
                 !navigation_frame.is_null() && unsafe { msg_send![navigation_frame, isMainFrame] };
+            let managed_webview =
+                current_native_callback_webview(webtag, self.ivars().native_view_id);
+            let logged_url = match &managed_webview {
+                Some(managed_webview) => managed_webview.loggable_url(&url).into_owned(),
+                None => url_without_address(&url),
+            };
             log::info!(
                 "Apple decidePolicy webtag={} url={} gesture={} main_frame={} intercept_https={}",
                 webtag,
-                url,
+                logged_url,
                 has_user_gesture,
                 is_main_frame,
                 self.ivars().intercept_https_navigation
@@ -1319,7 +1344,7 @@ define_class!(
                 log::info!(
                     "Apple decidePolicy allow internal-inspector webtag={} url={}",
                     webtag,
-                    url
+                    logged_url
                 );
                 allow_navigation();
                 return;
@@ -1330,10 +1355,7 @@ define_class!(
                     msg_send![navigation_action, shouldPerformDownload];
                 value.as_bool()
             };
-            if should_perform_download
-                && let Some(managed_webview) =
-                    current_native_callback_webview(webtag, self.ivars().native_view_id)
-            {
+            if should_perform_download && let Some(managed_webview) = &managed_webview {
                 let rules = managed_webview.effective_options().rules();
                 if rules.downloads {
                     self.ivars()
@@ -1342,7 +1364,7 @@ define_class!(
                     log::info!(
                         "Apple decidePolicy mark browser download webtag={} url={}",
                         webtag,
-                        url
+                        logged_url
                     );
                     allow_navigation();
                     return;
@@ -1352,7 +1374,7 @@ define_class!(
                     log::info!(
                         "Apple decidePolicy blocked download webtag={} url={}",
                         webtag,
-                        url
+                        logged_url
                     );
                     managed_webview.report_blocked_download(&url);
                     cancel_navigation();
@@ -1361,17 +1383,15 @@ define_class!(
             }
 
             // Check closure-based navigation handler first
-            if let Some(webview) =
-                current_native_callback_webview(webtag, self.ivars().native_view_id)
-            {
+            if let Some(managed_webview) = &managed_webview {
                 let request =
                     crate::NavigationRequest::new(url.clone(), has_user_gesture, is_main_frame);
-                match webview.handle_navigation(&request) {
+                match managed_webview.handle_navigation(&request) {
                     NavigationPolicy::Cancel => {
                         log::info!(
                             "Apple decidePolicy canceled by navigation handler webtag={} url={}",
                             webtag,
-                            url
+                            logged_url
                         );
                         cancel_navigation();
                         return;
@@ -1399,16 +1419,14 @@ define_class!(
             {
                 Ok(req) => req,
                 Err(_) => {
-                    log::warn!("Failed to build HTTP request for URL: {}", url);
+                    log::warn!("Failed to build HTTP request for URL: {}", logged_url);
                     allow_navigation();
                     return;
                 }
             };
 
             // Dispatch to closure-based scheme handler
-            let response = if let Some(webview) =
-                current_native_callback_webview(webtag, self.ivars().native_view_id)
-            {
+            let response = if let Some(webview) = &managed_webview {
                 // This navigation-policy callback does not prove a document
                 // relationship for the intercepted request.
                 webview.handle_contextual_scheme_request(
@@ -1491,11 +1509,12 @@ define_class!(
                 return;
             }
 
+            let logged_url = managed_webview.loggable_url(&request.url);
             if !rules.downloads {
                 log::info!(
                     "Apple blocked download webtag={} url={}",
                     webtag,
-                    request.url
+                    logged_url
                 );
                 managed_webview.report_blocked_download(&request.url);
             } else if managed_webview.effective_options().has_download_handler {
@@ -1503,13 +1522,13 @@ define_class!(
                 log::info!(
                     "Apple download request dispatched webtag={} url={}",
                     webtag,
-                    request.url
+                    logged_url
                 );
             } else {
                 log::info!(
                     "Apple browser download suppressed without handler webtag={} url={}",
                     webtag,
-                    request.url
+                    logged_url
                 );
             }
 
@@ -1670,13 +1689,14 @@ impl LingXiaNavigationDelegate {
     }
 }
 
-// UI Delegate for browser mode and new-window handling:
+// UI Delegate for what a page asks of its host:
 // - Handles target="_blank" / window.open() via closure handler
-// - Shows native NSAlert for JavaScript alert/confirm/prompt dialogs
+// - Shows or answers JavaScript alert/confirm/prompt dialogs
+// - Decides file choosers and media capture
 pub struct LingXiaUIDelegateIvars {
     webtag: WebTag,
     native_view_id: NativeWebViewId,
-    allow_js_dialogs: bool,
+    dialogs: OpenDialogs,
 }
 
 define_class!(
@@ -1712,11 +1732,6 @@ define_class!(
                                         .to_string_lossy()
                                         .to_string();
                                     let webtag = &self.ivars().webtag;
-                                    log::info!(
-                                        "Apple createWebView(new-window) webtag={} url={}",
-                                        webtag,
-                                        url
-                                    );
                                     let Some(wv) = current_native_callback_webview(
                                         webtag,
                                         self.ivars().native_view_id,
@@ -1726,12 +1741,18 @@ define_class!(
                                         );
                                         return std::ptr::null_mut();
                                     };
+                                    let logged_url = wv.loggable_url(&url);
+                                    log::info!(
+                                        "Apple createWebView(new-window) webtag={} url={}",
+                                        webtag,
+                                        logged_url
+                                    );
                                     if wv.has_new_window_handler() {
                                         let policy = wv.handle_new_window(&url);
                                         log::info!(
                                             "Apple new-window policy webtag={} url={} policy={:?}",
                                             webtag,
-                                            url,
+                                            logged_url,
                                             policy
                                         );
                                         match policy {
@@ -1757,17 +1778,16 @@ define_class!(
                                                         if !upgraded_request.is_null() {
                                                             let _: *mut AnyObject = msg_send![webview, loadRequest: upgraded_request];
                                                             log::info!(
-                                                                "Apple new-window upgraded http->https webtag={} from={} to={}",
+                                                                "Apple new-window upgraded http->https webtag={} url={}",
                                                                 webtag,
-                                                                url,
-                                                                upgraded
+                                                                logged_url
                                                             );
                                                         } else {
                                                             let _: *mut AnyObject = msg_send![webview, loadRequest: request];
                                                             log::warn!(
                                                                 "Apple new-window failed to build upgraded request, fallback original webtag={} url={}",
                                                                 webtag,
-                                                                url
+                                                                logged_url
                                                             );
                                                         }
                                                     } else {
@@ -1775,7 +1795,7 @@ define_class!(
                                                         log::warn!(
                                                             "Apple new-window failed to build upgraded URL, fallback original webtag={} url={}",
                                                             webtag,
-                                                            url
+                                                            logged_url
                                                         );
                                                     }
                                                 } else {
@@ -1784,7 +1804,7 @@ define_class!(
                                                     log::info!(
                                                         "Apple new-window loaded in self webtag={} url={}",
                                                         webtag,
-                                                        url
+                                                        logged_url
                                                     );
                                                 }
                                             }
@@ -1812,13 +1832,13 @@ define_class!(
                                             log::info!(
                                                 "Apple new-window loaded in self (no handler) webtag={} url={}",
                                                 webtag,
-                                                url
+                                                logged_url
                                             );
                                         } else {
                                             log::warn!(
                                                 "Apple new-window handler missing webtag={} url={}",
                                                 webtag,
-                                                url
+                                                logged_url
                                             );
                                         }
                                     }
@@ -1832,166 +1852,71 @@ define_class!(
             std::ptr::null_mut()
         }
 
-        // JavaScript alert()
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn run_javascript_alert(
             &self,
-            _webview: *mut AnyObject,
+            webview: *mut AnyObject,
             message: &NSString,
-            _frame: *mut AnyObject,
+            frame: *mut AnyObject,
             completion_handler: *mut AnyObject,
         ) {
-            if self.current_webview().is_none() {
-                let handler: &Block<dyn Fn()> =
-                    unsafe { &*(completion_handler as *const Block<dyn Fn()>) };
-                handler.call(());
-                return;
-            }
-            if !self.ivars().allow_js_dialogs {
-                log::info!(
-                    "Apple suppressed JavaScript alert in strict profile webtag={}",
-                    self.ivars().webtag
-                );
-                let handler: &Block<dyn Fn()> =
-                    unsafe { &*(completion_handler as *const Block<dyn Fn()>) };
-                handler.call(());
-                return;
-            }
-            #[cfg(target_os = "macos")]
-            unsafe {
-                let alert: *mut AnyObject = msg_send![class!(NSAlert), new];
-                let _: () = msg_send![alert, setMessageText: message];
-                let ok_title = NSString::from_str("OK");
-                let _: () = msg_send![alert, addButtonWithTitle: &*ok_title];
-                let _: i64 = msg_send![alert, runModal];
-                let _: () = msg_send![alert, release];
-            }
-            let handler: &Block<dyn Fn()> =
-                unsafe { &*(completion_handler as *const Block<dyn Fn()>) };
-            handler.call(());
+            let handler = unsafe { &*(completion_handler as *const Block<dyn Fn()>) }.copy();
+            self.show_js_dialog(
+                webview,
+                DialogKind::Alert,
+                message,
+                std::ptr::null_mut(),
+                frame,
+                Box::new(move |_, _| handler.call(())),
+            );
         }
 
-        // JavaScript confirm()
         #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn run_javascript_confirm(
             &self,
-            _webview: *mut AnyObject,
+            webview: *mut AnyObject,
             message: &NSString,
-            _frame: *mut AnyObject,
+            frame: *mut AnyObject,
             completion_handler: *mut AnyObject,
         ) {
-            if self.current_webview().is_none() {
-                let handler: &Block<dyn Fn(objc2::runtime::Bool)> =
-                    unsafe { &*(completion_handler as *const Block<dyn Fn(objc2::runtime::Bool)>) };
-                handler.call((objc2::runtime::Bool::new(false),));
-                return;
-            }
-            if !self.ivars().allow_js_dialogs {
-                log::info!(
-                    "Apple suppressed JavaScript confirm in strict profile webtag={}",
-                    self.ivars().webtag
-                );
-                let handler: &Block<dyn Fn(objc2::runtime::Bool)> =
-                    unsafe { &*(completion_handler as *const Block<dyn Fn(objc2::runtime::Bool)>) };
-                handler.call((objc2::runtime::Bool::new(false),));
-                return;
-            }
-            let result;
-            #[cfg(target_os = "macos")]
-            unsafe {
-                let alert: *mut AnyObject = msg_send![class!(NSAlert), new];
-                let _: () = msg_send![alert, setMessageText: message];
-                let ok_title = NSString::from_str("OK");
-                let cancel_title = NSString::from_str("Cancel");
-                let _: () = msg_send![alert, addButtonWithTitle: &*ok_title];
-                let _: () = msg_send![alert, addButtonWithTitle: &*cancel_title];
-                let response: i64 = msg_send![alert, runModal];
-                let _: () = msg_send![alert, release];
-                // NSAlertFirstButtonReturn = 1000
-                result = response == 1000;
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                // Browser mode is desktop-only in phase-1; fail closed on non-macOS.
-                result = false;
-            }
-            let handler: &Block<dyn Fn(objc2::runtime::Bool)> =
-                unsafe { &*(completion_handler as *const Block<dyn Fn(objc2::runtime::Bool)>) };
-            handler.call((objc2::runtime::Bool::new(result),));
+            let handler =
+                unsafe { &*(completion_handler as *const Block<dyn Fn(objc2::runtime::Bool)>) }
+                    .copy();
+            self.show_js_dialog(
+                webview,
+                DialogKind::Confirm,
+                message,
+                std::ptr::null_mut(),
+                frame,
+                Box::new(move |accepted, _| handler.call((objc2::runtime::Bool::new(accepted),))),
+            );
         }
 
-        // JavaScript prompt()
         #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
         fn run_javascript_prompt(
             &self,
-            _webview: *mut AnyObject,
+            webview: *mut AnyObject,
             prompt: &NSString,
             default_text: *mut AnyObject,
-            _frame: *mut AnyObject,
+            frame: *mut AnyObject,
             completion_handler: *mut AnyObject,
         ) {
-            if self.current_webview().is_none() {
-                let handler: &Block<dyn Fn(*mut AnyObject)> =
-                    unsafe { &*(completion_handler as *const Block<dyn Fn(*mut AnyObject)>) };
-                handler.call((std::ptr::null_mut(),));
-                return;
-            }
-            if !self.ivars().allow_js_dialogs {
-                log::info!(
-                    "Apple suppressed JavaScript prompt in strict profile webtag={}",
-                    self.ivars().webtag
-                );
-                let handler: &Block<dyn Fn(*mut AnyObject)> =
-                    unsafe { &*(completion_handler as *const Block<dyn Fn(*mut AnyObject)>) };
-                handler.call((std::ptr::null_mut(),));
-                return;
-            }
-            let input_value: *mut AnyObject;
-            #[cfg(target_os = "macos")]
-            unsafe {
-                let alert: *mut AnyObject = msg_send![class!(NSAlert), new];
-                let _: () = msg_send![alert, setMessageText: prompt];
-                let ok_title = NSString::from_str("OK");
-                let cancel_title = NSString::from_str("Cancel");
-                let _: () = msg_send![alert, addButtonWithTitle: &*ok_title];
-                let _: () = msg_send![alert, addButtonWithTitle: &*cancel_title];
-
-                // Add text input field
-                let input: *mut AnyObject = msg_send![class!(NSTextField), alloc];
-                let frame = NSRect {
-                    origin: NSPoint { x: 0.0, y: 0.0 },
-                    size: NSSize {
-                        width: 200.0,
-                        height: 24.0,
-                    },
-                };
-                let input: *mut AnyObject = msg_send![input, initWithFrame: frame];
-                if !default_text.is_null() {
-                    let _: () = msg_send![input, setStringValue: default_text];
-                }
-                let _: () = msg_send![alert, setAccessoryView: input];
-                // `input` is +1 from alloc/init; alert retains accessory view.
-                let _: () = msg_send![input, release];
-
-                let response: i64 = msg_send![alert, runModal];
-                // Read stringValue BEFORE releasing alert, because alert owns
-                // the accessory view (input) and release may deallocate it.
-                if response == 1000 {
-                    input_value = msg_send![input, stringValue];
-                } else {
-                    input_value = std::ptr::null_mut();
-                }
-                let _: () = msg_send![alert, release];
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                // Browser mode is desktop-only in phase-1; fail closed on non-macOS.
-                let _ = default_text;
-                input_value = std::ptr::null_mut();
-            }
-            let handler: &Block<dyn Fn(*mut AnyObject)> =
-                unsafe { &*(completion_handler as *const Block<dyn Fn(*mut AnyObject)>) };
-            handler.call((input_value,));
+            let handler =
+                unsafe { &*(completion_handler as *const Block<dyn Fn(*mut AnyObject)>) }.copy();
+            self.show_js_dialog(
+                webview,
+                DialogKind::Prompt,
+                prompt,
+                default_text,
+                frame,
+                Box::new(move |accepted, text| {
+                    let empty = NSString::new();
+                    let text = accepted.then(|| text.unwrap_or(&empty));
+                    handler.call((text.map_or(std::ptr::null_mut(), |text| {
+                        text as *const NSString as *mut AnyObject
+                    }),));
+                }),
+            );
         }
 
         #[unsafe(method(webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:))]
@@ -2108,7 +2033,12 @@ define_class!(
                 decide(2);
                 return;
             };
-            if !webview.effective_options().rules().embed_mailbox {
+            let rules = webview.effective_options().rules();
+            if rules.denies_permissions {
+                decide(2);
+                return;
+            }
+            if !rules.embed_mailbox {
                 // Keep default WebKit prompt behavior for browser/strict profiles.
                 decide(0);
                 return;
@@ -2153,10 +2083,58 @@ impl LingXiaUIDelegate {
         current_native_callback_webview(&self.ivars().webtag, self.ivars().native_view_id)
     }
 
+    fn show_js_dialog(
+        &self,
+        webview: *mut AnyObject,
+        kind: DialogKind,
+        message: &NSString,
+        default_text: *mut AnyObject,
+        frame: *mut AnyObject,
+        answer: js_dialog::Answer,
+    ) {
+        let Some(managed) = self
+            .current_webview()
+            .filter(|managed| managed.admit_js_dialog())
+        else {
+            log::info!(
+                "Apple answered a JavaScript {kind:?} unseen webtag={}",
+                self.ivars().webtag
+            );
+            answer(false, None);
+            return;
+        };
+        let dialogs = &self.ivars().dialogs;
+        let owner = Arc::downgrade(&managed);
+        let id = dialogs.open(Box::new(move |accepted, text| {
+            if let Some(owner) = owner.upgrade() {
+                owner.js_dialog_closed();
+            }
+            answer(accepted, text);
+        }));
+        let delegate = Weak::new(self);
+        let shown = unsafe {
+            js_dialog::show(
+                webview,
+                kind,
+                &frame_title(frame),
+                message,
+                default_text,
+                move |accepted, text| {
+                    if let Some(delegate) = delegate.load() {
+                        delegate.ivars().dialogs.answer(id, accepted, text);
+                    }
+                },
+            )
+        };
+        match shown {
+            Some(dismiss) => dialogs.shown(id, dismiss),
+            None => dialogs.answer(id, false, None),
+        }
+    }
+
     pub fn new(
         webtag: WebTag,
         native_view_id: NativeWebViewId,
-        allow_js_dialogs: bool,
         mtm: MainThreadMarker,
     ) -> Retained<Self> {
         let delegate = mtm
@@ -2164,7 +2142,7 @@ impl LingXiaUIDelegate {
             .set_ivars(LingXiaUIDelegateIvars {
                 webtag,
                 native_view_id,
-                allow_js_dialogs,
+                dialogs: OpenDialogs::default(),
             });
         unsafe { msg_send![super(delegate), init] }
     }
@@ -2177,7 +2155,7 @@ pub struct WebViewInner {
     /// Objective-C addresses may be recycled after a same-tag recreation.
     native_view_id: NativeWebViewId,
     _navigation_delegate: Retained<LingXiaNavigationDelegate>,
-    _ui_delegate: Option<Retained<LingXiaUIDelegate>>,
+    ui_delegate: Retained<LingXiaUIDelegate>,
     _message_handler: Retained<LingXiaMessageHandler>,
     /// KVO observer for URL/title/back-forward state. `Option` so Drop can
     /// move it onto the main thread for deregistration when dropped off-main.
@@ -2683,20 +2661,10 @@ impl WebViewInner {
                 ProtocolObject::from_ref(&*navigation_delegate);
             let _: () = msg_send![webview, setNavigationDelegate: Some(proto_navigation_delegate)];
 
-            // The UI delegate answers suppressed JS dialogs, and routes
-            // target="_blank" / window.open() when new windows are possible.
-            let needs_ui_delegate =
-                !rules.js_dialogs || allow_new_windows || effective_options.has_new_window_handler;
-            let ui_delegate = if needs_ui_delegate {
-                let delegate =
-                    LingXiaUIDelegate::new(webtag.clone(), native_view_id, rules.js_dialogs, mtm);
-                let proto_ui_delegate: &ProtocolObject<dyn WKUIDelegate> =
-                    ProtocolObject::from_ref(&*delegate);
-                let _: () = msg_send![webview, setUIDelegate: Some(proto_ui_delegate)];
-                Some(delegate)
-            } else {
-                None
-            };
+            let ui_delegate = LingXiaUIDelegate::new(webtag.clone(), native_view_id, mtm);
+            let proto_ui_delegate: &ProtocolObject<dyn WKUIDelegate> =
+                ProtocolObject::from_ref(&*ui_delegate);
+            let _: () = msg_send![webview, setUIDelegate: Some(proto_ui_delegate)];
 
             // Set up message handler for bridge communication
             let message_handler =
@@ -2713,7 +2681,7 @@ impl WebViewInner {
                 webview,
                 native_view_id,
                 _navigation_delegate: navigation_delegate,
-                _ui_delegate: ui_delegate,
+                ui_delegate,
                 _message_handler: message_handler,
                 state_observer: Some(state_observer),
                 apple_bridge_transport: AppleBridgeTransport::new(webtag.clone()),
@@ -4716,6 +4684,23 @@ impl WebViewInner {
                 Retained::retain(self.webview).expect("WKWebView pointer must be non-null");
             Retained::into_raw(retained) as usize
         }
+    }
+
+    /// Takes the page's open dialogs off the screen, each answered as Cancel. Off the main
+    /// thread this is queued, ahead of any teardown requested later.
+    pub(crate) fn dismiss_js_dialogs(&self) {
+        if MainThreadMarker::new().is_some() {
+            self.ui_delegate.ivars().dialogs.dismiss_all();
+            return;
+        }
+        // Main-thread-only, so it crosses as an address and is released over there.
+        let delegate = Retained::into_raw(self.ui_delegate.clone()) as usize;
+        DispatchQueue::main().exec_async(move || {
+            let delegate = unsafe { Retained::from_raw(delegate as *mut LingXiaUIDelegate) };
+            if let Some(delegate) = delegate {
+                delegate.ivars().dialogs.dismiss_all();
+            }
+        });
     }
 
     /// Cleanup WebView resources on main thread and properly release the WebView

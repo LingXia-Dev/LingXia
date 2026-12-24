@@ -23,11 +23,11 @@ public class LingXiaWebChromeClient extends WebChromeClient {
     private static final String TAG = "LingXiaWebChromeClient";
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private final WeakReference<LingXiaWebView> webViewRef;
-    private final boolean allowJsDialogs;
+    private final JsDialogs dialogs;
 
-    public LingXiaWebChromeClient(LingXiaWebView webView, boolean allowJsDialogs) {
+    public LingXiaWebChromeClient(LingXiaWebView webView, JsDialogs dialogs) {
         this.webViewRef = new WeakReference<>(webView);
-        this.allowJsDialogs = allowJsDialogs;
+        this.dialogs = dialogs;
     }
 
     @Override
@@ -155,27 +155,13 @@ public class LingXiaWebChromeClient extends WebChromeClient {
 
     @Override
     public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
-        if (allowJsDialogs) {
-            return super.onJsAlert(view, url, message, result);
-        }
-
-        Log.i(TAG, "Suppressed JavaScript alert in strict profile: " + url);
-        if (result != null) {
-            result.confirm();
-        }
+        dialogs.alert(url, message, result);
         return true;
     }
 
     @Override
     public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
-        if (allowJsDialogs) {
-            return super.onJsConfirm(view, url, message, result);
-        }
-
-        Log.i(TAG, "Suppressed JavaScript confirm in strict profile: " + url);
-        if (result != null) {
-            result.cancel();
-        }
+        dialogs.confirm(url, message, result);
         return true;
     }
 
@@ -187,14 +173,14 @@ public class LingXiaWebChromeClient extends WebChromeClient {
         String defaultValue,
         JsPromptResult result
     ) {
-        if (allowJsDialogs) {
-            return super.onJsPrompt(view, url, message, defaultValue, result);
-        }
+        dialogs.prompt(url, message, defaultValue, result);
+        return true;
+    }
 
-        Log.i(TAG, "Suppressed JavaScript prompt in strict profile: " + url);
-        if (result != null) {
-            result.cancel();
-        }
+    /** Never asked: Cancel would keep the page from ever being left. */
+    @Override
+    public boolean onJsBeforeUnload(WebView view, String url, String message, JsResult result) {
+        result.confirm();
         return true;
     }
 

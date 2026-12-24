@@ -17,7 +17,7 @@ final class ProfileRules {
     final boolean embedMailbox;
     final boolean nativeComponentBridge;
     final boolean nativeConsole;
-    final boolean jsDialogs;
+    final boolean logsUrls;
     final boolean newWindowsWithoutHandler;
     final boolean downloads;
     final boolean reportsBlockedDownloads;
@@ -32,7 +32,7 @@ final class ProfileRules {
             boolean embedMailbox,
             boolean nativeComponentBridge,
             boolean nativeConsole,
-            boolean jsDialogs,
+            boolean logsUrls,
             boolean newWindowsWithoutHandler,
             boolean downloads,
             boolean reportsBlockedDownloads,
@@ -45,7 +45,7 @@ final class ProfileRules {
         this.embedMailbox = embedMailbox;
         this.nativeComponentBridge = nativeComponentBridge;
         this.nativeConsole = nativeConsole;
-        this.jsDialogs = jsDialogs;
+        this.logsUrls = logsUrls;
         this.newWindowsWithoutHandler = newWindowsWithoutHandler;
         this.downloads = downloads;
         this.reportsBlockedDownloads = reportsBlockedDownloads;
@@ -66,7 +66,7 @@ final class ProfileRules {
                 rule(rules, "embed_mailbox"),
                 rule(rules, "native_component_bridge"),
                 rule(rules, "native_console"),
-                rule(rules, "js_dialogs"),
+                rule(rules, "logs_urls"),
                 rule(rules, "new_windows_without_handler"),
                 rule(rules, "downloads"),
                 rule(rules, "reports_blocked_downloads"),

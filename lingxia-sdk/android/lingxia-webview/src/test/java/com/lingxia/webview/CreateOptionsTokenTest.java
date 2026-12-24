@@ -29,7 +29,7 @@ public final class CreateOptionsTokenTest {
         "embed_mailbox",
         "native_component_bridge",
         "native_console",
-        "js_dialogs",
+        "logs_urls",
         "new_windows_without_handler",
         "downloads",
         "reports_blocked_downloads",
@@ -74,7 +74,7 @@ public final class CreateOptionsTokenTest {
         assertTrue(options.hasDownloadHandler);
         assertTrue(options.rules.nativeConsole);
         assertTrue(options.rules.downloads);
-        assertFalse(options.rules.jsDialogs);
+        assertFalse(options.rules.logsUrls);
         assertFalse(options.rules.newWindowsWithoutHandler);
         assertFalse(options.rules.siteStorage);
         assertFalse(options.rules.proxy);
@@ -124,7 +124,7 @@ public final class CreateOptionsTokenTest {
     @Test
     public void permits_nothing_before_a_token_is_applied() {
         ProfileRules none = LingXiaWebView.CreateOptions.unconfigured().rules;
-        assertFalse(none.nativeConsole || none.jsDialogs || none.newWindowsWithoutHandler
+        assertFalse(none.nativeConsole || none.logsUrls || none.newWindowsWithoutHandler
                 || none.downloads || none.persistentData || none.siteStorage || none.proxy
                 || none.scrollbars || none.provenDocumentBinding || none.nativeComponentBridge
                 || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads);

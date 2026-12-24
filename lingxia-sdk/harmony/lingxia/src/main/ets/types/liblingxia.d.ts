@@ -608,6 +608,16 @@ declare module 'liblingxia.so' {
     fullscreen: boolean
   ): boolean;
 
+  /** The title of a JavaScript dialog that may show; `''` answers it as Cancel, unseen. */
+  export function admitJsDialog(
+    webtag: string,
+    nativeViewToken: string,
+    frameUrl: string
+  ): string;
+
+  /** An admitted JavaScript dialog was answered. */
+  export function onJsDialogClosed(webtag: string, nativeViewToken: string): boolean;
+
   export function checkWebPermissionPolicy(
     webtag: string,
     nativeViewToken: string,

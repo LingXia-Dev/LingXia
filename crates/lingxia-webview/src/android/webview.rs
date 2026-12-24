@@ -318,6 +318,19 @@ impl WebViewInner {
             .expect("Android WebView global reference is missing")
     }
 
+    /// Takes the page's open dialogs off the screen, each answered as Cancel.
+    pub(crate) fn dismiss_js_dialogs(&self) {
+        let _ = with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
+            env.call_method(
+                self.get_java_webview(),
+                jni_str!("dismissJsDialogs"),
+                jni_sig!("()V"),
+                &[],
+            )?;
+            Ok(())
+        });
+    }
+
     pub(crate) fn exit_web_fullscreen(&self) {
         let _ = with_env(|env| -> Result<(), Box<dyn std::error::Error>> {
             env.call_method(
