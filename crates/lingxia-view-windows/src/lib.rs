@@ -1067,6 +1067,7 @@ impl Page {
             self.parked.set(None);
             // SAFETY: this thread's window.
             let _ = unsafe { ShowWindow(self.window(), SW_HIDE) };
+            self.release_cpu_buffers();
         }
         self.set_parent(parent);
     }
@@ -1655,7 +1656,8 @@ impl Drop for Page {
             self.release_surface();
         }
         if !self.destroyed.get() {
-            // Its own `WM_DESTROY` no longer finds this page.
+            // Unregistered above, the window reaches no page with its `WM_DESTROY`.
+            self.release_cpu_buffers();
             view::release_window(self.window());
             // SAFETY: this thread's window, destroyed once.
             let _ = unsafe { DestroyWindow(self.window()) };
