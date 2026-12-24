@@ -173,6 +173,10 @@ function webViewEvents(src, event) {
   switch (event?.type) {
     case 'message': return Object.hasOwn(event, 'json') ? event
       : { type: 'message', json: JSON.stringify(event.data ?? null), origin: event.origin ?? 'lxapp' };
+    case 'state': {
+      if ((event.status === 'failed') !== (event.error != null)) throw TypeError('webview: a state has `error` exactly while `status` is "failed"');
+      return { ...state, loading: event.status === 'pending', ...event };
+    }
     case 'load': return [{ ...state, status: 'done', host: siteOf(event.url), url: event.url, title: event.title ?? '' }, event];
     case 'error': return event.reason === 'messageBacklogFull' ? event : [{ ...state, status: 'failed', error: event }, event];
     default: return event;
@@ -327,6 +331,7 @@ export async function render(page, view, options) {
       const list = Array.isArray(input) ? input : [input];
       wire.webview(node, list.flatMap(entry => webViewEvents(node.props.webSrc, entry)));
     },
+    takeWebViewCommands: element => wire.takeWebViewCommands(nodeOf(element)),
     scrollEdge: (element, ...rest) => wire.scrollEdge(nodeOf(element), ...rest),
     visible: (element, items) => wire.visible(nodeOf(element), items),
     snap: (element, index) => wire.snap(nodeOf(element), index),

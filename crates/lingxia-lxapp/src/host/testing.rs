@@ -3,6 +3,7 @@
 use super::{AuthenticatedCaller, HostInvocationContext};
 use crate::appservice::LxAppWorkers;
 use crate::lxapp::{AppSessionClass, LxApp, LxAppSessionStatus};
+use crate::page::PageInstance;
 use lingxia_platform::Platform;
 use std::any::Any;
 use std::path::{Path, PathBuf};
@@ -50,10 +51,15 @@ impl TestSession {
     }
 
     /// What a route sees when this session calls it.
-    pub fn invocation(&self) -> HostInvocationContext {
+    pub fn invocation(&self, page: Option<&PageInstance>) -> HostInvocationContext {
         let caller = AuthenticatedCaller::for_lxapp(&self.lxapp);
-        HostInvocationContext::for_dispatch(Arc::clone(&self.lxapp), &caller, None)
+        HostInvocationContext::for_dispatch(Arc::clone(&self.lxapp), &caller, page)
             .expect("a session's own caller belongs to it")
+    }
+
+    /// A GPU View page of this session.
+    pub fn page(&self) -> PageInstance {
+        PageInstance::new_gpu_for_test(&self.lxapp)
     }
 
     pub fn lxapp(&self) -> Arc<LxApp> {

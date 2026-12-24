@@ -391,6 +391,36 @@ impl PageInstance {
     }
 }
 
+/// A granted document as a route test sees it, in place of the `<webview>` that would show it.
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub struct TestDocument(Arc<GrantedDocument>);
+
+#[cfg(feature = "testing")]
+impl TestDocument {
+    /// Shows `source` on `page`; an error says why the page may not.
+    pub fn show(page: &PageInstance, source: &str) -> Result<Self, String> {
+        page.claimed_web_document(source, source)
+            .map(Self)
+            .map_err(|refused| refused.message)
+    }
+
+    /// The document goes to `url`. Whether that ended it.
+    pub fn goes_to(&self, url: &str) -> bool {
+        self.0
+            .on_navigation(&NavigationRequest::new(url, false, true));
+        self.0.wait.is_over()
+    }
+
+    pub fn close(self) {
+        self.0.end(Err(WebDocumentEnd::Closed));
+    }
+
+    pub fn crash(self) {
+        self.0.end(Err(WebDocumentEnd::Crashed));
+    }
+}
+
 #[cfg(test)]
 impl PageInstance {
     /// Whether the document of `source`, opened in the `<webview>` document `node_id`, loads `url`.

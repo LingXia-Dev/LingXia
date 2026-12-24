@@ -82,6 +82,10 @@ in devDependencies; the scaffold has it). Saves hot-reload.
   grant: it runs as the playground, which holds automation.
 - A host's web sign-in sheet is played by `plugin.openUrlCallback(url, { callbackUrl })`: it shows
   `url` and resolves with the callback URL, so a real IdP works in the playground.
+- A host that grants the page a web document is played by
+  `const doc = plugin.grantWebDocument(url, { callbackUrl })`: yield `doc.source` for the page's
+  `<webview>`, await `doc.result`. It goes to the native plugin page in front (`E_INVALID_STATE`
+  without one); `doc.close()` ends it.
 
 ```ts
 import type { PluginGrants } from '@lingxia/logic/mocks';

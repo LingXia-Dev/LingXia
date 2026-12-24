@@ -392,6 +392,7 @@ pub fn init_automation_context(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<page_events::JSPageEventDriver>()?;
     ctx.register_hidden_class::<plugin::JSPluginDriver>()?;
     ctx.register_hidden_class::<plugin::JSNativePluginPageHandle>()?;
+    ctx.register_hidden_class::<plugin::JSGrantedWebDocument>()?;
     ctx.register_hidden_class::<terminal::JSTerminalDriver>()?;
     #[cfg(feature = "desktop")]
     {

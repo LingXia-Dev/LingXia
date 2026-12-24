@@ -2755,6 +2755,19 @@ impl PageInstance {
         self.inner.path.clone()
     }
 
+    #[cfg(feature = "testing")]
+    pub(crate) fn new_gpu_for_test(lxapp: &LxApp) -> Self {
+        let page = Self::new_headless(lxapp.appid.clone(), "pages/test/index.js".into(), lxapp);
+        page.inner.state.lock().unwrap().renderer = PageRenderer::Gpu;
+        page
+    }
+
+    #[cfg(feature = "testing")]
+    #[doc(hidden)]
+    pub fn leave_for_test(&self) {
+        self.end_entry();
+    }
+
     /// The validated backend selected when this page instance was allocated.
     pub fn renderer(&self) -> PageRenderer {
         self.inner.state.lock().unwrap().renderer

@@ -87,6 +87,32 @@ async fn url_callback(_url: String, _callback_url: String) -> JSResult<String> {
     .into())
 }
 
+/// Grants the native plugin page in front a web document, as a host's route does for the page
+/// that called it.
+#[cfg(feature = "webview")]
+fn granted(
+    url: String,
+    callback_url: String,
+) -> JSResult<(String, lxapp::web_document::WebDocument)> {
+    use lxapp::web_document::{WebDocumentRequest, grant};
+    let page = lxapp::automation::front_plugin_page()
+        .and_then(|(home, id)| home.get_page_by_instance_id_str(&id))
+        .ok_or_else(|| {
+            error::coded(
+                lingxia_error::code::INVALID_STATE,
+                "plugin.grantWebDocument: no native plugin page is open",
+            )
+        })?;
+    grant(&page.handle(), WebDocumentRequest::new(url, callback_url)).map_err(open_err)
+}
+
+fn callback_url(options: &JSObject) -> JSResult<String> {
+    let callback = options
+        .get::<_, JSValue>("callbackUrl")
+        .map_err(|_| invalid_arg("options.callbackUrl must be a string or a URL"))?;
+    crate::resolve::url_text(callback, "options.callbackUrl")
+}
+
 fn native_page_request(
     plugin_id: &str,
     options: &Value,
@@ -305,11 +331,22 @@ impl JSPluginDriver {
     ) -> JSResult<String> {
         require_open_privilege(&ctx)?;
         let url = crate::resolve::url_text(url, "url")?;
-        let callback = options
-            .get::<_, JSValue>("callbackUrl")
-            .map_err(|_| invalid_arg("options.callbackUrl must be a string or a URL"))?;
-        let callback_url = crate::resolve::url_text(callback, "options.callbackUrl")?;
-        url_callback(url, callback_url).await
+        url_callback(url, callback_url(&options)?).await
+    }
+
+    /// Grant the native plugin page in front a document at `url` for its `<webview>`, as a host's
+    /// route does: `source` is the `src`, `result` the first navigation to `options.callbackUrl`.
+    #[js_method(rename = "grantWebDocument")]
+    fn grant_web_document(
+        &self,
+        ctx: JSContext,
+        url: JSValue,
+        options: JSObject,
+    ) -> JSResult<JSObject> {
+        require_open_privilege(&ctx)?;
+        let url = crate::resolve::url_text(url, "url")?;
+        let callback_url = callback_url(&options)?;
+        grant_to_front_page(&ctx, url, callback_url)
     }
 
     /// Open a page of a plugin the home lxapp declares, as host native code would; resolves
@@ -348,6 +385,88 @@ impl JSPluginDriver {
                 .enumerable(),
         )?;
         Ok(instance)
+    }
+}
+
+#[cfg(feature = "webview")]
+fn grant_to_front_page(ctx: &JSContext, url: String, callback_url: String) -> JSResult<JSObject> {
+    let (source, document) = granted(url, callback_url)?;
+    let (close_tx, close_rx) = oneshot::channel();
+    let result = Promise::from_future(ctx, None, async move {
+        // A handle collected unclosed leaves the document on screen.
+        let closed = std::pin::pin!(async move {
+            if close_rx.await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        });
+        let waited = std::pin::pin!(document.wait());
+        match futures::future::select(waited, closed).await {
+            futures::future::Either::Left((Ok(callback), _)) => Ok(callback),
+            futures::future::Either::Left((Err(end), _)) => Err(open_err(end.into())),
+            futures::future::Either::Right(_) => {
+                Err(open_err(lxapp::web_document::WebDocumentEnd::Closed.into()))
+            }
+        }
+    })?;
+    // The page may leave while nobody awaits `result`; that is no unhandled rejection.
+    let promise: JSObject = (*result).clone();
+    let ignore = rong::JSFunc::new(ctx, |_: JSValue| {})?;
+    promise
+        .get::<_, rong::JSFunc>("catch")?
+        .call::<_, JSValue>(Some(promise.clone()), (ignore,))?;
+    let handle = JSGrantedWebDocument {
+        source,
+        closer: Rc::new(RefCell::new(Some(close_tx))),
+    };
+    let instance = Class::lookup::<JSGrantedWebDocument>(ctx)?.instance(handle);
+    instance.define_property(
+        "result",
+        PropertyDescriptor::from_rust(ctx, result)
+            .readonly()
+            .enumerable(),
+    )?;
+    Ok(instance)
+}
+
+#[cfg(not(feature = "webview"))]
+fn grant_to_front_page(
+    _ctx: &JSContext,
+    _url: String,
+    _callback_url: String,
+) -> JSResult<JSObject> {
+    Err(error::coded(
+        lingxia_error::code::NOT_SUPPORTED,
+        "plugin.grantWebDocument needs a WebView host",
+    )
+    .into())
+}
+
+/// A web document granted to a plugin page; `result` is an own property its grant defines.
+#[js_class(clone)]
+pub(crate) struct JSGrantedWebDocument {
+    source: String,
+    closer: Rc<RefCell<Option<oneshot::Sender<()>>>>,
+}
+
+#[js_class(rename = "GrantedWebDocument")]
+impl JSGrantedWebDocument {
+    #[js_method(constructor)]
+    fn _ctor() -> JSResult<()> {
+        Err(illegal_ctor())
+    }
+
+    /// The `src` of the page's `<webview>`.
+    #[js_method(getter, enumerable)]
+    fn source(&self) -> String {
+        self.source.clone()
+    }
+
+    /// End the document; `result` rejects `E_ABORT` unless it has settled.
+    #[js_method]
+    fn close(&self) {
+        if let Some(closer) = self.closer.borrow_mut().take() {
+            let _ = closer.send(());
+        }
     }
 }
 

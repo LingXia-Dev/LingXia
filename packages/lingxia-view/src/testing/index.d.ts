@@ -51,6 +51,9 @@ export type TestVideoEvent =
 
 /** A `<webview>` event simulated via `screen.webview(element, event)`. */
 export type TestWebViewEvent =
+  /** What the box shows from now on, as the page reads it from `useWebView()`. A field left out is empty or false; `loading` is true while `pending`. */
+  | { type: "state"; status: "pending" | "done" | "closed"; loading?: boolean; host?: string; canGoBack?: boolean; url?: string; title?: string }
+  | { type: "state"; status: "failed"; error: { code: WebViewErrorCode; reason?: WebViewErrorReason; message?: string }; canGoBack?: boolean }
   | { type: "load"; url: string; title?: string }
   | { type: "message"; data: unknown; origin?: string }
   | { type: "blocked"; url: string }
@@ -167,8 +170,10 @@ export interface Screen {
   image(element: TestElement, outcome: "load" | "error", code?: "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA"): void;
   /** Delivers `<video>` status updates and playback events (`play`, `timeupdate`, `loadedmetadata`, `error`, …) to a `<video>` element. */
   video(element: TestElement, update: { status?: TestVideoStatus; events?: readonly TestVideoEvent[] }): void;
-  /** Delivers one or more `<webview>` events (`load`, `message`, `blocked`, `fullscreenchange`, `error`) to a `<webview>` element; its `useWebView()` handle is `done` after a `load` and `failed` after an `error`. */
+  /** Delivers one or more `<webview>` events (`state`, `load`, `message`, `blocked`, `fullscreenchange`, `error`) to a `<webview>` element; its `useWebView()` handle is `done` after a `load`, `failed` after an `error`, and whatever a `state` says. */
   webview(element: TestElement, event: TestWebViewEvent | readonly TestWebViewEvent[]): void;
+  /** What the page asked of the document in this `<webview>` since the last call, in order; nothing answers, so send the `state` that follows. */
+  takeWebViewCommands(element: TestElement): Array<"reload" | "goBack">;
   /** A `<scroll>`/`<List>`'s `scrollEdgeAction`: the content arrived at `edge` (`at`, the default) or left it; `layout` reports an edge still at after the content changed. */
   scrollEdge(element: TestElement, edge: "start" | "end", at?: boolean, reason?: "scroll" | "layout"): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */
