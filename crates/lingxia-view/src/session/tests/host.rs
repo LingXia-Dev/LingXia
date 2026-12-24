@@ -5103,6 +5103,34 @@ fn a_deferred_present_holds_the_next_frame_until_it_reaches_the_screen() {
     );
 }
 
+#[test]
+fn a_page_draws_again_after_a_deferred_frame_that_panicked() {
+    let worker = ViewWorker::spawn("test-deferred-panic").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('text',{},'R')}"),
+        false,
+    );
+    host.adapter()
+        .defer
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let handed = || *host.adapter().log.lock().unwrap().handed.last().unwrap();
+    let first = handed();
+    host.downgrade()
+        .draw_deferred(first, |_| panic!("test fault while rasterizing"));
+    run_frames(&platform, &host, 3);
+    let next = handed();
+    assert_ne!(next, first, "the page prepared another frame");
+    host.downgrade().draw_deferred(next, |host| {
+        host.upgrade().unwrap().deferred_presented(next, true);
+    });
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["R"]);
+}
+
 /// A surface that refuses every frame (suspended, never bound again) stops the frame loop after
 /// a few retries; the platform's redraw for a returning surface tries again.
 #[test]

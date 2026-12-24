@@ -512,7 +512,11 @@ impl Presenter for AndroidAdapter {
                 self.raster
                     .get_or_init(|| {
                         lingxia_view::renderer::pool::Mailbox::ranked(
-                            move |(display, generation)| rasterize(&host, display, generation),
+                            move |(display, generation)| {
+                                host.draw_deferred(generation, |host| {
+                                    rasterize(host, display, generation)
+                                })
+                            },
                             move || shown.load(Ordering::Acquire),
                         )
                     })

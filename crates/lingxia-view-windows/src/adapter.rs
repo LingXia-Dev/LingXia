@@ -349,7 +349,9 @@ impl Presenter for WindowsAdapter {
                 self.raster
                     .get_or_init(|| {
                         Mailbox::new(move |(display, generation)| {
-                            rasterize(&host, display, generation)
+                            host.draw_deferred(generation, |host| {
+                                rasterize(host, display, generation)
+                            })
                         })
                     })
                     .submit((*display, generation));

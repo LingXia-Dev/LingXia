@@ -395,6 +395,18 @@ impl<A: PlatformAdapter> WeakViewHost<A> {
     pub fn upgrade(&self) -> Option<ViewHost<A>> {
         self.inner.upgrade().map(|inner| ViewHost { inner })
     }
+
+    /// Raster thread: runs `draw`, which reports the deferred frame `generation` itself. One
+    /// that panics is reported dropped, or the page would wait for it and never draw again.
+    pub fn draw_deferred(&self, generation: CommitTicket, draw: impl FnOnce(&Self)) {
+        let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(self)));
+        if let Err(panic) = drawn {
+            panics::describe(panic);
+            if let Some(host) = self.upgrade() {
+                host.deferred_presented(generation, false);
+            }
+        }
+    }
 }
 
 impl<A: PlatformAdapter> Clone for ViewHost<A> {
