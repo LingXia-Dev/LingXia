@@ -775,6 +775,7 @@ pub(crate) fn begin_selection_at(
             .is_some_and(|selection| selection.normalized().is_some());
         (state.line_point(point), extend && selected)
     };
+    lingxia_terminal::terminal_end_copy_mode(session_id);
     let mut selection_unit = None;
     if !extends {
         let (anchor, focus) = match unit {
@@ -943,6 +944,21 @@ pub(crate) fn select_all(session_id: u64) {
             col: frame.cols,
         },
         block: false,
+    });
+}
+
+/// Selects what the copy mode has under its cursor and from where it started.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(super) fn select_in_copy_mode(session_id: u64, selected: lingxia_terminal::CopyModeSelected) {
+    let point = |(line, col): (i64, u16)| LinePoint { line, col };
+    let mut grids = session_grids();
+    for state in grids.values_mut() {
+        state.selection = None;
+    }
+    grids.entry(session_id).or_default().selection = Some(GridSelection {
+        anchor: point(selected.start),
+        focus: point(selected.end),
+        block: selected.block,
     });
 }
 

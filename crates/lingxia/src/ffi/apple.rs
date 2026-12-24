@@ -1022,6 +1022,15 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionScrollToLine")]
         fn terminal_session_scroll_to_line(id: u64, line: i64) -> bool;
 
+        #[swift_bridge(swift_name = "terminalSessionToggleCopyMode")]
+        fn terminal_session_toggle_copy_mode(id: u64) -> Vec<i64>;
+
+        #[swift_bridge(swift_name = "terminalSessionCopyModeKey")]
+        fn terminal_session_copy_mode_key(id: u64, vk: u32, typed: &str, ctrl: bool) -> Vec<i64>;
+
+        #[swift_bridge(swift_name = "terminalSessionEndCopyMode")]
+        fn terminal_session_end_copy_mode(id: u64);
+
         #[swift_bridge(swift_name = "terminalSessionReadsPassword")]
         fn terminal_session_reads_password(id: u64) -> bool;
 
@@ -3969,6 +3978,65 @@ pub fn terminal_session_text_in_range(
         let _ = (id, start_line, start_col, end_line, end_col);
         String::new()
     }
+}
+
+/// The start line and column, the end line and column, 1 for a block, and 1 if the text is to be
+/// copied or 2 if not once the mode has ended.
+#[cfg(feature = "terminal-runtime")]
+fn copy_mode_view(view: Option<lingxia_terminal::CopyModeView>) -> Vec<i64> {
+    let Some(view) = view else {
+        return Vec::new();
+    };
+    let selected = view.selected;
+    vec![
+        selected.start.0,
+        i64::from(selected.start.1),
+        selected.end.0,
+        i64::from(selected.end.1),
+        i64::from(selected.block),
+        match view.leave {
+            None => 0,
+            Some(lingxia_terminal::CopyModeLeave::Copy) => 1,
+            Some(lingxia_terminal::CopyModeLeave::Cancel) => 2,
+        },
+    ]
+}
+
+/// Starts or ends the mode in which keys select text. Empty without the session.
+pub fn terminal_session_toggle_copy_mode(id: u64) -> Vec<i64> {
+    #[cfg(feature = "terminal-runtime")]
+    return copy_mode_view(lingxia_terminal::terminal_toggle_copy_mode(id));
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        Vec::new()
+    }
+}
+
+/// Empty outside of the copy mode.
+pub fn terminal_session_copy_mode_key(id: u64, vk: u32, typed: &str, ctrl: bool) -> Vec<i64> {
+    #[cfg(feature = "terminal-runtime")]
+    return copy_mode_view(lingxia_terminal::terminal_copy_mode_key(
+        id,
+        vk,
+        typed.chars().next(),
+        ctrl,
+    ));
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (id, vk, typed, ctrl);
+        Vec::new()
+    }
+}
+
+pub fn terminal_session_end_copy_mode(id: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    lingxia_terminal::terminal_end_copy_mode(id);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = id;
 }
 
 /// Whether the program asks for something it does not show, such as a password.

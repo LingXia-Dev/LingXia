@@ -76,6 +76,8 @@ flowchart LR
     Windows surfaces show and open only what `is_link` accepts and have no default of their own.
     They look only while Cmd/Ctrl is held, show the target's `label()` before the click, and look
     again when the text under a resting pointer changes.
+- **Copy mode** lives in the session (`copy_mode.rs`). The surfaces give it each pressed key before
+  anything else would type it, and show what it returns as their own selection.
 - **Process inspection & title polling**:
   - Unix inspects foreground process group and cwd via OS process APIs; Windows reads the child
     PEB `CurrentDirectory` via `NtQueryInformationProcess` + `ReadProcessMemory` (assuming matching

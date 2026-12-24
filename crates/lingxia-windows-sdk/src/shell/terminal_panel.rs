@@ -2162,6 +2162,12 @@ fn open_windows_terminal_session_panel(
                 copy_panel_screen_to_clipboard(&input_panel_key);
                 return taken(true);
             }
+            #[cfg(feature = "shell-chrome")]
+            if !event.release && press_in_copy_mode(&input_panel_key, &event) {
+                // What a character key types comes after it, and is what the mode goes by.
+                taken(event.vk != 0 && (event.ctrl || names_copy_mode_key(event.vk)));
+                return true;
+            }
             if is_panel_read_only(&input_panel_key) {
                 return false;
             }
@@ -2477,6 +2483,12 @@ fn perform_terminal_action(panel_id: &str, action: lingxia::terminal::TerminalAc
         TerminalAction::ZoomPane => toggle_pane_zoom(panel_id),
         TerminalAction::Find => begin_terminal_search(panel_id),
         TerminalAction::CopyCommandOutput => copy_command_output(panel_id),
+        TerminalAction::CopyMode => {
+            if let Some(session) = focused {
+                let view = lingxia_terminal::terminal_toggle_copy_mode(session);
+                show_copy_mode(panel_id, session, view);
+            }
+        }
         TerminalAction::SelectAll => {
             if let Some(session) = focused {
                 super::terminal_grid::select_all(session);
@@ -2490,6 +2502,54 @@ fn perform_terminal_action(panel_id: &str, action: lingxia::terminal::TerminalAc
             }
         }
     }
+}
+
+/// Keys that do not type what they mean to the copy mode.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn names_copy_mode_key(vk: u32) -> bool {
+    matches!(vk, 0x0D | 0x1B | 0x20..=0x28)
+}
+
+/// Whether the copy mode is on, and the key is not for the program.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn press_in_copy_mode(panel_id: &str, event: &WindowsHostPanelKeyEvent) -> bool {
+    let Some(session) = active_session_id(panel_id) else {
+        return false;
+    };
+    // AltGr is Control with Alt, and types.
+    let ctrl = event.ctrl && !event.alt;
+    let typed = if event.vk != 0 {
+        event.base.filter(|_| ctrl)
+    } else {
+        event.character
+    };
+    let view = lingxia_terminal::terminal_copy_mode_key(session, event.vk, typed, ctrl);
+    show_copy_mode(panel_id, session, view)
+}
+
+/// Returns whether the copy mode was on.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn show_copy_mode(
+    panel_id: &str,
+    session: u64,
+    view: Option<lingxia_terminal::CopyModeView>,
+) -> bool {
+    use lingxia_terminal::CopyModeLeave;
+
+    let Some(view) = view else {
+        return false;
+    };
+    super::terminal_grid::select_in_copy_mode(session, view.selected);
+    if view.leave == Some(CopyModeLeave::Copy)
+        && let Some(text) = super::terminal_grid::selected_text(session)
+    {
+        super::clipboard::set_clipboard_text(&text);
+    }
+    if view.leave.is_some() {
+        super::terminal_grid::clear_selection(session);
+    }
+    invalidate_panel(panel_id);
+    true
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]

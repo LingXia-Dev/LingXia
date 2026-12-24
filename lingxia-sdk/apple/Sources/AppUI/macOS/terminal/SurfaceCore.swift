@@ -769,6 +769,12 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         terminalView.onFindUnit = { [weak self] point, wholeLine in
             self?.session.unit(at: point, wholeLine: wholeLine)
         }
+        terminalView.onCopyModeKey = { [weak self] vk, typed, ctrl in
+            self?.session.pressInCopyMode(vk, typed, ctrl: ctrl) ?? []
+        }
+        terminalView.onCopyModeEnd = { [weak self] in
+            self?.session.endCopyMode()
+        }
         terminalView.onCopy = { [weak self] start, end, block in
             self?.session.copy(from: start, to: end, block: block)
         }
@@ -826,6 +832,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             guard let self, !self.session.perform(action) else { return }
             switch action {
             case "find": self.showSearch()
+            case "copyMode": self.terminalView.showCopyMode(self.session.toggleCopyMode())
             case "copyCommandOutput": self.session.copyCommandOutput()
             case "zoomPane": self.onZoomRequested?(self.paneID)
             case "restartShell": self.onRestartRequested?(self.paneID)
@@ -1424,6 +1431,10 @@ private final class LingXiaTerminalCanvasView: NSView {
     var onPaste: ((String, Bool, @escaping @MainActor @Sendable (LingXiaPTYTerminalSession.PasteResult) -> Void) -> Void)?
     /// Finds the word, or the whole line, at a point.
     fileprivate var onFindUnit: ((LingXiaTerminalLinePoint, Bool) -> (start: LingXiaTerminalLinePoint, end: LingXiaTerminalLinePoint)?)?
+    /// Gives a key to the copy mode; the answer is empty if it is off.
+    var onCopyModeKey: ((UInt32, String, Bool) -> [Int64])?
+    var onCopyModeEnd: (() -> Void)?
+    private var inCopyMode = false
     /// Sends a named key with its modifiers.
     var onKey: ((LingXiaTerminalKeyInput) -> Void)?
     /// Keys down that the program was told of, by key code.
@@ -2232,6 +2243,10 @@ private final class LingXiaTerminalCanvasView: NSView {
         pressedImageID = imageID(at: localPoint)
         linkPress = event.modifierFlags.contains(.command) ? linkCell(at: localPoint) : nil
         let point = linePoint(for: localPoint)
+        if inCopyMode {
+            inCopyMode = false
+            onCopyModeEnd?()
+        }
         switch linkPress == nil ? event.clickCount : 1 {
         case 1 where event.modifierFlags.contains(.shift) && normalizedSelection() != nil:
             extendSelection(to: point)
@@ -2507,6 +2522,16 @@ private final class LingXiaTerminalCanvasView: NSView {
             if !event.isARepeat || terminalActionRepeats(action) {
                 perform(action)
             }
+            return true
+        }
+        if inCopyMode, !modifiers.contains(.command) {
+            let own = event.characters(byApplyingModifiers: modifiers.intersection([.shift, .option])) ?? ""
+            let latin = modifiers.contains(.shift) ? character.uppercased() : character
+            let typed = !own.isEmpty && own.allSatisfy(\.isASCII) ? own : latin
+            let ctrl = modifiers.contains(.control)
+            showCopyMode(onCopyModeKey?(
+                LingXiaTerminalKeyMapper.virtualKey(for: event), ctrl ? character : typed, ctrl
+            ) ?? [])
             return true
         }
         guard modifiers.intersection([.command, .shift, .option, .control]) == .command else { return false }
@@ -2973,6 +2998,25 @@ private final class LingXiaTerminalCanvasView: NSView {
         selectionAnchor = LingXiaTerminalLinePoint(line: frame.firstLine, col: 0)
         selectionFocus = LingXiaTerminalLinePoint(line: frame.firstLine + rows - 1, col: frame.cols)
         endSelectionDrag()
+        setNeedsRender()
+    }
+
+    /// Selects what the copy mode has under its cursor and from where it started.
+    func showCopyMode(_ view: [Int64]) {
+        inCopyMode = view.count == 6 && view[5] == 0
+        guard view.count == 6 else { return }
+        endSelectionDrag()
+        selectionUnit = nil
+        selectionIsBlock = view[4] != 0
+        selectionAnchor = LingXiaTerminalLinePoint(line: view[0], col: Int(view[1]))
+        selectionFocus = LingXiaTerminalLinePoint(line: view[2], col: Int(view[3]))
+        if view[5] == 1 {
+            copy(nil)
+        }
+        if !inCopyMode {
+            selectionAnchor = nil
+            selectionFocus = nil
+        }
         setNeedsRender()
     }
 
@@ -3487,6 +3531,25 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     func stop() {
         // Called from the pane's deinit. Keep the session alive until its PTY is closed.
         ioQueue.async { self.stopOnIOQueue() }
+    }
+
+    func toggleCopyMode() -> [Int64] {
+        ioQueue.sync { Array(terminalSessionToggleCopyMode(sessionID)) }
+    }
+
+    func pressInCopyMode(_ vk: UInt32, _ typed: String, ctrl: Bool) -> [Int64] {
+        ioQueue.sync {
+            // The key may have scrolled.
+            defer { scheduleDrainOnIOQueue() }
+            return Array(terminalSessionCopyModeKey(sessionID, vk, typed, ctrl))
+        }
+    }
+
+    func endCopyMode() {
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            terminalSessionEndCopyMode(self.sessionID)
+        }
     }
 
     func copyCommandOutput() {

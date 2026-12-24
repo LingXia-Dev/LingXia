@@ -6,6 +6,7 @@
 
 mod alacritty_vt;
 mod contrast;
+mod copy_mode;
 pub mod gpu;
 mod inline_file;
 mod keyboard;
@@ -40,6 +41,7 @@ pub use alacritty_vt::{
     TerminalProgress, TerminalProgressState, TerminalSelectionUnit, TextView as TerminalTextView,
     UnderlineStyle as TerminalUnderlineStyle, cursor_blink,
 };
+pub use copy_mode::{Leave as CopyModeLeave, Selected as CopyModeSelected};
 pub use kitty::{
     TerminalImage, TerminalImagePlacement, TerminalImageSnapshot, UnicodePlaceholder,
     decode_unicode_placeholder, placeholder_diacritic_index,
@@ -972,6 +974,71 @@ pub fn terminal_search_cancel(id: u64) {
     }
 }
 
+/// What to show of the mode in which keys select text, and how the last one ended it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CopyModeView {
+    pub selected: CopyModeSelected,
+    pub leave: Option<CopyModeLeave>,
+}
+
+/// Starts the mode in which keys select text instead of being typed, or ends it.
+pub fn terminal_toggle_copy_mode(id: u64) -> Option<CopyModeView> {
+    let session = session(id)?;
+    let mut session = session.lock().ok()?;
+    let open = session.copy_mode.take();
+    let leave = open.is_some().then_some(CopyModeLeave::Cancel);
+    let mode = open.unwrap_or_else(|| session.vt.copy_mode());
+    let selected = session.vt.selected_in_copy_mode(&mode);
+    if leave.is_none() {
+        session.copy_mode = Some(mode);
+    }
+    Some(CopyModeView { selected, leave })
+}
+
+/// Gives a pressed key to the copy mode: its Windows virtual-key code if it has a name, or else
+/// what it types. `None` outside of that mode.
+pub fn terminal_copy_mode_key(
+    id: u64,
+    vk: u32,
+    typed: Option<char>,
+    ctrl: bool,
+) -> Option<CopyModeView> {
+    let key = match (vk, typed) {
+        (0x0D, _) => "enter".to_string(),
+        (0x1B, _) | (_, Some('\x1b')) => "escape".to_string(),
+        (0x20, _) => "space".to_string(),
+        (0x21, _) => "pageup".to_string(),
+        (0x22, _) => "pagedown".to_string(),
+        (0x23, _) => "end".to_string(),
+        (0x24, _) => "home".to_string(),
+        (0x25, _) => "left".to_string(),
+        (0x26, _) => "up".to_string(),
+        (0x27, _) => "right".to_string(),
+        (0x28, _) => "down".to_string(),
+        (_, Some(typed)) if ctrl => format!("ctrl+{}", typed.to_ascii_lowercase()),
+        (_, Some(typed)) => typed.to_string(),
+        _ => String::new(),
+    };
+    let session = session(id)?;
+    let mut session = session.lock().ok()?;
+    let mut mode = session.copy_mode.take()?;
+    let leave = session.vt.press_in_copy_mode(&mut mode, &key).break_value();
+    let selected = session.vt.selected_in_copy_mode(&mode);
+    if leave.is_none() {
+        session.copy_mode = Some(mode);
+    }
+    Some(CopyModeView { selected, leave })
+}
+
+/// Ends the copy mode, as when the mouse selects something.
+pub fn terminal_end_copy_mode(id: u64) {
+    if let Some(session) = session(id)
+        && let Ok(mut session) = session.lock()
+    {
+        session.copy_mode = None;
+    }
+}
+
 /// Move the viewport so a line, numbered from the start of the session, is visible.
 pub fn terminal_scroll_to_line(id: u64, line: i64) -> bool {
     let Some(session) = session(id) else {
@@ -1695,6 +1762,7 @@ struct TerminalSession {
     /// its next frame call.
     last_frame: Option<Box<TerminalFrame>>,
     search_cancel: Arc<AtomicBool>,
+    copy_mode: Option<copy_mode::CopyMode>,
     output_waker: Arc<Mutex<Option<TerminalOutputWaker>>>,
     _reader: thread::JoinHandle<()>,
     _writer: thread::JoinHandle<()>,
@@ -2169,6 +2237,7 @@ impl TerminalSession {
             child_status: None,
             last_frame: None,
             search_cancel: Arc::new(AtomicBool::new(false)),
+            copy_mode: None,
             output_waker,
             _reader: reader_thread,
             _writer: writer_thread,

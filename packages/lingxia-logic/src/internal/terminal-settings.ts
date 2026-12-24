@@ -51,9 +51,9 @@ export type TerminalKeyboardSettings = {
    * `lastTab`, `moveTabLeft`, `moveTabRight`, `splitRight`, `splitDown`, `focusPaneLeft`,
    * `focusPaneRight`, `focusPaneUp`, `focusPaneDown`, `resizePaneLeft`, `resizePaneRight`,
    * `resizePaneUp`, `resizePaneDown`, `zoomPane`, `find`, `previousCommand`, `nextCommand`,
-   * `copyCommandOutput`, `selectAll`, `scrollPageUp`, `scrollPageDown`, `scrollToTop`,
-   * `scrollToBottom`, `clear`, `reset`, `restartShell`, `increaseFontSize`, `decreaseFontSize` and
-   * `resetFontSize`.
+   * `copyCommandOutput`, `selectAll`, `copyMode`, `scrollPageUp`,
+   * `scrollPageDown`, `scrollToTop`, `scrollToBottom`, `clear`, `reset`, `restartShell`,
+   * `increaseFontSize`, `decreaseFontSize` and `resetFontSize`.
    */
   shortcuts?: Readonly<Record<string, string>>;
 };

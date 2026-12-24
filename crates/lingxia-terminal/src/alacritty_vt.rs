@@ -11,6 +11,7 @@
 //! OSC 4/10/11 overrides tracked by the terminal still win.
 
 use std::collections::VecDeque;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -29,6 +30,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::contrast;
+use crate::copy_mode::{self, CopyMode, is_in_word};
 use crate::inline_file::{self, InlineFile, InlineFiles};
 use crate::keyboard::{KeyboardModes, KeyboardRequest};
 use crate::kitty::{GraphicsAnchor, KittyGraphics, TerminalImageSnapshot};
@@ -1582,7 +1584,7 @@ impl VtScreen {
                     Some(true)
                 } else {
                     let ch = cell.c;
-                    let word = ch.is_alphanumeric() || "_-./\\~:?&=%+#@".contains(ch);
+                    let word = is_in_word(ch);
                     (!ch.is_whitespace() && ch != '\0').then_some(word)
                 });
             }
@@ -1595,6 +1597,45 @@ impl VtScreen {
         let place = |cell: usize| (first + start + (cell / cols) as i64, (cell % cols) as u16);
         let (last_line, last_col) = place(to);
         Some((place(from), (last_line, last_col + 1)))
+    }
+
+    /// Starts at the cursor, or at the bottom of what is in view without it.
+    pub fn copy_mode(&self) -> CopyMode {
+        let inner = self.inner.lock();
+        let grid = inner.term.grid();
+        let (top, rows) = copy_mode::Text::view(&*inner);
+        let cursor = grid.cursor.point;
+        let line = inner.first_line() + grid.history_size() as i64 + i64::from(cursor.line.0);
+        CopyMode::new(if line < top + rows {
+            (line, cursor.column.0 as u16)
+        } else {
+            (top + rows - 1, 0)
+        })
+    }
+
+    /// Gives a key to the copy mode and scrolls to where its cursor goes.
+    pub fn press_in_copy_mode(
+        &self,
+        mode: &mut CopyMode,
+        key: &str,
+    ) -> ControlFlow<copy_mode::Leave> {
+        let (flow, first, (top, rows)) = {
+            let inner = self.inner.lock();
+            let flow = mode.press(key, &*inner);
+            let view = copy_mode::Text::view(&*inner);
+            (flow, inner.first_line(), view)
+        };
+        let line = mode.line();
+        if line < top {
+            self.scroll_viewport_to_line(line - first);
+        } else if line >= top + rows {
+            self.scroll_viewport_to_line(line - rows + 1 - first);
+        }
+        flow
+    }
+
+    pub fn selected_in_copy_mode(&self, mode: &CopyMode) -> copy_mode::Selected {
+        mode.selected(&*self.inner.lock())
     }
 
     /// The rows on screen, for a screen reader.
@@ -2159,6 +2200,31 @@ impl VtScreen {
                 .graphics
                 .snapshot(inner.published_image_generation.wrapping_sub(1))
         }
+    }
+}
+
+impl copy_mode::Text for VtInner {
+    fn lines(&self) -> (i64, i64) {
+        let first = self.first_line();
+        (first, first + self.term.grid().total_lines() as i64 - 1)
+    }
+
+    fn view(&self) -> (i64, i64) {
+        let grid = self.term.grid();
+        let above = grid.history_size().saturating_sub(grid.display_offset());
+        (self.first_line() + above as i64, grid.screen_lines() as i64)
+    }
+
+    fn cells(&self, line: i64) -> Vec<Option<char>> {
+        let grid = self.term.grid();
+        let line = line - self.first_line() - grid.history_size() as i64;
+        let row = &grid[Line(line as i32)];
+        (0..grid.columns())
+            .map(|column| {
+                let cell = &row[Column(column)];
+                (!cell.flags.contains(Flags::WIDE_CHAR_SPACER)).then_some(cell.c)
+            })
+            .collect()
     }
 }
 
@@ -3702,6 +3768,24 @@ mod tests {
         );
         assert_eq!(answers(), "\x1b[3;5R");
         assert!(screen.image_snapshot(0).placements.is_empty());
+    }
+
+    #[test]
+    fn the_copy_mode_goes_up_into_the_history_and_scrolls_with_it() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        for number in 0..6 {
+            screen.feed(format!("line {number}\r\n").as_bytes());
+        }
+        let mut mode = screen.copy_mode();
+        assert_eq!(mode.line(), 6);
+        for key in ["k", "V", "k", "k", "k"] {
+            assert!(screen.press_in_copy_mode(&mut mode, key).is_continue());
+        }
+        let selected = screen.selected_in_copy_mode(&mode);
+        assert_eq!((selected.start, selected.end), ((2, 0), (5, 20)));
+        assert_eq!(screen.scrollbar().unwrap().offset, 2);
+        assert!(screen.press_in_copy_mode(&mut mode, "G").is_continue());
+        assert_eq!(mode.line(), 5);
     }
 
     #[test]

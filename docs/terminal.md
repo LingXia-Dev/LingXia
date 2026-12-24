@@ -45,7 +45,7 @@ no selectable terminal backend in `lingxia.yaml`.
   quit. Programs do not go on running. A terminal is recognized by the `key` it
   was opened with; of those without one only the first comes back.
 - Selects text by cells, words or lines, and a block of columns when dragging
-  with Option or Alt.
+  with Option or Alt; or with the keyboard, in the [copy mode](#shortcuts).
 - Inserts the quoted path of a file dropped on it, or dropped text.
 - On macOS, keeps other apps from reading the keys while a program asks for a
   password.
@@ -150,6 +150,7 @@ live in app state.
 | `previousCommand` / `nextCommand` | Cmd+Up / Cmd+Down | Ctrl+Shift+Up / Ctrl+Shift+Down |
 | `copyCommandOutput` | Cmd+Shift+C | Ctrl+Shift+O |
 | `selectAll` | Cmd+A | Ctrl+Shift+A |
+| `copyMode` | Cmd+Shift+Space | Ctrl+Shift+Space |
 | `scrollPageUp` / `scrollPageDown` | Cmd+PageUp / Cmd+PageDown | Ctrl+Shift+PageUp / Ctrl+Shift+PageDown |
 | `scrollToTop` / `scrollToBottom` | Cmd+Home / Cmd+End | Ctrl+Shift+Home / Ctrl+Shift+End |
 | `clear` | Cmd+K | Ctrl+Shift+K |
@@ -160,6 +161,12 @@ The size keys change the text of every terminal until the app quits; the
 configured size stays as it is. `clear` drops the history and all above the
 prompt. `reset` also undoes what a program left behind, such as colors or a
 hidden cursor, and lets the program go on; `restartShell` ends it.
+
+`copyMode` selects text with the keyboard. Arrows or `h` `j` `k` `l` move, as do
+`w` `b` `e` by words, `0` `^` `$` in the line, `g` `G` `H` `M` `L`, PageUp and
+PageDown, and Ctrl+`u` `d` `b` `f`. `v` or Space starts a selection, `V` one of
+lines, Ctrl+`v` a block, and `o` goes to its other end. `y` or Enter copies it and
+`q` or Escape leaves.
 
 `keyboard.shortcuts` in the settings changes them, such as
 `{ "newTab": "ctrl+t" }`; an empty string turns one off. `shell.program` and
