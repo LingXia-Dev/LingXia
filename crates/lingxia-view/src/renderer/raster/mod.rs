@@ -2,8 +2,8 @@
 //! with boxes, rounded corners and shadows in closed form, and glyphs cached as masks or, for
 //! colour glyphs, as images.
 pub(crate) mod backend;
-mod blur;
-mod canvas;
+pub(super) mod blur;
+pub(super) mod canvas;
 mod clip;
 mod color_glyph;
 mod coverage;

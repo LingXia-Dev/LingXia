@@ -1,6 +1,6 @@
 //! `<canvas>` drawings on the CPU: their blend modes, filter layers and clip paths need a
-//! rasterizer with layers, so they draw through vello's, the only use of `vello_cpu`, and the
-//! page raster places the pixels.
+//! rasterizer with layers, so they draw through `vello_cpu`, as SVG images do, and the page
+//! raster places the pixels.
 use crate::pixmap::Pixmap;
 use crate::scene::canvas::{Drawing, Inks};
 use crate::scene::image::Bitmap;

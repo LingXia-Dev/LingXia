@@ -5,6 +5,8 @@
 //! the per-pixel primitives are here. Light sources, `feTurbulence`, `feDisplacementMap` and
 //! `feConvolveMatrix` are not drawn: a filter using one leaves its group unfiltered and says so.
 
+use super::raster::blur::blur_axes;
+use super::raster::canvas::{Px, scale};
 use super::svg_raster;
 use crate::pixmap::Pixmap;
 use kurbo::{Affine, Rect};
@@ -15,8 +17,6 @@ use usvg::filter::{
     MorphologyOperator, TransferFunction,
 };
 use vello_cpu::RenderContext;
-
-type Px = [u8; 4];
 
 /// `group`'s children drawn and filtered, and the canvas point the pixels' corner lies at; `None`
 /// when the filter region holds nothing of the canvas.
@@ -201,6 +201,7 @@ fn run(filter: &Filter, transform: Affine, mut source: Vec<Px>, size: [usize; 2]
             (b * dx + d * dy).round() as i64,
         ]
     };
+    let sigma = |x: f32, y: f32| [x * sx as f32, y * sy as f32];
     let mut graph = Graph {
         source: Image {
             px: Rc::new(source),
@@ -224,20 +225,25 @@ fn run(filter: &Filter, transform: Affine, mut source: Vec<Px>, size: [usize; 2]
             }
             Kind::GaussianBlur(fe) => {
                 let mut px = graph.pixels(fe.input(), space);
-                let sigma = [fe.std_dev_x().get(), fe.std_dev_y().get()].map(f64::from);
-                blur(&mut px, size, [sigma[0] * sx, sigma[1] * sy]);
+                blur_axes(
+                    &mut px,
+                    w,
+                    h,
+                    sigma(fe.std_dev_x().get(), fe.std_dev_y().get()),
+                );
                 px
             }
             Kind::DropShadow(fe) => {
                 let input = graph.pixels(fe.input(), space);
                 let mut color = [flood(fe.color(), fe.opacity())];
                 convert(&mut color, ColorInterpolation::SRGB, space);
-                let mut shadow: Vec<Px> = input
-                    .iter()
-                    .map(|p| color[0].map(|c| div255(u32::from(c) * u32::from(p[3]))))
-                    .collect();
-                let sigma = [fe.std_dev_x().get(), fe.std_dev_y().get()].map(f64::from);
-                blur(&mut shadow, size, [sigma[0] * sx, sigma[1] * sy]);
+                let mut shadow: Vec<Px> = input.iter().map(|p| scale(color[0], p[3])).collect();
+                blur_axes(
+                    &mut shadow,
+                    w,
+                    h,
+                    sigma(fe.std_dev_x().get(), fe.std_dev_y().get()),
+                );
                 let shadow = shifted(&shadow, size, moved(fe.dx(), fe.dy()));
                 stacked(&[&shadow, &input], size)
             }
@@ -336,10 +342,6 @@ fn run(filter: &Filter, transform: Affine, mut source: Vec<Px>, size: [usize; 2]
     convert(&mut px, last.space, ColorInterpolation::SRGB);
     region.crop(&mut px, w);
     px
-}
-
-fn div255(x: u32) -> u8 {
-    ((x + 127) / 255) as u8
 }
 
 /// Plain colour channels and alpha, 0 to 1; no colour where nothing is drawn.
@@ -474,70 +476,6 @@ fn tiled(px: &[Px], [w, h]: [usize; 2], area: Area) -> Vec<Px> {
         }
     }
     out
-}
-
-/// A Gaussian of `sigma` pixels along each axis as three box passes, sized as the SVG
-/// specification sizes them; outside the image is transparent.
-fn blur(px: &mut [Px], [w, h]: [usize; 2], [across, down]: [f64; 2]) {
-    if let Some(boxes) = boxes(across) {
-        let mut spare = vec![[0; 4]; w];
-        for row in px.chunks_exact_mut(w) {
-            blur_line(row, &mut spare, boxes);
-        }
-    }
-    if let Some(boxes) = boxes(down) {
-        let mut line = vec![[0; 4]; h];
-        let mut spare = line.clone();
-        for x in 0..w {
-            for (y, p) in line.iter_mut().enumerate() {
-                *p = px[y * w + x];
-            }
-            blur_line(&mut line, &mut spare, boxes);
-            for (y, p) in line.iter().enumerate() {
-                px[y * w + x] = *p;
-            }
-        }
-    }
-}
-
-/// Pixels before and after the centre in each pass; `None` for a blur too small to show.
-fn boxes(sigma: f64) -> Option<[[usize; 2]; 3]> {
-    let size = (sigma.min(f64::from(u16::MAX)) * 3.0 * std::f64::consts::TAU.sqrt() / 4.0 + 0.5)
-        .floor() as usize;
-    let half = size / 2;
-    match size {
-        0 | 1 => None,
-        _ if size % 2 == 1 => Some([[half, half]; 3]),
-        // Even boxes sit half a pixel to each side, and one of the next odd size evens out.
-        _ => Some([[half, half - 1], [half - 1, half], [half, half]]),
-    }
-}
-
-fn blur_line(line: &mut [Px], spare: &mut [Px], boxes: [[usize; 2]; 3]) {
-    for [before, after] in boxes {
-        let size = (before + after + 1) as u32;
-        let mut sum = [0u32; 4];
-        let add = |sum: &mut [u32; 4], p: &Px| {
-            for (s, c) in sum.iter_mut().zip(p) {
-                *s += u32::from(*c);
-            }
-        };
-        for p in line.iter().take(after) {
-            add(&mut sum, p);
-        }
-        for (i, out) in spare.iter_mut().enumerate() {
-            if let Some(p) = line.get(i + after) {
-                add(&mut sum, p);
-            }
-            if i > before {
-                for (s, c) in sum.iter_mut().zip(&line[i - before - 1]) {
-                    *s -= u32::from(*c);
-                }
-            }
-            *out = sum.map(|s| ((s + size / 2) / size) as u8);
-        }
-        line.copy_from_slice(spare);
-    }
 }
 
 /// Each pixel's lightest (dilate) or darkest (`erode`) channels within `radius` along one axis:
@@ -708,26 +646,6 @@ mod tests {
                     assert_eq!(Some(p[0]), expected, "radius {radius} erode {erode} at {i}");
                 }
             }
-        }
-    }
-
-    #[test]
-    fn a_blur_spreads_evenly_and_keeps_the_ink() {
-        for sigma in [1.5, 2.0, 4.0] {
-            let mut px = vec![[0; 4]; 81 * 3];
-            for x in 30..51 {
-                px[81 + x] = [0, 0, 0, 240];
-            }
-            blur(&mut px, [81, 3], [sigma, 0.0]);
-            let row: Vec<i32> = px[81..162].iter().map(|p| i32::from(p[3])).collect();
-            for x in 0..40 {
-                assert!(
-                    (row[x] - row[80 - x]).abs() <= 1,
-                    "sigma {sigma} at {x}: {row:?}"
-                );
-            }
-            assert!((row.iter().sum::<i32>() - 240 * 21).abs() <= 81);
-            assert!(px[..81].iter().all(|p| p[3] == 0), "only across");
         }
     }
 }
