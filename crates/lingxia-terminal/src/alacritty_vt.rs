@@ -3410,7 +3410,7 @@ mod tests {
         });
         let screen = VtScreen::new_with_options(80, 24, None, Some(write_pty), None);
 
-        screen.feed(b"\x1bPignored\x1b[16t\x1b\\");
+        screen.feed(b"\x1bPignored[16t\x1b\\");
 
         assert!(written.lock().is_empty());
     }

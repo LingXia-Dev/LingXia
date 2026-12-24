@@ -155,7 +155,12 @@ impl OscTap {
             {
                 self.linefeeds.push(index);
             }
-            if byte != b'\\' && matches!(self.state, TapState::OscEsc | TapState::ApcEsc) {
+            if byte != b'\\'
+                && matches!(
+                    self.state,
+                    TapState::OscEsc | TapState::ApcEsc | TapState::DcsEsc | TapState::StringEsc
+                )
+            {
                 // Not the end but another sequence, for which the emulator drops this one.
                 self.buffer.clear();
                 start = index.saturating_sub(1);
@@ -319,34 +324,22 @@ impl OscTap {
                     _ => self.buffer.push(byte),
                 },
                 TapState::DcsEsc => {
-                    self.state = match byte {
-                        b'\\' => {
-                            if let Some(request) = Request::parse_dcs(&self.buffer) {
-                                tapped.push(TappedControl::Request {
-                                    start,
-                                    end: index + 1,
-                                    request,
-                                });
-                            }
-                            TapState::Ground
-                        }
-                        0x1b => TapState::DcsEsc,
-                        // What came first is of no interest once an escape is inside.
-                        _ => TapState::String,
-                    };
+                    if let Some(request) = Request::parse_dcs(&self.buffer) {
+                        tapped.push(TappedControl::Request {
+                            start,
+                            end: index + 1,
+                            request,
+                        });
+                    }
+                    self.state = TapState::Ground;
                 }
                 TapState::String => match byte {
-                    0x9c => self.state = TapState::Ground,
+                    // Cancelled, as in the emulator.
+                    0x18 | 0x1a => self.state = TapState::Ground,
                     0x1b => self.state = TapState::StringEsc,
                     _ => {}
                 },
-                TapState::StringEsc => {
-                    self.state = match byte {
-                        b'\\' => TapState::Ground,
-                        0x1b => TapState::StringEsc,
-                        _ => TapState::String,
-                    };
-                }
+                TapState::StringEsc => self.state = TapState::Ground,
             }
         }
         if self.state == TapState::OscSkipped {
@@ -690,11 +683,20 @@ mod tests {
     }
 
     #[test]
-    fn ignores_osc_like_bytes_inside_strings_and_csi() {
-        let dcs = b"\x1bP q \x1b]7;file:///nope\x07 \x1b\\";
-        let csi = b"\x1b[31;1mred \x1b[0m";
-        let tapped = tap_all(&[dcs, csi]);
-        assert!(tapped.is_empty(), "no OSC inside DCS/CSI: {tapped:?}");
+    fn an_escape_ends_any_string_as_in_the_emulator() {
+        for cut_off in [
+            "\x1bPq#0",
+            "\x1bXtext",
+            "\x1b^text",
+            "\x1b_Gtext",
+            "\x1b[31;1m",
+        ] {
+            let whole = format!("{cut_off}\x1b]7;file:///tmp\x07");
+            assert_eq!(tap_all(&[whole.as_bytes()]).len(), 1, "{cut_off:?}");
+            let tapped = tap_all(&[cut_off.as_bytes(), b"\x1b", b"]7;file:///tmp\x07"]);
+            assert_eq!(tapped.len(), 1, "{cut_off:?} in pieces");
+        }
+        assert!(tap_all(&[b"\x1bPq ]7;file:///nope\x07 \x1b\\"]).is_empty());
     }
 
     #[test]
