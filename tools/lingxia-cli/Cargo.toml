@@ -108,7 +108,7 @@ tiny-skia = { workspace = true }
 usvg = { workspace = true }
 roxmltree = "0.21"
 jsonschema = "0.66"
-lingxia-control-protocol = { workspace = true, features = ["broker", "project", "dev-pairing"] }
+lingxia-control-protocol = { workspace = true, features = ["broker", "dev-socket", "project", "dev-pairing"] }
 lingxia-log = { workspace = true }
 mdns-sd = "0.23"
 

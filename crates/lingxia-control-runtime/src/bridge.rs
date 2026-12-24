@@ -11,7 +11,7 @@ use lingxia_control_protocol::dev_pairing::{
 };
 use lingxia_control_protocol::dev_session::{
     AuthMode, DEV_SESSION_PROTOCOL_VERSION, DevSessionEvent, DevSessionLog, DevSessionLogLevel,
-    DevSessionMessage, DevSessionRole, PeerBuild, ViewWire, capabilities, dev_port,
+    DevSessionMessage, DevSessionRole, DevSocket, PeerBuild, ViewWire, capabilities, dev_port,
 };
 use lingxia_control_protocol::{ControlRequest, ControlResponse};
 use lingxia_host_config::{DevPairingConfig, DevPairingStatus};
@@ -133,7 +133,7 @@ fn dev_ws_url() -> Option<String> {
 /// side is gone — the bridge then never retries.
 pub(crate) fn connect_with_timeout(
     ws_url: &str,
-) -> Result<WebSocket<MaybeTlsStream<std::net::TcpStream>>, WsError> {
+) -> Result<WebSocket<MaybeTlsStream<DevSocket>>, WsError> {
     let stream =
         lingxia::dev::connect_dev_server(ws_url, Duration::from_secs(5)).map_err(WsError::Io)?;
     prevent_sigpipe(&stream).map_err(WsError::Io)?;
@@ -143,8 +143,8 @@ pub(crate) fn connect_with_timeout(
     stream
         .set_write_timeout(Some(Duration::from_secs(5)))
         .map_err(WsError::Io)?;
-    let (websocket, _) =
-        tungstenite::client(ws_url, MaybeTlsStream::Plain(stream)).map_err(|err| match err {
+    let (websocket, _) = tungstenite::client(ws_url, MaybeTlsStream::Plain(DevSocket::new(stream)))
+        .map_err(|err| match err {
             tungstenite::HandshakeError::Failure(err) => err,
             // A read timeout during the handshake surfaces as Interrupted —
             // exactly the stale-tunnel case this timeout exists to catch.
@@ -444,7 +444,7 @@ struct AuthenticatedPeer {
 }
 
 fn perform_mutual_auth(
-    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+    websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>,
     candidate: &DialCandidate,
     device_id: &str,
 ) -> Result<AuthenticatedPeer, String> {
@@ -796,7 +796,7 @@ fn log_connect_failure(attempt: u32, err: &WsError) {
 }
 
 fn bridge_loop(
-    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+    websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>,
     attached: AttachedLogStream,
     outbox: Option<&std::sync::mpsc::Receiver<ControlRequest>>,
 ) -> Result<(), String> {
@@ -923,21 +923,10 @@ fn unix_ms() -> u64 {
 }
 
 fn is_retryable_read_error(err: &std::io::Error) -> bool {
-    if matches!(
+    matches!(
         err.kind(),
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-    ) {
-        return true;
-    }
-
-    // A timed socket read can surface as ERROR_IO_PENDING instead of
-    // WouldBlock on Windows. The overlapped read is still healthy.
-    #[cfg(windows)]
-    if err.raw_os_error() == Some(997) {
-        return true;
-    }
-
-    false
+    )
 }
 
 /// Runs requests off the bridge thread, one at a time in arrival order, so
@@ -1032,7 +1021,7 @@ fn handle_incoming_message(dispatcher: &Dispatcher, message: DevSessionMessage) 
 }
 
 fn send_log_batch(
-    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+    websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>,
     logs: &[LogMessage],
 ) -> Result<(), String> {
     send_wire_message(
@@ -1044,9 +1033,7 @@ fn send_log_batch(
 }
 
 #[cfg(feature = "test-runtime")]
-fn send_network_events(
-    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
-) -> Result<(), String> {
+fn send_network_events(websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>) -> Result<(), String> {
     let events = lingxia_network_dev::dev::drain_live();
     if events.is_empty() {
         return Ok(());
@@ -1105,7 +1092,7 @@ fn dev_session_log_origin(value: LogTag) -> &'static str {
 }
 
 pub(crate) fn send_wire_message(
-    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+    websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>,
     message: &DevSessionMessage,
 ) -> Result<(), String> {
     let text = serde_json::to_string(message).map_err(|err| err.to_string())?;
@@ -1115,7 +1102,7 @@ pub(crate) fn send_wire_message(
 }
 
 pub(crate) fn read_wire_message(
-    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+    websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>,
 ) -> Result<DevSessionMessage, String> {
     loop {
         let frame = websocket.read().map_err(|err| err.to_string())?;
@@ -1126,7 +1113,7 @@ pub(crate) fn read_wire_message(
 }
 
 pub(crate) fn read_wire_message_cancellable(
-    websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+    websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>,
     cancelled: &std::sync::atomic::AtomicBool,
     deadline: std::time::Instant,
 ) -> Result<DevSessionMessage, String> {
@@ -1169,7 +1156,7 @@ fn parse_wire_message(message: Message) -> Result<Option<DevSessionMessage>, Str
     }
 }
 
-fn configure_read_timeout(websocket: &mut WebSocket<MaybeTlsStream<std::net::TcpStream>>) {
+fn configure_read_timeout(websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>) {
     if let MaybeTlsStream::Plain(stream) = websocket.get_mut() {
         let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
     }
@@ -1268,14 +1255,6 @@ mod tests {
         }
         assert!(!is_retryable_read_error(&std::io::Error::from(
             std::io::ErrorKind::ConnectionReset
-        )));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn retries_pending_windows_overlapped_reads() {
-        assert!(is_retryable_read_error(&std::io::Error::from_raw_os_error(
-            997
         )));
     }
 }

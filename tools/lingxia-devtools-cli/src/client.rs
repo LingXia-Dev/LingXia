@@ -1,9 +1,9 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use lingxia_control_protocol::{
     ControlRequest,
     dev_session::{
         DEV_SESSION_MAX_MESSAGE_BYTES, DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage,
-        DevSessionRole, capabilities,
+        DevSessionRole, DevSocket, capabilities,
     },
 };
 use serde_json::Value;
@@ -12,7 +12,7 @@ use std::net::TcpStream;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tungstenite::protocol::Message;
 use tungstenite::stream::MaybeTlsStream;
-use tungstenite::{WebSocket, connect};
+use tungstenite::{HandshakeError, WebSocket, client::IntoClientRequest};
 
 /// A command that ran out of time without an answer. Distinct from a transport
 /// error because the two mean opposite things about the runtime: a silent
@@ -83,7 +83,7 @@ pub(crate) fn execute_command_until(
     let handler = handler.into();
     let timeout =
         timeout_override.unwrap_or_else(|| default_command_timeout(&handler, args.as_ref()));
-    let (mut websocket, _) =
+    let mut websocket =
         connect(ws_url).with_context(|| format!("Failed to connect dev websocket: {ws_url}"))?;
     configure_read_timeout(&mut websocket, READ_POLL_INTERVAL.min(timeout));
     websocket.set_config(|config| {
@@ -128,10 +128,9 @@ pub(crate) fn execute_command_until(
              * `WouldBlock` (EAGAIN) — indistinguishable, as an io::Error, from
              * a real transport failure. Reporting it as one ended whole test
              * runs that were merely between events. EINTR is never a failure
-             * either, and a timed read on Windows can surface as
-             * ERROR_IO_PENDING (997) with neither of those kinds. tungstenite
-             * keeps its partial frame across all of them, so resuming the
-             * read is safe. */
+             * either. tungstenite keeps its partial frame across them, and
+             * `DevSocket` loses nothing to a timeout, so resuming the read is
+             * safe. */
             Err(tungstenite::Error::Io(err)) if is_quiet_read(&err) => continue,
             Err(err) => return Err(err).context("Failed to read dev websocket response"),
         };
@@ -158,8 +157,28 @@ pub(crate) fn execute_command_until(
     }
 }
 
+fn connect(ws_url: &str) -> Result<WebSocket<MaybeTlsStream<DevSocket>>> {
+    let request = ws_url.into_client_request()?;
+    let uri = request.uri();
+    let host = uri.host().context("the URL has no host")?;
+    let port = uri
+        .port_u16()
+        .unwrap_or(if uri.scheme_str() == Some("wss") {
+            443
+        } else {
+            80
+        });
+    let stream = TcpStream::connect((host.trim_matches(['[', ']']), port))?;
+    stream.set_nodelay(true)?;
+    match tungstenite::client_tls(request, DevSocket::new(stream)) {
+        Ok((websocket, _)) => Ok(websocket),
+        Err(HandshakeError::Failure(error)) => Err(error.into()),
+        Err(HandshakeError::Interrupted(_)) => bail!("the websocket handshake was interrupted"),
+    }
+}
+
 fn send_wire_message(
-    websocket: &mut WebSocket<MaybeTlsStream<TcpStream>>,
+    websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>,
     message: &DevSessionMessage,
 ) -> Result<()> {
     let text = serde_json::to_string(message).context("Failed to encode dev websocket message")?;
@@ -168,7 +187,7 @@ fn send_wire_message(
         .context("Failed to send dev websocket message")
 }
 
-fn configure_read_timeout(websocket: &mut WebSocket<MaybeTlsStream<TcpStream>>, timeout: Duration) {
+fn configure_read_timeout(websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>, timeout: Duration) {
     if let MaybeTlsStream::Plain(stream) = websocket.get_mut() {
         let _ = stream.set_read_timeout(Some(timeout));
     }
@@ -182,14 +201,12 @@ fn default_command_timeout(handler: &str, args: Option<&Value>) -> Duration {
     }
 }
 
-/// A read that only means "nothing yet". Same set the dev-session bridge
-/// already retries, plus `Interrupted`: the host learned that Windows timed
-/// reads can arrive as os error 997 rather than `WouldBlock` or `TimedOut`.
+/// A read that only means "nothing yet".
 fn is_quiet_read(err: &std::io::Error) -> bool {
     matches!(
         err.kind(),
         ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
-    ) || (cfg!(windows) && err.raw_os_error() == Some(997))
+    )
 }
 
 fn command_timeout(args: Option<&Value>) -> Duration {
@@ -339,11 +356,5 @@ mod large_frame_tests {
         assert!(!is_quiet_read(&std::io::Error::from(
             ErrorKind::ConnectionReset
         )));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn a_pending_windows_read_is_quiet() {
-        assert!(is_quiet_read(&std::io::Error::from_raw_os_error(997)));
     }
 }

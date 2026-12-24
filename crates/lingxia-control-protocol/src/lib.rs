@@ -781,6 +781,10 @@ pub enum ControlMessage {
 pub mod dev_session {
     #[cfg(feature = "broker")]
     pub mod broker;
+    #[cfg(feature = "dev-socket")]
+    mod socket;
+    #[cfg(feature = "dev-socket")]
+    pub use socket::DevSocket;
     pub mod compat;
     pub mod log_files;
     #[cfg(feature = "broker")]
