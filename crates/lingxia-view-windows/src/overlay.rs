@@ -455,6 +455,10 @@ unsafe extern "system" fn owner_event(
                         if shown { SW_SHOWNOACTIVATE } else { SW_HIDE },
                     )
                 };
+                // A hidden layered window takes no frame: what changed meanwhile was refused.
+                if shown {
+                    page.host().redraw();
+                }
             }
         }
         _ => {}
