@@ -231,6 +231,12 @@ fn make(parent: isize, ex_style: WINDOW_EX_STYLE, style: WINDOW_STYLE) -> Result
     }
 }
 
+/// Whether the window and every window around it show.
+pub(crate) fn on_screen(hwnd: isize) -> bool {
+    // SAFETY: only looks; a window that is gone shows nowhere.
+    hwnd != 0 && unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool()
+}
+
 /// Paint the newest CPU frame now; false when the window cannot show it.
 pub(crate) fn repaint(hwnd: isize) -> bool {
     if hwnd == 0 {

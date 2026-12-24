@@ -97,9 +97,11 @@ use crate::session::FRAME_DECLINED as DECLINED;
 /// Declined frames retried at the next vsync with nothing else pending.
 const DECLINED_RETRIES: u32 = 4;
 
-/// Refused presents retried on their own; after them the host waits for the platform (a
-/// redraw, a changed or returning surface).
-pub const REFUSED_PRESENTS: u32 = 4;
+/// Refused presents retried at once; after them a page on screen tries again every
+/// [`REFUSED_PAUSE`], and sooner when the platform reports a change.
+pub(super) const REFUSED_PRESENTS: u32 = 4;
+
+const REFUSED_PAUSE: Duration = Duration::from_secs(1);
 
 /// How long a shown page may owe a frame before a running test hears of it.
 /// Windows GPU presents can stall for over a second during a stepped burst or
@@ -740,7 +742,7 @@ impl<A: PlatformAdapter> Inner<A> {
     pub(super) fn schedule_more(self: &Arc<Self>) {
         let wanted = {
             let main = self.main();
-            (main.pending || main.animating || main.dirty) && !main.disposed
+            (main.pending || main.animating || main.dirty) && !main.disposed && !main.gave_up()
         };
         if wanted {
             self.schedule();
@@ -1264,24 +1266,60 @@ impl<A: PlatformAdapter> Inner<A> {
         let wanted = {
             let mut main = self.main();
             let declined = std::mem::take(&mut main.declined);
-            !main.disposed && (main.pending || declined || (main.animating && !refused))
+            !main.disposed
+                && !main.gave_up()
+                && (main.pending || declined || (main.animating && !refused))
         };
         if wanted {
             self.schedule();
         }
     }
 
-    /// Count a frame the target refused to show; false once the host should stop retrying.
-    fn refused_present(&self) -> bool {
-        let mut main = self.main();
-        main.refused_presents += 1;
-        if main.refused_presents == REFUSED_PRESENTS + 1 {
+    /// Count a frame the target refused to show; false once the next try waits.
+    fn refused_present(self: &Arc<Self>) -> bool {
+        let refused = {
+            let mut main = self.main();
+            main.refused_presents += 1;
+            main.refused_presents
+        };
+        if refused <= REFUSED_PRESENTS {
+            return true;
+        }
+        if refused == REFUSED_PRESENTS + 1 {
             log::warn!(
                 target: "lingxia_view",
-                "the surface refused {REFUSED_PRESENTS} frames in a row; frames wait for it to return"
+                "the surface refused {refused} frames in a row; one is tried every {REFUSED_PAUSE:?} now"
             );
         }
-        main.refused_presents <= REFUSED_PRESENTS
+        self.try_refused_later();
+        false
+    }
+
+    /// Some refusals end without a word from the platform (a late drawable, no free buffer), so
+    /// a page on screen keeps trying. One taken off it stops: showing it again asks for a frame.
+    fn try_refused_later(self: &Arc<Self>) {
+        if std::mem::replace(&mut self.main().refused_waits, true) {
+            return;
+        }
+        self.after(REFUSED_PAUSE, |host| {
+            let hidden = host.window_hidden();
+            let waiting = {
+                let mut main = host.main();
+                main.refused_waits = false;
+                main.gave_up()
+                    && !main.disposed
+                    && !hidden
+                    && (main.visible || main.reveal.waiting())
+            };
+            if !waiting {
+                return;
+            }
+            if host.adapter.on_screen() {
+                host.schedule();
+            }
+            // Also after a try: its frame may be dropped for a newer environment, refused by nobody.
+            host.try_refused_later();
+        });
     }
 
     /// A presenter that keeps only the newest prepared frame refuses every frame with one
@@ -1370,7 +1408,7 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         let pending = {
             let main = self.main();
-            main.pending && !main.disposed
+            main.pending && !main.disposed && !main.gave_up()
         };
         if pending {
             self.schedule();

@@ -118,6 +118,8 @@ struct Fake {
     pending: std::sync::atomic::AtomicBool,
     /// Presenting only queues the frame, as a CPU raster thread does.
     defer: std::sync::atomic::AtomicBool,
+    /// The window around the page is hidden, which the host was not told.
+    window_gone: std::sync::atomic::AtomicBool,
     /// A held reveal keeps the outgoing page on screen, as the Windows host does.
     holds_outgoing: std::sync::atomic::AtomicBool,
     /// Simulated worker and UI-thread costs; frames present only once ready.
@@ -289,6 +291,9 @@ impl Presenter for Fake {
             costs.on_screen = Some(frame);
         }
         Ok(true)
+    }
+    fn on_screen(&self) -> bool {
+        !self.window_gone.load(std::sync::atomic::Ordering::Acquire)
     }
     fn deferred(&self, _: &Encoded) -> bool {
         self.defer.load(std::sync::atomic::Ordering::Acquire)
@@ -493,6 +498,7 @@ impl Platform {
                 restart: false,
                 pending: Default::default(),
                 defer: Default::default(),
+                window_gone: Default::default(),
                 holds_outgoing: Default::default(),
                 costs: Default::default(),
                 edit_outcomes: Default::default(),
@@ -2582,18 +2588,7 @@ fn run_frames(platform: &Platform, host: &ViewHost<Fake>, frames: u32) {
         platform.advance(frame);
         let mut vsynced = false;
         loop {
-            for worker in &platform.workers {
-                let (done, wait) = channel();
-                worker.run_background(move |_| {
-                    let _ = done.send(());
-                });
-                wait.recv_timeout(Duration::from_secs(30)).unwrap();
-            }
-            let mut ran = false;
-            while let Ok(task) = platform.tasks.try_recv() {
-                task();
-                ran = true;
-            }
+            let mut ran = run_tasks(platform);
             if !vsynced && std::mem::take(&mut host.adapter().log.lock().unwrap().vsync) {
                 host.vsync();
                 vsynced = true;
@@ -2604,6 +2599,23 @@ fn run_frames(platform: &Platform, host: &ViewHost<Fake>, frames: u32) {
             }
         }
     }
+}
+
+/// Run what the workers and the main thread have to do now; false if there was nothing.
+fn run_tasks(platform: &Platform) -> bool {
+    for worker in &platform.workers {
+        let (done, wait) = channel();
+        worker.run_background(move |_| {
+            let _ = done.send(());
+        });
+        wait.recv_timeout(Duration::from_secs(30)).unwrap();
+    }
+    let mut ran = false;
+    while let Ok(task) = platform.tasks.try_recv() {
+        task();
+        ran = true;
+    }
+    ran
 }
 
 fn animation_frames(host: &ViewHost<Fake>) -> u64 {
@@ -5185,43 +5197,148 @@ fn a_frame_drawn_while_hidden_keeps_no_more_memory_than_hiding_left() {
     }
 }
 
-/// A surface that refuses every frame (suspended, never bound again) stops the frame loop after
-/// a few retries; the platform's redraw for a returning surface tries again.
-#[test]
-fn a_surface_refusing_every_frame_stops_the_frame_loop_until_the_platform_redraws() {
-    let worker = ViewWorker::spawn("test-refused-loop").unwrap();
-    let platform = Platform::new(&[&worker]);
+/// A page whose target refuses frames: `style` is its one box's.
+fn refused_page(worker: &Arc<ViewWorker>, platform: &Platform, style: &str) -> ViewHost<Fake> {
     let host = platform.host(
-        &worker,
-        &source("function render(){return h('text',{},'R')}"),
+        worker,
+        &source(&format!(
+            "function render(){{return h('view',{{style:{style}}},h('text',{{}},'R'))}}"
+        )),
         false,
     );
     host.adapter()
         .defer
         .store(true, std::sync::atomic::Ordering::Release);
     host.set_visible(true);
-    platform.settle(&[&host]);
-    let handed = || *host.adapter().log.lock().unwrap().handed.last().unwrap();
-    let mut retried = 0;
-    loop {
-        let refused = handed();
-        host.deferred_presented(refused, false);
-        run_frames(&platform, &host, 3);
-        if handed() == refused {
-            break;
+    host
+}
+
+/// Run `frames` display frames on a target that answers `shown` to each frame drawn; how many
+/// were drawn.
+fn answer_frames(platform: &Platform, host: &ViewHost<Fake>, frames: u32, shown: bool) -> usize {
+    let handed = || {
+        let log = host.adapter().log.lock().unwrap();
+        (log.handed.len(), log.handed.last().copied())
+    };
+    let (before, mut answered) = (handed().0, None);
+    for _ in 0..frames {
+        let (_, newest) = handed();
+        if newest != answered {
+            host.deferred_presented(newest.unwrap(), shown);
+            answered = newest;
         }
-        retried += 1;
-        assert!(
-            retried < 20,
-            "frames keep coming for a surface that refuses them"
-        );
+        run_frames(platform, host, 1);
     }
-    assert_eq!(retried, crate::session::host::REFUSED_PRESENTS);
-    host.redraw();
-    run_frames(&platform, &host, 3);
-    host.deferred_presented(handed(), true);
-    platform.settle(&[&host]);
-    assert_eq!(last(&host), ["R"]);
+    handed().0 - before
+}
+
+/// A still page's box and an animated one's.
+fn still_and_spinning() -> [String; 2] {
+    let spinning = format!("{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}");
+    ["{}".into(), spinning]
+}
+
+/// A target that refuses every frame is not drawn for at the display's rate, not for an
+/// animation either: a few tries at once, then about one a second, and none while the page is
+/// off screen.
+#[test]
+fn a_surface_refusing_every_frame_is_tried_once_a_second_while_the_page_is_on_screen() {
+    for style in &still_and_spinning() {
+        let worker = ViewWorker::spawn("test-refused-loop").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = refused_page(&worker, &platform, style);
+        answer_frames(&platform, &host, 30, true);
+        host.redraw();
+        let refused = |frames| answer_frames(&platform, &host, frames, false);
+        let at_once = refused(30);
+        assert!(
+            (2..=8).contains(&at_once),
+            "{at_once} in half a second: {style}"
+        );
+        let later = refused(300);
+        assert!((3..=5).contains(&later), "{later} in five seconds: {style}");
+        host.window_visible(false);
+        refused(60);
+        assert_eq!(refused(180), 0, "in a stopped window: {style}");
+        host.window_visible(true);
+        assert!(refused(180) > 0, "in a window started again: {style}");
+        let gone = &host.adapter().window_gone;
+        gone.store(true, std::sync::atomic::Ordering::Release);
+        refused(60);
+        assert_eq!(refused(180), 0, "in a hidden window: {style}");
+        gone.store(false, std::sync::atomic::Ordering::Release);
+        assert!(refused(180) > 0, "in a window that shows again: {style}");
+        host.set_visible(false);
+        refused(60);
+        assert_eq!(refused(180), 0, "on a hidden page: {style}");
+    }
+}
+
+/// A target that takes frames again without the platform saying so (a late drawable, a buffer
+/// free again) shows the page's newest frame, and its animation goes on.
+#[test]
+fn a_page_goes_on_after_refused_frames_without_a_word_from_the_platform() {
+    for style in &still_and_spinning() {
+        let worker = ViewWorker::spawn("test-refused-then-taken").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = refused_page(&worker, &platform, style);
+        answer_frames(&platform, &host, 30, true);
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .value
+            .insets
+            .bottom += 40.0;
+        host.environment_changed();
+        // 300 ms of refusals, then nothing but the target's own answer.
+        answer_frames(&platform, &host, 18, false);
+        assert!(!host.frame_is_current(), "{style}");
+        let after = answer_frames(&platform, &host, 180, true);
+        assert!(host.frame_is_current(), "{style}");
+        if style != "{}" {
+            assert!(
+                after > 90,
+                "{after} frames of the animation in three seconds"
+            );
+        }
+    }
+}
+
+/// The one frame tried in a second is dropped when the screen changes before its vsync: no
+/// refusal, but the page still goes on.
+#[test]
+fn a_page_goes_on_when_the_screen_changes_under_the_frame_tried_after_refusals() {
+    for style in &still_and_spinning() {
+        let worker = ViewWorker::spawn("test-refused-then-changed").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = refused_page(&worker, &platform, style);
+        answer_frames(&platform, &host, 30, true);
+        host.redraw();
+        answer_frames(&platform, &host, 30, false);
+        let frame = Duration::from_micros(16_667);
+        let mut waited = 0;
+        while !host.adapter().log.lock().unwrap().vsync {
+            waited += 1;
+            assert!(waited < 90, "no try in a second and a half: {style}");
+            platform.advance_clocked(&[&host], frame);
+            while run_tasks(&platform) {}
+        }
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .value
+            .insets
+            .bottom += 40.0;
+        host.environment_changed();
+        answer_frames(&platform, &host, 180, true);
+        assert!(host.frame_is_current(), "{style}");
+    }
 }
 
 fn dark_notice() -> u32 {

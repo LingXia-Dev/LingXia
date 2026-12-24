@@ -363,6 +363,10 @@ impl Presenter for WindowsAdapter {
     fn deferred(&self, _: &Frame) -> bool {
         true
     }
+
+    fn on_screen(&self) -> bool {
+        crate::view::on_screen(self.hwnd.load(Ordering::Acquire))
+    }
 }
 
 /// Raster thread; the pixels reach the window on its thread. Every frame is reported once,
