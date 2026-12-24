@@ -19,6 +19,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 parking_lot = "0.12"
 regex = "1"
+unicode-width = "0.2"
 wgpu = { workspace = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 
 [target.'cfg(unix)'.dependencies]

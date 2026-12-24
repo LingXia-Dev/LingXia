@@ -28,6 +28,7 @@ use alacritty_terminal::vte::ansi::{
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use unicode_width::UnicodeWidthChar;
 
 use crate::contrast;
 use crate::copy_mode::{self, CopyMode, is_in_word};
@@ -948,6 +949,68 @@ impl TerminalFrame {
     pub fn position(&self, index: usize) -> (u16, u16) {
         let cols = usize::from(self.cols).max(1);
         ((index / cols) as u16, (index % cols) as u16)
+    }
+
+    /// This frame with what an input method composes in place of the text at the cursor, which goes
+    /// after the first `caret` characters. It starts further left if the row would end too soon.
+    pub fn composing(&self, text: &str, caret: usize) -> Self {
+        let mut frame = self.clone();
+        let mut clusters: Vec<(String, u8)> = Vec::new();
+        let mut before_caret = 0;
+        for (index, ch) in text.chars().filter(|ch| !ch.is_control()).enumerate() {
+            let width = ch.width().unwrap_or(0) as u8;
+            match clusters.last_mut() {
+                Some((cluster, _)) if width == 0 => cluster.push(ch),
+                _ => clusters.push((ch.to_string(), width.max(1))),
+            }
+            if index < caret {
+                before_caret += u16::from(width);
+            }
+        }
+        let cols = usize::from(self.cols);
+        let row = usize::from(self.cursor.row) * cols;
+        let width: usize = clusters.iter().map(|(_, width)| usize::from(*width)).sum();
+        // The caret needs a cell too.
+        let start = usize::from(self.cursor.col).min(cols.saturating_sub(width + 1));
+        if clusters.is_empty() || row + cols > frame.cells.len() {
+            return frame;
+        }
+        // The halves of wide characters that are written over in part.
+        let end = (start + width).min(cols);
+        if start > 0 && frame.cells[row + start].columns == 0 {
+            frame.cells[row + start - 1] = FrameCell {
+                columns: 1,
+                ..Default::default()
+            };
+        }
+        if end < cols && frame.cells[row + end].columns == 0 {
+            frame.cells[row + end] = FrameCell {
+                columns: 1,
+                ..Default::default()
+            };
+        }
+        let mut col = start;
+        for (cluster, width) in clusters {
+            if col + usize::from(width) > cols {
+                break;
+            }
+            for part in 0..width {
+                frame.cells[row + col + usize::from(part)] = FrameCell {
+                    fg: self.default_fg,
+                    text_offset: frame.text.len() as u32,
+                    text_len: if part == 0 { cluster.len() as u8 } else { 0 },
+                    attrs: ATTR_UNDERLINE,
+                    underline: UnderlineStyle::Single as u8,
+                    columns: if part == 0 { width } else { 0 },
+                    ..Default::default()
+                };
+            }
+            frame.text.push_str(&cluster);
+            col += usize::from(width);
+        }
+        frame.cursor.col = (start as u16 + before_caret).min(self.cols.saturating_sub(1));
+        frame.cursor.visible = true;
+        frame
     }
 
     /// Cluster text of a cell, empty for blanks and continuation cells.
@@ -3786,6 +3849,33 @@ mod tests {
         assert_eq!(screen.scrollbar().unwrap().offset, 2);
         assert!(screen.press_in_copy_mode(&mut mode, "G").is_continue());
         assert_eq!(mode.line(), 5);
+    }
+
+    #[test]
+    fn composed_text_stands_at_the_cursor_and_stays_in_its_row() {
+        let row = |frame: &TerminalFrame| -> String {
+            let cells = &frame.cells[..usize::from(frame.cols)];
+            cells
+                .iter()
+                .filter(|cell| cell.columns != 0)
+                .map(|cell| match frame.cell_text(cell) {
+                    "" => " ",
+                    text => text,
+                })
+                .collect()
+        };
+        let screen = VtScreen::new_with_options(10, 2, None, None, None);
+        screen.feed(b"$ ab\x1b[D");
+        let FrameUpdate::Changed(frame) = screen.frame(0) else {
+            panic!("no frame");
+        };
+        let composed = frame.composing("\u{4f60}\u{597d}", 1);
+        assert_eq!(row(&composed), "$ a\u{4f60}\u{597d}   ");
+        assert_eq!(composed.cursor.col, 5);
+        let long = frame.composing("abcdefgh", 8);
+        assert_eq!(row(&long), "$abcdefgh ");
+        assert_eq!(long.cursor.col, 9);
+        assert_eq!(row(&frame.composing("", 0)), row(&frame));
     }
 
     #[test]

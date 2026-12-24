@@ -82,7 +82,8 @@ use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
 use windows::Win32::UI::Input::Ime::{
-    CANDIDATEFORM, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, ImmGetContext, ImmReleaseContext,
+    CANDIDATEFORM, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, GCS_COMPSTR, GCS_CURSORPOS,
+    GCS_RESULTSTR, ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext,
     ImmSetCandidateWindow, ImmSetCompositionWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -13492,9 +13493,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_IME_STARTCOMPOSITION
-            | WindowsAndMessaging::WM_IME_COMPOSITION => {
+            | WindowsAndMessaging::WM_IME_COMPOSITION
+            | WindowsAndMessaging::WM_IME_ENDCOMPOSITION => {
                 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
-                let _ = sync_terminal_ime_position(hwnd);
+                if show_terminal_composition(hwnd, msg, lparam) {
+                    return LRESULT(0);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_GETDLGCODE
@@ -14085,6 +14089,47 @@ fn handle_host_panel_key_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: L
 
 fn key_is_down(vk: i32) -> bool {
     unsafe { GetKeyState(vk) < 0 }
+}
+
+/// Draws what an input method composes in the focused terminal, which then needs no window of the
+/// system for it. Returns whether the message has been dealt with.
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+fn show_terminal_composition(hwnd: HWND, msg: u32, lparam: LPARAM) -> bool {
+    let Some(panel_id) =
+        focused_input_host_panel(hwnd).filter(|panel_id| crate::shell::is_terminal_panel(panel_id))
+    else {
+        return false;
+    };
+    if msg == WindowsAndMessaging::WM_IME_ENDCOMPOSITION {
+        crate::shell::terminal_grid::set_composition(&panel_id, None);
+        return false;
+    }
+    let _ = sync_terminal_ime_position(hwnd);
+    if msg == WindowsAndMessaging::WM_IME_STARTCOMPOSITION {
+        return true;
+    }
+    let composed = unsafe {
+        let context = ImmGetContext(hwnd);
+        if context.is_invalid() {
+            return false;
+        }
+        let bytes = ImmGetCompositionStringW(context, GCS_COMPSTR, None, 0).max(0) as usize;
+        let mut text = vec![0u16; bytes / 2];
+        ImmGetCompositionStringW(
+            context,
+            GCS_COMPSTR,
+            Some(text.as_mut_ptr().cast()),
+            bytes as u32,
+        );
+        let caret = ImmGetCompositionStringW(context, GCS_CURSORPOS, None, 0).max(0) as usize;
+        let _ = ImmReleaseContext(hwnd, context);
+        let before = String::from_utf16_lossy(&text[..caret.min(text.len())]);
+        (String::from_utf16_lossy(&text), before.chars().count())
+    };
+    let composed = Some(composed).filter(|(text, _)| !text.is_empty());
+    crate::shell::terminal_grid::set_composition(&panel_id, composed);
+    // The system turns what was chosen into characters typed.
+    lparam.0 as u32 & GCS_RESULTSTR.0 == 0
 }
 
 /// Positions Windows IME UI at the focused terminal's painted cursor. The

@@ -3898,7 +3898,7 @@ fn stable_tab_title<'a>(
 
 /// Session id that input/copy/paste route to: the active tab's focused pane.
 #[cfg(feature = "terminal-runtime")]
-fn active_session_id(panel_id: &str) -> Option<u64> {
+pub(super) fn active_session_id(panel_id: &str) -> Option<u64> {
     let panels = windows_terminal_panels();
     let panel = panels.get(panel_id)?;
     panel.active_tab().map(|tab| tab.focused)

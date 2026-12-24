@@ -189,6 +189,8 @@ struct SessionGridState {
     search: GridSearch,
     /// The link under the pointer, underlined.
     link: Vec<TerminalLinkSpan>,
+    /// What an input method composes, and how many characters are before its caret.
+    composition: Option<(String, usize)>,
     scrollbar_visible_until: Option<Instant>,
 }
 
@@ -524,6 +526,23 @@ pub(crate) fn search_status(session_id: u64) -> (Option<usize>, u64) {
         return (None, 0);
     };
     (search.active, search.matches.len() as u64)
+}
+
+/// Shows what an input method composes at the cursor of the focused pane, or no longer.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(crate) fn set_composition(panel_id: &str, composition: Option<(String, usize)>) {
+    let Some(session) = super::terminal_panel::active_session_id(panel_id) else {
+        return;
+    };
+    {
+        let mut grids = session_grids();
+        // The pane it was started in may no longer be the focused one.
+        for state in grids.values_mut() {
+            state.composition = None;
+        }
+        grids.entry(session).or_default().composition = composition;
+    }
+    super::terminal_panel::invalidate_panel(panel_id);
 }
 
 /// Focused terminal cursor cell in host-window client coordinates. Windows
@@ -1495,9 +1514,13 @@ pub(super) fn with_pane(
         scrollbar: state.scrollbar,
         exited: state.exited,
         focused: state.focused,
-        cursor_off: state.cursor_off,
+        cursor_off: state.cursor_off && state.composition.is_none(),
     };
-    if let Some(frame) = state.frame.as_ref() {
+    let composed = match (&state.frame, &state.composition) {
+        (Some(frame), Some((text, caret))) => Some(frame.composing(text, *caret)),
+        _ => None,
+    };
+    if let Some(frame) = composed.as_ref().or(state.frame.as_ref()) {
         let search = visible_search_highlights(frame, state.scrollbar, &state.search);
         let top = state.top_line();
         let link: Vec<LinkUnderline> = state
