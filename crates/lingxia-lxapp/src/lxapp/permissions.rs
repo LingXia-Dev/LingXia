@@ -201,8 +201,12 @@ async fn resolve(appid: &str, channel: LxAppChannel, timeout: Duration) -> HostG
 
 /// The framework's own lxapps whose reach it fixes rather than leaving to each product.
 const SYSTEM_NETWORK: &[(&str, &[&str])] = &[
-    // Terminal settings fetches the Windows ConPTY package and nothing else.
-    (super::TERMINAL_SETTINGS_APP_ID, &["api.nuget.org"]),
+    // Terminal settings fetches the Windows ConPTY package and nothing else. In China NuGet
+    // redirects to its host there.
+    (
+        super::TERMINAL_SETTINGS_APP_ID,
+        &["api.nuget.org", "nuget.azure.cn"],
+    ),
 ];
 
 fn declared_network(appid: &str) -> Option<Vec<String>> {
@@ -335,6 +339,7 @@ mod tests {
     fn terminal_settings_reaches_only_the_conpty_package_host() {
         let grant = grant_from(with_declared_network("app.lingxia.terminal-settings", None));
         assert!(grant.network.is_domain_allowed_in("api.nuget.org", false));
+        assert!(grant.network.is_domain_allowed_in("nuget.azure.cn", false));
         assert!(!grant.network.is_domain_allowed_in("www.nuget.org", false));
         assert!(!grant.network.is_domain_allowed_in("example.com", false));
     }
