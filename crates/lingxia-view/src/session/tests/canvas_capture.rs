@@ -283,7 +283,19 @@ fn region(frame: &(u32, u32, Vec<u8>), [x, y, w, h]: [u32; 4]) -> Vec<u8> {
 
 #[test]
 fn a_label_over_the_canvas_changes_into_the_quads_layers_and_draws_as_drawn_whole() {
-    let Some(mut shown) = Shown::open(COUNTED) else {
+    label_over_canvas(COUNTED);
+}
+
+/// A game's clock: no frame but the first differs from the one before in its canvas alone.
+#[test]
+fn a_label_that_changes_with_every_canvas_frame_draws_with_the_quads_too() {
+    let every = COUNTED.replace("if(++f%3===0)", "");
+    assert_ne!(every, COUNTED);
+    label_over_canvas(&every);
+}
+
+fn label_over_canvas(source: &str) {
+    let Some(mut shown) = Shown::open(source) else {
         return;
     };
     let mut revision = shown.settle(true);
@@ -292,9 +304,15 @@ fn a_label_over_the_canvas_changes_into_the_quads_layers_and_draws_as_drawn_whol
         std::collections::HashSet::new(),
         std::collections::HashSet::new(),
     );
-    for _ in 0..12 {
+    for frame in 0..12 {
+        if frame == 6 {
+            // A `<webview>` of another page gets ready, which makes every quad out of date.
+            crate::scene::webview::set_ready(u64::MAX, &format!("{:p}", &shown), true);
+        }
         revision += 1;
-        let display = shown.frame(revision);
+        let mut display = shown.frame(revision);
+        // A capture draws such a frame again; it reads any other back from the screen.
+        display.device_raster = Some((display.width, display.height, display.scale));
         let drawn = shown.draw(revision, &display);
         assert_eq!(
             shown.present(revision, drawn),
