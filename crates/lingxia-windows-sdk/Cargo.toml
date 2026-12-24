@@ -62,7 +62,8 @@ standard = ["runtime", "lingxia/standard"]
 # Simulated-device frame (bezel/notch/capsule/toolbar + info sheet). Dev-runner
 # host chrome only; production hosts never wrap themselves in a device frame, so
 # it is opt-in and deliberately NOT implied by `browser-runtime`/`browser-shell`.
-device-frame = ["runtime"]
+# It draws with the shell's chrome, and brings no browser.
+device-frame = ["shell-chrome"]
 shell-chrome = [
     "runtime",
     "dep:lingxia-host-config",
