@@ -48,6 +48,7 @@ use aside_panel::*;
 pub(super) use drawing::*;
 use floating_tab_bar::*;
 pub(crate) use floating_tab_bar::{floating_tabbar_overlay_rect, paint_floating_tabbar_overlay};
+pub(crate) use icons::painting;
 pub(super) use icons::svg_argb_premultiplied;
 pub use layout::*;
 use native_panel::*;
@@ -3904,6 +3905,9 @@ pub(crate) fn workspace_silhouette_rect(
 }
 
 #[cfg(test)]
+pub(crate) use scroll_tests::bottom_tabbar;
+
+#[cfg(test)]
 mod scroll_tests {
     use super::{
         WindowsChromeHit, WindowsChromePanelLayoutInput, WindowsChromeState, WindowsPanelPosition,
@@ -3943,7 +3947,10 @@ mod scroll_tests {
         }
     }
 
-    fn bottom_tabbar(visible: bool, background_transparent: bool) -> WindowsShellTabBarLayout {
+    pub(crate) fn bottom_tabbar(
+        visible: bool,
+        background_transparent: bool,
+    ) -> WindowsShellTabBarLayout {
         WindowsShellTabBarLayout {
             visible,
             position: WindowsShellTabBarPosition::Bottom,

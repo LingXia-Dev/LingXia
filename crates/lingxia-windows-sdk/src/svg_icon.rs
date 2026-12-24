@@ -4,13 +4,31 @@ use image::{ImageFormat, ImageReader};
 use std::io::Cursor;
 use std::sync::Arc;
 use usvg::{ImageHrefResolver, ImageKind, Options, Tree};
+use windows::Win32::System::Threading::{
+    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+};
 
+/// The largest document an icon may be; sites' own are held to half of it.
+const MAX_BYTES: usize = 1 << 20;
 /// The most pixels a picture an icon embeds may unpack to: 64 MB of them.
 const MAX_PIXELS: u64 = 4096 * 4096;
 
 /// An icon may come from a web site or an lxapp, so no path in it is followed: usvg's own
 /// resolver opens any, and opening a UNC path makes Windows contact that host.
 pub(crate) fn parse(svg: &str) -> Result<Tree, String> {
+    #[cfg(test)]
+    if svg == ENDLESS {
+        loop {
+            std::thread::park();
+        }
+    }
+    #[cfg(test)]
+    if svg.contains(HOLDABLE) {
+        drop(HOLD.lock());
+    }
+    if svg.len() > MAX_BYTES {
+        return Err(format!("{} bytes are too many for an icon", svg.len()));
+    }
     let options = Options {
         image_href_resolver: ImageHrefResolver {
             resolve_string: Box::new(|_, _| None),
@@ -36,4 +54,34 @@ fn embedded(data: Arc<Vec<u8>>) -> Option<ImageKind> {
     };
     let (width, height) = reader.into_dimensions().ok()?;
     (u64::from(width) * u64::from(height) <= MAX_PIXELS).then(|| kind(data.clone()))
+}
+
+/// Draws an icon on a thread of its own. Nothing can stop one that takes minutes, so it must hold
+/// up neither the UI nor any other icon.
+pub(crate) fn spawn(draw: impl FnOnce() + Send + 'static) {
+    let spawned = std::thread::Builder::new()
+        .name("lingxia-svg-icon".into())
+        .spawn(move || {
+            // SAFETY: this thread's own priority.
+            let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+            draw();
+        });
+    if let Err(err) = spawned {
+        log::warn!("no thread to draw an SVG icon: {err}");
+    }
+}
+
+/// An icon that never finishes drawing, under test.
+#[cfg(test)]
+pub(crate) const ENDLESS: &str = "<svg>test: never drawn</svg>";
+
+/// An icon with this in it is not drawn while a test keeps what [`hold`] gave it.
+#[cfg(test)]
+pub(crate) const HOLDABLE: &str = "<!--test: holdable-->";
+#[cfg(test)]
+static HOLD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+pub(crate) fn hold() -> std::sync::MutexGuard<'static, ()> {
+    HOLD.lock().unwrap_or_else(|p| p.into_inner())
 }
