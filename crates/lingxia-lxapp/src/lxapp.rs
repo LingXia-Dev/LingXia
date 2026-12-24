@@ -4457,10 +4457,37 @@ impl LxApp {
         Ok(base)
     }
 
-    /// End the active flow owned by `plugin_id` (if any), popping its stack pages or closing its surface.
+    /// The flow of `plugin_id` the user sees. A page the host opened lies over the page stack,
+    /// however new the plugin's own flow there is; of two with a surface the newest is in front.
+    /// A native page that is not up yet covers nothing.
+    pub fn front_plugin_flow(&self, plugin_id: &str) -> Option<u64> {
+        let active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|flow| flow.plugin_id == plugin_id)
+            .map(|flow| {
+                let on_stack = matches!(flow.carrier, PluginFlowCarrier::Stack { .. });
+                (flow.flow_id, on_stack)
+            });
+        #[cfg(feature = "js-appservice")]
+        let native = self.native_plugin_flow(plugin_id);
+        #[cfg(not(feature = "js-appservice"))]
+        let native: Option<(u64, bool)> = None;
+        match (active, native) {
+            (Some((active, false)), Some((native, true))) => Some(active.max(native)),
+            (Some(_), Some((native, true))) | (None, Some((native, _))) => Some(native),
+            (active, _) => active.map(|(active, _)| active),
+        }
+    }
+
+    /// End flow `flow_id` of `plugin_id`, popping its stack pages or closing its surface; nothing
+    /// when it ended already, so a late close never reaches the flow beneath.
     pub fn close_plugin_flow(
         &self,
         plugin_id: &str,
+        flow_id: u64,
         resolution: PluginFlowResolution,
     ) -> Result<bool, lingxia_error::Error> {
         let taken = {
@@ -4470,7 +4497,7 @@ impl LxApp {
                 .unwrap_or_else(|e| e.into_inner());
             if active
                 .as_ref()
-                .is_some_and(|f| f.plugin_id == plugin_id && !f.opening)
+                .is_some_and(|f| f.flow_id == flow_id && !f.opening)
             {
                 active.take()
             } else {
@@ -4479,7 +4506,9 @@ impl LxApp {
         };
         let Some(mut flow) = taken else {
             #[cfg(feature = "js-appservice")]
-            self.close_native_plugin_flow(plugin_id, resolution);
+            self.end_native_plugin_flow(plugin_id, flow_id, resolution);
+            #[cfg(not(feature = "js-appservice"))]
+            let _ = plugin_id;
             return Ok(false);
         };
         if let Some(tx) = flow.settle_tx.take() {
@@ -8794,6 +8823,7 @@ mod manifest_reload_tests {
         let popped = app
             .close_plugin_flow(
                 "com.example.pay",
+                flow_id,
                 PluginFlowResolution::Closed(r#"{"status":"paid","txId":"tx1"}"#.into()),
             )
             .expect("close flow");
@@ -8916,6 +8946,7 @@ mod manifest_reload_tests {
         let popped = app
             .close_plugin_flow(
                 "com.example.account",
+                app.front_plugin_flow("com.example.account").unwrap(),
                 PluginFlowResolution::Closed(r#"{"ok":true}"#.into()),
             )
             .unwrap();
@@ -8943,6 +8974,50 @@ mod manifest_reload_tests {
         assert!(rx3.is_empty());
         app.end_native_plugin_flow("com.example.account", flow3, PluginFlowResolution::Canceled);
         assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        // The host opens a page over the plugin's own flow: close ends the page in front.
+        let account = "com.example.account";
+        app.shown.store(true, std::sync::atomic::Ordering::SeqCst);
+        let home = PageInstance::new_headless(app.appid.clone(), "pages/home/index".into(), &app);
+        {
+            let state = app.state.lock().unwrap();
+            let id = home.instance_id_string();
+            state.pages_by_id.lock().unwrap().insert(id.clone(), home);
+            state.page_stack.lock().unwrap().push_back(id);
+        }
+        let (own, mut own_rx) = app.begin_plugin_flow(account).expect("begin own flow");
+        app.prepare_plugin_flow_turn(own).unwrap();
+        app.mark_plugin_flow_opened(own);
+        let (over, over_rx) = app.begin_native_plugin_flow(account, false).unwrap();
+        assert_eq!(app.front_plugin_flow(account), Some(own), "not up yet");
+        app.attach_native_plugin_surface(over, "native:4", "page-4");
+        let front = app.front_plugin_flow(account).unwrap();
+        assert_eq!(front, over);
+        let signed_in = PluginFlowResolution::Closed(r#""signed in""#.into());
+        app.close_plugin_flow(account, front, signed_in.clone())
+            .unwrap();
+        assert_eq!(over_rx.blocking_recv().unwrap(), signed_in);
+
+        // The same close once more, or one the user's dismissal overtook, spares the flow beneath.
+        app.close_plugin_flow(account, front, signed_in.clone())
+            .unwrap();
+        assert!(own_rx.try_recv().is_err());
+        assert_eq!(app.front_plugin_flow(account), Some(own));
+        app.close_plugin_flow(account, own, signed_in.clone())
+            .unwrap();
+        assert_eq!(own_rx.blocking_recv().unwrap(), signed_in);
+        assert_eq!(app.front_plugin_flow(account), None);
+
+        // The plugin's own page opens later, on the stack: it lies under what the host has open.
+        let (over, _over_rx) = app.begin_native_plugin_flow(account, true).unwrap();
+        app.attach_native_plugin_surface(over, "native:5", "page-5");
+        let (own, _own_rx) = app.begin_plugin_flow(account).expect("begin own flow");
+        assert_eq!(app.front_plugin_flow(account), Some(over), "opening");
+        app.prepare_plugin_flow_turn(own).unwrap();
+        app.mark_plugin_flow_opened(own);
+        assert_eq!(app.front_plugin_flow(account), Some(over), "on the stack");
+        app.attach_plugin_flow_surface(own, "float".into());
+        assert_eq!(app.front_plugin_flow(account), Some(own), "a float");
 
         crate::plugin::clear_dev_plugin_sources_for_app(&appid);
     }

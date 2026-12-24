@@ -429,12 +429,16 @@ impl LxApp {
         }
     }
 
-    /// `lx.plugin.close(result)` from a plugin with no `lx.plugin.open` flow of its own.
-    pub(crate) fn close_native_plugin_flow(
-        &self,
-        plugin_id: &str,
-        resolution: PluginFlowResolution,
-    ) -> bool {
+    /// The native flow of `plugin_id` and whether its page is up.
+    pub(super) fn native_plugin_flow(&self, plugin_id: &str) -> Option<(u64, bool)> {
+        self.native_plugin_flows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(plugin_id)
+            .map(|flow| (flow.flow_id, flow.surface_id.is_some()))
+    }
+
+    fn close_native_plugin_flow(&self, plugin_id: &str, resolution: PluginFlowResolution) -> bool {
         let taken = self
             .native_plugin_flows
             .lock()

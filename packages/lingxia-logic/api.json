@@ -17888,7 +17888,7 @@
       "description": "App metadata and plugin-catalogue localization exposed at `lx.app` inside an `lxplugin`.",
       "text": "Omit<Lx['app'], 'update' | 'tabBar' | 'moreActions'>",
       "fields": [],
-      "source": "src/plugin.ts:168"
+      "source": "src/plugin.ts:169"
     },
     {
       "name": "PluginFlowApi",
@@ -17925,8 +17925,8 @@
           "name": "close",
           "type": "<Result = JsonValue>(result?: Result & JsonData<Result>) => Promise<void>",
           "required": true,
-          "summary": "Pops all pages of this plugin's active flow from the host stack and settles the `open()` promise: `ok` with `result` when given, `canceled` without.",
-          "description": "Pops all pages of this plugin's active flow from the host stack and settles the `open()`\npromise: `ok` with `result` when given, `canceled` without.",
+          "summary": "Ends this plugin's flow in front, closing all its pages, and settles what opened it: `ok` with `result` when given, `canceled` without.",
+          "description": "Ends this plugin's flow in front, closing all its pages, and settles what opened it: `ok`\nwith `result` when given, `canceled` without. A page the host opened over the plugin's own\nflow is in front of it.",
           "tags": {
             "throws": [
               {
@@ -18116,7 +18116,7 @@
           "description": "Host app metadata (`info`, `language`, `appearance`) and plugin `i18n/` (`t`)."
         }
       ],
-      "source": "src/plugin.ts:171"
+      "source": "src/plugin.ts:172"
     },
     {
       "name": "PluginNavApi",
@@ -18152,7 +18152,7 @@
           "description": "Topmost active page of this plugin, or `null` when no page of this plugin is on top."
         }
       ],
-      "source": "src/plugin.ts:153"
+      "source": "src/plugin.ts:154"
     },
     {
       "name": "PluginNavTarget",
@@ -18202,7 +18202,7 @@
           "description": "The page's params, as its `definePage` declares them."
         }
       ],
-      "source": "src/plugin.ts:150"
+      "source": "src/plugin.ts:151"
     },
     {
       "name": "PluginOpenOptions",

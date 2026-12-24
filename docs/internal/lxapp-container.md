@@ -99,8 +99,9 @@ flowchart LR
   `Drawer` (left edge, fixed width, a tap outside closes it; for desktop windows). The
   page runs in home's Logic, is owned by the home lxapp (not by its top page) with an isolated
   instance, and needs neither home on screen nor home's single `lx.plugin.open` slot. One
-  native flow per plugin id; `lx.plugin.close(result)` from a plugin with no `lx.plugin.open`
-  flow ends it, and its surface closing by any path cancels it. The newest mounted flow's page
+  native flow per plugin id; `lx.plugin.close(result)` ends the plugin's front flow as it is called:
+  this one, once mounted, unless its `lx.plugin.open` flow is newer and has a surface of its own
+  (Logic cannot tell which page calls). Its surface closing by any path cancels it. The newest mounted flow's page
   is in front of every lxapp, so dev page commands without a page target it; a test run ends
   every flow before each spec.
 
