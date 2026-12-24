@@ -896,7 +896,29 @@ mod bridge {
         fn get_terminal_backend_status_json() -> String;
 
         #[swift_bridge(swift_name = "terminalSessionCreate")]
-        fn terminal_session_create(surface: &str, cols: u16, rows: u16, cwd: &str) -> u64;
+        fn terminal_session_create(
+            surface: &str,
+            cols: u16,
+            rows: u16,
+            cwd: &str,
+            shell: &str,
+            restored: u64,
+        ) -> u64;
+
+        #[swift_bridge(swift_name = "terminalShells")]
+        fn terminal_shells() -> String;
+
+        #[swift_bridge(swift_name = "terminalSessionShell")]
+        fn terminal_session_shell(id: u64) -> String;
+
+        #[swift_bridge(swift_name = "terminalRestoreLayout")]
+        fn terminal_restore_layout(surface: &str) -> String;
+
+        #[swift_bridge(swift_name = "terminalSetLayout")]
+        fn terminal_set_layout(surface: &str, layout: &str);
+
+        #[swift_bridge(swift_name = "terminalSaveLayouts")]
+        fn terminal_save_layouts();
 
         #[swift_bridge(swift_name = "terminalSessionCurrentDirectory")]
         fn terminal_session_current_directory(id: u64) -> String;
@@ -3367,18 +3389,92 @@ pub fn get_terminal_backend_status_json() -> String {
     }
 }
 
-pub fn terminal_session_create(surface: &str, cols: u16, rows: u16, cwd: &str) -> u64 {
+pub fn terminal_session_create(
+    surface: &str,
+    cols: u16,
+    rows: u16,
+    cwd: &str,
+    shell: &str,
+    restored: u64,
+) -> u64 {
     #[cfg(feature = "terminal-runtime")]
     {
-        let cwd = (!cwd.is_empty()).then(|| std::path::PathBuf::from(cwd));
-        crate::terminal::open_session(surface, cols, rows, cwd)
+        let opening = crate::terminal::Opening {
+            cwd: (!cwd.is_empty()).then(|| std::path::PathBuf::from(cwd)),
+            shell: (!shell.is_empty()).then(|| shell.to_string()),
+            restored: (restored != 0).then_some(restored),
+        };
+        crate::terminal::open_session(surface, cols, rows, opening)
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (surface, cols, rows, cwd);
+        let _ = (surface, cols, rows, cwd, shell, restored);
         0
     }
+}
+
+/// The names of the shells a tab can open with, as a JSON array.
+pub fn terminal_shells() -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let names: Vec<String> = lingxia_terminal::shells()
+            .into_iter()
+            .map(|shell| shell.name)
+            .collect();
+        serde_json::to_string(&names).unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    String::new()
+}
+
+/// The shell the user picked for a session, or nothing.
+pub fn terminal_session_shell(id: u64) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::session_shell(id).unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = id;
+        String::new()
+    }
+}
+
+/// The layout to open a surface with, as JSON, or nothing.
+pub fn terminal_restore_layout(surface: &str) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        crate::terminal::restore(surface)
+            .and_then(|layout| serde_json::to_string(&layout).ok())
+            .unwrap_or_default()
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = surface;
+        String::new()
+    }
+}
+
+/// Says which tabs and panes a surface has; nothing once the user closed it.
+pub fn terminal_set_layout(surface: &str, layout: &str) {
+    #[cfg(feature = "terminal-runtime")]
+    match serde_json::from_str(layout) {
+        Ok(layout) => crate::terminal::set_layout(surface, layout),
+        Err(_) => crate::terminal::forget(surface),
+    }
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    let _ = (surface, layout);
+}
+
+/// Saves the layouts: the app is about to quit.
+pub fn terminal_save_layouts() {
+    #[cfg(feature = "terminal-runtime")]
+    crate::terminal::quit();
 }
 
 pub fn terminal_session_current_directory(id: u64) -> String {

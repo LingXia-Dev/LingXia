@@ -49,6 +49,8 @@ terminal:
   split_down: "Split Down"
   split_up: "Split Up"
   new_tab: "New Tab"
+  # Opens a list of shells, such as bash and PowerShell.
+  new_tab_with: "New Tab With…"
   close_pane: "Close Pane"
   close: "Close"
   # Asked before closing a pane or tab whose program is still running. {program} is its name.

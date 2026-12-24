@@ -36,6 +36,15 @@ no selectable terminal backend in `lingxia.yaml`.
 - Shows on a tab what its programs are doing: working, finished, failed or
   waiting for the user. Programs say so with OSC 9;4, OSC 7501, a bell or a
   notification.
+- Notifies through the system when a program asks for it and the user is
+  elsewhere, if the host has `capabilities.notifications` and does not show
+  notifications itself. A setting adds commands that ran ten seconds or more.
+- Opens a tab with any installed shell: those in `/etc/shells`, or on Windows
+  PowerShell, Command Prompt, Git Bash and the WSL distributions.
+- Can open with the tabs, panes, directories and plain text it had when the app
+  quit. Programs do not go on running. A terminal is recognized by the `key` it
+  was opened with; of those without one only the first comes back.
+- Inserts the quoted path of a file dropped on it, or dropped text.
 - Asks before closing a pane whose program is still running.
 - Exposes its text to screen readers.
 - Tells the host about notifications, finished commands and program states, and
@@ -105,7 +114,11 @@ screen itself through `terminal.settings` in `lingxia.yaml`, an lxapp with appId
 
 - the color scheme for the product's current light or dark appearance;
 - installed monospaced font family, font size, line height, and ligatures;
-- cursor shape, scrollback length, and whether selecting text copies it;
+- cursor shape and blinking, scrollback length, and whether selecting text
+  copies it;
+- which notifications the system shows, and whether the bell is heard;
+- whether tabs come back after a restart, which stores their text on the device
+  until then;
 - on macOS, whether Option sends Alt instead of typing its characters;
 - color-scheme file import and reset to framework defaults;
 - on Windows, the inline-image console runtime.

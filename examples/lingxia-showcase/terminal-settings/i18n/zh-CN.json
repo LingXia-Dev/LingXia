@@ -158,6 +158,12 @@
   "behavior.copyOnSelectHint": {
     "defaultMessage": "选中文字后立即复制。"
   },
+  "behavior.restoreTabs": {
+    "defaultMessage": "恢复标签页"
+  },
+  "behavior.restoreTabsHint": {
+    "defaultMessage": "重新启动后，标签页、窗格及其文字会恢复。内容保存在本机；程序不会继续运行。"
+  },
   "notifications.title": {
     "defaultMessage": "通知"
   },

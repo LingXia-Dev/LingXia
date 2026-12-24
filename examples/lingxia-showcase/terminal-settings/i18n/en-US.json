@@ -211,6 +211,14 @@
     "defaultMessage": "Selecting text copies it at once.",
     "description": "Under Copy on select."
   },
+  "behavior.restoreTabs": {
+    "defaultMessage": "Restore tabs",
+    "description": "Switch label."
+  },
+  "behavior.restoreTabsHint": {
+    "defaultMessage": "After a restart the tabs, panes and their text come back. They are stored on this device; programs do not go on running.",
+    "description": "Under Restore tabs."
+  },
   "notifications.title": {
     "defaultMessage": "Notifications",
     "description": "Section title."

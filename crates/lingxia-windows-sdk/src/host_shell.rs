@@ -90,6 +90,8 @@ impl SdkShell {
 }
 
 fn exit_host() {
+    #[cfg(feature = "shell-chrome")]
+    crate::shell::terminal_panel::save_for_next_start();
     if crate::HOST_MESSAGE_LOOP_THREAD.get().is_some() {
         crate::request_host_message_loop_exit();
     } else {

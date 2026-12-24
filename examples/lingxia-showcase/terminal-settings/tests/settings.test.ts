@@ -35,6 +35,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
     shell: { program: '', args: [] },
     selection: { copyOnSelect: false },
     notifications: { programs: true, longCommands: false, bellSound: false },
+    startup: { restoreTabs: false },
   };
   let snapshot: TerminalSettingsSnapshot = {
     revision: 1,
@@ -184,12 +185,14 @@ test('behavior settings are saved one field at a time', async () => {
     await page.actions.setScrollback({ lines: 5000 });
     await page.actions.setCopyOnSelect({ enabled: true });
     await page.actions.setNotifications({ longCommands: true });
+    await page.actions.setRestoreTabs({ enabled: true });
     assert.deepEqual(host.calls.update, [
       { cursor: { shape: 'bar' } },
       { cursor: { blinking: true } },
       { scrollback: { lines: 5000 } },
       { selection: { copyOnSelect: true } },
       { notifications: { longCommands: true } },
+      { startup: { restoreTabs: true } },
     ]);
   } finally {
     await page.unmount();

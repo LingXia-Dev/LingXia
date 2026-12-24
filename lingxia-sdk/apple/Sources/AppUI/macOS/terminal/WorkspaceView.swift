@@ -109,6 +109,61 @@ extension NSColor {
     }
 }
 
+/// The tabs and panes of a terminal, as the shared layer stores them.
+struct LingXiaTerminalLayout: Codable {
+    struct Tab: Codable {
+        let title: String?
+        let focused: UInt64
+        let root: Node
+    }
+
+    indirect enum Node: Codable {
+        case pane(UInt64)
+        case split(vertical: Bool, ratio: Double, first: Node, second: Node)
+
+        private enum Key: CodingKey {
+            case pane, vertical, ratio, first, second
+        }
+
+        init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: Key.self)
+            if let pane = try values.decodeIfPresent(UInt64.self, forKey: .pane) {
+                self = .pane(pane)
+            } else {
+                self = .split(
+                    vertical: try values.decode(Bool.self, forKey: .vertical),
+                    ratio: try values.decode(Double.self, forKey: .ratio),
+                    first: try values.decode(Node.self, forKey: .first),
+                    second: try values.decode(Node.self, forKey: .second)
+                )
+            }
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var values = encoder.container(keyedBy: Key.self)
+            switch self {
+            case .pane(let pane):
+                try values.encode(pane, forKey: .pane)
+            case .split(let vertical, let ratio, let first, let second):
+                try values.encode(vertical, forKey: .vertical)
+                try values.encode(ratio, forKey: .ratio)
+                try values.encode(first, forKey: .first)
+                try values.encode(second, forKey: .second)
+            }
+        }
+
+        var firstPane: UInt64 {
+            switch self {
+            case .pane(let pane): pane
+            case .split(_, _, let first, _): first.firstPane
+            }
+        }
+    }
+
+    let tabs: [Tab]
+    let active: Int
+}
+
 /// Container for a terminal pane split: a visible, draggable divider between the
 /// two panes. (The previous NSStackView had neither — no rendered divider line
 /// and no drag-to-resize.) Panes start at an even 50/50 and the divider can be
@@ -142,6 +197,23 @@ final class LingXiaTerminalSplitView: NSSplitView {
     override func layout() {
         super.layout()
         equalizeIfReady()
+    }
+
+    /// The first pane's part of a split just made.
+    private var firstPart: CGFloat = 0.5
+
+    /// Of the space both panes share.
+    var ratio: CGFloat {
+        guard arrangedSubviews.count == 2 else { return firstPart }
+        let size = { (view: NSView) in self.isVertical ? view.frame.width : view.frame.height }
+        let (first, second) = (size(arrangedSubviews[0]), size(arrangedSubviews[1]))
+        return didEqualize && first + second > 1 ? first / (first + second) : firstPart
+    }
+
+    func placeDivider(at part: CGFloat) {
+        firstPart = min(max(part, 0.05), 0.95)
+        didEqualize = false
+        needsLayout = true
     }
 
     func equalizeAfterInsertion() {
@@ -200,7 +272,7 @@ final class LingXiaTerminalSplitView: NSSplitView {
               bounds.width > 1, bounds.height > 1 else { return }
         didEqualize = true
         let total = isVertical ? bounds.width : bounds.height
-        setPosition((total - dividerThickness) / 2, ofDividerAt: 0)
+        setPosition((total - dividerThickness) * firstPart, ofDividerAt: 0)
     }
 }
 
@@ -630,6 +702,9 @@ final class LingXiaTerminalWorkspaceView: NSView {
     nonisolated(unsafe) private var mouseEventMonitor: Any?
     nonisolated(unsafe) private var keyEventMonitor: Any?
     nonisolated(unsafe) private var chromeObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var quitObserver: NSObjectProtocol?
+    private static let opened = NSHashTable<LingXiaTerminalWorkspaceView>.weakObjects()
+    private var layoutNotedAt = DispatchTime.now()
     private var visualTimer: Timer?
     private var lastConfigGeneration = terminalConfigGeneration()
     private var lastVisualGeneration = terminalVisualGeneration()
@@ -642,10 +717,22 @@ final class LingXiaTerminalWorkspaceView: NSView {
         self.presentation = presentation
         super.init(frame: .zero)
         lxTerminalLog("workspace.init surface=\(surfaceID)")
+        Self.opened.add(self)
         setupLayout()
         installEventMonitorsIfNeeded()
-        createTabAndActivate()
+        if !restoreTabs() {
+            createTabAndActivate()
+        }
         startVisualUpdates()
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                // The save is the last one, so it waits for every terminal.
+                Self.opened.allObjects.forEach { $0.noteLayout() }
+                terminalSaveLayouts()
+            }
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -664,6 +751,10 @@ final class LingXiaTerminalWorkspaceView: NSView {
 
     deinit {
         terminalAutomationRemoveWorkspace(surfaceID)
+        terminalSetLayout(surfaceID, "")
+        if let quitObserver {
+            NotificationCenter.default.removeObserver(quitObserver)
+        }
         if let mouseEventMonitor {
             NSEvent.removeMonitor(mouseEventMonitor)
         }
@@ -699,6 +790,9 @@ final class LingXiaTerminalWorkspaceView: NSView {
 
     private func refreshVisualIfNeeded() {
         processAutomationCommands()
+        if .now() > layoutNotedAt + .seconds(2) {
+            noteLayout()
+        }
         let configGeneration = terminalConfigGeneration()
         let visualGeneration = terminalVisualGeneration()
         let configChanged = configGeneration != lastConfigGeneration
@@ -1198,12 +1292,80 @@ final class LingXiaTerminalWorkspaceView: NSView {
         splitActivePane(direction: .down)
     }
 
-    private func createTabAndActivate() {
+    /// Opens the tabs this terminal had when the app quit. Returns false if there are none.
+    private func restoreTabs() -> Bool {
+        let json = terminalRestoreLayout(surfaceID).toString()
+        guard let layout = try? JSONDecoder().decode(LingXiaTerminalLayout.self, from: Data(json.utf8)) else {
+            return false
+        }
+        for saved in layout.tabs {
+            let tab = TerminalTab(processTitle: "terminal")
+            tab.customTitle = saved.title
+            tab.titlePinnedByUser = saved.title != nil
+            installRootView(openNode(saved.root, in: tab, focused: saved.focused), into: tab.rootContainer)
+            tabs.append(tab)
+        }
+        guard !tabs.isEmpty else { return false }
+        activateTab(id: tabs[min(layout.active, tabs.count - 1)].id, focusPane: true)
+        return true
+    }
+
+    private func openNode(_ node: LingXiaTerminalLayout.Node, in tab: TerminalTab, focused: UInt64) -> NSView {
+        switch node {
+        case .pane(let saved):
+            let pane = makePane(forTabID: tab.id, opening: .init(restored: saved))
+            tab.panes[pane.paneID] = pane
+            if saved == focused || tab.activePaneID == nil {
+                tab.activePaneID = pane.paneID
+            }
+            return pane
+        case .split(let vertical, let ratio, let first, let second):
+            let split = LingXiaTerminalSplitView()
+            split.isVertical = vertical
+            split.translatesAutoresizingMaskIntoConstraints = false
+            for child in [first, second] {
+                split.addArrangedSubview(openNode(child, in: tab, focused: focused))
+            }
+            split.placeDivider(at: ratio)
+            return split
+        }
+    }
+
+    /// Tells which tabs and panes there are, for when the app starts again.
+    private func noteLayout() {
+        layoutNotedAt = .now()
+        let saved = tabs.compactMap { tab -> LingXiaTerminalLayout.Tab? in
+            guard let view = tab.rootContainer.subviews.first, let root = layoutNode(view) else { return nil }
+            let focused = activePane(in: tab)?.startedSession ?? 0
+            return .init(
+                title: tab.titlePinnedByUser ? tab.customTitle : nil,
+                focused: focused == 0 ? root.firstPane : focused,
+                root: root
+            )
+        }
+        // Some pane has not started yet.
+        guard !saved.isEmpty, saved.count == tabs.count else { return }
+        let active = tabs.firstIndex { $0.id == activeTabID } ?? 0
+        guard let json = try? JSONEncoder().encode(LingXiaTerminalLayout(tabs: saved, active: active)) else { return }
+        terminalSetLayout(surfaceID, String(decoding: json, as: UTF8.self))
+    }
+
+    private func layoutNode(_ view: NSView) -> LingXiaTerminalLayout.Node? {
+        if let pane = view as? LingXiaTerminalPaneView {
+            return pane.startedSession == 0 ? nil : .pane(pane.startedSession)
+        }
+        guard let split = view as? LingXiaTerminalSplitView, split.arrangedSubviews.count == 2,
+              let first = layoutNode(split.arrangedSubviews[0]),
+              let second = layoutNode(split.arrangedSubviews[1]) else { return nil }
+        return .split(vertical: split.isVertical, ratio: split.ratio, first: first, second: second)
+    }
+
+    private func createTabAndActivate(shell: String? = nil) {
         let inheritedDirectory = activeTab()
             .flatMap { activePane(in: $0) }
             .flatMap { $0.currentWorkingDirectory() }
         let tab = TerminalTab(processTitle: "terminal")
-        let firstPane = makePane(forTabID: tab.id, initialDirectory: inheritedDirectory)
+        let firstPane = makePane(forTabID: tab.id, opening: .init(directory: inheritedDirectory, shell: shell))
         installRootView(firstPane, into: tab.rootContainer)
         tab.panes[firstPane.paneID] = firstPane
         tab.activePaneID = firstPane.paneID
@@ -1276,7 +1438,7 @@ final class LingXiaTerminalWorkspaceView: NSView {
 
         let newPane = makePane(
             forTabID: tab.id,
-            initialDirectory: activePane.currentWorkingDirectory()
+            opening: .init(directory: activePane.currentWorkingDirectory(), shell: activePane.shell)
         )
         newPane.translatesAutoresizingMaskIntoConstraints = false
         activePane.translatesAutoresizingMaskIntoConstraints = false
@@ -1615,9 +1777,9 @@ final class LingXiaTerminalWorkspaceView: NSView {
     // The tab owns its panes. Keep only its ID in the callbacks a pane retains.
     private func makePane(
         forTabID tabID: UUID,
-        initialDirectory: String? = nil
+        opening: LingXiaTerminalOpening
     ) -> LingXiaTerminalPaneView {
-        let pane = LingXiaTerminalPaneView(surfaceID: surfaceID, initialDirectory: initialDirectory)
+        let pane = LingXiaTerminalPaneView(surfaceID: surfaceID, opening: opening)
         lxTerminalLog("workspace.makePane surface=\(surfaceID) tab=\(tabID.uuidString) pane=\(pane.paneID.uuidString)")
         pane.onActivated = { [weak self] paneID in
             guard let self else { return }
@@ -1646,6 +1808,9 @@ final class LingXiaTerminalWorkspaceView: NSView {
         }
         pane.onAction = { [weak self] action in
             self?.perform(action)
+        }
+        pane.onNewTab = { [weak self] shell in
+            self?.createTabAndActivate(shell: shell)
         }
         pane.onManualTitleChanged = { [weak self] paneID, title in
             let _ = paneID

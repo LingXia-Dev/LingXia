@@ -1012,7 +1012,7 @@ pub fn cursor_blink(since: Duration) -> (bool, Option<Duration>) {
         return (true, None);
     }
     let left = Duration::from_millis(PHASE - since % PHASE);
-    (phase % 2 == 0, Some(left))
+    (phase.is_multiple_of(2), Some(left))
 }
 
 /// What a double or a triple click selects.
@@ -1421,17 +1421,22 @@ impl VtScreen {
     /// offsets map back to highlightable cell ranges; absolute lines
     /// count from the oldest scrollback line.
     pub fn grid_text(&self) -> Vec<SearchRow> {
-        let inner = self.inner.lock();
-        let grid = inner.term.grid();
-        let history = grid.history_size() as i64;
-        let screen_lines = grid.screen_lines() as i64;
-        let mut rows = Vec::with_capacity((history + screen_lines).max(0) as usize);
-        for offset in -history..screen_lines {
-            rows.push(row_search_text(
-                &grid[Line(offset as i32)],
-                history + offset,
-            ));
+        self.inner.lock().grid_text()
+    }
+
+    /// The same of the main screen, also while a program has the alternate one.
+    pub fn main_screen_text(&self) -> Vec<SearchRow> {
+        let mut inner = self.inner.lock();
+        if !inner.term.mode().contains(TermMode::ALT_SCREEN) {
+            return inner.grid_text();
         }
+        // The main grid cannot be reached behind the alternate one, which a switch back clears.
+        let (screen, selection) = (inner.term.grid().clone(), inner.term.selection.take());
+        inner.term.swap_alt();
+        let rows = inner.grid_text();
+        inner.term.swap_alt();
+        *inner.term.grid_mut() = screen;
+        inner.term.selection = selection;
         rows
     }
 
@@ -2046,6 +2051,20 @@ impl VtScreen {
 }
 
 impl VtInner {
+    fn grid_text(&self) -> Vec<SearchRow> {
+        let grid = self.term.grid();
+        let history = grid.history_size() as i64;
+        let screen_lines = grid.screen_lines() as i64;
+        let mut rows = Vec::with_capacity((history + screen_lines).max(0) as usize);
+        for offset in -history..screen_lines {
+            rows.push(row_search_text(
+                &grid[Line(offset as i32)],
+                history + offset,
+            ));
+        }
+        rows
+    }
+
     fn advance_grid(&mut self, bytes: &[u8], linefeeds: &[usize], offset: usize) {
         let mut start = 0;
         // In order, and looked up rather than walked: output may be a control and a line feed by turns.
@@ -3432,6 +3451,31 @@ mod tests {
         screen.feed(b"\x1b]133;D;139\x07");
         assert_eq!(screen.keyboard_flags(), 1);
         assert!(!screen.inner.lock().size_reports);
+    }
+
+    #[test]
+    fn the_main_screen_is_read_behind_the_alternate_one() {
+        let screen = VtScreen::new_with_options(20, 3, None, None, None);
+        screen.feed(b"one\r\ntwo\r\nthree\r\nfour\x1b[?1049h\x1b[2;3Heditor");
+        let text = |rows: Vec<SearchRow>| -> Vec<String> {
+            rows.iter()
+                .map(|row| row.text.trim_end().to_string())
+                .collect()
+        };
+        let before = text(screen.grid_text());
+        assert_eq!(
+            text(screen.main_screen_text()),
+            ["one", "two", "three", "four"]
+        );
+        assert_eq!(text(screen.grid_text()), before);
+        // The program goes on where it was, and the shell after it.
+        screen.feed(b"!");
+        assert!(text(screen.grid_text())[1].ends_with("editor!"));
+        screen.feed(b"\x1b[?1049l$");
+        assert_eq!(
+            text(screen.main_screen_text()),
+            ["one", "two", "three", "four$"]
+        );
     }
 
     #[test]

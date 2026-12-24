@@ -261,6 +261,7 @@ pub enum I18nKey {
     TerminalCopyOutput,
     TerminalLabel,
     TerminalNewTab,
+    TerminalNewTabWith,
     TerminalPaste,
     TerminalPasteConfirm,
     TerminalPasteFailed,
@@ -576,6 +577,7 @@ impl I18nKey {
             I18nKey::TerminalCopyOutput => "terminal_copy_output",
             I18nKey::TerminalLabel => "terminal_label",
             I18nKey::TerminalNewTab => "terminal_new_tab",
+            I18nKey::TerminalNewTabWith => "terminal_new_tab_with",
             I18nKey::TerminalPaste => "terminal_paste",
             I18nKey::TerminalPasteConfirm => "terminal_paste_confirm",
             I18nKey::TerminalPasteFailed => "terminal_paste_failed",
@@ -899,6 +901,7 @@ accessible videos",
             (I18nKey::TerminalCopyOutput, "en") => "Copy Command Output",
             (I18nKey::TerminalLabel, "en") => "Terminal",
             (I18nKey::TerminalNewTab, "en") => "New Tab",
+            (I18nKey::TerminalNewTabWith, "en") => "New Tab With…",
             (I18nKey::TerminalPaste, "en") => "Paste",
             (I18nKey::TerminalPasteConfirm, "en") => "This text contains line breaks or control characters, so pasting it can run commands immediately. Paste it?
 
@@ -1215,6 +1218,7 @@ accessible videos",
             (I18nKey::TerminalCopyOutput, "zh") => "复制命令输出",
             (I18nKey::TerminalLabel, "zh") => "终端",
             (I18nKey::TerminalNewTab, "zh") => "新建标签页",
+            (I18nKey::TerminalNewTabWith, "zh") => "用其他 Shell 新建标签页…",
             (I18nKey::TerminalPaste, "zh") => "粘贴",
             (I18nKey::TerminalPasteConfirm, "zh") => "这段文本包含换行或控制字符，粘贴后可能立即执行命令。确定粘贴吗？
 

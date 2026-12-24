@@ -183,9 +183,43 @@ impl Hooks {
 #[cfg(feature = "terminal-runtime")]
 static HOOKS: OnceLock<Hooks> = OnceLock::new();
 
-/// The key of every open session.
+/// What is known of an open session.
 #[cfg(feature = "terminal-runtime")]
-static KEYS: LazyLock<Mutex<HashMap<u64, Option<String>>>> = LazyLock::new(Mutex::default);
+#[derive(Clone, Default)]
+struct Opened {
+    key: Option<String>,
+    shell: Option<String>,
+}
+
+#[cfg(feature = "terminal-runtime")]
+static OPENED: LazyLock<Mutex<HashMap<u64, Opened>>> = LazyLock::new(Mutex::default);
+
+#[cfg(feature = "terminal-runtime")]
+fn opened(id: u64) -> Opened {
+    let opened = OPENED.lock().ok();
+    opened
+        .and_then(|opened| opened.get(&id).cloned())
+        .unwrap_or_default()
+}
+
+/// The shell the user picked for a session, by name.
+#[cfg(feature = "terminal-runtime")]
+#[doc(hidden)]
+pub fn session_shell(id: u64) -> Option<String> {
+    opened(id).shell
+}
+
+/// How a tab or pane opens.
+#[cfg(feature = "terminal-runtime")]
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct Opening {
+    pub cwd: Option<PathBuf>,
+    /// One of `lingxia_terminal::shells`, instead of the one in the settings.
+    pub shell: Option<String>,
+    /// A pane of a layout to restore, whose directory, shell and text it gets.
+    pub restored: Option<u64>,
+}
 
 #[cfg(feature = "terminal-runtime")]
 pub(crate) fn install() -> crate::Result<()> {
@@ -240,13 +274,32 @@ fn guarded(name: &str, hook: impl FnOnce()) -> bool {
 /// Opens a session for a tab or pane of `surface` as the user's settings and the host say.
 #[cfg(feature = "terminal-runtime")]
 #[doc(hidden)]
-pub fn open_session(surface: &str, cols: u16, rows: u16, cwd: Option<PathBuf>) -> u64 {
+pub fn open_session(surface: &str, cols: u16, rows: u16, opening: Opening) -> u64 {
     let config = lingxia_terminal_config::runtime::current_config();
     let key = lxapp::shell_surface_key(surface);
+    let restored = opening.restored.and_then(crate::terminal_sessions::take);
+    let (mut cwd, mut wanted) = (opening.cwd, opening.shell);
+    if let Some(restored) = &restored {
+        // The directory may be gone.
+        cwd = restored.state.cwd.clone().filter(|cwd| cwd.is_dir());
+        wanted = restored.shell.clone();
+    }
+    let shell = wanted.and_then(|name| {
+        let mut shells = lingxia_terminal::shells().into_iter();
+        shells.find(|shell| shell.name == name)
+    });
+    let picked = shell.as_ref().map(|shell| shell.name.clone());
+    let (program, args) = match shell {
+        Some(shell) => (Some(shell.program), shell.args),
+        None => (
+            (!config.shell.program.trim().is_empty()).then_some(config.shell.program),
+            config.shell.args,
+        ),
+    };
     let mut launch = Launch {
         key: key.clone(),
-        program: (!config.shell.program.trim().is_empty()).then_some(config.shell.program),
-        args: config.shell.args,
+        program,
+        args,
         env: Vec::new(),
         cwd,
     };
@@ -267,7 +320,14 @@ pub fn open_session(surface: &str, cols: u16, rows: u16, cwd: Option<PathBuf>) -
         shell_integration: true,
         ..Default::default()
     };
-    let mut id = lingxia_terminal::terminal_create_with_spec(cols, rows, spec.clone());
+    let restored = restored.map(|restored| restored.state);
+    let create = |spec| match &restored {
+        Some(restored) => {
+            lingxia_terminal::terminal_create_with_restore(cols, rows, spec, restored).unwrap_or(0)
+        }
+        None => lingxia_terminal::terminal_create_with_spec(cols, rows, spec),
+    };
+    let mut id = create(spec.clone());
     if id == 0
         && let Some(program) = named
     {
@@ -281,12 +341,12 @@ pub fn open_session(surface: &str, cols: u16, rows: u16, cwd: Option<PathBuf>) -
         );
         spec.program = None;
         spec.args = None;
-        id = lingxia_terminal::terminal_create_with_spec(cols, rows, spec);
+        id = create(spec);
     }
     if id != 0
-        && let Ok(mut keys) = KEYS.lock()
+        && let Ok(mut opened) = OPENED.lock()
     {
-        keys.insert(id, key);
+        opened.insert(id, Opened { key, shell: picked });
     }
     id
 }
@@ -295,8 +355,8 @@ pub fn open_session(surface: &str, cols: u16, rows: u16, cwd: Option<PathBuf>) -
 #[doc(hidden)]
 pub fn close_session(id: u64) {
     lingxia_terminal::terminal_close(id);
-    if let Ok(mut keys) = KEYS.lock() {
-        keys.remove(&id);
+    if let Ok(mut opened) = OPENED.lock() {
+        opened.remove(&id);
     }
 }
 
@@ -321,10 +381,9 @@ pub fn take_requests(id: u64) -> Requests {
     if batch.events.is_empty() {
         return Requests::default();
     }
-    let key = KEYS.lock().ok().and_then(|keys| keys.get(&id).cloned());
     let session = Session {
         id,
-        key: key.flatten(),
+        key: opened(id).key,
     };
     let focused = lingxia_terminal::terminal_is_focused(id);
     let events = batch.events.into_iter().map(|event| event.kind);

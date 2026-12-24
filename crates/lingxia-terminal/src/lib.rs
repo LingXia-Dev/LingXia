@@ -18,6 +18,7 @@ mod queries;
 mod restore;
 mod search;
 mod shell_integration;
+mod shells;
 mod status;
 #[cfg(test)]
 mod stress;
@@ -55,6 +56,7 @@ pub use search::{
     SearchResults as TerminalSearchResults,
 };
 use serde::Serialize;
+pub use shells::{Shell, shells};
 pub use status::{BlockedKind, ProgramState, ProgramStatus};
 use std::collections::{HashMap, VecDeque};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -1040,15 +1042,17 @@ pub fn terminal_export_restore_state(
     } else {
         max_scrollback_bytes
     };
-    let (scrollback, truncated) = restore::clip_scrollback(
-        session
-            .vt
-            .grid_text()
-            .into_iter()
-            .map(|row| row.text)
-            .collect(),
-        budget,
-    );
+    let mut lines: Vec<String> = session
+        .vt
+        .main_screen_text()
+        .into_iter()
+        .map(|row| row.text)
+        .collect();
+    // The part of the screen that nothing was written to yet.
+    while lines.last().is_some_and(|line| line.trim_end().is_empty()) {
+        lines.pop();
+    }
+    let (scrollback, truncated) = restore::clip_scrollback(lines, budget);
     let cwd = session
         .vt
         .cwd()
@@ -1089,6 +1093,11 @@ pub fn terminal_create_with_restore(
     {
         let mut replay = restore.scrollback.join("\r\n");
         replay.push_str("\r\n");
+        // ConPTY takes the screen for empty and draws from its top.
+        if cfg!(windows) {
+            replay.push_str(&"\r\n".repeat(usize::from(rows)));
+            replay.push_str("\x1b[H");
+        }
         session.vt.feed(replay.as_bytes());
         session.vt.push_event(TerminalEventKind::Restored {
             lines: restore.scrollback.len(),
@@ -3920,6 +3929,11 @@ mod tests {
         assert_eq!(state.version, TERMINAL_RESTORE_VERSION);
         assert_eq!(state.profile_id.as_deref(), Some("profile-a"));
         assert!(state.cwd.is_some());
+        assert_eq!(
+            state.scrollback.last().map(|line| line.trim_end()),
+            Some("restore-line-19"),
+            "the empty rest of the screen is not saved"
+        );
 
         // Replay into a fresh shell; restored content stays searchable.
         let restored_id = terminal_create_with_restore(

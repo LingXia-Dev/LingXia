@@ -46,6 +46,7 @@ terminal:
   split_down: "向下拆分"
   split_up: "向上拆分"
   new_tab: "新建标签页"
+  new_tab_with: "用其他 Shell 新建标签页…"
   close_pane: "关闭窗格"
   close: "关闭"
   close_running_title: "关闭并停止正在运行的程序？"

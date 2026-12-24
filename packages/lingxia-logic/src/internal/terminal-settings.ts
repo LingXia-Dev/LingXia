@@ -111,6 +111,15 @@ export type TerminalNotificationSettings = {
   bellSound: boolean;
 };
 
+/** How a terminal opens after the app has started. */
+export type TerminalStartupSettings = {
+  /**
+   * With the tabs, panes and text it had when the app quit, stored on the device until then.
+   * @default false
+   */
+  restoreTabs: boolean;
+};
+
 /** A complete set of terminal settings. */
 export type TerminalSettingsValue = {
   /** Font settings. */
@@ -129,6 +138,8 @@ export type TerminalSettingsValue = {
   selection: TerminalSelectionSettings;
   /** Notification settings. */
   notifications: TerminalNotificationSettings;
+  /** Startup settings. */
+  startup: TerminalStartupSettings;
 };
 
 /** The terminal settings to change; fields left out keep their value. */
@@ -149,6 +160,8 @@ export type TerminalSettingsPatch = {
   selection?: Partial<TerminalSelectionSettings>;
   /** Notification fields to change; others keep their value. */
   notifications?: Partial<TerminalNotificationSettings>;
+  /** Startup fields to change; others keep their value. */
+  startup?: Partial<TerminalStartupSettings>;
 };
 
 /** A problem with the user's saved terminal settings, reported instead of thrown. */

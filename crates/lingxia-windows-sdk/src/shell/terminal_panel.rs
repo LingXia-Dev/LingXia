@@ -573,26 +573,71 @@ pub(super) fn close_terminal_tab(panel_id: &str, tab_id: u64) {
 /// Creates a new session/tab in the panel and activates it.
 pub(super) fn open_terminal_tab(panel_id: &str) {
     #[cfg(feature = "terminal-runtime")]
-    {
-        let session_id = create_panel_session(panel_id, active_session_id(panel_id));
-        if session_id == 0 {
-            log::warn!("failed to create terminal session for new tab in {panel_id}");
-            return;
-        }
-        {
-            let mut panels = windows_terminal_panels();
-            let Some(panel) = panels.get_mut(panel_id) else {
-                lingxia::terminal::close_session(session_id);
-                return;
-            };
-            panel.tabs.push(TerminalTab::new(session_id));
-            panel.active = panel.tabs.len() - 1;
-        }
-        publish_tab_strip(panel_id);
-        publish_active_snapshot(panel_id);
-    }
+    open_tab_with(panel_id, None);
     #[cfg(not(feature = "terminal-runtime"))]
     let _ = panel_id;
+}
+
+/// Opens a tab with a shell of `lingxia_terminal::shells`, or the user's own.
+#[cfg(feature = "terminal-runtime")]
+fn open_tab_with(panel_id: &str, shell: Option<String>) {
+    let session_id = create_panel_session(panel_id, active_session_id(panel_id), shell);
+    if session_id == 0 {
+        log::warn!("failed to create terminal session for new tab in {panel_id}");
+        return;
+    }
+    {
+        let mut panels = windows_terminal_panels();
+        let Some(panel) = panels.get_mut(panel_id) else {
+            lingxia::terminal::close_session(session_id);
+            return;
+        };
+        panel.tabs.push(TerminalTab::new(session_id));
+        panel.active = panel.tabs.len() - 1;
+    }
+    publish_tab_strip(panel_id);
+    publish_active_snapshot(panel_id);
+}
+
+/// Lets the user pick the shell of a new tab.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn show_shell_menu(panel_id: &str) {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+    let Some(window) = super::terminal_grid::panel_window(panel_id) else {
+        return;
+    };
+    let mut at = POINT::default();
+    if unsafe { GetCursorPos(&mut at) }.is_err() {
+        return;
+    }
+    let shells: Vec<String> = lingxia_terminal::shells()
+        .into_iter()
+        .map(|shell| shell.name)
+        .collect();
+    let entries = shells
+        .iter()
+        .map(|name| super::context_menu::ContextMenuEntry {
+            label: name.clone(),
+            enabled: true,
+            checked: false,
+            separator: false,
+            icon: None,
+            icon_svg: None,
+        })
+        .collect();
+    let panel_id = panel_id.to_string();
+    super::context_menu::show_context_menu_entries(
+        window,
+        (at.x, at.y),
+        entries,
+        Arc::new(move |index| {
+            if let Some(name) = shells.get(index) {
+                open_tab_with(&panel_id, Some(name.clone()));
+            }
+        }),
+    );
 }
 
 /// Splits the active tab's focused pane in `dir`, creating a fresh session
@@ -604,7 +649,9 @@ pub(super) fn open_terminal_tab(panel_id: &str) {
 pub(super) fn split_focused_pane(panel_id: &str, dir: SplitDir) -> bool {
     #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
     {
-        let session_id = create_panel_session(panel_id, active_session_id(panel_id));
+        let beside = active_session_id(panel_id);
+        let shell = beside.and_then(lingxia::terminal::session_shell);
+        let session_id = create_panel_session(panel_id, beside, shell);
         if session_id == 0 {
             log::warn!("failed to create terminal session to split pane in {panel_id}");
             return false;
@@ -1339,6 +1386,7 @@ pub(super) fn show_terminal_context_menu(
             (t(I18nKey::TerminalSplitUp), MenuChoice::Split(SplitDir::Up)),
             separator(),
             action(I18nKey::TerminalNewTab, Action::NewTab),
+            (t(I18nKey::TerminalNewTabWith), MenuChoice::PickShell),
         ];
         if multi_pane {
             let zoom = if is_pane_zoomed(panel_id) {
@@ -1394,6 +1442,7 @@ enum MenuChoice {
     Split(SplitDir),
     Rename,
     ReadOnly,
+    PickShell,
     Action(lingxia::terminal::TerminalAction),
 }
 
@@ -1408,6 +1457,7 @@ fn handle_context_menu_choice(panel_id: &str, choice: MenuChoice) {
         }
         MenuChoice::Rename => begin_focused_tab_rename(panel_id),
         MenuChoice::ReadOnly => toggle_read_only(panel_id),
+        MenuChoice::PickShell => show_shell_menu(panel_id),
         MenuChoice::Action(action) => perform_terminal_action(panel_id, action),
     }
 }
@@ -1489,7 +1539,8 @@ fn replace_leaf(node: PaneNode, target: u64, replacement: u64) -> PaneNode {
 /// closed and a fresh one takes its leaf, keeping the pane layout.
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
 fn restart_pane(panel_id: &str, old: u64) {
-    let fresh = create_panel_session(panel_id, Some(old));
+    let shell = lingxia::terminal::session_shell(old);
+    let fresh = create_panel_session(panel_id, Some(old), shell);
     if fresh == 0 {
         log::warn!("failed to create replacement session restarting pane in {panel_id}");
         return;
@@ -1872,14 +1923,26 @@ fn set_terminal_tab_custom_title(panel_id: &str, tab_id: u64, text: &str) {
 /// `inherit_from` names a live session, its current directory becomes the
 /// new shell's initial directory.
 #[cfg(feature = "terminal-runtime")]
-fn create_panel_session(panel_id: &str, inherit_from: Option<u64>) -> u64 {
+fn create_panel_session(panel_id: &str, inherit_from: Option<u64>, shell: Option<String>) -> u64 {
+    let cwd = inherit_from.and_then(lingxia_terminal::terminal_current_directory);
+    open_panel_session(
+        panel_id,
+        lingxia::terminal::Opening {
+            cwd,
+            shell,
+            restored: None,
+        },
+    )
+}
+
+#[cfg(feature = "terminal-runtime")]
+fn open_panel_session(panel_id: &str, opening: lingxia::terminal::Opening) -> u64 {
     #[cfg(feature = "shell-chrome")]
     let (cols, rows) = super::terminal_grid::desired_panel_grid_size(panel_id).unwrap_or((100, 24));
     #[cfg(not(feature = "shell-chrome"))]
     let (cols, rows) = (100, 24);
-    let cwd = inherit_from.and_then(lingxia_terminal::terminal_current_directory);
     ensure_configuration_loaded();
-    let session_id = lingxia::terminal::open_session(panel_id, cols, rows, cwd);
+    let session_id = lingxia::terminal::open_session(panel_id, cols, rows, opening);
     if session_id != 0 {
         new_sessions().insert(session_id, NewSession::Started(Instant::now()));
     }
@@ -1964,7 +2027,12 @@ fn open_windows_terminal_session_panel(
     position: WindowsPanelPosition,
 ) -> Result<(), String> {
     shutdown_windows_terminal_panel_state(panel_id);
-    let session_id = create_panel_session(panel_id, None);
+    ensure_configuration_loaded();
+    let (tabs, active) = restored_tabs(panel_id).unwrap_or_else(|| {
+        let session_id = create_panel_session(panel_id, None, None);
+        (vec![TerminalTab::new(session_id)], 0)
+    });
+    let session_id = tabs[active].focused;
     if session_id == 0 {
         return lingxia_windows_contract::show_interactive_host_panel(
             panel_id,
@@ -1992,7 +2060,9 @@ fn open_windows_terminal_session_panel(
     ) {
         #[cfg(feature = "shell-chrome")]
         super::terminal_gpu::drop_panel(panel_id);
-        lingxia::terminal::close_session(session_id);
+        for session_id in tabs.iter().flat_map(TerminalTab::sessions) {
+            lingxia::terminal::close_session(session_id);
+        }
         return Err(err.to_string());
     }
 
@@ -2118,8 +2188,8 @@ fn open_windows_terminal_session_panel(
     windows_terminal_panels().insert(
         panel_key.clone(),
         WindowsTerminalPanel {
-            tabs: vec![TerminalTab::new(session_id)],
-            active: 0,
+            tabs,
+            active,
             maximized: false,
             projected_maximized: None,
             presentation_main: false,
@@ -2150,6 +2220,123 @@ fn alt_gr_types(vk: u32) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_RMENU};
     let down = |key: u16| unsafe { GetKeyState(i32::from(key)) < 0 };
     down(VK_RMENU.0) && down(VK_CONTROL.0) && chord_types(vk)
+}
+
+/// Opens the tabs the panel had when the app quit.
+#[cfg(feature = "terminal-runtime")]
+fn restored_tabs(panel_id: &str) -> Option<(Vec<TerminalTab>, usize)> {
+    use lingxia::terminal::Node;
+
+    /// Opens the panes. One that fails leaves its place to its sibling.
+    fn open(panel_id: &str, node: &Node, opened: &mut HashMap<u64, u64>) -> Option<PaneNode> {
+        match node {
+            Node::Pane { pane } => {
+                let opening = lingxia::terminal::Opening {
+                    restored: Some(*pane),
+                    ..Default::default()
+                };
+                let session_id = open_panel_session(panel_id, opening);
+                opened.insert(*pane, session_id);
+                (session_id != 0).then_some(PaneNode::Leaf(session_id))
+            }
+            Node::Split {
+                vertical,
+                ratio,
+                first,
+                second,
+            } => {
+                let first = open(panel_id, first, opened);
+                let second = open(panel_id, second, opened);
+                match (first, second) {
+                    (Some(first), Some(second)) => Some(PaneNode::Split {
+                        orient: if *vertical {
+                            PaneOrientation::Cols
+                        } else {
+                            PaneOrientation::Rows
+                        },
+                        ratio: (*ratio as f32).clamp(0.05, 0.95),
+                        first: Box::new(first),
+                        second: Box::new(second),
+                    }),
+                    (first, second) => first.or(second),
+                }
+            }
+        }
+    }
+
+    let layout = lingxia::terminal::restore(panel_id)?;
+    let mut tabs = Vec::new();
+    let mut active = 0;
+    for (index, saved) in layout.tabs.iter().enumerate() {
+        let mut opened = HashMap::new();
+        let Some(root) = open(panel_id, &saved.root, &mut opened) else {
+            continue;
+        };
+        let mut tab = TerminalTab::new(0);
+        tab.root = root;
+        tab.custom_title = saved.title.clone();
+        let sessions = tab.sessions();
+        let focused = opened.get(&saved.focused).copied();
+        tab.focused = focused
+            .filter(|session| sessions.contains(session))
+            .unwrap_or(sessions[0]);
+        if index == layout.active {
+            active = tabs.len();
+        }
+        tabs.push(tab);
+    }
+    (!tabs.is_empty()).then_some((tabs, active))
+}
+
+/// Tells which tabs and panes the panel has, for when the app starts again.
+#[cfg(feature = "terminal-runtime")]
+fn note_layout(panel_id: &str) {
+    use lingxia::terminal::{Layout, Node, Tab};
+
+    fn node(from: &PaneNode) -> Node {
+        match from {
+            PaneNode::Leaf(session_id) => Node::Pane { pane: *session_id },
+            PaneNode::Split {
+                orient,
+                ratio,
+                first,
+                second,
+            } => Node::Split {
+                vertical: matches!(orient, PaneOrientation::Cols),
+                ratio: f64::from(*ratio),
+                first: Box::new(node(first)),
+                second: Box::new(node(second)),
+            },
+        }
+    }
+
+    let layout = windows_terminal_panels().get(panel_id).map(|panel| Layout {
+        tabs: panel
+            .tabs
+            .iter()
+            .map(|tab| Tab {
+                title: tab.custom_title.clone(),
+                focused: tab.focused,
+                root: node(&tab.root),
+            })
+            .collect(),
+        active: panel.active,
+    });
+    if let Some(layout) = layout {
+        lingxia::terminal::set_layout(panel_id, layout);
+    }
+}
+
+/// The app is about to quit: keeps the tabs of its terminals.
+pub(crate) fn save_for_next_start() {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let panels: Vec<String> = windows_terminal_panels().keys().cloned().collect();
+        for panel_id in panels {
+            note_layout(&panel_id);
+        }
+        lingxia::terminal::quit();
+    }
 }
 
 /// Whether the key types something with the modifiers now down.
@@ -2996,6 +3183,7 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
             last_housekeeping.is_none_or(|last: Instant| last.elapsed() >= IDLE_INTERVAL);
         if housekeeping {
             last_housekeeping = Some(Instant::now());
+            note_layout(panel_key);
             #[cfg(feature = "shell-chrome")]
             {
                 autoscroll_selection(panel_key);
@@ -3659,7 +3847,7 @@ fn close_pane_session(panel_id: &str, session_id: u64) -> bool {
             panel.tabs.len() == 1 && panel.tabs[0].sessions().as_slice() == [session_id]
         });
     if is_last_session && super::runtime::terminal_surface_is_protected_root(panel_id) {
-        let replacement = create_panel_session(panel_id, None);
+        let replacement = create_panel_session(panel_id, None, None);
         if replacement == 0 {
             log::warn!("failed to preserve root terminal session for {panel_id}");
             return false;
@@ -3817,6 +4005,7 @@ fn shutdown_windows_terminal_panel_state(panel_id: &str) {
 #[cfg(feature = "terminal-runtime")]
 pub(super) fn destroy_windows_terminal_panel(panel_id: &str) {
     shutdown_windows_terminal_panel_state(panel_id);
+    lingxia::terminal::forget(panel_id);
     crate::window_host::remove_interactive_host_panel(panel_id);
 }
 
@@ -4580,7 +4769,7 @@ mod tests {
 
         // A shell just started may not report its directory yet, and the new session reads it once.
         let source_ready = wait_for_directory(source, &expected);
-        let inherited = create_panel_session(&fixture_id, Some(source));
+        let inherited = create_panel_session(&fixture_id, Some(source), None);
         let directory_inherited = inherited != 0 && wait_for_directory(inherited, &expected);
 
         lingxia_terminal::terminal_close(source);

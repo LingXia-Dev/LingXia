@@ -310,6 +310,8 @@ where
 
 mod terminal_hooks;
 mod terminal_links;
+#[cfg(feature = "terminal-runtime")]
+mod terminal_sessions;
 
 /// Terminal links, and backend status and integration helpers.
 ///
@@ -331,11 +333,16 @@ pub mod terminal {
     };
     #[cfg(feature = "terminal-runtime")]
     #[doc(hidden)]
-    pub use crate::terminal_hooks::{Requests, close_session, open_session, take_requests};
+    pub use crate::terminal_hooks::{
+        Opening, Requests, close_session, open_session, session_shell, take_requests,
+    };
     pub use crate::terminal_links::{DirectoryLink, FileLink, Links, UrlLink};
     #[cfg(feature = "terminal-runtime")]
     #[doc(hidden)]
     pub use crate::terminal_links::{has_links, is_link, open_link};
+    #[cfg(feature = "terminal-runtime")]
+    #[doc(hidden)]
+    pub use crate::terminal_sessions::{Layout, Node, Tab, forget, quit, restore, set_layout};
     #[cfg(feature = "terminal-runtime")]
     pub use lingxia_terminal::{
         BackendStatus, FrameCell, RowDamage, TerminalBackend, TerminalCell, TerminalFrame,

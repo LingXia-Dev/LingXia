@@ -347,6 +347,7 @@ function Behavior({ snapshot, actions }: { snapshot: Snapshot; actions: View['ac
   const setCursor = useAction(actions.setCursor);
   const setScrollback = useAction(actions.setScrollback);
   const setCopyOnSelect = useAction(actions.setCopyOnSelect);
+  const setRestoreTabs = useAction(actions.setRestoreTabs);
   // What is typed, until it is saved; a number out of range stays here.
   const typed = useLocal<{ value: number | null } | null>(null);
   const lines = typed.value ? typed.value.value : snapshot.value.scrollback.lines;
@@ -357,7 +358,7 @@ function Behavior({ snapshot, actions }: { snapshot: Snapshot; actions: View['ac
     const result = await setScrollback.run({ lines: next });
     if (result.ok && typed.value?.value === next) typed.set(null);
   };
-  const failed = setCursor.error || setScrollback.error || setCopyOnSelect.error;
+  const failed = setCursor.error || setScrollback.error || setCopyOnSelect.error || setRestoreTabs.error;
   return (
     <Section title={t('behavior.title')} data-testid="settings-behavior">
       <ItemList label={t('behavior.title')}>
@@ -416,6 +417,14 @@ function Behavior({ snapshot, actions }: { snapshot: Snapshot; actions: View['ac
           onChange={(enabled) => { void setCopyOnSelect.run({ enabled }); }}
           variant="row"
           data-testid="copy-on-select"
+        />
+        <Switch
+          label={t('behavior.restoreTabs')}
+          description={t('behavior.restoreTabsHint')}
+          value={snapshot.value.startup.restoreTabs}
+          onChange={(enabled) => { void setRestoreTabs.run({ enabled }); }}
+          variant="row"
+          data-testid="restore-tabs"
         />
       </ItemList>
       {failed ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}

@@ -12829,6 +12829,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     return LRESULT(0);
                 }
+                #[cfg(feature = "shell-chrome")]
+                if closes_primary_host || closes_last_top_level {
+                    crate::shell::terminal_panel::save_for_next_start();
+                }
                 unsafe {
                     let _ = WindowsAndMessaging::DestroyWindow(hwnd);
                 }

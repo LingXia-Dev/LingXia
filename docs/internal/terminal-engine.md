@@ -130,7 +130,11 @@ flowchart LR
 - Stores plain-text scrollback only (clipped from the oldest side; no VT modes or alt-screen) and
   replays it into a fresh shell with a `Restored` boundary event.
 - **Strict version gate**: `version != 1` is rejected rather than best-effort parsed. Crash-safe
-  disk persistence and pane layout belong to the host, not `lingxia-terminal`.
+  disk persistence and pane layout belong to `crates/lingxia/src/terminal_sessions.rs`, not
+  `lingxia-terminal`. The files hold terminal text, so only the user can read them, and they are
+  deleted while the setting is off.
+- ConPTY draws from the top of a screen it takes for empty, so on Windows restored text is pushed
+  into the history before the shell starts to draw.
 
 ---
 

@@ -11,6 +11,15 @@ private struct LingXiaTerminalTitleState: Decodable {
     let attention: Bool
 }
 
+/// How a pane's session opens.
+struct LingXiaTerminalOpening: Sendable {
+    var directory: String?
+    /// One of `terminalShells`, instead of the one in the settings.
+    var shell: String?
+    /// A pane of the layout to restore, or 0.
+    var restored: UInt64 = 0
+}
+
 /// What a program says it is doing.
 struct LingXiaTerminalProgramStatus: Decodable, Equatable, Sendable {
     enum State: String, Decodable, Sendable {
@@ -648,6 +657,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     var onStatusChanged: (() -> Void)?
     /// The shortcut to act on a tab or on the panes.
     var onAction: ((String) -> Void)?
+    /// Asks for a tab with the shell of that name.
+    var onNewTab: ((String) -> Void)?
     private(set) var status: LingXiaTerminalProgramStatus?
     /// It rang the bell or sent a notification while the user was elsewhere.
     private(set) var attention = false
@@ -675,8 +686,17 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     private var paneControlsEnabled = false
     private var paneHovered = false
 
-    init(surfaceID: String, initialDirectory: String? = nil) {
-        self.session = LingXiaPTYTerminalSession(surfaceID: surfaceID, initialDirectory: initialDirectory)
+    /// The engine's session, or 0.
+    var startedSession: UInt64 { session.startedSession }
+
+    /// What the user picked, for panes split off this one.
+    var shell: String? {
+        let name = terminalSessionShell(startedSession).toString()
+        return name.isEmpty ? nil : name
+    }
+
+    init(surfaceID: String, opening: LingXiaTerminalOpening = .init()) {
+        self.session = LingXiaPTYTerminalSession(surfaceID: surfaceID, opening: opening)
         super.init(frame: .zero)
         lxTerminalLog("pane.init pane=\(paneID.uuidString)")
         translatesAutoresizingMaskIntoConstraints = false
@@ -766,6 +786,9 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         }
         terminalView.onReflow = { [weak self] in
             self?.searchAgain()
+        }
+        terminalView.onNewTab = { [weak self] shell in
+            self?.onNewTab?(shell)
         }
         terminalView.onAction = { [weak self] action in
             guard let self, !self.session.perform(action) else { return }
@@ -1394,6 +1417,8 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// The width or the screen changed, so rows found before are others now.
     var onReflow: (() -> Void)?
     var onAction: ((String) -> Void)?
+    /// Asks for a tab with the shell of that name.
+    var onNewTab: ((String) -> Void)?
     var onScreenText: (() -> LingXiaTerminalScreenText?)?
     var copyOnSelect = false
     private var screenText: LingXiaTerminalScreenText?
@@ -2776,6 +2801,8 @@ private final class LingXiaTerminalCanvasView: NSView {
             menu.addItem(actionItem(zoomed ? "lx_terminal_show_all_panes" : "lx_terminal_zoom_pane", "zoomPane"))
         }
         menu.addItem(.separator())
+        menu.addItem(actionItem("lx_terminal_new_tab", "newTab"))
+        menu.addItem(shellsItem())
         menu.addItem(menuItem(L10n.string("lx_terminal_change_title"), action: #selector(changeTabTitleFromMenu)))
         menu.addItem(actionItem("lx_terminal_clear", "clear"))
         menu.addItem(actionItem("lx_terminal_reset", "reset"))
@@ -2784,6 +2811,21 @@ private final class LingXiaTerminalCanvasView: NSView {
         readOnlyItem.state = readOnly ? .on : .off
         menu.addItem(readOnlyItem)
         return menu
+    }
+
+    private func shellsItem() -> NSMenuItem {
+        let item = NSMenuItem(title: L10n.string("lx_terminal_new_tab_with"), action: nil, keyEquivalent: "")
+        let shells = NSMenu()
+        let names = try? JSONDecoder().decode([String].self, from: Data(terminalShells().toString().utf8))
+        for name in names ?? [] {
+            shells.addItem(menuItem(name, action: #selector(openTabFromMenu(_:))))
+        }
+        item.submenu = shells
+        return item
+    }
+
+    @objc private func openTabFromMenu(_ item: NSMenuItem) {
+        onNewTab?(item.title)
     }
 
     private func menuItem(_ title: String, action: Selector) -> NSMenuItem {
@@ -3042,16 +3084,16 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     private var lastTitleState = ""
     private var lastConfigGeneration: UInt64 = 0
     private let surfaceID: String
-    private let initialDirectory: String?
+    private let opening: LingXiaTerminalOpening
     private let started = NSLock()
     private var startedID: UInt64 = 0
 
     /// The engine's session, or 0; any thread.
     var startedSession: UInt64 { started.withLock { startedID } }
 
-    init(surfaceID: String, initialDirectory: String? = nil) {
+    init(surfaceID: String, opening: LingXiaTerminalOpening) {
         self.surfaceID = surfaceID
-        self.initialDirectory = initialDirectory
+        self.opening = opening
     }
 
     func start() {
@@ -3065,8 +3107,9 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         ioQueue.async { [weak self] in
             guard let self else { return }
             let directory = self.directoryOnIOQueue()
+            let shell = terminalSessionShell(self.sessionID).toString()
             self.stopOnIOQueue()
-            self.startOnIOQueue(in: directory)
+            self.startOnIOQueue(in: directory, shell: shell, restarted: true)
         }
     }
 
@@ -3080,10 +3123,16 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
         }
     }
 
-    private func startOnIOQueue(in directory: String? = nil) {
+    private func startOnIOQueue(in directory: String? = nil, shell: String? = nil, restarted: Bool = false) {
         let (cols, rows) = (size?.cols ?? 120, size?.rows ?? 32)
         lxTerminalLogAsync("pty.start create cols=\(cols) rows=\(rows)")
-        let id = terminalSessionCreate(surfaceID, cols, rows, directory ?? initialDirectory ?? "")
+        // Started again, the pane is like the one it replaces and not what was saved of it.
+        let id = terminalSessionCreate(
+            surfaceID, cols, rows,
+            directory ?? opening.directory ?? "",
+            shell ?? opening.shell ?? "",
+            restarted ? 0 : opening.restored
+        )
         guard id != 0 else {
             lxTerminalLogAsync("pty.start failed create", type: .error)
             emitError("terminal runtime failed to start")
@@ -3247,9 +3296,9 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     }
 
     private func directoryOnIOQueue() -> String? {
-        guard sessionID != 0 else { return initialDirectory }
+        guard sessionID != 0 else { return opening.directory }
         let path = terminalSessionCurrentDirectory(sessionID).toString()
-        return path.isEmpty ? initialDirectory : path
+        return path.isEmpty ? opening.directory : path
     }
 
     func resize(cols: UInt16, rows: UInt16, cellWidth: UInt16, cellHeight: UInt16) {

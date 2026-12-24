@@ -81,6 +81,7 @@ pub struct TerminalConfig {
     pub shell: ShellConfig,
     pub selection: SelectionConfig,
     pub notifications: NotificationsConfig,
+    pub startup: StartupConfig,
 }
 
 /// The cursor of a program that does not choose one.
@@ -140,6 +141,14 @@ impl Default for NotificationsConfig {
             bell_sound: false,
         }
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct StartupConfig {
+    /// A terminal opens with the tabs, panes and text it had when the app quit. They are stored on
+    /// this device until then.
+    pub restore_tabs: bool,
 }
 
 /// How keys reach the program.

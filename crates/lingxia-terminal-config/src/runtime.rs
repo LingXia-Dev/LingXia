@@ -221,7 +221,7 @@ fn load_locked(app_data_dir: PathBuf, system_is_dark: bool) -> TerminalConfig {
     );
     let before = revision();
     let revision = publish(config.clone());
-    if !INITIALIZED.swap(true, Ordering::Relaxed) || revision != before {
+    if !INITIALIZED.swap(true, Ordering::AcqRel) || revision != before {
         apply_theme_locked(&app_data_dir, &config, system_is_dark);
     } else {
         refresh_appearance_locked(&app_data_dir, system_is_dark);
@@ -676,6 +676,17 @@ pub fn current_config() -> TerminalConfig {
         .lock()
         .map(|config| zoomed(config.clone()))
         .unwrap_or_default()
+}
+
+/// Whether the user wants the tabs back that were open. Read from the file until the first `load`
+/// is through: that lists every font, and the first terminal may open before.
+pub fn restores_tabs(app_data_dir: &std::path::Path) -> bool {
+    let config = if INITIALIZED.load(Ordering::Acquire) {
+        current_config()
+    } else {
+        TerminalConfig::load(app_data_dir).0
+    };
+    config.startup.restore_tabs
 }
 
 pub fn current_snapshot() -> (TerminalConfig, u64) {
