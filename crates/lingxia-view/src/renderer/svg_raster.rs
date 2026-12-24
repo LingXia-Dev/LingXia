@@ -16,7 +16,7 @@ use usvg::tiny_skia_path::PathSegment;
 use vello_cpu::{RenderContext, Resources};
 
 /// Maximum dimension (in pixels) for an offscreen SVG pattern tile.
-const MAX_PATTERN_TILE: u16 = 1024;
+const MAX_PATTERN_TILE: u16 = 2048;
 
 /// Rasterizes `tree` under `transform` into a premultiplied RGBA8 `Pixmap` of `width` × `height`.
 pub(crate) fn render(tree: &usvg::Tree, transform: Affine, width: u16, height: u16) -> Pixmap {
@@ -299,16 +299,15 @@ fn apply_pattern_paint(
     }
     let pattern_transform = to_affine(pattern.transform());
     let [a, b, c, d, _, _] = (current_transform * pattern_transform).as_coeffs();
-    let sx = a.hypot(b).max(1.0);
-    let sy = c.hypot(d).max(1.0);
+    let (sx, sy) = (a.hypot(b), c.hypot(d));
     let tile_w = ((pw * sx).ceil() as u32).clamp(1, u32::from(MAX_PATTERN_TILE)) as u16;
     let tile_h = ((ph * sy).ceil() as u32).clamp(1, u32::from(MAX_PATTERN_TILE)) as u16;
     let scale_x = f64::from(tile_w) / pw;
     let scale_y = f64::from(tile_h) / ph;
 
     let mut tile_ctx = RenderContext::new(tile_w, tile_h);
-    let tile_base = Affine::scale_non_uniform(scale_x, scale_y)
-        * Affine::translate((-f64::from(rect.x()), -f64::from(rect.y())));
+    // The content is already relative to the tile's corner.
+    let tile_base = Affine::scale_non_uniform(scale_x, scale_y);
     render_group(&mut tile_ctx, pattern.root(), tile_base, [tile_w, tile_h]);
     let tile = finish(tile_ctx, tile_w, tile_h);
 
@@ -690,6 +689,26 @@ mod tests {
         assert_eq!(pixel_at(&pixmap, 65, 50), [255, 0, 0, 255]);
         let [r, _, b, _] = pixel_at(&pixmap, 90, 50);
         assert!(r.abs_diff(127) <= 8 && b.abs_diff(127) <= 8);
+    }
+
+    #[test]
+    fn a_pattern_tiles_from_its_shapes_corner() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+            <defs>
+                <pattern id="p" width="0.5" height="1">
+                    <rect width="5" height="10" fill="#ff0000"/>
+                </pattern>
+            </defs>
+            <rect x="10" y="10" width="20" height="10" fill="url(#p)"/>
+        </svg>"##;
+        for scale in [1, 3] {
+            let pixmap = rasterize(svg, 40 * scale, 20 * scale);
+            let at = |x: u16| pixel_at(&pixmap, x * scale, 15 * scale);
+            assert_eq!(at(12), [255, 0, 0, 255]);
+            assert_eq!(at(17), [0, 0, 0, 0]);
+            assert_eq!(at(22), [255, 0, 0, 255]);
+            assert_eq!(at(27), [0, 0, 0, 0]);
+        }
     }
 
     #[test]
