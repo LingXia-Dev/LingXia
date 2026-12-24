@@ -1678,6 +1678,7 @@ pub(super) fn insert_dropped(panel_id: &str, point: (i32, i32), text: impl FnOnc
     }
     focus_pane_at(panel_id, point.0, point.1);
     crate::window_host::focus_host_panel(panel_id);
+    crate::window_host::focus_active_host_window();
     if let Some(session_id) = active_session_id(panel_id) {
         paste_after_asking(panel_id, session_id, text(session_id));
     }

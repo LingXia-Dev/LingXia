@@ -314,6 +314,8 @@ impl IRawElementProviderFragment_Impl for Pane_Impl {
             .find(|(_, frame)| frame.session_id == self.session);
         let (panel, _) = panel.ok_or_else(gone)?;
         terminal_panel::focus_pane(&panel, self.session);
+        // The search field has a window of its own.
+        crate::window_host::focus_host_window(HWND(self.hwnd as *mut _));
         Ok(())
     }
 

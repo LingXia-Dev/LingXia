@@ -210,9 +210,10 @@ pub(super) fn terminal_header_hit_test(
     if let Some(new_tab) = rects.new_tab
         && rect_contains(&new_tab, point)
     {
-        return Some(chrome_command(
-            command_id::NATIVE_PANEL_NEW_TAB,
-            serde_json::json!({ "panel_id": panel.panel_id.clone() }),
+        return Some(WindowsChromeHit::Command(
+            WindowsChromeCommand::new(command_id::NATIVE_PANEL_NEW_TAB)
+                .with_payload(serde_json::json!({ "panel_id": panel.panel_id.clone() }))
+                .with_focus(panel.panel_id.clone()),
         ));
     }
     for tab in &rects.tabs {

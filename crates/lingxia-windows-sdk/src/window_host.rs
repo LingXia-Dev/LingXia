@@ -8226,7 +8226,7 @@ pub(crate) fn focus_host_panel(panel_id: &str) {
     }
 }
 
-fn focus_active_host_window() {
+pub(crate) fn focus_active_host_window() {
     let deferred = HOST_LAYOUT_BATCH_DEPTH.with(|depth| {
         if depth.get() == 0 {
             false
@@ -8346,14 +8346,15 @@ pub fn host_window_is_visible(window: isize) -> bool {
     }
 }
 
-fn focus_host_window(hwnd: HWND) {
+/// Gives the keyboard to the host window's own panels, also when a page's field has it.
+pub(crate) fn focus_host_window(hwnd: HWND) {
     let window = hwnd_handle(hwnd);
     let _ = post_to_window_thread(
         window,
         Box::new(move || unsafe {
             let hwnd = hwnd_from_handle(window);
             let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-            focus_host_unless_inside(hwnd);
+            let _ = SetFocus(Some(hwnd));
         }),
     );
 }
@@ -10756,6 +10757,10 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
         }
         WindowsChromeHit::Command(command)
         | WindowsChromeHit::CommandWithContext { command, .. } => {
+            if let Some(panel_id) = &command.focus {
+                focus_host_panel(panel_id);
+                focus_host_window(hwnd);
+            }
             #[cfg(feature = "shell-chrome")]
             if let Some((panel_id, tab_id)) = crate::shell::terminal_tab_drag_source(&command) {
                 *terminal_tab_drag() = Some(TerminalTabDrag {
@@ -10798,8 +10803,6 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
                     let _ = SetCapture(hwnd);
                 }
             }
-            #[cfg(not(feature = "shell-chrome"))]
-            let _ = command;
             true
         }
         WindowsChromeHit::Chrome => true,
