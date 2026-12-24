@@ -1,6 +1,6 @@
 //! Theme roles for native chrome and WebView pages, from the same resolver View pages use.
 
-use lingxia_theme::{Rgba, Role, ThemeLooks, looks, lxapp_pack};
+use lingxia_theme::{GroundSteps, Rgba, Role, ThemeLooks, looks, lxapp_pack};
 use std::sync::{Arc, Mutex};
 
 type HostThemeListener = Box<dyn Fn() + Send + Sync>;
@@ -28,6 +28,19 @@ pub fn high_contrast() -> bool {
 /// desktop shells keep their native colours.
 pub fn host_role(role: Role, dark: bool) -> Option<Rgba> {
     Some(host_looks()?.role(role, dark, high_contrast()))
+}
+
+/// What product chrome draws on `ground` itself, in the host's theme: rows and dividers as steps
+/// of it. `None` without a host theme.
+pub fn host_ground(ground: Role, dark: bool) -> Option<GroundSteps> {
+    Some(host_looks()?.on_ground(ground, dark, high_contrast()))
+}
+
+/// The hairline round the page card on the shell in the host's theme, transparent where the two
+/// grounds part without one. `None` without a host theme.
+pub fn host_page_edge(dark: bool) -> Option<Rgba> {
+    let edge = host_looks()?.page_edge(dark, high_contrast());
+    Some(edge.unwrap_or(Rgba([0; 4])))
 }
 
 /// The host theme's looks, cached by the pack's text, which a dev session may replace.

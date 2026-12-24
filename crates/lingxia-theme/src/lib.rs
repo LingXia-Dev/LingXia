@@ -5,6 +5,7 @@ mod color;
 mod colorspace;
 mod derive;
 mod generated;
+mod ground;
 mod looks;
 mod lxapp;
 mod place;
@@ -20,6 +21,7 @@ pub use color::{
 };
 pub use colorspace::{ColorSpace, HueMethod, mix_rgba};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
+pub use ground::GroundSteps;
 pub use looks::{ThemeLooks, looks};
 pub use lxapp::{HostRoleUse, check_lxapp, host_role_use, lxapp_pack, without_host_roles};
 pub use place::unknown_key;

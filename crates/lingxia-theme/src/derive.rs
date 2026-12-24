@@ -513,7 +513,7 @@ fn carrying_white(source: Rgba, ratio: f64) -> Rgba {
 }
 
 /// The tone of this hue and chroma that stands `ratio` off `surface`, by bisection in lightness.
-fn at_contrast(h: f64, c: f64, ratio: f64, surface: Rgba, dark: bool) -> Rgba {
+pub(crate) fn at_contrast(h: f64, c: f64, ratio: f64, surface: Rgba, dark: bool) -> Rgba {
     let edge = surface.oklch().l;
     let (mut low, mut high) = if dark { (edge, 1.0) } else { (0.0, edge) };
     for _ in 0..40 {
@@ -777,13 +777,7 @@ impl Build<'_> {
         if !(self.strong && self.movable) || self.is_locked(Role::Line) {
             return;
         }
-        let floors = [
-            Role::Surface,
-            Role::Canvas,
-            Role::SurfaceSunken,
-            Role::Shell,
-        ]
-        .map(|role| self.get(role));
+        let floors = [Role::Surface, Role::Canvas, Role::SurfaceSunken].map(|role| self.get(role));
         let text = self.get(Role::Text);
         let mut grounds: Vec<Rgba> = floors.to_vec();
         for floor in [self.get(Role::Surface), self.get(Role::Canvas)] {
@@ -883,13 +877,12 @@ impl Build<'_> {
     }
 
     /// The ground around pages, as far off `canvas` as the colors already placed on it allow. The
-    /// accent counts only when written: a derived one is fitted to the shell instead.
+    /// accent and the focus ring count only when written: derived ones are fitted to the shell.
     fn shell(&mut self) {
+        let derived = |ink| matches!(ink, Role::Accent | Role::Focus);
         let inks: Vec<(Rgba, f64)> = CONTRAST
             .iter()
-            .filter(|&&(ink, ground, _)| {
-                ground == Role::Shell && (ink != Role::Accent || self.has(ink))
-            })
+            .filter(|&&(ink, ground, _)| ground == Role::Shell && (!derived(ink) || self.has(ink)))
             .map(|&(ink, _, ratio)| (self.get(ink), self.need(ratio)))
             .collect();
         let ground = shell(self.get(Role::Canvas), self.dark, |ground| {

@@ -2472,6 +2472,14 @@ fn a_written_shell_is_held_to_its_pairs_and_fits_the_derived_accent() {
         Vec::<String>::new(),
         "the accent the engine makes reads on it"
     );
+    // The sidebar takes the keyboard, so its focus ring has to show there.
+    pack.appearance.light.insert("focus".into(), hex("#a9b4d8"));
+    assert!(
+        check(&pack)
+            .iter()
+            .any(|p| p.message.starts_with("focus on shell is ")),
+    );
+    pack.appearance.light.remove("focus");
     pack.appearance.light.insert("shell".into(), hex("#b9c0d0"));
     let problems: Vec<String> = check(&pack).iter().map(ToString::to_string).collect();
     assert!(
@@ -2521,6 +2529,104 @@ fn a_theme_with_its_own_canvas_does_not_take_its_bases_shell() {
         look(&warm, LOOKS[1]).color(Role::Shell),
         hex("#05070c"),
         "the look it did not repaint keeps the base's"
+    );
+}
+
+/// A host theme over the default one, its dark look a lighter, tinted shell round a neutral page.
+fn lighter_shell(shell: &str, canvas: &str, surface: &str, line: &str) -> Pack {
+    let mut pack = default_pack();
+    pack.appearance.dark.extend(
+        [
+            ("shell", shell),
+            ("canvas", canvas),
+            ("surface", surface),
+            ("surface-raised", "#2a2d31"),
+            ("surface-sunken", "#101214"),
+            ("line", line),
+            ("line-strong", "#7a8089"),
+            ("text", "#ecf0f6"),
+            ("text-muted", "#afb8c6"),
+            ("text-faint", "#858c97"),
+        ]
+        .map(|(role, value)| (role.into(), hex(value))),
+    );
+    pack
+}
+
+#[test]
+fn rows_on_a_ground_show_and_read_on_every_kind_of_shell() {
+    let mut light = default_pack();
+    light
+        .appearance
+        .light
+        .insert("shell".into(), hex("#ffffff"));
+    let packs = [
+        default_pack(),
+        light,
+        lighter_shell("#1e2c43", "#17191c", "#222427", "#33363a"),
+        lighter_shell("#24303f", "#16191d", "#212529", "#30353b"),
+    ];
+    for pack in &packs {
+        let shell: Vec<String> = check(pack)
+            .into_iter()
+            .map(|problem| problem.message)
+            .filter(|message| message.contains("shell"))
+            .collect();
+        assert_eq!(shell, Vec::<String>::new());
+        let looks = ThemeLooks::resolve(pack).unwrap();
+        for (appearance, strong) in LOOKS {
+            let dark = appearance == Appearance::Dark;
+            for ground in [Role::Shell, Role::SurfaceOverlay] {
+                let base = looks.role(ground, dark, strong);
+                let steps = looks.on_ground(ground, dark, strong);
+                let place = format!("{ground:?} {} {appearance:?} {strong}", base.hex());
+                let off =
+                    [steps.hovered, steps.pressed, steps.selected].map(|row| contrast(row, base));
+                assert!(
+                    off[0] >= 1.03 && off[0] < off[1] && off[1] < off[2] && off[2] >= 1.12,
+                    "{place}: {off:?}"
+                );
+                // A floating panel's rows carry body text only.
+                let inks: &[Role] = if ground == Role::Shell {
+                    &[Role::Text, Role::TextMuted]
+                } else {
+                    &[Role::Text]
+                };
+                for &ink in inks {
+                    let need = if strong { boosted(4.5) } else { 4.5 };
+                    let reads = contrast(looks.role(ink, dark, strong), steps.selected);
+                    assert!(reads >= need, "{place}: {} {reads:.2}", ink.name());
+                }
+                let line = contrast(steps.line, base);
+                let least = if strong { 2.98 } else { 1.2 };
+                assert!(line >= least, "{place}: line {line:.2}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_selected_row_keeps_the_hue_of_a_tinted_shell() {
+    let pack = lighter_shell("#1e2c43", "#17191c", "#222427", "#33363a");
+    let row = ThemeLooks::resolve(&pack)
+        .unwrap()
+        .on_ground(Role::Shell, true, false)
+        .selected;
+    assert!(distance(row, hex("#304463")) < 1.0, "{}", row.hex());
+}
+
+#[test]
+fn the_page_card_has_an_edge_only_where_the_shell_does_not_part_from_it() {
+    let default = ThemeLooks::resolve(&default_pack()).unwrap();
+    let line = default.role(Role::Line, false, false);
+    assert_eq!(default.page_edge(false, false), Some(line));
+    let slate = lighter_shell("#24303f", "#16191d", "#212529", "#30353b");
+    let slate = ThemeLooks::resolve(&slate).unwrap();
+    assert_eq!(slate.page_edge(true, false), None);
+    assert_eq!(
+        slate.page_edge(true, true),
+        Some(slate.role(Role::Line, true, true)),
+        "a reader who asked for contrast gets the edge too"
     );
 }
 

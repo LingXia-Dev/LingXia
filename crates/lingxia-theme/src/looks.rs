@@ -22,7 +22,7 @@ pub struct ThemeLooks {
 }
 
 impl ThemeLooks {
-    fn resolve(pack: &Pack) -> Option<Self> {
+    pub(crate) fn resolve(pack: &Pack) -> Option<Self> {
         let look = |appearance, high_contrast| {
             let prefs = Prefs {
                 appearance,

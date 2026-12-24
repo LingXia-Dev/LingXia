@@ -67,8 +67,14 @@ it, `surface` what lies on the floor, `surface-overlay` everything that floats.
 - Unwritten, it is a step under `canvas`, less where a written colour could not hold its pair on
   the full step. The accent the engine derives is fitted to the shell instead, so the accent of
   a page and of the shell around it are one colour.
-- `check` reports its pairs only for a pack that wrote it. A pack with its own `canvas` does not take
-  the `shell` of the pack it is completed from.
+- `check` reports its pairs only for a pack that wrote it. A pack with its own `canvas` in a look does
+  not take the `shell` of the pack it is completed from, or `extends`, there.
+- Rows and dividers drawn on it are not roles but steps of the ground itself (`ThemeLooks::on_ground`),
+  tinted like it, so a shell may be lighter or darker than the page. A page role on it
+  (`surface-raised`, `line`) vanishes on some hosts' shells. `line` therefore has no pair with `shell`.
+- The hairline round a page card is `line`, and absent where `shell` and `canvas` stand 1.2:1 apart by
+  themselves (`page_edge`): between two such grounds it would read as a third colour. High contrast
+  always draws it.
 
 ## Resolution and proof
 
