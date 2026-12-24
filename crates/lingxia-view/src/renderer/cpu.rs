@@ -79,6 +79,8 @@ pub struct PageScratch {
     epoch: std::sync::atomic::AtomicU64,
     /// [`PageScratch::prepare`] ran.
     prepared: std::sync::atomic::AtomicBool,
+    /// The newest frame while the page's window takes none, drawn only when it is read.
+    held: std::sync::Mutex<Option<crate::scene::display::DisplayList>>,
 }
 
 /// Every live page's scratch, for memory pressure, which reaches no page by itself.
@@ -129,6 +131,7 @@ impl PageScratch {
     /// Raster thread, before a frame: the scratch and the epoch to hand back with it.
     pub fn take(&self) -> (u64, Scratch) {
         use std::sync::atomic::Ordering;
+        *self.held.lock().unwrap_or_else(|p| p.into_inner()) = None;
         let epoch = self.epoch.load(Ordering::Acquire);
         let scratch = std::mem::take(&mut *self.scratch.lock().unwrap_or_else(|p| p.into_inner()));
         (epoch, scratch)
@@ -147,6 +150,12 @@ impl PageScratch {
                 ..Default::default()
             }
         };
+    }
+
+    /// A frame the page completed without presenting it: [`PageScratch::frame`] reads it until
+    /// another is drawn.
+    pub fn hold(&self, list: crate::scene::display::DisplayList) {
+        *self.held.lock().unwrap_or_else(|p| p.into_inner()) = Some(list);
     }
 
     /// A hidden page lets go of its pixels but keeps the list they showed and its filtered
@@ -178,9 +187,9 @@ impl PageScratch {
         self.id
     }
 
-    /// The frame page `id` last drew, for a window screenshot, which leaves the page's surface
-    /// out: width, height and straight-alpha RGBA rows. Painted again when the page let go of
-    /// its pixels; `None` before its first frame and while one draws.
+    /// The frame page `id` last drew or held, for a window screenshot, which leaves the page's
+    /// surface out: width, height and straight-alpha RGBA rows. Painted again when the page let
+    /// go of its pixels; `None` before its first frame and while one draws.
     pub fn frame(id: u64) -> Option<(u32, u32, Vec<u8>)> {
         let page = PAGE_SCRATCHES
             .lock()
@@ -195,19 +204,20 @@ impl PageScratch {
                 pixels.data_as_u8_slice().to_vec(),
             )
         };
+        let held = page.held.lock().unwrap_or_else(|p| p.into_inner()).clone();
         let kept = page.scratch.lock().unwrap_or_else(|p| p.into_inner());
-        let list = kept.previous.as_ref()?;
-        let (width, height, mut rgba) = if let Some(pixels) = &kept.pixmap {
-            rows(pixels)
-        } else {
-            let list = list.clone();
-            // The page's next frame takes the scratch meanwhile.
-            drop(kept);
-            let frame = list
-                .rasterize()
-                .inspect_err(|error| log::warn!(target: "lingxia_view", "screenshot: {error}"));
-            rows(&frame.ok()?.pixels)
-        };
+        let (width, height, mut rgba) =
+            if let (None, Some(_), Some(pixels)) = (&held, &kept.previous, &kept.pixmap) {
+                rows(pixels)
+            } else {
+                let list = held.or_else(|| kept.previous.clone())?;
+                // The page's next frame takes the scratch meanwhile.
+                drop(kept);
+                let frame = list
+                    .rasterize()
+                    .inspect_err(|error| log::warn!(target: "lingxia_view", "screenshot: {error}"));
+                rows(&frame.ok()?.pixels)
+            };
         for pixel in rgba.as_chunks_mut::<4>().0 {
             let alpha = u16::from(pixel[3]);
             if alpha != 0 && alpha != 255 {
@@ -332,5 +342,36 @@ mod tests {
             assert_eq!(PageScratch::frame(page.id()), drawn);
             assert_eq!(PageScratch::frame(page.id()), drawn, "read again");
         }
+    }
+
+    #[test]
+    fn a_page_whose_window_is_covered_reads_as_the_frame_it_held() {
+        let page = PageScratch::registered();
+        let list = |color: &str| {
+            let module = crate::session::tests::source(&format!(
+                "function render(){{return h('view',{{style:{{height:1,backgroundColor:'{color}'}}}})}}"
+            ));
+            crate::ViewSession::new(&module)
+                .unwrap()
+                .layout(1, 1, 1.0)
+                .unwrap()
+        };
+        let draw = |color| {
+            let (epoch, mut scratch) = page.take();
+            let frame = list(color).rasterize_with(&mut scratch).unwrap();
+            scratch.recycle(frame.pixels);
+            page.put(epoch, scratch);
+        };
+        let read = || PageScratch::frame(page.id()).unwrap().2;
+        draw("#ff0000");
+        page.hold(list("#0000ff"));
+        assert_eq!(read(), [0, 0, 255, 255]);
+        assert_eq!(
+            read(),
+            [0, 0, 255, 255],
+            "read again, it is still the newest"
+        );
+        draw("#00ff00");
+        assert_eq!(read(), [0, 255, 0, 255]);
     }
 }

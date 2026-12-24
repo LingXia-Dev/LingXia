@@ -383,6 +383,14 @@ impl Presenter for WindowsAdapter {
         })
     }
 
+    fn hold(&self, frame: Frame) {
+        match frame {
+            #[cfg(feature = "gpu")]
+            Frame::Gpu { .. } => {}
+            Frame::Cpu(display, _) => self.scratch.hold(*display),
+        }
+    }
+
     fn present(&self, frame: Frame) -> Result<bool, String> {
         let Some(host) = self.weak() else {
             return Ok(false);
