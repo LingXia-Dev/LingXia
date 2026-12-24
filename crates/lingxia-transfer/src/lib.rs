@@ -194,7 +194,9 @@ pub fn pause(app_data_dir: &Path, task_id: &str) -> Result<()> {
     ))
 }
 
-pub fn retry(app_data_dir: &Path, task_id: &str) -> Result<()> {
+/// Starts a failed download over. `guard` gives an appid's network policy, which the request and
+/// every redirect it meets are held to as the first attempt was.
+pub fn retry(app_data_dir: &Path, task_id: &str, guard: AppGuard) -> Result<()> {
     let record = download::get_record(app_data_dir, task_id)?.ok_or_else(|| {
         DownloadsError::ResourceNotFound(format!("download not found: {task_id}"))
     })?;
@@ -222,56 +224,15 @@ pub fn retry(app_data_dir: &Path, task_id: &str) -> Result<()> {
         })?;
 
     if matches!(record.owner.kind, user_cache::DownloadOwnerKind::LxApp) {
-        let task_id_owned = task_id.to_string();
-        let app_data_dir_clone = app_data_dir.to_path_buf();
-        let owner_appid = record.owner.appid.clone();
-        let url = record.url.clone();
-        let headers = request_context.headers.clone();
-        let user_agent = request_context.user_agent.clone();
-        let target_path = PathBuf::from(&record.target_path);
-        let behavior = request_context.behavior;
-
-        let _ = rong::RongExecutor::global().spawn(async move {
-            let persistence = user_cache::DownloadPersistence::new(
-                app_data_dir_clone.clone(),
-                task_id_owned.clone(),
-                user_cache::DownloadOwner {
-                    kind: user_cache::DownloadOwnerKind::LxApp,
-                    appid: owner_appid.clone(),
-                    page_path: None,
-                    tab_id: None,
-                },
-                true,
-            );
-            let result = scope_network_owner(
-                &owner_appid,
-                user_cache::download_to_path_with_behavior(
-                    Some(persistence),
-                    target_path,
-                    user_cache::UserCacheDownloadRequest { url, headers },
-                    user_agent,
-                    behavior,
-                    |_| {},
-                ),
-            )
-            .await;
-            if let Err(err) = result {
-                log::warn!(
-                    "[Downloads] retry download task failed task_id={} url={} reason={}",
-                    task_id_owned,
-                    err.url,
-                    err.error
-                );
-            }
-        });
-
+        continue_lxapp_download(app_data_dir, record, request_context, guard);
         return Ok(());
     }
 
     download::retry_browser_owned_download(task_id)
 }
 
-pub fn resume(app_data_dir: &Path, task_id: &str) -> Result<()> {
+/// Continues a paused download, under `guard` as [`retry`].
+pub fn resume(app_data_dir: &Path, task_id: &str, guard: AppGuard) -> Result<()> {
     let record = download::get_record(app_data_dir, task_id)?.ok_or_else(|| {
         DownloadsError::ResourceNotFound(format!("download not found: {task_id}"))
     })?;
@@ -294,55 +255,58 @@ pub fn resume(app_data_dir: &Path, task_id: &str) -> Result<()> {
         })?;
 
     if matches!(record.owner.kind, user_cache::DownloadOwnerKind::LxApp) {
-        let task_id_owned = task_id.to_string();
-        let app_data_dir_clone = app_data_dir.to_path_buf();
-        let owner_appid = record.owner.appid.clone();
-        let url = record.url.clone();
-        let headers = request_context.headers.clone();
-        let user_agent = request_context.user_agent.clone();
-        let target_path = PathBuf::from(&record.target_path);
-        let behavior = request_context.behavior;
-
-        let _ = rong::RongExecutor::global().spawn(async move {
-            let persistence = user_cache::DownloadPersistence::new(
-                app_data_dir_clone.clone(),
-                task_id_owned.clone(),
-                user_cache::DownloadOwner {
-                    kind: user_cache::DownloadOwnerKind::LxApp,
-                    appid: owner_appid.clone(),
-                    page_path: None,
-                    tab_id: None,
-                },
-                true,
-            );
-            let result = scope_network_owner(
-                &owner_appid,
-                user_cache::download_to_path_with_behavior(
-                    Some(persistence),
-                    target_path,
-                    user_cache::UserCacheDownloadRequest { url, headers },
-                    user_agent,
-                    behavior,
-                    |_| {},
-                ),
-            )
-            .await;
-            if let Err(err) = result
-                && err.error != download::manager::DOWNLOAD_PAUSED_ERROR
-            {
-                log::warn!(
-                    "[Downloads] resume download task failed task_id={} url={} reason={}",
-                    task_id_owned,
-                    err.url,
-                    err.error
-                );
-            }
-        });
-
+        continue_lxapp_download(app_data_dir, record, request_context, guard);
         return Ok(());
     }
 
     download::retry_browser_owned_download(task_id)
+}
+
+/// The network policy of an appid.
+pub type AppGuard = fn(&str) -> std::sync::Arc<dyn rong_rt::http::NetworkAccessGuard>;
+
+fn continue_lxapp_download(
+    app_data_dir: &Path,
+    record: DownloadRecord,
+    context: download::DownloadRequestContext,
+    guard: AppGuard,
+) {
+    let appid = record.owner.appid;
+    let persistence = user_cache::DownloadPersistence::new(
+        app_data_dir.to_path_buf(),
+        record.task_id.clone(),
+        user_cache::DownloadOwner {
+            kind: user_cache::DownloadOwnerKind::LxApp,
+            appid: appid.clone(),
+            page_path: None,
+            tab_id: None,
+        },
+        true,
+    );
+    let _ = rong::RongExecutor::global().spawn(async move {
+        let download = user_cache::download_to_path_with_behavior(
+            Some(persistence),
+            PathBuf::from(record.target_path),
+            user_cache::UserCacheDownloadRequest {
+                url: record.url,
+                headers: context.headers,
+            },
+            context.user_agent,
+            context.behavior,
+            |_| {},
+        );
+        let guarded = rong_rt::http::scope_network_access_guard(guard(&appid), download);
+        if let Err(err) = scope_network_owner(&appid, guarded).await
+            && err.error != download::manager::DOWNLOAD_PAUSED_ERROR
+        {
+            log::warn!(
+                "[Downloads] continuing the download failed task_id={} url={} reason={}",
+                record.task_id,
+                err.url,
+                err.error
+            );
+        }
+    });
 }
 
 impl From<DownloadsError> for lingxia_error::Error {

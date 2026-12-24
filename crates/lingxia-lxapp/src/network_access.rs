@@ -263,6 +263,11 @@ pub fn guard(lxapp: Arc<LxApp>) -> Arc<dyn NetworkAccessGuard> {
     Arc::new(LxAppNetworkAccessGuard { lxapp })
 }
 
+/// [`guard`] by appid; [`public_only_guard`] for an lxapp that is not running.
+pub fn guard_for(appid: &str) -> Arc<dyn NetworkAccessGuard> {
+    crate::lxapp::try_get(appid).map_or_else(public_only_guard, guard)
+}
+
 pub async fn scope_lxapp_network_access<F, T>(lxapp: Arc<LxApp>, future: F) -> T
 where
     F: Future<Output = T>,

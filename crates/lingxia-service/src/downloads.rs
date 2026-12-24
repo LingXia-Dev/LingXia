@@ -1,5 +1,5 @@
 pub use lingxia_transfer::{
-    DownloadEvent, DownloadEventKind, DownloadRecord, DownloadStatus, DownloadsError,
+    AppGuard, DownloadEvent, DownloadEventKind, DownloadRecord, DownloadStatus, DownloadsError,
     DownloadsSnapshot,
 };
 
@@ -115,10 +115,10 @@ pub fn pause(app_data_dir: &std::path::Path, task_id: &str) -> Result<()> {
     lingxia_transfer::pause(app_data_dir, task_id)
 }
 
-pub fn retry(app_data_dir: &std::path::Path, task_id: &str) -> Result<()> {
-    lingxia_transfer::retry(app_data_dir, task_id)
+pub fn retry(app_data_dir: &std::path::Path, task_id: &str, guard: AppGuard) -> Result<()> {
+    lingxia_transfer::retry(app_data_dir, task_id, guard)
 }
 
-pub fn resume(app_data_dir: &std::path::Path, task_id: &str) -> Result<()> {
-    lingxia_transfer::resume(app_data_dir, task_id)
+pub fn resume(app_data_dir: &std::path::Path, task_id: &str, guard: AppGuard) -> Result<()> {
+    lingxia_transfer::resume(app_data_dir, task_id, guard)
 }

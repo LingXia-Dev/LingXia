@@ -219,56 +219,6 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
             )
         })?;
 
-    if matches!(
-        record.owner.kind,
-        transfer::user_cache::DownloadOwnerKind::LxApp
-    ) {
-        let task_id_owned = task_id.to_string();
-        let app_data_dir_clone = app_data_dir.clone();
-        let owner_appid = record.owner.appid.clone();
-        let url = record.url.clone();
-        let headers = request_context.headers.clone();
-        let user_agent = request_context.user_agent.clone();
-        let target_path = PathBuf::from(&record.target_path);
-        let behavior = request_context.behavior;
-
-        rong::RongExecutor::global().spawn(async move {
-            let persistence = transfer::user_cache::DownloadPersistence::new(
-                app_data_dir_clone.clone(),
-                task_id_owned.clone(),
-                transfer::user_cache::DownloadOwner {
-                    kind: transfer::user_cache::DownloadOwnerKind::LxApp,
-                    appid: owner_appid,
-                    page_path: None,
-                    tab_id: None,
-                },
-                true,
-            );
-            let result = transfer::user_cache::download_to_path_with_behavior(
-                Some(persistence),
-                target_path,
-                transfer::user_cache::UserCacheDownloadRequest { url, headers },
-                user_agent,
-                behavior,
-                |_| {},
-            )
-            .await;
-            if let Err(err) = result {
-                if err.error == "Download paused" {
-                    return;
-                }
-                lxapp::warn!(
-                    "[Downloads] retry download task failed task_id={} url={} reason={}",
-                    task_id_owned,
-                    err.url,
-                    err.error
-                );
-            }
-        });
-
-        return Ok(());
-    }
-
     let request = transfer::runtime::DownloadSource {
         url: record.url.clone(),
         user_agent: request_context.user_agent.clone(),
