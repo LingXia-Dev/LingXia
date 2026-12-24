@@ -5,6 +5,7 @@
 mod download;
 pub mod fs;
 pub mod network;
+mod redirect;
 pub mod store;
 mod upload;
 

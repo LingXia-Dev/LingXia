@@ -20,7 +20,6 @@ const DOWNLOAD_PROGRESS_INTERVAL_BYTES: u64 = 64 * 1024;
 const DOWNLOAD_PROGRESS_INTERVAL_MILLIS: u128 = 120;
 const DOWNLOAD_RESUME_METADATA_INTERVAL_BYTES: u64 = 256 * 1024;
 const DOWNLOAD_SMALL_BODY_LIMIT: usize = 128 * 1024;
-const DOWNLOAD_MAX_REDIRECTS: usize = 10;
 const DOWNLOAD_DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
 const DOWNLOAD_DEFAULT_MAX_RETRIES: u32 = 3;
 #[cfg(feature = "http-proxy")]
@@ -2312,14 +2311,14 @@ async fn send_download_request(
         let response = send_with_explicit_proxy(task, proxy.as_deref(), request).await?;
         return Ok((response, DownloadAbortOnDrop(None)));
     }
-    let mut url = url::Url::parse(&request.uri().to_string())
-        .map_err(|error| host_http::HttpError::from(format!("invalid URL: {error}")))?;
+    // The first request goes out as written: a signed URL covers its exact text.
+    let mut uri = request.uri().clone();
     let mut headers = request.headers().clone();
     let deadline = tokio::time::Instant::now() + task.behavior.request_timeout;
-    for _ in 0..=DOWNLOAD_MAX_REDIRECTS {
+    for _ in 0..=crate::redirect::MAX_REDIRECTS {
         let mut hop = HttpRequest::builder()
             .method("GET")
-            .uri(url.as_str())
+            .uri(uri.clone())
             .body(
                 Full::new(Bytes::new())
                     .map_err(|_| IoError::other("body error"))
@@ -2336,41 +2335,19 @@ async fn send_download_request(
         // Asks the access guard about each URL.
         let response =
             host_http::send_with_small_body_limit(hop, DOWNLOAD_SMALL_BODY_LIMIT, options).await?;
-        let Some(next) = redirect_target(&url, &response)? else {
+        let Some((from, next)) = crate::redirect::target(&uri, response.status, &response.headers)?
+        else {
             return Ok((response, abort_on_drop));
         };
-        if next.origin() != url.origin() {
-            for name in [
-                header::AUTHORIZATION,
-                header::PROXY_AUTHORIZATION,
-                header::COOKIE,
-                header::HOST,
-            ] {
-                headers.remove(name);
-            }
+        if next.origin() != from.origin() {
+            crate::redirect::drop_secrets(&mut headers);
         }
-        url = next;
+        uri = next
+            .as_str()
+            .parse()
+            .map_err(|error| host_http::HttpError::from(format!("invalid redirect: {error}")))?;
     }
     Err("too many redirects".to_string().into())
-}
-
-fn redirect_target(
-    url: &url::Url,
-    response: &host_http::HttpResponse,
-) -> Result<Option<url::Url>, host_http::HttpError> {
-    if !matches!(response.status.as_u16(), 301 | 302 | 303 | 307 | 308) {
-        return Ok(None);
-    }
-    let Some(location) = header_to_string(&response.headers, header::LOCATION) else {
-        return Ok(None);
-    };
-    let next = url
-        .join(&location)
-        .map_err(|error| host_http::HttpError::from(format!("invalid redirect: {error}")))?;
-    if !matches!(next.scheme(), "http" | "https") {
-        return Err(format!("redirect to unsupported scheme: {}", next.scheme()).into());
-    }
-    Ok(Some(next))
 }
 
 #[cfg(feature = "http-proxy")]

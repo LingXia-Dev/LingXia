@@ -915,3 +915,101 @@ async fn head_asks_for_the_headers_alone_and_leaves_the_store_alone() {
         (200, Some("model/gltf-binary"), 4096)
     );
 }
+
+#[tokio::test]
+async fn a_redirect_is_followed_without_the_secrets_of_the_first_origin() {
+    let target = Origin::start(|path, headers| {
+        let clean = path == "/real"
+            && !headers.contains_key(header::AUTHORIZATION)
+            && headers.contains_key("x-kind");
+        Some(match clean {
+            true => response("200 OK", &[], b"body"),
+            false => response("400 Bad Request", &[], b""),
+        })
+    })
+    .await;
+    let location = format!("Location: {}/real", target.url);
+    let origin = Origin::start(move |_, headers| {
+        Some(match headers.contains_key(header::AUTHORIZATION) {
+            true => response("302 Found", &[&location], b"moved"),
+            false => response("401 Unauthorized", &[], b""),
+        })
+    })
+    .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    let mut asked = request(&origin, "/image");
+    asked.headers = vec![
+        ("Authorization".into(), "Bearer 1".into()),
+        ("X-Kind".into(), "test".into()),
+    ];
+    assert_eq!(store.fetch_bytes(asked.clone()).await.unwrap(), "body");
+    assert_eq!(head(&asked).await.unwrap().status, 200);
+}
+
+#[tokio::test]
+async fn an_answer_behind_a_redirect_neither_enters_nor_confirms_the_store() {
+    let moved = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let origin = {
+        let moved = moved.clone();
+        Origin::start(move |path, headers| {
+            Some(match (path, moved.load(Ordering::SeqCst)) {
+                ("/image", true) => response("301 Moved Permanently", &["Location: /real"], b""),
+                ("/image", false) => response(
+                    "200 OK",
+                    &["Cache-Control: no-cache", "ETag: \"1\""],
+                    b"old",
+                ),
+                _ if headers.contains_key(header::IF_NONE_MATCH) => {
+                    response("304 Not Modified", &[], b"")
+                }
+                _ => response("200 OK", &["Cache-Control: max-age=60"], b"new"),
+            })
+        })
+        .await
+    };
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+    let image = request(&origin, "/image");
+    assert_eq!(store.fetch_bytes(image.clone()).await.unwrap(), "old");
+    moved.store(true, Ordering::SeqCst);
+    for _ in 0..2 {
+        assert_eq!(store.fetch_bytes(image.clone()).await.unwrap(), "new");
+    }
+    assert_eq!(origin.hits(), 1 + 2 * 2);
+}
+
+#[tokio::test]
+async fn a_redirect_keeps_the_requests_rules() {
+    struct OnlyPort(u16);
+    impl NetworkAccessGuard for OnlyPort {
+        fn check_access(&self, uri: &http::Uri) -> Result<(), host_http::HttpError> {
+            match uri.port_u16() == Some(self.0) {
+                true => Ok(()),
+                false => Err(host_http::HttpError::access_denied("refused")),
+            }
+        }
+    }
+    let target = Origin::start(|_, _| Some(response("200 OK", &[], b"body"))).await;
+    let location = format!("Location: {}/", target.url);
+    let origin = Origin::start(move |path, _| {
+        Some(match path {
+            "/loop" => response("302 Found", &["Location: /loop"], b""),
+            _ => response("302 Found", &[&location], b""),
+        })
+    })
+    .await;
+    let (_dir, store) = store(STORE_BUDGET_BYTES);
+
+    let port = origin.url.rsplit(':').next().unwrap().parse().unwrap();
+    let mut guarded = request(&origin, "/away");
+    guarded.guard = Some(Arc::new(OnlyPort(port)));
+    let error = store.fetch_bytes(guarded).await.unwrap_err();
+    assert_eq!(error.kind, FetchErrorKind::Redirect);
+    assert_eq!(target.hits(), 0);
+
+    let error = store
+        .fetch_bytes(request(&origin, "/loop"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind, FetchErrorKind::Redirect);
+    assert_eq!(origin.hits(), 1 + 1 + redirect::MAX_REDIRECTS);
+}
