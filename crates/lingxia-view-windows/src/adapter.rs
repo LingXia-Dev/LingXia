@@ -491,6 +491,9 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
             }
         });
         host.deferred_presented(generation, shown);
+        if let Some(page) = crate::view::page_for(hwnd) {
+            page.release_hidden_frame();
+        }
     }));
 }
 

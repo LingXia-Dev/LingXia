@@ -804,6 +804,14 @@ impl Page {
         adapter.scratch.release();
     }
 
+    /// A hidden page still draws the frame it returns to, whose pixels nobody sees.
+    pub(crate) fn release_hidden_frame(&self) {
+        // SAFETY: a query on this thread's window.
+        if !self.visible.get() && !unsafe { IsWindowVisible(self.window()) }.as_bool() {
+            self.release_cpu_buffers();
+        }
+    }
+
     fn show_window(&self, shown: bool) {
         // SAFETY: this thread's window.
         unsafe {
