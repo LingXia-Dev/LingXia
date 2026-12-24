@@ -14,7 +14,8 @@ use usvg::{
 pub(super) const LIMITS: [u64; 2] = [64 << 20, 3_000_000_000];
 /// The longest sides tried for a picture that takes too much at the asked size, each with about
 /// half the pixels of the one before.
-const SMALLER: [u32; 8] = [2896, 2048, 1448, 1024, 724, 512, 362, 256];
+const SMALLER: [u32; 8] = [2896, 2048, 1448, 1024, 724, 512, 362, SMALLEST];
+pub(super) const SMALLEST: u32 = 256;
 
 /// What drawing any element takes, in work.
 const ELEMENT: u64 = 192;

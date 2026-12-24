@@ -56,21 +56,28 @@ impl Picture {
     }
 
     pub fn draw(self) -> Result<Pixmap, ImageError> {
-        let (width, height) = self.size;
+        let whole = self.draw_at(self.size);
+        let longer = self.size.0.max(self.size.1);
+        if whole.is_ok() || longer <= budget::SMALLEST {
+            return whole;
+        }
+        // The rasterizer found more in it than was counted.
+        let side =
+            |side: u32| (u64::from(side) * u64::from(budget::SMALLEST) / u64::from(longer)) as u32;
+        self.draw_at((side(self.size.0).max(1), side(self.size.1).max(1)))
+    }
+
+    fn draw_at(&self, size: (u32, u32)) -> Result<Pixmap, ImageError> {
         let side = |side: u32| {
             u16::try_from(side)
                 .ok()
                 .filter(|side| *side > 0)
                 .ok_or_else(|| too_large("it has no pixels, or too many"))
         };
-        let at = self.at;
+        let at = budget::resized(self.at, self.size, size);
         let at = kurbo::Affine::new([at.sx, at.ky, at.kx, at.sy, at.tx, at.ty].map(f64::from));
-        Ok(svg_raster::render(
-            &self.tree,
-            at,
-            side(width)?,
-            side(height)?,
-        ))
+        svg_raster::render(&self.tree, at, side(size.0)?, side(size.1)?)
+            .map_err(|error| too_large(&error))
     }
 
     /// Drawn with straight alpha, as an icon is taken.

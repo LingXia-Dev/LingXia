@@ -7,7 +7,7 @@
 
 use super::raster::blur::blur_axes;
 use super::raster::canvas::{Px, scale};
-use super::svg_raster::{self, scales};
+use super::svg_raster::{self, Budget, Target, device_box, scales};
 use crate::pixmap::Pixmap;
 use kurbo::{Affine, Rect};
 use peniko::{BlendMode, Compose, Mix};
@@ -18,13 +18,17 @@ use usvg::filter::{
 };
 use vello_cpu::RenderContext;
 
+/// The most a filter draws past the canvas: filters within filters would each double its size.
+const MOST_PIXELS: f64 = (4 * crate::scene::image::MAX_PIXELS) as f64;
+
 /// `group`'s children drawn and filtered, and the canvas point the pixels' corner lies at; `None`
 /// when the filter region holds nothing of the canvas.
 pub(super) fn filtered(
     group: &usvg::Group,
     transform: Affine,
-    canvas: [u16; 2],
+    target: Target<'_>,
 ) -> Option<(Pixmap, [f64; 2])> {
+    let canvas = target.size;
     let filters: Vec<&Filter> = group
         .filters()
         .iter()
@@ -35,22 +39,33 @@ pub(super) fn filtered(
     let side = canvas[0].max(canvas[1]);
     let far = f64::from(side.min(u16::MAX - side)) / 2.0;
     let reach: f64 = filters.iter().map(|filter| reach(filter, transform)).sum();
-    let reach = reach.min(far).ceil();
-    let bounds = device_box(group.layer_bounding_box(), transform).intersect(Rect::new(
-        -reach,
-        -reach,
-        f64::from(canvas[0]) + reach,
-        f64::from(canvas[1]) + reach,
-    ));
+    let within = |reach: f64| {
+        device_box(group.layer_bounding_box(), transform).intersect(Rect::new(
+            -reach,
+            -reach,
+            f64::from(canvas[0]) + reach,
+            f64::from(canvas[1]) + reach,
+        ))
+    };
+    let mut bounds = within(reach.min(far).ceil());
+    if bounds.width() * bounds.height() > MOST_PIXELS {
+        bounds = within(0.0);
+    }
     if !(bounds.width() >= 1.0 && bounds.height() >= 1.0) {
         return None;
     }
     let size = [bounds.width() as usize, bounds.height() as usize];
+    let target = Target {
+        size: size.map(|side| side as u16),
+        ..target
+    };
+    if !(target.budget.keep(size) && target.budget.passes(2, size)) {
+        return None;
+    }
     let transform = Affine::translate((-bounds.x0, -bounds.y0)) * transform;
-    let pixmap = svg_raster::render_children(group, transform, size[0] as u16, size[1] as u16);
-    let mut px = pixels(&pixmap);
+    let mut px = pixels(&svg_raster::render_children(group, transform, target));
     for filter in filters {
-        px = run(filter, transform, px, size);
+        px = run(filter, transform, px, size, target.budget)?;
     }
     Some((to_pixmap(&px, size), [bounds.x0, bounds.y0]))
 }
@@ -93,18 +108,6 @@ fn reach(filter: &Filter, transform: Affine) -> f64 {
         })
         .sum();
     f64::from(user) * sx.max(sy)
-}
-
-/// The whole device pixels `rect` touches.
-fn device_box(rect: usvg::NonZeroRect, transform: Affine) -> Rect {
-    transform
-        .transform_rect_bbox(Rect::new(
-            f64::from(rect.x()),
-            f64::from(rect.y()),
-            f64::from(rect.x() + rect.width()),
-            f64::from(rect.y() + rect.height()),
-        ))
-        .expand()
 }
 
 /// A box of whole pixels inside the image.
@@ -180,8 +183,32 @@ impl Graph<'_> {
     }
 }
 
-/// `source` (`size`, sRGB) through `filter`; `transform` takes user space to its pixels.
-fn run(filter: &Filter, transform: Affine, mut source: Vec<Px>, size: [usize; 2]) -> Vec<Px> {
+/// The images `kind` reads.
+fn reads(kind: &Kind) -> Vec<&Input> {
+    match kind {
+        Kind::Blend(fe) => vec![fe.input1(), fe.input2()],
+        Kind::Composite(fe) => vec![fe.input1(), fe.input2()],
+        Kind::ColorMatrix(fe) => vec![fe.input()],
+        Kind::ComponentTransfer(fe) => vec![fe.input()],
+        Kind::DropShadow(fe) => vec![fe.input()],
+        Kind::GaussianBlur(fe) => vec![fe.input()],
+        Kind::Merge(fe) => fe.inputs().iter().collect(),
+        Kind::Morphology(fe) => vec![fe.input()],
+        Kind::Offset(fe) => vec![fe.input()],
+        Kind::Tile(fe) => vec![fe.input()],
+        _ => Vec::new(),
+    }
+}
+
+/// `source` (`size`, sRGB) through `filter`; `transform` takes user space to its pixels. `None`
+/// once the image has cost too much.
+fn run(
+    filter: &Filter,
+    transform: Affine,
+    mut source: Vec<Px>,
+    size: [usize; 2],
+    budget: &Budget,
+) -> Option<Vec<Px>> {
     let [w, h] = size;
     let region = Area::of(filter.rect(), transform, size);
     region.crop(&mut source, w);
@@ -204,7 +231,11 @@ fn run(filter: &Filter, transform: Affine, mut source: Vec<Px>, size: [usize; 2]
         },
         results: Vec::new(),
     };
-    for primitive in filter.primitives() {
+    for (done, primitive) in filter.primitives().iter().enumerate() {
+        let inputs = reads(primitive.kind()).len();
+        if !(budget.passes(2 + inputs, size) && budget.holds(graph.results.len() + inputs, size)) {
+            return None;
+        }
         let mut space = primitive.color_interpolation();
         let mut area = Area::of(primitive.rect(), transform, size);
         let mut px = match primitive.kind() {
@@ -278,15 +309,21 @@ fn run(filter: &Filter, transform: Affine, mut source: Vec<Px>, size: [usize; 2]
                 tiled(&input.px, size, input.area)
             }
             Kind::Image(fe) => {
+                // What it draws may run filters of its own while these results wait.
+                let waiting = [w * graph.results.len(), h];
+                if !budget.keep(waiting) {
+                    return None;
+                }
                 space = ColorInterpolation::SRGB;
                 let place = Affine::translate((area.x0 as f64, area.y0 as f64))
                     * Affine::scale_non_uniform(sx, sy);
-                pixels(&svg_raster::render_children(
-                    fe.root(),
-                    place,
-                    w as u16,
-                    h as u16,
-                ))
+                let target = Target {
+                    size: size.map(|side| side as u16),
+                    budget,
+                };
+                let drawn = svg_raster::render_children(fe.root(), place, target);
+                budget.release(waiting);
+                pixels(&drawn)
             }
             Kind::ColorMatrix(fe) => {
                 let mut px = graph.pixels(fe.input(), space);
@@ -325,17 +362,28 @@ fn run(filter: &Filter, transform: Affine, mut source: Vec<Px>, size: [usize; 2]
             area,
             space,
         };
+        let rest = &filter.primitives()[done + 1..];
+        if rest.is_empty() {
+            graph.results.clear();
+        }
         graph.results.push((primitive.result(), image));
+        // The last result is the filter's own; the others go once nothing reads them.
+        if !rest.is_empty() {
+            graph.results.retain(|(name, _)| {
+                rest.iter()
+                    .flat_map(|later| reads(later.kind()))
+                    .any(|input| matches!(input, Input::Reference(read) if read == name))
+            });
+        }
     }
     let Some((_, last)) = graph.results.pop() else {
         // A filter without primitives draws nothing.
-        return vec![[0; 4]; w * h];
+        return Some(vec![[0; 4]; w * h]);
     };
-    graph.results.clear();
     let mut px = Rc::unwrap_or_clone(last.px);
     convert(&mut px, last.space, ColorInterpolation::SRGB);
     region.crop(&mut px, w);
-    px
+    Some(px)
 }
 
 /// Plain colour channels and alpha, 0 to 1; no colour where nothing is drawn.
@@ -399,7 +447,7 @@ fn stacked(layers: &[&[Px]], size: [usize; 2]) -> Vec<Px> {
     for layer in layers {
         svg_raster::draw_pixmap(&mut context, to_pixmap(layer, size), [0.0, 0.0]);
     }
-    pixels(&svg_raster::finish(context, size[0] as u16, size[1] as u16))
+    pixels(&svg_raster::finish(context, size.map(|side| side as u16)))
 }
 
 /// `above` over `below` by `mode`.
@@ -410,7 +458,7 @@ fn blended(below: &[Px], above: &[Px], mode: BlendMode, size: [usize; 2]) -> Vec
     context.push_layer(None, Some(mode), None, None, None);
     svg_raster::draw_pixmap(&mut context, to_pixmap(above, size), [0.0, 0.0]);
     context.pop_layer();
-    pixels(&svg_raster::finish(context, size[0] as u16, size[1] as u16))
+    pixels(&svg_raster::finish(context, size.map(|side| side as u16)))
 }
 
 /// `k1·a·b + k2·a + k3·b + k4` on premultiplied channels, colour kept within alpha.

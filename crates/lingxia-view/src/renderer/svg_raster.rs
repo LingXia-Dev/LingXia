@@ -3,30 +3,188 @@
 //! The runtime's one SVG rasterizer. `crate::svg::Picture` is the way to it: it keeps out what takes
 //! too much to draw.
 
+use super::raster::canvas::{Px, div255, scale_each};
 use super::svg_filter;
 use crate::pixmap::Pixmap;
-use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect, Shape, Stroke, Vec2};
+use kurbo::{Affine, BezPath, Cap, Join, PathEl, PathSeg, Rect, Shape, Stroke, Vec2};
 use peniko::color::{AlphaColor, DynamicColor, Srgb};
 use peniko::{
     BlendMode, ColorStop, Compose, Extend, Fill, ImageQuality, ImageSampler,
     InterpolationAlphaSpace, Mix,
 };
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::sync::Arc;
 use usvg::tiny_skia_path::PathSegment;
 use vello_cpu::{RenderContext, Resources};
 
-/// Maximum dimension (in pixels) for an offscreen SVG pattern tile.
+/// The longest side of a pattern tile that is too large to keep whole: it is drawn smaller.
 const MAX_PATTERN_TILE: u16 = 2048;
 
+/// What one image may cost. A small file can ask for endless work (a dash every nanometre,
+/// patterns within patterns), which nothing could stop once it runs.
+pub(super) struct Budget {
+    /// Roughly nanoseconds.
+    time: Cell<u64>,
+    /// Offscreen pixels, or as much memory, most of which stays until the image is done.
+    pixels: Cell<u64>,
+    exhausted: Cell<bool>,
+    /// Pattern tiles by their pattern and size.
+    tiles: RefCell<HashMap<(*const usvg::Pattern, u16, u16), Arc<Pixmap>>>,
+}
+
+impl Budget {
+    const TIME: u64 = 4 << 30;
+    const PIXELS: u64 = 64 << 20;
+    /// Lines one path may become, at 16 bytes each.
+    const LINES: f64 = (4 << 20) as f64;
+    /// As Skia, which stops dashing there.
+    const DASHES: f64 = 1e6;
+
+    fn new() -> Self {
+        Self {
+            time: Cell::new(Self::TIME),
+            pixels: Cell::new(Self::PIXELS),
+            exhausted: Cell::new(false),
+            tiles: RefCell::default(),
+        }
+    }
+
+    /// False from the first cost too many on: nothing more is drawn, and the image fails.
+    fn take(&self, from: &Cell<u64>, cost: u64) -> bool {
+        match from.get().checked_sub(cost) {
+            Some(left) if !self.exhausted.get() => from.set(left),
+            _ => self.exhausted.set(true),
+        }
+        !self.exhausted.get()
+    }
+
+    /// `passes` over `width` × `height` pixels, on a surface of their own.
+    pub(super) fn passes(&self, passes: usize, [width, height]: [usize; 2]) -> bool {
+        let pixels = (width * height * passes) as u64;
+        self.take(&self.time, (pixels * 4).max(1 << 15))
+    }
+
+    /// `width` × `height` pixels kept.
+    pub(super) fn keep(&self, [width, height]: [usize; 2]) -> bool {
+        self.take(&self.pixels, (width * height) as u64)
+    }
+
+    /// Whether a tile of `size` is drawn already, or can be kept.
+    fn fits_tile(&self, pattern: *const usvg::Pattern, size: [f64; 2]) -> bool {
+        let [width, height] = size;
+        size.iter().all(|side| *side <= f64::from(u16::MAX))
+            && (width * height <= self.pixels.get() as f64
+                || (self.tiles.borrow()).contains_key(&(pattern, width as u16, height as u16)))
+    }
+
+    /// Gives back what [`Budget::keep`] took.
+    pub(super) fn release(&self, [width, height]: [usize; 2]) {
+        self.pixels.set(self.pixels.get() + (width * height) as u64);
+    }
+
+    /// `count` surfaces of `width` × `height` pixels at once, on top of what is kept.
+    pub(super) fn holds(&self, count: usize, [width, height]: [usize; 2]) -> bool {
+        if (width * height * count) as u64 > self.pixels.get() {
+            self.exhausted.set(true);
+        }
+        !self.exhausted.get()
+    }
+
+    /// `path` filled, or stroked, on a canvas of `size` pixels.
+    fn path(
+        &self,
+        path: &BezPath,
+        transform: Affine,
+        stroke: Option<Outline>,
+        size: [u16; 2],
+    ) -> bool {
+        let scale = largest_scale(transform);
+        let [width, height] = size.map(f64::from);
+        // The most of one segment the canvas shows.
+        let reach = 2.0 * (width + height);
+        let (mut lines, mut long, mut curves) = (0.0, 0.0, 0.0);
+        for segment in path.segments() {
+            let length = length(&segment) * scale;
+            long += length.min(reach);
+            if !matches!(segment, PathSeg::Line(_)) {
+                // A curve becomes about as many lines as the square root of its length in pixels.
+                lines += length.sqrt();
+                curves += 1.0;
+            }
+        }
+        let canvas = Rect::new(0.0, 0.0, width, height);
+        let area = if let Some(stroke) = stroke {
+            let turns = path.elements().len() as f64 + 2.0 * stroke.dashes;
+            // The lines of half a circle as wide as the stroke.
+            let arc = 1.6 * stroke.width.sqrt();
+            lines = 2.0 * (lines + curves * arc);
+            if stroke.round {
+                lines += turns * arc;
+            }
+            long = 2.0 * long + turns * stroke.corner.min(reach);
+            (long / 2.0 * stroke.width).min(canvas.area())
+        } else {
+            let bounds = transform.transform_rect_bbox(path.control_box());
+            bounds.intersect(canvas).area()
+        };
+        // vello lists every tile of 4 × 4 pixels a line crosses, in 8 bytes, and keeps about 32
+        // for each one on the canvas.
+        let tiles = long / 4.0;
+        let time = if lines + tiles / 2.0 < Self::LINES {
+            512 + ((lines + tiles) * 32.0 + area) as u64
+        } else {
+            u64::MAX
+        };
+        self.take(&self.time, time)
+            && self.take(&self.pixels, 8 * tiles.min(canvas.area() / 16.0) as u64)
+    }
+}
+
+/// A stroke, `width` pixels wide, in `dashes` pieces.
+struct Outline {
+    width: f64,
+    /// The most pixels its outline takes to get round a corner or an end.
+    corner: f64,
+    /// It has round ends or corners.
+    round: bool,
+    dashes: f64,
+}
+
+/// The pixels a group is drawn into, and what is left for the image.
+#[derive(Clone, Copy)]
+pub(super) struct Target<'a> {
+    pub size: [u16; 2],
+    pub budget: &'a Budget,
+}
+
 /// Rasterizes `tree` under `transform` into a premultiplied RGBA8 `Pixmap` of `width` × `height`.
-pub(crate) fn render(tree: &usvg::Tree, transform: Affine, width: u16, height: u16) -> Pixmap {
-    let mut context = RenderContext::new(width, height);
-    render_group(&mut context, tree.root(), transform, [width, height]);
-    finish(context, width, height)
+/// Fails when that would take seconds or hundreds of megabytes.
+pub(crate) fn render(
+    tree: &usvg::Tree,
+    transform: Affine,
+    width: u16,
+    height: u16,
+) -> Result<Pixmap, String> {
+    let budget = Budget::new();
+    let size = [width, height];
+    let mut pixmap = None;
+    if budget.keep(size.map(usize::from)) {
+        let mut context = RenderContext::new(width, height);
+        let target = Target {
+            size,
+            budget: &budget,
+        };
+        render_group(&mut context, tree.root(), transform, target);
+        if !budget.exhausted.get() {
+            pixmap = Some(finish(context, size));
+        }
+    }
+    pixmap.ok_or_else(|| "the SVG is too complex to draw".to_string())
 }
 
 /// What `context` (`width` × `height`) drew.
-pub(super) fn finish(mut context: RenderContext, width: u16, height: u16) -> Pixmap {
+pub(super) fn finish(mut context: RenderContext, [width, height]: [u16; 2]) -> Pixmap {
     context.flush();
     let mut output = Pixmap::new(width, height);
     context.render(&mut output, &mut Resources::new());
@@ -37,14 +195,13 @@ pub(super) fn finish(mut context: RenderContext, width: u16, height: u16) -> Pix
 pub(super) fn render_children(
     group: &usvg::Group,
     transform: Affine,
-    width: u16,
-    height: u16,
+    target: Target<'_>,
 ) -> Pixmap {
-    let mut context = RenderContext::new(width, height);
+    let mut context = RenderContext::new(target.size[0], target.size[1]);
     for node in group.children() {
-        render_node(&mut context, node, transform, [width, height]);
+        render_node(&mut context, node, transform, target);
     }
-    finish(context, width, height)
+    finish(context, target.size)
 }
 
 /// Draws `pixmap` pixel for pixel, its corner at `at`.
@@ -71,7 +228,7 @@ fn render_group(
     context: &mut RenderContext,
     group: &usvg::Group,
     parent_transform: Affine,
-    canvas_size: [u16; 2],
+    target: Target<'_>,
 ) {
     let transform = parent_transform * to_affine(group.transform());
     let opacity = group.opacity().get().clamp(0.0, 1.0);
@@ -80,57 +237,61 @@ fn render_group(
     }
 
     let blend_mode = map_blend_mode(group.blend_mode());
-    let has_mask = group.mask().is_some();
-    let (simple_clip, deferred_clip) = match group.clip_path() {
-        Some(clip) => match single_clip_path(clip) {
-            Some(simple) => (Some(simple), None),
-            None => (None, Some(clip)),
-        },
-        None => (None, None),
-    };
-    let needs_layer = group.should_isolate()
-        || opacity < 1.0
-        || blend_mode != Mix::Normal
-        || deferred_clip.is_some()
-        || has_mask;
-
-    let mut pushed_layers = 0usize;
-
-    if needs_layer {
+    let layered = group.isolate() || opacity < 1.0 || blend_mode != Mix::Normal;
+    if layered {
         let blend =
             (blend_mode != Mix::Normal).then(|| BlendMode::new(blend_mode, Compose::SrcOver));
         let alpha = (opacity < 1.0).then_some(opacity);
         context.set_transform(Affine::IDENTITY);
         context.push_layer(None, blend, alpha, None, None);
-        pushed_layers += 1;
     }
+    match group.mask() {
+        Some(mask) => {
+            if let Some((pixmap, at)) = masked(group, mask, transform, target) {
+                draw_pixmap(context, pixmap, at);
+            }
+        }
+        None => render_content(context, group, transform, target),
+    }
+    if layered {
+        context.pop_layer();
+    }
+}
 
-    // Fast path: a single un-nested clip path pushes `push_clip_layer` directly without an extra
-    // outer isolation layer when no opacity, blend mode, or mask requires one.
-    if let Some((clip_path, clip_rule, clip_transform)) = simple_clip {
-        context.set_transform(transform * clip_transform);
-        context.set_fill_rule(clip_rule);
-        context.push_clip_layer(&clip_path);
-        pushed_layers += 1;
+/// `group`'s children, filtered and clipped: what its mask, opacity and blend mode apply to.
+fn render_content(
+    context: &mut RenderContext,
+    group: &usvg::Group,
+    transform: Affine,
+    target: Target<'_>,
+) {
+    let clip = group.clip_path();
+    let single = clip.and_then(single_clip_path);
+    if let Some((path, rule, clip_transform)) = &single {
+        let clip_transform = transform * *clip_transform;
+        if !target.budget.path(path, clip_transform, None, target.size) {
+            return;
+        }
+        context.set_transform(clip_transform);
+        context.set_fill_rule(*rule);
+        context.push_clip_layer(path);
+    } else if clip.is_some() {
+        context.set_transform(Affine::IDENTITY);
+        context.push_layer(None, None, None, None, None);
     }
 
     if group.filters().is_empty() {
         for node in group.children() {
-            render_node(context, node, transform, canvas_size);
+            render_node(context, node, transform, target);
         }
-    } else if let Some((pixmap, at)) = svg_filter::filtered(group, transform, canvas_size) {
+    } else if let Some((pixmap, at)) = svg_filter::filtered(group, transform, target) {
         draw_pixmap(context, pixmap, at);
     }
 
-    if let Some(clip) = deferred_clip {
-        apply_complex_clip(context, clip, transform, canvas_size);
-    }
-
-    if let Some(mask) = group.mask() {
-        apply_mask(context, mask, transform, canvas_size);
-    }
-
-    for _ in 0..pushed_layers {
+    if let Some(clip) = clip {
+        if single.is_none() {
+            apply_complex_clip(context, clip, transform, target.budget);
+        }
         context.pop_layer();
     }
 }
@@ -139,19 +300,19 @@ fn render_node(
     context: &mut RenderContext,
     node: &usvg::Node,
     parent_transform: Affine,
-    canvas_size: [u16; 2],
+    target: Target<'_>,
 ) {
     match node {
-        usvg::Node::Group(group) => render_group(context, group, parent_transform, canvas_size),
-        usvg::Node::Path(path) => render_path(context, path, parent_transform),
+        usvg::Node::Group(group) => render_group(context, group, parent_transform, target),
+        usvg::Node::Path(path) => render_path(context, path, parent_transform, target.budget),
         usvg::Node::Text(text) => {
-            render_group(context, text.flattened(), parent_transform, canvas_size);
+            render_group(context, text.flattened(), parent_transform, target);
         }
         usvg::Node::Image(_) => {}
     }
 }
 
-fn render_path(context: &mut RenderContext, path: &usvg::Path, transform: Affine) {
+fn render_path(context: &mut RenderContext, path: &usvg::Path, transform: Affine, budget: &Budget) {
     if !path.is_visible() {
         return;
     }
@@ -165,31 +326,38 @@ fn render_path(context: &mut RenderContext, path: &usvg::Path, transform: Affine
     match path.paint_order() {
         usvg::PaintOrder::FillAndStroke => {
             if let Some(fill) = path.fill() {
-                draw_fill(context, &bez, fill, transform);
+                draw_fill(context, &bez, fill, transform, budget);
             }
             if let Some(stroke) = path.stroke() {
-                draw_stroke(context, &bez, stroke, transform);
+                draw_stroke(context, &bez, stroke, transform, budget);
             }
         }
         usvg::PaintOrder::StrokeAndFill => {
             if let Some(stroke) = path.stroke() {
-                draw_stroke(context, &bez, stroke, transform);
+                draw_stroke(context, &bez, stroke, transform, budget);
             }
             if let Some(fill) = path.fill() {
-                draw_fill(context, &bez, fill, transform);
+                draw_fill(context, &bez, fill, transform, budget);
             }
         }
     }
     context.set_aliasing_threshold(None);
 }
 
-fn draw_fill(context: &mut RenderContext, bez: &BezPath, fill: &usvg::Fill, transform: Affine) {
+fn draw_fill(
+    context: &mut RenderContext,
+    bez: &BezPath,
+    fill: &usvg::Fill,
+    transform: Affine,
+    budget: &Budget,
+) {
     let opacity = fill.opacity().get().clamp(0.0, 1.0);
-    if opacity <= 0.0 {
+    let size = [context.width(), context.height()];
+    if opacity <= 0.0 || !budget.path(bez, transform, None, size) {
         return;
     }
     context.set_transform(transform);
-    if !apply_paint(context, fill.paint(), opacity, transform, 1.0) {
+    if !apply_paint(context, fill.paint(), opacity, transform, 1.0, budget) {
         return;
     }
     context.set_fill_rule(map_fill_rule(fill.rule()));
@@ -202,6 +370,7 @@ fn draw_stroke(
     bez: &BezPath,
     stroke: &usvg::Stroke,
     transform: Affine,
+    budget: &Budget,
 ) {
     let opacity = stroke.opacity().get().clamp(0.0, 1.0);
     let width = f64::from(stroke.width().get());
@@ -210,9 +379,10 @@ fn draw_stroke(
     }
     // The path is stroked at its size on screen: vello takes the precision of a stroke's curves
     // from the transform's diagonal, which a turned path does not have.
-    let zoom = scales(transform).into_iter().fold(1.0, f64::max);
+    let scale = largest_scale(transform);
+    let zoom = scale.max(1.0);
     context.set_transform(transform * Affine::scale(1.0 / zoom));
-    if !apply_paint(context, stroke.paint(), opacity, transform, zoom) {
+    if !apply_paint(context, stroke.paint(), opacity, transform, zoom, budget) {
         return;
     }
     let width = width * zoom;
@@ -227,7 +397,14 @@ fn draw_stroke(
     if cap != Cap::Butt {
         path = with_dots(path, dot);
     }
+    let mut pieces = 0.0;
     if let Some(mut dashes) = dashes(stroke, zoom) {
+        let long: f64 = path.segments().map(|segment| length(&segment)).sum();
+        let count = long / dashes.iter().sum::<f64>() * (dashes.len() / 2) as f64;
+        if count > Budget::DASHES || !budget.take(&budget.time, count as u64 * 1024) {
+            return;
+        }
+        pieces = count;
         if cap != Cap::Butt {
             for dash in dashes.as_chunks_mut::<2>().0 {
                 if dash[0] == 0.0 && dash[1] > dot {
@@ -236,6 +413,22 @@ fn draw_stroke(
             }
         }
         style = style.with_dashes(f64::from(stroke.dashoffset()) * zoom, &dashes);
+    }
+    let shown = f64::from(stroke.width().get()) * scale;
+    let miter = if style.join == Join::Miter {
+        style.miter_limit
+    } else {
+        0.0
+    };
+    let outline = Outline {
+        width: shown,
+        corner: shown * miter.max(2.0),
+        round: cap == Cap::Round || style.join == Join::Round,
+        dashes: pieces,
+    };
+    let size = [context.width(), context.height()];
+    if !budget.path(bez, transform, Some(outline), size) {
+        return;
     }
     context.set_stroke(style);
     context.stroke_path(&path);
@@ -279,6 +472,11 @@ pub(super) fn scales(transform: Affine) -> [f64; 2] {
     [a.hypot(b), c.hypot(d)]
 }
 
+fn largest_scale(transform: Affine) -> f64 {
+    let [x, y] = scales(transform);
+    x.max(y)
+}
+
 /// Applies `paint` to `context`, returning `false` when it paints nothing. The path to paint is
 /// drawn `zoom` times its size in user space, which `transform` takes to the canvas.
 fn apply_paint(
@@ -287,6 +485,7 @@ fn apply_paint(
     opacity: f32,
     transform: Affine,
     zoom: f64,
+    budget: &Budget,
 ) -> bool {
     match paint {
         usvg::Paint::Color(color) => {
@@ -342,17 +541,18 @@ fn apply_paint(
             true
         }
         usvg::Paint::Pattern(pattern) => {
-            apply_pattern_paint(context, pattern, opacity, transform, zoom)
+            apply_pattern_paint(context, pattern, opacity, transform, zoom, budget)
         }
     }
 }
 
 fn apply_pattern_paint(
     context: &mut RenderContext,
-    pattern: &usvg::Pattern,
+    pattern: &Arc<usvg::Pattern>,
     opacity: f32,
     transform: Affine,
     zoom: f64,
+    budget: &Budget,
 ) -> bool {
     let rect = pattern.rect();
     let (pw, ph) = (f64::from(rect.width()), f64::from(rect.height()));
@@ -361,19 +561,44 @@ fn apply_pattern_paint(
     }
     let pattern_transform = to_affine(pattern.transform());
     let [sx, sy] = scales(transform * pattern_transform);
-    let tile_w = ((pw * sx).ceil() as u32).clamp(1, u32::from(MAX_PATTERN_TILE)) as u16;
-    let tile_h = ((ph * sy).ceil() as u32).clamp(1, u32::from(MAX_PATTERN_TILE)) as u16;
+    let id = Arc::as_ptr(pattern);
+    let whole = [pw * sx, ph * sy].map(|side| side.round().max(1.0));
+    let [tile_w, tile_h] = if budget.fits_tile(id, whole) {
+        whole
+    } else {
+        whole.map(|side| side.min(f64::from(MAX_PATTERN_TILE)))
+    }
+    .map(|side| side as u16);
     let scale_x = f64::from(tile_w) / pw;
     let scale_y = f64::from(tile_h) / ph;
 
-    let mut tile_ctx = RenderContext::new(tile_w, tile_h);
-    // The content is already relative to the tile's corner.
-    let tile_base = Affine::scale_non_uniform(scale_x, scale_y);
-    render_group(&mut tile_ctx, pattern.root(), tile_base, [tile_w, tile_h]);
-    let tile = finish(tile_ctx, tile_w, tile_h);
+    let key = (id, tile_w, tile_h);
+    let drawn = budget.tiles.borrow().get(&key).cloned();
+    let tile = match drawn {
+        Some(tile) => tile,
+        None => {
+            let size = [tile_w, tile_h];
+            let pixels = size.map(usize::from);
+            if !(budget.keep(pixels) && budget.passes(2, pixels)) {
+                return false;
+            }
+            let mut tile_ctx = RenderContext::new(tile_w, tile_h);
+            // The content is already relative to the tile's corner.
+            let tile_base = Affine::scale_non_uniform(scale_x, scale_y);
+            render_group(
+                &mut tile_ctx,
+                pattern.root(),
+                tile_base,
+                Target { size, budget },
+            );
+            let tile = Arc::new(finish(tile_ctx, size));
+            budget.tiles.borrow_mut().insert(key, tile.clone());
+            tile
+        }
+    };
 
     let paint = vello_cpu::Image {
-        image: vello_cpu::ImageSource::Pixmap(Arc::new(tile)),
+        image: vello_cpu::ImageSource::Pixmap(tile),
         sampler: ImageSampler {
             x_extend: Extend::Repeat,
             y_extend: Extend::Repeat,
@@ -458,7 +683,7 @@ fn apply_complex_clip(
     context: &mut RenderContext,
     clip: &usvg::ClipPath,
     parent_transform: Affine,
-    canvas_size: [u16; 2],
+    budget: &Budget,
 ) {
     context.set_transform(Affine::IDENTITY);
     context.push_layer(
@@ -469,9 +694,9 @@ fn apply_complex_clip(
         None,
     );
     let clip_transform = parent_transform * to_affine(clip.transform());
-    render_clip_group(context, clip.root(), clip_transform, canvas_size);
+    render_clip_group(context, clip.root(), clip_transform, budget);
     if let Some(nested) = clip.clip_path() {
-        apply_complex_clip(context, nested, clip_transform, canvas_size);
+        apply_complex_clip(context, nested, clip_transform, budget);
     }
     context.pop_layer();
 }
@@ -480,20 +705,24 @@ fn render_clip_group(
     context: &mut RenderContext,
     group: &usvg::Group,
     parent_transform: Affine,
-    canvas_size: [u16; 2],
+    budget: &Budget,
 ) {
+    if !budget.take(&budget.time, 1 << 12) {
+        return;
+    }
     let transform = parent_transform * to_affine(group.transform());
-    let isolated = group.clip_path().is_some() || group.mask().is_some();
-    if isolated {
+    let clip = group.clip_path();
+    if clip.is_some() {
         context.set_transform(Affine::IDENTITY);
         context.push_layer(None, None, None, None, None);
     }
     for node in group.children() {
         match node {
-            usvg::Node::Group(sub) => render_clip_group(context, sub, transform, canvas_size),
+            usvg::Node::Group(sub) => render_clip_group(context, sub, transform, budget),
             usvg::Node::Path(path) if path.is_visible() => {
                 let bez = to_bez_path(path.data());
-                if bez.is_empty() {
+                let size = [context.width(), context.height()];
+                if bez.is_empty() || !budget.path(&bez, transform, None, size) {
                     continue;
                 }
                 let rule = path
@@ -505,81 +734,102 @@ fn render_clip_group(
                 context.fill_path(&bez);
             }
             usvg::Node::Text(text) => {
-                render_clip_group(context, text.flattened(), transform, canvas_size);
+                render_clip_group(context, text.flattened(), transform, budget);
             }
             _ => {}
         }
     }
-    if let Some(sub_clip) = group.clip_path() {
-        apply_complex_clip(context, sub_clip, transform, canvas_size);
-    }
-    if let Some(sub_mask) = group.mask() {
-        apply_mask(context, sub_mask, transform, canvas_size);
-    }
-    if isolated {
+    if let Some(clip) = clip {
+        apply_complex_clip(context, clip, transform, budget);
         context.pop_layer();
     }
 }
 
-/// Renders an SVG `<mask>` offscreen and composites it onto the current isolated layer via `DestIn`.
-fn apply_mask(
-    context: &mut RenderContext,
+/// `group`'s content under `mask`, and the canvas point the pixels' corner lies at; `None` when
+/// they meet nowhere on the canvas.
+fn masked(
+    group: &usvg::Group,
     mask: &usvg::Mask,
-    parent_transform: Affine,
-    [width, height]: [u16; 2],
-) {
-    let mut mask_ctx = RenderContext::new(width, height);
-    let r = mask.rect();
-    let clip_rect = Rect::new(
-        f64::from(r.x()),
-        f64::from(r.y()),
-        f64::from(r.x() + r.width()),
-        f64::from(r.y() + r.height()),
-    );
-    mask_ctx.set_transform(parent_transform);
-    mask_ctx.push_clip_layer(&clip_rect.to_path(0.1));
-    render_group(
-        &mut mask_ctx,
-        mask.root(),
-        parent_transform,
-        [width, height],
-    );
-    if let Some(nested) = mask.mask() {
-        apply_mask(&mut mask_ctx, nested, parent_transform, [width, height]);
+    transform: Affine,
+    target: Target<'_>,
+) -> Option<(Pixmap, [f64; 2])> {
+    let [width, height] = target.size.map(f64::from);
+    let bounds = device_box(group.layer_bounding_box(), transform)
+        .intersect(device_box(mask.rect(), transform))
+        .intersect(Rect::new(0.0, 0.0, width, height));
+    if !(bounds.width() >= 1.0 && bounds.height() >= 1.0) {
+        return None;
     }
-    mask_ctx.pop_layer();
-    let mut mask_pixmap = finish(mask_ctx, width, height);
+    let size = [bounds.width() as u16, bounds.height() as u16];
+    let pixels = size.map(usize::from);
+    if !(target.budget.keep(pixels) && target.budget.passes(2, pixels)) {
+        return None;
+    }
+    let transform = Affine::translate((-bounds.x0, -bounds.y0)) * transform;
+    let target = Target { size, ..target };
+    let mut context = RenderContext::new(size[0], size[1]);
+    render_content(&mut context, group, transform, target);
+    let mut pixmap = finish(context, size);
+    let amounts = coverage(mask, transform, target)?;
+    scale_each(
+        pixmap.data_as_u8_slice_mut().as_chunks_mut::<4>().0,
+        &amounts,
+    );
+    pixmap.set_may_have_transparency(true);
+    Some((pixmap, [bounds.x0, bounds.y0]))
+}
 
-    if mask.kind() == usvg::MaskType::Luminance {
-        // Premultiplied RGB already carries alpha, so 0.2126*r + 0.7152*g + 0.0722*b
-        // equals luminance * alpha directly.
-        for px in mask_pixmap.data_as_u8_slice_mut().chunks_exact_mut(4) {
-            let lum =
-                (0.2126 * f32::from(px[0]) + 0.7152 * f32::from(px[1]) + 0.0722 * f32::from(px[2]))
-                    .round()
-                    .clamp(0.0, 255.0) as u8;
-            px[0] = 0;
-            px[1] = 0;
-            px[2] = 0;
-            px[3] = lum;
+/// How much of each pixel `mask` lets through.
+fn coverage(mask: &usvg::Mask, transform: Affine, target: Target<'_>) -> Option<Vec<u8>> {
+    let size = target.size;
+    if !target.budget.passes(2, size.map(usize::from)) {
+        return None;
+    }
+    let mut context = RenderContext::new(size[0], size[1]);
+    context.set_transform(transform);
+    context.push_clip_layer(&to_rect(mask.rect()).to_path(0.1));
+    render_group(&mut context, mask.root(), transform, target);
+    context.pop_layer();
+    let pixmap = finish(context, size);
+    // Premultiplied colours carry the alpha already: their luminance is the mask's.
+    let amount = |p: &Px| match mask.kind() {
+        usvg::MaskType::Alpha => p[3],
+        usvg::MaskType::Luminance => {
+            let [r, g, b, _] = p.map(f32::from);
+            (0.2126 * r + 0.7152 * g + 0.0722 * b).round() as u8
+        }
+    };
+    let pixels = pixmap.data_as_u8_slice().as_chunks::<4>().0;
+    let mut amounts: Vec<u8> = pixels.iter().map(amount).collect();
+    if let Some(nested) = mask.mask() {
+        for (amount, inner) in amounts.iter_mut().zip(coverage(nested, transform, target)?) {
+            *amount = div255(u32::from(*amount) * u32::from(inner)) as u8;
         }
     }
+    Some(amounts)
+}
 
-    let paint = vello_cpu::Image {
-        image: vello_cpu::ImageSource::Pixmap(Arc::new(mask_pixmap)),
-        sampler: ImageSampler::default(),
-    };
-    context.set_transform(Affine::IDENTITY);
-    context.push_layer(
-        None,
-        Some(BlendMode::new(Mix::Normal, Compose::DestIn)),
-        None,
-        None,
-        None,
-    );
-    context.set_paint(paint);
-    context.fill_rect(&Rect::new(0.0, 0.0, f64::from(width), f64::from(height)));
-    context.pop_layer();
+/// The whole device pixels `rect` touches.
+pub(super) fn device_box(rect: usvg::NonZeroRect, transform: Affine) -> Rect {
+    transform.transform_rect_bbox(to_rect(rect)).expand()
+}
+
+fn to_rect(rect: usvg::NonZeroRect) -> Rect {
+    Rect::new(
+        f64::from(rect.x()),
+        f64::from(rect.y()),
+        f64::from(rect.x() + rect.width()),
+        f64::from(rect.y() + rect.height()),
+    )
+}
+
+/// The length of a segment's control polygon, at least its own.
+fn length(segment: &PathSeg) -> f64 {
+    match *segment {
+        PathSeg::Line(l) => l.p0.distance(l.p1),
+        PathSeg::Quad(q) => q.p0.distance(q.p1) + q.p1.distance(q.p2),
+        PathSeg::Cubic(c) => c.p0.distance(c.p1) + c.p1.distance(c.p2) + c.p2.distance(c.p3),
+    }
 }
 
 fn to_affine(t: usvg::Transform) -> Affine {
@@ -671,6 +921,10 @@ mod tests {
     use super::*;
 
     fn rasterize(svg: &str, width: u16, height: u16) -> Pixmap {
+        try_rasterize(svg, width, height).unwrap()
+    }
+
+    fn try_rasterize(svg: &str, width: u16, height: u16) -> Result<Pixmap, String> {
         let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
         let size = tree.size();
         let transform = Affine::scale_non_uniform(
@@ -919,6 +1173,181 @@ mod tests {
         let pixmap = rasterize(svg, 20, 10);
         assert_eq!(pixel_at(&pixmap, 5, 5), [0, 255, 0, 255]);
         assert_eq!(pixel_at(&pixmap, 15, 5), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_masked_group_keeps_its_place_and_opacity() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+            <defs>
+                <mask id="half" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="20">
+                    <rect x="10" width="10" height="20" fill="#ffffff"/>
+                </mask>
+                <mask id="both" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="20"
+                    mask="url(#half)" style="mask-type:alpha">
+                    <rect y="5" width="40" height="5"/>
+                </mask>
+            </defs>
+            <g transform="translate(10 5)" opacity="0.5">
+                <rect x="5" width="20" height="10" fill="#ff0000" mask="url(#both)"/>
+            </g>
+        </svg>"##;
+        let pixmap = rasterize(svg, 40, 20);
+        let inside = pixel_at(&pixmap, 25, 12);
+        assert!(inside[0].abs_diff(128) <= 1 && inside[3].abs_diff(128) <= 1);
+        // Outside the inner mask, above the outer one, and off the shape.
+        for (x, y) in [(17, 12), (32, 12), (25, 7), (5, 12)] {
+            assert_eq!(pixel_at(&pixmap, x, y), [0, 0, 0, 0], "at {x}, {y}");
+        }
+    }
+
+    #[test]
+    fn a_small_file_cannot_ask_for_endless_work() {
+        let svg = |body: &str| {
+            format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">{body}</svg>"##
+            )
+        };
+        // A dash too many is left out, as in other renderers.
+        let dashed = svg(r##"<path d="M0 0H1e20" stroke="#000" stroke-dasharray="1"/>"##);
+        assert!(try_rasterize(&dashed, 10, 10).is_ok());
+        let curve = svg(r##"<path d="M0 0Q1e18 0 1e18 1e18"/>"##);
+        assert!(try_rasterize(&curve, 10, 10).is_err());
+        // A short path has a long outline when its stroke is wide.
+        for path in [
+            r#"d="M5 5H6" stroke-linecap="round""#,
+            r#"d="M4 4H6V6" stroke-linejoin="round""#,
+            r#"d="M4 4Q6 4 6 6""#,
+        ] {
+            let wide = svg(&format!(
+                r##"<path {path} fill="none" stroke="#000" stroke-width="1e15"/>"##
+            ));
+            assert!(try_rasterize(&wide, 10, 10).is_err(), "{path}");
+        }
+
+        let budget = Budget::new();
+        assert!((0..4).all(|_| budget.keep([4096, 4096])));
+        assert!(!budget.keep([1, 1]));
+        assert!(!budget.passes(1, [1, 1]), "once spent, nothing more draws");
+
+        // How often one image may draw a path that covers its canvas, or crosses all of it.
+        let times = |path: &str| {
+            let (path, budget) = (BezPath::from_svg(path).unwrap(), Budget::new());
+            (0..100_000)
+                .take_while(|_| budget.path(&path, Affine::IDENTITY, None, [2048, 2048]))
+                .count()
+        };
+        assert!((100..10_000).contains(&times("M0 0H2048V2048H0Z")));
+        let hatch: String = (0..512).map(|x| format!("M{} 0V2048", x * 4)).collect();
+        assert!((10..100).contains(&times(&hatch)));
+    }
+
+    #[test]
+    fn shapes_far_off_and_tiles_too_large_draw_wherever_they_are_used() {
+        let far = r##"<path fill="#fff" d="M0-6e8H8V8L0 9z"/>"##;
+        let tiled = r##"<path fill="url(#huge)" d="M0 0h8v8"/>"##;
+        for shape in [far, tiled] {
+            let square = |with: &str| format!(r##"<path fill="#fff" d="M0 0h8v8H0z" {with}/>"##);
+            for (place, body) in [
+                ("alone", shape.to_string()),
+                (
+                    "mask",
+                    format!(r#"<mask id="m">{shape}</mask>"#) + &square(r#"mask="url(#m)""#),
+                ),
+                (
+                    "clip",
+                    format!(r#"<clipPath id="c">{shape}</clipPath>"#)
+                        + &square(r#"clip-path="url(#c)""#),
+                ),
+                (
+                    "marker",
+                    format!(
+                        r##"<marker id="k" markerUnits="userSpaceOnUse" markerWidth="8"
+                            markerHeight="8">{shape}</marker>
+                        <path d="M0 0L1 1" marker-start="url(#k)"/>"##
+                    ),
+                ),
+                (
+                    "pattern",
+                    format!(
+                        r##"<pattern id="p" patternUnits="userSpaceOnUse" width="8" height="8">
+                            {shape}</pattern><path fill="url(#p)" d="M0 0h8v8H0z"/>"##
+                    ),
+                ),
+                (
+                    "filter",
+                    format!(
+                        r##"<defs><g id="g">{shape}</g></defs>
+                        <filter id="f"><feImage href="#g"/></filter>"##
+                    ) + &square(r#"filter="url(#f)""#),
+                ),
+            ] {
+                let svg = format!(
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+                        <pattern id="huge" patternUnits="userSpaceOnUse" width="1e6" height="1e6">
+                            <path d="M0 0h8v8"/>
+                        </pattern>{body}</svg>"##
+                );
+                let pixmap = try_rasterize(&svg, 8, 8).unwrap();
+                if shape == far && place != "filter" {
+                    assert_eq!(pixel_at(&pixmap, 4, 4), [255; 4], "{place}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn filters_within_filters_share_one_limit() {
+        let floods = |id: &str, count: usize, image: &str| {
+            let floods: String = (0..count)
+                .map(|n| format!(r#"<feFlood result="r{n}"/>"#))
+                .collect();
+            let read: String = (0..count)
+                .map(|n| format!(r#"<feMergeNode in="r{n}"/>"#))
+                .collect();
+            format!(r#"<filter id="{id}">{floods}{image}<feMerge>{read}</feMerge></filter>"#)
+        };
+        let drawn = |inner: usize, outer: usize| {
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">{}{}
+                    <defs><rect id="g" width="1024" height="1024" filter="url(#inner)"/></defs>
+                    <rect width="1024" height="1024" filter="url(#outer)"/></svg>"##,
+                floods("inner", inner, ""),
+                floods("outer", outer, r##"<feImage href="#g"/>"##),
+            );
+            try_rasterize(&svg, 1024, 1024).is_ok()
+        };
+        assert!(drawn(1, 25) && drawn(25, 1));
+        assert!(!drawn(25, 25), "one holds its results while the other runs");
+        assert!(!drawn(1, 100));
+    }
+
+    #[test]
+    fn a_pattern_used_many_times_draws_its_tile_once() {
+        // Each level draws the one below ten times.
+        let mut defs = String::new();
+        for level in 0..3 {
+            let fill = match level {
+                0 => "#ff0000".to_string(),
+                _ => format!("url(#p{})", level - 1),
+            };
+            let rects = format!(r#"<rect width="10" height="10" fill="{fill}"/>"#).repeat(10);
+            defs += &format!(
+                r#"<pattern id="p{level}" patternUnits="userSpaceOnUse" width="10" height="10">{rects}</pattern>"#
+            );
+        }
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><defs>{defs}</defs><rect width="10" height="10" fill="url(#p2)"/></svg>"#
+        );
+        let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).unwrap();
+        let budget = Budget::new();
+        let target = Target {
+            size: [10, 10],
+            budget: &budget,
+        };
+        let drawn = render_children(tree.root(), Affine::IDENTITY, target);
+        assert_eq!(pixel_at(&drawn, 5, 5), [255, 0, 0, 255]);
+        // Three tiles, and what each of the 1 + 3 × 10 boxes takes to fill.
+        assert_eq!(Budget::PIXELS - budget.pixels.get(), 3 * 100 + 31 * 48);
     }
 
     #[test]

@@ -664,6 +664,7 @@ document nested deeper than its limit, or one that outgrows a budget as its refe
 `svg::Picture` is the only way to draw them: it refuses a shape that begins 2^28 pixels above its canvas and reaches it, on which the rasterizer panics. Before
 anything is drawn, `svg/budget.rs` counts the memory and the work the drawing takes (every layer, pattern tile, mask, clip path and filter result, in pictures inside filters too).
 One past a limit is drawn smaller as a whole, down to 256 pixels on the longer side, and refused only if that is still too much; its natural size and its box stay.
+The rasterizer counts again as it draws (`svg_raster::Budget`: dashes, curve lines, offscreen pixels); work a small file can multiply must be charged there too. Past it the picture is drawn once more at 256 pixels.
 An SVG that takes 32 MB or more, or about half a second, to draw goes to a thread of its own, one at a time, so two of them never add up and other images do not wait. Decodes are sized to the painted box (half-octave steps per
 side; only growth re-requests; an unsized `<image>` whose picture's size is not known
 yet has no box, so it decodes whole and that decode gives the size, which relays the

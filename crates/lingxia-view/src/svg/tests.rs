@@ -772,7 +772,7 @@ fn a_drawing_just_within_its_limits_is_drawn_as_it_would_be_without_them() {
     let [kept, _] = budget::count(&whole, at, (8, 8), budget::LIMITS).unwrap();
     assert!(kept > 97 * budget::LIMITS[0] / 100, "{kept}");
     let scale = kurbo::Affine::scale(f64::from(at.sx));
-    let pixels = crate::renderer::svg_raster::render(&whole, scale, 8, 8);
+    let pixels = crate::renderer::svg_raster::render(&whole, scale, 8, 8).unwrap();
     let drawn = Bitmap::decode(svg.as_bytes()).unwrap();
     assert_eq!(drawn.pixels().data_as_u8_slice(), pixels.data_as_u8_slice());
     // Work: one octave more is refused.
