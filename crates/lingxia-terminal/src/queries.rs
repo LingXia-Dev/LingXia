@@ -8,6 +8,12 @@ use alacritty_terminal::vte::ansi::{Color, CursorShape, CursorStyle, NamedColor}
 pub const COLOR_SCHEME_REPORTS: u16 = 2031;
 /// `CSI ? 2048 h`: tell the program each new size in the stream, which signals cannot do in order.
 pub const SIZE_REPORTS: u16 = 2048;
+/// `CSI ? 5 h`: text and background change places.
+pub const REVERSE_SCREEN: u16 = 5;
+/// Older ways to the alternate screen than 1049, and to what 1049 does with the cursor.
+pub const ALTERNATE_SCREEN: u16 = 47;
+pub const CLEARED_ALTERNATE_SCREEN: u16 = 1047;
+pub const SAVED_CURSOR: u16 = 1048;
 
 /// A sequence the emulator drops, by what stands between `CSI` and its final byte.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +36,13 @@ pub enum Request {
     PushTitle,
     /// `CSI 23 t`: brings it back.
     PopTitle,
+    /// `CSI > 4 ; … m`: xterm's `modifyOtherKeys`, by its level.
+    ModifyOtherKeys(u8),
+    /// `CSI ? 4 m`
+    ModifyOtherKeysState,
+    /// `CSI … m` with 21 for a double underline, which the emulator takes for the end of bold.
+    /// Written the newer way.
+    Pen(String),
     /// `CSI ! p`: back to the modes a program expects, with the screen and cursor left alone.
     SoftReset,
 }
@@ -38,8 +51,40 @@ fn own_mode(mode: &[u8]) -> Option<u16> {
     match mode {
         b"2031" => Some(COLOR_SCHEME_REPORTS),
         b"2048" => Some(SIZE_REPORTS),
+        b"5" => Some(REVERSE_SCREEN),
+        b"47" => Some(ALTERNATE_SCREEN),
+        b"1047" => Some(CLEARED_ALTERNATE_SCREEN),
+        b"1048" => Some(SAVED_CURSOR),
         _ => None,
     }
+}
+
+/// Writes 21 among the parameters of `CSI … m` as `4:2`.
+fn with_double_underline(csi: &[u8]) -> Option<String> {
+    /// Longer ones come here cut short.
+    const LONGEST: usize = 31;
+
+    if csi.len() > LONGEST || !csi.windows(2).any(|pair| pair == b"21") {
+        return None;
+    }
+    let text = std::str::from_utf8(csi).ok()?;
+    let mut params: Vec<&str> = text.split(';').collect();
+    let mut changed = false;
+    let mut index = 0;
+    while index < params.len() {
+        index += match (params[index], params.get(index + 1)) {
+            // The number of a color, or its parts.
+            ("38" | "48" | "58", Some(&"5")) => 3,
+            ("38" | "48" | "58", Some(&"2")) => 5,
+            ("21", _) => {
+                params[index] = "4:2";
+                changed = true;
+                1
+            }
+            _ => 1,
+        };
+    }
+    changed.then(|| params.join(";"))
 }
 
 impl Request {
@@ -48,6 +93,12 @@ impl Request {
             (b">" | b">0", b'q') => Some(Self::Version),
             (b"?996", b'n') => Some(Self::ColorScheme),
             (b"!", b'p') => Some(Self::SoftReset),
+            (b"?4", b'm') => Some(Self::ModifyOtherKeysState),
+            (b">" | b">4" | b">4;", b'm') | (b">4", b'n') => Some(Self::ModifyOtherKeys(0)),
+            ([b'>', b'4', b';', level @ b'0'..=b'3'], b'm') => {
+                Some(Self::ModifyOtherKeys((level - b'0').min(2)))
+            }
+            (_, b'm') => with_double_underline(csi).map(Self::Pen),
             (_, b't') => match csi.split(|&byte| byte == b';').next() {
                 Some(b"16") => Some(Self::CellSize),
                 Some(b"22") => Some(Self::PushTitle),
@@ -83,7 +134,10 @@ impl Request {
 
     /// The emulator would answer this one too, and wrongly, or keep titles without limit.
     pub fn is_ours_alone(&self) -> bool {
-        matches!(self, Self::ModeState(_) | Self::PushTitle | Self::PopTitle)
+        matches!(
+            self,
+            Self::ModeState(_) | Self::PushTitle | Self::PopTitle | Self::Pen(_)
+        )
     }
 }
 

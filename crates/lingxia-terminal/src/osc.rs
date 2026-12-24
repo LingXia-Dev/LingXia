@@ -440,6 +440,9 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
         }
         b"9" => {
             let first = parts.next()?;
+            if first == b"9" {
+                return reported_directory(body.get(b"9;9;".len()..)?);
+            }
             if first == b"4" {
                 let state = parse_u8(parts.next()?)?;
                 let percent = parts.next().and_then(parse_u8).map(|p| p.min(100));
@@ -507,6 +510,9 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
                 _ => None,
             }
         }
+        // VS Code's and iTerm2's.
+        b"633" => reported_directory(body.strip_prefix(b"633;P;Cwd=")?),
+        b"1337" => reported_directory(body.strip_prefix(b"1337;CurrentDir=")?),
         b"133" => match parts.next()? {
             b"A" => Some(OscSemantic::PromptStart),
             b"B" => Some(OscSemantic::InputStart),
@@ -529,6 +535,16 @@ pub fn parse_osc(body: &[u8]) -> Option<OscSemantic> {
         },
         _ => None,
     }
+}
+
+/// A directory given as a path, which says nothing of the machine it is on.
+fn reported_directory(path: &[u8]) -> Option<OscSemantic> {
+    let path = std::str::from_utf8(path).ok()?.trim_matches('"');
+    let absolute = path.starts_with(['/', '\\']) || path.as_bytes().get(1) == Some(&b':');
+    absolute.then(|| OscSemantic::Cwd {
+        path: path.to_string(),
+        here: true,
+    })
 }
 
 /// The percent-decoded path in a `file://` URL, and whether it is on this machine.
@@ -722,6 +738,26 @@ mod tests {
     }
 
     #[test]
+    fn parses_the_other_ways_to_report_a_directory() {
+        for (body, expected) in [
+            (r#"9;9;"C:\a;b""#, r"C:\a;b"),
+            ("633;P;Cwd=/tmp/a", "/tmp/a"),
+            ("1337;CurrentDir=/tmp/a", "/tmp/a"),
+        ] {
+            assert_eq!(
+                parse_osc(body.as_bytes()),
+                Some(OscSemantic::Cwd {
+                    path: expected.to_string(),
+                    here: true
+                }),
+                "{body}"
+            );
+        }
+        assert_eq!(parse_osc(b"1337;CurrentDir=~"), None);
+        assert_eq!(parse_osc(b"1337;SetMark"), None);
+    }
+
+    #[test]
     fn parses_cwd_with_percent_decoding() {
         let path = |body: &[u8]| match parse_osc(body) {
             Some(OscSemantic::Cwd { path, .. }) => Some(path),
@@ -810,7 +846,6 @@ mod tests {
             })
         );
         // Not notifications but ConEmu's commands.
-        assert_eq!(parse_osc(b"9;9;C:\\work"), None);
         assert_eq!(parse_osc(b"9;1;100"), None);
         // Control characters are stripped, empty payloads dropped.
         assert_eq!(

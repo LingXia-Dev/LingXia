@@ -12,6 +12,11 @@ pub const ALL_KEYS: u8 = 8;
 pub const ASSOCIATED_TEXT: u8 = 16;
 const KNOWN: u8 = 31;
 
+/// xterm's older `modifyOtherKeys`, as bits beside those above: the keys that had no form of their
+/// own, and every key with a modifier. A program that asks for both ways gets the kitty one.
+pub const MODIFIED_KEYS: u8 = 32;
+pub const ALL_MODIFIED_KEYS: u8 = 64;
+
 /// `CSI … u` from a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyboardRequest {
@@ -85,9 +90,20 @@ impl ModeStack {
 pub struct KeyboardModes {
     main: ModeStack,
     alternate: ModeStack,
+    /// xterm keeps one level for both screens.
+    pub modify_other_keys: u8,
 }
 
 impl KeyboardModes {
+    /// The kitty flags, or the bit of the xterm level if there are none.
+    pub fn in_use(&self, alternate_screen: bool) -> u8 {
+        match (self.flags(alternate_screen), self.modify_other_keys) {
+            (0, 1) => MODIFIED_KEYS,
+            (0, 2..) => ALL_MODIFIED_KEYS,
+            (flags, _) => flags,
+        }
+    }
+
     pub fn flags(&self, alternate_screen: bool) -> u8 {
         if alternate_screen {
             self.alternate.flags()
@@ -134,6 +150,8 @@ fn named_key(vk: u32) -> Option<Key> {
         0x74 => Key::Tilde(15),
         0x75..=0x79 => Key::Tilde((vk - 0x75) as u8 + 17),
         0x7a | 0x7b => Key::Tilde((vk - 0x7a) as u8 + 23),
+        // F13 to F24.
+        0x7c..=0x87 => Key::Unicode(57376 + vk - 0x7c),
         _ => return None,
     })
 }
@@ -151,6 +169,71 @@ fn modifier_key(vk: u32) -> Option<Key> {
         0x5c => 57450,
         _ => return None,
     }))
+}
+
+/// Encodes a key press for a program that asked for `modifyOtherKeys`, for `all` keys with a
+/// modifier or for those which look the same without it.
+pub fn encode_modified(
+    event: TerminalKeyEvent,
+    all: bool,
+    application_cursor: bool,
+) -> Option<String> {
+    if event.kind == TerminalKeyKind::Release || event.super_key {
+        return None;
+    }
+    let plain = |event| crate::encode_key_event(event, application_cursor);
+    let Some(character) = event.character else {
+        return plain(event);
+    };
+    let typed_with_altgr = event.ctrl && event.alt && !character.is_control();
+    let base = event
+        .base
+        .filter(|base| !base.is_control())
+        .or_else(|| match character as u32 {
+            // These have keys of their own.
+            0x08 | 0x09 | 0x0d | 0x1b | 0x7f => None,
+            0 => Some(' '),
+            code @ 1..=26 => char::from_u32(code + 96),
+            code @ 28..=31 => char::from_u32(code + 64),
+            _ => Some(character),
+        });
+    let only_shift = event.shift && !event.ctrl && !event.alt;
+    if typed_with_altgr
+        || !(event.shift || event.ctrl || event.alt)
+        || (only_shift && (base.is_some() || character == '\t'))
+    {
+        return plain(event);
+    }
+    let code = match (base, character) {
+        (Some(base), _) if event.shift && base.is_alphabetic() => {
+            base.to_uppercase().next().unwrap_or(base)
+        }
+        (Some(base), typed) if event.shift && !typed.is_control() && typed != base => typed,
+        (Some(base), _) => base,
+        (None, '\u{8}' | '\u{7f}') => '\u{7f}',
+        (None, key) => key,
+    };
+    if !all {
+        let only_alt = event.alt && !event.ctrl;
+        let control = base
+            .map(|base| base.to_ascii_lowercase())
+            .filter(|_| event.ctrl)
+            .and_then(|base| match base {
+                'a'..='z' | '[' | '\\' | ']' | '^' | '_' | '@' => Some(base as u8 & 0x1f),
+                ' ' => Some(0),
+                '/' => Some(0x1f),
+                _ => None,
+            });
+        if let Some(control) = control {
+            let alt = if event.alt { "\u{1b}" } else { "" };
+            return Some(format!("{alt}{}", char::from(control)));
+        }
+        if (only_alt && !event.shift) || (only_alt && base.is_some()) {
+            return plain(event);
+        }
+    }
+    let modifiers = 1 + u8::from(event.shift) + 2 * u8::from(event.alt) + 4 * u8::from(event.ctrl);
+    Some(format!("\u{1b}[27;{modifiers};{}~", code as u32))
 }
 
 /// Encodes a key for a program that asked for `flags`, which are not 0. `None` for an event it did
@@ -302,6 +385,53 @@ mod tests {
 
     fn sent(event: TerminalKeyEvent, flags: u8) -> String {
         encode(event, flags).unwrap_or_default()
+    }
+
+    #[test]
+    fn modified_keys_have_the_forms_of_xterm() {
+        let chord = |event: TerminalKeyEvent, shift, alt, ctrl| TerminalKeyEvent {
+            shift,
+            alt,
+            ctrl,
+            ..event
+        };
+        let sent = |event, all| encode_modified(event, all, false).unwrap_or_default();
+        for all in [false, true] {
+            assert_eq!(sent(typed('a', 'a'), all), "a");
+            assert_eq!(sent(chord(typed('A', 'a'), true, false, false), all), "A");
+            assert_eq!(sent(control('\r'), all), "\r");
+            let shift_enter = chord(control('\r'), true, false, false);
+            assert_eq!(sent(shift_enter, all), "\x1b[27;2;13~");
+            let ctrl_enter = chord(control('\r'), false, false, true);
+            assert_eq!(sent(ctrl_enter, all), "\x1b[27;5;13~");
+            assert_eq!(
+                sent(chord(control('\t'), true, false, false), all),
+                "\x1b[Z"
+            );
+            let ctrl_one = chord(typed('1', '1'), false, false, true);
+            assert_eq!(sent(ctrl_one, all), "\x1b[27;5;49~");
+            assert_eq!(sent(chord(typed('@', 'q'), false, true, true), all), "@");
+            assert_eq!(
+                sent(chord(named(0x26), false, false, true), all),
+                "\x1b[1;5A"
+            );
+        }
+        // Control-C ends programs that asked for the lower level only.
+        for event in [typed('\u{3}', 'c'), typed('c', 'c'), control('\u{3}')] {
+            assert_eq!(sent(chord(event, false, false, true), false), "\u{3}");
+            assert_eq!(
+                sent(chord(event, false, false, true), true),
+                "\x1b[27;5;99~"
+            );
+        }
+        assert_eq!(
+            sent(chord(typed('b', 'b'), false, true, false), false),
+            "\x1bb"
+        );
+        assert_eq!(
+            sent(chord(typed('b', 'b'), false, true, false), true),
+            "\x1b[27;3;98~"
+        );
     }
 
     #[test]

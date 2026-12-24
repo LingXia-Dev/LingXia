@@ -553,6 +553,14 @@ enum LingXiaTerminalKeyMapper {
         case 109: return LingXiaTerminalKeyInput(vk: 0x79)
         case 103: return LingXiaTerminalKeyInput(vk: 0x7A)
         case 111: return LingXiaTerminalKeyInput(vk: 0x7B) // F12
+        case 105: return LingXiaTerminalKeyInput(vk: 0x7C)
+        case 107: return LingXiaTerminalKeyInput(vk: 0x7D)
+        case 113: return LingXiaTerminalKeyInput(vk: 0x7E)
+        case 106: return LingXiaTerminalKeyInput(vk: 0x7F)
+        case 64: return LingXiaTerminalKeyInput(vk: 0x80)
+        case 79: return LingXiaTerminalKeyInput(vk: 0x81)
+        case 80: return LingXiaTerminalKeyInput(vk: 0x82)
+        case 90: return LingXiaTerminalKeyInput(vk: 0x83) // F20
         default: return nil
         }
     }

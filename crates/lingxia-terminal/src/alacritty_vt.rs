@@ -780,6 +780,8 @@ struct VtInner {
     color_scheme_reports: bool,
     /// The program wants each new size in the stream.
     size_reports: bool,
+    /// Text and background have changed places (DECSCNM).
+    reversed: bool,
     /// The three above as they were when the running command started.
     modes_before_command: Option<(KeyboardModes, bool, bool)>,
     statuses: ProgramStatuses,
@@ -1113,6 +1115,7 @@ impl VtScreen {
                 keyboard: KeyboardModes::default(),
                 color_scheme_reports: false,
                 size_reports: false,
+                reversed: false,
                 modes_before_command: None,
                 statuses: ProgramStatuses::default(),
                 statuses_changed: false,
@@ -1746,6 +1749,11 @@ impl VtScreen {
         let default_bg = colors[NamedColor::Background]
             .map(|rgb| [rgb.r, rgb.g, rgb.b])
             .unwrap_or(theme.bg);
+        let (default_fg, default_bg) = if inner.reversed {
+            (default_bg, default_fg)
+        } else {
+            (default_fg, default_bg)
+        };
         let resolve = resolver(colors, theme);
 
         // The blob is filled in column order, which is what lets a
@@ -1824,6 +1832,11 @@ impl VtScreen {
         let default_bg = colors[NamedColor::Background]
             .map(|rgb| [rgb.r, rgb.g, rgb.b])
             .unwrap_or(theme.bg);
+        let (default_fg, default_bg) = if inner.reversed {
+            (default_bg, default_fg)
+        } else {
+            (default_fg, default_bg)
+        };
 
         let resolve = |color: AnsiColor, base: [u8; 3]| -> [u8; 3] {
             match color {
@@ -1950,7 +1963,7 @@ impl VtScreen {
         let inner = self.inner.lock();
         inner
             .keyboard
-            .flags(inner.term.mode().contains(TermMode::ALT_SCREEN))
+            .in_use(inner.term.mode().contains(TermMode::ALT_SCREEN))
     }
 
     /// Bracketed-paste mode (2004): paste payloads should be wrapped
@@ -2284,6 +2297,7 @@ impl VtInner {
                 self.keyboard = KeyboardModes::default();
                 self.color_scheme_reports = false;
                 self.size_reports = false;
+                self.reversed = false;
                 self.update_statuses(ProgramStatuses::clear);
             }
             TappedControl::Keyboard { request, .. } => {
@@ -2315,6 +2329,40 @@ impl VtInner {
         ));
     }
 
+    fn set_mode(&mut self, mode: u16, on: bool) {
+        match mode {
+            queries::COLOR_SCHEME_REPORTS => self.color_scheme_reports = on,
+            queries::SIZE_REPORTS => {
+                self.size_reports = on;
+                if on {
+                    self.report_size();
+                }
+            }
+            queries::REVERSE_SCREEN => {
+                if self.reversed != on {
+                    self.reversed = on;
+                    self.damage.mark_full();
+                    self.generation = self.generation.wrapping_add(1);
+                }
+            }
+            queries::SAVED_CURSOR => self.advance_counted(if on { b"\x1b7" } else { b"\x1b8" }),
+            _ => {
+                if self.term.mode().contains(TermMode::ALT_SCREEN) == on {
+                    return;
+                }
+                // Unlike 1049, these leave the cursor where it is.
+                let point = self.term.grid().cursor.point;
+                let switch = format!(
+                    "\x1b[?1049{}\x1b[{};{}H",
+                    if on { 'h' } else { 'l' },
+                    point.line.0 + 1,
+                    point.column.0 + 1
+                );
+                self.advance_counted(switch.as_bytes());
+            }
+        }
+    }
+
     fn answer(&mut self, request: Request) {
         match request {
             Request::Version => self.reply(concat!(
@@ -2330,23 +2378,19 @@ impl VtInner {
             Request::ColorScheme => self.reply(&queries::color_scheme_report(self.theme.bg)),
             Request::SetModes { modes, on } => {
                 for mode in modes {
-                    if mode == queries::COLOR_SCHEME_REPORTS {
-                        self.color_scheme_reports = on;
-                    } else {
-                        self.size_reports = on;
-                        if on {
-                            self.report_size();
-                        }
-                    }
+                    self.set_mode(mode, on);
                 }
             }
             Request::ModeState(mode) => {
-                let on = if mode == queries::COLOR_SCHEME_REPORTS {
-                    self.color_scheme_reports
-                } else {
-                    self.size_reports
+                let state = match mode {
+                    queries::COLOR_SCHEME_REPORTS => self.color_scheme_reports,
+                    queries::SIZE_REPORTS => self.size_reports,
+                    queries::REVERSE_SCREEN => self.reversed,
+                    // Saving the cursor is an act and no state.
+                    queries::SAVED_CURSOR => false,
+                    _ => self.term.mode().contains(TermMode::ALT_SCREEN),
                 };
-                self.reply(&format!("\x1b[?{mode};{}$y", if on { 1 } else { 2 }));
+                self.reply(&format!("\x1b[?{mode};{}$y", if state { 1 } else { 2 }));
             }
             Request::Capabilities(names) => {
                 for name in names {
@@ -2375,6 +2419,12 @@ impl VtInner {
                     self.listener.set_title(title);
                 }
             }
+            Request::ModifyOtherKeys(level) => self.keyboard.modify_other_keys = level,
+            Request::ModifyOtherKeysState => {
+                let level = self.keyboard.modify_other_keys;
+                self.reply(&format!("\x1b[>4;{level}m"));
+            }
+            Request::Pen(params) => self.advance_counted(format!("\x1b[{params}m").as_bytes()),
             Request::SoftReset => {
                 let point = self.term.grid().cursor.point;
                 // Setting the scroll region moves the cursor home, which is then what is saved.
@@ -3476,6 +3526,52 @@ mod tests {
             text(screen.main_screen_text()),
             ["one", "two", "three", "four$"]
         );
+    }
+
+    #[test]
+    fn the_older_ways_to_the_alternate_screen_work() {
+        for mode in ["47", "1047"] {
+            let (screen, answers) = answering_screen();
+            screen.feed(format!("main\x1b[?{mode}h").as_bytes());
+            assert!(screen.is_alternate_screen());
+            assert_eq!(screen.screen_text().rows[0].text.trim_end(), "");
+            screen.feed(format!("\x1b[5;7H\x1b[?{mode}$p\x1b[?{mode}l").as_bytes());
+            assert!(!screen.is_alternate_screen());
+            assert_eq!(screen.screen_text().rows[0].text.trim_end(), "main");
+            screen.feed(b"\x1b[6n");
+            assert_eq!(answers(), format!("\x1b[?{mode};1$y\x1b[5;7R"));
+        }
+        let (screen, answers) = answering_screen();
+        screen.feed(b"\x1b[3;4H\x1b[?1048h\x1b[H\x1b[?1048l\x1b[6n");
+        assert_eq!(answers(), "\x1b[3;4R");
+    }
+
+    #[test]
+    fn a_reversed_screen_swaps_the_default_colors() {
+        let (screen, _) = answering_screen();
+        let colors = || {
+            let shown = screen.snapshot();
+            (shown.default_fg, shown.default_bg)
+        };
+        let (fg, bg) = colors();
+        screen.feed(b"\x1b[?5h");
+        assert_eq!(colors(), (bg, fg));
+        screen.feed(b"\x1b[?5l");
+        assert_eq!(colors(), (fg, bg));
+    }
+
+    #[test]
+    fn twenty_one_underlines_twice() {
+        let (screen, _) = answering_screen();
+        screen.feed(b"\x1b[1;21mx\x1b[0;38;5;21my");
+        let inner = screen.inner.lock();
+        let row = &inner.term.grid()[Line(0)];
+        assert!(
+            row[Column(0)]
+                .flags
+                .contains(Flags::BOLD | Flags::DOUBLE_UNDERLINE)
+        );
+        assert!(!row[Column(1)].flags.intersects(Flags::ALL_UNDERLINES));
     }
 
     #[test]

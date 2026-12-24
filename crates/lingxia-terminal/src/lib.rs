@@ -1350,6 +1350,10 @@ pub fn terminal_encode_key(id: u64, event: TerminalKeyEvent) -> Option<String> {
         let session = session.lock().ok()?;
         (session.vt.is_decckm(), session.vt.keyboard_flags())
     };
+    if flags & (keyboard::MODIFIED_KEYS | keyboard::ALL_MODIFIED_KEYS) != 0 {
+        let all = flags & keyboard::ALL_MODIFIED_KEYS != 0;
+        return keyboard::encode_modified(event, all, application_cursor);
+    }
     // Without either of these a key press keeps its old form.
     if flags & (keyboard::DISAMBIGUATE | keyboard::ALL_KEYS) != 0
         || (flags & keyboard::EVENT_TYPES != 0 && event.kind != TerminalKeyKind::Press)
@@ -1362,7 +1366,7 @@ pub fn terminal_encode_key(id: u64, event: TerminalKeyEvent) -> Option<String> {
     encode_key_event(event, application_cursor)
 }
 
-/// The kitty keyboard modes the program turned on, 0 for none. A host that gets keys and text as
+/// The keyboard modes the program turned on, kitty's or xterm's, 0 for none. A host that gets keys and text as
 /// separate messages needs to know which of them to send.
 pub fn terminal_keyboard_flags(id: u64) -> u8 {
     session(id).map_or(0, |session| {
@@ -1535,6 +1539,14 @@ pub fn encode_key_event(event: TerminalKeyEvent, application_cursor: bool) -> Op
         0x79 => number(21),
         0x7a => number(23),
         0x7b => number(24), // VK_F12
+        0x7c => number(25),
+        0x7d => number(26),
+        0x7e => number(28),
+        0x7f => number(29),
+        0x80 => number(31),
+        0x81 => number(32),
+        0x82 => number(33),
+        0x83 => number(34), // VK_F20
         _ => return None,
     })
 }
