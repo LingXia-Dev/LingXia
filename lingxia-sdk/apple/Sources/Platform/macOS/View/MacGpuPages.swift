@@ -868,6 +868,11 @@ extension GpuPageView: PullRefreshPage {
     var refreshBackground: NSColor? { chrome?.canvas }
     @objc var automationAppId: String { info.app_id.toString() }
     @objc var automationPageInstanceId: String { info.page_instance_id.toString() }
+    /// Whether this view shows the page `webtag` of `appId` on screen.
+    @objc func automationShows(_ appId: String, webtag: String) -> Bool {
+        window != nil && !isHiddenOrHasHiddenAncestor
+            && refreshAppId == appId && refreshWebTag == webtag
+    }
 }
 
 private extension String {
