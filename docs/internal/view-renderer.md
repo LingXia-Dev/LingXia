@@ -652,10 +652,10 @@ convert OS events and report pointer state; they compute no geometry.
 Loads are asynchronous and cancellable. Identity is `(src, retryKey)`; the session
 owns settled outcomes and delivers `onLoad`/`onError` once per identity, after
 presentation. Obsolete tokens cancel queued and running loads. Resource authority and
-byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is rasterized by resvg with text, fonts and `<image>` hrefs disabled, and follows the box upward too.
+byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is parsed by usvg and drawn on vello_cpu, with text, fonts and `<image>` hrefs disabled, and follows the box upward too.
 `svg::parse` is the only way to usvg for bytes we do not ship, the Windows shell's icons included: it refuses a
 document nested deeper than its limit, or one that outgrows a budget as its references are followed and its paths stroked.
-`svg::Picture` is the only way to resvg for them: it refuses a shape that begins 2^28 pixels above its canvas and reaches it, on which the rasterizer panics. Before
+`svg::Picture` is the only way to draw them: it refuses a shape that begins 2^28 pixels above its canvas and reaches it, on which the rasterizer panics. Before
 anything is drawn, `svg/budget.rs` counts the memory and the work the drawing takes (every layer, pattern tile, mask, clip path and filter result, in pictures inside filters too).
 One past a limit is drawn smaller as a whole, down to 256 pixels on the longer side, and refused only if that is still too much; its natural size and its box stay.
 An SVG that takes 32 MB or more, or about half a second, to draw goes to a thread of its own, one at a time, so two of them never add up and other images do not wait. Decodes are sized to the painted box (half-octave steps per

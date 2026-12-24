@@ -4767,7 +4767,6 @@ name = "lingxia-windows-sdk"
 version = "0.41.0"
 dependencies = [
  "image",
- "kurbo 0.13.1",
  "lingxia",
  "lingxia-browser",
  "lingxia-browser-shell",
@@ -4787,13 +4786,10 @@ dependencies = [
  "lingxia-webview",
  "lingxia-windows-contract",
  "log",
- "peniko",
  "serde_json",
  "thiserror 2.0.20",
  "tokio",
  "usvg 0.48.1",
- "vello_common",
- "vello_cpu",
  "windows",
  "windows-core",
 ]

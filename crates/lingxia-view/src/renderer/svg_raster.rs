@@ -1,7 +1,7 @@
 //! Rasterizes parsed `usvg::Tree` documents onto a `vello_common::pixmap::Pixmap` via `vello_cpu`.
 //!
-//! Replaces `resvg` + `tiny-skia` so the runtime shares a single 2D CPU rasterizer (`vello_cpu`)
-//! across `<canvas>` and SVG images without pulling a duplicate rendering stack.
+//! The runtime's one SVG rasterizer. `crate::svg::Picture` is the way to it: it keeps out what takes
+//! too much to draw.
 
 use crate::pixmap::Pixmap;
 use kurbo::{Affine, BezPath, Cap, Join, Rect, Shape, Stroke};
@@ -54,7 +54,8 @@ fn render_group(
     let mut pushed_layers = 0usize;
 
     if needs_layer {
-        let blend = (blend_mode != Mix::Normal).then(|| BlendMode::new(blend_mode, Compose::SrcOver));
+        let blend =
+            (blend_mode != Mix::Normal).then(|| BlendMode::new(blend_mode, Compose::SrcOver));
         let alpha = (opacity < 1.0).then_some(opacity);
         context.set_transform(Affine::IDENTITY);
         context.push_layer(None, blend, alpha, None, None);
@@ -302,8 +303,14 @@ fn build_stops(stops: &[usvg::Stop]) -> Option<Vec<ColorStop>> {
     if out.len() == 1 {
         let only = out[0];
         out = vec![
-            ColorStop { offset: 0.0, ..only },
-            ColorStop { offset: 1.0, ..only },
+            ColorStop {
+                offset: 0.0,
+                ..only
+            },
+            ColorStop {
+                offset: 1.0,
+                ..only
+            },
         ];
     }
     Some(out)
@@ -423,7 +430,12 @@ fn apply_mask(
     );
     mask_ctx.set_transform(parent_transform);
     mask_ctx.push_clip_layer(&clip_rect.to_path(0.1));
-    render_group(&mut mask_ctx, mask.root(), parent_transform, [width, height]);
+    render_group(
+        &mut mask_ctx,
+        mask.root(),
+        parent_transform,
+        [width, height],
+    );
     if let Some(nested) = mask.mask() {
         apply_mask(&mut mask_ctx, nested, parent_transform, [width, height]);
     }
@@ -576,7 +588,12 @@ mod tests {
         </svg>"##;
         let pixmap = rasterize(svg, 20, 20);
         let left = pixel_at(&pixmap, 4, 10);
-        assert!(left[0].abs_diff(128) <= 2 && left[1] == 0 && left[2] == 0 && left[3].abs_diff(128) <= 2);
+        assert!(
+            left[0].abs_diff(128) <= 2
+                && left[1] == 0
+                && left[2] == 0
+                && left[3].abs_diff(128) <= 2
+        );
         assert_eq!(pixel_at(&pixmap, 15, 10), [0, 0, 255, 255]);
     }
 
