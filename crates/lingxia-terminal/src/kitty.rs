@@ -9,7 +9,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use flate2::read::ZlibDecoder;
-use image::codecs::png::PngEncoder;
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{ColorType, GenericImageView, ImageEncoder, ImageFormat, ImageReader, Limits};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -845,29 +845,19 @@ fn decode_image(command: &Command, bytes: Vec<u8>) -> Result<StoredImage, &'stat
         }
         24 | 32 => {
             validate_dimensions(command.width, command.height)?;
-            let channels = if command.format == 24 { 3 } else { 4 };
+            let (channels, color) = if command.format == 24 {
+                (3, ColorType::Rgb8)
+            } else {
+                (4, ColorType::Rgba8)
+            };
             let expected = command.width as usize * command.height as usize * channels;
             if bytes.len() != expected {
                 return Err("EINVAL:pixel payload size");
             }
-            let rgba = if channels == 4 {
-                bytes
-            } else {
-                bytes
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 0xff])
-                    .collect()
-            };
             let mut png = Vec::new();
-            PngEncoder::new(&mut png)
-                .write_image(
-                    &rgba,
-                    command.width,
-                    command.height,
-                    ColorType::Rgba8.into(),
-                )
+            // The terminal waits for this. Choosing a filter for each row takes most of the time.
+            PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Sub)
+                .write_image(&bytes, command.width, command.height, color.into())
                 .map_err(|_| "EINVAL:PNG encode")?;
             Ok(StoredImage {
                 width: command.width,
