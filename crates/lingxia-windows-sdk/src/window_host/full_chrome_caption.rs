@@ -1,4 +1,4 @@
-//! Caption overlay for `chrome: 'full'` page windows.
+//! Caption overlay for `chrome: 'full'` page windows, and for a host under a cover.
 //!
 //! The page WebView fills the client (edge-to-edge), so host-painted caption
 //! buttons would sit *under* the composition surface and its child HWND would
@@ -77,8 +77,21 @@ struct OverlayInteraction {
 static OVERLAYS: OnceLock<Mutex<HashMap<isize, CaptionOverlay>>> = OnceLock::new();
 static INTERACTIONS: OnceLock<Mutex<HashMap<isize, OverlayInteraction>>> = OnceLock::new();
 
+/// The caption overlay of `host`, if it has one.
+pub(super) fn overlay_window(host: HWND) -> Option<isize> {
+    OVERLAYS
+        .get()
+        .and_then(|overlays| overlays.lock().ok())
+        .and_then(|overlays| {
+            overlays
+                .get(&hwnd_handle(host))
+                .map(|overlay| overlay.window)
+        })
+}
+
 pub(super) fn sync_full_chrome_caption_overlay(hwnd: HWND) {
-    if !is_full_chrome_window(hwnd) || !is_window_visible(hwnd) || is_minimized(hwnd) {
+    let served = is_full_chrome_window(hwnd) || cover::wants_caption(hwnd);
+    if !served || !is_window_visible(hwnd) || is_minimized(hwnd) {
         destroy_full_chrome_caption_overlay(hwnd);
         return;
     }
@@ -119,11 +132,12 @@ pub(super) fn sync_full_chrome_caption_overlay(hwnd: HWND) {
     unsafe {
         let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin);
         let overlay_hwnd = hwnd_from_handle(overlay);
+        let above = cover::control_order(hwnd);
         // Size and upload the layered bitmap before SWP_SHOWWINDOW so DWM never composites
         // an empty popup frame ahead of its controls.
         let _ = WindowsAndMessaging::SetWindowPos(
             overlay_hwnd,
-            Some(WindowsAndMessaging::HWND_TOP),
+            Some(above),
             origin.x,
             origin.y,
             rect.right - rect.left,
@@ -134,7 +148,7 @@ pub(super) fn sync_full_chrome_caption_overlay(hwnd: HWND) {
         if !is_window_visible(overlay_hwnd) {
             let _ = WindowsAndMessaging::SetWindowPos(
                 overlay_hwnd,
-                Some(WindowsAndMessaging::HWND_TOP),
+                Some(above),
                 0,
                 0,
                 0,

@@ -352,6 +352,12 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
+    /// Whether the user can get at `window`, a host window or one inside or over it. False
+    /// behind a cover, where the mouse and the keyboard do not go either.
+    fn within_reach(&self, _window: isize) -> bool {
+        true
+    }
+
     fn present_webview_as_group_main(&self, _webtag: &WebTag, _group_key: String) -> StdResult<()> {
         unsupported_operation("present_webview_as_group_main")
     }
@@ -381,6 +387,12 @@ pub trait WindowsHostBackend: Send + Sync {
         _anchor: Option<&WebTag>,
     ) -> StdResult<()> {
         self.present_webview_as_overlay(webtag, width, height, width_ratio, height_ratio, position)
+    }
+
+    /// Present a plugin's cover: a float over the host's whole window, sidebar and title bar
+    /// included, that keeps the user from everything behind it.
+    fn present_webview_as_cover(&self, webtag: &WebTag) -> StdResult<()> {
+        self.present_webview_as_overlay(webtag, 0.0, 0.0, 1.0, 1.0, 0)
     }
 
     /// Move keyboard focus into a shown WebView's content.
@@ -563,6 +575,13 @@ pub fn presentation_region(hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
 /// See [`WindowsHostBackend::window_region`]; `None` without a shell, which covers the window.
 pub fn window_region(hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
     BACKEND.get()?.window_region(hwnd)
+}
+
+/// See [`WindowsHostBackend::within_reach`].
+pub fn within_reach(window: isize) -> bool {
+    BACKEND
+        .get()
+        .is_none_or(|backend| backend.within_reach(window))
 }
 
 fn backend() -> StdResult<&'static Arc<dyn WindowsHostBackend>> {
@@ -1168,6 +1187,11 @@ pub fn present_webview_as_overlay_anchored(
         position,
         anchor,
     )
+}
+
+/// See [`WindowsHostBackend::present_webview_as_cover`].
+pub fn present_webview_as_cover(webtag: &WebTag) -> StdResult<()> {
+    backend()?.present_webview_as_cover(webtag)
 }
 
 pub fn focus_webview_content(webtag: &WebTag) {

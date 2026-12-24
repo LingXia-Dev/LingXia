@@ -100,9 +100,10 @@ flowchart LR
   window, the rest of it dimmed; a press beside the panel or Escape closes it; for desktop windows).
   The dimmed ground comes at once, the panel with its page's first frame, or after 1 s with a
   small system spinner that goes when the page has drawn. A float
-  opened over either is laid out over the window too. On macOS nothing under them is reached by
-  pointer, keyboard or VoiceOver: the host window (`LxAppWindow.cover`) cannot become key and hands
-  the keyboard on. A launch waits for a `Cover`, never for a `Drawer`. The
+  opened over either is laid out over the window too. Nothing under them is reached by pointer,
+  keyboard or a screen reader: the host window (macOS `LxAppWindow.cover`, Windows
+  `window_host/cover.rs`) hands the keyboard on. Its buttons, edges, minimizing and maximizing stay
+  the host's. A launch waits for a `Cover`, never for a `Drawer`. The
   page runs in home's Logic, is owned by the home lxapp (not by its top page) with an isolated
   instance, and needs neither home on screen nor home's single `lx.plugin.open` slot. One
   native flow per plugin id; `lx.plugin.close(result)` ends the plugin's front flow as it is called:

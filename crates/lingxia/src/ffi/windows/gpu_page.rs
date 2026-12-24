@@ -406,6 +406,9 @@ impl Shell for Bridge {
     fn console(&self, token: i64, level: log::Level, message: &str) {
         gpu_page::console(token, level, message);
     }
+    fn within_reach(&self, window: isize) -> bool {
+        lingxia_windows_contract::within_reach(window)
+    }
     fn restart(&self, token: i64, connection: u64) -> bool {
         gpu_page::restart(token, connection)
     }

@@ -28,7 +28,7 @@ thread_local! {
 
 /// `WM_GETOBJECT`: hand UIA the page's root.
 pub(crate) fn get_object(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
-    if lparam.0 as i32 != UiaRootObjectId {
+    if lparam.0 as i32 != UiaRootObjectId || on_page(hwnd.0 as isize, |_| ()).is_none() {
         return None;
     }
     let root = ROOTS.with(|roots| {
@@ -68,12 +68,15 @@ pub(crate) fn call(lparam: LPARAM) -> LRESULT {
     LRESULT(0)
 }
 
-/// `work` on the page thread, with the page; `None` when the page is gone.
+/// `work` on the page thread, with the page; `None` when the page is gone or out of reach.
 fn on_page<T>(hwnd: isize, work: impl FnOnce(&Rc<Page>) -> T) -> Option<T> {
     let mut work = Some(work);
     let mut out = None;
     let mut run = || {
-        if let (Some(work), Some(page)) = (work.take(), crate::view::page_for(hwnd)) {
+        if let (Some(work), Some(page)) = (
+            work.take(),
+            crate::view::page_for(hwnd).filter(|page| page.within_reach()),
+        ) {
             out = Some(work(&page));
         }
     };
@@ -821,7 +824,10 @@ impl IExpandCollapseProvider_Impl for Element_Impl {
 /// Tell listening clients what changed on the page in `hwnd`. On the page thread.
 pub(crate) fn announce(hwnd: isize, events: &[AccessibilityEffect]) {
     // SAFETY: a plain query.
-    if hwnd == 0 || !unsafe { UiaClientsAreListening() }.as_bool() {
+    if hwnd == 0
+        || !unsafe { UiaClientsAreListening() }.as_bool()
+        || on_page(hwnd, |_| ()).is_none()
+    {
         return;
     }
     let element = |id: u32| -> IRawElementProviderSimple {

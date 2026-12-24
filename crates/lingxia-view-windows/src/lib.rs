@@ -133,6 +133,12 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
         [false, false]
     }
+    /// Whether the user can get at the page in `window`; false behind a page that covers its
+    /// whole window.
+    fn within_reach(&self, window: isize) -> bool {
+        let _ = window;
+        true
+    }
     /// Logical height of a `chrome: 'full'` window's top drag strip above this page on desktop.
     fn window_top_inset(&self, token: i64) -> f32 {
         let _ = token;
@@ -1150,6 +1156,10 @@ impl Page {
             self.attached.set(true);
             self.attach(window_width, window_height);
         }
+    }
+
+    pub(crate) fn within_reach(&self) -> bool {
+        self.host.adapter().shell.within_reach(self.hwnd)
     }
 
     /// Pixels per point of the page: a simulated device's ratio, else the window's.

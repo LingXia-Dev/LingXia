@@ -12,7 +12,7 @@ use lingxia_windows_contract::{
     ASIDE_PANEL_ID, WindowsAsidePanelEvent, WindowsAsidePanelTab, WindowsNavAnimation,
     WindowsPanelPosition, active_host_window_is_device_framed,
     configure_webview_surface_interaction, focus_active_main_webview, focus_webview_content,
-    hide_host_panel, hide_webview_window, navigate_webview_window,
+    hide_host_panel, hide_webview_window, navigate_webview_window, present_webview_as_cover,
     present_webview_as_overlay_anchored, present_webview_in_active_group, refresh_aside_panel,
     release_webview_panel, set_aside_panel_tabs, set_webview_close_handler,
     set_windows_aside_panel_event_handler, show_webview_as_adaptive_panel,
@@ -774,6 +774,10 @@ fn present_entry(id: &str, entry: &SurfaceEntry, target: PresentationTarget) -> 
             panel_position_for(None, entry.placement.position),
             None,
         ),
+        // Only a plugin's cover is a float with full chrome.
+        (SurfaceRole::Float, _) if entry.chrome == WindowChrome::Full => {
+            present_webview_as_cover(&entry.webtag)
+        }
         (SurfaceRole::Float, _) => {
             let p = &entry.placement;
             // A float an aside lxapp opens anchors to that aside, as on

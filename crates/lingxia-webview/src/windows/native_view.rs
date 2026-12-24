@@ -52,6 +52,11 @@ pub trait WindowsWebViewNativeViewHost: Send + Sync {
         false
     }
 
+    /// Whether the user can get at the WebView in `window`; false behind a cover.
+    fn within_reach(&self, _window: isize) -> bool {
+        true
+    }
+
     fn webview_parent_bounds(&self, view: WindowsWebViewNativeView) -> StdResult<RECT> {
         let hwnd = hwnd_from_handle(view.window);
         let mut rect = RECT::default();
@@ -530,6 +535,12 @@ pub(crate) fn webview_parent_bounds(view: WindowsWebViewNativeView) -> StdResult
 
 pub(crate) fn hwnd_from_handle(handle: isize) -> HWND {
     HWND(handle as *mut c_void)
+}
+
+pub(crate) fn within_host_reach(window: HWND) -> bool {
+    NATIVE_VIEW_HOST
+        .get()
+        .is_none_or(|host| host.within_reach(window.0 as isize))
 }
 
 pub(crate) fn handle_host_accelerator(webtag: &WebTag, virtual_key: u32) -> bool {
