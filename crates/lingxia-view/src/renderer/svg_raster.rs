@@ -3,6 +3,7 @@
 //! The runtime's one SVG rasterizer. `crate::svg::Picture` is the way to it: it keeps out what takes
 //! too much to draw.
 
+use super::svg_filter;
 use crate::pixmap::Pixmap;
 use kurbo::{Affine, BezPath, Cap, Join, Rect, Shape, Stroke};
 use peniko::color::{AlphaColor, DynamicColor, Srgb};
@@ -21,10 +22,49 @@ const MAX_PATTERN_TILE: u16 = 1024;
 pub(crate) fn render(tree: &usvg::Tree, transform: Affine, width: u16, height: u16) -> Pixmap {
     let mut context = RenderContext::new(width, height);
     render_group(&mut context, tree.root(), transform, [width, height]);
+    finish(context, width, height)
+}
+
+/// What `context` (`width` × `height`) drew.
+pub(super) fn finish(mut context: RenderContext, width: u16, height: u16) -> Pixmap {
     context.flush();
     let mut output = Pixmap::new(width, height);
     context.render(&mut output, &mut Resources::new());
     output
+}
+
+/// `group`'s children alone under `transform`, without what the group itself does to them.
+pub(super) fn render_children(
+    group: &usvg::Group,
+    transform: Affine,
+    width: u16,
+    height: u16,
+) -> Pixmap {
+    let mut context = RenderContext::new(width, height);
+    for node in group.children() {
+        render_node(&mut context, node, transform, [width, height]);
+    }
+    finish(context, width, height)
+}
+
+/// Draws `pixmap` pixel for pixel, its corner at `at`.
+pub(super) fn draw_pixmap(context: &mut RenderContext, pixmap: Pixmap, at: [f64; 2]) {
+    let rect = Rect::new(
+        0.0,
+        0.0,
+        f64::from(pixmap.width()),
+        f64::from(pixmap.height()),
+    );
+    context.set_transform(Affine::translate((at[0], at[1])));
+    context.set_paint(vello_cpu::Image {
+        image: vello_cpu::ImageSource::Pixmap(Arc::new(pixmap)),
+        sampler: ImageSampler {
+            quality: ImageQuality::Low,
+            ..ImageSampler::default()
+        },
+    });
+    context.reset_paint_transform();
+    context.fill_rect(&rect);
 }
 
 fn render_group(
@@ -74,8 +114,12 @@ fn render_group(
         pushed_layers += 1;
     }
 
-    for node in group.children() {
-        render_node(context, node, transform, canvas_size);
+    if group.filters().is_empty() {
+        for node in group.children() {
+            render_node(context, node, transform, canvas_size);
+        }
+    } else if let Some((pixmap, at)) = svg_filter::filtered(group, transform, canvas_size) {
+        draw_pixmap(context, pixmap, at);
     }
 
     if let Some(clip) = deferred_clip {
@@ -266,9 +310,7 @@ fn apply_pattern_paint(
     let tile_base = Affine::scale_non_uniform(scale_x, scale_y)
         * Affine::translate((-f64::from(rect.x()), -f64::from(rect.y())));
     render_group(&mut tile_ctx, pattern.root(), tile_base, [tile_w, tile_h]);
-    tile_ctx.flush();
-    let mut tile = Pixmap::new(tile_w, tile_h);
-    tile_ctx.render(&mut tile, &mut Resources::new());
+    let tile = finish(tile_ctx, tile_w, tile_h);
 
     let paint = vello_cpu::Image {
         image: vello_cpu::ImageSource::Pixmap(Arc::new(tile)),
@@ -445,10 +487,7 @@ fn apply_mask(
         apply_mask(&mut mask_ctx, nested, parent_transform, [width, height]);
     }
     mask_ctx.pop_layer();
-    mask_ctx.flush();
-
-    let mut mask_pixmap = Pixmap::new(width, height);
-    mask_ctx.render(&mut mask_pixmap, &mut Resources::new());
+    let mut mask_pixmap = finish(mask_ctx, width, height);
 
     if mask.kind() == usvg::MaskType::Luminance {
         // Premultiplied RGB already carries alpha, so 0.2126*r + 0.7152*g + 0.0722*b
@@ -545,7 +584,7 @@ fn map_spread(spread: usvg::SpreadMethod) -> Extend {
     }
 }
 
-fn map_blend_mode(mode: usvg::BlendMode) -> Mix {
+pub(super) fn map_blend_mode(mode: usvg::BlendMode) -> Mix {
     match mode {
         usvg::BlendMode::Normal => Mix::Normal,
         usvg::BlendMode::Multiply => Mix::Multiply,
@@ -651,6 +690,61 @@ mod tests {
         assert_eq!(pixel_at(&pixmap, 65, 50), [255, 0, 0, 255]);
         let [r, _, b, _] = pixel_at(&pixmap, 90, 50);
         assert!(r.abs_diff(127) <= 8 && b.abs_diff(127) <= 8);
+    }
+
+    #[test]
+    fn a_filter_graph_draws_a_shadow_under_its_source() {
+        // As design tools export a drop shadow.
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <defs>
+                <filter id="f" x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse">
+                    <feFlood flood-opacity="0" result="clear"/>
+                    <feColorMatrix in="SourceAlpha" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"/>
+                    <feOffset dy="8"/>
+                    <feGaussianBlur stdDeviation="6"/>
+                    <feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0"/>
+                    <feBlend in2="clear" result="shadow"/>
+                    <feBlend in="SourceGraphic" in2="shadow"/>
+                </filter>
+            </defs>
+            <g filter="url(#f)"><rect x="25" y="20" width="50" height="50" fill="#ffffff"/></g>
+        </svg>"##;
+        let pixmap = rasterize(svg, 100, 100);
+        assert_eq!(pixel_at(&pixmap, 50, 45), [255, 255, 255, 255]);
+        let [r, g, b, a] = pixel_at(&pixmap, 50, 76);
+        assert_eq!([r, g, b], [0, 0, 0]);
+        assert!((60..=95).contains(&a), "{a}");
+        assert_eq!(pixel_at(&pixmap, 50, 8), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_filter_merges_results_by_name_and_reads_past_the_canvas() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+            <defs>
+                <filter id="f" x="-20" y="0" width="40" height="10" filterUnits="userSpaceOnUse">
+                    <feOffset dx="10" result="moved"/>
+                    <feMerge><feMergeNode in="moved"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+            </defs>
+            <g filter="url(#f)">
+                <rect x="-8" y="0" width="5" height="10" fill="#0000ff"/>
+                <rect x="8" y="0" width="1" height="10" fill="#ff0000"/>
+            </g>
+        </svg>"##;
+        let pixmap = rasterize(svg, 20, 10);
+        assert_eq!(pixel_at(&pixmap, 4, 5), [0, 0, 255, 255]);
+        assert_eq!(pixel_at(&pixmap, 8, 5), [255, 0, 0, 255]);
+        assert_eq!(pixel_at(&pixmap, 18, 5), [255, 0, 0, 255]);
+        assert_eq!(pixel_at(&pixmap, 12, 5), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn content_under_a_filter_that_is_not_drawn_still_shows() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+            <defs><filter id="f"><feTurbulence baseFrequency="0.1"/></filter></defs>
+            <rect width="20" height="10" fill="#ff0000" filter="url(#f)"/>
+        </svg>"##;
+        assert_eq!(pixel_at(&rasterize(svg, 20, 10), 10, 5), [255, 0, 0, 255]);
     }
 
     #[test]
