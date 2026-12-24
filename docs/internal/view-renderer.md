@@ -696,9 +696,10 @@ Memory pressure releases every surface but the revealing page's;
 backgrounding alone is not pressure. A page under another lxapp counts as hidden:
 its frames and canvas loop stop.
 
-A CPU page drops its pixels when hidden but keeps the display list they showed:
-shown again with a list that diffs as unchanged, while its window has not been
-lost, it draws and presents nothing.
+A CPU page drops its pixels when hidden or under memory pressure but keeps the
+display list they showed: shown again with a list that diffs as unchanged, while
+its window has not been lost, it draws and presents nothing, and a screenshot
+paints the list again.
 
 A kept page shows at once only when its last frame is still current; a
 hidden page whose target or environment changed renders one catch-up frame as
