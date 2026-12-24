@@ -18,7 +18,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     self, GW_OWNER, WNDCLASSW, WS_CHILD, WS_POPUP, WS_VISIBLE,
@@ -435,8 +435,56 @@ unsafe extern "system" fn overlay_proc(
                 if let Some(hit) = resize_hit_test(host, (point.x, point.y)) {
                     return hit;
                 }
+                let mut point = lparam_screen_point(lparam);
+                unsafe {
+                    let _ = ScreenToClient(hwnd, &mut point);
+                }
+                // Windows 11 opens its snap layouts over this answer only.
+                if button_at(overlay_client(hwnd), (point.x, point.y))
+                    == Some(WindowsFrameButton::Maximize)
+                {
+                    return LRESULT(WindowsAndMessaging::HTMAXBUTTON as isize);
+                }
             }
             LRESULT(WindowsAndMessaging::HTCLIENT as isize)
+        }
+        WindowsAndMessaging::WM_NCMOUSEMOVE => {
+            let Some(host) = overlay_host(hwnd) else {
+                return LRESULT(0);
+            };
+            let hover = (wparam.0 == WindowsAndMessaging::HTMAXBUTTON as usize)
+                .then_some(WindowsFrameButton::Maximize);
+            if overlay_interaction(host).hover != hover {
+                update_overlay_interaction(host, |state| state.hover = hover);
+                upload_overlay(hwnd);
+            }
+            let mut track = TRACKMOUSEEVENT {
+                cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE | TME_NONCLIENT,
+                hwndTrack: hwnd,
+                dwHoverTime: 0,
+            };
+            unsafe {
+                let _ = TrackMouseEvent(&mut track);
+                // The layouts are the host's: it is the window they place.
+                WindowsAndMessaging::DefWindowProcW(host, msg, wparam, lparam)
+            }
+        }
+        WindowsAndMessaging::WM_NCLBUTTONDOWN | WindowsAndMessaging::WM_NCLBUTTONDBLCLK
+            if wparam.0 == WindowsAndMessaging::HTMAXBUTTON as usize =>
+        {
+            if let Some(host) = overlay_host(hwnd) {
+                update_overlay_interaction(host, |state| {
+                    state.hover = Some(WindowsFrameButton::Maximize);
+                    state.pressed = Some(WindowsFrameButton::Maximize);
+                });
+                upload_overlay(hwnd);
+                // The release comes as a client message then, wherever the pointer is.
+                unsafe {
+                    let _ = SetCapture(hwnd);
+                }
+            }
+            LRESULT(0)
         }
         WindowsAndMessaging::WM_NCLBUTTONDOWN => {
             if let Some(host) = overlay_host(hwnd) {
@@ -468,10 +516,16 @@ unsafe extern "system" fn overlay_proc(
             }
             LRESULT(0)
         }
-        WM_MOUSELEAVE => {
+        WM_MOUSELEAVE | WindowsAndMessaging::WM_NCMOUSELEAVE => {
             if let Some(host) = overlay_host(hwnd) {
+                // Between maximize and its neighbours this comes after the move that set the
+                // new hover.
+                let from_maximize = msg == WindowsAndMessaging::WM_NCMOUSELEAVE;
                 update_overlay_interaction(host, |state| {
-                    state.hover = None;
+                    let on_maximize = state.hover == Some(WindowsFrameButton::Maximize);
+                    if on_maximize == from_maximize || state.pressed.is_some() {
+                        state.hover = None;
+                    }
                 });
                 upload_overlay(hwnd);
             }
