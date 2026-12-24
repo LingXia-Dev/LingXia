@@ -615,10 +615,11 @@ impl EventQueue {
 
 // ── Event listener ─────────────────────────────────────────────────────
 
-/// Requests the terminal raises mid-`advance` that need `Term` state to
-/// answer. They are queued and replied to after `advance` returns,
-/// when the `Term` borrow is released.
+/// Answers the terminal raises mid-`advance`. Some need `Term` state, which is readable only once
+/// `advance` returns; the others wait with them, since a program matches answers to its questions
+/// by their order.
 enum PendingReply {
+    Text(String),
     Color(usize, Arc<dyn Fn(AnsiRgb) -> String + Sync + Send>),
     TextAreaSize(Arc<dyn Fn(WindowSize) -> String + Sync + Send>),
 }
@@ -662,9 +663,7 @@ impl EventListener for ListenerHandle {
     fn send_event(&self, event: Event) {
         match event {
             Event::PtyWrite(text) => {
-                if let Some(write_pty) = &self.write_pty {
-                    write_pty(text.as_bytes());
-                }
+                let _ = self.pending.send(PendingReply::Text(text));
             }
             Event::Title(mut title) => {
                 title.truncate(title.floor_char_boundary(MAX_TITLE_BYTES));
@@ -1103,14 +1102,13 @@ impl VtScreen {
         let inner = &mut *inner;
         let tapped = inner.tap.feed_controls(bytes);
         let linefeeds = inner.tap.take_linefeeds();
-        let cell_size_queries = inner.tap.take_cell_size_queries();
-        inner.answer_cell_size_queries(cell_size_queries);
         let mut last = 0;
         for control in tapped {
             let (start, end) = control.span();
             if start < last {
                 // The sequence started in an earlier feed call and its
                 // bytes were already parsed; only record its semantics.
+                inner.answer_pending_replies();
                 inner.record_control(control);
                 continue;
             }
@@ -1141,6 +1139,8 @@ impl VtScreen {
                 inner.publish_update();
                 continue;
             }
+            // Before what recording it may answer.
+            inner.answer_pending_replies();
             inner.record_control(control);
             if synchronized {
                 inner.parser.advance(&mut inner.term, b"\x1b[?2026h");
@@ -1920,21 +1920,6 @@ impl VtScreen {
 }
 
 impl VtInner {
-    fn answer_cell_size_queries(&mut self, count: usize) {
-        if count > 0
-            && let Some(write_pty) = &self.listener.write_pty
-        {
-            let response = format!(
-                "\x1b[6;{};{}t",
-                self.cell_height_px.max(1),
-                self.cell_width_px.max(1)
-            );
-            for _ in 0..count {
-                write_pty(response.as_bytes());
-            }
-        }
-    }
-
     fn advance_grid(&mut self, bytes: &[u8], linefeeds: &[usize], offset: usize) {
         let mut start = 0;
         // In order, and looked up rather than walked: output may be a control and a line feed by turns.
@@ -2189,6 +2174,11 @@ impl VtInner {
                 "\x1bP>|LingXia ",
                 env!("CARGO_PKG_VERSION"),
                 "\x1b\\"
+            )),
+            Request::CellSize => self.reply(&format!(
+                "\x1b[6;{};{}t",
+                self.cell_height_px.max(1),
+                self.cell_width_px.max(1)
             )),
             Request::ColorScheme => self.reply(&queries::color_scheme_report(self.theme.bg)),
             Request::SetModes { modes, on } => {
@@ -2539,6 +2529,7 @@ impl VtInner {
                 continue;
             };
             let response = match reply {
+                PendingReply::Text(text) => text,
                 PendingReply::Color(index, format) => {
                     let rgb = self.term.colors()[index].unwrap_or_else(|| {
                         let [r, g, b] = match index {
@@ -2910,6 +2901,30 @@ mod tests {
             started.elapsed() < Duration::from_secs(20),
             "{:?}",
             started.elapsed()
+        );
+    }
+
+    #[test]
+    fn answers_come_in_the_order_of_the_questions() {
+        let (screen, answers) = answering_screen();
+        screen.resize(80, 24, 8, 16).unwrap();
+        screen.feed(b"\x1b]11;?\x1b\\\x1b[c\x1b[14t\x1b[16t\x1b[5n\x1b[>0q\x1b[6n");
+        let answers = answers();
+        let places: Vec<_> = [
+            "\x1b]11;",
+            "\x1b[?6c",
+            "\x1b[4;",
+            "\x1b[6;16;8t",
+            "\x1b[0n",
+            "\x1bP>|",
+            "\x1b[1;1R",
+        ]
+        .iter()
+        .map(|answer| answers.find(answer))
+        .collect();
+        assert!(
+            places.iter().all(Option::is_some) && places.is_sorted(),
+            "{answers:?}"
         );
     }
 

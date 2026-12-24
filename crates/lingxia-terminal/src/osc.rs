@@ -116,7 +116,6 @@ pub struct OscTap {
     buffer: Vec<u8>,
     csi: Vec<u8>,
     linefeeds: Vec<usize>,
-    cell_size_queries: usize,
     erased_lines: usize,
     /// Length so far of the OSC being read, kept or not.
     osc_len: usize,
@@ -208,9 +207,6 @@ impl OscTap {
                         start = index;
                         self.state = TapState::Esc;
                     } else if (0x40..=0x7e).contains(&byte) {
-                        if byte == b't' && self.csi == b"16" {
-                            self.cell_size_queries += 1;
-                        }
                         let end = index + 1;
                         if byte == b'u'
                             && let Some(request) = KeyboardRequest::parse(&self.csi)
@@ -373,10 +369,6 @@ impl OscTap {
 
     pub fn take_linefeeds(&mut self) -> Vec<usize> {
         std::mem::take(&mut self.linefeeds)
-    }
-
-    pub fn take_cell_size_queries(&mut self) -> usize {
-        std::mem::take(&mut self.cell_size_queries)
     }
 }
 

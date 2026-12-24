@@ -14,6 +14,8 @@ pub const SIZE_REPORTS: u16 = 2048;
 pub enum Request {
     /// `CSI > q`: name and version.
     Version,
+    /// `CSI 16 t`: the size of a cell in pixels.
+    CellSize,
     /// `CSI ? 996 n`: light or dark.
     ColorScheme,
     /// Modes of ours turned on or off.
@@ -47,6 +49,7 @@ impl Request {
             (b"?996", b'n') => Some(Self::ColorScheme),
             (b"!", b'p') => Some(Self::SoftReset),
             (_, b't') => match csi.split(|&byte| byte == b';').next() {
+                Some(b"16") => Some(Self::CellSize),
                 Some(b"22") => Some(Self::PushTitle),
                 Some(b"23") => Some(Self::PopTitle),
                 _ => None,
