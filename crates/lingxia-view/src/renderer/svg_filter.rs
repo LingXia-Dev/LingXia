@@ -7,7 +7,7 @@
 
 use super::raster::blur::blur_axes;
 use super::raster::canvas::{Px, scale};
-use super::svg_raster;
+use super::svg_raster::{self, scales};
 use crate::pixmap::Pixmap;
 use kurbo::{Affine, Rect};
 use peniko::{BlendMode, Compose, Mix};
@@ -74,12 +74,6 @@ fn supported(filter: &Filter) -> bool {
         );
     }
     missing.is_none()
-}
-
-/// Device pixels per user unit along each axis.
-fn scales(transform: Affine) -> [f64; 2] {
-    let [a, b, c, d, ..] = transform.as_coeffs();
-    [a.hypot(b), c.hypot(d)]
 }
 
 /// How far the filter can move ink, in device pixels.

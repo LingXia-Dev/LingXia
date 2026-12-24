@@ -5,7 +5,7 @@
 
 use super::svg_filter;
 use crate::pixmap::Pixmap;
-use kurbo::{Affine, BezPath, Cap, Join, Rect, Shape, Stroke};
+use kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect, Shape, Stroke, Vec2};
 use peniko::color::{AlphaColor, DynamicColor, Srgb};
 use peniko::{
     BlendMode, ColorStop, Compose, Extend, Fill, ImageQuality, ImageSampler,
@@ -186,7 +186,7 @@ fn draw_fill(context: &mut RenderContext, bez: &BezPath, fill: &usvg::Fill, tran
         return;
     }
     context.set_transform(transform);
-    if !apply_paint(context, fill.paint(), opacity, transform) {
+    if !apply_paint(context, fill.paint(), opacity, transform, 1.0) {
         return;
     }
     context.set_fill_rule(map_fill_rule(fill.rule()));
@@ -205,31 +205,85 @@ fn draw_stroke(
     if opacity <= 0.0 || width <= 0.0 {
         return;
     }
-    context.set_transform(transform);
-    if !apply_paint(context, stroke.paint(), opacity, transform) {
+    // The path is stroked at its size on screen: vello takes the precision of a stroke's curves
+    // from the transform's diagonal, which a turned path does not have.
+    let zoom = scales(transform).into_iter().fold(1.0, f64::max);
+    context.set_transform(transform * Affine::scale(1.0 / zoom));
+    if !apply_paint(context, stroke.paint(), opacity, transform, zoom) {
         return;
     }
+    let width = width * zoom;
+    let cap = map_line_cap(stroke.linecap());
+    let mut path = Affine::scale(zoom) * bez;
     let mut style = Stroke::new(width)
-        .with_caps(map_line_cap(stroke.linecap()))
+        .with_caps(cap)
         .with_join(map_line_join(stroke.linejoin()))
         .with_miter_limit(f64::from(stroke.miterlimit().get()));
-    if let Some(dashes) = stroke.dasharray() {
-        let pattern: Vec<f64> = dashes.iter().copied().map(f64::from).collect();
-        if !pattern.is_empty() && pattern.iter().any(|&v| v > 0.0) {
-            style = style.with_dashes(f64::from(stroke.dashoffset()), &pattern);
+    // Too short to see, long enough for kurbo to give it caps.
+    let dot = width * 0.01;
+    if cap != Cap::Butt {
+        path = with_dots(path, dot);
+    }
+    if let Some(mut dashes) = dashes(stroke, zoom) {
+        if cap != Cap::Butt {
+            for dash in dashes.as_chunks_mut::<2>().0 {
+                if dash[0] == 0.0 && dash[1] > dot {
+                    *dash = [dot, dash[1] - dot];
+                }
+            }
         }
+        style = style.with_dashes(f64::from(stroke.dashoffset()) * zoom, &dashes);
     }
     context.set_stroke(style);
-    context.stroke_path(bez);
+    context.stroke_path(&path);
     context.reset_paint_transform();
 }
 
-/// Applies `paint` to `context`, returning `false` when it paints nothing.
+/// The dash and gap lengths of `stroke` scaled by `zoom`; `None` for a solid line.
+fn dashes(stroke: &usvg::Stroke, zoom: f64) -> Option<Vec<f64>> {
+    let dashes: Vec<f64> = stroke
+        .dasharray()?
+        .iter()
+        .map(|&length| f64::from(length) * zoom)
+        .collect();
+    (dashes.iter().sum::<f64>() > 0.0).then_some(dashes)
+}
+
+/// `path` with each subpath that goes nowhere made `length` long.
+fn with_dots(path: BezPath, length: f64) -> BezPath {
+    let mut elements = path.into_elements();
+    for subpath in elements.chunk_by_mut(|_, next| !matches!(next, PathEl::MoveTo(_))) {
+        let [PathEl::MoveTo(start), rest @ ..] = subpath else {
+            continue;
+        };
+        let start = *start;
+        let stays = |element: &PathEl| match *element {
+            PathEl::MoveTo(p) | PathEl::LineTo(p) => p == start,
+            PathEl::QuadTo(a, p) => [a, p] == [start; 2],
+            PathEl::CurveTo(a, b, p) => [a, b, p] == [start; 3],
+            PathEl::ClosePath => true,
+        };
+        if rest.iter().all(stays) {
+            rest.fill(PathEl::LineTo(start + Vec2::new(length, 0.0)));
+        }
+    }
+    BezPath::from_vec(elements)
+}
+
+/// Device pixels per user unit along each axis.
+pub(super) fn scales(transform: Affine) -> [f64; 2] {
+    let [a, b, c, d, ..] = transform.as_coeffs();
+    [a.hypot(b), c.hypot(d)]
+}
+
+/// Applies `paint` to `context`, returning `false` when it paints nothing. The path to paint is
+/// drawn `zoom` times its size in user space, which `transform` takes to the canvas.
 fn apply_paint(
     context: &mut RenderContext,
     paint: &usvg::Paint,
     opacity: f32,
-    current_transform: Affine,
+    transform: Affine,
+    zoom: f64,
 ) -> bool {
     match paint {
         usvg::Paint::Color(color) => {
@@ -259,7 +313,7 @@ fn apply_paint(
             .with_interpolation_alpha_space(InterpolationAlphaSpace::Unpremultiplied)
             .multiply_alpha(opacity);
             context.set_paint(gradient);
-            context.set_paint_transform(to_affine(grad.transform()));
+            context.set_paint_transform(Affine::scale(zoom) * to_affine(grad.transform()));
             true
         }
         usvg::Paint::RadialGradient(grad) => {
@@ -277,11 +331,11 @@ fn apply_paint(
             .with_interpolation_alpha_space(InterpolationAlphaSpace::Unpremultiplied)
             .multiply_alpha(opacity);
             context.set_paint(gradient);
-            context.set_paint_transform(to_affine(grad.transform()));
+            context.set_paint_transform(Affine::scale(zoom) * to_affine(grad.transform()));
             true
         }
         usvg::Paint::Pattern(pattern) => {
-            apply_pattern_paint(context, pattern, opacity, current_transform)
+            apply_pattern_paint(context, pattern, opacity, transform, zoom)
         }
     }
 }
@@ -290,7 +344,8 @@ fn apply_pattern_paint(
     context: &mut RenderContext,
     pattern: &usvg::Pattern,
     opacity: f32,
-    current_transform: Affine,
+    transform: Affine,
+    zoom: f64,
 ) -> bool {
     let rect = pattern.rect();
     let (pw, ph) = (f64::from(rect.width()), f64::from(rect.height()));
@@ -298,8 +353,7 @@ fn apply_pattern_paint(
         return false;
     }
     let pattern_transform = to_affine(pattern.transform());
-    let [a, b, c, d, _, _] = (current_transform * pattern_transform).as_coeffs();
-    let (sx, sy) = (a.hypot(b), c.hypot(d));
+    let [sx, sy] = scales(transform * pattern_transform);
     let tile_w = ((pw * sx).ceil() as u32).clamp(1, u32::from(MAX_PATTERN_TILE)) as u16;
     let tile_h = ((ph * sy).ceil() as u32).clamp(1, u32::from(MAX_PATTERN_TILE)) as u16;
     let scale_x = f64::from(tile_w) / pw;
@@ -322,7 +376,8 @@ fn apply_pattern_paint(
     };
     context.set_paint(paint);
     context.set_paint_transform(
-        pattern_transform
+        Affine::scale(zoom)
+            * pattern_transform
             * Affine::translate((f64::from(rect.x()), f64::from(rect.y())))
             * Affine::scale_non_uniform(1.0 / scale_x, 1.0 / scale_y),
     );
@@ -709,6 +764,53 @@ mod tests {
             assert_eq!(at(22), [255, 0, 0, 255]);
             assert_eq!(at(27), [0, 0, 0, 0]);
         }
+    }
+
+    #[test]
+    fn dashes_without_a_length_draw_as_dots() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="10">
+            <path d="M5 5H55" stroke="#ff0000" stroke-width="4" stroke-linecap="round"
+                stroke-dasharray="0 10" stroke-dashoffset="-20"/>
+        </svg>"##;
+        let pixmap = rasterize(svg, 60, 10);
+        for x in [5, 15, 25, 35, 45] {
+            assert_eq!(pixel_at(&pixmap, x, 5), [255, 0, 0, 255], "the dot at {x}");
+            assert_eq!(
+                pixel_at(&pixmap, x + 5, 5),
+                [0, 0, 0, 0],
+                "after the dot at {x}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_subpath_that_goes_nowhere_gets_a_length() {
+        let path = |d: &str| BezPath::from_svg(d).unwrap();
+        assert_eq!(
+            with_dots(path("M1 1L1 1M2 2L3 2M4 4Z"), 0.5),
+            path("M1 1L1.5 1M2 2L3 2M4 4L4.5 4")
+        );
+    }
+
+    #[test]
+    fn a_turned_stroke_is_as_smooth_as_an_upright_one() {
+        let draw = |path: &str| {
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="#000">{path}</svg>"##
+            );
+            rasterize(&svg, 960, 960)
+        };
+        let turned = draw(r#"<path transform="rotate(90 12 12)" d="M4 12C4 2 20 22 20 12"/>"#);
+        let upright = draw(r#"<path d="M12 4C22 4 2 20 12 20"/>"#);
+        let differing = turned
+            .data_as_u8_slice()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(upright.data_as_u8_slice().as_chunks::<4>().0)
+            .filter(|(a, b)| a[3].abs_diff(b[3]) > 128)
+            .count();
+        assert!(differing < 100, "{differing} pixels differ");
     }
 
     #[test]
