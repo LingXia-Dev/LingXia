@@ -687,7 +687,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
         setupTerminalView()
         setupLayout()
-        registerForDraggedTypes([.lxTerminalPane])
+        registerForDraggedTypes([.lxTerminalPane, .fileURL, .string])
 
         dragHandle.onBeginDrag = { [weak self] event in
             self?.beginPaneDrag(with: event)
@@ -1181,6 +1181,11 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if let text = droppedText(sender) {
+            focusTerminal()
+            terminalView.insert(text)
+            return true
+        }
         guard let sourceID = draggedPaneID(from: sender),
               sourceID != paneID,
               let dropDirection else {
@@ -1195,7 +1200,22 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         return moved
     }
 
+    /// The dropped files' paths, or the dropped text. Nil for a pane.
+    private func droppedText(_ sender: any NSDraggingInfo) -> String? {
+        let pasteboard = sender.draggingPasteboard
+        guard !terminalView.readOnly, draggedPaneID(from: sender) == nil else { return nil }
+        let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        if let files = files as? [URL], !files.isEmpty {
+            return files.map { terminalQuotedPath($0.path).toString() }.joined()
+        }
+        return pasteboard.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     private func updateDropTarget(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if draggedPaneID(from: sender) == nil {
+            clearDropTarget()
+            return droppedText(sender) == nil ? [] : .copy
+        }
         guard let sourceID = draggedPaneID(from: sender),
               sourceID != paneID,
               onPaneMoveRequested != nil else {
@@ -1422,7 +1442,7 @@ private final class LingXiaTerminalCanvasView: NSView {
     /// The cell last reported to the program.
     private var programCell: LingXiaTerminalGridPoint?
     private var scrollRowRemainder: CGFloat = 0
-    private var readOnly = false
+    private(set) var readOnly = false
     private var markedText = NSMutableAttributedString()
     private var markedTextSelection = NSRange(location: 0, length: 0)
     private var keyTextAccumulator: [String]?
@@ -2440,6 +2460,11 @@ private final class LingXiaTerminalCanvasView: NSView {
             return
         }
         lxTerminalLog("canvas.paste chars=\(text.count)")
+        paste(text, confirmed: false)
+    }
+
+    /// Pastes text that did not come from the clipboard.
+    func insert(_ text: String) {
         paste(text, confirmed: false)
     }
 

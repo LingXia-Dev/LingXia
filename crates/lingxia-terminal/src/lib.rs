@@ -43,6 +43,7 @@ pub use kitty::{
 pub use links::{TerminalLink, TerminalLinkSpan, TerminalLinkTarget};
 pub use paste::{
     PasteRisk as TerminalPasteRisk, classify_paste, classify_paste_json, paste_payload,
+    quoted_paths,
 };
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 pub use restore::{
@@ -1443,6 +1444,12 @@ pub fn terminal_running_program(id: u64) -> Option<String> {
         .foreground_process_pid()
         .filter(|pid| Some(*pid) != shell)
         .and_then(process_name)
+}
+
+/// Paths as the session's shell reads them, for files dropped on it. A space follows each.
+pub fn terminal_quoted_paths(id: u64, paths: &[String]) -> String {
+    let shell = session(id).and_then(|session| session.lock().ok()?.title_state.shell_pid);
+    quoted_paths(paths, shell.and_then(process_name).as_deref())
 }
 
 /// Encodes a host key event into the string to write to a terminal PTY.

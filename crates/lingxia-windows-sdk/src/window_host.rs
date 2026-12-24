@@ -10471,6 +10471,17 @@ fn handle_chrome_mouse_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> bool
     true
 }
 
+/// The terminal under a point of a host window.
+#[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
+pub(crate) fn terminal_panel_at(hwnd: HWND, point: (i32, i32)) -> Option<String> {
+    match chrome_hit_for_window(hwnd, point) {
+        Some(WindowsChromeHit::Focusable { id, .. }) => {
+            crate::shell::is_terminal_panel(&id).then_some(id)
+        }
+        _ => None,
+    }
+}
+
 /// Follows the pointer until the button is up. `link_cell` is where a press may open a link.
 #[cfg(feature = "shell-chrome")]
 fn begin_terminal_selection_drag(
@@ -13292,7 +13303,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 #[cfg(feature = "shell-chrome")]
                 unwatch_energy_saver(hwnd);
                 #[cfg(all(feature = "shell-chrome", feature = "terminal-runtime"))]
-                crate::shell::terminal_uia::window_destroyed(hwnd);
+                {
+                    crate::shell::terminal_uia::window_destroyed(hwnd);
+                    crate::shell::terminal_drop::window_destroyed(hwnd);
+                }
                 unsafe {
                     let _ = windows::Win32::System::RemoteDesktop::WTSUnRegisterSessionNotification(
                         hwnd,

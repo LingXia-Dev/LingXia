@@ -56,6 +56,8 @@ pub mod terminal_grid {
     ) {
     }
 }
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(crate) mod terminal_drop;
 #[cfg(feature = "terminal-runtime")]
 mod terminal_gpu;
 #[cfg(feature = "terminal-runtime")]

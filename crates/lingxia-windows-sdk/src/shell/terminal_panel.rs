@@ -1555,31 +1555,49 @@ pub(super) fn paste_clipboard_into_panel(panel_id: &str) {
         let Some(session_id) = active_session_id(panel_id) else {
             return;
         };
-        let Some(text) = super::clipboard::clipboard_text() else {
-            return;
-        };
-        if lingxia_terminal::terminal_bracketed_paste(session_id)
-            || !lingxia_terminal::classify_paste(&text).is_dangerous()
-        {
-            paste_text(panel_id, session_id, &text);
-            return;
+        if let Some(text) = super::clipboard::clipboard_text() {
+            paste_after_asking(panel_id, session_id, text);
         }
-        let Some(hwnd) = super::terminal_grid::panel_window(panel_id) else {
-            return;
-        };
-        let panel_id = panel_id.to_string();
-        // Posted: the dialog runs its own message loop, which must not nest in the key handler.
-        lingxia_windows_contract::post_to_window_thread(
-            hwnd,
-            Box::new(move || {
-                if confirm_paste(hwnd, &text) && !is_panel_read_only(&panel_id) {
-                    paste_text(&panel_id, session_id, &text);
-                }
-            }),
-        );
     }
     #[cfg(not(all(feature = "terminal-runtime", feature = "shell-chrome")))]
     let _ = panel_id;
+}
+
+/// Pastes what was dropped on a pane there.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+pub(super) fn insert_dropped(panel_id: &str, point: (i32, i32), text: impl FnOnce(u64) -> String) {
+    if is_panel_read_only(panel_id) {
+        return;
+    }
+    focus_pane_at(panel_id, point.0, point.1);
+    crate::window_host::focus_host_panel(panel_id);
+    if let Some(session_id) = active_session_id(panel_id) {
+        paste_after_asking(panel_id, session_id, text(session_id));
+    }
+}
+
+/// Asks first if the text would run by itself.
+#[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
+fn paste_after_asking(panel_id: &str, session_id: u64, text: String) {
+    if lingxia_terminal::terminal_bracketed_paste(session_id)
+        || !lingxia_terminal::classify_paste(&text).is_dangerous()
+    {
+        paste_text(panel_id, session_id, &text);
+        return;
+    }
+    let Some(hwnd) = super::terminal_grid::panel_window(panel_id) else {
+        return;
+    };
+    let panel_id = panel_id.to_string();
+    // Posted: the dialog runs its own message loop, which must not nest in the key handler.
+    lingxia_windows_contract::post_to_window_thread(
+        hwnd,
+        Box::new(move || {
+            if confirm_paste(hwnd, &text) && !is_panel_read_only(&panel_id) {
+                paste_text(&panel_id, session_id, &text);
+            }
+        }),
+    );
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
@@ -2976,7 +2994,12 @@ fn run_terminal_panel_poll_loop(panel_key: &str, stop: &Arc<AtomicBool>) {
         if housekeeping {
             last_housekeeping = Some(Instant::now());
             #[cfg(feature = "shell-chrome")]
-            autoscroll_selection(panel_key);
+            {
+                autoscroll_selection(panel_key);
+                if let Some(hwnd) = super::terminal_grid::panel_window(panel_key) {
+                    super::terminal_drop::accept(hwnd);
+                }
+            }
         }
         update_tab_statuses(panel_key);
 

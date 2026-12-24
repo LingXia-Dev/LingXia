@@ -1040,6 +1040,9 @@ mod bridge {
         #[swift_bridge(swift_name = "terminalSessionUnitAt")]
         fn terminal_session_unit_at(id: u64, line: i64, col: u16, whole_line: bool) -> Vec<i64>;
 
+        #[swift_bridge(swift_name = "terminalQuotedPath")]
+        fn terminal_quoted_path(path: &str) -> String;
+
         #[swift_bridge(swift_name = "terminalSessionPerform")]
         fn terminal_session_perform(id: u64, action: &str) -> bool;
 
@@ -3951,6 +3954,18 @@ pub fn terminal_session_keyboard_flags(id: u64) -> u8 {
 }
 
 /// The program running in front of the shell, or empty.
+/// The path of a dropped file as a shell reads it, and a space.
+pub fn terminal_quoted_path(path: &str) -> String {
+    #[cfg(feature = "terminal-runtime")]
+    return lingxia_terminal::quoted_paths(&[path.to_string()], None);
+
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = path;
+        String::new()
+    }
+}
+
 /// First line, first column, last line and end column of the word or line at a cell, or empty.
 pub fn terminal_session_unit_at(id: u64, line: i64, col: u16, whole_line: bool) -> Vec<i64> {
     #[cfg(feature = "terminal-runtime")]
