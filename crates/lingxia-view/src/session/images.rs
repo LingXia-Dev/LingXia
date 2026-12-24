@@ -1,6 +1,7 @@
 use super::ViewSession;
 use crate::ImageSource;
 use crate::protocol::{field, tag};
+use crate::scene::webview::is_picture_src;
 use std::collections::HashSet;
 
 impl ViewSession {
@@ -208,7 +209,7 @@ impl ViewSession {
         let retained: usize = self
             .images
             .iter()
-            .filter(|(key, _)| key.as_str() != src && !is_web_picture(key))
+            .filter(|(key, _)| key.as_str() != src && !is_picture_src(key))
             .map(|(_, image)| image.byte_len())
             .sum();
         if retained + bitmap.byte_len() > crate::protocol::limits::VISIBLE_IMAGE_BYTES {
@@ -253,7 +254,7 @@ impl ViewSession {
         };
         let missing: Vec<&String> = wanted
             .iter()
-            .filter(|src| !self.images.contains_key(*src) && !is_web_picture(src))
+            .filter(|src| !self.images.contains_key(*src) && !is_picture_src(src))
             .collect();
         if missing.is_empty() {
             return;
@@ -262,7 +263,7 @@ impl ViewSession {
         let mut retained: usize = self
             .images
             .iter()
-            .filter(|(key, _)| !is_web_picture(key))
+            .filter(|(key, _)| !is_picture_src(key))
             .map(|(_, image)| image.byte_len())
             .sum();
         for src in missing {
@@ -295,7 +296,3 @@ impl ViewSession {
 pub(crate) type ImageCache = std::sync::Arc<
     dyn Fn(&str, crate::scene::image::Bucket) -> Option<crate::scene::image::Bitmap> + Send + Sync,
 >;
-
-fn is_web_picture(src: &str) -> bool {
-    src.starts_with("lx-webview-picture://")
-}

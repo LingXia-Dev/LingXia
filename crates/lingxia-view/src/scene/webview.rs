@@ -97,10 +97,18 @@ pub fn make_key(scope: u64, web_id: &str) -> String {
     format!("{scope}/{web_id}")
 }
 
+/// NUL first: no source a page gives may hold one, so a page cannot draw the picture into a
+/// canvas and read the document back.
+const PICTURE: &str = "\0webview-picture:";
+
 /// The image source a `<webview>`'s last picture is bound under, drawn in its place while the
 /// live view cannot show (motion, opacity, masks, blur) and in captures.
 pub fn picture_src(key: &str) -> String {
-    format!("lx-webview-picture://{key}")
+    format!("{PICTURE}{key}")
+}
+
+pub(crate) fn is_picture_src(src: &str) -> bool {
+    src.starts_with(PICTURE)
 }
 
 /// Marks `<webview>` `(scope, web_id)` ready (or not ready) for hole-punch composition.

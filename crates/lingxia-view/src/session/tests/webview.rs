@@ -389,7 +389,7 @@ fn a_web_view_box_that_hands_its_view_to_a_dialog_shows_its_picture() {
             .commands
             .iter()
             .filter_map(|paint| match paint {
-                Paint::Image { src, bounds, .. } if src.starts_with("lx-webview-picture://") => {
+                Paint::Image { src, bounds, .. } if crate::scene::webview::is_picture_src(src) => {
                     Some(*bounds)
                 }
                 _ => None,
