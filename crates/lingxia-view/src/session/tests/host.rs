@@ -5131,6 +5131,60 @@ fn a_page_draws_again_after_a_deferred_frame_that_panicked() {
     assert_eq!(last(&host), ["R"]);
 }
 
+#[test]
+fn a_frame_drawn_while_hidden_keeps_no_more_memory_than_hiding_left() {
+    let worker = ViewWorker::spawn("test-hidden-frame-memory").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('text',{},'H')}"),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    host.adapter()
+        .defer
+        .store(true, std::sync::atomic::Ordering::Release);
+    let released = || host.adapter().log.lock().unwrap().released_transient;
+    // A frame of a new environment, handed to the raster threads.
+    let draw = || {
+        let before = host.adapter().log.lock().unwrap().handed.len();
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .value
+            .insets
+            .bottom += 40.0;
+        host.request_frame();
+        platform.settle(&[&host]);
+        let log = host.adapter().log.lock().unwrap();
+        assert!(log.handed.len() > before, "a frame draws");
+        *log.handed.last().unwrap()
+    };
+    let shown = draw();
+    host.deferred_presented(shown, true);
+    platform.settle(&[&host]);
+    assert_eq!(released(), 0, "a page on screen keeps what it reuses");
+    host.set_visible(false);
+    for reached_the_window in [true, false] {
+        let before = released();
+        let hidden = draw();
+        assert_eq!(released(), before, "it is still drawing");
+        host.deferred_presented(hidden, reached_the_window);
+        while let Ok(task) = platform.tasks.try_recv() {
+            task();
+        }
+        assert_eq!(
+            released(),
+            before + 1,
+            "in the window: {reached_the_window}"
+        );
+    }
+}
+
 /// A surface that refuses every frame (suspended, never bound again) stops the frame loop after
 /// a few retries; the platform's redraw for a returning surface tries again.
 #[test]

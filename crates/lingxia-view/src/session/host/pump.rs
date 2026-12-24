@@ -1320,6 +1320,14 @@ impl<A: PlatformAdapter> Inner<A> {
         }) else {
             return;
         };
+        // A frame drawn while hidden brought back the memory that hiding released.
+        let hidden = {
+            let main = self.main();
+            !main.visible && !main.reveal.waiting()
+        };
+        if hidden {
+            self.adapter.release_transient();
+        }
         let current = !self.main().disposed && self.lifecycle.is_current_surface(deferred.surface);
         if shown && current {
             let Deferred {
