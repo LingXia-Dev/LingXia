@@ -15,11 +15,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.ViewGroup
-import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.WebStorage
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -31,6 +30,7 @@ import com.lingxia.lxapp.GpuPage
 import com.lingxia.lxapp.pause
 import com.lingxia.lxapp.resume
 import com.lingxia.lxapp.LxAppActivity
+import com.lingxia.lxapp.WebViews
 import com.lingxia.lxapp.R
 import com.lingxia.lxapp.updateFrameLayoutParamsIfChanged
 import com.lingxia.app.NativeApi
@@ -218,7 +218,7 @@ internal object LxAppSurface {
                     request.ownerSessionId,
                     request.url,
                     request.ephemeralWebData,
-                    request.urlCallback
+                    request.id
                 )
                 if (tabId.isNullOrBlank()) {
                     mount(
@@ -226,6 +226,7 @@ internal object LxAppSurface {
                         request,
                         createExternalWebView(
                             activity,
+                            request.id,
                             request.url,
                             request.ephemeralWebData,
                             request.urlCallback
@@ -928,36 +929,37 @@ internal object LxAppSurface {
     @Suppress("DEPRECATION")
     private fun createExternalWebView(
         activity: Activity,
+        surfaceId: String,
         url: String,
         ephemeralWebData: Boolean,
         urlCallback: Boolean
     ): android.webkit.WebView {
-        val webView = android.webkit.WebView(activity).apply {
+        val webView = object : android.webkit.WebView(activity) {
+            var deleteStore: (() -> Unit)? = null
+
+            override fun destroy() {
+                super.destroy()
+                deleteStore?.invoke()
+                deleteStore = null
+            }
+        }
+        val module = WebViews.module()
+        if (ephemeralWebData) webView.deleteStore = module?.giveOwnStore(webView)
+        module?.reportPersonActs(webView) { NativeApi.urlSurfacePersonActed(surfaceId, false) }
+        webView.apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.allowFileAccess = !urlCallback
             settings.allowContentAccess = false
             settings.setSupportMultipleWindows(urlCallback)
-            settings.javaScriptCanOpenWindowsAutomatically = urlCallback
+            settings.javaScriptCanOpenWindowsAutomatically = false
             webViewClient = object : WebViewClient() {
-                // URL surfaces may cross origins during auth. Consume the
-                // registered callback, and hand non-web deep links to Android.
-                private fun handles(next: Uri): Boolean {
-                    if (NativeApi.urlCallbackDispatch(next.toString())) return true
-                    val scheme = next.scheme?.lowercase()
-                    if (scheme == "http" || scheme == "https" ||
-                        (scheme == "file" && !urlCallback)) return false
-                    if (scheme == "file") return true
-                    try {
-                        activity.startActivity(
-                            android.content.Intent(android.content.Intent.ACTION_VIEW, next)
-                        )
-                    } catch (error: Exception) {
-                        Log.w(TAG, "no handler for deep link $next: $error")
-                    }
-                    return true
-                }
+                // Unhandled, it takes the app down.
+                override fun onRenderProcessGone(
+                    view: android.webkit.WebView?,
+                    detail: RenderProcessGoneDetail?
+                ): Boolean = true
 
                 override fun onReceivedError(
                     view: android.webkit.WebView?,
@@ -986,17 +988,29 @@ internal object LxAppSurface {
                 override fun shouldOverrideUrlLoading(
                     view: android.webkit.WebView?,
                     request: WebResourceRequest?
-                ): Boolean = request?.url?.let(::handles) ?: true
+                ): Boolean {
+                    val navigation = request ?: return true
+                    val next = navigation.url ?: return true
+                    // A redirect carries the gesture of the act that was reported before it.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                        navigation.hasGesture() && !navigation.isRedirect
+                    ) {
+                        NativeApi.urlSurfacePersonActed(surfaceId, true)
+                    }
+                    return !NativeApi.urlSurfaceLoads(
+                        surfaceId, next.toString(), navigation.isForMainFrame, false
+                    )
+                }
 
                 @Deprecated("Deprecated in Android")
                 override fun shouldOverrideUrlLoading(
                     view: android.webkit.WebView?,
                     nextUrl: String?
-                ): Boolean = nextUrl?.let(Uri::parse)?.let(::handles) ?: true
+                ): Boolean =
+                    nextUrl == null || !NativeApi.urlSurfaceLoads(surfaceId, nextUrl, true, false)
             }
             webChromeClient = object : WebChromeClient() {
-                // target=_blank / window.open: keep the login sheet and hand
-                // the URL to the system browser.
+                // target=_blank / window.open: the runtime decides, the login sheet stays.
                 override fun onCreateWindow(
                     view: android.webkit.WebView?,
                     isDialog: Boolean,
@@ -1004,6 +1018,7 @@ internal object LxAppSurface {
                     resultMsg: android.os.Message?
                 ): Boolean {
                     if (!urlCallback || view == null || resultMsg == null) return false
+                    if (isUserGesture) NativeApi.urlSurfacePersonActed(surfaceId, true)
                     val transport = resultMsg.obj as? android.webkit.WebView.WebViewTransport
                         ?: return false
                     // Hit-test data describes the clicked element, not window.open's URL.
@@ -1020,17 +1035,7 @@ internal object LxAppSurface {
                         if (finished) return true
                         if (href.isBlank() || href == "about:blank") return false
                         dispose()
-                        if (NativeApi.urlCallbackDispatch(href)) return true
-                        val target = Uri.parse(href)
-                        val scheme = target.scheme?.lowercase()
-                        if (scheme == null || scheme in setOf("file", "content", "about", "data", "blob", "javascript")) return true
-                        try {
-                            activity.startActivity(
-                                android.content.Intent(android.content.Intent.ACTION_VIEW, target)
-                            )
-                        } catch (error: Exception) {
-                            Log.w(TAG, "no handler for new-window $href: $error")
-                        }
+                        NativeApi.urlSurfaceLoads(surfaceId, href, false, true)
                         return true
                     }
                     popup.webViewClient = object : WebViewClient() {
@@ -1052,18 +1057,7 @@ internal object LxAppSurface {
                 }
             }
         }
-        if (ephemeralWebData) {
-            // CookieManager is process-global and asynchronous, so wait for
-            // deletion before issuing the first request for an auth surface.
-            val cookieManager = CookieManager.getInstance()
-            cookieManager.removeAllCookies {
-                cookieManager.flush()
-                WebStorage.getInstance().deleteAllData()
-                webView.post { webView.loadUrl(url) }
-            }
-        } else {
-            webView.loadUrl(url)
-        }
+        webView.loadUrl(url)
         return webView
     }
 

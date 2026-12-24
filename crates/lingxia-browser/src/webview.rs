@@ -4,9 +4,7 @@
 use crate::BUILTIN_BROWSER_APPID;
 use crate::chooser::browser_choose_files;
 use crate::downloads::browser_download_resource;
-use crate::policy::{
-    BrowserNavigationPolicySession, extract_url_scheme, normalize_browser_target_url,
-};
+use crate::policy::{BrowserNavigationPolicySession, normalize_browser_target_url};
 use crate::tabs::{
     TabCreateState, browser_clear_pending_if_token_matches,
     browser_commit_navigation_if_token_matches, browser_create_token_for_path,
@@ -28,7 +26,6 @@ use lingxia_webview::{
     WebViewStateChange, render_load_error_page,
 };
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 // ---------------------------------------------------------------------------
 // Browser tab WebView delegate
@@ -42,7 +39,7 @@ struct BrowserTabDelegate {
     session_id: u64,
     create_token: u64,
     data_mode: WebViewDataMode,
-    url_callback: Arc<AtomicBool>,
+    callback_surface: Option<Arc<str>>,
     navigation: std::sync::Mutex<BrowserTabNavigationState>,
 }
 
@@ -69,7 +66,7 @@ impl BrowserTabDelegate {
         // Read live: a docked tab promoted into the main browser records
         // history from then on.
         self.data_mode != WebViewDataMode::Ephemeral
-            && !self.url_callback.load(Ordering::Acquire)
+            && self.callback_surface.is_none()
             && !crate::tabs::is_standalone_tab(&self.tab_id)
     }
 
@@ -204,6 +201,12 @@ impl WebViewDelegate for BrowserTabDelegate {
         }
     }
 
+    fn on_person_acted(&self) {
+        if let Some(surface) = &self.callback_surface {
+            lxapp::url_surface_person_acted(surface, false);
+        }
+    }
+
     fn on_webview_state_change(&self, change: WebViewStateChange) {
         if self
             .navigation
@@ -311,28 +314,13 @@ fn browser_instance_webtag(path: &str, session_id: u64, create_token: u64) -> We
     )
 }
 
-fn callback_blocks_file_navigation(url_callback: bool, url: &str) -> bool {
-    url_callback && extract_url_scheme(url).as_deref() == Some("file")
-}
-
-fn callback_policy_blocks_file_navigation(url_callback: &AtomicBool, url: &str) -> bool {
-    callback_blocks_file_navigation(url_callback.load(Ordering::Acquire), url)
-}
-
-/// A URL-callback surface is the interactive login sheet. `target=_blank` /
-/// `window.open` must leave that sheet in place and hand the URL to the OS
-/// browser — not replace the authorize page, and not spawn an in-app tab.
-fn url_callback_opens_new_window_externally(url_callback: bool) -> bool {
-    url_callback
-}
-
 pub(crate) fn browser_create_webview(
     path: &str,
     session_id: u64,
     tab_id: &str,
     create_token: u64,
     data_mode: WebViewDataMode,
-    url_callback: Arc<AtomicBool>,
+    callback_surface: Option<Arc<str>>,
 ) -> Result<(), lingxia_error::Error> {
     let webtag = browser_webtag(path, session_id, create_token);
     let browser_owner = ensure_browser_lxapp()?;
@@ -349,7 +337,7 @@ pub(crate) fn browser_create_webview(
     let tab_id_for_download = tab_id_owned.clone();
     let owner_for_download = browser_owner.clone();
     let owner_for_file_chooser = browser_owner.clone();
-    let url_callback_for_navigation = url_callback.clone();
+    let callback_surface_for_navigation = callback_surface.clone();
     let policy_session_for_navigation = Arc::new(std::sync::Mutex::new(
         BrowserNavigationPolicySession::default(),
     ));
@@ -359,7 +347,7 @@ pub(crate) fn browser_create_webview(
         session_id,
         create_token,
         data_mode,
-        url_callback: url_callback.clone(),
+        callback_surface: callback_surface.clone(),
         navigation: std::sync::Mutex::new(BrowserTabNavigationState::default()),
     });
     let session = WebViewBuilder::browser_tab(webtag)
@@ -367,8 +355,12 @@ pub(crate) fn browser_create_webview(
         .delegate(delegate)
         .on_navigation(move |request| {
             let url = request.url.as_str();
-            if callback_policy_blocks_file_navigation(&url_callback_for_navigation, url) {
-                return NavigationPolicy::Cancel;
+            if let Some(surface) = &callback_surface_for_navigation {
+                return if lxapp::url_surface_loads(surface, url, request.is_main_frame, false) {
+                    NavigationPolicy::Allow
+                } else {
+                    NavigationPolicy::Cancel
+                };
             }
             let policy_request = BrowserNavigationPolicyRequest {
                 raw_url: url.to_string(),
@@ -414,22 +406,12 @@ pub(crate) fn browser_create_webview(
             }
         })
         .on_new_window(move |url| {
-            if callback_policy_blocks_file_navigation(&url_callback, url) {
+            if let Some(surface) = &callback_surface {
+                // Never a second tab: what opens, opens outside the app.
+                lxapp::url_surface_loads(surface, url, false, true);
                 return NewWindowPolicy::Cancel;
             }
             let normalized = normalize_browser_target_url(url);
-            if url_callback_opens_new_window_externally(url_callback.load(Ordering::Acquire)) {
-                lingxia_platform::traits::links::open_url_detached(
-                    runtime_for_new_window.clone(),
-                    OpenUrlRequest {
-                        owner_appid: owner_appid_for_new_window.clone(),
-                        owner_session_id: owner_session_for_new_window,
-                        url: normalized,
-                        target: OpenUrlTarget::External,
-                    },
-                );
-                return NewWindowPolicy::Cancel;
-            }
             // A docked aside browser tab: surface the target as ANOTHER aside
             // tab in the same panel — the same open-in-new-tab behavior as the
             // self browser. Deferred onto the executor so we never re-enter
@@ -608,16 +590,12 @@ pub(crate) fn browser_destroy_webview_if_matches(expected: &Arc<WebView>) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        BrowserTabDelegate, BrowserTabNavigationState, callback_blocks_file_navigation,
-        callback_policy_blocks_file_navigation, url_callback_opens_new_window_externally,
-    };
+    use super::{BrowserTabDelegate, BrowserTabNavigationState};
     use crate::tabs;
     use lingxia_webview::{
         LoadError, LoadErrorKind, NavigationEvent, NavigationId, WebViewDataMode, WebViewDelegate,
     };
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::Mutex;
 
     #[test]
     fn promoted_docked_tab_records_history() {
@@ -641,7 +619,7 @@ mod tests {
                 can_go_forward: false,
                 discarded: false,
                 data_mode: WebViewDataMode::ProfileDefault,
-                url_callback: Arc::new(AtomicBool::new(false)),
+                callback_surface: None,
                 standalone: true,
                 aside: false,
                 owner_appid: None,
@@ -657,7 +635,7 @@ mod tests {
             session_id: 7,
             create_token: 1,
             data_mode: WebViewDataMode::ProfileDefault,
-            url_callback: Arc::new(AtomicBool::new(false)),
+            callback_surface: None,
             navigation: Mutex::new(BrowserTabNavigationState::default()),
         };
         assert!(!delegate.records_browser_history());
@@ -674,7 +652,7 @@ mod tests {
             session_id: 9,
             create_token: 1,
             data_mode: WebViewDataMode::ProfileDefault,
-            url_callback: Arc::new(AtomicBool::new(false)),
+            callback_surface: None,
             navigation: Mutex::new(BrowserTabNavigationState::default()),
         }
     }
@@ -765,46 +743,5 @@ mod tests {
         assert_eq!(first.extract_parts(), next.extract_parts());
         assert_eq!(next.extract_parts().1, "/tabs/newtab");
         assert_eq!(next.session_id(), Some(2));
-    }
-
-    #[test]
-    fn login_callback_tabs_open_new_windows_in_the_system_browser() {
-        assert!(url_callback_opens_new_window_externally(true));
-        assert!(!url_callback_opens_new_window_externally(false));
-    }
-
-    #[test]
-    fn callback_tabs_block_file_navigation_only() {
-        assert!(callback_blocks_file_navigation(
-            true,
-            "file:///tmp/auth.html"
-        ));
-        assert!(callback_blocks_file_navigation(
-            true,
-            "FILE:///tmp/auth.html"
-        ));
-        assert!(!callback_blocks_file_navigation(
-            true,
-            "https://auth.example.com/callback"
-        ));
-        assert!(!callback_blocks_file_navigation(
-            false,
-            "file:///tmp/document.html"
-        ));
-    }
-
-    #[test]
-    fn callback_policy_updates_apply_to_an_existing_webview_handler() {
-        let policy = AtomicBool::new(false);
-        assert!(!callback_policy_blocks_file_navigation(
-            &policy,
-            "file:///tmp/document.html"
-        ));
-
-        policy.store(true, Ordering::Release);
-        assert!(callback_policy_blocks_file_navigation(
-            &policy,
-            "file:///tmp/document.html"
-        ));
     }
 }

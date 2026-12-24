@@ -83,10 +83,13 @@ pub(crate) fn register_event_handlers(
     webtag: WebTag,
     native_view_id: NativeWebViewId,
     registered_schemes: &[String],
+    scripted_windows: bool,
+    acts: &Rc<Acts>,
     memory_pages: Arc<Mutex<HashMap<String, Vec<u8>>>>,
 ) -> StdResult<()> {
     let started_tag = webtag.clone();
     let started_native_view_id = native_view_id;
+    let started_acts = Rc::clone(acts);
     unsafe {
         let mut token = 0;
         webview
@@ -102,6 +105,10 @@ pub(crate) fn register_event_handlers(
 
                     let mut navigation_id = 0u64;
                     args.NavigationId(&mut navigation_id)?;
+
+                    let mut user_initiated = BOOL::default();
+                    args.IsUserInitiated(&mut user_initiated)?;
+                    started_acts.navigates(navigation_id, user_initiated.as_bool(), &uri);
 
                     let cancelled =
                         current_native_callback_webview(&started_tag, started_native_view_id)
@@ -431,6 +438,7 @@ pub(crate) fn register_event_handlers(
 
     let new_window_tag = webtag.clone();
     let new_window_native_view_id = native_view_id;
+    let new_window_acts = Rc::clone(acts);
     unsafe {
         let mut token = 0;
         webview
@@ -441,8 +449,12 @@ pub(crate) fn register_event_handlers(
                     };
 
                     let uri = take_request_string(|slot| args.Uri(slot))?;
+                    let mut person_asked = BOOL::default();
+                    args.IsUserInitiated(&mut person_asked)?;
+                    new_window_acts.asks_for_window(person_asked.as_bool(), &uri);
                     let Some(webview) =
                         current_native_callback_webview(&new_window_tag, new_window_native_view_id)
+                            .filter(|_| scripted_windows || person_asked.as_bool())
                     else {
                         args.SetHandled(true)?;
                         return Ok(());
@@ -452,6 +464,7 @@ pub(crate) fn register_event_handlers(
                         NewWindowPolicy::LoadInSelf => {
                             if let Some(sender) = sender {
                                 let uri = CoTaskMemPWSTR::from(uri.as_str());
+                                new_window_acts.host_loads();
                                 sender.Navigate(*uri.as_ref().as_pcwstr())?;
                             }
                             args.SetHandled(true)?;

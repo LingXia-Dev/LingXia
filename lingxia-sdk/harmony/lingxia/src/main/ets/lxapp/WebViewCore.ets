@@ -19,6 +19,7 @@ import {
   onWebviewDocumentCommit as hostOnWebviewDocumentCommit,
   onWebviewPageBegin as hostOnWebviewPageBegin,
   onWebviewPageEnd as hostOnWebviewPageEnd,
+  onWebviewPersonActed as hostOnWebviewPersonActed,
   onWebviewRenderExited as hostOnWebviewRenderExited
 } from 'liblingxia.so';
 
@@ -55,6 +56,7 @@ export interface ProfileRules {
   nativeComponentBridge: boolean;
   logsUrls: boolean;
   newWindowsWithoutHandler: boolean;
+  scriptedWindows: boolean;
   downloads: boolean;
   reportsBlockedDownloads: boolean;
   clearsSharedData: boolean;
@@ -110,6 +112,7 @@ export interface WebViewHostHooks {
   onPageBegin?: (webtag: string, nativeViewToken: string, pageEpoch: string, url: string) => boolean;
   onDocumentCommit?: (webtag: string, nativeViewToken: string, pageEpoch: string, url: string) => boolean;
   onPageEnd?: (webtag: string, nativeViewToken: string, pageEpoch: string, url: string) => boolean;
+  onPersonActed?: (webtag: string, nativeViewToken: string, byEngine: boolean) => void;
   onRenderExited?: (webtag: string, nativeViewToken: string) => boolean;
 }
 
@@ -118,6 +121,7 @@ interface RawProfileRules {
   native_component_bridge?: boolean;
   logs_urls?: boolean;
   new_windows_without_handler?: boolean;
+  scripted_windows?: boolean;
   downloads?: boolean;
   reports_blocked_downloads?: boolean;
   clears_shared_data?: boolean;
@@ -153,6 +157,7 @@ function hasHostHooksConfigured(): boolean {
     hostHooks.onPageBegin ||
     hostHooks.onDocumentCommit ||
     hostHooks.onPageEnd ||
+    hostHooks.onPersonActed ||
     hostHooks.onRenderExited
   );
 }
@@ -203,6 +208,7 @@ function bindDefaultHostHooksIfNeeded(): void {
     onPageBegin: hostOnWebviewPageBegin,
     onDocumentCommit: hostOnWebviewDocumentCommit,
     onPageEnd: hostOnWebviewPageEnd,
+    onPersonActed: hostOnWebviewPersonActed,
     onRenderExited: hostOnWebviewRenderExited
   };
   defaultHostHooksBound = true;
@@ -215,6 +221,7 @@ function unconfiguredOptions(): EffectiveWebViewCreateOptions {
     nativeComponentBridge: false,
     logsUrls: false,
     newWindowsWithoutHandler: false,
+    scriptedWindows: false,
     downloads: false,
     reportsBlockedDownloads: false,
     clearsSharedData: false,
@@ -243,6 +250,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   const nativeComponentBridge = raw.native_component_bridge;
   const logsUrls = raw.logs_urls;
   const newWindowsWithoutHandler = raw.new_windows_without_handler;
+  const scriptedWindows = raw.scripted_windows;
   const downloads = raw.downloads;
   const reportsBlockedDownloads = raw.reports_blocked_downloads;
   const clearsSharedData = raw.clears_shared_data;
@@ -253,6 +261,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
     || typeof nativeComponentBridge !== 'boolean'
     || typeof logsUrls !== 'boolean'
     || typeof newWindowsWithoutHandler !== 'boolean'
+    || typeof scriptedWindows !== 'boolean'
     || typeof downloads !== 'boolean'
     || typeof reportsBlockedDownloads !== 'boolean'
     || typeof clearsSharedData !== 'boolean'
@@ -266,6 +275,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
     nativeComponentBridge,
     logsUrls,
     newWindowsWithoutHandler,
+    scriptedWindows,
     downloads,
     reportsBlockedDownloads,
     clearsSharedData,
@@ -695,6 +705,14 @@ export class WebViewManager {
     const documentUrl = nativeLoad?.endUrl(url) ?? url;
     hilog.info(DOMAIN, TAG, `Native document end normalized=${documentUrl !== url} scheme=${url.split(':')[0]}`);
     return hostHooks.onPageEnd?.(webtag, nativeGeneration, pageEpoch, documentUrl) === true;
+  }
+
+  static personActed(webtag: string, controller: webview.WebviewController, byEngine: boolean): void {
+    const nativeGeneration = WebViewManager.getGenerationForController(webtag, controller);
+    if (nativeGeneration) {
+      bindDefaultHostHooksIfNeeded();
+      hostHooks.onPersonActed?.(webtag, nativeGeneration, byEngine);
+    }
   }
 
   static renderExited(webtag: string, controller: webview.WebviewController): boolean {
@@ -1195,7 +1213,8 @@ export function setWebViewHostHooks(hooks: WebViewHostHooks): void {
     onPageBegin: hooks.onPageBegin,
     onDocumentCommit: hooks.onDocumentCommit,
     onPageEnd: hooks.onPageEnd,
-    onRenderExited: hooks.onRenderExited
+    onRenderExited: hooks.onRenderExited,
+    onPersonActed: hooks.onPersonActed
   };
   defaultHostHooksBound = true;
 }

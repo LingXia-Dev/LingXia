@@ -78,6 +78,31 @@ fn navigation_type_has_user_gesture(navigation_type: WKNavigationType) -> bool {
     )
 }
 
+/// Whether VoiceOver or Switch Control runs: they open a link without a touch or click the view
+/// could see.
+#[cfg(target_os = "ios")]
+fn person_acts_are_hidden() -> bool {
+    #[link(name = "UIKit", kind = "framework")]
+    unsafe extern "C" {
+        fn UIAccessibilityIsVoiceOverRunning() -> objc2::runtime::Bool;
+        fn UIAccessibilityIsSwitchControlRunning() -> objc2::runtime::Bool;
+    }
+    unsafe {
+        UIAccessibilityIsVoiceOverRunning().as_bool()
+            || UIAccessibilityIsSwitchControlRunning().as_bool()
+    }
+}
+
+/// Whether VoiceOver runs: it opens a link without a click the view could see.
+#[cfg(target_os = "macos")]
+fn person_acts_are_hidden() -> bool {
+    unsafe {
+        let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let on: objc2::runtime::Bool = msg_send![workspace, isVoiceOverEnabled];
+        on.as_bool()
+    }
+}
+
 fn invalidate_terminated_content_process(webtag: &WebTag, native_view_id: NativeWebViewId) {
     // WKWebView survives a renderer termination, but its committed document
     // does not. Clear the generation before notifying consumers so no stale
@@ -1162,6 +1187,15 @@ define_class!(
 
     unsafe impl NSObjectProtocol for LingXiaNavigationDelegate {}
 
+    impl LingXiaNavigationDelegate {
+        /// Sent by the SDK's web view classes, which see the input.
+        #[unsafe(method(lingxiaPersonActed))]
+        fn person_acted(&self) {
+            let ivars = self.ivars();
+            crate::webview::person_acted(&ivars.webtag, ivars.native_view_id, false);
+        }
+    }
+
     unsafe impl WKNavigationDelegate for LingXiaNavigationDelegate {
         #[unsafe(method(webView:didStartProvisionalNavigation:))]
         fn did_start_provisional_navigation(
@@ -1380,6 +1414,10 @@ define_class!(
                     cancel_navigation();
                     return;
                 }
+            }
+
+            if navigation_type == WKNavigationType::LinkActivated && person_acts_are_hidden() {
+                crate::webview::person_acted(webtag, self.ivars().native_view_id, true);
             }
 
             // Check closure-based navigation handler first
@@ -2441,7 +2479,8 @@ impl WebViewInner {
             let allow_new_windows = rules.new_windows_without_handler;
             let uses_ephemeral_data =
                 !rules.persistent_data || effective_options.data_mode == WebViewDataMode::Ephemeral;
-            let allow_js_windows = allow_new_windows || effective_options.has_new_window_handler;
+            let allow_js_windows = rules.scripted_windows
+                && (allow_new_windows || effective_options.has_new_window_handler);
             prefs.setJavaScriptCanOpenWindowsAutomatically(allow_js_windows);
 
             // Development hosts keep covered and background pages running

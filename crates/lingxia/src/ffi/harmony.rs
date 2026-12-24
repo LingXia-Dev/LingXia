@@ -360,13 +360,23 @@ pub fn handle_browser_navigation_policy(request_json: String) -> Option<String> 
     crate::browser::classify_navigation_json(&request_json)
 }
 
-/// Offer a navigation URL from a native (non-managed) Web component to the
-/// URL-callback registry. `true` means a channel consumed it and the native
-/// side must cancel the navigation.
+/// See [`lxapp::url_surface_loads`].
 #[cfg(feature = "webview")]
 #[napi]
-pub fn url_callback_dispatch(url: String) -> bool {
-    lingxia_webview::url_callback::dispatch(&url)
+pub fn url_surface_loads(
+    surface_id: String,
+    url: String,
+    main_frame: bool,
+    new_window: bool,
+) -> bool {
+    lxapp::url_surface_loads(&surface_id, &url, main_frame, new_window)
+}
+
+/// See [`lxapp::url_surface_person_acted`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_person_acted(surface_id: String, by_engine: bool) {
+    lxapp::url_surface_person_acted(&surface_id, by_engine);
 }
 
 #[cfg(feature = "webview")]
@@ -401,7 +411,7 @@ pub fn open_standalone_browser_tab(
     session_id: i64,
     url: String,
     ephemeral_web_data: bool,
-    url_callback: bool,
+    surface_id: String,
 ) -> Option<String> {
     if session_id <= 0 {
         return None;
@@ -412,7 +422,7 @@ pub fn open_standalone_browser_tab(
         &url,
         None,
         ephemeral_web_data,
-        url_callback,
+        &surface_id,
     )
     .ok()
 }
@@ -1184,6 +1194,12 @@ pub fn on_webview_page_end(
         return false;
     };
     webview_harmony::on_page_end(&webtag, &native_view_token, page_epoch, &url)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn on_webview_person_acted(webtag: String, native_view_token: String, by_engine: bool) {
+    webview_harmony::on_person_acted(&webtag, &native_view_token, by_engine);
 }
 
 #[cfg(feature = "webview")]

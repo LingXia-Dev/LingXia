@@ -303,77 +303,6 @@ enum LxAppSurface {
         }
     }
 
-    private final class WebNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
-        let initialURL: URL
-        /// Browser-relaxed navigation for URL surfaces that host multi-origin
-        /// journeys (e.g. an auth page hopping through an external IdP and
-        /// back). The sentinel check above still intercepts the callback; the
-        /// relaxation only permits intermediate http(s) cross-origin hops.
-        let allowsCrossOrigin: Bool
-        let urlCallback: Bool
-
-        init(initialURL: URL, allowsCrossOrigin: Bool = false, urlCallback: Bool = false) {
-            self.initialURL = initialURL
-            self.allowsCrossOrigin = allowsCrossOrigin
-            self.urlCallback = urlCallback
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-            guard let url = navigationAction.request.url else {
-                decisionHandler(.cancel)
-                return
-            }
-            // A registered URL-callback sentinel (e.g. an auth handoff) is
-            // consumed by the waiting Rust channel; cancel the load.
-            if urlCallbackDispatch(url.absoluteString) {
-                decisionHandler(.cancel)
-                return
-            }
-            // target=_blank / window.open (nil targetFrame): keep the login
-            // sheet and hand web URLs and app deep links to the system handler.
-            if urlCallback && navigationAction.targetFrame == nil {
-                LxAppSurface.openURLSurfaceNewWindow(url)
-                decisionHandler(.cancel)
-                return
-            }
-            if allowsCrossOrigin {
-                // Any http(s) destination may render. Other schemes are app
-                // deep links (dingtalk://, feishu://, ...) an IdP page uses to
-                // launch its native app — hand those to the OS instead.
-                let scheme = url.scheme?.lowercased()
-                if scheme == "http" || scheme == "https" || (scheme == "file" && !urlCallback) {
-                    decisionHandler(.allow)
-                } else if scheme == "file" {
-                    decisionHandler(.cancel)
-                } else {
-                    NSWorkspace.shared.open(url)
-                    decisionHandler(.cancel)
-                }
-                return
-            }
-            guard LxAppSurface.isSameOrigin(initialURL, url) else {
-                decisionHandler(.cancel)
-                return
-            }
-            decisionHandler(.allow)
-        }
-
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if urlCallback, let url = navigationAction.request.url {
-                LxAppSurface.openURLSurfaceNewWindow(url)
-            }
-            return nil
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
-        }
-    }
-
     static func present(
         id: String,
         appId: String,
@@ -617,7 +546,7 @@ enum LxAppSurface {
                 sessionId,
                 url.absoluteString,
                 ephemeralWebData,
-                urlCallback
+                id
             ) {
                 let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !tabId.isEmpty else { return false }
@@ -626,13 +555,10 @@ enum LxAppSurface {
                 navigationDelegate = nil
             } else {
                 browserTabId = nil
-                let wkWebView = WKWebView(
+                let wkWebView = InputReportingWebView(
                     frame: contentHost.bounds,
                     configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
-                let delegate = WebNavigationDelegate(
-                    initialURL: url,
-                    allowsCrossOrigin: true,
-                    urlCallback: urlCallback)
+                let delegate = WebNavigationDelegate(surfaceId: id, initialURL: url)
                 wkWebView.navigationDelegate = delegate
                 if urlCallback { wkWebView.uiDelegate = delegate }
                 prepareRunnerWebSurface(wkWebView)
@@ -819,7 +745,7 @@ enum LxAppSurface {
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let delegate = WindowDelegate(id: id, appId: appId)
-        if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString, ephemeralWebData, urlCallback) {
+        if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString, ephemeralWebData, id) {
             let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tabId.isEmpty else { return false }
             entries[id] = Entry(
@@ -839,10 +765,10 @@ enum LxAppSurface {
             )
             attachManagedBrowserTab(id: id, tabId: tabId, to: container, attempt: 0)
         } else {
-            let webView = WKWebView(
+            let webView = InputReportingWebView(
                 frame: container.bounds,
                 configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
-            let navigation = WebNavigationDelegate(initialURL: url, allowsCrossOrigin: true, urlCallback: urlCallback)
+            let navigation = WebNavigationDelegate(surfaceId: id, initialURL: url)
             webView.navigationDelegate = navigation
             if urlCallback { webView.uiDelegate = navigation }
             prepareRunnerWebSurface(webView)
@@ -2098,29 +2024,6 @@ enum LxAppSurface {
             return "unknown"
         }
     }
-
-    private static func isSameOrigin(_ initial: URL, _ next: URL) -> Bool {
-        guard let initialScheme = initial.scheme?.lowercased(),
-              let nextScheme = next.scheme?.lowercased(),
-              initialScheme == nextScheme,
-              let initialHost = initial.host?.lowercased(),
-              let nextHost = next.host?.lowercased(),
-              initialHost == nextHost else {
-            return false
-        }
-        return effectivePort(initial) == effectivePort(next)
-    }
-
-    private static func effectivePort(_ url: URL) -> Int {
-        if let port = url.port {
-            return port
-        }
-        switch url.scheme?.lowercased() {
-        case "http": return 80
-        case "https": return 443
-        default: return -1
-        }
-    }
 }
 
 #elseif os(iOS)
@@ -2187,77 +2090,6 @@ enum LxAppSurface {
             self.browserTabId = browserTabId
             self.window = window
             self.inAside = inAside
-        }
-    }
-
-    private final class WebNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
-        let initialURL: URL
-        /// Browser-relaxed navigation for URL surfaces that host multi-origin
-        /// journeys (e.g. an auth page hopping through an external IdP and
-        /// back). The sentinel check above still intercepts the callback; the
-        /// relaxation only permits intermediate http(s) cross-origin hops.
-        let allowsCrossOrigin: Bool
-        let urlCallback: Bool
-
-        init(initialURL: URL, allowsCrossOrigin: Bool = false, urlCallback: Bool = false) {
-            self.initialURL = initialURL
-            self.allowsCrossOrigin = allowsCrossOrigin
-            self.urlCallback = urlCallback
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-            guard let url = navigationAction.request.url else {
-                decisionHandler(.cancel)
-                return
-            }
-            // A registered URL-callback sentinel (e.g. an auth handoff) is
-            // consumed by the waiting Rust channel; cancel the load.
-            if urlCallbackDispatch(url.absoluteString) {
-                decisionHandler(.cancel)
-                return
-            }
-            // target=_blank / window.open (nil targetFrame): keep the login
-            // sheet and hand web URLs and app deep links to the system handler.
-            if urlCallback && navigationAction.targetFrame == nil {
-                LxAppSurface.openURLSurfaceNewWindow(url)
-                decisionHandler(.cancel)
-                return
-            }
-            if allowsCrossOrigin {
-                // Any http(s) destination may render. Other schemes are app
-                // deep links (dingtalk://, feishu://, ...) an IdP page uses to
-                // launch its native app — hand those to the OS instead.
-                let scheme = url.scheme?.lowercased()
-                if scheme == "http" || scheme == "https" || (scheme == "file" && !urlCallback) {
-                    decisionHandler(.allow)
-                } else if scheme == "file" {
-                    decisionHandler(.cancel)
-                } else {
-                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
-                    decisionHandler(.cancel)
-                }
-                return
-            }
-            guard LxAppSurface.isSameOrigin(initialURL, url) else {
-                decisionHandler(.cancel)
-                return
-            }
-            decisionHandler(.allow)
-        }
-
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if urlCallback, let url = navigationAction.request.url {
-                LxAppSurface.openURLSurfaceNewWindow(url)
-            }
-            return nil
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
         }
     }
 
@@ -2609,19 +2441,16 @@ enum LxAppSurface {
             sessionId,
             url.absoluteString,
             ephemeralWebData,
-            urlCallback
+            id
         ) {
             let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tabId.isEmpty else { return nil }
             return (tabId, nil, nil)
         }
-        let wkWebView = WKWebView(
+        let wkWebView = InputReportingWebView(
             frame: container.bounds,
             configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
-        let delegate = WebNavigationDelegate(
-            initialURL: url,
-            allowsCrossOrigin: true,
-            urlCallback: urlCallback)
+        let delegate = WebNavigationDelegate(surfaceId: id, initialURL: url)
         wkWebView.navigationDelegate = delegate
         if urlCallback { wkWebView.uiDelegate = delegate }
         wkWebView.translatesAutoresizingMaskIntoConstraints = false
@@ -2884,29 +2713,6 @@ enum LxAppSurface {
             return "unknown"
         }
     }
-
-    private static func isSameOrigin(_ initial: URL, _ next: URL) -> Bool {
-        guard let initialScheme = initial.scheme?.lowercased(),
-              let nextScheme = next.scheme?.lowercased(),
-              initialScheme == nextScheme,
-              let initialHost = initial.host?.lowercased(),
-              let nextHost = next.host?.lowercased(),
-              initialHost == nextHost else {
-            return false
-        }
-        return effectivePort(initial) == effectivePort(next)
-    }
-
-    private static func effectivePort(_ url: URL) -> Int {
-        if let port = url.port {
-            return port
-        }
-        switch url.scheme?.lowercased() {
-        case "http": return 80
-        case "https": return 443
-        default: return -1
-        }
-    }
 }
 
 #else
@@ -2973,18 +2779,51 @@ enum LxAppSurface {
 import WebKit
 
 extension LxAppSurface {
-    /// `target=_blank` / `window.open` from a URL surface (the auth login
-    /// sheet). Keep the sheet; hand web URLs and app deep links to the system handler.
-    static func openURLSurfaceNewWindow(_ url: URL) {
-        if urlCallbackDispatch(url.absoluteString) { return }
-        let scheme = url.scheme?.lowercased() ?? ""
-        guard !scheme.isEmpty,
-              !["file", "content", "about", "data", "blob", "javascript"].contains(scheme) else { return }
-        #if os(macOS)
-        NSWorkspace.shared.open(url)
-        #else
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
-        #endif
+    /// The delegate of a URL surface's own web view. The runtime answers for every navigation,
+    /// so nothing here knows a scheme or a callback.
+    final class WebNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, PersonActDelegate {
+        private let surfaceId: String
+        private let initialURL: URL
+
+        init(surfaceId: String, initialURL: URL) {
+            self.surfaceId = surfaceId
+            self.initialURL = initialURL
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            // `target=_blank` has no target frame.
+            let frame = navigationAction.targetFrame
+            if navigationAction.navigationType == .linkActivated, personActsAreHidden() {
+                urlSurfacePersonActed(surfaceId, true)
+            }
+            let loads = urlSurfaceLoads(
+                surfaceId, url.absoluteString, frame?.isMainFrame ?? false, frame == nil)
+            decisionHandler(loads ? .allow : .cancel)
+        }
+
+        /// `window.open` comes here alone, without the policy question before it.
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url {
+                _ = urlSurfaceLoads(surfaceId, url.absoluteString, false, true)
+            }
+            return nil
+        }
+
+        func personActed() {
+            urlSurfacePersonActed(surfaceId, false)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
+        }
     }
 
     static func supportsWebSurfaceURL(_ url: URL, urlCallback: Bool) -> Bool {
@@ -3003,6 +2842,8 @@ extension LxAppSurface {
         let configuration = WKWebViewConfiguration()
         if ephemeral {
             configuration.websiteDataStore = .nonPersistent()
+            // Only a tap or a key opens a window: an advertisement in the page may not.
+            configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         }
         return configuration
     }

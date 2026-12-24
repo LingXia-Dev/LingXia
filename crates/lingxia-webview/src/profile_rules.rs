@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::webview::{EffectiveWebViewCreateOptions, SecurityProfile};
+use crate::webview::{EffectiveWebViewCreateOptions, SecurityProfile, WebViewDataMode};
 
 /// Permissions of one security profile. Android and Harmony receive the table
 /// inside the create-options token and read nothing else about the profile.
@@ -51,6 +51,8 @@ pub(crate) struct ProfileRules {
     pub(crate) logs_urls: bool,
     /// A new window may open with no creator handler registered.
     pub(crate) new_windows_without_handler: bool,
+    /// A script may ask for a new window by itself. Otherwise only right after the person acted.
+    pub(crate) scripted_windows: bool,
     /// A new window loaded in place is rewritten from `http` to `https`
     /// (Apple). Otherwise the creator's handler judged the URL it loads.
     pub(crate) new_window_https_upgrade: bool,
@@ -111,6 +113,7 @@ impl SecurityProfile {
                 url_callback_channels: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
+                scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
                 downloads: false,
@@ -139,6 +142,7 @@ impl SecurityProfile {
                 url_callback_channels: true,
                 logs_urls: true,
                 new_windows_without_handler: true,
+                scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
                 downloads: true,
@@ -167,6 +171,7 @@ impl SecurityProfile {
                 url_callback_channels: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
+                scripted_windows: true,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
                 downloads: false,
@@ -195,6 +200,7 @@ impl SecurityProfile {
                 url_callback_channels: false,
                 logs_urls: false,
                 new_windows_without_handler: false,
+                scripted_windows: false,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
                 downloads: false,
@@ -215,7 +221,15 @@ impl SecurityProfile {
 
 impl EffectiveWebViewCreateOptions {
     pub(crate) const fn rules(&self) -> ProfileRules {
-        self.profile.rules()
+        let mut rules = self.profile.rules();
+        // A tab that keeps nothing holds a sign-in, whose URLs are worth an account.
+        if matches!(self.profile, SecurityProfile::BrowserTab)
+            && matches!(self.data_mode, WebViewDataMode::Ephemeral)
+        {
+            rules.logs_urls = false;
+            rules.scripted_windows = false;
+        }
+        rules
     }
 
     /// The create-options token Android and Harmony decode: these options
@@ -253,7 +267,6 @@ impl EffectiveWebViewCreateOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::webview::WebViewDataMode;
 
     fn options(profile: SecurityProfile) -> EffectiveWebViewCreateOptions {
         EffectiveWebViewCreateOptions {
@@ -287,6 +300,7 @@ mod tests {
                 url_callback_channels: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
+                scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
                 downloads: false,
@@ -322,6 +336,7 @@ mod tests {
                 url_callback_channels: true,
                 logs_urls: true,
                 new_windows_without_handler: true,
+                scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
                 downloads: true,
@@ -357,6 +372,7 @@ mod tests {
                 url_callback_channels: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
+                scripted_windows: true,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
                 downloads: false,
@@ -384,6 +400,7 @@ mod tests {
                 mutes_dialogs_for_good: true,
                 denies_permissions: true,
                 logs_urls: false,
+                scripted_windows: false,
                 clears_shared_data: true,
                 ..SecurityProfile::Embedded.rules()
             }
@@ -411,6 +428,17 @@ mod tests {
                 "{profile:?}"
             );
         }
+    }
+
+    #[test]
+    fn an_ephemeral_tab_is_guarded_as_a_sign_in() {
+        let tab = options(SecurityProfile::BrowserTab);
+        assert!(tab.rules().logs_urls && tab.rules().scripted_windows);
+        let ephemeral = EffectiveWebViewCreateOptions {
+            data_mode: WebViewDataMode::Ephemeral,
+            ..tab
+        };
+        assert!(!ephemeral.rules().logs_urls && !ephemeral.rules().scripted_windows);
     }
 
     // The Java and ArkTS decoders reject a token that lacks any of these.
@@ -452,6 +480,7 @@ mod tests {
                 "proxy",
                 "reports_blocked_downloads",
                 "requires_navigation_handler",
+                "scripted_windows",
                 "scrollbars",
                 "site_storage",
                 "url_callback_channels",

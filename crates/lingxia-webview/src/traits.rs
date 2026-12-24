@@ -1096,6 +1096,10 @@ pub trait WebViewDelegate: Send + Sync {
     /// document authority before allowing a replacement to load.
     fn on_web_content_process_terminated(&self, _native_view: NativeWebViewId) {}
 
+    /// The person pressed, tapped or hit a key in the document, before anything it does about it.
+    /// Never for a scroll. Text from a phone's soft keyboard may go unreported.
+    fn on_person_acted(&self) {}
+
     /// Handles a postMessage from the page View(WebView).
     ///
     /// The context is assembled only by the platform adapter and must travel

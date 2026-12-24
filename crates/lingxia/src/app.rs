@@ -359,6 +359,8 @@ pub fn foreground_changes() -> Changes<bool> {
     allow(dead_code)
 )]
 pub(crate) fn set_foreground(foreground: bool) {
+    #[cfg(feature = "webview")]
+    lxapp::set_app_in_front(foreground);
     FOREGROUND.set(foreground);
 }
 
@@ -371,6 +373,8 @@ pub(crate) fn set_foreground(foreground: bool) {
     allow(dead_code)
 )]
 pub(crate) fn set_foreground_with_grace(foreground: bool, release: impl FnOnce() + Send + 'static) {
+    #[cfg(feature = "webview")]
+    lxapp::set_app_in_front(foreground);
     FOREGROUND.set_then(foreground, release);
 }
 

@@ -4,7 +4,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
 pub use lingxia_platform::os::Platform;
-use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget};
 use lingxia_platform::traits::prelude::HostEnv;
 use lingxia_platform::traits::ui::{SurfaceContent, SurfaceRequest};
 pub use lingxia_platform::windows::{
@@ -13,7 +12,8 @@ pub use lingxia_platform::windows::{
 };
 use lingxia_platform::windows::{WindowsRuntimeEvents, WindowsUrlSurfaceWebTag};
 use lingxia_webview::{
-    NavigationPolicy, NewWindowPolicy, WebTag, WebViewController, WebViewDataMode,
+    IncomingWebMessage, LogLevel, NavigationPolicy, NewWindowPolicy, WebTag, WebViewController,
+    WebViewDataMode, WebViewDelegate,
 };
 use lxapp::LxAppDelegate;
 
@@ -348,36 +348,36 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
     // `teardown_surface` destroys this webview by its webtag, so no cleanup hook.
     let webtag = WebTag::new(&request.app_id, url, Some(request.owner_session_id));
     let load_url = url.clone();
-    let url_callback = request.url_callback;
-    let app_id = request.app_id.clone();
-    let session_id = request.owner_session_id;
+    let navigates = request.id.clone();
+    let opens_window = request.id.clone();
+    let log_url = if request.url_callback {
+        "the sign-in page".to_string()
+    } else {
+        url.clone()
+    };
     let session = lingxia_webview::WebViewBuilder::browser_tab(webtag)
         .data_mode(data_mode)
-        .on_navigation(move |request| url_surface_navigation_policy(url_callback, &request.url))
+        .delegate(Arc::new(UrlSurfaceView(request.id.clone())))
+        .on_navigation(move |request| {
+            if lxapp::url_surface_loads(&navigates, &request.url, request.is_main_frame, false) {
+                NavigationPolicy::Allow
+            } else {
+                NavigationPolicy::Cancel
+            }
+        })
         .on_new_window(move |url| {
-            url_surface_new_window_policy(url_callback, url, |url| {
-                if let Some(app) = lxapp::try_get(&app_id) {
-                    lingxia_platform::traits::links::open_url_detached(
-                        app.platform.clone(),
-                        OpenUrlRequest {
-                            owner_appid: app_id.clone(),
-                            owner_session_id: session_id,
-                            url: url.to_string(),
-                            target: OpenUrlTarget::External,
-                        },
-                    );
-                }
-            })
+            lxapp::url_surface_loads(&opens_window, url, false, true);
+            NewWindowPolicy::Cancel
         })
         .create();
     std::mem::drop(crate::task::spawn(async move {
         match session.wait_ready().await {
             Ok(webview) => {
                 if let Err(err) = webview.load_url(&load_url) {
-                    log::error!("URL surface failed to load {load_url}: {err}");
+                    log::error!("URL surface failed to load {log_url}: {err}");
                 }
             }
-            Err(err) => log::error!("URL surface webview create failed for {load_url}: {err}"),
+            Err(err) => log::error!("URL surface webview create failed for {log_url}: {err}"),
         }
     }));
     Some(WindowsUrlSurfaceWebTag {
@@ -389,30 +389,19 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
     })
 }
 
-fn url_uses_scheme(url: &str, expected: &str) -> bool {
-    url.trim()
-        .split_once(':')
-        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(expected))
-}
+/// Tells the runtime what happens in the view that shows the URL surface with this id.
+struct UrlSurfaceView(String);
 
-fn url_surface_navigation_policy(url_callback: bool, url: &str) -> NavigationPolicy {
-    if url_callback && url_uses_scheme(url, "file") {
-        NavigationPolicy::Cancel
-    } else {
-        NavigationPolicy::Allow
-    }
-}
+impl WebViewDelegate for UrlSurfaceView {
+    fn on_navigation_event(&self, _event: lingxia_webview::events::NavigationEvent) {}
 
-fn url_surface_new_window_policy(
-    url_callback: bool,
-    url: &str,
-    open_external: impl FnOnce(&str),
-) -> NewWindowPolicy {
-    // NewWindowRequested does not pass through the navigation handler.
-    if url_callback && url_surface_navigation_policy(url_callback, url) == NavigationPolicy::Allow {
-        open_external(url);
+    fn on_person_acted(&self) {
+        lxapp::url_surface_person_acted(&self.0, false);
     }
-    NewWindowPolicy::Cancel
+
+    fn handle_post_message(&self, _message: IncomingWebMessage) {}
+
+    fn log(&self, _level: LogLevel, _message: &str) {}
 }
 
 #[cfg(feature = "browser-runtime")]
@@ -438,9 +427,9 @@ fn resolve_url_surface_as_browser_tab(
             url,
             None,
             request.ephemeral_web_data,
-            request.url_callback,
+            &request.id,
         )
-        .inspect_err(|err| log::warn!("URL surface browser tab failed for {url}: {err}"))
+        .inspect_err(|err| log::warn!("URL surface browser tab failed: {err}"))
         .ok()?,
     };
     let tab = crate::browser::tab_summary(&tab_id)?;
@@ -578,24 +567,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn url_surface_new_windows_enforce_file_policy_before_os_handoff() {
-        for (callback, url, expected) in [
-            (true, "file:///C:/Temp/report.html", false),
-            (true, " FILE:/C:/Temp/report.html", false),
-            (true, "https://example.com/terms", true),
-            (true, "feishu://authorize", true),
-            (false, "https://example.com/terms", false),
-        ] {
-            let mut opened = None;
-            let policy = url_surface_new_window_policy(callback, url, |target| {
-                opened = Some(target.to_string());
-            });
-            assert_eq!(policy, NewWindowPolicy::Cancel);
-            assert_eq!(opened.as_deref(), expected.then_some(url));
-        }
-    }
-
-    #[test]
     fn app_visibility_is_aggregated_across_webtags() {
         assert_eq!(
             update_app_visible_webtags("app", "app:main", true),
@@ -654,22 +625,6 @@ mod tests {
         assert_eq!(
             update_app_visible_webtags(app, "session-visibility-test:panel#2", false),
             Some(false)
-        );
-    }
-
-    #[test]
-    fn standard_url_surface_policy_keeps_file_for_browsers_only() {
-        assert_eq!(
-            url_surface_navigation_policy(false, "file:///C:/Temp/report.html"),
-            NavigationPolicy::Allow
-        );
-        assert_eq!(
-            url_surface_navigation_policy(true, "FILE:/C:/Temp/report.html"),
-            NavigationPolicy::Cancel
-        );
-        assert_eq!(
-            url_surface_navigation_policy(true, "http://127.0.0.1:18080/authorize"),
-            NavigationPolicy::Allow
         );
     }
 }

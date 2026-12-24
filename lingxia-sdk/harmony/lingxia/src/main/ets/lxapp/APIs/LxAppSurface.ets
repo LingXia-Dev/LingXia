@@ -5,13 +5,14 @@ import { common } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { LingXiaWebView } from '../LingXiaWebView';
+import { PersonActs } from '../PersonActs';
 import { endWebDocument, leaveWebDocument, loadWebDocument } from '../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
-import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlCallbackDispatch, webviewLoadErrorDocument } from 'liblingxia.so';
+import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
 import { SurfaceCloseButton } from './surface/SurfaceChrome';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
-import { isExternalWindowUrl, isFileUrl, isHttpUrl, isSameOrigin, isSupportedUrl } from './surface/SurfaceUrlPolicy';
+import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
 import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, NO_TOUCH, WHOLE_TOUCH } from '../AsideRegion';
 
 const DOMAIN = 0x0000;
@@ -157,7 +158,7 @@ export class LxAppSurface {
         Math.trunc(Number(ownerSessionId)),
         url,
         ephemeralWebDataValue === 'true',
-        urlCallback
+        id
       ) ?? '').trim();
     }
 
@@ -873,6 +874,7 @@ export struct SurfaceManager {
   @State @Watch('publishTouchArea') private surfaces: SurfaceRenderState[] = [];
   @StorageProp('lxAsideState') @Watch('publishTouchArea') private aside: AsideState = AsideRegionModel.emptyState();
   private pageControllers: Map<string, webview.WebviewController> = new Map();
+  private personActs: PersonActs = new PersonActs();
   private webControllers: Map<string, webview.WebviewController> = new Map();
   private windowOpVersion: number = 0;
   private fullscreenWindowActive: boolean = false;
@@ -1151,7 +1153,6 @@ export struct SurfaceManager {
         webTag: surface.pageWebTag,
         controller: this.getWebController(surface),
         appearanceDark: surface.appearanceDark,
-        openNewWindowExternally: surface.urlCallback,
         renderVisibility: Visibility.Visible,
         renderWidth: '100%',
         renderHeight: '100%',
@@ -1174,27 +1175,28 @@ export struct SurfaceManager {
           if (!targetUrl) {
             return false;
           }
-          // A registered URL-callback sentinel (e.g. an auth handoff) is
-          // consumed by the waiting Rust channel; cancel the load.
-          // URL surfaces host multi-origin journeys (an auth page may
-          // hop through an external IdP and back), so cross-origin
-          // http(s) navigation is allowed. Non-http(s) schemes are app
-          // deep links (dingtalk://, feishu://, ...) that IdP pages use
-          // to launch their native app; hand those to the system.
-          if (urlCallbackDispatch(targetUrl)) {
-            return true;
+          if (PersonActs.started(event.data)) {
+            urlSurfacePersonActed(surface.id, true);
           }
-          if (isHttpUrl(targetUrl) || (!surface.urlCallback && isFileUrl(targetUrl))) {
-            return false;
-          }
-          if (isFileUrl(targetUrl)) {
-            return true;
-          }
-          Lingxia.launchWithUrl(targetUrl);
-          return true;
+          return !urlSurfaceLoads(surface.id, targetUrl, event.data.isMainFrame(), false);
         })
         .multiWindowAccess(surface.urlCallback)
-        .allowWindowOpenMethod(surface.urlCallback)
+        .allowWindowOpenMethod(false)
+        .onTouch((event: TouchEvent) => {
+          if (this.personActs.isTap(event)) {
+            urlSurfacePersonActed(surface.id, false);
+          }
+        })
+        .onMouse((event: MouseEvent) => {
+          if (this.personActs.isPress(event)) {
+            urlSurfacePersonActed(surface.id, false);
+          }
+        })
+        .onKeyEvent((event: KeyEvent) => {
+          if (this.personActs.isKey(event)) {
+            urlSurfacePersonActed(surface.id, false);
+          }
+        })
         .onWindowNew((event) => {
           if (!surface.urlCallback || !event) {
             return;
@@ -1204,13 +1206,10 @@ export struct SurfaceManager {
           } catch (error) {
             hilog.warn(DOMAIN, TAG, `onWindowNew: setWebController(null) failed: ${error}`);
           }
-          const targetUrl = event.targetUrl;
-          if (urlCallbackDispatch(targetUrl)) {
-            return;
+          if (event.isUserTrigger) {
+            urlSurfacePersonActed(surface.id, true);
           }
-          if (isExternalWindowUrl(targetUrl)) {
-            Lingxia.launchWithUrl(targetUrl);
-          }
+          urlSurfaceLoads(surface.id, event.targetUrl, false, true);
         })
         .onErrorReceive((event) => {
           if (!event || !event.request || !event.error || !event.request.isMainFrame()) {
@@ -1240,7 +1239,7 @@ export struct SurfaceManager {
               return; // Closed or hidden first.
             }
             try {
-              hilog.info(DOMAIN, TAG, `load surface url=${url}`);
+              hilog.info(DOMAIN, TAG, `load surface ${surface.id}`);
               if (isEphemeral) {
                 loadWebDocument(controller, url);
               } else {
@@ -1252,11 +1251,11 @@ export struct SurfaceManager {
           }, 0);
         })
         .onDisAppear(this.leavesWebDocument(surface))
-        .onPageBegin((event) => {
-          hilog.info(DOMAIN, TAG, `surface page begin: ${event?.url ?? ''}`);
+        .onPageBegin(() => {
+          hilog.info(DOMAIN, TAG, `surface page begin ${surface.id}`);
         })
-        .onPageEnd((event) => {
-          hilog.info(DOMAIN, TAG, `surface page end: ${event?.url ?? ''}`);
+        .onPageEnd(() => {
+          hilog.info(DOMAIN, TAG, `surface page end ${surface.id}`);
         })
         .hitTestBehavior(surface.isVisible ? HitTestMode.Block : HitTestMode.None)
     } else if (surface.pageWebTag.length > 0) {

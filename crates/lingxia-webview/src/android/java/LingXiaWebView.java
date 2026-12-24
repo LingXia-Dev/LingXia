@@ -27,7 +27,6 @@ import java.io.ByteArrayOutputStream;
 import androidx.webkit.ProxyConfig;
 import androidx.webkit.ProxyController;
 import androidx.webkit.Profile;
-import androidx.webkit.ProfileStore;
 import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -60,8 +59,6 @@ public class LingXiaWebView extends WebView {
     private static final int NEW_WINDOW_POLICY_LOAD_IN_SELF = 1;
     private static final AtomicLong sProxyRequestRevision = new AtomicLong(0L);
     private static final AtomicLong sFileChooserRequestSeq = new AtomicLong(0L);
-    private static final AtomicLong sEphemeralProfileSeq = new AtomicLong(0L);
-    private static final String EPHEMERAL_PROFILE_PREFIX = "lingxia_ephemeral_";
     static final int MESSAGE_TRANSPORT_PORT = 1;
     static final int MESSAGE_TRANSPORT_JAVASCRIPT_INTERFACE = 2;
 
@@ -76,6 +73,7 @@ public class LingXiaWebView extends WebView {
     // Written on the JavaBridge thread by getPort, read on the UI thread.
     private volatile boolean messagePortRequested;
     private long drawnLoadToken = Long.MIN_VALUE;
+    private final PersonActs personActs = new PersonActs(this);
     private final AndroidDocumentBridgeState documentBridgeState =
             new AndroidDocumentBridgeState();
 
@@ -90,8 +88,8 @@ public class LingXiaWebView extends WebView {
     private final NativeViewIdBinding nativeViewIdBinding = new NativeViewIdBinding();
     private boolean pageLoaded = false;
     private CreateOptions createOptions = CreateOptions.unconfigured();
-    private String ephemeralProfileName;
-    private boolean usesGlobalEphemeralFallback;
+    /** Null while the view uses the app's store. */
+    private OwnStore ownStore;
     private static volatile boolean sHttpProxyEnabled = false;
     private final ConcurrentHashMap<Long, ValueCallback<android.net.Uri[]>> pendingFileChoosers =
             new ConcurrentHashMap<>();
@@ -327,7 +325,7 @@ public class LingXiaWebView extends WebView {
                         } catch (Throwable e) {
                             failWebViewRequest(requestId, e);
                         }
-                    }, e -> failWebViewRequest(requestId, e));
+                    });
                 } catch (Throwable e) {
                     failWebViewRequest(requestId, e);
                 }
@@ -592,78 +590,11 @@ public class LingXiaWebView extends WebView {
         );
     }
 
-    /**
-     * Older WebViews lack {@code MULTI_PROFILE} and share one process-wide cookie/storage store
-     * with browser tabs. Only a persistent-by-default profile ({@code BrowserTab}) that explicitly
-     * requested {@code ephemeral} (rare modal auth handoffs) may wipe that global store; inline
-     * {@code Embedded} {@code <webview>} mounts ({@code persistentData == false}) must never log
-     * out open browser tabs.
-     */
-    boolean shouldUseGlobalEphemeralFallback(boolean multiProfileSupported) {
-        return "ephemeral".equals(this.createOptions.dataMode)
-                && !multiProfileSupported
-                && rules().persistentData;
-    }
-
-    private void prepareDataMode(Runnable continuation, ValueCallback<Throwable> onError) {
-        if (!"ephemeral".equals(this.createOptions.dataMode)) {
-            continuation.run();
-            return;
+    private void prepareDataMode(Runnable continuation) {
+        if ("ephemeral".equals(this.createOptions.dataMode)) {
+            this.ownStore = OwnStore.give(this);
         }
-        boolean multiProfileSupported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
-        if (!multiProfileSupported) {
-            if (!shouldUseGlobalEphemeralFallback(false)) {
-                try {
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
-                } catch (Throwable ignored) {
-                }
-                continuation.run();
-                return;
-            }
-            // Old engines have only a process-global cookie/storage store.
-            // Clear it before publishing an explicit ephemeral browser/auth surface
-            // so the first navigation cannot race stale SSO cookies; clear again on teardown.
-            this.usesGlobalEphemeralFallback = true;
-            CookieManager cookieManager = CookieManager.getInstance();
-            cookieManager.removeAllCookies(value -> {
-                try {
-                    cookieManager.flush();
-                    WebStorage.getInstance().deleteAllData();
-                } catch (Throwable e) {
-                    onError.onReceiveValue(e);
-                    return;
-                }
-                new Handler(Looper.getMainLooper()).post(continuation);
-            });
-            return;
-        }
-
-        String profileName = EPHEMERAL_PROFILE_PREFIX
-                + android.os.Process.myPid()
-                + "_"
-                + sEphemeralProfileSeq.incrementAndGet();
-        ProfileStore.getInstance().getOrCreateProfile(profileName);
-        WebViewCompat.setProfile(this, profileName);
-        this.ephemeralProfileName = profileName;
         continuation.run();
-    }
-
-    private static void deleteEphemeralProfile(String profileName, int attemptsRemaining) {
-        try {
-            if (ProfileStore.getInstance().deleteProfile(profileName)) {
-                return;
-            }
-        } catch (Throwable error) {
-            Log.w(TAG, "Failed to delete ephemeral WebView profile " + profileName, error);
-        }
-        if (attemptsRemaining > 0) {
-            new Handler(Looper.getMainLooper()).postDelayed(
-                    () -> deleteEphemeralProfile(profileName, attemptsRemaining - 1),
-                    100L
-            );
-        } else {
-            Log.w(TAG, "Ephemeral WebView profile remains in use: " + profileName);
-        }
     }
 
     private void initializeWebViewInternal() {
@@ -867,7 +798,8 @@ public class LingXiaWebView extends WebView {
             settings.setJavaScriptEnabled(true);
             boolean supportsNewWindows =
                     options.rules.newWindowsWithoutHandler || options.hasNewWindowHandler;
-            settings.setJavaScriptCanOpenWindowsAutomatically(supportsNewWindows);
+            settings.setJavaScriptCanOpenWindowsAutomatically(
+                    supportsNewWindows && options.rules.scriptedWindows);
             settings.setSupportMultipleWindows(supportsNewWindows);
 
             // Disable media
@@ -1633,6 +1565,32 @@ public class LingXiaWebView extends WebView {
         }
     }
 
+    @Override
+    public boolean onTouchEvent(android.view.MotionEvent event) {
+        if (personActs.isTap(event)) {
+            reportPersonActed(false);
+        }
+        return super.onTouchEvent(event);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (PersonActs.isKey(event)) {
+            reportPersonActed(false);
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /** {@code byEngine}: only the engine's word for it, as when a screen reader opens a link. */
+    void reportPersonActed(boolean byEngine) {
+        onPersonActed(
+                getAppId() != null ? getAppId() : "",
+                getCurrentPath() != null ? getCurrentPath() : "",
+                getSessionId(),
+                getNativeViewId(),
+                byEngine);
+    }
+
     private void dispatchClickAtOnMainThread(final float x, final float y) {
         long downTime = android.os.SystemClock.uptimeMillis();
         android.view.MotionEvent down = android.view.MotionEvent.obtain(
@@ -1923,16 +1881,9 @@ public class LingXiaWebView extends WebView {
                     }
                     pendingFileChoosers.clear();
                     LingXiaWebView.super.destroy();
-                    String profileName = ephemeralProfileName;
-                    ephemeralProfileName = null;
-                    if (profileName != null) {
-                        deleteEphemeralProfile(profileName, 5);
-                    }
-                    if (usesGlobalEphemeralFallback) {
-                        usesGlobalEphemeralFallback = false;
-                        CookieManager cookieManager = CookieManager.getInstance();
-                        cookieManager.removeAllCookies(value -> cookieManager.flush());
-                        WebStorage.getInstance().deleteAllData();
+                    if (ownStore != null) {
+                        ownStore.delete();
+                        ownStore = null;
                     }
                     Log.d(TAG, "WebView destroyed successfully");
                 } catch (Exception e) {
@@ -2023,6 +1974,7 @@ public class LingXiaWebView extends WebView {
     native void onWebViewStateChanged(String appId, String path, long sessionId, long nativeViewId, String url, String title, boolean canGoBack, boolean canGoForward);
     native void onFaviconChanged(String appId, String path, long sessionId, long nativeViewId, byte[] pngBytes);
     native void onLoadError(String appId, String path, long sessionId, long nativeViewId, long loadToken, String url, int errorCode, String description);
+    native void onPersonActed(String appId, String path, long sessionId, long nativeViewId, boolean byEngine);
     boolean checkNavigationPolicy(String url, boolean hasUserGesture, boolean isMainFrame) {
         return handleNavigationPolicy(
                 getAppId() != null ? getAppId() : "",

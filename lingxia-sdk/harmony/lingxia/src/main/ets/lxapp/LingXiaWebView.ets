@@ -32,12 +32,12 @@ import {
   WebViewManager
 } from './WebViewBridge';
 import { ProfileRules } from './WebViewCore';
+import { PersonActs } from './PersonActs';
 import { leaveWebDocument } from './WebDocumentData';
 import { OpenWebJsDialog, WebJsDialogContent, WebJsDialogPanel } from './WebJsDialog';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
-import { Lingxia } from '../app/Lingxia';
 import { LxLog } from '../app/LxLog';
 import { PermissionManager } from '../app/PermissionManager';
 import { PermissionFeature } from '../app/PermissionGate';
@@ -46,10 +46,8 @@ import {
   checkWebPermissionPolicy,
   notifyWebViewState,
   onJsDialogClosed,
-  onWebFullscreenChanged,
-  urlCallbackDispatch
+  onWebFullscreenChanged
 } from 'liblingxia.so';
-import { isExternalWindowUrl } from './APIs/surface/SurfaceUrlPolicy';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.WebView';
@@ -212,9 +210,6 @@ export struct LingXiaWebView {
   @Prop renderHitTest: HitTestMode = HitTestMode.Default
   @Prop appearanceDark: boolean = false
   @Prop syncRender: boolean = false
-  /// URL-callback (login) surfaces: target=_blank / window.open leave the
-  /// sheet in place and hand http(s) to the system browser.
-  @Prop openNewWindowExternally: boolean = false
   controller: webview.WebviewController = new webview.WebviewController()
   /// A GPU page's `<webview>`: true when ArkWeb's own pan should yield a drag of `dx`, `dy` vp.
   yieldsPan?: (dx: number, dy: number) => boolean
@@ -238,6 +233,7 @@ export struct LingXiaWebView {
   // ArkWeb ends error pages too: a load whose main frame failed never commits
   // from its end.
   private mainFrameFailed: boolean = false
+  private personActs: PersonActs = new PersonActs();
   private jsDialogs: Set<OpenWebJsDialog> = new Set()
   // The compiler ties a dialog to its panel only through a member it is assigned to.
   private jsDialogController: CustomDialogController | null = null
@@ -424,14 +420,14 @@ export struct LingXiaWebView {
       // replacing the removed native-embed input's manual position sync.
       .keyboardAvoidMode(WebKeyboardAvoidMode.RESIZE_CONTENT)
       .javaScriptOnDocumentStart(this.documentStartScripts())
-      .multiWindowAccess(this.openNewWindowExternally || supportsWebViewNewWindows(this.webTag))
-      .allowWindowOpenMethod(this.openNewWindowExternally || supportsWebViewNewWindows(this.webTag))
+      .multiWindowAccess(supportsWebViewNewWindows(this.webTag))
+      .allowWindowOpenMethod(supportsWebViewNewWindows(this.webTag) && this.rules().scriptedWindows)
       .onWindowNew((event) => {
         const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
         if (!event || !token) {
           return;
         }
-        if (!this.openNewWindowExternally && !supportsWebViewNewWindows(this.webTag)) {
+        if (!supportsWebViewNewWindows(this.webTag)) {
           return;
         }
         try {
@@ -440,14 +436,8 @@ export struct LingXiaWebView {
           hilog.warn(DOMAIN, TAG, `onWindowNew: setWebController(null) failed: ${error}`);
         }
         const targetUrl = String(event.targetUrl ?? '').trim();
-        if (this.openNewWindowExternally) {
-          if (urlCallbackDispatch(targetUrl)) {
-            return;
-          }
-          if (isExternalWindowUrl(targetUrl)) {
-            Lingxia.launchWithUrl(targetUrl);
-          }
-          return;
+        if (event.isUserTrigger) {
+          WebViewManager.personActed(this.webTag, this.controller, true);
         }
         if (handleWebViewNewWindowPolicy(this.webTag, token, targetUrl) === 1) {
           WebViewManager.loadUrl(this.webTag, targetUrl);
@@ -550,6 +540,9 @@ export struct LingXiaWebView {
             try {
               isMainFrame = request.isMainFrame();
             } catch {}
+            if (PersonActs.started(request)) {
+              WebViewManager.personActed(this.webTag, this.controller, true);
+            }
             return handleWebViewNavigationPolicy(
               this.webTag,
               WebViewManager.getGenerationForController(this.webTag, this.controller),
@@ -635,6 +628,21 @@ export struct LingXiaWebView {
           this.pageEpoch,
           event?.url ?? ''
         );
+      })
+      .onTouch((event: TouchEvent) => {
+        if (this.personActs.isTap(event)) {
+          WebViewManager.personActed(this.webTag, this.controller, false);
+        }
+      })
+      .onMouse((event: MouseEvent) => {
+        if (this.personActs.isPress(event)) {
+          WebViewManager.personActed(this.webTag, this.controller, false);
+        }
+      })
+      .onKeyEvent((event: KeyEvent) => {
+        if (this.personActs.isKey(event)) {
+          WebViewManager.personActed(this.webTag, this.controller, false);
+        }
       })
       .onRenderExited(() => {
         this.dismissJsDialogs();

@@ -625,7 +625,7 @@ mod bridge {
             session_id: u64,
             url: &str,
             ephemeral_web_data: bool,
-            url_callback: bool,
+            surface_id: &str,
         ) -> Option<String>;
 
         // Open an API-managed tab in the compact aside browser group.
@@ -647,8 +647,16 @@ mod bridge {
         #[swift_bridge(swift_name = "browserCurrentTabId")]
         fn browser_current_tab_id() -> String;
 
-        #[swift_bridge(swift_name = "urlCallbackDispatch")]
-        fn url_callback_dispatch(url: &str) -> bool;
+        #[swift_bridge(swift_name = "urlSurfacePersonActed")]
+        fn url_surface_person_acted(surface_id: &str, by_engine: bool);
+
+        #[swift_bridge(swift_name = "urlSurfaceLoads")]
+        fn url_surface_loads(
+            surface_id: &str,
+            url: &str,
+            main_frame: bool,
+            new_window: bool,
+        ) -> bool;
 
         #[swift_bridge(swift_name = "webviewLoadErrorDocument")]
         fn webview_load_error_document(url: &str) -> String;
@@ -1658,20 +1666,26 @@ pub fn configure_apple_user_agent_override(
     };
     configured
 }
-/// Offer a navigation URL from a native (non-managed) WebView to the
-/// URL-callback registry. `true` means a channel consumed it and the native
-/// side must cancel the navigation.
-pub fn url_callback_dispatch(url: &str) -> bool {
+/// See [`lxapp::url_surface_person_acted`].
+pub fn url_surface_person_acted(surface_id: &str, by_engine: bool) {
     #[cfg(feature = "webview")]
-    let consumed = ffi_catch_unwind!("url_callback_dispatch", false, || {
-        lingxia_webview::url_callback::dispatch(url)
+    lxapp::url_surface_person_acted(surface_id, by_engine);
+    #[cfg(not(feature = "webview"))]
+    let _ = (surface_id, by_engine);
+}
+
+/// See [`lxapp::url_surface_loads`].
+pub fn url_surface_loads(surface_id: &str, url: &str, main_frame: bool, new_window: bool) -> bool {
+    #[cfg(feature = "webview")]
+    let loads = ffi_catch_unwind!("url_surface_loads", false, || {
+        lxapp::url_surface_loads(surface_id, url, main_frame, new_window)
     });
     #[cfg(not(feature = "webview"))]
-    let consumed = {
-        let _ = url;
+    let loads = {
+        let _ = (surface_id, url, main_frame, new_window);
         false
     };
-    consumed
+    loads
 }
 
 pub fn webview_load_error_document(url: &str) -> String {
@@ -1690,7 +1704,7 @@ pub fn open_standalone_browser_tab(
     session_id: u64,
     url: &str,
     ephemeral_web_data: bool,
-    url_callback: bool,
+    surface_id: &str,
 ) -> Option<String> {
     ffi_catch_unwind!("open_standalone_browser_tab", None, || {
         match crate::browser::open_standalone_for_app(
@@ -1699,7 +1713,7 @@ pub fn open_standalone_browser_tab(
             url,
             None,
             ephemeral_web_data,
-            url_callback,
+            surface_id,
         ) {
             Ok(tab_id) => Some(tab_id),
             Err(e) => {

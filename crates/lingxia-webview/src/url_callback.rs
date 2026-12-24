@@ -35,6 +35,28 @@ pub struct InvalidCallbackUrl {
     pub url: String,
 }
 
+/// A callback URL to compare navigations with; see [`open_channel`] for the rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallbackUrl {
+    key: String,
+}
+
+impl CallbackUrl {
+    /// Errs when `url` is empty or has no scheme.
+    pub fn parse(url: &str) -> Result<Self, InvalidCallbackUrl> {
+        match match_key(url) {
+            Some(key) => Ok(Self { key }),
+            None => Err(InvalidCallbackUrl {
+                url: url.to_string(),
+            }),
+        }
+    }
+
+    pub fn matches(&self, url: &str) -> bool {
+        match_key(url).is_some_and(|key| key == self.key)
+    }
+}
+
 /// Receives WebView navigations intercepted for its callback URL.
 /// Dropping the channel stops the interception.
 #[derive(Debug)]
@@ -86,10 +108,7 @@ impl Drop for UrlCallbackChannel {
 pub fn open_channel(
     callback_url: impl Into<String>,
 ) -> Result<UrlCallbackChannel, InvalidCallbackUrl> {
-    let raw = callback_url.into();
-    let Some(key) = match_key(&raw) else {
-        return Err(InvalidCallbackUrl { url: raw });
-    };
+    let CallbackUrl { key } = CallbackUrl::parse(&callback_url.into())?;
     let (sender, receiver) = mpsc::unbounded_channel();
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let mut entries = registry().lock().unwrap();

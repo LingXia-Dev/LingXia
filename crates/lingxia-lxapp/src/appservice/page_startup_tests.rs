@@ -349,6 +349,8 @@ fn page_startup_isolated_failure_closes_its_hosting_surface() {
         covers_window: false,
         url_callback: false,
         ephemeral_web_data: false,
+        #[cfg(feature = "webview")]
+        _document: None,
     };
     {
         let state = f.app.state.lock().unwrap();

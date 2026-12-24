@@ -112,6 +112,9 @@ public class LingXiaWebViewClient extends WebViewClient {
         LingXiaWebView webView = webViewRef.get();
         if (webView != null) {
             Log.d(TAG, "Should override URL loading: " + webView.loggable(url));
+            if (PersonActs.started(request)) {
+                webView.reportPersonActed(true);
+            }
             return webView.checkNavigationPolicy(
                 url,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
@@ -214,12 +217,16 @@ public class LingXiaWebViewClient extends WebViewClient {
         // answer blocked ones with 204 No Content so the untrusted origin never commits.
         if (webView != null
                 && request.isForMainFrame()
-                && isNonGetMainFrameNavigation(method)
-                && webView.checkNavigationPolicy(
-                        url,
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
-                        true)) {
-            return cancelledMainFrameResponse();
+                && isNonGetMainFrameNavigation(method)) {
+            if (PersonActs.started(request)) {
+                webView.reportPersonActed(true);
+            }
+            if (webView.checkNavigationPolicy(
+                    url,
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
+                    true)) {
+                return cancelledMainFrameResponse();
+            }
         }
         if (webView != null && webView.shouldSkipRustIntercept(url)) {
             return null;

@@ -16,7 +16,7 @@ use crate::traits::{
 use crate::webview::{
     EffectiveWebViewCreateOptions, ProxyActivation, ProxyApplyReport, ProxyConfig, WebTag,
     WebViewCreateSender, WebViewCreateStage, find_webview, find_webview_by_native_view_id,
-    register_webview,
+    person_acted, register_webview,
 };
 use crate::{
     DownloadRequest, LoadDataRequest, LogLevel, NativeWebViewId, UserAgentOverride, WebView,
@@ -2373,6 +2373,13 @@ pub fn on_page_end(webtag_str: &str, native_generation: &str, page_epoch: u64, u
         },
     );
     true
+}
+
+pub fn on_person_acted(webtag_str: &str, native_generation: &str, by_engine: bool) {
+    let webtag = WebTag::from(webtag_str);
+    if let Some(webview) = webview_for_native_generation(&webtag, native_generation) {
+        person_acted(&webtag, webview.native_view_id(), by_engine);
+    }
 }
 
 pub fn on_render_exited(webtag_str: &str, native_generation: &str) -> bool {

@@ -78,7 +78,8 @@ is not enough for untrusted documents).
 
 **WebView kinds**: **LxApp page** (`AppPage`, `PageInstance` delegate, full lifecycle); **Surface
 page target** (`AppPage`, isolated `PageInstance` in an overlay/window); **Surface URL target** (no
-Rust WebView; the platform surface presenter owns the view, gated by the lxapp's trusted domains);
+Rust WebView; the platform surface presenter owns the view, gated by the lxapp's trusted domains, and
+its view asks `lxapp::url_surface_loads` for every navigation and new window);
 **Browser tab** (`BrowserTab`, browser tab delegate, no app-page lifecycle; load failures render host HTML at
 `about:blank` tracked by delegate state so a user's `about:blank` is unaffected); and **Embedded
 `<webview>`** (`Embedded`, child tag with reserved `~child~` segment and no page instance id,
@@ -195,6 +196,43 @@ another thread**; other threads may block on it.
   host pushes `data` to the new document and only `onReady` replays (`onLoad` never does). A page
   that is leaving or whose WebView was discarded is skipped and builds the new document on its
   next entry.
+
+### Links to other apps
+
+One act of the person in a document lets one link out to another app (`LeaveGate` in
+`web_navigation.rs`), and opening the document counts as the first. An act is a tap, a click or a key,
+not a scroll. Acts do not add up; a redirect may use one seconds later; a dropped link uses none. The
+document must be on screen, the link top level and the app in front. The log says why a link was dropped.
+
+The view that holds the document reports the act before the engine handles it: a managed view through
+`WebViewDelegate::on_person_acted`, a plain one through `url_surface_person_acted`.
+
+| Platform | What sees the act |
+| --- | --- |
+| macOS, iOS | `InputReportingWebView`: mouse and key events; a tap recognizer beside WebKit's own, and `pressesBegan` |
+| Android | `PersonActs`, in `onTouchEvent` and `dispatchKeyEvent` |
+| HarmonyOS | `PersonActs`, on the `Web` component's touch, mouse and key events |
+| Windows | the surface window: mouse, touch and pen; the keys WebView2 reports |
+
+Some acts no view sees. A screen reader, a switch or a voice presses a link by an accessibility action.
+WebView2 keeps ordinary keys from its host, Enter and Space among them, and a view without composition its
+mouse too. For these the engine's word counts as an act (`by_engine`):
+
+| Engine | Its word | When |
+| --- | --- | --- |
+| WebView2, Android WebView, ArkWeb | `IsUserInitiated`, `hasGesture()`, `isRequestGesture()` | always |
+| WebKit | `linkActivated` | while VoiceOver or Switch Control runs |
+
+It counts only if no act was reported within 5 s, which is how long Chromium lets one act last: until then
+the flag stays true for whatever a script does. The price is that a second press no view sees, on a link to
+another app within those 5 s, is dropped. A redirect carries the flag of its navigation on and is no new act,
+however late. Navigations the host asks for carry it in WebView2 too and never count.
+
+WebKit says `linkActivated` of a script's `a.click()` as well, so with VoiceOver a script can open one app
+every 5 s. It says nothing of a button that goes there by script, so that button opens one app only once.
+
+A script opens no window by itself in a document that holds a sign-in (`scripted_windows`); one opened
+right after an act loads in the document's place, or goes to the system from a callback window.
 
 ---
 

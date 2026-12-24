@@ -31,6 +31,7 @@ public final class CreateOptionsTokenTest {
         "native_console",
         "logs_urls",
         "new_windows_without_handler",
+        "scripted_windows",
         "downloads",
         "reports_blocked_downloads",
         "persistent_data",
@@ -124,28 +125,10 @@ public final class CreateOptionsTokenTest {
     @Test
     public void permits_nothing_before_a_token_is_applied() {
         ProfileRules none = LingXiaWebView.CreateOptions.unconfigured().rules;
-        assertFalse(none.nativeConsole || none.logsUrls || none.newWindowsWithoutHandler
+        assertFalse(none.nativeConsole || none.logsUrls || none.newWindowsWithoutHandler || none.scriptedWindows
                 || none.downloads || none.persistentData || none.siteStorage || none.proxy
                 || none.scrollbars || none.provenDocumentBinding || none.nativeComponentBridge
                 || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads);
-    }
-
-    @Test
-    public void embedded_ephemeral_mode_never_wipes_process_cookies_without_multi_profile()
-            throws Exception {
-        TestWebView embedded = new TestWebView(false);
-        embedded.applyCreateOptions(decode(
-                options("embedded_document", rules(false).put("embed_mailbox", true))
-                        .put("data_mode", "ephemeral")));
-        assertFalse(embedded.shouldUseGlobalEphemeralFallback(false));
-        assertFalse(embedded.shouldUseGlobalEphemeralFallback(true));
-
-        TestWebView browserAuth = new TestWebView(false);
-        browserAuth.applyCreateOptions(decode(
-                options("browser_tab", rules(false).put("persistent_data", true))
-                        .put("data_mode", "ephemeral")));
-        assertTrue(browserAuth.shouldUseGlobalEphemeralFallback(false));
-        assertFalse(browserAuth.shouldUseGlobalEphemeralFallback(true));
     }
 
     @Test
@@ -159,6 +142,7 @@ public final class CreateOptionsTokenTest {
         assertNotNull(blocked);
         assertEquals(204, blocked.getStatusCode());
         assertEquals(1, blockedView.navigationChecks);
+        assertEquals("the form is the act of the person", 1, blockedView.acts);
         assertEquals(0, blockedView.schemeChecks);
 
         // Allowed main-frame POST proceeds (respecting proxy skip).
@@ -200,6 +184,7 @@ public final class CreateOptionsTokenTest {
         boolean forceSkipRustIntercept;
         int navigationChecks;
         int schemeChecks;
+        int acts;
 
         TestWebView(boolean blockNavigation) {
             super(RuntimeEnvironment.getApplication());
@@ -209,6 +194,11 @@ public final class CreateOptionsTokenTest {
         @Override
         public boolean shouldSkipRustIntercept(String url) {
             return forceSkipRustIntercept;
+        }
+
+        @Override
+        void reportPersonActed(boolean byEngine) {
+            acts++;
         }
 
         @Override

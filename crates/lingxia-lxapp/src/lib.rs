@@ -78,6 +78,8 @@ thread_local! {
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;
 mod update;
+#[cfg(feature = "webview")]
+mod web_navigation;
 
 /// SDK/runtime version of lingxia-lxapp.
 /// This is used for update compatibility checks and can be reported to update services.
@@ -236,6 +238,10 @@ pub use startup::{
 pub use update::{
     DownloadedUpdateInfo, OtaUpdateTarget, UpdateManager, ensure_first_install,
     ensure_target_version_ready, prepare_lxapp_open, schedule_lxapp_update_check,
+};
+#[cfg(feature = "webview")]
+pub use web_navigation::{
+    set_app_in_front, url_surface_loads, url_surface_person_acted, url_surface_waits,
 };
 
 // Re-export for internal crate usage

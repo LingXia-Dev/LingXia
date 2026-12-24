@@ -275,12 +275,20 @@ internal object NativeApi {
     external fun handleBrowserNavigationPolicy(requestJson: String): String?
 
     /**
-     * Offer a navigation URL from a native (non-managed) WebView to the
-     * URL-callback registry. `true` means a channel consumed it and the caller
-     * must cancel the navigation.
+     * Whether the URL surface's own WebView loads `url`. The runtime has already acted when it
+     * does not: it took a callback, or asked the system to open the address elsewhere.
      */
     @JvmStatic
-    external fun urlCallbackDispatch(url: String): Boolean
+    external fun urlSurfaceLoads(
+        surfaceId: String,
+        url: String,
+        mainFrame: Boolean,
+        newWindow: Boolean
+    ): Boolean
+
+    /** The person tapped or hit a key in the URL surface's own WebView. */
+    @JvmStatic
+    external fun urlSurfacePersonActed(surfaceId: String, byEngine: Boolean)
 
     /**
      * Render the shared WebView load-error document for a failed URL.
@@ -349,7 +357,7 @@ internal object NativeApi {
         sessionId: Long,
         url: String,
         ephemeralWebData: Boolean,
-        urlCallback: Boolean
+        surfaceId: String
     ): String?
 
     /**

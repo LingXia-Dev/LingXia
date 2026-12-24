@@ -92,6 +92,8 @@ pub enum LogLevel {
     Error,
 }
 
+mod activation;
+pub use activation::EngineActivation;
 mod embed_mailbox;
 mod error_page;
 /// Typed delegate events: correlated navigation lifecycle, observable state
@@ -308,7 +310,7 @@ pub mod platform {
             admit_js_dialog, check_navigation_policy, check_new_window_policy,
             check_web_permission_policy, complete_pending_screenshot_request, notify_webview_state,
             on_document_commit, on_file_chooser_requested, on_js_dialog_closed, on_page_begin,
-            on_page_end, on_render_exited, on_web_fullscreen_changed,
+            on_page_end, on_person_acted, on_render_exited, on_web_fullscreen_changed,
             schemehandler::register_custom_schemes, webview_controller_created,
             webview_controller_destroyed,
         };

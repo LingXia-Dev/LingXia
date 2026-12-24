@@ -7,6 +7,6 @@ pub use webview::{
     WebViewInner, admit_js_dialog, check_navigation_policy, check_new_window_policy,
     check_web_permission_policy, complete_pending_screenshot_request, notify_webview_state,
     on_document_commit, on_download_start, on_file_chooser_requested, on_js_dialog_closed,
-    on_load_error, on_page_begin, on_page_end, on_render_exited, on_web_fullscreen_changed,
-    webview_controller_created, webview_controller_destroyed,
+    on_load_error, on_page_begin, on_page_end, on_person_acted, on_render_exited,
+    on_web_fullscreen_changed, webview_controller_created, webview_controller_destroyed,
 };

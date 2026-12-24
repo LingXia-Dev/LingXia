@@ -19,11 +19,11 @@ import { display } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { Lingxia } from '../../../app/Lingxia';
 import { LingXiaWebView } from '../../LingXiaWebView';
+import { PersonActs } from '../../PersonActs';
 import { endWebDocument, leaveWebDocument, loadWebDocument } from '../../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
-import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlCallbackDispatch, webviewLoadErrorDocument } from 'liblingxia.so';
+import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
-import { isExternalWindowUrl, isFileUrl, isHttpUrl } from './SurfaceUrlPolicy';
 import { SurfaceCloseButton } from './SurfaceChrome';
 import { DevServiceMarkWindow } from '../../DevServiceMarkWindow';
 import { GpuPage } from '../../../view/GpuPage';
@@ -216,6 +216,7 @@ struct LingXiaFloatSurfacePage {
     if (page.webTag === this.layout?.webTag) this.showGpuPage(page);
   };
   private pageController: webview.WebviewController = new webview.WebviewController();
+  private personActs: PersonActs = new PersonActs();
   private urlController: webview.WebviewController = new webview.WebviewController();
   private webViewUiCallback = (action: string, info: WebViewInfo): void => {
     if (action === 'create') {
@@ -329,7 +330,6 @@ struct LingXiaFloatSurfacePage {
               webTag: this.pageWebTag,
               controller: this.urlController,
               appearanceDark: this.appearanceDark,
-              openNewWindowExternally: this.layout!.urlCallback,
               renderVisibility: Visibility.Visible,
               renderWidth: '100%',
               renderHeight: '100%',
@@ -365,14 +365,28 @@ struct LingXiaFloatSurfacePage {
               .onLoadIntercept((event) => {
                 const targetUrl = event?.data?.getRequestUrl() ?? '';
                 if (!targetUrl) return false;
-                if (urlCallbackDispatch(targetUrl)) return true;
-                if (isHttpUrl(targetUrl) || (!this.layout!.urlCallback && isFileUrl(targetUrl))) return false;
-                if (isFileUrl(targetUrl)) return true;
-                Lingxia.launchWithUrl(targetUrl);
-                return true;
+                if (PersonActs.started(event!.data)) {
+                  urlSurfacePersonActed(this.layout!.id, true);
+                }
+                return !urlSurfaceLoads(this.layout!.id, targetUrl, event!.data.isMainFrame(), false);
               })
               .multiWindowAccess(this.layout!.urlCallback)
-              .allowWindowOpenMethod(this.layout!.urlCallback)
+              .allowWindowOpenMethod(false)
+              .onTouch((event: TouchEvent) => {
+                if (this.personActs.isTap(event)) {
+                  urlSurfacePersonActed(this.layout!.id, false);
+                }
+              })
+              .onMouse((event: MouseEvent) => {
+                if (this.personActs.isPress(event)) {
+                  urlSurfacePersonActed(this.layout!.id, false);
+                }
+              })
+              .onKeyEvent((event: KeyEvent) => {
+                if (this.personActs.isKey(event)) {
+                  urlSurfacePersonActed(this.layout!.id, false);
+                }
+              })
               .onWindowNew((event) => {
                 if (!this.layout!.urlCallback || !event) {
                   return;
@@ -382,13 +396,10 @@ struct LingXiaFloatSurfacePage {
                 } catch (error) {
                   hilog.warn(DOMAIN, TAG, `onWindowNew: setWebController(null) failed: ${error}`);
                 }
-                const targetUrl = event.targetUrl;
-                if (urlCallbackDispatch(targetUrl)) {
-                  return;
+                if (event.isUserTrigger) {
+                  urlSurfacePersonActed(this.layout!.id, true);
                 }
-                if (isExternalWindowUrl(targetUrl)) {
-                  Lingxia.launchWithUrl(targetUrl);
-                }
+                urlSurfaceLoads(this.layout!.id, event.targetUrl, false, true);
               })
               .width('100%')
               .height('100%')

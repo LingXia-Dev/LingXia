@@ -84,6 +84,9 @@ public class LingXiaWebChromeClient extends WebChromeClient {
         if (webView == null || !webView.supportsNewWindows()) {
             return false;
         }
+        if (isUserGesture) {
+            webView.reportPersonActed(true);
+        }
 
         String hitUrl = null;
         try {

@@ -5,7 +5,8 @@ use crate::traits::{
     NewWindowPolicy, WebMessageFrame, WebMessageSource, WebMessageTransport,
 };
 use crate::webview::{
-    WebTag, WebViewCreateStage, find_webview_by_native_view_id, register_android_webview_if_current,
+    WebTag, WebViewCreateStage, find_webview_by_native_view_id, person_acted,
+    register_android_webview_if_current,
 };
 use crate::{
     ContextualSchemeRequest, DownloadRequest, LogLevel, NativeWebViewId, SchemeRequestFrame,
@@ -381,6 +382,29 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onRendererProcess
         normalizer::submit(&webtag, native_view_id, NativeSignal::Destroyed);
         if let Some(delegate) = delegate {
             delegate.on_web_content_process_terminated(native_view_id);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onPersonActed(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+    by_engine: jboolean,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        if let Some(native_view_id) = native_view_id_from_jni(native_view_id, "person-acted") {
+            let webtag = WebTag::new(&appid, &path, session_id);
+            person_acted(&webtag, native_view_id, by_engine);
         }
         Ok(())
     })

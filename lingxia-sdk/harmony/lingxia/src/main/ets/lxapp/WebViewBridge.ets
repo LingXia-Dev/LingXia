@@ -102,6 +102,10 @@ export class WebViewManager {
     return coreNotifyWebViewPageEnd(webtag, controller, pageEpoch, url);
   }
 
+  static personActed(webtag: string, controller: webview.WebviewController, byEngine: boolean): void {
+    CoreWebViewManager.personActed(webtag, controller, byEngine);
+  }
+
   static renderExited(webtag: string, controller: webview.WebviewController): boolean {
     return coreNotifyWebViewRenderExited(webtag, controller);
   }

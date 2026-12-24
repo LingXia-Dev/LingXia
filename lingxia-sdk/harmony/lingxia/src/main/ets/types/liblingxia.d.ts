@@ -227,11 +227,11 @@ declare module 'liblingxia.so' {
   export function handleBrowserNavigationPolicy(requestJson: string): string | null;
 
   /**
-   * Offer a navigation URL from a native (non-managed) Web component to the
-   * URL-callback registry. `true` means a channel consumed it and the caller
-   * must cancel the navigation.
+   * Whether the URL surface's own Web component loads `url`. The runtime has already acted when
+   * it does not: it took a callback, or asked the system to open the address elsewhere.
    */
-  export function urlCallbackDispatch(url: string): boolean;
+  export function urlSurfaceLoads(surfaceId: string, url: string, mainFrame: boolean, newWindow: boolean): boolean;
+  export function urlSurfacePersonActed(surfaceId: string, byEngine: boolean): void;
 
   /**
    * Render the shared WebView load-error document for a failed URL.
@@ -246,7 +246,7 @@ declare module 'liblingxia.so' {
   export function browserSystemPagesEnabled(): boolean;
   /** Browser chrome only: open a browser system page with a JSON object query, or '' for none. */
   export function openBrowserSystemPage(page: string, queryJson: string): boolean;
-  export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string, ephemeralWebData: boolean, urlCallback: boolean): string | null;
+  export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string, ephemeralWebData: boolean, surfaceId: string): string | null;
 
   /**
    * Open a tab in the shared browser's API-managed compact aside group.
@@ -582,6 +582,8 @@ declare module 'liblingxia.so' {
     pageEpoch: string,
     url: string
   ): boolean;
+
+  export function onWebviewPersonActed(webtag: string, nativeViewToken: string, byEngine: boolean): void;
 
   export function onWebviewRenderExited(webtag: string, nativeViewToken: string): boolean;
 

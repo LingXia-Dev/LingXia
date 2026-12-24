@@ -1696,7 +1696,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
     session_id: jlong,
     url: JString<'a>,
     ephemeral_web_data: jboolean,
-    url_callback: jboolean,
+    surface_id: JString<'a>,
 ) -> JString<'a> {
     env.with_env(|env| -> Result<JString, jni::errors::Error> {
         let appid = match appid.try_to_string(env) {
@@ -1704,6 +1704,10 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
             Err(_) => return Ok(JString::null()),
         };
         let url = match url.try_to_string(env) {
+            Ok(value) => value.to_string(),
+            Err(_) => return Ok(JString::null()),
+        };
+        let surface_id = match surface_id.try_to_string(env) {
             Ok(value) => value.to_string(),
             Err(_) => return Ok(JString::null()),
         };
@@ -1716,7 +1720,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
             &url,
             None,
             ephemeral_web_data,
-            url_callback,
+            &surface_id,
         ) {
             Ok(tab_id) => tab_id,
             Err(error) => {
@@ -2180,14 +2184,34 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_asideCommand<'a>(
 
 #[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_urlCallbackDispatch<'a>(
+pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfaceLoads<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
+    surface_id: JString<'a>,
     url: JString<'a>,
+    main_frame: jboolean,
+    new_window: jboolean,
 ) -> jboolean {
     env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
         let url: String = url.try_to_string(env)?;
-        Ok(lingxia_webview::url_callback::dispatch(&url) as jboolean)
+        Ok(lxapp::url_surface_loads(&surface_id, &url, main_frame, new_window) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[cfg(feature = "webview")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfacePersonActed<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    surface_id: JString<'a>,
+    by_engine: jboolean,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
+        lxapp::url_surface_person_acted(&surface_id, by_engine);
+        Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

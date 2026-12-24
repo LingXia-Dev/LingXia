@@ -563,10 +563,11 @@ object Lingxia {
                 }
             }
         } catch (e: URISyntaxException) {
-            LxLog.e(TAG, "Invalid intent URI: $uri", e)
+            LxLog.e(TAG, "Invalid intent URI")
             false
         } catch (e: Exception) {
-            LxLog.e(TAG, "Failed to launch with URL: $uri", e)
+            // Its message may name the whole address.
+            LxLog.e(TAG, "Failed to open a ${uri.substringBefore(':')}: address: ${e.javaClass.simpleName}")
             false
         }
     }

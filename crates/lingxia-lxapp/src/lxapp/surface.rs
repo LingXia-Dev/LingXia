@@ -2127,23 +2127,22 @@ pub struct LxAppRuntimeSurfaceInfo {
     pub ephemeral_web_data: bool,
 }
 
+/// How a [`UrlCallbackSurface`] ended without its callback.
 #[cfg(feature = "webview")]
-/// A presented URL surface paired with a URL-callback interception channel:
-/// the web content loads in the surface, and the navigation to the callback
-/// URL is cancelled and delivered here instead. Dropping the handle closes the
-/// surface and stops the interception, so an abandoned wait (e.g. a cancelled
-/// future) tears the surface down with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum UrlCallbackWaitError {
     #[error("URL callback surface was cancelled before a callback arrived")]
     Cancelled,
 }
 
+/// A presented URL surface that ends at a callback URL: the web content loads in the surface, and
+/// its navigation to the callback URL is cancelled and delivered here instead. Dropping the handle
+/// closes the surface, so an abandoned wait (e.g. a cancelled future) tears it down.
 #[cfg(feature = "webview")]
 pub struct UrlCallbackSurface {
     appid: String,
     surface: PageSurface,
-    channel: lingxia_webview::url_callback::UrlCallbackChannel,
+    result: tokio::sync::oneshot::Receiver<crate::web_navigation::Outcome>,
 }
 
 #[cfg(feature = "webview")]
@@ -2153,33 +2152,12 @@ impl UrlCallbackSurface {
         &self.surface
     }
 
-    /// Waits only for the callback URL. Prefer [`Self::wait`] when user
-    /// dismissal should cancel the flow.
-    pub async fn recv(&mut self) -> String {
-        self.channel.recv().await
-    }
-
-    /// Waits for either the callback URL or dismissal of the presented surface.
-    /// Consuming the handle guarantees that the ephemeral surface is torn down
-    /// on every outcome.
+    /// The whole callback URL, or [`UrlCallbackWaitError::Cancelled`] once the surface closed
+    /// without one. The surface is gone either way.
     pub async fn wait(mut self) -> Result<String, UrlCallbackWaitError> {
-        loop {
-            tokio::select! {
-                url = self.channel.recv() => return Ok(url),
-                _ = tokio::time::sleep(std::time::Duration::from_millis(50)) => {
-                    let open = crate::lxapp::try_get(&self.appid)
-                        .is_some_and(|app| app.has_surface(&self.surface.id));
-                    if !open {
-                        return Err(UrlCallbackWaitError::Cancelled);
-                    }
-                }
-            }
-        }
-    }
-
-    /// Returns an already-intercepted URL without waiting.
-    pub fn try_recv(&mut self) -> Option<String> {
-        self.channel.try_recv()
+        (&mut self.result)
+            .await
+            .unwrap_or(Err(UrlCallbackWaitError::Cancelled))
     }
 
     /// Close the surface now (same as dropping the handle).
@@ -2215,6 +2193,29 @@ pub(crate) struct SurfaceRecord {
     pub covers_window: bool,
     pub url_callback: bool,
     pub ephemeral_web_data: bool,
+    /// Answers for a URL surface's navigations until the record goes.
+    #[cfg(feature = "webview")]
+    pub _document: Option<std::sync::Arc<crate::web_navigation::OpenUrlSurface>>,
+}
+
+/// What a URL surface shows its web content for.
+#[derive(Default)]
+struct WebContent {
+    ephemeral: bool,
+    /// Native code waits for a callback URL in it.
+    #[cfg(feature = "webview")]
+    callback: Option<crate::web_navigation::CallbackWait>,
+    /// A live browser tab moved in, shown as it is.
+    browser_tab_id: Option<String>,
+}
+
+impl WebContent {
+    fn waits_for_callback(&self) -> bool {
+        #[cfg(feature = "webview")]
+        return self.callback.is_some();
+        #[cfg(not(feature = "webview"))]
+        false
+    }
 }
 
 impl SurfaceRecord {
@@ -2247,7 +2248,7 @@ impl LxApp {
             SurfaceKind::Window => chrome,
             SurfaceKind::Overlay => WindowChrome::default(),
         };
-        self.open_surface_with_web_data(request, chrome, false, false, None, false)
+        self.open_surface_with_web_content(request, chrome, WebContent::default(), false)
     }
 
     /// Show a live main-area browser tab in the side panel, at the panel's
@@ -2277,14 +2278,11 @@ impl LxApp {
             lingxia_surface::Edge::Bottom => SurfacePosition::Bottom,
             lingxia_surface::Edge::Right => SurfacePosition::Right,
         };
-        self.open_surface_with_web_data(
-            request,
-            WindowChrome::default(),
-            false,
-            false,
-            Some(tab_id.to_string()),
-            false,
-        )
+        let web = WebContent {
+            browser_tab_id: Some(tab_id.to_string()),
+            ..WebContent::default()
+        };
+        self.open_surface_with_web_content(request, WindowChrome::default(), web, false)
     }
 
     /// Opens a page surface owned by this lxapp rather than its current page, with an
@@ -2294,18 +2292,17 @@ impl LxApp {
         request: PageSurfaceRequest,
         chrome: WindowChrome,
     ) -> Result<PageSurface, lingxia_error::Error> {
-        self.open_surface_with_web_data(request, chrome, false, false, None, true)
+        self.open_surface_with_web_content(request, chrome, WebContent::default(), true)
     }
 
-    fn open_surface_with_web_data(
+    fn open_surface_with_web_content(
         &self,
         request: PageSurfaceRequest,
         chrome: WindowChrome,
-        ephemeral_web_data: bool,
-        url_callback: bool,
-        browser_tab_id: Option<String>,
+        web: WebContent,
         lxapp_owned: bool,
     ) -> Result<PageSurface, lingxia_error::Error> {
+        let url_callback = web.waits_for_callback();
         if !self.is_opened() {
             return Err(lingxia_error::Error::not_supported(
                 "lxapp is closed; surface suppressed",
@@ -2419,7 +2416,7 @@ impl LxApp {
                 &page_path,
                 owner,
                 request.role,
-                !url_callback && browser_tab_id.is_none(),
+                !url_callback && web.browser_tab_id.is_none(),
                 interaction,
             );
             let opened = controller.open_node(node, request.position);
@@ -2463,7 +2460,16 @@ impl LxApp {
                     role: present_role,
                     covers_window,
                     url_callback,
-                    ephemeral_web_data,
+                    ephemeral_web_data: web.ephemeral,
+                    #[cfg(feature = "webview")]
+                    _document: (content == SurfaceContentKind::Url).then(|| {
+                        let callback = web.callback;
+                        std::sync::Arc::new(crate::web_navigation::OpenUrlSurface::new(
+                            &id,
+                            &self.appid,
+                            callback,
+                        ))
+                    }),
                 },
             );
         }
@@ -2488,9 +2494,9 @@ impl LxApp {
                     role: present_role.into(),
                     interaction,
                     chrome,
-                    ephemeral_web_data,
+                    ephemeral_web_data: web.ephemeral,
                     url_callback,
-                    browser_tab_id,
+                    browser_tab_id: web.browser_tab_id,
                 })
             });
         if let Err(err) = present_result {
@@ -2642,6 +2648,8 @@ impl LxApp {
                     covers_window: false,
                     url_callback: false,
                     ephemeral_web_data: false,
+                    #[cfg(feature = "webview")]
+                    _document: None,
                 },
             );
         }
@@ -2748,9 +2756,8 @@ impl LxApp {
     /// Present a URL surface and intercept the navigation to `callback_url`
     /// (see [`lingxia_webview::url_callback`] for the matching rules): await
     /// [`UrlCallbackSurface::wait`] to handle callback or dismissal.
-    /// `request.target` must be [`PageSurfaceTarget::Url`]. The
-    /// interception channel opens before the surface presents, so the sentinel
-    /// can never load unobserved. Targets require HTTPS outside a dev session;
+    /// `request.target` must be [`PageSurfaceTarget::Url`]. Targets require
+    /// HTTPS outside a dev session;
     /// loopback HTTP is always allowed and dev sessions may use other HTTP,
     /// while file URLs are always rejected.
     pub fn open_url_callback_surface(
@@ -2773,24 +2780,24 @@ impl LxApp {
                 "a URL callback surface requires a unique surface id: {surface_id}"
             )));
         }
-        let channel = lingxia_webview::url_callback::open_channel(callback_url)
+        let callback = lingxia_webview::url_callback::CallbackUrl::parse(&callback_url.into())
             .map_err(|err| lingxia_error::Error::invalid_arg(err.to_string()))?;
+        let (callback, result) = crate::web_navigation::CallbackWait::new(callback);
         // Handoff flows persist through their callback payload (tokens), never
         // through WebView cookies, so every handoff surface gets an ephemeral
         // web session: logout is real, and a new login can pick a different
         // account instead of silently reusing a prior SSO cookie.
-        let surface = self.open_surface_with_web_data(
-            request,
-            WindowChrome::default(),
-            true,
-            true,
-            None,
-            false,
-        )?;
+        let web = WebContent {
+            ephemeral: true,
+            callback: Some(callback),
+            browser_tab_id: None,
+        };
+        let surface =
+            self.open_surface_with_web_content(request, WindowChrome::default(), web, false)?;
         Ok(UrlCallbackSurface {
             appid: self.appid.clone(),
             surface,
-            channel,
+            result,
         })
     }
 
@@ -5231,6 +5238,8 @@ mod tests {
             covers_window: false,
             url_callback,
             ephemeral_web_data,
+            #[cfg(feature = "webview")]
+            _document: None,
         }
     }
 

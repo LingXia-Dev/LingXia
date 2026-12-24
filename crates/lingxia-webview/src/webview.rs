@@ -1495,6 +1495,7 @@ pub struct WebView {
     permission_origin_handler: RwLock<Option<PermissionOriginHandler>>,
     message_ingress: Arc<WebMessageIngress>,
     dialogs: Mutex<DialogGate>,
+    acts: Mutex<crate::activation::EngineActivation>,
 }
 
 #[cfg_attr(
@@ -1575,6 +1576,7 @@ impl WebView {
             permission_origin_handler: RwLock::new(None),
             message_ingress: Arc::new(WebMessageIngress::default()),
             dialogs: Mutex::default(),
+            acts: Mutex::default(),
         }
     }
 
@@ -3581,6 +3583,17 @@ pub(crate) fn find_webview_by_native_view_id(
     native_view_id: NativeWebViewId,
 ) -> Option<Arc<WebView>> {
     find_webview(webtag).filter(|webview| webview.native_view_id() == native_view_id)
+}
+
+/// The person acted in this view: the host saw it, or has only the engine's word (`by_engine`).
+pub(crate) fn person_acted(webtag: &WebTag, native_view_id: NativeWebViewId, by_engine: bool) {
+    let Some(webview) = find_webview_by_native_view_id(webtag, native_view_id) else {
+        return;
+    };
+    let new = lock_or_recover(&webview.acts, "acts").is_new_act(by_engine, Instant::now());
+    if new && let Some(delegate) = webview.get_delegate() {
+        delegate.on_person_acted();
+    }
 }
 
 #[cfg(target_os = "windows")]

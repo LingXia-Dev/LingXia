@@ -206,6 +206,7 @@ pub(crate) struct UiState {
     pub(crate) native_view_id: NativeWebViewId,
     pub(crate) webtag: WebTag,
     pub(crate) webtag_key: String,
+    acts: Rc<Acts>,
     pub(crate) memory_pages: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     pub(crate) ephemeral_user_data_dir: Option<PathBuf>,
     /// Captured network entries (shared with the CDP event handlers).
@@ -1174,13 +1175,14 @@ fn build_ui_state(
     let hwnd = hwnd_from_handle(native_view.window);
     publish_parent_window(&parent_window, native_view.window);
     let webtag_key = webtag.key().to_string();
+    let acts = Rc::new(Acts::new(webtag.clone(), native_view_id));
 
     // After the window exists, every failure must report the real error to the
     // creator and destroy the window (which also frees the WindowUserData box).
     let setup = (|| -> StdResult<WebViewControllerSetup> {
         let (env, ephemeral_user_data_dir) = create_environment(&webtag, &effective_options)?;
         let ephemeral_profile = EphemeralProfileGuard(ephemeral_user_data_dir);
-        let (controller, hosting) = create_hosting_controller(&env, hwnd)?;
+        let (controller, hosting) = create_hosting_controller(&env, hwnd, &acts)?;
         let webview = unsafe {
             controller
                 .CoreWebView2()
@@ -1195,6 +1197,7 @@ fn build_ui_state(
         }
         configure_controller(&controller)?;
         let accelerator_tag = webtag.clone();
+        let accelerator_acts = Rc::clone(&acts);
         unsafe {
             let mut token = 0;
             controller
@@ -1210,7 +1213,10 @@ fn build_ui_state(
                                     let handled = handle_host_accelerator(&accelerator_tag, key);
                                     if handled {
                                         args.SetHandled(true)?;
-                                    } else if key == u32::from(VK_ESCAPE.0)
+                                        return Ok(());
+                                    }
+                                    accelerator_acts.pressed();
+                                    if key == u32::from(VK_ESCAPE.0)
                                         && let Some(controller) = controller
                                     {
                                         ask_about_escape(
@@ -1256,6 +1262,8 @@ fn build_ui_state(
             webtag.clone(),
             native_view_id,
             &effective_options.registered_schemes,
+            effective_options.rules().scripted_windows,
+            &acts,
             memory_pages.clone(),
         )?;
         Ok((
@@ -1324,6 +1332,7 @@ fn build_ui_state(
         native_view_id,
         webtag: webtag.clone(),
         webtag_key,
+        acts,
         memory_pages,
         ephemeral_user_data_dir: ephemeral_profile.take(),
         network_log: Arc::new(Mutex::new(network::NetworkLog::default())),
@@ -1483,6 +1492,7 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             clear_memory_pages(&state.memory_pages);
             let result = unsafe {
                 let url = CoTaskMemPWSTR::from(url.as_str());
+                state.acts.host_loads();
                 state
                     .webview
                     .Navigate(*url.as_ref().as_pcwstr())
@@ -1503,6 +1513,7 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             if navigation_url.eq_ignore_ascii_case("about:blank") {
                 let result = unsafe {
                     let html = CoTaskMemPWSTR::from(html.as_str());
+                    state.acts.host_loads();
                     state
                         .webview
                         .NavigateToString(*html.as_ref().as_pcwstr())
@@ -1523,6 +1534,7 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             }
             let result = unsafe {
                 let url = CoTaskMemPWSTR::from(navigation_url.as_str());
+                state.acts.host_loads();
                 state
                     .webview
                     .Navigate(*url.as_ref().as_pcwstr())
@@ -1654,6 +1666,7 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             let _ = resp.send(result);
         }
         UiCommand::Reload { resp } => {
+            state.acts.host_loads();
             let result = unsafe {
                 state
                     .webview
@@ -1663,10 +1676,12 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             let _ = resp.send(result);
         }
         UiCommand::GoBack { resp } => {
+            state.acts.host_loads();
             let result = go_history(&state.webview, HistoryDirection::Back);
             let _ = resp.send(result);
         }
         UiCommand::GoForward { resp } => {
+            state.acts.host_loads();
             let result = go_history(&state.webview, HistoryDirection::Forward);
             let _ = resp.send(result);
         }
