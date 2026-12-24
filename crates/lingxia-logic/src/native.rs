@@ -11,12 +11,16 @@
 //! `RouteAudience` policy; callers cannot spoof session authority or another lxapp's page id.
 //! Async handlers run on the host runtime, never on the Logic thread.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
-use lxapp::host::{self, ChannelContext, HostInvocationContext, HostOutput, HostStreamItem};
+use lxapp::host::{
+    self, ChannelContext, HostInvocationContext, HostOutput, HostStreamItem, LogicChannelInbound,
+};
 use rong::function::Optional;
-use rong::{HostError, JSContext, JSFunc, JSObject, JSResult, JSValue, Source};
+use rong::{HostError, JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue, Source};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
@@ -297,6 +301,28 @@ const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options, signalRe
   };
 })"#;
 
+/// The channels this Logic holds open, by channel id. They end with it: the route would
+/// otherwise go on for an lxapp that closed or reloaded, until the engine happens to collect
+/// the functions that hold its sender.
+#[derive(Default)]
+struct OpenChannels(RefCell<HashMap<String, LogicChannelInbound>>);
+
+impl OpenChannels {
+    fn forget(ctx: &JSContext, id: &str) {
+        if let Some(open) = ctx.get_service::<OpenChannels>() {
+            open.0.borrow_mut().remove(id);
+        }
+    }
+}
+
+impl JSContextService for OpenChannels {
+    fn on_shutdown(&self) {
+        for channel in self.0.take().into_values() {
+            channel.send_close(Some(lingxia_error::Error::aborted("Logic ended")));
+        }
+    }
+}
+
 /// Opens a `#[lingxia::native(..., channel)]` route from Logic and returns a `NativeChannel`.
 async fn open_channel(
     ctx: JSContext,
@@ -313,11 +339,14 @@ async fn open_channel(
             )
         })?;
     let payload = js_value_to_json(&ctx, input.0)?;
+    let id = format!("logic-ch-{}", uuid::Uuid::new_v4());
     let (channel_ctx, inbound_tx, outbound_rx) =
-        ChannelContext::<host::JsonValue, host::JsonValue>::for_logic(format!(
-            "logic-ch-{}",
-            uuid::Uuid::new_v4()
-        ));
+        ChannelContext::<host::JsonValue, host::JsonValue>::for_logic(id.clone());
+    // No service: this context is past its shutdown, and nothing would close the channel.
+    let open = ctx
+        .get_service::<OpenChannels>()
+        .ok_or_else(|| js_error(lingxia_error::Error::aborted("Logic ended")))?;
+    open.0.borrow_mut().insert(id.clone(), inbound_tx.clone());
     if invocation.page_id().is_some() {
         // A `page.native` channel closes when its page is removed.
         let (page_cancel, page_guard) = host::track_page_call(&invocation);
@@ -343,23 +372,33 @@ async fn open_channel(
     )?;
 
     let close_tx = inbound_tx;
-    let close_fn = JSFunc::new(&ctx, move |error: Optional<String>| -> JSResult<()> {
-        let error = error
-            .0
-            .map(|json| serde_json::from_str::<lingxia_error::Error>(&json))
-            .transpose()
-            .map_err(|e| js_invalid_parameter_error(format!("close error: {e}")))?;
-        close_tx.send_close(error);
-        Ok(())
-    })?;
+    let close_id = id.clone();
+    let close_fn = JSFunc::new(
+        &ctx,
+        move |ctx: JSContext, error: Optional<String>| -> JSResult<()> {
+            let error = error
+                .0
+                .map(|json| serde_json::from_str::<lingxia_error::Error>(&json))
+                .transpose()
+                .map_err(|e| js_invalid_parameter_error(format!("close error: {e}")))?;
+            OpenChannels::forget(&ctx, &close_id);
+            close_tx.send_close(error);
+            Ok(())
+        },
+    )?;
 
     let pull_rx = Arc::clone(&outbound_rx);
     let pull_fn = JSFunc::new(&ctx, move |ctx: JSContext| {
         let rx_arc = Arc::clone(&pull_rx);
+        let id = id.clone();
         async move {
             let mut rx = rx_arc.lock().await;
             let obj = JSObject::new(&ctx);
-            match rx.recv().await {
+            let item = rx.recv().await;
+            if !matches!(item, Some(host::LogicChannelOutbound::Data(_))) {
+                OpenChannels::forget(&ctx, &id);
+            }
+            match item {
                 Some(host::LogicChannelOutbound::Data(json)) => {
                     obj.set("kind", "data")?;
                     obj.set("value", json_to_js_value(&ctx, Some(&json))?)?;
@@ -397,6 +436,7 @@ const CHANNEL_WRAPPER_JS: &str = include_str!("native_channel.js");
 const HELD_LIMIT: u32 = 1024;
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
+    ctx.set_service(OpenChannels::default());
     let bridge = JSObject::new(ctx);
     bridge.set("invoke", JSFunc::new(ctx, invoke)?)?;
     bridge.set("invokeSync", JSFunc::new(ctx, invoke_sync)?)?;
@@ -411,7 +451,8 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 mod tests {
     use super::*;
     use crate::task_object::tests::unhandled_after;
-    use rong::JSEngine;
+    use lxapp::host::ChannelMessage;
+    use rong::{JSEngine, RongJS};
 
     /// `open(steps)` is the task of a route that sends each step, fails with an `E_*` one, and at
     /// its end waits for a cancel, which it answers with `ends`.
@@ -521,7 +562,7 @@ mod tests {
                 "[]",
             ),
         ] {
-            let runtime = <rong::RongJS as JSEngine>::runtime();
+            let runtime = RongJS::runtime();
             let ctx = runtime.context();
             let wrapper: JSFunc = ctx.eval(Source::from_bytes(TASK_WRAPPER_JS)).unwrap();
             ctx.global().set("wrapper", wrapper).unwrap();
@@ -531,5 +572,40 @@ mod tests {
             };
             assert_eq!(got, (answer.to_string(), reported.to_string()), "{what}");
         }
+    }
+
+    /// The route hears of the end even while something still holds the channel's sender.
+    #[tokio::test(flavor = "current_thread")]
+    async fn open_channels_close_with_their_context() {
+        let (mut open, mut done, _senders) = {
+            let runtime = RongJS::runtime();
+            let ctx = runtime.context();
+            init(&ctx).unwrap();
+            let channel = |id: &str| {
+                let (route, sender, _outbound) =
+                    ChannelContext::<host::JsonValue, host::JsonValue>::for_logic(id.to_string());
+                let service = ctx.get_service::<OpenChannels>().unwrap();
+                service
+                    .0
+                    .borrow_mut()
+                    .insert(id.to_string(), sender.clone());
+                (route, sender)
+            };
+            let (open, open_sender) = channel("open");
+            let (done, done_sender) = channel("done");
+            OpenChannels::forget(&ctx, "done");
+            (open, done, [open_sender, done_sender])
+        };
+        match open.recv().await.unwrap() {
+            Some(ChannelMessage::Close { error }) => {
+                assert_eq!(error.unwrap().code(), "E_ABORT");
+            }
+            _ => panic!("the route was not told that Logic ended"),
+        }
+        let quiet = tokio::time::timeout(std::time::Duration::from_millis(50), done.recv()).await;
+        assert!(
+            quiet.is_err(),
+            "a channel already closed is not closed again"
+        );
     }
 }
