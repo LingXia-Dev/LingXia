@@ -1407,7 +1407,9 @@ enum LxAppSurface {
         if let window = entry.window {
             entry.parentWindow?.removeChildWindow(window)
             window.contentView = nil
+            GpuOverlays.closed(window)
             window.orderOut(nil)
+            touchNext(after: entry)
         }
         _ = onSurfaceClosed(appId, id, closeReason(reason))
         return true
@@ -1479,6 +1481,7 @@ enum LxAppSurface {
         // fire the page-side onHide lifecycle so JS can pause timers etc.
         entry.parentWindow?.removeChildWindow(window)
         window.orderOut(nil)
+        touchNext(after: entry)
         // Pause and visually hide any native overlay components on this page.
         // The NativeComponentManager records playback intent so the matching
         // show() can auto-resume what was playing.
@@ -1489,6 +1492,16 @@ enum LxAppSurface {
             _ = notifyPageInstanceHidden(entry.pageInstanceId, "hidden")
         }
         return true
+    }
+
+    /// The lxapp's front-most float left, else the host window, takes its next dialog or toast: no
+    /// window becomes key by itself while the app is in the background.
+    private static func touchNext(after entry: Entry) {
+        let floats = entries.values.filter { $0.appId == entry.appId && $0.isFloat && $0.id != entry.id }
+            .compactMap(\.window).filter(\.isVisible)
+        let front = (NSWindow.windowNumbers(options: []) ?? []).lazy
+            .compactMap { number in floats.first { $0.windowNumber == number.intValue } }.first
+        if let next = front ?? entry.parentWindow { GpuOverlays.presents(next, touched: true) }
     }
 
     /// Bring a surface window forward, then put the dev mark above it.
