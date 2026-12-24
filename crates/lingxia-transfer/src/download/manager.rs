@@ -20,6 +20,7 @@ const DOWNLOAD_PROGRESS_INTERVAL_BYTES: u64 = 64 * 1024;
 const DOWNLOAD_PROGRESS_INTERVAL_MILLIS: u128 = 120;
 const DOWNLOAD_RESUME_METADATA_INTERVAL_BYTES: u64 = 256 * 1024;
 const DOWNLOAD_SMALL_BODY_LIMIT: usize = 128 * 1024;
+const DOWNLOAD_MAX_REDIRECTS: usize = 10;
 const DOWNLOAD_DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
 const DOWNLOAD_DEFAULT_MAX_RETRIES: u32 = 3;
 #[cfg(feature = "http-proxy")]
@@ -1252,11 +1253,7 @@ async fn run_download_attempt(
         }
     };
 
-    // The runtime pumps HTTP bodies independently. Keep cancellation alive through
-    // body consumption, and abort that pump even when this entire future is dropped.
-    let (abort_tx, abort_rx) = tokio::sync::oneshot::channel();
-    let _abort_on_drop = DownloadAbortOnDrop(Some(abort_tx));
-    let pending_response = send_download_request(task, request_obj, Some(abort_rx));
+    let pending_response = send_download_request(task, request_obj);
     tokio::pin!(pending_response);
     let response_result = if let Some(cancel) = cancel_rx.as_mut() {
         loop {
@@ -1284,7 +1281,7 @@ async fn run_download_attempt(
     } else {
         pending_response.await
     };
-    let response = match response_result {
+    let (response, _abort_on_drop) = match response_result {
         Ok(response) => response,
         Err(e) => {
             let error = e.to_string();
@@ -2304,22 +2301,76 @@ impl Drop for DownloadAbortOnDrop {
     }
 }
 
+/// Sends `request` and follows redirects. The runtime pumps the body on its own, so the caller
+/// keeps the second value until it has read the body; dropping it stops the pump.
 async fn send_download_request(
     task: &DownloadTask,
-    mut request: HttpRequest<http_body_util::combinators::BoxBody<Bytes, IoError>>,
-    abort_rx: Option<tokio::sync::oneshot::Receiver<()>>,
-) -> Result<host_http::HttpResponse, host_http::HttpError> {
-    crate::tag_network_kind(&mut request, crate::TransferKind::Download);
+    request: HttpRequest<http_body_util::combinators::BoxBody<Bytes, IoError>>,
+) -> Result<(host_http::HttpResponse, DownloadAbortOnDrop), host_http::HttpError> {
     #[cfg(feature = "http-proxy")]
     if let Some(proxy) = &task.http_proxy {
-        return send_with_explicit_proxy(task, proxy.as_deref(), request).await;
+        let response = send_with_explicit_proxy(task, proxy.as_deref(), request).await?;
+        return Ok((response, DownloadAbortOnDrop(None)));
     }
-    host_http::send_with_small_body_limit(
-        request,
-        DOWNLOAD_SMALL_BODY_LIMIT,
-        download_request_options(task.behavior).with_abort_opt(abort_rx),
-    )
-    .await
+    let mut url = url::Url::parse(&request.uri().to_string())
+        .map_err(|error| host_http::HttpError::from(format!("invalid URL: {error}")))?;
+    let mut headers = request.headers().clone();
+    let deadline = tokio::time::Instant::now() + task.behavior.request_timeout;
+    for _ in 0..=DOWNLOAD_MAX_REDIRECTS {
+        let mut hop = HttpRequest::builder()
+            .method("GET")
+            .uri(url.as_str())
+            .body(
+                Full::new(Bytes::new())
+                    .map_err(|_| IoError::other("body error"))
+                    .boxed(),
+            )
+            .map_err(|error| host_http::HttpError::from(format!("invalid URL: {error}")))?;
+        *hop.headers_mut() = headers.clone();
+        crate::tag_network_kind(&mut hop, crate::TransferKind::Download);
+        let (abort_tx, abort_rx) = tokio::sync::oneshot::channel();
+        let abort_on_drop = DownloadAbortOnDrop(Some(abort_tx));
+        let options = download_request_options(task.behavior)
+            .with_request_timeout(deadline.saturating_duration_since(tokio::time::Instant::now()))
+            .with_abort_opt(Some(abort_rx));
+        // Asks the access guard about each URL.
+        let response =
+            host_http::send_with_small_body_limit(hop, DOWNLOAD_SMALL_BODY_LIMIT, options).await?;
+        let Some(next) = redirect_target(&url, &response)? else {
+            return Ok((response, abort_on_drop));
+        };
+        if next.origin() != url.origin() {
+            for name in [
+                header::AUTHORIZATION,
+                header::PROXY_AUTHORIZATION,
+                header::COOKIE,
+                header::HOST,
+            ] {
+                headers.remove(name);
+            }
+        }
+        url = next;
+    }
+    Err("too many redirects".to_string().into())
+}
+
+fn redirect_target(
+    url: &url::Url,
+    response: &host_http::HttpResponse,
+) -> Result<Option<url::Url>, host_http::HttpError> {
+    if !matches!(response.status.as_u16(), 301 | 302 | 303 | 307 | 308) {
+        return Ok(None);
+    }
+    let Some(location) = header_to_string(&response.headers, header::LOCATION) else {
+        return Ok(None);
+    };
+    let next = url
+        .join(&location)
+        .map_err(|error| host_http::HttpError::from(format!("invalid redirect: {error}")))?;
+    if !matches!(next.scheme(), "http" | "https") {
+        return Err(format!("redirect to unsupported scheme: {}", next.scheme()).into());
+    }
+    Ok(Some(next))
 }
 
 #[cfg(feature = "http-proxy")]
@@ -2691,6 +2742,80 @@ mod tests {
         let _ = fs::remove_dir_all(&root).await;
     }
 
+    /// Answers one request with `response` and returns the head it read.
+    async fn answer_once(listener: tokio::net::TcpListener, response: String) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut bytes = [0; 4096];
+        let read = socket.read(&mut bytes).await.unwrap();
+        socket.write_all(response.as_bytes()).await.unwrap();
+        String::from_utf8_lossy(&bytes[..read]).to_ascii_lowercase()
+    }
+
+    struct OnlyPort(u16);
+
+    impl host_http::NetworkAccessGuard for OnlyPort {
+        fn check_access(&self, uri: &http::Uri) -> Result<(), host_http::HttpError> {
+            match uri.port_u16() == Some(self.0) {
+                true => Ok(()),
+                false => Err(host_http::HttpError::access_denied("refused")),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_redirect_is_followed_without_the_secrets_of_the_first_origin() {
+        let root = test_temp_dir("redirect");
+        std::fs::create_dir_all(&root).unwrap();
+        for allowed in [true, false] {
+            let first = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let second = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = first.local_addr().unwrap().port();
+            let request = UserCacheDownloadRequest {
+                url: format!("http://127.0.0.1:{port}/a/file"),
+                headers: vec![
+                    ("Authorization".into(), "Bearer 1".into()),
+                    ("X-Kind".into(), "test".into()),
+                ],
+            };
+            let redirect = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://{}/b\r\nContent-Length: 5\r\nConnection: close\r\n\r\nmoved",
+                second.local_addr().unwrap()
+            );
+            let first = tokio::spawn(answer_once(first, redirect));
+            let second = tokio::spawn(answer_once(
+                second,
+                "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc".into(),
+            ));
+            let download = download_to_path_with_behavior(
+                None,
+                root.join(format!("{allowed}.bin")),
+                request,
+                None,
+                DownloadBehavior::default(),
+                |_| {},
+            );
+            if allowed {
+                let result = download.await.expect("downloads the target");
+                assert_eq!(std::fs::read(&result.temp_path).unwrap(), b"abc");
+                assert!(first.await.unwrap().contains("authorization: bearer 1"));
+                let head = second.await.unwrap();
+                assert!(head.starts_with("get /b "), "{head}");
+                assert!(head.contains("x-kind: test"), "{head}");
+                assert!(!head.contains("authorization"), "{head}");
+            } else {
+                let guard = std::sync::Arc::new(OnlyPort(port));
+                let failure = host_http::scope_network_access_guard(guard, download)
+                    .await
+                    .expect_err("the guard refuses the target");
+                assert_eq!(failure.kind, DownloadFailureKind::AccessDenied);
+                assert!(!second.is_finished());
+                second.abort();
+            }
+        }
+        let _ = fs::remove_dir_all(&root).await;
+    }
+
     #[tokio::test]
     async fn oversized_part_is_discarded_instead_of_resumed() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -2932,7 +3057,7 @@ mod browser_proxy_tests {
                 .unwrap();
         });
         let task = task("http://download.invalid/file".into(), proxy_url);
-        let response = send_download_request(&task, request(&task.request.url), None)
+        let (response, _abort) = send_download_request(&task, request(&task.request.url))
             .await
             .unwrap();
         assert_eq!(response.status.as_u16(), 200);
@@ -2967,7 +3092,7 @@ mod browser_proxy_tests {
                 ..DownloadBehavior::default()
             },
         );
-        let response = send_download_request(&task, request(&task.request.url), None)
+        let (response, _abort) = send_download_request(&task, request(&task.request.url))
             .await
             .unwrap();
         let HttpBody::Stream(mut body) = response.body else {
@@ -3025,7 +3150,7 @@ mod browser_proxy_tests {
             proxy_url,
         );
         assert!(
-            send_download_request(&task, request(&task.request.url), None)
+            send_download_request(&task, request(&task.request.url))
                 .await
                 .is_err()
         );
