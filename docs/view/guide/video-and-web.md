@@ -128,6 +128,20 @@ A `<webview>` cannot sit inside a pressable control (`VIEW_BUTTON`). It moves li
 translation; while it fades, is masked or blurred, or scales or rotates as it enters or leaves, it
 shows a still picture of the page and takes no input ([Motion](motion.md)).
 
+### A document of the app's native code
+
+A sign-in at another site belongs to native code: it grants the page a document and hands over a
+`source`, and the page places it like any other address. The page never learns the document's address,
+title or messages.
+
+- Place the `<webview>` as soon as the action has the source, not by `web.status`, which only starts
+  then: `signIn.status === 'streaming'`, with `src={signIn.value.source}`.
+- `trustedDomains` does not bind it. `host` names the site it shows.
+- `closed` while the action still runs means native code is finishing: say so until the action settles.
+  A crash ends the document too, and the action says why.
+- A source is good for one `<webview>`, once. To move it on the page, keep the `useWebView()` handle.
+- It gets no camera, microphone, location, file picker or download, and new windows open in its place.
+
 ## Players and documents
 
 `useVideo()` and `useWebView()` return one handle per call site, the same object on every render, so a
