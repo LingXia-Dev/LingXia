@@ -175,7 +175,7 @@ fn come_up() {
                     if !is_valid_host_window(hwnd) || is_window_visible(hwnd) {
                         return;
                     }
-                    show_out_of_sight(hwnd, false);
+                    show_out_of_sight(hwnd, !launch_comes_forward());
                 }
                 come_into_sight_when_composed(host);
             }),
@@ -185,8 +185,8 @@ fn come_up() {
 
 /// Cloaks the host in DWM, and with it every window over it, then flips WS_VISIBLE so GDI
 /// UpdateWindow, owned chrome popups, WebView2, and child DirectComposition surfaces all map and
-/// paint into a live target without flashing separate layers onto the monitor. With `keep_front` the app the user is in stays in
-/// front of it.
+/// paint into a live target without flashing separate layers onto the monitor. With `keep_front`
+/// the app the user is in stays in front of it.
 #[cfg(feature = "runtime")]
 fn show_out_of_sight(host: HWND, keep_front: bool) {
     let front = unsafe { WindowsAndMessaging::GetForegroundWindow() };
