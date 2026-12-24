@@ -191,7 +191,7 @@ pub(super) struct AndroidAdapter {
     pub(crate) shown: Arc<AtomicBool>,
     /// What each of the page surface's buffers holds, for CPU presents.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    kept: Mutex<super::buffer_age::Kept>,
+    kept: Mutex<lingxia_view::renderer::window_buffers::Kept>,
     /// The video boxes of the last CPU frame shown, and the layer places Java last took.
     layers: Mutex<(Vec<LayerBox>, Vec<LayerPlacement>)>,
     /// Java's facts, sampled again only once it reports a change.

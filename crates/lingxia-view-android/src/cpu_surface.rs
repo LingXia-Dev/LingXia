@@ -1,5 +1,6 @@
 //! CPU frames written straight into the page's `Surface` buffer: no Java bitmap to fill and
 //! draw again, so a frame costs one copy of its rows.
+use lingxia_view::renderer::window_buffers::Kept;
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
 
@@ -47,7 +48,7 @@ pub(super) unsafe fn present(
     pixels: &[u8],
     width: u16,
     height: u16,
-    kept: &mut super::buffer_age::Kept,
+    kept: &mut Kept,
 ) -> Present {
     // A reference per frame: the window can never outlive the Java surface it came from.
     let window = unsafe { ANativeWindow_fromSurface(env.cast(), surface.cast()) };
@@ -72,7 +73,7 @@ unsafe fn write(
     pixels: &[u8],
     width: usize,
     height: usize,
-    kept: &mut super::buffer_age::Kept,
+    kept: &mut Kept,
 ) -> Present {
     let format = unsafe { ANativeWindow_getFormat(window) };
     if format != RGBA_8888 && format != RGBX_8888 {
@@ -99,40 +100,13 @@ unsafe fn write(
         return Present::Refused;
     }
     let key = (bits as usize, [buffer_width, buffer_height, stride]);
-    let stale = kept
-        .stale(key)
-        .filter(|_| (width, height) == (buffer_width, buffer_height));
-    // Only what changed since the frame the buffer holds; else every row, clearing what the
-    // frame does not reach (a resize in flight) rather than showing it stale.
-    let ([x0, y0, x1, y1], whole) = match stale {
-        Some([x0, y0, x1, y1]) => ([x0, y0, x1.min(width), y1.min(height)], false),
-        None => ([0, 0, buffer_width, buffer_height], true),
-    };
-    if y0 < y1 && x0 < x1 {
-        let (columns, rows) = (width.min(buffer_width), height.min(buffer_height));
+    if buffer_width > 0 && buffer_height > 0 {
         // SAFETY: the locked buffer holds `stride` bytes for each of its rows, the last at
-        // least `buffer_width * 4`, and `y1 <= buffer_height`; nothing else writes it until
-        // the post below.
+        // least `buffer_width * 4`; nothing else writes it until the post below.
         let target = unsafe {
-            std::slice::from_raw_parts_mut(
-                bits.add(y0 * stride),
-                (y1 - y0 - 1) * stride + buffer_width * 4,
-            )
+            std::slice::from_raw_parts_mut(bits, (buffer_height - 1) * stride + buffer_width * 4)
         };
-        let bytes = (y1 - y0) * (x1 - x0) * 4;
-        lingxia_view::renderer::raster::in_row_pieces(target, stride, bytes, &|first, piece| {
-            for (k, line) in piece.chunks_mut(stride).enumerate() {
-                let row = y0 + first + k;
-                if !whole {
-                    let source = &pixels[(row * width + x0) * 4..(row * width + x1) * 4];
-                    line[x0 * 4..x1 * 4].copy_from_slice(source);
-                    continue;
-                }
-                let copied = if row < rows { columns * 4 } else { 0 };
-                line[..copied].copy_from_slice(&pixels[row * width * 4..][..copied]);
-                line[copied..buffer_width * 4].fill(0);
-            }
-        });
+        kept.write(key, target, pixels, [width, height]);
     }
     // A buffer that did not post never shows: the host draws the frame again.
     if unsafe { ANativeWindow_unlockAndPost(window) } != 0 {

@@ -20,8 +20,6 @@ use lingxia_view::session::state::StateWrite;
 mod adapter;
 #[cfg(target_os = "android")]
 mod audio;
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-mod buffer_age;
 #[cfg(target_os = "android")]
 mod cpu_surface;
 mod fonts;

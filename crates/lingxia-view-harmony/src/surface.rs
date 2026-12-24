@@ -1,6 +1,7 @@
 //! The XComponent's `OHNativeWindow` as a presentation target: a Vulkan surface through wgpu,
 //! or CPU frames written straight into its buffers.
 use crate::sys;
+use lingxia_view::renderer::window_buffers::Kept;
 use std::ptr::NonNull;
 
 /// One reference on a native window, dropped with the value.
@@ -112,7 +113,18 @@ pub(crate) fn blit(window: &NativeWindow, pixels: &[u8], width: u32, height: u32
             sys::OH_NativeWindow_NativeWindowAbortBuffer(window, buffer);
             return false;
         };
-        let size = handle.size.max(0) as usize;
+        let [columns, rows, stride, size] =
+            [handle.width, handle.height, handle.stride, handle.size].map(|n| n.max(0) as usize);
+        let frame = [width as usize, height as usize];
+        let used = rows.saturating_sub(1) * stride + columns * 4;
+        if rows == 0
+            || stride < columns * 4
+            || used > size
+            || pixels.len() < frame[0] * frame[1] * 4
+        {
+            sys::OH_NativeWindow_NativeWindowAbortBuffer(window, buffer);
+            return false;
+        }
         let (base, mapped) = if handle.vir_addr.is_null() {
             let map = libc::mmap(
                 std::ptr::null_mut(),
@@ -130,15 +142,8 @@ pub(crate) fn blit(window: &NativeWindow, pixels: &[u8], width: u32, height: u32
         } else {
             (handle.vir_addr.cast::<u8>(), false)
         };
-        let stride = handle.stride.max(0) as usize;
-        let row = (width as usize * 4).min(stride);
-        for y in 0..(height as usize).min(handle.height.max(0) as usize) {
-            let from = y * width as usize * 4;
-            if from + row > pixels.len() || y * stride + row > size {
-                break;
-            }
-            std::ptr::copy_nonoverlapping(pixels.as_ptr().add(from), base.add(y * stride), row);
-        }
+        let target = std::slice::from_raw_parts_mut(base, used);
+        Kept::default().write((0, [columns, rows, stride]), target, pixels, frame);
         if mapped {
             libc::munmap(base.cast(), size);
         }
