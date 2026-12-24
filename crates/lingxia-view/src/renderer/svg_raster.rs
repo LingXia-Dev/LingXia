@@ -160,6 +160,8 @@ fn render_path(context: &mut RenderContext, path: &usvg::Path, transform: Affine
         return;
     }
 
+    let smooth = path.rendering_mode().use_shape_antialiasing();
+    context.set_aliasing_threshold((!smooth).then_some(127));
     match path.paint_order() {
         usvg::PaintOrder::FillAndStroke => {
             if let Some(fill) = path.fill() {
@@ -178,6 +180,7 @@ fn render_path(context: &mut RenderContext, path: &usvg::Path, transform: Affine
             }
         }
     }
+    context.set_aliasing_threshold(None);
 }
 
 fn draw_fill(context: &mut RenderContext, bez: &BezPath, fill: &usvg::Fill, transform: Affine) {
@@ -301,9 +304,13 @@ fn apply_paint(
             true
         }
         usvg::Paint::LinearGradient(grad) => {
-            let Some(stops) = build_stops(grad.stops()) else {
+            let Some(mut stops) = build_stops(grad.stops()) else {
                 return false;
             };
+            // Without a length, SVG paints the last colour and vello the first.
+            if (grad.x1(), grad.y1()) == (grad.x2(), grad.y2()) {
+                stops.drain(..stops.len() - 1);
+            }
             let gradient = peniko::Gradient::new_linear(
                 (f64::from(grad.x1()), f64::from(grad.y1())),
                 (f64::from(grad.x2()), f64::from(grad.y2())),
@@ -727,6 +734,36 @@ mod tests {
         // Halfway: (127, 0, 127) at 0.6 alpha. Mixed premultiplied, blue would be 26.
         let [r, g, b, a] = pixel_at(&rasterize(svg, 100, 10), 50, 5);
         assert!(r.abs_diff(77) <= 3 && g == 0 && b.abs_diff(77) <= 3 && a.abs_diff(153) <= 3);
+    }
+
+    #[test]
+    fn a_gradient_without_a_length_paints_its_last_colour() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
+            <defs>
+                <linearGradient id="g" x1="0" x2="0">
+                    <stop offset="0" stop-color="#ff0000"/>
+                    <stop offset="1" stop-color="#0000ff"/>
+                </linearGradient>
+            </defs>
+            <rect width="10" height="10" fill="url(#g)"/>
+        </svg>"##;
+        assert_eq!(pixel_at(&rasterize(svg, 10, 10), 5, 5), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn crisp_edges_leave_no_seam_between_touching_shapes() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3" shape-rendering="crispEdges">
+            <path d="M0 0H3V1H0Z"/><path d="M0 1H3V2H0Z"/><path d="M0 2H3V3H0Z"/>
+        </svg>"##;
+        let pixmap = rasterize(svg, 10, 10);
+        assert!(
+            pixmap
+                .data_as_u8_slice()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| p[3] == 255)
+        );
     }
 
     #[test]
