@@ -53,14 +53,6 @@ pub fn active_window() -> Option<isize> {
     }
 }
 
-/// Why an overlay can no longer show.
-pub enum Gone {
-    /// Its owner window closed.
-    Owner,
-    /// It has no GPU presenter, and a see-through window has no CPU present.
-    NoGpu(String),
-}
-
 struct Owned {
     /// The owner window, which may hold more than one overlay (feedback and a media preview).
     owner: isize,
@@ -68,7 +60,7 @@ struct Owned {
     hook: isize,
     page: Weak<Page>,
     region: Region,
-    closed: Rc<dyn Fn(Gone)>,
+    closed: Rc<dyn Fn()>,
     hidden: bool,
 }
 
@@ -100,7 +92,7 @@ impl Overlay {
         worker: &str,
         owner: isize,
         region: Region,
-        closed: Box<dyn Fn(Gone)>,
+        closed: Box<dyn Fn()>,
     ) -> Result<Self, String> {
         let (bounds, radii) = cover(owner, region);
         let base_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
@@ -332,23 +324,20 @@ fn corner_radius(window: HWND) -> i32 {
     }
 }
 
-/// If `hwnd` is an overlay created with `WS_EX_NOREDIRECTIONBITMAP` before runtime CPU fallback
-/// was detected, close this popup (`Gone::Owner` so `NO_GPU` is not poisoned); the next overlay
-/// open sees `is_cpu_fallback()` and creates an `UpdateLayeredWindow`-compatible popup.
+/// Whether the overlay `hwnd` was made for DirectComposition, which CPU frames cannot reach.
 #[cfg(feature = "gpu")]
-pub(crate) fn reset_if_noredirection(hwnd: isize) {
-    // SAFETY: style query on this thread's popup window.
-    let has_no_redir = unsafe {
-        GetWindowLongPtrW(HWND(hwnd as *mut _), GWL_EXSTYLE)
-            & (WS_EX_NOREDIRECTIONBITMAP.0 as isize)
-            != 0
-    };
-    if !has_no_redir {
-        return;
-    }
+pub(crate) fn composited(hwnd: isize) -> bool {
+    // SAFETY: a style query on this thread's window.
+    let style = unsafe { GetWindowLongPtrW(HWND(hwnd as *mut _), GWL_EXSTYLE) };
+    style & WS_EX_NOREDIRECTIONBITMAP.0 as isize != 0
+}
+
+/// The attach of the overlay `hwnd` failed: it closes, and opens next in a window for CPU frames.
+#[cfg(feature = "gpu")]
+pub(crate) fn reset(hwnd: isize) {
     let closed = OWNED.with(|owned| owned.borrow().get(&hwnd).map(|o| o.closed.clone()));
     if let Some(closed) = closed {
-        closed(Gone::Owner);
+        closed();
     }
 }
 
@@ -450,7 +439,7 @@ unsafe extern "system" fn owner_event(
         return;
     }
     match event {
-        EVENT_OBJECT_DESTROY => closed(Gone::Owner),
+        EVENT_OBJECT_DESTROY => closed(),
         EVENT_OBJECT_LOCATIONCHANGE => {
             if let Some(page) = page {
                 fit_to(&page, owner, region);

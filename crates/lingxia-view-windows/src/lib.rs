@@ -57,7 +57,7 @@ pub use adapter::WindowsAdapter;
 pub use dispatch::Dispatcher;
 pub use late::in_callback;
 pub use lingxia_view;
-pub use overlay::{Gone, Overlay, Region, active_window, root_window};
+pub use overlay::{Overlay, Region, active_window, root_window};
 
 thread_local! {
     /// The host thread whose input this page thread shares; 0 for none.
@@ -362,8 +362,9 @@ fn dispatcher_of(hwnd: isize) -> Option<Dispatcher> {
     (pages.iter().find(|p| p.hwnd == hwnd)).map(|p| p.dispatcher)
 }
 
-/// Set when runtime GPU presenter setup fails so subsequent pages and overlays go straight to CPU
-/// (and overlays omit `WS_EX_NOREDIRECTIONBITMAP`, which `UpdateLayeredWindow` rejects).
+/// The last GPU attach failed. The next page still tries, unless the renderer's back-off refuses
+/// it; an overlay's window is made for CPU frames, as `UpdateLayeredWindow` rejects a window
+/// created with `WS_EX_NOREDIRECTIONBITMAP`.
 #[cfg(feature = "gpu")]
 static CPU_FALLBACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -692,9 +693,8 @@ impl Page {
     pub fn set_see_through(&self) {
         let adapter = self.host.adapter();
         adapter.see_through.store(true, Ordering::Relaxed);
-        // Wait for the GPU presenter probe unless this process has already fallen back to CPU.
         #[cfg(feature = "gpu")]
-        if !is_cpu_fallback() {
+        if overlay::composited(self.hwnd) {
             *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) =
                 lingxia_view::renderer::surfaces::Target::Waiting;
         }
@@ -1372,7 +1372,8 @@ impl Page {
         use lingxia_view::renderer::gpu::SurfaceSource;
         use lingxia_view::renderer::surfaces::{self, Target};
         let adapter = self.host.adapter();
-        if is_cpu_fallback() {
+        // DirectComposition does not show in a window made for `UpdateLayeredWindow`.
+        if adapter.see_through.load(Ordering::Relaxed) && !overlay::composited(self.hwnd) {
             *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = Target::Unavailable;
             self.host.surface_attached();
             return;
@@ -1427,7 +1428,10 @@ impl Page {
                 let target = surfaces::landed(&adapter.gpu, &attached);
                 match attached {
                     Ok(id) => {
-                        CPU_FALLBACK.store(false, Ordering::Release);
+                        // Pixels `environment` prepared for CPU frames go unused.
+                        if CPU_FALLBACK.swap(false, Ordering::AcqRel) {
+                            adapter.scratch.release();
+                        }
                         let (record, backend) = surfaces::describe(id).unwrap_or_default();
                         adapter::log(&format!(
                             "backend={backend} surface={id} attachMs={ms} adapter={record}"
@@ -1437,7 +1441,7 @@ impl Page {
                         CPU_FALLBACK.store(true, Ordering::Release);
                         adapter::log(&format!("GPU unavailable; using CPU renderer: {error}"));
                         if adapter.see_through.load(Ordering::Relaxed) {
-                            overlay::reset_if_noredirection(hwnd);
+                            overlay::reset(hwnd);
                         }
                     }
                 }

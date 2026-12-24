@@ -10,7 +10,7 @@ use lingxia_view_windows::lingxia_view::session::host::Failure;
 use lingxia_view_windows::lingxia_view::session::lifecycle::ConnectionTicket;
 use lingxia_view_windows::lingxia_view::session::logic::{ToLogic, ToView};
 use lingxia_view_windows::lingxia_view::session::state::{StateSignal, StateWrite};
-use lingxia_view_windows::{Dispatcher, Gone, Overlay, Pull, Shell};
+use lingxia_view_windows::{Dispatcher, Overlay, Pull, Shell};
 use lingxia_webview::platform::windows::find_webview_handler;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -26,8 +26,6 @@ static OVERLAYS: LazyLock<Mutex<HashMap<i64, OverlayLogic>>> = LazyLock::new(Def
 /// Negative, so overlay tokens never meet lxapp page tokens.
 static NEXT: AtomicI64 = AtomicI64::new(-1);
 static FEEDBACK: OnceLock<Arc<Feedback>> = OnceLock::new();
-/// Set once an overlay found no GPU: later opens fail at once instead of showing nothing.
-static NO_GPU: OnceLock<String> = OnceLock::new();
 /// The overlay thread's queue, once it runs.
 static THREAD: OnceLock<Option<Dispatcher>> = OnceLock::new();
 
@@ -120,22 +118,11 @@ impl WindowOverlays for WinOverlays {
         cover: crate::feedback::OverlayCover,
         logic: OverlayLogic,
     ) -> Result<Box<dyn OverlaySurface>, String> {
-        if let Some(error) = NO_GPU.get() {
-            return Err(format!("the window overlay needs the GPU: {error}"));
-        }
         let dispatcher = thread().ok_or("no window overlay thread")?;
         let token = NEXT.fetch_sub(1, Ordering::Relaxed);
         overlays().insert(token, logic);
         dispatcher.post(Box::new(move || {
             let owner = window.0 as isize;
-            let gone = Box::new(move |gone: Gone| {
-                if let Gone::NoGpu(error) = gone
-                    && NO_GPU.set(error.clone()).is_ok()
-                {
-                    log::warn!("window overlay off: no GPU presenter ({error})");
-                }
-                closed(window);
-            });
             match Overlay::new(
                 token,
                 Arc::new(OverlayShell),
@@ -149,7 +136,7 @@ impl WindowOverlays for WinOverlays {
                         lingxia_windows_contract::window_region
                     }
                 },
-                gone,
+                Box::new(move || closed(window)),
             ) {
                 Ok(overlay) => {
                     let host = overlay.page().host();

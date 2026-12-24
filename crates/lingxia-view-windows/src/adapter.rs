@@ -566,8 +566,9 @@ impl EnvironmentSource for WindowsAdapter {
             .unwrap_or_else(|p| p.into_inner())
             .as_ref()?
             .environment()?;
+        // A page yet to attach likely fails as the last one did.
         #[cfg(feature = "gpu")]
-        let cpu = crate::is_cpu_fallback();
+        let cpu = crate::is_cpu_fallback() && self.route() == Route::Cpu;
         #[cfg(not(feature = "gpu"))]
         let cpu = true;
         if cpu {
