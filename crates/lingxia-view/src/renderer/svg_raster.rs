@@ -1151,6 +1151,62 @@ mod tests {
     }
 
     #[test]
+    fn a_tile_repeats_a_box_that_starts_off_the_canvas() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+            <defs>
+                <filter id="f" x="-4" y="0" width="24" height="10" filterUnits="userSpaceOnUse">
+                    <feFlood x="-4" y="0" width="3" height="10" flood-color="#ff0000"
+                        result="stripe"/>
+                    <feMerge x="-4" y="0" width="6" height="10">
+                        <feMergeNode in="stripe"/>
+                    </feMerge>
+                    <feTile/>
+                </filter>
+            </defs>
+            <rect width="20" height="10" filter="url(#f)"/>
+        </svg>"##;
+        // Red from -4 to -1, and every 6 pixels on.
+        let pixmap = rasterize(svg, 20, 10);
+        for (x, alpha) in [(0, 0), (3, 255), (6, 0), (9, 255), (12, 0), (15, 255)] {
+            assert_eq!(pixel_at(&pixmap, x, 5)[3], alpha, "at {x}");
+        }
+    }
+
+    #[test]
+    fn an_image_primitive_lies_at_a_corner_off_the_canvas() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+            <defs>
+                <rect id="r" width="8" height="10" fill="#ff0000"/>
+                <filter id="f" x="-4" y="0" width="24" height="10" filterUnits="userSpaceOnUse">
+                    <feImage href="#r"/>
+                </filter>
+            </defs>
+            <rect width="20" height="10" filter="url(#f)"/>
+        </svg>"##;
+        let pixmap = rasterize(svg, 20, 10);
+        assert_eq!(pixel_at(&pixmap, 2, 5), [255, 0, 0, 255]);
+        assert_eq!(pixel_at(&pixmap, 6, 5), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_fine_blur_still_softens_an_edge() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+            <defs><filter id="f"><feGaussianBlur stdDeviation="0.5"/></filter></defs>
+            <rect x="5" y="5" width="10" height="10" fill="#000000" filter="url(#f)"/>
+        </svg>"##;
+        let pixmap = rasterize(svg, 20, 20);
+        let alpha = |x, y| pixel_at(&pixmap, x, y)[3];
+        assert_eq!(alpha(10, 10), 255);
+        // About a tenth of the colour crosses the edge.
+        for (outside, inside) in [((4, 10), (5, 10)), ((10, 15), (10, 14))] {
+            let (outside, inside) = (alpha(outside.0, outside.1), alpha(inside.0, inside.1));
+            assert!((20..=35).contains(&outside), "{outside}");
+            assert!(inside.abs_diff(255 - outside) <= 2, "{inside}");
+        }
+        assert_eq!(alpha(2, 10), 0);
+    }
+
+    #[test]
     fn content_under_a_filter_that_is_not_drawn_still_shows() {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
             <defs><filter id="f"><feTurbulence baseFrequency="0.1"/></filter></defs>

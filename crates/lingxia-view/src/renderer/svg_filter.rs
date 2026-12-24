@@ -104,6 +104,8 @@ fn reach(filter: &Filter, transform: Affine) -> f64 {
             }
             Kind::Offset(fe) => fe.dx().hypot(fe.dy()),
             Kind::Morphology(fe) => fe.radius_x().get().max(fe.radius_y().get()),
+            // It repeats a box that may lie off the canvas.
+            Kind::Tile(_) => f32::INFINITY,
             _ => 0.0,
         })
         .sum();
@@ -233,7 +235,11 @@ fn run(
     };
     for (done, primitive) in filter.primitives().iter().enumerate() {
         let inputs = reads(primitive.kind()).len();
-        if !(budget.passes(2 + inputs, size) && budget.holds(graph.results.len() + inputs, size)) {
+        let passes = match primitive.kind() {
+            Kind::GaussianBlur(_) | Kind::DropShadow(_) | Kind::Morphology(_) => 12,
+            _ => 2 + inputs,
+        };
+        if !(budget.passes(passes, size) && budget.holds(graph.results.len() + inputs, size)) {
             return None;
         }
         let mut space = primitive.color_interpolation();
@@ -250,12 +256,8 @@ fn run(
             }
             Kind::GaussianBlur(fe) => {
                 let mut px = graph.pixels(fe.input(), space);
-                blur_axes(
-                    &mut px,
-                    w,
-                    h,
-                    sigma(fe.std_dev_x().get(), fe.std_dev_y().get()),
-                );
+                let sigma = sigma(fe.std_dev_x().get(), fe.std_dev_y().get());
+                blurred(&mut px, size, sigma);
                 px
             }
             Kind::DropShadow(fe) => {
@@ -263,12 +265,8 @@ fn run(
                 let mut color = [flood(fe.color(), fe.opacity())];
                 convert(&mut color, ColorInterpolation::SRGB, space);
                 let mut shadow: Vec<Px> = input.iter().map(|p| scale(color[0], p[3])).collect();
-                blur_axes(
-                    &mut shadow,
-                    w,
-                    h,
-                    sigma(fe.std_dev_x().get(), fe.std_dev_y().get()),
-                );
+                let sigma = sigma(fe.std_dev_x().get(), fe.std_dev_y().get());
+                blurred(&mut shadow, size, sigma);
                 let shadow = shifted(&shadow, size, moved(fe.dx(), fe.dy()));
                 stacked(&[&shadow, &input], size)
             }
@@ -315,8 +313,8 @@ fn run(
                     return None;
                 }
                 space = ColorInterpolation::SRGB;
-                let place = Affine::translate((area.x0 as f64, area.y0 as f64))
-                    * Affine::scale_non_uniform(sx, sy);
+                let corner = device_box(primitive.rect(), transform).origin();
+                let place = Affine::translate(corner.to_vec2()) * Affine::scale_non_uniform(sx, sy);
                 let target = Target {
                     size: size.map(|side| side as u16),
                     budget,
@@ -476,6 +474,55 @@ fn arithmetic(above: &[Px], below: &[Px], [k1, k2, k3, k4]: [f32; 4]) -> Vec<Px>
             [c(0), c(1), c(2), (alpha * 255.0 + 0.5) as u8]
         })
         .collect()
+}
+
+/// Deviations under this many pixels are too fine for the whole-pixel boxes of [`blur_axes`].
+const FINE: f32 = 2.0;
+
+/// Blurs `px` by a standard deviation for each axis.
+fn blurred(px: &mut Vec<Px>, size: [usize; 2], sigma: [f32; 2]) {
+    blur_axes(
+        px,
+        size[0],
+        size[1],
+        sigma.map(|sigma| if sigma < FINE { 0.0 } else { sigma }),
+    );
+    for (sigma, down) in sigma.into_iter().zip([false, true]) {
+        if sigma > 0.0 && sigma < FINE {
+            *px = finely_blurred(px, size, sigma, down);
+        }
+    }
+}
+
+/// `px` weighted by the Gaussian itself, across or `down`.
+fn finely_blurred(px: &[Px], [w, h]: [usize; 2], sigma: f32, down: bool) -> Vec<Px> {
+    let reach = (3.0 * sigma).ceil() as i64;
+    let weight = |i: i64| (-((i * i) as f32) / (2.0 * sigma * sigma)).exp();
+    let total: f32 = (-reach..=reach).map(weight).sum();
+    let mut out = vec![[0; 4]; w * h];
+    let mut sums = vec![[0.0f32; 4]; w];
+    for (y, out) in out.chunks_exact_mut(w).enumerate() {
+        // Half a step, for the casts below to round.
+        sums.fill([0.5; 4]);
+        for i in -reach..=reach {
+            let (dx, dy) = if down { (0, i) } else { (i, 0) };
+            let Some(source) = usize::try_from(y as i64 + dy).ok().filter(|&y| y < h) else {
+                continue;
+            };
+            let weight = weight(i) / total;
+            let row = &px[source * w..][..w];
+            let (from, to) = (dx.max(0) as usize, (-dx).max(0) as usize);
+            for (sum, p) in sums.iter_mut().skip(to).zip(row.iter().skip(from)) {
+                for (sum, &channel) in sum.iter_mut().zip(p) {
+                    *sum += weight * f32::from(channel);
+                }
+            }
+        }
+        for (p, sum) in out.iter_mut().zip(&sums) {
+            *p = sum.map(|channel| channel as u8);
+        }
+    }
+    out
 }
 
 /// `px` moved by whole pixels; what comes in from outside is transparent.
