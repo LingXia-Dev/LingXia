@@ -26,8 +26,8 @@ no selectable terminal backend in `lingxia.yaml`.
   the pane drag affordance includes a close action.
 - **Find...** in the terminal context menu (or Command-F on macOS and
   Ctrl-Shift-F on Windows) searches retained scrollback. The search bar supports case matching,
-  whole-word matching, previous/next navigation, and visible match highlights.
-  Regular expressions remain an engine API and are not exposed in this UI.
+  whole-word matching, regular expressions, previous/next navigation, and visible
+  match highlights.
 - Speaks the Kitty keyboard protocol, so a program can tell Shift+Enter from
   Enter, Ctrl+I from Tab, and a key press from its release.
 - Knows where each command starts and ends in bash, zsh, fish and PowerShell.

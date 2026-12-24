@@ -53,7 +53,7 @@ pub use restore::{
 };
 pub use search::{
     SearchMatch as TerminalSearchMatch, SearchMode as TerminalSearchMode,
-    SearchResults as TerminalSearchResults,
+    SearchOptions as TerminalSearchOptions, SearchResults as TerminalSearchResults,
 };
 use serde::Serialize;
 pub use shells::{Shell, shells};
@@ -874,6 +874,17 @@ pub fn terminal_search(id: u64, pattern: &str, mode: &str, max_matches: usize) -
     terminal_search_data(id, pattern, mode, max_matches)
         .map(|results| serde_json::to_string(&results).unwrap_or_else(|_| "{}".to_string()))
         .unwrap_or_else(|| "{}".to_string())
+}
+
+/// [`terminal_search_data`] by what a search bar offers.
+pub fn terminal_search_with(
+    id: u64,
+    query: &str,
+    options: TerminalSearchOptions,
+    max_matches: usize,
+) -> Option<TerminalSearchResults> {
+    let (pattern, mode) = options.pattern(query);
+    terminal_search_data(id, &pattern, mode, max_matches)
 }
 
 /// Structured variant of [`terminal_search`].

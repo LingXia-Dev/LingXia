@@ -1007,6 +1007,7 @@ mod bridge {
             query: &str,
             case_sensitive: bool,
             whole_word: bool,
+            regex: bool,
         ) -> String;
 
         #[swift_bridge(swift_name = "terminalHasLinks")]
@@ -3837,21 +3838,23 @@ pub fn terminal_session_search(
     query: &str,
     case_sensitive: bool,
     whole_word: bool,
+    regex: bool,
 ) -> String {
     #[cfg(feature = "terminal-runtime")]
     {
-        let mode = match (case_sensitive, whole_word) {
-            (false, false) => "plain",
-            (true, false) => "case",
-            (false, true) => "word",
-            (true, true) => "case-word",
+        let options = lingxia_terminal::TerminalSearchOptions {
+            case_sensitive,
+            whole_word,
+            regex,
         };
-        crate::terminal::terminal_search(id, query, mode, 10_000)
+        lingxia_terminal::terminal_search_with(id, query, options, 10_000)
+            .and_then(|results| serde_json::to_string(&results).ok())
+            .unwrap_or_else(|| "{}".to_string())
     }
 
     #[cfg(not(feature = "terminal-runtime"))]
     {
-        let _ = (id, query, case_sensitive, whole_word);
+        let _ = (id, query, case_sensitive, whole_word, regex);
         "{}".to_string()
     }
 }

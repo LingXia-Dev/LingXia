@@ -475,7 +475,7 @@ pub(super) fn search_edit_geometry(panel_id: &str) -> Option<(isize, RECT)> {
     let panel = panels.get(panel_id)?;
     let hwnd = panel.header.as_ref()?.hwnd;
     let body = panel.body?;
-    let width = rect_width(&body).clamp(px(320), px(410));
+    let width = rect_width(&body).clamp(px(320), px(446));
     Some((
         hwnd,
         RECT {

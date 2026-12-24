@@ -2559,13 +2559,8 @@ fn begin_terminal_search(panel_id: &str) {
                 rect,
                 "",
                 super::text_input::SearchEditCallbacks {
-                    on_change: Arc::new(move |query, case_sensitive, whole_word| {
-                        change_terminal_search(
-                            &panel_for_change,
-                            query,
-                            case_sensitive,
-                            whole_word,
-                        );
+                    on_change: Arc::new(move |query, options| {
+                        change_terminal_search(&panel_for_change, query, options);
                     }),
                     on_navigate: Arc::new(move |delta| {
                         let Some(session_id) = active_session_id(&panel_for_nav) else {
@@ -2597,8 +2592,7 @@ fn begin_terminal_search(panel_id: &str) {
                         hwnd,
                         session_id,
                         query: String::new(),
-                        case_sensitive: false,
-                        whole_word: false,
+                        options: Default::default(),
                     },
                 );
             }
@@ -2614,8 +2608,7 @@ struct PanelSearch {
     hwnd: isize,
     session_id: u64,
     query: String,
-    case_sensitive: bool,
-    whole_word: bool,
+    options: lingxia_terminal::TerminalSearchOptions,
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
@@ -2628,18 +2621,21 @@ fn panel_searches() -> std::sync::MutexGuard<'static, HashMap<String, PanelSearc
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
-fn change_terminal_search(panel_id: &str, query: String, case_sensitive: bool, whole_word: bool) {
+fn change_terminal_search(
+    panel_id: &str,
+    query: String,
+    options: lingxia_terminal::TerminalSearchOptions,
+) {
     let session_id = {
         let mut searches = panel_searches();
         let Some(search) = searches.get_mut(panel_id) else {
             return;
         };
         search.query = query.clone();
-        search.case_sensitive = case_sensitive;
-        search.whole_word = whole_word;
+        search.options = options;
         search.session_id
     };
-    perform_terminal_search(panel_id, session_id, query, case_sensitive, whole_word);
+    perform_terminal_search(panel_id, session_id, query, options);
 }
 
 /// The lines found went to other rows, or another screen took their place.
@@ -2650,14 +2646,7 @@ fn search_again(panel_id: &str, session_id: u64) {
         && search.session_id == session_id
         && !search.query.is_empty()
     {
-        run_terminal_search(
-            panel_id,
-            session_id,
-            search.query,
-            search.case_sensitive,
-            search.whole_word,
-            false,
-        );
+        run_terminal_search(panel_id, session_id, search.query, search.options, false);
     }
 }
 
@@ -2679,13 +2668,7 @@ fn follow_terminal_search(panel_id: &str) {
         (previous, search.clone())
     };
     cancel_terminal_search(panel_id, previous);
-    perform_terminal_search(
-        panel_id,
-        session_id,
-        search.query,
-        search.case_sensitive,
-        search.whole_word,
-    );
+    perform_terminal_search(panel_id, session_id, search.query, search.options);
 }
 
 /// Keeps an open search in its corner of the panel. Runs on the UI thread, while painting.
@@ -2724,17 +2707,9 @@ fn perform_terminal_search(
     panel_id: &str,
     session_id: u64,
     query: String,
-    case_sensitive: bool,
-    whole_word: bool,
+    options: lingxia_terminal::TerminalSearchOptions,
 ) {
-    run_terminal_search(
-        panel_id,
-        session_id,
-        query,
-        case_sensitive,
-        whole_word,
-        true,
-    );
+    run_terminal_search(panel_id, session_id, query, options, true);
 }
 
 #[cfg(all(feature = "terminal-runtime", feature = "shell-chrome"))]
@@ -2742,8 +2717,7 @@ fn run_terminal_search(
     panel_id: &str,
     session_id: u64,
     query: String,
-    case_sensitive: bool,
-    whole_word: bool,
+    options: lingxia_terminal::TerminalSearchOptions,
     reveal: bool,
 ) {
     let generation = {
@@ -2766,14 +2740,8 @@ fn run_terminal_search(
     lingxia_terminal::terminal_search_cancel(session_id);
     let panel_id = panel_id.to_string();
     thread::spawn(move || {
-        let mode = match (case_sensitive, whole_word) {
-            (true, true) => lingxia_terminal::TerminalSearchMode::CaseSensitiveWholeWord,
-            (true, false) => lingxia_terminal::TerminalSearchMode::CaseSensitive,
-            (false, true) => lingxia_terminal::TerminalSearchMode::WholeWord,
-            (false, false) => lingxia_terminal::TerminalSearchMode::Plain,
-        };
         let Some(results) =
-            lingxia_terminal::terminal_search_data(session_id, &query, mode, 10_000)
+            lingxia_terminal::terminal_search_with(session_id, &query, options, 10_000)
         else {
             return;
         };

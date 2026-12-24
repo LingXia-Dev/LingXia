@@ -37,6 +37,36 @@ pub enum SearchMode {
     Regex,
 }
 
+/// What a search bar lets the user choose.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchOptions {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+}
+
+impl SearchOptions {
+    pub(crate) fn pattern(self, query: &str) -> (String, SearchMode) {
+        let mode = match (self.case_sensitive, self.whole_word) {
+            _ if self.regex => SearchMode::Regex,
+            (true, true) => SearchMode::CaseSensitiveWholeWord,
+            (true, false) => SearchMode::CaseSensitive,
+            (false, true) => SearchMode::WholeWord,
+            (false, false) => SearchMode::Plain,
+        };
+        if !self.regex || query.is_empty() {
+            return (query.to_string(), mode);
+        }
+        let case = if self.case_sensitive { "" } else { "(?i)" };
+        let pattern = if self.whole_word {
+            format!(r"{case}\b(?:{query})\b")
+        } else {
+            format!("{case}{query}")
+        };
+        (pattern, mode)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchMatch {
@@ -202,6 +232,8 @@ impl Matcher {
                     .collect();
                 regex
                     .find_iter(&line.text)
+                    // Such as `x*` finds everywhere.
+                    .filter(|found| !found.is_empty())
                     .map(|m| {
                         (
                             byte_to_char.partition_point(|&byte| byte < m.start()),
@@ -321,6 +353,25 @@ mod tests {
         assert_eq!(results.matches[0].end_col, 14);
         let invalid = search(&rows, r"(unclosed", SearchMode::Regex);
         assert_eq!(invalid.total, 0, "invalid regex yields no matches");
+    }
+
+    #[test]
+    fn options_apply_to_regular_expressions() {
+        let rows = vec![row(0, "Cat cat catalog", false)];
+        let total = |case_sensitive, whole_word| {
+            let options = SearchOptions {
+                case_sensitive,
+                whole_word,
+                regex: true,
+            };
+            let (pattern, mode) = options.pattern("ca.|dog");
+            search(&rows, &pattern, mode).total
+        };
+        assert_eq!(total(false, false), 3);
+        assert_eq!(total(true, false), 2);
+        assert_eq!(total(false, true), 2);
+        assert_eq!(total(true, true), 1);
+        assert_eq!(search(&rows, "x*", SearchMode::Regex).total, 0);
     }
 
     #[test]

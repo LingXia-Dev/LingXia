@@ -461,15 +461,23 @@ private final class LingXiaTerminalPaneCloseButton: NSButton {
     }
 }
 
+struct LingXiaTerminalSearch: Equatable, Sendable {
+    var query: String
+    var caseSensitive: Bool
+    var wholeWord: Bool
+    var regex: Bool
+}
+
 @MainActor
 private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldDelegate {
-    var onSearch: ((String, Bool, Bool) -> Void)?
+    var onSearch: ((LingXiaTerminalSearch) -> Void)?
     var onNavigate: ((Int) -> Void)?
     var onClose: (() -> Void)?
 
     private let field = NSSearchField()
     private let caseButton = NSButton(title: "Aa", target: nil, action: nil)
     private let wordButton = NSButton(title: "ab", target: nil, action: nil)
+    private let regexButton = NSButton(title: ".*", target: nil, action: nil)
     private let statusLabel = NSTextField(labelWithString: "")
     private lazy var previousButton = iconButton("chevron.up", name: "lx_terminal_search_previous", action: #selector(previousMatch))
     private lazy var nextButton = iconButton("chevron.down", name: "lx_terminal_search_next", action: #selector(nextMatch))
@@ -498,12 +506,14 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
 
         configureToggle(caseButton, name: "lx_terminal_search_case")
         configureToggle(wordButton, name: "lx_terminal_search_word")
+        configureToggle(regexButton, name: "lx_terminal_match_regex")
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.alignment = .center
         statusLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        statusLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let views: [NSView] = [
-            field, caseButton, wordButton, statusLabel,
+            field, caseButton, wordButton, regexButton, statusLabel,
             previousButton, nextButton, clearButton, closeButton,
         ]
         for view in views {
@@ -520,7 +530,9 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
             caseButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             wordButton.leadingAnchor.constraint(equalTo: caseButton.trailingAnchor, constant: 4),
             wordButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            statusLabel.leadingAnchor.constraint(equalTo: wordButton.trailingAnchor, constant: 5),
+            regexButton.leadingAnchor.constraint(equalTo: wordButton.trailingAnchor, constant: 4),
+            regexButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            statusLabel.leadingAnchor.constraint(equalTo: regexButton.trailingAnchor, constant: 5),
             statusLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             previousButton.leadingAnchor.constraint(equalTo: statusLabel.trailingAnchor, constant: 4),
             previousButton.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -539,10 +551,15 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
         fatalError("init(coder:) has not been implemented")
     }
 
-    private var submitted: (query: String, caseSensitive: Bool, wholeWord: Bool)?
+    private var submitted: LingXiaTerminalSearch?
 
-    var identity: (query: String, caseSensitive: Bool, wholeWord: Bool) {
-        (field.stringValue, caseButton.state == .on, wordButton.state == .on)
+    var identity: LingXiaTerminalSearch {
+        LingXiaTerminalSearch(
+            query: field.stringValue,
+            caseSensitive: caseButton.state == .on,
+            wholeWord: wordButton.state == .on,
+            regex: regexButton.state == .on
+        )
     }
 
     func focus() {
@@ -582,8 +599,17 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
         submit()
     }
 
-    @objc private func toggleOption() {
+    @objc private func toggleOption(_ button: NSButton) {
+        showState(of: button)
         submit()
+    }
+
+    /// The system's own buttons of this kind look the same on and off.
+    private func showState(of button: NSButton) {
+        let on = button.state == .on
+        let fill = on ? NSColor.controlAccentColor.withAlphaComponent(0.28) : .gray.withAlphaComponent(0.16)
+        button.layer?.backgroundColor = fill.cgColor
+        button.contentTintColor = on ? .controlAccentColor : .labelColor
     }
 
     @objc private func previousMatch() {
@@ -607,20 +633,24 @@ private final class LingXiaTerminalSearchBar: NSVisualEffectView, NSSearchFieldD
     private func submit() {
         let identity = identity
         // The field reports a change both as its delegate's and by its action.
-        guard submitted.map({ $0 != identity }) ?? true else { return }
+        guard submitted != identity else { return }
         submitted = identity
-        onSearch?(identity.query, identity.caseSensitive, identity.wholeWord)
+        onSearch?(identity)
     }
 
     /// The letters on it are its title, so the words are only its tooltip.
     private func configureToggle(_ button: NSButton, name: String) {
         button.setButtonType(.toggle)
-        button.bezelStyle = .accessoryBarAction
+        button.isBordered = false
+        button.wantsLayer = true
+        button.layer?.cornerRadius = 5
         button.controlSize = .small
         button.followLanguage { $0.toolTip = L10n.string(name) }
         button.target = self
-        button.action = #selector(toggleOption)
+        button.action = #selector(toggleOption(_:))
         button.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        showState(of: button)
     }
 
     private func iconButton(_ symbol: String, name: String, action: Selector) -> NSButton {
@@ -716,8 +746,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         closeButton.target = self
         closeButton.action = #selector(closePane)
 
-        searchBar.onSearch = { [weak self] query, caseSensitive, wholeWord in
-            self?.performSearch(query: query, caseSensitive: caseSensitive, wholeWord: wholeWord)
+        searchBar.onSearch = { [weak self] search in
+            self?.performSearch(search)
         }
         searchBar.onNavigate = { [weak self] delta in
             self?.navigateSearch(delta: delta)
@@ -1035,7 +1065,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             width: min(24, bounds.width),
             height: min(24, bounds.height)
         )
-        let searchWidth = min(410, max(320, bounds.width - 24))
+        let searchWidth = min(460, max(320, bounds.width - 24))
         searchBar.frame = NSRect(
             x: max(12, bounds.width - searchWidth - 12),
             y: max(12, bounds.height - 75),
@@ -1337,13 +1367,7 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
     /// The lines moved to other rows, or another screen took their place.
     private func searchAgain() {
         guard !searchBar.isHidden else { return }
-        let identity = searchBar.identity
-        performSearch(
-            query: identity.query,
-            caseSensitive: identity.caseSensitive,
-            wholeWord: identity.wholeWord,
-            reveal: false
-        )
+        performSearch(searchBar.identity, reveal: false)
     }
 
     private func hideSearch() {
@@ -1355,8 +1379,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
         focusTerminal()
     }
 
-    private func performSearch(query: String, caseSensitive: Bool, wholeWord: Bool, reveal: Bool = true) {
-        guard !query.isEmpty else {
+    private func performSearch(_ search: LingXiaTerminalSearch, reveal: Bool = true) {
+        guard !search.query.isEmpty else {
             session.cancelSearch()
             searchResults = LingXiaTerminalSearchResults(matches: [], total: 0, truncated: false, cancelled: false)
             activeSearchMatch = nil
@@ -1364,8 +1388,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
             searchBar.setResult(active: nil, total: 0)
             return
         }
-        session.search(query: query, caseSensitive: caseSensitive, wholeWord: wholeWord) { [weak self] identity, results in
-            guard let self, !self.searchBar.isHidden, self.searchBar.identity == identity else { return }
+        session.search(search) { [weak self] results in
+            guard let self, !self.searchBar.isHidden, self.searchBar.identity == search else { return }
             self.searchResults = results
             let last = results.matches.count - 1
             self.activeSearchMatch = last < 0 ? nil : reveal ? 0 : min(self.activeSearchMatch ?? 0, last)
@@ -3333,26 +3357,22 @@ private final class LingXiaPTYTerminalSession: @unchecked Sendable {
     }
 
     func search(
-        query: String,
-        caseSensitive: Bool,
-        wholeWord: Bool,
-        completion: @escaping @MainActor @Sendable (
-            (query: String, caseSensitive: Bool, wholeWord: Bool),
-            LingXiaTerminalSearchResults
-        ) -> Void
+        _ search: LingXiaTerminalSearch,
+        completion: @escaping @MainActor @Sendable (LingXiaTerminalSearchResults) -> Void
     ) {
         let number = cancelSearch()
         searchQueue.async { [weak self] in
             guard let self, self.isLatestSearch(number), case let id = self.startedSession, id != 0 else { return }
-            let json = terminalSessionSearch(id, query, caseSensitive, wholeWord).toString()
+            let json = terminalSessionSearch(
+                id, search.query, search.caseSensitive, search.wholeWord, search.regex
+            ).toString()
             guard self.isLatestSearch(number), let data = json.data(using: .utf8),
                   let results = try? JSONDecoder().decode(LingXiaTerminalSearchResults.self, from: data) else {
                 return
             }
-            let identity = (query, caseSensitive, wholeWord)
             DispatchQueue.main.async { [weak self] in
                 guard self?.isLatestSearch(number) == true else { return }
-                completion(identity, results)
+                completion(results)
             }
         }
     }

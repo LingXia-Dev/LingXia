@@ -38,6 +38,7 @@ terminal:
   paste_confirm: "This text contains line breaks or control characters, so pasting it can run commands immediately. Paste it?\n\n{text}"
   paste_failed: "The program in the terminal is not reading its input, so nothing was pasted."
   search: "Search…"
+  match_regex: "Use Regular Expression"
   search_case: "Match Case"
   search_word: "Match Whole Word"
   search_previous: "Previous Match"
