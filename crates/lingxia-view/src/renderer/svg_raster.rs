@@ -6,7 +6,7 @@
 use super::raster::canvas::{Px, div255, scale_each};
 use super::svg_filter;
 use crate::pixmap::Pixmap;
-use crate::scene::image::MAX_PIXELS;
+use crate::scene::image::{Bitmap, Bucket, MAX_DIMENSION};
 use kurbo::{Affine, BezPath, Cap, Join, PathEl, PathSeg, Rect, Shape, Stroke, Vec2};
 use peniko::color::{AlphaColor, DynamicColor, Srgb};
 use peniko::{
@@ -30,9 +30,14 @@ pub(super) struct Budget {
     /// Offscreen pixels, or as much memory, most of which stays until the image is done.
     pixels: Cell<u64>,
     exhausted: Cell<bool>,
-    /// Pattern tiles by their pattern and size.
-    tiles: RefCell<HashMap<(*const usvg::Pattern, u16, u16), Arc<Pixmap>>>,
+    tiles: RefCell<HashMap<TileKey, Arc<Pixmap>>>,
+    pictures: RefCell<HashMap<PictureKey, Option<Arc<Pixmap>>>>,
 }
+
+/// A pattern and the size of its tile.
+type TileKey = (*const usvg::Pattern, u16, u16);
+/// An embedded picture's bytes and the box it was decoded for.
+type PictureKey = (*const Vec<u8>, Bucket);
 
 impl Budget {
     const TIME: u64 = 4 << 30;
@@ -48,6 +53,7 @@ impl Budget {
             pixels: Cell::new(Self::PIXELS),
             exhausted: Cell::new(false),
             tiles: RefCell::default(),
+            pictures: RefCell::default(),
         }
     }
 
@@ -90,6 +96,35 @@ impl Budget {
             self.exhausted.set(true);
         }
         !self.exhausted.get()
+    }
+
+    /// The embedded picture `data`, `source` pixels large, decoded for `bucket`; `None` when it
+    /// does not decode.
+    fn picture(
+        &self,
+        data: &Arc<Vec<u8>>,
+        source: [f64; 2],
+        bucket: Bucket,
+    ) -> Option<Arc<Pixmap>> {
+        let key = (Arc::as_ptr(data), bucket);
+        let known = self.pictures.borrow().get(&key).cloned();
+        if let Some(known) = known {
+            return known;
+        }
+        // Past [`MAX_DIMENSION`] it is refused before its pixels are read.
+        if !self.passes(
+            4,
+            source.map(|side| side.min(f64::from(MAX_DIMENSION)) as usize),
+        ) {
+            return None;
+        }
+        let pixmap = Bitmap::decode_raster_to(data, bucket)
+            .inspect_err(|error| log::warn!(target: "lingxia_view", "a picture in an SVG: {error}"))
+            .ok()
+            .map(|bitmap| bitmap.pixels().clone())
+            .filter(|p| self.keep([usize::from(p.width()), usize::from(p.height())]));
+        self.pictures.borrow_mut().insert(key, pixmap.clone());
+        pixmap
     }
 
     /// `path` filled, or stroked, on a canvas of `size` pixels.
@@ -207,17 +242,28 @@ pub(super) fn render_children(
 
 /// Draws `pixmap` pixel for pixel, its corner at `at`.
 pub(super) fn draw_pixmap(context: &mut RenderContext, pixmap: Pixmap, at: [f64; 2]) {
+    let transform = Affine::translate((at[0], at[1]));
+    draw_scaled(context, Arc::new(pixmap), transform, ImageQuality::Low);
+}
+
+/// Draws `pixmap` under `transform`, a unit for each of its pixels.
+fn draw_scaled(
+    context: &mut RenderContext,
+    pixmap: Arc<Pixmap>,
+    transform: Affine,
+    quality: ImageQuality,
+) {
     let rect = Rect::new(
         0.0,
         0.0,
         f64::from(pixmap.width()),
         f64::from(pixmap.height()),
     );
-    context.set_transform(Affine::translate((at[0], at[1])));
+    context.set_transform(transform);
     context.set_paint(vello_cpu::Image {
-        image: vello_cpu::ImageSource::Pixmap(Arc::new(pixmap)),
+        image: vello_cpu::ImageSource::Pixmap(pixmap),
         sampler: ImageSampler {
-            quality: ImageQuality::Low,
+            quality,
             ..ImageSampler::default()
         },
     });
@@ -309,8 +355,49 @@ fn render_node(
         usvg::Node::Text(text) => {
             render_group(context, text.flattened(), parent_transform, target);
         }
-        usvg::Node::Image(_) => {}
+        usvg::Node::Image(image) => render_image(context, image, parent_transform, target),
     }
+}
+
+/// Draws an embedded picture at its own size, which the group around it fits to its box.
+fn render_image(
+    context: &mut RenderContext,
+    image: &usvg::Image,
+    transform: Affine,
+    target: Target<'_>,
+) {
+    if !image.is_visible() {
+        return;
+    }
+    let data = match image.kind() {
+        // No caller lets one in: nothing bounds what it unpacks to.
+        usvg::ImageKind::SVG(_) => return,
+        usvg::ImageKind::JPEG(data)
+        | usvg::ImageKind::PNG(data)
+        | usvg::ImageKind::GIF(data)
+        | usvg::ImageKind::WEBP(data) => data,
+    };
+    let size = [image.size().width(), image.size().height()].map(f64::from);
+    let [sx, sy] = scales(transform);
+    let side = |shown: f64| shown.ceil().clamp(1.0, f64::from(MAX_DIMENSION)) as u32;
+    let bucket = Bucket {
+        width: side(size[0] * sx),
+        height: side(size[1] * sy),
+    };
+    let Some(pixmap) = target.budget.picture(data, size, bucket) else {
+        return;
+    };
+    let fit = Affine::scale_non_uniform(
+        size[0] / f64::from(pixmap.width()),
+        size[1] / f64::from(pixmap.height()),
+    );
+    let quality = match image.rendering_mode() {
+        usvg::ImageRendering::OptimizeSpeed
+        | usvg::ImageRendering::CrispEdges
+        | usvg::ImageRendering::Pixelated => ImageQuality::Low,
+        _ => ImageQuality::Medium,
+    };
+    draw_scaled(context, pixmap, transform * fit, quality);
 }
 
 fn render_path(context: &mut RenderContext, path: &usvg::Path, transform: Affine, budget: &Budget) {
@@ -926,7 +1013,7 @@ mod tests {
     }
 
     fn try_rasterize(svg: &str, width: u16, height: u16) -> Result<Pixmap, String> {
-        let tree = parse(svg.as_bytes()).unwrap();
+        let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
         let size = tree.size();
         let transform = Affine::scale_non_uniform(
             f64::from(width) / f64::from(size.width()),
@@ -1233,16 +1320,45 @@ mod tests {
     }
 
     #[test]
-    fn an_icon_of_any_size_fits_the_pixel_limit() {
-        let svg = |size: &str| {
+    fn an_embedded_picture_is_drawn_and_scaled_smoothly() {
+        // Stripes a pixel wide, eight to a pixel of the icon.
+        let stripes = image::RgbaImage::from_fn(64, 64, |x, _| {
+            image::Rgba([if x % 2 == 0 { 255 } else { 0 }, 0, 0, 255])
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        stripes.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let icon = |bytes: &[u8]| {
+            let bytes: String = bytes.iter().map(|byte| format!("%{byte:02X}")).collect();
             format!(
-                r##"<svg xmlns="http://www.w3.org/2000/svg" {size}><rect width="9" height="9"/></svg>"##
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="8"><image href="data:image/png,{bytes}" x="8" width="8" height="8"/></svg>"#
             )
         };
-        let small = rasterize_svg_natural(&svg(r#"width="30" height="20""#)).unwrap();
-        assert_eq!(small.dimensions(), (30, 20));
-        let large = rasterize_svg_natural(&svg(r#"width="8192" height="2048""#)).unwrap();
-        assert_eq!(large.dimensions(), (4096, 1024));
+        let draw = |bytes: &[u8]| {
+            let options = usvg::Options {
+                image_href_resolver: usvg::ImageHrefResolver {
+                    resolve_data: Box::new(|_, data, _| Some(usvg::ImageKind::PNG(data))),
+                    resolve_string: Box::new(|_, _| None),
+                },
+                ..usvg::Options::default()
+            };
+            let tree = usvg::Tree::from_str(&icon(bytes), &options).unwrap();
+            render(&tree, Affine::IDENTITY, 16, 8).unwrap()
+        };
+        let drawn = draw(png.get_ref());
+        for (index, pixel) in drawn
+            .data_as_u8_slice()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+        {
+            let (x, y) = (index % 16, index / 16);
+            assert_eq!(pixel[3], if x < 8 { 0 } else { 255 }, "at {x}, {y}");
+            let r = pixel[0];
+            assert!(x < 8 || r.abs_diff(128) <= 24, "{r} at {x}, {y}");
+        }
+        let broken = draw(b"not a picture");
+        assert!(broken.data_as_u8_slice().iter().all(|&byte| byte == 0));
     }
 
     #[test]

@@ -238,6 +238,11 @@ impl Bitmap {
         if is_svg(bytes) {
             return Self::rasterize_svg(bytes, bucket, large);
         }
+        Self::decode_raster_to(bytes, bucket)
+    }
+
+    /// [`Bitmap::decode_to`] for anything but an SVG.
+    pub(crate) fn decode_raster_to(bytes: &[u8], bucket: Bucket) -> Result<Self, ImageError> {
         let (mut decoded, _) = decode_raster(bytes)?;
         let (width, height) = (f64::from(decoded.width()), f64::from(decoded.height()));
         // Keep UHD sources useful without increasing the retained texture budget.
