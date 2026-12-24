@@ -1,6 +1,7 @@
 mod boundary;
 mod build;
 mod bundle;
+mod capability_use;
 mod framework;
 mod hardening;
 mod i18n;
@@ -16,13 +17,13 @@ mod renderer;
 mod ts_worker;
 mod typecheck;
 pub(crate) mod view;
-mod webview_use;
 
 use anyhow::Result;
 use std::path::Path;
 
 pub(crate) use build::build_for_publish;
 pub(crate) use bundle::is_built_bundle_dir;
+pub(crate) use capability_use::{GpuUse, gpu_use, webview_use};
 pub(crate) use framework::ProjectFramework;
 pub(crate) use framework::VIEW_MODULE_HEADER;
 pub(crate) use logic::{
@@ -38,7 +39,6 @@ pub(crate) use project::{
 };
 pub(crate) use view::load_local_plugin_overrides;
 pub(crate) use view::stamp_output_html;
-pub(crate) use webview_use::webview_use;
 
 /// What `.lingxia/` holds for editors and `tsc` before any build: the theme's schema and tokens,
 /// page types and native clients.

@@ -2132,6 +2132,21 @@ impl LingXiaConfig {
         }
     }
 
+    /// Whether `<platform>.gpu` leaves the GPU renderer out, on Android for any ABI.
+    pub fn leaves_out_gpu(&self, platform: &str) -> bool {
+        let gpu = match platform {
+            "android" => {
+                let gpu = self.android.as_ref().and_then(|c| c.gpu.as_ref());
+                return gpu.is_some_and(|gpu| *gpu != AndroidGpu::All(true));
+            }
+            "ios" => self.ios.as_ref().and_then(|c| c.gpu),
+            "harmony" => self.harmony.as_ref().and_then(|c| c.gpu),
+            "macos" | "windows" => Some(self.desktop_gpu_enabled(platform)),
+            _ => None,
+        };
+        gpu == Some(false)
+    }
+
     pub fn terminal_enabled(&self, platform: &str) -> bool {
         let terminal_requested = self
             .capabilities

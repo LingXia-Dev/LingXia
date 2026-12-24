@@ -2,7 +2,10 @@ use crate::config::LingXiaConfig;
 use crate::platform::{self, BuildProfile};
 use anyhow::{Result, anyhow};
 pub(crate) use bundles::resolve_home_bundle_dir;
-use bundles::{prepare_home_app_bundle, prepare_resource_bundles, prepare_system_lxapp_bundle};
+use bundles::{
+    prepare_home_app_bundle, prepare_resource_bundles, prepare_system_lxapp_bundle,
+    warn_missing_gpu,
+};
 use cache::HostAssetsCache;
 pub(crate) use clean::clean_configured_host_assets;
 use colored::Colorize;
@@ -153,6 +156,7 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
         ));
     }
 
+    warn_missing_gpu(project_root, config, platforms);
     let home_bundle = prepare_home_app_bundle(
         project_root,
         config,

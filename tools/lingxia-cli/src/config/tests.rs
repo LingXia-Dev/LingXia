@@ -843,6 +843,21 @@ fn platform_gpu_defaults_on_and_can_be_disabled_per_platform() {
 }
 
 #[test]
+fn a_platform_leaves_out_the_gpu_renderer_only_when_told_to() {
+    let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+    for platform in ["android", "ios", "macos", "harmony", "windows"] {
+        assert!(!config.leaves_out_gpu(platform), "{platform}");
+    }
+    config.windows = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    config.ios = Some(serde_yaml_ng::from_str("gpu: false").unwrap());
+    assert!(config.leaves_out_gpu("windows") && config.leaves_out_gpu("ios"));
+    assert!(!config.leaves_out_gpu("macos"));
+    let android = config.android.as_mut().unwrap();
+    android.gpu = Some(AndroidGpu::Abis(vec!["arm64-v8a".into()]));
+    assert!(config.leaves_out_gpu("android"), "the other ABIs");
+}
+
+#[test]
 fn cpu_desktops_drop_terminal_surfaces_and_features_independently() {
     let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
     config.capabilities.as_mut().unwrap().terminal = true;

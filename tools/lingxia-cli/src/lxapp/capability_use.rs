@@ -1,14 +1,15 @@
-//! Whether an lxapp needs the WebView engine: its pages are WebView pages, or a GPU View
-//! page, or a module it imports, shows a web page through `<webview>`, `useWebView` or a
-//! kit's `WebView` component.
+//! What an lxapp needs of a host that can leave it out. The WebView engine: its pages are
+//! WebView pages, or a GPU View page, or a module it imports, shows a web page through
+//! `<webview>`, `useWebView` or a kit's `WebView` component. The GPU renderer: a page draws with
+//! WebGPU or plays a video.
 
 use super::renderer::{Renderer, lxapp_renderer, page_views, resolve_relative};
 use anyhow::Result;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     CallExpression, ExportAllDeclaration, ExportFromDeclaration, Expression, ImportDeclaration,
-    ImportDeclarationSpecifier, ImportExpression, JSXElementName, JSXOpeningElement,
-    ModuleExportName,
+    ImportDeclarationSpecifier, ImportExpression, JSXAttributeItem, JSXAttributeName,
+    JSXAttributeValue, JSXElementName, JSXOpeningElement, ModuleExportName,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
@@ -36,6 +37,61 @@ pub(crate) fn webview_use(root: &Path) -> Result<Option<String>> {
         };
         !scan(&logic).checks_webview
     });
+    let mut place = None;
+    walk_sources(pending, |path, scan| {
+        place = scan.webview.map(|line| label(root, path, line));
+        place.is_some()
+    });
+    Ok(place.map(|place| format!("{place} shows a web page")))
+}
+
+/// The first `file:line` of each use of what a host without the GPU renderer cannot show.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct GpuUse {
+    /// A `<canvas context="webgpu">`.
+    pub webgpu: Option<String>,
+    /// A `<video>`.
+    pub video: Option<String>,
+    /// A `page.videoStream()`, which a `<video>` plays.
+    pub video_stream: Option<String>,
+}
+
+/// What the lxapp at `root` uses of the GPU renderer, read from its pages' View and Logic files
+/// as in [`webview_use`]. A WebView page's `<video>` and `<canvas>` are the engine's own.
+pub(crate) fn gpu_use(root: &Path) -> GpuUse {
+    if !matches!(lxapp_renderer(root), Ok(Renderer::Gpu)) {
+        return GpuUse::default();
+    }
+    let mut pending = Vec::new();
+    for view in page_views(root) {
+        let logic = ["ts", "js"].map(|ext| view.with_extension(ext));
+        pending.push(view);
+        pending.extend(logic.into_iter().find(|path| path.is_file()));
+    }
+    let mut found = GpuUse::default();
+    walk_sources(pending, |path, scan| {
+        for (place, line) in [
+            (&mut found.webgpu, scan.webgpu),
+            (&mut found.video, scan.video),
+            (&mut found.video_stream, scan.video_stream),
+        ] {
+            if place.is_none() {
+                *place = line.map(|line| label(root, path, line));
+            }
+        }
+        false
+    });
+    found
+}
+
+fn label(root: &Path, path: &Path, line: usize) -> String {
+    let path = path.strip_prefix(root).unwrap_or(path);
+    format!("{}:{line}", path.to_string_lossy().replace('\\', "/"))
+}
+
+/// Hands `each` the `pending` files and every source they reach through relative imports, in
+/// import order, until it returns true.
+fn walk_sources(mut pending: Vec<PathBuf>, mut each: impl FnMut(&Path, &Scan) -> bool) {
     pending.reverse();
     let mut seen = BTreeSet::new();
     while let Some(path) = pending.pop() {
@@ -43,12 +99,8 @@ pub(crate) fn webview_use(root: &Path) -> Result<Option<String>> {
             continue;
         }
         let scan = scan(&path);
-        if let Some(line) = scan.line {
-            let label = path.strip_prefix(root).unwrap_or(&path);
-            return Ok(Some(format!(
-                "{}:{line} shows a web page",
-                label.to_string_lossy().replace('\\', "/")
-            )));
+        if each(&path, &scan) {
+            return;
         }
         let mut probed = BTreeSet::new();
         for specifier in scan.imports.iter().rev() {
@@ -59,7 +111,6 @@ pub(crate) fn webview_use(root: &Path) -> Result<Option<String>> {
             }
         }
     }
-    Ok(None)
 }
 
 /// `path` without `.` and `..` components, so one file has one name.
@@ -82,8 +133,11 @@ fn normalize(path: &Path) -> PathBuf {
 #[derive(Default)]
 struct Scan {
     checks_webview: bool,
-    /// The 1-based line of the file's first WebView use.
-    line: Option<usize>,
+    /// The 1-based line of the file's first WebView use, and of the others below.
+    webview: Option<usize>,
+    webgpu: Option<usize>,
+    video: Option<usize>,
+    video_stream: Option<usize>,
     /// Its relative module specifiers, in source order.
     imports: Vec<String>,
 }
@@ -99,13 +153,19 @@ fn scan(path: &Path) -> Scan {
     let parsed = Parser::new(&allocator, &source, source_type).parse();
     let mut finder = Finder::default();
     finder.visit_program(&parsed.program);
-    Scan {
-        line: finder.offset.map(|offset| {
+    let line = |offset: Option<u32>| {
+        offset.map(|offset| {
             source[..(offset as usize).min(source.len())]
                 .matches('\n')
                 .count()
                 + 1
-        }),
+        })
+    };
+    Scan {
+        webview: line(finder.webview),
+        webgpu: line(finder.webgpu),
+        video: line(finder.video),
+        video_stream: line(finder.video_stream),
         checks_webview: finder.checks_webview,
         imports: finder.imports,
     }
@@ -114,20 +174,38 @@ fn scan(path: &Path) -> Scan {
 #[derive(Default)]
 struct Finder {
     checks_webview: bool,
-    offset: Option<u32>,
+    webview: Option<u32>,
+    webgpu: Option<u32>,
+    video: Option<u32>,
+    video_stream: Option<u32>,
     imports: Vec<String>,
 }
 
 impl Finder {
-    fn found(&mut self, offset: u32) {
-        self.offset.get_or_insert(offset);
-    }
-
     fn import(&mut self, specifier: &str) {
         if specifier.starts_with("./") || specifier.starts_with("../") {
             self.imports.push(specifier.to_owned());
         }
     }
+}
+
+/// `context="webgpu"` or `context={'webgpu'}`.
+fn is_webgpu_context(item: &JSXAttributeItem<'_>) -> bool {
+    let JSXAttributeItem::Attribute(attribute) = item else {
+        return false;
+    };
+    let value = match &attribute.value {
+        Some(JSXAttributeValue::StringLiteral(text)) => text.value.as_str(),
+        Some(JSXAttributeValue::ExpressionContainer(container)) => {
+            match container.expression.as_expression() {
+                Some(Expression::StringLiteral(text)) => text.value.as_str(),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    matches!(&attribute.name, JSXAttributeName::Identifier(name) if name.name == "context")
+        && value == Some("webgpu")
 }
 
 impl<'a> Visit<'a> for Finder {
@@ -142,14 +220,25 @@ impl<'a> Visit<'a> for Finder {
         {
             self.checks_webview = true;
         }
+        if let Expression::StaticMemberExpression(member) = &call.callee
+            && member.property.name == "videoStream"
+        {
+            self.video_stream.get_or_insert(call.span.start);
+        }
         walk::walk_call_expression(self, call);
     }
 
     fn visit_jsx_opening_element(&mut self, it: &JSXOpeningElement<'a>) {
-        if let JSXElementName::Identifier(name) = &it.name
-            && name.name == "webview"
-        {
-            self.found(it.span.start);
+        if let JSXElementName::Identifier(name) = &it.name {
+            let found = match name.name.as_str() {
+                "webview" => Some(&mut self.webview),
+                "video" => Some(&mut self.video),
+                "canvas" if it.attributes.iter().any(is_webgpu_context) => Some(&mut self.webgpu),
+                _ => None,
+            };
+            if let Some(found) = found {
+                found.get_or_insert(it.span.start);
+            }
         }
         walk::walk_jsx_opening_element(self, it);
     }
@@ -206,7 +295,7 @@ impl<'a> Visit<'a> for Finder {
                     let shows = imported == "useWebView"
                         || (imported == "WebView" && from != "@lingxia/view");
                     if shows {
-                        self.found(specifier.span.start);
+                        self.webview.get_or_insert(specifier.span.start);
                     }
                 }
             }
@@ -363,5 +452,57 @@ mod tests {
             ("shared/inner.tsx", inner),
         ]);
         assert_eq!(webview_use(dir.path()).unwrap(), None);
+    }
+
+    #[test]
+    fn what_needs_the_gpu_renderer_is_found_in_view_and_logic() {
+        let dir = lxapp(&[
+            MANIFEST,
+            (
+                "pages/home/index.tsx",
+                "import { Scene } from './scene';\nexport function render() { return <page><canvas context=\"2d\"/><Scene/></page>; }",
+            ),
+            (
+                "pages/home/scene.tsx",
+                "export const Scene = () => (\n  <canvas context={'webgpu'} aria-label=\"Scene\"/>\n);",
+            ),
+            ("pages/home/index.ts", "import { open } from './camera';"),
+            (
+                "pages/home/camera.ts",
+                "export const open = (page) =>\n  page.videoStream({ provider: 'cam' });",
+            ),
+        ]);
+        assert_eq!(
+            gpu_use(dir.path()),
+            GpuUse {
+                webgpu: Some("pages/home/scene.tsx:2".to_string()),
+                video: None,
+                video_stream: Some("pages/home/camera.ts:2".to_string()),
+            }
+        );
+
+        let dir = lxapp(&[
+            MANIFEST,
+            (
+                "pages/home/index.tsx",
+                "// context=\"webgpu\"\nexport function render() { return <page><canvas/><video src=\"a.mp4\"/></page>; }",
+            ),
+        ]);
+        assert_eq!(
+            gpu_use(dir.path()),
+            GpuUse {
+                video: Some("pages/home/index.tsx:2".to_string()),
+                ..GpuUse::default()
+            }
+        );
+
+        let dir = lxapp(&[
+            MANIFEST,
+            (
+                "pages/home/index.tsx",
+                "export default function Page() { return <video src=\"a.mp4\"/>; }",
+            ),
+        ]);
+        assert_eq!(gpu_use(dir.path()), GpuUse::default(), "a WebView page");
     }
 }
