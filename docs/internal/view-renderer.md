@@ -503,9 +503,10 @@ the two display lists into at most three device boxes, takes in whole any backdr
 or blur a box touches (they read pixels around them), and gives up past 60% of the
 frame. The CPU raster draws inside the boxes over the page's kept pixels; Android
 locks the whole window buffer and, by the frame each buffer last held, copies only
-the union of what changed since. Windows gets a BGRA `Change` of the damage box, laid over
-the frame its window keeps; a change rests on the frame before it, so once a window misses
-one `Following` has the next sent whole.
+the union of what changed since. Windows and Apple get a BGRA `Change` of the damage box,
+laid over the frame their window keeps (an `IOSurface` that is not the shown one first copies
+what it missed from it); a change rests on the frame before it, so once a window misses one
+`Following` has the next sent whole.
 The CPU raster keeps each page's filtered backdrops (`BackdropKey`, at most a quarter
 of the frame's bytes), so for it `damage_since` leaves out a backdrop whose push lies
 among the unchanged leading paints: nothing beneath changed and the kept one is placed.

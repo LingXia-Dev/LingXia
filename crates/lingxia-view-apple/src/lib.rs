@@ -2,6 +2,7 @@
 //! Every [`Page`] method runs on the main thread.
 #![cfg(target_vendor = "apple")]
 use lingxia_view::platform::DeviceFacts;
+use lingxia_view::renderer::change::Change;
 use lingxia_view::session::host::{Failure, ViewHost, ViewWorker};
 use std::sync::Arc;
 
@@ -68,8 +69,9 @@ pub(crate) fn mark_present_turn() -> u64 {
 
 /// The embedding host's half: the Swift view and the lxapp page binding.
 pub trait Shell: Send + Sync + 'static {
-    /// Show a premultiplied BGRA8 frame; false when the view cannot take it now.
-    fn present_pixels(&self, token: i64, pixels: &[u8], width: u32, height: u32) -> bool;
+    /// Show `change` over the frame shown before; false when the view cannot take it now or
+    /// no longer holds that frame.
+    fn present_pixels(&self, token: i64, change: &Change) -> bool;
     fn loaded(&self, token: i64);
     /// Call [`ViewHost::vsync`] on the next display refresh; false without a display link.
     fn request_vsync(&self, token: i64) -> bool;

@@ -395,12 +395,17 @@ mod bridge {
     }
 
     extern "Swift" {
-        // Show premultiplied RGBA8 pixels, valid only for this call.
+        // Show the premultiplied BGRA8 rows of [x0, y0, x1, y1] over the frame shown before,
+        // valid only for this call; false when that frame is not held.
         #[swift_bridge(swift_name = "GpuPages.presentPixels")]
         fn gpu_pages_present_pixels(
             token: i64,
             pixels: usize,
             length: usize,
+            x0: u32,
+            y0: u32,
+            x1: u32,
+            y1: u32,
             width: u32,
             height: u32,
         ) -> bool;
@@ -1404,6 +1409,7 @@ pub(super) use live::{broadcast_time_changed, install, token_of};
 
 mod live {
     use super::*;
+    use lingxia_view_apple::lingxia_view::renderer::change::Change;
     use lingxia_view_apple::lingxia_view::session::lifecycle::ConnectionTicket;
     use lingxia_view_apple::{Page, Shell};
     use std::cell::RefCell;
@@ -1514,13 +1520,18 @@ mod live {
     pub(super) struct Bridge;
 
     impl Shell for Bridge {
-        fn present_pixels(&self, token: i64, pixels: &[u8], width: u32, height: u32) -> bool {
+        fn present_pixels(&self, token: i64, change: &Change) -> bool {
+            let [x0, y0, x1, y1] = change.area;
             super::bridge::gpu_pages_present_pixels(
                 token,
-                pixels.as_ptr() as usize,
-                pixels.len(),
-                width,
-                height,
+                change.bgra.as_ptr() as usize,
+                change.bgra.len(),
+                x0,
+                y0,
+                x1,
+                y1,
+                change.width,
+                change.height,
             )
         }
         fn loaded(&self, _: i64) {}

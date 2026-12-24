@@ -1407,15 +1407,20 @@ final class GpuPageView: UIView {
         highlight.update(rects: rects, argb: argb, ringWidth: width)
     }
 
-    func show(pixels: UnsafeRawPointer, length: Int, width: Int, height: Int) -> Bool {
+    /// `pixels` are `area` of a `width` × `height` frame, see `GpuCpuSurfacePresenter.present`.
+    func show(
+        pixels: UnsafeRawPointer, length: Int, area: GpuCpuSurfacePresenter.Area,
+        width: Int, height: Int
+    ) -> Bool {
         let layer = metalView.layer
         layer.contentsScale = window?.screen.scale ?? UIScreen.main.scale
         if cpuPresenter.present(
-            pixels: pixels, length: length, width: width, height: height, on: layer)
+            pixels: pixels, length: length, area: area, width: width, height: height, on: layer)
         {
             cpuNeedsRedraw = false
             return true
         }
+        // A partial frame is not a picture by itself.
         guard width > 0, height > 0, length == width * height * 4,
               let provider = CGDataProvider(data: Data(bytes: pixels, count: length) as CFData),
               let image = CGImage(
@@ -1492,12 +1497,18 @@ public enum GpuPages {
         return view
     }
 
-    static func presentPixels(token: Int64, pixels: UInt, length: UInt, width: UInt32, height: UInt32) -> Bool {
+    static func presentPixels(
+        token: Int64, pixels: UInt, length: UInt,
+        x0: UInt32, y0: UInt32, x1: UInt32, y1: UInt32, width: UInt32, height: UInt32
+    ) -> Bool {
         MainActor.assumeIsolated {
             guard let view = views[token], let pointer = UnsafeRawPointer(bitPattern: pixels) else {
                 return false
             }
-            return view.show(pixels: pointer, length: Int(length), width: Int(width), height: Int(height))
+            return view.show(
+                pixels: pointer, length: Int(length),
+                area: .init(x0: Int(x0), y0: Int(y0), x1: Int(x1), y1: Int(y1)),
+                width: Int(width), height: Int(height))
         }
     }
 

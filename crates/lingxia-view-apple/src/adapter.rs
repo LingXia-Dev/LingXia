@@ -25,6 +25,8 @@ pub struct AppleAdapter {
     raster: OnceLock<Arc<Mailbox<(DisplayList, CommitTicket)>>>,
     /// Incremental CPU rasterizer buffers and last frame, shared with readback/screenshots.
     pub(crate) scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
+    /// Whether the view shows the last CPU frame drawn.
+    following: lingxia_view::renderer::change::Following,
     /// The attached GPU presenter, or 0.
     #[cfg(feature = "gpu")]
     pub(crate) gpu: std::sync::atomic::AtomicU64,
@@ -73,6 +75,7 @@ impl AppleAdapter {
             raster_scale: Mutex::new(None),
             raster: OnceLock::new(),
             scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
+            following: Default::default(),
             #[cfg(feature = "gpu")]
             gpu: std::sync::atomic::AtomicU64::new(0),
             #[cfg(feature = "gpu")]
@@ -351,14 +354,8 @@ fn rasterize(host: &WeakViewHost<AppleAdapter>, display: DisplayList, generation
             return strong.fail(error);
         }
     };
-    let (width, height) = (
-        u32::from(frame.pixels.width()),
-        u32::from(frame.pixels.height()),
-    );
-    let mut bgra = frame.pixels.data_as_u8_slice().to_vec();
-    for pixel in bgra.chunks_exact_mut(4) {
-        pixel.swap(0, 2);
-    }
+    let following = &strong.adapter().following;
+    let change = following.change(&frame.pixels, frame.damage);
     scratch.recycle(frame.pixels);
     strong.adapter().scratch.put(epoch, scratch);
     drop(strong);
@@ -370,9 +367,9 @@ fn rasterize(host: &WeakViewHost<AppleAdapter>, display: DisplayList, generation
                 return;
             };
             let adapter = host.adapter();
-            let shown = adapter
-                .shell
-                .present_pixels(adapter.token, &bgra, width, height);
+            let shown = adapter.following.show(change, |change| {
+                adapter.shell.present_pixels(adapter.token, &change)
+            });
             host.deferred_presented(generation, shown);
         }),
     );

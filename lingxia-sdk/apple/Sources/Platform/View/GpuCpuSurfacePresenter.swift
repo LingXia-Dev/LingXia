@@ -4,8 +4,8 @@ import CoreGraphics
 import IOSurface
 import QuartzCore
 
-/// Zero-copy CPU frame presenter for Apple platforms (macOS and iOS): copies premultiplied BGRA8
-/// frames directly into sRGB-tagged `IOSurface`s assigned to `CALayer.contents`, with
+/// CPU frame presenter for Apple platforms (macOS and iOS): writes what changed of premultiplied
+/// BGRA8 frames into sRGB-tagged `IOSurface`s assigned to `CALayer.contents`, with
 /// triple-buffering and `IOSurfaceSetPurgeable` idle/background reclamation so off-screen,
 /// backgrounded, and tray pages keep minimal physical memory footprint.
 @MainActor
@@ -18,10 +18,29 @@ final class GpuCpuSurfacePresenter {
     private static let purgeableIdleSeconds: CFTimeInterval = 0.1
     private static let spareIdleSeconds: CFTimeInterval = 2.0
 
+    /// A box of pixels; empty when its edges meet.
+    struct Area: Equatable {
+        var x0 = 0, y0 = 0, x1 = 0, y1 = 0
+
+        var isEmpty: Bool { x0 >= x1 || y0 >= y1 }
+        var byteCount: Int { isEmpty ? 0 : (x1 - x0) * (y1 - y0) * 4 }
+
+        func union(_ other: Area) -> Area {
+            if isEmpty { return other }
+            if other.isEmpty { return self }
+            return Area(
+                x0: min(x0, other.x0), y0: min(y0, other.y0),
+                x1: max(x1, other.x1), y1: max(y1, other.y1))
+        }
+    }
+
     @MainActor
     private final class SurfaceSlot {
         let surface: IOSurfaceRef
         let bytesPerRow: Int
+        let whole: Area
+        /// Where the surface differs from the last frame presented.
+        var stale: Area
         var purgeable = false
 
         init?(width: Int, height: Int) {
@@ -36,21 +55,67 @@ final class GpuCpuSurfacePresenter {
             IOSurfaceSetValue(surface, kIOSurfaceColorSpace, CGColorSpace.sRGB)
             self.surface = surface
             self.bytesPerRow = IOSurfaceGetBytesPerRow(surface)
+            self.whole = Area(x1: width, y1: height)
+            self.stale = self.whole
         }
 
         var isInUse: Bool {
             IOSurfaceIsInUse(surface)
         }
 
-        /// Returns `true` if the OS reclaimed the surface's backing pages while purgeable.
-        @discardableResult
-        func setPurgeable(_ purgeable: Bool) -> Bool {
-            if self.purgeable == purgeable { return false }
+        /// A surface whose backing pages the OS reclaimed while purgeable comes back stale.
+        func setPurgeable(_ purgeable: Bool) {
+            if self.purgeable == purgeable { return }
             let state: UInt32 = purgeable ? IOSurfacePurgeabilityState.purgeableVolatile.rawValue : 0
             var oldState: UInt32 = 0
             IOSurfaceSetPurgeable(surface, state, &oldState)
             self.purgeable = purgeable
-            return !purgeable && oldState == IOSurfacePurgeabilityState.purgeableEmpty.rawValue
+            if !purgeable, oldState == IOSurfacePurgeabilityState.purgeableEmpty.rawValue {
+                stale = whole
+            }
+        }
+
+        /// Writes `area` from `pixels`, whose first row starts at the area's corner. The surface
+        /// must be locked.
+        func write(_ area: Area, from pixels: UnsafeRawPointer, stride: Int) {
+            guard !area.isEmpty else { return }
+            let target = IOSurfaceGetBaseAddress(surface)
+                .advanced(by: area.y0 * bytesPerRow + area.x0 * 4)
+            let row = (area.x1 - area.x0) * 4
+            if row == stride, row == bytesPerRow {
+                target.copyMemory(from: pixels, byteCount: area.byteCount)
+                return
+            }
+            for y in 0..<(area.y1 - area.y0) {
+                target.advanced(by: y * bytesPerRow)
+                    .copyMemory(from: pixels.advanced(by: y * stride), byteCount: row)
+            }
+        }
+
+        /// Whether the surface holds the last frame presented. Purgeable contents are only known
+        /// to have survived once they are not purgeable.
+        func isCurrent() -> Bool {
+            let purgeable = self.purgeable
+            setPurgeable(false)
+            setPurgeable(purgeable)
+            return stale.isEmpty
+        }
+
+        /// Copies what the surface missed from `shown`, which holds the last frame presented.
+        /// The surface must be locked.
+        func catchUp(with shown: SurfaceSlot) -> Bool {
+            let purgeable = shown.purgeable
+            shown.setPurgeable(false)
+            defer { shown.setPurgeable(purgeable) }
+            guard shown.stale.isEmpty,
+                  IOSurfaceLock(shown.surface, .readOnly, nil) == KERN_SUCCESS
+            else { return false }
+            let source = IOSurfaceGetBaseAddress(shown.surface)
+                .advanced(by: stale.y0 * shown.bytesPerRow + stale.x0 * 4)
+            write(stale, from: source, stride: shown.bytesPerRow)
+            IOSurfaceUnlock(shown.surface, .readOnly, nil)
+            stale = Area()
+            return true
         }
     }
 
@@ -64,15 +129,47 @@ final class GpuCpuSurfacePresenter {
     private var idleWork: DispatchWorkItem?
     private(set) var hasPresented = false
 
-    /// `pixels` must be premultiplied BGRA8 (`width * height * 4` bytes).
+    /// `pixels` are `area`'s premultiplied BGRA8 rows, without padding, of a `width` × `height`
+    /// frame that is otherwise the one presented before it. Returns `false` when that one is no
+    /// longer held: the caller sends the frame whole.
     func present(
         pixels: UnsafeRawPointer,
         length: Int,
+        area: Area,
         width: Int,
         height: Int,
         on layer: CALayer
     ) -> Bool {
-        guard width > 0, height > 0, length == width * height * 4 else { return false }
+        guard width > 0, height > 0, length == area.byteCount,
+              area.x0 >= 0, area.y0 >= 0, area.x1 <= width, area.y1 <= height
+        else { return false }
+        let whole = area == Area(x1: width, y1: height)
+        guard whole || holdsLastFrame(width: width, height: height) else { return false }
+        if area.isEmpty { return true }
+        if write(pixels, area: area, whole: whole, width: width, height: height, on: layer) {
+            return true
+        }
+        // The caller may show a whole frame another way, which leaves every surface behind.
+        if whole { surfaces.forEach { $0.stale = $0.whole } }
+        return false
+    }
+
+    /// The displayed surface still holds the last frame presented, of this size.
+    private func holdsLastFrame(width: Int, height: Int) -> Bool {
+        guard width == self.width, height == self.height,
+              let index = shownIndex, index < surfaces.count
+        else { return false }
+        return surfaces[index].isCurrent()
+    }
+
+    private func write(
+        _ pixels: UnsafeRawPointer,
+        area: Area,
+        whole: Bool,
+        width: Int,
+        height: Int,
+        on layer: CALayer
+    ) -> Bool {
         if width != self.width || height != self.height {
             self.width = width
             self.height = height
@@ -90,18 +187,20 @@ final class GpuCpuSurfacePresenter {
             removeSurface(at: index)
             return false
         }
-        let base = IOSurfaceGetBaseAddress(slot.surface)
-        let srcStride = width * 4
-        let dstStride = slot.bytesPerRow
-        if dstStride == srcStride {
-            base.copyMemory(from: pixels, byteCount: length)
-        } else {
-            for y in 0..<height {
-                base.advanced(by: y * dstStride)
-                    .copyMemory(from: pixels.advanced(by: y * srcStride), byteCount: srcStride)
+        if !whole, !slot.stale.isEmpty {
+            guard let shownIndex, shownIndex != index,
+                  slot.catchUp(with: surfaces[shownIndex])
+            else {
+                IOSurfaceUnlock(slot.surface, [], nil)
+                return false
             }
         }
+        slot.write(area, from: pixels, stride: (area.x1 - area.x0) * 4)
         IOSurfaceUnlock(slot.surface, [], nil)
+        for other in surfaces where other !== slot {
+            other.stale = other.stale.union(area)
+        }
+        slot.stale = Area()
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -136,7 +235,8 @@ final class GpuCpuSurfacePresenter {
             return false
         }
         if let shown = shownIndex, shown < surfaces.count {
-            return surfaces[shown].setPurgeable(false)
+            surfaces[shown].setPurgeable(false)
+            return !surfaces[shown].stale.isEmpty
         }
         return false
     }
@@ -152,7 +252,8 @@ final class GpuCpuSurfacePresenter {
             makeIdlePurgeable(force: true)
         }
         if let shown = shownIndex, shown < surfaces.count {
-            return surfaces[shown].setPurgeable(occluded)
+            surfaces[shown].setPurgeable(occluded)
+            return !occluded && !surfaces[shown].stale.isEmpty
         }
         return false
     }
