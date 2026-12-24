@@ -6,7 +6,10 @@
 use crate::pixmap::Pixmap;
 use kurbo::{Affine, BezPath, Cap, Join, Rect, Shape, Stroke};
 use peniko::color::{AlphaColor, DynamicColor, Srgb};
-use peniko::{BlendMode, ColorStop, Compose, Extend, Fill, ImageQuality, ImageSampler, Mix};
+use peniko::{
+    BlendMode, ColorStop, Compose, Extend, Fill, ImageQuality, ImageSampler,
+    InterpolationAlphaSpace, Mix,
+};
 use std::sync::Arc;
 use usvg::tiny_skia_path::PathSegment;
 use vello_cpu::{RenderContext, Resources};
@@ -209,6 +212,7 @@ fn apply_paint(
             )
             .with_extend(map_spread(grad.spread_method()))
             .with_stops(stops.as_slice())
+            .with_interpolation_alpha_space(InterpolationAlphaSpace::Unpremultiplied)
             .multiply_alpha(opacity);
             context.set_paint(gradient);
             context.set_paint_transform(to_affine(grad.transform()));
@@ -220,12 +224,13 @@ fn apply_paint(
             };
             let gradient = peniko::Gradient::new_two_point_radial(
                 (f64::from(grad.fx()), f64::from(grad.fy())),
-                0.0,
+                grad.fr().get(),
                 (f64::from(grad.cx()), f64::from(grad.cy())),
                 grad.r().get(),
             )
             .with_extend(map_spread(grad.spread_method()))
             .with_stops(stops.as_slice())
+            .with_interpolation_alpha_space(InterpolationAlphaSpace::Unpremultiplied)
             .multiply_alpha(opacity);
             context.set_paint(gradient);
             context.set_paint_transform(to_affine(grad.transform()));
@@ -613,6 +618,39 @@ mod tests {
         let inside = pixel_at(&pixmap, 1, 5);
         assert!(inside[0] > 200 && inside[3] == 255);
         assert_eq!(pixel_at(&pixmap, 15, 5), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_gradient_mixes_colours_before_their_alpha() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="10">
+            <defs>
+                <linearGradient id="g">
+                    <stop offset="0" stop-color="#ff0000"/>
+                    <stop offset="1" stop-color="#0000ff" stop-opacity="0.2"/>
+                </linearGradient>
+            </defs>
+            <rect width="100" height="10" fill="url(#g)"/>
+        </svg>"##;
+        // Halfway: (127, 0, 127) at 0.6 alpha. Mixed premultiplied, blue would be 26.
+        let [r, g, b, a] = pixel_at(&rasterize(svg, 100, 10), 50, 5);
+        assert!(r.abs_diff(77) <= 3 && g == 0 && b.abs_diff(77) <= 3 && a.abs_diff(153) <= 3);
+    }
+
+    #[test]
+    fn a_radial_gradient_starts_at_its_focal_radius() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <defs>
+                <radialGradient id="g" cx="0.5" cy="0.5" r="0.5" fr="0.3">
+                    <stop offset="0" stop-color="#ff0000"/>
+                    <stop offset="1" stop-color="#0000ff"/>
+                </radialGradient>
+            </defs>
+            <rect width="100" height="100" fill="url(#g)"/>
+        </svg>"##;
+        let pixmap = rasterize(svg, 100, 100);
+        assert_eq!(pixel_at(&pixmap, 65, 50), [255, 0, 0, 255]);
+        let [r, _, b, _] = pixel_at(&pixmap, 90, 50);
+        assert!(r.abs_diff(127) <= 8 && b.abs_diff(127) <= 8);
     }
 
     #[test]
