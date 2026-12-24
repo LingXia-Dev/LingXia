@@ -5,8 +5,12 @@ use crate::config::has_host_config;
 pub(super) mod windows_interactive;
 
 #[cfg(target_os = "windows")]
-pub(super) fn focus_windows_launch(executable: &Path, excluded_pids: &str) -> Result<()> {
-    windows_interactive::focus_windows_launch(executable, excluded_pids)
+pub(super) fn focus_windows_launch(
+    executable: &Path,
+    excluded_pids: &str,
+    state: &Path,
+) -> Result<()> {
+    windows_interactive::focus_windows_launch(executable, excluded_pids, state)
 }
 
 /// Only a fallback for the "not installed" message — the bundle is found by
@@ -253,6 +257,7 @@ pub(super) fn execute_runner_dev(
                     &runner_slot,
                     &ws_url,
                     runner_env,
+                    &stop_requested,
                 )?
             }
             (LxAppRunnerHost::MacOs, RunnerDevTarget::Web(url)) => {
@@ -265,6 +270,7 @@ pub(super) fn execute_runner_dev(
                 &ws_url,
                 options.headless,
                 runner_env,
+                &stop_requested,
             )?,
         };
 
@@ -725,6 +731,7 @@ fn launch_windows_runner_for_lxapp(
     slot: &RunnerSlot,
     ws_url: &str,
     runner_env: crate::config::AppEnv,
+    stop_requested: &AtomicBool,
 ) -> Result<RunnerProcess> {
     platform::host_support::ensure_supported_host(&PlatformType::Windows)?;
     ensure_valid_lxapp_dir(lxapp_path)?;
@@ -751,13 +758,18 @@ fn launch_windows_runner_for_lxapp(
         lingxia_server.as_deref(),
     )?;
 
-    // Only the Windows spawn paths use the session root.
+    // Only the Windows spawn paths use these.
     #[cfg(not(target_os = "windows"))]
-    let _ = session_root;
+    let _ = (session_root, stop_requested);
     #[cfg(target_os = "windows")]
     let child = if windows_interactive::is_ssh_session() {
-        let launch =
-            windows_interactive::launch_runner(&exe_path, session_root, &launch_args, &slot.dir)?;
+        let launch = windows_interactive::launch_runner(
+            &exe_path,
+            session_root,
+            &launch_args,
+            &slot.dir,
+            stop_requested,
+        )?;
         println!(
             "{} Bootstrapped Runner in the interactive Windows desktop",
             "[runner]".cyan()
@@ -800,6 +812,7 @@ fn launch_windows_runner_for_web(
     ws_url: &str,
     headless: bool,
     runner_env: crate::config::AppEnv,
+    stop_requested: &AtomicBool,
 ) -> Result<RunnerProcess> {
     platform::host_support::ensure_supported_host(&PlatformType::Windows)?;
     crate::runner_cache::ensure_matching_runner()?;
@@ -819,13 +832,18 @@ fn launch_windows_runner_for_web(
     );
 
     #[cfg(not(target_os = "windows"))]
-    let _ = session_root;
+    let _ = (session_root, stop_requested);
     #[cfg(target_os = "windows")]
     let child = if headless {
         spawn_windows_runner_headless(&exe_path, session_root, &launch_args)?
     } else if windows_interactive::is_ssh_session() {
-        let launch =
-            windows_interactive::launch_runner(&exe_path, session_root, &launch_args, &slot.dir)?;
+        let launch = windows_interactive::launch_runner(
+            &exe_path,
+            session_root,
+            &launch_args,
+            &slot.dir,
+            stop_requested,
+        )?;
         RunnerProcess::WindowsShell(WindowsShellRunnerProcess { launch })
     } else {
         shell_execute_windows_runner(&exe_path, session_root, &launch_args)?
@@ -1263,11 +1281,12 @@ fn wide_null(value: &str) -> Vec<u16> {
 }
 
 #[cfg(target_os = "windows")]
+/// Quoted for `CreateProcess`, and so that `cmd.exe` takes its own operators in it as text.
 fn quote_windows_arg(value: &str) -> String {
     if !value.is_empty()
-        && !value
-            .chars()
-            .any(|ch| ch.is_whitespace() || matches!(ch, '"' | '\\'))
+        && !value.chars().any(|ch| {
+            ch.is_whitespace() || matches!(ch, '"' | '\\' | '&' | '|' | '<' | '>' | '^' | '(' | ')')
+        })
     {
         return value.to_string();
     }

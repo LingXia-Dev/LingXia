@@ -806,6 +806,8 @@ Data goes to stdout; messages go to stderr."
     DevFocusWindow {
         executable: String,
         excluded_pids: String,
+        /// The file the launch script records its progress in.
+        state: String,
     },
 
     /// Write the files a build derives, without building (`.lingxia/types` for a fresh checkout or CI)
@@ -1606,16 +1608,19 @@ mod tests {
             "dev-focus-window",
             r"C:\Apps\Demo.exe",
             "123,456",
+            r"C:\state\launch-1.state",
         ])
         .unwrap();
         let Commands::DevFocusWindow {
             executable,
             excluded_pids,
+            state,
         } = cli.command
         else {
             panic!("expected dev-focus-window command");
         };
         assert_eq!(executable, r"C:\Apps\Demo.exe");
         assert_eq!(excluded_pids, "123,456");
+        assert_eq!(state, r"C:\state\launch-1.state");
     }
 }
