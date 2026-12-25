@@ -57,8 +57,9 @@ Liuli (`@liulidesign/core`, `charts`, `jinshu`) is not in that set: it releases
 on its own line through its own workflow and peers `@lingxia/*` on one minor line
 (`>=0.40.0 <0.41.0`), the View contract's, so each LingXia minor needs a Liuli
 release that moves that peer range. The CLI scaffolds the Liuli line it was built
-with and warns when an installed Liuli's peer range excludes the installed
-`@lingxia/view`; the `minRuntime` rule below covers `@lingxia/*` only.
+with; an installed Liuli whose peer range excludes the installed `@lingxia/view`
+is an error in `check`, `build`, `dev` and `doctor --project`, unless either is a
+linked checkout. The `minRuntime` rule below covers `@lingxia/*` only.
 
 ## `minRuntime` is a build target
 

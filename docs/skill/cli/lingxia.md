@@ -90,7 +90,8 @@ web page in a hidden Runner.
   `--env dev`.
 - **Compatibility.** `dev`, `build` and `lxdev test` build any project from
   the oldest supported line (0.32) up to this CLI's line. Each lxapp's
-  `@lingxia/*` packages follow its `minRuntime`; a host's SDK pins must agree,
+  `@lingxia/*` packages follow its `minRuntime`, and Liuli must be a release made
+  for the installed `@lingxia/view`; a host's SDK pins must agree,
   and no embedded lxapp may be newer than the host. The message names the fix;
   `lingxia doctor --project` prints the window and the pins.
 - **Control app.** The Runner draws no capsule on a host's `controlAppId` lxapp, as
@@ -123,7 +124,8 @@ Signing: [Distribution](./distribution.md#app-signing).
 
 ## `lingxia check`
 
-Lists every problem in an lxapp without building, as
+Type-checks an lxapp, builds it as `build --release` does without keeping the
+output, and lists the problems of both, those in your source as
 `file:line:col: CODE: message`. It drives the project's own TypeScript at the
 version `lingxia new` put in `package.json`, and with another stops, printing
 the `npm i -D typescript@…` to run. It also counts each catalogue's

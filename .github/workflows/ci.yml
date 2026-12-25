@@ -101,6 +101,8 @@ jobs:
               # Only what lingxia-cli embeds (see scripts/ci/cli-fingerprint.sh).
               - 'design/icons/svg/**'
               - 'design/app-icon/**'
+              # The CLI's tests hold Liuli's peer ranges to the CLI's own line.
+              - 'packages/liuli/*/package.json'
               # docs/skill is embedded too, but the fingerprint already rebuilds
               # the CLI for it and `Check skill docs` runs on every PR; it does
               # not need the rust-wide fan-out.
@@ -923,6 +925,9 @@ jobs:
           bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia template_provider::tests::local_git_sources_drop_verbatim
           # Replacing a running executable, and the handles and jobs a child inherits.
           bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia update::tests
+          # Not about Windows: the whole suite's own job is advisory, and a release PR must not
+          # pass with a Liuli that refuses its LingXia line.
+          bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia versions::tests
           bash scripts/ci/cargo-test-required.sh -p lingxia-control-protocol --features broker --lib a_detached_child
           # A read that times out loses no data.
           bash scripts/ci/cargo-test-required.sh -p lingxia-control-protocol --features broker,dev-socket --lib socket::tests

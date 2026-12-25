@@ -159,6 +159,41 @@ try {
   fs.renameSync(logic.replace(/\.ts$/, '.js'), logic);
 }
 
+// What only a release build refuses, `check` refuses too.
+const stray = path.join(app, 'public/notes.ts');
+fs.mkdirSync(path.dirname(stray), { recursive: true });
+fs.writeFileSync(stray, 'export const notes = 1;\n');
+try {
+  for (const args of [['check'], ['build', '--release']]) {
+    const result = run(cli, args, app);
+    assert.notEqual(result.status, 0, `lingxia ${args.join(' ')} takes a source file under public/\n${result.output}`);
+    assert.match(result.output, /notes\.ts: source files are not allowed in release/, result.output);
+  }
+} finally {
+  fs.rmSync(stray);
+}
+
+// An installed Liuli built for another View line; `doctor` says the same.
+const liuli = path.join(modules, '@liulidesign/core');
+fs.renameSync(liuli, `${liuli}-linked`);
+fs.mkdirSync(liuli);
+fs.writeFileSync(path.join(liuli, 'package.json'), JSON.stringify({ name: '@liulidesign/core', version: '0.0.1', peerDependencies: { '@lingxia/view': '>=0.1.0 <0.2.0' } }));
+// The View is a link here, and a link is held to no range.
+const linkedView = path.join(modules, '@lingxia/view');
+const viewPackage = JSON.parse(fs.readFileSync(path.join(linkedView, 'package.json'), 'utf8'));
+fs.renameSync(linkedView, `${linkedView}-linked`);
+fs.cpSync(path.join(packages, 'lingxia-view'), linkedView, { recursive: true, filter: file => !/lingxia-view\/(node_modules|tests)(\/|$)/.test(file.replaceAll('\\', '/')) });
+try {
+  const problem = new RegExp(`@lingxia/view ${viewPackage.version.replaceAll('.', '\\.')} is installed, but @liulidesign/core 0\\.0\\.1 needs >=0\\.1\\.0 <0\\.2\\.0 . fix: `);
+  refused(problem, 'Liuli built for another View');
+  assert.match(run(cli, ['doctor', '--project'], app).output, problem);
+} finally {
+  fs.rmSync(liuli, { recursive: true });
+  fs.renameSync(`${liuli}-linked`, liuli);
+  fs.rmSync(linkedView, { recursive: true });
+  fs.renameSync(`${linkedView}-linked`, linkedView);
+}
+
 // The type-check writes nothing outside `.lingxia/`, whatever the tsconfig: a dev session's watcher
 // would take any other write as an edit and check again, forever.
 function tree(dir, base = dir, seen = new Map()) {

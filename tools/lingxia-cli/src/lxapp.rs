@@ -27,6 +27,7 @@ pub(crate) use framework::VIEW_MODULE_HEADER;
 pub(crate) use logic::{
     MocksBundle, build_grants, build_mocks, grants_entry, grants_keys, plugin_exports,
 };
+pub(crate) use native_client::first_error;
 pub use native_client::{NativeClient, NativeClientStatus};
 pub use options::BuildOptions;
 #[cfg(test)]
@@ -88,8 +89,8 @@ pub(crate) fn skip_typecheck() {
     typecheck::skip();
 }
 
-pub fn check_in_dir(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> {
-    build::check(cwd, host_problems, quiet)
+pub fn check_in_dir(cwd: &Path, host: Option<&Path>, quiet: bool) -> Result<()> {
+    build::check(cwd, host, quiet)
 }
 
 /// `lingxia i18n add`: declare `tag` and start its empty catalogue.
