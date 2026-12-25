@@ -183,11 +183,15 @@ final class PopupWindow: NSPanel {
         if let host = spanned { host.toggleFullScreen(sender) } else { super.toggleFullScreen(sender) }
     }
 
-    /// The green button: full screen, or zoom with Option held or where the host has no full screen.
+    /// The green button. Whether it means full screen or zoom only the host's own knows: a window
+    /// has full screen by default without `collectionBehavior` saying so.
     @objc private func pressZoom(_ sender: Any?) {
-        let zooms = NSEvent.modifierFlags.contains(.option)
-            || spanned?.collectionBehavior.isDisjoint(with: [.fullScreenPrimary]) ?? true
-        if zooms { performZoom(sender) } else { toggleFullScreen(sender) }
+        guard let host = spanned else { return super.performZoom(sender) }
+        if NSEvent.modifierFlags.contains(.option) {
+            host.performZoom(sender)
+        } else {
+            host.standardWindowButton(.zoomButton)?.performClick(sender)
+        }
     }
 }
 

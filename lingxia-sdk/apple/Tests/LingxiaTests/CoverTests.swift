@@ -47,6 +47,21 @@ final class CoverTests: XCTestCase {
         XCTAssertEqual([host, before, after].map(isReached), [true, true, true])
     }
 
+    func testTheGreenButtonOfACoverPressesTheHostsOwn() throws {
+        final class Presses: NSObject {
+            var count = 0
+            @objc func press() { count += 1 }
+        }
+        let host = makeHost(), cover = makePopup(cover: true), presses = Presses()
+        let own = try XCTUnwrap(host.standardWindowButton(.zoomButton))
+        own.target = presses
+        own.action = #selector(Presses.press)
+        host.addChildWindow(cover, ordered: .above)
+        cover.span(host, stripUnder: nil)
+        try XCTUnwrap(cover.standardWindowButton(.zoomButton)).performClick(nil)
+        XCTAssertEqual(presses.count, 1)
+    }
+
     func testAHostUnderACoverStillShowsItsContent() {
         let host = makeHost(), cover = makePopup(cover: true)
         XCTAssertTrue(macOSLxApp.showsContent(host))
