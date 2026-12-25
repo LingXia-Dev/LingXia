@@ -27,10 +27,15 @@ use std::sync::OnceLock;
 #[cfg(all(target_os = "windows", feature = "host-api"))]
 static HOST_MESSAGE_LOOP_THREAD: OnceLock<u32> = OnceLock::new();
 
+/// The app is ending; its windows can stay until the process is gone.
+#[cfg(all(target_os = "windows", feature = "host-api"))]
+static ENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[cfg(all(target_os = "windows", feature = "host-api"))]
 fn request_host_message_loop_exit() {
     use windows::Win32::UI::WindowsAndMessaging::{PostQuitMessage, PostThreadMessageW, WM_QUIT};
 
+    ENDING.store(true, std::sync::atomic::Ordering::Release);
     if let Some(thread_id) = HOST_MESSAGE_LOOP_THREAD.get().copied() {
         unsafe {
             let _ = PostThreadMessageW(thread_id, WM_QUIT, Default::default(), Default::default());
@@ -75,6 +80,8 @@ mod native_components;
 mod pull_to_refresh;
 #[cfg(all(target_os = "windows", feature = "host-api"))]
 mod refresh_bar;
+#[cfg(all(target_os = "windows", feature = "runtime"))]
+mod second_start;
 #[cfg(all(target_os = "windows", feature = "shell-chrome"))]
 mod shell;
 #[cfg(feature = "shell-chrome")]
@@ -420,9 +427,9 @@ pub fn install_windows_components() {
 pub fn install_default_windows_host() {
     window_host::install_default_windows_backend();
     host_shell::enable_default_host();
+    lingxia::navigation::install_activate_handler(window_host::come_forward_if_free);
     install_windows_components();
     #[cfg(feature = "shell-chrome")]
-    lingxia::navigation::install_activate_handler(window_host::come_forward_if_free);
     shell::install();
     app_menu::install_host_window_menu_support();
 }
@@ -471,12 +478,20 @@ fn present_default_host(lxapp_id: Option<&str>, asset_dir: &Path) -> Result<()> 
 /// [`quick_start`] wraps this.
 #[cfg(all(target_os = "windows", feature = "runtime"))]
 pub fn start_default_host(app: WindowsApp) -> Result<WindowsHost> {
+    use lingxia_platform::traits::host::HostEnv;
+
     let content = app.content.clone();
+    let platform = app.platform()?;
+    if !app.headless
+        && second_start::is_taken_over(&platform.app_data_dir(), window_host::come_forward)
+    {
+        std::process::exit(0);
+    }
     window_host::set_default_host_headless(app.headless);
     install_default_windows_host();
     // Own a message queue before any page can request exit from a WebView UI thread.
     install_current_thread_exit_handler();
-    let asset_dir = app.platform()?.asset_dir().to_path_buf();
+    let asset_dir = platform.asset_dir().to_path_buf();
     // `init_runtime` may create and paint the first shell window. Register
     // generated SVG-derived icons before that first paint so native chrome
     // never starts with invisible icon-only controls.
