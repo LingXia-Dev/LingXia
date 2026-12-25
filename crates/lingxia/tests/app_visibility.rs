@@ -334,6 +334,9 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     hears(OTHER, &NOTHING).await;
     drop(asked);
     let asked = lxapp::someone_looks_on(Some(LATE));
+    // What it heard as it closed above.
+    let cleared = app(LATE).eval_logic("globalThis.heard = []".into()).await;
+    cleared.unwrap();
     opens(LATE, "");
     hears(LATE, &["show open"]).await;
     drop(asked);
