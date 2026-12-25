@@ -7914,6 +7914,8 @@ fn a_tap_elsewhere_closes_a_hint_whatever_opened_it_and_still_reaches_what_it_hi
 
 #[path = "autoclose.rs"]
 mod autoclose;
+#[path = "event_frames.rs"]
+mod event_frames;
 #[path = "panel_press.rs"]
 mod panel_press;
 #[path = "picker_fill.rs"]

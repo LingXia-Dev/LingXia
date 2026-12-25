@@ -886,7 +886,8 @@ impl<A: PlatformAdapter> Inner<A> {
             update.changed = update.local_changed;
             Some((self.lifecycle.connection(), update))
         } else {
-            None
+            // A page title or a leave guard that this render changed, among others.
+            self.drained(session)?
         };
         let images = session.image_requests();
         // A page near a limit says so once, through the app's log pipeline so `lingxia dev`

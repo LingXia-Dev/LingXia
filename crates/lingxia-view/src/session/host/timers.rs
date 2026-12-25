@@ -77,7 +77,71 @@ fn due_of(ms: f64) -> Duration {
 /// the end of an `advanceTime` step still runs in it.
 const DUE_ROUNDING: Duration = Duration::from_micros(3);
 
+/// What a task of the page that is no event (`setTimeout`, `scheduler.yield()`, GPU work done)
+/// left for a frame, and its failure.
+pub(super) struct Asked {
+    /// To render: a cell, or a request the host takes with a rendered frame.
+    render: bool,
+    /// To repaint: a canvas's drawing.
+    canvas: bool,
+    /// What the page asked of Logic or its host is sent already; this is the rest of it.
+    update: super::bridge::Drained,
+    error: Option<String>,
+}
+
+impl Asked {
+    /// Worker, once the task's continuations ran.
+    pub(super) fn by<A: PlatformAdapter>(
+        inner: &Inner<A>,
+        session: &mut crate::session::ViewSession,
+        ran: Result<bool, String>,
+    ) -> Self {
+        // Sent here, for a hidden page draws no frame that would. What asks before the first
+        // state goes with the first frame.
+        let drained = if session.ready_to_render() && !session.bridge_idle() {
+            inner.drained(session)
+        } else {
+            Ok(None)
+        };
+        let (update, unsent) = match drained {
+            Ok(update) => (update, None),
+            Err(error) => (None, Some(error)),
+        };
+        Self {
+            render: session.wants_render(),
+            canvas: session.canvas_due(),
+            update,
+            error: ran.err().or(unsent),
+        }
+    }
+}
+
 impl<A: PlatformAdapter> Inner<A> {
+    /// Main thread: the frame a task asked for.
+    pub(super) fn task_ran(self: &Arc<Self>, result: Option<Result<Asked, String>>) {
+        let (asked, error) = match result {
+            Some(Ok(mut asked)) => {
+                let error = asked.error.take();
+                (Some(asked), error)
+            }
+            Some(Err(error)) => (None, Some(error)),
+            None => return,
+        };
+        if let Some(error) = error {
+            self.adapter.warn(&error);
+        }
+        let Some(asked) = asked else { return };
+        if let Some((connection, mut update)) = asked.update {
+            // One frame shows it all, asked for below.
+            (update.changed, update.local_changed, update.canvas) = (false, false, false);
+            self.publish(connection, update);
+        }
+        if asked.render || asked.canvas {
+            self.main().dirty |= asked.render;
+            self.schedule();
+        }
+    }
+
     pub(super) fn timers(&self) -> MutexGuard<'_, Timers> {
         self.timers.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -213,16 +277,12 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         self.work(
             Guard::Page(self.lifecycle.page()),
-            |_, session| session.run_standard_timers(),
+            |inner, session| {
+                let ran = session.run_standard_timers();
+                Ok(Asked::by(inner, session, ran))
+            },
             |inner, result| {
-                match result {
-                    Some(Ok(true)) => {
-                        inner.main().dirty = true;
-                        inner.schedule();
-                    }
-                    Some(Err(error)) => inner.adapter.warn(&error),
-                    _ => {}
-                }
+                inner.task_ran(result);
                 // An early wake, or one that ran nothing, arms again for what still waits.
                 inner.arm_standard();
             },
@@ -237,15 +297,11 @@ impl<A: PlatformAdapter> Inner<A> {
         self.adapter.post(Box::new(move || {
             inner.work(
                 Guard::Page(page),
-                |_, session| session.run_yields(),
-                |inner, result| match result {
-                    Some(Ok(true)) => {
-                        inner.main().dirty = true;
-                        inner.schedule();
-                    }
-                    Some(Err(error)) => inner.adapter.warn(&error),
-                    _ => {}
+                |inner, session| {
+                    let ran = session.run_yields();
+                    Ok(Asked::by(inner, session, ran))
                 },
+                |inner, result| inner.task_ran(result),
             );
         }));
     }

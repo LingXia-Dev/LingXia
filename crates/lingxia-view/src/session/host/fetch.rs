@@ -134,19 +134,13 @@ impl<A: PlatformAdapter> Inner<A> {
                     let (tx, rx) = std::sync::mpsc::channel();
                     inner.work(
                         Guard::Page(page),
-                        move |_, session| {
+                        move |inner, session| {
                             let woke = session.webgpu_wake(id);
                             let _ = tx.send(matches!(woke, Ok((true, _))));
-                            woke
+                            let changed = woke.map(|(_, changed)| changed);
+                            Ok(super::timers::Asked::by(inner, session, changed))
                         },
-                        |inner, result| match result {
-                            Some(Ok((_, true))) => {
-                                inner.main().dirty = true;
-                                inner.schedule();
-                            }
-                            Some(Err(error)) => inner.adapter.warn(&error),
-                            _ => {}
-                        },
+                        |inner, result| inner.task_ran(result),
                     );
                     // No answer: the page went before the wake ran.
                     match rx.recv() {
