@@ -19,7 +19,7 @@ const controls = {
   CopyButton: ['<CopyButton text="x" ref={field} />', 'button'],
   DateRangeInput: ['<DateRangeInput label="Stay" value={{ start: null, end: null }} onChange={() => {}} ref={field} />', 'button'],
   FileInput: ['<FileInput label="Files" files={[]} onPick={() => {}} onRemove={() => {}} ref={field} />', 'button'],
-  Composer: ['<Composer label="Message" value="" onChange={() => {}} onSend={() => {}} ref={field} />', 'textarea'],
+  Composer: ['<Composer label="Message" value="" onChange={() => {}} onSubmit={() => {}} ref={field} />', 'textarea'],
 };
 
 for (const [name, [jsx, expected]] of Object.entries(controls)) {

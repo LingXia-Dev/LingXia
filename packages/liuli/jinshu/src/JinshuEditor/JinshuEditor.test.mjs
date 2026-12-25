@@ -810,15 +810,15 @@ test('table: columns size to their content, the same in the reader and the edito
 });
 
 test('loading: before the first snapshot the reader and the editor show a skeleton, and "unavailable" only when the channel fails', async () => {
-  for (const component of ['JinshuView/JinshuView', 'JinshuEditor/JinshuEditor']) {
-    const name = component.split('/')[1];
+  for (const [name, own] of [['JinshuView', ''], ['JinshuEditor', ' confirmLeave={false}']]) {
+    const component = `${name}/${name}`;
     const mount = channel => renderPage(
       linked => `import { useView } from '@lingxia/view';
 import { ${name} } from ${JSON.stringify(`${linked}/src/${component}`)};
 function Doc() {
   const { actions } = useView();
   if (!actions?.syncDoc) return <view />;
-  return <${name} channel={actions.syncDoc} docKey="w3" confirmLeave={false} />;
+  return <${name} channel={actions.syncDoc} docKey="w3"${own} />;
 }
 export function render() { return <page><Doc /></page>; }
 `,
