@@ -206,6 +206,9 @@ fn remove(gone: impl Fn(&Ground) -> bool) {
         removed
     };
     for known in removed {
+        if known.spinner.is_some() {
+            show_floor(&known.webtag_key, false);
+        }
         if is_window_handle_valid(known.ground) {
             unsafe {
                 let _ = WindowsAndMessaging::DestroyWindow(hwnd_from_handle(known.ground));
@@ -386,6 +389,7 @@ fn tick(ground: HWND) {
         if step.spins {
             now.spinner = crate::refresh_bar::create_window(panel);
             update(ground, |known| known.spinner = now.spinner);
+            show_floor(&now.webtag_key, now.spinner.is_some());
         }
     }
     let Some(spinner) = now.spinner else {
@@ -395,7 +399,15 @@ fn tick(ground: HWND) {
         spinner::turn(spinner, panel, now.opened.elapsed());
     } else {
         update(ground, |known| known.spinner = None);
+        show_floor(&now.webtag_key, false);
         crate::refresh_bar::destroy_window(spinner);
+    }
+}
+
+/// Under the spinner the panel shows its floor, not what a page has before it draws.
+fn show_floor(webtag_key: &str, shown: bool) {
+    if let Some(handler) = webtag_for_key(webtag_key).and_then(|tag| find_webview_handler(&tag)) {
+        handler.hold_back_picture(shown);
     }
 }
 
@@ -501,7 +513,7 @@ fn set_opacity(panel: HWND, opacity: f32) {
 
 /// Whether the page of `webtag_key` has something to show.
 #[cfg(feature = "components")]
-fn has_drawn(webtag_key: &str) -> bool {
+pub(super) fn has_drawn(webtag_key: &str) -> bool {
     let Some(webtag) = webtag_for_key(webtag_key) else {
         return false;
     };

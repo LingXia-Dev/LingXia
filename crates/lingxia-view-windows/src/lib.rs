@@ -418,28 +418,6 @@ pub fn pages_settling() -> bool {
     !queue.is_empty()
 }
 
-/// Each page window's palette canvas as a GDI `COLORREF`, once its palette is known.
-static CANVASES: Mutex<Vec<(isize, u32)>> = Mutex::new(Vec::new());
-
-pub(crate) fn set_canvas(page: isize, canvas: Option<u32>) {
-    let mut canvases = CANVASES.lock().unwrap_or_else(|p| p.into_inner());
-    canvases.retain(|(window, _)| *window != page);
-    if let Some(canvas) = canvas {
-        canvases.push((page, canvas));
-    }
-}
-
-/// The canvas (`COLORREF`) of the page latest to come on screen without a frame: what a host
-/// uncovering the content area before that frame paints there.
-pub fn settling_canvas() -> Option<u32> {
-    let page = *settling().last()?;
-    let canvases = CANVASES.lock().unwrap_or_else(|p| p.into_inner());
-    canvases
-        .iter()
-        .find(|(window, _)| *window == page)
-        .map(|(_, canvas)| *canvas)
-}
-
 /// Page windows showing a frame of their own: presented, and no longer settling.
 static SHOWN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 

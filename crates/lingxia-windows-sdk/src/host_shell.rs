@@ -92,7 +92,7 @@ impl WindowsShell for SdkShell {
         if self.chrome() {
             crate::shell::request_related_shell_sync(appid);
         }
-        let _ = appid;
+        crate::window_host::floor::refresh(Some(appid));
     }
 
     // Off the caller's thread: an awaited `lx.app.tabBar.update()` completes once applied.
@@ -195,6 +195,7 @@ impl WindowsShell for SdkShell {
 
     fn host_roles_changed(&self) {
         crate::window_host::repaint_all_host_chrome();
+        crate::window_host::floor::refresh(None);
     }
 
     fn lift_launch_face(&self) {

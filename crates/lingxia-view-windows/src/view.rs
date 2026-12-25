@@ -547,7 +547,6 @@ fn handle(
             crate::scheme_fade::close(hwnd.0 as isize);
             crate::recovery::forget(hwnd.0 as isize);
             crate::composition::forget(hwnd.0 as isize);
-            crate::set_canvas(hwnd.0 as isize, None);
             crate::uia::window_destroyed(hwnd);
             crate::file_drop::revoke(hwnd);
             page.window_destroyed();

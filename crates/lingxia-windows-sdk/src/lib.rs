@@ -374,9 +374,9 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
     }
     window_host::set_nav_slide_hold(
         lingxia::windows::gpu_page_settling,
-        lingxia::windows::gpu_page_settling_canvas,
         lingxia::windows::gpu_page_shown,
     );
+    window_host::floor::install();
     lxapp::set_relaunch_observer(window_host::cover_relaunch);
     #[cfg(all(feature = "browser-runtime", feature = "shell-chrome"))]
     shell::install_start_page();

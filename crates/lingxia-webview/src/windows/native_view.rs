@@ -241,6 +241,21 @@ impl WindowsWebViewHandler {
         }
     }
 
+    /// Asks again for the floor its page lies on, without waiting; native content has its own.
+    pub fn refresh_page_floor(&self) {
+        if let Some(webview) = self.webview() {
+            webview.inner.refresh_page_floor();
+        }
+    }
+
+    /// Whether what lies under a WebView is seen in its place, without waiting: until its first
+    /// document it shows a blank one in a colour of its own.
+    pub fn hold_back_picture(&self, held_back: bool) {
+        if let Some(webview) = self.webview() {
+            webview.inner.hold_back_picture(held_back);
+        }
+    }
+
     /// Applies a coherent UA + User-Agent Client Hints form factor.
     pub fn set_browser_emulation_profile(
         &self,

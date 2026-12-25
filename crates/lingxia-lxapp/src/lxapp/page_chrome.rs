@@ -821,6 +821,11 @@ mod tests {
                     "{path} under {lxapp:?}"
                 );
                 assert_eq!(app.appearance_of(page), expected, "{path} under {lxapp:?}");
+                assert_eq!(
+                    page.theme_role(Role::Canvas),
+                    looks.role(Role::Canvas, dark, high_contrast),
+                    "{path}: the floor under it, too"
+                );
                 let bar = app.resolved_navigation_bar_style(path);
                 let capsule = app.resolved_capsule_style(path);
                 assert_eq!(

@@ -59,6 +59,8 @@ pub(crate) enum UiCommand {
         scheme: WindowsPreferredColorScheme,
         resp: Sender<StdResult<()>>,
     },
+    RefreshPageFloor,
+    HoldBackPicture(bool),
     SetBrowserEmulationProfile {
         profile: WindowsBrowserEmulationProfile,
         resp: Sender<StdResult<String>>,
@@ -202,6 +204,7 @@ pub(crate) struct UiState {
     parent_window: Arc<Mutex<PublishedParent>>,
     pub(crate) native_view: WindowsWebViewNativeView,
     pub(crate) native_view_id: NativeWebViewId,
+    pub(crate) webtag: WebTag,
     pub(crate) webtag_key: String,
     pub(crate) memory_pages: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     pub(crate) ephemeral_user_data_dir: Option<PathBuf>,
@@ -651,6 +654,14 @@ impl WebViewInner {
             scheme,
             resp: resp_tx,
         });
+    }
+
+    pub(crate) fn refresh_page_floor(&self) {
+        self.send(UiCommand::RefreshPageFloor);
+    }
+
+    pub(crate) fn hold_back_picture(&self, held_back: bool) {
+        self.send(UiCommand::HoldBackPicture(held_back));
     }
 
     pub(crate) fn set_browser_emulation_profile(
@@ -1305,6 +1316,7 @@ fn build_ui_state(
         parent_window,
         native_view,
         native_view_id,
+        webtag: webtag.clone(),
         webtag_key,
         memory_pages,
         ephemeral_user_data_dir: ephemeral_profile.take(),
@@ -1343,8 +1355,12 @@ fn build_ui_state(
         if let Some(scheme) =
             color_scheme::lxapp_color_scheme(&webtag).or_else(color_scheme::configured_color_scheme)
             && scheme != WindowsPreferredColorScheme::Auto
-            && let Err(err) =
-                color_scheme::apply_color_scheme(&state.webview, &state.controller, scheme)
+            && let Err(err) = color_scheme::apply_color_scheme(
+                &state.webtag,
+                &state.webview,
+                &state.controller,
+                scheme,
+            )
         {
             log::warn!("Failed to apply preferred color scheme at startup: {err}");
         }
@@ -1576,12 +1592,26 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             let _ = resp.send(result);
         }
         UiCommand::SetPreferredColorScheme { scheme, resp } => {
-            let result =
-                color_scheme::apply_color_scheme(&state.webview, &state.controller, scheme);
+            let result = color_scheme::apply_color_scheme(
+                &state.webtag,
+                &state.webview,
+                &state.controller,
+                scheme,
+            );
             if let Err(error) = &result {
                 log::warn!("failed to apply preferred color scheme: {error}");
             }
             let _ = resp.send(result);
+        }
+        UiCommand::RefreshPageFloor => {
+            let _ = color_scheme::apply_page_floor(&state.webtag, &state.controller);
+        }
+        UiCommand::HoldBackPicture(held_back) => {
+            if let HostingMode::Composition(surface) = &mut state.hosting
+                && let Err(error) = surface.hold_back(&state.controller, held_back)
+            {
+                log::warn!("failed to hold back a page's picture: {error}");
+            }
         }
         UiCommand::SetBrowserEmulationProfile { profile, resp } => {
             if state.browser_emulation_configured {

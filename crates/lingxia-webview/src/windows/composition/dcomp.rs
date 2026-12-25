@@ -103,12 +103,15 @@ impl DcompTree {
     ///   frameless runner screen — the device frame paints the straight
     ///   perimeter hairline, surfaces only patch their own arcs).
     /// - `0x00` — square clip, no visuals.
+    ///
+    /// `held_back` cuts the webview off to nothing: what lies under the surface is seen.
     pub(crate) fn apply_geometry(
         &mut self,
         width: i32,
         height: i32,
         radii: [i32; 4],
         outside: CornerOutside,
+        held_back: bool,
     ) -> StdResult<()> {
         let alpha = outside.backdrop >> 24;
         let outline = alpha > 0 && alpha < 0xff;
@@ -117,12 +120,13 @@ impl DcompTree {
         } else {
             [0.0; 4]
         };
+        let (right, bottom) = if held_back { (0, 0) } else { (width, height) };
         unsafe {
             self.clip
                 .SetLeft2(0.0)
                 .and_then(|_| self.clip.SetTop2(0.0))
-                .and_then(|_| self.clip.SetRight2(width.max(0) as f32))
-                .and_then(|_| self.clip.SetBottom2(height.max(0) as f32))
+                .and_then(|_| self.clip.SetRight2(right.max(0) as f32))
+                .and_then(|_| self.clip.SetBottom2(bottom.max(0) as f32))
                 .and_then(|_| self.clip.SetTopLeftRadiusX2(clip_radii[0]))
                 .and_then(|_| self.clip.SetTopLeftRadiusY2(clip_radii[0]))
                 .and_then(|_| self.clip.SetTopRightRadiusX2(clip_radii[1]))

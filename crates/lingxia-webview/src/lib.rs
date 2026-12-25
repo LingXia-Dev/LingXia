@@ -366,8 +366,8 @@ pub mod platform {
             set_webview_native_view_host, set_webview_user_data_dir,
             set_windows_browser_emulation_profile_for_new_webviews,
             set_windows_context_menu_refresh_provider, set_windows_lxapp_preferred_color_scheme,
-            set_windows_preferred_color_scheme_for_new_webviews, unregister_native_content,
-            webview_composition_hosting_enabled,
+            set_windows_page_floor_provider, set_windows_preferred_color_scheme_for_new_webviews,
+            unregister_native_content, webview_composition_hosting_enabled,
         };
     }
 }

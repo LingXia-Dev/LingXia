@@ -53,6 +53,7 @@ pub(crate) struct CompositionSurface {
     radii: [i32; 4],
     /// Last applied paint outside the arcs.
     outside: super::CornerOutside,
+    held_back: bool,
     /// Last applied bounds/visibility, replayed after a recreation.
     pub(crate) bounds: RECT,
     visible: bool,
@@ -138,6 +139,7 @@ fn create_composition_surface(
                 parent,
                 radii: [0; 4],
                 outside: super::CornerOutside::default(),
+                held_back: false,
                 bounds,
                 visible: false,
             }),
@@ -305,7 +307,17 @@ impl CompositionSurface {
         self.bounds = bounds;
         self.radii = radii;
         self.outside = outside;
-        self.dcomp.apply_geometry(width, height, radii, outside)
+        self.dcomp
+            .apply_geometry(width, height, radii, outside, self.held_back)
+    }
+
+    pub(crate) fn hold_back(
+        &mut self,
+        base: &ICoreWebView2Controller,
+        held_back: bool,
+    ) -> StdResult<()> {
+        self.held_back = held_back;
+        self.set_geometry(base, self.bounds, None)
     }
 
     /// Visibility is window-level first: hiding only hides the surface

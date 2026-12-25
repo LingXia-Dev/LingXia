@@ -2001,6 +2001,14 @@ impl PageInstance {
         });
     }
 
+    /// A role of the theme this page renders with, in the look it has now.
+    pub fn theme_role(&self, role: lingxia_theme::Role) -> lingxia_theme::Rgba {
+        let app = self.owning_lxapp();
+        let dark = app.appearance_of(self).is_dark();
+        let looks = app.theme_looks_for_path(&self.path());
+        looks.role(role, dark, crate::lxapp::theme::high_contrast())
+    }
+
     /// Whether this page lies over others, as a sheet, drawer or dialog.
     fn floats(&self) -> bool {
         self.owning_lxapp().page_floats(&self.instance_id_string())

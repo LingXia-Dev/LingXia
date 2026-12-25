@@ -4,6 +4,8 @@ mod cover;
 mod first_window;
 #[cfg(feature = "runtime")]
 pub(crate) use first_window::reveal as reveal_initial_home_window;
+#[cfg(feature = "components")]
+pub(crate) mod floor;
 #[cfg(feature = "shell-chrome")]
 mod full_chrome_caption;
 #[cfg(feature = "shell-chrome")]
@@ -156,10 +158,6 @@ static NAV_SNAPSHOT_SLIDES: OnceLock<Mutex<HashMap<isize, NavSnapshotSlide>>> = 
 #[cfg(feature = "components")]
 static NAV_SLIDE_HOLD: OnceLock<fn() -> bool> = OnceLock::new();
 
-/// The canvas (`COLORREF`) of the page a held slide reveals, once its palette is known.
-#[cfg(feature = "components")]
-static NAV_SLIDE_CANVAS: OnceLock<fn() -> Option<u32>> = OnceLock::new();
-
 /// Whether the GPU page in a content window shows a frame of its own; `None` for a WebView.
 #[cfg(feature = "components")]
 static PAGE_SHOWN: OnceLock<fn(isize) -> Option<bool>> = OnceLock::new();
@@ -253,16 +251,10 @@ fn restore_content_focus(hwnd: HWND) -> bool {
     }
 }
 
-/// Hold navigation slides while `hold` says the destination has nothing on screen yet; a slide
-/// that goes before it has drawn uncovers the destination's `canvas`.
+/// Hold navigation slides while `hold` says the destination has nothing on screen yet.
 #[cfg(feature = "components")]
-pub fn set_nav_slide_hold(
-    hold: fn() -> bool,
-    canvas: fn() -> Option<u32>,
-    shown: fn(isize) -> Option<bool>,
-) {
+pub fn set_nav_slide_hold(hold: fn() -> bool, shown: fn(isize) -> Option<bool>) {
     let _ = NAV_SLIDE_HOLD.set(hold);
-    let _ = NAV_SLIDE_CANVAS.set(canvas);
     let _ = PAGE_SHOWN.set(shown);
 }
 
@@ -1617,6 +1609,8 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
     become_float_window(hwnd, owner);
     if let Some(owner) = owner {
         register_floating_overlay(owner, webtag.key(), hwnd, layout.clone(), waiting);
+        #[cfg(feature = "components")]
+        floor::refresh_one(webtag);
     }
     if !waiting {
         let bounds = owner
@@ -6741,9 +6735,9 @@ fn paint_window_chrome(hwnd: HWND) {
                         SRCCOPY,
                     );
                     let _ = RestoreDC(hdc, saved);
-                    // The blit leaves out a shown page's rect; its canvas goes there directly.
+                    // The blit leaves out a shown page's rect; its floor goes there directly.
                     #[cfg(feature = "components")]
-                    fill_settling_canvas(hdc, hwnd, &webtag_key);
+                    let _ = floor::paint(hdc, hwnd, &webtag_key);
                 }
                 None => {
                     paint_chrome_into(hdc, hwnd, &webtag_key, renderer.as_ref(), &state, invalid)
@@ -6769,7 +6763,7 @@ fn paint_chrome_into(
         let _ = RestoreDC(hdc, saved);
     }
     #[cfg(feature = "components")]
-    fill_settling_canvas(hdc, hwnd, webtag_key);
+    let _ = floor::paint(hdc, hwnd, webtag_key);
 }
 
 /// Clips every visible webview surface hosted by `hwnd` (main content and
@@ -11571,30 +11565,6 @@ fn start_nav_snapshot_slide(host: HWND) {
         });
 }
 
-/// While a page that has not drawn is on screen, the content area behind it shows that page's
-/// canvas, not the chrome's card: a slide that goes early uncovers it.
-#[cfg(feature = "components")]
-fn fill_settling_canvas(hdc: HDC, host: HWND, key: &str) {
-    use windows::Win32::Graphics::Gdi::{CreateRectRgnIndirect, CreateSolidBrush, FillRgn};
-    if !NAV_SLIDE_HOLD.get().is_some_and(|hold| hold()) {
-        return;
-    }
-    let Some(canvas) = NAV_SLIDE_CANVAS.get().and_then(|canvas| canvas()) else {
-        return;
-    };
-    let rect = content_rect_for_window(host, key);
-    let (radii, _) = surface_clip_style(host, key, rect);
-    // SAFETY: a paint DC on the host thread; the region and brush are freed here.
-    unsafe {
-        let region =
-            rounded_content_region(rect, radii).unwrap_or_else(|| CreateRectRgnIndirect(&rect));
-        let brush = CreateSolidBrush(COLORREF(canvas));
-        let _ = FillRgn(hdc, region, brush);
-        let _ = DeleteObject(brush.into());
-        let _ = DeleteObject(region.into());
-    }
-}
-
 #[cfg(feature = "components")]
 fn nav_snapshot_slide_active(host: isize) -> bool {
     lock_nav_snapshot_slides().contains_key(&host)
@@ -12336,6 +12306,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             }
             WindowsAndMessaging::WM_ERASEBKGND => {
                 if windows_chrome_renderer().is_some() && !is_native_framed_window(hwnd) {
+                    return LRESULT(1);
+                }
+                #[cfg(feature = "components")]
+                if active_webtag_key_for_window(hwnd)
+                    .is_some_and(|key| floor::paint(HDC(wparam.0 as *mut _), hwnd, &key))
+                {
                     return LRESULT(1);
                 }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }

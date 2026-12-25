@@ -71,7 +71,8 @@ pub use browser_emulation::{
 };
 pub use color_scheme::{
     WindowsPreferredColorScheme, clear_windows_lxapp_preferred_color_scheme,
-    set_windows_lxapp_preferred_color_scheme, set_windows_preferred_color_scheme_for_new_webviews,
+    set_windows_lxapp_preferred_color_scheme, set_windows_page_floor_provider,
+    set_windows_preferred_color_scheme_for_new_webviews,
 };
 pub use composition::{
     CompositionSurfacePixels, SYNTHETIC_MOUSE_WPARAM_MARKER, capture_composition_surface_bgra,
