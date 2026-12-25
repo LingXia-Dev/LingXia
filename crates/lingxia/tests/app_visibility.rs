@@ -23,6 +23,7 @@ fn package(root: &std::path::Path, appid: &str) -> std::path::PathBuf {
         const hear = what => { globalThis.heard.push(what); };
         __registerApp({
             onLaunch() {},
+            onOpen(link) { hear(`link ${link.url}`); },
             onShow(e) { hear(`show ${e.reason}` + (e.params?.id ? ` ${e.params.id}` : "")); },
             onHide(e) { hear(`hide ${e.reason}`); },
         });
@@ -50,11 +51,20 @@ fn opens(appid: &str, query: &str) {
     presented(appid);
 }
 
-/// The macOS host brings up the mains it declares, home among them, without an open.
+/// The macOS host brings up the mains it declares, home among them, without an open. It asks for
+/// the page once when it lays the window out and once when it opens the main.
 fn brings_up(appid: &str) {
     store().start_logic(appid).unwrap();
     app(appid).set_active_main();
     presented(appid);
+    asks_again(appid);
+}
+
+/// The host asks once more for the page it has. A dropped page would be opened anew.
+fn asks_again(appid: &str) {
+    if KEEPS_PAGE {
+        presented(appid);
+    }
 }
 
 /// The host answers an open, and reports the page when it mounts it: not again for one it kept.
@@ -185,6 +195,31 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     assert_eq!(heard(OTHER).await.last().unwrap(), "hide switchAway");
     assert!(app(HOME).is_shown() && !app(OTHER).is_shown());
     heard(HOME).await;
+
+    // A host that asks again for the page in front says nothing new, but a link waiting to be
+    // told goes with it, once.
+    asks_again(HOME);
+    hears(HOME, &NOTHING).await;
+    let link = || {
+        lxapp::LxAppStartupOptions::new(&format!("{PAGE}?id=9"))
+            .set_scene(lxapp::Scene::AppLink)
+            .set_link_url("https://example.com/9".into())
+    };
+    // Without `onShow` where it joins a show just made.
+    let told = |heard: Vec<String>| {
+        let links = heard.iter().filter(|what| what.starts_with("link"));
+        assert_eq!(links.count(), 1, "{heard:?}");
+    };
+    let platform = store().platform();
+    platform.fail("show_lxapp", lingxia::Error::internal("no window"));
+    assert!(lxapp::open_lxapp(HOME, link()).is_err());
+    platform.succeed("show_lxapp");
+    presented(HOME);
+    told(heard(HOME).await);
+    lxapp::open_lxapp(HOME, link()).unwrap();
+    presented(HOME);
+    asks_again(HOME);
+    told(heard(HOME).await);
 
     // With a browser tab in front no lxapp can be seen, whatever the host says of the last one.
     app(HOME)

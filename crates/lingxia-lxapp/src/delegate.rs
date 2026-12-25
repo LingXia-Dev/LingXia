@@ -196,6 +196,14 @@ impl LxAppDelegate for LxApp {
 
         let resolved_path = resolved.internal_path();
         let was_already_opened = self.is_opened();
+        let options_untold = std::mem::take(&mut self.state.lock().unwrap().options_untold);
+        // A host can ask for the page an open just made once more while it mounts it.
+        let nothing_new = was_already_opened
+            && self.is_shown()
+            && !options_untold
+            && previous_appid == self.appid
+            && resolved.query.as_deref().is_none_or(str::is_empty)
+            && self.peek_current_page_path().as_deref() == Some(resolved_path.as_str());
         self.mark_shown();
         // Logic launched with no page already ran onLaunch: this open's query or link
         // reaches it through onShow, as a reopen's does.
@@ -338,9 +346,11 @@ impl LxAppDelegate for LxApp {
                 .unwrap_or_else(|_| serde_json::Value::String("unknown".to_string())),
             );
         }
-        let args_str = serde_json::to_string(&args).ok();
-        let _ = self.appservice_notify(AppServiceEvent::OnShow, args_str);
-        self.consume_app_link_scene();
+        if !nothing_new {
+            let args_str = serde_json::to_string(&args).ok();
+            let _ = self.appservice_notify(AppServiceEvent::OnShow, args_str);
+            self.consume_app_link_scene();
+        }
         self.trigger_home_update_check_once();
 
         if self.has_pending_restart_request()

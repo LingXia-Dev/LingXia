@@ -1470,6 +1470,9 @@ pub(crate) struct LxAppState {
     /// Startup options for the app
     pub(crate) startup_options: LxAppStartupOptions,
 
+    /// An open left `startup_options`, a link among them, that no App `onShow` has carried yet.
+    pub(crate) options_untold: bool,
+
     /// Shell region currently owned by this live lxapp presentation. This is
     /// claimed atomically before platform presentation starts and released only
     /// by a real close; hide/show keeps the claim.
@@ -1504,6 +1507,7 @@ impl LxAppState {
             page_chrome_revision: 0,
             page_chrome_layouts: HashMap::new(),
             startup_options: LxAppStartupOptions::default(),
+            options_untold: false,
             open_region: None,
             surfaces: Mutex::new(SurfaceRecords::new()),
             more_actions: LxAppMoreActionState::default(),
@@ -5407,6 +5411,7 @@ impl LxApp {
             state.startup_options.query = options.query;
             state.startup_options.scene = options.scene;
             state.startup_options.link_url = options.link_url;
+            state.options_untold = true;
             if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet {
                 // A sheet opened again takes the presentation this call asked for.
                 state.startup_options.sheet = options.sheet;
@@ -5574,12 +5579,11 @@ impl LxApp {
     }
 
     fn emit_app_show(&self, already_open: bool) {
-        let options = self
-            .state
-            .lock()
-            .unwrap_or_else(|err| err.into_inner())
-            .startup_options
-            .clone();
+        let options = {
+            let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+            state.options_untold = false;
+            state.startup_options.clone()
+        };
         let mut args = options.launch_options_value();
         if let serde_json::Value::Object(map) = &mut args {
             self.name_shown_page(map);
@@ -5647,7 +5651,11 @@ impl LxApp {
             startup_options.query = query;
         }
 
-        self.state.lock().unwrap().startup_options = startup_options.clone();
+        {
+            let mut state = self.state.lock().unwrap();
+            state.startup_options = startup_options.clone();
+            state.options_untold = true;
+        }
 
         // Ensure the target app's JS worker is created and mapped before creating pages.
         // View-only lxapps (`logic: false`) skip this path.
@@ -5679,6 +5687,7 @@ impl LxApp {
                 let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
                 state.startup_options.path = startup_options.path.clone();
                 state.startup_options.query = startup_options.query.clone();
+                state.options_untold = true;
             }
         }
 
