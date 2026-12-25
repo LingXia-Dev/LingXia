@@ -7,6 +7,10 @@ version so it can ship hotfixes against an unchanged base.
 Invariants:
 
 - Compatibility is decided by major.minor only; a patch never gates anything.
+- So a patch keeps its line's View contract. A host opens a GPU page only when the page's
+  View ABI and contract hash equal its own, and no install or update compares them first: those
+  look at `minRuntime`. `scripts/release/verify-view-contract.mjs` stops a patch whose contract
+  differs from its line's first release, before the version PR and again before the tags.
 - Everything except the CLI and Runner moves together at the workspace
   version; the CLI may run ahead on patches within the base line.
 - A host never runs a package built for a newer line than its own, and the CLI

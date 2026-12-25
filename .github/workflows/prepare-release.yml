@@ -66,6 +66,10 @@ jobs:
               ;;
           esac
 
+      # A host opens only pages of its own View contract, patches included.
+      - name: Keep the View contract on a patch
+        run: node scripts/release/verify-view-contract.mjs "$VERSION"
+
       - name: Create release branch
         run: |
           set -euo pipefail

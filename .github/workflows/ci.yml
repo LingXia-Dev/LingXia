@@ -1367,7 +1367,7 @@ jobs:
           node scripts/ci/check-release-notes.mjs "origin/$base" HEAD
 
       - name: Test release tooling
-        run: node --test scripts/release/changelog.test.mjs scripts/ci/check-release-notes.test.mjs
+        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs
 
       # The lxapps' own Logic is what the `lx.*` declarations are actually for.
       # Nothing type-checked it until now, so a change to the public types could
@@ -2394,7 +2394,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Test release tooling
-        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-crate-inventory.test.mjs scripts/ci/check-release-notes.test.mjs
+        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-crate-inventory.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs
 
       # Every publishable package must be registered in npm.sh AND in the two
       # release workflows, or it publishes untagged and unverified.
