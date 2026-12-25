@@ -652,6 +652,7 @@ impl Build<'_> {
         self.categorical(seed, sides);
         self.neutral_soft();
         self.late_text_on_tints();
+        self.series_text();
         self.line_on_tints();
         self.surface_lines();
     }
@@ -694,16 +695,13 @@ impl Build<'_> {
     }
 
     /// The tints made after the accent family: info's soft fill gives way to the accent on it,
-    /// the chart colors a code block borrows read on its wash, and a strong edge on the well.
+    /// and a strong edge stands off the well.
     fn late_text_on_tints(&mut self) {
         if !(self.strong && self.movable) {
             return;
         }
-        let (washes, text) = (self.washes(), crate::boosted(4.5));
+        let text = crate::boosted(4.5);
         self.hold(Role::Accent, &[Role::InfoSoft], &[], false, text);
-        for chart in [Role::Chart4, Role::Chart5] {
-            self.hold(chart, &[], &washes, true, text);
-        }
         self.hold(
             Role::LineStrong,
             &[Role::SurfaceSunken],
@@ -711,6 +709,31 @@ impl Build<'_> {
             true,
             crate::boosted(3.0),
         );
+    }
+
+    /// Each series as the color of text: moved in lightness alone, as far as it reads on a code
+    /// block's wash and on the tints of its lines.
+    fn series_text(&mut self) {
+        let need = self.need(4.5);
+        let surface = self.get(Role::Surface);
+        let mut grounds = self.washes()[..2].to_vec();
+        for soft in [Role::AccentSoft, Role::SuccessSoft, Role::DangerSoft] {
+            grounds.push(over(self.get(soft), surface));
+        }
+        let reads = |color: Rgba| {
+            grounds
+                .iter()
+                .all(|&ground| contrast(color, ground) >= need)
+        };
+        for series in CHARTS {
+            let color = self.get(series);
+            let text = if reads(color) {
+                color
+            } else {
+                away(color, if self.dark { 1.0 } else { 0.0 }, reads)
+            };
+            self.put(series.as_text(), text);
+        }
     }
 
     /// `text/6` over surface and canvas, and `text/12` over surface.

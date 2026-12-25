@@ -161,7 +161,7 @@ test('every syntax color reads at 4.5:1 on the block and on each line tint, ligh
   for (const appearance of ['light', 'dark'])
     for (const role of ['accent', 'chart-5', 'chart-4', 'chart-7', 'text-muted'])
       for (const ground of grounds) {
-        const { value } = ratio(roles[appearance], { ...ground, pair: [role, ground.pair[1]] });
+        const { value } = ratio(roles[appearance], { ...ground, pair: [role, ground.pair[1]], minimum: '4.5:1' });
         assert.ok(value >= 4.5, `${role} on ${ground.pair[1]}, ${appearance}: ${value.toFixed(2)}`);
       }
 });

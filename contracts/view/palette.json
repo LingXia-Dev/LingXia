@@ -77,7 +77,15 @@
     "line-strong-on-overlay": "#828a99ff",
     "danger-on-raised": "#c93434ff",
     "danger-on-overlay": "#c93434ff",
-    "shell": "#e9ebf5ff"
+    "shell": "#e9ebf5ff",
+    "chart-1-text": "#365cddff",
+    "chart-2-text": "#c03b00ff",
+    "chart-3-text": "#137a2fff",
+    "chart-4-text": "#9c36b5ff",
+    "chart-5-text": "#0c7184ff",
+    "chart-6-text": "#7b4618ff",
+    "chart-7-text": "#9b0057ff",
+    "chart-8-text": "#796a00ff"
   },
   "dark": {
     "canvas": "#0f131aff",
@@ -157,7 +165,15 @@
     "line-strong-on-overlay": "#7f8aa1ff",
     "danger-on-raised": "#ff7371ff",
     "danger-on-overlay": "#ff8b87ff",
-    "shell": "#090c13ff"
+    "shell": "#090c13ff",
+    "chart-1-text": "#7299ffff",
+    "chart-2-text": "#ff8a4bff",
+    "chart-3-text": "#4cc389ff",
+    "chart-4-text": "#c67cdeff",
+    "chart-5-text": "#49d1e3ff",
+    "chart-6-text": "#c48754ff",
+    "chart-7-text": "#ff95b2ff",
+    "chart-8-text": "#c7d46fff"
   },
   "high-contrast-light": {
     "canvas": "#f6f7fbff",
@@ -186,8 +202,8 @@
     "chart-1": "#1a36b7ff",
     "chart-2": "#cc3f00ff",
     "chart-3": "#218238ff",
-    "chart-4": "#7d0b95ff",
-    "chart-5": "#005160ff",
+    "chart-4": "#9c36b5ff",
+    "chart-5": "#0c7184ff",
     "line-strong": "#676e7cff",
     "selection": "#8a8f9dff",
     "shadow": "#000000ff",
@@ -237,7 +253,15 @@
     "line-strong-on-overlay": "#676e7cff",
     "danger-on-raised": "#a40015ff",
     "danger-on-overlay": "#a40015ff",
-    "shell": "#e9ebf5ff"
+    "shell": "#e9ebf5ff",
+    "chart-1-text": "#1a36b7ff",
+    "chart-2-text": "#8f2900ff",
+    "chart-3-text": "#005a1eff",
+    "chart-4-text": "#81139aff",
+    "chart-5-text": "#005565ff",
+    "chart-6-text": "#744010ff",
+    "chart-7-text": "#990056ff",
+    "chart-8-text": "#594d00ff"
   },
   "high-contrast-dark": {
     "canvas": "#0f131aff",
@@ -266,8 +290,8 @@
     "chart-1": "#acc5ffff",
     "chart-2": "#ff8a4bff",
     "chart-3": "#4cc389ff",
-    "chart-4": "#ebb0ffff",
-    "chart-5": "#5dd5e7ff",
+    "chart-4": "#d68cefff",
+    "chart-5": "#009cadff",
     "line-strong": "#79859bff",
     "selection": "#566791ff",
     "shadow": "#000000ff",
@@ -317,6 +341,14 @@
     "line-strong-on-overlay": "#919eb4ff",
     "danger-on-raised": "#ffaca6ff",
     "danger-on-overlay": "#ffc2bdff",
-    "shell": "#090c13ff"
+    "shell": "#090c13ff",
+    "chart-1-text": "#acc5ffff",
+    "chart-2-text": "#ffa374ff",
+    "chart-3-text": "#59cf94ff",
+    "chart-4-text": "#e69fffff",
+    "chart-5-text": "#50cadbff",
+    "chart-6-text": "#ecac79ff",
+    "chart-7-text": "#ff9db7ff",
+    "chart-8-text": "#c7d46fff"
   }
 }

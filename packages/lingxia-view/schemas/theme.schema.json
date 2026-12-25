@@ -438,27 +438,27 @@
         "chart-1": {
           "type": "string",
           "minLength": 1,
-          "description": "First categorical series."
+          "description": "First categorical series; text in it is moved until it reads."
         },
         "chart-2": {
           "type": "string",
           "minLength": 1,
-          "description": "Second categorical series."
+          "description": "Second categorical series; text in it is moved until it reads."
         },
         "chart-3": {
           "type": "string",
           "minLength": 1,
-          "description": "Third categorical series."
+          "description": "Third categorical series; text in it is moved until it reads."
         },
         "chart-4": {
           "type": "string",
           "minLength": 1,
-          "description": "Fourth categorical series."
+          "description": "Fourth categorical series; text in it is moved until it reads."
         },
         "chart-5": {
           "type": "string",
           "minLength": 1,
-          "description": "Fifth categorical series."
+          "description": "Fifth categorical series; text in it is moved until it reads."
         },
         "line-strong": {
           "type": "string",
@@ -618,17 +618,17 @@
         "chart-6": {
           "type": "string",
           "minLength": 1,
-          "description": "Sixth categorical series."
+          "description": "Sixth categorical series; text in it is moved until it reads."
         },
         "chart-7": {
           "type": "string",
           "minLength": 1,
-          "description": "Seventh categorical series."
+          "description": "Seventh categorical series; text in it is moved until it reads."
         },
         "chart-8": {
           "type": "string",
           "minLength": 1,
-          "description": "Eighth categorical series."
+          "description": "Eighth categorical series; text in it is moved until it reads."
         },
         "accent-solid": {
           "type": "string",

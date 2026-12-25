@@ -72,7 +72,7 @@ impl Renderer {
         identities: &[crate::scene::node::Identity],
         (width, height, scale): (u16, u16, f32),
     ) -> Result<RetainedLayout, String> {
-        let colors: Vec<&str> = styles.iter().map(|style| style.color.as_str()).collect();
+        let inks: Vec<&crate::theme::Ink> = styles.iter().map(|style| &style.color).collect();
         let palette = self.palette.clone();
         let press_layer = crate::interaction::chrome::FeedbackStyle::press_layer(&palette);
         let pressed_identity = self.pressed.clone();
@@ -224,7 +224,11 @@ impl Renderer {
                 .iter()
                 .find(|(surface, _)| *surface == surfaces[index])
                 .map_or(&palette, |(_, palette)| palette);
-            let color = |value: &str| palette.resolve(value);
+            // `currentColor` is what this node's text paints in.
+            let color = |value: &str| match value {
+                "currentColor" => palette.ink(inks[index]),
+                value => palette.resolve(value),
+            };
             let mut layout = *tree.layout(ids[index]).map_err(|e| e.to_string())?;
             // Taffy stretches a child to its parent minus margins, which can go below zero.
             layout.size.width = layout.size.width.max(0.0);
@@ -482,7 +486,7 @@ impl Renderer {
             }));
             let paint_start = commands.len();
             let mut paint_style = PaintStyle {
-                foreground: color(colors[index]).unwrap_or([0, 0, 0, 255]),
+                foreground: palette.ink(inks[index]).unwrap_or([0, 0, 0, 255]),
                 own_color: record
                     .string(field::COLOR)
                     .is_some_and(|value| value != "currentColor"),
@@ -497,12 +501,7 @@ impl Renderer {
                     .into_iter()
                     .rev()
                 {
-                    let tint = if shadow.color == "currentColor" {
-                        colors[index]
-                    } else {
-                        &shadow.color
-                    };
-                    let color = color(tint)?;
+                    let color = color(&shadow.color)?;
                     if color[3] != 0 {
                         if let Some(corners) = corners {
                             if let Some(mut raster) = self.shadow_cache.get(
@@ -557,12 +556,7 @@ impl Renderer {
                     None
                 },
             ) {
-                let source = if background == "currentColor" {
-                    colors[index]
-                } else {
-                    background
-                };
-                let [mut r, mut g, mut b, a] = color(source)?;
+                let [mut r, mut g, mut b, a] = color(background)?;
                 // A field is not a button: pressing it places a caret, so it deepens nothing.
                 default_press = a == 255
                     && index > 0
@@ -577,7 +571,8 @@ impl Renderer {
                     && record.number(field::ENABLED) != Some(0.0)
                     && pressed_identity.as_deref() == identities.get(index).map(|id| &**id)
                 {
-                    [r, g, b, _] = crate::scene::slider::pressed_fill(source, palette)?;
+                    [r, g, b, _] =
+                        crate::scene::slider::pressed_fill(background, [r, g, b, a], palette);
                 }
                 if clip_text {
                     text_fill = Some([r, g, b, a]);
@@ -612,9 +607,9 @@ impl Renderer {
             if border.is_some() {
                 let editor = matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SELECT);
                 let tint = match record.string(field::BORDER_COLOR) {
-                    Some(value) if value != "currentColor" => value,
+                    Some(value) => value,
                     None if editor => "line-strong",
-                    _ => colors[index],
+                    None => "currentColor",
                 };
                 paint_style.border = Some(commands.len());
                 commands.push(Paint::Border {
@@ -634,13 +629,7 @@ impl Renderer {
                 .transpose()?
                 .flatten()
             {
-                Some(ring) => ring.resolve(|tint| {
-                    color(if tint == "currentColor" {
-                        colors[index]
-                    } else {
-                        tint
-                    })
-                })?,
+                Some(ring) => ring.resolve(color)?,
                 None => Default::default(),
             };
             let target = crate::scene::ring::RingBox {
@@ -709,9 +698,6 @@ impl Renderer {
                     (vector, shapes, work)
                 };
                 let values = vector.values(|tint| match tint {
-                    crate::scene::vector::Tint::Color(tint) if tint == "currentColor" => {
-                        color(colors[index]).ok()
-                    }
                     crate::scene::vector::Tint::Color(tint) => color(tint).ok(),
                     crate::scene::vector::Tint::Gradient(_) => None,
                 });
@@ -727,14 +713,7 @@ impl Renderer {
                 }
                 for (path, tint) in shapes {
                     let (tint, gradient) = match tint {
-                        crate::scene::vector::Tint::Color(tint) => (
-                            color(if tint == "currentColor" {
-                                colors[index]
-                            } else {
-                                &tint
-                            })?,
-                            None,
-                        ),
+                        crate::scene::vector::Tint::Color(tint) => (color(&tint)?, None),
                         crate::scene::vector::Tint::Gradient(brush) => ([0; 4], Some(brush)),
                     };
                     // Clipped at the border box: padding gives a stroke on an edge point room.
@@ -762,7 +741,7 @@ impl Renderer {
                     (control_bounds[3] - layout.padding.top - layout.padding.bottom).max(0.0),
                 ];
                 // Roles resolve here, so an appearance change repaints without a redraw.
-                let inks = crate::scene::canvas::inks(&drawing, color(colors[index])?, color)?;
+                let inks = crate::scene::canvas::inks(&drawing, palette.ink(inks[index])?, color)?;
                 commands.push(Paint::Canvas {
                     id,
                     drawing: crate::scene::canvas::Shared(drawing),
@@ -924,15 +903,11 @@ impl Renderer {
                     .break_lines(text, Some(width), Some(styles[index].align));
                 let placeholder = matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SELECT)
                     && record.string(field::INPUT_VALUE).unwrap_or("").is_empty();
-                let tint = if placeholder {
-                    record
-                        .string(field::PLACEHOLDER_COLOR)
-                        .filter(|tint| *tint != "currentColor")
-                        .unwrap_or(colors[index])
-                } else {
-                    colors[index]
-                };
-                let [r, g, b, a] = color(tint)?;
+                let own = record
+                    .string(field::PLACEHOLDER_COLOR)
+                    .filter(|tint| placeholder && *tint != "currentColor")
+                    .map(crate::theme::Ink::text);
+                let [r, g, b, a] = palette.ink(own.as_ref().unwrap_or(inks[index]))?;
                 self.text_time += started.elapsed();
 
                 // Right and centred lines, aligned within the unrounded width, move onto the
@@ -1019,11 +994,11 @@ impl Renderer {
                                 if let Some(background) = records[owner].string(field::BACKGROUND) {
                                     highlights.push(Paint::Rect {
                                         corners: None,
-                                        color: color(if background == "currentColor" {
-                                            colors[owner]
+                                        color: if background == "currentColor" {
+                                            palette.ink(inks[owner])?
                                         } else {
-                                            background
-                                        })?,
+                                            color(background)?
+                                        },
                                         bounds: extent,
                                         radius: 0.0,
                                     });
@@ -1068,7 +1043,7 @@ impl Renderer {
                             let [r, g, b, a] = if owner == index {
                                 [r, g, b, a]
                             } else {
-                                color(colors[owner])?
+                                palette.ink(inks[owner])?
                             };
                             let run = glyph_run.run();
                             let coordinates: Vec<i16> = run
@@ -1186,12 +1161,11 @@ impl Renderer {
                                     glyph_run.advance(),
                                     size,
                                 ];
-                                let color = color(
+                                let color =
                                     match records[owner].string(field::TEXT_DECORATION_COLOR) {
-                                        Some(tint) if tint != "currentColor" => tint,
-                                        _ => colors[owner],
-                                    },
-                                )?;
+                                        Some(tint) if tint != "currentColor" => color(tint)?,
+                                        _ => palette.ink(inks[owner])?,
+                                    };
                                 let style = crate::scene::border::LineStyle::from_wire(
                                     records[owner].string(field::TEXT_DECORATION_STYLE),
                                 );
@@ -1619,7 +1593,7 @@ impl Renderer {
                         (layout.size.width - layout.padding.left - layout.padding.right).max(0.0),
                         (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0),
                     ],
-                    color: color(colors[index])?,
+                    color: palette.ink(inks[index])?,
                     shown: crate::text::editing::ShownMap {
                         secure: record.number(field::SECURE) == Some(1.0),
                         single_line: record.tag == tag::INPUT,
@@ -1815,7 +1789,7 @@ impl Renderer {
                             .map(hex),
                         color: record
                             .string(field::COLOR)
-                            .and_then(|v| palette.resolve(v).ok())
+                            .and_then(|_| palette.ink(inks[index]).ok())
                             .map(hex),
                         border_color: record
                             .string(field::BORDER_COLOR)

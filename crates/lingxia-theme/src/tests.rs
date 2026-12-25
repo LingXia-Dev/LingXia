@@ -531,7 +531,11 @@ fn the_resolved_default_palette_is_recorded_for_javascript() {
         // Pages prove their colors with it, so it holds only what a page may paint with.
         let resolved: std::collections::BTreeMap<String, String> = roles
             .iter()
-            .filter(|(role, _)| !Role::from_name(role).is_some_and(Role::host_only))
+            .filter(|(role, _)| {
+                !Role::from_name(role).is_some_and(|role| {
+                    role.host_only() || CHARTS.iter().any(|series| series.as_text() == role)
+                })
+            })
             .cloned()
             .collect();
         assert_eq!(
@@ -2648,6 +2652,24 @@ fn the_page_card_has_an_edge_only_where_the_shell_does_not_part_from_it() {
     );
 }
 
+/// The default pack and one derived from each of 120 seeds, strong, plain, deep and pale.
+fn seeded_packs() -> Vec<(String, Pack)> {
+    let mut packs = vec![("default".into(), default_pack())];
+    for hue in (0..360).step_by(12) {
+        for (saturation, value) in [(0.85, 0.85), (0.6, 0.6), (0.95, 0.45), (0.35, 0.9)] {
+            let seed = picked(hue, saturation, value).hex();
+            let pack = complete(
+                serde_json::from_str(&format!(
+                    r##"{{"name":"seeded","version":1,"accent":{{"seed":"{seed}","derive":true}}}}"##
+                ))
+                .unwrap(),
+            );
+            packs.push((seed, pack));
+        }
+    }
+    packs
+}
+
 /// A seed at a hue angle, a saturation and a value, as a color picker gives it.
 fn picked(hue: u16, saturation: f64, value: f64) -> Rgba {
     let channel = |n: f64| {
@@ -2660,51 +2682,84 @@ fn picked(hue: u16, saturation: f64, value: f64) -> Rgba {
 
 #[test]
 fn whatever_the_seed_no_reader_takes_two_series_for_one() {
-    let strengths = [(0.85, 0.85), (0.6, 0.6), (0.95, 0.45), (0.35, 0.9)];
-    for hue in (0..360).step_by(12) {
-        for (saturation, value) in strengths {
-            let seed = picked(hue, saturation, value).hex();
-            let pack = complete(
-                serde_json::from_str(&format!(
-                    r##"{{"name":"seeded","version":1,"accent":{{"seed":"{seed}","derive":true}}}}"##
-                ))
-                .unwrap(),
-            );
-            for appearance in [Appearance::Light, Appearance::Dark] {
+    for (seed, pack) in seeded_packs() {
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            let prefs = Prefs {
+                appearance,
+                ..Prefs::default()
+            };
+            let theme = resolve(&pack, &prefs).unwrap();
+            let label = format!("{seed} {appearance:?}");
+            assert_eq!(theme.color(Role::Chart1), theme.color(Role::Accent));
+            for (at, one) in CHARTS.into_iter().enumerate() {
+                let color = theme.color(one);
+                for ground in [Role::Surface, Role::Canvas] {
+                    let ratio = contrast(color, theme.color(ground));
+                    assert!(
+                        ratio >= 3.0,
+                        "{label}: {} is {ratio:.2}:1 on {}",
+                        one.name(),
+                        ground.name()
+                    );
+                }
+                for other in &CHARTS[at + 1..] {
+                    let beside = theme.color(*other);
+                    let seen = |cone| distance(color.seen_without(cone), beside.seen_without(cone));
+                    for (reader, apart, floor) in [
+                        ("any", distance(color, beside), 10.0),
+                        ("a red-blind", seen(Cone::Red), ALIKE),
+                        ("a green-blind", seen(Cone::Green), ALIKE),
+                    ] {
+                        assert!(
+                            apart >= floor,
+                            "{label}: {} and {} are {apart:.1} apart for {reader} reader",
+                            one.name(),
+                            other.name()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_chart_color_reads_as_text_in_a_code_block_whatever_the_seed() {
+    for (seed, pack) in seeded_packs() {
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            for (high_contrast, needed) in [(false, 4.5), (true, 7.0)] {
                 let prefs = Prefs {
                     appearance,
+                    high_contrast,
                     ..Prefs::default()
                 };
                 let theme = resolve(&pack, &prefs).unwrap();
-                let label = format!("{seed} {appearance:?}");
-                assert_eq!(theme.color(Role::Chart1), theme.color(Role::Accent));
-                for (at, one) in CHARTS.into_iter().enumerate() {
-                    let color = theme.color(one);
-                    for ground in [Role::Surface, Role::Canvas] {
-                        let ratio = contrast(color, theme.color(ground));
+                let color = |role| theme.color(role);
+                let Rgba([r, g, b, _]) = color(Role::Text);
+                let wash = |floor| over(Rgba([r, g, b, 15]), color(floor));
+                let tint = |soft| over(color(soft), color(Role::Surface));
+                let grounds = [
+                    ("a block on surface", wash(Role::Surface)),
+                    ("a block on canvas", wash(Role::Canvas)),
+                    ("a marked line", tint(Role::AccentSoft)),
+                    ("an added line", tint(Role::SuccessSoft)),
+                    ("a removed line", tint(Role::DangerSoft)),
+                ];
+                for series in CHARTS {
+                    let read = color(series.as_text());
+                    for (ground, under) in grounds {
+                        let ratio = contrast(read, under);
                         assert!(
-                            ratio >= 3.0,
-                            "{label}: {} is {ratio:.2}:1 on {}",
-                            one.name(),
-                            ground.name()
+                            ratio >= needed,
+                            "{seed} {appearance:?}: {} as text is {ratio:.2}:1 on {ground}",
+                            series.name()
                         );
                     }
-                    for other in &CHARTS[at + 1..] {
-                        let beside = theme.color(*other);
-                        let seen =
-                            |cone| distance(color.seen_without(cone), beside.seen_without(cone));
-                        for (reader, apart, floor) in [
-                            ("any", distance(color, beside), 10.0),
-                            ("a red-blind", seen(Cone::Red), ALIKE),
-                            ("a green-blind", seen(Cone::Green), ALIKE),
-                        ] {
-                            assert!(
-                                apart >= floor,
-                                "{label}: {} and {} are {apart:.1} apart for {reader} reader",
-                                one.name(),
-                                other.name()
-                            );
-                        }
+                    if grounds
+                        .iter()
+                        .all(|&(_, under)| contrast(color(series), under) >= needed)
+                    {
+                        assert_eq!(read, color(series), "{seed}: moved without need");
                     }
                 }
             }

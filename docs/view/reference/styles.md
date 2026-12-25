@@ -268,11 +268,11 @@ floor is `canvas`.
 | `warning-soft` | derived |  | Warning containers; text on it uses text. |
 | `focus` | derived | 3:1 on `surface`, 3:1 on `canvas` | Focus ring. |
 | `scrim` | fixed |  | Modal backdrop, translucent; a pack without it takes a near-black of its own neutral. |
-| `chart-1` | derived | 3:1 on `surface`, 3:1 on `canvas` | First categorical series. |
-| `chart-2` | derived | 3:1 on `surface`, 3:1 on `canvas` | Second categorical series. |
-| `chart-3` | derived | 3:1 on `surface`, 3:1 on `canvas` | Third categorical series. |
-| `chart-4` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fourth categorical series. |
-| `chart-5` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fifth categorical series. |
+| `chart-1` | derived | 3:1 on `surface`, 3:1 on `canvas` | First categorical series; text in it is moved until it reads. |
+| `chart-2` | derived | 3:1 on `surface`, 3:1 on `canvas` | Second categorical series; text in it is moved until it reads. |
+| `chart-3` | derived | 3:1 on `surface`, 3:1 on `canvas` | Third categorical series; text in it is moved until it reads. |
+| `chart-4` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fourth categorical series; text in it is moved until it reads. |
+| `chart-5` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fifth categorical series; text in it is moved until it reads. |
 | `line-strong` | the pack | 3:1 on `surface`, 3:1 on `canvas` | Interactive boundaries: editor borders and control outlines. |
 | `selection` | derived | 3:1 on `surface`, 3:1 on `canvas` | Selected-text background, from the accent's soft tone. |
 | `shadow` | fixed |  | Elevation shadow ink; `shadow-*` layers take it at their alpha. |
@@ -304,9 +304,9 @@ floor is `canvas`.
 | `hue-6-soft` | derived |  | Fill behind the sixth hue; text on it uses text. |
 | `hue-7-soft` | derived |  | Fill behind the seventh hue; text on it uses text. |
 | `hue-8-soft` | derived |  | Fill behind the eighth hue; text on it uses text. |
-| `chart-6` | derived | 3:1 on `surface`, 3:1 on `canvas` | Sixth categorical series. |
-| `chart-7` | derived | 3:1 on `surface`, 3:1 on `canvas` | Seventh categorical series. |
-| `chart-8` | derived | 3:1 on `surface`, 3:1 on `canvas` | Eighth categorical series. |
+| `chart-6` | derived | 3:1 on `surface`, 3:1 on `canvas` | Sixth categorical series; text in it is moved until it reads. |
+| `chart-7` | derived | 3:1 on `surface`, 3:1 on `canvas` | Seventh categorical series; text in it is moved until it reads. |
+| `chart-8` | derived | 3:1 on `surface`, 3:1 on `canvas` | Eighth categorical series; text in it is moved until it reads. |
 | `accent-solid` | derived |  | Fill of a control that is pressed or switched: primary buttons, checked boxes and radios, switch tracks, a selected day, steppers, floating buttons; the accent in light, a deeper accent in dark, under white marks. A light seed, such as a yellow, stays the fill in both, under dark marks. Accent text, icons, the focus ring and filled labels such as badges keep accent. |
 | `on-accent-solid` | derived | 4.5:1 on `accent-solid`, 4.5:1 on `accent-solid-hover`, 4.5:1 on `accent-solid-pressed` | Text and icons on accent-solid. |
 | `danger-solid` | derived |  | Fill of a destructive control that is pressed and carries white marks; danger in light, a deeper danger in dark. A danger badge or label keeps danger. |

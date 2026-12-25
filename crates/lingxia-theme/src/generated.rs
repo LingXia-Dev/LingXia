@@ -50,15 +50,15 @@ pub enum Role {
     Focus = 21,
     /// Modal backdrop, translucent; a pack without it takes a near-black of its own neutral.
     Scrim = 22,
-    /// First categorical series.
+    /// First categorical series; text in it is moved until it reads.
     Chart1 = 23,
-    /// Second categorical series.
+    /// Second categorical series; text in it is moved until it reads.
     Chart2 = 24,
-    /// Third categorical series.
+    /// Third categorical series; text in it is moved until it reads.
     Chart3 = 25,
-    /// Fourth categorical series.
+    /// Fourth categorical series; text in it is moved until it reads.
     Chart4 = 26,
-    /// Fifth categorical series.
+    /// Fifth categorical series; text in it is moved until it reads.
     Chart5 = 27,
     /// Interactive boundaries: editor borders and control outlines.
     LineStrong = 28,
@@ -122,11 +122,11 @@ pub enum Role {
     Hue7Soft = 57,
     /// Fill behind the eighth hue; text on it uses text.
     Hue8Soft = 58,
-    /// Sixth categorical series.
+    /// Sixth categorical series; text in it is moved until it reads.
     Chart6 = 59,
-    /// Seventh categorical series.
+    /// Seventh categorical series; text in it is moved until it reads.
     Chart7 = 60,
-    /// Eighth categorical series.
+    /// Eighth categorical series; text in it is moved until it reads.
     Chart8 = 61,
     /// Fill of a control that is pressed or switched: primary buttons, checked boxes and radios, switch tracks, a selected day, steppers, floating buttons; the accent in light, a deeper accent in dark, under white marks. A light seed, such as a yellow, stays the fill in both, under dark marks. Accent text, icons, the focus ring and filled labels such as badges keep accent.
     AccentSolid = 62,
@@ -160,9 +160,25 @@ pub enum Role {
     DangerOnOverlay = 76,
     /// What the product draws around pages: window ground, sidebar, rail and gutters. Set by a host theme; a page cannot name it.
     Shell = 77,
+    /// `chart-1` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart1Text = 78,
+    /// `chart-2` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart2Text = 79,
+    /// `chart-3` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart3Text = 80,
+    /// `chart-4` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart4Text = 81,
+    /// `chart-5` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart5Text = 82,
+    /// `chart-6` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart6Text = 83,
+    /// `chart-7` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart7Text = 84,
+    /// `chart-8` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart8Text = 85,
 }
 
-pub const ROLE_COUNT: usize = 78;
+pub const ROLE_COUNT: usize = 86;
 
 impl Role {
     pub const ALL: [Role; ROLE_COUNT] = [
@@ -244,6 +260,14 @@ impl Role {
         Role::DangerOnRaised,
         Role::DangerOnOverlay,
         Role::Shell,
+        Role::Chart1Text,
+        Role::Chart2Text,
+        Role::Chart3Text,
+        Role::Chart4Text,
+        Role::Chart5Text,
+        Role::Chart6Text,
+        Role::Chart7Text,
+        Role::Chart8Text,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -326,6 +350,14 @@ impl Role {
             Role::DangerOnRaised => "danger-on-raised",
             Role::DangerOnOverlay => "danger-on-overlay",
             Role::Shell => "shell",
+            Role::Chart1Text => "chart-1-text",
+            Role::Chart2Text => "chart-2-text",
+            Role::Chart3Text => "chart-3-text",
+            Role::Chart4Text => "chart-4-text",
+            Role::Chart5Text => "chart-5-text",
+            Role::Chart6Text => "chart-6-text",
+            Role::Chart7Text => "chart-7-text",
+            Role::Chart8Text => "chart-8-text",
         }
     }
 
@@ -344,6 +376,14 @@ impl Role {
                     | Role::LineStrongOnOverlay
                     | Role::DangerOnRaised
                     | Role::DangerOnOverlay
+                    | Role::Chart1Text
+                    | Role::Chart2Text
+                    | Role::Chart3Text
+                    | Role::Chart4Text
+                    | Role::Chart5Text
+                    | Role::Chart6Text
+                    | Role::Chart7Text
+                    | Role::Chart8Text
             )
     }
 
@@ -387,6 +427,21 @@ impl Role {
             (Role::SurfaceOverlay, Role::Line) => Role::LineOnOverlay,
             (Role::SurfaceOverlay, Role::LineStrong) => Role::LineStrongOnOverlay,
             (Role::SurfaceOverlay, Role::Danger) => Role::DangerOnOverlay,
+            _ => self,
+        }
+    }
+
+    /// The role this one draws as where it colors text: a chart color moves until it reads.
+    pub const fn as_text(self) -> Role {
+        match self {
+            Role::Chart1 => Role::Chart1Text,
+            Role::Chart2 => Role::Chart2Text,
+            Role::Chart3 => Role::Chart3Text,
+            Role::Chart4 => Role::Chart4Text,
+            Role::Chart5 => Role::Chart5Text,
+            Role::Chart6 => Role::Chart6Text,
+            Role::Chart7 => Role::Chart7Text,
+            Role::Chart8 => Role::Chart8Text,
             _ => self,
         }
     }

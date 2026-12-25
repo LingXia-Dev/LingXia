@@ -50,6 +50,10 @@ Each role carries a `tier`, generated into Rust and JS:
 derived hue avoids the chart colours and yields to a status colour it would read as. A role a pack
 writes explicitly is used as written and held to the same pairs.
 
+A chart colour is a mark, 3:1. Where one colours text the engine paints its internal `chart-N-text`,
+moved until it reads on a code block's wash and line tints. `Palette::ink` alone resolves a node's
+text colour. A vector, a canvas or a `role="img"` box that names the colour itself keeps the series.
+
 Add a role only when a component needs a colour no existing role carries with a passing pair.
 
 ### Grounds

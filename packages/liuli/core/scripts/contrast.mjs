@@ -26,7 +26,12 @@ export const roleNames = JSON.parse(readFileSync(resolve(repo, 'contracts/view/s
  */
 export async function palette() {
   const generated = await import('@lingxia/view/theme').then(m => m.defaultPalette, () => undefined);
-  if (generated) return { source: '@lingxia/view/theme', roles: generated };
+  if (generated) {
+    // The chart colors as text, which the engine paints and the package does not name.
+    const recorded = JSON.parse(readFileSync(resolve(repo, 'contracts/view/palette.json'), 'utf8'));
+    const texts = look => Object.fromEntries(Object.entries(recorded[look]).filter(([name]) => name.endsWith('-text')));
+    return { source: '@lingxia/view/theme', roles: Object.fromEntries(looks.map(look => [look, { ...generated[look], ...texts(look) }])) };
+  }
   return { source: 'crates/lingxia-theme/packs/default.json', roles: JSON.parse(readFileSync(pack, 'utf8')).appearance };
 }
 
@@ -60,7 +65,8 @@ export function ratio(roles, pair) {
   // The foreground resolves under the surface it sits on: the translucent background's backdrop, or the background.
   const [role, percent] = pair.pair[0].split('/');
   const scope = (pair.over ?? pair.pair[1]).split('/')[0];
-  const drawn = [roleUnder(role, scope), percent].filter(part => part !== undefined).join('/');
+  const read = pair.minimum === '4.5:1' && roles[`${role}-text`] !== undefined ? `${role}-text` : role;
+  const drawn = [roleUnder(read, scope), percent].filter(part => part !== undefined).join('/');
   const specs = [drawn, pair.pair[1], ...(pair.over ? [pair.over] : [])];
   const missing = specs.map(spec => spec.split('/')[0]).filter(role => roles[role] === undefined);
   if (missing.length) return { missing: [...new Set(missing)] };
