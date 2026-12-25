@@ -50,6 +50,9 @@ line must be written `{' '}`. A string with `\n` needs `whitespace-pre-line` to 
 - `truncate` keeps one line and ends it with an ellipsis; `line-clamp-N` keeps N lines.
   Accessibility still reads the full string.
 - `break-all`, `break-keep`, `wrap-break-word` and `wrap-anywhere` control where long words break.
+  `wrap-break-word` (or `break-words`) cuts a word only where its box is narrower than it, and a box in a row
+  stays as wide as its longest word: give it `min-w-0` there. `wrap-anywhere` lets the box shrink by itself,
+  down to one letter.
 - `text-start`, `text-end`, `text-left`, `text-center`, `text-right`, `text-justify` align lines; `start`/`end`
   follow the text direction.
 - `uppercase`, `lowercase`, `capitalize` change only what is painted.

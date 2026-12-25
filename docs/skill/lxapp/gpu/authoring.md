@@ -63,7 +63,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - `<page>` is the root and absorbs safe-area insets and the keyboard. `<view>` is the only layout container: a flex column (`flex` alone means row; `grid` makes a grid). Overlap children with `grid *:col-start-1 *:row-start-1`.
 - A last-child `<scroll>`/`<List>` runs on under the tab bar, its end padded clear; `fixed` insets and `vh`/`dvh` measure the page's safe box, while an `absolute` child of `<page>` runs under the bars. Never add `env.insets` yourself: docked dialogs and the page already pad for them.
 - Every length (style, props, event fields, `env`) is in `px`, the same size at any screen density.
-- Row items shrink to min-content as in CSS: `min-w-0` to truncate, `shrink-0` to pin. `<button>` is unstyled as after Tailwind's preflight: give it fill, padding and radius.
+- Row items shrink to min-content as in CSS: `min-w-0` to truncate or to cut a long word (`break-words`), `shrink-0` to pin. `<button>` is unstyled as after Tailwind's preflight: give it fill, padding and radius.
 - Lay out from `useEnv()` (`viewport`, `sizeClass`, `insets`, `textScale`); `page.env.watch` is for Logic acting on a change itself, never to forward it with `page.update`. `env` has no `os`: lay out from `pointer` and `sizeClass`, and show a shortcut with `keyCaps(key)`.
 - Text follows the system font size (up to 2× by default; lxapp.json `maxTextScale`): prefer `min-h-*` over fixed heights. Whitespace collapses as in CSS; `whitespace-pre-line` keeps authored newlines.
 - A `<List>` needs a bounded height (fills `<page>`, `flex-1` in a bounded column, `h-*`/`max-h-*`); grown to its rows it never scrolls (`VIEW_LIST_UNBOUNDED`). Use `<List items getKey renderItem>` past 50 rows.
