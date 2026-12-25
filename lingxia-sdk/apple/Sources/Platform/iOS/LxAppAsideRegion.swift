@@ -66,13 +66,13 @@ final class LxAppAsideRegion {
         let host = owner.view!
 
         panel.isHidden = true
-        panel.backgroundColor = .systemBackground
+        panel.backgroundColor = AsidePalette.bar
         panel.clipsToBounds = true
         content.clipsToBounds = true
         panel.addSubview(content)
         panel.addSubview(strip)
         strip.addSubview(stripSeparator)
-        stripSeparator.backgroundColor = .separator
+        stripSeparator.backgroundColor = AsidePalette.line
 
         headerRow.axis = .horizontal
         headerRow.alignment = .center
@@ -391,10 +391,10 @@ final class LxAppAsideRegion {
         tab.directionalLayoutMargins = NSDirectionalEdgeInsets(
             top: 0, leading: header ? 2 : 10, bottom: 0, trailing: 0)
         tab.layer.cornerRadius = 8
-        tab.backgroundColor = selected && !header ? .secondarySystemFill : .clear
+        tab.backgroundColor = selected && !header ? AsidePalette.chip : .clear
         if children[id]?.isURL == true {
             let globe = UIImageView(image: Self.icon("icon_globe", Self.globeSize))
-            globe.tintColor = .secondaryLabel
+            globe.tintColor = AsidePalette.muted
             globe.contentMode = .scaleAspectFit
             globe.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
@@ -409,7 +409,7 @@ final class LxAppAsideRegion {
         label.font = header || selected
             ? .systemFont(ofSize: header ? 15 : 13, weight: .semibold)
             : .systemFont(ofSize: 13)
-        label.textColor = selected ? .label : .secondaryLabel
+        label.textColor = selected ? AsidePalette.text : AsidePalette.muted
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         if !header {
             label.widthAnchor.constraint(lessThanOrEqualToConstant: 120).isActive = true
@@ -417,7 +417,7 @@ final class LxAppAsideRegion {
         tab.addArrangedSubview(label)
         let close = UIButton(type: .system)
         close.setImage(Self.icon("icon_close_x", Self.closeIconSize), for: .normal)
-        close.tintColor = .secondaryLabel
+        close.tintColor = AsidePalette.muted
         close.alpha = selected ? 1 : 0.65
         close.accessibilityLabel = L10n.string("lx_common_close")
         close.addAction(UIAction { [weak self] _ in self?.close(id: id) }, for: .touchUpInside)
@@ -444,7 +444,7 @@ final class LxAppAsideRegion {
         _ button: UIButton, icon: String, label: String, action: @escaping () -> Void
     ) {
         button.setImage(Self.icon(icon, Self.controlIconSize), for: .normal)
-        button.tintColor = .secondaryLabel
+        button.tintColor = AsidePalette.muted
         button.accessibilityLabel = L10n.string(label)
         button.addAction(UIAction { _ in action() }, for: .touchUpInside)
     }
@@ -526,6 +526,27 @@ private final class TabChip: UIStackView {
     @objc private func tapped() { onTap?() }
 }
 
+/// The region's colors: a bar beside the page, and the tongue floating over it.
+@MainActor
+private enum AsidePalette {
+    static let bar = HostRole.color("surface", .systemBackground)
+    static let line = HostRole.color("line", .separator)
+    static let text = HostRole.color("text", .label)
+    static let muted = HostRole.color("text-muted", .secondaryLabel)
+    static let chip = HostRole.color("neutral-soft", .secondarySystemFill)
+    static let grip = HostRole.color("line-strong", .secondaryLabel.withAlphaComponent(0.45))
+    static let gripDragged = HostRole.color("text-muted", .secondaryLabel.withAlphaComponent(0.8))
+    // A raised piece in both appearances: the bar's dark fill is near the page's, so the tongue sits a step above it.
+    static let tongue = HostRole.color(
+        "surface-overlay", light: .white, dark: UIColor(red: 44 / 255, green: 44 / 255, blue: 46 / 255, alpha: 1))
+    /// Laid over `tongue`.
+    static let tonguePressed = HostRole.color(
+        "neutral-soft", light: UIColor(white: 0.95, alpha: 1),
+        dark: UIColor(red: 58 / 255, green: 58 / 255, blue: 60 / 255, alpha: 1))
+    static let tongueEdge = HostRole.color(
+        "line-on-overlay", light: UIColor(white: 0, alpha: 0.14), dark: UIColor(white: 1, alpha: 0.18))
+}
+
 /// The docked divider: a hairline with a grip, dragged to size the slot.
 private final class DividerView: UIView {
     var onDrag: ((CGFloat) -> Void)?
@@ -550,6 +571,9 @@ private final class DividerView: UIView {
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(reset))
         doubleTap.numberOfTapsRequired = 2
         addGestureRecognizer(doubleTap)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
+            (self: Self, _: UITraitCollection) in self.setNeedsDisplay()
+        }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -573,10 +597,10 @@ private final class DividerView: UIView {
 
     override func draw(_ rect: CGRect) {
         let hairline = 1 / UIScreen.main.scale
-        UIColor.separator.setFill()
+        AsidePalette.line.setFill()
         UIRectFill(CGRect(x: bounds.midX - hairline / 2, y: 0, width: hairline, height: bounds.height))
         guard draggable else { return }
-        UIColor.secondaryLabel.withAlphaComponent(dragging ? 0.8 : 0.45).setFill()
+        (dragging ? AsidePalette.gripDragged : AsidePalette.grip).setFill()
         let grip = CGRect(x: bounds.midX - 2, y: bounds.midY - 18, width: 4, height: 36)
         UIBezierPath(roundedRect: grip, cornerRadius: 2).fill()
     }
@@ -587,10 +611,6 @@ private final class DividerView: UIView {
 /// main brings the slot back.
 private final class TongueView: UIView {
     private static let arrowSize: CGFloat = 18
-    // A raised piece in both appearances: the panel's dark fill is near the page's, so the tongue sits a step above it.
-    private static let fill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 44 / 255, green: 44 / 255, blue: 46 / 255, alpha: 1) : .white }
-    private static let pressedFill = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 58 / 255, green: 58 / 255, blue: 60 / 255, alpha: 1) : UIColor(white: 0.95, alpha: 1) }
-    private static let edge = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.18) : UIColor(white: 0, alpha: 0.14) }
     var onRestore: (() -> Void)?
     var accent: UIColor = .label { didSet { setNeedsDisplay() } }
     var count = 0 { didSet { setNeedsDisplay() } }
@@ -605,8 +625,8 @@ private final class TongueView: UIView {
         accessibilityTraits = .button
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pulled(_:))))
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
-            self.setNeedsDisplay()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
+            (self: Self, _: UITraitCollection) in self.setNeedsDisplay()
         }
     }
 
@@ -665,11 +685,16 @@ private final class TongueView: UIView {
         context.saveGState()
         context.setShadow(offset: CGSize(width: -1, height: 0), blur: 4, color: UIColor.black.withAlphaComponent(0.16).cgColor)
         context.addPath(path)
-        context.setFillColor((pressed ? Self.pressedFill : Self.fill).resolvedColor(with: traitCollection).cgColor)
+        context.setFillColor(AsidePalette.tongue.resolvedColor(with: traitCollection).cgColor)
         context.fillPath()
         context.restoreGState()
+        if pressed {
+            context.addPath(path)
+            context.setFillColor(AsidePalette.tonguePressed.resolvedColor(with: traitCollection).cgColor)
+            context.fillPath()
+        }
         context.addPath(path)
-        context.setStrokeColor(Self.edge.resolvedColor(with: traitCollection).cgColor)
+        context.setStrokeColor(AsidePalette.tongueEdge.resolvedColor(with: traitCollection).cgColor)
         context.setLineWidth(0.75)
         context.strokePath()
 

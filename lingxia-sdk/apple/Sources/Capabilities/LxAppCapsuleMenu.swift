@@ -7,6 +7,25 @@ import UIKit
 import AppKit
 #endif
 
+#if os(iOS)
+/// The scrim of an open menu; it and the menu on it follow the current lxapp's scheme.
+@MainActor
+private final class CapsuleMenuBackdrop: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        applyScheme()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(applyScheme), name: .navBarStateChanged, object: nil)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func applyScheme() {
+        overrideUserInterfaceStyle = LxAppAppearanceRegistry.overlayIsDark() ? .dark : .light
+    }
+}
+#endif
+
 /// Capsule Menu Bottom Sheet
 /// Shows LxApp info and action buttons when clicking the 3-dots capsule button
 class LxAppCapsuleMenu {
@@ -50,8 +69,8 @@ class LxAppCapsuleMenu {
         let version = appInfo.version.toString()
         let releaseType = appInfo.release_type.toString()
 
-        let palette = LxAppAppearanceRegistry.overlayColors()
-        let backgroundView = UIView(frame: UIScreen.main.bounds)
+        let palette = LxAppAppearanceRegistry.overlayColors
+        let backgroundView = CapsuleMenuBackdrop(frame: UIScreen.main.bounds)
         backgroundView.backgroundColor = palette.scrim
         backgroundView.alpha = 0
 

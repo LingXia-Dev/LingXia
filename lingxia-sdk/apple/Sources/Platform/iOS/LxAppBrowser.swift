@@ -251,7 +251,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = BrowserPalette.floor
         applyBrowserAppearance()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
             self.setNeedsStatusBarAppearanceUpdate()
@@ -384,13 +384,14 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         // content stays below the status bar: websites can't inset for the notch
         // the way our own lxapp pages can, so the system status area must stay clear.
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
-        contentContainer.backgroundColor = .systemBackground
+        contentContainer.backgroundColor = BrowserPalette.floor
         contentContainer.clipsToBounds = true
         view.addSubview(contentContainer)
 
         // Status-bar chrome: a translucent strip behind the system status bar so it
         // reads cleanly (matching the bottom bar) instead of a bare white gap.
         statusBarChrome.translatesAutoresizingMaskIntoConstraints = false
+        statusBarChrome.contentView.backgroundColor = BrowserPalette.bar
         view.addSubview(statusBarChrome)
 
         // Bottom bar — full-width material panel pinned to the bottom safe area,
@@ -401,6 +402,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
 
         bottomBarBackground.translatesAutoresizingMaskIntoConstraints = false
         bottomBarBackground.clipsToBounds = true
+        bottomBarBackground.contentView.backgroundColor = BrowserPalette.bar
         bottomBar.addSubview(bottomBarBackground)
 
         let borderLine = UIView()
@@ -1267,6 +1269,7 @@ private final class LxAppBrowserTabSwitcherView: UIView, UITableViewDataSource, 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.text = L10n.string("lx_browser_tabs")
         titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        titleLabel.textColor = BrowserPalette.activeTitle
         panel.addSubview(titleLabel)
 
         let addButton = UIButton(type: .system)
@@ -1432,28 +1435,27 @@ private final class LxAppBrowserTabCell: UITableViewCell {
     }
 }
 
-/// Browser chrome colors: the light values are the original design, the dark
-/// ones match the host overlays (`LxAppAppearanceRegistry.overlayColors`).
+/// Browser chrome colors.
 @MainActor
 private enum BrowserPalette {
-    static let icon = dynamic(light: UIColor(white: 0.2, alpha: 1), dark: UIColor(white: 0.9, alpha: 1))
-    static let secondaryIcon = dynamic(light: UIColor(white: 0.4, alpha: 1), dark: UIColor(white: 0.63, alpha: 1))
-    static let text = dynamic(light: UIColor(white: 0.2, alpha: 1), dark: UIColor(white: 0.92, alpha: 1))
-    static let activeTitle = dynamic(light: UIColor(white: 0.1, alpha: 1), dark: .white)
-    static let inactiveTitle = dynamic(light: UIColor(white: 0.3, alpha: 1), dark: UIColor(white: 0.7, alpha: 1))
-    static let pill = dynamic(light: UIColor(white: 0.94, alpha: 1), dark: UIColor(white: 1, alpha: 0.12))
-    static let border = dynamic(light: UIColor(white: 0.88, alpha: 1), dark: UIColor(white: 1, alpha: 0.12))
-    static let divider = dynamic(light: UIColor(white: 0, alpha: 0.07), dark: UIColor(white: 1, alpha: 0.12))
-    static let surface = dynamic(light: .white, dark: UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1))
-    static let scrim = dynamic(light: UIColor(white: 0, alpha: 0.4), dark: UIColor(white: 0, alpha: 0.55))
-    static let warning = dynamic(
+    static let floor = HostRole.color("canvas", .systemBackground)
+    /// Over the bars' material, which shows only without a host theme.
+    static let bar = HostRole.color("surface", .clear)
+    static let icon = HostRole.color("text", light: UIColor(white: 0.2, alpha: 1), dark: UIColor(white: 0.9, alpha: 1))
+    static let secondaryIcon = HostRole.color("text-muted", light: UIColor(white: 0.4, alpha: 1), dark: UIColor(white: 0.63, alpha: 1))
+    static let text = HostRole.color("text", light: UIColor(white: 0.2, alpha: 1), dark: UIColor(white: 0.92, alpha: 1))
+    static let activeTitle = HostRole.color("text", light: UIColor(white: 0.1, alpha: 1), dark: .white)
+    static let inactiveTitle = HostRole.color("text-muted", light: UIColor(white: 0.3, alpha: 1), dark: UIColor(white: 0.7, alpha: 1))
+    static let pill = HostRole.color("surface-sunken", light: UIColor(white: 0.94, alpha: 1), dark: UIColor(white: 1, alpha: 0.12))
+    static let border = HostRole.color("line", light: UIColor(white: 0.88, alpha: 1), dark: UIColor(white: 1, alpha: 0.12))
+    static let divider = HostRole.color("line-on-overlay", light: UIColor(white: 0, alpha: 0.07), dark: UIColor(white: 1, alpha: 0.12))
+    static let surface = HostRole.color("surface-overlay", light: .white, dark: UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1))
+    static let scrim = HostRole.color("scrim", light: UIColor(white: 0, alpha: 0.4), dark: UIColor(white: 0, alpha: 0.55))
+    static let warning = HostRole.color(
+        "warning-mark",
         light: UIColor(red: 0.63, green: 0.36, blue: 0.0, alpha: 1),
         dark: UIColor(red: 1.0, green: 0.62, blue: 0.25, alpha: 1)
     )
-
-    private static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
-        UIColor { $0.userInterfaceStyle == .dark ? dark : light }
-    }
 }
 
 /// Render a design-set PDF icon (under `Resources/icons`) at a square size.

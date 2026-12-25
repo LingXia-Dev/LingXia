@@ -93,11 +93,10 @@ internal final class LxAppSheetViewController: UIViewController,
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // The sheet surface every host uses: white, or elevated dark gray.
-        view.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255, alpha: 1) : .white
-        }
+        // The page's own overlay color, so the card and the page on it are one surface.
+        view.backgroundColor = HostRole.color(
+            "surface-overlay", of: appId, light: .white,
+            dark: UIColor(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255, alpha: 1))
         view.clipsToBounds = true
 
         addChild(contentController)

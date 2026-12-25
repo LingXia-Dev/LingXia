@@ -73,13 +73,15 @@ extension LxApp {
     }
 
     nonisolated static func hostRolesChanged() {
-        #if os(macOS)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
+                #if os(macOS)
                 LxAppHostTheme.reapplyEverywhere()
+                #else
+                HostRole.reapplyEverywhere()
+                #endif
             }
         }
-        #endif
     }
 
     nonisolated static func openExternalUrlString(_ urlString: String) -> Bool {
