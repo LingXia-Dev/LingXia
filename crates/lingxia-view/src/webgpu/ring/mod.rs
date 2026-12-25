@@ -586,6 +586,14 @@ impl Ring {
         ready() || (self.poll(wgpu::PollType::Poll) && ready())
     }
 
+    /// Waits until the page queue has done the frames presented so far, `limit` at most.
+    pub fn finish(&self, limit: std::time::Duration) {
+        self.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: Some(limit),
+        });
+    }
+
     /// Polls the page device while a frame is on its queue: whether one was. The ring is not
     /// locked meanwhile, as the completions take its lock.
     fn poll(&self, how: wgpu::PollType) -> bool {

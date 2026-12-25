@@ -380,6 +380,12 @@ impl Shown {
         self.page.eval(&format!("__paint({red})")).unwrap();
         std::thread::sleep(Duration::from_millis(100));
     }
+
+    fn captured(&self, x: u32, y: u32) -> [u8; 3] {
+        let (width, _, pixels) = surfaces::capture(self.id).unwrap().expect("a capture");
+        let i = ((2 * y * width + 2 * x) * 4) as usize;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    }
 }
 
 /// Waits for the render thread to finish what is queued.
@@ -402,5 +408,39 @@ fn a_canvas_painted_once_shows_at_the_next_refresh_of_a_page_at_rest() {
         render_thread::rebind(shown.id);
         drain();
         assert_eq!(shown.pixel(40, 30), [red, 0, 0]);
+    }
+}
+
+/// A covered window's page completes its frames without presenting them, and no refresh follows.
+#[test]
+fn a_capture_of_a_covered_page_shows_what_its_canvas_painted_last() {
+    // Drawn as quads, and composited, where each canvas frame draws the page whole.
+    let blurred = ",h('view',{style:{position:'absolute',left:50,top:50,width:30,height:30,backdropFilter:'blur(4px)'}})";
+    for over in ["", blurred] {
+        let Some(mut shown) = Shown::open(&painted(over)) else {
+            return;
+        };
+        let mut revision = shown.settle(false);
+        // Covered with its last frame presented.
+        shown.paint(110);
+        surfaces::refresh_held(shown.id).unwrap();
+        assert_eq!(shown.pixel(40, 30), [110, 0, 0]);
+        for red in [120, 160, 200, 240] {
+            revision += 1;
+            let display = shown.frame(revision);
+            // Held while its draw still waits for the render thread.
+            let (go, wait) = std::sync::mpsc::channel::<()>();
+            render_thread::run(move || {
+                let _ = wait.recv();
+            });
+            shown.draw(revision, &display);
+            surfaces::mark_held(shown.id, revision);
+            go.send(()).unwrap();
+            drain();
+            shown.paint(red);
+            surfaces::refresh_held(shown.id).unwrap();
+            assert_eq!(shown.pixel(40, 30), [red, 0, 0], "read back");
+            assert_eq!(shown.captured(40, 30), [red, 0, 0], "captured");
+        }
     }
 }

@@ -382,7 +382,11 @@ impl Page {
         if id == 0 {
             return Ok(None);
         }
+        let held = self.host.presents_held();
         match render::run_now_within(Some(READBACK_WAIT), move || {
+            if held {
+                lingxia_view::renderer::surfaces::refresh_held(id)?;
+            }
             lingxia_view::renderer::surfaces::readback(id)
         }) {
             Some(frame) => frame,
@@ -403,7 +407,15 @@ impl Page {
         if id == 0 {
             return reply(Ok(None));
         }
-        render::run_ahead(move || reply(lingxia_view::renderer::surfaces::screenshot_png(id)));
+        let held = self.host.presents_held();
+        render::run_ahead(move || {
+            let refreshed = if held {
+                lingxia_view::renderer::surfaces::refresh_held(id)
+            } else {
+                Ok(())
+            };
+            reply(refreshed.and_then(|()| lingxia_view::renderer::surfaces::screenshot_png(id)));
+        });
     }
 
     /// The view left the window or the app went to the background: nothing presents.

@@ -558,6 +558,92 @@ pub fn tick(id: u64) -> bool {
     true
 }
 
+/// Draws `display`, the kept frame `revision`, again into the target that holds it, with the
+/// players' newest frames: whether one of them had a newer. Configuring the surface needs the
+/// device alone, so `work` is let go for that and taken again.
+fn redraw(
+    presenter: &Shared,
+    mut work: RwLockReadGuard<'static, ()>,
+    revision: u64,
+    display: &crate::DisplayList,
+) -> (RwLockReadGuard<'static, ()>, Result<bool, String>) {
+    let quads = lock(presenter).and_then(|mut held| held.redraw_video(revision, display, &[]));
+    let drawn = match quads {
+        Ok(Some(true)) => {
+            super::gpu::video::note_quads();
+            Ok(true)
+        }
+        Ok(Some(false)) => {
+            super::gpu::video::note_rebind(None);
+            Ok(false)
+        }
+        Ok(None) => {
+            let width = u32::from(display.width);
+            let height = u32::from(display.height);
+            let transparent = display.composites_with_alpha();
+            let job = loop {
+                let mut held = match lock(presenter) {
+                    Ok(held) => held,
+                    Err(error) => break Err(error),
+                };
+                if held.needs_configure(width, height, transparent) {
+                    drop(held);
+                    drop(work);
+                    let _binding = gpu_binding();
+                    let configured = lock(presenter)
+                        .and_then(|mut p| p.configure_for_prepare(width, height, transparent));
+                    drop(_binding);
+                    work = gpu_work();
+                    if let Err(error) = configured {
+                        break Err(error);
+                    }
+                    continue;
+                }
+                break held.begin_prepare(
+                    display,
+                    width,
+                    height,
+                    revision,
+                    display.requires_composition(),
+                );
+            };
+            match job {
+                Ok(Some(mut job)) => {
+                    let result = job.run(display);
+                    lock(presenter).and_then(|mut held| held.finish_prepare(job, result))
+                }
+                Ok(None) => Ok(false),
+                Err(error) => Err(error),
+            }
+        }
+        Err(error) => Err(error),
+    };
+    (work, drawn)
+}
+
+/// Before a capture while presents are held: no refresh draws the frames a canvas or a player
+/// got since the page last drew, so they are drawn into the kept frame here. Only then: a frame
+/// changed while the page presents would never show.
+pub fn refresh_held(id: u64) -> Result<(), String> {
+    use super::gpu::video;
+    let work = gpu_work();
+    let _layers = super::gpu::LayerTransaction::begin();
+    let Some(presenter) = presenter(id)? else {
+        return Ok(());
+    };
+    let Some((revision, display)) = lock(&presenter)?.take_read() else {
+        return Ok(());
+    };
+    video::finish_canvases(&display);
+    let (_work, drawn) = if video::has_new(&display) {
+        redraw(&presenter, work, revision, &display)
+    } else {
+        (work, Ok(false))
+    };
+    lock(&presenter)?.restore(revision, display);
+    drawn.map(|_| ())
+}
+
 /// Draws the kept frame again with the players' newest frames and shows it, with no View
 /// worker involved; nothing when no player has a new frame or a newer frame awaits its present.
 pub(crate) fn rebind(id: u64) -> Result<(), String> {
@@ -579,57 +665,8 @@ pub(crate) fn rebind(id: u64) -> Result<(), String> {
             .is_ok_and(|(device, _)| super::gpu::timing::start(device));
     let _abandon = sampled.then_some(super::gpu::timing::Abandon);
     let started = std::time::Instant::now();
-    let quads = lock(&presenter)?.redraw_video(revision, &display, &[]);
-    let drawn = match quads {
-        Ok(Some(true)) => {
-            super::gpu::video::note_quads();
-            Ok(true)
-        }
-        Ok(Some(false)) => {
-            super::gpu::video::note_rebind(None);
-            Ok(false)
-        }
-        Ok(None) => {
-            let width = u32::from(display.width);
-            let height = u32::from(display.height);
-            let transparent = display.composites_with_alpha();
-            let job = loop {
-                let mut held = match lock(&presenter) {
-                    Ok(held) => held,
-                    Err(error) => break Err(error),
-                };
-                if held.needs_configure(width, height, transparent) {
-                    drop(held);
-                    drop(work);
-                    let _binding = gpu_binding();
-                    let configured = lock(&presenter)
-                        .and_then(|mut p| p.configure_for_prepare(width, height, transparent));
-                    drop(_binding);
-                    work = gpu_work();
-                    if let Err(error) = configured {
-                        break Err(error);
-                    }
-                    continue;
-                }
-                break held.begin_prepare(
-                    &display,
-                    width,
-                    height,
-                    revision,
-                    display.requires_composition(),
-                );
-            };
-            match job {
-                Ok(Some(mut job)) => {
-                    let result = job.run(&display);
-                    lock(&presenter)?.finish_prepare(job, result)
-                }
-                Ok(None) => Ok(false),
-                Err(error) => Err(error),
-            }
-        }
-        Err(error) => Err(error),
-    };
+    let (again, drawn) = redraw(&presenter, work, revision, &display);
+    work = again;
     let render = crate::renderer::micros(started);
     let presenting = std::time::Instant::now();
     let (outcome, timings) = {

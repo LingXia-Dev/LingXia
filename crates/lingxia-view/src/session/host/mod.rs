@@ -1123,6 +1123,11 @@ impl<A: PlatformAdapter> ViewHost<A> {
         self.inner.sync_clock();
     }
 
+    /// Whether frames complete without presenting: the window is hidden or covered.
+    pub fn presents_held(&self) -> bool {
+        self.inner.presents_held()
+    }
+
     /// The presentation target is gone; nothing presents until it returns.
     pub fn surface_lost(&self) {
         // Off screen like a hidden page: its videos pause and keep their place.

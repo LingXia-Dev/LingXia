@@ -1428,6 +1428,16 @@ impl Presenter {
         self.retained.take()
     }
 
+    /// The kept frame, when it is the one [`Self::readback`] answers with: lent out as by
+    /// [`Self::take_due`].
+    pub(crate) fn take_read(&mut self) -> Option<(u64, Box<crate::DisplayList>)> {
+        let (revision, _) = self.retained.as_ref()?;
+        if self.held_revision.or(self.presented) != Some(*revision) {
+            return None;
+        }
+        self.retained.take()
+    }
+
     pub(crate) fn device_queue(&self) -> Result<(wgpu::Device, wgpu::Queue), String> {
         let context = self.context.lock()?;
         let device = &context.devices[self.device_id];
@@ -1834,11 +1844,9 @@ impl Presenter {
     }
 
     /// Marks `revision` as the newest completed frame while presents are held, so `readback`
-    /// returns it instead of an earlier presented slot.
+    /// returns it instead of an earlier presented slot. Its draw may still be queued.
     pub fn mark_held(&mut self, revision: u64) {
-        if self.prepared.contains(&Some(revision)) {
-            self.held_revision = Some(revision);
-        }
+        self.held_revision = Some(revision);
     }
 
     /// The newest frame this presenter holds, shown or waiting to be, as straight-alpha RGBA rows.
