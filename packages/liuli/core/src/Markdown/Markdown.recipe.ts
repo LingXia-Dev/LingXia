@@ -28,8 +28,9 @@ export const markdownParts = {
  * color. Nothing is colored but links.
  */
 export const markdownRecipe = {
+  /** A long address is cut at the edge; `anywhere`, so that a message's bubble around it narrows too. */
   root: {
-    base: 'self-stretch',
+    base: 'self-stretch wrap-anywhere',
     size: { sm: 'gap-2', md: 'gap-3' } satisfies Record<MarkdownSize, string>,
     selectable: 'select-text',
   },
@@ -89,8 +90,9 @@ export const markdownRecipe = {
   rule: {
     base: 'self-stretch h-px bg-line',
   },
+  /** Whole words, as in the Table's own stacked name: its longest one pushes the figure under it. */
   cell: {
-    base: 'text-footnote',
+    base: 'min-w-0 text-footnote break-words',
   },
   reference: {
     base: 'text-accent',

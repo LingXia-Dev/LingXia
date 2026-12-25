@@ -59,8 +59,8 @@ export const toastRecipe = {
   message: {
     /** The message's line: the icon's slot centers on one of it. */
     type: 'py-1.5 text-body',
-    base: 'grow shrink basis-0 min-w-0 py-1.5 text-body text-text whitespace-pre-line',
-    under: 'self-stretch py-1.5 text-body text-text whitespace-pre-line',
+    base: 'grow shrink basis-0 min-w-0 py-1.5 text-body text-text whitespace-pre-line break-words',
+    under: 'self-stretch py-1.5 text-body text-text whitespace-pre-line break-words',
   },
   /** The action's box: its own width beside the message or under it. */
   action: {

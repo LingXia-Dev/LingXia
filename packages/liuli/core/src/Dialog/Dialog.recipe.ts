@@ -68,7 +68,7 @@ export const dialogRecipe = {
     bare: 'justify-end',
   },
   title: {
-    base: 'grow basis-0 text-title font-semibold tracking-tight text-text',
+    base: 'grow basis-0 min-w-0 text-title font-semibold tracking-tight text-text break-words',
     sheet: 'pt-1',
   },
   /** One small control beside the title, on the close button's line. */
@@ -84,7 +84,7 @@ export const dialogRecipe = {
     base: 'size-5',
   },
   description: {
-    base: 'text-body text-muted whitespace-pre-line',
+    base: 'text-body text-muted whitespace-pre-line break-words',
     sheet: '-mt-2',
   },
   body: {
@@ -117,6 +117,6 @@ export const dialogRecipe = {
     base: 'size-5 shrink-0 text-danger',
   },
   failedText: {
-    base: 'flex-1 text-body text-text',
+    base: 'flex-1 min-w-0 text-body text-text break-words',
   },
 } as const;

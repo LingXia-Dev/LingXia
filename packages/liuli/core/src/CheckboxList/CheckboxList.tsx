@@ -135,7 +135,7 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
                   disabled={disabled || option.disabled}
                   readOnly={readOnly}
                   size={size}
-                  className={variant === 'divided' ? r.row.divided : undefined}
+                  className={variant === 'divided' ? r.row.divided : orientation === 'horizontal' ? r.row.horizontal : undefined}
                   data-testid={testId && `${testId}-${option.value}`}
                 />
               ))}

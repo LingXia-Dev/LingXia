@@ -34,10 +34,10 @@ export const actionSheetRecipe = {
     base: 'gap-0.5 px-3 pt-1 pb-1',
   },
   title: {
-    base: 'text-footnote font-semibold text-text',
+    base: 'text-footnote font-semibold text-text break-words',
   },
   description: {
-    base: 'text-footnote text-muted whitespace-pre-line',
+    base: 'text-footnote text-muted whitespace-pre-line break-words',
   },
   actions: {
     base: 'self-stretch gap-0.5',
@@ -61,7 +61,7 @@ export const actionSheetRecipe = {
   },
   itemLabel: {
     base: 'grow shrink min-w-0',
-    type: 'text-body',
+    type: 'text-body break-words',
   },
   /** Cancel stands apart, under a hairline. */
   cancel: {

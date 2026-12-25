@@ -56,11 +56,11 @@ export const switchRecipe = {
     base: 'flex-row items-center gap-1',
   },
   label: {
-    base: 'text-body text-text',
+    base: 'min-w-0 text-body text-text break-words',
     disabled: 'text-faint',
   },
   description: {
-    base: 'text-footnote text-muted whitespace-pre-line',
+    base: 'text-footnote text-muted whitespace-pre-line break-words',
   },
   /** A failed `changeAction`, under the label, until the next change. */
   failed: {

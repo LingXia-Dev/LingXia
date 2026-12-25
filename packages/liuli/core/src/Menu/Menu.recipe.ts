@@ -83,12 +83,12 @@ export const menuRecipe = {
     base: 'grow shrink min-w-0 gap-0.5',
   },
   itemLabel: {
-    base: 'text-body',
+    base: 'text-body break-words',
     /** A destructive item is red in word and icon, as menus are on every platform. */
     variant: { default: '', destructive: 'text-danger' } satisfies Record<MenuItemVariant, string>,
   },
   itemDescription: {
-    base: 'text-footnote text-muted',
+    base: 'text-footnote text-muted break-words',
   },
   /** After the text, at the trailing edge, so it mirrors in RTL; muted, as a shortcut is in a platform menu. */
   itemEnd: {
@@ -121,7 +121,7 @@ export const menuRecipe = {
   back: {
     base: 'gap-2',
     /** Sized by its words and wrapping, never cut: it names where the row goes. */
-    label: 'grow shrink min-w-0 text-body font-medium',
+    label: 'grow shrink min-w-0 text-body font-medium break-words',
   },
   divider: {
     base: 'h-px -mx-1 my-1 bg-line',

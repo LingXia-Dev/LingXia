@@ -949,7 +949,7 @@ function TableRowView({ row, rowKey: key, columns, look, selected, isChecked, it
       rest.length > 0 && (
         <view key="rest" style={indent} className={r.pairs.base}>
           {rest.map(column => (
-            <view key={column.field} {...read(column, isRead)} className={r.pair.base}>
+            <view key={column.field} {...read(column, isRead)} className={cx(r.pair.base, column.renderCell ? r.pair.custom : r.pair.text)}>
               <text aria-hidden={isRead || undefined} className={r.pairHeading.base}>{column.header}</text>
               {drawn(column, isRead, r.pairValue.base)}
             </view>
