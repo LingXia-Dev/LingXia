@@ -219,8 +219,7 @@ key and a SHA-256 of the content, for the lowered styles beside it as well; a
 renamed, truncated or damaged file is removed on read. This guards against
 damage, not against a program of the same user that writes there on purpose. A
 read refreshes the file's mtime, and trimming drops the oldest files beyond 32
-MB, never the one just written. On Windows the bootstrap names no directory, so
-bytecode stays in memory for the process.
+MB, never the one just written.
 
 ## WebGPU pipelines
 
