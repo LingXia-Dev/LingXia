@@ -210,23 +210,31 @@ pub(crate) fn downsample(
     sw: usize,
     sh: usize,
 ) -> Vec<Px> {
+    debug_assert!(factor <= 8 && w.div_ceil(factor) == sw && h.div_ceil(factor) == sh);
     let mut out = vec![[0u8; 4]; sw * sh];
-    for sy in 0..sh {
-        let (y0, y1) = (sy * factor, ((sy + 1) * factor).min(h));
-        for sx in 0..sw {
-            let (x0, x1) = (sx * factor, ((sx + 1) * factor).min(w));
-            let mut sum = [0u32; 4];
-            for y in y0..y1 {
-                for p in &px[y * w + x0..y * w + x1] {
-                    for c in 0..4 {
-                        sum[c] += u32::from(p[c]);
+    let per = super::rows_per_piece(sh);
+    super::in_chunks(&mut out, per * sw, w * h, &|piece, out| {
+        // Channels summed two to a word, 16 bits apiece: at most 8 × 8 pixels of 255 fit.
+        let mut sums = vec![[0u32; 2]; sw];
+        for (sy, out) in (piece * per..).zip(out.chunks_exact_mut(sw)) {
+            sums.fill([0; 2]);
+            let rows = &px[sy * factor * w..((sy + 1) * factor).min(h) * w];
+            for row in rows.chunks_exact(w) {
+                for (sum, block) in sums.iter_mut().zip(row.chunks(factor)) {
+                    for p in block {
+                        let p = u32::from_le_bytes(*p);
+                        sum[0] += p & 0x00ff_00ff;
+                        sum[1] += (p >> 8) & 0x00ff_00ff;
                     }
                 }
             }
-            let n = ((y1 - y0) * (x1 - x0)) as u32;
-            out[sy * sw + sx] = sum.map(|s| ((s + n / 2) / n) as u8);
+            for (sx, (o, &[even, odd])) in out.iter_mut().zip(&sums).enumerate() {
+                let n = (rows.len() / w * factor.min(w - sx * factor)) as u32;
+                let mean = |s: u32| (((s & 0xffff) + n / 2) / n) as u8;
+                *o = [mean(even), mean(odd), mean(even >> 16), mean(odd >> 16)];
+            }
         }
-    }
+    });
     out
 }
 
@@ -470,6 +478,28 @@ mod tests {
                 let i = y as usize * w + x as usize;
                 assert_eq!(across[i], window(&|d| at(x + d, y)), "across {x},{y}");
                 assert_eq!(down[i], window(&|d| at(x, y + d)), "down {x},{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shrunk_image_matches_each_block_averaged_alone() {
+        for (w, h) in [(1, 1), (8, 8), (61, 47), (200, 3)] {
+            let px = noise(w * h);
+            for factor in 2..=8 {
+                let (sw, sh) = (w.div_ceil(factor), h.div_ceil(factor));
+                let got = downsample(&px, w, h, factor, sw, sh);
+                for (i, got) in got.iter().enumerate() {
+                    let (sx, sy) = (i % sw * factor, i / sw * factor);
+                    let block = (sy..(sy + factor).min(h))
+                        .flat_map(|y| (sx..(sx + factor).min(w)).map(move |x| y * w + x));
+                    let n = block.clone().count() as u32;
+                    let want: Px = std::array::from_fn(|c| {
+                        let sum: u32 = block.clone().map(|at| u32::from(px[at][c])).sum();
+                        ((sum + n / 2) / n) as u8
+                    });
+                    assert_eq!(*got, want, "{w}x{h} by {factor}, {i}");
+                }
             }
         }
     }
