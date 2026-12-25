@@ -187,6 +187,17 @@ fn has_keyboard(window: HWND) -> bool {
     false
 }
 
+/// The window that gets the keyboard as `host` comes to the front: it stays in a float, or in a
+/// dialog of one, that has it.
+pub(super) fn front_of(host: HWND) -> HWND {
+    let in_float = floats(host)
+        .iter()
+        .any(|float| !float.waiting && has_keyboard(hwnd_from_handle(float.window)));
+    keyboard_window(host)
+        .filter(|_| in_float)
+        .map_or(host, hwnd_from_handle)
+}
+
 pub(super) fn activate(window: HWND) {
     unsafe {
         let foreground = WindowsAndMessaging::GetForegroundWindow();

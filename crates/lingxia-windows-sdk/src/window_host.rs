@@ -199,6 +199,17 @@ fn focus_in_content(key: &str) -> bool {
 /// host itself, which leaves a field in a page (its own thread's window) without keys.
 static DEACTIVATED_FOCUS: Mutex<Vec<(isize, isize)>> = Mutex::new(Vec::new());
 
+/// Puts `host` in front, with the keyboard where [`cover::front_of`] leaves it, and answers that
+/// window.
+fn put_in_front(host: HWND) -> HWND {
+    let front = cover::front_of(host);
+    unsafe {
+        let _ = WindowsAndMessaging::BringWindowToTop(front);
+        let _ = WindowsAndMessaging::SetForegroundWindow(front);
+    }
+    front
+}
+
 /// Focuses the host window unless a child of it, such as a page's field, already has the focus.
 fn focus_host_unless_inside(hwnd: HWND) {
     // SAFETY: focus queries and a focus change on this thread's window.
@@ -1421,7 +1432,7 @@ fn show_presented_host(webtag: &WebTag, host: HWND) -> StdResult<()> {
 /// (and flashing its taskbar button when Windows refuses).
 fn show_host_window(host: HWND) {
     let forward = shown_window_comes_forward();
-    let activate = if forward {
+    let activate = if forward && cover::front_of(host) == host {
         WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
     } else {
         WindowsAndMessaging::SWP_NOACTIVATE
@@ -1440,8 +1451,7 @@ fn show_host_window(host: HWND) {
                 | activate,
         );
         if forward {
-            let _ = WindowsAndMessaging::BringWindowToTop(host);
-            let _ = WindowsAndMessaging::SetForegroundWindow(host);
+            put_in_front(host);
         }
     }
 }
@@ -8009,9 +8019,9 @@ unsafe fn bring_to_foreground(hwnd: HWND) {
         let attached = fg_thread != 0
             && fg_thread != this_thread
             && AttachThreadInput(this_thread, fg_thread, true).as_bool();
-        let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
-        let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-        focus_host_unless_inside(hwnd);
+        if put_in_front(hwnd) == hwnd {
+            focus_host_unless_inside(hwnd);
+        }
         if attached {
             let _ = AttachThreadInput(this_thread, fg_thread, false);
         }
@@ -10816,16 +10826,15 @@ fn show_replaced_host(webtag: &WebTag, host: HWND, activate: bool) -> StdResult<
         let mut flags = WindowsAndMessaging::SWP_NOMOVE
             | WindowsAndMessaging::SWP_NOSIZE
             | WindowsAndMessaging::SWP_SHOWWINDOW;
-        if !activate {
+        if !activate || cover::front_of(host) != host {
             flags |= WindowsAndMessaging::SWP_NOACTIVATE;
         }
         unsafe {
             WindowsAndMessaging::SetWindowPos(host, None, 0, 0, 0, 0, flags)
                 .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))?;
-            if activate {
-                let _ = WindowsAndMessaging::BringWindowToTop(host);
-                let _ = WindowsAndMessaging::SetForegroundWindow(host);
-            }
+        }
+        if activate {
+            put_in_front(host);
         }
         Ok(())
     })
@@ -14141,6 +14150,56 @@ mod tests {
         assert!(sidebar_tabbar_popup_for_owner(owner).is_none());
         unsafe {
             let _ = WindowsAndMessaging::DestroyWindow(owner);
+        }
+    }
+
+    /// The app brings its window to the front for what it opens, also where that brought the
+    /// float back a moment before.
+    #[test]
+    fn the_window_that_comes_to_the_front_leaves_the_keyboard_in_its_float() {
+        use super::*;
+        use windows::Win32::UI::Input::KeyboardAndMouse::SetActiveWindow;
+        use windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE;
+        let window = |owner: Option<HWND>| {
+            unsafe {
+                WindowsAndMessaging::CreateWindowExW(
+                    WindowsAndMessaging::WS_EX_TOOLWINDOW | WindowsAndMessaging::WS_EX_NOACTIVATE,
+                    w!("STATIC"),
+                    PCWSTR::null(),
+                    WS_POPUP | WS_VISIBLE,
+                    0,
+                    0,
+                    1,
+                    1,
+                    owner,
+                    None,
+                    None,
+                    None,
+                )
+            }
+            .unwrap()
+        };
+        let host = window(None);
+        let float = window(Some(host));
+        let dialog = window(Some(float));
+        let key = "front-of-test";
+        let layout = FloatingOverlayLayout {
+            placement: WindowsFloatPlacement::default(),
+            anchor_webtag_key: None,
+            cover: false,
+        };
+        register_floating_overlay(host, key, float, layout, false);
+        for (active, front) in [(float, float), (dialog, dialog), (host, host)] {
+            let _ = unsafe { SetActiveWindow(active) };
+            put_in_front(host);
+            assert_eq!(cover::keyboard_window(host), Some(hwnd_handle(front)));
+        }
+        let _ = unsafe { SetActiveWindow(float) };
+        update_floating_overlay(key, |float| float.kept_back = true);
+        assert_eq!(cover::front_of(host), host, "gone with its lxapp");
+        unregister_floating_overlay(key);
+        unsafe {
+            let _ = WindowsAndMessaging::DestroyWindow(host);
         }
     }
 
