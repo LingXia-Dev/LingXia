@@ -137,6 +137,9 @@ names. All four → release-signed; otherwise debug-signed.
 
 `--dist sideload` (default) builds an APK for sideloading and Chinese stores;
 `--dist play` builds an AAB for Google Play, with this keystore as upload key.
+It drops permissions Play restricts: `REQUEST_INSTALL_PACKAGES` and the
+`READ_MEDIA_*` ones. `lx.pick.media` then opens the system photo picker on
+Android 13+. To keep one, declare it in `android/app/src/main/AndroidManifest.xml`.
 
 ### Windows
 
@@ -214,6 +217,20 @@ Xiaomi needs none; credentials from the matching `lingxia account login`).
 ```bash
 lingxia package --platform windows --env prod --format msix
 lingxia store submit --platform windows
+```
+
+### Google Play
+
+- Upload the app's first bundle in Play Console; the API takes the ones after it.
+- `lingxia account login googleplay --service-account-json <key.json>`: a
+  service account invited under Users and permissions, with the right to
+  release to the track.
+- The upload is a draft release on `--track` (default `internal`); roll it out
+  in the console. Each upload needs a higher `productVersion`.
+
+```bash
+lingxia package --platform android --env prod --dist play
+lingxia store submit --platform googleplay
 ```
 
 ### Apple

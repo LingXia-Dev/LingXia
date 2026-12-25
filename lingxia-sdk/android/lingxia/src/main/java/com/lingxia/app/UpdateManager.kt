@@ -139,9 +139,7 @@ internal object UpdateManager {
         // settings on every onResume — drop the pending install (only if it's
         // still our path) and surface a toast so they can re-trigger it
         // intentionally.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !activity.packageManager.canRequestPackageInstalls()
-        ) {
+        if (needsInstallPermission(activity)) {
             Log.w(TAG, "Discarding pending install: install permission still not granted")
             pendingInstallPath.compareAndSet(apkPath, null)
             showInstallErrorToast(
@@ -783,8 +781,14 @@ internal object UpdateManager {
     }
 
     private fun needsInstallPermission(activity: Activity): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return try {
             !activity.packageManager.canRequestPackageInstalls()
+        } catch (_: SecurityException) {
+            // The app does not declare REQUEST_INSTALL_PACKAGES, as a Google Play bundle: no
+            // setting can grant it, and the install attempt reports the failure.
+            false
+        }
     }
 
     // UI-thread callers must not parse or copy an APK inline; run validation

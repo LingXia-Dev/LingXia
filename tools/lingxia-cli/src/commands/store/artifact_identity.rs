@@ -38,6 +38,40 @@ pub fn verify(artifact: &Path, expected: &str) -> Result<()> {
     }
 }
 
+/// Refuses a bundle Google Play cannot take for its signature: none, or the debug key's, which
+/// the Gradle build falls back to without a release keystore.
+pub fn verify_bundle_signature(artifact: &Path) -> Result<()> {
+    let file =
+        std::fs::File::open(artifact).with_context(|| format!("open {}", artifact.display()))?;
+    let mut zip =
+        zip::ZipArchive::new(file).with_context(|| format!("read {}", artifact.display()))?;
+    let signatures: Vec<usize> = (0..zip.len())
+        .filter(|i| {
+            zip.name_for_index(*i)
+                .and_then(|name| name.ok())
+                .is_some_and(|name| {
+                    name.starts_with("META-INF/")
+                        && [".RSA", ".DSA", ".EC"]
+                            .iter()
+                            .any(|ext| name.ends_with(ext))
+                })
+        })
+        .collect();
+    let how =
+        "Set the release keystore (RELEASE_* in android/keystore.properties) and package again.";
+    if signatures.is_empty() {
+        bail!("{} is not signed. {how}", artifact.display());
+    }
+    for index in signatures {
+        let mut block = Vec::new();
+        zip.by_index(index)?.read_to_end(&mut block)?;
+        if block.windows(13).any(|bytes| bytes == b"Android Debug") {
+            bail!("{} is signed with the debug key. {how}", artifact.display());
+        }
+    }
+    Ok(())
+}
+
 fn extract(artifact: &Path) -> Result<Extracted> {
     let ext = artifact
         .extension()
@@ -261,6 +295,22 @@ mod tests {
 
         verify(&path, "Example.App").unwrap();
         assert!(verify(&path, "Other.App").is_err());
+    }
+
+    #[test]
+    fn a_bundle_needs_a_release_signature() {
+        let dir = tempfile::tempdir().unwrap();
+        let check = |entries: &[(&str, &[u8])]| {
+            let path = dir.path().join("app.aab");
+            std::fs::write(&path, write_zip(entries)).unwrap();
+            verify_bundle_signature(&path).map_err(|error| error.to_string())
+        };
+        let manifest: (&str, &[u8]) = ("base/manifest/AndroidManifest.xml", b"x");
+        assert!(check(&[manifest]).unwrap_err().contains("not signed"));
+        let debug: &[u8] = b"..CN=Android Debug, O=Android..";
+        let error = check(&[manifest, ("META-INF/ANDROIDD.RSA", debug)]).unwrap_err();
+        assert!(error.contains("debug key"), "{error}");
+        check(&[manifest, ("META-INF/RELEASE.RSA", b"..CN=Example..")]).unwrap();
     }
 
     #[test]
