@@ -20,6 +20,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.APIs.LxAppSurface
@@ -245,6 +246,11 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
                 pane.currentWebView?.pause()
             }
         }
+        restyle()
+    }
+
+    /** The strip and the frame in the colors in effect now. */
+    fun restyle() {
         bindTabs()
         layout()
     }
@@ -266,9 +272,9 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         // Its fill runs under the side and bottom system bars and a cutout; its strip and pages stay clear.
         val edges = barEdges()
         view.setPadding(edges.left, status, edges.right, edges.bottom)
-        view.setBackgroundColor(if (over) palette.surface else activity.mainPane.statusBandColor())
+        view.setBackgroundColor(if (over) palette.bar else activity.mainPane.statusBandColor())
         view.elevation = if (over) dp(8f).toFloat() else 0f
-        strip.setBackgroundColor(palette.surface)
+        strip.setBackgroundColor(palette.bar)
         val maximized = slot?.maximized == true
         maximize.visibility = if (canDock() && slot?.overlay != true || maximized) View.VISIBLE else View.GONE
         maximize.setImageResource(if (maximized) R.drawable.icon_fullscreen_exit else R.drawable.icon_fullscreen_enter)
@@ -298,7 +304,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             ear.color = activity.mainPane.tabBar?.config?.selectedColor ?: palette.title
             ear.fill = palette.surface
             ear.stroke = palette.separator
-            ear.pressedFill = palette.secondaryFill
+            ear.pressedFill = ColorUtils.compositeColors(palette.secondaryFill, palette.surface)
             ear.count = slot?.children?.count(::hosts) ?: 0
         }
         listOf(view, divider, ear).forEach { host.bringChildToFront(it) }

@@ -76,7 +76,7 @@ internal object LxAppBrowser {
     private var startViewWaits = 0
     private var startViewWaitPending = false
 
-    /** Chrome colors; the light set is the original design. */
+    /** Chrome colors: the host theme's roles, or these fixed sets when the product ships no theme. */
     private data class Palette(
         val dark: Boolean,
         val canvas: Int,
@@ -129,6 +129,33 @@ internal object LxAppBrowser {
     )
 
     private var palette = lightPalette
+
+    private fun hostPalette(dark: Boolean): Palette? {
+        fun role(name: String): Int? = NativeApi.themeColor("", name, dark)
+        val text = role("text") ?: return null
+        val muted = role("text-muted") ?: return null
+        return Palette(
+            dark = dark,
+            canvas = role("canvas") ?: return null,
+            bar = role("surface") ?: return null,
+            stroke = role("line") ?: return null,
+            pill = role("surface-sunken") ?: return null,
+            icon = text,
+            secondaryIcon = muted,
+            text = text,
+            hint = muted,
+            warning = role("warning-mark") ?: return null,
+            surface = role("surface-overlay") ?: return null,
+            activeRow = role("neutral-soft") ?: return null,
+            title = text,
+            scrim = role("scrim") ?: return null
+        )
+    }
+
+    private fun currentPalette(): Palette {
+        val dark = resolveDark()
+        return hostPalette(dark) ?: if (dark) darkPalette else lightPalette
+    }
 
     private val chromeRefreshRunnable = object : Runnable {
         override fun run() {
@@ -230,11 +257,12 @@ internal object LxAppBrowser {
     }
 
     private fun applyAppearance(activity: Activity) {
-        val next = if (resolveDark()) darkPalette else lightPalette
+        val next = currentPalette()
         if (next != palette) {
+            val flipped = next.dark != palette.dark
             palette = next
             restyleChrome(activity)
-            applyTabsAppearance()
+            if (flipped) applyTabsAppearance()
         }
         assertBarGlyphs(activity)
     }
@@ -341,7 +369,7 @@ internal object LxAppBrowser {
 
         val rootView = activity.window.decorView as? ViewGroup ?: return false
         val density = activity.resources.displayMetrics.density
-        palette = if (resolveDark()) darkPalette else lightPalette
+        palette = currentPalette()
 
         val container = FrameLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(

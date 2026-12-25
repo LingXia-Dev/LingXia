@@ -2231,8 +2231,8 @@ internal class LxAppPane(
     /**
      * The colour the canvas behind the page should be.
      *
-     * The theme's `canvas` first: it is the colour the lxapp paints
-     * its own page with, so every strip of canvas the page does not cover —
+     * The theme's page floor first, `canvas`, or `surface-overlay` in a sheet: it is the
+     * colour the lxapp paints its own page with, so every strip of canvas the page does not cover —
      * the one a pull-to-refresh opens above it, the one a navigation
      * transition slides views across — reads as part of the page rather than
      * as a seam. The activity theme is the fallback, and a poor one on its
@@ -2244,9 +2244,10 @@ internal class LxAppPane(
      */
     internal fun resolveCanvasColor(): Int? {
         gpuChrome?.let { return it.canvas }
+        val inSheet = !isMain && hasCapsule
         val dark = (activity.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        NativeApi.themeColor(appId, "canvas", dark)?.let { return it }
+        NativeApi.themeColor(appId, if (inSheet) "surface-overlay" else "canvas", dark)?.let { return it }
 
         val value = android.util.TypedValue()
         if (!activity.theme.resolveAttribute(android.R.attr.colorBackground, value, true)) return null

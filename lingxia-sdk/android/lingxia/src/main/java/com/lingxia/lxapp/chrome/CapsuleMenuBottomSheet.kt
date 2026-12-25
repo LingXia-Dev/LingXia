@@ -21,6 +21,7 @@ import android.widget.TextView
 import com.lingxia.lxapp.ActivityInsets
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
 
 /**
  * Bottom sheet menu that appears when clicking the capsule menu (3-dots) button.
@@ -42,6 +43,16 @@ internal object CapsuleMenuBottomSheet {
         val color: Int = Color.parseColor("#333333")
     )
 
+    /** The open menu, tagged with its lxapp. */
+    private var shown: WeakReference<View>? = null
+
+    /** An open menu takes the colors in effect now. */
+    fun refresh() {
+        val container = shown?.get()?.takeIf { it.isAttachedToWindow } ?: return
+        (container.parent as ViewGroup).removeView(container)
+        show(container.context as Activity, container.tag as String)
+    }
+
     fun show(activity: Activity, appId: String) {
         val lxappInfo = NativeApi.getLxAppInfo(appId)
         if (lxappInfo == null) {
@@ -54,24 +65,25 @@ internal object CapsuleMenuBottomSheet {
                 iconResId = R.drawable.icon_clean_cache,
                 title = Lingxia.localizedString(activity, R.string.lx_capsule_clean_cache),
                 action = NativeApi.CAPSULE_ACTION_CLEAN_CACHE_RESTART,
-                color = palette.secondaryText
+                color = palette.action
             ),
             MenuItem(
                 iconResId = R.drawable.icon_restart,
                 title = Lingxia.localizedString(activity, R.string.lx_capsule_restart),
                 action = NativeApi.CAPSULE_ACTION_RESTART,
-                color = palette.secondaryText
+                color = palette.action
             ),
             MenuItem(
                 iconResId = R.drawable.icon_uninstall,
                 title = Lingxia.localizedString(activity, R.string.lx_capsule_uninstall),
                 action = NativeApi.CAPSULE_ACTION_UNINSTALL,
-                color = palette.secondaryText
+                color = palette.action
             )
-        ) + parseMoreActions(NativeApi.getLxAppMoreActions(appId), palette.secondaryText)
+        ) + parseMoreActions(NativeApi.getLxAppMoreActions(appId), palette.action)
 
         val rootView = activity.window.decorView as ViewGroup
         val container = FrameLayout(activity).apply {
+            tag = appId
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -93,6 +105,7 @@ internal object CapsuleMenuBottomSheet {
         container.addView(menuView)
 
         rootView.addView(container)
+        shown = WeakReference(container)
     }
 
     private fun parseMoreActions(json: String, color: Int): List<MenuItem> {
