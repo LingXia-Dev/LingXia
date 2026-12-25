@@ -580,7 +580,28 @@ impl Ring {
 
     /// Whether a frame newer than `seen` is ready.
     pub fn has_new(&self, seen: u64) -> bool {
-        Self::newest(&self.lock()).is_some_and(|(_, seq)| seq > seen)
+        let ready = || Self::newest(&self.lock()).is_some_and(|(_, seq)| seq > seen);
+        // Only a poll tells that a frame is finished, and a page that drew its last one polls
+        // no more.
+        ready() || (self.poll(wgpu::PollType::Poll) && ready())
+    }
+
+    /// Polls the page device while a frame is on its queue: whether one was. The ring is not
+    /// locked meanwhile, as the completions take its lock.
+    fn poll(&self, how: wgpu::PollType) -> bool {
+        let device = {
+            let inner = self.lock();
+            inner
+                .slots
+                .iter()
+                .any(|entry| matches!(entry.state, State::InFlight(_)))
+                .then(|| inner.page_device.clone())
+                .flatten()
+        };
+        device.is_some_and(|device| {
+            let _ = device.poll(how);
+            true
+        })
     }
 
     /// The canvas's scale, for the compositor's placement.

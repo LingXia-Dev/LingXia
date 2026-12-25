@@ -360,3 +360,47 @@ fn a_backdrop_over_the_canvas_draws_whole_with_each_canvas_frame() {
     }
     assert!(seen.len() > 1, "the canvas's frames reach the screen");
 }
+
+/// A canvas a page fills with the red `__paint` is called with, and nothing else draws; `over`
+/// as in [`shades`].
+fn painted(over: &str) -> String {
+    format!(
+        "function render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#ffffff'}}}},h('canvas',{{context:'webgpu','aria-label':'Painted',style:{{width:100,height:100}},onContext:async e=>{{\
+const gpu=__lingxiaWebGPUTest.gpu;const d=await (await gpu.requestAdapter()).requestDevice();\
+const c=e.canvas.getContext('webgpu');c.configure({{device:d,format:gpu.getPreferredCanvasFormat(),alphaMode:'opaque'}});\
+globalThis.__paint=red=>{{const en=d.createCommandEncoder();en.beginRenderPass({{colorAttachments:[{{view:c.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:{{r:red/255,g:0,b:0,a:1}}}}]}}).end();d.queue.submit([en.finish()])}};\
+__paint(80)}}}}){over})}}"
+    )
+}
+
+impl Shown {
+    /// Paints a [`painted`] canvas and leaves the page's device alone, as a page at rest does;
+    /// long enough for the GPU to have done it.
+    fn paint(&self, red: u8) {
+        self.page.eval(&format!("__paint({red})")).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Waits for the render thread to finish what is queued.
+fn drain() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    render_thread::run(move || {
+        let _ = tx.send(());
+    });
+    rx.recv().unwrap();
+}
+
+#[test]
+fn a_canvas_painted_once_shows_at_the_next_refresh_of_a_page_at_rest() {
+    let Some(mut shown) = Shown::open(&painted("")) else {
+        return;
+    };
+    shown.settle(false);
+    for red in [120, 160, 200] {
+        shown.paint(red);
+        render_thread::rebind(shown.id);
+        drain();
+        assert_eq!(shown.pixel(40, 30), [red, 0, 0]);
+    }
+}
