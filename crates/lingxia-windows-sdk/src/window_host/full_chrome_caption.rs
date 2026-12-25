@@ -8,6 +8,7 @@
 //! so the window still moves.
 
 use super::*;
+use lingxia_logic::{I18nKey, i18n};
 use lingxia_windows_contract::WindowsFrameButton;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -31,15 +32,14 @@ struct CaptionOverlay {
     ax_close: isize,
 }
 
-/// The name of each caption control for a screen reader, in the app's language.
-fn ax_caption_name(button: WindowsFrameButton, maximized: bool) -> String {
-    let (key, fallback) = match button {
-        WindowsFrameButton::Minimize => ("window.minimize", "Minimize"),
-        WindowsFrameButton::Maximize if maximized => ("aside.restore", "Restore"),
-        WindowsFrameButton::Maximize => ("aside.maximize", "Maximize"),
-        WindowsFrameButton::Close => ("common.close", "Close"),
-    };
-    lingxia_platform::i18n::text(key, fallback)
+/// What each caption control is called for a screen reader.
+fn ax_caption_name(button: WindowsFrameButton, maximized: bool) -> I18nKey {
+    match button {
+        WindowsFrameButton::Minimize => I18nKey::WindowMinimize,
+        WindowsFrameButton::Maximize if maximized => I18nKey::AsideRestore,
+        WindowsFrameButton::Maximize => I18nKey::AsideMaximize,
+        WindowsFrameButton::Close => I18nKey::CommonClose,
+    }
 }
 
 fn ax_button_id(button: WindowsFrameButton) -> isize {
@@ -298,7 +298,7 @@ fn sync_ax_buttons(host: HWND, strip: RECT) -> [isize; 3] {
             continue;
         }
         let (_, rect) = rects[index];
-        name_ax_button(hwnd, button, maximized);
+        name_ax_button(hwnd, button, maximized, i18n::t);
         unsafe {
             let _ = WindowsAndMessaging::SetWindowPos(
                 hwnd,
@@ -314,8 +314,13 @@ fn sync_ax_buttons(host: HWND, strip: RECT) -> [isize; 3] {
     handles
 }
 
-fn name_ax_button(hwnd: HWND, button: WindowsFrameButton, maximized: bool) {
-    let name = wide(&ax_caption_name(button, maximized));
+fn name_ax_button(
+    hwnd: HWND,
+    button: WindowsFrameButton,
+    maximized: bool,
+    word: impl Fn(I18nKey) -> String,
+) {
+    let name = wide(&word(ax_caption_name(button, maximized)));
     unsafe {
         let _ = WindowsAndMessaging::SetWindowTextW(hwnd, PCWSTR(name.as_ptr()));
     }
@@ -329,11 +334,11 @@ pub(crate) fn rename_caption_buttons() {
         .map(|overlays| overlays.keys().copied().collect())
         .unwrap_or_default();
     for host in hosts {
-        let _ = post_to_window_thread(host, Box::new(move || name_ax_buttons(host)));
+        let _ = post_to_window_thread(host, Box::new(move || name_ax_buttons(host, i18n::t)));
     }
 }
 
-fn name_ax_buttons(host: isize) {
+fn name_ax_buttons(host: isize, word: impl Fn(I18nKey) -> String) {
     let Some(overlay) = OVERLAYS
         .get()
         .and_then(|overlays| overlays.lock().ok())
@@ -347,7 +352,7 @@ fn name_ax_buttons(host: isize) {
         (overlay.ax_maximize, WindowsFrameButton::Maximize),
         (overlay.ax_close, WindowsFrameButton::Close),
     ] {
-        name_ax_button(hwnd_from_handle(handle), button, maximized);
+        name_ax_button(hwnd_from_handle(handle), button, maximized, &word);
     }
 }
 
@@ -355,7 +360,7 @@ fn create_ax_button(host: HWND, button: WindowsFrameButton) -> HWND {
     let instance = unsafe { LibraryLoader::GetModuleHandleW(None) }
         .ok()
         .map(|module| HINSTANCE(module.0));
-    let name = wide(&ax_caption_name(button, false));
+    let name = wide(&i18n::t(ax_caption_name(button, false)));
     let created = unsafe {
         WindowsAndMessaging::CreateWindowExW(
             WindowsAndMessaging::WS_EX_NOACTIVATE | WindowsAndMessaging::WS_EX_TRANSPARENT,
@@ -887,12 +892,6 @@ mod tests {
 
     #[test]
     fn the_buttons_take_the_names_of_the_language_the_app_switches_to() {
-        thread_local! {
-            static FRENCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-        }
-        lingxia_platform::i18n::set_localizer(|key| {
-            (key == "common.close" && FRENCH.get()).then(|| "Fermer".to_string())
-        });
         let strip = RECT {
             left: 0,
             top: 0,
@@ -930,17 +929,21 @@ mod tests {
                     ax_close: close,
                 },
             );
-        let name = || {
-            let mut text = [0u16; 32];
-            let read =
-                unsafe { WindowsAndMessaging::GetWindowTextW(hwnd_from_handle(close), &mut text) };
-            String::from_utf16_lossy(&text[..read as usize])
+        let names = || {
+            [minimize, maximize, close].map(|button| {
+                let mut text = [0u16; 32];
+                let button = hwnd_from_handle(button);
+                let read = unsafe { WindowsAndMessaging::GetWindowTextW(button, &mut text) };
+                String::from_utf16_lossy(&text[..read as usize])
+            })
         };
-        assert_eq!(name(), "Close");
-        FRENCH.set(true);
-        name_ax_buttons(hwnd_handle(host));
-        assert_eq!(name(), "Fermer");
-        FRENCH.set(false);
+        for (language, planned) in [
+            ("zh-CN", ["最小化", "最大化", "关闭"]),
+            ("en-US", ["Minimize", "Maximize", "Close"]),
+        ] {
+            name_ax_buttons(hwnd_handle(host), |key| i18n::t_in(key, language));
+            assert_eq!(names(), planned);
+        }
         destroy_full_chrome_caption_overlay(host);
         unsafe {
             let _ = WindowsAndMessaging::DestroyWindow(host);
@@ -1017,19 +1020,13 @@ mod tests {
     }
 
     #[test]
-    fn caption_ax_names_match_system_caption_keywords() {
-        assert_eq!(
-            ax_caption_name(WindowsFrameButton::Minimize, false),
-            "Minimize"
-        );
-        assert_eq!(
-            ax_caption_name(WindowsFrameButton::Maximize, false),
-            "Maximize"
-        );
-        assert_eq!(
-            ax_caption_name(WindowsFrameButton::Maximize, true),
-            "Restore"
-        );
-        assert_eq!(ax_caption_name(WindowsFrameButton::Close, false), "Close");
+    fn a_maximized_window_has_a_button_to_restore_it() {
+        let name = |maximized| {
+            i18n::t_in(
+                ax_caption_name(WindowsFrameButton::Maximize, maximized),
+                "en",
+            )
+        };
+        assert_eq!([name(false), name(true)], ["Maximize", "Restore"]);
     }
 }
